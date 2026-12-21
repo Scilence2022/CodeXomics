@@ -123,11 +123,13 @@ class WorkspaceChatHost {
     this.mountScopeBar();
     this.mountBenchmarkDisplay();
     this.projectPicker = new WorkspaceProjectPicker(this);
+    document.getElementById('askWorkspaceAgent').textContent = this.projectPicker.copy('Ask agent');
     this.wireWorkspaceControls();
     this.wireEditCommandScoping();
     this.wireSessionPersistence();
     this.wireIpcListeners();
     await this.refreshWorkspaceState();
+    await this.ipc.invoke('workspace-chat:agent-ready');
     if (this.configManager.config.chat.pendingCheckpointId) {
       this.saveCurrentSession().catch(error => this.reportSaveError(error));
     }
@@ -300,6 +302,7 @@ class WorkspaceChatHost {
       const newRun = panel.dataset.run !== String(frame.run);
       panel.dataset.run = frame.run;
       benchmarkActive = Boolean(frame.active);
+      this._benchmarkRunning = benchmarkActive;
       benchmarkTargetLabel = frame.genomeName || frame.windowId || '';
 
       switcher.hidden = false;
@@ -380,12 +383,12 @@ class WorkspaceChatHost {
           <i class="fas fa-dna" aria-hidden="true"></i>
           <span>Scope</span>
         </span>
-        <div class="workspace-scope-modes" role="tablist" aria-label="Genome chat scope">
-          <button type="button" class="workspace-scope-mode-btn active" data-scope-mode="active" title="Follow active genome tab">Active Tab</button>
-          <button type="button" class="workspace-scope-mode-btn" data-scope-mode="all" title="Include all open genome windows">All Open</button>
-          <button type="button" class="workspace-scope-mode-btn" data-scope-mode="selected" title="Choose specific genomes to include">Select</button>
+        <div class="workspace-scope-modes" role="tablist" aria-label="Workspace chat scope">
+          <button type="button" class="workspace-scope-mode-btn active" data-scope-mode="active" title="Follow active tab">Active Tab</button>
+          <button type="button" class="workspace-scope-mode-btn" data-scope-mode="all" title="Include all open tabs">All Open</button>
+          <button type="button" class="workspace-scope-mode-btn" data-scope-mode="selected" title="Choose tabs to include">Select</button>
         </div>
-        <button type="button" id="workspaceScopeRefreshBtn" class="workspace-scope-refresh-btn" title="Refresh open genome windows">
+        <button type="button" id="workspaceScopeRefreshBtn" class="workspace-scope-refresh-btn" title="Refresh open tabs">
           <i class="fas fa-sync-alt" aria-hidden="true"></i>
         </button>
       </div>
@@ -394,10 +397,15 @@ class WorkspaceChatHost {
         <button type="button" id="loadHeadlessGenomeBtn"></button>
         <button type="button" id="saveGenomeSummary" hidden></button>
       </div>
+      <div id="workspaceAgents" hidden>
+        <select id="workspacePeer" aria-label="Workspace agent"></select>
+        <button type="button" id="askWorkspaceAgent" title="Send the text in the composer to this agent">Ask agent</button>
+      </div>
       <div class="workspace-scope-hint" id="workspaceScopeHint"></div>
     `;
 
     chatHeader.insertAdjacentElement('afterend', scopeBar);
+    document.getElementById('askWorkspaceAgent').addEventListener('click', () => this.askAgent());
 
     scopeBar.querySelectorAll('.workspace-scope-mode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -406,9 +414,10 @@ class WorkspaceChatHost {
         if (mode === currentScope.mode) return;
         let nextWindowIds = currentScope.windowIds;
         if (mode === 'selected' && (!nextWindowIds || nextWindowIds.length === 0)) {
-          // Pre-select the currently active genome (or all if 2+) for immediate clarity.
+          // Start with the active tab when the inventory includes read-only pages.
           const allIds = (this._state.windows || []).map(w => w.windowId);
-          nextWindowIds = allIds.length >= 2 ? allIds.slice(0, 2) : allIds;
+          nextWindowIds = currentScope.activeWindowId && currentScope.windows.some(tab => tab.documentKind)
+            ? [currentScope.activeWindowId] : allIds.slice(0, 2);
         }
         this.chatManager.setWorkspaceScope({ mode, windowIds: nextWindowIds });
         this.renderScopeBar();
@@ -572,7 +581,7 @@ class WorkspaceChatHost {
     if (windows.length === 0) {
       const empty = document.createElement('span');
       empty.className = 'workspace-scope-empty';
-      empty.textContent = 'No open genome tabs';
+      empty.textContent = 'No open tabs';
       pillsContainer.appendChild(empty);
       hintEl.textContent = scope.unresolvedCount ? 'Selection unavailable. Reopen the selected files.' : '';
       return;
@@ -613,7 +622,10 @@ class WorkspaceChatHost {
         other => other !== win && !other.savedSummary && !other.headlessGenome && other.genomeName === displayName
       );
       nameSpan.textContent = duplicate ? `${displayName} (${win.windowId})` : displayName;
-      if (win.savedSummary) {
+      if (win.documentKind) {
+        nameSpan.textContent = win.documentKind + ' · ' + displayName;
+        pill.title = 'Read-only tab text · ' + displayName;
+      } else if (win.savedSummary) {
         const label = `${this.projectPicker.copy('Summary')} · ${displayName} · ${new Date(win.capturedAt).toLocaleString()}`;
         nameSpan.textContent = label;
         pill.title = label;
@@ -639,7 +651,7 @@ class WorkspaceChatHost {
           this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...next] });
           this.renderScopeBar();
           this.configManager.saveChatCheckpoint();
-        } else if (win.headlessGenome) {
+        } else if (win.headlessGenome || win.documentKind) {
           this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [win.windowId] });
           this.renderScopeBar();
           this.configManager.saveChatCheckpoint();
@@ -674,21 +686,25 @@ class WorkspaceChatHost {
 
     if (scope.mode === 'active') {
       const activeWin = windows.find(w => w.windowId === activeWindowId) || windows[0];
+      if (activeWin?.documentKind) {
+        hintEl.textContent = this.projectPicker.copy('Read-only context from the active tab') + ' · ' + activeWin.title;
+        return;
+      }
       const name = activeWin?.genomeName || activeWin?.title || activeWin?.windowId || 'none';
       hintEl.innerHTML =
         windows.length >= 2
           ? `<span>Targeting active tab: <strong>${this.escapeHtml(name)}</strong></span><span>${windows.length} tabs open</span>`
           : `<span>Targeting: <strong>${this.escapeHtml(name)}</strong></span>`;
     } else if (scope.mode === 'all') {
-      hintEl.innerHTML = `<span><strong>${windows.length} genome(s)</strong> in scope · cross-genome fan-out active</span>`;
+      hintEl.innerHTML = `<span><strong>${windows.length} tabs</strong> in scope</span>`;
     } else {
       if (scope.unresolvedCount || !inScopeCount || inScopeCount !== selectedSet.size) {
         hintEl.textContent = scope.unresolvedCount
           ? `Selection unavailable. ${scope.unresolvedCount} missing, changed or ambiguous. Reselect tabs to continue.`
-          : 'Selection unavailable. Choose open genome tabs to continue.';
+          : 'Selection unavailable. Choose open tabs to continue.';
         return;
       }
-      hintEl.innerHTML = `<span><strong>${inScopeCount} of ${windows.length}</strong> genome(s) selected</span>`;
+      hintEl.innerHTML = `<span><strong>${inScopeCount} of ${windows.length}</strong> tabs selected</span>`;
       if (windows.some(tab => tab.savedSummary && selectedSet.has(tab.windowId))) {
         hintEl.append(this.projectPicker.copy('Saved summaries are read-only. No sequence or live view.'));
       } else if (windows.some(tab => tab.headlessGenome && selectedSet.has(tab.windowId))) {
@@ -1234,6 +1250,19 @@ class WorkspaceChatHost {
       }
     });
 
+    this.ipc.on('workspace-chat:agent-question', async (_event, { requestId, from, question }) => {
+      let answer;
+      try {
+        if (this.chatManager.conversationState.isProcessing || this._benchmarkRunning) {
+          throw new Error('Agent is busy. Try again later.');
+        }
+        answer = await this.chatManager.sendMessageProgrammatically('Question from ' + from + '\n' + question);
+        await this.ipc.invoke('workspace-chat:agent-reply', { requestId, answer });
+      } catch (error) {
+        await this.ipc.invoke('workspace-chat:agent-reply', { requestId, error: error.message });
+      }
+    });
+
     this.ipc.on('workspace-chat:windows-updated', () => {
       this.refreshWorkspaceState();
     });
@@ -1270,12 +1299,50 @@ class WorkspaceChatHost {
     });
   }
 
+  async askAgent() {
+    const peer = document.getElementById('workspacePeer');
+    const input = document.getElementById('chatInput');
+    const button = document.getElementById('askWorkspaceAgent');
+    const question = input.value.trim();
+    if (!question || !peer.value) return this.showToast('Type a question in the composer first.', 'warning');
+    if (!this.canChangeSession() || button.disabled) return;
+    const conversation = this.conversation;
+    const name = peer.selectedOptions[0].textContent;
+    button.disabled = true;
+    button.textContent = this.projectPicker.copy('Waiting…');
+    try {
+      const result = await this.ipc.invoke('workspace-chat:ask-agent', { id: peer.value, question });
+      if (!result.answer) throw new Error(result.error);
+      if (conversation !== this.conversation || !this.canChangeSession()) {
+        return this.showToast('Reply available in ' + name, 'warning');
+      }
+      this.chatManager.addMessageToChat('To ' + name + '\n' + question, 'user');
+      this.chatManager.addMessageToChat(name + '\n' + result.answer, 'assistant');
+      if (input.value.trim() === question) {
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+      }
+    } catch (error) {
+      this.showToast(error.message, 'warning');
+    } finally {
+      button.disabled = false;
+      button.textContent = this.projectPicker.copy('Ask agent');
+    }
+  }
+
   async refreshWorkspaceState() {
     if (!this.ipc?.invoke || !this.chatManager) return;
     try {
       const state = await this.ipc.invoke('workspace-chat:get-state');
       if (state && state.success !== false) {
         this._state = state;
+        const peer = document.getElementById('workspacePeer');
+        if (peer) {
+          const previous = peer.value;
+          peer.replaceChildren(...(state.agents || []).map(agent => new Option(agent.name, agent.id)));
+          if (state.agents?.some(agent => agent.id === previous)) peer.value = previous;
+          document.getElementById('workspaceAgents').hidden = !peer.options.length;
+        }
         if (typeof state.chatDetached === 'boolean') {
           this.updateDetachButton(state.chatDetached);
         }

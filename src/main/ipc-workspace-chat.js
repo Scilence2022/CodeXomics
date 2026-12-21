@@ -107,9 +107,82 @@ function registerWorkspaceChatIpcHandlers({
     return null;
   }
 
+  async function readDocument(doc, limit) {
+    const snapshot = { id: doc.contextId, title: String(doc.title).slice(0, 200), kind: doc.kind };
+    let timer;
+    try {
+      const text = await Promise.race([
+        doc.webContents.executeJavaScript(
+          'document.body?.innerText?.slice(0, ' + Math.min(limit, 8000) + ')'
+        ),
+        new Promise(resolve => {
+          timer = setTimeout(resolve, 2000);
+        }),
+      ]);
+      if (typeof text === 'string') snapshot.text = text.slice(0, limit);
+    } catch {
+      // A page can navigate or close while its visible text is being read.
+    } finally {
+      clearTimeout(timer);
+    }
+    return snapshot;
+  }
+
+  function agentName(host) {
+    const title = host.documents.get(host.activeDocumentId)?.title || host.window.getTitle();
+    return 'Agent ' + host.workspaceId.split('_')[2] + ' · ' + title;
+  }
+
+  ipcMain.handle('workspace-chat:agent-ready', event => {
+    const host = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
+    if (!host) return false;
+    host.agentReady = true;
+    notifyWindowsUpdated();
+    return true;
+  });
+
+  const pendingQuestions = new Map();
+  ipcMain.handle('workspace-chat:ask-agent', (event, { id, question } = {}) => {
+    const from = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
+    const to = workspaceHostManager.workspaces.get(id);
+    if (!from || !to?.agentReady || from === to || to.chatView.webContents.isDestroyed() ||
+        typeof question !== 'string' || !question.trim() || question.length > 8000) {
+      return { error: 'Choose another available agent and enter a question of up to 8000 characters.' };
+    }
+    const recipient = to.chatView.webContents;
+    const requestId = randomUUID();
+    return new Promise(resolve => {
+      const finish = result => {
+        clearTimeout(timer);
+        pendingQuestions.delete(requestId);
+        recipient.removeListener('destroyed', closed);
+        event.sender.removeListener('destroyed', closed);
+        resolve(result);
+      };
+      const closed = () => finish({ error: 'ChatBox closed during the request.' });
+      const timer = setTimeout(() => finish({ error: 'Agent response timed out.' }), 180000);
+      pendingQuestions.set(requestId, { recipient, finish });
+      recipient.once('destroyed', closed);
+      event.sender.once('destroyed', closed);
+      try {
+        recipient.send('workspace-chat:agent-question', { requestId, from: agentName(from).split(' · ')[0], question });
+      } catch {
+        closed();
+      }
+    });
+  });
+
+  ipcMain.handle('workspace-chat:agent-reply', (event, { requestId, answer, error } = {}) => {
+    const pending = pendingQuestions.get(requestId);
+    if (!pending || pending.recipient !== event.sender) return false;
+    pending.finish(typeof answer === 'string' && answer.trim()
+      ? { answer: answer.slice(0, 32000) } : { error: String(error || 'No agent response.') });
+    return true;
+  });
+
   function listEnrichedWindows(workspace) {
     const workspaceViewSet = new Set(workspace?.viewIds || []);
-    const activeWorkspaceWindowId = workspace?.activeViewId || null;
+    const activeWorkspaceWindowId = workspace?.activeDocumentId ? null : workspace?.activeViewId;
     const windows = [];
 
     for (const [windowId, entry] of windowRegistry.entries()) {
@@ -137,9 +210,21 @@ function registerWorkspaceChatIpcHandlers({
       });
     }
 
+    for (const host of workspaceHostManager.workspaces.values()) {
+      for (const doc of host.documents.values()) {
+        if (doc.isDestroyed()) continue;
+        windows.push({
+          windowId: doc.contextId, title: doc.title, documentKind: doc.kind,
+          workspaceId: host.workspaceId, inCurrentWorkspace: host === workspace,
+          isActiveInWorkspace: host === workspace && host.activeDocumentId === doc.id,
+        });
+      }
+    }
+
     // Order current workspace tabs in tab order first, then other workspaces.
-    if (workspace?.viewIds?.length) {
-      const order = new Map(workspace.viewIds.map((id, idx) => [id, idx]));
+    if (workspace?.viewIds?.length || workspace?.documents?.size) {
+      const strip = workspace.stripOrder ? workspaceHostManager.getStripOrder(workspace) : workspace.viewIds;
+      const order = new Map(strip.map((id, idx) => [workspace.documents?.get(id)?.contextId || id, idx]));
       windows.sort((a, b) => {
         const aIn = order.has(a.windowId);
         const bIn = order.has(b.windowId);
@@ -183,7 +268,10 @@ function registerWorkspaceChatIpcHandlers({
     return {
       success: true,
       workspaceId: state?.workspaceId || null,
-      activeWindowId: state?.activeWindowId || null,
+      activeWindowId: workspace?.documents?.get(workspace.activeDocumentId)?.contextId || state?.activeWindowId || null,
+      agents: [...workspaceHostManager.workspaces.values()]
+        .filter(host => host !== workspace && host.agentReady && !host.chatView.webContents.isDestroyed())
+        .map(host => ({ id: host.workspaceId, name: agentName(host) })),
       chatVisible: Boolean(state?.chatVisible),
       chatDetached: Boolean(state?.chatDetached),
       chatWidth: state?.chatWidth || workspaceHostManager.CHAT_DEFAULT_WIDTH,
@@ -365,7 +453,7 @@ function registerWorkspaceChatIpcHandlers({
   // Pin targets to the sending ChatBox. A focus change or a newly opened tab
   // must not change the meaning of an already submitted question.
   const turns = new WeakMap();
-  ipcMain.handle('workspace-chat:begin-turn', (event, scope = {}) => {
+  ipcMain.handle('workspace-chat:begin-turn', async (event, scope = {}) => {
     if (!workspaceHostManager.getWorkspaceForChatWebContents(event.sender)) {
       return { success: false, error: 'Workspace ChatBox is unavailable.' };
     }
@@ -385,12 +473,16 @@ function registerWorkspaceChatIpcHandlers({
     if (!ids?.length || ids.some(id => !live.has(id))) {
       return { success: false, error: 'Genome scope unavailable. Select open genome tabs and try again.' };
     }
+    const docs = [...workspaceHostManager.workspaces.values()].flatMap(host =>
+      [...host.documents.values()].filter(doc => ids.includes(doc.contextId)));
+    const genomeIds = ids.filter(id => !state.windows.some(tab => tab.windowId === id && tab.documentKind));
     const loads = new Map(
       ids.map(id => [id, windowRegistry.get(id)?.loadId || headlessGenomeService?.get(id)?.loadId || null])
     );
-    const turn = { id: randomUUID(), targets: new Set(ids), loads, summaries };
+    const turn = { id: randomUUID(), targets: new Set(genomeIds), loads, summaries };
     turns.set(event.sender, turn);
-    return { ...state, turnId: turn.id, targetIds: [...turn.targets] };
+    const documentContext = await Promise.all(docs.map(doc => readDocument(doc, Math.floor(16000 / docs.length))));
+    return { ...state, turnId: turn.id, targetIds: ids, documentContext };
   });
 
   ipcMain.handle('workspace-chat:end-turn', (event, turnId) => {

@@ -851,3 +851,24 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   margin-left: auto;
   color: var(--text-muted, #64748b);
 }
+
+#workspaceAgents:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#workspacePeer {
+  min-width: 0;
+  flex: 1;
+  color: inherit;
+  background: var(--bg-primary, white);
+  font-size: 12px;
+}
+
+#askWorkspaceAgent {
+  color: var(--primary-color, #3b82f6);
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+}
