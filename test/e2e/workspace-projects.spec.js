@@ -544,14 +544,15 @@ test('detached Project Manager has a peer agent and rejoins the shared ChatBox o
     const host = app.windows().find(page => page.url().includes('/workspace-host.html'));
     const tool = host.locator('[data-document-id]').first();
     await expect(tool).toBeVisible();
-    await tool.locator('.workspace-tab-detach').evaluate(button => button.click());
+    await expect(tool.locator('.workspace-tab-title')).toHaveText('Project Manager');
+    await tool.evaluate(tab => window.electronAPI.documentTabAction('detach', Number(tab.dataset.documentId)));
     const findOther = (file, original) => app.windows().find(p => p !== original && p.url().includes(file));
     await expect.poll(() => !!findOther('/workspace-host.html', host)).toBe(true);
     const detached = findOther('/workspace-host.html', host);
     await detached.locator('#workspaceChatToggleButton').evaluate(button => button.click());
     await expect.poll(() => !!findOther('/workspace-chat.html', first)).toBe(true);
     const second = findOther('/workspace-chat.html', first);
-    await expect(second.locator('.workspace-genome-pill.is-active')).toContainText('project');
+    await expect(second.locator('.workspace-genome-pill.is-active')).toHaveText('Project Manager');
     await expect(first.locator('#workspacePeer option')).toHaveCount(1);
     const context = await first.evaluate(async () => {
       const chat = window.chatManager;

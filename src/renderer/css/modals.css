@@ -48,6 +48,8 @@
 }
 
 /* Native genome captures preserve the layout and exclude overlapping tools and overlays. */
+:root.capture-genome-content #genomeNavigation,
+:root.capture-genome-content #genomeNavigation *,
 :root.capture-genome-content .floating-tool-window,
 :root.capture-genome-content .floating-tool-window *,
 :root.capture-genome-content .modal.show,

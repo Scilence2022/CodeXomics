@@ -81,6 +81,7 @@ class GenomeTabManager {
   }
 
   initializeListeners() {
+    window.addEventListener('app-language-changed', () => this.render(this.snapshot));
     const api = window.electronAPI;
     if (api?.onWindowTabsUpdated) {
       api.onWindowTabsUpdated((event, snapshot) => {
@@ -129,11 +130,12 @@ class GenomeTabManager {
     this.tabsContainer.innerHTML = '';
     this.updateFullScreenButton(!!snapshot?.isFullScreen);
 
+    const labels = window.workspaceTabLabels(tabs);
     tabs.forEach(tab => {
       const tabButton = document.createElement('button');
       tabButton.className = `window-level-tab${tab.isActive ? ' active' : ''}`;
       tabButton.type = 'button';
-      tabButton.title = tab.title || tab.windowId;
+      tabButton.title = labels.get(tab.windowId);
       tabButton.dataset.windowId = tab.windowId;
 
       const icon = document.createElement('i');
@@ -141,7 +143,7 @@ class GenomeTabManager {
 
       const title = document.createElement('span');
       title.className = 'window-level-tab-title';
-      title.textContent = tab.title || tab.windowId;
+      title.textContent = labels.get(tab.windowId);
 
       tabButton.appendChild(icon);
       tabButton.appendChild(title);

@@ -233,6 +233,7 @@ const IUPAC_REGEX_MAP = {
 const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 const PLASMID_FEATURE_LAYOUTS = Object.freeze(['strand', 'backbone', 'outward', 'inward', 'type', 'functional']);
+const PLASMID_ENZYME_LABEL_LAYOUTS = Object.freeze(['arc', 'vertical', 'radial']);
 
 // Canonical biological priority for concentric "by feature type" tracks (inner -> outer).
 const FEATURE_TYPE_TRACK_ORDER = Object.freeze([
@@ -321,8 +322,16 @@ class PlasmidMapEngine {
     return PLASMID_FEATURE_LAYOUTS;
   }
 
+  static get ENZYME_LABEL_LAYOUTS() {
+    return PLASMID_ENZYME_LABEL_LAYOUTS;
+  }
+
   static normalizeFeatureLayout(layout) {
     return PLASMID_FEATURE_LAYOUTS.includes(layout) ? layout : 'strand';
+  }
+
+  static normalizeEnzymeLabelLayout(layout) {
+    return PLASMID_ENZYME_LABEL_LAYOUTS.includes(layout) ? layout : 'arc';
   }
 
   static normalizeFeatureTypeKey(type) {
@@ -1508,7 +1517,69 @@ class PlasmidMapEngine {
   }
 
   /**
-   * Pack label rows vertically, then fan leaders out through concentric rings.
+   * Groups co-located enzyme label candidates that share the exact same cut
+   * position into a single multi-enzyme label (e.g. "BspDI - ClaI (24)"),
+   * while leaving non-enzyme candidates untouched.
+   */
+  static groupColocatedEnzymeCandidates(candidates) {
+    if (!Array.isArray(candidates) || !candidates.length) return [];
+    const grouped = [];
+    const byCutPos = new Map();
+
+    for (const item of candidates) {
+      if (item.kind !== 'enzyme' || !Number.isFinite(item.cutPos)) {
+        grouped.push(item);
+        continue;
+      }
+      const key = item.cutPos;
+      let bucket = byCutPos.get(key);
+      if (!bucket) {
+        bucket = [];
+        byCutPos.set(key, bucket);
+        grouped.push(bucket);
+      }
+      bucket.push(item);
+    }
+
+    return grouped.map(entry => {
+      if (!Array.isArray(entry)) return entry;
+      entry.sort((a, b) => {
+        if (Boolean(a.selected) !== Boolean(b.selected)) return a.selected ? -1 : 1;
+        if (Boolean(a.isDigest) !== Boolean(b.isDigest)) return a.isDigest ? -1 : 1;
+        if (Boolean(a.isUnique) !== Boolean(b.isUnique)) return a.isUnique ? -1 : 1;
+        return String(a.enzymeName || '').localeCompare(String(b.enzymeName || ''));
+      });
+      const primary = entry[0];
+      const enzymeNamesText = entry.map(m => m.enzymeName).join(' - ');
+      const posText = `(${primary.cutPos.toLocaleString()})`;
+      const isUnique = entry.some(m => m.isUnique);
+      const isDigest = entry.some(m => m.isDigest);
+      const selected = entry.some(m => m.selected);
+      const priority = Math.max(...entry.map(m => m.priority || 0)) + (entry.length > 1 ? 10 : 0);
+      return {
+        ...primary,
+        isUnique,
+        isDigest,
+        selected,
+        priority,
+        enzymeNamesText,
+        posText,
+        text: `${enzymeNamesText} ${posText}`,
+        fullText: `${enzymeNamesText} ${posText}`,
+        members: entry.map(m => ({
+          enzymeName: m.enzymeName,
+          siteIndex: m.siteIndex,
+          isUnique: Boolean(m.isUnique),
+          isDigest: Boolean(m.isDigest),
+          selected: Boolean(m.selected),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Pack label rows vertically, then fan leaders out through concentric rings
+   * (or straight perimeter-hugging rays in 'radial' mode).
    * The angular order at both ends is the same on each side of the map.
    */
   static computeRadialLabels(items, options = {}) {
@@ -1527,6 +1598,8 @@ class PlasmidMapEngine {
     } = options;
 
     if (!items || !items.length) return [];
+
+    const layoutMode = PlasmidMapEngine.normalizeEnzymeLabelLayout(enzymeLabelLayout);
 
     // Use one consistent outer routing ring across all anchors so inner features
     // and outer restriction sites preserve strict angular order without crossing.
@@ -1578,6 +1651,91 @@ class PlasmidMapEngine {
       const n = active.length;
       const availableHeight = maxY - minY;
       const gap = n > 1 ? Math.min(minGap, availableHeight / (n - 1)) : minGap;
+      const sideSpan = isRight ? rightEdge - cx : cx - leftEdge;
+      const sign = isRight ? 1 : -1;
+      const fmt = PlasmidMapEngine.formatCoord;
+
+      if (layoutMode === 'radial') {
+        // SnapGene-inspired straight-ray perimeter layout combined with isotonic
+        // PAVA vertical packing and automatic ring-clearance routing.
+        const maxHalfY = Math.max(10, Math.min(cy - minY, maxY - cy));
+        const ry = Math.min(maxHalfY, Math.max(ringR + 18, maxAnchorR + 22));
+        const maxRx = Math.max(stubR + 6, sideSpan - 44);
+        const preferredRx = Math.min(sideSpan - 76, Math.max(ringR + 24, maxAnchorR + 28));
+        const rx = Math.min(maxRx, Math.max(stubR + 6, preferredRx));
+
+        const ys = PlasmidMapEngine._packVerticalPositions(
+          active.map(item => cy + ry * Math.sin(item.hemiAngle)),
+          minY,
+          maxY,
+          gap
+        );
+        for (let i = 0; i < n; i++) {
+          active[i].y = ys[i];
+        }
+
+        const effRy = Math.max(ry, ...ys.map(y0 => Math.abs(y0 - cy) + 2));
+        const poleInset = 8;
+        const minClearR = stubR + 4;
+
+        const routes = active.map(label => {
+          const dy = label.y - cy;
+          const ratio = Math.min(1, Math.abs(dy) / effRy);
+          const contourU = rx * Math.sqrt(Math.max(0, 1 - ratio * ratio));
+          const ringClearU = Math.sqrt(Math.max(0, minClearR * minClearR - dy * dy));
+          const endU = Math.min(maxRx, Math.max(poleInset, contourU, ringClearU));
+          const endX = cx + sign * endU;
+          const stubX = cx + sign * stubR * Math.cos(label.hemiAngle);
+          const stubY = cy + stubR * Math.sin(label.hemiAngle);
+          const endR = Math.hypot(endU, dy);
+          const endAngle = Math.atan2(dy, endU);
+          const minDist = PlasmidMapEngine._segmentMinOriginDist(stubX - cx, stubY - cy, endX - cx, dy);
+          return {
+            label,
+            endU,
+            endX,
+            stubX,
+            stubY,
+            endR,
+            endAngle,
+            delta: endAngle - label.hemiAngle,
+            clipsRing: minDist < stubR - 0.25,
+          };
+        });
+
+        const anyClips = routes.some(r => r.clipsRing);
+        const steps = anyClips ? Math.max(2, ...routes.map(r => Math.ceil(Math.abs(r.delta) / 0.08))) : 1;
+
+        return routes.map(({ label, endU, endX, stubX, stubY, endR, delta }) => {
+          const points = [[label.anchorX, label.anchorY]];
+          if (!anyClips) {
+            points.push([stubX, stubY], [endX, label.y]);
+          } else {
+            for (let i = 0; i <= steps; i++) {
+              const t = i / steps;
+              const radius = stubR + t * (endR - stubR);
+              const angle = label.hemiAngle + t * delta;
+              points.push([cx + sign * radius * Math.cos(angle), cy + radius * Math.sin(angle)]);
+            }
+          }
+          const textX = cx + sign * (endU + 4);
+          const mirroredText =
+            label.kind === 'enzyme' && label.enzymeNamesText && label.posText
+              ? isRight
+                ? `${label.enzymeNamesText} ${label.posText}`
+                : `${label.posText} ${label.enzymeNamesText}`
+              : label.text;
+
+          return {
+            ...label,
+            text: mirroredText,
+            kneeX: endX,
+            textX,
+            textAnchor: isRight ? 'start' : 'end',
+            points: points.map(([x, y]) => `${fmt(x)},${fmt(y)}`).join(' '),
+          };
+        });
+      }
 
       // Exact minimum-displacement vertical packing (PAVA) uses headroom both above and below clusters
       const ys = PlasmidMapEngine._packVerticalPositions(
@@ -1590,13 +1748,10 @@ class PlasmidMapEngine {
         active[i].y = ys[i];
       }
 
-      const sideSpan = isRight ? rightEdge - cx : cx - leftEdge;
       // Leave room for the text and keep the outer ring beyond the most
       // displaced row. A small inset from the poles separates the two sides.
       const outerR = Math.max(ringR + 12, ...ys.map(y => Math.abs(y - cy) + 2));
       const column = Math.min(sideSpan - 44, outerR + elbowLength);
-      const sign = isRight ? 1 : -1;
-      const fmt = PlasmidMapEngine.formatCoord;
       const routes = active.map(label => {
         const endAngle = Math.asin((label.y - cy) / outerR);
         return { label, delta: endAngle - label.hemiAngle };
@@ -1616,7 +1771,7 @@ class PlasmidMapEngine {
         }
         const kneeU = Math.sqrt(outerR ** 2 - (label.y - cy) ** 2);
         const kneeX = cx + sign * kneeU;
-        const vertical = label.kind === 'enzyme' && enzymeLabelLayout === 'vertical';
+        const vertical = label.kind === 'enzyme' && layoutMode === 'vertical';
         const textX = cx + sign * (vertical ? column : Math.min(column, kneeU + elbowLength));
         points.push([kneeX, label.y], [textX - sign * 3, label.y]);
 
@@ -2566,9 +2721,13 @@ class PlasmidMapEngine {
       `.plasmid-leader-line { fill: none; stroke: var(--plasmid-callout-color, ${border}); stroke-width: 0.9; stroke-linecap: round; stroke-linejoin: round; }`,
       `.plasmid-leader-line.is-enzyme { stroke: ${enzymeColor}; opacity: 0.65; }`,
       `.plasmid-leader-line.is-unique { stroke: ${enzymeUnique}; opacity: 0.7; }`,
+      `.plasmid-leader-line.is-radial { stroke-width: 0.8; opacity: 0.6; }`,
       `.plasmid-callout-text { font-size: 10.5px; font-weight: 500; fill: ${textPrimary}; }`,
       `.plasmid-callout-text.is-enzyme { font-size: 9.5px; fill: ${enzymeColor}; }`,
       `.plasmid-callout-text.is-unique { font-size: 9.8px; font-weight: 600; fill: ${enzymeUnique}; }`,
+      `.plasmid-callout-enzyme-name { font-weight: 700; }`,
+      `.plasmid-callout-pos { font-weight: 400; opacity: 0.78; }`,
+      `.plasmid-callout-sep { font-weight: 400; opacity: 0.65; }`,
       `.plasmid-enzyme-stem { stroke: ${enzymeColor}; stroke-width: 0.7; stroke-dasharray: 2 2; opacity: 0.32; }`,
       `.plasmid-enzyme-stem.is-unique { stroke: ${enzymeUnique}; opacity: 0.35; }`,
       `.plasmid-enzyme-stem.is-unlabeled { opacity: 0.14; }`,

@@ -443,6 +443,7 @@ describe('workspace title bar shortcut hints', () => {
       switchWindowTab: vi.fn(),
     };
     win.eval(fs.readFileSync(path.resolve(process.cwd(), 'src/shared/workspace-shortcuts.js'), 'utf8'));
+    win.eval(fs.readFileSync(path.resolve(process.cwd(), 'src/renderer/modules/WorkspaceTabLabels.js'), 'utf8'));
     win.eval(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
     await new Promise(resolve => setTimeout(resolve, 0));
 

@@ -587,6 +587,7 @@ class WorkspaceChatHost {
       return;
     }
 
+    const labels = window.workspaceTabLabels(windows);
     const selectedSet = new Set(scope.windowIds || []);
     let inScopeCount = 0;
 
@@ -599,11 +600,11 @@ class WorkspaceChatHost {
       pill.type = 'button';
       pill.className = `workspace-genome-pill${isInScope ? ' in-scope' : ''}${isActive ? ' is-active' : ''}`;
       pill.dataset.windowId = win.windowId;
-      const displayName = win.genomeName || win.title || win.windowId;
+      const displayName = labels.get(win.windowId);
       pill.title =
         scope.mode === 'selected'
-          ? `${isInScope ? 'Remove from' : 'Add to'} chat scope: ${displayName} (${win.windowId})`
-          : `Focus genome tab: ${displayName} (${win.windowId})`;
+          ? `${isInScope ? 'Remove from' : 'Add to'} chat scope: ${displayName}`
+          : `Focus genome tab: ${displayName}`;
 
       if (scope.mode === 'selected') {
         const check = document.createElement('i');
@@ -618,12 +619,8 @@ class WorkspaceChatHost {
 
       const nameSpan = document.createElement('span');
       nameSpan.className = 'workspace-genome-pill-name';
-      const duplicate = windows.some(
-        other => other !== win && !other.savedSummary && !other.headlessGenome && other.genomeName === displayName
-      );
-      nameSpan.textContent = duplicate ? `${displayName} (${win.windowId})` : displayName;
+      nameSpan.textContent = displayName;
       if (win.documentKind) {
-        nameSpan.textContent = win.documentKind + ' · ' + displayName;
         pill.title = 'Read-only tab text · ' + displayName;
       } else if (win.savedSummary) {
         const label = `${this.projectPicker.copy('Summary')} · ${displayName} · ${new Date(win.capturedAt).toLocaleString()}`;
@@ -687,10 +684,10 @@ class WorkspaceChatHost {
     if (scope.mode === 'active') {
       const activeWin = windows.find(w => w.windowId === activeWindowId) || windows[0];
       if (activeWin?.documentKind) {
-        hintEl.textContent = this.projectPicker.copy('Read-only context from the active tab') + ' · ' + activeWin.title;
+        hintEl.textContent = this.projectPicker.copy('Read-only context from the active tab') + ' · ' + labels.get(activeWin.windowId);
         return;
       }
-      const name = activeWin?.genomeName || activeWin?.title || activeWin?.windowId || 'none';
+      const name = labels.get(activeWin.windowId);
       hintEl.innerHTML =
         windows.length >= 2
           ? `<span>Targeting active tab: <strong>${this.escapeHtml(name)}</strong></span><span>${windows.length} tabs open</span>`

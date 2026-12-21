@@ -232,7 +232,7 @@ function registerWorkspaceChatIpcHandlers({
       let title = entry.genomeName || null;
       try {
         if (!title && typeof win.getTitle === 'function') {
-          title = win.getTitle();
+          title = win.webContents?.getTitle?.() ?? win.getTitle();
         }
       } catch (_) {}
       windows.push({

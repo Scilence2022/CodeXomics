@@ -505,7 +505,7 @@ describe('PlasmidMapEngine', () => {
     }
   });
 
-  it.each(['arc', 'vertical'])('keeps dense %s leaders clear across rotations', enzymeLabelLayout => {
+  it.each(['arc', 'vertical', 'radial'])('keeps dense %s leaders clear across rotations', enzymeLabelLayout => {
     const length = 4361;
     const cx = 320;
     const cy = 230;
@@ -627,5 +627,60 @@ describe('PlasmidMapEngine', () => {
     expect(topYs[0]).toBeCloseTo(16, 4);
     expect(topYs[1]).toBeCloseTo(30, 4);
     expect(topYs[2]).toBeCloseTo(44, 4);
+  });
+
+  it('groups co-located enzymes at identical cut sites and mirrors radial enzyme labels by hemisphere', () => {
+    expect(PlasmidMapEngine.normalizeEnzymeLabelLayout('radial')).toBe('radial');
+    expect(PlasmidMapEngine.normalizeEnzymeLabelLayout('vertical')).toBe('vertical');
+    expect(PlasmidMapEngine.normalizeEnzymeLabelLayout('unknown')).toBe('arc');
+
+    const raw = [
+      { kind: 'enzyme', enzymeName: 'ClaI', siteIndex: 0, cutPos: 24, isUnique: true, angle: -1.4, anchorR: 155, priority: 300 },
+      { kind: 'enzyme', enzymeName: 'BspDI', siteIndex: 0, cutPos: 24, isUnique: true, angle: -1.4, anchorR: 155, priority: 300 },
+      { kind: 'enzyme', enzymeName: 'EcoRI', siteIndex: 0, cutPos: 4359, isUnique: true, angle: -1.7, anchorR: 155, priority: 300 },
+      { kind: 'enzyme', enzymeName: 'ApoI', siteIndex: 0, cutPos: 4359, isUnique: true, angle: -1.7, anchorR: 155, priority: 300 },
+      { kind: 'enzyme', enzymeName: 'EcoRV', siteIndex: 0, cutPos: 187, isUnique: true, angle: -0.6, anchorR: 155, priority: 300 },
+      { kind: 'feature', text: 'origin', angle: 2.3, anchorR: 145, priority: 400 },
+    ];
+
+    const grouped = PlasmidMapEngine.groupColocatedEnzymeCandidates(raw);
+    expect(grouped).toHaveLength(4);
+    const rightGroup = grouped.find(item => item.cutPos === 24);
+    expect(rightGroup.enzymeNamesText).toBe('BspDI - ClaI');
+    expect(rightGroup.posText).toBe('(24)');
+    expect(rightGroup.members.map(m => m.enzymeName)).toEqual(['BspDI', 'ClaI']);
+
+    const placed = PlasmidMapEngine.computeRadialLabels(grouped, {
+      enzymeLabelLayout: 'radial',
+      cx: 320,
+      cy: 230,
+      labelRadius: 170,
+      minY: 16,
+      maxY: 444,
+      minGap: 13,
+      leftEdge: 8,
+      rightEdge: 632,
+    });
+
+    const bspdi = placed.find(p => p.cutPos === 24);
+    const apoi = placed.find(p => p.cutPos === 4359);
+    const ecorv = placed.find(p => p.cutPos === 187);
+
+    // Right side puts enzyme name before position; left side mirrors position before enzyme name
+    expect(bspdi.side).toBe('right');
+    expect(bspdi.text).toBe('BspDI - ClaI (24)');
+    expect(apoi.side).toBe('left');
+    expect(apoi.text).toBe('(4,359) ApoI - EcoRI');
+    expect(ecorv.side).toBe('right');
+    expect(ecorv.text).toBe('EcoRV (187)');
+
+    // Normal uncrowded radial labels use straight 3-point rays (anchor -> stub -> label edge) with no horizontal elbow
+    for (const label of [bspdi, apoi, ecorv]) {
+      const pts = label.points.split(/\s+/).map(pair => pair.split(',').map(Number));
+      expect(pts).toHaveLength(3);
+      const [endX, endY] = pts[2];
+      expect(endX).toBeCloseTo(label.textX + (label.side === 'left' ? 4 : -4), 1);
+      expect(endY).toBeCloseTo(label.y, 1);
+    }
   });
 });

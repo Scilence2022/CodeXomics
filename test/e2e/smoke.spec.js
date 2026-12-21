@@ -180,10 +180,13 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   const host = app.windows().find(page => page.url().endsWith('/workspace-host.html'));
   const plotTab = host.locator('.workspace-tab:has(.fa-circle-notch)');
   await expect(plotTab).toHaveClass(/active/);
-  await plotTab.locator('.workspace-tab-detach').click();
+  await plotTab.evaluate(tab => window.electronAPI.documentTabAction('detach', Number(tab.dataset.documentId)));
   await expect.poll(() => app.windows().filter(page => page.url().endsWith('/workspace-host.html')).length).toBe(2);
   const detached = app.windows().find(page => page !== host && page.url().endsWith('/workspace-host.html'));
-  await detached.locator('.workspace-tab-detach').click();
+  await detached.locator('[data-document-id]').evaluate(tab => {
+    // Returning the only tab destroys this renderer before the IPC promise resolves.
+    setTimeout(() => window.electronAPI.documentTabAction('return', Number(tab.dataset.documentId)), 0);
+  });
   await expect(plotTab).toHaveClass(/active/);
   await expect.poll(() => detached.isClosed()).toBe(true);
   await expect(plot.locator('#radiusSlider')).toHaveValue('310');
