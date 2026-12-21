@@ -284,6 +284,7 @@ class PlasmidView {
       'plasmidMapLabels',
       'plasmidFeatureLayout',
       'plasmidLabelStyle',
+      'plasmidEnzymeLabelLayout',
       'plasmidTrackOrderList',
       'plasmidTooltip',
       'plasmidHoverCoord',
@@ -380,6 +381,8 @@ class PlasmidView {
     el.plasmidSelectionOverlay?.setAttribute('data-selection-style', this.selectionStyle);
     display.labelStyle = ['track', 'callout'].includes(settings?.labelStyle) ? settings.labelStyle : 'inline';
     this.labelStyle = display.labelStyle;
+    display.enzymeLabelLayout = settings?.enzymeLabelLayout === 'vertical' ? 'vertical' : 'arc';
+    if (el.plasmidEnzymeLabelLayout) el.plasmidEnzymeLabelLayout.value = display.enzymeLabelLayout;
     display.featureLayout = this.engine.normalizeFeatureLayout(settings?.featureLayout);
     this.featureLayout = display.featureLayout;
     display.trackOrder = PlasmidView.normalizeTrackOrder(settings?.trackOrder);
@@ -451,6 +454,9 @@ class PlasmidView {
     });
     el.plasmidLabelStyle?.addEventListener('change', event => {
       this.applyDisplaySettings({ ...this.displaySettings, labelStyle: event.target.value }, { save: true });
+    });
+    el.plasmidEnzymeLabelLayout?.addEventListener('change', event => {
+      this.applyDisplaySettings({ ...this.displaySettings, enzymeLabelLayout: event.target.value }, { save: true });
     });
     for (const select of [el.plasmidFeatureLayout, el.plasmidMapLayout]) {
       select?.addEventListener('change', event => {
@@ -2869,6 +2875,7 @@ class PlasmidView {
           cx,
           cy,
           labelRadius,
+          enzymeLabelLayout: this.displaySettings.enzymeLabelLayout,
           minY: 16,
           maxY: 444,
           minGap: Number(Font) + 3,

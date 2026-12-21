@@ -176,6 +176,24 @@ describe('Plasmid view', () => {
     expect(inline.children).toHaveLength(0);
   });
 
+  it('saves, resets and restores the enzyme label layout independently of feature labels', async () => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    browser.configManager = { set: vi.fn() };
+    el('plasmidModeBtn').click();
+    const layout = el('plasmidEnzymeLabelLayout');
+    expect(layout.value).toBe('arc');
+    layout.value = 'vertical';
+    layout.dispatchEvent(new Event('change'));
+    const saved = browser.configManager.set.mock.calls.at(-1)[1];
+    expect(saved.enzymeLabelLayout).toBe('vertical');
+    expect(saved.labelStyle).toBe('inline');
+    el('plasmidResetDisplaySettings').click();
+    expect(layout.value).toBe('arc');
+    view.applyDisplaySettings(saved);
+    expect(layout.value).toBe('vertical');
+  });
+
   it('labels the joined origin feature only once and can move its name to a separate track', async () => {
     const { view } = attachView(await parse(fixture));
     el('plasmidModeBtn').click();

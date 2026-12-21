@@ -1508,35 +1508,15 @@ class PlasmidMapEngine {
   }
 
   /**
-   * Horizontal u-coordinate at height `vTarget` where the ray from (bu, bv)
-   * stays tangent to (outside) the circle of radius `obsR` centered at (0, 0).
-   */
-  static _tangentClearanceU(bu, bv, hemiAngle, vTarget, obsR) {
-    const rB = Math.hypot(bu, bv);
-    if (rB <= obsR + 0.05) {
-      // Already on/near obsR: use the tangent at hemiAngle directly
-      const cosA = Math.cos(hemiAngle);
-      if (cosA <= 0.08) return Infinity;
-      return (obsR - vTarget * Math.sin(hemiAngle)) / cosA;
-    }
-    const alpha = Math.acos(Math.min(1, obsR / rB));
-    const phi = hemiAngle + (vTarget > bv ? alpha : -alpha);
-    const cosPhi = Math.cos(phi);
-    if (cosPhi <= 0.08) return Infinity;
-    return (obsR - vTarget * Math.sin(phi)) / cosPhi;
-  }
-
-  /**
-   * Smart anti-collision radial callout label layout for features and restriction sites.
-   * Uses minimum-displacement isotonic vertical packing (PAVA), radial-first elbow routing,
-   * staggered outer clearance channels for displaced clusters, and pairwise non-crossing
-   * separation so dense restriction enzyme and feature leaders stay crisp and planar.
+   * Pack label rows vertically, then fan leaders out through concentric rings.
+   * The angular order at both ends is the same on each side of the map.
    */
   static computeRadialLabels(items, options = {}) {
     const {
       cx = 310,
       cy = 280,
       labelRadius = 195,
+      enzymeLabelLayout = 'arc',
       minY = 24,
       maxY = 536,
       minGap = 15,
@@ -1551,12 +1531,8 @@ class PlasmidMapEngine {
     // Use one consistent outer routing ring across all anchors so inner features
     // and outer restriction sites preserve strict angular order without crossing.
     const maxAnchorR = items.reduce((m, item) => Math.max(m, item.anchorR || 0), 0);
-    const minBendR = maxAnchorR + 1.5;
+    const stubR = maxAnchorR + 2;
     const ringR = Math.max(labelRadius, maxAnchorR + 5);
-    const obsR = Math.max(maxAnchorR + 1.5, ringR - 2.0);
-    const clearR = ringR + 5;
-    const maxBendAbsV = Math.min(cy - minY, maxY - cy) + 4;
-    const minLineSep = 3.0;
 
     const right = [];
     const left = [];
@@ -1615,437 +1591,41 @@ class PlasmidMapEngine {
       }
 
       const sideSpan = isRight ? rightEdge - cx : cx - leftEdge;
-      const maxKneeU = Math.min(sideSpan - elbowLength - 44, Math.max(ringR + 8, sideSpan - 76));
-
-      // Initialize mirrored (u >= 0, v = y - cy) routing state for each label
+      // Leave room for the text and keep the outer ring beyond the most
+      // displaced row. A small inset from the poles separates the two sides.
+      const outerR = Math.max(ringR + 12, ...ys.map(y => Math.abs(y - cy) + 2));
+      const column = Math.min(sideSpan - 44, outerR + elbowLength);
+      const sign = isRight ? 1 : -1;
+      const fmt = PlasmidMapEngine.formatCoord;
       const routes = active.map(label => {
-        const v = label.y - cy;
-        const absSv = Math.abs(label.sin);
-        const vertCap = absSv > 0.02 ? maxBendAbsV / absSv : Infinity;
-        const horizCap = label.cu > 0.02 ? (maxKneeU - 4) / label.cu : Infinity;
-        const maxBendR = Math.max(minBendR, Math.min(vertCap, horizCap));
-        const baseBendR = Math.min(ringR, maxBendR);
-        return {
-          label,
-          cu: label.cu,
-          sv: label.sin,
-          hemiAngle: label.hemiAngle,
-          v,
-          anchorR: label.anchorR,
-          maxBendR,
-          bendR: baseBendR,
-          channelR: obsR,
-          bu: baseBendR * label.cu,
-          bv: baseBendR * label.sin,
-          kneeU: 24,
-          waypoint: null,
-          pureRadial: false,
-        };
+        const endAngle = Math.asin((label.y - cy) / outerR);
+        return { label, delta: endAngle - label.hemiAngle };
       });
 
-      // Stagger bend radii for contiguous displaced runs so parallel leaders never pile up
-      // and never slam onto the same vertical ceiling near 12:00 / 6:00.
-      const applyStaggerRun = (start, end, outermostAtStart) => {
-        const len = end - start + 1;
-        if (len <= 1) return;
-        const step = Math.min(3.5, 22 / (len - 1));
-        for (let k = start; k <= end; k++) {
-          const depth = outermostAtStart ? end - k : k - start;
-          const r = routes[k];
-          const desired = ringR + depth * step;
-          r.bendR = Math.min(desired, r.maxBendR);
-          r.channelR = Math.max(obsR, Math.min(r.bendR - 0.5, obsR + depth * step));
+      // Use the same intermediate radii for every route. Interpolating angles
+      // preserves their order, even when a dense cluster fans around a pole.
+      // Short chords approximate the curves without cutting through the ticks.
+      const steps = Math.max(1, ...routes.map(r => Math.ceil(Math.abs(r.delta) / 0.08)));
+      return routes.map(({ label, delta }) => {
+        const points = [[label.anchorX, label.anchorY]];
+        for (let i = 0; i < steps; i++) {
+          const t = i / steps;
+          const radius = stubR + t * (outerR - stubR);
+          const angle = label.hemiAngle + t * delta;
+          points.push([cx + sign * radius * Math.cos(angle), cy + radius * Math.sin(angle)]);
         }
-        // Enforce strictly decreasing bendR from outermost to innermost even when capped by maxBendR,
-        // stepping down gently inside [minBendR, maxBendR] so no two neighbors share a ceiling.
-        const order = [];
-        if (outermostAtStart) {
-          for (let k = start; k <= end; k++) order.push(k);
-        } else {
-          for (let k = end; k >= start; k--) order.push(k);
-        }
-        const minStep = Math.min(2.8, Math.max(0.8, (routes[order[0]].bendR - minBendR) / Math.max(1, len - 1)));
-        for (let idx = 1; idx < order.length; idx++) {
-          const outerR = routes[order[idx - 1]];
-          const innerR = routes[order[idx]];
-          const ceiling = outerR.bendR - minStep;
-          if (innerR.bendR > ceiling) {
-            innerR.bendR = Math.max(minBendR, ceiling);
-            innerR.channelR = Math.max(obsR, Math.min(innerR.channelR, innerR.bendR - 0.25));
-          }
-        }
-      };
-
-      // Upper-half downward-pushed runs (topmost item is outermost)
-      for (let i = 0; i < n; ) {
-        if (routes[i].sv < -0.05 && routes[i].v > ringR * routes[i].sv + 1.5) {
-          let j = i;
-          while (j + 1 < n && routes[j + 1].sv < -0.05 && routes[j + 1].v > ringR * routes[j + 1].sv + 1.5) {
-            j++;
-          }
-          applyStaggerRun(i, j, true);
-          i = j + 1;
-        } else {
-          i++;
-        }
-      }
-
-      // Lower-half upward-pushed runs (bottommost item is outermost)
-      for (let i = 0; i < n; ) {
-        if (routes[i].sv > 0.05 && routes[i].v < ringR * routes[i].sv - 1.5) {
-          let j = i;
-          while (j + 1 < n && routes[j + 1].sv > 0.05 && routes[j + 1].v < ringR * routes[j + 1].sv - 1.5) {
-            j++;
-          }
-          applyStaggerRun(i, j, false);
-          i = j + 1;
-        } else {
-          i++;
-        }
-      }
-
-      // Compute bend coordinates and initial exterior-cleared kneeU
-      for (const r of routes) {
-        // Pure radial-to-horizontal elbow when ray naturally reaches v cleanly
-        const sameHalf = Math.abs(r.sv) > 0.12 && r.v * r.sv > 0;
-        if (sameHalf) {
-          const rHit = r.v / r.sv;
-          const uHit = rHit * r.cu;
-          if (rHit >= ringR - 0.5 && rHit <= ringR + 26 && uHit <= maxKneeU) {
-            const innerAnchor = ringR - r.anchorR > 6;
-            const ringHalfW = Math.abs(r.v) < clearR ? Math.sqrt(clearR * clearR - r.v * r.v) : 0;
-            if (innerAnchor) {
-              // Keep explicit radial stub at ringR for inner features, then continue along ray/elbow
-              r.bendR = Math.min(ringR, r.maxBendR);
-              r.bu = r.bendR * r.cu;
-              r.bv = r.bendR * r.sv;
-              r.kneeU = Math.min(maxKneeU, Math.max(uHit, ringHalfW, r.bu + 2, 24));
-            } else {
-              r.bendR = Math.min(Math.max(rHit, ringR), r.maxBendR);
-              r.bu = r.bendR * r.cu;
-              r.bv = r.bendR * r.sv;
-              r.kneeU = Math.min(maxKneeU, Math.max(r.bu, ringHalfW, 24));
-              // Only collapse B into K when K actually lies on the radial ray itself
-              r.pureRadial = Math.abs(r.bv - r.v) < 0.75 && Math.abs(r.kneeU - r.bu) < 0.75;
-            }
-            continue;
-          }
-        }
-
-        r.bu = r.bendR * r.cu;
-        r.bv = r.bendR * r.sv;
-        const rClear = Math.max(clearR, r.bendR + 2);
-        const ringHalfW = Math.abs(r.v) < rClear ? Math.sqrt(rClear * rClear - r.v * r.v) : 0;
-        let kneeU = Math.max(r.bu, ringHalfW, 24);
-
-        // Enforce strict exterior clearance so diagonal never cuts inside channelR / obsR
-        const targetClearR = Math.max(obsR, r.channelR);
-        if (PlasmidMapEngine._segmentMinOriginDist(r.bu, r.bv, kneeU, r.v) < targetClearR - 0.25) {
-          const uTan = PlasmidMapEngine._tangentClearanceU(r.bu, r.bv, r.hemiAngle, r.v, targetClearR);
-          if (Number.isFinite(uTan) && uTan > kneeU) {
-            kneeU = Math.min(maxKneeU, uTan);
-          } else {
-            kneeU = maxKneeU;
-          }
-        }
-        r.kneeU = Math.min(maxKneeU, kneeU);
-      }
-
-      // Pairwise non-crossing & visual separation pass (fast O(n^2), n <= ~30)
-      const interpUAtV = (u1, v1, u2, v2, vQuery) => {
-        const dv = v2 - v1;
-        if (Math.abs(dv) < 1e-6) return Math.max(u1, u2);
-        const t = (vQuery - v1) / dv;
-        if (t < -1e-6 || t > 1 + 1e-6) return null;
-        return u1 + Math.max(0, Math.min(1, t)) * (u2 - u1);
-      };
-
-      for (let pass = 0; pass < 12; pass++) {
-        let changed = false;
-        for (let i = 0; i < n; i++) {
-          const ri = routes[i];
-          for (let j = i + 1; j < n; j++) {
-            const rj = routes[j];
-
-            // 0. Never let a neighbor's radial stem poke through an outer horizontal shelf or upward diagonal
-            if (rj.sv < -0.05 && rj.bu >= ri.bu - 0.5) {
-              const shelfFloorV = Math.max(ri.v, ri.bv);
-              if (rj.bv <= shelfFloorV + 1.5 && ri.v <= ri.bv + 0.5) {
-                const targetBv = shelfFloorV + 2.2;
-                const nextR = Math.max(minBendR, targetBv / rj.sv);
-                if (nextR < rj.bendR - 0.1) {
-                  rj.bendR = nextR;
-                  rj.bu = rj.bendR * rj.cu;
-                  rj.bv = rj.bendR * rj.sv;
-                  rj.pureRadial = false;
-                  changed = true;
-                }
-              }
-            }
-            if (ri.sv > 0.05 && ri.bu >= rj.bu - 0.5) {
-              const shelfCeilV = Math.min(rj.v, rj.bv);
-              if (ri.bv >= shelfCeilV - 1.5 && rj.v >= rj.bv - 0.5) {
-                const targetBv = shelfCeilV - 2.2;
-                const nextR = Math.max(minBendR, targetBv / ri.sv);
-                if (nextR < ri.bendR - 0.1) {
-                  ri.bendR = nextR;
-                  ri.bu = ri.bendR * ri.cu;
-                  ri.bv = ri.bendR * ri.sv;
-                  ri.pureRadial = false;
-                  changed = true;
-                }
-              }
-            }
-
-            // 1. Keep upper-displaced diagonal i strictly outside lower neighbor's bend point B_j
-            if (ri.v > ri.bv + 0.5 && rj.sv < -0.05 && rj.bv <= ri.v + 0.25) {
-              if (rj.bv <= ri.bv + 0.5) {
-                // Same vertical ceiling: pull inner bend point slightly inward along its ray,
-                // or lift outer bend point slightly if inner is already at minBendR.
-                const targetBv = ri.bv + 2.0;
-                if (rj.sv < -0.05) {
-                  const nextR = Math.max(minBendR, targetBv / rj.sv);
-                  if (nextR < rj.bendR - 0.1) {
-                    rj.bendR = nextR;
-                    rj.bu = rj.bendR * rj.cu;
-                    rj.bv = rj.bendR * rj.sv;
-                    rj.pureRadial = false;
-                    changed = true;
-                  } else if (ri.sv < -0.05) {
-                    const prevLimit = i > 0 ? (routes[i - 1].bv + 1.5) / ri.sv : ri.maxBendR;
-                    const liftR = Math.min(ri.maxBendR, prevLimit, ri.bendR + 1.8);
-                    if (liftR > ri.bendR + 0.1) {
-                      ri.bendR = liftR;
-                      ri.bu = ri.bendR * ri.cu;
-                      ri.bv = ri.bendR * ri.sv;
-                      ri.pureRadial = false;
-                      changed = true;
-                    }
-                  }
-                }
-              } else {
-                const dvSpan = ri.v - ri.bv;
-                const dvStep = rj.bv - ri.bv;
-                const uAtBj = ri.bu + (dvStep / dvSpan) * (ri.kneeU - ri.bu);
-                const reqUAtBj = rj.bu + minLineSep;
-                if (uAtBj < reqUAtBj) {
-                  const reqKnee = ri.bu + (dvSpan / dvStep) * (reqUAtBj - ri.bu);
-                  const nextKnee = Math.min(maxKneeU, Math.max(ri.kneeU, reqKnee));
-                  if (nextKnee > ri.kneeU + 0.1) {
-                    ri.kneeU = nextKnee;
-                    ri.pureRadial = false;
-                    changed = true;
-                  } else if (rj.sv < -0.05) {
-                    // kneeU saturated at maxKneeU: step rj inward if above minBendR, otherwise lift ri outward
-                    const uAtBjNow = ri.bu + (dvStep / dvSpan) * (ri.kneeU - ri.bu);
-                    if (uAtBjNow < rj.bu + 1.0) {
-                      const nextR = Math.max(minBendR, rj.bendR - 1.5);
-                      if (nextR < rj.bendR - 0.1) {
-                        rj.bendR = nextR;
-                        rj.bu = rj.bendR * rj.cu;
-                        rj.bv = rj.bendR * rj.sv;
-                        rj.pureRadial = false;
-                        changed = true;
-                      } else if (ri.sv < -0.05) {
-                        const prevLimit = i > 0 ? (routes[i - 1].bv + 1.5) / ri.sv : ri.maxBendR;
-                        const liftR = Math.min(ri.maxBendR, prevLimit, ri.bendR + 1.8);
-                        if (liftR > ri.bendR + 0.1) {
-                          ri.bendR = liftR;
-                          ri.bu = ri.bendR * ri.cu;
-                          ri.bv = ri.bendR * ri.sv;
-                          ri.pureRadial = false;
-                          changed = true;
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-
-            // 2. Keep lower-displaced diagonal j strictly outside upper neighbor's bend point B_i
-            if (rj.v < rj.bv - 0.5 && ri.sv > 0.05 && ri.bv >= rj.v - 0.25) {
-              if (ri.bv >= rj.bv - 0.5) {
-                const targetBv = rj.bv - 2.0;
-                if (ri.sv > 0.05) {
-                  const nextR = Math.max(minBendR, targetBv / ri.sv);
-                  if (nextR < ri.bendR - 0.1) {
-                    ri.bendR = nextR;
-                    ri.bu = ri.bendR * ri.cu;
-                    ri.bv = ri.bendR * ri.sv;
-                    ri.pureRadial = false;
-                    changed = true;
-                  } else if (rj.sv > 0.05) {
-                    const nextLimit = j + 1 < n ? (routes[j + 1].bv - 1.5) / rj.sv : rj.maxBendR;
-                    const liftR = Math.min(rj.maxBendR, nextLimit, rj.bendR + 1.8);
-                    if (liftR > rj.bendR + 0.1) {
-                      rj.bendR = liftR;
-                      rj.bu = rj.bendR * rj.cu;
-                      rj.bv = rj.bendR * rj.sv;
-                      rj.pureRadial = false;
-                      changed = true;
-                    }
-                  }
-                }
-              } else {
-                const dvSpan = rj.bv - rj.v;
-                const dvStep = rj.bv - ri.bv;
-                const uAtBi = rj.bu + (dvStep / dvSpan) * (rj.kneeU - rj.bu);
-                const reqUAtBi = ri.bu + minLineSep;
-                if (uAtBi < reqUAtBi) {
-                  const reqKnee = rj.bu + (dvSpan / dvStep) * (reqUAtBi - rj.bu);
-                  const nextKnee = Math.min(maxKneeU, Math.max(rj.kneeU, reqKnee));
-                  if (nextKnee > rj.kneeU + 0.1) {
-                    rj.kneeU = nextKnee;
-                    rj.pureRadial = false;
-                    changed = true;
-                  } else if (ri.sv > 0.05) {
-                    const uAtBiNow = rj.bu + (dvStep / dvSpan) * (rj.kneeU - rj.bu);
-                    if (uAtBiNow < ri.bu + 1.0) {
-                      const nextR = Math.max(minBendR, ri.bendR - 1.5);
-                      if (nextR < ri.bendR - 0.1) {
-                        ri.bendR = nextR;
-                        ri.bu = ri.bendR * ri.cu;
-                        ri.bv = ri.bendR * ri.sv;
-                        ri.pureRadial = false;
-                        changed = true;
-                      } else if (rj.sv > 0.05) {
-                        const nextLimit = j + 1 < n ? (routes[j + 1].bv - 1.5) / rj.sv : rj.maxBendR;
-                        const liftR = Math.min(rj.maxBendR, nextLimit, rj.bendR + 1.8);
-                        if (liftR > rj.bendR + 0.1) {
-                          rj.bendR = liftR;
-                          rj.bu = rj.bendR * rj.cu;
-                          rj.bv = rj.bendR * rj.sv;
-                          rj.pureRadial = false;
-                          changed = true;
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-
-            // 3. Keep diagonals i and j separated where their vertical intervals overlap
-            if (ri.v > ri.bv + 0.5) {
-              const uJAtVi = interpUAtV(rj.bu, rj.bv, rj.kneeU, rj.v, ri.v);
-              if (uJAtVi !== null && ri.kneeU < uJAtVi + minLineSep) {
-                const nextKnee = Math.min(maxKneeU, uJAtVi + minLineSep);
-                if (nextKnee > ri.kneeU + 0.1) {
-                  ri.kneeU = nextKnee;
-                  ri.pureRadial = false;
-                  changed = true;
-                }
-              }
-            }
-            if (rj.v < rj.bv - 0.5) {
-              const uIAtVj = interpUAtV(ri.bu, ri.bv, ri.kneeU, ri.v, rj.v);
-              if (uIAtVj !== null && rj.kneeU < uIAtVj + minLineSep) {
-                const nextKnee = Math.min(maxKneeU, uIAtVj + minLineSep);
-                if (nextKnee > rj.kneeU + 0.1) {
-                  rj.kneeU = nextKnee;
-                  rj.pureRadial = false;
-                  changed = true;
-                }
-              }
-            }
-          }
-        }
-        if (!changed) break;
-      }
-
-      // Outer-corner waypoint fallback:
-      // 1) If an extreme pole-displaced diagonal dips inside maxAnchorR, route outside maxAnchorR.
-      // 2) If a saturated diagonal still clips a neighbor's bend point B_j, bend cleanly around B_j.
-      for (let i = 0; i < n; i++) {
-        const r = routes[i];
-        if (PlasmidMapEngine._segmentMinOriginDist(r.bu, r.bv, r.kneeU, r.v) < maxAnchorR + 0.25) {
-          const wv = r.bv;
-          const rWall = Math.max(maxAnchorR + 3, obsR + 1);
-          const minWallU = Math.abs(wv) < rWall ? Math.sqrt(rWall * rWall - wv * wv) : 24;
-          const wu = Math.min(maxKneeU, Math.max(r.kneeU, minWallU, r.bu + 6));
-          if (Math.hypot(wu - r.bu, wv - r.bv) > 1.5 && Math.hypot(r.kneeU - wu, r.v - wv) > 1.5) {
-            r.waypoint = { u: wu, v: wv };
-            r.pureRadial = false;
-          }
-        }
-        if (!r.waypoint && r.v > r.bv + 0.5) {
-          let bestW = null;
-          for (let j = i + 1; j < n; j++) {
-            const rj = routes[j];
-            if (rj.bv > r.bv + 0.02 && rj.bv < r.v - 0.25) {
-              const uAtBj = r.bu + ((rj.bv - r.bv) / (r.v - r.bv)) * (r.kneeU - r.bu);
-              if (uAtBj < rj.bu + 1.2) {
-                const wu = Math.min(maxKneeU, Math.max(r.bu + 2, rj.bu + minLineSep));
-                const wv = rj.bv - 1.2;
-                if (!bestW || wu > bestW.u) bestW = { u: wu, v: wv };
-              }
-            }
-          }
-          if (
-            bestW &&
-            Math.hypot(bestW.u - r.bu, bestW.v - r.bv) > 1.0 &&
-            Math.hypot(r.kneeU - bestW.u, r.v - bestW.v) > 1.0
-          ) {
-            r.waypoint = bestW;
-            r.pureRadial = false;
-          }
-        }
-        if (!r.waypoint && r.v < r.bv - 0.5) {
-          let bestW = null;
-          for (let j = i - 1; j >= 0; j--) {
-            const rj = routes[j];
-            if (rj.bv < r.bv - 0.02 && rj.bv > r.v + 0.25) {
-              const uAtBj = r.bu + ((r.bv - rj.bv) / (r.bv - r.v)) * (r.kneeU - r.bu);
-              if (uAtBj < rj.bu + 1.2) {
-                const wu = Math.min(maxKneeU, Math.max(r.bu + 2, rj.bu + minLineSep));
-                const wv = rj.bv + 1.2;
-                if (!bestW || wu > bestW.u) bestW = { u: wu, v: wv };
-              }
-            }
-          }
-          if (
-            bestW &&
-            Math.hypot(bestW.u - r.bu, bestW.v - r.bv) > 1.0 &&
-            Math.hypot(r.kneeU - bestW.u, r.v - bestW.v) > 1.0
-          ) {
-            r.waypoint = bestW;
-            r.pureRadial = false;
-          }
-        }
-      }
-
-      const fmt = PlasmidMapEngine.formatCoord;
-      const toX = u => (isRight ? cx + u : cx - u);
-      const toY = v => cy + v;
-
-      return routes.map(r => {
-        const { label } = r;
-        const kneeX = toX(r.kneeU);
-        const textX = isRight ? kneeX + elbowLength : kneeX - elbowLength;
-        const endX = textX - (isRight ? 3 : -3);
-
-        const rawPts = [[label.anchorX, label.anchorY]];
-        const bx = toX(r.bu);
-        const by = toY(r.bv);
-        const keepBend =
-          !r.pureRadial &&
-          (Math.hypot(bx - label.anchorX, by - label.anchorY) > 0.75 || ringR - label.anchorR > 6) &&
-          Math.hypot(kneeX - bx, label.y - by) > 0.75;
-        if (keepBend) {
-          rawPts.push([bx, by]);
-        }
-        if (r.waypoint) {
-          rawPts.push([toX(r.waypoint.u), toY(r.waypoint.v)]);
-        }
-        rawPts.push([kneeX, label.y], [endX, label.y]);
+        const kneeU = Math.sqrt(outerR ** 2 - (label.y - cy) ** 2);
+        const kneeX = cx + sign * kneeU;
+        const vertical = label.kind === 'enzyme' && enzymeLabelLayout === 'vertical';
+        const textX = cx + sign * (vertical ? column : Math.min(column, kneeU + elbowLength));
+        points.push([kneeX, label.y], [textX - sign * 3, label.y]);
 
         return {
           ...label,
           kneeX,
           textX,
           textAnchor: isRight ? 'start' : 'end',
-          points: rawPts.map(([px, py]) => `${fmt(px)},${fmt(py)}`).join(' '),
+          points: points.map(([x, y]) => `${fmt(x)},${fmt(y)}`).join(' '),
         };
       });
     };
