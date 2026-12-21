@@ -195,7 +195,7 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
     });
   });
 
-  it('synchronizes restriction enzyme settings across Sequence Track, Gene Track, and Plasmid View', () => {
+  it('keeps restriction enzyme settings independent across Sequence Track, Gene Track, and Plasmid View', () => {
     const store = {
       genes: {
         showRestrictionSites: true,
@@ -248,7 +248,7 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
     };
     browser.trackRenderer = trackRenderer;
 
-    // 1. Choose "type-iis" from Sequence Track menu -> enables Sequence Track and syncs Gene Track + Plasmid View
+    // 1. Choose "type-iis" from Sequence Track menu -> only updates Sequence Track
     const anchor = document.createElement('button');
     document.body.append(anchor);
     GeneRestrictionOverlay.openHeaderMenu(trackRenderer, anchor, { targetTrack: 'sequence' });
@@ -258,15 +258,22 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
 
     expect(store.sequence.showRestrictionSites).toBe(true);
     expect(store.sequence.restrictionEnzymeSet).toBe('type-iis');
-    expect(store.genes.restrictionEnzymeSet).toBe('type-iis');
-    expect(configStore.plasmidEnzymePrefs.activeSet).toBe('type-iis');
-    expect(plasmidView.setEnzymeSet).toHaveBeenCalledWith(
-      'type-iis',
-      expect.objectContaining({ reveal: false, skipSharedSync: true })
-    );
+    expect(store.genes.restrictionEnzymeSet).toBe('unique-six-plus');
+    expect(configStore.plasmidEnzymePrefs.activeSet).toBeUndefined();
+    expect(plasmidView.setEnzymeSet).not.toHaveBeenCalled();
+    expect(trackRenderer.applySettingsToTrack).not.toHaveBeenCalled();
+    expect(browser.refreshSequenceTrack).toHaveBeenCalledOnce();
+
+    // 2. Choose "neb" from Gene Track menu -> only updates Gene Track
+    GeneRestrictionOverlay.openHeaderMenu(trackRenderer, anchor, { targetTrack: 'genes' });
+    document.querySelector('.genes-restriction-menu [data-enzyme-set="neb"]').click();
+
+    expect(store.genes.restrictionEnzymeSet).toBe('neb');
+    expect(store.sequence.restrictionEnzymeSet).toBe('type-iis');
+    expect(plasmidView.setEnzymeSet).not.toHaveBeenCalled();
     expect(trackRenderer.applySettingsToTrack).toHaveBeenCalledWith('genes', store.genes);
 
-    // 2. Verify Sequence Track settings template & collection
+    // 3. Verify Sequence Track settings template & collection
     const modal = document.createElement('div');
     modal.innerHTML = TrackSettingsTemplates.createSequenceSettingsContent(store.sequence);
     modal.querySelector('#sequenceShowRestrictionSites').checked = true;
@@ -463,7 +470,7 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
     utils.hideRestrictionCleavagePreview();
   });
 
-  it('refreshes Sequence Track via displayEnhancedSequence when PlasmidView changes enzyme set without refreshSequenceTrack', () => {
+  it('refreshes Sequence Track via displayEnhancedSequence when Sequence Track enzyme set changes without refreshSequenceTrack', () => {
     const seq = 'AAAAAGAATTCAAAAAGCGGCCGCAAAAA';
     const store = {
       genes: { showRestrictionSites: false, restrictionEnzymeSet: 'unique-six-plus' },
@@ -479,22 +486,24 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
       currentChromosome: 'pUC19',
       currentSequence: { pUC19: seq },
       sequenceUtils,
-      trackRenderer: {
-        getTrackSettings: type => ({ ...store[type] }),
-        saveTrackSettings: vi.fn((type, next) => {
-          store[type] = next;
-        }),
-        applySettingsToTrack: vi.fn(),
-      },
     };
-    const plasmidView = { browser };
+    const trackRenderer = {
+      genomeBrowser: browser,
+      getTrackSettings: type => ({ ...store[type] }),
+      saveTrackSettings: vi.fn((type, next) => {
+        store[type] = next;
+      }),
+      applySettingsToTrack: vi.fn(),
+    };
 
-    GeneRestrictionOverlay.syncSharedEnzymeConfig(plasmidView, {
-      source: 'plasmid',
-      enzymeSet: 'six-plus',
-    });
+    GeneRestrictionOverlay.applySettingsPatch(
+      trackRenderer,
+      { restrictionEnzymeSet: 'six-plus' },
+      { targetTrack: 'sequence' }
+    );
 
     expect(store.sequence.restrictionEnzymeSet).toBe('six-plus');
+    expect(store.genes.restrictionEnzymeSet).toBe('unique-six-plus');
     expect(sequenceUtils.syncSequenceHeaderToggleButtons).toHaveBeenCalledWith(store.sequence);
     expect(sequenceUtils.clearRenderCache).toHaveBeenCalledOnce();
     expect(sequenceUtils.displayEnhancedSequence).toHaveBeenCalledWith('pUC19', seq);

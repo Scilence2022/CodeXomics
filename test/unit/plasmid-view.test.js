@@ -971,6 +971,78 @@ describe('Plasmid view', () => {
     }
   });
 
+  it('keeps Plasmid View enzyme sets independent from linear tracks and surfaces multi-cutters under maxMapEnzymes', async () => {
+    const browser = await parse(fixture);
+    const trackStore = {
+      genes: { showRestrictionSites: true, restrictionEnzymeSet: 'unique-six-plus' },
+      sequence: { showRestrictionSites: true, restrictionEnzymeSet: 'unique-six-plus' },
+    };
+    browser.trackRenderer = {
+      getTrackSettings: type => ({ ...trackStore[type] }),
+      saveTrackSettings: vi.fn((type, next) => {
+        trackStore[type] = next;
+      }),
+      applySettingsToTrack: vi.fn(),
+    };
+
+    const makeUnique = (name, pos) => ({
+      name,
+      recognition: 'GAATTC',
+      pattern: 'G^AATTC',
+      cuts: 1,
+      isUnique: true,
+      sites: [{ topCut0: pos, cutPos: pos + 1 }],
+    });
+    const makeDual = (name, p1, p2) => ({
+      name,
+      recognition: 'GGATCC',
+      pattern: 'G^GATCC',
+      cuts: 2,
+      isUnique: false,
+      sites: [
+        { topCut0: p1, cutPos: p1 + 1 },
+        { topCut0: p2, cutPos: p2 + 1 },
+      ],
+    });
+    const uniques = Array.from({ length: 6 }, (_, i) => makeUnique(`Uni${i + 1}`, i * 2));
+    const duals = Array.from({ length: 4 }, (_, i) => makeDual(`Dual${i + 1}`, i * 2 + 1, i * 2 + 12));
+
+    const mockFind = vi.spyOn(PlasmidMapEngine, 'findCircularRestrictionSites').mockImplementation((_, opts = {}) => {
+      if (opts.maxCuts === 1) return uniques;
+      return [...uniques, ...duals];
+    });
+    try {
+      const { view } = attachView(browser);
+      el('plasmidModeBtn').click();
+      view.applyEnzymePreferences({ ...view.enzymePrefs, maxMapEnzymes: 4 }, { save: false });
+
+      const mapEnzymeNames = () =>
+        [...new Set([...el('plasmidMapEnzymes').querySelectorAll('line')].map(line => line.dataset.enzyme))];
+
+      // On unique-cutters, only unique cutters are shown and truncation is reported
+      view.setEnzymeSet('unique-cutters', { reveal: true });
+      expect(mapEnzymeNames()).toEqual(['Uni1', 'Uni2', 'Uni3', 'Uni4']);
+      expect(el('plasmidEnzymeStatus').textContent).toContain('6 enzymes match (4 shown on map)');
+      expect(el('plasmidLabelCount').hidden).toBe(false);
+      expect(el('plasmidLabelCount').textContent).toContain('4 of 6 enzymes on map');
+
+      // Switching to unique-dual surfaces dual cutters on the map instead of keeping the exact same 4 uniques
+      view.setEnzymeSet('unique-dual', { reveal: true });
+      const dualMapNames = mapEnzymeNames();
+      expect(dualMapNames).toHaveLength(4);
+      expect(dualMapNames.some(name => name.startsWith('Dual'))).toBe(true);
+      expect(dualMapNames.some(name => name.startsWith('Uni'))).toBe(true);
+      expect(el('plasmidEnzymeStatus').textContent).toContain('10 enzymes match (4 shown on map)');
+
+      // Linear track settings remain untouched
+      expect(trackStore.genes.restrictionEnzymeSet).toBe('unique-six-plus');
+      expect(trackStore.sequence.restrictionEnzymeSet).toBe('unique-six-plus');
+      expect(browser.trackRenderer.saveTrackSettings).not.toHaveBeenCalled();
+    } finally {
+      mockFind.mockRestore();
+    }
+  });
+
   it('preserves feature qualifiers and compound locations in CRLF GenBank records', async () => {
     const browser = await parse(fixture.replace(/\n/g, '\r\n'));
     const feature = browser.currentAnnotations.CIRCLE[0];
