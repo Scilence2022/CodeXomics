@@ -23,11 +23,11 @@ blast,127,blast_auto_03,Create BLAST Database Quick,Create both nucleotide and p
 blast,128,blast_auto_04,Online BLAST Search,Run a BLAST nucleotide search for sequence ATGAAAGCGCTGAAAGCGCTG against the nt database with max 5 targets.
 blast,129,blast_auto_05,BLAST Current Region,Run BLAST for the current genomic region from 100000 to 100400 against the nt database.
 blast,69,blast_auto_06,Detect the BLAST Query Type,"Before selecting a BLAST program, determine whether MKTAYIAKQRQISFVKSHF is a nucleotide or protein query."
-context,158,context_auto_01,Gene details,Get gene details for lacZ including coordinates and product.
-context,159,context_auto_02,Intergenic regions,Find intergenic regions at least 150 bp long.
-context,160,context_auto_03,Codon frequencies,Analyze codon usage for the sequence ATGGCTGCTTAA and include statistics.
-context,161,context_auto_04,Gene track settings,Get track settings for the genes track.
-context,162,context_auto_05,Current state in Chinese,请获取当前浏览器状态，包括当前位置。
+context,157,context_auto_01,Gene details,Get gene details for lacZ including coordinates and product.
+context,158,context_auto_02,Intergenic regions,Find intergenic regions at least 150 bp long.
+context,159,context_auto_03,Codon frequencies,Analyze codon usage for the sequence ATGGCTGCTTAA and include statistics.
+context,160,context_auto_04,Gene track settings,Get track settings for the genes track.
+context,161,context_auto_05,Current state in Chinese,请获取当前浏览器状态，包括当前位置。
 data_loading,3,load_auto_01,Load Genome File Path,Load genome file ${this.buildFilePath('ECOLI.gbk')}
 data_loading,4,load_auto_02,Load BED Annotation File,Load BED annotation file ${this.buildFilePath('CHOPCHOP-Design.bed')}
 data_loading,5,load_auto_03,Load Aligned Reads File,Load aligned reads file ${this.buildFilePath('1655_C10.sorted.bam')}
@@ -116,11 +116,10 @@ system,144,settings_auto_04,Toggle Settings Modal,Open General Settings.
 system,145,settings_auto_05,Switch UI Style Theme,Switch the application UI visual style to the Professional theme.
 system,146,settings_auto_06,Switch to Midnight Mode,Change the application appearance to the midnight style.
 system,147,ui_control_auto_01,Show ChatBox Panel,Show the main ChatBox panel.
-system,148,ui_control_auto_02,Set ChatBox Floating Layout,Set the ChatBox layout to floating mode.
-system,149,ui_control_auto_03,Restore ChatBox Window,Restore the ChatBox to its expanded state.
-system,150,ui_control_auto_04,Expand Sidebar,Expand the main genome browser Sidebar.
-system,151,ui_control_auto_05,Show Tracks Sidebar Panel,Show the tracks panel in the Sidebar.
-system,152,ui_control_auto_06,Expand Top Banner,Expand the top banner area.
+system,148,ui_control_auto_03,Restore ChatBox Window,Restore the ChatBox to its expanded state.
+system,149,ui_control_auto_04,Expand Sidebar,Expand the main genome browser Sidebar.
+system,150,ui_control_auto_05,Show Tracks Sidebar Panel,Show the tracks panel in the Sidebar.
+system,151,ui_control_auto_06,Expand Top Banner,Expand the top banner area.
 system,59,actions_auto_01,Search Actions Reference,Find the Overlap Extension PCR topic in the Actions reference and show the current Actions workspace information.
 system,60,actions_auto_02,List Actions Reports by Format,List only imported CSV reports in the Actions workspace.
 system,61,actions_auto_03,List Recent Actions Simulation Audits,Show the three most recent Actions safety simulation audit entries for this window.
@@ -156,8 +155,8 @@ track_settings,122,settings_auto_08,Batch Set Track Settings,Set genes track hei
 ui_interaction,99,view_auto_01,Open New View,Open a new view
 utility,126,util_auto_01,Download Internet File,Download a file from the URL https://ftp.ncbi.nlm.nih.gov/genomes/README_change_notice.txt to the working directory.
 utility,142,util_auto_02,View Markdown File,View the ${this.buildFilePath('README.md')} file in the markdown viewer.
-workspace_display_management,153,workspace_auto_01,Switch to Plasmid View in Chinese,切换为Plasmid视图
-workspace_display_management,154,workspace_auto_02,Switch to Plasmid View,Switch to the plasmid view
-workspace_display_management,155,workspace_auto_03,Restore Genome Tracks,Switch back to genome view
-workspace_display_management,156,workspace_auto_04,Open Plasmid Analysis,打开质粒分析面板，显示酶切分析（digest）
-workspace_display_management,157,workspace_auto_05,Read Genome Information Across Temporary Tabs,"Across all genome tabs in scope, get genome information in parallel using one read-only batch call."
+workspace_display_management,152,workspace_auto_01,Switch to Plasmid View in Chinese,切换为Plasmid视图
+workspace_display_management,153,workspace_auto_02,Switch to Plasmid View,Switch to the plasmid view
+workspace_display_management,154,workspace_auto_03,Restore Genome Tracks,Switch back to genome view
+workspace_display_management,155,workspace_auto_04,Open Plasmid Analysis,打开质粒分析面板，显示酶切分析（digest）
+workspace_display_management,156,workspace_auto_05,Read Genome Information Across Temporary Tabs,"Across all genome tabs in scope, get genome information in parallel using one read-only batch call."

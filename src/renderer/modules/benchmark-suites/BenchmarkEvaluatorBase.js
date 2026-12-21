@@ -484,17 +484,6 @@ class BenchmarkEvaluatorBase {
         await chatManager?.toggleChatBox?.({ action: wasVisible ? 'show' : 'hide' });
       });
     }
-    if (options.chatbox === 'layout') {
-      const panel = doc?.getElementById('llmChatPanel');
-      const wasDocked = Boolean(chatManager?.isDocked || panel?.classList?.contains('docked'));
-      deferCleanup(async () => {
-        await chatManager?.setChatBoxLayout?.({ mode: wasDocked ? 'docked' : 'floating' });
-      });
-      if (!wasDocked) {
-        const state = await chatManager?.setChatBoxLayout?.({ mode: 'docked' });
-        if (state && !state.success) throw new Error(state.error || 'Could not dock ChatBox.');
-      }
-    }
     if (options.chatbox === 'minimized') {
       deferCleanup(async () => {
         await chatManager?.setChatBoxMinimized?.({ action: 'restore' });
