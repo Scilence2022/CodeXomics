@@ -6,6 +6,7 @@
     <script src="modules/ThemeManager.js" data-theme-window></script>
     <title data-i18n-copy>CodeXomics Workspace</title>
     <script defer src="modules/I18nManager.js" data-i18n-standalone></script>
+    <script src="modules/WorkspaceTabLabels.js"></script>
     <script src="../shared/workspace-shortcuts.js"></script>
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
     <link rel="stylesheet" href="css/text-selection.css" />
@@ -719,6 +720,7 @@
 
         let documentTabs = [];
         let genomeSnapshot;
+        window.addEventListener('app-language-changed', () => render(genomeSnapshot));
         window.electronAPI?.onDocumentTabsUpdated?.(readers => {
           documentTabs = readers;
           render(genomeSnapshot);
@@ -765,13 +767,12 @@
             updateWorkspaceDevToolsButton(snapshot.devToolsOpen, snapshot.devToolsErrorCount);
           }
 
+          const labels = window.workspaceTabLabels(tabs);
           for (const tab of tabs) {
             const tabButton = document.createElement('button');
             tabButton.type = 'button';
             tabButton.className = `workspace-tab${tab.isActive ? ' active' : ''}`;
-            const isNewTab = !tab.genomeName && tab.title === 'New Tab';
-            if (isNewTab) tabButton.setAttribute('data-i18n-copy-attrs', 'title');
-            tabButton.title = tab.title || tab.windowId;
+            tabButton.title = labels.get(tab.windowId);
             tabButton.dataset.windowId = tab.windowId;
             if (tab.isDocument) tabButton.dataset.documentId = tab.id;
 
@@ -783,8 +784,7 @@
 
             const title = document.createElement('span');
             title.className = 'workspace-tab-title';
-            if (isNewTab) title.setAttribute('data-i18n-copy', '');
-            title.textContent = tab.title || tab.windowId;
+            title.textContent = tabButton.title;
 
             const closeButton = document.createElement('button');
             closeButton.type = 'button';

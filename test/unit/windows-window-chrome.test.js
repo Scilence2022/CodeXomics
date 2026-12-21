@@ -105,6 +105,7 @@ describe('Windows and Linux window chrome', () => {
       url: 'http://localhost/src/renderer/workspace-host.html',
       runScripts: 'dangerously',
       beforeParse(win) {
+        win.eval(fs.readFileSync(path.resolve(process.cwd(), 'src/renderer/modules/WorkspaceTabLabels.js'), 'utf8'));
         Object.defineProperty(win, 'innerWidth', { value: 1400, configurable: true });
         Object.defineProperty(win.navigator, 'windowControlsOverlay', {
           configurable: true,
@@ -164,6 +165,7 @@ describe('Windows and Linux window chrome', () => {
       url: 'http://localhost/src/renderer/workspace-host.html',
       runScripts: 'dangerously',
       beforeParse(win) {
+        win.eval(fs.readFileSync(path.resolve(process.cwd(), 'src/renderer/modules/WorkspaceTabLabels.js'), 'utf8'));
         win.electronAPI = {
           platform: 'darwin',
           getWindowTabs: () =>
@@ -188,10 +190,11 @@ describe('Windows and Linux window chrome', () => {
 
     try {
       await new Promise(resolve => setTimeout(resolve, 0));
-      docTabsListener?.([{ id: 42, index: 2, title: 'Project Manager', kind: 'project', isActive: false }]);
+      docTabsListener?.([{ id: 42, index: 2, title: 'Project Manager - CodeXomics', kind: 'project', isActive: false }]);
       const { document } = dom.window;
 
       expect(document.querySelectorAll('.workspace-tab')).toHaveLength(3);
+      expect(document.querySelector('[data-document-id="42"]').title).toBe('Project Manager');
       expect(document.querySelectorAll('.workspace-tab-detach')).toHaveLength(0);
 
       // Right-click genome tab
