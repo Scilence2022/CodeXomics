@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const ScreenshotManager = require('../../src/renderer/modules/ScreenshotManager.js');
@@ -37,6 +39,20 @@ describe('ScreenshotManager', () => {
     expect(svg).not.toMatch(/prevBtnGenome|nextBtnGenome/);
     expect(document.querySelectorAll('#genomeNavigation button')).toHaveLength(2);
     document.body.innerHTML = '';
+
+    const modalsCss = readFileSync(resolve(__dirname, '../../src/renderer/css/modals.css'), 'utf8');
+    const captureRule = modalsCss.match(/:root\.capture-genome-content #genomeNavigation[\s\S]*?\{([\s\S]*?)\}/);
+    expect(captureRule).toBeTruthy();
+    expect(captureRule[1]).toContain('visibility: hidden !important;');
+    expect(captureRule[1]).toContain('transition: none !important;');
+
+    const mainInterfaceCss = readFileSync(
+      resolve(__dirname, '../../src/renderer/css/legacy/01-main-interface.css'),
+      'utf8'
+    );
+    const navBtnRule = mainInterfaceCss.match(/\.nav-btn\s*\{([\s\S]*?)\}/);
+    expect(navBtnRule).toBeTruthy();
+    expect(navBtnRule[1]).not.toMatch(/transition:\s*all\b/);
   });
 
   it.each(['visible_tracks', 'track', 'plasmid_view'])(
