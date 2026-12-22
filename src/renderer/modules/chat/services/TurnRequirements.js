@@ -119,8 +119,16 @@ class TurnRequirements {
       Boolean(ChatRequestLanguage.workspaceAction(originalMessage));
     const knowledgeAction = /\b(?:calculate|compute|analy[sz]e|show)\b/.test(message);
     const contextRequiredAction =
-      /\b(?:calculate|compute|analy[sz]e|assess|predict|show|find|search|locate|open|fetch|retrieve|inspect|read|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)\b/.test(
+      /\b(?:calculate|compute|analy[sz]e|assess|predict|summari[sz]e|translate|compare|extract|identify|detect|list|check|generate|convert|show|find|search|locate|open|fetch|retrieve|inspect|read|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)\b/.test(
         message
+      ) || /^(?:计算|分析|翻译|列出)/.test(ChatRequestLanguage.stripChineseLead(source));
+    const humanLanguageTranslation =
+      (/\btranslate\b[\s\S]*\b(?:into|to)\s+(?:chinese|mandarin|english|japanese|korean|french|german|spanish|italian|portuguese|russian|arabic|hindi)\b/.test(
+        message
+      ) ||
+        /(?:翻译|译)[成为]/.test(source)) &&
+      !/\b(?:proteins?|amino\s+acids?|peptides?|codons?|orfs?|nucleotides?)\b|氨基酸|蛋白|密码子/.test(
+        `${message} ${source}`
       );
     const genomicsOrAppContext =
       /\b(?:genomes?|genes?|dna|rna|sequences?|annotations?|features?|chromosomes?|tracks?|tabs?|windows?|files?|projects?|images?|primers?|proteins?|blast|tools?|codons?|gc|domains?|motifs?|regions?|positions?|views?|browsers?|states?|tasks?|actions?|bookmarks?|settings?|themes?|styles?|modes?|models?|providers?|options?|sidebars?|panels?|banners?|modals?|plugins?|workflows?|benchmarks?|databases?|uniprot|interpro|reports?|screenshots?|director(?:y|ies)|folders?|reads|variants?|wig|operons?|fasta|genbank|bed|gff|vcf|molecular|translations?|snapshots?|plasmids?)\b/.test(
@@ -146,6 +154,7 @@ class TurnRequirements {
     }
     return (
       actionRequest &&
+      !humanLanguageTranslation &&
       (!contextRequiredAction || genomicsOrAppContext) &&
       (!knowledgeAction || (genomicsOrAppContext && !conceptualKnowledgeRequest)) &&
       !clarification

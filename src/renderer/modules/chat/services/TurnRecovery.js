@@ -194,7 +194,15 @@ class TurnRecovery {
       const failedExecutionWasExplained =
         toolExecutionState?.records?.some(record => record.status === 'failed') &&
         /\b(?:could not|unable|failed|not found|unavailable|cannot|can(?:'|’)t)\b/i.test(responseText);
-      if (!failedExecutionWasExplained) {
+      const readOnlyDocumentOnlyAnswer =
+        Array.isArray(chat.activeTurnTarget?.documentContext) &&
+        chat.activeTurnTarget.documentContext.length > 0 &&
+        typeof chat.resolveScopedWindowIds === 'function' &&
+        chat.resolveScopedWindowIds().length === 0 &&
+        this.isCleanCompletionStop(responseAnalysis) &&
+        responseText.trim().length > 0 &&
+        chat.getOutstandingRequestSteps(toolExecutionState).length === 0;
+      if (!failedExecutionWasExplained && !readOnlyDocumentOnlyAnswer) {
         reason = 'an actionable request ended without a verified successful tool execution';
       }
     }
