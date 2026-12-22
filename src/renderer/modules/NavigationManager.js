@@ -1057,7 +1057,7 @@ class NavigationManager {
   initializeWheelZoomSettings() {
     // Wait for GeneralSettingsManager to be available
     setTimeout(() => {
-      if (window.generalSettingsManager && window.generalSettingsManager.settings) {
+      if (typeof window !== 'undefined' && window.generalSettingsManager && window.generalSettingsManager.settings) {
         const settings = window.generalSettingsManager.settings;
         this.configureWheelZoom({
           enabled: settings.enableWheelZoom,

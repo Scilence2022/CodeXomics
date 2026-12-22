@@ -1793,3 +1793,94 @@ describe('read-only benchmark tools retry eligibility', () => {
     expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'stop_benchmark' }])).toBe(false);
   });
 });
+
+describe('document reading, summarization, and human-language translation prompts', () => {
+  it.each([
+    'Can you summarize the paper for me in chinese?',
+    'Summarize this paper in Chinese',
+    'Please summarize the abstract',
+    'Translate this paper to Chinese',
+    'Translate the abstract about the talB gene into Chinese',
+    'Compare these two papers',
+    'Extract the main findings from the paper',
+    'List the key takeaways from the paper',
+    'Check my grammar in this paragraph',
+    '请翻译这篇论文的摘要',
+    '列出这篇论文的要点',
+    '分析这篇论文的主要发现',
+  ])('keeps pure reading/summarization/translation prompts conversational: %s', prompt => {
+    const manager = Object.create(ChatManager.prototype);
+    expect(manager.requestRequiresToolExecutionAnywhere(prompt)).toBe(false);
+
+    const decision = manager.getModelTurnRecoveryDecision(
+      {
+        text: '这篇论文研究了大肠杆菌 K-12 的 talB 基因及其编码的转醛醇酶 B。',
+        stopReason: 'stop',
+        toolCalls: [],
+        invalidToolCalls: [],
+        isEmpty: false,
+      },
+      { originalMessage: prompt, records: [] },
+      1,
+      20
+    );
+    expect(decision.action).toBe('complete');
+  });
+
+  it.each([
+    'Summarize the current genome',
+    'Translate the lysC gene sequence',
+    'Translate this DNA sequence into protein',
+    'Compare the two genomes',
+    'Extract the sequence of lysC',
+    'List all chromosomes in the loaded genome',
+    'Check if BLAST is installed',
+    '翻译这个基因序列',
+    '列出当前基因组的所有染色体',
+  ])('still requires tool execution when genomics or app context is present: %s', prompt => {
+    const manager = Object.create(ChatManager.prototype);
+    expect(manager.requestRequiresToolExecutionAnywhere(prompt)).toBe(true);
+  });
+
+  it('completes clean answers about read-only workspace document tabs even when the question mentions biological terms', () => {
+    const manager = Object.create(ChatManager.prototype);
+    manager.activeTurnTarget = {
+      mode: 'active',
+      scope: { mode: 'active', windowIds: ['doc-pubmed-1'] },
+      activeWindowId: 'doc-pubmed-1',
+      targetIds: ['doc-pubmed-1'],
+      windows: [{ windowId: 'doc-pubmed-1', title: 'PubMed', documentKind: 'web' }],
+      documentContext: [{ title: 'Transaldolase B of Escherichia coli K-12', text: 'Abstract text...' }],
+    };
+
+    const summaryPrompt = 'Can you summarize what this paper says about the talB gene and protein purification in chinese?';
+    const summaryDecision = manager.getModelTurnRecoveryDecision(
+      {
+        text: '论文通过高拷贝载体过表达 talB 基因，并经硫酸铵沉淀与两步阴离子交换层析纯化得到均质蛋白。',
+        stopReason: 'stop',
+        toolCalls: [],
+        invalidToolCalls: [],
+        isEmpty: false,
+      },
+      { originalMessage: summaryPrompt, records: [] },
+      1,
+      20
+    );
+    expect(summaryDecision.action).toBe('complete');
+
+    // Explicit workspace/UI actions still require a tool call even when a read-only document tab is active.
+    const switchDecision = manager.getModelTurnRecoveryDecision(
+      {
+        text: 'Switched to ECOLI.gbk.',
+        stopReason: 'stop',
+        toolCalls: [],
+        invalidToolCalls: [],
+        isEmpty: false,
+      },
+      { originalMessage: 'Switch to the ECOLI.gbk tab', records: [] },
+      1,
+      20
+    );
+    expect(switchDecision.action).toBe('retry');
+  });
+});
