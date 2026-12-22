@@ -598,6 +598,57 @@ describe('ipc-workspace-chat handlers', () => {
     }
   });
 
+  it('formats peer agent names concisely from active genome, document, or cleaned window title', async () => {
+    const handlers = new Map();
+    const makeHost = (number, title) => ({
+      workspaceId: 'workspace_host_' + number + '_1',
+      window: fakeWindow({ title }),
+      viewIds: [],
+      documents: new Map(),
+      stripOrder: [],
+      chatView: fakeWindow(),
+      agentReady: true,
+    });
+    const viewer = makeHost(1, 'CodeXomics v0.800 [win_1_1797911079037] - /Users/song/data/PBR322.gb');
+    const genomeHost = makeHost(2, 'CodeXomics v0.800 [win_2_1797911079037] - /Users/song/data/PBR322.gb');
+    const rawPathHost = makeHost(3, 'CodeXomics v0.800 [win_3_1797911079037] - /Users/song/data/ECOLI.gbk');
+    const emptyHost = makeHost(4, 'CodeXomics v0.800 [win_4_1797911079037]');
+    const docHost = makeHost(5, 'Molecular Actions');
+    const longDocHost = makeHost(6, 'CodeXomics');
+    genomeHost.activeViewId = 'win_2';
+    genomeHost.viewIds.push('win_2');
+    docHost.documents.set(1, { contextId: 'doc-1', title: 'Molecular Actions', kind: 'tool', isDestroyed: () => false });
+    docHost.activeDocumentId = 1;
+    longDocHost.documents.set(2, {
+      contextId: 'doc-2',
+      title: 'Comprehensive comparative genomics of Escherichia coli strains · CodeXomics',
+      kind: 'citation',
+      isDestroyed: () => false,
+    });
+    longDocHost.activeDocumentId = 2;
+
+    const registry = registryOf([['win_2', fakeWindow(), 'PBR322.gb']]);
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+      toolGateway: { sendToWindow: vi.fn() },
+      windowRegistry: registry,
+      sessionStore: {},
+    });
+    const hosts = [viewer, genomeHost, rawPathHost, emptyHost, docHost, longDocHost];
+    for (const host of hosts) workspaceHostManager.workspaces.set(host.workspaceId, host);
+    try {
+      const state = await handlers.get('workspace-chat:get-state')({ sender: viewer.chatView.webContents });
+      const byId = new Map(state.agents.map(agent => [agent.id, agent.name]));
+      expect(byId.get(genomeHost.workspaceId)).toBe('Agent 2 · PBR322.gb');
+      expect(byId.get(rawPathHost.workspaceId)).toBe('Agent 3 · ECOLI.gbk');
+      expect(byId.get(emptyHost.workspaceId)).toBe('Agent 4 · New Tab');
+      expect(byId.get(docHost.workspaceId)).toBe('Agent 5 · Molecular Actions');
+      expect(byId.get(longDocHost.workspaceId)).toBe('Agent 6 · Comprehensive comparative genomics of E…');
+    } finally {
+      for (const host of hosts) workspaceHostManager.workspaces.delete(host.workspaceId);
+    }
+  });
+
   it('pins active, selected and all targets across focus changes and rejects stale or widened calls', async () => {
     const handlers = new Map();
     const sender = fakeWindow().webContents;

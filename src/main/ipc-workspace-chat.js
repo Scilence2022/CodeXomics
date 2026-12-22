@@ -128,9 +128,26 @@ function registerWorkspaceChatIpcHandlers({
     return snapshot;
   }
 
+  function cleanAgentTitle(rawTitle) {
+    let title = String(rawTitle || '')
+      .replace(/^CodeXomics(?:\s+v[\d.]+)?(?:\s+\[win_[^\]]+\])?(?:\s+[-–—|·]\s+)?/i, '')
+      .replace(/\s*\[win_[^\]]+\]\s*$/i, '')
+      .replace(/(?:^|\s+[-–—|·]\s+)CodeXomics(?:\s+v[\d.]+)?\s*$/i, '')
+      .trim();
+    if (!title) return 'New Tab';
+    if (/^(?:\/|[a-zA-Z]:[\\/]|~\/)/.test(title)) {
+      title = path.basename(title.replace(/\\/g, '/'));
+    }
+    return title.length > 40 ? title.slice(0, 39).trimEnd() + '…' : title;
+  }
+
   function agentName(host) {
-    const title = host.documents.get(host.activeDocumentId)?.title || host.window.getTitle();
-    return 'Agent ' + host.workspaceId.split('_')[2] + ' · ' + title;
+    const docTitle = host.documents?.get?.(host.activeDocumentId)?.title;
+    const activeEntry = host.activeViewId ? windowRegistry?.get?.(host.activeViewId) : null;
+    const rawTitle = docTitle || activeEntry?.genomeName || host.window?.getTitle?.() || '';
+    const title = cleanAgentTitle(rawTitle);
+    const num = host.workspaceId?.split('_')[2] || '';
+    return num ? `Agent ${num} · ${title}` : title;
   }
 
   ipcMain.handle('workspace-chat:agent-ready', event => {
