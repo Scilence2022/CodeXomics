@@ -2,16 +2,21 @@ class FeatureSearchService {
   static async searchFeatures(chat, params) {
     const { query, caseSensitive = params.case_sensitive ?? false } = params;
     if (chat.app && chat.app.navigationManager) {
+      if (typeof query !== 'string' || !query.trim()) {
+        return { success: false, code: 'QUERY_REQUIRED', error: 'Provide a search query.', results: [], count: 0 };
+      }
       const options = {
+        toolSearch: true,
         caseSensitive,
         exactMatch: params.exact_match,
         featureType: params.featureType ?? params.feature_type,
       };
       if (params.max_results !== undefined) options.maxResults = params.max_results;
-      chat.app.navigationManager.performSearch(query, options);
-
-      // Get the results from NavigationManager
-      const searchResults = chat.app.navigationManager.searchResults || [];
+      const outcome = chat.app.navigationManager.performSearch(query, options);
+      if (outcome?.success === false) return outcome;
+      if (!Array.isArray(outcome?.results))
+        return { success: false, error: 'Search did not complete', results: [], count: 0 };
+      const searchResults = outcome.results;
 
       // Auto-scroll sidebar to search results panel (similar to Gene Details)
       if (searchResults.length > 0 && chat.app.scrollSidebarToSection) {
@@ -53,6 +58,7 @@ class FeatureSearchService {
       );
 
       return {
+        success: true,
         query: query,
         caseSensitive: caseSensitive || false,
         results: optimizedResults, // Return optimized results instead of raw results

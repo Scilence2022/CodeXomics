@@ -9,6 +9,12 @@ class BenchmarkUI {
     collaboration: 'Multi-Agent Collaboration',
   };
 
+  reportError(message) {
+    if (window.genomeBrowser?.showNotification) window.genomeBrowser.showNotification(message, 'error');
+    else console.error(message);
+    return { success: false, error: message };
+  }
+
   constructor(benchmarkFramework) {
     this.framework = benchmarkFramework;
     this.currentResults = null;
@@ -180,8 +186,7 @@ class BenchmarkUI {
     } catch (error) {
       console.error('❌ Failed to show benchmark interface:', error);
 
-      // Emergency fallback: show alert with instructions
-      alert(this.message('Failed to display benchmark interface. Please try restarting the application.'));
+      this.reportError(this.message('Failed to display benchmark interface. Please try restarting the application.'));
 
       throw error;
     }
@@ -1895,8 +1900,7 @@ class BenchmarkUI {
     // Validate configuration before mutating UI state
     const options = this.getBenchmarkConfiguration();
     if (!options.suites || options.suites.length === 0) {
-      alert(this.message('Please select at least one test suite before starting the benchmark.'));
-      return;
+      return this.reportError(this.message('Please select at least one test suite before starting the benchmark.'));
     }
 
     if (options.testsBySuite) {
@@ -1908,10 +1912,9 @@ class BenchmarkUI {
         return sum + (suite ? suite.getTestCount() : 0);
       }, 0);
       if (selectedCount === 0) {
-        alert(
+        return this.reportError(
           this.message('No individual tests are selected in the chosen test suites. Please select at least one test.')
         );
-        return;
       }
     }
 
@@ -1991,7 +1994,7 @@ class BenchmarkUI {
         }
       }
 
-      alert(this.message('Benchmark failed: {{error}}', { error: errorMessage }) + detailedGuidance);
+      return this.reportError(this.message('Benchmark failed: {{error}}', { error: errorMessage }) + detailedGuidance);
     } finally {
       this.isRunning = false;
 

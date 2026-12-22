@@ -1108,7 +1108,7 @@ class NavigationManager {
 
     const currentChr = document.getElementById('chromosomeSelect').value;
     if (!currentChr || !this.genomeBrowser.currentSequence || !this.genomeBrowser.currentSequence[currentChr]) {
-      alert('Please select a chromosome first');
+      this.genomeBrowser.showNotification?.('Please select a chromosome first', 'warning');
       return;
     }
 
@@ -1141,7 +1141,7 @@ class NavigationManager {
     end = Math.min(sequence.length, end);
 
     if (start >= end) {
-      alert('Invalid position range');
+      this.genomeBrowser.showNotification?.('Invalid position range', 'warning');
       return;
     }
 
@@ -1187,8 +1187,9 @@ class NavigationManager {
 
     const currentChr = document.getElementById('chromosomeSelect').value;
     if (!currentChr || !this.genomeBrowser.currentSequence || !this.genomeBrowser.currentSequence[currentChr]) {
-      alert('Please select a chromosome first');
-      return;
+      const error = 'Please select a chromosome first';
+      if (!options.toolSearch) this.genomeBrowser.showNotification?.(error, 'warning');
+      return { success: false, code: 'CHROMOSOME_REQUIRED', error, results: [], count: 0 };
     }
 
     // Get search settings
@@ -1408,6 +1409,7 @@ class NavigationManager {
       }
       this.genomeBrowser.updateStatus(searchInfo);
     }
+    return { success: true, results };
   }
 
   // Populate the search results panel

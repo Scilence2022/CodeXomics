@@ -200,7 +200,7 @@ describe('Project Manager tool actions on the live GUI model', () => {
     page.querySelectorAll('script').forEach(script => script.remove());
     document.body.replaceChildren(...page.body.children);
     vi.stubGlobal('ProjectUtils', ProjectUtils);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.stubGlobal('NotificationService', { confirmAction: vi.fn().mockResolvedValue(true) });
     api = {
       saveProjectsData: vi.fn().mockResolvedValue({ success: true }),
       setActiveProject: vi.fn().mockResolvedValue(true),
@@ -379,7 +379,7 @@ describe('Project Manager tool actions on the live GUI model', () => {
     expect(api.openFileInMainWindow).toHaveBeenCalledWith('/one/a.txt');
     await ok('reveal_folder', { folder: 'work' });
     expect(api.openFolderInExplorer).toHaveBeenCalledWith('/one/work');
-    window.confirm.mockReturnValueOnce(false);
+    window.NotificationService.confirmAction.mockReturnValueOnce(false);
     expect((await call('open_external', ids)).success).toBe(false);
     expect(api.openFileInExternalEditor).not.toHaveBeenCalled();
     await ok('open_external', ids);
@@ -405,11 +405,11 @@ describe('Project Manager tool actions on the live GUI model', () => {
       .mockResolvedValue({ success: true, text, size: 5000, binary: false, truncated: true });
     const result = await ok('preview_file', ids);
     expect(result.preview).toEqual({ kind: 'text', size: 5000, truncated: true });
-    expect(window.confirm).not.toHaveBeenCalled();
+    expect(window.NotificationService.confirmAction).not.toHaveBeenCalled();
     expect(document.querySelector('.preview-content b')).toBeNull();
     expect(document.querySelector('.preview-content pre').textContent).toBe(text);
     expect((await ok('state')).previewFileId).toBe('a');
-    window.confirm.mockReturnValueOnce(false);
+    window.NotificationService.confirmAction.mockReturnValueOnce(false);
     const declined = await call('preview_file', { ...ids, includeText: true });
     expect(declined).toMatchObject({ success: false, canceled: true });
     expect(JSON.stringify(declined)).not.toContain(text);
@@ -456,8 +456,8 @@ describe('Project Manager tool actions on the live GUI model', () => {
       expect((await call(action, input)).success).toBe(false);
     }
     expect([...m.selectedFiles]).toEqual(['b']);
-    expect(window.confirm).not.toHaveBeenCalled();
-    window.confirm.mockReturnValueOnce(false);
+    expect(window.NotificationService.confirmAction).not.toHaveBeenCalled();
+    window.NotificationService.confirmAction.mockReturnValueOnce(false);
     expect((await call('delete_file', { projectId, ...ids })).success).toBe(false);
     expect((await tool.execute({ action: 'delete_file', projectId, ...ids }, Date.now() - 1)).success).toBe(false);
     expect(api.deletePhysicalFile).not.toHaveBeenCalled();
@@ -489,7 +489,7 @@ describe('Project Manager tool actions on the live GUI model', () => {
   it('does not delete after a confirmation crosses the deadline', async () => {
     vi.useFakeTimers();
     const deadline = Date.now() + 100;
-    window.confirm.mockImplementationOnce(() => {
+    window.NotificationService.confirmAction.mockImplementationOnce(() => {
       vi.advanceTimersByTime(200);
       return true;
     });

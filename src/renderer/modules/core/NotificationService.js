@@ -17,6 +17,60 @@
  * @class NotificationService
  */
 class NotificationService {
+  // Resolve only from a trusted click on this request. Closing, expiry and cancellation deny it.
+  static confirmAction(message, { signal, deadline = Infinity } = {}) {
+    if (signal?.aborted || typeof document === 'undefined') return Promise.resolve(false);
+    const expires = Math.min(deadline, Date.now() + 30000);
+    if (!Number.isFinite(expires) || expires <= Date.now()) return Promise.resolve(false);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'tool-confirmation';
+    dialog.setAttribute('aria-label', 'Confirm action');
+    Object.assign(dialog.style, {
+      maxWidth: 'min(34rem, 90vw)',
+      maxHeight: '85vh',
+      overflow: 'auto',
+      background: 'var(--bg-primary, white)',
+      color: 'var(--text-primary, #182230)',
+      border: '1px solid var(--border-color, #d0d5dd)',
+      borderRadius: '10px',
+    });
+    const detail = document.createElement('p');
+    detail.style.whiteSpace = 'pre-wrap';
+    detail.style.overflowWrap = 'anywhere';
+    detail.textContent = message;
+    const cancel = document.createElement('button');
+    cancel.textContent = window.i18nManager?.copy?.('Cancel') ?? 'Cancel';
+    cancel.className = 'btn btn-secondary';
+    cancel.autofocus = true;
+    const approve = document.createElement('button');
+    approve.textContent = window.i18nManager?.copy?.('Confirm') ?? 'Confirm';
+    approve.className = 'btn btn-primary';
+    approve.style.marginInlineStart = '0.75rem';
+    dialog.append(detail, cancel, approve);
+    return new Promise(resolve => {
+      const finish = allowed => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', deny);
+        dialog.remove();
+        resolve(allowed && !signal?.aborted && Date.now() < expires);
+      };
+      const deny = () => finish(false);
+      const timer = setTimeout(deny, expires - Date.now());
+      cancel.onclick = deny;
+      approve.onclick = event => {
+        if (event.isTrusted) finish(true);
+      };
+      dialog.onclose = dialog.oncancel = deny;
+      signal?.addEventListener('abort', deny, { once: true });
+      try {
+        document.body.append(dialog);
+        dialog.showModal();
+      } catch {
+        deny();
+      }
+    });
+  }
+
   constructor(options = {}) {
     this._container = null;
     this._position = options.position || 'top-right'; // top-right | top-center | bottom-right | bottom-center

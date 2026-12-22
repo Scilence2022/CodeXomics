@@ -12,7 +12,7 @@ describe('Project Manager actions', () => {
     vi.stubGlobal('ProjectUtils', ProjectUtils);
     api = { saveFile: vi.fn(), setActiveProject: vi.fn().mockResolvedValue(true), deletePhysicalFile: vi.fn() };
     vi.stubGlobal('electronAPI', api);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.stubGlobal('NotificationService', { confirmAction: vi.fn().mockResolvedValue(true) });
     vi.spyOn(window.ProjectManagerWindow.prototype, 'initialize').mockResolvedValue();
     manager = new window.ProjectManagerWindow();
     project = ProjectUtils.normalizeProject({
@@ -294,9 +294,18 @@ describe('Project Manager actions', () => {
     expect(project.files).toHaveLength(1);
   });
 
+  it('cancels disk deletion when the project changes before approval', async () => {
+    const pending = manager.deleteFile('1');
+    manager.currentProject = { id: 'b', files: [{ id: '1' }] };
+    await pending;
+    expect(api.deletePhysicalFile).not.toHaveBeenCalled();
+    expect(project.files).toHaveLength(2);
+  });
+
   it('binds disk deletion to its source even if another project uses the same file id', async () => {
     api.deletePhysicalFile.mockResolvedValue({ success: true });
     const pending = manager.deleteFile('1');
+    await Promise.resolve(); // Switch after approval, while the write is in flight.
     manager.currentProject = { id: 'b', files: [{ id: '1' }] };
     await pending;
     expect(manager.currentProject.files).toHaveLength(1);

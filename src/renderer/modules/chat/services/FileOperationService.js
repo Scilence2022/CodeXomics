@@ -70,7 +70,10 @@ class FileOperationService {
   async loadFileOrThrow(filePath, options = {}) {
     const result = await this.app.fileManager.loadFile(filePath, { ...options, reportErrors: false });
     if (result?.success !== true) {
-      throw Object.assign(new Error(result?.error || 'File load was not confirmed'), { status: result?.status });
+      throw Object.assign(new Error(result?.error || 'File load was not confirmed'), {
+        status: result?.status,
+        code: result?.code,
+      });
     }
   }
 
@@ -210,6 +213,7 @@ class FileOperationService {
         success: false,
         error: error.message,
         status: error.status,
+        code: error.code,
         fileType: 'annotation',
         tool: 'load_annotation_file',
       };
@@ -277,6 +281,9 @@ class FileOperationService {
     }
 
     this.requireExplicitExportPathForBenchmark(toolName || formatType);
+    if (context?.source || this.chatManager?.isUnattendedTurn?.()) {
+      throw new Error('Provide an authorized filename or request auto_save.');
+    }
 
     const writeResult = await this.showExportSaveDialog(content, outputFilename, formatType, 'text/plain', context);
     if (writeResult?.canceled) {
@@ -737,7 +744,7 @@ class FileOperationService {
       }
     } catch (error) {
       console.error('❌ [FileOperationService] loadVariantFile failed:', error);
-      return { success: false, error: error.message, status: error.status, fileType: 'variant' };
+      return { success: false, error: error.message, status: error.status, code: error.code, fileType: 'variant' };
     }
   }
 
@@ -764,7 +771,7 @@ class FileOperationService {
       }
     } catch (error) {
       console.error('❌ [FileOperationService] loadReadsFile failed:', error);
-      return { success: false, error: error.message, status: error.status, fileType: 'reads' };
+      return { success: false, error: error.message, status: error.status, code: error.code, fileType: 'reads' };
     }
   }
 

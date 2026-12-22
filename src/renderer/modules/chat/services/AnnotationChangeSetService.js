@@ -4019,8 +4019,8 @@ class AnnotationChangeSetService {
             prompt,
           });
           this._assertWorkspace(workspace);
-        } else if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-          decision = window.confirm(prompt);
+        } else if (typeof window !== 'undefined' && typeof window.NotificationService?.confirmAction === 'function') {
+          decision = await window.NotificationService.confirmAction(prompt);
         } else {
           throw new Error('A trusted interactive curator confirmation UI is required for local rejection');
         }
@@ -4112,8 +4112,8 @@ class AnnotationChangeSetService {
       if (typeof this.app?.confirmAnnotationChangeSet === 'function') {
         decision = await this.app.confirmAnnotationChangeSet({ changeSet: this._clone(changeSet), preview, prompt });
         this._assertWorkspace(workspace);
-      } else if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        decision = window.confirm(prompt);
+      } else if (typeof window !== 'undefined' && typeof window.NotificationService?.confirmAction === 'function') {
+        decision = await window.NotificationService.confirmAction(prompt);
       } else {
         throw new Error('A trusted interactive curator confirmation UI is required for local approval');
       }

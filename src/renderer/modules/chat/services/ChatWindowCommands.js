@@ -12,10 +12,26 @@ class ChatWindowCommands {
       if (!tab) return { success: false, error: 'Unknown genome tab. Refresh list_genome_tabs.' };
       context?.signal?.throwIfAborted();
       const title = tab.genomeName || tab.title || 'Genome tab';
-      if (!window.confirm(`Close ${title} (${windowId})? Unsaved changes will be lost.`)) {
+      const signal = context?.signal ?? chat.conversationState?.abortController?.signal;
+      if (
+        !(await window.NotificationService.confirmAction(
+          `Close ${title} (${windowId})? Unsaved changes will be lost.`,
+          { signal, deadline: context?.requestDeadline }
+        ))
+      ) {
         return { success: false, status: 'cancelled', error: 'Tab closure cancelled.' };
       }
-      context?.signal?.throwIfAborted();
+      const current = (await chat.listGenomeTabs()).tabs?.find(item => item.windowId === windowId);
+      signal?.throwIfAborted();
+      if (
+        !current ||
+        current.genomeName !== tab.genomeName ||
+        current.title !== tab.title ||
+        current.genomeLoadId !== tab.genomeLoadId ||
+        Date.now() >= context?.requestDeadline
+      ) {
+        return { success: false, error: 'Tab changed or approval expired. Review the target again.' };
+      }
       return await window.ipcRenderer.invoke('window-tabs:close', windowId);
     } catch (error) {
       if (error.name === 'AbortError') throw error;
@@ -60,17 +76,26 @@ class ChatWindowCommands {
     if (!view?.available || !view.circular) {
       return { success: false, error: 'Plasmid analysis requires a circular record.' };
     }
-    if (!view.showAnalysis(panel)) return { success: false, error: 'Plasmid analysis was not opened.' };
+    if (!view.showAnalysis(panel)) return this.plasmidOpenError(view);
     return { success: true, panel, message: 'Opened plasmid analysis panel: ' + panel };
   }
 
-  static async exportPlasmidMap(chat, { format } = {}) {
+  static plasmidOpenError(view) {
+    return view.needsLargeRecordApproval
+      ? { success: false, code: 'APPROVAL_REQUIRED', error: 'Open the large record manually in Plasmid Map first.' }
+      : { success: false, error: 'Display change cancelled or unavailable.' };
+  }
+
+  static async exportPlasmidMap(chat, { format, filePath, __executionContext: context } = {}) {
     const view = chat.app?.plasmidView;
     if (!['svg', 'png'].includes(format)) return { success: false, error: 'Specify svg or png.' };
     if (!view?.active || !view.circular) {
       return { success: false, error: 'Open a circular plasmid map with set_display_mode before exporting.' };
     }
-    const result = format === 'svg' ? await view.exportSvg() : await view.exportPng();
+    if (filePath !== undefined && (typeof filePath !== 'string' || !filePath.toLowerCase().endsWith('.' + format))) {
+      return { success: false, error: 'The output file extension must match the map format.' };
+    }
+    const result = format === 'svg' ? await view.exportSvg(filePath, context) : await view.exportPng(filePath, context);
     return { ...result, format };
   }
 
@@ -83,7 +108,7 @@ class ChatWindowCommands {
       return { success: false, error: 'Plasmid display requires a circular GenBank record or a FASTA record.' };
     }
     if (view.setOpen(open, { revealControls: open }) !== open) {
-      return { success: false, error: 'Display change cancelled or unavailable.' };
+      return this.plasmidOpenError(view);
     }
     return { success: true, mode, message: 'Active display mode: ' + mode };
   }

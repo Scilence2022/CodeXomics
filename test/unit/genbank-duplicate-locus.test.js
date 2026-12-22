@@ -28,7 +28,7 @@ function importFixture(data) {
     removeListener: vi.fn(),
   });
   const notifyError = vi.fn();
-  vi.stubGlobal('alert', notifyError);
+  vi.stubGlobal('alert', vi.fn());
 
   const previous = {
     loadedGenomePath: '/previous.gbk',
@@ -44,6 +44,7 @@ function importFixture(data) {
   const replayOverlay = vi.fn();
   const browser = {
     ...previous,
+    showNotification: notifyError,
     chatManager: { services: { annotation: { restoreCommittedAnnotationOverlay: replayOverlay } } },
     showLoading: vi.fn(),
     updateStatus: vi.fn(),
@@ -77,7 +78,8 @@ describe('GenBank duplicate locus import', () => {
       expect(result.error).toContain('Duplicate GenBank LOCUS "TOY" at record 2');
       expect(result.error).toContain('unique LOCUS names');
       if (firstAccession) expect(result.error).toContain(`${firstAccession}.1`);
-      expect(notifyError).toHaveBeenCalledWith(`Failed to load file: ${result.error}`);
+      expect(notifyError).toHaveBeenCalledWith(`Failed to load file: ${result.error}`, 'error');
+      expect(window.alert).not.toHaveBeenCalled();
       expect(manager.currentFile).toBe(previousFile);
       for (const [key, value] of Object.entries(previous)) expect(browser[key]).toBe(value);
       expect(replayOverlay).not.toHaveBeenCalled();

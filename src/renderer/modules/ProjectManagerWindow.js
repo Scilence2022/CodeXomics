@@ -2912,13 +2912,17 @@ ${Object.entries(stats.fileTypes)
       return;
     }
 
-    const confirm = window.confirm(
+    const target = this.currentProject;
+    const snapshot = JSON.stringify(target);
+    const confirm = await window.NotificationService.confirmAction(
       `Archive project "${this.currentProject.name}"?\n\n` +
         'This will:\n' +
         '• Export the project as a backup\n' +
         '• Mark it as archived\n' +
-        '• Remove it from active projects list'
+        '• Remove it from active projects list',
+      { deadline }
     );
+    if (this.currentProject !== target || JSON.stringify(target) !== snapshot) return;
 
     if (confirm && Date.now() < deadline) {
       const project = this.currentProject;
@@ -2937,14 +2941,18 @@ ${Object.entries(stats.fileTypes)
       return;
     }
 
-    const confirmed = window.confirm(
+    const target = this.currentProject;
+    const snapshot = JSON.stringify(target);
+    const confirmed = await window.NotificationService.confirmAction(
       `⚠️ DELETE PROJECT "${this.currentProject.name}"?\n\n` +
         'This action cannot be undone!\n\n' +
         'This will permanently delete:\n' +
         '• All project metadata\n' +
         '• File references (actual files remain on disk)\n' +
-        '• Project configuration'
+        '• Project configuration',
+      { deadline }
     );
+    if (this.currentProject !== target || JSON.stringify(target) !== snapshot) return;
 
     if (confirmed && Date.now() < deadline) {
       const projectName = this.currentProject.name;
@@ -3310,15 +3318,20 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     }
   }
 
-  batchDeleteFiles(deadline = Infinity) {
+  async batchDeleteFiles(deadline = Infinity) {
     if (!this.currentProject || this.selectedFiles.size === 0) {
       this.showNotification('Please select files to delete', 'warning');
       return;
     }
 
-    const confirm = window.confirm(
-      `Remove ${this.selectedFiles.size} selected file references from this project? Files remain on disk.`
+    const project = this.currentProject;
+    const snapshot = JSON.stringify([project.files, [...this.selectedFiles]]);
+    const confirm = await window.NotificationService.confirmAction(
+      `Remove ${this.selectedFiles.size} selected file references from this project? Files remain on disk.`,
+      { deadline }
     );
+    if (this.currentProject !== project || JSON.stringify([project.files, [...this.selectedFiles]]) !== snapshot)
+      return;
 
     if (confirm && Date.now() < deadline) {
       const before = this.currentProject.files.length;
@@ -4418,16 +4431,25 @@ Built with ❤️ for the bioinformatics community.
     if (!file) return;
 
     const filePath = this.getFileAbsolutePath(file);
-    const shared = [...this.projects.values()].some(
-      other =>
-        [other.projectFilePath, other.xmlFilePath, other.filePath].includes(filePath) ||
-        other.files?.some(entry => entry !== file && this.getFileAbsolutePath(entry, other) === filePath)
-    );
-    const deleteFromDisk = !shared && filePath && window.electronAPI?.deletePhysicalFile;
+    const isShared = () =>
+      [...this.projects.values()].some(
+        other =>
+          [other.projectFilePath, other.xmlFilePath, other.filePath].includes(filePath) ||
+          other.files?.some(entry => entry !== file && this.getFileAbsolutePath(entry, other) === filePath)
+      );
+    const deleteFromDisk = !isShared() && filePath && window.electronAPI?.deletePhysicalFile;
     const question = deleteFromDisk
       ? `Delete "${file.name}" from this project AND permanently delete the file at ${filePath}?`
       : `Remove "${file.name}" from this project? The file will remain on disk.`;
-    if (!window.confirm(question) || Date.now() >= deadline) return;
+    if (
+      !(await window.NotificationService.confirmAction(question, { deadline })) ||
+      Date.now() >= deadline ||
+      this.currentProject !== project ||
+      this.findFileById(fileId) !== file ||
+      this.getFileAbsolutePath(file) !== filePath ||
+      (deleteFromDisk && isShared())
+    )
+      return;
 
     try {
       if (deleteFromDisk) {
@@ -4629,16 +4651,23 @@ Modified: ${this.formatDate(project.modified)}
     const folder = project.folders.find(f => this.arraysEqual(f.path, root));
     if (!folder) return;
 
+    const snapshot = JSON.stringify([project.folders, project.files, root]);
     const removed = project.files.filter(file => this.inFolder(file.folder, root));
     if (
-      !window.confirm(
-        `Remove "${folder.name}", all subfolders and ${removed.length} file references from this project? Files remain on disk.`
-      )
+      !(await window.NotificationService.confirmAction(
+        `Remove "${folder.name}", all subfolders and ${removed.length} file references from this project? Files remain on disk.`,
+        { deadline }
+      ))
     ) {
       return;
     }
 
-    if (Date.now() >= deadline) return;
+    if (
+      Date.now() >= deadline ||
+      this.currentProject !== project ||
+      JSON.stringify([project.folders, project.files, root]) !== snapshot
+    )
+      return;
     for (const file of removed) this.selectedFiles.delete(file.id);
     project.files = project.files.filter(file => !this.inFolder(file.folder, root));
     project.folders = project.folders.filter(item => {
