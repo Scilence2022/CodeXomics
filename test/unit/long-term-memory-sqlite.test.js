@@ -260,4 +260,47 @@ describe('StorageMemorySettingsManager UI', () => {
     expect(dom.window.document.getElementById('longTermMemoryList').textContent).toContain('Prefer GenBank');
     dom.window.close();
   });
+
+  it('renders linked chats, analysis runs, and matched input provenance in ProjectManagerWindow', async () => {
+    const html = await fs.readFile(path.resolve(__dirname, '../../src/project-manager.html'), 'utf8');
+    const dom = new JSDOM(html);
+    const electronAPI = {
+      getProjectHistory: vi.fn(async () => ({
+        success: true,
+        backend: 'sqlite',
+        projectId: 'p1',
+        linked: [
+          { kind: 'session', record_id: 'ws_chat_1' },
+          { kind: 'run', record_id: 'run_matched' },
+          { kind: 'run', record_id: 'run_other' },
+        ],
+        matching: ['run_matched'],
+      })),
+    };
+    const ctx = vm.createContext({
+      console,
+      window: { electronAPI },
+      document: dom.window.document,
+      DOMParser: dom.window.DOMParser,
+      XMLSerializer: dom.window.XMLSerializer,
+    });
+    const src = await fs.readFile(
+      path.resolve(__dirname, '../../src/renderer/modules/ProjectManagerWindow.js'),
+      'utf8'
+    );
+    vm.runInContext(src, ctx);
+
+    const manager = Object.create(ctx.window.ProjectManagerWindow.prototype);
+    manager.projects = new Map([['p1', { id: 'p1', name: 'Alpha' }]]);
+    manager.currentProject = manager.projects.get('p1');
+    manager.hideContextMenus = vi.fn();
+    manager.showNotification = vi.fn();
+
+    await manager.openProjectHistoryModal('p1', { genomeId: 'g1', sha256: 'sha1' });
+    const text = dom.window.document.getElementById('projectHistoryBody').textContent;
+    expect(text).toContain('ws_chat_1');
+    expect(text).toContain('run_matched (used matching input version)');
+    expect(text).toContain('run_other');
+    dom.window.close();
+  });
 });

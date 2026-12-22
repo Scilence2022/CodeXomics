@@ -425,6 +425,15 @@ app.whenReady().then(async () => {
   const ipcHandlers = registerIpcHandlers(deps);
   registerProjectIpcHandlers(deps);
   registerStorageMemoryIpcHandlers({ ipcMain, app });
+  app.once('before-quit', () => {
+    try {
+      require('./main/project-catalog-sqlite').closeCatalogWorker?.();
+      require('./main/workspace-chat-session-sqlite').closeChatSessionWorker?.();
+      require('./main/long-term-memory-sqlite').closeLongTermMemoryWorker?.();
+    } catch {
+      // Best-effort worker pool shutdown on quit.
+    }
+  });
 
   // Create the main application window
   mainWindow = wm.createWindow();

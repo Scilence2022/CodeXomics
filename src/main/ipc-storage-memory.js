@@ -1,7 +1,11 @@
 'use strict';
 
+const fs = require('node:fs/promises');
+const { randomUUID } = require('node:crypto');
+const { dialog } = require('electron');
 const { switchChatSessionStorage } = require('./workspace-chat-session-migration');
 const { runLongTermMemoryDatabase } = require('./long-term-memory-sqlite');
+const { FILE_CAPABILITIES, rememberApprovedDialogPaths, assertAllowedFileAccess } = require('./security-utils');
 
 function registerStorageMemoryIpcHandlers({ ipcMain, app }) {
   const userData = () => app.getPath('userData');
@@ -133,6 +137,78 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app }) {
       return { success: true, ...result };
     } catch (error) {
       return { success: false, error: error.message, memories: [], promptBlock: '' };
+    }
+  });
+
+  ipcMain.handle('memory:export', async () => {
+    try {
+      const { memories } = await runLongTermMemoryDatabase(userData(), { action: 'list', limit: 200 });
+      const picked = await dialog.showSaveDialog({
+        title: 'Export Long-Term Memories',
+        defaultPath: 'codexomics-long-term-memories.json',
+        filters: [{ name: 'JSON Files', extensions: ['json'] }],
+      });
+      if (picked.canceled || !picked.filePath) return { success: true, canceled: true };
+      rememberApprovedDialogPaths(picked, {
+        source: 'long-term-memory-export',
+        capabilities: [FILE_CAPABILITIES.READ, FILE_CAPABILITIES.WRITE],
+        operation: 'memory:export',
+      });
+      const safePath = assertAllowedFileAccess(app, picked.filePath, {
+        operation: 'export long-term memories',
+        resolvePhysical: true,
+      });
+      const payload = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), memories }, null, 2);
+      const tmp = `${safePath}.${randomUUID()}.tmp`;
+      await fs.writeFile(tmp, payload, 'utf8');
+      await fs.rename(tmp, safePath);
+      return { success: true, canceled: false, exported: memories.length };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('memory:import', async () => {
+    try {
+      const picked = await dialog.showOpenDialog({
+        title: 'Import Long-Term Memories',
+        properties: ['openFile'],
+        filters: [{ name: 'JSON Files', extensions: ['json'] }],
+      });
+      if (picked.canceled || !picked.filePaths?.length) return { success: true, canceled: true };
+      rememberApprovedDialogPaths(picked, {
+        source: 'long-term-memory-import',
+        capabilities: [FILE_CAPABILITIES.READ],
+        operation: 'memory:import',
+      });
+      const safePath = assertAllowedFileAccess(app, picked.filePaths[0], {
+        operation: 'import long-term memories',
+        capability: FILE_CAPABILITIES.READ,
+        mustExist: true,
+        resolvePhysical: true,
+      });
+      const parsed = JSON.parse(await fs.readFile(safePath, 'utf8'));
+      const entries = Array.isArray(parsed?.memories) ? parsed.memories : Array.isArray(parsed) ? parsed : null;
+      if (!entries) throw new Error('Invalid memory export file');
+      let imported = 0;
+      let deduplicated = 0;
+      for (const item of entries.slice(0, 500)) {
+        if (!item || typeof item.content !== 'string' || !item.content.trim()) continue;
+        const res = await runLongTermMemoryDatabase(userData(), {
+          action: 'add',
+          scope: item.scope === 'project' && item.projectId ? 'project' : 'global',
+          projectId: item.scope === 'project' ? item.projectId : null,
+          category: item.category || 'general',
+          content: item.content,
+          source: item.source || 'import',
+          importance: item.importance,
+        });
+        if (res.deduplicated) deduplicated += 1;
+        else imported += 1;
+      }
+      return { success: true, canceled: false, imported, deduplicated };
+    } catch (error) {
+      return { success: false, error: error.message };
     }
   });
 }

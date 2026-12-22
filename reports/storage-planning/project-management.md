@@ -2,6 +2,14 @@
 
 适用于 CodeXomics v0.800.0，应用源码基线 `a43ade94`。这是[原存储规划](README.md)的补充。保留原方案对离线桌面、用户级 SQLite、文件授权和可逆迁移的约束，调整投入顺序。这里的“项目目录表”指本机登记的项目列表，与磁盘上的项目文件夹分开。
 
+## 第十轮实现进度
+
+补齐 AI 对话内主动读写长期记忆工具、记忆导入/导出、项目管理器关联历史与输入溯源视图，以及应用退出时的工作线程池统一关闭：
+
+- **AI 长期记忆内置工具**。新增 `remember_memory`、`recall_memory`、`forget_memory`（`surfaces: [chatbox]`，见 [tools_registry/system/remember_memory.yaml](../../tools_registry/system/remember_memory.yaml) 等），完成全套注册表、关键词检索、策略分类（`system_utility`）与 `ChatManager` 执行接线，Benchmark 模式或关闭设置时自动拒绝；在设置面板补充 JSON 导出与去重导入（`memory:export` / `memory:import`）。
+- **项目关联历史与输入溯源 UI**。[project-ipc.js](../../src/main/project-ipc.js) 新增 `getProjectHistory`（同步并查询项目关联聊天与分析运行，支持按 `genomeId` + `sha256` 过滤输入版本），[project-manager.html](../../src/project-manager.html) 与 [ProjectManagerWindow.js](../../src/renderer/modules/ProjectManagerWindow.js) 在项目右键菜单新增 **Linked History（关联历史与溯源）** 弹窗。
+- **`before-quit` 统一清理**。[main.js](../../src/main.js) 在 `app.once('before-quit')` 中显式关闭项目目录、聊天会话和长期记忆三个 SQLite Worker 复用池。
+
 ## 第九轮实现进度
 
 补齐**持久化 AI 长期记忆（SQLite + FTS5）**以及**应用设置中的统一存储管理与长期记忆管理界面**，完成规划中的核心数据域闭环。

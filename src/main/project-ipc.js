@@ -744,6 +744,32 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
+  ipcMain.handle('getProjectHistory', async (event, projectId, filter = {}) => {
+    try {
+      const userData = app.getPath('userData');
+      const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
+      const { AnalysisRunStore } = require('./analysis-run-store');
+      const { workspaceOverview, projectHistory } = require('./workspace-projects');
+      const sessionStore = new WorkspaceChatSessionStore({
+        storageFilePath: path.join(userData, 'workspace-chat-sessions.json'),
+      });
+      const runStore = new AnalysisRunStore({
+        storageFilePath: path.join(userData, 'workspace-analysis-runs.json'),
+      });
+      const sessions = await sessionStore.listSessions();
+      await workspaceOverview(userData, null, sessions, runStore);
+      const history = await projectHistory(userData, projectId, {
+        genomeId: typeof filter?.genomeId === 'string' && filter.genomeId.trim() ? filter.genomeId.trim() : null,
+        sha256: typeof filter?.sha256 === 'string' && filter.sha256.trim() ? filter.sha256.trim() : null,
+        sessions,
+        runStore,
+      });
+      return { success: true, projectId, ...history };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   // Handle project settings saving
   ipcMain.handle('saveProjectSettings', async (event, settings) => {
     try {

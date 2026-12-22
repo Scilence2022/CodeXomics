@@ -1,0 +1,76 @@
+name: recall_memory
+version: 1.0.0
+description: 'Search persistent SQLite long-term memory (FTS5) for previously saved user preferences, project facts, workflows, or decisions.'
+category: system
+surfaces:
+  - chatbox
+keywords:
+  - recall
+  - memory
+  - memories
+  - what do you remember
+  - search memory
+  - saved preference
+  - long-term memory
+priority: 2
+execution:
+  type: client
+  timeout: 10000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    query:
+      type: string
+      description: 'Keywords to search in long-term memory (leave empty to list top-importance memories)'
+      default: ''
+    scopeMode:
+      type: string
+      enum:
+        - global_and_project
+        - project_only
+        - global_only
+      description: 'Scope filter for recall'
+      default: global_and_project
+    projectId:
+      type: string
+      description: 'Optional project ID to filter project-scoped memories'
+      default: null
+    limit:
+      type: integer
+      minimum: 1
+      maximum: 50
+      description: 'Maximum number of matching memories to return'
+      default: 10
+  required: []
+sample_usages:
+  - user_query: 'What do you remember about my strain Alpha preferences?'
+    tool_call: "recall_memory(query='Alpha')"
+    thought: 'Search persistent long-term memory for notes about Alpha'
+    expected_result: 'List of matching persistent memory entries with ids and categories'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances: []
+  alternatives: []
+  prerequisites: []
+  follow_up:
+    - forget_memory
+metadata:
+  usage_count: 0
+  success_rate: 0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - system
+    - memory
+    - search
+  complexity: simple
+  usage_pattern: occasional
+  recommendation: 'Use when checking previously saved user preferences or project-specific facts'
+error_handling:
+  - error: 'Long-term memory disabled'
+    resolution: 'Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory'

@@ -1,0 +1,86 @@
+name: remember_memory
+version: 1.0.0
+description: 'Save a persistent user preference, research fact, workflow habit, or project decision into local SQLite long-term memory so it is recalled across future sessions.'
+category: system
+surfaces:
+  - chatbox
+keywords:
+  - remember
+  - memory
+  - save preference
+  - save memory
+  - long-term memory
+  - note for future
+  - keep in mind
+priority: 2
+execution:
+  type: client
+  timeout: 10000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    content:
+      type: string
+      description: 'Concise, self-contained fact, user preference, or decision to persist (max 2000 chars)'
+    scope:
+      type: string
+      enum:
+        - global
+        - project
+      description: "Scope of the memory: 'global' for user-wide preferences, 'project' for facts tied to the active project"
+      default: global
+    projectId:
+      type: string
+      description: "Project ID when scope is 'project' (defaults to the active project if omitted)"
+      default: null
+    category:
+      type: string
+      enum:
+        - preference
+        - fact
+        - workflow
+        - decision
+        - general
+      description: 'Category label for organizing the memory'
+      default: preference
+    importance:
+      type: integer
+      minimum: 1
+      maximum: 5
+      description: 'Importance weight from 1 (low) to 5 (pinned/high)'
+      default: 4
+  required:
+    - content
+sample_usages:
+  - user_query: 'Remember that I prefer GenBank output format and concise Chinese summaries.'
+    tool_call: "remember_memory(content='User prefers GenBank output format and concise Chinese summaries', scope='global', category='preference', importance=5)"
+    thought: 'User explicitly asked to persist a global output preference across sessions'
+    expected_result: 'Saved memory record with id and deduplication status'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances:
+    - recall_memory
+  alternatives: []
+  prerequisites: []
+  follow_up:
+    - recall_memory
+metadata:
+  usage_count: 0
+  success_rate: 0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - system
+    - memory
+    - persistence
+  complexity: simple
+  usage_pattern: occasional
+  recommendation: 'Use when the user asks you to remember a preference, strain/project fact, or recurring workflow rule'
+error_handling:
+  - error: 'Long-term memory disabled'
+    resolution: 'Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory'

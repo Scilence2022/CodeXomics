@@ -1276,6 +1276,68 @@ class ChatManager {
     return this.services.skill.listSkills(parameters);
   }
 
+  _checkLongTermMemoryAvailable() {
+    if (typeof this.isBenchmarkMode === 'function' && this.isBenchmarkMode()) {
+      return { ok: false, error: 'Persistent long-term memory is disabled during benchmark runs' };
+    }
+    const settings = this.configManager?.get?.('chatboxSettings') || {};
+    if (settings.longTermMemoryEnabled === false) {
+      return { ok: false, error: 'Persistent long-term memory is disabled in ChatBox Settings -> Memory' };
+    }
+    if (typeof window === 'undefined' || !window.electronAPI?.addLongTermMemory) {
+      return { ok: false, error: 'Persistent long-term memory IPC is unavailable in this environment' };
+    }
+    return { ok: true, settings };
+  }
+
+  async rememberMemory(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error };
+    const scope = parameters?.scope === 'project' ? 'project' : 'global';
+    const projectId =
+      scope === 'project' ? parameters?.projectId || this.activeProjectId || this.currentProjectId || null : null;
+    if (scope === 'project' && !projectId) {
+      return { success: false, error: 'No active project ID available for project-scoped memory' };
+    }
+    const result = await window.electronAPI.addLongTermMemory({
+      scope,
+      projectId,
+      category: parameters?.category || 'preference',
+      content: parameters?.content,
+      source: 'assistant',
+      importance: Number.isSafeInteger(parameters?.importance) ? parameters.importance : 4,
+    });
+    if (result?.success) {
+      window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
+    }
+    return result;
+  }
+
+  async recallMemory(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error, memories: [] };
+    const scopeMode = parameters?.scopeMode || guard.settings.longTermMemoryScope || 'global_and_project';
+    const projectId = parameters?.projectId || this.activeProjectId || this.currentProjectId || null;
+    return window.electronAPI.searchLongTermMemories({
+      query: typeof parameters?.query === 'string' ? parameters.query : '',
+      projectId,
+      scopeMode,
+      limit: Number.isSafeInteger(parameters?.limit) ? parameters.limit : 10,
+    });
+  }
+
+  async forgetMemory(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error };
+    const id = typeof parameters?.id === 'string' ? parameters.id.trim() : '';
+    if (!id) return { success: false, error: 'Memory id is required' };
+    const result = await window.electronAPI.deleteLongTermMemory(id);
+    if (result?.success) {
+      window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
+    }
+    return result;
+  }
+
   /**
    * Load one Agent Skill's full workflow body on demand.
    * @param {Object} parameters - Must include skill_id
@@ -8917,6 +8979,9 @@ ${coreTools}
       manage_project: () => this.manageProject(parameters),
       list_skills: () => this.listSkills(parameters),
       get_skill: () => this.getSkill(parameters),
+      remember_memory: () => this.rememberMemory(parameters),
+      recall_memory: () => this.recallMemory(parameters),
+      forget_memory: () => this.forgetMemory(parameters),
       download_internet_file: () => this.downloadInternetFile(parameters),
       utility_download_internet_file: () => this.downloadInternetFile(parameters),
       view_markdown_file: () => this.viewMarkdownFile(parameters),

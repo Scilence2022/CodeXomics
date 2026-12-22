@@ -3608,6 +3608,11 @@
     "Add a persistent preference or research note...": "添加一条持久化偏好或科研笔记...",
     "Add": "添加",
     "Search stored memories...": "搜索已保存的记忆...",
-    "Clear Memories": "清空记忆"
+    "Clear Memories": "清空记忆",
+    "Export Memories": "导出记忆",
+    "Import Memories": "导入记忆",
+    "Linked History": "关联历史与溯源",
+    "Project History & Provenance": "项目关联历史与输入溯源",
+    "Filter": "筛选"
   }
 }

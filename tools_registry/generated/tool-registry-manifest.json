@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T06:55:54.064Z",
-  "registryHash": "a4c27302d0eaa645f79a087bbb66cfec0f1359db2252e7f258fb8afee701eb47",
+  "generatedAt": "2026-12-22T23:28:14.158Z",
+  "registryHash": "4df398c60834f74a73b291e858b568d8b8d9b83fce80473cc882e66aa4d6d7e5",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 244,
-    "appTools": 244,
+    "tools": 247,
+    "appTools": 247,
     "userTools": 0,
-    "uniqueTools": 244,
+    "uniqueTools": 247,
     "categories": 18,
-    "builtInTools": 209,
+    "builtInTools": 212,
     "diagnostics": 0
   },
   "categories": {
@@ -25766,6 +25766,100 @@
       }
     },
     {
+      "name": "forget_memory",
+      "version": "1.0.0",
+      "description": "Delete a specific persistent long-term memory entry by its memory ID (use recall_memory first to find the ID).",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "forget",
+        "delete memory",
+        "remove memory",
+        "clear preference",
+        "long-term memory"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the memory entry to delete (e.g. mem_...)"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Forget that old memory mem_1234.",
+          "tool_call": "forget_memory(id='mem_1234')",
+          "thought": "User asked to remove a specific outdated memory entry",
+          "expected_result": "Confirmation that the memory entry was deleted"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [],
+        "alternatives": [],
+        "prerequisites": [
+          "recall_memory"
+        ],
+        "follow_up": []
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "memory",
+          "deletion"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use when the user asks to forget or remove an outdated persistent memory entry"
+      },
+      "error_handling": [
+        {
+          "error": "Memory entry not found",
+          "resolution": "Call recall_memory to inspect existing memory IDs before retrying"
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "system/forget_memory.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "forgetMemory"
+      },
+      "builtin": {
+        "name": "forget_memory",
+        "method": "forgetMemory",
+        "category": "system",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "get_circular_genome_settings",
       "version": "1.0.0",
       "description": "Read live circular genome plot (Circos-style) settings, track availability, WIG names, zoom, chromosome order and colors. Does not open or focus a closed window. Use set_circular_genome_settings to change plot parameters.",
@@ -26752,6 +26846,254 @@
         "category": "system",
         "type": "built-in",
         "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "recall_memory",
+      "version": "1.0.0",
+      "description": "Search persistent SQLite long-term memory (FTS5) for previously saved user preferences, project facts, workflows, or decisions.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "recall",
+        "memory",
+        "memories",
+        "what do you remember",
+        "search memory",
+        "saved preference",
+        "long-term memory"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Keywords to search in long-term memory (leave empty to list top-importance memories)",
+            "default": ""
+          },
+          "scopeMode": {
+            "type": "string",
+            "enum": [
+              "global_and_project",
+              "project_only",
+              "global_only"
+            ],
+            "description": "Scope filter for recall",
+            "default": "global_and_project"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Optional project ID to filter project-scoped memories",
+            "default": null
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Maximum number of matching memories to return",
+            "default": 10
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "What do you remember about my strain Alpha preferences?",
+          "tool_call": "recall_memory(query='Alpha')",
+          "thought": "Search persistent long-term memory for notes about Alpha",
+          "expected_result": "List of matching persistent memory entries with ids and categories"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "forget_memory"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "memory",
+          "search"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use when checking previously saved user preferences or project-specific facts"
+      },
+      "error_handling": [
+        {
+          "error": "Long-term memory disabled",
+          "resolution": "Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory"
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "system/recall_memory.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "recallMemory"
+      },
+      "builtin": {
+        "name": "recall_memory",
+        "method": "recallMemory",
+        "category": "system",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "remember_memory",
+      "version": "1.0.0",
+      "description": "Save a persistent user preference, research fact, workflow habit, or project decision into local SQLite long-term memory so it is recalled across future sessions.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "remember",
+        "memory",
+        "save preference",
+        "save memory",
+        "long-term memory",
+        "note for future",
+        "keep in mind"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Concise, self-contained fact, user preference, or decision to persist (max 2000 chars)"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "global",
+              "project"
+            ],
+            "description": "Scope of the memory: 'global' for user-wide preferences, 'project' for facts tied to the active project",
+            "default": "global"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID when scope is 'project' (defaults to the active project if omitted)",
+            "default": null
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "preference",
+              "fact",
+              "workflow",
+              "decision",
+              "general"
+            ],
+            "description": "Category label for organizing the memory",
+            "default": "preference"
+          },
+          "importance": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Importance weight from 1 (low) to 5 (pinned/high)",
+            "default": 4
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Remember that I prefer GenBank output format and concise Chinese summaries.",
+          "tool_call": "remember_memory(content='User prefers GenBank output format and concise Chinese summaries', scope='global', category='preference', importance=5)",
+          "thought": "User explicitly asked to persist a global output preference across sessions",
+          "expected_result": "Saved memory record with id and deduplication status"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "recall_memory"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "recall_memory"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "memory",
+          "persistence"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use when the user asks you to remember a preference, strain/project fact, or recurring workflow rule"
+      },
+      "error_handling": [
+        {
+          "error": "Long-term memory disabled",
+          "resolution": "Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory"
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "system/remember_memory.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "rememberMemory"
+      },
+      "builtin": {
+        "name": "remember_memory",
+        "method": "rememberMemory",
+        "category": "system",
+        "type": "built-in",
+        "priority": 2,
         "isBuiltIn": true,
         "isExternal": false,
         "source": "builtin_tools_map"
@@ -55374,6 +55716,100 @@
         "source": "builtin_tools_map"
       }
     },
+    "forget_memory": {
+      "name": "forget_memory",
+      "version": "1.0.0",
+      "description": "Delete a specific persistent long-term memory entry by its memory ID (use recall_memory first to find the ID).",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "forget",
+        "delete memory",
+        "remove memory",
+        "clear preference",
+        "long-term memory"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the memory entry to delete (e.g. mem_...)"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Forget that old memory mem_1234.",
+          "tool_call": "forget_memory(id='mem_1234')",
+          "thought": "User asked to remove a specific outdated memory entry",
+          "expected_result": "Confirmation that the memory entry was deleted"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [],
+        "alternatives": [],
+        "prerequisites": [
+          "recall_memory"
+        ],
+        "follow_up": []
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "memory",
+          "deletion"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use when the user asks to forget or remove an outdated persistent memory entry"
+      },
+      "error_handling": [
+        {
+          "error": "Memory entry not found",
+          "resolution": "Call recall_memory to inspect existing memory IDs before retrying"
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "system/forget_memory.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "forgetMemory"
+      },
+      "builtin": {
+        "name": "forget_memory",
+        "method": "forgetMemory",
+        "category": "system",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "get_circular_genome_settings": {
       "name": "get_circular_genome_settings",
       "version": "1.0.0",
@@ -56361,6 +56797,254 @@
         "category": "system",
         "type": "built-in",
         "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "recall_memory": {
+      "name": "recall_memory",
+      "version": "1.0.0",
+      "description": "Search persistent SQLite long-term memory (FTS5) for previously saved user preferences, project facts, workflows, or decisions.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "recall",
+        "memory",
+        "memories",
+        "what do you remember",
+        "search memory",
+        "saved preference",
+        "long-term memory"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Keywords to search in long-term memory (leave empty to list top-importance memories)",
+            "default": ""
+          },
+          "scopeMode": {
+            "type": "string",
+            "enum": [
+              "global_and_project",
+              "project_only",
+              "global_only"
+            ],
+            "description": "Scope filter for recall",
+            "default": "global_and_project"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Optional project ID to filter project-scoped memories",
+            "default": null
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Maximum number of matching memories to return",
+            "default": 10
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "What do you remember about my strain Alpha preferences?",
+          "tool_call": "recall_memory(query='Alpha')",
+          "thought": "Search persistent long-term memory for notes about Alpha",
+          "expected_result": "List of matching persistent memory entries with ids and categories"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "forget_memory"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "memory",
+          "search"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use when checking previously saved user preferences or project-specific facts"
+      },
+      "error_handling": [
+        {
+          "error": "Long-term memory disabled",
+          "resolution": "Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory"
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "system/recall_memory.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "recallMemory"
+      },
+      "builtin": {
+        "name": "recall_memory",
+        "method": "recallMemory",
+        "category": "system",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "remember_memory": {
+      "name": "remember_memory",
+      "version": "1.0.0",
+      "description": "Save a persistent user preference, research fact, workflow habit, or project decision into local SQLite long-term memory so it is recalled across future sessions.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "remember",
+        "memory",
+        "save preference",
+        "save memory",
+        "long-term memory",
+        "note for future",
+        "keep in mind"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Concise, self-contained fact, user preference, or decision to persist (max 2000 chars)"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "global",
+              "project"
+            ],
+            "description": "Scope of the memory: 'global' for user-wide preferences, 'project' for facts tied to the active project",
+            "default": "global"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID when scope is 'project' (defaults to the active project if omitted)",
+            "default": null
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "preference",
+              "fact",
+              "workflow",
+              "decision",
+              "general"
+            ],
+            "description": "Category label for organizing the memory",
+            "default": "preference"
+          },
+          "importance": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Importance weight from 1 (low) to 5 (pinned/high)",
+            "default": 4
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Remember that I prefer GenBank output format and concise Chinese summaries.",
+          "tool_call": "remember_memory(content='User prefers GenBank output format and concise Chinese summaries', scope='global', category='preference', importance=5)",
+          "thought": "User explicitly asked to persist a global output preference across sessions",
+          "expected_result": "Saved memory record with id and deduplication status"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "recall_memory"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "recall_memory"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "memory",
+          "persistence"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use when the user asks you to remember a preference, strain/project fact, or recurring workflow rule"
+      },
+      "error_handling": [
+        {
+          "error": "Long-term memory disabled",
+          "resolution": "Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory"
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "system/remember_memory.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "rememberMemory"
+      },
+      "builtin": {
+        "name": "remember_memory",
+        "method": "rememberMemory",
+        "category": "system",
+        "type": "built-in",
+        "priority": 2,
         "isBuiltIn": true,
         "isExternal": false,
         "source": "builtin_tools_map"
@@ -60164,6 +60848,36 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "remember_memory",
+      "method": "rememberMemory",
+      "category": "system",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "recall_memory",
+      "method": "recallMemory",
+      "category": "system",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "forget_memory",
+      "method": "forgetMemory",
+      "category": "system",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "zoom_in",
       "method": "zoomIn",
       "category": "navigation",
@@ -62252,6 +62966,36 @@
       "category": "system",
       "type": "built-in",
       "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "remember_memory": {
+      "name": "remember_memory",
+      "method": "rememberMemory",
+      "category": "system",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "recall_memory": {
+      "name": "recall_memory",
+      "method": "recallMemory",
+      "category": "system",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "forget_memory": {
+      "name": "forget_memory",
+      "method": "forgetMemory",
+      "category": "system",
+      "type": "built-in",
+      "priority": 2,
       "isBuiltIn": true,
       "isExternal": false,
       "source": "builtin_tools_map"

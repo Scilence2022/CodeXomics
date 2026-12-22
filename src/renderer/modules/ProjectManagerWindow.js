@@ -4189,6 +4189,91 @@ System Information:
   }
 
   /**
+   * Open the Project Linked History & Input Provenance modal
+   */
+  async openProjectHistoryModal(projectId = null, filter = null) {
+    this.hideContextMenus?.();
+    const targetId = projectId || this.contextProject?.id || this.currentProject?.id;
+    if (!targetId) {
+      this.showNotification?.('Select a project to view linked history', 'warning');
+      return null;
+    }
+    if (!window.electronAPI?.getProjectHistory) {
+      this.showNotification?.('Project history lookup is unavailable in this environment', 'warning');
+      return null;
+    }
+    this._historyProjectId = targetId;
+    const titleEl = document.getElementById('projectHistoryTitle');
+    const body = document.getElementById('projectHistoryBody');
+    const project = this.projects.get(targetId);
+    if (titleEl) {
+      titleEl.textContent = `Project History & Provenance — ${project?.name || targetId}`;
+    }
+    if (body) {
+      body.textContent = 'Loading linked sessions and analysis runs...';
+    }
+    this.showModal('projectHistoryModal');
+    const result = await window.electronAPI.getProjectHistory(targetId, filter || {});
+    this.renderProjectHistory(result, filter || {});
+    return result;
+  }
+
+  async filterProjectHistoryFromModal() {
+    if (!this._historyProjectId) return null;
+    const genomeId = document.getElementById('projectHistoryGenomeIdInput')?.value?.trim() || '';
+    const sha256 = document.getElementById('projectHistoryShaInput')?.value?.trim() || '';
+    return this.openProjectHistoryModal(this._historyProjectId, { genomeId, sha256 });
+  }
+
+  renderProjectHistory(result, filter = {}) {
+    const body = document.getElementById('projectHistoryBody');
+    if (!body) return;
+    body.textContent = '';
+    if (!result || result.success === false) {
+      const err = document.createElement('p');
+      err.textContent = `Unable to load project history: ${result?.error || 'Unknown error'}`;
+      body.appendChild(err);
+      return;
+    }
+    const linked = Array.isArray(result.linked) ? result.linked : [];
+    const sessions = linked.filter(item => item.kind === 'session');
+    const runs = linked.filter(item => item.kind === 'run');
+    const matching = new Set(Array.isArray(result.matching) ? result.matching : []);
+
+    const summary = document.createElement('p');
+    summary.textContent = `Backend: ${String(result.backend || 'json').toUpperCase()} · ${sessions.length} linked chats · ${runs.length} linked analyses${
+      filter.genomeId && filter.sha256 ? ` · ${matching.size} matched input version` : ''
+    }`;
+    body.appendChild(summary);
+
+    const renderGroup = (headingText, items) => {
+      const heading = document.createElement('strong');
+      heading.textContent = headingText;
+      body.appendChild(heading);
+      if (!items.length) {
+        const none = document.createElement('p');
+        none.style.opacity = '0.75';
+        none.textContent = 'None';
+        body.appendChild(none);
+        return;
+      }
+      const ul = document.createElement('ul');
+      for (const item of items) {
+        const li = document.createElement('li');
+        li.textContent =
+          item.kind === 'run' && matching.has(item.record_id)
+            ? `${item.record_id} (used matching input version)`
+            : item.record_id;
+        ul.appendChild(li);
+      }
+      body.appendChild(ul);
+    };
+
+    renderGroup('Linked Workspace Chats', sessions);
+    renderGroup('Linked Comparative Analysis Runs', runs);
+  }
+
+  /**
    * Report issue (for help menu)
    */
   async reportIssue(message) {

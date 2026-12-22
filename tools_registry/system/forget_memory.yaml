@@ -1,0 +1,56 @@
+name: forget_memory
+version: 1.0.0
+description: 'Delete a specific persistent long-term memory entry by its memory ID (use recall_memory first to find the ID).'
+category: system
+surfaces:
+  - chatbox
+keywords:
+  - forget
+  - delete memory
+  - remove memory
+  - clear preference
+  - long-term memory
+priority: 2
+execution:
+  type: client
+  timeout: 10000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    id:
+      type: string
+      description: 'Identifier of the memory entry to delete (e.g. mem_...)'
+  required:
+    - id
+sample_usages:
+  - user_query: 'Forget that old memory mem_1234.'
+    tool_call: "forget_memory(id='mem_1234')"
+    thought: 'User asked to remove a specific outdated memory entry'
+    expected_result: 'Confirmation that the memory entry was deleted'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances: []
+  alternatives: []
+  prerequisites:
+    - recall_memory
+  follow_up: []
+metadata:
+  usage_count: 0
+  success_rate: 0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - system
+    - memory
+    - deletion
+  complexity: simple
+  usage_pattern: occasional
+  recommendation: 'Use when the user asks to forget or remove an outdated persistent memory entry'
+error_handling:
+  - error: 'Memory entry not found'
+    resolution: 'Call recall_memory to inspect existing memory IDs before retrying'

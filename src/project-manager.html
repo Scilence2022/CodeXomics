@@ -399,6 +399,10 @@
         <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
         Revision History
       </div>
+      <div class="context-menu-item" onclick="projectManagerWindow.openProjectHistoryModal()" data-i18n-copy>
+        <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
+        Linked History
+      </div>
       <div class="context-menu-item danger" onclick="projectManagerWindow.deleteProject()" data-i18n-copy>
         <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
         Delete Project
@@ -555,6 +559,56 @@
           <button
             class="btn btn-secondary"
             onclick="projectManagerWindow.closeModal('revisionHistoryModal')"
+            data-i18n-copy
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Project Linked History & Provenance Modal -->
+    <div id="projectHistoryModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="projectHistoryTitle" data-i18n-copy>Project History & Provenance</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('projectHistoryModal')"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <div style="display: flex; gap: 6px; margin-bottom: 10px">
+            <input
+              type="text"
+              id="projectHistoryGenomeIdInput"
+              class="form-control"
+              placeholder="Optional genomeId..."
+            />
+            <input
+              type="text"
+              id="projectHistoryShaInput"
+              class="form-control"
+              placeholder="Optional source SHA-256..."
+            />
+            <button
+              class="btn btn-secondary"
+              onclick="projectManagerWindow.filterProjectHistoryFromModal()"
+              data-i18n-copy
+            >
+              Filter
+            </button>
+          </div>
+          <div id="projectHistoryBody"></div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('projectHistoryModal')"
             data-i18n-copy
           >
             Close

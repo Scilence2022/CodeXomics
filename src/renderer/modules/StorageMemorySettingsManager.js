@@ -80,6 +80,21 @@ class StorageMemorySettingsManager {
       await Promise.all([this.refreshMemoryList(), this.refreshStorageStatus()]);
     });
 
+    const exportBtn = document.getElementById('exportLongTermMemoryBtn');
+    exportBtn?.addEventListener('click', async () => {
+      if (!window.electronAPI?.exportLongTermMemories) return;
+      await window.electronAPI.exportLongTermMemories();
+    });
+
+    const importBtn = document.getElementById('importLongTermMemoryBtn');
+    importBtn?.addEventListener('click', async () => {
+      if (!window.electronAPI?.importLongTermMemories) return;
+      const res = await window.electronAPI.importLongTermMemories();
+      if (res?.success && !res.canceled) {
+        await Promise.all([this.refreshMemoryList(), this.refreshStorageStatus()]);
+      }
+    });
+
     // Refresh lazily whenever the Caching or Memory tabs are clicked.
     document.addEventListener('click', event => {
       const tabBtn = event.target?.closest?.('[data-tab]');

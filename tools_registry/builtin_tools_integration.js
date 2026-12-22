@@ -130,7 +130,10 @@ class BuiltInToolsIntegration {
     });
 
     this.builtInToolsMap.set('get_working_directory', {
-      method: 'getWorkingDirectory', category: 'system', type: 'built-in', priority: 1,
+      method: 'getWorkingDirectory',
+      category: 'system',
+      type: 'built-in',
+      priority: 1,
     });
 
     this.builtInToolsMap.set('set_working_directory', {
@@ -491,6 +494,28 @@ class BuiltInToolsIntegration {
       category: 'system',
       type: 'built-in',
       priority: 1,
+    });
+
+    // System Tools - Persistent Long-Term Memory (SQLite + FTS5)
+    this.builtInToolsMap.set('remember_memory', {
+      method: 'rememberMemory',
+      category: 'system',
+      type: 'built-in',
+      priority: 2,
+    });
+
+    this.builtInToolsMap.set('recall_memory', {
+      method: 'recallMemory',
+      category: 'system',
+      type: 'built-in',
+      priority: 2,
+    });
+
+    this.builtInToolsMap.set('forget_memory', {
+      method: 'forgetMemory',
+      category: 'system',
+      type: 'built-in',
+      priority: 2,
     });
 
     // Navigation & View Control Tools
@@ -1543,7 +1568,15 @@ class BuiltInToolsIntegration {
     const relevantTools = [];
     const requestLanguage = require('../src/renderer/modules/chat/services/RequestLanguage');
     const workspaceTool = requestLanguage.workspaceAction(query);
-    if (['close_genome_tab', 'detach_genome_tab', 'reorder_genome_tabs', 'open_plasmid_analysis', 'export_plasmid_map'].includes(workspaceTool)) {
+    if (
+      [
+        'close_genome_tab',
+        'detach_genome_tab',
+        'reorder_genome_tabs',
+        'open_plasmid_analysis',
+        'export_plasmid_map',
+      ].includes(workspaceTool)
+    ) {
       relevantTools.push({ name: workspaceTool, confidence: 0.99, reason: 'Explicit workspace action' });
     }
     if (/\bevo\s*2\b|\bnvidia\b|\b(generate|extend)\s+.*?\b(dna|sequences?)\b/i.test(query)) {
@@ -1552,7 +1585,11 @@ class BuiltInToolsIntegration {
       }
     }
 
-    if (/\b(?:work(?:ing)?\s*dir(?:ectory)?|current\s+(?:dir(?:ectory)?|folder)|cwd|pwd)\b|工作目录|当前目录|保存路径|下载到哪里/i.test(query)) {
+    if (
+      /\b(?:work(?:ing)?\s*dir(?:ectory)?|current\s+(?:dir(?:ectory)?|folder)|cwd|pwd)\b|工作目录|当前目录|保存路径|下载到哪里/i.test(
+        query
+      )
+    ) {
       relevantTools.push({ name: 'get_working_directory', confidence: 1, reason: 'Working directory query' });
     }
     // Check for system management patterns (working directory, etc.)
@@ -1695,6 +1732,44 @@ class BuiltInToolsIntegration {
         name: 'get_skill',
         confidence: 0.8,
         reason: 'Skill invocation keywords detected',
+      });
+    }
+
+    // Check for Persistent Long-Term Memory patterns
+    if (
+      /\b(remember|save|store|note|record)\s+.*?\b(preference|preferences|memory|memories|fact|decision|habit|future)\b/i.test(
+        query
+      ) ||
+      /\b(keep\s+in\s+mind|remember\s+that)\b/i.test(query) ||
+      /(记住|保存.*?记忆|记到.*?项目|长期记忆)/.test(query)
+    ) {
+      relevantTools.push({
+        name: 'remember_memory',
+        confidence: 0.85,
+        reason: 'Long-term memory save keywords detected',
+      });
+    }
+
+    if (
+      /\b(recall|search|list|show|what)\s+.*?\b(memor(y|ies)|saved\s+preferences?)\b/i.test(query) ||
+      /\bwhat\s+do\s+you\s+remember\b/i.test(query) ||
+      /(回忆|查询.*?记忆|记得什么|长期记忆)/.test(query)
+    ) {
+      relevantTools.push({
+        name: 'recall_memory',
+        confidence: 0.85,
+        reason: 'Long-term memory recall keywords detected',
+      });
+    }
+
+    if (
+      /\b(forget|delete|remove|clear)\s+.*?\b(memor(y|ies)|preference|preferences)\b/i.test(query) ||
+      /(忘掉|忘记|删除.*?记忆|清除.*?记忆)/.test(query)
+    ) {
+      relevantTools.push({
+        name: 'forget_memory',
+        confidence: 0.85,
+        reason: 'Long-term memory deletion keywords detected',
       });
     }
 
@@ -2279,7 +2354,9 @@ class BuiltInToolsIntegration {
       /\b(get|show|display|check|what|which)\s+.*?\btrack\s*(status|visibility|state)\b/i.test(query) ||
       /\btrack\s*(status|visibility|state)\b/i.test(query) ||
       /\b(which|what)\s+.*?\btracks?\s+.*?\b(visible|shown|hidden|active)\b/i.test(query) ||
-      /\b(?:restriction\s+(?:sites?|enzymes?)|enzymes?)\s+(?:currently\s+)?(?:visible|shown|hidden|displayed|visibility)\b/i.test(query) ||
+      /\b(?:restriction\s+(?:sites?|enzymes?)|enzymes?)\s+(?:currently\s+)?(?:visible|shown|hidden|displayed|visibility)\b/i.test(
+        query
+      ) ||
       /(?:酶切位点|限制性(?:内切)?酶).*?(?:可见|显示状态|已隐藏)/.test(query)
     ) {
       relevantTools.push({
