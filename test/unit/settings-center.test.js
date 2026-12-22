@@ -221,13 +221,17 @@ describe('SettingsCenter adoption and navigation', () => {
     expect(center.nav.querySelectorAll('.settings-center-nav-item')).toHaveLength(SettingsCenter.PANES.length);
   });
 
-  it('hides Cancel/Close buttons, which the window replaces', () => {
+  it('hides Cancel/Close and redundant per-panel Save buttons, which the window replaces', () => {
     center = mount();
     const cancel = [...document.querySelectorAll('#llmConfigModal .modal-footer button')].find(
       button => button.textContent.trim() === 'Cancel'
     );
     expect(cancel.classList.contains('settings-center-hidden')).toBe(true);
-    expect(document.getElementById('saveLLMConfigBtn').classList.contains('settings-center-hidden')).toBe(false);
+    expect(document.getElementById('saveLLMConfigBtn').classList.contains('settings-center-hidden')).toBe(true);
+    expect(document.getElementById('saveOpenaiProviderBtn').classList.contains('settings-center-hidden')).toBe(true);
+    expect(document.getElementById('saveGeneralSettings').classList.contains('settings-center-hidden')).toBe(true);
+    expect(document.getElementById('testConnectionBtn').classList.contains('settings-center-hidden')).toBe(false);
+    expect(document.getElementById('searchSettingsReset').classList.contains('settings-center-hidden')).toBe(false);
   });
 
   it('opens a panel through its manager and shows only that host', async () => {
@@ -727,5 +731,48 @@ describe('SettingsCenter unified save button', () => {
 
     center.close();
     expect(document.getElementById('settingsCenterSaveBtn').disabled).toBe(true);
+  });
+
+  it('activates Save even when a control listener mutates DOM textContent or calls stopPropagation', async () => {
+    center = mount();
+    center.open('general.navigation');
+    await flush();
+
+    const slider = document.getElementById('wheelZoomSensitivity');
+    const valueSpan = document.getElementById('wheelZoomSensitivityValue');
+    slider.addEventListener('input', e => {
+      e.stopPropagation();
+      if (valueSpan) valueSpan.textContent = e.target.value;
+    });
+
+    slider.value = '0.35';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+
+    const saveBtn = document.getElementById('settingsCenterSaveBtn');
+    expect(saveBtn.disabled).toBe(false);
+    expect(center.hasUnsavedChanges()).toBe(true);
+  });
+
+  it('activates Save when dynamic controls are added or removed inside a host', async () => {
+    center = mount();
+    center.open('tools.external');
+    await flush();
+
+    const addBtn = document.getElementById('addCustomToolBtn');
+    const modal = document.getElementById('externalToolsModal');
+    addBtn.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = 'customToolDynamicInput';
+      modal.querySelector('.modal-body').appendChild(input);
+    });
+
+    addBtn.click();
+    await flush();
+
+    const saveBtn = document.getElementById('settingsCenterSaveBtn');
+    expect(saveBtn.disabled).toBe(false);
+    expect(center.hasUnsavedChanges()).toBe(true);
   });
 });

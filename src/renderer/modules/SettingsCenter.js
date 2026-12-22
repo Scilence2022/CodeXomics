@@ -565,7 +565,7 @@ class SettingsCenter {
     if (SettingsCenter.HOSTS[hostId].hidesTabs) modal.classList.add('settings-center-split-tabs');
     hostElement.appendChild(modal);
     this.adoptedModals.set(hostId, modal);
-    this.hideDismissButtons(modal);
+    this.hideRedundantButtons(hostId, modal);
     this.syncHostTabs(modal);
     window.i18nManager?.updateDOM(modal);
     this.searchIndex = null;
@@ -574,9 +574,6 @@ class SettingsCenter {
       if (mutations.some(mutation => mutation.target === modal)) this.onModalStateChange(hostId, modal);
       if (mutations.some(mutation => mutation.addedNodes.length || mutation.removedNodes.length)) {
         this.searchIndex = null;
-        if (!this.dirtyHosts.has(hostId) && this.hostSnapshots.has(hostId)) {
-          this.captureBaseline(hostId);
-        }
       }
       if (
         mutations.some(
@@ -600,16 +597,26 @@ class SettingsCenter {
   }
 
   /**
-   * Cancel/Close buttons dismissed a floating dialog; here the window's own
-   * close button does that, so they are hidden.
+   * Cancel/Close buttons and per-panel Save buttons are replaced by the
+   * window's own Close and unified Save buttons, so they are hidden while
+   * staying in the DOM for manager bindings and unified save delegation.
    */
-  hideDismissButtons(modal) {
+  hideRedundantButtons(hostId, modal) {
     modal.querySelectorAll('.modal-footer button, .modal-footer .btn').forEach(button => {
       const label = button.textContent.trim().toLowerCase();
       if (button.classList.contains('modal-close') || label === 'cancel' || label === 'close') {
         button.classList.add('settings-center-hidden');
       }
     });
+    const host = SettingsCenter.HOSTS[hostId];
+    if (host?.saveButton) {
+      modal.querySelectorAll(host.saveButton).forEach(button => button.classList.add('settings-center-hidden'));
+    }
+    if (hostId === 'llm') {
+      modal
+        .querySelectorAll('.provider-field-actions, [id^="save"][id$="ProviderBtn"]')
+        .forEach(element => element.classList.add('settings-center-hidden'));
+    }
   }
 
   observeBody() {
@@ -678,9 +685,9 @@ class SettingsCenter {
     });
 
     this.hostsContainer.addEventListener('keydown', event => this.onHostTabKeydown(event));
-    this.hostsContainer.addEventListener('input', event => this.onHostControlChange(event));
-    this.hostsContainer.addEventListener('change', event => this.onHostControlChange(event));
-    this.hostsContainer.addEventListener('click', event => this.onHostClick(event));
+    this.hostsContainer.addEventListener('input', event => this.onHostControlChange(event), true);
+    this.hostsContainer.addEventListener('change', event => this.onHostControlChange(event), true);
+    this.hostsContainer.addEventListener('click', event => this.onHostClick(event), true);
 
     // Generic modal code (a shared `.modal-close` handler, "close all dialogs")
     // may hide the window directly; treat that as closing it.
@@ -1150,7 +1157,12 @@ class SettingsCenter {
   }
 
   refreshHostDirtyState(hostId) {
-    if (!SettingsCenter.HOSTS[hostId]?.saveButton || !this.hostSnapshots.has(hostId)) return;
+    if (!SettingsCenter.HOSTS[hostId]?.saveButton) return;
+    if (!this.hostSnapshots.has(hostId)) {
+      this.dirtyHosts.add(hostId);
+      this.updateSaveButtonState();
+      return;
+    }
     const current = this.captureHostSnapshot(hostId);
     const baseline = this.hostSnapshots.get(hostId);
     if (!current || !baseline) return;
