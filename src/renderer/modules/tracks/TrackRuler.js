@@ -484,7 +484,7 @@ class TrackRuler {
       trackContent.title = trackContent.dataset.originalTitle;
       delete trackContent.dataset.originalTitle;
     } else {
-      trackContent.title = 'Drag left or right to navigate through the genome\nKeyboard: ← → arrows, Home, End';
+      trackContent.title = 'Drag left or right to navigate through the genome\nKeyboard: ← → pan, ↑ ↓ zoom, Home, End';
     }
 
     // Re-enable pointer events
