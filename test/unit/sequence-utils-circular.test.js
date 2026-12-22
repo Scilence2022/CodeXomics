@@ -309,6 +309,28 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(glyph.querySelector('path').getAttribute('d')).toContain('L 30 4');
   });
 
+  it.each([1, -1])('rounds true repeat ends and marks only line breaks on strand %s', strand => {
+    const gene = { type: 'repeat_region', start: 6, end: 13, strand };
+    const corners = start => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.innerHTML = utils.createGeneIndicator(gene, start, start + 6, 4, 10, [], { showStartMarkers: true });
+      expect(svg.querySelector('.gene-repeat line')).toBeNull();
+      const paths = Array.from(svg.querySelectorAll('.gene-repeat path'), path => path.getAttribute('d'));
+      // A clipped left edge starts at x=0. A rounded edge starts inset by its radius.
+      expect(paths[0].startsWith('M 0 ')).toBe(gene.start - 1 < start);
+      return paths.map(path => path.split('Q').length - 1);
+    };
+    expect(corners(0)).toEqual([2]);
+    const middle = corners(6);
+    expect(middle[0]).toBe(2);
+    expect(middle[1]).toBe(4);
+    expect(middle.at(-1)).toBe(2);
+    expect(corners(12)).toEqual([2]);
+    gene.start = 7;
+    gene.end = 12;
+    expect(corners(6)).toEqual(middle.map(() => 4));
+  });
+
   it.each([1, -1])('draws one half-arrow at the true promoter end across lines on strand %s', strand => {
     const gene = { type: 'promoter', start: 1, end: 12, strand };
     const render = start => {

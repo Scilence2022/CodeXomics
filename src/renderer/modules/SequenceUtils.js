@@ -3733,7 +3733,10 @@ class SequenceUtils {
     const paint = this.getGeneIndicatorPaint(gene, operons);
     const parts = shapes.svgPaths(glyph, paint, Math.min(0.8, height * 0.09));
     const marker =
-      shapes.type(gene) !== 'promoter' && markerHeight > 0 && direction && (direction === -1 ? !clipRight : !clipLeft)
+      !['promoter', 'repeat_region'].includes(shapes.type(gene)) &&
+      markerHeight > 0 &&
+      direction &&
+      (direction === -1 ? !clipRight : !clipLeft)
         ? `<line x1="${direction === -1 ? width : 0}" x2="${direction === -1 ? width : 0}"
                  y1="${(height - markerHeight) / 2}" y2="${(height + markerHeight) / 2}"
                  stroke="${paint.stroke}" stroke-width="${Number(settings.startMarkerWidth) || 6}" />`

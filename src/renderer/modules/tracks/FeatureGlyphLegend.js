@@ -322,8 +322,7 @@ class FeatureGlyphLegend {
         type: 'repeat_region',
         strand: 1,
         width: 120,
-        description:
-          'Row of red ovals that increases with length, falling back to three stacked capsules when very short.',
+        description: 'Longer regions show more red rounded rectangles. Jagged edges indicate continuation.',
       },
       {
         key: 'comment',
