@@ -89,6 +89,17 @@
         display: none;
       }
 
+      .workspace-tab-area {
+        display: flex;
+        min-width: 0;
+        height: 100%;
+        align-items: end;
+      }
+
+      #tabScrollControls[hidden] {
+        display: none;
+      }
+
       .workspace-tabs {
         min-width: 0;
         flex: 0 1 auto;
@@ -96,13 +107,16 @@
         align-items: end;
         gap: 2px;
         height: 100%;
-        overflow: hidden;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
         position: relative;
         z-index: 1;
       }
 
       .workspace-tab {
         position: relative;
+        min-width: 120px;
         width: clamp(120px, 19vw, 230px);
         height: 31px;
         display: inline-flex;
@@ -341,7 +355,13 @@
           <i class="fas fa-bars"></i>
         </button>
       </div>
-      <div class="workspace-tabs" id="workspaceTabs"></div>
+      <div class="workspace-tab-area" id="workspaceTabArea">
+        <div class="workspace-tabs" id="workspaceTabs"></div>
+        <div class="workspace-actions" id="tabScrollControls" hidden>
+          <button class="workspace-action" id="scrollTabsLeft" aria-label="Scroll tabs left" data-i18n-copy-attrs="aria-label">‹</button>
+          <button class="workspace-action" id="scrollTabsRight" aria-label="Scroll tabs right" data-i18n-copy-attrs="aria-label">›</button>
+        </div>
+      </div>
       <div class="workspace-actions">
         <button class="workspace-action" id="newGenomeTabButton" aria-label="New genome tab" data-i18n-copy-attrs="aria-label">+</button>
       </div>
@@ -405,6 +425,43 @@
         const DRAG_THRESHOLD_PX = 5;
         let dragSession = null;
         let pendingSnapshot;
+
+        const tabArea = document.getElementById('workspaceTabArea');
+        const scrollControls = document.getElementById('tabScrollControls');
+        const scrollLeftButton = document.getElementById('scrollTabsLeft');
+        const scrollRightButton = document.getElementById('scrollTabsRight');
+        let activeTabId;
+
+        function updateScrollButtons() {
+          scrollLeftButton.disabled = tabsElement.scrollLeft <= 0;
+          scrollRightButton.disabled = tabsElement.scrollLeft + tabsElement.clientWidth >= tabsElement.scrollWidth - 0.5;
+        }
+
+        function layoutTabs(revealActive) {
+          // Compare against the entire area so the controls never keep themselves visible.
+          scrollControls.hidden = tabsElement.scrollWidth <= tabArea.clientWidth;
+          if (revealActive) {
+            tabsElement.querySelector('.active')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+          }
+          updateScrollButtons();
+        }
+
+        function pageTabs(direction) {
+          tabsElement.scrollLeft += direction * tabsElement.clientWidth * 0.8;
+        }
+
+        scrollLeftButton.addEventListener('click', () => pageTabs(-1));
+        scrollRightButton.addEventListener('click', () => pageTabs(1));
+        tabsElement.addEventListener('scroll', updateScrollButtons);
+        tabsElement.addEventListener('wheel', event => {
+          if (event.ctrlKey || dragSession || scrollControls.hidden || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+          event.preventDefault();
+          const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? tabsElement.clientWidth : 1;
+          tabsElement.scrollLeft += event.deltaY * unit;
+        }, { passive: false });
+        if (window.ResizeObserver) {
+          new ResizeObserver(() => layoutTabs(!dragSession)).observe(tabArea);
+        }
 
         const runtimePlatform =
           (typeof window.electronAPI?.platform === 'function'
@@ -874,7 +931,9 @@
             tabsElement.appendChild(tabButton);
           }
           tabsElement.scrollLeft = previousScroll;
-          tabsElement.querySelector('.active')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+          const nextActiveId = tabs.find(tab => tab.isActive)?.windowId;
+          layoutTabs(nextActiveId !== activeTabId);
+          activeTabId = nextActiveId;
         }
 
         async function refresh() {
