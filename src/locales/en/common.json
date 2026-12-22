@@ -239,6 +239,7 @@
     "sequenceLine": "Single-line Sequence Track",
     "sequenceEdits": "Sequence Edits",
     "filterFeatures": "Filter Features",
+    "manageFeatureFilters": "Manage Filters…",
     "filterFeaturesHelp": "Filter visible feature types",
     "genes": "Genes",
     "promoters": "Promoters",

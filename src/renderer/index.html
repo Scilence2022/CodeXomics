@@ -672,7 +672,8 @@
             class="btn genome-toolbar-button"
             data-tooltip="Filter visible feature types"
             aria-label="Filter Features"
-            aria-controls="featuresSection"
+            aria-controls="featureFilterCheckboxes"
+            popovertarget="featureFilterCheckboxes"
             data-i18n-tooltip="common:workspace.filterFeaturesHelp"
             data-i18n-aria-label="common:workspace.filterFeatures"
           >
@@ -680,8 +681,7 @@
             <span data-i18n="common:workspace.filterFeatures">Filter Features</span>
           </button>
 
-          <!-- Legacy checkbox state is still read by track and filter commands. -->
-          <div class="feature-filter-checkboxes" id="featureFilterCheckboxes" style="display: none">
+          <div class="feature-filter-checkboxes" id="featureFilterCheckboxes" popover>
             <label class="feature-checkbox" data-i18n="common:workspace.genes">
               <input type="checkbox" id="showGenes" /> Genes
             </label>
@@ -713,6 +713,14 @@
             <label class="feature-checkbox" data-i18n="common:workspace.other">
               <input type="checkbox" id="showOther" checked /> Other
             </label>
+            <button
+              type="button"
+              id="manageFeatureFilters"
+              aria-controls="featuresSection"
+              data-i18n="common:workspace.manageFeatureFilters"
+            >
+              Manage Filters…
+            </button>
           </div>
         </div>
 

@@ -511,8 +511,20 @@ svg {
   anchor-name: --toolbar-control, --tracks-button;
 }
 
+#genomeToolbar > .toolbar-section > #toggleFeatureFilters {
+  anchor-name: --toolbar-control, --filters-button;
+}
+
 #trackCheckboxes {
   position-anchor: --tracks-button;
+}
+
+#featureFilterCheckboxes {
+  position-anchor: --filters-button;
+}
+
+#trackCheckboxes,
+#featureFilterCheckboxes {
   position: fixed;
   inset: auto;
   top: calc(anchor(bottom) + 4px);
@@ -534,11 +546,12 @@ svg {
   font-size: 13px;
 }
 
-#toggleTracks:has(+ :popover-open)::after {
+:is(#toggleTracks, #toggleFeatureFilters):has(+ :popover-open)::after {
   content: none;
 }
 
-#manageTracks {
+#manageTracks,
+#manageFeatureFilters {
   display: block;
   width: 100%;
   padding: 9px 12px;
@@ -551,7 +564,8 @@ svg {
   cursor: pointer;
 }
 
-#manageTracks:hover {
+#manageTracks:hover,
+#manageFeatureFilters:hover {
   background: var(--bg-secondary);
 }
 
@@ -603,24 +617,14 @@ svg {
   outline-offset: 2px;
 }
 
-.feature-filter-checkboxes {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  z-index: 1000;
-  min-width: 250px;
-  display: none;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+#featureFilterCheckboxes:popover-open {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(120px, 1fr));
   gap: 4px;
-  padding: 12px;
 }
 
-.feature-filter-checkboxes.show {
-  display: grid;
+#manageFeatureFilters {
+  grid-column: 1 / -1;
 }
 
 .feature-checkbox {

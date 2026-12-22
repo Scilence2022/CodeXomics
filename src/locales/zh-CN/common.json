@@ -239,6 +239,7 @@
     "sequenceLine": "单行序列轨道",
     "sequenceEdits": "序列编辑",
     "filterFeatures": "筛选特征",
+    "manageFeatureFilters": "管理筛选条件…",
     "filterFeaturesHelp": "筛选可显示的特征类型",
     "genes": "基因",
     "promoters": "启动子",
