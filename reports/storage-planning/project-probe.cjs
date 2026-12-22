@@ -8,7 +8,7 @@ const execFile = promisify(require('node:child_process').execFile);
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { runCatalogPilot } = require('../../src/main/project-catalog-pilot');
+const { runCatalogDatabase } = require('../../src/main/project-catalog-sqlite');
 const { JSDOM } = require('jsdom');
 const ProjectUtils = require('../../src/renderer/modules/ProjectUtils');
 const { listWorkspaceProjects, getProjectGenomeEntries } = require('../../src/main/workspace-projects');
@@ -23,11 +23,12 @@ async function managerFor(directory, dom) {
     console: quiet,
     module: { exports: {} },
     require(name) {
-      if (name === 'electron')
+      if (name === 'electron') {
         return {
           app: { getPath: () => directory, on: noop },
           ipcMain: { handle: (key, fn) => handlers.set(key, fn), on: noop },
         };
+      }
       if (name === './menu-builder' || name === './project-manager-dispatch') return {};
       if (name === './project-catalog') return require('../../src/main/project-catalog');
       if (name === './security-utils') return require('../../src/main/security-utils');
@@ -132,7 +133,7 @@ async function projectScenario(directory, dom) {
 }
 
 async function sqlScenario(directory) {
-  const call = request => runCatalogPilot(directory, request);
+  const call = request => runCatalogDatabase(directory, request);
   const catalog = {
     projects: {
       a: { id: 'a', name: 'Original', projectFilePath: 'Project.GAI', files: [{ id: 'member' }] },
@@ -161,7 +162,11 @@ async function sqlScenario(directory) {
     ],
   });
   const restored = await call({ action: 'export' });
-  assert.deepEqual(restored, { catalog, drafts: ['b'] });
+  assert.ok(restored.catalog.catalogGeneration);
+  assert.deepEqual(restored, {
+    catalog: { ...catalog, catalogGeneration: restored.catalog.catalogGeneration },
+    drafts: ['b'],
+  });
   const matches = await call({ action: 'history', id: 'a', genomeId: 'g', sha256: 'v1' });
   assert.deepEqual(matches.matching, ['run']);
   assert.equal(matches.linked.length, 2);
