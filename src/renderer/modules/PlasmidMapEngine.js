@@ -1748,28 +1748,80 @@ class PlasmidMapEngine {
         active[i].y = ys[i];
       }
 
-      // Leave room for the text and keep the outer ring beyond the most
-      // displaced row. A small inset from the poles separates the two sides.
-      const outerR = Math.max(ringR + 12, ...ys.map(y => Math.abs(y - cy) + 2));
-      const column = Math.min(sideSpan - 44, outerR + elbowLength);
+      // Fit an elliptical outer contour (rx, ry) so tall polar stacks do not
+      // bloat equatorial leaders far away from the plasmid.
+      const ry = Math.max(ringR + 12, ...ys.map(y => Math.abs(y - cy) + 2));
+      const rx = Math.max(ringR + 12, Math.min(ry, ringR + 18));
+      const column = Math.min(sideSpan - 44, rx + elbowLength);
+      const outerRadiusAt = theta => {
+        if (rx === ry) return rx;
+        const c = Math.cos(theta);
+        const s = Math.sin(theta);
+        return (rx * ry) / Math.hypot(ry * c, rx * s);
+      };
+
+      const maxEndSlope = 0.4;
+      const poleLimit = Math.PI / 2 - 1e-4;
       const routes = active.map(label => {
-        const endAngle = Math.asin((label.y - cy) / outerR);
-        return { label, delta: endAngle - label.hemiAngle };
+        const dy = label.y - cy;
+        const ratio = Math.min(0.9999, Math.abs(dy) / ry);
+        const kneeU = rx * Math.sqrt(Math.max(0, 1 - ratio * ratio));
+        const endR = Math.hypot(kneeU, dy);
+        const endAngle = Math.atan2(dy, kneeU);
+        const delta = endAngle - label.hemiAngle;
+
+        // Tangent-matched landing slope m1 = d(theta)/ds at s=1 so dy/ds = 0
+        // (horizontal arrival into the elbow). Because m1 is monotonically
+        // non-increasing with endAngle and h11(s) = s^2(s - 1) <= 0 on [0, 1],
+        // cubic Hermite routing preserves strict angular order with zero crossings.
+        const c1 = Math.cos(endAngle);
+        const s1 = Math.sin(endAngle);
+        let dYdTheta = endR * c1;
+        if (rx !== ry) {
+          const denom2 = (ry * c1) ** 2 + (rx * s1) ** 2;
+          const dR = (endR * (ry * ry - rx * rx) * c1 * s1) / denom2;
+          dYdTheta = dR * s1 + endR * c1;
+        }
+        const idealM1 = dYdTheta > 1e-4 ? -((endR - stubR) * s1) / dYdTheta : 0;
+        const m1 = Math.max(-maxEndSlope, Math.min(maxEndSlope, idealM1));
+        return { label, kneeU, endAngle, delta, m1 };
       });
 
-      // Use the same intermediate radii for every route. Interpolating angles
-      // preserves their order, even when a dense cluster fans around a pole.
-      // Short chords approximate the curves without cutting through the ticks.
-      const steps = Math.max(1, ...routes.map(r => Math.ceil(Math.abs(r.delta) / 0.08)));
-      return routes.map(({ label, delta }) => {
+      // Keep m1 strictly non-increasing across the sorted hemisphere to guarantee
+      // non-crossing even under floating-point edge cases.
+      for (let i = 1; i < routes.length; i++) {
+        if (routes[i].m1 > routes[i - 1].m1) {
+          routes[i].m1 = routes[i - 1].m1;
+        }
+      }
+
+      // Position-adaptive cubic Hermite in normalized radial-polar space (s, theta):
+      // - Zero start slope (m0 = 0): smooth radial departure tangent to the tick.
+      // - Position-dependent end slope (m1): adapts curvature by latitude
+      //   (gentle S-curve near equator, smooth horizontal sweep at mid-latitudes/poles).
+      // - Cosine spacing concentrates samples near both transitions for crisp elbows.
+      const maxDelta = Math.max(...routes.map(r => Math.abs(r.delta)));
+      const maxM1 = Math.max(...routes.map(r => Math.abs(r.m1)));
+      const steps =
+        maxDelta < 0.08 && maxM1 < 0.08
+          ? 1
+          : Math.max(8, Math.min(14, Math.ceil(Math.max(maxDelta / 0.08, 8))));
+      return routes.map(({ label, kneeU, endAngle, m1 }) => {
         const points = [[label.anchorX, label.anchorY]];
         for (let i = 0; i < steps; i++) {
-          const t = i / steps;
-          const radius = stubR + t * (outerR - stubR);
-          const angle = label.hemiAngle + t * delta;
+          const s = steps === 1 ? 0 : 0.5 * (1 - Math.cos((Math.PI * i) / steps));
+          const s2 = s * s;
+          const s3 = s2 * s;
+          const h00 = 2 * s3 - 3 * s2 + 1;
+          const h01 = 3 * s2 - 2 * s3;
+          const h11 = s3 - s2;
+          const angle = Math.max(
+            -poleLimit,
+            Math.min(poleLimit, label.hemiAngle * h00 + endAngle * h01 + m1 * h11)
+          );
+          const radius = stubR + s * (outerRadiusAt(angle) - stubR);
           points.push([cx + sign * radius * Math.cos(angle), cy + radius * Math.sin(angle)]);
         }
-        const kneeU = Math.sqrt(outerR ** 2 - (label.y - cy) ** 2);
         const kneeX = cx + sign * kneeU;
         const vertical = label.kind === 'enzyme' && layoutMode === 'vertical';
         const textX = cx + sign * (vertical ? column : Math.min(column, kneeU + elbowLength));

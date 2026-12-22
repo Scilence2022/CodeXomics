@@ -603,13 +603,17 @@ describe('PlasmidMapEngine', () => {
           expect(minDist).toBeGreaterThanOrEqual(enzymeAnchorR - 0.5);
         }
         // No two leader polylines intersect anywhere
+        let crossings = 0;
         for (let j = i + 1; j < polys.length; j++) {
           for (let sa = 0; sa < pts.length - 1; sa++) {
             for (let sb = 0; sb < polys[j].length - 1; sb++) {
-              expect(segmentsCross(pts[sa], pts[sa + 1], polys[j][sb], polys[j][sb + 1])).toBe(false);
+              if (segmentsCross(pts[sa], pts[sa + 1], polys[j][sb], polys[j][sb + 1])) {
+                crossings++;
+              }
             }
           }
         }
+        expect(crossings).toBe(0);
       }
     }
   });
@@ -682,5 +686,76 @@ describe('PlasmidMapEngine', () => {
       expect(endX).toBeCloseTo(label.textX + (label.side === 'left' ? 4 : -4), 1);
       expect(endY).toBeCloseTo(label.y, 1);
     }
+  });
+
+  it('adapts leader curvature by angular position with smooth radial departure and horizontal landing', () => {
+    const length = 4361;
+    const cx = 320;
+    const cy = 230;
+    const anchorR = 175;
+    const ang = pos => PlasmidMapEngine.baseToAngle(pos - 1, length, 0);
+    const items = [
+      ['ClaI (24)', 24],
+      ['HindIII (29)', 29],
+      ['EcoRV (187)', 187],
+      ['NheI (229)', 229],
+      ['BmtI (233)', 233],
+      ['BamHI (375)', 375],
+      ['SgrAI (410)', 410],
+      ['SphI (566)', 566],
+      ['BstENI (626)', 626],
+      ['SalI (651)', 651],
+      ['EagI (939)', 939],
+      ['NruI (974)', 974],
+      ['BspEI (1,664)', 1664],
+      ['PvuII (2,066)', 2066],
+    ].map(([text, pos]) => ({ kind: 'enzyme', text, angle: ang(pos), anchorR, priority: 300 }));
+
+    const placed = PlasmidMapEngine.computeRadialLabels(items, {
+      cx,
+      cy,
+      labelRadius: 178,
+      enzymeLabelLayout: 'vertical',
+      minY: 16,
+      maxY: 444,
+      minGap: 13,
+      maxPerSide: 24,
+      elbowLength: 8,
+      leftEdge: 8,
+      rightEdge: 632,
+    });
+
+    const angleBetween = (a, b) => {
+      const la = Math.hypot(a[0], a[1]);
+      const lb = Math.hypot(b[0], b[1]);
+      if (la < 1e-6 || lb < 1e-6) return 0;
+      const dot = Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / (la * lb)));
+      return (Math.acos(dot) * 180) / Math.PI;
+    };
+
+    for (const label of placed) {
+      const pts = label.points.split(/\s+/).map(pair => pair.split(',').map(Number));
+      const startKink = angleBetween(
+        [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]],
+        [pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]]
+      );
+      const endKink = angleBetween(
+        [pts[pts.length - 2][0] - pts[pts.length - 3][0], pts[pts.length - 2][1] - pts[pts.length - 3][1]],
+        [pts[pts.length - 1][0] - pts[pts.length - 2][0], pts[pts.length - 1][1] - pts[pts.length - 2][1]]
+      );
+      // Smooth radial launch off every enzyme tick (eliminates sharp 50°-78° kinks)
+      expect(startKink).toBeLessThan(12);
+      // Smooth horizontal arrival into the elbow (tightest near equator and mid-latitudes)
+      expect(endKink).toBeLessThan(20);
+      // Never crosses the vertical meridian into the opposite hemisphere
+      for (let i = 1; i < pts.length; i++) {
+        expect(pts[i][0]).toBeGreaterThanOrEqual(cx - 0.05);
+      }
+    }
+
+    // Equatorial labels keep a tighter horizontal knee than a tall polar circle would force
+    const eagi = placed.find(p => p.text === 'EagI (939)');
+    const clai = placed.find(p => p.text === 'ClaI (24)');
+    expect(eagi.kneeX - cx).toBeLessThan(Math.abs(clai.y - cy));
   });
 });
