@@ -671,10 +671,28 @@ class ChatTrackSettings {
       blast: {
         description: 'BLAST Results Track Settings',
         settings: {
-          height: { type: 'number', min: 60, max: 300, default: 120, description: 'Track height in pixels' },
+          height: { type: 'number', min: 60, max: 400, default: 120, description: 'Track height in pixels' },
           showRuler: { type: 'boolean', default: false, description: 'Show ruler' },
-          resultHeight: { type: 'number', min: 8, max: 30, default: 12, description: 'Result height in pixels' },
-          resultSpacing: { type: 'number', min: 5, max: 30, default: 14, description: 'Result spacing in pixels' },
+          resultHeight: { type: 'number', min: 8, max: 30, default: 14, description: 'Hit bar height in pixels' },
+          resultSpacing: { type: 'number', min: 4, max: 30, default: 8, description: 'Row gap in pixels' },
+          maxRows: { type: 'number', min: 1, max: 20, default: 8, description: 'Maximum stacked rows to render' },
+          colorScheme: {
+            type: 'string',
+            enum: ['score', 'identity', 'evalue', 'strand'],
+            default: 'score',
+            description: 'Color encoding scheme for BLAST hits',
+          },
+          sortBy: {
+            type: 'string',
+            enum: ['score', 'evalue', 'identity', 'position'],
+            default: 'score',
+            description: 'Sort order for BLAST hits',
+          },
+          showLabels: { type: 'boolean', default: true, description: 'Show accession and identity labels' },
+          showMismatches: { type: 'boolean', default: true, description: 'Highlight mismatch and gap ticks on hits' },
+          showLegend: { type: 'boolean', default: true, description: 'Show color scale legend in track toolbar' },
+          minIdentity: { type: 'number', min: 0, max: 100, default: 0, description: 'Minimum identity percentage filter' },
+          maxEvalue: { type: 'number', min: 0, default: 0, description: 'Maximum E-value filter (0 = unlimited)' },
         },
       },
       sequenceLine: {
