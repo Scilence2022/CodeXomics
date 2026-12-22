@@ -55,6 +55,7 @@ class MessageHistoryNavigation {
     // Auto-resize textarea
     chatInput.style.height = 'auto';
     chatInput.style.height = chatInput.scrollHeight + 'px';
+    chat.updateSendButtonState?.();
 
     // Position cursor at end
     chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
@@ -87,6 +88,7 @@ class MessageHistoryNavigation {
     // Auto-resize textarea
     chatInput.style.height = 'auto';
     chatInput.style.height = chatInput.scrollHeight + 'px';
+    chat.updateSendButtonState?.();
 
     // Position cursor at end
     chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
@@ -113,6 +115,7 @@ class MessageHistoryNavigation {
     // Auto-resize textarea
     chatInput.style.height = 'auto';
     chatInput.style.height = chatInput.scrollHeight + 'px';
+    chat.updateSendButtonState?.();
 
     console.log('History browsing cancelled, original content restored');
   }

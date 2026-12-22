@@ -249,6 +249,31 @@ class ProviderTranscript {
         continue;
       }
 
+      if (Array.isArray(message.content)) {
+        const blocks = [];
+        for (const part of message.content) {
+          if (part?.type === 'text' && typeof part.text === 'string') {
+            if (part.text) blocks.push({ type: 'text', text: part.text });
+          } else if (part?.type === 'image_url' && typeof part.image_url?.url === 'string') {
+            const parsed = ProviderTranscript.parseDataUrl(part.image_url.url);
+            if (parsed) {
+              blocks.push({
+                type: 'image',
+                source: {
+                  type: 'base64',
+                  media_type: parsed.mediaType,
+                  data: parsed.data,
+                },
+              });
+            }
+          }
+        }
+        if (blocks.length > 0) {
+          messages.push({ role: message.role, content: blocks });
+        }
+        continue;
+      }
+
       messages.push(message);
     }
 
@@ -307,6 +332,29 @@ class ProviderTranscript {
         continue;
       }
 
+      if (Array.isArray(message.content)) {
+        const parts = [];
+        for (const part of message.content) {
+          if (part?.type === 'text' && typeof part.text === 'string') {
+            if (part.text) parts.push({ text: part.text });
+          } else if (part?.type === 'image_url' && typeof part.image_url?.url === 'string') {
+            const parsed = ProviderTranscript.parseDataUrl(part.image_url.url);
+            if (parsed) {
+              parts.push({
+                inlineData: {
+                  mimeType: parsed.mediaType,
+                  data: parsed.data,
+                },
+              });
+            }
+          }
+        }
+        if (parts.length > 0) {
+          contents.push({ role: message.role === 'assistant' ? 'model' : 'user', parts });
+        }
+        continue;
+      }
+
       // A null-content assistant turn would produce an invalid empty part.
       const text = typeof message.content === 'string' ? message.content : '';
       if (!text) continue;
@@ -315,6 +363,14 @@ class ProviderTranscript {
 
     flushResponses();
     return contents;
+  }
+
+  /** Parse a base64 data URL into `{ mediaType, data }`, or null if invalid. */
+  static parseDataUrl(url) {
+    if (typeof url !== 'string') return null;
+    const match = /^data:([^;,]+);base64,(.+)$/s.exec(url);
+    if (!match) return null;
+    return { mediaType: match[1].trim(), data: match[2].trim() };
   }
 
   /** @returns {object} tool-call arguments, tolerating a malformed JSON string */

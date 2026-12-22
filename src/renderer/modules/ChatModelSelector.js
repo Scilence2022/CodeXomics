@@ -26,6 +26,14 @@ const REASONING_LEVEL_LABELS = {
   high: 'Thinking: high',
 };
 
+const REASONING_SHORT_LABELS = {
+  default: 'Default',
+  off: 'Off',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+};
+
 const DEFAULT_TEMPERATURE = 0.3;
 const MAX_TEMPERATURE = 1.0;
 const TEMPERATURE_PRESETS = [0, 0.2, 0.3, 0.5, 0.7, 1.0];
@@ -42,6 +50,19 @@ function formatTemperatureValue(value) {
   return Number.isInteger(normalized * 10) ? normalized.toFixed(1) : String(normalized);
 }
 
+function formatContextWindowBadge(tokens) {
+  if (!Number.isFinite(tokens) || tokens <= 0) return '';
+  if (tokens >= 1000000) {
+    const millions = tokens / 1000000;
+    const rounded = Math.abs(millions - Math.round(millions)) < 0.08 ? Math.round(millions) : Number(millions.toFixed(1));
+    return `${rounded}M`;
+  }
+  if (tokens >= 1000) {
+    return `${Math.round(tokens / 1000)}K`;
+  }
+  return String(tokens);
+}
+
 class ChatModelSelector {
   constructor(chatManager = null, options = {}) {
     this.chatManager = chatManager || (typeof window !== 'undefined' ? window.chatManager : null);
@@ -52,12 +73,23 @@ class ChatModelSelector {
       options.temperatureSelectId === undefined ? 'chatTemperatureSelect' : options.temperatureSelectId;
     this.temperaturePickerId =
       options.temperaturePickerId === undefined ? 'chatTemperaturePicker' : options.temperaturePickerId;
+    this.menuId = options.menuId === undefined ? 'chatModelMenu' : options.menuId;
+    this.menuTriggerId = options.menuTriggerId === undefined ? 'chatModelMenuTrigger' : options.menuTriggerId;
+    this.menuTriggerLabelId =
+      options.menuTriggerLabelId === undefined ? 'chatModelTriggerLabel' : options.menuTriggerLabelId;
+    this.menuPopoverId = options.menuPopoverId === undefined ? 'chatModelMenuPopover' : options.menuPopoverId;
     this.compactTemperatureLabels = options.compactTemperatureLabels !== false;
     this.select = null;
     this.reasoningSelect = null;
     this.reasoningPicker = null;
     this.temperatureSelect = null;
     this.temperaturePicker = null;
+    this.menuContainer = null;
+    this.menuTrigger = null;
+    this.menuTriggerLabel = null;
+    this.menuPopover = null;
+    this.menuOpen = false;
+    this.expandedSection = null; // 'effort' | 'temperature' | null
     this.bound = false;
     this.destroyed = false;
 
@@ -66,6 +98,23 @@ class ChatModelSelector {
     this.handleSelectRefresh = () => this.refresh();
     this.handleReasoningChange = () => this.applyReasoningLevel();
     this.handleTemperatureChange = () => this.applyTemperature();
+    this.handleMenuTriggerClick = event => {
+      event.stopPropagation();
+      this.toggleMenu();
+    };
+    this.handleDocumentClick = event => {
+      if (!this.menuOpen || !this.menuContainer) return;
+      if (!this.menuContainer.contains(event.target)) {
+        this.closeMenu();
+      }
+    };
+    this.handleDocumentKeyDown = event => {
+      if (this.menuOpen && event.key === 'Escape') {
+        event.preventDefault();
+        this.closeMenu();
+        this.menuTrigger?.focus();
+      }
+    };
     this.ready = this.initialize();
   }
 
@@ -129,6 +178,16 @@ class ChatModelSelector {
     this.temperaturePicker = this.temperaturePickerId ? document.getElementById(this.temperaturePickerId) : null;
     this.temperatureSelect?.addEventListener('change', this.handleTemperatureChange);
 
+    this.menuContainer = this.menuId ? document.getElementById(this.menuId) : null;
+    this.menuTrigger = this.menuTriggerId ? document.getElementById(this.menuTriggerId) : null;
+    this.menuTriggerLabel = this.menuTriggerLabelId ? document.getElementById(this.menuTriggerLabelId) : null;
+    this.menuPopover = this.menuPopoverId ? document.getElementById(this.menuPopoverId) : null;
+    if (this.menuTrigger) {
+      this.menuTrigger.addEventListener('click', this.handleMenuTriggerClick);
+      document.addEventListener('click', this.handleDocumentClick);
+      document.addEventListener('keydown', this.handleDocumentKeyDown);
+    }
+
     this.bound = true;
     this.select.disabled = false;
     if (this.temperatureSelect) this.temperatureSelect.disabled = false;
@@ -152,11 +211,22 @@ class ChatModelSelector {
     if (this.temperatureSelect) {
       this.temperatureSelect.removeEventListener('change', this.handleTemperatureChange);
     }
+    if (this.menuTrigger) {
+      this.menuTrigger.removeEventListener('click', this.handleMenuTriggerClick);
+      document.removeEventListener('click', this.handleDocumentClick);
+      document.removeEventListener('keydown', this.handleDocumentKeyDown);
+    }
     this.select = null;
     this.reasoningSelect = null;
     this.reasoningPicker = null;
     this.temperatureSelect = null;
     this.temperaturePicker = null;
+    this.menuContainer = null;
+    this.menuTrigger = null;
+    this.menuTriggerLabel = null;
+    this.menuPopover = null;
+    this.menuOpen = false;
+    this.expandedSection = null;
     this.bound = false;
   }
 
@@ -277,6 +347,10 @@ class ChatModelSelector {
     this.select.title = this.select.selectedOptions?.[0]?.title || '';
     this.refreshReasoning();
     this.refreshTemperature();
+    this.updateMenuTrigger();
+    if (this.menuOpen) {
+      this.renderMenuPopover();
+    }
   }
 
   /**
@@ -471,6 +545,465 @@ class ChatModelSelector {
     }
     // A different model can offer different thinking levels, or none.
     this.refreshReasoning();
+    this.updateMenuTrigger();
+    if (this.menuOpen) {
+      this.renderMenuPopover();
+    }
+  }
+
+  toggleMenu() {
+    if (this.menuOpen) {
+      this.closeMenu();
+    } else {
+      this.openMenu();
+    }
+  }
+
+  openMenu() {
+    if (!this.menuPopover || !this.menuTrigger) return;
+    this.expandedSection = null;
+    this.menuOpen = true;
+    this.refresh();
+    this.menuPopover.hidden = false;
+    this.menuTrigger.setAttribute('aria-expanded', 'true');
+    this.menuContainer?.classList.add('open');
+  }
+
+  closeMenu() {
+    if (!this.menuPopover || !this.menuTrigger) return;
+    this.menuOpen = false;
+    this.expandedSection = null;
+    this.menuPopover.hidden = true;
+    this.menuTrigger.setAttribute('aria-expanded', 'false');
+    this.menuContainer?.classList.remove('open');
+  }
+
+  getModelContextWindowBadge(providerKey, modelId) {
+    const info =
+      typeof this.llmConfig?.getModelContextWindow === 'function'
+        ? this.llmConfig.getModelContextWindow(providerKey, modelId)
+        : null;
+    return info?.tokens ? formatContextWindowBadge(info.tokens) : '';
+  }
+
+  getEffectiveReasoningState() {
+    const effective = this.getEffectiveSelection();
+    if (!effective) return { effective: null, profile: null, stored: 'default', active: 'default', applies: true };
+    const profile =
+      typeof this.llmConfig?.getReasoningProfile === 'function'
+        ? this.llmConfig.getReasoningProfile(effective.providerKey, effective.model)
+        : null;
+    const stored = this.getStoredReasoningLevel();
+    const applies = !profile || stored === 'default' || profile.levels.includes(stored);
+    return {
+      effective,
+      profile,
+      stored,
+      active: profile && applies ? stored : 'default',
+      applies,
+    };
+  }
+
+  formatReasoningShortLabel(level, hasProfile = true) {
+    const i18n = window.i18nManager;
+    if (!hasProfile) return i18n?.copy('Fixed') ?? 'Fixed';
+    const raw = REASONING_SHORT_LABELS[level] || REASONING_SHORT_LABELS.default;
+    return i18n?.copy(raw) ?? raw;
+  }
+
+  updateMenuTrigger() {
+    if (!this.menuTrigger || !this.menuTriggerLabel) return;
+    const i18n = window.i18nManager;
+    const { provider } = this.getStoredSelection();
+    const effective = this.getEffectiveSelection();
+    const reasoningState = this.getEffectiveReasoningState();
+    const temp = this.getStoredTemperature();
+    const tempText = formatTemperatureValue(temp);
+
+    let modelLabel = i18n?.copy('Auto') ?? 'Auto';
+    if (effective) {
+      const { shortLabel } = this.describe(effective.providerKey, effective.model);
+      modelLabel = provider === 'auto' ? `${i18n?.copy('Auto') ?? 'Auto'} · ${shortLabel}` : shortLabel;
+    } else if (this.select?.selectedOptions?.[0]?.textContent) {
+      modelLabel = this.select.selectedOptions[0].textContent;
+    }
+
+    const parts = [modelLabel];
+    if (reasoningState.profile && reasoningState.active !== 'default') {
+      parts.push(this.formatReasoningShortLabel(reasoningState.active, true));
+    }
+    if (temp !== DEFAULT_TEMPERATURE) {
+      parts.push(`T=${tempText}`);
+    }
+    this.menuTriggerLabel.textContent = parts.join(' · ');
+
+    const effortSummary = reasoningState.effective
+      ? this.formatReasoningShortLabel(reasoningState.active, Boolean(reasoningState.profile))
+      : '—';
+    const tempSummary = temp === DEFAULT_TEMPERATURE ? `${tempText} (default)` : tempText;
+    this.menuTrigger.title = `${modelLabel} · ${i18n?.copy('Effort') ?? 'Effort'}: ${effortSummary} · ${i18n?.copy('Temperature') ?? 'Temperature'}: ${tempSummary}`;
+  }
+
+  renderMenuPopover() {
+    if (!this.menuPopover) return;
+    const i18n = window.i18nManager;
+    const { provider, model } = this.getStoredSelection();
+    const desired = `${provider}::${model}`;
+    const currentValue = this.select?.value || desired;
+    const extraModels = provider !== 'auto' && model !== 'auto' ? { [provider]: [model] } : {};
+    const catalog = this.getCatalog(extraModels);
+
+    this.menuPopover.innerHTML = '';
+
+    // 1. Model section header
+    const header = document.createElement('div');
+    header.className = 'chat-model-menu-header';
+    header.textContent = i18n?.copy('Model') ?? 'Model';
+    this.menuPopover.appendChild(header);
+
+    // 2. Scrollable model list
+    const list = document.createElement('div');
+    list.className = 'chat-model-menu-list';
+    list.setAttribute('role', 'group');
+
+    // Auto option
+    const resolvedAuto = this.resolveAutoSelection();
+    const autoParts = [];
+    if (resolvedAuto) {
+      const autoProviderName = this.llmConfig?.providers?.[resolvedAuto.providerKey]?.name || resolvedAuto.providerKey;
+      const autoCtx = this.getModelContextWindowBadge(resolvedAuto.providerKey, resolvedAuto.model);
+      autoParts.push(autoProviderName, resolvedAuto.model);
+      if (autoCtx) autoParts.push(autoCtx);
+    } else {
+      autoParts.push(i18n?.copy('Follows default in Settings') ?? 'Follows default in Settings');
+    }
+    list.appendChild(
+      this.createMenuModelItem({
+        value: 'auto::auto',
+        title: i18n?.copy('Auto') ?? 'Auto',
+        subtitle: autoParts.join(' · '),
+        infoTitle: this.select?.querySelector('option[value="auto::auto"]')?.title || '',
+        selected: currentValue === 'auto::auto',
+      })
+    );
+
+    let listed = 0;
+    for (const entry of catalog) {
+      if (entry.models.length === 0) continue;
+      for (const item of entry.models) {
+        const value = `${entry.providerKey}::${item.id}`;
+        const displayName =
+          item.source === 'custom'
+            ? (i18n?.copy('{{model}} (custom)', { model: item.shortLabel }) ?? `${item.shortLabel} (custom)`)
+            : item.shortLabel;
+        const ctxBadge = this.getModelContextWindowBadge(entry.providerKey, item.id);
+        const subtitleParts = [entry.providerName, item.id];
+        if (ctxBadge) subtitleParts.push(ctxBadge);
+        const infoTitle = item.label === item.id ? item.id : `${item.label} — ${item.id}`;
+        list.appendChild(
+          this.createMenuModelItem({
+            value,
+            title: displayName,
+            subtitle: subtitleParts.join(' · '),
+            infoTitle,
+            selected: currentValue === value,
+          })
+        );
+        listed++;
+      }
+    }
+
+    if (listed === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'chat-model-menu-empty';
+      empty.textContent =
+        i18n?.copy('No models — configure a provider in Settings → Model Providers') ??
+        'No models — configure a provider in Settings → Model Providers';
+      list.appendChild(empty);
+    }
+
+    this.menuPopover.appendChild(list);
+
+    // 3. Divider + Effort & Temperature controls
+    const reasoningState = this.getEffectiveReasoningState();
+    if (reasoningState.effective) {
+      const divider = document.createElement('div');
+      divider.className = 'chat-model-menu-divider';
+      this.menuPopover.appendChild(divider);
+
+      this.menuPopover.appendChild(this.createEffortSection(reasoningState));
+      this.menuPopover.appendChild(this.createTemperatureSection());
+    }
+  }
+
+  createMenuModelItem({ value, title, subtitle, infoTitle, selected }) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `chat-model-menu-item${selected ? ' selected' : ''}`;
+    item.setAttribute('role', 'menuitemradio');
+    item.setAttribute('aria-checked', selected ? 'true' : 'false');
+    item.dataset.value = value;
+
+    const main = document.createElement('div');
+    main.className = 'chat-model-menu-item-main';
+
+    const titleRow = document.createElement('div');
+    titleRow.className = 'chat-model-menu-item-title-row';
+
+    const titleEl = document.createElement('span');
+    titleEl.className = 'chat-model-menu-item-title';
+    titleEl.textContent = title;
+    titleRow.appendChild(titleEl);
+
+    if (infoTitle) {
+      const infoIcon = document.createElement('span');
+      infoIcon.className = 'chat-model-menu-item-info';
+      infoIcon.title = infoTitle;
+      infoIcon.setAttribute('aria-hidden', 'true');
+      infoIcon.innerHTML = '<i class="fas fa-info-circle"></i>';
+      titleRow.appendChild(infoIcon);
+    }
+
+    main.appendChild(titleRow);
+
+    if (subtitle) {
+      const subEl = document.createElement('div');
+      subEl.className = 'chat-model-menu-item-subtitle';
+      subEl.textContent = subtitle;
+      main.appendChild(subEl);
+    }
+
+    item.appendChild(main);
+
+    const trailing = document.createElement('span');
+    trailing.className = 'chat-model-menu-item-check';
+    trailing.setAttribute('aria-hidden', 'true');
+    if (selected) {
+      trailing.innerHTML = '<i class="fas fa-check"></i>';
+    }
+    item.appendChild(trailing);
+
+    item.addEventListener('click', async event => {
+      event.stopPropagation();
+      await this.selectModelFromMenu(value);
+    });
+
+    return item;
+  }
+
+  createEffortSection(reasoningState) {
+    const i18n = window.i18nManager;
+    const section = document.createElement('div');
+    section.className = 'chat-model-menu-section';
+    const hasProfile = Boolean(reasoningState.profile);
+    const expanded = hasProfile && this.expandedSection === 'effort';
+
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `chat-model-menu-row${expanded ? ' expanded' : ''}`;
+    row.dataset.section = 'effort';
+    row.disabled = !hasProfile;
+    row.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    if (this.reasoningSelect?.title) {
+      row.title = this.reasoningSelect.title;
+    }
+
+    const label = document.createElement('span');
+    label.className = 'chat-model-menu-row-label';
+    label.textContent = i18n?.copy('Effort') ?? 'Effort';
+
+    const valueWrap = document.createElement('span');
+    valueWrap.className = 'chat-model-menu-row-value';
+    const valueText = document.createElement('span');
+    valueText.textContent = this.formatReasoningShortLabel(reasoningState.active, hasProfile);
+    valueWrap.appendChild(valueText);
+
+    if (hasProfile) {
+      const chevron = document.createElement('i');
+      chevron.className = `fas ${expanded ? 'fa-chevron-down' : 'fa-chevron-right'} chat-model-menu-row-chevron`;
+      chevron.setAttribute('aria-hidden', 'true');
+      valueWrap.appendChild(chevron);
+    }
+
+    row.appendChild(label);
+    row.appendChild(valueWrap);
+
+    if (hasProfile) {
+      row.addEventListener('click', event => {
+        event.stopPropagation();
+        this.expandedSection = this.expandedSection === 'effort' ? null : 'effort';
+        this.renderMenuPopover();
+      });
+    }
+
+    section.appendChild(row);
+
+    if (expanded) {
+      const optionsWrap = document.createElement('div');
+      optionsWrap.className = 'chat-model-menu-suboptions';
+      optionsWrap.setAttribute('role', 'group');
+
+      for (const level of Object.keys(REASONING_LEVEL_LABELS)) {
+        const available = level === 'default' || reasoningState.profile.levels.includes(level);
+        const selected = reasoningState.active === level;
+        const optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.className = `chat-model-menu-suboption${selected ? ' selected' : ''}`;
+        optBtn.disabled = !available;
+        optBtn.dataset.effort = level;
+        if (!available) {
+          optBtn.title = i18n?.copy('Not available for this model') ?? 'Not available for this model';
+        }
+
+        const optLabel = document.createElement('span');
+        optLabel.textContent = this.formatReasoningShortLabel(level, true);
+        optBtn.appendChild(optLabel);
+
+        if (selected) {
+          const check = document.createElement('i');
+          check.className = 'fas fa-check';
+          check.setAttribute('aria-hidden', 'true');
+          optBtn.appendChild(check);
+        }
+
+        optBtn.addEventListener('click', async event => {
+          event.stopPropagation();
+          await this.selectReasoningFromMenu(level);
+        });
+        optionsWrap.appendChild(optBtn);
+      }
+
+      section.appendChild(optionsWrap);
+    }
+
+    return section;
+  }
+
+  createTemperatureSection() {
+    const i18n = window.i18nManager;
+    const section = document.createElement('div');
+    section.className = 'chat-model-menu-section';
+    const expanded = this.expandedSection === 'temperature';
+    const stored = this.getStoredTemperature();
+    const formattedStored = formatTemperatureValue(stored);
+
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `chat-model-menu-row${expanded ? ' expanded' : ''}`;
+    row.dataset.section = 'temperature';
+    row.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    if (this.temperatureSelect?.title) {
+      row.title = this.temperatureSelect.title;
+    }
+
+    const label = document.createElement('span');
+    label.className = 'chat-model-menu-row-label';
+    label.textContent = i18n?.copy('Temperature') ?? 'Temperature';
+
+    const valueWrap = document.createElement('span');
+    valueWrap.className = 'chat-model-menu-row-value';
+    const valueText = document.createElement('span');
+    valueText.textContent =
+      stored === DEFAULT_TEMPERATURE
+        ? `${formattedStored} (${i18n?.copy('default') ?? 'default'})`
+        : formattedStored;
+    valueWrap.appendChild(valueText);
+
+    const chevron = document.createElement('i');
+    chevron.className = `fas ${expanded ? 'fa-chevron-down' : 'fa-chevron-right'} chat-model-menu-row-chevron`;
+    chevron.setAttribute('aria-hidden', 'true');
+    valueWrap.appendChild(chevron);
+
+    row.appendChild(label);
+    row.appendChild(valueWrap);
+
+    row.addEventListener('click', event => {
+      event.stopPropagation();
+      this.expandedSection = this.expandedSection === 'temperature' ? null : 'temperature';
+      this.renderMenuPopover();
+    });
+
+    section.appendChild(row);
+
+    if (expanded) {
+      const optionsWrap = document.createElement('div');
+      optionsWrap.className = 'chat-model-menu-suboptions';
+      optionsWrap.setAttribute('role', 'group');
+
+      const values = Array.from(new Set([...TEMPERATURE_PRESETS, stored])).sort((a, b) => a - b);
+      for (const value of values) {
+        const formatted = formatTemperatureValue(value);
+        const selected = value === stored;
+        const optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.className = `chat-model-menu-suboption${selected ? ' selected' : ''}`;
+        optBtn.dataset.temperature = formatted;
+
+        let text = formatted;
+        if (value === 0) text = i18n?.copy('{{value}} (Deterministic)', { value: formatted }) ?? `${formatted} (Deterministic)`;
+        else if (value === DEFAULT_TEMPERATURE) {
+          text = i18n?.copy('{{value}} (Default)', { value: formatted }) ?? `${formatted} (Default)`;
+        } else if (value === MAX_TEMPERATURE) {
+          text = i18n?.copy('{{value}} (Creative)', { value: formatted }) ?? `${formatted} (Creative)`;
+        }
+
+        const optLabel = document.createElement('span');
+        optLabel.textContent = text;
+        optBtn.appendChild(optLabel);
+
+        if (selected) {
+          const check = document.createElement('i');
+          check.className = 'fas fa-check';
+          check.setAttribute('aria-hidden', 'true');
+          optBtn.appendChild(check);
+        }
+
+        optBtn.addEventListener('click', async event => {
+          event.stopPropagation();
+          await this.selectTemperatureFromMenu(value);
+        });
+        optionsWrap.appendChild(optBtn);
+      }
+
+      section.appendChild(optionsWrap);
+    }
+
+    return section;
+  }
+
+  async selectModelFromMenu(value) {
+    if (this.select) {
+      this.select.value = value;
+    }
+    this.closeMenu();
+    await this.applySelection();
+  }
+
+  async selectReasoningFromMenu(level) {
+    if (this.reasoningSelect) {
+      this.reasoningSelect.value = level;
+    }
+    await this.applyReasoningLevel();
+    this.expandedSection = null;
+    this.refreshReasoning();
+    this.updateMenuTrigger();
+    if (this.menuOpen) {
+      this.renderMenuPopover();
+    }
+  }
+
+  async selectTemperatureFromMenu(value) {
+    const normalized = normalizeTemperatureValue(value);
+    if (this.temperatureSelect) {
+      this.temperatureSelect.value = formatTemperatureValue(normalized);
+    }
+    await this.applyTemperature();
+    this.expandedSection = null;
+    this.refreshTemperature();
+    this.updateMenuTrigger();
+    if (this.menuOpen) {
+      this.renderMenuPopover();
+    }
   }
 }
 
