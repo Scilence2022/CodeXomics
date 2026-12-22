@@ -719,7 +719,7 @@ class BenchmarkUI {
                     margin-left: 4px;
                 }
 
-                .summary-card {
+                .benchmark-summary-card {
                     background: var(--bg-secondary, #f8fafc);
                     color: var(--text-primary, #111827);
                     padding: 14px 16px;
@@ -730,7 +730,7 @@ class BenchmarkUI {
                     font-variant-numeric: tabular-nums;
                 }
 
-                .summary-card h3 {
+                .benchmark-summary-card h3 {
                     font-size: 12px;
                     font-weight: 600;
                     text-transform: uppercase;
@@ -739,14 +739,16 @@ class BenchmarkUI {
                     margin: 0 0 6px;
                 }
 
-                .summary-card .value {
+                .benchmark-summary-card .value {
                     font-size: 24px;
                     font-weight: 700;
                     color: var(--text-primary, #111827);
-                    margin-bottom: 2px;
+                    display: inline;
                 }
 
-                .summary-card .unit {
+                .benchmark-summary-card .unit {
+                    display: inline;
+                    margin-left: 3px;
                     font-size: 12px;
                     color: var(--text-secondary, #6b7280);
                 }
@@ -3820,27 +3822,27 @@ class BenchmarkUI {
     // Display summary cards
     if (resultsSummary) {
       resultsSummary.innerHTML = `
-                <div class="summary-card">
+                <div class="benchmark-summary-card">
                     <h3 data-i18n-copy>Overall Success Rate</h3>
                     <div class="value">${stats.overallSuccessRate.toFixed(1)}</div>
                     <div class="unit">%</div>
                 </div>
-                <div class="summary-card">
+                <div class="benchmark-summary-card">
                     <h3 data-i18n-copy>Tests Passed</h3>
                     <div class="value">${stats.passedTests}</div>
                     <div class="unit">/ ${stats.totalTests}</div>
                 </div>
-                <div class="summary-card">
+                <div class="benchmark-summary-card">
                     <h3 data-i18n-copy>Average Score</h3>
                     <div class="value">${stats.scoreStats.percentage.mean.toFixed(1)}</div>
                     <div class="unit">%</div>
                 </div>
-                <div class="summary-card">
+                <div class="benchmark-summary-card">
                     <h3 data-i18n-copy>Total Elapsed</h3>
                     <div class="value">${Math.round(totalDuration / 1000)}</div>
                     <div class="unit" data-i18n-copy>seconds</div>
                 </div>
-                <div class="summary-card">
+                <div class="benchmark-summary-card">
                     <h3 data-i18n-copy>Actual Test Time</h3>
                     <div class="value">${Math.round(actualDuration / 1000)}</div>
                     <div class="unit" data-i18n-copy>seconds</div>
@@ -3848,7 +3850,7 @@ class BenchmarkUI {
                 ${
                   totalDelayTime > 0
                     ? `
-                <div class="summary-card">
+                <div class="benchmark-summary-card">
                     <h3 data-i18n-copy>Batch Delays</h3>
                     <div class="value">${Math.round(totalDelayTime / 1000)}</div>
                     <div class="unit" data-i18n-copy>seconds</div>
@@ -4040,7 +4042,7 @@ class BenchmarkUI {
         const passedTests = suite.stats?.passedTests || 0;
         const passRate = (suite.stats?.successRate ?? (totalTests ? (passedTests / totalTests) * 100 : 0)).toFixed(1);
         const actualSec = Math.max(0, Math.round(((suite.duration || 0) - (suite.delayTime || 0)) / 1000));
-        const suiteName = String(suite.suiteName || suite.suiteId || '');
+        const suiteName = String(suite.suiteName || suite.suiteId || '').replace(/ \(\d+\)$/, '');
         const baseName = Object.hasOwn(BenchmarkUI.SUITE_NAMES, suite.suiteId)
           ? BenchmarkUI.SUITE_NAMES[suite.suiteId]
           : '';

@@ -309,7 +309,7 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
         testSuiteResults: [
           {
             suiteId: 'automatic_simple',
-            suiteName: 'Automatic Simple Tests',
+            suiteName: 'Automatic Simple Tests (1)',
             duration: 1000,
             stats: { totalTests: 1, passedTests: 1, failedTests: 0 },
             testResults: [
@@ -346,9 +346,50 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     expect(document.getElementById('exportHTMLReport').disabled).toBe(false);
     expect(document.getElementById('exportLLMInteractions').disabled).toBe(false);
 
+    expect(document.querySelectorAll('#resultsSummary .benchmark-summary-card')).toHaveLength(5);
+    expect(document.querySelector('#resultsSummary .summary-card')).toBeNull();
+    expect(document.getElementById('resultsContent').textContent).not.toContain('(1) (1)');
+
     const diskBtn = document.querySelector('button[data-disk-path]');
     expect(diskBtn).not.toBeNull();
     expect(diskBtn.getAttribute('data-disk-path')).toBe("C:\\Users\\alice's\\bench\\interaction.json");
+  });
+
+  it('updates a single benchmark card and keeps diagnostics safe and visible', () => {
+    const messages = document.createElement('div');
+    messages.id = 'chatMessages';
+    document.body.appendChild(messages);
+    const progress = framework.displayTestProgress(framework.testSuites.get('automatic_simple'),
+      { id: 'simple_1', name: 'Find <gene>', number: 1, instruction: '<img src=x>' }, 1, 2);
+    expect(messages.textContent).toContain('Test 1/2');
+    expect(messages.textContent).toContain('Running');
+    framework.displayTestResult(progress, {
+      status: 'failed', duration: 0, score: 2, maxScore: 5, errors: ['Missing <tool>'], warnings: ['Check input'],
+    });
+    expect(messages.querySelectorAll('.benchmark-chat-card')).toHaveLength(1);
+    expect(messages.querySelector('.is-failed').textContent).toContain('2/5');
+    expect(messages.textContent).toContain('0 ms');
+    expect(messages.textContent).not.toContain('Running');
+    expect(messages.textContent).not.toContain('**');
+    expect(messages.querySelector('details').previousElementSibling.textContent).toBe('Missing <tool>');
+    expect(messages.querySelector('details').textContent).toContain('Check input');
+    expect(messages.querySelector('img, tool, gene')).toBeNull();
+  });
+
+  it('summarizes earlier failures after the last test clears the chat', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="chatMessages"></div>');
+    framework.displayBenchmarkSummary({
+      duration: 2000,
+      overallStats: { totalTests: 2, passedTests: 1, failedTests: 1, errorTests: 0, skippedTests: 1, overallSuccessRate: 50 },
+      testSuiteResults: [
+        { testResults: [{ testId: 'first', errors: ['Missing parameter'] }, { testId: 'skip', status: 'skipped' }] },
+        { testResults: [{ testId: 'last', success: true }] },
+      ],
+    });
+    const card = document.querySelector('.benchmark-chat-card');
+    expect(card.textContent).toContain('1/2 · 50.0%');
+    expect(card.querySelector('details').textContent).toContain('first · Missing parameter');
+    expect(card.querySelector('details').textContent).not.toMatch(/skip|last/);
   });
 
   it('cleans up drag listeners on closeBenchmarkInterface', () => {
