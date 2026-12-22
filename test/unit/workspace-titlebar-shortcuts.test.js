@@ -450,6 +450,46 @@ describe('workspace title bar shortcut hints', () => {
     return { win, ipcListeners, dom };
   }
 
+  it('pages overflowing tabs and preserves manual scrolling until selection changes', async () => {
+    const { win } = await loadTitlebar();
+    try {
+      const update = win.electronAPI.onWindowTabsUpdated.mock.calls[0][0];
+      const tabs = Array.from({ length: 8 }, (_, i) => ({ windowId: String(i), isActive: i === 0 }));
+      const strip = win.document.getElementById('workspaceTabs');
+      const controls = win.document.getElementById('tabScrollControls');
+      const left = win.document.getElementById('scrollTabsLeft');
+      const right = win.document.getElementById('scrollTabsRight');
+      Object.defineProperty(strip.parentElement, 'clientWidth', { value: 455 });
+      Object.defineProperties(strip, {
+        clientWidth: { value: 400 },
+        scrollWidth: { get: () => strip.childElementCount * 120 },
+      });
+      const reveal = vi.fn();
+      win.HTMLElement.prototype.scrollIntoView = reveal;
+      update({}, { tabs });
+      expect(controls.hidden).toBe(false);
+      expect(left.disabled).toBe(true);
+      right.click();
+      expect(strip.scrollLeft).toBe(320);
+      strip.dispatchEvent(new win.Event('scroll'));
+      left.click();
+      expect(strip.scrollLeft).toBe(0);
+      strip.dispatchEvent(new win.WheelEvent('wheel', { deltaY: 560 }));
+      update({}, { tabs });
+      expect(strip.scrollLeft).toBe(560);
+      expect(right.disabled).toBe(true);
+      expect(reveal).toHaveBeenCalledOnce();
+      strip.lastElementChild.click();
+      expect(win.electronAPI.switchWindowTab).toHaveBeenCalledWith('7');
+      update({}, { tabs: tabs.map(tab => ({ ...tab, isActive: tab.windowId === '7' })) });
+      expect(reveal.mock.instances.at(-1)).toBe(strip.lastElementChild);
+      update({}, { tabs: tabs.slice(0, 3) });
+      expect(controls.hidden).toBe(true);
+    } finally {
+      win.close();
+    }
+  });
+
   it('keeps the active paper selected across genome updates and routes its close separately', async () => {
     const { win, dom } = await loadTitlebar();
     const api = win.electronAPI;
