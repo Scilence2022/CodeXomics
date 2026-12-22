@@ -644,31 +644,28 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
-  // Handle projects data saving
-  ipcMain.handle('saveProjectsData', async (event, projectsData) => {
+  // saveProjectsData accepts a versioned patch only, never an entire renderer snapshot.
+  ipcMain.handle('saveProjectsData', async (_event, patch) => {
     try {
-      const userDataPath = app.getPath('userData');
-      const projectsFilePath = path.join(userDataPath, 'projects.json');
-
-      await writeProjectMetadata(projectsFilePath, JSON.stringify(projectsData, null, 2));
-      return { success: true };
+      return await require('./project-catalog').patchCatalog(
+        app.getPath('userData'),
+        patch,
+        writeProjectMetadata,
+        async (filePath, content) => {
+          const safePath = assertAllowedFileAccess(app, filePath, { operation: 'save project file directly' });
+          await writeProjectMetadata(safePath, content);
+        }
+      );
     } catch (error) {
       return { success: false, error: error.message };
     }
   });
 
-  // Handle projects data loading
   ipcMain.handle('loadProjectsData', async () => {
     try {
-      const userDataPath = app.getPath('userData');
-      const projectsFilePath = path.join(userDataPath, 'projects.json');
-
-      if (fs.existsSync(projectsFilePath)) {
-        const data = fs.readFileSync(projectsFilePath, 'utf8');
-        return { success: true, data: data };
-      } else {
-        return { success: true, data: null };
-      }
+      const { readCatalog, revisions } = require('./project-catalog');
+      const data = await readCatalog(app.getPath('userData'));
+      return { success: true, data: JSON.stringify(data), revisions: revisions(data.projects) };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -710,7 +707,9 @@ function registerProjectIpcHandlers(deps) {
         if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html'))) {
           throw new Error('Only a genome window can request Project Manager tools');
         }
-        const existing = deps.getProjectManagerWindow?.() || BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
+        const existing =
+          deps.getProjectManagerWindow?.() ||
+          BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
         return await dispatchProjectTool(deps, existing, options.parameters, options.deadline);
       }
       if (options.action === 'loadProjectFromFile') {
@@ -1848,7 +1847,9 @@ function registerProjectIpcHandlers(deps) {
                   if (projectInfo && projectInfo.dataFolderPath) {
                     // Send file addition notification to project manager
                     const allWindows = BrowserWindow.getAllWindows();
-                    const projectManagerWindow = deps.getProjectManagerWindow?.() || allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
+                    const projectManagerWindow =
+                      deps.getProjectManagerWindow?.() ||
+                      allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
 
                     if (projectManagerWindow) {
                       const relativePath = path.relative(projectInfo.dataFolderPath, finalOutputPath);
@@ -1913,7 +1914,9 @@ function registerProjectIpcHandlers(deps) {
               if (projectInfo && projectInfo.dataFolderPath) {
                 // Send file addition notification to project manager
                 const allWindows = BrowserWindow.getAllWindows();
-                const projectManagerWindow = deps.getProjectManagerWindow?.() || allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
+                const projectManagerWindow =
+                  deps.getProjectManagerWindow?.() ||
+                  allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
 
                 if (projectManagerWindow) {
                   const relativePath = path.relative(projectInfo.dataFolderPath, finalOutputPath);

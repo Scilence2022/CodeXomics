@@ -303,7 +303,7 @@ class ProjectManagerWindow {
         // Step 4: Add to project list and update UI
         this.projects.set(projectId, project);
         this.addToRecentProjects(projectId);
-        const saved = await this.saveProjects();
+        const saved = await this.saveProjects(project);
 
         this.renderProjectTree();
         await this.selectProject(projectId, { saveRecent: false });
@@ -589,7 +589,7 @@ class ProjectManagerWindow {
     this.renderProjectTree();
     this.renderProjectContent();
     this.updateStatusBar();
-    const saved = saveRecent ? this.saveProjects() : true;
+    const saved = saveRecent ? this.persistence.saveProjects(null, true) : true;
     this.updateSaveButtonState();
     return Promise.all([notified, saved]).then(([, ok]) => ok);
   }
@@ -1082,7 +1082,7 @@ class ProjectManagerWindow {
       }
 
       const imported = copiedPaths.length
-        ? await this.processSelectedFiles(copiedPaths, targetPath, project)
+        ? await this.processSelectedFiles(copiedPaths, targetPath, project, 'internal')
         : { added: [], saved: false };
       if (failures.length > 0) {
         this.showNotification(
@@ -1097,7 +1097,12 @@ class ProjectManagerWindow {
     }
   }
 
-  async processSelectedFiles(filePaths, folderOverride = null, project = this.currentProject) {
+  async processSelectedFiles(
+    filePaths,
+    folderOverride = null,
+    project = this.currentProject,
+    locationKind = 'external'
+  ) {
     if (!project) return;
     const added = [];
     const failures = [];
@@ -1127,6 +1132,7 @@ class ProjectManagerWindow {
             id: this.generateId(),
             name: fileInfo.name,
             path: filePath,
+            locationKind,
             size: fileInfo.size || 0,
             type: this.detectFileType(fileInfo.name),
             folder: [...targetFolder],
@@ -1248,7 +1254,7 @@ class ProjectManagerWindow {
       // Update project modification time
       project.modified = new Date().toISOString();
 
-      if (!project.projectFilePath && !project.xmlFilePath && !(await this.saveProjects())) return;
+      if (!project.projectFilePath && !project.xmlFilePath && !(await this.saveProjects(project))) return;
       await this.saveProjectAsXML(false, false, project);
     } catch (error) {
       console.error('Error saving current project:', error);
@@ -1823,8 +1829,8 @@ class ProjectManagerWindow {
 
   // ====== Data persistence ======
 
-  saveProjects() {
-    return this.persistence.saveProjects();
+  saveProjects(project = this.currentProject) {
+    return this.persistence.saveProjects(project);
   }
 
   saveProjectAndAutoUpdateFile(project = this.currentProject) {
@@ -2899,7 +2905,7 @@ ${Object.entries(stats.fileTypes)
 
     this.projects.set(newId, projectData);
     this.addToRecentProjects(newId);
-    const saved = await this.saveProjects();
+    const saved = await this.saveProjects(projectData);
     this.renderProjectTree();
     await this.selectProject(newId, { saveRecent: false });
     if (saved) this.showNotification('Project restored from backup', 'success');
@@ -2929,7 +2935,7 @@ ${Object.entries(stats.fileTypes)
       if (!(await this.backupProject(destination)) || this.currentProject !== project || Date.now() >= deadline) return;
       const projectName = project.name;
       this.removeProject(project);
-      const saved = await this.saveProjects();
+      const saved = await this.saveProjects(null);
       if (saved) this.showNotification(`Project "${projectName}" archived successfully`, 'success');
       return saved;
     }
@@ -3061,6 +3067,7 @@ ${Object.entries(stats.fileTypes)
   }
 
   removeProject(project) {
+    this.persistence.stageRemoval(project.id);
     this.projects.delete(project.id);
     this.recentProjects = this.recentProjects.filter(id => id !== project.id);
     this.expandedProjects.delete(project.id);
@@ -3800,6 +3807,7 @@ System Information:
           // New structure: Project.GAI inside the project directory
           // (name comparison is case-insensitive). Old structure:
           // <ProjectName>.prj.GAI alongside the data folder.
+          const previousRoot = project.dataFolderPath;
           const projectDir = ProjectUtils.getParentPath(filePath);
           if (fileName.toLowerCase() === 'project.gai') {
             project.dataFolderPath = projectDir;
@@ -3808,6 +3816,8 @@ System Information:
             project.dataFolderPath = ProjectUtils.joinPath(projectDir, project.name);
             project.location = projectDir;
           }
+
+          ProjectUtils.relocateMembers(project, previousRoot);
 
           // Update project metadata
           project.xmlFileName = fileName;
@@ -3821,7 +3831,7 @@ System Information:
           this.projects.set(project.id, project);
           this.addToRecentProjects(project.id);
           const selected = this.selectProject(project.id, { saveRecent: false });
-          const saved = await this.saveProjects();
+          const saved = await this.saveProjects(project);
           if (automated) {
             await selected;
             if (!saved || this.currentProject !== project) throw new Error('Could not finish opening project');
@@ -4533,7 +4543,7 @@ Built with ❤️ for the bioinformatics community.
 
     if (confirm(`Are you sure you want to delete project "${project.name}"? This action cannot be undone.`)) {
       this.removeProject(project);
-      const saved = await this.saveProjects();
+      const saved = await this.saveProjects(null);
       if (saved) this.showNotification(`Project "${project.name}" deleted`, 'success');
     }
   }
@@ -4559,7 +4569,7 @@ Built with ❤️ for the bioinformatics community.
       newProject.modified = new Date().toISOString();
 
       this.projects.set(newProject.id, newProject);
-      const saved = await this.saveProjects();
+      const saved = await this.saveProjects(newProject);
       this.renderProjectTree();
       if (saved) this.showNotification(`Project duplicated as "${newName}"`, 'success');
       return saved && newProject;

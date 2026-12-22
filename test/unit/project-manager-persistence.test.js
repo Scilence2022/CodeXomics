@@ -69,6 +69,7 @@ describe('Project Manager file import and persistence', () => {
             },
           };
         }
+        if (name === './project-catalog') return require('../../src/main/project-catalog');
         if (name === './security-utils') return security;
         if (name === './menu-builder') return { updateRecentProjectsMenu: vi.fn() };
         if (name === './project-manager-dispatch') return {};
@@ -409,6 +410,40 @@ describe('Project Manager file import and persistence', () => {
     expect(indicator.textContent).toBe('');
     const stored = JSON.parse((await window.electronAPI.loadProjectsData()).data);
     expect(stored.projects[project.id].hasUnsavedChanges).toBe(false);
+  });
+
+  it('persists an unsaved draft when an existing manifest write fails and lets the owner retry', async () => {
+    const project = await openFileProject();
+    await manager.saveProjects(project);
+    project.name = 'Preserve this edit';
+    writeFailure = project.projectFilePath;
+    expect(await manager.saveProjectAndAutoUpdateFile(project)).toBe(false);
+    const saved = JSON.parse((await window.electronAPI.loadProjectsData()).data);
+    expect(saved.projects[project.id]).toMatchObject({ name: project.name, hasUnsavedChanges: true });
+    writeFailure = null;
+    expect(await manager.saveProjectAndAutoUpdateFile(project)).toBe(true);
+    expect(project.hasUnsavedChanges).toBe(false);
+  });
+
+  it('checks the loaded catalog version before another manager can replace a manifest', async () => {
+    const project = await openFileProject();
+    await manager.saveProjects(project);
+    const other = Object.assign(Object.create(window.ProjectManagerWindow.prototype), {
+      projects: new Map(),
+      recentProjects: [],
+      xmlHandler: manager.xmlHandler,
+      updateSaveButtonState: vi.fn(),
+      showNotification: vi.fn(),
+    });
+    expect(await other.loadProjects()).toBe(true);
+    const stale = other.projects.get(project.id);
+    project.name = 'Saved by first manager';
+    expect(await manager.saveProjectAndAutoUpdateFile(project)).toBe(true);
+    stale.name = 'Old snapshot';
+    expect(await other.saveProjectAndAutoUpdateFile(stale)).toBe(false);
+    expect(stale.hasUnsavedChanges).toBe(true);
+    expect(fs.readFileSync(project.projectFilePath, 'utf8')).toBe(project.name);
+    expect(JSON.parse((await window.electronAPI.loadProjectsData()).data).projects[project.id].name).toBe(project.name);
   });
 
   it('serializes writes to the same destination', async () => {

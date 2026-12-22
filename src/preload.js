@@ -529,7 +529,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getDocumentsPath: () => ipcRenderer.invoke('getDocumentsPath'),
   getProjectDirectoryName: () => ipcRenderer.invoke('getProjectDirectoryName'),
   createProjectFolder: (projectId, folderName) => ipcRenderer.invoke('createProjectFolder', projectId, folderName),
-  saveProjectsData: projectsData => ipcRenderer.invoke('saveProjectsData', projectsData),
+  patchProjectCatalog: patch => ipcRenderer.invoke('saveProjectsData', patch),
   loadProjectsData: () => ipcRenderer.invoke('loadProjectsData'),
   saveProjectSettings: settings => ipcRenderer.invoke('saveProjectSettings', settings),
   loadProjectSettings: () => ipcRenderer.invoke('loadProjectSettings'),
@@ -563,7 +563,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getWindowTabs: () => ipcRenderer.invoke('window-tabs:list'),
   switchWindowTab: windowId => ipcRenderer.invoke('window-tabs:switch', windowId),
   detachWindowTab: windowId => ipcRenderer.invoke('window-tabs:detach', windowId),
-  beginWindowTabDrag: (windowId, dragId, offset) => ipcRenderer.invoke('window-tabs:drag-start', windowId, dragId, offset),
+  beginWindowTabDrag: (windowId, dragId, offset) =>
+    ipcRenderer.invoke('window-tabs:drag-start', windowId, dragId, offset),
   hoverWindowTabDrag: targetIndex => ipcRenderer.invoke('window-tabs:drag-over', targetIndex),
   endWindowTabDrag: (dragId, cancelled) => ipcRenderer.invoke('window-tabs:drag-end', dragId, cancelled),
   detachWindowTabAt: (windowId, screenPoint, dragId) =>
