@@ -147,6 +147,7 @@ const allowedInvokeChannels = [
   'window-tabs:toggle-fullscreen',
   'window-tabs:attach-all',
   'window-tabs:new-tab',
+  'window-tabs:new-tab-menu',
   'window-tabs:context-menu',
   'window-chrome:popup-menu',
   'window-chrome:set-titlebar-overlay',
@@ -574,6 +575,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   toggleWindowTabFullScreen: () => ipcRenderer.invoke('window-tabs:toggle-fullscreen'),
   attachAllGenomeWindows: () => ipcRenderer.invoke('window-tabs:attach-all'),
   createWindowLevelTab: () => ipcRenderer.invoke('window-tabs:new-tab'),
+  showNewTabMenu: options => ipcRenderer.invoke('window-tabs:new-tab-menu', options),
   showWindowTabContextMenu: options => ipcRenderer.invoke('window-tabs:context-menu', options),
   onWindowTabDragState: listener => {
     const wrapped = (_event, state) => listener(state);
