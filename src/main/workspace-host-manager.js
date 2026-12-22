@@ -1765,21 +1765,84 @@ const DEVTOOLS_CONSOLE_HOOK_SCRIPT = `(() => {
     window.__codexomicsConsoleCountHooked = true;
     (async () => {
       try {
-        const SDK = await import('./core/sdk/sdk.js');
+        const importSdk =
+          typeof window.__codexomicsImportDevToolsSdk === 'function'
+            ? window.__codexomicsImportDevToolsSdk
+            : () => import('./core/sdk/sdk.js');
+        const SDK = await importSdk();
         const manager = SDK.TargetManager.TargetManager.instance();
         const model = SDK.ConsoleModel.ConsoleModel;
         const events = SDK.ConsoleModel.Events;
         let lastCount;
-        const publish = () => {
+        let initialized = false;
+        let settleTimer = null;
+
+        const hasConsoleModels = () =>
+          typeof manager.models === 'function'
+            ? manager.models(model).length > 0
+            : typeof manager.targets === 'function' && manager.targets().length > 0;
+
+        const emit = () => {
           const count = model.allErrors(manager);
           if (count === lastCount) return;
           lastCount = count;
           console.debug(${JSON.stringify(DEVTOOLS_ERROR_COUNT_SIGNAL)} + count);
         };
-        for (const event of [events.MessageAdded, events.MessageUpdated, events.ConsoleCleared]) {
-          manager.addModelListener(model, event, publish);
+
+        const schedulePublish = delay => {
+          if (settleTimer !== null) clearTimeout(settleTimer);
+          settleTimer = setTimeout(() => {
+            settleTimer = null;
+            if (!hasConsoleModels()) return;
+            initialized = true;
+            emit();
+          }, delay);
+        };
+
+        const onMessageChange = () => {
+          if (!hasConsoleModels()) return;
+          schedulePublish(initialized ? 20 : 80);
+        };
+
+        const onCleared = () => {
+          if (!hasConsoleModels()) return;
+          if (settleTimer !== null) {
+            clearTimeout(settleTimer);
+            settleTimer = null;
+          }
+          initialized = true;
+          emit();
+        };
+
+        const onModelAdded = async consoleModel => {
+          try {
+            const target = consoleModel?.target?.();
+            if (target?.runtimeAgent) {
+              await target.runtimeAgent().invoke_enable();
+            }
+            if (target?.logAgent) {
+              await target.logAgent().invoke_enable();
+            }
+          } catch (_) {}
+          schedulePublish(80);
+        };
+
+        for (const event of [events.MessageAdded, events.MessageUpdated]) {
+          manager.addModelListener(model, event, onMessageChange);
         }
-        publish();
+        manager.addModelListener(model, events.ConsoleCleared, onCleared);
+        if (typeof manager.observeModels === 'function') {
+          manager.observeModels(model, {
+            modelAdded: onModelAdded,
+            modelRemoved: () => {
+              if (initialized && hasConsoleModels()) {
+                schedulePublish(50);
+              }
+            },
+          });
+        } else if (hasConsoleModels()) {
+          schedulePublish(80);
+        }
       } catch (_) {
         // DevTools internals can change. Keep the native count and clear fallback.
         window.__codexomicsConsoleCountHooked = false;
@@ -1794,6 +1857,7 @@ const DEVTOOLS_CONSOLE_HOOK_SCRIPT = `(() => {
   if (!canHookHost && !canHookApi) return;
   window.__codexomicsConsoleClearHooked = true;
   const notifyCleared = () => {
+    if (window.__codexomicsConsoleCountHooked) return;
     try {
       console.debug(${JSON.stringify(DEVTOOLS_CONSOLE_CLEARED_SIGNAL)});
     } catch (_) {}
