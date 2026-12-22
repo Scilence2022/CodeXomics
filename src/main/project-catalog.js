@@ -191,9 +191,28 @@ async function patchJson(directory, data, file, patch, write, publish) {
   };
 }
 
+const { isBuiltin } = require('node:module');
 const { activeDatabase } = require('./project-storage-route');
 const { runCatalogDatabase } = require('./project-catalog-sqlite');
 const { applySqlPatch, recoverSql } = require('./project-sql-publication');
+
+async function sumBytes(paths) {
+  let total = 0;
+  for (const target of paths) {
+    try {
+      const stat = await fs.lstat(target);
+      if (stat.isFile()) total += stat.size;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  return total;
+}
+
+function sqliteFiles(database) {
+  const base = path.join(database, 'workspace.sqlite');
+  return ['', '-wal', '-shm', '-journal'].map(suffix => base + suffix);
+}
 
 class ProjectRepository {
   constructor(directory) {
@@ -220,6 +239,106 @@ class ProjectRepository {
       const database = await activeDatabase(this.directory);
       if (database) return applySqlPatch(database, patch, publish);
       return patchJson(this.directory, await readJsonCatalog(this.directory), file, patch, write, publish);
+    });
+  }
+
+  async health() {
+    const sqliteAvailable = isBuiltin('node:sqlite');
+    let database;
+    try {
+      database = await activeDatabase(this.directory);
+    } catch (error) {
+      return { ok: false, backend: 'error', sqliteAvailable, error: error.message };
+    }
+    if (database) {
+      const metrics = await runCatalogDatabase(database, { action: 'health' });
+      const diskBytes = await sumBytes(sqliteFiles(database));
+      return { backend: 'sqlite', sqliteAvailable, databaseId: path.basename(database), diskBytes, ...metrics };
+    }
+    const catalog = await readJsonCatalog(this.directory);
+    const entries = Object.values(catalog.projects || {});
+    const drafts = entries.filter(
+      p => p && (p.hasUnsavedChanges || !(p.projectFilePath || p.xmlFilePath || p.filePath))
+    ).length;
+    const diskBytes = await sumBytes([
+      path.join(this.directory, 'projects.json'),
+      path.join(this.directory, 'recent-projects.json'),
+    ]);
+    return {
+      ok: true,
+      backend: 'json',
+      sqliteAvailable,
+      diskBytes,
+      activeProjects: entries.length,
+      removedProjects: 0,
+      drafts,
+      pendingManifestSaves: (catalog.pendingManifestSaves || []).length,
+      revisions: entries.length,
+      fileRows: entries.reduce((sum, p) => sum + (Array.isArray(p?.files) ? p.files.length : 0), 0),
+    };
+  }
+
+  async listRevisions(id, limit = 20) {
+    if (typeof id !== 'string' || !id) throw new Error('Invalid project identity');
+    const database = await activeDatabase(this.directory);
+    if (database) {
+      return { backend: 'sqlite', ...(await runCatalogDatabase(database, { action: 'revisions', id, limit })) };
+    }
+    const catalog = await readJsonCatalog(this.directory);
+    const project = catalog.projects?.[id];
+    if (!project) {
+      return {
+        backend: 'json',
+        id,
+        exists: false,
+        removed: false,
+        currentVersion: null,
+        currentRevision: null,
+        revisions: [],
+      };
+    }
+    const rev = revision(project);
+    const draft = Boolean(
+      project.hasUnsavedChanges || !(project.projectFilePath || project.xmlFilePath || project.filePath)
+    );
+    return {
+      backend: 'json',
+      id,
+      exists: true,
+      removed: false,
+      currentVersion: 1,
+      currentRevision: rev,
+      revisions: [
+        {
+          version: 1,
+          revision: rev,
+          isCurrent: true,
+          draft,
+          name: typeof project.name === 'string' ? project.name : null,
+          fileCount: Array.isArray(project.files) ? project.files.length : 0,
+          lastModified: project.metadata?.lastModified ?? project.lastModified ?? null,
+          checksum: rev,
+        },
+      ],
+    };
+  }
+
+  async restoreRevision(id, targetVersion, expected) {
+    return withCatalogLock(this.directory, async () => {
+      const database = await activeDatabase(this.directory);
+      if (!database) throw new Error('Revision history restore requires the SQLite storage backend');
+      return runCatalogDatabase(database, { action: 'restoreRevision', id, targetVersion, expected });
+    });
+  }
+
+  async compact({ keepRevisions = 20, vacuum = false } = {}) {
+    return withCatalogLock(this.directory, async () => {
+      const database = await activeDatabase(this.directory);
+      if (!database) throw new Error('Storage compaction requires the SQLite storage backend');
+      const beforeBytes = await sumBytes(sqliteFiles(database));
+      const result = await runCatalogDatabase(database, { action: 'compact', keepRevisions, vacuum });
+      const afterBytes = await sumBytes(sqliteFiles(database));
+      return { backend: 'sqlite', beforeBytes, afterBytes, ...result };
     });
   }
 }

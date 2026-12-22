@@ -531,6 +531,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   createProjectFolder: (projectId, folderName) => ipcRenderer.invoke('createProjectFolder', projectId, folderName),
   patchProjectCatalog: patch => ipcRenderer.invoke('saveProjectsData', patch),
   loadProjectsData: () => ipcRenderer.invoke('loadProjectsData'),
+  getProjectStorageHealth: () => ipcRenderer.invoke('getProjectStorageHealth'),
+  listProjectRevisions: (projectId, limit) => ipcRenderer.invoke('listProjectRevisions', projectId, limit),
+  restoreProjectRevision: (projectId, targetVersion, expectedRevision) =>
+    ipcRenderer.invoke('restoreProjectRevision', projectId, targetVersion, expectedRevision),
+  compactProjectStorage: options => ipcRenderer.invoke('compactProjectStorage', options),
   saveProjectSettings: settings => ipcRenderer.invoke('saveProjectSettings', settings),
   loadProjectSettings: () => ipcRenderer.invoke('loadProjectSettings'),
 

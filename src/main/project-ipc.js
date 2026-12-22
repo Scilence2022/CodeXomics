@@ -685,6 +685,52 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
+  ipcMain.handle('getProjectStorageHealth', async () => {
+    try {
+      const { ProjectRepository } = require('./project-catalog');
+      const health = await new ProjectRepository(app.getPath('userData')).health();
+      return { success: true, ...health };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('listProjectRevisions', async (event, projectId, limit = 20) => {
+    try {
+      const { ProjectRepository } = require('./project-catalog');
+      const result = await new ProjectRepository(app.getPath('userData')).listRevisions(projectId, limit);
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('restoreProjectRevision', async (event, projectId, targetVersion, expectedRevision) => {
+    try {
+      const { ProjectRepository } = require('./project-catalog');
+      const result = await new ProjectRepository(app.getPath('userData')).restoreRevision(
+        projectId,
+        targetVersion,
+        expectedRevision
+      );
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('compactProjectStorage', async (event, options = {}) => {
+    try {
+      const { ProjectRepository } = require('./project-catalog');
+      const keepRevisions = Number.isSafeInteger(options?.keepRevisions) ? options.keepRevisions : 20;
+      const vacuum = options?.vacuum === true;
+      const result = await new ProjectRepository(app.getPath('userData')).compact({ keepRevisions, vacuum });
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   // Handle project settings saving
   ipcMain.handle('saveProjectSettings', async (event, settings) => {
     try {

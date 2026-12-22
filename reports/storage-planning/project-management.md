@@ -2,6 +2,21 @@
 
 适用于 CodeXomics v0.800.0，应用源码基线 `a43ade94`。这是[原存储规划](README.md)的补充。保留原方案对离线桌面、用户级 SQLite、文件授权和可逆迁移的约束，调整投入顺序。这里的“项目目录表”指本机登记的项目列表，与磁盘上的项目文件夹分开。
 
+## 第六轮实现进度
+
+补齐 SQLite 目录库的空间控制、版本历史回滚、健康诊断与输入溯源同步，并通过参数化 IPC 与离线维护命令对外开放（不暴露任意 SQL 接口）。默认仍保持 JSON 为正式数据源。
+
+- **历史版本清理与空间回收**。[目录库](../../src/main/project-catalog-sqlite.js)新增 `compact` 事务操作，按 `keepRevisions`（默认 20）清理旧的 `project_revisions` 与 `project_files` 快照，始终保留每个活跃/已移除项目的当前头版本及 `pendingManifestSaves` 引用的版本，可选在事务提交后执行 `VACUUM` 回收磁盘空间。
+- **存储健康诊断**。[目录服务](../../src/main/project-catalog.js)提供 `ProjectRepository.health()`，统一返回当前后端（`json` / `sqlite` / `error`）、`node:sqlite` 可用性、磁盘占用字节数、项目/草稿/待确认保存/历史版本/成员行数；SQLite 模式下额外执行 `PRAGMA integrity_check` 与 `PRAGMA foreign_key_check`，切换中断或旧客户端冲突时返回结构化告警。
+- **项目版本列表与安全回滚**。新增 `listRevisions` 与 `restoreRevision`：版本列表仅返回轻量元数据（版本号、名称、成员数、草稿标记、摘要）；回滚校验 `expected` 乐观锁与待确认保存状态，通过校验和读取历史快照后以 `version + 1` 追加为新头版本，并标记 `hasUnsavedChanges: true`，避免在用户显式保存前静默覆盖磁盘上的 `.GAI` 文件。
+- **分析输入溯源同步**。[分析历史存储](../../src/main/analysis-run-store.js)新增轻量 `listRunProvenance()`，[工作区项目服务](../../src/main/workspace-projects.js)在 `workspaceOverview()` 中同步 `inputs` 溯源表，并提供 `projectHistory()` 在 JSON 与 SQLite 两种后端下按 `(genomeId, sourceSha256)` 精确区分“归属于本项目的报告”和“实际使用该版本输入的报告”。
+- **IPC 与 CLI 维护入口**。[主进程 IPC](../../src/main/project-ipc.js)与 [preload](../../src/preload.js)暴露 `getProjectStorageHealth`、`listProjectRevisions`、`restoreProjectRevision`、`compactProjectStorage`；[维护脚本](../../scripts/migrate-project-catalog.cjs)新增 `health` 与 `compact` 子命令，[维护测试](../../test/unit/project-storage-maintenance.test.js)覆盖上述全部场景。
+
+```sh
+node scripts/migrate-project-catalog.cjs health "/path/to/userData"
+node scripts/migrate-project-catalog.cjs compact "/path/to/userData" 20
+```
+
 ## 第五轮实现进度
 
 已完成统一存储接口、项目管理器 IPC 接入、SQLite 与外部 `.GAI` 发布协调、显式切换与降级保护，以及聊天会话、分析历史和项目工作区的联合读取。默认仍保留 JSON 为正式数据源，不自动迁移用户数据，需显式执行切换命令。

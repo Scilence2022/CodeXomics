@@ -189,6 +189,13 @@ function execute(db, request) {
         ).run(kind);
       }
       db.exec('INSERT OR IGNORE INTO history SELECT * FROM links');
+      if (Array.isArray(request.inputs)) {
+        db.exec('DELETE FROM inputs');
+        const addInput = db.prepare('INSERT OR REPLACE INTO inputs VALUES (?,?,?,?)');
+        for (const [runId, ordinal, genomeId, sourceSha] of request.inputs) {
+          addInput.run(runId, ordinal, genomeId ?? null, sourceSha ?? null);
+        }
+      }
       const counts = db
         .prepare('SELECT project_id AS id,kind,count(*) AS total FROM history GROUP BY project_id,kind')
         .all();
@@ -301,6 +308,129 @@ function execute(db, request) {
       return { projects: db.prepare('SELECT id,version,removed FROM projects ORDER BY rowid').all() };
     case 'revision':
       return { project: readRevision(db, request.id, request.version) };
+    case 'revisions': {
+      const { id } = request;
+      if (typeof id !== 'string' || !id) throw new Error('Invalid project identity');
+      const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 100) : 20;
+      const head = db.prepare('SELECT version,removed FROM projects WHERE id=?').get(id);
+      if (!head) {
+        return { id, exists: false, removed: false, currentVersion: null, currentRevision: null, revisions: [] };
+      }
+      const rows = db
+        .prepare(
+          `SELECT r.version, r.draft, r.checksum, r.body,
+            (SELECT count(*) FROM project_files f WHERE f.id=r.id AND f.version=r.version) AS fileCount
+           FROM project_revisions r WHERE r.id=? ORDER BY r.version DESC LIMIT ?`
+        )
+        .all(id, limit);
+      return {
+        id,
+        exists: true,
+        removed: Boolean(head.removed),
+        currentVersion: head.version,
+        currentRevision: token(head.version),
+        revisions: rows.map(row => {
+          const body = JSON.parse(row.body);
+          return {
+            version: row.version,
+            revision: token(row.version),
+            isCurrent: row.version === head.version,
+            draft: Boolean(row.draft),
+            name: typeof body.name === 'string' ? body.name : null,
+            fileCount: row.fileCount,
+            lastModified: body.metadata?.lastModified ?? body.lastModified ?? null,
+            checksum: row.checksum,
+          };
+        }),
+      };
+    }
+    case 'restoreRevision': {
+      const { id, targetVersion, expected } = request;
+      if (typeof id !== 'string' || !id) throw new Error('Invalid project identity');
+      if (!Number.isSafeInteger(targetVersion) || targetVersion < 1) throw new Error('Invalid target revision');
+      const head = db.prepare('SELECT version,removed FROM projects WHERE id=?').get(id);
+      if (!head || head.removed || token(head.version) !== expected) {
+        throw new Error('Project changed elsewhere. Reopen it before saving.');
+      }
+      const meta = metadata(db);
+      if ((meta.pendingManifestSaves || []).some(item => item.id === id)) {
+        throw new Error('Resolve pending project save before restoring an earlier revision');
+      }
+      const restored = readRevision(db, id, targetVersion);
+      restored.hasUnsavedChanges = true;
+      const { version } = execute(db, { action: 'save', project: restored, expected: head.version });
+      meta.lastSaved = new Date().toISOString();
+      db.prepare('UPDATE catalog_meta SET snapshot=?').run(JSON.stringify(meta));
+      return {
+        success: true,
+        id,
+        restoredFromVersion: targetVersion,
+        version,
+        revision: token(version),
+        project: restored,
+      };
+    }
+    case 'health': {
+      const integrityCheck = db.prepare('PRAGMA integrity_check').get().integrity_check;
+      const foreignKeyViolations = db.prepare('PRAGMA foreign_key_check').all().length;
+      const meta = metadata(db);
+      return {
+        ok: integrityCheck === 'ok' && foreignKeyViolations === 0,
+        integrityCheck,
+        foreignKeyViolations,
+        schemaVersion: db.prepare('PRAGMA user_version').get().user_version,
+        pageCount: db.prepare('PRAGMA page_count').get().page_count,
+        pageSize: db.prepare('PRAGMA page_size').get().page_size,
+        freelistCount: db.prepare('PRAGMA freelist_count').get().freelist_count,
+        activeProjects: db.prepare('SELECT count(*) AS total FROM projects WHERE removed=0').get().total,
+        removedProjects: db.prepare('SELECT count(*) AS total FROM projects WHERE removed=1').get().total,
+        drafts: db.prepare('SELECT count(*) AS total FROM drafts').get().total,
+        pendingManifestSaves: (meta.pendingManifestSaves || []).length,
+        revisions: db.prepare('SELECT count(*) AS total FROM project_revisions').get().total,
+        fileRows: db.prepare('SELECT count(*) AS total FROM project_files').get().total,
+        historyLinks: db.prepare('SELECT count(*) AS total FROM history').get().total,
+        inputRows: db.prepare('SELECT count(*) AS total FROM inputs').get().total,
+      };
+    }
+    case 'compact': {
+      const keepRevisions = request.keepRevisions ?? 20;
+      if (!Number.isSafeInteger(keepRevisions) || keepRevisions < 1) {
+        throw new Error('keepRevisions must be a positive integer');
+      }
+      const prefix = path.basename(workerData.directory) + ':';
+      const pendingByProject = new Map();
+      for (const item of metadata(db).pendingManifestSaves || []) {
+        if (typeof item?.id !== 'string' || typeof item?.version !== 'string') continue;
+        if (!item.version.startsWith(prefix)) continue;
+        const parsed = Number(item.version.slice(prefix.length));
+        if (!Number.isSafeInteger(parsed) || parsed < 1) continue;
+        if (!pendingByProject.has(item.id)) pendingByProject.set(item.id, new Set());
+        pendingByProject.get(item.id).add(parsed);
+      }
+      const listVersions = db.prepare('SELECT version FROM project_revisions WHERE id=? ORDER BY version DESC');
+      const deleteFiles = db.prepare('DELETE FROM project_files WHERE id=? AND version=?');
+      const deleteRevision = db.prepare('DELETE FROM project_revisions WHERE id=? AND version=?');
+      let prunedRevisions = 0;
+      let prunedFiles = 0;
+      for (const row of db.prepare('SELECT id,version FROM projects').all()) {
+        const keep = new Set([row.version, ...(pendingByProject.get(row.id) || [])]);
+        const versions = listVersions.all(row.id).map(item => item.version);
+        for (const version of versions.slice(0, keepRevisions)) keep.add(version);
+        for (const version of versions) {
+          if (keep.has(version)) continue;
+          prunedFiles += deleteFiles.run(row.id, version).changes;
+          prunedRevisions += deleteRevision.run(row.id, version).changes;
+        }
+      }
+      return {
+        keepRevisions,
+        prunedRevisions,
+        prunedFiles,
+        remainingRevisions: db.prepare('SELECT count(*) AS total FROM project_revisions').get().total,
+        remainingFiles: db.prepare('SELECT count(*) AS total FROM project_files').get().total,
+        vacuumed: false,
+      };
+    }
     case 'history': {
       const linked = db
         .prepare('SELECT kind,record_id FROM history WHERE project_id=? ORDER BY kind,record_id')
@@ -357,7 +487,17 @@ if (!isMainThread && require.main === module && workerData?.request) {
   const { directory, request } = workerData;
   const file = path.join(directory, 'workspace.sqlite');
   const importing = request.action === 'import';
-  const readOnly = ['export', 'history', 'revision', 'heads', 'load', 'project', 'summaries'].includes(request.action);
+  const readOnly = [
+    'export',
+    'history',
+    'revision',
+    'revisions',
+    'heads',
+    'load',
+    'project',
+    'summaries',
+    'health',
+  ].includes(request.action);
   const db = new DatabaseSync(file, { readOnly });
   try {
     db.exec('PRAGMA busy_timeout=3000; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON');
@@ -373,6 +513,10 @@ if (!isMainThread && require.main === module && workerData?.request) {
     }
     const result = execute(db, request);
     db.exec('COMMIT');
+    if (request.action === 'compact' && request.vacuum === true) {
+      db.exec('VACUUM');
+      result.vacuumed = true;
+    }
     parentPort.postMessage(result);
   } finally {
     // Closing a connection rolls back any uncommitted transaction.

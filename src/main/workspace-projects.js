@@ -40,16 +40,30 @@ async function getProjectGenomeEntries(directory, projectId) {
 
 async function workspaceOverview(directory, index, sessions, runStore) {
   const links = { session: sessions.flatMap(session => (session.projects || []).map(ref => [ref.id, session.id])) };
+  let inputs;
   if (runStore) {
     try {
-      const runs = await runStore.listRuns({ limit: runStore.maxRuns ?? 100 });
-      links.run = runs.flatMap(run => run.projectIds.map(id => [id, run.runId]));
+      const runs =
+        typeof runStore.listRunProvenance === 'function'
+          ? await runStore.listRunProvenance({ limit: runStore.maxRuns ?? 100 })
+          : await runStore.listRuns({ limit: runStore.maxRuns ?? 100 });
+      links.run = runs.flatMap(run => (run.projectIds || []).map(id => [id, run.runId]));
+      if (typeof runStore.listRunProvenance === 'function') {
+        inputs = runs.flatMap(run =>
+          (run.inputs || []).map((item, ordinal) => [
+            run.runId,
+            ordinal,
+            item.genomeId ?? null,
+            item.sourceSha256 ?? null,
+          ])
+        );
+      }
     } catch (error) {
       console.warn('[WorkspaceChat] Could not read analysis history:', error.message);
     }
   }
   const database = await activeDatabase(directory);
-  if (database) return runCatalogDatabase(database, { action: 'workspace', links });
+  if (database) return runCatalogDatabase(database, { action: 'workspace', links, inputs });
   const projects = await listWorkspaceProjects(directory, index);
   const counts = [];
   for (const [kind, refs] of Object.entries(links)) {
@@ -63,4 +77,58 @@ async function workspaceOverview(directory, index, sessions, runStore) {
   return { projects, counts };
 }
 
-module.exports = { workspaceOverview, listWorkspaceProjects, getProjectGenomeEntries, projectSummaries };
+async function projectHistory(
+  directory,
+  projectId,
+  { genomeId = null, sha256 = null, sessions = [], runStore = null } = {}
+) {
+  if (typeof projectId !== 'string' || !projectId) throw new Error('Invalid project identity');
+  const database = await activeDatabase(directory);
+  if (database) {
+    const result = await runCatalogDatabase(database, {
+      action: 'history',
+      id: projectId,
+      genomeId: genomeId ?? '',
+      sha256: sha256 ?? '',
+    });
+    return {
+      backend: 'sqlite',
+      linked: result.linked,
+      matching: genomeId && sha256 ? result.matching : [],
+    };
+  }
+  const linked = [];
+  for (const session of sessions || []) {
+    if ((session.projects || []).some(ref => ref?.id === projectId)) {
+      linked.push({ kind: 'session', record_id: session.id });
+    }
+  }
+  const matching = [];
+  if (runStore) {
+    const runs =
+      typeof runStore.listRunProvenance === 'function'
+        ? await runStore.listRunProvenance({ limit: runStore.maxRuns ?? 100, projectId })
+        : await runStore.listRuns({ limit: runStore.maxRuns ?? 100, projectId });
+    for (const run of runs) {
+      linked.push({ kind: 'run', record_id: run.runId });
+      if (
+        genomeId &&
+        sha256 &&
+        (run.inputs || []).some(item => item?.genomeId === genomeId && item?.sourceSha256 === sha256)
+      ) {
+        matching.push(run.runId);
+      }
+    }
+  }
+  linked.sort((a, b) => a.kind.localeCompare(b.kind) || a.record_id.localeCompare(b.record_id));
+  matching.sort();
+  return { backend: 'json', linked, matching };
+}
+
+module.exports = {
+  workspaceOverview,
+  projectHistory,
+  listWorkspaceProjects,
+  getProjectGenomeEntries,
+  projectSummaries,
+};
