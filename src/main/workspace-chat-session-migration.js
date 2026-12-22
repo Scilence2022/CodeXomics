@@ -223,4 +223,18 @@ async function switchChatSessionStorage(directory, action) {
   });
 }
 
-module.exports = { activeChatSessionDatabase, switchChatSessionStorage };
+async function ensureDefaultChatSqliteStorage(directory) {
+  if (!isBuiltin('node:sqlite')) return { backend: 'json', skipped: true };
+  const routeExists = await fs
+    .lstat(routeFile(directory))
+    .then(() => true)
+    .catch(() => false);
+  const jsonExists = await fs
+    .lstat(archiveFile(directory))
+    .then(() => true)
+    .catch(() => false);
+  if (routeExists || jsonExists) return { backend: routeExists ? 'sqlite' : 'json', skipped: true };
+  return switchChatSessionStorage(directory, 'enable');
+}
+
+module.exports = { activeChatSessionDatabase, switchChatSessionStorage, ensureDefaultChatSqliteStorage };

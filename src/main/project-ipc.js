@@ -770,6 +770,59 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
+  ipcMain.handle('exportProjectHandoffBundle', async (event, projectId, options = {}) => {
+    try {
+      const { createProjectHandoffBundle } = require('./project-handoff-bundle');
+      const safeName = String(projectId || 'project').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const picked = await dialog.showSaveDialog({
+        title: 'Export Portable Project Handoff Bundle',
+        defaultPath: `${safeName}.codexomics-bundle.json`,
+        filters: [{ name: 'CodeXomics Handoff Bundle', extensions: ['json'] }],
+      });
+      if (picked.canceled || !picked.filePath) return { success: true, canceled: true };
+      rememberApprovedDialogPaths(picked, {
+        source: 'project-handoff-bundle-export',
+        capabilities: [FILE_CAPABILITIES.READ, FILE_CAPABILITIES.WRITE],
+        operation: 'exportProjectHandoffBundle',
+      });
+      const safePath = assertAllowedFileAccess(app, picked.filePath, {
+        operation: 'export project handoff bundle',
+        resolvePhysical: true,
+      });
+      const bundle = await createProjectHandoffBundle(app.getPath('userData'), projectId, safePath, options);
+      return { success: true, canceled: false, filePath: safePath, manifest: bundle.manifest };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('importProjectHandoffBundle', async (event, options = {}) => {
+    try {
+      const { importProjectHandoffBundle } = require('./project-handoff-bundle');
+      const picked = await dialog.showOpenDialog({
+        title: 'Import Portable Project Handoff Bundle',
+        properties: ['openFile'],
+        filters: [{ name: 'CodeXomics Handoff Bundle', extensions: ['json'] }],
+      });
+      if (picked.canceled || !picked.filePaths?.length) return { success: true, canceled: true };
+      rememberApprovedDialogPaths(picked, {
+        source: 'project-handoff-bundle-import',
+        capabilities: [FILE_CAPABILITIES.READ],
+        operation: 'importProjectHandoffBundle',
+      });
+      const safePath = assertAllowedFileAccess(app, picked.filePaths[0], {
+        operation: 'import project handoff bundle',
+        capability: FILE_CAPABILITIES.READ,
+        mustExist: true,
+        resolvePhysical: true,
+      });
+      const result = await importProjectHandoffBundle(app.getPath('userData'), safePath, options);
+      return { success: true, canceled: false, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   // Handle project settings saving
   ipcMain.handle('saveProjectSettings', async (event, settings) => {
     try {

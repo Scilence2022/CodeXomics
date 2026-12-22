@@ -6,9 +6,10 @@
 
 | 模块 | 当前默认后端 | SQLite 就绪度 | 可逆降级 | 维护/诊断 |
 |---|---|---|---|---|
-| 项目目录与版本历史（`projects.json` -> `workspace.sqlite`） | JSON（需显式切换） | ✅ 已接入 `ProjectRepository`、IPC 与项目管理器 UI | ✅ `disable` + 指针校验 | ✅ 健康诊断、版本回滚、`compact + VACUUM` |
-| 工作区聊天会话（`workspace-chat-sessions.json` -> `chat-sessions.sqlite`） | JSON（需显式切换） | ✅ 已接入 `WorkspaceChatSessionStore` + FTS5 全文检索 | ✅ `disable` + 原始快照备份 | ✅ 健康诊断、FTS5 检索、冲突副本保留 |
-| 分析历史与输入溯源（`workspace-analysis-runs.json` + `inputs` 索引） | JSON 权威 + SQLite 索引 | ✅ 磁盘查询索引 + 输入版本溯源 | ✅ 索引可随时重建/回退 | ✅ 完整性检查 + 自动回退 |
+| 项目目录与版本历史（`projects.json` -> `workspace.sqlite`） | 新配置默认 SQLite（存量兼容 JSON） | ✅ 已接入 `ProjectRepository`、IPC、项目管理器 UI、时间线与交接包 | ✅ `disable` + 指针校验 | ✅ 健康诊断、版本回滚、`compact + VACUUM` |
+| 工作区聊天会话（`workspace-chat-sessions.json` -> `chat-sessions.sqlite`） | 新配置默认 SQLite（存量兼容 JSON） | ✅ 已接入 `WorkspaceChatSessionStore` + FTS5 全文检索 + 设置面板切换 | ✅ `disable` + 原始快照备份 | ✅ 健康诊断、FTS5 检索、冲突副本保留 |
+| 持久化 AI 长期记忆（`long-term-memory.sqlite`） | SQLite + FTS5 | ✅ 已接入提示词注入、ChatBox 内置工具与设置管理 | ✅ JSON 导出/导入 | ✅ 健康诊断、Benchmark 隔离 |
+| 分析历史与输入溯源（`workspace-analysis-runs.json` + `inputs` 索引） | JSON 权威 + SQLite 索引 | ✅ 磁盘查询索引 + 输入版本溯源 + 项目管理器溯源视图 | ✅ 索引可随时重建/回退 | ✅ 完整性检查 + 自动回退 |
 
 ## 二、零原生依赖优势与跨平台打包核查
 

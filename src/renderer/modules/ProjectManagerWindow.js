@@ -4274,6 +4274,128 @@ System Information:
   }
 
   /**
+   * Render unified Research Timeline (revisions + linked chats/analyses + project memories)
+   * inside the Details Panel.
+   */
+  async renderProjectTimeline(projectId = null) {
+    const container = document.getElementById('projectTimelineList');
+    if (!container) return;
+    const targetId = projectId || this.currentProject?.id;
+    if (!targetId) {
+      container.textContent = 'Select a project to inspect its timeline.';
+      return;
+    }
+    const api = window.electronAPI;
+    if (!api) return;
+    container.textContent = 'Loading timeline...';
+
+    const [revsRes, histRes, memRes] = await Promise.all([
+      api.listProjectRevisions ? api.listProjectRevisions(targetId, 5).catch(() => null) : null,
+      api.getProjectHistory ? api.getProjectHistory(targetId, {}).catch(() => null) : null,
+      api.listLongTermMemories
+        ? api.listLongTermMemories({ scope: 'project', projectId: targetId, limit: 10 }).catch(() => null)
+        : null,
+    ]);
+
+    const items = [];
+    for (const rev of revsRes?.revisions || []) {
+      items.push({
+        kind: 'Revision',
+        label: `v${rev.version} · ${rev.name || targetId} (${rev.fileCount ?? 0} files)`,
+        time: rev.lastModified || '',
+      });
+    }
+    for (const link of histRes?.linked || []) {
+      items.push({
+        kind: link.kind === 'session' ? 'Chat' : 'Analysis',
+        label: link.record_id,
+        time: '',
+      });
+    }
+    for (const mem of memRes?.memories || []) {
+      items.push({
+        kind: `Memory (${mem.category})`,
+        label: mem.content,
+        time: mem.updatedAt || '',
+      });
+    }
+
+    container.textContent = '';
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.style.opacity = '0.75';
+      empty.textContent = 'No recorded timeline activity yet.';
+      container.appendChild(empty);
+      return;
+    }
+
+    const ul = document.createElement('ul');
+    ul.style.paddingLeft = '16px';
+    ul.style.margin = '4px 0';
+    for (const entry of items.slice(0, 15)) {
+      const li = document.createElement('li');
+      li.style.fontSize = '12px';
+      li.style.marginBottom = '4px';
+      const badge = document.createElement('strong');
+      badge.textContent = `[${entry.kind}] `;
+      const text = document.createElement('span');
+      text.textContent = entry.label;
+      li.appendChild(badge);
+      li.appendChild(text);
+      ul.appendChild(li);
+    }
+    container.appendChild(ul);
+  }
+
+  async exportHandoffBundleFromUI(projectId = null) {
+    this.hideContextMenus?.();
+    const targetId = projectId || this.contextProject?.id || this.currentProject?.id;
+    if (!targetId) {
+      this.showNotification?.('Select a project to export a handoff bundle', 'warning');
+      return null;
+    }
+    if (!window.electronAPI?.exportProjectHandoffBundle) return null;
+    const res = await window.electronAPI.exportProjectHandoffBundle(targetId, {
+      includeChats: true,
+      includeAnalyses: true,
+      includeMemories: true,
+    });
+    if (res?.canceled) return res;
+    if (!res?.success) {
+      this.showNotification?.(`Handoff export failed: ${res?.error || 'Unknown error'}`, 'error');
+      return res;
+    }
+    const m = res.manifest || {};
+    this.showNotification?.(
+      `Exported handoff bundle (${m.fileCount ?? 0} files, ${m.chatCount ?? 0} chats, ${m.analysisCount ?? 0} analyses, ${m.memoryCount ?? 0} memories).`,
+      'success'
+    );
+    return res;
+  }
+
+  async importHandoffBundleFromUI() {
+    if (!window.electronAPI?.importProjectHandoffBundle) return null;
+    const res = await window.electronAPI.importProjectHandoffBundle({
+      importChats: true,
+      importMemories: true,
+    });
+    if (res?.canceled) return res;
+    if (!res?.success) {
+      this.showNotification?.(`Handoff import failed: ${res?.error || 'Unknown error'}`, 'error');
+      return res;
+    }
+    await this.loadProjects();
+    if (res.projectId && this.projects.has(res.projectId)) {
+      await this.selectProject(res.projectId);
+    }
+    this.showNotification?.(
+      `Imported "${res.projectName}" (${res.importedChats ?? 0} chats, ${res.importedMemories ?? 0} memories).`,
+      'success'
+    );
+    return res;
+  }
+
+  /**
    * Report issue (for help menu)
    */
   async reportIssue(message) {
@@ -5451,6 +5573,7 @@ FEATURES             Location/Qualifiers
     document.getElementById('detailsPanelToggle').checked = this.detailsOpen;
     document.getElementById('detailsButton').setAttribute('aria-pressed', String(this.detailsOpen));
     this.updateDetailsPanel();
+    if (this.detailsOpen) this.renderProjectTimeline().catch(() => {});
     localStorage.setItem('projectManager-detailsPanel', this.detailsOpen ? 'open' : 'closed');
   }
 

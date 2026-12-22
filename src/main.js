@@ -425,6 +425,10 @@ app.whenReady().then(async () => {
   const ipcHandlers = registerIpcHandlers(deps);
   registerProjectIpcHandlers(deps);
   registerStorageMemoryIpcHandlers({ ipcMain, app });
+  Promise.allSettled([
+    require('./main/project-catalog-migration').ensureDefaultSqliteStorage(app.getPath('userData')),
+    require('./main/workspace-chat-session-migration').ensureDefaultChatSqliteStorage(app.getPath('userData')),
+  ]).catch(() => {});
   app.once('before-quit', () => {
     try {
       require('./main/project-catalog-sqlite').closeCatalogWorker?.();

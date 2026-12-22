@@ -106,4 +106,18 @@ async function switchCatalog(directory, action) {
   });
 }
 
-module.exports = { migrateCatalog, exportCatalog, switchCatalog };
+async function ensureDefaultSqliteStorage(directory) {
+  if (!require('node:module').isBuiltin('node:sqlite')) return { backend: 'json', skipped: true };
+  const routeExists = await fs
+    .lstat(path.join(directory, 'workspace-storage', 'catalog-route.json'))
+    .then(() => true)
+    .catch(() => false);
+  const jsonExists = await fs
+    .lstat(path.join(directory, 'projects.json'))
+    .then(() => true)
+    .catch(() => false);
+  if (routeExists || jsonExists) return { backend: routeExists ? 'sqlite' : 'json', skipped: true };
+  return switchCatalog(directory, 'enable');
+}
+
+module.exports = { migrateCatalog, exportCatalog, switchCatalog, ensureDefaultSqliteStorage };

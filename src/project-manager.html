@@ -53,6 +53,15 @@
         </button>
         <button
           class="btn"
+          id="importBundleBtn"
+          onclick="projectManagerWindow.importHandoffBundleFromUI()"
+          title="Import Portable Handoff Bundle"
+          data-i18n-copy-attrs="title"
+        >
+          <i class="fa-solid fa-box-open" aria-hidden="true"></i><span data-i18n-copy>Import Bundle</span>
+        </button>
+        <button
+          class="btn"
           id="storageHealthBtn"
           onclick="projectManagerWindow.openStorageHealthModal()"
           title="Storage Health & Maintenance"
@@ -286,6 +295,21 @@
                   Analyze Project
                 </button>
               </section>
+              <section id="projectTimelineSection">
+                <h4 data-i18n-copy>Research Timeline</h4>
+                <div id="projectTimelineList"></div>
+                <div class="quick-actions" style="margin-top: 8px">
+                  <button class="btn" onclick="projectManagerWindow.openRevisionHistoryModal()" data-i18n-copy>
+                    Revision History
+                  </button>
+                  <button class="btn" onclick="projectManagerWindow.openProjectHistoryModal()" data-i18n-copy>
+                    Linked History
+                  </button>
+                  <button class="btn" onclick="projectManagerWindow.exportHandoffBundleFromUI()" data-i18n-copy>
+                    Export Handoff Bundle
+                  </button>
+                </div>
+              </section>
             </aside>
           </div>
         </div>
@@ -402,6 +426,10 @@
       <div class="context-menu-item" onclick="projectManagerWindow.openProjectHistoryModal()" data-i18n-copy>
         <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
         Linked History
+      </div>
+      <div class="context-menu-item" onclick="projectManagerWindow.exportHandoffBundleFromUI()" data-i18n-copy>
+        <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
+        Export Handoff Bundle
       </div>
       <div class="context-menu-item danger" onclick="projectManagerWindow.deleteProject()" data-i18n-copy>
         <i class="fa-solid fa-trash-can" aria-hidden="true"></i>

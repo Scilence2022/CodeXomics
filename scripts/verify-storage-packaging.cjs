@@ -17,6 +17,7 @@ const REQUIRED_PACKAGED_FILES = [
   'src/main/project-storage-route.js',
   'src/main/project-sql-publication.js',
   'src/main/project-references.js',
+  'src/main/project-handoff-bundle.js',
   'src/main/workspace-storage.js',
   'src/main/workspace-projects.js',
   'src/main/workspace-read-index.js',

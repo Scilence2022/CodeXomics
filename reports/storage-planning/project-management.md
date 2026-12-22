@@ -2,6 +2,15 @@
 
 适用于 CodeXomics v0.800.0，应用源码基线 `a43ade94`。这是[原存储规划](README.md)的补充。保留原方案对离线桌面、用户级 SQLite、文件授权和可逆迁移的约束，调整投入顺序。这里的“项目目录表”指本机登记的项目列表，与磁盘上的项目文件夹分开。
 
+## 第十一轮实现进度
+
+完成 P1（完整项目交接包、项目科研时间线、全新配置默认启用 SQLite）与 P2（公开文档、变更日志与文档校验收口）：
+
+- **完整项目交接包**。新增 [project-handoff-bundle.js](../../src/main/project-handoff-bundle.js) 与 `exportProjectHandoffBundle` / `importProjectHandoffBundle` IPC，导出带 manifest 和分块 SHA-256 校验和的 `.codexomics-bundle.json`（含可移植项目记录、关联聊天、分析摘要与溯源、项目级长期记忆）；导入时校验完整性并分配新项目 ID，避免覆盖现有项目。
+- **项目科研时间线**。在项目管理器右侧 **Details Panel（F9）** 新增 **Research Timeline**，聚合展示近期版本、关联对话/分析与项目级长期记忆，并提供快速入口按钮。
+- **全新配置默认启用 SQLite**。[project-catalog-migration.js](../../src/main/project-catalog-migration.js) 与 [workspace-chat-session-migration.js](../../src/main/workspace-chat-session-migration.js) 新增 `ensureDefaultSqliteStorage` / `ensureDefaultChatSqliteStorage`，由 [main.js](../../src/main.js) 在启动时为全新空配置自动启用 SQLite（存量配置保持兼容且支持随时在设置中一键切换）。
+- **文档与版本收口**。新增公开用户指南 [STORAGE_AND_MEMORY.md](../../docs/user-guides/STORAGE_AND_MEMORY.md)，更新 [mkdocs.yml](../../mkdocs.yml) 与 [CHANGELOG.md](../../CHANGELOG.md)。
+
 ## 第十轮实现进度
 
 补齐 AI 对话内主动读写长期记忆工具、记忆导入/导出、项目管理器关联历史与输入溯源视图，以及应用退出时的工作线程池统一关闭：

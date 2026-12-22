@@ -551,6 +551,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   compactProjectStorage: options => ipcRenderer.invoke('compactProjectStorage', options),
   switchProjectStorageBackend: action => ipcRenderer.invoke('switchProjectStorageBackend', action),
   getProjectHistory: (projectId, filter) => ipcRenderer.invoke('getProjectHistory', projectId, filter),
+  exportProjectHandoffBundle: (projectId, options) =>
+    ipcRenderer.invoke('exportProjectHandoffBundle', projectId, options),
+  importProjectHandoffBundle: options => ipcRenderer.invoke('importProjectHandoffBundle', options),
   getChatSessionStorageHealth: () => ipcRenderer.invoke('storage:chat-sessions:health'),
   switchChatSessionStorage: action => ipcRenderer.invoke('storage:chat-sessions:switch', action),
   getLongTermMemoryHealth: () => ipcRenderer.invoke('memory:health'),

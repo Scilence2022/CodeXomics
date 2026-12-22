@@ -3613,6 +3613,10 @@
     "Import Memories": "导入记忆",
     "Linked History": "关联历史与溯源",
     "Project History & Provenance": "项目关联历史与输入溯源",
-    "Filter": "筛选"
+    "Filter": "筛选",
+    "Import Bundle": "导入交接包",
+    "Import Portable Handoff Bundle": "导入可移植项目交接包",
+    "Export Handoff Bundle": "导出交接包",
+    "Research Timeline": "科研时间线"
   }
 }
