@@ -3,7 +3,12 @@
 const { app, dialog } = require('electron');
 const { rememberApprovedDialogPaths } = require('../security-utils');
 
-function buildProjectManagerMenuTemplate(projectManagerWindow, deps, buildRecentProjectsSubmenu) {
+function buildProjectManagerMenuTemplate(
+  projectManagerWindow,
+  deps,
+  buildRecentProjectsSubmenu,
+  executeFocusedWorkspaceChatEditCommand
+) {
   const template = [
     // File Menu
     {
@@ -175,21 +180,27 @@ function buildProjectManagerMenuTemplate(projectManagerWindow, deps, buildRecent
           label: 'Cut',
           accelerator: 'CmdOrCtrl+X',
           click: () => {
-            projectManagerWindow.webContents.send('menu-cut');
+            if (!executeFocusedWorkspaceChatEditCommand?.('cut')) {
+              projectManagerWindow.webContents.send('menu-cut');
+            }
           },
         },
         {
           label: 'Copy',
           accelerator: 'CmdOrCtrl+C',
           click: () => {
-            projectManagerWindow.webContents.send('menu-copy');
+            if (!executeFocusedWorkspaceChatEditCommand?.('copy')) {
+              projectManagerWindow.webContents.send('menu-copy');
+            }
           },
         },
         {
           label: 'Paste',
           accelerator: 'CmdOrCtrl+V',
           click: () => {
-            projectManagerWindow.webContents.send('menu-paste');
+            if (!executeFocusedWorkspaceChatEditCommand?.('paste')) {
+              projectManagerWindow.webContents.send('menu-paste');
+            }
           },
         },
         { type: 'separator' },
@@ -197,7 +208,9 @@ function buildProjectManagerMenuTemplate(projectManagerWindow, deps, buildRecent
           label: 'Select All Files',
           accelerator: 'CmdOrCtrl+A',
           click: () => {
-            projectManagerWindow.webContents.send('menu-select-all');
+            if (!executeFocusedWorkspaceChatEditCommand?.('selectAll')) {
+              projectManagerWindow.webContents.send('menu-select-all');
+            }
           },
         },
         {

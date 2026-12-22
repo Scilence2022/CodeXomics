@@ -323,12 +323,15 @@ function executeFocusedWorkspaceChatEditCommand(command) {
     if (targetWebContents.isDestroyed() || typeof targetWebContents[command] !== 'function') return;
     targetWebContents[command]();
   };
-  if (typeof targetWebContents.executeJavaScript !== 'function') {
+  if ((command !== 'copy' && command !== 'selectAll') || typeof targetWebContents.executeJavaScript !== 'function') {
     fallback();
     return true;
   }
   targetWebContents
-    .executeJavaScript(`window.handleWorkspaceChatEditCommand?.(${JSON.stringify(command)}) === true`)
+    .executeJavaScript(
+      `Promise.resolve(window.handleWorkspaceChatEditCommand?.(${JSON.stringify(command)})).then(result => result === true)`,
+      true
+    )
     .then(handled => {
       if (!handled) fallback();
     })
@@ -457,7 +460,12 @@ function createWorkspacePanelMenu(doc, kind) {
 }
 
 function createToolWindowMenu(toolWindow, toolName) {
-  const template = buildToolWindowMenuTemplate(toolWindow, toolName, menuDependencies);
+  const template = buildToolWindowMenuTemplate(
+    toolWindow,
+    toolName,
+    menuDependencies,
+    executeFocusedWorkspaceChatEditCommand
+  );
   if (toolWindow.kind) return toolWindow.setMenu(createWindowMenu(toolWindow, template));
   // Store the menu template for the tool window
   toolMenuTemplates.set(toolWindow.id, { template, toolName });
@@ -533,7 +541,11 @@ function createMenu() {
 
 // Create specialized menu for Deep Gene Research window
 function createDeepGeneResearchMenu(deepGeneResearchWindow) {
-  const template = buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, menuDependencies);
+  const template = buildDeepGeneResearchMenuTemplate(
+    deepGeneResearchWindow,
+    menuDependencies,
+    executeFocusedWorkspaceChatEditCommand
+  );
   if (deepGeneResearchWindow.kind) return deepGeneResearchWindow.setMenu(createWindowMenu(deepGeneResearchWindow, template));
   // Store menu template
   toolMenuTemplates.set(deepGeneResearchWindow.id, { template, toolName: 'Deep Gene Research' });
@@ -560,13 +572,22 @@ function createDeepGeneResearchMenu(deepGeneResearchWindow) {
 
 // Create Project Manager specific menu system
 function createProjectManagerMenu(projectManagerWindow) {
-  const template = buildProjectManagerMenuTemplate(projectManagerWindow, menuDependencies, buildRecentProjectsSubmenu);
+  const template = buildProjectManagerMenuTemplate(
+    projectManagerWindow,
+    menuDependencies,
+    buildRecentProjectsSubmenu,
+    executeFocusedWorkspaceChatEditCommand
+  );
   return createWindowMenu(projectManagerWindow, template, { native: true, popup: true });
 }
 
 // Create specialized menu for MCP Server Manager window
 function createMCPServerManagerMenu(mcpWindow) {
-  const template = buildMCPServerManagerMenuTemplate(mcpWindow, menuDependencies);
+  const template = buildMCPServerManagerMenuTemplate(
+    mcpWindow,
+    menuDependencies,
+    executeFocusedWorkspaceChatEditCommand
+  );
   const menu = createWindowMenu(mcpWindow, template);
   Menu.setApplicationMenu(menu);
   return menu;

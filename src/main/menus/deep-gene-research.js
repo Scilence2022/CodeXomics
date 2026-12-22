@@ -2,7 +2,7 @@
 
 const { app } = require('electron');
 
-function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps) {
+function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, executeFocusedWorkspaceChatEditCommand) {
   // The remote site has no preload or IPC listener. Drive its WebContents directly.
   if (deepGeneResearchWindow.kind === 'research') {
     const page = deepGeneResearchWindow.webContents;
@@ -140,21 +140,27 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps) {
           label: 'Copy',
           accelerator: 'CmdOrCtrl+C',
           click: () => {
-            deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'copy');
+            if (!executeFocusedWorkspaceChatEditCommand?.('copy')) {
+              deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'copy');
+            }
           },
         },
         {
           label: 'Paste',
           accelerator: 'CmdOrCtrl+V',
           click: () => {
-            deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'paste');
+            if (!executeFocusedWorkspaceChatEditCommand?.('paste')) {
+              deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'paste');
+            }
           },
         },
         {
           label: 'Cut',
           accelerator: 'CmdOrCtrl+X',
           click: () => {
-            deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'cut');
+            if (!executeFocusedWorkspaceChatEditCommand?.('cut')) {
+              deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'cut');
+            }
           },
         },
         { type: 'separator' },
@@ -162,7 +168,9 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps) {
           label: 'Select All',
           accelerator: 'CmdOrCtrl+A',
           click: () => {
-            deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'select-all');
+            if (!executeFocusedWorkspaceChatEditCommand?.('selectAll')) {
+              deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'select-all');
+            }
           },
         },
         { type: 'separator' },
