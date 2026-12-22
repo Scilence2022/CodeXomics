@@ -217,6 +217,11 @@ function registerWindowsIpcHandlers({
     const host = BrowserWindow.fromWebContents(event.sender);
     const workspace = workspaceHostManager.getWorkspaceForHost(host);
     if (!workspace || host.webContents !== event.sender) return false;
+    if (action === 'reference-library') {
+      const source = workspaceHostManager.getViewHandle(workspace.activeViewId);
+      if (!source || workspace.activeDocumentId) return false;
+      return require('./window-management').showReferenceLibrary(source);
+    }
     return workspaceHostManager.documentAction(workspace, action, id, payload);
   });
 

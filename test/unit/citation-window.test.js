@@ -66,6 +66,7 @@ function setupGenomeView() {
       if (name === 'electron') return { WebContentsView, Menu, shell, clipboard };
       if (name === './workspace-host-manager') return { createGenomeView: () => view, openCitation };
       if (name === './circos-ipc') return {};
+      if (name === './citation-reader') return require('../../src/main/citation-reader');
       if (name === './security-utils') return require('../../src/main/security-utils');
       return require(name);
     },

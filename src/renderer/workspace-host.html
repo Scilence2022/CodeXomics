@@ -10,6 +10,7 @@
     <script src="../shared/workspace-shortcuts.js"></script>
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
     <link rel="stylesheet" href="css/text-selection.css" />
+    <link rel="stylesheet" href="css/citation-toolbar.css" />
     <style>
       :root {
         --titlebar-height: 38px;
@@ -345,6 +346,9 @@
         <button class="workspace-action" id="newGenomeTabButton" aria-label="New genome tab" data-i18n-copy-attrs="aria-label">+</button>
       </div>
       <div class="workspace-actions" style="margin-left: auto">
+        <button class="workspace-action" id="referenceLibrary" title="Saved references" aria-label="Saved references" data-i18n-copy-attrs="aria-label title">
+          <i class="fas fa-bookmark"></i>
+        </button>
         <button class="workspace-action" id="attachAllButton" aria-label="Collect all workspace tabs" data-i18n-copy-attrs="aria-label">
           <svg class="workspace-collect-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
             <rect x="1.75" y="3.25" width="12.5" height="10" rx="1.6" />
@@ -364,6 +368,8 @@
       <span id="workspaceHint" aria-hidden="true" hidden></span>
     </div>
 
+    <nav class="citation-toolbar" id="citationToolbar" aria-label="Reference navigation" hidden></nav>
+    <script src="modules/CitationToolbar.js"></script>
     <script>
       (() => {
         const tabsElement = document.getElementById('workspaceTabs');
@@ -723,6 +729,7 @@
         window.addEventListener('app-language-changed', () => render(genomeSnapshot));
         window.electronAPI?.onDocumentTabsUpdated?.(readers => {
           documentTabs = readers;
+          window.renderCitationToolbar?.(readers.find(tab => tab.isActive));
           render(genomeSnapshot);
         });
 

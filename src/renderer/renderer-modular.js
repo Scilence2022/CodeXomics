@@ -1898,6 +1898,20 @@ class GenomeBrowser {
       this.showExternalToolsModal();
     });
 
+    ipcRenderer.on('citation-search', (_event, query) => {
+      document.getElementById('searchInput').value = query;
+      this.navigationManager.performSearch(query);
+    });
+    ipcRenderer.on('citation-structure', async (_event, { type, id }) => {
+      try {
+        const params = type === 'pdb' ? { pdbId: id } : { uniprotId: id };
+        const result = await this.chatManager.openProteinViewer(params);
+        if (!result.success) this.showNotification(result.error || result.message, 'error');
+      } catch (error) {
+        this.showNotification(error.message, 'error');
+      }
+    });
+
     ipcRenderer.on('open-action-reference', (event, id) => {
       if (id === 'diagnostics') window.actionReference.openDiagnostics();
       else window.actionReference.open({ id });

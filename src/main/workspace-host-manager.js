@@ -15,6 +15,7 @@ if (app && typeof app.on === 'function') {
 }
 
 const HOST_BAR_HEIGHT = 38;
+const READER_BAR_HEIGHT = 36; // Matches .citation-toolbar in citation-toolbar.css
 const DEVTOOLS_RIGHT_WIDTH_RATIO = 0.42;
 const DEVTOOLS_RIGHT_MIN_WIDTH = 380;
 const DEVTOOLS_RIGHT_MAX_WIDTH = 760;
@@ -365,14 +366,15 @@ function moveGenomeInStrip(anchor, id, index, move) {
   return result;
 }
 
-function publishDocuments(workspace) {
+function publishDocuments(workspace, { navigationOnly = false } = {}) {
   if (!isUsableWindow(workspace.window)) return;
   workspace.stripOrder = getStripOrder(workspace);
-  notifyWorkspaceChatViewsChanged(workspace);
+  if (!navigationOnly) notifyWorkspaceChatViewsChanged(workspace);
   workspace.window.webContents.send('document-tabs-updated', [...workspace.documents].map(([id, doc]) => ({
     index: workspace.stripOrder.indexOf(id),
     id, title: doc.title, kind: doc.kind, isActive: workspace.activeDocumentId === id,
     detached: !workspace.viewIds.length, hasMenu: !!doc.menu,
+    ...(workspace.activeDocumentId === id && doc.readerState && !doc.isDestroyed() ? { reader: doc.readerState() } : {}),
     sourceAvailable: viewHandles.get(doc.source.windowId) === doc.source,
   })));
 }
@@ -506,6 +508,9 @@ function documentAction(workspace, action, id, payload) {
   }
   const doc = workspace.documents.get(id);
   if (!doc) return false;
+  if (action === 'reader' && doc.kind === 'citation' && workspace.activeDocumentId === id) {
+    return doc.readerAction(payload.action, payload);
+  }
   if (action === 'select') doc.focus();
   else if (action === 'close') doc.close();
   else if (action === 'drag') doc.dragId = payload;
@@ -644,6 +649,11 @@ function layoutWorkspace(workspaceOrId) {
 
   const contentBounds = getContentBounds(workspace.window);
   const activeDocument = workspace.documents.get(workspace.activeDocumentId);
+
+  if (activeDocument?.kind === 'citation') {
+    contentBounds.y += READER_BAR_HEIGHT;
+    contentBounds.height = Math.max(0, contentBounds.height - READER_BAR_HEIGHT);
+  }
 
   // Lay out DevTools on the far right (or bottom on narrow windows) first,
   // then split the remaining area between the selected tab and Workspace ChatBox.
@@ -959,6 +969,10 @@ function ensureWorkspaceChatView(workspace) {
   });
   chatView.setVisible(false);
   workspace.chatView = chatView;
+  workspace.agentReady = false;
+  chatView.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) workspace.agentReady = false;
+  });
 
   if (!workspace.chatSplitterView || workspace.chatSplitterView.webContents.isDestroyed()) {
     workspace.chatSplitterView = createChatSplitterView(workspace);
@@ -2414,7 +2428,7 @@ function removeGenomeView(windowId, options = {}) {
   viewHandles.delete(windowId);
   handle.workspaceId = null;
   for (const host of workspaces.values()) {
-    if (!host.viewIds.length && [...host.documents.values()].some(doc => doc.source === handle)) {
+    if (host !== workspace && [...host.documents.values()].some(doc => doc.source === handle)) {
       publishDocuments(host);
     }
   }

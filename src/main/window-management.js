@@ -129,6 +129,14 @@ function createToolSurface(kind, options, source = getCurrentMainWindow()) {
   return doc;
 }
 
+function readerActions() {
+  return require('./citation-reader').createReaderActions({
+    electron: require('electron'), hosts: workspaceHostManager, openReader: openCitationReader,
+    warn: (title, message) => dialog.showMessageBox({ type: 'warning', message: title, detail: message }),
+    copy: interfaceCopy,
+  });
+}
+
 function buildCitationContextMenuTemplate(reader, doc, fallbackSource, params = {}) {
   const page = reader.webContents;
   const template = [];
@@ -188,7 +196,17 @@ function buildCitationContextMenuTemplate(reader, doc, fallbackSource, params = 
       { type: 'separator' }
     );
   } else if (params.selectionText) {
-    template.push({ label: 'Copy', click: () => page.copy?.() }, { type: 'separator' });
+    const selectionText = params.selectionText.trim();
+    template.push(
+      { label: 'Copy', click: () => page.copy?.() },
+      { label: interfaceCopy('Send selection to ChatBox'), click: () => doc.readerAction('ask', { selectionText }) },
+      {
+        label: interfaceCopy('Search in source genome'),
+        enabled: !!selectionText && selectionText.length <= 256 && !doc.source.isDestroyed?.(),
+        click: () => doc.readerAction('search', { selectionText }),
+      },
+      { type: 'separator' }
+    );
   }
 
   template.push(
@@ -267,6 +285,7 @@ function openCitationReader(source, target, options = {}) {
   if (doc && typeof createWorkspacePanelMenu === 'function') {
     doc.setMenu(createWorkspacePanelMenu(doc, 'citation'));
   }
+  if (doc) readerActions().attach(doc);
   configureCitationReaderContents(reader, doc, source);
   reader.webContents.loadURL(target.href).catch(error => {
     if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
@@ -2134,6 +2153,7 @@ function setCurrentActiveWindow(win) {
 }
 
 module.exports = {
+  showReferenceLibrary: source => readerActions().library(source),
   createWindow,
   getCurrentMainWindow,
   getCurrentActiveWindow,

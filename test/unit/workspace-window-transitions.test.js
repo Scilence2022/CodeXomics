@@ -262,8 +262,13 @@ describe('Genome workspace window transitions', () => {
     const original = hosts.getWorkspaceForWindowId('source');
     const parentReader = new WebContentsView();
     Object.assign(parentReader.webContents, { id: 61, setIgnoreMenuShortcuts: vi.fn() });
+    parentReader.setBounds = vi.fn();
     const parentHandle = hosts.openCitation(source, parentReader, 'PubMed');
     const parentDoc = parentHandle.doc;
+    expect(parentReader.setBounds).toHaveBeenCalledWith(expect.objectContaining({ y: 74, height: 826 }));
+    parentDoc.readerAction = vi.fn(() => true);
+    expect(hosts.documentAction(original, 'reader', 61, { action: 'back' })).toBe(true);
+    expect(parentDoc.readerAction).toHaveBeenCalledWith('back', { action: 'back' });
 
     const bgReader = new WebContentsView();
     Object.assign(bgReader.webContents, { id: 62, setIgnoreMenuShortcuts: vi.fn() });
@@ -271,6 +276,7 @@ describe('Genome workspace window transitions', () => {
     expect(original.activeDocumentId).toBe(61);
     expect(original.documents.get(62).source).toBe(source);
     expect(bgReader.visible).toBe(false);
+    expect(hosts.documentAction(original, 'reader', 62, { action: 'back' })).toBe(false);
 
     hosts.documentAction(original, 'detach', 61);
     const detached = parentDoc.workspace;
