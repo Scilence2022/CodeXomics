@@ -225,6 +225,7 @@
     "runEditQueue": "执行编辑队列",
     "createCheckpoint": "创建检查点",
     "checkpoints": "管理会话检查点",
+    "manageTracks": "管理轨道…",
     "chooseTracks": "选择要显示的轨道",
     "tracks": "轨道",
     "genesFeatures": "基因与特征",

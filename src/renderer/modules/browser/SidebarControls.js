@@ -70,6 +70,16 @@ class SidebarControls {
   }
 
   // Track management methods
+  static changeTrackVisibility(browser, checkbox, isCategory) {
+    const tracks = new Set(browser.visibleTracks);
+    const setVisible = id => (checkbox.checked ? tracks.add(id) : tracks.delete(id));
+    setVisible(checkbox.value);
+    if (isCategory && checkbox.value === 'genes') {
+      browser.annotationTracks?.forEach(track => setVisible(`annotation_${track.id}`));
+    }
+    SidebarControls.applyVisibleTracks(browser, tracks);
+  }
+
   static updateVisibleTracks(browser) {
     // Clear any existing timeout to debounce rapid calls
     if (browser._updateTracksTimeout) {
@@ -118,6 +128,10 @@ class SidebarControls {
       }
     });
 
+    SidebarControls.applyVisibleTracks(browser, tracks);
+  }
+
+  static applyVisibleTracks(browser, tracks) {
     browser.activityLog?.tracks(browser.visibleTracks, tracks);
     browser.visibleTracks = tracks;
 
@@ -158,22 +172,7 @@ class SidebarControls {
       });
     }
 
-    browser.activityLog?.tracks(browser.visibleTracks, tracks);
-    browser.visibleTracks = tracks;
-
-    // Use unified sync to ensure consistency across toolbar and sidebar
-    browser.updateTrackVisibilityUI();
-
-    // Notify GenomeViewManager of track visibility change
-    if (browser.viewManager) {
-      browser.viewManager.onTrackVisibilityChanged();
-    }
-
-    // Refresh the genome view if a file is loaded
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    if (currentChr && browser.currentSequence && browser.currentSequence[currentChr]) {
-      browser.displayGenomeView(currentChr, browser.currentSequence[currentChr]);
-    }
+    SidebarControls.applyVisibleTracks(browser, tracks);
   }
 
   /**
@@ -200,13 +199,13 @@ class SidebarControls {
     Object.entries(dropdownMapping).forEach(([trackType, cbId]) => {
       const checkbox = document.getElementById(cbId);
       if (checkbox) {
-        // Category should be checked if its primary track OR any of its instances are visible
-        let isVisible = tracks.has(trackType);
-        if (trackType === 'genes' && !isVisible) {
-          isVisible =
-            browser.annotationTracks && browser.annotationTracks.some(at => tracks.has(`annotation_${at.id}`));
+        checkbox.checked = tracks.has(trackType);
+        if (trackType === 'genes') {
+          const annotations = browser.annotationTracks || [];
+          const visible = annotations.filter(track => tracks.has(`annotation_${track.id}`)).length;
+          checkbox.indeterminate = checkbox.checked ? visible < annotations.length : visible > 0;
+          checkbox.checked ||= visible > 0;
         }
-        checkbox.checked = isVisible;
       }
     });
 

@@ -1353,9 +1353,12 @@ class GenomeBrowser {
     // Track selection (toolbar checkbox container - using delegation)
     const trackCheckboxes = document.getElementById('trackCheckboxes');
     if (trackCheckboxes) {
+      trackCheckboxes.addEventListener('beforetoggle', event => {
+        if (event.newState === 'open') this.updateTrackVisibilityUI();
+      });
       trackCheckboxes.addEventListener('change', e => {
         if (e.target.type === 'checkbox') {
-          this.updateVisibleTracks();
+          window.SidebarControls.changeTrackVisibility(this, e.target, true);
         }
       });
     }
@@ -1365,7 +1368,7 @@ class GenomeBrowser {
     if (sidebarTrackControls) {
       sidebarTrackControls.addEventListener('change', e => {
         if (e.target.type === 'checkbox') {
-          this.updateVisibleTracksFromSidebar();
+          window.SidebarControls.changeTrackVisibility(this, e.target, false);
         }
       });
     }
@@ -1384,7 +1387,9 @@ class GenomeBrowser {
     // Setup feature filter event listeners
     this.setupFeatureFilterListeners();
 
-    document.getElementById('toggleTracks').addEventListener('click', () => {
+    document.getElementById('manageTracks').addEventListener('click', () => {
+      trackCheckboxes.hidePopover();
+      if (this.plasmidView?.active) this.plasmidView.setOpen(false);
       this.uiManager.openDisplayPanel('tracksSection');
     });
 

@@ -618,15 +618,15 @@
             class="btn genome-toolbar-button"
             data-tooltip="Choose which tracks to display"
             aria-label="Tracks"
-            aria-controls="tracksSection"
+            aria-controls="trackCheckboxes"
+            popovertarget="trackCheckboxes"
             data-i18n-tooltip="common:workspace.chooseTracks"
             data-i18n-aria-label="common:workspace.tracks"
           >
             <i class="fas fa-layer-group" aria-hidden="true"></i>
             <span data-i18n="common:workspace.tracks">Tracks</span>
           </button>
-          <!-- Legacy checkbox state is still read by track and filter commands. -->
-          <div class="track-checkboxes" id="trackCheckboxes" style="display: none">
+          <div class="track-checkboxes" id="trackCheckboxes" popover>
             <label class="track-checkbox" data-i18n="common:workspace.genesFeatures">
               <input type="checkbox" id="trackGenes" value="genes" checked /> Genes & Features
             </label>
@@ -660,6 +660,9 @@
             <label class="track-checkbox" data-i18n="common:workspace.blastResults">
               <input type="checkbox" id="trackBlast" value="blast" /> Blast Results
             </label>
+            <button type="button" id="manageTracks" aria-controls="tracksSection" data-i18n="common:workspace.manageTracks">
+              Manage Tracks…
+            </button>
           </div>
         </div>
 

@@ -225,6 +225,7 @@
     "runEditQueue": "Run Edit Queue",
     "createCheckpoint": "Create Checkpoint",
     "checkpoints": "Manage Session Checkpoints",
+    "manageTracks": "Manage Tracks…",
     "chooseTracks": "Choose which tracks to display",
     "tracks": "Tracks",
     "genesFeatures": "Genes & Features",
