@@ -135,7 +135,13 @@ class ChatWindowCommands {
       );
       const result = response?.result ?? response;
       if (!result?.success) throw new Error(result?.error || 'Genome loading failed.');
-      return { ...tab, action: result.action || 'loaded', filePath: result.filePath, message: result.message };
+      return {
+        ...tab,
+        action: result.action || 'loaded',
+        filePath: result.filePath,
+        genomeName: result.genomeName,
+        message: result.message,
+      };
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       return { success: false, windowId, error: error.message };

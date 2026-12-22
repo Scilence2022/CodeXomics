@@ -1,6 +1,6 @@
 name: open_action_topic
 version: 1.0.0
-description: 'Display a topic or an imported report in the local Actions dialog. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.'
+description: 'Opens the Actions dialog and changes workspace state. Use only for explicit requests to open a topic, pane or report in the UI. For lookup or current workspace information use list_action_topics. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.'
 category: system
 surfaces: [chatbox]
 keywords: [action reports, 查看报告, actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]

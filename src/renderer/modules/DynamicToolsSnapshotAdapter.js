@@ -1038,7 +1038,7 @@ class DynamicToolsSnapshotAdapter {
         parameters.properties.expected_genome = {
           type: 'string',
           description:
-            'Optional safety guard. Expected genome name in the target window; fails loudly instead of touching the wrong genome.',
+            'Optional safety guard. Copy the exact genomeName returned by create_genome_tab or list_genome_tabs, including any file extension. Omit if unknown. A mismatch blocks the call.',
         };
       }
     }

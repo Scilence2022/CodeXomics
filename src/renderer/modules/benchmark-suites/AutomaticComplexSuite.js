@@ -357,6 +357,8 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         expectedResult: {
           requireToolOrder: true,
           verifyResultReferences: true,
+          // The bookmark uses explicit coordinates and survives view restoration.
+          orderInsensitiveTools: ['restore_view_state', 'bookmark_position'],
           resultAssertions: [
             { step: 2, path: 'highlights', includes: { start: 110000, end: 112000, label: 'benchmark_focus' } },
             { step: 3, path: 'count', equals: 0 },

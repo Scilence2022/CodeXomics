@@ -316,6 +316,19 @@ describe('benchmark contracts against the current tool registry', () => {
     ).toBe(false);
   });
 
+  it('verifies the new tab order using its exact returned genome name', async () => {
+    const test = suites.complex.getTests().find(item => item.id === 'workspace_auto_complex_03');
+    const state = createBenchmarkFixtureState(test);
+    const run = (tool, args = {}) => buildBenchmarkToolResult(tool, args, state);
+    const { windowId, genomeName } = await run('create_genome_tab', test.expectedResult.parameters[0]);
+    expect(genomeName).toBe('benchmark-circle.gbk');
+    const move = expected_genome => run('reorder_genome_tabs', { windowId, position: 1, expected_genome });
+    expect((await move('benchmark-circle')).success).toBe(false);
+    expect((await run('list_genome_tabs')).tabs[0].windowId).not.toBe(windowId);
+    expect((await move(genomeName)).success).toBe(true);
+    expect((await run('list_genome_tabs')).tabs[0].windowId).toBe(windowId);
+  });
+
   it('binds the moved tab and its final position to the create result', async () => {
     const test = suites.complex.getTests().find(item => item.id === 'workspace_auto_complex_02');
     const state = createBenchmarkFixtureState(test);
@@ -870,6 +883,67 @@ describe('benchmark contracts against the current tool registry', () => {
       validateToolCall: adapter.validateToolCall.bind(adapter),
     }).evaluate(test, { actualResult: { nativeFunctionCalls: calls } });
   }
+
+  it('permits only one optional directory check before a call-only download', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'util_auto_01');
+    const read = { tool_name: 'get_working_directory', parameters: {} };
+    const download = { tool_name: 'download_internet_file', parameters: test.expectedResult.parameters };
+    const run = (...calls) => score(test, calls, 'completion');
+    expect(run(read, download)).toMatchObject({ success: true, score: 5 });
+    expect(run(read).success).toBe(false);
+    expect(run(read, read, download).success).toBe(false);
+    expect(run(download, read).success).toBe(false);
+    expect(run(read, download, download).success).toBe(false);
+    expect(run(read, { ...download, parameters: { url: 'https://example.org' } }).success).toBe(false);
+  });
+
+  it('keeps a closed Actions workspace unchanged during lookup', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'actions_auto_01');
+    const read = {
+      tool_name: 'list_action_topics',
+      parameters: test.expectedResult.parameters,
+      resultEvidence: { 'topics.0.id': 'overlap_pcr', 'workspace.open': false },
+    };
+    const open = { tool_name: 'open_action_topic', parameters: { id: 'overlap_pcr', pane: 'overview' } };
+    expect(score(test, [read], 'completion').success).toBe(true);
+    expect(score(test, [read, open, read], 'completion').success).toBe(false);
+  });
+
+  it('allows an explicit bookmark immediately before restore but keeps the navigation boundary', async () => {
+    const test = suites.complex.getTests().find(item => item.id === 'nav_auto_complex_02');
+    const state = createBenchmarkFixtureState(test);
+    const calls = [];
+    for (const [index, tool] of test.expectedResult.tool_sequence.entries()) {
+      const parameters =
+        tool === 'remove_highlight' ? { id: state.highlights[0].id } : test.expectedResult.parameters[index];
+      const result = await buildBenchmarkToolResult(tool, parameters, state);
+      calls.push({ tool_name: tool, parameters, call_id: String(index), result });
+    }
+    const run = order =>
+      new StrictAutomaticEvaluator({
+        assessmentMode: 'completion',
+        requireExecutionForCompletion: true,
+        validateToolCall: adapter.validateToolCall.bind(adapter),
+      }).evaluate(test, {
+        actualResult: { nativeFunctionCalls: order },
+        llmInteractionData: {
+          response: {
+            toolExecutions: order.map(({ call_id, tool_name, result }) => ({
+              call_id,
+              tool: tool_name,
+              success: result.success,
+              result,
+            })),
+          },
+        },
+      });
+    const [away, restore, bookmark] = calls.splice(6);
+    expect(run([...calls, away, bookmark, restore])).toMatchObject({ success: true, score: 20 });
+    expect(run([...calls, bookmark, away, restore]).success).toBe(false);
+    expect(
+      run([...calls, away, bookmark, { ...restore, result: { success: true, viewState: { id: 'wrong' } } }]).success
+    ).toBe(false);
+  });
 
   it.each([
     ['util_auto_01', 'download_internet_file'],

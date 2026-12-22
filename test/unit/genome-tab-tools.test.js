@@ -77,15 +77,17 @@ describe('genome tab and display tools', () => {
   ])('dispatches %j through the gateway to the returned ID', async (params, action) => {
     const manager = Object.create(ChatManager.prototype);
     manager.activeTurnTarget = { mode: 'active', activeWindowId: 'original' };
+    const genomeName = params.filePath ? 'canonical.gbk' : undefined;
     const invoke = vi
       .fn()
       .mockResolvedValueOnce({ success: true, windowId: 'new' })
-      .mockResolvedValueOnce({ success: true, result: { success: true, result: { success: true, action } } });
+      .mockResolvedValueOnce({ success: true, result: { success: true, result: { success: true, action, genomeName } } });
     vi.stubGlobal('ipcRenderer', { invoke });
     expect(await manager.executeLocalTool('create_genome_tab', params)).toMatchObject({
       success: true,
       windowId: 'new',
       action,
+      genomeName,
     });
     expect(invoke).toHaveBeenNthCalledWith(1, 'window-tabs:new-tab', { waitForTools: true });
     expect(invoke).toHaveBeenNthCalledWith(
