@@ -84,7 +84,7 @@
 
       body.hide-document-menu .workspace-menu-actions,
       body.viewing-document #workspaceDevToolsToggleButton,
-      body.document-only #newGenomeTabButton,
+      body.document-only .workspace-new-tab-group,
       body.platform-darwin .workspace-menu-actions {
         display: none;
       }
@@ -236,15 +236,67 @@
       }
 
       .workspace-action {
-        width: 26px;
-        height: 26px;
+        width: 24px;
+        height: 24px;
+        padding: 0;
         background: rgba(255, 255, 255, 0.55);
         border: 1px solid rgba(100, 116, 139, 0.22);
+        transition:
+          background-color 120ms ease,
+          color 120ms ease;
       }
 
       .workspace-action:disabled {
         opacity: 0.4;
         cursor: not-allowed;
+      }
+
+      .workspace-new-tab-group {
+        gap: 1px;
+      }
+
+      #newGenomeTabButton,
+      #newTabMenuButton {
+        height: 24px;
+        padding: 0;
+        background: transparent;
+        border: 0;
+        color: var(--tab-muted);
+      }
+
+      #newGenomeTabButton {
+        width: 24px;
+        border-radius: 5px 2px 2px 5px;
+      }
+
+      #newTabMenuButton {
+        width: 16px;
+        border-radius: 2px 5px 5px 2px;
+      }
+
+      #newGenomeTabButton:hover,
+      #newTabMenuButton:hover {
+        background: rgba(15, 23, 42, 0.08);
+        color: var(--tab-text);
+      }
+
+      .workspace-plus-icon {
+        width: 12px;
+        height: 12px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.65;
+        stroke-linecap: round;
+      }
+
+      .workspace-chevron-icon {
+        width: 9px;
+        height: 9px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
       }
 
       #workspaceMenuButton {
@@ -262,46 +314,55 @@
         color: var(--tab-text);
       }
 
+      #referenceLibrary,
       #attachAllButton,
       #workspaceChatToggleButton,
       #workspaceDevToolsToggleButton {
         position: relative;
-        width: 24px;
-        height: 24px;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border-radius: 5px;
         background: transparent;
         border: 0;
         font-size: 14px;
         color: var(--tab-muted);
       }
 
+      #referenceLibrary {
+        font-size: 13px;
+      }
+
+      #referenceLibrary:hover,
       #attachAllButton:hover,
       #workspaceChatToggleButton:hover,
       #workspaceDevToolsToggleButton:hover {
-        background: transparent;
+        background: rgba(15, 23, 42, 0.08);
         border: 0;
         color: var(--tab-text);
       }
 
-      /* Window with tabs converging inward: kept distinct from the save (floppy disk) glyph. */
+      /* Tabbed window with inward-gathering chevrons: distinct from the save (floppy disk) glyph. */
       .workspace-collect-icon {
-        width: 16px;
-        height: 16px;
+        width: 15px;
+        height: 15px;
         fill: none;
         stroke: currentColor;
-        stroke-width: 1.6;
+        stroke-width: 1.5;
         stroke-linecap: round;
         stroke-linejoin: round;
-      }
-
-      .workspace-collect-icon .workspace-collect-icon-fill {
-        fill: currentColor;
-        stroke: none;
       }
 
       #workspaceChatToggleButton.active,
       #workspaceDevToolsToggleButton.active {
         background: transparent;
         border: 0;
+        color: var(--accent);
+      }
+
+      #workspaceChatToggleButton.active:hover,
+      #workspaceDevToolsToggleButton.active:hover {
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
         color: var(--accent);
       }
 
@@ -362,19 +423,27 @@
           <button class="workspace-action" id="scrollTabsRight" aria-label="Scroll tabs right" data-i18n-copy-attrs="aria-label">›</button>
         </div>
       </div>
-      <div class="workspace-actions">
-        <button class="workspace-action" id="newGenomeTabButton" aria-label="New genome tab" data-i18n-copy-attrs="aria-label">+</button>
+      <div class="workspace-actions workspace-new-tab-group" id="newTabActions">
+        <button class="workspace-action" id="newGenomeTabButton" aria-label="New genome tab" data-i18n-copy-attrs="aria-label">
+          <svg class="workspace-plus-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+            <path d="M6 2.25v7.5M2.25 6h7.5" />
+          </svg>
+        </button>
+        <button class="workspace-action" id="newTabMenuButton" aria-label="New tab options" data-i18n-copy-attrs="aria-label" aria-haspopup="menu">
+          <svg class="workspace-chevron-icon" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+            <path d="M2.5 3.75 5 6.5l2.5-2.75" />
+          </svg>
+        </button>
       </div>
       <div class="workspace-actions" style="margin-left: auto">
-        <button class="workspace-action" id="referenceLibrary" title="Saved references" aria-label="Saved references" data-i18n-copy-attrs="aria-label title">
-          <i class="fas fa-bookmark"></i>
+        <button class="workspace-action" id="referenceLibrary" aria-label="Saved references" data-i18n-copy-attrs="aria-label">
+          <i class="fas fa-bookmark" aria-hidden="true"></i>
         </button>
         <button class="workspace-action" id="attachAllButton" aria-label="Collect all workspace tabs" data-i18n-copy-attrs="aria-label">
           <svg class="workspace-collect-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <rect x="1.75" y="3.25" width="12.5" height="10" rx="1.6" />
-            <path class="workspace-collect-icon-fill" d="M3.35 2.45h3.3l.9 2.3H1.75v-.7a1.6 1.6 0 0 1 1.6-1.6z" />
-            <path d="M1.75 4.75h12.5M8 7.4v3.4" />
-            <path class="workspace-collect-icon-fill" d="M3.9 7.3 6.5 9.1 3.9 10.9zM12.1 7.3 9.5 9.1l2.6 1.8z" />
+            <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="2" />
+            <path d="M1.75 5.75h12.5M6.25 2.25v3.5M10 2.25v3.5" />
+            <path d="M5 8.5 6.8 10 5 11.5M11 8.5 9.2 10 11 11.5" />
           </svg>
         </button>
         <button class="workspace-action" id="workspaceChatToggleButton" aria-label="Toggle Workspace ChatBox" data-i18n-copy-attrs="aria-label" aria-pressed="false">
@@ -398,6 +467,7 @@
         const workspaceDevToolsToggleButton = document.getElementById('workspaceDevToolsToggleButton');
         const workspaceDevToolsErrorBadge = document.getElementById('workspaceDevToolsErrorBadge');
         const newGenomeTabButton = document.getElementById('newGenomeTabButton');
+        const newTabMenuButton = document.getElementById('newTabMenuButton');
         const attachAllButton = document.getElementById('attachAllButton');
         // The genome view covers everything below the title bar. Show hints beside the control.
         const hint = document.getElementById('workspaceHint');
@@ -990,9 +1060,31 @@
           }
         });
 
+        function openNewTabMenu(anchor) {
+          hideHint();
+          const anchorRect = anchor.getBoundingClientRect();
+          const barRect = titlebar.getBoundingClientRect();
+          window.electronAPI
+            ?.showNewTabMenu?.({
+              x: Math.round(anchorRect.left),
+              y: Math.round(barRect.bottom),
+            })
+            ?.catch(error => console.error('[WorkspaceHost] New tab menu failed:', error));
+        }
+
         newGenomeTabButton.addEventListener('click', () => {
           window.electronAPI && window.electronAPI.createWindowLevelTab();
         });
+
+        newGenomeTabButton.addEventListener('contextmenu', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          openNewTabMenu(newGenomeTabButton);
+        });
+
+        if (newTabMenuButton) {
+          newTabMenuButton.addEventListener('click', () => openNewTabMenu(newTabMenuButton));
+        }
 
         attachAllButton.addEventListener('click', () => {
           window.electronAPI && window.electronAPI.attachAllGenomeWindows();

@@ -697,4 +697,125 @@ describe('workspace title bar shortcut hints', () => {
     expect(devToolsButton.ariaLabel).toBe('Open Developer Tools');
     dom.window.close();
   });
+
+  it('supports compact new-tab split button and opens new-tab type menu on click or right-click', async () => {
+    const { win } = await loadTitlebar();
+    try {
+      const plusBtn = win.document.getElementById('newGenomeTabButton');
+      const menuBtn = win.document.getElementById('newTabMenuButton');
+      const titlebar = win.document.querySelector('.workspace-titlebar');
+      expect(plusBtn.querySelector('svg.workspace-plus-icon')).toBeTruthy();
+      expect(menuBtn.querySelector('svg.workspace-chevron-icon')).toBeTruthy();
+
+      win.electronAPI.createWindowLevelTab = vi.fn();
+      win.electronAPI.showNewTabMenu = vi.fn().mockResolvedValue({ success: true });
+      titlebar.getBoundingClientRect = () => ({ left: 0, right: 900, top: 0, bottom: 38, width: 900, height: 38 });
+      plusBtn.getBoundingClientRect = () => ({ left: 320, right: 344, top: 7, bottom: 31, width: 24, height: 24 });
+      menuBtn.getBoundingClientRect = () => ({ left: 345, right: 361, top: 7, bottom: 31, width: 16, height: 24 });
+
+      plusBtn.click();
+      expect(win.electronAPI.createWindowLevelTab).toHaveBeenCalledOnce();
+
+      menuBtn.click();
+      expect(win.electronAPI.showNewTabMenu).toHaveBeenLastCalledWith({ x: 345, y: 38 });
+
+      plusBtn.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      expect(win.electronAPI.showNewTabMenu).toHaveBeenLastCalledWith({ x: 320, y: 38 });
+    } finally {
+      win.close();
+    }
+  });
+
+  it('keeps right-side titlebar icon buttons visually consistent and removes duplicate bookmark title', async () => {
+    const { win } = await loadTitlebar();
+    try {
+      const html = fs.readFileSync(path.resolve(process.cwd(), 'src/renderer/workspace-host.html'), 'utf8');
+      const refBtn = win.document.getElementById('referenceLibrary');
+      const collectBtn = win.document.getElementById('attachAllButton');
+      expect(refBtn.getAttribute('title')).toBeNull();
+      expect(refBtn.getAttribute('aria-label')).toBe('Saved references');
+      expect(refBtn.nextElementSibling).toBe(collectBtn);
+      expect(html).toContain('#referenceLibrary,\n      #attachAllButton,\n      #workspaceChatToggleButton,\n      #workspaceDevToolsToggleButton');
+      expect(collectBtn.querySelector('svg.workspace-collect-icon')).toBeTruthy();
+    } finally {
+      win.close();
+    }
+  });
+
+  it('builds a new-tab type menu with genome, tools, references, and databases', () => {
+    const Module = require('module');
+    const originalLoad = Module._load;
+    const popup = vi.fn();
+    const buildFromTemplate = vi.fn(template => ({ template, popup }));
+    const hostWindow = { webContents: {}, isDestroyed: () => false };
+    const sourceHandle = { windowId: 'win-1' };
+    const workspace = { viewIds: ['win-1'], activeViewId: 'win-1', documents: new Map() };
+    const wm = {
+      createProjectManagerWindow: vi.fn(),
+      createCircosWindow: vi.fn(),
+      createDeepGeneResearchWindow: vi.fn(),
+      showReferenceLibrary: vi.fn(),
+      createNCBIWindow: vi.fn(),
+      createUniProtWindow: vi.fn(),
+      createKEGGWindow: vi.fn(),
+      createPDBWindow: vi.fn(),
+      createGOWindow: vi.fn(),
+      createInterProWindow: vi.fn(),
+      createSTRINGWindow: vi.fn(),
+      createReactomeWindow: vi.fn(),
+      createDAVIDWindow: vi.fn(),
+      createGeneAnnotationRefineWindow: vi.fn(),
+    };
+    const createWindow = vi.fn(() => ({ windowId: 'win-2' }));
+
+    Module._load = function (request, ...rest) {
+      if (request === 'electron') {
+        return {
+          BrowserWindow: { fromWebContents: wc => (wc === hostWindow.webContents ? hostWindow : null) },
+          Menu: { buildFromTemplate },
+          ipcMain: { handle: vi.fn(), on: vi.fn(), removeListener: vi.fn() },
+          screen: {},
+        };
+      }
+      if (request === './workspace-host-manager') {
+        return {
+          getWorkspaceForHost: host => (host === hostWindow ? workspace : null),
+          getViewHandle: id => (id === 'win-1' ? sourceHandle : null),
+        };
+      }
+      return originalLoad.call(this, request, ...rest);
+    };
+
+    const windowTabsPath = require.resolve('../../src/main/window-tabs.js');
+    delete require.cache[windowTabsPath];
+    try {
+      const windowTabs = require('../../src/main/window-tabs.js');
+      windowTabs.setWindowTabsDependencies({ createWindow, windowManagement: wm });
+      const res = windowTabs.showNewTabMenu(hostWindow.webContents, { x: 345, y: 38 });
+      expect(res).toEqual({ success: true });
+      expect(popup).toHaveBeenCalledWith({ window: hostWindow, x: 345, y: 38 });
+
+      const template = buildFromTemplate.mock.calls[0][0];
+      const byId = id => template.find(item => item.id === id);
+      byId('new-genome-tab').click();
+      expect(createWindow).toHaveBeenCalledOnce();
+      byId('new-project-tab').click();
+      expect(wm.createProjectManagerWindow).toHaveBeenCalledOnce();
+      byId('new-circos-tab').click();
+      expect(wm.createCircosWindow).toHaveBeenCalledOnce();
+      byId('new-research-tab').click();
+      expect(wm.createDeepGeneResearchWindow).toHaveBeenCalledOnce();
+      byId('new-reference-library-tab').click();
+      expect(wm.showReferenceLibrary).toHaveBeenCalledWith(sourceHandle);
+
+      const dbSubmenu = byId('new-database-tab').submenu;
+      expect(dbSubmenu.map(item => item.id)).toContain('new-db-ncbi');
+      expect(dbSubmenu.map(item => item.id)).toContain('new-db-uniprot');
+      dbSubmenu.find(item => item.id === 'new-db-ncbi').click();
+      expect(wm.createNCBIWindow).toHaveBeenCalledOnce();
+    } finally {
+      Module._load = originalLoad;
+      delete require.cache[windowTabsPath];
+    }
+  });
 });

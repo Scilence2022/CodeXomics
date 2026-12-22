@@ -10,6 +10,7 @@ let getCurrentActiveWindow;
 let getCurrentMainWindow;
 let setCurrentActiveWindow;
 let i18n;
+let windowManagement;
 
 const tabGroups = new Map(); // groupId -> { groupId, windowIds: string[], activeWindowId: string }
 const windowToGroup = new Map(); // windowId -> groupId
@@ -27,6 +28,11 @@ function setWindowTabsDependencies(deps = {}) {
   if (deps.getCurrentMainWindow !== undefined) getCurrentMainWindow = deps.getCurrentMainWindow;
   if (deps.setCurrentActiveWindow !== undefined) setCurrentActiveWindow = deps.setCurrentActiveWindow;
   if (deps.i18n !== undefined) i18n = deps.i18n;
+  if (deps.windowManagement !== undefined) windowManagement = deps.windowManagement;
+}
+
+function getWindowManagement() {
+  return windowManagement || require('./window-management');
 }
 
 function translateLabel(label) {
@@ -1339,6 +1345,93 @@ function showWindowTabContextMenu(sender, options = {}) {
   return { success: true };
 }
 
+function buildNewTabMenuTemplate(hostWindow) {
+  const workspace = workspaceHostManager.getWorkspaceForHost(hostWindow);
+  if (!workspace || !workspace.viewIds.length) return [];
+
+  const activeViewId = workspace.activeViewId || workspace.viewIds[0];
+  const getSource = () => workspaceHostManager.getViewHandle(activeViewId);
+  const invoke = method => () => {
+    const wm = getWindowManagement();
+    if (typeof wm?.[method] === 'function') wm[method]();
+  };
+
+  return [
+    {
+      id: 'new-genome-tab',
+      label: translateLabel('New Genome Tab'),
+      click: () => createWindowLevelTab(activeViewId),
+    },
+    { type: 'separator' },
+    {
+      id: 'new-project-tab',
+      label: translateLabel('Project Manager'),
+      click: invoke('createProjectManagerWindow'),
+    },
+    {
+      id: 'new-circos-tab',
+      label: translateLabel('Circular Genome Plotter'),
+      click: invoke('createCircosWindow'),
+    },
+    {
+      id: 'new-research-tab',
+      label: translateLabel('Deep Gene Research'),
+      click: invoke('createDeepGeneResearchWindow'),
+    },
+    {
+      id: 'new-reference-library-tab',
+      label: translateLabel('Saved References'),
+      click: () => {
+        const wm = getWindowManagement();
+        const source = getSource();
+        if (source && typeof wm?.showReferenceLibrary === 'function') {
+          wm.showReferenceLibrary(source);
+        }
+      },
+    },
+    { type: 'separator' },
+    {
+      id: 'new-database-tab',
+      label: translateLabel('Databases'),
+      submenu: [
+        { id: 'new-db-ncbi', label: translateLabel('NCBI Browser'), click: invoke('createNCBIWindow') },
+        { id: 'new-db-uniprot', label: translateLabel('UniProt'), click: invoke('createUniProtWindow') },
+        { id: 'new-db-kegg', label: translateLabel('KEGG Pathways'), click: invoke('createKEGGWindow') },
+        { id: 'new-db-pdb', label: translateLabel('PDB 3D Structures'), click: invoke('createPDBWindow') },
+        { id: 'new-db-go', label: translateLabel('Gene Ontology (GO)'), click: invoke('createGOWindow') },
+        { id: 'new-db-interpro', label: translateLabel('InterPro Domains'), click: invoke('createInterProWindow') },
+        { id: 'new-db-string', label: translateLabel('STRING Interactions'), click: invoke('createSTRINGWindow') },
+        { id: 'new-db-reactome', label: translateLabel('Reactome Pathways'), click: invoke('createReactomeWindow') },
+        {
+          id: 'new-db-david',
+          label: translateLabel('DAVID Functional Annotation'),
+          click: invoke('createDAVIDWindow'),
+        },
+        {
+          id: 'new-db-gene-refine',
+          label: translateLabel('Gene Annotation Refine'),
+          click: invoke('createGeneAnnotationRefineWindow'),
+        },
+      ],
+    },
+  ];
+}
+
+function showNewTabMenu(sender, options = {}) {
+  if (typeof Menu?.buildFromTemplate !== 'function') return { success: false, error: 'Menu unavailable' };
+  const hostWindow = BrowserWindow.fromWebContents(sender);
+  if (!hostWindow || hostWindow.isDestroyed() || hostWindow.webContents !== sender) {
+    return { success: false, error: 'Window unavailable' };
+  }
+  const template = buildNewTabMenuTemplate(hostWindow);
+  if (!template.length) return { success: false, error: 'Workspace unavailable' };
+  const popupOptions = { window: hostWindow };
+  if (Number.isFinite(options?.x)) popupOptions.x = Math.round(options.x);
+  if (Number.isFinite(options?.y)) popupOptions.y = Math.round(options.y);
+  Menu.buildFromTemplate(template).popup(popupOptions);
+  return { success: true };
+}
+
 function notifyWindowGenomeNameChanged(windowId) {
   const groupId = windowToGroup.get(windowId);
   if (groupId) {
@@ -1418,6 +1511,10 @@ function registerWindowTabIpcHandlers() {
     return showWindowTabContextMenu(event.sender, options);
   });
 
+  ipcMain.handle('window-tabs:new-tab-menu', (event, options) => {
+    return showNewTabMenu(event.sender, options);
+  });
+
   ipcMain.handle('window-tabs:attach-to-window', async (event, targetWindowId, targetIndex, dragId) => {
     const anchorWindowId = getWindowIdFromWebContents(event.sender);
     return dragId === undefined
@@ -1475,6 +1572,8 @@ module.exports = {
   createWindowLevelTab,
   buildTabContextMenuTemplate,
   showWindowTabContextMenu,
+  buildNewTabMenuTemplate,
+  showNewTabMenu,
   getSnapshotForWindow,
   broadcastAllWindowTabs,
   notifyWindowGenomeNameChanged,
