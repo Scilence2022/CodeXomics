@@ -11,6 +11,10 @@ beforeAll(() => {
   HTMLDialogElement.prototype.show = function () {
     this.open = true;
   };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
   window.Papa = require('papaparse');
 });
 
@@ -159,5 +163,102 @@ describe('Local action projects', () => {
     expect(host.querySelector('script')).toBeNull();
     viewer.render(host, '{invalid', 'json');
     expect(host.textContent).toBe('{invalid');
+  });
+
+  it('hosts Molecular Actions in a workspace tab when available and falls back to floating modal', () => {
+    api.close();
+    expect(api.isOpen()).toBe(false);
+    const openPanel = vi.fn(() => true);
+    window.openWorkspacePanel = openPanel;
+    try {
+      api.open({ id: 'pcr' });
+      expect(api.isOpen()).toBe(true);
+      expect(openPanel).toHaveBeenCalledTimes(1);
+      expect(openPanel).toHaveBeenCalledWith(document.querySelector('#actionReferenceModal'), 'actions');
+
+      // Re-opening from menu/tool focuses the existing workspace tab
+      api.open({ id: 'mutagenesis' });
+      expect(openPanel).toHaveBeenCalledTimes(2);
+
+      // Internal sidebar navigation does not re-invoke focus-panel
+      q('.topic-list button[data-topic="gibson"]').click();
+      expect(openPanel).toHaveBeenCalledTimes(2);
+    } finally {
+      delete window.openWorkspacePanel;
+    }
+
+    // Fallback when workspace panel hosting is unavailable
+    api.close();
+    expect(api.isOpen()).toBe(false);
+    api.open({ id: 'pcr' });
+    expect(api.isOpen()).toBe(true);
+  });
+
+  it('updates global heading for Library/History, toggles sidebar, shows bound genome, and reorders tabs', () => {
+    const browser = {
+      currentChromosome: 'pUC19',
+      currentSequence: { pUC19: 'ACGT'.repeat(671) },
+      fileManager: { currentFile: { name: 'pUC19.gbk' } },
+    };
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      api.open({ id: 'pcr' });
+      api.open({ id: 'mutagenesis' });
+      expect(q('.action-workspace').dataset.view).toBe('topic');
+      expect(q('.topic-heading').textContent).toContain('Mutagenesis');
+      expect(q('.aw-genome').dataset.bound).toBe('true');
+      expect(q('.aw-genome').textContent).toContain('pUC19.gbk');
+      expect(q('.aw-genome').textContent).toContain('2,684 bp');
+
+      // Global Library & History views replace the topic title
+      q('[data-pane=library]').click();
+      expect(q('.action-workspace').dataset.view).toBe('global');
+      expect(q('.topic-heading').textContent).toBe('Library');
+
+      q('[data-pane=history]').click();
+      expect(q('.action-workspace').dataset.view).toBe('global');
+      expect(q('.topic-heading').textContent).toBe('History');
+
+      // Returning to a topic pane restores the topic title
+      q('[data-pane=overview]').click();
+      expect(q('.action-workspace').dataset.view).toBe('topic');
+      expect(q('.topic-heading').textContent).toContain('Mutagenesis');
+
+      // Collapsible sidebar toggle
+      const toggle = q('.aw-sidebar-toggle');
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      toggle.click();
+      expect(q('.action-reference-layout').classList.contains('sidebar-collapsed')).toBe(true);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      toggle.click();
+      expect(q('.action-reference-layout').classList.contains('sidebar-collapsed')).toBe(false);
+
+      // Drag-and-drop reorder of internal operation tabs
+      const tabEls = () => [...q('.aw-tabs').children].map(el => el.dataset.tabId);
+      const before = tabEls();
+      expect(before.length).toBeGreaterThanOrEqual(2);
+      const first = q('.aw-tabs').children[0];
+      const second = q('.aw-tabs').children[1];
+      first.dispatchEvent(new Event('dragstart', { bubbles: true }));
+      second.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true }));
+      second.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
+      first.dispatchEvent(new Event('dragend', { bubbles: true }));
+      const after = tabEls();
+      expect(after[0]).toBe(before[1]);
+      expect(after[1]).toBe(before[0]);
+
+      // Escape in workspace-panel mode does not close the workspace tab
+      document.body.classList.add('workspace-panel');
+      try {
+        document.querySelector('#actionReferenceModal').dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        );
+        expect(api.isOpen()).toBe(true);
+      } finally {
+        document.body.classList.remove('workspace-panel');
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

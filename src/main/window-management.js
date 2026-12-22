@@ -128,7 +128,7 @@ function createToolSurface(kind, options, source = getCurrentMainWindow()) {
 }
 
 function handleGenomePopup(handle, { url, frameName }) {
-  const kind = /^(protein|gel|markers|enzymes)-/.exec(frameName || '')?.[1];
+  const kind = /^(protein|gel|markers|enzymes|actions)-/.exec(frameName || '')?.[1];
   if (kind && url === 'about:blank') {
     return {
       action: 'allow',
