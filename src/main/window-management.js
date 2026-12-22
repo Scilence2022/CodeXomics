@@ -29,6 +29,7 @@ let cleanupWindowRegistration;
 let registerWindowTab;
 let createMenu;
 let createCircosPlotterMenu;
+let createWorkspacePanelMenu;
 let createToolWindowMenu;
 let createProjectManagerMenu;
 let createDeepGeneResearchMenu;
@@ -54,6 +55,7 @@ function setWindowMgmtDependencies(deps) {
   if (deps.registerWindowTab !== undefined) registerWindowTab = deps.registerWindowTab;
   if (deps.createMenu !== undefined) createMenu = deps.createMenu;
   if (deps.createCircosPlotterMenu !== undefined) createCircosPlotterMenu = deps.createCircosPlotterMenu;
+  if (deps.createWorkspacePanelMenu !== undefined) createWorkspacePanelMenu = deps.createWorkspacePanelMenu;
   if (deps.createToolWindowMenu !== undefined) createToolWindowMenu = deps.createToolWindowMenu;
   if (deps.createProjectManagerMenu !== undefined) createProjectManagerMenu = deps.createProjectManagerMenu;
   if (deps.createDeepGeneResearchMenu !== undefined) createDeepGeneResearchMenu = deps.createDeepGeneResearchMenu;
@@ -135,8 +137,18 @@ function handleGenomePopup(handle, { url, frameName }) {
       createWindow(options) {
         // Electron supplies the same-origin child used by the opener's DOM code.
         const view = new WebContentsView(options);
+        const syncZoom = () => {
+          if (!view.webContents.isDestroyed() && !handle.webContents.isDestroyed()) {
+            view.webContents.setZoomLevel(handle.webContents.getZoomLevel());
+          }
+        };
+        syncZoom();
+        view.webContents.once('did-finish-load', syncZoom);
         const doc = workspaceHostManager.createDocument(handle, view, kind, kind, createMenu);
         doc.panelName = frameName;
+        if (typeof createWorkspacePanelMenu === 'function') {
+          doc.setMenu(createWorkspacePanelMenu(doc, kind));
+        }
         const close = () => doc.destroy();
         handle.webContents.once('destroyed', close);
         doc.once('closed', () => handle.webContents.removeListener('destroyed', close));

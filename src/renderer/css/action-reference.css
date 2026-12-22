@@ -1,4 +1,5 @@
 #actionReferenceModal {
+  --action-font-size: 14px;
   width: 100%;
   height: 100%;
   max-width: none;
@@ -8,6 +9,19 @@
   border: 0;
   color: var(--text-primary);
   font-family: var(--font-family);
+  font-size: var(--action-font-size);
+}
+
+.font-small #actionReferenceModal {
+  --action-font-size: 13px;
+}
+
+.font-large #actionReferenceModal {
+  --action-font-size: 16px;
+}
+
+.font-extra-large #actionReferenceModal {
+  --action-font-size: 18px;
 }
 
 #actionReferenceModal:not([open]),
@@ -59,7 +73,7 @@
   grid-template-columns: clamp(218px, 28%, 280px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   line-height: 1.5;
-  font-size: 14px;
+  font-size: 1em;
 }
 
 .action-reference .topic-sidebar,
@@ -93,7 +107,7 @@
 }
 .action-reference .topic-list h4 {
   margin: 14px 10px 4px;
-  font-size: 11px;
+  font-size: 0.82em;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -109,7 +123,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: 0.94em;
   text-align: left;
   border: 0;
   cursor: pointer;
@@ -145,7 +159,7 @@
   outline-offset: 1px;
 }
 .action-reference .topic-heading {
-  font-size: 20px;
+  font-size: 1.45em;
   line-height: 1.3;
   margin: 20px 22px 10px;
 }
@@ -229,7 +243,7 @@
 .action-reference label {
   display: block;
   margin-top: 20px;
-  font-size: 13px;
+  font-size: 0.94em;
 }
 .action-reference select,
 .action-reference textarea {
@@ -438,7 +452,7 @@
   flex: none;
 }
 .action-reference .aw-status {
-  font-size: 12px;
+  font-size: 0.88em;
   background: var(--bg-secondary);
   border-top: 1px solid var(--border-color);
   justify-content: space-between;
@@ -497,7 +511,7 @@
   )
   button {
   font: inherit;
-  font-size: 13px;
+  font-size: 0.94em;
   color: inherit;
   cursor: pointer;
   border: 1px solid var(--border-color);
@@ -524,7 +538,7 @@
   display: none;
 }
 .action-reference .aw-shortcuts button {
-  font-size: 12px;
+  font-size: 0.88em;
   background: var(--bg-primary);
 }
 .action-reference .aw-bar .aw-star {
@@ -586,7 +600,7 @@
   padding: 12px;
   border-left: 1px solid var(--border-color);
   background: var(--bg-secondary);
-  font-size: 13px;
+  font-size: 0.94em;
   overflow: auto;
   overflow-wrap: anywhere;
 }

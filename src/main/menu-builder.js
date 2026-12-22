@@ -14,6 +14,7 @@ const buildDeepGeneResearchMenuTemplate = require('./menus/deep-gene-research');
 const buildMCPServerManagerMenuTemplate = require('./menus/mcp-server-manager');
 const buildCliConsoleMenuTemplate = require('./menus/cli-console');
 const buildCircosPlotterMenuTemplate = require('./menus/circos');
+const buildWorkspacePanelMenuTemplate = require('./menus/workspace-panel');
 
 // Menu callbacks resolve dependencies at click time, including after a window switch.
 const menuDependencies = {};
@@ -192,13 +193,20 @@ function executeGenomeViewCommand(command) {
       break;
     case 'resetZoom':
       contents.setZoomLevel(0);
+      workspaceHostManager.syncDocumentZoomForSource?.(contents, 0);
       break;
-    case 'zoomIn':
-      contents.setZoomLevel(contents.getZoomLevel() + 0.5);
+    case 'zoomIn': {
+      const next = contents.getZoomLevel() + 0.5;
+      contents.setZoomLevel(next);
+      workspaceHostManager.syncDocumentZoomForSource?.(contents, next);
       break;
-    case 'zoomOut':
-      contents.setZoomLevel(contents.getZoomLevel() - 0.5);
+    }
+    case 'zoomOut': {
+      const next = contents.getZoomLevel() - 0.5;
+      contents.setZoomLevel(next);
+      workspaceHostManager.syncDocumentZoomForSource?.(contents, next);
       break;
+    }
   }
 }
 
@@ -442,6 +450,12 @@ function createCircosPlotterMenu(circosWindow) {
   return menu;
 }
 
+// Create a lightweight contextual menu for hosted workspace tool panels (actions, enzymes, markers, gel, protein)
+function createWorkspacePanelMenu(doc, kind) {
+  const template = buildWorkspacePanelMenuTemplate(doc, kind);
+  return createWindowMenu(doc, template, { popup: true });
+}
+
 function createToolWindowMenu(toolWindow, toolName) {
   const template = buildToolWindowMenuTemplate(toolWindow, toolName, menuDependencies);
   if (toolWindow.kind) return toolWindow.setMenu(createWindowMenu(toolWindow, template));
@@ -602,6 +616,7 @@ function setMenuDependencies(deps) {
 module.exports = {
   createCliConsoleMenu,
   createCircosPlotterMenu,
+  createWorkspacePanelMenu,
   createToolWindowMenu,
   createMenu,
   refreshActiveMenu,

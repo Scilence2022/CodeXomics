@@ -12,6 +12,12 @@
     const child = window.open('', kind + '-' + crypto.randomUUID(), 'width=1050,height=760');
     if (!child) return false;
     const doc = child.document;
+    // Put the about:blank child document into standards mode so CSS sizing matches index.html.
+    if (doc.compatMode === 'BackCompat') {
+      doc.open();
+      doc.write('<!DOCTYPE html><html><head></head><body></body></html>');
+      doc.close();
+    }
     const base = doc.createElement('base');
     base.href = document.baseURI;
     doc.head.append(base);

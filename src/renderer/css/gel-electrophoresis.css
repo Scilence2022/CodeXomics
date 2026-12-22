@@ -1,3 +1,20 @@
+.modal.gel-results-window {
+  --gel-font-size: 14px;
+  font-size: var(--gel-font-size);
+}
+
+.font-small .modal.gel-results-window {
+  --gel-font-size: 13px;
+}
+
+.font-large .modal.gel-results-window {
+  --gel-font-size: 16px;
+}
+
+.font-extra-large .modal.gel-results-window {
+  --gel-font-size: 18px;
+}
+
 .modal.gel-results-window .gel-results-content {
   display: flex;
   flex-direction: column;

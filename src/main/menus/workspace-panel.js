@@ -1,0 +1,82 @@
+'use strict';
+
+const actionTopics = require('../../renderer/modules/ActionReference');
+
+function buildActionsSubmenu(doc) {
+  const submenu = [];
+  let group;
+  for (const topic of actionTopics) {
+    if (group && group !== topic.group) submenu.push({ type: 'separator' });
+    group = topic.group;
+    submenu.push({
+      label: topic.title + '…',
+      click: () => {
+        const source = doc.source;
+        if (source && !source.isDestroyed()) {
+          source.webContents.send('open-action-reference', topic.id);
+        }
+      },
+    });
+  }
+  return submenu;
+}
+
+function buildWorkspacePanelMenuTemplate(doc, kind) {
+  const page = doc.webContents;
+  const zoom = delta => {
+    if (!page || page.isDestroyed()) return;
+    page.setZoomLevel(Math.max(-5, Math.min(5, page.getZoomLevel() + delta)));
+  };
+  const focusSource = () => {
+    const source = doc.source;
+    if (source && !source.isDestroyed()) source.focus();
+  };
+
+  const template = [
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
+    { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: () => zoom(0.5) },
+        { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => zoom(-0.5) },
+        {
+          label: 'Reset Zoom',
+          accelerator: 'CmdOrCtrl+0',
+          click: () => {
+            if (page && !page.isDestroyed()) page.setZoomLevel(0);
+          },
+        },
+        { type: 'separator' },
+        {
+          label: 'Toggle Developer Tools',
+          accelerator: process.platform === 'darwin' ? 'Alt+Command+I' : 'Ctrl+Shift+I',
+          click: () => {
+            if (page && !page.isDestroyed()) page.toggleDevTools();
+          },
+        },
+      ],
+    },
+    ...(kind === 'actions'
+      ? [
+          {
+            label: 'Molecular Actions',
+            submenu: buildActionsSubmenu(doc),
+          },
+        ]
+      : []),
+    {
+      label: 'Window',
+      submenu: [
+        { label: 'Back to Main Window', click: focusSource },
+        { label: 'Close', accelerator: 'CmdOrCtrl+W', click: () => doc.close() },
+        { type: 'separator' },
+        { role: 'minimize' },
+        ...(process.platform === 'darwin' ? [{ role: 'front' }] : []),
+      ],
+    },
+  ];
+  return template;
+}
+
+module.exports = buildWorkspacePanelMenuTemplate;

@@ -584,10 +584,20 @@ function createDocument(source, view, title, kind, restoreMenu) {
       runWorkspaceShortcut(doc.workspace, 'chat');
       return;
     }
-    if (input.type !== 'keyDown' || !(process.platform === 'darwin' ? input.meta : input.control)) return;
-    if (input.key.toLowerCase() === 'w' && !input.shift) {
+    if (input.type !== 'keyDown' || !(process.platform === 'darwin' ? input.meta : input.control) || input.alt) return;
+    const key = input.key.toLowerCase();
+    if (key === 'w' && !input.shift) {
       event.preventDefault();
       doc.close();
+    } else if (key === '=' || key === '+') {
+      event.preventDefault();
+      contents.setZoomLevel(Math.min(5, contents.getZoomLevel() + 0.5));
+    } else if (key === '-' || key === '_') {
+      event.preventDefault();
+      contents.setZoomLevel(Math.max(-5, contents.getZoomLevel() - 0.5));
+    } else if (key === '0' && !input.shift) {
+      event.preventDefault();
+      contents.setZoomLevel(0);
     }
   });
   contents.once('did-finish-load', () => doc.emit('ready-to-show'));
@@ -596,6 +606,17 @@ function createDocument(source, view, title, kind, restoreMenu) {
     doc.emit('closed');
   });
   return doc;
+}
+
+function syncDocumentZoomForSource(sourceWebContents, zoomLevel) {
+  if (!sourceWebContents || !Number.isFinite(zoomLevel)) return;
+  for (const workspace of workspaces.values()) {
+    for (const doc of workspace.documents.values()) {
+      if (doc.panelName && doc.source?.webContents === sourceWebContents && !doc.webContents.isDestroyed()) {
+        doc.webContents.setZoomLevel(zoomLevel);
+      }
+    }
+  }
 }
 
 function openCitation(handle, view, title, restoreMenu) {
@@ -2403,6 +2424,7 @@ module.exports = {
   prepareDocumentCollection,
   getStripOrder,
   getToolDocuments,
+  syncDocumentZoomForSource,
   selectDocument,
   closeDocument,
   HOST_BAR_HEIGHT,
