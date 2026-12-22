@@ -2,6 +2,23 @@
 
 适用于 CodeXomics v0.800.0，应用源码基线 `a43ade94`。这是[原存储规划](README.md)的补充。保留原方案对离线桌面、用户级 SQLite、文件授权和可逆迁移的约束，调整投入顺序。这里的“项目目录表”指本机登记的项目列表，与磁盘上的项目文件夹分开。
 
+## 第五轮实现进度
+
+已完成统一存储接口、项目管理器 IPC 接入、SQLite 与外部 `.GAI` 发布协调、显式切换与降级保护，以及聊天会话、分析历史和项目工作区的联合读取。默认仍保留 JSON 为正式数据源，不自动迁移用户数据，需显式执行切换命令。
+
+- **统一存储接口**。[目录服务](../../src/main/project-catalog.js)提供 `ProjectRepository`，由[路由状态管理](../../src/main/project-storage-route.js)根据 `workspace-storage/catalog-route.json` 决定读写 JSON 或 SQLite。项目管理器、工作区列表、项目文件和后台索引共享同一读取与提交契约。
+- **项目管理器 IPC 与新建/另存保护**。[主进程 IPC](../../src/main/project-ipc.js)、[preload](../../src/preload.js)、[持久化服务](../../src/renderer/modules/ProjectPersistenceService.js)和[项目管理器](../../src/renderer/modules/ProjectManagerWindow.js)统一走 `ProjectRepository`；新建与另存为纳入同一发布流程，先选路径并按 `createOnly` 独占创建，写入失败保留草稿且不错误改绑目标路径。
+- **SQLite 与 `.GAI` 发布协调**。[SQLite 发布协调器](../../src/main/project-sql-publication.js)与[目录库](../../src/main/project-catalog-sqlite.js)先提交草稿与待确认记录（目标路径、字节数、SHA-256 和是否改绑路径），再发布外部 `.GAI` 文件，最后确认提交。重启加载时仅在磁盘文件内容与版本完全匹配时确认保存；存在未确认保存时拒绝降级。
+- **显式切换、中断恢复与降级保护**。[迁移工具](../../scripts/migrate-project-catalog.cjs)新增 `enable`、`disable`、`resume` 命令（见[迁移服务](../../src/main/project-catalog-migration.js)）。启用 SQLite 后记录旧 `projects.json` 指针与 `recent-projects.json` 摘要，旧客户端改写或数据库缺失时直接阻断写入，不会静默重建空库；切换中断后可通过 `resume` 恢复。
+- **联合聊天、分析与工作区**。[工作区项目服务](../../src/main/workspace-projects.js)、[项目引用提取](../../src/main/project-references.js)、[聊天主进程 IPC](../../src/main/ipc-workspace-chat.js)、[工作区聊天宿主](../../src/renderer/modules/WorkspaceChatHost.js)与[项目选择器](../../src/renderer/modules/chat/services/WorkspaceProjectPicker.js)统一读取活跃目录并汇总项目关联的聊天会话与分析运行计数，不将聊天正文或完整路径泄露进目录索引。
+- **验证覆盖**。[仓储集成测试](../../test/unit/project-repository.test.js)与[持久化测试](../../test/unit/project-manager-persistence.test.js)覆盖切换与降级、另存中断恢复、跨模块关联同步、旧客户端冲突、中断切换恢复与独占创建；[复现脚本](project-probe.cjs)在 Electron 43.8.7 下通过独立进程并发写 SQLite、写完 `.GAI` 后 `SIGKILL` 重启恢复及无损降级回 JSON 的实测。
+
+```sh
+node scripts/migrate-project-catalog.cjs enable "/path/to/userData"
+node scripts/migrate-project-catalog.cjs resume "/path/to/userData"
+node scripts/migrate-project-catalog.cjs disable "/path/to/userData"
+```
+
 ## 第四轮实现进度
 
 [离线迁移工具](../../scripts/migrate-project-catalog.cjs)将目录副本写入独立的 workspace.sqlite。应用仍使用原 JSON 文件，启动时不会迁移或切换数据源。已有的 index-v1.sqlite 仍只负责查询缓存，不能用于恢复项目。

@@ -39,12 +39,30 @@ class ProjectPersistenceService {
       const suggested = project.xmlFileName?.replace(/\.(json|genomeproj)$/i, '.GAI') || `${project.name}.prj.GAI`;
       // Under one interprocess lock, reject stale edits before replacing the
       // manifest, then publish the matching catalog entry.
-      if (direct && api.patchProjectCatalog && this.catalogVersions.has(project.id)) {
+      const coordinated = this.backend === 'sqlite' && api?.patchProjectCatalog;
+      if (coordinated || (direct && api.patchProjectCatalog && this.catalogVersions.has(project.id))) {
         const snapshot = JSON.parse(JSON.stringify({ ...project, hasUnsavedChanges: false }));
         delete snapshot.justLoaded;
-        if (!(await this.saveProjects(snapshot, false, { id: project.id, content }))) {
+        const manifest = { id: project.id, content };
+        if (!direct) {
+          const choice = destination
+            ? { success: true, filePath: destination }
+            : await api.chooseProjectSavePath(suggested);
+          if (choice?.canceled) return null;
+          if (!choice?.success || !choice.filePath) throw new Error(choice?.error || 'Missing project destination');
+          manifest.destination = choice.filePath;
+          manifest.createOnly = Boolean(destination);
+        }
+        if (!(await this.saveProjects(snapshot, false, manifest))) {
           project.hasUnsavedChanges = true;
           return null;
+        }
+        if (!direct) {
+          project.projectFilePath = project.xmlFilePath = manifest.destination;
+          project.xmlFileName = ProjectUtils.getBaseName(manifest.destination);
+          if (project.filePath) project.filePath = manifest.destination;
+          if (this.manager.currentProject === project) await this.manager.notifyProjectChange(project);
+          await this.updateRecentProjectsMenu();
         }
         if (this.projectRevisions.get(project) === revision) {
           project.hasUnsavedChanges = false;
@@ -54,7 +72,7 @@ class ProjectPersistenceService {
             if (!isAutoSave) this.manager.showNotification('Project saved successfully', 'success');
           }
         } else if (!(await this.saveProjects(project))) return null;
-        return existingPath;
+        return manifest.destination || existingPath;
       }
       const result = destination
         ? await api.saveProjectFileDirect(destination, content, true)
@@ -98,12 +116,16 @@ class ProjectPersistenceService {
     this.pendingRecent = this.pendingRecent.filter(item => item !== id);
   }
 
-  async commitCatalog(project, recentOnly, manifest) {
+  async commitCatalog(project, recentOnly, manifest, reopen) {
     if (project && !manifest) this.pendingChanges.set(project.id, project);
     const ids = recentOnly ? [] : [...this.pendingChanges.keys()];
     const changes = manifest
       ? [{ id: project.id, project }]
       : ids.map(id => ({ id, project: this.pendingChanges.get(id) }));
+    if (reopen && project) {
+      const entry = changes.find(change => change.id === project.id);
+      if (entry) entry.reopen = true;
+    }
     const actions = this.pendingRecent.splice(0);
     if (
       project &&
@@ -147,12 +169,12 @@ class ProjectPersistenceService {
     await write;
   }
 
-  async saveProjects(project = null, recentOnly = false, manifest = null) {
+  async saveProjects(project = null, recentOnly = false, manifest = null, reopen = false) {
     const attempt = ++this.projectListSaveAttempt;
     this.projectListSaveState = 'pending';
     try {
       if (this.api?.patchProjectCatalog) {
-        await this.commitCatalog(project, recentOnly, manifest);
+        await this.commitCatalog(project, recentOnly, manifest, reopen);
       } else {
         const projectsData = {
           projects: Object.fromEntries(this.manager.projects),
@@ -215,6 +237,7 @@ class ProjectPersistenceService {
         if (!result?.success) throw new Error(result?.error || 'Project storage returned no result');
         if (result.data) {
           projectsData = JSON.parse(result.data);
+          this.backend = result.backend;
           versions = new Map(Object.entries(result.revisions || {}));
         }
       } else {

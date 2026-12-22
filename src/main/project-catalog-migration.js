@@ -3,9 +3,9 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
-const { createHash } = require('node:crypto');
-const { readCatalog, revisions } = require('./project-catalog');
-const { runCatalogDatabase } = require('./project-catalog-sqlite');
+const { createHash, randomUUID } = require('node:crypto');
+const { readJsonCatalog: readCatalog, revisions, withCatalogLock } = require('./project-catalog');
+const { runCatalogDatabase, SCHEMA_VERSION } = require('./project-catalog-sqlite');
 
 const options = { flag: 'wx', mode: 0o600 };
 
@@ -56,7 +56,7 @@ async function migrateCatalog(source, destination) {
   }
   if (!isDeepStrictEqual(files, await snapshot(source))) throw new Error('Source changed during migration');
   const report = {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     sourceSha256: hashes,
     projects: Object.keys(catalog.projects).length,
     members: Object.values(catalog.projects).reduce((total, p) => total + (p.files?.length ?? 0), 0),
@@ -67,4 +67,43 @@ async function migrateCatalog(source, destination) {
   return report;
 }
 
-module.exports = { migrateCatalog, exportCatalog };
+const { storageDirectory } = require('./workspace-storage');
+const { activeDatabase, beginSwitch, finishSwitch, hash } = require('./project-storage-route');
+
+async function switchCatalog(directory, action) {
+  return withCatalogLock(directory, async file => {
+    if (action === 'resume') return finishSwitch(directory);
+    const current = await activeDatabase(directory);
+    if (action === 'enable' && !current) {
+      // An explicitly enabled fresh profile has no projects.json yet.
+      try {
+        await fs.writeFile(file, JSON.stringify({ projects: {}, recentProjects: [] }), options);
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
+      const root = await storageDirectory(directory);
+      const id = randomUUID();
+      const database = path.join(root, id);
+      const report = await migrateCatalog(directory, database);
+      const pointer = JSON.stringify({ storage: 'CodeXomics SQLite', version: 1, id });
+      return beginSwitch(
+        directory,
+        database,
+        action,
+        report.sourceSha256['projects.json'],
+        pointer,
+        report.sourceSha256['recent-projects.json'] ?? null
+      );
+    }
+    if (action === 'disable' && current) {
+      const before = hash(await fs.readFile(file));
+      const output = path.join(current, 'downgrade-' + randomUUID());
+      await exportCatalog(current, output);
+      const next = await fs.readFile(path.join(output, 'projects.json'));
+      return beginSwitch(directory, current, action, before, next);
+    }
+    throw new Error('Invalid switch for the current storage backend');
+  });
+}
+
+module.exports = { migrateCatalog, exportCatalog, switchCatalog };

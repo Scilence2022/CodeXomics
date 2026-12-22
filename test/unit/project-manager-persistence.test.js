@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
-import { createRequire } from 'node:module';
+import { createRequire, isBuiltin } from 'node:module';
 import ProjectUtils from '../../src/renderer/modules/ProjectUtils.js';
 
 const require = createRequire(import.meta.url);
@@ -344,6 +344,47 @@ describe('Project Manager file import and persistence', () => {
     delete manager.saveProjectAsXML;
     return project;
   }
+
+  it.runIf(isBuiltin('node:sqlite'))(
+    'coordinates SQLite direct and Save As publication across preload, IPC and reopen',
+    async () => {
+      const { switchCatalog } = require('../../src/main/project-catalog-migration');
+      const project = await openFileProject();
+      await manager.saveProjects(project);
+      await switchCatalog(appPaths.userData, 'enable');
+      manager.currentProject = null;
+      manager.projects.clear();
+      window.electronAPI.updateRecentProjects = vi.fn();
+      window.electronAPI.setActiveProject = vi.fn();
+      expect(await manager.loadProjects()).toBe(true);
+      const loaded = manager.projects.get(project.id);
+      manager.currentProject = loaded;
+      expect(manager.persistence.backend).toBe('sqlite');
+      expect(await manager.saveProjectAsXML(true)).toBe(project.projectFilePath);
+      const destination = path.join(appPaths.documents, 'redirected.GAI');
+      loaded.name = 'Published';
+      choosePaths.mockResolvedValueOnce({ canceled: false, filePath: destination });
+      expect(await manager.saveProjectAsXML(false, true)).toBe(destination);
+      expect(fs.readFileSync(destination, 'utf8')).toBe('Published');
+      expect(fs.readFileSync(project.projectFilePath, 'utf8')).toBe(project.name);
+      const response = await window.electronAPI.loadProjectsData();
+      expect(JSON.parse(response.data).projects[project.id]).toMatchObject({
+        projectFilePath: destination,
+        hasUnsavedChanges: false,
+      });
+      const existing = path.join(appPaths.documents, 'existing.GAI');
+      fs.writeFileSync(existing, 'keep');
+      expect(await manager.persistence.saveProjectAsXML(false, false, loaded, existing)).toBeNull();
+      expect(fs.readFileSync(existing, 'utf8')).toBe('keep');
+      expect(loaded.projectFilePath).toBe(destination);
+      expect(await manager.saveProjectAsXML(true)).toBe(destination);
+      await switchCatalog(appPaths.userData, 'disable');
+      expect(
+        JSON.parse(fs.readFileSync(path.join(appPaths.userData, 'projects.json'), 'utf8')).projects[project.id]
+          .projectFilePath
+      ).toBe(destination);
+    }
+  );
 
   it.each(['json', 'genomeproj'])('keeps legacy .%s projects readable after autosave', async extension => {
     const project = await openFileProject();

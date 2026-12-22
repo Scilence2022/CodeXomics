@@ -647,13 +647,13 @@ function registerProjectIpcHandlers(deps) {
   // saveProjectsData accepts a versioned patch only, never an entire renderer snapshot.
   ipcMain.handle('saveProjectsData', async (_event, patch) => {
     try {
-      return await require('./project-catalog').patchCatalog(
-        app.getPath('userData'),
+      const { ProjectRepository } = require('./project-catalog');
+      return await new ProjectRepository(app.getPath('userData')).patch(
         patch,
         writeProjectMetadata,
-        async (filePath, content) => {
+        async (filePath, content, createOnly = false) => {
           const safePath = assertAllowedFileAccess(app, filePath, { operation: 'save project file directly' });
-          await writeProjectMetadata(safePath, content);
+          await writeProjectMetadata(safePath, content, createOnly);
         }
       );
     } catch (error) {
@@ -663,8 +663,12 @@ function registerProjectIpcHandlers(deps) {
 
   ipcMain.handle('loadProjectsData', async () => {
     try {
-      const { recoverCatalog, revisions } = require('./project-catalog');
-      const data = await recoverCatalog(app.getPath('userData'), writeProjectMetadata, async (filePath, bytes) => {
+      const { ProjectRepository } = require('./project-catalog');
+      const {
+        catalog: data,
+        revisions,
+        backend,
+      } = await new ProjectRepository(app.getPath('userData')).load(writeProjectMetadata, async (filePath, bytes) => {
         const safePath = assertAllowedFileAccess(app, filePath, {
           operation: 'verify saved project file',
           capability: FILE_CAPABILITIES.READ,
@@ -675,7 +679,7 @@ function registerProjectIpcHandlers(deps) {
         if (!stats.isFile() || stats.size !== bytes) return null;
         return fs.promises.readFile(safePath);
       });
-      return { success: true, data: JSON.stringify(data), revisions: revisions(data.projects) };
+      return { success: true, data: JSON.stringify(data), revisions, backend };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -1048,7 +1052,7 @@ function registerProjectIpcHandlers(deps) {
   });
 
   // Handle project file save with path
-  ipcMain.handle('saveProjectFile', async (event, defaultPath, content) => {
+  ipcMain.handle('saveProjectFile', async (event, defaultPath, content, selectOnly = false) => {
     try {
       const { dialog } = require('electron');
 
@@ -1078,6 +1082,7 @@ function registerProjectIpcHandlers(deps) {
         }
         rememberApprovedDialogPaths(result);
         const safeFilePath = assertAllowedFileAccess(app, result.filePath, { operation: 'save project file' });
+        if (selectOnly) return { success: true, filePath: safeFilePath };
         await writeProjectMetadata(safeFilePath, content);
         console.log(`✅ Project saved: ${safeFilePath}`);
         return { success: true, filePath: safeFilePath };

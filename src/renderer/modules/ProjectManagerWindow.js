@@ -289,26 +289,29 @@ class ProjectManagerWindow {
         }
 
         const xmlContent = this.xmlHandler.projectToXML(project);
-        const saveResult = await window.electronAPI.saveProjectToSpecificFile(
-          structureResult.projectFilePath,
-          xmlContent
-        );
-
-        if (!saveResult.success) {
-          throw new Error(`Failed to save project file: ${saveResult.error}`);
+        const coordinated = this.persistence.backend === 'sqlite';
+        if (!coordinated) {
+          const result = await window.electronAPI.saveProjectToSpecificFile(
+            structureResult.projectFilePath,
+            xmlContent
+          );
+          if (!result.success) throw new Error(`Failed to save project file: ${result.error}`);
         }
-
-        console.log(`✅ Project.GAI file created: ${structureResult.projectFilePath}`);
-
-        // Step 4: Add to project list and update UI
         this.projects.set(projectId, project);
         this.addToRecentProjects(projectId);
-        const saved = await this.saveProjects(project);
+        const saved = coordinated
+          ? await this.persistence.saveProjects(project, false, {
+              id: projectId,
+              content: xmlContent,
+              createOnly: true,
+            })
+          : await this.saveProjects(project);
+        if (!saved && coordinated) project.hasUnsavedChanges = true;
 
         this.renderProjectTree();
         await this.selectProject(projectId, { saveRecent: false });
         if (input) {
-          if (!saved) throw new Error('Project created, but the project list could not be saved');
+          if (!saved) throw new Error('Could not finish saving the project and its catalog entry');
           return project;
         }
         this.closeModal('newProjectModal');
@@ -3831,7 +3834,10 @@ System Information:
           this.projects.set(project.id, project);
           this.addToRecentProjects(project.id);
           const selected = this.selectProject(project.id, { saveRecent: false });
-          const saved = await this.saveProjects(project);
+          const saved =
+            this.persistence.backend === 'sqlite'
+              ? await this.persistence.saveProjects(project, false, null, true)
+              : await this.saveProjects(project);
           if (automated) {
             await selected;
             if (!saved || this.currentProject !== project) throw new Error('Could not finish opening project');

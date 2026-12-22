@@ -1,7 +1,6 @@
 'use strict';
 
-// Offline catalog. Only the migration and verification tools invoke this worker. No userData
-// lookup, renderer IPC or automatic migration on application startup.
+// One worker per transaction. Only the main process resolves the active database directory.
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const path = require('node:path');
 
@@ -15,8 +14,12 @@ async function runCatalogDatabase(directory, request) {
       if (error.code !== 'EEXIST') throw error;
     }
   }
-  const stat = await fs.lstat(file);
-  if (!stat.isFile() || stat.nlink !== 1) throw new Error('Invalid catalog path');
+  for (const suffix of ['', '-journal', '-wal', '-shm']) {
+    const stat = await fs.lstat(file + suffix).catch(error => {
+      if (!suffix || error.code !== 'ENOENT') throw error;
+    });
+    if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error('Invalid catalog path');
+  }
   return new Promise((resolve, reject) => {
     const worker = new Worker(__filename, { workerData: { directory, request } });
     let response;
@@ -32,6 +35,7 @@ async function runCatalogDatabase(directory, request) {
 }
 
 const { randomUUID, createHash } = require('node:crypto');
+const SCHEMA_VERSION = 2;
 const APPLICATION_ID = 0x4358504d; // CXPM
 const digest = project => createHash('sha256').update(JSON.stringify(project)).digest('hex');
 
@@ -58,6 +62,9 @@ function appendRevision(db, id, version, project) {
     Number(Boolean(draft)),
     digest(project)
   );
+  const { projectSummaries } = require('./project-references');
+  const [summary] = projectSummaries({ projects: { [id]: project } });
+  db.prepare('INSERT OR REPLACE INTO project_summaries VALUES (?,?)').run(id, JSON.stringify(summary ?? null));
   const insert = db.prepare('INSERT INTO project_files VALUES (?,?,?,?)');
   for (const [position, member] of (project.files ?? []).entries()) {
     if (!member || typeof member !== 'object' || Array.isArray(member)) throw new Error('Invalid project member');
@@ -79,8 +86,121 @@ function readRevision(db, id, version) {
   return project;
 }
 
+function token(version) {
+  return path.basename(workerData.directory) + ':' + version;
+}
+
+function metadata(db) {
+  return JSON.parse(db.prepare('SELECT snapshot FROM catalog_meta').get().snapshot);
+}
+
+function recentIds(db) {
+  return db
+    .prepare('SELECT id FROM recent ORDER BY seq DESC')
+    .all()
+    .map(row => row.id);
+}
+
+function commitPatch(db, request) {
+  const meta = metadata(db);
+  const pending = new Map((meta.pendingManifestSaves || []).map(item => [item.id, item]));
+  const updated = new Map();
+  const head = db.prepare('SELECT version,removed FROM projects WHERE id=?');
+  for (const change of request.confirm ?? request.changes) {
+    const { id, expected } = change;
+    if (typeof id !== 'string' || !id || updated.has(id)) throw new Error('Invalid project change');
+    const current = head.get(id);
+    if (
+      current?.removed &&
+      change.reopen === true &&
+      expected === null &&
+      change.project?.id === id &&
+      !request.pending
+    ) {
+      const result = execute(db, { action: 'restore', id, expected: current.version });
+      const next = execute(db, { action: 'save', project: change.project, expected: result.version });
+      updated.set(id, token(next.version));
+      continue;
+    }
+    if (current?.removed || (current ? token(current.version) : null) !== expected) {
+      throw new Error('Project changed elsewhere. Reopen it before saving.');
+    }
+    let project = change.project;
+    if (request.confirm) {
+      const record = pending.get(id);
+      if (!current || !record || record.version !== expected) throw new Error('Project publication conflict');
+      project = readRevision(db, id, current.version);
+      project.hasUnsavedChanges = false;
+      if (record.redirect) {
+        project.projectFilePath = project.xmlFilePath = record.target;
+        project.xmlFileName = path.basename(record.target);
+        if (project.filePath) project.filePath = record.target;
+      }
+    }
+    pending.delete(id);
+    if (project === null) {
+      if (current) execute(db, { action: 'remove', id, expected: current.version });
+      updated.set(id, null);
+    } else {
+      if (project?.id !== id) throw new Error('Invalid project identity');
+      const { version } = execute(db, { action: current ? 'save' : 'create', project, expected: current?.version });
+      updated.set(id, token(version));
+      if (request.pending?.id === id) pending.set(id, { ...request.pending, version: token(version) });
+    }
+  }
+  if (request.recent?.clear) db.exec('DELETE FROM recent');
+  for (const id of request.recent?.touch || []) execute(db, { action: 'touch', id });
+  if (updated.size) {
+    if (pending.size) meta.pendingManifestSaves = [...pending.values()];
+    else delete meta.pendingManifestSaves;
+    meta.lastSaved = new Date().toISOString();
+    db.prepare('UPDATE catalog_meta SET snapshot=?').run(JSON.stringify(meta));
+  }
+  return { success: true, error: null, revisions: Object.fromEntries(updated), recentProjects: recentIds(db) };
+}
+
 function execute(db, request) {
   switch (request.action) {
+    case 'commit':
+      return commitPatch(db, request);
+    case 'summaries': {
+      const projects = db
+        .prepare(
+          'SELECT summary FROM project_summaries JOIN projects USING(id) WHERE removed=0 ORDER BY projects.rowid'
+        )
+        .all()
+        .map(row => JSON.parse(row.summary))
+        .filter(Boolean)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return { projects };
+    }
+    case 'workspace': {
+      // Only reconcile kinds whose authoritative archive was readable. Never
+      // copy chat messages, report bodies, or filesystem permissions into history.
+      db.exec(
+        'CREATE TEMP TABLE links(project_id TEXT,kind TEXT,record_id TEXT,PRIMARY KEY(project_id,kind,record_id))'
+      );
+      const add = db.prepare('INSERT OR IGNORE INTO links VALUES (?,?,?)');
+      for (const [kind, refs] of Object.entries(request.links)) {
+        if (!['run', 'session'].includes(kind)) throw new Error('Unknown workspace history kind');
+        for (const [projectId, recordId] of refs) add.run(projectId, kind, recordId);
+        db.prepare(
+          'DELETE FROM history WHERE kind=? AND NOT EXISTS (SELECT 1 FROM links l WHERE l.project_id=history.project_id AND l.kind=history.kind AND l.record_id=history.record_id)'
+        ).run(kind);
+      }
+      db.exec('INSERT OR IGNORE INTO history SELECT * FROM links');
+      const counts = db
+        .prepare('SELECT project_id AS id,kind,count(*) AS total FROM history GROUP BY project_id,kind')
+        .all();
+      return {
+        ...execute(db, { action: 'summaries' }),
+        counts: counts.filter(row => Object.hasOwn(request.links, row.kind)),
+      };
+    }
+    case 'project': {
+      const row = db.prepare('SELECT version FROM projects WHERE id=? AND removed=0').get(request.id);
+      return { project: row ? readRevision(db, request.id, row.version) : null };
+    }
     case 'import': {
       const { projects, recentProjects = [], ...metadata } = request.catalog;
       if (!projects || typeof projects !== 'object' || Array.isArray(projects)) {
@@ -95,12 +215,13 @@ function execute(db, request) {
         CREATE TABLE project_files (id TEXT, version INTEGER, position INTEGER, member TEXT NOT NULL,
           PRIMARY KEY(id,version,position), FOREIGN KEY(id,version) REFERENCES project_revisions(id,version));
         CREATE VIEW drafts AS SELECT id,version FROM projects JOIN project_revisions USING(id,version) WHERE draft=1 AND removed=0;
+        CREATE TABLE project_summaries (id TEXT PRIMARY KEY REFERENCES projects(id), summary TEXT NOT NULL);
         CREATE TABLE recent (seq INTEGER PRIMARY KEY, id TEXT UNIQUE REFERENCES projects(id) ON DELETE CASCADE);
         PRAGMA application_id=${APPLICATION_ID};
         CREATE TABLE history (project_id TEXT, kind TEXT, record_id TEXT, PRIMARY KEY(project_id,kind,record_id));
         CREATE TABLE inputs (run_id TEXT, ordinal INTEGER, genome_id TEXT, source_sha TEXT, PRIMARY KEY(run_id,ordinal));
         CREATE INDEX input_version ON inputs(genome_id,source_sha,run_id);
-        PRAGMA user_version=1;`);
+        PRAGMA user_version=${SCHEMA_VERSION};`);
       db.prepare('INSERT INTO catalog_meta VALUES (?)').run(JSON.stringify(metadata));
       const insert = db.prepare('INSERT INTO projects(id,version) VALUES (?,1)');
       if (!Array.isArray(recentProjects)) throw new Error('Invalid recent project list');
@@ -192,30 +313,33 @@ function execute(db, request) {
         .all(request.id, request.genomeId, request.sha256);
       return { linked, matching: matching.map(row => row.run_id) };
     }
+    case 'load':
     case 'export': {
       if (
-        db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok' ||
-        db.prepare('PRAGMA foreign_key_check').get()
+        request.action === 'export' &&
+        (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok' ||
+          db.prepare('PRAGMA foreign_key_check').get())
       ) {
         throw new Error('Invalid catalog database');
       }
-      const projects = Object.fromEntries(
-        db
-          .prepare('SELECT id,version FROM projects WHERE removed=0 ORDER BY rowid')
-          .all()
-          .map(row => [row.id, readRevision(db, row.id, row.version)])
-      );
-      const recentProjects = db
-        .prepare('SELECT id FROM recent ORDER BY seq DESC')
-        .all()
-        .map(row => row.id);
+      const heads = db.prepare('SELECT id,version FROM projects WHERE removed=0 ORDER BY rowid').all();
+      const projects = Object.fromEntries(heads.map(row => [row.id, readRevision(db, row.id, row.version)]));
+      const recentProjects = recentIds(db);
+      const meta = metadata(db);
+      if (request.action === 'load') {
+        return {
+          catalog: { ...meta, projects, recentProjects },
+          revisions: Object.fromEntries(heads.map(row => [row.id, token(row.version)])),
+        };
+      }
+      if (meta.pendingManifestSaves?.length) throw new Error('Resolve pending project saves before export');
       const drafts = db
         .prepare('SELECT id FROM drafts ORDER BY id')
         .all()
         .map(row => row.id);
       return {
         catalog: {
-          ...JSON.parse(db.prepare('SELECT snapshot FROM catalog_meta').get().snapshot),
+          ...meta,
           catalogGeneration: randomUUID(),
           projects,
           recentProjects,
@@ -228,12 +352,12 @@ function execute(db, request) {
   }
 }
 
-if (!isMainThread && workerData?.request) {
+if (!isMainThread && require.main === module && workerData?.request) {
   const { DatabaseSync } = require('node:sqlite');
   const { directory, request } = workerData;
   const file = path.join(directory, 'workspace.sqlite');
   const importing = request.action === 'import';
-  const readOnly = ['export', 'history', 'revision', 'heads'].includes(request.action);
+  const readOnly = ['export', 'history', 'revision', 'heads', 'load', 'project', 'summaries'].includes(request.action);
   const db = new DatabaseSync(file, { readOnly });
   try {
     db.exec('PRAGMA busy_timeout=3000; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON');
@@ -243,7 +367,7 @@ if (!isMainThread && workerData?.request) {
     if (
       importing
         ? version || owner || db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()
-        : version !== 1 || owner !== APPLICATION_ID
+        : (version !== SCHEMA_VERSION && !(version === 1 && request.action === 'export')) || owner !== APPLICATION_ID
     ) {
       throw new Error('Unexpected catalog database version');
     }
@@ -255,4 +379,4 @@ if (!isMainThread && workerData?.request) {
     db.close();
   }
 }
-module.exports = { runCatalogDatabase };
+module.exports = { runCatalogDatabase, SCHEMA_VERSION };

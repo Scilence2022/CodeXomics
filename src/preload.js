@@ -540,6 +540,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // File Save APIs
   saveFile: (fileName, content) => ipcRenderer.invoke('saveFile', fileName, content),
+  chooseProjectSavePath: fileName => ipcRenderer.invoke('saveProjectFile', fileName, null, true),
   saveProjectFile: (fileName, content) => ipcRenderer.invoke('saveProjectFile', fileName, content),
   saveProjectFileDirect: (filePath, content, createOnly = false) =>
     ipcRenderer.invoke('saveProjectFileDirect', filePath, content, createOnly),

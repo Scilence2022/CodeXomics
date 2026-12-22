@@ -290,6 +290,116 @@ async function crashScenario(directory, dom) {
   return { recovered: true };
 }
 
+// Kill just the synthetic child after publishing its manifest while SQLite is
+// active, verify concurrent SQLite saves, restart recovery, and clean downgrade.
+async function sqliteSwitchScenario(directory, dom) {
+  const { switchCatalog } = require('../../src/main/project-catalog-migration');
+  const { ProjectRepository, readCatalog, readJsonCatalog } = require('../../src/main/project-catalog');
+  const root = path.join(directory, 'sqlite-live');
+  await fs.mkdir(root);
+  const originalPath = path.join(root, 'Original.GAI');
+  const targetPath = path.join(root, 'SavedAs.GAI');
+  await fs.writeFile(
+    path.join(root, 'projects.json'),
+    JSON.stringify({
+      projects: {
+        p1: { id: 'p1', name: 'Start', projectFilePath: originalPath },
+        p2: { id: 'p2', name: 'Other' },
+      },
+      recentProjects: ['p1'],
+    })
+  );
+  const enabled = await switchCatalog(root, 'enable');
+  assert.equal(enabled.backend, 'sqlite');
+  const repo = new ProjectRepository(root);
+  const initial = await repo.load(fs.writeFile, name => fs.readFile(name));
+  assert.equal(initial.backend, 'sqlite');
+
+  // 1. Concurrent independent processes against the active SQLite backend.
+  const raceChild = `
+    const [modulePath, dir, id, name, expected] = process.argv.slice(1);
+    const { patchCatalog } = require(modulePath);
+    patchCatalog(dir, { changes: [{ id, project: { id, name }, expected }] }, require('node:fs/promises').writeFile)
+      .then(() => console.log('saved'), error => {
+        if (!error.message.includes('changed elsewhere')) throw error;
+        console.log('conflict');
+      });
+  `;
+  const save = async (id, name) => {
+    const result = await execFile(process.execPath, [
+      '-e',
+      raceChild,
+      require.resolve('../../src/main/project-catalog'),
+      root,
+      id,
+      name,
+      initial.revisions[id],
+    ]);
+    return result.stdout.trim();
+  };
+  const concurrent = await Promise.all([save('p1', 'First'), save('p1', 'Second'), save('p2', 'Independent')]);
+  assert.deepEqual(concurrent.slice(0, 2).sort(), ['conflict', 'saved']);
+  assert.equal(concurrent[2], 'saved');
+
+  // 2. Crash immediately after writing the Save As .GAI file, before SQLite confirmation.
+  const afterRace = await repo.load(fs.writeFile, name => fs.readFile(name));
+  const crashChild = `
+    const [modulePath, dir, target, expected] = process.argv.slice(1);
+    const { readCatalog, patchCatalog } = require(modulePath);
+    const fs = require('node:fs/promises');
+    (async () => {
+      const { projects } = await readCatalog(dir);
+      const change = {
+        id: 'p1',
+        expected,
+        project: { ...projects.p1, name: 'AfterCrash', hasUnsavedChanges: false },
+      };
+      await patchCatalog(
+        dir,
+        { changes: [change], manifest: { id: 'p1', content: 'saved-as-xml', destination: target, createOnly: true } },
+        fs.writeFile,
+        async (dest, text) => {
+          await fs.writeFile(dest, text);
+          process.kill(process.pid, 'SIGKILL');
+        }
+      );
+    })().catch(error => {
+      console.error(error);
+      process.exitCode = 1;
+    });
+  `;
+  await assert.rejects(
+    execFile(process.execPath, [
+      '-e',
+      crashChild,
+      require.resolve('../../src/main/project-catalog'),
+      root,
+      targetPath,
+      afterRace.revisions.p1,
+    ])
+  );
+  const staged = await readCatalog(root);
+  assert.equal(staged.projects.p1.hasUnsavedChanges, true);
+  assert.equal(await fs.readFile(targetPath, 'utf8'), 'saved-as-xml');
+  await assert.rejects(switchCatalog(root, 'disable'), /pending/);
+
+  // 3. Restart recovery via ProjectManagerWindow and clean downgrade back to JSON.
+  const manager = await managerFor(root, dom);
+  assert(await manager.loadProjects());
+  const recovered = await readCatalog(root);
+  assert.equal(recovered.pendingManifestSaves, undefined);
+  assert.equal(recovered.projects.p1.name, 'AfterCrash');
+  assert.equal(recovered.projects.p1.projectFilePath, targetPath);
+  assert.equal(recovered.projects.p1.hasUnsavedChanges, false);
+  const downgraded = await switchCatalog(root, 'disable');
+  assert.equal(downgraded.backend, 'json');
+  const jsonCatalog = await readJsonCatalog(root);
+  assert.equal(jsonCatalog.projects.p1.name, 'AfterCrash');
+  assert.equal(jsonCatalog.projects.p1.projectFilePath, targetPath);
+  assert.equal(jsonCatalog.projects.p2.name, 'Independent');
+  return { concurrent, recovered: true, downgraded: true };
+}
+
 async function main() {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'cx-project-probe-'));
   const { window } = new JSDOM();
@@ -303,6 +413,7 @@ async function main() {
           electron: process.versions.electron,
           independentProcesses,
           interruptedSave: await crashScenario(directory, window),
+          sqliteLive: await sqliteSwitchScenario(directory, window),
           current,
           sqlExample: await sqlScenario(directory),
           selection,

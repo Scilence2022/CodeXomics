@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openIndex, transaction } = require('./workspace-index-db');
 const { AnalysisRunStore } = require('./analysis-run-store');
-const { projectSummaries } = require('./workspace-projects');
+const { projectSummaries } = require('./project-references');
 
 const directory = workerData.directory;
 const store = new AnalysisRunStore({ storageFilePath: path.join(directory, 'workspace-analysis-runs.json') });

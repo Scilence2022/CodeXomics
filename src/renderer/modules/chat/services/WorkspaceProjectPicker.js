@@ -51,6 +51,13 @@ class WorkspaceProjectPicker {
     for (const ref of [...refs, ...sessions.flatMap(session => session.projects || [])]) {
       if (!this.projects.has(ref.id)) this.projects.set(ref.id, { ...ref, missing: true });
     }
+    for (const { id, kind, total } of response?.counts || []) {
+      if (kind !== 'run') continue;
+      if (!this.projects.has(id)) {
+        this.projects.set(id, { id, name: this.copy('Unknown project') + ' (' + id + ')', missing: true });
+      }
+      this.projects.get(id).runCount = total;
+    }
     if (this.projectId && !this.projects.has(this.projectId)) {
       this.projects.set(this.projectId, { id: this.projectId, name: this.copy('Unknown project'), missing: true });
     }
@@ -98,6 +105,9 @@ class WorkspaceProjectPicker {
               }
             )
           : '';
+    if (project?.runCount) {
+      this.summary.textContent += ' · ' + this.copy('Saved Comparisons') + ' (' + project.runCount + ')';
+    }
     return filtered;
   }
 
@@ -138,7 +148,9 @@ class WorkspaceProjectPicker {
         );
       } else if (result.skippedUnauthorized > 0) {
         host.showToast(
-          this.copy('Open this project folder in Project Manager or use + Load background genome to grant file access.'),
+          this.copy(
+            'Open this project folder in Project Manager or use + Load background genome to grant file access.'
+          ),
           'warning'
         );
       }
