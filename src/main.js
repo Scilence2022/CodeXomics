@@ -351,6 +351,7 @@ function buildModuleDeps() {
     // Menu functions
     createMenu: mb.createMenu,
     createCircosPlotterMenu: mb.createCircosPlotterMenu,
+    createWorkspacePanelMenu: mb.createWorkspacePanelMenu,
     createToolWindowMenu: mb.createToolWindowMenu,
     createProjectManagerMenu: mb.createProjectManagerMenu,
     createDeepGeneResearchMenu: mb.createDeepGeneResearchMenu,

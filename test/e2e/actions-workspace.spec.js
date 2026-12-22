@@ -65,6 +65,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     const host = app.windows().find(page => page.url().includes('/workspace-host.html'));
     const actionsTab = host.locator('[data-document-id]').filter({ hasText: 'Molecular Actions' });
     await expect(actionsTab).toBeVisible();
+    expect(await panel.evaluate(() => document.compatMode)).toBe('CSS1Compat');
     await expect(panel.locator('.aw-genome')).toContainText('fixture');
     await panel.locator('.action-notes').fill('Private draft');
     await panel.locator('.aw-version').click();
