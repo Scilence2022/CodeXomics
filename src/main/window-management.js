@@ -1,6 +1,6 @@
 'use strict';
 
-const { BrowserWindow, WebContentsView, ipcMain, Menu, shell } = require('electron');
+const { BrowserWindow, WebContentsView, ipcMain, Menu, shell, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const dialog = require('electron').dialog;
@@ -129,6 +129,154 @@ function createToolSurface(kind, options, source = getCurrentMainWindow()) {
   return doc;
 }
 
+function buildCitationContextMenuTemplate(reader, doc, fallbackSource, params = {}) {
+  const page = reader.webContents;
+  const template = [];
+  const linkTarget = parseExternalToolURL(params.linkURL);
+  const pageTarget = parseExternalToolURL(typeof page.getURL === 'function' ? page.getURL() : '');
+  const canGoBack = Boolean(page.navigationHistory?.canGoBack?.() ?? page.canGoBack?.());
+  const canGoForward = Boolean(page.navigationHistory?.canGoForward?.() ?? page.canGoForward?.());
+
+  if (linkTarget) {
+    template.push(
+      {
+        label: 'Open Link in New Reader Tab',
+        click: () => {
+          const targetSource = doc && !doc.isDestroyed?.() ? doc : fallbackSource;
+          openCitationReader(targetSource, linkTarget, { focus: true });
+        },
+      },
+      {
+        label: 'Open Link in Current Tab',
+        click: () => {
+          if (!page.isDestroyed?.()) {
+            page.loadURL(linkTarget.href).catch(error => {
+              if (page.isDestroyed?.() || error.code === 'ERR_ABORTED') return;
+              console.error('Failed to navigate reference:', error);
+              showSettingsWarning('Unable to open reference', error.message);
+            });
+          }
+        },
+      },
+      {
+        label: 'Open Link in External Browser',
+        click: () => {
+          shell?.openExternal?.(linkTarget.href);
+        },
+      },
+      {
+        label: 'Copy Link Address',
+        click: () => {
+          clipboard?.writeText?.(linkTarget.href);
+        },
+      },
+      { type: 'separator' }
+    );
+  }
+
+  if (params.isEditable) {
+    template.push(
+      { label: 'Cut', enabled: Boolean(params.editFlags?.canCut), click: () => page.cut?.() },
+      { label: 'Copy', enabled: Boolean(params.editFlags?.canCopy), click: () => page.copy?.() },
+      { label: 'Paste', enabled: Boolean(params.editFlags?.canPaste), click: () => page.paste?.() },
+      { type: 'separator' },
+      {
+        label: 'Select All',
+        enabled: Boolean(params.editFlags?.canSelectAll),
+        click: () => page.selectAll?.(),
+      },
+      { type: 'separator' }
+    );
+  } else if (params.selectionText) {
+    template.push({ label: 'Copy', click: () => page.copy?.() }, { type: 'separator' });
+  }
+
+  template.push(
+    {
+      label: 'Back',
+      enabled: canGoBack,
+      click: () => {
+        if (page.isDestroyed?.()) return;
+        if (page.navigationHistory?.canGoBack?.()) page.navigationHistory.goBack();
+        else if (page.canGoBack?.()) page.goBack();
+      },
+    },
+    {
+      label: 'Forward',
+      enabled: canGoForward,
+      click: () => {
+        if (page.isDestroyed?.()) return;
+        if (page.navigationHistory?.canGoForward?.()) page.navigationHistory.goForward();
+        else if (page.canGoForward?.()) page.goForward();
+      },
+    },
+    {
+      label: 'Reload',
+      click: () => {
+        if (!page.isDestroyed?.()) page.reload?.();
+      },
+    },
+    { type: 'separator' },
+    {
+      label: 'Open Page in External Browser',
+      enabled: Boolean(pageTarget),
+      click: () => {
+        if (pageTarget) shell?.openExternal?.(pageTarget.href);
+      },
+    },
+    {
+      label: 'Copy Page URL',
+      enabled: Boolean(pageTarget),
+      click: () => {
+        if (pageTarget) clipboard?.writeText?.(pageTarget.href);
+      },
+    }
+  );
+
+  return template;
+}
+
+function configureCitationReaderContents(reader, doc, fallbackSource) {
+  reader.webContents.setWindowOpenHandler((details = {}) => {
+    const nextTarget = parseExternalToolURL(details.url);
+    if (!nextTarget || details.disposition === 'save-to-disk') return { action: 'deny' };
+    const targetSource = doc && !doc.isDestroyed?.() ? doc : fallbackSource;
+    openCitationReader(targetSource, nextTarget, {
+      focus: details.disposition !== 'background-tab',
+    });
+    return { action: 'deny' };
+  });
+
+  reader.webContents.on('context-menu', (_event, params = {}) => {
+    if (typeof Menu?.buildFromTemplate !== 'function') return;
+    const template = buildCitationContextMenuTemplate(reader, doc, fallbackSource, params);
+    if (!template.length) return;
+    const popupWindow = doc?.getNativeWindow?.() || fallbackSource?.getNativeWindow?.();
+    Menu.buildFromTemplate(template).popup(popupWindow ? { window: popupWindow } : undefined);
+  });
+}
+
+function openCitationReader(source, target, options = {}) {
+  const reader = new WebContentsView({ webPreferences: createExternalToolWebPreferences() });
+  restrictExternalToolContents(reader.webContents);
+  const close =
+    options.focus === false
+      ? workspaceHostManager.openCitation(source, reader, target.hostname, createMenu, { focus: false })
+      : workspaceHostManager.openCitation(source, reader, target.hostname, createMenu);
+  const doc = close?.doc || null;
+  if (doc && typeof createWorkspacePanelMenu === 'function') {
+    doc.setMenu(createWorkspacePanelMenu(doc, 'citation'));
+  }
+  configureCitationReaderContents(reader, doc, source);
+  reader.webContents.loadURL(target.href).catch(error => {
+    if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
+    close?.();
+    console.error('Failed to open reference:', error);
+    showSettingsWarning('Unable to open reference', error.message);
+  });
+  return close;
+}
+
 function handleGenomePopup(handle, { url, frameName }) {
   const kind = /^(protein|gel|markers|enzymes|actions)-/.exec(frameName || '')?.[1];
   if (kind && url === 'about:blank') {
@@ -160,18 +308,7 @@ function handleGenomePopup(handle, { url, frameName }) {
   const target = parseExternalToolURL(url);
   if (!target || !referenceHosts.has(target.hostname)) return { action: 'allow' };
 
-  const reader = new WebContentsView({ webPreferences: createExternalToolWebPreferences() });
-  restrictExternalToolContents(reader.webContents);
-  const close = workspaceHostManager.openCitation(handle, reader, target.hostname, createMenu);
-  if (close?.doc && typeof createWorkspacePanelMenu === 'function') {
-    close.doc.setMenu(createWorkspacePanelMenu(close.doc, 'citation'));
-  }
-  reader.webContents.loadURL(target.href).catch(error => {
-    if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
-    close();
-    console.error('Failed to open reference:', error);
-    showSettingsWarning('Unable to open reference', error.message);
-  });
+  openCitationReader(handle, target);
   return { action: 'deny' };
 }
 

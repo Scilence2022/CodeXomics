@@ -94,6 +94,7 @@ describe('Workspace panel contextual menu', () => {
 
     const view = template.find(item => item.label === 'View');
     expect(view.submenu.some(item => item.label === 'Toggle Developer Tools')).toBe(false);
+    expect(view.submenu.some(item => item.label === 'Open in External Browser')).toBe(true);
     view.submenu.find(item => item.label === 'Back').click();
     expect(doc.webContents.navigationHistory.goBack).toHaveBeenCalledTimes(1);
     view.submenu.find(item => item.label === 'Forward').click();

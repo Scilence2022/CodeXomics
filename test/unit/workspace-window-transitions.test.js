@@ -256,6 +256,32 @@ describe('Genome workspace window transitions', () => {
     expect(reader.webContents.isDestroyed()).toBe(false);
   });
 
+  it('opens child citation tabs in the parent reader workspace and supports background tabs', () => {
+    const { add, hosts, WebContentsView } = createWorkspace();
+    const source = add('source');
+    const original = hosts.getWorkspaceForWindowId('source');
+    const parentReader = new WebContentsView();
+    Object.assign(parentReader.webContents, { id: 61, setIgnoreMenuShortcuts: vi.fn() });
+    const parentHandle = hosts.openCitation(source, parentReader, 'PubMed');
+    const parentDoc = parentHandle.doc;
+
+    const bgReader = new WebContentsView();
+    Object.assign(bgReader.webContents, { id: 62, setIgnoreMenuShortcuts: vi.fn() });
+    hosts.openCitation(parentDoc, bgReader, 'Nature', undefined, { focus: false });
+    expect(original.activeDocumentId).toBe(61);
+    expect(original.documents.get(62).source).toBe(source);
+    expect(bgReader.visible).toBe(false);
+
+    hosts.documentAction(original, 'detach', 61);
+    const detached = parentDoc.workspace;
+    const childReader = new WebContentsView();
+    Object.assign(childReader.webContents, { id: 63, setIgnoreMenuShortcuts: vi.fn() });
+    hosts.openCitation(parentDoc, childReader, 'PMC');
+    expect(detached.documents.has(63)).toBe(true);
+    expect(detached.activeDocumentId).toBe(63);
+    expect(detached.documents.get(63).source).toBe(source);
+  });
+
   it('reports the active tab’s DevTools state when toggling and switching tabs', () => {
     const { hosts, add } = createWorkspace();
     const first = add('first');
