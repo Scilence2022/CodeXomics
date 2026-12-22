@@ -47,7 +47,9 @@
   z-index: 9999;
 }
 
-/* Native genome captures preserve the layout and exclude overlapping tools and overlays. */
+/* Native genome captures preserve the layout and exclude overlapping tools and overlays.
+   Disable transitions/animations so visibility:hidden applies before the next frame
+   (e.g. .nav-btn's 0.2s transition would otherwise keep its circular background visible). */
 :root.capture-genome-content #genomeNavigation,
 :root.capture-genome-content #genomeNavigation *,
 :root.capture-genome-content .floating-tool-window,
@@ -61,6 +63,8 @@
 :root.capture-genome-content .notification-container,
 :root.capture-genome-content .notification-container * {
   visibility: hidden !important;
+  transition: none !important;
+  animation: none !important;
 }
 
 .floating-tool-window > .modal-content {
