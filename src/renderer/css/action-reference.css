@@ -722,14 +722,24 @@
 body.workspace-panel #actionReferenceModal > .modal-content {
   border: 0;
 }
-body.workspace-panel .action-reference .action-reference-layout:has(.aw-inspector:not([hidden])) {
-  grid-template-columns: clamp(220px, 22%, 280px) minmax(0, 1fr) clamp(260px, 24%, 340px);
+.action-reference .action-workspace {
+  overflow: hidden;
+}
+.action-reference .aw-bar {
+  flex-wrap: wrap;
+}
+@container actions (min-width: 941px) {
+  body.workspace-panel .action-reference .action-reference-layout:has(.aw-inspector:not([hidden])) {
+    grid-template-columns: clamp(220px, 22%, 280px) minmax(0, 1fr) clamp(260px, 24%, 340px);
+  }
 }
 .action-reference .action-reference-layout.sidebar-collapsed {
   grid-template-columns: minmax(0, 1fr);
 }
-.action-reference .action-reference-layout.sidebar-collapsed:has(.aw-inspector:not([hidden])) {
-  grid-template-columns: minmax(0, 1fr) clamp(248px, 24%, 340px);
+@container actions (min-width: 621px) {
+  .action-reference .action-reference-layout.sidebar-collapsed:has(.aw-inspector:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(248px, 24%, 340px);
+  }
 }
 .action-reference .action-reference-layout.sidebar-collapsed .topic-sidebar {
   display: none;
