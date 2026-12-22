@@ -35,6 +35,7 @@ class TurnRecovery {
       'get_current_state',
       'get_genome_info',
       'get_file_info',
+      'get_working_directory',
       'list_available_tools',
       'list_genome_tabs',
       'run_on_tabs',
@@ -51,6 +52,10 @@ class TurnRecovery {
         // A workspace question is read-only. Let the lead explain the failure
         // or consult another peer within the existing retry and assignment limits.
         if (toolName === 'assign_task_to_agent' && result.parameters?.task?.type === 'workspace_question') return true;
+        if (toolName === 'download_internet_file') {
+          return result.errorCode === 'DOWNLOAD_SOURCE_FAILED' ||
+            (result.errorCode === 'INVALID_WORKING_DIRECTORY' && result.diagnostic?.sideEffectsOccurred === false);
+        }
         if (safePrimerTools.has(toolName) || safeFallbackTools.has(toolName)) return true;
         const policyName = capabilityPolicy?.getPolicyForTool?.(toolName)?.name;
         return safePolicyNames.has(policyName);

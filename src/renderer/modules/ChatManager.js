@@ -220,7 +220,7 @@ class ChatManager {
     // DON'T load chat history here - wait for UI to be created
 
     // Initialize working directory
-    this.initializeWorkingDirectory();
+    this.workingDirectoryReady = this.initializeWorkingDirectory();
 
     this.services = {};
     this.initializeServices();
@@ -1176,6 +1176,28 @@ class ChatManager {
 
   getLoadedFilesList(parameters) {
     return chatModules.WorkspaceFileService.getLoadedFilesList(this, parameters);
+  }
+
+  getDocumentScopeTools() {
+    const windows = this.activeTurnTarget?.windows || this.workspaceWindows;
+    if (!this.isWorkspaceChatMode() || !windows?.some(tab => tab.documentKind) || this.resolveScopedWindowIds().length) {
+      return null;
+    }
+    const local = this.services?.execution?.constructor.chatboxLocalTools;
+    return local ? [...local].filter(name => !['run_on_tabs', 'compare_genomes'].includes(name)) : null;
+  }
+
+  getWorkingDirectory() {
+    return chatModules.WorkspaceFileService.inspect(this);
+  }
+
+  async useGenomeDirectory(directory) {
+    await this.workingDirectoryReady;
+    if (this.configuredDirectory) return false;
+    const info = await window.electronAPI?.approveWorkingDirectory?.(directory, { inspectOnly: true });
+    if (this.configuredDirectory) return false;
+    this.currentWorkingDirectory = info?.success ? info.path : this.defaultDownloadDirectory;
+    return !!info?.success;
   }
 
   setWorkingDirectory(parameters) {
@@ -4035,6 +4057,9 @@ class ChatManager {
     };
 
     // Store execution data for benchmark access
+    this.previousDownloadFailure = this.lastExecutionData?.toolResults?.some(
+      item => item.tool === 'download_internet_file' && item.errorCode === 'INVALID_WORKING_DIRECTORY'
+    );
     this.lastExecutionData = executionData;
 
     console.log('=== ChatManager.sendToLLM DEBUG START ===');
@@ -4693,6 +4718,7 @@ class ChatManager {
               this.smartExecutor &&
               this.isSmartExecutionEnabled &&
               !hasToolParameterReferences &&
+              !toolsToExecute.some(tool => tool.tool_name === 'download_internet_file') &&
               this.chatBoxSettingsManager?.getSetting('toolPermissionMode', 'risk') !== 'read_only' &&
               !toolsToExecute.some(tool => tool.requiresIntentApproval)
             ) {
@@ -4917,7 +4943,9 @@ class ChatManager {
                     : 'non-retryable tool execution failure';
 
                   // Generate more informative error response based on the specific tool
-                  if (failedResults.length === 1 && failedResults[0].tool === 'get_genome_info') {
+                  if (failedResults.every(result => result.errorCode === 'INVALID_WORKING_DIRECTORY')) {
+                    finalResponse = failedResults[0].error;
+                  } else if (failedResults.length === 1 && failedResults[0].tool === 'get_genome_info') {
                     finalResponse =
                       `ℹ️ **Unable to retrieve genome information**\n\n` +
                       `The genome information tool is currently unavailable. This might be because:\n` +
@@ -5780,6 +5808,8 @@ class ChatManager {
       try {
         console.log('🔧 [buildSystemMessage] Using Dynamic Tools Registry...');
         const context = this.getCurrentContextForDynamicTools();
+        context.previousDownloadFailure = this.previousDownloadFailure;
+        context.applicationTools = this.getDocumentScopeTools();
         const lastUserQuery = this.getLastUserQuery();
         console.log('🔧 [buildSystemMessage] Context:', context);
         console.log('🔧 [buildSystemMessage] Last user query:', lastUserQuery);
@@ -8095,6 +8125,7 @@ TOOL AVAILABILITY:
       ],
       'RESTRICTION DIGEST & GEL VISUALIZATION': ['virtual_digest', 'simulate_gel_electrophoresis'],
       'SYSTEM & FILE MANAGEMENT': [
+        'get_working_directory',
         'set_working_directory',
         'list_available_tools',
         'download_internet_file',
@@ -8362,6 +8393,7 @@ ${coreTools}
       get_chromosome_list: () => this.getChromosomeList(),
       get_genome_info: () => this.getGenomeInfo(parameters),
       export_data: () => this.exportData(parameters),
+      get_working_directory: () => this.getWorkingDirectory(),
       set_working_directory: () => this.setWorkingDirectory(parameters),
       list_available_tools: () => this.listAvailableTools(parameters),
       list_action_topics: () => this.listActionTopics(parameters),
@@ -8729,7 +8761,7 @@ Advanced Analysis: predict_promoter, find_restriction_sites
 BLAST & External: blast_search, blast_sequence_from_region
 Protein Structure: open_protein_viewer, fetch_protein_structure
 Data Management: get_genome_info, export_data, create_annotation
-System & File Management: set_working_directory, list_available_tools, download_internet_file
+System & File Management: get_working_directory, set_working_directory, list_available_tools, download_internet_file
 
 For complete tool documentation with all ${toolCount} available tools, ask me to show all available tools.`;
   }
@@ -9190,6 +9222,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
 
       // System & File Management
       'manage_project',
+      'get_working_directory',
       'set_working_directory',
       'list_available_tools',
       'download_internet_file',

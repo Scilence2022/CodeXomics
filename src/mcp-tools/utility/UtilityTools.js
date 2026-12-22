@@ -60,12 +60,12 @@ class UtilityTools {
             destinationPath: {
               type: 'string',
               description:
-                'The local directory path where the file should be saved. Defaults to the current working directory.',
+                'The local directory path where the file should be saved. Omit to use the current working directory with a system Downloads fallback. Explicit folders must be approved absolute paths.',
             },
             filename: {
               type: 'string',
               description:
-                'Filename to save the downloaded file as. If not provided, the filename is extracted from the URL.',
+                'Custom filename. Use a .pdf extension for papers to validate the PDF before saving (64 MiB limit). If not provided, the filename is extracted from the URL.',
             },
           },
           required: ['url'],

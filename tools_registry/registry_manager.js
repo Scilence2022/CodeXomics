@@ -359,6 +359,7 @@ class ToolsRegistryManager {
         'open reads',
       ],
       system: [
+        'work dir', 'workdir', 'cwd', 'pwd', '工作目录', '当前目录', '保存路径', '下载到哪里',
         'set',
         'change',
         'safety test',
@@ -992,6 +993,7 @@ class ToolsRegistryManager {
         'bam',
       ],
       system: [
+        'work dir', 'workdir', 'cwd', 'pwd', '工作目录', '当前目录', '保存路径', '下载到哪里',
         'set',
         'change',
         'working',

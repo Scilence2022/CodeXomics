@@ -1016,6 +1016,9 @@ class DynamicToolsSnapshotAdapter {
       'list_skills',
       'get_skill',
       'list_available_tools',
+      'get_working_directory',
+      'set_working_directory',
+      'download_internet_file',
       'add_task',
       'update_task',
       'delete_task',
@@ -1436,7 +1439,7 @@ class DynamicToolsSnapshotAdapter {
 
     const genomeWindows = this.getGenomeWindows(context);
     let workspaceSection = '';
-    if (genomeWindows.length >= 2 || (context.isWorkspaceChat && genomeWindows.length >= 1)) {
+    if (!context.applicationTools && (genomeWindows.length >= 2 || (context.isWorkspaceChat && genomeWindows.length >= 1))) {
       const scope = context.workspaceScope || { mode: 'active', windowIds: [] };
       const genomeIds = new Set(genomeWindows.map(w => w.windowId));
       const scopedSet = new Set(
@@ -1681,9 +1684,15 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
       const english = await options.translateQuery(userQuery);
       if (english) retrieval = this.rankRelevantTools(userQuery, context, english);
     }
-    const selectedTools = this.selectRelevantTools(userQuery, context, options.selectionLimit, retrieval);
+    let selectedTools = this.selectRelevantTools(userQuery, context, options.selectionLimit, retrieval);
+    const directoryQuery = /\b(?:work(?:ing)?\s*dir(?:ectory)?|current\s+(?:dir(?:ectory)?|folder)|cwd|pwd)\b|工作目录|当前目录|保存路径|下载到哪里/i.test(userQuery);
+    const downloadQuery = /\bdownload\b|下载/i.test(userQuery);
+    const followUp = context.previousDownloadFailure && (directoryQuery || /\b(?:where|folder|path|retry)\b|哪里|路径|重试/i.test(userQuery));
     const multiGenomeMode = this.isMultiGenomeContext(context);
     const alwaysIncludedNames = [
+      ...(directoryQuery || downloadQuery || followUp ? ['get_working_directory'] : []),
+      ...(downloadQuery || followUp ? ['download_internet_file'] : []),
+      ...(followUp ? ['set_working_directory'] : []),
       ...this.getResidentToolNames(context),
       ...this.getRequiredToolNames(context, options),
     ];
@@ -1697,11 +1706,20 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
         });
       }
     }
+    if (context.applicationTools) {
+      const local = new Set(context.applicationTools);
+      selectedTools = selectedTools.filter(tool => local.has(tool.name));
+    }
     const nativeTools = selectedTools
       .map(tool => this.toNativeFunctionTool(tool, { includeWindowRoutingParams: multiGenomeMode }))
       .filter(Boolean);
     return {
-      systemPrompt: this.buildPrompt(selectedTools, context, options.nativeFunctionCalling ? nativeTools : []),
+      systemPrompt: this.buildPrompt(selectedTools, context, options.nativeFunctionCalling ? nativeTools : []) +
+        '\nTools shown are a subset. Distinguish scope, authorization and configuration errors from missing capabilities.' +
+        (context.applicationTools ? ' No genome is in scope. File operations do not require a genome.' : '') +
+        (directoryQuery || downloadQuery || followUp ?
+          ' Use get_working_directory for folder questions. Do not change folders without a request. For one paper download one PDF, give it a .pdf filename and try a mirror only after a source failure. Never retry local write errors with another URL.' : '') +
+        (followUp ? ' The previous download failed directory validation before network access.' : ''),
       toolsUsed: selectedTools.map(tool => tool.name),
       toolDefinitions: selectedTools,
       nativeTools,

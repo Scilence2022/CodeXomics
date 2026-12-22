@@ -11,7 +11,7 @@ priority: 2
 execution:
   type: 'client'
   timeout: 120000
-  retries: 2
+  retries: 0
   requires_auth: false
 
 # Input parameters (JSON Schema format)
@@ -24,11 +24,11 @@ parameters:
       required: true
     destinationPath:
       type: 'string'
-      description: 'The local directory path where the file should be saved. Defaults to the current working directory.'
+      description: 'The local directory path where the file should be saved. Omit to use the current working directory with a system Downloads fallback. Explicit folders must be approved absolute paths.'
       required: false
     filename:
       type: 'string'
-      description: 'Custom filename for the downloaded file. If not provided, the filename is extracted from the URL.'
+      description: 'Custom filename. Use a .pdf extension for papers to validate the PDF before saving (64 MiB limit). If not provided, the filename is extracted from the URL.'
       required: false
   required: ['url']
 

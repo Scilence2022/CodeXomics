@@ -879,75 +879,11 @@ class FileOperationService {
   }
 
   async downloadInternetFile(parameters = {}) {
-    const context = parameters.__executionContext;
-    const signal = context?.signal;
-    const commitNotAfter = context?.commitNotAfter ?? context?.requestDeadline;
-    const assertCanStart = () => {
-      signal?.throwIfAborted();
-      if (Number.isFinite(commitNotAfter) && Date.now() >= commitNotAfter) {
-        throw new Error('The MCP request deadline elapsed before the download began');
-      }
-    };
-    try {
-      assertCanStart();
-      let { url, destinationPath, destination_path, savePath, save_path, filename, fileName, file_name } = parameters;
-      destinationPath = destinationPath || destination_path || savePath || save_path;
-      filename = filename || fileName || file_name;
-      if (url) url = url.replace(/[`\s]/g, '');
-      console.log(`📥 [FileOperationService] Downloading file from: ${url}`);
-      if (!url) throw new Error('URL is required for download');
+    return this.workspaceFiles().downloadInternetFile(this.chatManager, parameters);
+  }
 
-      // If no explicit destination was given, use the user-configured working directory
-      // so the file lands where set_working_directory points, not the system Downloads folder.
-      let usingWorkingDirectoryDestination = false;
-      if (!destinationPath || destinationPath === '.' || destinationPath === './') {
-        destinationPath = this.getCurrentWorkingDirectory();
-        usingWorkingDirectoryDestination = true;
-        console.log(`📥 [FileOperationService] No destinationPath given; using working directory: ${destinationPath}`);
-      }
-
-      if (destinationPath && window.electronAPI?.approveWorkingDirectory) {
-        const approvalResult = await window.electronAPI.approveWorkingDirectory(destinationPath);
-        if (!approvalResult?.success) {
-          const directoryLabel = usingWorkingDirectoryDestination ? 'Working directory' : 'Download destination';
-          throw new Error(approvalResult?.error || `${directoryLabel} is not approved: ${destinationPath}`);
-        }
-        destinationPath = approvalResult.path || destinationPath;
-      }
-
-      assertCanStart();
-      const { electronAPI, ipcRenderer } = window;
-      const download =
-        electronAPI?.downloadInternetFile ||
-        (ipcRenderer && (options => ipcRenderer.invoke('download-internet-file', options)));
-      if (!download) throw new Error('electronAPI.downloadInternetFile not available');
-      const requestId = signal ? globalThis.crypto.randomUUID() : undefined;
-      const cancelDownload = () => {
-        const cancellation = electronAPI?.cancelInternetDownload
-          ? electronAPI.cancelInternetDownload(requestId)
-          : ipcRenderer?.invoke('cancel-internet-download', requestId);
-        cancellation?.catch(error => console.warn('Could not cancel download:', error));
-      };
-      signal?.addEventListener('abort', cancelDownload, { once: true });
-      try {
-        const result = await download({ url, destinationPath, filename, commitNotAfter, requestId });
-        if (!result.success) throw new Error(result.error || 'Download failed');
-        return {
-          success: true,
-          message: `Successfully downloaded file to: ${result.filePath}`,
-          filePath: result.filePath,
-          filename: result.filename,
-          fileSize: result.fileSize,
-          url,
-          tool: 'download_internet_file',
-        };
-      } finally {
-        signal?.removeEventListener('abort', cancelDownload);
-      }
-    } catch (error) {
-      console.error('❌ [FileOperationService] downloadInternetFile failed:', error);
-      return { success: false, error: error.message, tool: 'download_internet_file' };
-    }
+  workspaceFiles() {
+    return typeof window !== 'undefined' && window.WorkspaceFileService || require('./WorkspaceFileService');
   }
 
   // 3. MCP DOWNLOAD URL CONVERSION
@@ -1044,7 +980,9 @@ class FileOperationService {
       const pathModule = this.getPathModule();
       if (pathModule && typeof pathModule.isAbsolute === 'function') {
         if (!pathModule.isAbsolute(filename)) {
+          await this.chatManager.workingDirectoryReady;
           const cwd = this.getCurrentWorkingDirectory();
+          if (!cwd) throw new Error('Select a working directory first');
           resolvedPath = pathModule.resolve(cwd, filename);
         }
       }
@@ -1072,13 +1010,7 @@ class FileOperationService {
   }
 
   getCurrentWorkingDirectory() {
-    if (this.chatManager?.currentWorkingDirectory) {
-      return this.chatManager.currentWorkingDirectory;
-    }
-    if (typeof process !== 'undefined' && typeof process.cwd === 'function') {
-      return process.cwd();
-    }
-    return '/';
+    return this.workspaceFiles().getCurrentWorkingDirectory(this.chatManager);
   }
 
   // Aliases for ToolExecutionService

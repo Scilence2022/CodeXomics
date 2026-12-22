@@ -176,7 +176,8 @@ class ConversationTranscriptService {
     const payload =
       result.success || result.executionStatus === 'partial'
         ? this.chatManager.sanitizeResultForLLM(result.result, result.tool)
-        : { success: false, executionStatus: result.executionStatus, error: result.error || 'Unknown error' };
+        : { success: false, executionStatus: result.executionStatus, error: result.error || 'Unknown error',
+            ...(result.errorCode ? { errorCode: result.errorCode, ...result.diagnostic } : {}) };
     let content = payload;
     if (trailingGuidance) {
       const fields =

@@ -261,7 +261,7 @@ class ScreenshotManager {
     if (typeof window !== 'undefined' && window.chatManager?.currentWorkingDirectory) {
       return window.chatManager.currentWorkingDirectory;
     }
-    return '/';
+    return null;
   }
 
   resolveOutputPath(parameters, defaultFilename) {

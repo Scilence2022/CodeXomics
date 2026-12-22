@@ -129,6 +129,10 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('get_working_directory', {
+      method: 'getWorkingDirectory', category: 'system', type: 'built-in', priority: 1,
+    });
+
     this.builtInToolsMap.set('set_working_directory', {
       method: 'setWorkingDirectory',
       category: 'system',
@@ -1548,6 +1552,9 @@ class BuiltInToolsIntegration {
       }
     }
 
+    if (/\b(?:work(?:ing)?\s*dir(?:ectory)?|current\s+(?:dir(?:ectory)?|folder)|cwd|pwd)\b|工作目录|当前目录|保存路径|下载到哪里/i.test(query)) {
+      relevantTools.push({ name: 'get_working_directory', confidence: 1, reason: 'Working directory query' });
+    }
     // Check for system management patterns (working directory, etc.)
     if (
       /\b(set|change|working|directory|folder|path|cd|current)\b/i.test(query) &&

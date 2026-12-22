@@ -213,6 +213,17 @@ function registerFilesIpcHandlers({
         throw new Error('Refusing to approve filesystem root as a working directory');
       }
 
+      // Diagnostics must never create a directory or grant new permissions.
+      if (options.inspectOnly) {
+        const physical = assertAllowedFileAccess(app, resolvedPath, {
+          operation: 'inspect working directory', capability: FILE_CAPABILITIES.WRITE, resolvePhysical: true,
+        });
+        if (physical === path.parse(physical).root) throw new Error('Filesystem root is not a working directory');
+        if (!(await fs.promises.stat(physical)).isDirectory()) throw new Error('Expected a directory');
+        await fs.promises.access(physical, fs.constants.R_OK | fs.constants.W_OK);
+        return { success: true, path: resolvedPath, permissions: { readable: true, writable: true } };
+      }
+
       let created = false;
       const existingGrant =
         permissionBroker.findGrant(resolvedPath, { capability: FILE_CAPABILITIES.WRITE }) ||
@@ -369,6 +380,7 @@ function registerFilesIpcHandlers({
         userData: safeGetPath('userData'),
         temp: safeGetPath('temp'),
         downloads: safeGetPath('downloads'),
+        home: safeGetPath('home'),
         documents: safeGetPath('documents'),
       },
     };

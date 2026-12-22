@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T02:30:52.807Z",
-  "registryHash": "b7282e06dff86dcc56b3df7b72184907a2ea00f31264cc3f283b028b67504e1d",
+  "generatedAt": "2026-12-22T05:51:16.337Z",
+  "registryHash": "48e5bdb787fa3536c13c18264bc7d2cfe2b4e61f7d968fb3a331650c16649275",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 243,
-    "appTools": 243,
+    "tools": 244,
+    "appTools": 244,
     "userTools": 0,
-    "uniqueTools": 243,
+    "uniqueTools": 244,
     "categories": 18,
-    "builtInTools": 208,
+    "builtInTools": 209,
     "diagnostics": 0
   },
   "categories": {
@@ -191,7 +191,7 @@
           "action_reports",
           "action_safety_tests"
         ],
-        "tools_count": 24
+        "tools_count": 25
       },
       "benchmark": {
         "name": "Benchmark Management",
@@ -25959,6 +25959,64 @@
       }
     },
     {
+      "name": "get_working_directory",
+      "description": "Read the current working directory, configured path, download default and permission status without changing them. Works in document tabs.",
+      "version": "1.0.0",
+      "category": "system",
+      "intent": "system_management",
+      "priority": 1,
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "working directory",
+        "work dir",
+        "working dir",
+        "workdir",
+        "current directory",
+        "cwd",
+        "pwd",
+        "工作目录",
+        "当前目录",
+        "下载到哪里",
+        "保存路径"
+      ],
+      "enabled": true,
+      "execution": {
+        "type": "client",
+        "timeout": 5000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "source": "app_registry",
+      "sourceFile": "system/get_working_directory.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "getWorkingDirectory"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "get_working_directory",
+        "method": "getWorkingDirectory",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "list_action_reports",
       "version": "1.0.0",
       "description": "List imported Actions reports in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
@@ -29275,7 +29333,7 @@
       "execution": {
         "type": "client",
         "timeout": 120000,
-        "retries": 2,
+        "retries": 0,
         "requires_auth": false
       },
       "parameters": {
@@ -29288,12 +29346,12 @@
           },
           "destinationPath": {
             "type": "string",
-            "description": "The local directory path where the file should be saved. Defaults to the current working directory.",
+            "description": "The local directory path where the file should be saved. Omit to use the current working directory with a system Downloads fallback. Explicit folders must be approved absolute paths.",
             "required": false
           },
           "filename": {
             "type": "string",
-            "description": "Custom filename for the downloaded file. If not provided, the filename is extracted from the URL.",
+            "description": "Custom filename. Use a .pdf extension for papers to validate the PDF before saving (64 MiB limit). If not provided, the filename is extracted from the URL.",
             "required": false
           }
         },
@@ -55509,6 +55567,64 @@
         "source": "builtin_tools_map"
       }
     },
+    "get_working_directory": {
+      "name": "get_working_directory",
+      "description": "Read the current working directory, configured path, download default and permission status without changing them. Works in document tabs.",
+      "version": "1.0.0",
+      "category": "system",
+      "intent": "system_management",
+      "priority": 1,
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "working directory",
+        "work dir",
+        "working dir",
+        "workdir",
+        "current directory",
+        "cwd",
+        "pwd",
+        "工作目录",
+        "当前目录",
+        "下载到哪里",
+        "保存路径"
+      ],
+      "enabled": true,
+      "execution": {
+        "type": "client",
+        "timeout": 5000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "source": "app_registry",
+      "sourceFile": "system/get_working_directory.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "getWorkingDirectory"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "get_working_directory",
+        "method": "getWorkingDirectory",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "list_action_reports": {
       "name": "list_action_reports",
       "version": "1.0.0",
@@ -58826,7 +58942,7 @@
       "execution": {
         "type": "client",
         "timeout": 120000,
-        "retries": 2,
+        "retries": 0,
         "requires_auth": false
       },
       "parameters": {
@@ -58839,12 +58955,12 @@
           },
           "destinationPath": {
             "type": "string",
-            "description": "The local directory path where the file should be saved. Defaults to the current working directory.",
+            "description": "The local directory path where the file should be saved. Omit to use the current working directory with a system Downloads fallback. Explicit folders must be approved absolute paths.",
             "required": false
           },
           "filename": {
             "type": "string",
-            "description": "Custom filename for the downloaded file. If not provided, the filename is extracted from the URL.",
+            "description": "Custom filename. Use a .pdf extension for papers to validate the PDF before saving (64 MiB limit). If not provided, the filename is extracted from the URL.",
             "required": false
           }
         },
@@ -59531,6 +59647,16 @@
       "name": "calc_region_gc",
       "method": "calcRegionGc",
       "category": "sequence",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "get_working_directory",
+      "method": "getWorkingDirectory",
+      "category": "system",
       "type": "built-in",
       "priority": 1,
       "isBuiltIn": true,
@@ -61614,6 +61740,16 @@
       "name": "calc_region_gc",
       "method": "calcRegionGc",
       "category": "sequence",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "get_working_directory": {
+      "name": "get_working_directory",
+      "method": "getWorkingDirectory",
+      "category": "system",
       "type": "built-in",
       "priority": 1,
       "isBuiltIn": true,

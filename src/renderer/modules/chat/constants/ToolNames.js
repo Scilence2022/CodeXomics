@@ -244,6 +244,7 @@ const TOOL_NAMES = {
 
   // === System Tools ===
   SYSTEM: {
+    GET_WORKING_DIRECTORY: 'get_working_directory',
     SET_WORKING_DIRECTORY: 'set_working_directory',
     LIST_AVAILABLE_TOOLS: 'list_available_tools',
     LIST_ACTION_TOPICS: 'list_action_topics',

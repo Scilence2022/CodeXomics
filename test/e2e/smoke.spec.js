@@ -367,7 +367,7 @@ async function verifyBenchmarkStyleIsolation(genomeView) {
       buttons.map(button => {
         const { padding, fontWeight } = getComputedStyle(button);
         const { width, height } = button.getBoundingClientRect();
-        return { padding, fontWeight, width, height };
+        return { padding, fontWeight, width: width.toFixed(3), height: height.toFixed(3) };
       })
     );
   const before = await buttonStyles();
@@ -1292,8 +1292,10 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     expect(await searchList.evaluate(list => list.scrollTop)).toBe(savedScroll);
 
     await genomeView.locator('#toggleTracks').click();
+    await genomeView.locator('#manageTracks').click();
     await expect(genomeView.locator('#sidebarViewDisplay #tracksSection')).toBeVisible();
     await genomeView.locator('#toggleFeatureFilters').click();
+    await genomeView.locator('#manageFeatureFilters').click();
     await expect(genomeView.locator('#sidebarViewDisplay #featuresSection')).toBeVisible();
 
     await genomeView.waitForFunction(() => !window.genomeBrowser.genomeViewRenderController);
