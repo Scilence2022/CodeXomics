@@ -106,7 +106,8 @@ function main() {
   const adapter = new DynamicToolsSnapshotAdapter(JSON.parse(manifestText), { agentSystemEnabled: false });
   const evaluator = new StrictAutomaticEvaluator({
     assessmentMode: 'contract',
-    validateToolCall: (name, parameters) => adapter.validateToolCall(name, parameters),
+    validateToolCall: (name, parameters, validateOptions) =>
+      adapter.validateToolCall(name, parameters, validateOptions),
   });
 
   const suiteVersion = getReportSuiteVersion(source.records, source.summary?.suite_version);

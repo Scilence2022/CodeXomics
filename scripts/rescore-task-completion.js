@@ -59,7 +59,8 @@ function main() {
   const adapter = new DynamicToolsSnapshotAdapter(manifest, { agentSystemEnabled: false });
   const evaluator = new StrictAutomaticEvaluator({
     assessmentMode: 'completion',
-    validateToolCall: (name, parameters) => adapter.validateToolCall(name, parameters),
+    validateToolCall: (name, parameters, validateOptions) =>
+      adapter.validateToolCall(name, parameters, validateOptions),
   });
   // Simple and complex suites share test ids (nav_auto_01, primer_auto_01,
   // restrict_auto_01, ...), so the lookup key must include the suite id.

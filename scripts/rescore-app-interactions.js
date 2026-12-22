@@ -56,7 +56,9 @@ function buildTestResult(interaction) {
   return {
     actualResult: { nativeFunctionCalls: calls, executedFunctionCalls: calls },
     llmInteractionData: {
-      request: { dynamicToolsAnalysis: { selectedToolNames: [] } },
+      request: {
+        dynamicToolsAnalysis: interaction.request?.dynamicToolsAnalysis || { selectedToolNames: [] },
+      },
       response: { functionCalls: calls, toolExecutions },
     },
   };
@@ -69,7 +71,8 @@ function main() {
   const evaluator = new StrictAutomaticEvaluator({
     assessmentMode: options.mode,
     requireExecutionForCompletion: true,
-    validateToolCall: (name, parameters) => adapter.validateToolCall(name, parameters),
+    validateToolCall: (name, parameters, validateOptions) =>
+      adapter.validateToolCall(name, parameters, validateOptions),
   });
   const tests = new Map(
     loadAutomaticTests(options.testDataDir || APP_TEST_DATA_DIR).map(test => [`${test.suiteId}:${test.id}`, test])

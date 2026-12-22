@@ -901,6 +901,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           verifyResultReferences: true,
           requireToolOrder: true,
           tool_sequence: ['create_annotation', 'update_annotation', 'list_annotations'],
+          // Proposing an update for review does not mutate the genome annotations,
+          // so listing annotations in the region is independent of the proposal step
+          // once create_annotation has run.
+          orderInsensitiveTools: ['update_annotation', 'create_annotation_changeset', 'list_annotations'],
           // The request specifies the proposed note and leaves the merge policy open.
           completionAlternatives: [
             null,

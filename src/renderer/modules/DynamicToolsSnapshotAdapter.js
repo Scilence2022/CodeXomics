@@ -1704,6 +1704,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
       toolsUsed: selectedTools.map(tool => tool.name),
       toolDefinitions: selectedTools,
       nativeTools,
+      multiGenomeMode,
       toolCount: selectedTools.length,
       builtInToolsIncluded: selectedTools.filter(
         tool => tool.isBuiltIn || this.builtInTools.builtInToolsMap.has(tool.name)
