@@ -143,6 +143,6 @@ describe('benchmark status bar digest when panel is hidden', () => {
     const el = ui.createBenchmarkInterface();
     expect(el.querySelector('.minimize-benchmark-btn')).toBeNull();
     expect(el.querySelector('#benchmarkHeaderStatus')).toBeNull();
-    expect(el.querySelector('.close-benchmark-btn')).not.toBeNull();
+    expect(el.querySelector('.hide-benchmark-btn')).not.toBeNull();
   });
 });

@@ -401,8 +401,9 @@ async function verifyBenchmarkStyleIsolation(genomeView) {
     await originalPanel.dispose();
   }
 
-  await benchmark.locator('.close-benchmark-btn').click();
-  await expect(benchmark).toHaveCount(0);
+  await benchmark.locator('.hide-benchmark-btn').click();
+  await expect(benchmark).toBeHidden();
+  await expect(benchmark).toHaveCount(1);
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(await buttonStyles()).toEqual(before);
 }
