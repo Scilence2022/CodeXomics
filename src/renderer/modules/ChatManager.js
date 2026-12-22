@@ -81,6 +81,8 @@ class ChatManager {
     this.isConnected = false;
     this.activeRequests = new Map();
     this.pendingMessages = [];
+    this.pendingAttachments = [];
+    this._attachmentSeq = 0;
 
     // Conversation state management
     this.conversationState = {
@@ -3392,32 +3394,33 @@ class ChatManager {
                     </div>
                 </div>
                 <div class="chat-input-container">
+                    <div class="chat-input-wrapper" id="chatInputWrapper">
+                        <div class="chat-attachments-bar" id="chatAttachmentsBar" hidden></div>
+                        <textarea id="chatInput"
+                                placeholder="Ask me anything about your genome data..." data-i18n-placeholder="chat.placeholder"
+                                rows="2"></textarea>
+                        <div class="chat-input-footer">
+                            <div class="chat-input-footer-left">
+                                <button type="button" id="chatAttachBtn" class="chat-attach-btn"
+                                        title="Add files or images" aria-label="Add files or images"
+                                        data-i18n-copy-attrs="title,aria-label">
+                                    <i class="fas fa-plus" aria-hidden="true"></i>
+                                </button>
+                                <input type="file" id="chatFileInput" class="chat-file-input-hidden" multiple
+                                       accept="image/*,.txt,.md,.csv,.tsv,.json,.yaml,.yml,.xml,.gb,.gbk,.genbank,.fa,.fasta,.fna,.faa,.gff,.gff3,.gtf,.bed,.vcf,.sam,.pdf,.log,.py,.js,.ts,.r,.sh"
+                                       hidden />
+                            </div>
+                            <div class="chat-send-controls">
+                                <button id="sendChatBtn" class="btn btn-primary" title="Send message" data-i18n-copy-attrs="title" disabled>
+                                    <i class="fas fa-paper-plane"></i>
+                                </button>
+                                <button id="abortChatBtn" class="btn btn-secondary chat-abort-btn" title="Stop response" data-i18n-copy-attrs="title" style="display: none;">
+                                    <i class="fas fa-stop"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="chat-input-options">
-                        <div class="chat-model-picker" title="Model used for this conversation" data-i18n-title="chat.model">
-                            <i class="fas fa-microchip"></i>
-                            <select id="chatModelSelect" class="chat-model-select" disabled>
-                                <option value="" data-i18n-copy>Loading models…</option>
-                            </select>
-                        </div>
-                        <div class="chat-model-picker chat-reasoning-picker" id="chatReasoningPicker" hidden>
-                            <i class="fas fa-lightbulb"></i>
-                            <select id="chatReasoningSelect" class="chat-model-select" aria-label="Thinking level" data-i18n-aria-label="chat.thinkingLevel"></select>
-                        </div>
-                        <div class="chat-model-picker chat-temperature-picker" id="chatTemperaturePicker" hidden>
-                            <i class="fas fa-thermometer-half" aria-hidden="true"></i>
-                            <select id="chatTemperatureSelect" class="chat-model-select" aria-label="Temperature" data-i18n-aria-label="chat.temperature"></select>
-                        </div>
-                        <div class="chat-model-picker chat-permission-picker" id="chatPermissionPicker"
-                             title="Tool permissions" data-i18n-title="chat.toolPermissionPicker">
-                            <i class="fas fa-shield-alt" aria-hidden="true"></i>
-                            <select id="chatPermissionSelect" class="chat-model-select"
-                                    aria-label="Tool permissions" data-i18n-aria-label="chat.toolPermissionPicker" disabled>
-                                <option value="risk" data-i18n="chat.toolPermissionRisk">Ask by risk</option>
-                                <option value="ask" data-i18n="chat.toolPermissionAsk">Ask before changes</option>
-                                <option value="read_only" data-i18n="chat.toolPermissionRead">Read only</option>
-                                <option value="full" data-i18n="chat.toolPermissionFull">Full access</option>
-                            </select>
-                        </div>
                         <div class="context-mode-toggle">
                             <label class="toggle-label">
                                 <input type="checkbox" id="contextModeToggle" checked />
@@ -3425,18 +3428,38 @@ class ChatManager {
                                 <span class="toggle-text" data-i18n-copy>Current message only</span>
                             </label>
                         </div>
-                    </div>
-                    <div class="chat-input-wrapper">
-                        <textarea id="chatInput"
-                                placeholder="Ask me anything about your genome data..." data-i18n-placeholder="chat.placeholder"
-                                rows="1"></textarea>
-                        <div class="chat-send-controls">
-                            <button id="sendChatBtn" class="btn btn-primary" title="Send message" data-i18n-copy-attrs="title">
-                                <i class="fas fa-paper-plane"></i>
-                            </button>
-                            <button id="abortChatBtn" class="btn btn-secondary chat-abort-btn" title="Stop response" data-i18n-copy-attrs="title" style="display: none;">
-                                <i class="fas fa-stop"></i>
-                            </button>
+                        <div class="chat-input-options-right">
+                            <div class="chat-model-picker chat-permission-picker" id="chatPermissionPicker"
+                                 title="Tool permissions" data-i18n-title="chat.toolPermissionPicker">
+                                <i class="fas fa-shield-alt" aria-hidden="true"></i>
+                                <select id="chatPermissionSelect" class="chat-model-select"
+                                        aria-label="Tool permissions" data-i18n-aria-label="chat.toolPermissionPicker" disabled>
+                                    <option value="risk" data-i18n="chat.toolPermissionRisk">Ask by risk</option>
+                                    <option value="ask" data-i18n="chat.toolPermissionAsk">Ask before changes</option>
+                                    <option value="read_only" data-i18n="chat.toolPermissionRead">Read only</option>
+                                    <option value="full" data-i18n="chat.toolPermissionFull">Full access</option>
+                                </select>
+                            </div>
+                            <div class="chat-model-menu" id="chatModelMenu">
+                                <button type="button" id="chatModelMenuTrigger" class="chat-model-menu-trigger"
+                                        aria-haspopup="true" aria-expanded="false" aria-controls="chatModelMenuPopover"
+                                        title="Model, thinking level, and temperature" data-i18n-copy-attrs="title">
+                                    <span class="chat-model-trigger-label" id="chatModelTriggerLabel" data-i18n-copy>Loading models…</span>
+                                    <i class="fas fa-chevron-down chat-model-trigger-chevron" aria-hidden="true"></i>
+                                </button>
+                                <div class="chat-model-menu-popover" id="chatModelMenuPopover" role="menu" hidden></div>
+                                <div class="chat-model-backing-selects" hidden>
+                                    <select id="chatModelSelect" class="chat-model-select" disabled>
+                                        <option value="" data-i18n-copy>Loading models…</option>
+                                    </select>
+                                    <div class="chat-model-picker chat-reasoning-picker" id="chatReasoningPicker" hidden>
+                                        <select id="chatReasoningSelect" class="chat-model-select" aria-label="Thinking level" data-i18n-aria-label="chat.thinkingLevel"></select>
+                                    </div>
+                                    <div class="chat-model-picker chat-temperature-picker" id="chatTemperaturePicker" hidden>
+                                        <select id="chatTemperatureSelect" class="chat-model-select" aria-label="Temperature" data-i18n-aria-label="chat.temperature"></select>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="chat-actions">
@@ -3585,11 +3608,17 @@ class ChatManager {
       chatInput.addEventListener('input', () => {
         chatInput.style.height = 'auto';
         chatInput.style.height = chatInput.scrollHeight + 'px';
+        this.updateSendButtonState();
 
         // If user starts typing while browsing history, exit browse mode
         if (this.messageHistory.isBrowsing) {
           this.exitHistoryBrowsing();
         }
+      });
+
+      // Support pasting images directly from clipboard
+      chatInput.addEventListener('paste', e => {
+        this.handleComposerPaste(e);
       });
 
       // Send on Enter (Shift+Enter for new line) and handle arrow keys for history
@@ -3613,6 +3642,47 @@ class ChatManager {
 
       sendBtn.addEventListener('click', () => this.sendMessage());
     }
+
+    // Composer file attachment button & hidden file input
+    const attachBtn = document.getElementById('chatAttachBtn');
+    const fileInput = document.getElementById('chatFileInput');
+    if (attachBtn && fileInput) {
+      attachBtn.addEventListener('click', () => {
+        if (this.conversationState?.isProcessing) return;
+        fileInput.click();
+      });
+      fileInput.addEventListener('change', () => {
+        if (fileInput.files && fileInput.files.length > 0) {
+          this.handleComposerFiles(fileInput.files);
+        }
+        fileInput.value = '';
+      });
+    }
+
+    // Drag-and-drop files or images onto composer
+    const inputWrapper = document.getElementById('chatInputWrapper');
+    if (inputWrapper) {
+      inputWrapper.addEventListener('dragover', e => {
+        if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes('Files')) {
+          e.preventDefault();
+          inputWrapper.classList.add('drag-over');
+        }
+      });
+      inputWrapper.addEventListener('dragleave', e => {
+        if (!inputWrapper.contains(e.relatedTarget)) {
+          inputWrapper.classList.remove('drag-over');
+        }
+      });
+      inputWrapper.addEventListener('drop', e => {
+        inputWrapper.classList.remove('drag-over');
+        if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+          e.preventDefault();
+          this.handleComposerFiles(e.dataTransfer.files);
+        }
+      });
+    }
+
+    this.updateSendButtonState();
 
     const permissionSelect = document.getElementById('chatPermissionSelect');
     if (permissionSelect && !permissionSelect.dataset.bound) {
@@ -3876,13 +3946,379 @@ class ChatManager {
     return this.benchmarkAutomationActive === true ? { disableFallback: true } : {};
   }
 
+  isAttachmentProcessing() {
+    return Array.isArray(this.pendingAttachments) && this.pendingAttachments.some(item => item.status === 'processing');
+  }
+
+  getReadyAttachments() {
+    return Array.isArray(this.pendingAttachments)
+      ? this.pendingAttachments.filter(item => item.status === 'ready')
+      : [];
+  }
+
+  hasComposableContent() {
+    const chatInput = document.getElementById('chatInput');
+    const hasText = Boolean(chatInput?.value?.trim());
+    return hasText || this.getReadyAttachments().length > 0;
+  }
+
+  updateSendButtonState() {
+    const sendBtn = document.getElementById('sendChatBtn');
+    const attachBtn = document.getElementById('chatAttachBtn');
+    const isProcessingTurn = Boolean(this.conversationState?.isProcessing);
+    const isProcessingFiles = this.isAttachmentProcessing();
+    const hasContent = this.hasComposableContent();
+
+    if (attachBtn) {
+      attachBtn.disabled = isProcessingTurn;
+    }
+
+    if (!sendBtn) return;
+
+    const shouldDisable = isProcessingTurn || Boolean(this.chatPermissionSaving) || isProcessingFiles || !hasContent;
+    sendBtn.disabled = shouldDisable;
+
+    const i18n = window.i18nManager;
+    if (isProcessingTurn) {
+      sendBtn.title = i18n?.copy('Conversation in progress') ?? 'Conversation in progress';
+    } else if (isProcessingFiles) {
+      sendBtn.title = i18n?.copy('Processing attached files…') ?? 'Processing attached files…';
+    } else if (!hasContent) {
+      sendBtn.title = i18n?.copy('Enter a message or attach a file to send') ?? 'Enter a message or attach a file to send';
+    } else {
+      sendBtn.title = i18n?.copy('Send message') ?? 'Send message';
+    }
+  }
+
+  formatAttachmentSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  classifyAttachmentKind(file) {
+    const type = String(file?.type || '').toLowerCase();
+    const name = String(file?.name || '').toLowerCase();
+    const ext = name.includes('.') ? name.split('.').pop() : '';
+    if (type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
+      return 'image';
+    }
+    const textExts = new Set([
+      'txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'yaml', 'yml', 'xml',
+      'gb', 'gbk', 'genbank', 'fa', 'fasta', 'fna', 'faa', 'fastq', 'fq',
+      'gff', 'gff3', 'gtf', 'bed', 'bedgraph', 'vcf', 'sam', 'log',
+      'py', 'js', 'ts', 'jsx', 'tsx', 'r', 'sh', 'bash', 'zsh',
+      'html', 'css', 'sql', 'ini', 'toml', 'cfg', 'conf',
+    ]);
+    if (type.startsWith('text/') || type === 'application/json' || type === 'application/xml' || textExts.has(ext)) {
+      return 'text';
+    }
+    return 'file';
+  }
+
+  readFileAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  readFileAsText(file) {
+    if (typeof file?.text === 'function') {
+      return file.text();
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
+      reader.readAsText(file);
+    });
+  }
+
+  handleComposerPaste(event) {
+    const clipboard = event?.clipboardData;
+    if (!clipboard) return;
+
+    const imageFiles = [];
+    if (clipboard.items && clipboard.items.length > 0) {
+      for (const item of Array.from(clipboard.items)) {
+        if (item.kind === 'file' && String(item.type || '').startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) imageFiles.push(file);
+        }
+      }
+    } else if (clipboard.files && clipboard.files.length > 0) {
+      for (const file of Array.from(clipboard.files)) {
+        if (String(file.type || '').startsWith('image/')) {
+          imageFiles.push(file);
+        }
+      }
+    }
+
+    if (imageFiles.length === 0) return;
+
+    const hasPlainText = Boolean(clipboard.getData && clipboard.getData('text/plain'));
+    if (!hasPlainText) {
+      event.preventDefault();
+    }
+
+    const normalizedFiles = imageFiles.map((file, idx) => {
+      const hasExplicitName = file.name && file.name !== 'image.png' && file.name !== 'blob';
+      if (hasExplicitName) return file;
+      const ext = (String(file.type || 'image/png').split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') || 'png';
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const suffix = imageFiles.length > 1 ? `-${idx + 1}` : '';
+      try {
+        return new File([file], `pasted-image-${stamp}${suffix}.${ext}`, { type: file.type || 'image/png' });
+      } catch (_) {
+        return file;
+      }
+    });
+
+    this.handleComposerFiles(normalizedFiles);
+  }
+
+  handleComposerFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    const maxAttachments = 10;
+    const remaining = Math.max(0, maxAttachments - this.pendingAttachments.length);
+    if (remaining === 0) {
+      this.showNotification?.(`Up to ${maxAttachments} files can be attached per message.`, 'warning');
+      return;
+    }
+
+    const accepted = files.slice(0, remaining);
+    if (files.length > remaining) {
+      this.showNotification?.(`Attached first ${remaining} file(s) (limit ${maxAttachments}).`, 'warning');
+    }
+
+    for (const file of accepted) {
+      const id = `att-${Date.now()}-${++this._attachmentSeq}`;
+      const kind = this.classifyAttachmentKind(file);
+      const record = {
+        id,
+        kind,
+        name: file.name || (kind === 'image' ? 'pasted-image.png' : 'attachment'),
+        mimeType: file.type || (kind === 'image' ? 'image/png' : 'application/octet-stream'),
+        size: Number(file.size || 0),
+        path: typeof file.path === 'string' && file.path ? file.path : null,
+        status: 'processing',
+        dataUrl: null,
+        textContent: null,
+        truncated: false,
+        error: null,
+      };
+      this.pendingAttachments.push(record);
+      this.renderPendingAttachments();
+      this.updateSendButtonState();
+      this.processAttachmentFile(record, file);
+    }
+  }
+
+  async processAttachmentFile(record, file) {
+    const maxImageBytes = 20 * 1024 * 1024;
+    const maxTextChars = 120000;
+    try {
+      if (record.kind === 'image') {
+        if (record.size > maxImageBytes) {
+          throw new Error('Image exceeds 20 MB limit');
+        }
+        const dataUrl = await this.readFileAsDataURL(file);
+        record.dataUrl = dataUrl;
+        record.status = 'ready';
+      } else if (record.kind === 'text') {
+        const text = await this.readFileAsText(file);
+        if (text.length > maxTextChars) {
+          record.textContent = text.slice(0, maxTextChars);
+          record.truncated = true;
+        } else {
+          record.textContent = text;
+        }
+        record.status = 'ready';
+      } else {
+        record.status = 'ready';
+      }
+    } catch (error) {
+      record.status = 'error';
+      record.error = error?.message || 'Failed to process file';
+      this.showNotification?.(`Could not attach "${record.name}": ${record.error}`, 'error');
+    } finally {
+      // Only re-render if the attachment wasn't removed while processing
+      if (this.pendingAttachments.some(item => item.id === record.id)) {
+        this.renderPendingAttachments();
+      }
+      this.updateSendButtonState();
+    }
+  }
+
+  removePendingAttachment(id) {
+    this.pendingAttachments = this.pendingAttachments.filter(item => item.id !== id);
+    this.renderPendingAttachments();
+    this.updateSendButtonState();
+  }
+
+  clearPendingAttachments() {
+    this.pendingAttachments = [];
+    this.renderPendingAttachments();
+    this.updateSendButtonState();
+  }
+
+  renderPendingAttachments() {
+    const bar = document.getElementById('chatAttachmentsBar');
+    if (!bar) return;
+
+    if (!this.pendingAttachments || this.pendingAttachments.length === 0) {
+      bar.innerHTML = '';
+      bar.hidden = true;
+      return;
+    }
+
+    bar.hidden = false;
+    bar.innerHTML = '';
+
+    for (const item of this.pendingAttachments) {
+      const chip = document.createElement('div');
+      chip.className = `chat-attachment-chip chat-attachment-${item.kind} status-${item.status}`;
+      chip.dataset.attachmentId = item.id;
+      chip.title =
+        item.status === 'error'
+          ? `${item.name}: ${item.error || 'Error'}`
+          : item.status === 'processing'
+            ? `Processing ${item.name}…`
+            : `${item.name}${item.size ? ` (${this.formatAttachmentSize(item.size)})` : ''}`;
+
+      if (item.kind === 'image') {
+        const thumb = document.createElement('div');
+        thumb.className = 'chat-attachment-thumb';
+        if (item.status === 'ready' && item.dataUrl) {
+          const img = document.createElement('img');
+          img.src = item.dataUrl;
+          img.alt = item.name;
+          thumb.appendChild(img);
+        } else if (item.status === 'processing') {
+          thumb.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>';
+        } else {
+          thumb.innerHTML = '<i class="fas fa-exclamation-triangle" aria-hidden="true"></i>';
+        }
+        chip.appendChild(thumb);
+      } else {
+        const icon = document.createElement('span');
+        icon.className = 'chat-attachment-icon';
+        if (item.status === 'processing') {
+          icon.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>';
+        } else if (item.status === 'error') {
+          icon.innerHTML = '<i class="fas fa-exclamation-triangle" aria-hidden="true"></i>';
+        } else {
+          icon.innerHTML = '<i class="fas fa-file-alt" aria-hidden="true"></i>';
+        }
+        chip.appendChild(icon);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'chat-attachment-meta';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'chat-attachment-name';
+      nameEl.textContent = item.name;
+      meta.appendChild(nameEl);
+
+      const subEl = document.createElement('span');
+      subEl.className = 'chat-attachment-sub';
+      if (item.status === 'processing') {
+        subEl.textContent = window.i18nManager?.copy('Processing…') ?? 'Processing…';
+      } else if (item.status === 'error') {
+        subEl.textContent = item.error || 'Error';
+      } else {
+        subEl.textContent = this.formatAttachmentSize(item.size);
+      }
+      meta.appendChild(subEl);
+      chip.appendChild(meta);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'chat-attachment-remove';
+      removeBtn.title = window.i18nManager?.copy('Remove attachment') ?? 'Remove attachment';
+      removeBtn.setAttribute('aria-label', `Remove ${item.name}`);
+      removeBtn.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
+      removeBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        this.removePendingAttachment(item.id);
+      });
+      chip.appendChild(removeBtn);
+
+      bar.appendChild(chip);
+    }
+  }
+
+  buildComposedPrompt(rawMessage, attachments = []) {
+    const trimmed = String(rawMessage || '').trim();
+    const ready = Array.isArray(attachments) ? attachments.filter(item => item.status === 'ready') : [];
+    if (ready.length === 0) {
+      return { displayMessage: trimmed, llmMessage: trimmed, imageAttachments: [], displayAttachments: [] };
+    }
+
+    const fileBlocks = [];
+    const imageAttachments = [];
+    const displayAttachments = [];
+
+    for (const att of ready) {
+      displayAttachments.push({
+        kind: att.kind,
+        name: att.name,
+        mimeType: att.mimeType,
+        size: att.size,
+        dataUrl: att.kind === 'image' ? att.dataUrl : null,
+      });
+
+      if (att.kind === 'image' && att.dataUrl) {
+        imageAttachments.push({
+          name: att.name,
+          mimeType: att.mimeType || 'image/png',
+          dataUrl: att.dataUrl,
+        });
+      } else if (att.kind === 'text' && typeof att.textContent === 'string') {
+        const truncNote = att.truncated ? ' (truncated)' : '';
+        const pathAttr = att.path ? ` path="${att.path}"` : '';
+        fileBlocks.push(
+          `<attached_file name="${att.name}"${pathAttr}${truncNote}>\n${att.textContent}\n</attached_file>`
+        );
+      } else {
+        const details = [
+          att.size ? `size=${this.formatAttachmentSize(att.size)}` : '',
+          att.mimeType ? `type=${att.mimeType}` : '',
+          att.path ? `path="${att.path}"` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        fileBlocks.push(`<attached_file name="${att.name}"${details ? ` ${details}` : ''} />`);
+      }
+    }
+
+    const baseText =
+      trimmed ||
+      (imageAttachments.length > 0 && fileBlocks.length === 0
+        ? 'Please analyze the attached image(s).'
+        : 'Please review the attached file(s).');
+
+    const llmMessage = fileBlocks.length > 0 ? `${baseText}\n\n${fileBlocks.join('\n\n')}` : baseText;
+    const displayMessage = trimmed || ready.map(att => `[${att.name}]`).join(' ');
+
+    return { displayMessage, llmMessage, imageAttachments, displayAttachments };
+  }
+
   async sendMessage() {
     await this.chatHistoryReady;
     if (this.chatPermissionSaving) return;
+    if (this.isAttachmentProcessing()) return;
     const chatInput = document.getElementById('chatInput');
-    const message = chatInput.value.trim();
+    const message = chatInput ? chatInput.value.trim() : '';
+    const readyAttachments = this.getReadyAttachments();
 
-    if (!message) return;
+    if (!message && readyAttachments.length === 0) return;
 
     // Exit history browsing mode when sending message
     if (this.messageHistory.isBrowsing) {
@@ -3895,14 +4331,24 @@ class ChatManager {
       return;
     }
 
+    const { displayMessage, llmMessage, imageAttachments, displayAttachments } = this.buildComposedPrompt(
+      message,
+      readyAttachments
+    );
+
     // Initialize the conversation state
     this.startConversation();
     const requestId = this.conversationState.currentRequestId;
 
+    // Clear composer input and pending attachments
+    if (chatInput) {
+      chatInput.value = '';
+      chatInput.style.height = 'auto';
+    }
+    this.clearPendingAttachments();
+
     // Add user message to chat
-    this.addMessageToChat(message, 'user');
-    chatInput.value = '';
-    chatInput.style.height = 'auto';
+    this.addMessageToChat(displayMessage, 'user', false, { attachments: displayAttachments });
 
     // Show typing indicator and thinking process
     this.showThinkingProcess && this.addThinkingMessage('Analyzing your question...');
@@ -3910,7 +4356,7 @@ class ChatManager {
 
     try {
       // Send to LLM via MCP or direct API
-      const response = await this.sendToLLM(message);
+      const response = await this.sendToLLM(llmMessage, { attachments: imageAttachments });
       this.removeTypingIndicator();
       this.addMessageToChat(response, 'assistant');
     } catch (error) {
@@ -4167,6 +4613,7 @@ class ChatManager {
       const conversationHistory = await this.buildConversationHistory(message, {
         signal: requestAbortController.signal,
         onProviderRequest: options.onProviderRequest,
+        attachments: options.attachments,
       });
       this.throwIfConversationAborted(requestAbortController);
       await this.displayAvailableToolsInThinking();
@@ -5606,14 +6053,14 @@ class ChatManager {
     if (this.contextModeEnabled) {
       console.log('Context mode enabled: sending only current message');
       // Add only the new user message
-      history.push(this.getTranscriptService().createTurnStartMessage(newMessage));
+      history.push(this.getTranscriptService().createTurnStartMessage(newMessage, options.attachments));
       return history;
     }
 
     this.getTranscriptService().appendSavedHistory(history, this.conversationState?.historyMessageId);
 
     // Add the new user message
-    history.push(this.getTranscriptService().createTurnStartMessage(newMessage));
+    history.push(this.getTranscriptService().createTurnStartMessage(newMessage, options.attachments));
 
     return history;
   }
@@ -9286,8 +9733,9 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     return context;
   }
 
-  addMessageToChat(message, sender, isError = false) {
+  addMessageToChat(message, sender, isError = false, extra = null) {
     const timestamp = new Date().toISOString();
+    const attachments = extra && typeof extra === 'object' && Array.isArray(extra.attachments) ? extra.attachments : [];
 
     // Add to configuration manager for persistence (existing ChatBox feature)
     const messageId = this.configManager.addChatMessage(message, sender, timestamp, isError);
@@ -9307,11 +9755,12 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       metadata: {
         source: 'direct_message',
         visible: true,
+        attachmentCount: attachments.length,
       },
     });
 
     // Display the message in UI
-    this.displayChatMessage(message, sender, timestamp, messageId);
+    this.displayChatMessage(message, sender, timestamp, messageId, attachments);
   }
 
   copyMessage(messageId) {
@@ -9405,6 +9854,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       chatInput.value = '';
       chatInput.style.height = 'auto'; // Reset height for auto-resize
     }
+    this.clearPendingAttachments();
   }
 
   exportChatHistory(format = 'json') {
@@ -9530,7 +9980,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   /**
    * Display a single chat message (used for history and new messages)
    */
-  displayChatMessage(message, sender, timestamp, messageId) {
+  displayChatMessage(message, sender, timestamp, messageId, attachments = []) {
     const messagesContainer = document.getElementById('chatMessages');
     if (!messagesContainer) return;
     const messageDiv = document.createElement('div');
@@ -9544,6 +9994,33 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     // Only the user's turn carries an avatar; assistant replies use the full width.
     const icon = sender === 'user' ? `<div class="message-icon"><i class="fas fa-user"></i></div>` : '';
     messageDiv.innerHTML = `<div class="message-content">${icon}<div class="message-text rendered-markdown" id="${safeDisplayId}" data-selectable-text tabindex="0">${safeMessage}</div><div class="message-actions"><button class="copy-message-btn" onclick="chatManager.copyMessage('${safeDisplayId}')" title="Copy message"><i class="fas fa-copy"></i></button></div></div><div class="message-time">${displayTime}</div>`;
+
+    if (Array.isArray(attachments) && attachments.length > 0) {
+      const textEl = messageDiv.querySelector('.message-text');
+      if (textEl) {
+        const attachWrap = document.createElement('div');
+        attachWrap.className = 'message-attachments';
+        for (const att of attachments) {
+          if (att.kind === 'image' && att.dataUrl) {
+            const img = document.createElement('img');
+            img.className = 'message-attachment-image';
+            img.src = att.dataUrl;
+            img.alt = att.name || 'Attached image';
+            img.title = att.name || 'Attached image';
+            attachWrap.appendChild(img);
+          } else {
+            const pill = document.createElement('span');
+            pill.className = 'message-attachment-file';
+            pill.innerHTML = '<i class="fas fa-file-alt" aria-hidden="true"></i>';
+            const label = document.createElement('span');
+            label.textContent = att.name || 'file';
+            pill.appendChild(label);
+            attachWrap.appendChild(pill);
+          }
+        }
+        textEl.prepend(attachWrap);
+      }
+    }
 
     messagesContainer.appendChild(messageDiv);
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
@@ -12192,7 +12669,6 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     } else {
       // Conversation ended - restore normal state
       if (sendBtn) {
-        sendBtn.disabled = !!this.chatPermissionSaving;
         sendBtn.innerHTML = '<i class="fas fa-paper-plane"></i>';
         sendBtn.classList.remove('processing');
       }
@@ -12207,6 +12683,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         toggleChatBtn.classList.remove('ai-processing');
       }
     }
+    this.updateSendButtonState();
   }
 
   scheduleStreamFrame(callback) {

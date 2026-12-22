@@ -412,8 +412,8 @@
   font-family: inherit;
   font-size: 14px;
   line-height: 1.4;
-  max-height: 120px;
-  min-height: 20px;
+  max-height: 144px;
+  min-height: 40px;
 }
 
 #chatInput::placeholder {
