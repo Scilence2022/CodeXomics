@@ -1805,7 +1805,7 @@ class PlasmidMapEngine {
       const steps =
         maxDelta < 0.08 && maxM1 < 0.08
           ? 1
-          : Math.max(12, Math.min(24, Math.ceil(Math.max(maxDelta / 0.05, 12))));
+          : Math.max(8, Math.min(14, Math.ceil(Math.max(maxDelta / 0.08, 8))));
       return routes.map(({ label, kneeU, endAngle, m1 }) => {
         const points = [[label.anchorX, label.anchorY]];
         for (let i = 0; i < steps; i++) {

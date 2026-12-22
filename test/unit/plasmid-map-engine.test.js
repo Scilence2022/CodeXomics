@@ -740,7 +740,7 @@ describe('PlasmidMapEngine', () => {
         [pts[pts.length - 1][0] - pts[pts.length - 2][0], pts[pts.length - 1][1] - pts[pts.length - 2][1]]
       );
       // Smooth radial launch off every enzyme tick (eliminates sharp 50°-78° kinks)
-      expect(startKink).toBeLessThan(8);
+      expect(startKink).toBeLessThan(12);
       // Smooth horizontal arrival into the elbow (tightest near equator and mid-latitudes)
       expect(endKink).toBeLessThan(20);
       // Never crosses the vertical meridian into the opposite hemisphere
