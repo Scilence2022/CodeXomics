@@ -2,6 +2,10 @@
   "window": {
     "title": "设置",
     "open": "打开设置",
+    "save": "保存",
+    "saveTitle": "保存更改",
+    "saveLabel": "保存更改",
+    "saveDisabled": "没有未保存的更改",
     "resetPosition": "重置位置和大小",
     "resetPositionLabel": "重置位置和大小",
     "close": "关闭设置（Esc）",

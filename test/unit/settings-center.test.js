@@ -553,3 +553,179 @@ it('opens Skills directly, loads previews on demand and updates the enabled coun
     delete window.multiAgentSettingsManager;
   }
 });
+
+describe('SettingsCenter unified save button', () => {
+  it('starts disabled, activates on changes, and deactivates when reverted', async () => {
+    center = mount();
+    center.open('general.appearance');
+    await flush();
+
+    const saveBtn = document.getElementById('settingsCenterSaveBtn');
+    expect(saveBtn).not.toBeNull();
+    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.classList.contains('has-changes')).toBe(false);
+
+    const compact = document.getElementById('compactMode');
+    compact.checked = !compact.checked;
+    compact.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(saveBtn.disabled).toBe(false);
+    expect(saveBtn.classList.contains('has-changes')).toBe(true);
+    expect(center.hasUnsavedChanges()).toBe(true);
+
+    // Reverting to the original value deactivates Save
+    compact.checked = !compact.checked;
+    compact.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.classList.contains('has-changes')).toBe(false);
+    expect(center.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('saves all dirty hosts when clicked and resets button state', async () => {
+    center = mount();
+    const onGeneralSave = vi.fn();
+    const onSearchSave = vi.fn();
+    document.getElementById('saveGeneralSettings').addEventListener('click', onGeneralSave);
+    document.getElementById('searchSettingsSave').addEventListener('click', onSearchSave);
+
+    center.open('general.appearance');
+    await flush();
+    const compact = document.getElementById('compactMode');
+    compact.checked = !compact.checked;
+    compact.dispatchEvent(new Event('change', { bubbles: true }));
+
+    center.open('view.search');
+    await flush();
+    const contextLen = document.getElementById('searchContextLength');
+    contextLen.value = '42';
+    contextLen.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const saveBtn = document.getElementById('settingsCenterSaveBtn');
+    expect(saveBtn.disabled).toBe(false);
+
+    saveBtn.click();
+    await flush();
+
+    expect(onGeneralSave).toHaveBeenCalledTimes(1);
+    expect(onSearchSave).toHaveBeenCalledTimes(1);
+    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.classList.contains('has-changes')).toBe(false);
+  });
+
+  it('deactivates when a panel footer Save button is clicked directly', async () => {
+    center = mount();
+    center.open('general.appearance');
+    await flush();
+
+    const compact = document.getElementById('compactMode');
+    compact.checked = !compact.checked;
+    compact.dispatchEvent(new Event('change', { bubbles: true }));
+
+    const saveBtn = document.getElementById('settingsCenterSaveBtn');
+    expect(saveBtn.disabled).toBe(false);
+
+    document.getElementById('saveGeneralSettings').click();
+    await flush();
+
+    expect(saveBtn.disabled).toBe(true);
+  });
+
+  it('syncs per-provider LLM save without clearing other edited providers', async () => {
+    center = mount();
+    center.open('ai.providers');
+    await flush();
+
+    const openaiKey = document.getElementById('openaiApiKey');
+    const anthropicKey = document.getElementById('anthropicApiKey');
+    openaiKey.value = 'sk-openai-test';
+    openaiKey.dispatchEvent(new Event('input', { bubbles: true }));
+    anthropicKey.value = 'sk-anthropic-test';
+    anthropicKey.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const saveBtn = document.getElementById('settingsCenterSaveBtn');
+    expect(saveBtn.disabled).toBe(false);
+
+    // Saving only OpenAI keeps Anthropic dirty
+    document.getElementById('saveOpenaiProviderBtn').click();
+    await flush();
+    expect(saveBtn.disabled).toBe(false);
+
+    // Saving Anthropic clears the remaining change
+    document.getElementById('saveAnthropicProviderBtn').click();
+    await flush();
+    expect(saveBtn.disabled).toBe(true);
+  });
+
+  it('ignores auto-saving controls such as language, plasmid, and literature', async () => {
+    center = mount();
+    const saveBtn = document.getElementById('settingsCenterSaveBtn');
+
+    center.open('general.appearance');
+    await flush();
+    const lang = document.getElementById('languageSelect');
+    if (lang) {
+      lang.value = lang.options[lang.options.length - 1]?.value || 'zh-CN';
+      lang.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    expect(saveBtn.disabled).toBe(true);
+
+    center.open('view.plasmid');
+    await flush();
+    const colorMode = document.getElementById('plasmidColorMode');
+    colorMode.value = 'strand';
+    colorMode.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(saveBtn.disabled).toBe(true);
+
+    center.open('ai.literature');
+    await flush();
+    const pageSize = document.getElementById('settingsLiteraturePageSize');
+    pageSize.value = '25';
+    pageSize.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(saveBtn.disabled).toBe(true);
+  });
+
+  it('keeps the host dirty when validation fails on Save', async () => {
+    center = mount();
+    center.open('view.search');
+    await flush();
+
+    const timeout = document.getElementById('searchTimeout');
+    timeout.value = '301';
+    timeout.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const saveBtn = document.getElementById('settingsCenterSaveBtn');
+    expect(saveBtn.disabled).toBe(false);
+
+    saveBtn.click();
+    await flush();
+
+    expect(saveBtn.disabled).toBe(false);
+    expect(center.hasUnsavedChanges()).toBe(true);
+  });
+
+  it('supports Cmd/Ctrl+S shortcut and clears dirty state on close', async () => {
+    center = mount();
+    const onGeneralSave = vi.fn();
+    document.getElementById('saveGeneralSettings').addEventListener('click', onGeneralSave);
+
+    center.open('general.appearance');
+    await flush();
+    const compact = document.getElementById('compactMode');
+    compact.checked = !compact.checked;
+    compact.dispatchEvent(new Event('change', { bubbles: true }));
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, cancelable: true }));
+    await flush();
+    expect(onGeneralSave).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('settingsCenterSaveBtn').disabled).toBe(true);
+
+    // Dirty again, then close -> resets on reopen
+    compact.checked = !compact.checked;
+    compact.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.getElementById('settingsCenterSaveBtn').disabled).toBe(false);
+
+    center.close();
+    expect(document.getElementById('settingsCenterSaveBtn').disabled).toBe(true);
+  });
+});

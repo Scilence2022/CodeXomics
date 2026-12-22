@@ -84,6 +84,12 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
   color: var(--text-secondary);
 }
 
+.settings-center-titlebar .modal-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .settings-center-titlebar .modal-controls button {
   background: none;
   border: none;
@@ -100,6 +106,45 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
 .settings-center-titlebar .modal-controls button:hover {
   background: var(--bg-tertiary);
   color: var(--text-primary);
+}
+
+.settings-center-titlebar .modal-controls .settings-center-save-btn {
+  width: auto;
+  height: 30px;
+  padding: 0 12px;
+  gap: 6px;
+  margin-inline-end: 4px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: var(--settings-secondary-size);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.settings-center-titlebar .modal-controls .settings-center-save-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-center-titlebar .modal-controls .settings-center-save-btn:disabled:hover {
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+}
+
+.settings-center-titlebar .modal-controls .settings-center-save-btn.has-changes:not(:disabled) {
+  background: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #ffffff;
+}
+
+.settings-center-titlebar .modal-controls .settings-center-save-btn.has-changes:not(:disabled):hover {
+  background: color-mix(in srgb, var(--primary-color) 88%, #000000);
+  border-color: color-mix(in srgb, var(--primary-color) 88%, #000000);
+  color: #ffffff;
 }
 
 .settings-center-layout {

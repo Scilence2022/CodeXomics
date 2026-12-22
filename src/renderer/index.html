@@ -5945,6 +5945,19 @@ Supported formats:
           <div class="modal-controls">
             <button
               type="button"
+              id="settingsCenterSaveBtn"
+              class="settings-center-save-btn"
+              disabled
+              title="No unsaved changes"
+              aria-label="Save changes"
+              data-i18n-title="settings:window.saveDisabled"
+              data-i18n-aria-label="settings:window.saveLabel"
+            >
+              <i class="fas fa-save" aria-hidden="true"></i>
+              <span data-i18n="settings:window.save">Save</span>
+            </button>
+            <button
+              type="button"
               class="settings-center-reset-position"
               title="Reset Position &amp; Size"
               aria-label="Reset position and size"

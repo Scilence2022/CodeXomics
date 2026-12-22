@@ -32,20 +32,20 @@ class SettingsCenter {
    * `native` hosts are rendered by this class.
    */
   static HOSTS = Object.freeze({
-    general: { modalId: 'generalSettingsModal', hidesTabs: true },
-    views: { modalId: 'viewSettingsModal' },
+    general: { modalId: 'generalSettingsModal', hidesTabs: true, saveButton: '#saveGeneralSettings' },
+    views: { modalId: 'viewSettingsModal', saveButton: '#saveViewSettingsBtn' },
     plasmid: { modalId: 'plasmidSettingsModal' },
-    tracks: { modalId: 'trackSettingsModal', wrapper: 'tracks' },
-    geneDetails: { modalId: 'geneDetailSettingsModal' },
-    search: { modalId: 'searchSettingsModal' },
-    llm: { modalId: 'llmConfigModal' },
-    chatbox: { modalId: 'chatboxSettingsModal' },
-    agents: { modalId: 'multiAgentSettingsModal' },
-    mcp: { modalId: 'mcpSettingsModal' },
+    tracks: { modalId: 'trackSettingsModal', wrapper: 'tracks', saveButton: '#applyTrackSettings' },
+    geneDetails: { modalId: 'geneDetailSettingsModal', saveButton: '#saveGeneDetailSettingsBtn' },
+    search: { modalId: 'searchSettingsModal', saveButton: '#searchSettingsSave' },
+    llm: { modalId: 'llmConfigModal', saveButton: '#saveLLMConfigBtn' },
+    chatbox: { modalId: 'chatboxSettingsModal', saveButton: '#chatboxSaveSettingsBtn' },
+    agents: { modalId: 'multiAgentSettingsModal', saveButton: '#saveMultiAgentSettingsBtn' },
+    mcp: { modalId: 'mcpSettingsModal', saveButton: '#saveMCPSettingsBtn' },
     literature: { native: true, aliasModalId: 'literatureSettingsModal' },
-    external: { modalId: 'externalToolsModal' },
+    external: { modalId: 'externalToolsModal', saveButton: '#saveExternalTools' },
     blast: { native: true },
-    plugins: { modalId: 'pluginManagementModal' },
+    plugins: { modalId: 'pluginManagementModal', saveButton: '#savePluginSettings', saveScope: '#settings-plugins-tab' },
   });
 
   static PANES = Object.freeze([
@@ -389,6 +389,10 @@ class SettingsCenter {
     this.modalToHost = new Map();
     this.visitedHosts = new Set(); // hosts loaded during the current opening
     this.loadingHosts = new Map();
+    this.hostSnapshots = new Map(); // hostId -> Map<controlKey, value>
+    this.dirtyHosts = new Set();
+    this.saveButton = null;
+    this.saving = false;
     this.selection = 0;
     this.closing = false;
     this.searchIndex = null;
@@ -426,6 +430,7 @@ class SettingsCenter {
     this.paneTitle = this.modal.querySelector('#settingsCenterPaneTitle');
     this.paneDescription = this.modal.querySelector('#settingsCenterPaneDescription');
     this.paneIcon = this.modal.querySelector('#settingsCenterPaneIcon');
+    this.saveButton = this.modal.querySelector('#settingsCenterSaveBtn');
 
     this.renderNav();
     this.createHosts();
@@ -434,6 +439,7 @@ class SettingsCenter {
     this.bindEvents();
     this.listen(window, 'app-language-changed', () => this.updateLanguage());
     this.updateLanguage();
+    this.updateSaveButtonState();
     this.registerWindowBehavior();
 
     this.initialized = true;
@@ -507,6 +513,7 @@ class SettingsCenter {
     const pane = this.activePaneId && this.getPane(this.activePaneId);
     if (pane) this.renderPaneHeader(pane);
     if (this.activeHost === 'blast') this.renderBlastStatus();
+    this.updateSaveButtonState();
     this.searchIndex = null;
     if (!this.results.hidden && this.searchInput.value.trim()) this.runSearch(this.searchInput.value);
   }
@@ -567,6 +574,9 @@ class SettingsCenter {
       if (mutations.some(mutation => mutation.target === modal)) this.onModalStateChange(hostId, modal);
       if (mutations.some(mutation => mutation.addedNodes.length || mutation.removedNodes.length)) {
         this.searchIndex = null;
+        if (!this.dirtyHosts.has(hostId) && this.hostSnapshots.has(hostId)) {
+          this.captureBaseline(hostId);
+        }
       }
       if (
         mutations.some(
@@ -647,6 +657,7 @@ class SettingsCenter {
     this.modal
       .querySelectorAll('.settings-center-close')
       .forEach(button => button.addEventListener('click', () => this.close()));
+    this.saveButton?.addEventListener('click', () => this.saveAllDirtyHosts());
     this.modal.querySelector('.settings-center-reset-position')?.addEventListener('click', () => {
       window.modalDragManager?.resetPosition?.('#settingsCenterModal');
       window.resizableModalManager?.resetSize?.('#settingsCenterModal');
@@ -667,6 +678,9 @@ class SettingsCenter {
     });
 
     this.hostsContainer.addEventListener('keydown', event => this.onHostTabKeydown(event));
+    this.hostsContainer.addEventListener('input', event => this.onHostControlChange(event));
+    this.hostsContainer.addEventListener('change', event => this.onHostControlChange(event));
+    this.hostsContainer.addEventListener('click', event => this.onHostClick(event));
 
     // Generic modal code (a shared `.modal-close` handler, "close all dialogs")
     // may hide the window directly; treat that as closing it.
@@ -733,10 +747,13 @@ class SettingsCenter {
     if (opening) {
       this.lastFocused = document.activeElement;
       this.visitedHosts.clear();
+      this.hostSnapshots.clear();
+      this.dirtyHosts.clear();
       this.isOpen = true;
       this.modal.classList.add('show');
       this.modal.setAttribute('aria-hidden', 'false');
       document.body.classList.add('settings-center-open');
+      this.updateSaveButtonState();
     }
 
     this.selectPane(pane, options);
@@ -761,6 +778,9 @@ class SettingsCenter {
       document.body.classList.remove('settings-center-open');
       this.isOpen = false;
       this.activeHost = null;
+      this.dirtyHosts.clear();
+      this.hostSnapshots.clear();
+      this.updateSaveButtonState();
       this.clearSearch();
     } finally {
       this.closing = false;
@@ -837,9 +857,11 @@ class SettingsCenter {
         hostElement.removeAttribute('aria-busy');
         if (this.activeHost !== hostId) this.leaveHost(hostId);
       }
+      if (!this.dirtyHosts.has(hostId)) this.captureBaseline(hostId);
     } else {
       this.visitedHosts.add(hostId);
       this.markShown(hostId);
+      if (!this.hostSnapshots.has(hostId)) this.captureBaseline(hostId);
       if (hostId === 'literature') this.renderLiterature();
       if (hostId === 'blast') this.renderBlastStatus();
       if (hostId === 'views') window.genomeBrowser?.viewManager?.startCacheStatsPolling?.();
@@ -1056,11 +1078,193 @@ class SettingsCenter {
   }
 
   // ---------------------------------------------------------------------------
+  // Dirty tracking & unified Save
+  // ---------------------------------------------------------------------------
+
+  isTrackableControl(hostId, element) {
+    const host = SettingsCenter.HOSTS[hostId];
+    if (!host?.saveButton || !element?.matches?.('input, select, textarea')) return false;
+    if (
+      element.matches(
+        'input[type="file"], input[type="search"], input[type="button"], input[type="submit"], input[type="reset"], input[type="hidden"]'
+      )
+    ) {
+      return false;
+    }
+    if (element.closest('.settings-center-hidden')) return false;
+    if (host.saveScope && !element.closest(host.saveScope)) return false;
+    if (hostId === 'general' && (element.id === 'languageSelect' || element.closest('#toolbar-tab, #about-tab'))) {
+      return false;
+    }
+    if (hostId === 'agents' && element.closest('#skills-tab')) return false;
+    return true;
+  }
+
+  getTrackableControls(hostId, root = null) {
+    const host = SettingsCenter.HOSTS[hostId];
+    const modal = this.adoptedModals.get(hostId);
+    if (!host?.saveButton || !modal) return [];
+    const scope = root || (host.saveScope ? modal.querySelector(host.saveScope) : modal);
+    if (!scope) return [];
+    return [...scope.querySelectorAll('input, select, textarea')].filter(el => this.isTrackableControl(hostId, el));
+  }
+
+  static controlKey(element, index) {
+    if (element.id) return element.id;
+    if (element.name) return `${element.name}:${element.type === 'radio' ? element.value : index}`;
+    return `#${index}`;
+  }
+
+  static controlValue(element) {
+    return element.type === 'checkbox' || element.type === 'radio' ? Boolean(element.checked) : String(element.value ?? '');
+  }
+
+  captureHostSnapshot(hostId) {
+    const host = SettingsCenter.HOSTS[hostId];
+    if (!host?.saveButton || !this.adoptedModals.has(hostId)) return null;
+    const snapshot = new Map();
+    const controls = this.getTrackableControls(hostId);
+    controls.forEach((el, index) => {
+      snapshot.set(SettingsCenter.controlKey(el, index), SettingsCenter.controlValue(el));
+    });
+    return snapshot;
+  }
+
+  static snapshotsEqual(a, b) {
+    if (!a || !b || a.size !== b.size) return false;
+    for (const [key, value] of a) {
+      if (!b.has(key) || b.get(key) !== value) return false;
+    }
+    return true;
+  }
+
+  captureBaseline(hostId) {
+    const snapshot = this.captureHostSnapshot(hostId);
+    if (snapshot) this.hostSnapshots.set(hostId, snapshot);
+  }
+
+  markHostClean(hostId) {
+    this.captureBaseline(hostId);
+    this.dirtyHosts.delete(hostId);
+    this.updateSaveButtonState();
+  }
+
+  refreshHostDirtyState(hostId) {
+    if (!SettingsCenter.HOSTS[hostId]?.saveButton || !this.hostSnapshots.has(hostId)) return;
+    const current = this.captureHostSnapshot(hostId);
+    const baseline = this.hostSnapshots.get(hostId);
+    if (!current || !baseline) return;
+    if (SettingsCenter.snapshotsEqual(baseline, current)) {
+      this.dirtyHosts.delete(hostId);
+    } else {
+      this.dirtyHosts.add(hostId);
+    }
+    this.updateSaveButtonState();
+  }
+
+  syncBaselineForContainer(hostId, container) {
+    const baseline = this.hostSnapshots.get(hostId);
+    if (!baseline || !container) {
+      this.markHostClean(hostId);
+      return;
+    }
+    const controls = this.getTrackableControls(hostId);
+    controls.forEach((el, index) => {
+      if (container.contains(el)) {
+        baseline.set(SettingsCenter.controlKey(el, index), SettingsCenter.controlValue(el));
+      }
+    });
+    this.refreshHostDirtyState(hostId);
+  }
+
+  hasInvalidControls(hostId) {
+    return this.getTrackableControls(hostId).some(el => !el.disabled && el.validity && !el.validity.valid);
+  }
+
+  hasUnsavedChanges() {
+    return this.dirtyHosts.size > 0;
+  }
+
+  onHostControlChange(event) {
+    if (this.saving || !this.isOpen) return;
+    const hostId = event.target?.closest?.('.settings-center-host')?.dataset.host;
+    if (!hostId || this.loadingHosts.has(hostId) || !this.isTrackableControl(hostId, event.target)) return;
+    this.refreshHostDirtyState(hostId);
+  }
+
+  onHostClick(event) {
+    if (this.saving || !this.isOpen) return;
+    const button = event.target?.closest?.('button');
+    if (!button) return;
+    const hostId = button.closest('.settings-center-host')?.dataset.host;
+    const host = hostId && SettingsCenter.HOSTS[hostId];
+    if (!host?.saveButton || this.loadingHosts.has(hostId)) return;
+
+    if (button.matches(host.saveButton)) {
+      queueMicrotask(() => {
+        if (!this.hasInvalidControls(hostId)) this.markHostClean(hostId);
+      });
+      return;
+    }
+
+    if (hostId === 'llm' && button.matches('[id^="save"][id$="ProviderBtn"]')) {
+      const panel = button.closest('.provider-config');
+      queueMicrotask(() => {
+        if (!this.hasInvalidControls(hostId)) this.syncBaselineForContainer(hostId, panel);
+      });
+      return;
+    }
+
+    if (!button.matches(SettingsCenter.TAB_BUTTON_SELECTOR)) {
+      queueMicrotask(() => this.refreshHostDirtyState(hostId));
+    }
+  }
+
+  updateSaveButtonState() {
+    if (!this.saveButton) return;
+    const dirty = this.dirtyHosts.size > 0;
+    this.saveButton.disabled = !dirty || this.saving;
+    this.saveButton.classList.toggle('has-changes', dirty);
+    const titleKey = dirty ? 'window.saveTitle' : 'window.saveDisabled';
+    this.saveButton.setAttribute('data-i18n-title', `settings:${titleKey}`);
+    this.saveButton.title = this.t(titleKey, dirty ? 'Save changes' : 'No unsaved changes');
+  }
+
+  async saveAllDirtyHosts() {
+    if (this.saving || this.dirtyHosts.size === 0) return false;
+    this.saving = true;
+    this.updateSaveButtonState();
+    const targets = [...this.dirtyHosts];
+    let allSaved = true;
+    try {
+      for (const hostId of targets) {
+        const host = SettingsCenter.HOSTS[hostId];
+        const modal = this.adoptedModals.get(hostId);
+        const saveBtn = host?.saveButton && modal?.querySelector(host.saveButton);
+        if (!saveBtn) continue;
+        saveBtn.click();
+        await Promise.resolve();
+        if (this.hasInvalidControls(hostId)) {
+          allSaved = false;
+        } else {
+          this.markHostClean(hostId);
+        }
+      }
+    } finally {
+      this.saving = false;
+      this.updateSaveButtonState();
+    }
+    return allSaved;
+  }
+
+  // ---------------------------------------------------------------------------
   // Keyboard
   // ---------------------------------------------------------------------------
 
   onDocumentKeydown(event) {
-    if (!this.isOpen || event.defaultPrevented || event.isComposing || !['Escape', 'Tab'].includes(event.key)) return;
+    if (!this.isOpen || event.defaultPrevented || event.isComposing) return;
+    const isSaveShortcut = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's';
+    if (!isSaveShortcut && !['Escape', 'Tab'].includes(event.key)) return;
     // A dialog opened from a panel (add server, confirm, ...) closes first
     const otherDialog = [
       ...document.querySelectorAll('.modal, .literature-settings-modal-overlay, .notification-overlay'),
@@ -1071,6 +1275,12 @@ class SettingsCenter {
         (element.classList.contains('show') || element.getClientRects().length > 0)
     );
     if (otherDialog) return;
+    if (isSaveShortcut) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.dirtyHosts.size > 0) this.saveAllDirtyHosts();
+      return;
+    }
     if (event.key === 'Tab') {
       this.trapTabFocus(event);
       return;
@@ -1551,6 +1761,7 @@ class SettingsCenter {
     this.searchIndex = null;
     this.updateUnavailableNotice('tracks');
     if (this.activeHost === 'tracks') this.markShown('tracks');
+    this.markHostClean('tracks');
   }
 
   updateTrackPicker(type, fileId = null) {
