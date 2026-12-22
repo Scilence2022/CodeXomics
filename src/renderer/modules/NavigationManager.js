@@ -2,6 +2,9 @@
  * NavigationManager - Handles navigation, search, zoom, and position management
  */
 class NavigationManager {
+  static KEYBOARD_PAN_STEP_RATIO = 0.1;
+  static KEYBOARD_ZOOM_FACTOR = 1.5;
+
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
     this.searchResults = [];
@@ -96,9 +99,11 @@ class NavigationManager {
     this.handleDocumentMouseMove = this.handleDocumentMouseMove.bind(this);
     this.handleDocumentMouseUp = this.handleDocumentMouseUp.bind(this);
     this.handleWheelZoom = this.handleWheelZoom.bind(this);
+    this.handleDocumentKeyDown = this.handleDocumentKeyDown.bind(this);
     document.addEventListener('mousemove', this.handleDocumentMouseMove);
     document.addEventListener('mouseup', this.handleDocumentMouseUp);
     document.addEventListener('wheel', this.handleWheelZoom, { passive: false });
+    document.addEventListener('keydown', this.handleDocumentKeyDown);
   }
 
   // Navigation methods
@@ -109,7 +114,7 @@ class NavigationManager {
    * instead of moving currentPosition to somewhere nothing can render.
    */
   getPagingContext() {
-    const chromosome = document.getElementById('chromosomeSelect').value;
+    const chromosome = document.getElementById('chromosomeSelect')?.value;
     if (!chromosome || !this.genomeBrowser.currentSequence || !this.genomeBrowser.currentSequence[chromosome]) {
       return null;
     }
@@ -131,13 +136,134 @@ class NavigationManager {
     this.genomeBrowser.updateStatistics(chromosome, sequence);
     this.genomeBrowser.displayGenomeView(chromosome, sequence);
     // Update navigation bar
-    this.genomeBrowser.genomeNavigationBar.update();
+    this.genomeBrowser.genomeNavigationBar?.update();
 
     // Update current view title with new position (from navigation buttons)
     if (this.genomeBrowser.viewManager) {
       this.genomeBrowser.viewManager.updateCurrentViewPosition(chromosome, newStart + 1, newEnd, {
         source: 'navigation',
       });
+    }
+  }
+
+  /**
+   * Pan the current genomic view left or right by a fraction of the visible range.
+   */
+  panByKeyboard(direction, stepRatio = NavigationManager.KEYBOARD_PAN_STEP_RATIO) {
+    const ctx = this.getPagingContext();
+    if (!ctx) return false;
+
+    const { chromosome, sequence, range } = ctx;
+    const step = Math.max(1, Math.floor(range * stepRatio));
+    const currentStart = this.genomeBrowser.currentPosition.start;
+
+    let newStart = currentStart;
+    if (direction === 'left') {
+      if (this.circularMode) {
+        newStart = (((currentStart - step) % sequence.length) + sequence.length) % sequence.length;
+      } else {
+        newStart = Math.max(0, currentStart - step);
+      }
+    } else if (direction === 'right') {
+      if (this.circularMode) {
+        newStart = (currentStart + step) % sequence.length;
+      } else {
+        const maxStart = Math.max(0, sequence.length - range);
+        newStart = Math.min(maxStart, currentStart + step);
+      }
+    } else {
+      return false;
+    }
+
+    const newEnd = this.circularMode ? newStart + range : Math.min(sequence.length, newStart + range);
+    this.applyPagedPosition(chromosome, sequence, newStart, newEnd);
+    return true;
+  }
+
+  /**
+   * Check whether a blocking modal or native dialog is currently open.
+   */
+  hasOpenModal() {
+    if (document.querySelector('dialog[open]')) return true;
+    const modals = document.querySelectorAll('.modal:not(.floating-tool-window)');
+    for (const modal of modals) {
+      if (modal.classList.contains('show')) return true;
+      const inlineDisplay = modal.style?.display;
+      if (inlineDisplay && inlineDisplay !== 'none') return true;
+    }
+    return false;
+  }
+
+  /**
+   * Determine whether the main genome browser should handle a global arrow key event.
+   */
+  shouldHandleKeyboardNavigation(e) {
+    if (!e || e.defaultPrevented || e.isComposing) return false;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    if (this.genomeBrowser?.plasmidView?.active) return false;
+
+    const target =
+      typeof Element !== 'undefined' && e.target instanceof Element ? e.target : document.activeElement;
+    if (target) {
+      if (
+        target.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || '') ||
+        target.closest?.('[contenteditable="true"], [contenteditable=""]')
+      ) {
+        return false;
+      }
+
+      if (
+        target.closest?.(
+          '[role="slider"], [role="spinbutton"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="tab"], [role="tablist"], [role="tree"], [role="treeitem"], [role="grid"], [role="combobox"], [role="separator"]'
+        )
+      ) {
+        return false;
+      }
+
+      if (
+        target.closest?.(
+          '.chat-panel, .sidebar, .floating-tool-window, #benchmarkInterface, [role="dialog"], dialog'
+        )
+      ) {
+        return false;
+      }
+    }
+
+    if (this.hasOpenModal()) return false;
+    return true;
+  }
+
+  /**
+   * Handle global arrow-key navigation in the main genome browser:
+   * - ArrowLeft / ArrowRight: pan left / right
+   * - ArrowUp / ArrowDown: zoom in / out
+   */
+  handleDocumentKeyDown(e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') {
+      return;
+    }
+
+    if (!this.shouldHandleKeyboardNavigation(e)) return;
+    if (!this.getPagingContext()) return;
+
+    switch (e.key) {
+      case 'ArrowLeft':
+        e.preventDefault();
+        this.panByKeyboard('left');
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        this.panByKeyboard('right');
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        this.zoomIn(NavigationManager.KEYBOARD_ZOOM_FACTOR);
+        break;
+      case 'ArrowDown':
+        e.preventDefault();
+        this.zoomOut(NavigationManager.KEYBOARD_ZOOM_FACTOR);
+        break;
     }
   }
 
@@ -2117,7 +2243,7 @@ class NavigationManager {
   // Draggable functionality for tracks
   makeDraggable(element, chromosome) {
     element.style.cursor = 'grab';
-    element.title = 'Drag left or right to navigate through the genome\nKeyboard: ← → arrows, Home, End';
+    element.title = 'Drag left or right to navigate through the genome\nKeyboard: ← → pan, ↑ ↓ zoom, Home, End';
 
     const handleMouseDown = e => {
       if (e.button !== 0) return;
@@ -2186,10 +2312,16 @@ class NavigationManager {
 
     // Add keyboard navigation
     element.setAttribute('tabindex', '0');
-    element.addEventListener('keydown', e => {
-      const sequence = this.genomeBrowser.currentSequence[chromosome];
+    const handleKeyDown = e => {
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) {
+        return;
+      }
+
+      const sequence = this.genomeBrowser.currentSequence?.[chromosome];
+      if (!sequence) return;
+
       const currentRange = this.genomeBrowser.currentPosition.end - this.genomeBrowser.currentPosition.start;
-      const step = Math.max(1, Math.floor(currentRange * 0.1));
+      const step = Math.max(1, Math.floor(currentRange * NavigationManager.KEYBOARD_PAN_STEP_RATIO));
 
       let newStart = this.genomeBrowser.currentPosition.start;
 
@@ -2209,9 +2341,17 @@ class NavigationManager {
             // Wrap around using modulo
             newStart = newStart % sequence.length;
           } else {
-            newStart = Math.min(sequence.length - currentRange, this.genomeBrowser.currentPosition.start + step);
+            newStart = Math.min(Math.max(0, sequence.length - currentRange), this.genomeBrowser.currentPosition.start + step);
           }
           break;
+        case 'ArrowUp':
+          e.preventDefault();
+          this.zoomIn(NavigationManager.KEYBOARD_ZOOM_FACTOR);
+          return;
+        case 'ArrowDown':
+          e.preventDefault();
+          this.zoomOut(NavigationManager.KEYBOARD_ZOOM_FACTOR);
+          return;
         case 'Home':
           newStart = 0;
           break;
@@ -2224,19 +2364,24 @@ class NavigationManager {
 
       e.preventDefault();
 
-      const newEnd = newStart + currentRange;
+      const newEnd = this.circularMode ? newStart + currentRange : Math.min(sequence.length, newStart + currentRange);
 
       // In circular mode, newEnd can exceed sequence length (wrapping)
       this.genomeBrowser.currentPosition = { start: newStart, end: newEnd };
       this.genomeBrowser.updateStatistics(chromosome, sequence);
       this.genomeBrowser.displayGenomeView(chromosome, sequence);
-      this.genomeBrowser.genomeNavigationBar.update();
+      this.genomeBrowser.genomeNavigationBar?.update();
 
       // Update current view title with new position (from circular drag)
       if (this.genomeBrowser.viewManager) {
         this.genomeBrowser.viewManager.updateCurrentViewPosition(chromosome, newStart + 1, newEnd, { source: 'drag' });
       }
-    });
+    };
+    if (element._handleDragKeyDown) {
+      element.removeEventListener('keydown', element._handleDragKeyDown);
+    }
+    element.addEventListener('keydown', handleKeyDown);
+    element._handleDragKeyDown = handleKeyDown;
   }
 
   getEffectiveWidth(element) {
@@ -3219,6 +3364,7 @@ class NavigationManager {
     document.removeEventListener('mousemove', this.handleDocumentMouseMove);
     document.removeEventListener('mouseup', this.handleDocumentMouseUp);
     document.removeEventListener('wheel', this.handleWheelZoom);
+    document.removeEventListener('keydown', this.handleDocumentKeyDown);
 
     console.log('🧹 [NavigationManager] Cleaned up resources');
   }
