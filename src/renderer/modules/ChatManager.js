@@ -5906,6 +5906,7 @@ class ChatManager {
       generatedAt: new Date().toISOString(),
       userQuery,
       dynamicToolsEnabled: true,
+      multiGenomeMode: Boolean(promptData?.multiGenomeMode),
       selectedToolCount: promptData?.toolCount || selectedTools.length,
       selectedBuiltInToolCount: promptData?.builtInToolsIncluded || 0,
       selectedRegistryToolCount: promptData?.registryToolsIncluded || 0,

@@ -9,6 +9,16 @@ const { ToolGateway, isFanoutSafeTool } = require('../../src/main/tool-gateway.j
 const TurnRecovery = require('../../src/renderer/modules/chat/services/TurnRecovery.js');
 const ToolCallReview = require('../../src/renderer/modules/chat/services/ToolCallReview.js');
 const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
+const StrictAutomaticEvaluator = require('../../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js');
+if (typeof globalThis.window === 'undefined') globalThis.window = {};
+if (typeof globalThis.BenchmarkEvaluatorBase === 'undefined') {
+  require('../../src/renderer/modules/benchmark-suites/BenchmarkEvaluatorBase.js');
+  globalThis.BenchmarkEvaluatorBase = globalThis.window.BenchmarkEvaluatorBase;
+}
+require('../../src/renderer/modules/benchmark-suites/AutomaticSimpleSuite.js');
+require('../../src/renderer/modules/benchmark-suites/AutomaticComplexSuite.js');
+const AutomaticSimpleSuite = globalThis.window.AutomaticSimpleSuite;
+const AutomaticComplexSuite = globalThis.window.AutomaticComplexSuite;
 const BuiltInToolsIntegration = require('../../tools_registry/builtin_tools_integration.js');
 const { createAgentLoopHarness } = require('../helpers/agent-loop-harness.js');
 
@@ -265,5 +275,140 @@ describe('6. Document tabs do not trigger multi-genome mode and routing params v
     expect(review.invalidToolCalls).toEqual([]);
     expect(review.toolCalls).toHaveLength(1);
     expect(review.toolCalls[0].tool_name).toBe('delete_annotation');
+  });
+
+  it('allows windowId and expected_genome in StrictAutomaticEvaluator only on multi-genome turns', () => {
+    const adapter = new DynamicToolsSnapshotAdapter(snapshot, {});
+    const evaluator = new StrictAutomaticEvaluator({
+      assessmentMode: 'completion',
+      requireExecutionForCompletion: true,
+      validateToolCall: (name, parameters, options) => adapter.validateToolCall(name, parameters, options),
+    });
+    const simpleSuite = new AutomaticSimpleSuite();
+    const workspaceTest = simpleSuite.getTests().find(t => t.id === 'workspace_auto_01');
+    const calls = [
+      {
+        tool_name: 'set_display_mode',
+        parameters: { mode: 'plasmid', windowId: 'win_2_test', expected_genome: 'benchmark-circle.gbk' },
+      },
+    ];
+    const toolExecutions = [
+      { tool_name: 'set_display_mode', success: true, resultEvidence: { mode: 'plasmid' } },
+    ];
+
+    const multiGenomeResult = evaluator.evaluate(workspaceTest, {
+      actualResult: { nativeFunctionCalls: calls, executedFunctionCalls: calls },
+      llmInteractionData: {
+        request: { dynamicToolsAnalysis: { multiGenomeMode: true, selectedToolNames: ['set_display_mode'] } },
+        response: { functionCalls: calls, toolExecutions },
+      },
+    });
+    expect(multiGenomeResult.success).toBe(true);
+    expect(multiGenomeResult.errors).toEqual([]);
+
+    // Fallback detection for historical interaction logs without multiGenomeMode boolean
+    const legacyMultiGenomeResult = evaluator.evaluate(workspaceTest, {
+      actualResult: { nativeFunctionCalls: calls, executedFunctionCalls: calls },
+      llmInteractionData: {
+        request: {
+          dynamicToolsAnalysis: {
+            selectedToolNames: ['set_display_mode', 'compare_genomes', 'run_on_tabs', 'list_genome_tabs'],
+          },
+        },
+        response: { functionCalls: calls, toolExecutions },
+      },
+    });
+    expect(legacyMultiGenomeResult.success).toBe(true);
+
+    // Single-genome turns must still reject windowId/expected_genome
+    const singleGenomeResult = evaluator.evaluate(workspaceTest, {
+      actualResult: { nativeFunctionCalls: calls, executedFunctionCalls: calls },
+      llmInteractionData: {
+        request: { dynamicToolsAnalysis: { multiGenomeMode: false, selectedToolNames: ['set_display_mode'] } },
+        response: { functionCalls: calls, toolExecutions },
+      },
+    });
+    expect(singleGenomeResult.success).toBe(false);
+    expect(singleGenomeResult.errors.join(' ')).toContain('$.windowId is not allowed');
+  });
+
+  it('allows list_annotations in parallel with resolve_annotation_target before create_annotation_changeset', () => {
+    const adapter = new DynamicToolsSnapshotAdapter(snapshot, {});
+    const evaluator = new StrictAutomaticEvaluator({
+      assessmentMode: 'completion',
+      requireExecutionForCompletion: true,
+      validateToolCall: (name, parameters, options) => adapter.validateToolCall(name, parameters, options),
+    });
+    const complexSuite = new AutomaticComplexSuite();
+    const annotationTest = complexSuite.getTests().find(t => t.id === 'annotation_auto_complex_01');
+    const featureId = 'user_1797900806135_no41d6ezc';
+
+    const parallelCalls = [
+      {
+        tool_name: 'create_annotation',
+        parameters: {
+          type: 'regulatory',
+          name: 'regulatory_region_A',
+          chromosome: 'U00096',
+          start: 150000,
+          end: 150500,
+        },
+      },
+      {
+        tool_name: 'resolve_annotation_target',
+        parameters: { identifier: 'regulatory_region_A', chromosome: 'U00096' },
+      },
+      {
+        tool_name: 'list_annotations',
+        parameters: { chromosome: 'U00096', start: 150000, end: 150500 },
+      },
+      {
+        tool_name: 'create_annotation_changeset',
+        parameters: {
+          identifier: 'regulatory_region_A',
+          chromosome: 'U00096',
+          operations: [{ op: 'replaceQualifier', field: 'note', value: 'Highly conserved regulatory region' }],
+        },
+      },
+    ];
+    const parallelExecutions = [
+      { tool_name: 'create_annotation', success: true, resultEvidence: { featureId } },
+      { tool_name: 'resolve_annotation_target', success: true, resultEvidence: {} },
+      { tool_name: 'list_annotations', success: true, resultEvidence: { 'annotations.*.id': [null, featureId] } },
+      {
+        tool_name: 'create_annotation_changeset',
+        success: true,
+        resultEvidence: {
+          'changeSet.status': 'awaiting_approval',
+          applied: false,
+          'changeSet.operations': [
+            { op: 'replaceQualifier', field: 'note', value: 'Highly conserved regulatory region' },
+          ],
+        },
+      },
+    ];
+
+    const passed = evaluator.evaluate(annotationTest, {
+      actualResult: { nativeFunctionCalls: parallelCalls, executedFunctionCalls: parallelCalls },
+      llmInteractionData: {
+        request: { dynamicToolsAnalysis: { multiGenomeMode: false, selectedToolNames: [] } },
+        response: { functionCalls: parallelCalls, toolExecutions: parallelExecutions },
+      },
+    });
+    expect(passed.success).toBe(true);
+    expect(passed.errors).toEqual([]);
+
+    // Listing BEFORE create_annotation must still fail
+    const prematureListCalls = [parallelCalls[2], parallelCalls[0], parallelCalls[3]];
+    const prematureListExecutions = [parallelExecutions[2], parallelExecutions[0], parallelExecutions[3]];
+    const failed = evaluator.evaluate(annotationTest, {
+      actualResult: { nativeFunctionCalls: prematureListCalls, executedFunctionCalls: prematureListCalls },
+      llmInteractionData: {
+        request: { dynamicToolsAnalysis: { multiGenomeMode: false, selectedToolNames: [] } },
+        response: { functionCalls: prematureListCalls, toolExecutions: prematureListExecutions },
+      },
+    });
+    expect(failed.success).toBe(false);
+    expect(failed.errors.join(' ')).toContain("expected call 3 'list_annotations' was not observed in order");
   });
 });

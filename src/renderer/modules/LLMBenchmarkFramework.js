@@ -31,9 +31,15 @@ class LLMBenchmarkFramework {
       // requiring real execution success for every expected call.
       assessmentMode: 'completion',
       requireExecutionForCompletion: true,
-      validateToolCall: (toolName, parameters) => {
+      validateToolCall: (toolName, parameters, options = {}) => {
         if (this.chatManager?.dynamicTools?.validateToolCall) {
-          return this.chatManager.dynamicTools.validateToolCall(toolName, parameters);
+          const includeWindowRoutingParams =
+            typeof options?.includeWindowRoutingParams === 'boolean'
+              ? options.includeWindowRoutingParams
+              : Boolean(this.chatManager.lastSystemPromptMetadata?.multiGenomeMode);
+          return this.chatManager.dynamicTools.validateToolCall(toolName, parameters, {
+            includeWindowRoutingParams,
+          });
         }
         return { valid: false, errors: ['Dynamic tool schema registry is unavailable'] };
       },
@@ -1608,8 +1614,12 @@ class LLMBenchmarkFramework {
     );
     const allMatched = matches.length === expectedTools.length && matches.every(match => match.matched);
     const noUnexpectedCalls = submittedCalls.length === expectedTools.length;
+    const includeWindowRoutingParams = Boolean(this.chatManager?.lastSystemPromptMetadata?.multiGenomeMode);
     const schemasValid = submittedCalls.every(
-      call => this.chatManager?.dynamicTools?.validateToolCall?.(call.tool_name, call.parameters)?.valid
+      call =>
+        this.chatManager?.dynamicTools?.validateToolCall?.(call.tool_name, call.parameters, {
+          includeWindowRoutingParams,
+        })?.valid
     );
     if (!allMatched || !noUnexpectedCalls || !schemasValid) return null;
     return submittedCalls[submittedCalls.length - 1]?.execution || null;
@@ -4126,6 +4136,7 @@ class LLMBenchmarkFramework {
         generatedAt: metadata.generatedAt,
         userQuery: metadata.userQuery,
         dynamicToolsEnabled: metadata.dynamicToolsEnabled,
+        multiGenomeMode: Boolean(metadata.multiGenomeMode),
         selectedToolCount: metadata.selectedToolCount || 0,
         selectedBuiltInToolCount: metadata.selectedBuiltInToolCount || 0,
         selectedRegistryToolCount: metadata.selectedRegistryToolCount || 0,

@@ -1637,12 +1637,23 @@ class StrictAutomaticEvaluator {
     return this.matchArguments(calls, sequence.matches, expectedParameters);
   }
 
-  validateObservedCall(call) {
+  hasWindowRoutingParams(testResult) {
+    const analysis = testResult?.llmInteractionData?.request?.dynamicToolsAnalysis;
+    if (typeof analysis?.multiGenomeMode === 'boolean') return analysis.multiGenomeMode;
+    const selected = Array.isArray(analysis?.selectedToolNames) ? analysis.selectedToolNames : [];
+    return (
+      selected.includes('compare_genomes') &&
+      selected.includes('run_on_tabs') &&
+      selected.includes('list_genome_tabs')
+    );
+  }
+
+  validateObservedCall(call, options = {}) {
     try {
       const parameters = this.completionMode
         ? this.normalizeObservedAliases(call.tool_name, call.parameters || {})
         : call.parameters || {};
-      const result = this.validateToolCall(call.tool_name, parameters) || {};
+      const result = this.validateToolCall(call.tool_name, parameters, options) || {};
       return {
         valid: result.valid === true,
         errors: Array.isArray(result.errors) ? result.errors.map(String) : result.errors ? [String(result.errors)] : [],
@@ -1924,7 +1935,8 @@ class StrictAutomaticEvaluator {
       requireToolOrder
     );
     const parameterMatches = argumentMatches.filter(match => match.parametersMatch).length;
-    const schemaChecks = calls.map(call => this.validateObservedCall(call));
+    const includeWindowRoutingParams = this.hasWindowRoutingParams(testResult);
+    const schemaChecks = calls.map(call => this.validateObservedCall(call, { includeWindowRoutingParams }));
     const schemaValidCount = schemaChecks.filter(check => check.valid).length;
     // Read-only exploration is fine. An extra successful write can invalidate
     // a correct step, even when it used a tool named in the workflow.
