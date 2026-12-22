@@ -660,7 +660,12 @@
             <label class="track-checkbox" data-i18n="common:workspace.blastResults">
               <input type="checkbox" id="trackBlast" value="blast" /> Blast Results
             </label>
-            <button type="button" id="manageTracks" aria-controls="tracksSection" data-i18n="common:workspace.manageTracks">
+            <button
+              type="button"
+              id="manageTracks"
+              aria-controls="tracksSection"
+              data-i18n="common:workspace.manageTracks"
+            >
               Manage Tracks…
             </button>
           </div>
@@ -3496,19 +3501,25 @@
                   <label class="setting-item">
                     <input type="checkbox" id="searchPartialMatches" class="setting-checkbox" />
                     <span class="setting-label" data-i18n-copy>Allow Partial Matches</span>
-                    <span class="setting-description" data-i18n="settings:navigation.partialHelp">Match part of a gene name or annotation field</span>
+                    <span class="setting-description" data-i18n="settings:navigation.partialHelp"
+                      >Match part of a gene name or annotation field</span
+                    >
                   </label>
                 </div>
                 <div class="settings-row">
                   <label class="setting-item">
                     <input type="checkbox" id="enableFuzzySearch" class="setting-checkbox" />
-                    <span class="setting-label" data-i18n="settings:navigation.enableFuzzySearch">Allow one typo in advanced gene names (4+ characters)</span>
+                    <span class="setting-label" data-i18n="settings:navigation.enableFuzzySearch"
+                      >Allow one typo in advanced gene names (4+ characters)</span
+                    >
                   </label>
                 </div>
                 <div class="settings-row">
                   <label class="setting-item">
                     <input type="checkbox" id="enableAutoComplete" class="setting-checkbox" checked />
-                    <span class="setting-label" data-i18n="settings:navigation.enableAutoComplete">Suggest recent gene searches</span>
+                    <span class="setting-label" data-i18n="settings:navigation.enableAutoComplete"
+                      >Suggest recent gene searches</span
+                    >
                   </label>
                 </div>
               </div>
@@ -6216,7 +6227,8 @@ Supported formats:
                 <option value="functional" data-i18n-copy>By functional group</option>
               </select>
               <div class="help-text" data-i18n-copy>
-                Arrange annotations by strand polarity, on a single compact ring, all outside/inside, or grouped into dedicated concentric tracks by type or biological role.
+                Arrange annotations by strand polarity, on a single compact ring, all outside/inside, or grouped into
+                dedicated concentric tracks by type or biological role.
               </div>
             </div>
             <div class="form-group">
@@ -6250,7 +6262,8 @@ Supported formats:
                 <span class="range-value" id="plasmidEnzymeLabelRadiusValue">0 px</span>
               </div>
               <div class="help-text" data-i18n-copy>
-                Adjust how far restriction enzyme labels sit from the map center in radial fan mode; leader lines adapt automatically.
+                Adjust how far restriction enzyme labels sit from the map center in radial fan mode; leader lines adapt
+                automatically.
               </div>
             </div>
             <div class="form-group">
@@ -6322,7 +6335,9 @@ Supported formats:
             <button class="tab-button" data-tab="features" data-i18n="settings:general.features">
               <i class="fas fa-toggle-on"></i> Features
             </button>
-            <button class="tab-button" data-tab="assistantAccess" data-i18n="settings:general.assistantAccess">Assistant Access</button>
+            <button class="tab-button" data-tab="assistantAccess" data-i18n="settings:general.assistantAccess">
+              Assistant Access
+            </button>
             <button class="tab-button" data-tab="toolUrls" data-i18n="settings:general.toolUrls">Service URLs</button>
             <button class="tab-button" data-tab="caching" data-i18n="settings:general.caching">
               <i class="fas fa-database"></i> Caching
@@ -6770,7 +6785,6 @@ Supported formats:
                   </div>
                 </div>
               </div>
-
             </div>
 
             <!-- Features Tab -->
@@ -6799,7 +6813,6 @@ Supported formats:
                   >
                 </div>
               </div>
-
             </div>
             <div id="assistantAccess-tab" class="tab-content">
               <div class="settings-section">
@@ -6823,7 +6836,6 @@ Supported formats:
                   >
                 </div>
               </div>
-
             </div>
             <div id="toolUrls-tab" class="tab-content">
               <div class="settings-section">
@@ -6878,6 +6890,20 @@ Supported formats:
                   <button id="clearCacheBtn" class="btn btn-secondary" data-i18n="settings:system.clearCache">
                     <i class="fas fa-trash"></i>
                     Clear Cache
+                  </button>
+                </div>
+              </div>
+
+              <div class="settings-section" id="workspaceStorageSettingsSection">
+                <h4 data-i18n-copy><i class="fas fa-database"></i> Workspace SQLite Storage</h4>
+                <p class="help-text" data-i18n-copy>
+                  Manage local SQLite storage backends for projects, chat sessions (FTS5), and persistent long-term
+                  memory. Switching between JSON and SQLite is lossless and reversible.
+                </p>
+                <div id="workspaceStorageStatusList"></div>
+                <div class="form-group" style="margin-top: 8px">
+                  <button type="button" id="refreshWorkspaceStorageBtn" class="btn btn-secondary" data-i18n-copy>
+                    Refresh Storage Status
                   </button>
                 </div>
               </div>
@@ -8596,6 +8622,58 @@ Supported formats:
                   <small class="help-text" data-i18n-copy>Maximum number of entries to keep in memory</small>
                 </div>
               </div>
+
+              <div class="form-section" id="longTermMemorySection">
+                <h4 data-i18n-copy>💾 Persistent Long-Term Memory (SQLite)</h4>
+                <div class="form-group">
+                  <label data-i18n-copy>
+                    <input type="checkbox" id="longTermMemoryEnabled" class="setting-checkbox" checked />
+                    Enable Persistent Long-Term Memory
+                  </label>
+                  <small class="help-text" data-i18n-copy>
+                    Persist user preferences and project facts across restarts using local SQLite FTS5. Automatically
+                    disabled during benchmark runs.
+                  </small>
+                </div>
+                <div class="form-group">
+                  <label for="longTermMemoryScope" data-i18n-copy>Memory injection scope:</label>
+                  <select id="longTermMemoryScope" class="input-full">
+                    <option value="global_and_project" data-i18n-copy>Global + Current Project</option>
+                    <option value="project_only" data-i18n-copy>Current Project Only</option>
+                    <option value="global_only" data-i18n-copy>Global Preferences Only</option>
+                  </select>
+                </div>
+                <div class="form-group" style="display: flex; gap: 6px; align-items: center">
+                  <select id="longTermMemoryCategory" style="width: 130px">
+                    <option value="preference" data-i18n-copy>Preference</option>
+                    <option value="fact" data-i18n-copy>Fact</option>
+                    <option value="workflow" data-i18n-copy>Workflow</option>
+                    <option value="decision" data-i18n-copy>Decision</option>
+                    <option value="general" data-i18n-copy>General</option>
+                  </select>
+                  <input
+                    type="text"
+                    id="longTermMemoryInput"
+                    class="input-full"
+                    placeholder="Add a persistent preference or research note..."
+                    data-i18n-copy-attrs="placeholder"
+                  />
+                  <button type="button" id="addLongTermMemoryBtn" class="btn btn-primary" data-i18n-copy>Add</button>
+                </div>
+                <div class="form-group" style="display: flex; gap: 6px; align-items: center">
+                  <input
+                    type="search"
+                    id="longTermMemorySearchInput"
+                    class="input-full"
+                    placeholder="Search stored memories..."
+                    data-i18n-copy-attrs="placeholder"
+                  />
+                  <button type="button" id="clearLongTermMemoryBtn" class="btn btn-secondary" data-i18n-copy>
+                    Clear Memories
+                  </button>
+                </div>
+                <div id="longTermMemoryList"></div>
+              </div>
             </div>
 
             <!-- Skills Tab -->
@@ -8762,6 +8840,7 @@ skills/
     <script defer src="modules/LLMConfigManager.js"></script>
     <script defer src="modules/MultiAgentSettingsManager.js"></script>
     <script defer src="modules/SkillsSettingsManager.js"></script>
+    <script defer src="modules/StorageMemorySettingsManager.js"></script>
     <script defer src="modules/ChatModelSelector.js"></script>
     <script defer src="modules/GenomeToolbar.js"></script>
     <script defer src="modules/GeneralSettingsManager.js"></script>

@@ -1,4 +1,4 @@
-/* global ActionManager, AdvancedSearchManager, AnnotationReviewManager, BaseCompositionAnalyzer, BenchmarkManager, BlastManager, BookmarkPanelUI, ChatManager, CheckpointManager, ConfigManager, EnhancedCitationDisplay, ExportManager, ExternalToolsManager, FileManager, GeneAttachmentsManager, GeneNotesManager, GeneralSettingsManager, GenomeNavigationBar, HighlightManager, HighlightRegionsUI, InternalMCPServer, LLMConfigManager, MCPBridge, ModalDragManager, MultiAgentSettingsManager, MultiFileManager, NavigationManager, NotificationService, TrackStateManager, PluginManagementUI, PrimerDetailsPanel, PrimerManager, PrimerBindingService, PrimerLibraryUI, ReadsManager, ResizableModalManager, ScreenshotManager, SequenceUtils, SidecarManager, GenomeViewManager, ThemeManager, TrackRenderer, UIManager, VERSION_INFO, GenomeTabManager, ipcRenderer */
+/* global ActionManager, AdvancedSearchManager, AnnotationReviewManager, BaseCompositionAnalyzer, BenchmarkManager, BlastManager, BookmarkPanelUI, ChatManager, CheckpointManager, ConfigManager, EnhancedCitationDisplay, ExportManager, ExternalToolsManager, FileManager, GeneAttachmentsManager, GeneNotesManager, GeneralSettingsManager, GenomeNavigationBar, HighlightManager, HighlightRegionsUI, InternalMCPServer, LLMConfigManager, MCPBridge, ModalDragManager, MultiAgentSettingsManager, MultiFileManager, NavigationManager, NotificationService, TrackStateManager, PluginManagementUI, PrimerDetailsPanel, PrimerManager, PrimerBindingService, PrimerLibraryUI, ReadsManager, ResizableModalManager, ScreenshotManager, SequenceUtils, SidecarManager, StorageMemorySettingsManager, GenomeViewManager, ThemeManager, TrackRenderer, UIManager, VERSION_INFO, GenomeTabManager, ipcRenderer */
 console.log('Executing src/renderer/renderer-modular.js');
 /* global PlasmidView */
 // ipcRenderer is exposed globally by PluginManagementUI.js (window.ipcRenderer)
@@ -506,6 +506,15 @@ class GenomeBrowser {
       console.log('✅ SkillsSettingsManager initialized successfully');
     } catch (error) {
       console.error('❌ Error initializing SkillsSettingsManager:', error);
+    }
+
+    try {
+      if (typeof StorageMemorySettingsManager !== 'undefined') {
+        this.storageMemorySettingsManager = new StorageMemorySettingsManager(this.configManager);
+        window.storageMemorySettingsManager = this.storageMemorySettingsManager;
+      }
+    } catch (error) {
+      console.error('❌ Error initializing StorageMemorySettingsManager:', error);
     }
 
     // Step 5.4: Inline model picker in the ChatBox composer

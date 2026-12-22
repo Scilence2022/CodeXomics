@@ -20,6 +20,7 @@ const workspaceHostManager = require('./main/workspace-host-manager');
 const mcp = require('./main/mcp-lifecycle');
 const { registerIpcHandlers, readInterfaceLanguage } = require('./main/ipc-handlers');
 const { registerProjectIpcHandlers } = require('./main/project-ipc');
+const { registerStorageMemoryIpcHandlers } = require('./main/ipc-storage-memory');
 const { registerRendererContentSecurityPolicy, rememberApprovedPath } = require('./main/security-utils');
 const { isGenomeSource } = require('./main/genome-source');
 const logging = require('./main/logging');
@@ -423,6 +424,7 @@ app.whenReady().then(async () => {
   mcp.setMCPDependencies(deps);
   const ipcHandlers = registerIpcHandlers(deps);
   registerProjectIpcHandlers(deps);
+  registerStorageMemoryIpcHandlers({ ipcMain, app });
 
   // Create the main application window
   mainWindow = wm.createWindow();

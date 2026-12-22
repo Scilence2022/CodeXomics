@@ -25,9 +25,12 @@ const REQUIRED_PACKAGED_FILES = [
   'src/main/workspace-chat-session-store.js',
   'src/main/workspace-chat-session-sqlite.js',
   'src/main/workspace-chat-session-migration.js',
+  'src/main/long-term-memory-sqlite.js',
+  'src/main/ipc-storage-memory.js',
   'src/main/analysis-run-store.js',
   'src/main/security-utils.js',
   'src/project-manager.html',
+  'src/renderer/modules/StorageMemorySettingsManager.js',
   'src/preload.js',
 ];
 
@@ -136,9 +139,27 @@ async function verifyEndToEndGates() {
     const reloaded = await store.listSessions();
     assert.equal(reloaded.length, 1);
 
+    // 3. Long-term memory gate: add -> FTS5 recall -> health -> clear
+    const { runLongTermMemoryDatabase } = require('../src/main/long-term-memory-sqlite');
+    await runLongTermMemoryDatabase(dir, {
+      action: 'add',
+      scope: 'global',
+      category: 'preference',
+      content: 'Use K-12 MG1655 as default E. coli reference',
+      importance: 5,
+    });
+    const recalled = await runLongTermMemoryDatabase(dir, {
+      action: 'recall',
+      query: 'MG1655 reference',
+      scopeMode: 'global_and_project',
+    });
+    assert.equal(recalled.memories.length, 1);
+    assert((await runLongTermMemoryDatabase(dir, { action: 'health' })).ok);
+
     return {
       projectCatalogGate: 'passed',
       chatSessionsGate: 'passed',
+      longTermMemoryGate: 'passed',
     };
   } finally {
     await fs.rm(dir, { recursive: true, force: true });

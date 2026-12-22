@@ -2,6 +2,17 @@
 
 适用于 CodeXomics v0.800.0，应用源码基线 `a43ade94`。这是[原存储规划](README.md)的补充。保留原方案对离线桌面、用户级 SQLite、文件授权和可逆迁移的约束，调整投入顺序。这里的“项目目录表”指本机登记的项目列表，与磁盘上的项目文件夹分开。
 
+## 第九轮实现进度
+
+补齐**持久化 AI 长期记忆（SQLite + FTS5）**以及**应用设置中的统一存储管理与长期记忆管理界面**，完成规划中的核心数据域闭环。
+
+- **持久化长期记忆引擎**。新增[长期记忆 SQLite 引擎](../../src/main/long-term-memory-sqlite.js)（复用 `SqliteWorkerClient` 线程池，落盘于受保护的 `workspace-storage/long-term-memory.sqlite`），支持全局用户偏好与项目级科研事实隔离（`global` / `project`）、精确去重、每作用域上限裁剪（500 条）、`memories_fts`（`unicode61`）全文检索、`recall` 字符预算截断（默认 1500 字符）与完整性健康检查。
+- **IPC 与基准测试隔离**。新增[存储与记忆 IPC 模块](../../src/main/ipc-storage-memory.js)并在 [main.js](../../src/main.js) 和 [preload.js](../../src/preload.js) 注册 `storage:chat-sessions:health|switch` 与 `memory:*` 参数化接口；[LLMContextService](../../src/renderer/modules/chat/services/LLMContextService.js) 与 [ChatManager](../../src/renderer/modules/ChatManager.js) 在每轮对话前按需检索长期记忆注入系统提示词，**Benchmark 模式下严格返回空字符串**，不影响评测基线。
+- **统一设置 UI**。新增[存储与记忆设置控制器](../../src/renderer/modules/StorageMemorySettingsManager.js)并接入[主页面](../../src/renderer/index.html)（含中文国际化）：
+  - **常规设置 → Caching 标签页**：新增 **Workspace SQLite Storage** 面板，统一展示项目目录、聊天会话（FTS5）和长期记忆（FTS5）的后端状态、健康检查与磁盘占用，支持界面一键启用 SQLite / 无损回退 JSON / 历史清理。
+  - **ChatBox 设置 → Memory 标签页**：新增 **Persistent Long-Term Memory (SQLite)** 面板，支持启用开关、注入范围选择（全局+当前项目 / 仅当前项目 / 仅全局）、手动添加、实时检索、单条删除与清空。
+- **验证覆盖**。新增[长期记忆与设置测试](../../test/unit/long-term-memory-sqlite.test.js)并扩展[打包门禁脚本](../../scripts/verify-storage-packaging.cjs)（23 个打包模块 + 项目目录/聊天会话/长期记忆三端门禁）。
+
 ## 第八轮实现进度
 
 针对代码层面的四个深层瓶颈与安全缺口完成专项加固与体验闭环：

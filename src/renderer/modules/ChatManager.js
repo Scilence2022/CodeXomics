@@ -1182,7 +1182,11 @@ class ChatManager {
 
   getDocumentScopeTools() {
     const windows = this.activeTurnTarget?.windows || this.workspaceWindows;
-    if (!this.isWorkspaceChatMode() || !windows?.some(tab => tab.documentKind) || this.resolveScopedWindowIds().length) {
+    if (
+      !this.isWorkspaceChatMode() ||
+      !windows?.some(tab => tab.documentKind) ||
+      this.resolveScopedWindowIds().length
+    ) {
       return null;
     }
     const local = this.services?.execution?.constructor.chatboxLocalTools;
@@ -1285,9 +1289,7 @@ class ChatManager {
     if (result?.success) {
       const skillTools = [
         ...(Array.isArray(result.tools_used) ? result.tools_used : []),
-        ...(Array.isArray(result.workflow?.steps)
-          ? result.workflow.steps.map(step => step?.tool).filter(Boolean)
-          : []),
+        ...(Array.isArray(result.workflow?.steps) ? result.workflow.steps.map(step => step?.tool).filter(Boolean) : []),
       ];
       if (skillTools.length > 0 && chatModules.ToolCallReview?.appendAdvertisedTools) {
         const expansion = chatModules.ToolCallReview.appendAdvertisedTools(this, skillTools);
@@ -1558,8 +1560,12 @@ class ChatManager {
   async captureTurnWorkspaceTarget() {
     if (this.benchmarkAutomationActive && this.benchmarkCollaboration) {
       return {
-        mode: 'selected', scope: { mode: 'selected', windowIds: [] }, targetIds: [], windows: [],
-        collaboration: this.benchmarkCollaboration, peers: this.benchmarkCollaboration.peers,
+        mode: 'selected',
+        scope: { mode: 'selected', windowIds: [] },
+        targetIds: [],
+        windows: [],
+        collaboration: this.benchmarkCollaboration,
+        peers: this.benchmarkCollaboration.peers,
       };
     }
     const ipc =
@@ -1570,8 +1576,11 @@ class ChatManager {
     const batchScope = batchWindows && { mode: 'selected', windowIds: batchWindows.map(tab => tab.windowId) };
     if (batchScope && !this.isWorkspaceChatMode()) {
       return {
-        mode: batchScope.mode, scope: batchScope, targetIds: batchScope.windowIds,
-        activeWindowId: batchScope.windowIds[0], windows: batchWindows,
+        mode: batchScope.mode,
+        scope: batchScope,
+        targetIds: batchScope.windowIds,
+        activeWindowId: batchScope.windowIds[0],
+        windows: batchWindows,
       };
     }
     if (this.isWorkspaceChatMode()) {
@@ -3984,7 +3993,8 @@ class ChatManager {
     } else if (isProcessingFiles) {
       sendBtn.title = i18n?.copy('Processing attached files…') ?? 'Processing attached files…';
     } else if (!hasContent) {
-      sendBtn.title = i18n?.copy('Enter a message or attach a file to send') ?? 'Enter a message or attach a file to send';
+      sendBtn.title =
+        i18n?.copy('Enter a message or attach a file to send') ?? 'Enter a message or attach a file to send';
     } else {
       sendBtn.title = i18n?.copy('Send message') ?? 'Send message';
     }
@@ -4005,11 +4015,48 @@ class ChatManager {
       return 'image';
     }
     const textExts = new Set([
-      'txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'yaml', 'yml', 'xml',
-      'gb', 'gbk', 'genbank', 'fa', 'fasta', 'fna', 'faa', 'fastq', 'fq',
-      'gff', 'gff3', 'gtf', 'bed', 'bedgraph', 'vcf', 'sam', 'log',
-      'py', 'js', 'ts', 'jsx', 'tsx', 'r', 'sh', 'bash', 'zsh',
-      'html', 'css', 'sql', 'ini', 'toml', 'cfg', 'conf',
+      'txt',
+      'md',
+      'markdown',
+      'csv',
+      'tsv',
+      'json',
+      'yaml',
+      'yml',
+      'xml',
+      'gb',
+      'gbk',
+      'genbank',
+      'fa',
+      'fasta',
+      'fna',
+      'faa',
+      'fastq',
+      'fq',
+      'gff',
+      'gff3',
+      'gtf',
+      'bed',
+      'bedgraph',
+      'vcf',
+      'sam',
+      'log',
+      'py',
+      'js',
+      'ts',
+      'jsx',
+      'tsx',
+      'r',
+      'sh',
+      'bash',
+      'zsh',
+      'html',
+      'css',
+      'sql',
+      'ini',
+      'toml',
+      'cfg',
+      'conf',
     ]);
     if (type.startsWith('text/') || type === 'application/json' || type === 'application/xml' || textExts.has(ext)) {
       return 'text';
@@ -4525,12 +4572,10 @@ class ChatManager {
             mode: turnTarget.mode,
             windowIds: turnTarget.targetIds,
             bindings: new chatModules.GenomeRegistry(turnTarget.windows).bind(turnTarget.targetIds),
-            genomeNames: turnTarget.targetIds.map(
-              id => {
-                const tab = turnTarget.windows.find(w => w.windowId === id);
-                return tab?.genomeName || tab?.title || id;
-              }
-            ),
+            genomeNames: turnTarget.targetIds.map(id => {
+              const tab = turnTarget.windows.find(w => w.windowId === id);
+              return tab?.genomeName || tab?.title || id;
+            }),
           };
         }
         await this.refreshWorkspaceGenomeContext(requestAbortController.signal);
@@ -4716,7 +4761,8 @@ class ChatManager {
             tools: roundTools,
             selectedToolNames: summaryOnly ? [] : this.lastSystemPromptMetadata?.selectedTools?.map(tool => tool.name),
             nativeFunctionCalling,
-            constrainedToolOutput: !summaryOnly && this.configManager.get('chatboxSettings.enableConstrainedToolOutput', true),
+            constrainedToolOutput:
+              !summaryOnly && this.configManager.get('chatboxSettings.enableConstrainedToolOutput', true),
             toolChoice: 'auto',
             parallelToolCalls: true,
             reasoningEffort,
@@ -4743,9 +4789,13 @@ class ChatManager {
         // A final evidence summary is still a counted, parsed round. Reject
         // textual tool requests too, even if the provider ignored the empty list.
         if (summaryOnly) {
-          const complete = this.isCleanCompletionStop(responseAnalysis) && responseText.trim() &&
-            !responseAnalysis.toolCalls.length && !responseAnalysis.invalidToolCalls?.length &&
-            !responseAnalysis.hasToolCallIntent && !this.isInterimActionResponse(responseText);
+          const complete =
+            this.isCleanCompletionStop(responseAnalysis) &&
+            responseText.trim() &&
+            !responseAnalysis.toolCalls.length &&
+            !responseAnalysis.invalidToolCalls?.length &&
+            !responseAnalysis.hasToolCallIntent &&
+            !this.isInterimActionResponse(responseText);
           toolExecutionState.terminationReason = complete ? 'workspace summary' : 'incomplete workspace summary';
           finalResponse = complete ? responseText : 'Unable to summarize the workspace results. No further tools ran.';
           break;
@@ -5359,7 +5409,8 @@ class ChatManager {
               // Give the model one bounded opportunity to correct parameters or
               // choose an alternate capability. Repeated failure still terminates.
               const delegationExhausted = failedResults.some(result => result.errorCode === 'DELEGATION_LIMIT_REACHED');
-              const canSummarize = currentRound < maxRounds &&
+              const canSummarize =
+                currentRound < maxRounds &&
                 chatModules.TurnRecovery.canSummarizeWorkspaceResults(toolExecutionState, failedResults);
               if (successfulResults.length > 0) {
                 toolExecutionState.workspaceSummaryOnly = delegationExhausted && canSummarize;
@@ -5379,8 +5430,8 @@ class ChatManager {
                 console.log('Automatic retry allowed:', automaticRetryAllowed);
                 console.log('========================');
 
-                const exhausted = !automaticRetryAllowed || toolExecutionState.consecutiveFailureRounds >= 2 ||
-                  delegationExhausted;
+                const exhausted =
+                  !automaticRetryAllowed || toolExecutionState.consecutiveFailureRounds >= 2 || delegationExhausted;
                 if (exhausted && canSummarize) {
                   toolExecutionState.workspaceSummaryOnly = true;
                 } else if (exhausted || currentRound >= maxRounds) {
@@ -6011,16 +6062,28 @@ class ChatManager {
   }
 
   canRunDelegatedTool(name, parameters) {
-    return chatModules.ToolCallReview.isAppTool(this, name) && this.isRetrievalOnlyToolName(name) &&
-      window.ToolSideEffects.isReadOnlyToolCall(name, parameters);
+    return (
+      chatModules.ToolCallReview.isAppTool(this, name) &&
+      this.isRetrievalOnlyToolName(name) &&
+      window.ToolSideEffects.isReadOnlyToolCall(name, parameters)
+    );
   }
 
   getDelegationPeers() {
     const coordinator = this.multiAgentSystem?.agents?.get('CoordinatorAgent');
-    if (!this.agentSystemEnabled || !coordinator?.isActive || coordinator._enabledBySettings === false ||
-        this.peerRequest || !this.activeTurnTarget?.peers?.length) return [];
-    if (this.isBenchmarkMode() && (!this.benchmarkCollaboration ||
-        this.activeTurnTarget.collaboration !== this.benchmarkCollaboration)) return [];
+    if (
+      !this.agentSystemEnabled ||
+      !coordinator?.isActive ||
+      coordinator._enabledBySettings === false ||
+      this.peerRequest ||
+      !this.activeTurnTarget?.peers?.length
+    )
+      return [];
+    if (
+      this.isBenchmarkMode() &&
+      (!this.benchmarkCollaboration || this.activeTurnTarget.collaboration !== this.benchmarkCollaboration)
+    )
+      return [];
     return this.activeTurnTarget.peers;
   }
 
@@ -6142,6 +6205,9 @@ class ChatManager {
     this.currentNativeTools = [];
 
     await this.services?.skill?.ensureSnapshot?.();
+    const lastUserMessage = [...(this.conversationHistory || [])].reverse().find(m => m?.role === 'user');
+    const turnQuery = typeof lastUserMessage?.content === 'string' ? lastUserMessage.content : '';
+    await this.services?.context?.prepareLongTermMemoryForTurn?.(turnQuery);
     const skillIndex = this.services?.context?.getSkillsContextString?.() || '';
 
     // [MCP Integration] Check for specific MCP server prompts first
@@ -11359,9 +11425,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         resolved.pdbData,
         resolved.proteinName,
         resolved.structureId,
-        viewers
-          ? { ...resolved.viewerOptions, onViewerOpened: viewer => viewers.add(viewer) }
-          : resolved.viewerOptions
+        viewers ? { ...resolved.viewerOptions, onViewerOpened: viewer => viewers.add(viewer) } : resolved.viewerOptions
       );
       if (opened === false) return { success: false, error: 'Could not open the 3D viewer window.' };
 

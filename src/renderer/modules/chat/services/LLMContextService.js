@@ -2080,11 +2080,12 @@ Primer Tools:
     const toolPriority = this.chatManager.getToolPriorityString();
     const tasksString = this.chatManager.services?.task ? this.chatManager.services.task.getTasksContextString() : '';
     const skillsString = this.getSkillsContextString();
+    const longTermMemoryString = this.getLongTermMemoryContextString();
 
     return `You are an AI assistant for CodeXomics, a comprehensive bioinformatics application. You have access to powerful genomic analysis, protein structure, and sequence analysis tools.
 
 ${tasksString}
-${skillsString}
+${skillsString}${longTermMemoryString}
 IMPORTANT: Task Completion Instructions
 When you complete a user's task or fully answer their question, end with a clear completion indicator like "Task completed", "Analysis finished", or "In summary" to signal completion efficiently.
 
@@ -2371,7 +2372,7 @@ Current CodeXomics State:
 - User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount}
 
 ${mcpServersInfo}
-${this.getSkillsContextString()}
+${this.getSkillsContextString()}${this.getLongTermMemoryContextString()}
 Available Tools Summary:
 - Total Available Tools: ${context.genomeBrowser.toolSources.total}
 - Local Tools: ${context.genomeBrowser.toolSources.local}
@@ -2559,6 +2560,53 @@ Metabolic Pathway Examples:
     }
   }
 
+  async prepareLongTermMemoryForTurn(userQuery = '', projectId = null) {
+    this._turnMemoryPromptBlock = '';
+    try {
+      if (typeof this.chatManager?.isBenchmarkMode === 'function' && this.chatManager.isBenchmarkMode()) {
+        return '';
+      }
+      const settings =
+        this.chatManager?.configManager?.get?.('chatboxSettings') ||
+        this.chatManager?.configManager?.get?.('multiAgentSettings') ||
+        {};
+      if (settings.longTermMemoryEnabled === false) {
+        return '';
+      }
+      const recallFn = typeof window !== 'undefined' ? window.electronAPI?.recallLongTermMemories : null;
+      if (typeof recallFn !== 'function') {
+        return '';
+      }
+      const scopeMode = settings.longTermMemoryScope || 'global_and_project';
+      const activeProjectId =
+        projectId || this.chatManager?.activeProjectId || this.chatManager?.currentProjectId || null;
+      const result = await recallFn({
+        query: typeof userQuery === 'string' ? userQuery.slice(0, 500) : '',
+        projectId: activeProjectId,
+        scopeMode,
+        maxItems: 8,
+        maxChars: 1500,
+      });
+      this._turnMemoryPromptBlock = result?.success && result.promptBlock ? String(result.promptBlock) : '';
+      return this._turnMemoryPromptBlock;
+    } catch (error) {
+      console.warn('[LLMContextService] Failed to recall long-term memory:', error);
+      this._turnMemoryPromptBlock = '';
+      return '';
+    }
+  }
+
+  getLongTermMemoryContextString() {
+    try {
+      if (typeof this.chatManager?.isBenchmarkMode === 'function' && this.chatManager.isBenchmarkMode()) {
+        return '';
+      }
+      return this._turnMemoryPromptBlock ? `${this._turnMemoryPromptBlock}\n` : '';
+    } catch {
+      return '';
+    }
+  }
+
   getBaseSystemMessage() {
     const context = this.chatManager.getCurrentContext();
 
@@ -2642,7 +2690,7 @@ Current CodeXomics State:
 - User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount}
 
 ${mcpServersInfo}
-${this.getSkillsContextString()}
+${this.getSkillsContextString()}${this.getLongTermMemoryContextString()}
 Available Tools Summary:
 - Total Available Tools: ${context.genomeBrowser.toolSources.total}
 - Local Tools: ${context.genomeBrowser.toolSources.local}
