@@ -1286,6 +1286,15 @@ class WorkspaceChatHost {
       if (chat.peerRequest.localId === chat.conversationState.currentRequestId) chat.abortCurrentConversation();
     });
 
+    this.ipc.on('workspace-chat:citation', (_event, draft) => {
+      document.querySelector('#workspaceViewSwitcher [data-workspace-view-tab="chat"]')?.click();
+      const input = document.getElementById('chatInput');
+      input.value += (input.value ? '\n\n' : '') + draft;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+
     this.ipc.on('workspace-chat:agent-question', async (_event, { requestId, from, question, delegated }) => {
       const chat = this.chatManager;
       if (chat.conversationState.isProcessing || chat.peerRequest || this._benchmarkRunning) {

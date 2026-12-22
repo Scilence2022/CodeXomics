@@ -1221,7 +1221,13 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     expect(win.document.body.classList.contains('workspace-splitter-active')).toBe(false);
     expect(win.document.getElementById('llmChatPanel')).not.toBeNull();
     expect(win.document.getElementById('workspaceScopeBar')).not.toBeNull();
-    expect(win.document.getElementById('chatInput')).not.toBeNull();
+    const draftInput = win.document.getElementById('chatInput');
+    const [, addCitation] = win.ipcRenderer.on.mock.calls.find(([channel]) => channel === 'workspace-chat:citation');
+    draftInput.value = 'Existing draft';
+    addCitation({}, 'PMID:123');
+    expect(draftInput.value).toBe('Existing draft\n\nPMID:123');
+    expect(win.document.activeElement).toBe(draftInput);
+    draftInput.value = '';
     expect(win.document.querySelectorAll('.workspace-genome-pill')).toHaveLength(2);
     expect(win.document.getElementById('workspaceScopePills').textContent).toContain('pUC19_L09137.gbk');
     expect(win.document.getElementById('workspaceScopePills').textContent).toContain('E_coli_K12.gbk');

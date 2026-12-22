@@ -154,6 +154,8 @@ function registerWorkspaceChatIpcHandlers({
     const host = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
     if (!host) return false;
     host.agentReady = true;
+    for (const draft of host.pendingCitations || []) event.sender.send('workspace-chat:citation', draft);
+    host.pendingCitations = [];
     notifyWindowsUpdated();
     return true;
   });
