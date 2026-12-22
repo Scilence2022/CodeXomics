@@ -1750,90 +1750,108 @@ class PlasmidMapEngine {
 
       // Fit a wide-shouldered elliptical outer contour (rx, ry, shoulder) so:
       // 1) tall polar stacks do not bloat equatorial leaders far from the plasmid, and
-      // 2) upper/lower arc-to-horizontal knees stay gracefully outward near the label
-      //    column instead of pinching sharply inward toward the poles.
+      // 2) upper/lower horizontal knees stay gracefully outward near the label column.
       const ry = Math.max(ringR + 12, ...ys.map(y => Math.abs(y - cy) + 2));
       const rx = Math.max(ringR + 12, Math.min(ry, ringR + 18));
       const column = Math.min(sideSpan - 44, rx + elbowLength);
       const shoulder = 0.56;
       const shoulderRest = 1 - shoulder;
-      const outerRadiusAt = theta => {
-        const absSin = Math.abs(Math.sin(theta));
-        const absCos = Math.abs(Math.cos(theta));
-        if (absCos < 1e-6) return ry / Math.max(1e-6, absSin);
-        const t = (rx / ry) * (absSin / absCos);
-        if (t >= 1 / shoulder) return ry / absSin;
-        const disc = Math.max(0, 1 + t * t * (1 - 2 * shoulder));
-        const v = (t * shoulder + t * shoulderRest * Math.sqrt(disc)) / (1 + t * t * shoulderRest * shoulderRest);
-        const u = rx * (shoulder + shoulderRest * Math.sqrt(Math.max(0, 1 - v * v)));
-        return Math.hypot(u, ry * v);
-      };
-      const dYdThetaAt = theta => {
-        const eps = 1e-4;
-        const tA = Math.max(-Math.PI / 2 + 1e-5, theta - eps);
-        const tB = Math.min(Math.PI / 2 - 1e-5, theta + eps);
-        return (outerRadiusAt(tB) * Math.sin(tB) - outerRadiusAt(tA) * Math.sin(tA)) / (tB - tA);
-      };
 
-      const maxEndSlope = 0.45;
-      const poleLimit = Math.PI / 2 - 1e-4;
+      // 3-segment polyline routing (anchor -> radial elbow -> knee -> label):
+      // 1) Radial outward segment along the anchor's polar ray to radius r1 >= stubR.
+      // 2) Straight diagonal connector from the radial elbow to (kneeX, label.y).
+      // 3) Horizontal landing segment into the label text.
       const routes = active.map(label => {
         const dy = label.y - cy;
         const ratio = Math.min(0.9999, Math.abs(dy) / ry);
         const kneeU = rx * (shoulder + shoulderRest * Math.sqrt(Math.max(0, 1 - ratio * ratio)));
         const endR = Math.hypot(kneeU, dy);
         const endAngle = Math.atan2(dy, kneeU);
-        const delta = endAngle - label.hemiAngle;
+        const du = Math.cos(label.hemiAngle);
+        const dv = Math.sin(label.hemiAngle);
 
-        // Tangent-matched landing slope m1 = d(theta)/ds at s=1 so dy/ds = 0
-        // (horizontal arrival into the elbow). Because m1 is monotonically
-        // non-increasing with endAngle and h11(s) = s^2(s - 1) <= 0 on [0, 1],
-        // cubic Hermite routing preserves strict angular order with zero crossings.
-        const dYdTheta = dYdThetaAt(endAngle);
-        const idealM1 = dYdTheta > 1e-4 ? -((endR - stubR) * Math.sin(endAngle)) / dYdTheta : 0;
-        const m1 = Math.max(-maxEndSlope, Math.min(maxEndSlope, idealM1));
-        return { label, kneeU, endAngle, delta, m1 };
+        // Push radial elbow r1 outward whenever the straight chord P1 -> P2 would
+        // dip inside the outer anchor ring (radius stubR).
+        let r1 = stubR;
+        const delta = endAngle - label.hemiAngle;
+        const alpha = Math.acos(Math.min(1, stubR / Math.max(stubR, endR)));
+        if (Math.abs(delta) > alpha) {
+          const phi = endAngle - Math.sign(delta) * alpha;
+          const cosDiff = Math.cos(label.hemiAngle - phi);
+          if (cosDiff > 0.15) {
+            r1 = Math.max(r1, stubR / cosDiff + 0.5);
+          }
+        }
+        return { label, dy, kneeU, endAngle, du, dv, r1 };
       });
 
-      // Keep m1 strictly non-increasing across the sorted hemisphere to guarantee
-      // non-crossing even under floating-point edge cases.
-      for (let i = 1; i < routes.length; i++) {
-        if (routes[i].m1 > routes[i - 1].m1) {
-          routes[i].m1 = routes[i - 1].m1;
+      // Tier radial elbow radii so outer routes clear inner elbows without crossing.
+      const elbowPad = 1.0;
+      const maxR1 = ry + 40;
+      for (let iter = 0; iter < 3; iter++) {
+        // Bottom-up pass: upper route i sweeping downward across lower route j's ray
+        for (let i = n - 2; i >= 0; i--) {
+          const ri = routes[i];
+          for (let j = i + 1; j < n; j++) {
+            const rj = routes[j];
+            if (rj.label.hemiAngle >= ri.endAngle - 1e-6) continue;
+            if (rj.label.hemiAngle <= ri.label.hemiAngle + 1e-6) {
+              if (ri.endAngle > ri.label.hemiAngle + 1e-6) ri.r1 = Math.max(ri.r1, rj.r1);
+              continue;
+            }
+            const qx = (rj.r1 + elbowPad) * rj.du;
+            const qy = (rj.r1 + elbowPad) * rj.dv;
+            const p1x = ri.r1 * ri.du;
+            const p1y = ri.r1 * ri.dv;
+            // In (+u, +y down), Q_j must remain below P1_i -> P2_i
+            if ((ri.kneeU - p1x) * (qy - p1y) - (ri.dy - p1y) * (qx - p1x) <= 0) {
+              const denom = ri.du * (qy - ri.dy) - ri.dv * (qx - ri.kneeU);
+              if (Math.abs(denom) > 1e-5) {
+                const rNeeded = (ri.kneeU * qy - ri.dy * qx) / denom;
+                if (rNeeded > ri.r1 && rNeeded < maxR1) ri.r1 = rNeeded;
+              }
+            }
+          }
+        }
+        // Top-down pass: lower route j sweeping upward across upper route i's ray
+        for (let j = 1; j < n; j++) {
+          const rj = routes[j];
+          for (let i = j - 1; i >= 0; i--) {
+            const ri = routes[i];
+            if (ri.label.hemiAngle <= rj.endAngle + 1e-6) continue;
+            if (ri.label.hemiAngle >= rj.label.hemiAngle - 1e-6) {
+              if (rj.endAngle < rj.label.hemiAngle - 1e-6) rj.r1 = Math.max(rj.r1, ri.r1);
+              continue;
+            }
+            const qx = (ri.r1 + elbowPad) * ri.du;
+            const qy = (ri.r1 + elbowPad) * ri.dv;
+            const p1x = rj.r1 * rj.du;
+            const p1y = rj.r1 * rj.dv;
+            // In (+u, +y down), Q_i must remain above P1_j -> P2_j
+            if ((rj.kneeU - p1x) * (qy - p1y) - (rj.dy - p1y) * (qx - p1x) >= 0) {
+              const denom = rj.du * (qy - rj.dy) - rj.dv * (qx - rj.kneeU);
+              if (Math.abs(denom) > 1e-5) {
+                const rNeeded = (rj.kneeU * qy - rj.dy * qx) / denom;
+                if (rNeeded > rj.r1 && rNeeded < maxR1) rj.r1 = rNeeded;
+              }
+            }
+          }
         }
       }
 
-      // Position-adaptive cubic Hermite in normalized radial-polar space (s, theta):
-      // - Zero start slope (m0 = 0): smooth radial departure tangent to the tick.
-      // - Position-dependent end slope (m1): adapts curvature by latitude
-      //   (gentle S-curve near equator, smooth horizontal sweep at mid-latitudes/poles).
-      // - Cosine spacing concentrates samples near both transitions for crisp elbows.
-      const maxDelta = Math.max(...routes.map(r => Math.abs(r.delta)));
-      const maxM1 = Math.max(...routes.map(r => Math.abs(r.m1)));
-      const steps =
-        maxDelta < 0.08 && maxM1 < 0.08
-          ? 1
-          : Math.max(12, Math.min(18, Math.ceil(Math.max(maxDelta / 0.06, 12))));
-      return routes.map(({ label, kneeU, endAngle, m1 }) => {
-        const points = [[label.anchorX, label.anchorY]];
-        for (let i = 0; i < steps; i++) {
-          const s = steps === 1 ? 0 : 0.5 * (1 - Math.cos((Math.PI * i) / steps));
-          const s2 = s * s;
-          const s3 = s2 * s;
-          const h00 = 2 * s3 - 3 * s2 + 1;
-          const h01 = 3 * s2 - 2 * s3;
-          const h11 = s3 - s2;
-          const angle = Math.max(
-            -poleLimit,
-            Math.min(poleLimit, label.hemiAngle * h00 + endAngle * h01 + m1 * h11)
-          );
-          const radius = stubR + s * (outerRadiusAt(angle) - stubR);
-          points.push([cx + sign * radius * Math.cos(angle), cy + radius * Math.sin(angle)]);
-        }
-        const kneeX = cx + sign * kneeU;
+      return routes.map(({ label, kneeU, du, dv, r1 }) => {
+        const safeKneeU = Math.max(kneeU, Math.min(column - 2, r1 * du));
+        const elbowX = cx + sign * r1 * du;
+        const elbowY = cy + r1 * dv;
+        const kneeX = cx + sign * safeKneeU;
         const vertical = label.kind === 'enzyme' && layoutMode === 'vertical';
-        const textX = cx + sign * (vertical ? column : Math.min(column, kneeU + elbowLength));
-        points.push([kneeX, label.y], [textX - sign * 3, label.y]);
+        const textX = cx + sign * (vertical ? column : Math.min(column, safeKneeU + elbowLength));
+        const points = [
+          [label.anchorX, label.anchorY],
+          [elbowX, elbowY],
+          [kneeX, label.y],
+          [textX - sign * 3, label.y],
+        ];
 
         return {
           ...label,

@@ -688,7 +688,7 @@ describe('PlasmidMapEngine', () => {
     }
   });
 
-  it('adapts leader curvature by angular position with smooth radial departure and horizontal landing', () => {
+  it('routes arc and vertical leaders as 3-segment polylines with radial departure and horizontal landing', () => {
     const length = 4361;
     const cx = 320;
     const cy = 230;
@@ -725,28 +725,19 @@ describe('PlasmidMapEngine', () => {
       rightEdge: 632,
     });
 
-    const angleBetween = (a, b) => {
-      const la = Math.hypot(a[0], a[1]);
-      const lb = Math.hypot(b[0], b[1]);
-      if (la < 1e-6 || lb < 1e-6) return 0;
-      const dot = Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / (la * lb)));
-      return (Math.acos(dot) * 180) / Math.PI;
-    };
-
     for (const label of placed) {
       const pts = label.points.split(/\s+/).map(pair => pair.split(',').map(Number));
-      const startKink = angleBetween(
-        [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]],
-        [pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]]
-      );
-      const endKink = angleBetween(
-        [pts[pts.length - 2][0] - pts[pts.length - 3][0], pts[pts.length - 2][1] - pts[pts.length - 3][1]],
-        [pts[pts.length - 1][0] - pts[pts.length - 2][0], pts[pts.length - 1][1] - pts[pts.length - 2][1]]
-      );
-      // Smooth radial launch off every enzyme tick (eliminates sharp 50°-78° kinks)
-      expect(startKink).toBeLessThan(12);
-      // Smooth horizontal arrival into the elbow (tightest near equator and mid-latitudes)
-      expect(endKink).toBeLessThan(20);
+      // Every leader is a 3-segment polyline (4 vertices: anchor -> radial elbow -> knee -> label)
+      expect(pts).toHaveLength(4);
+      // First segment departs radially outward along the anchor's polar ray
+      const [p0, p1, p2, p3] = pts;
+      const crossRadial = (p1[0] - p0[0]) * (p0[1] - cy) - (p1[1] - p0[1]) * (p0[0] - cx);
+      expect(Math.abs(crossRadial)).toBeLessThan(1.5);
+      expect(Math.hypot(p1[0] - cx, p1[1] - cy)).toBeGreaterThan(anchorR);
+      // Third segment lands horizontally at label.y
+      expect(p2[1]).toBeCloseTo(label.y, 1);
+      expect(p3[1]).toBeCloseTo(label.y, 1);
+      expect(p3[0]).toBeGreaterThanOrEqual(p2[0] - 0.1);
       // Never crosses the vertical meridian into the opposite hemisphere
       for (let i = 1; i < pts.length; i++) {
         expect(pts[i][0]).toBeGreaterThanOrEqual(cx - 0.05);
