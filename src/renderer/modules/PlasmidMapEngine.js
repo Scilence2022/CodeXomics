@@ -234,6 +234,8 @@ const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 const PLASMID_FEATURE_LAYOUTS = Object.freeze(['strand', 'backbone', 'outward', 'inward', 'type', 'functional']);
 const PLASMID_ENZYME_LABEL_LAYOUTS = Object.freeze(['arc', 'vertical', 'radial']);
+const PLASMID_ENZYME_LABEL_RADIUS_MIN = -20;
+const PLASMID_ENZYME_LABEL_RADIUS_MAX = 80;
 
 // Canonical biological priority for concentric "by feature type" tracks (inner -> outer).
 const FEATURE_TYPE_TRACK_ORDER = Object.freeze([
@@ -326,12 +328,26 @@ class PlasmidMapEngine {
     return PLASMID_ENZYME_LABEL_LAYOUTS;
   }
 
+  static get ENZYME_LABEL_RADIUS_RANGE() {
+    return {
+      min: PLASMID_ENZYME_LABEL_RADIUS_MIN,
+      max: PLASMID_ENZYME_LABEL_RADIUS_MAX,
+      default: 0,
+    };
+  }
+
   static normalizeFeatureLayout(layout) {
     return PLASMID_FEATURE_LAYOUTS.includes(layout) ? layout : 'strand';
   }
 
   static normalizeEnzymeLabelLayout(layout) {
     return PLASMID_ENZYME_LABEL_LAYOUTS.includes(layout) ? layout : 'arc';
+  }
+
+  static normalizeEnzymeLabelRadiusOffset(offset) {
+    const num = Number(offset);
+    if (!Number.isFinite(num)) return 0;
+    return Math.max(PLASMID_ENZYME_LABEL_RADIUS_MIN, Math.min(PLASMID_ENZYME_LABEL_RADIUS_MAX, Math.round(num)));
   }
 
   static normalizeFeatureTypeKey(type) {
@@ -1588,6 +1604,7 @@ class PlasmidMapEngine {
       cy = 280,
       labelRadius = 195,
       enzymeLabelLayout = 'arc',
+      enzymeLabelRadiusOffset = 0,
       minY = 24,
       maxY = 536,
       minGap = 15,
@@ -1658,11 +1675,14 @@ class PlasmidMapEngine {
       if (layoutMode === 'radial') {
         // SnapGene-inspired straight-ray perimeter layout combined with isotonic
         // PAVA vertical packing and automatic ring-clearance routing.
+        const radiusOffset = PlasmidMapEngine.normalizeEnzymeLabelRadiusOffset(enzymeLabelRadiusOffset);
         const maxHalfY = Math.max(10, Math.min(cy - minY, maxY - cy));
-        const ry = Math.min(maxHalfY, Math.max(ringR + 18, maxAnchorR + 22));
+        const minClearR = stubR + 4;
+        const baseRy = Math.max(ringR + 18, maxAnchorR + 22);
+        const ry = Math.min(maxHalfY, Math.max(minClearR, baseRy + radiusOffset));
         const maxRx = Math.max(stubR + 6, sideSpan - 44);
-        const preferredRx = Math.min(sideSpan - 76, Math.max(ringR + 24, maxAnchorR + 28));
-        const rx = Math.min(maxRx, Math.max(stubR + 6, preferredRx));
+        const basePreferredRx = Math.min(sideSpan - 76, Math.max(ringR + 24, maxAnchorR + 28));
+        const rx = Math.min(maxRx, Math.max(minClearR, basePreferredRx + radiusOffset));
 
         const ys = PlasmidMapEngine._packVerticalPositions(
           active.map(item => cy + ry * Math.sin(item.hemiAngle)),
@@ -1676,7 +1696,6 @@ class PlasmidMapEngine {
 
         const effRy = Math.max(ry, ...ys.map(y0 => Math.abs(y0 - cy) + 2));
         const poleInset = 8;
-        const minClearR = stubR + 4;
 
         const routes = active.map(label => {
           const dy = label.y - cy;
@@ -2740,9 +2759,11 @@ class PlasmidMapEngine {
     if (!svgElement) return '';
     const clone = svgElement.cloneNode(true);
     const viewBox = clone.getAttribute('viewBox') || '0 0 620 560';
-    const [, , originalWidth, originalHeight] = viewBox.split(/\s+/);
+    const [origMinX = '0', origMinY = '0', originalWidth, originalHeight] = viewBox.split(/\s+/);
+    const minX = Number(origMinX) || 0;
+    const minY = Number(origMinY) || 0;
     const { width: vbW = originalWidth, height: vbH = originalHeight, legend = [], key } = options;
-    clone.setAttribute('viewBox', `0 0 ${vbW} ${vbH}`);
+    clone.setAttribute('viewBox', `${minX} ${minY} ${vbW} ${vbH}`);
     const bg = theme.background || '#ffffff';
     const textPrimary = theme.textPrimary || '#0f172a';
     const textSecondary = theme.textSecondary || '#475569';
@@ -2804,8 +2825,8 @@ class PlasmidMapEngine {
     ].join('\n');
 
     const bgRect = svgElement.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    bgRect.setAttribute('x', '0');
-    bgRect.setAttribute('y', '0');
+    bgRect.setAttribute('x', String(minX));
+    bgRect.setAttribute('y', String(minY));
     bgRect.setAttribute('width', vbW);
     bgRect.setAttribute('height', vbH);
     bgRect.setAttribute('fill', bg);
@@ -2815,10 +2836,12 @@ class PlasmidMapEngine {
       node.classList.remove('is-selected', 'is-muted', 'is-match');
     }
     const make = tag => svgElement.ownerDocument.createElementNS('http://www.w3.org/2000/svg', tag);
+    const baseRightX = minX + Number(originalWidth) + 8;
+    const baseBottomY = minY + Number(originalHeight) + 12;
     legend.forEach(({ name, fills }, index) => {
       const group = make('g');
-      const x = key === 'right' ? 648 : 16 + (index % 3) * 210;
-      const y = key === 'right' ? 24 + index * 22 : 472 + Math.floor(index / 3) * 22;
+      const x = key === 'right' ? baseRightX : minX + 16 + (index % 3) * 210;
+      const y = key === 'right' ? minY + 24 + index * 22 : baseBottomY + Math.floor(index / 3) * 22;
       group.setAttribute('transform', `translate(${x},${y})`);
       group.setAttribute('class', 'figure-key');
       const swatches = fills.slice(0, 4);
