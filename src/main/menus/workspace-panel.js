@@ -1,5 +1,8 @@
 'use strict';
 
+const electron = require('electron');
+const shell = typeof electron === 'object' ? electron?.shell : null;
+const { parseExternalToolURL } = require('../security-utils');
 const actionTopics = require('../../renderer/modules/ActionReference');
 
 function buildActionsSubmenu(doc) {
@@ -58,6 +61,14 @@ function buildWorkspacePanelMenuTemplate(doc, kind) {
             accelerator: 'CmdOrCtrl+R',
             click: () => {
               if (page && !page.isDestroyed()) page.reload();
+            },
+          },
+          {
+            label: 'Open in External Browser',
+            click: () => {
+              if (!page || page.isDestroyed()) return;
+              const target = parseExternalToolURL(typeof page.getURL === 'function' ? page.getURL() : '');
+              if (target) shell?.openExternal?.(target.href);
             },
           },
           { type: 'separator' },

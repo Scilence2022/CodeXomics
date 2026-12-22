@@ -523,12 +523,15 @@ function documentAction(workspace, action, id, payload) {
 }
 
 function createDocument(source, view, title, kind, restoreMenu) {
-  const workspace = getWorkspaceForHandle(source);
+  const workspace =
+    (source?.workspace && workspaces.has(source.workspace.workspaceId) ? source.workspace : null) ||
+    getWorkspaceForHandle(source?.source || source);
+  const genomeSource = source?.source || source;
   const contents = view.webContents;
   const id = contents.id;
   workspace.restoreMenu ??= restoreMenu;
   const doc = Object.assign(new EventEmitter(), {
-    id, source, view, title, kind, workspace, webContents: contents,
+    id, source: genomeSource, view, title, kind, workspace, webContents: contents,
     contextId: 'document-' + randomUUID(),
     getNativeWindow: () => doc.workspace.window,
     isDestroyed: () => contents.isDestroyed(),
@@ -619,9 +622,13 @@ function syncDocumentZoomForSource(sourceWebContents, zoomLevel) {
   }
 }
 
-function openCitation(handle, view, title, restoreMenu) {
+function openCitation(handle, view, title, restoreMenu, options = {}) {
   const doc = createDocument(handle, view, title, 'citation', restoreMenu);
-  doc.focus();
+  if (options.focus === false) {
+    publishDocuments(doc.workspace);
+  } else {
+    doc.focus();
+  }
   return Object.assign(() => doc.destroy(), { doc });
 }
 
