@@ -77,4 +77,36 @@ describe('Workspace panel contextual menu', () => {
       expect(template.some(item => item.label === 'Molecular Actions')).toBe(false);
     }
   });
+
+  it('builds a read-only navigation and zoom menu without DevTools for citation reader tabs', () => {
+    const doc = makeDoc();
+    doc.webContents.reload = vi.fn();
+    doc.webContents.navigationHistory = {
+      canGoBack: () => true,
+      goBack: vi.fn(),
+      canGoForward: () => true,
+      goForward: vi.fn(),
+    };
+    const template = buildWorkspacePanelMenuTemplate(doc, 'citation');
+
+    expect(template.some(item => item.role === 'editMenu')).toBe(true);
+    expect(template.some(item => item.label === 'Molecular Actions')).toBe(false);
+
+    const view = template.find(item => item.label === 'View');
+    expect(view.submenu.some(item => item.label === 'Toggle Developer Tools')).toBe(false);
+    view.submenu.find(item => item.label === 'Back').click();
+    expect(doc.webContents.navigationHistory.goBack).toHaveBeenCalledTimes(1);
+    view.submenu.find(item => item.label === 'Forward').click();
+    expect(doc.webContents.navigationHistory.goForward).toHaveBeenCalledTimes(1);
+    view.submenu.find(item => item.label === 'Reload').click();
+    expect(doc.webContents.reload).toHaveBeenCalledTimes(1);
+    view.submenu.find(item => item.label === 'Zoom In').click();
+    expect(doc.webContents.setZoomLevel).toHaveBeenLastCalledWith(0.5);
+
+    const winMenu = template.find(item => item.label === 'Window');
+    winMenu.submenu.find(item => item.label === 'Back to Main Window').click();
+    expect(doc.source.focus).toHaveBeenCalledTimes(1);
+    winMenu.submenu.find(item => item.label === 'Close').click();
+    expect(doc.close).toHaveBeenCalledTimes(1);
+  });
 });
