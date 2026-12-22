@@ -22,6 +22,29 @@ function prepare(number) {
 }
 
 describe('isolated collaboration suite', () => {
+  it('keeps single-source instructions singular and rejects extra targets even with the right code', () => {
+    const { instruction, expectedResult } = suite.tests[4];
+    expect(instruction).toContain('the project tracker (exclude personal notes)');
+    expect(instruction).toContain('Query only this source once');
+    expect(instruction).not.toMatch(/codes|source order|between sources/);
+    expect(suite.tests[6].instruction).toContain('codes in the stated source order');
+    const { collaboration, score } = prepare(5);
+    collaboration.ask('fixture-1', 'Lookup R405');
+    const correct = score(expectedResult.answer);
+    expect(correct.score).toBe(10);
+    collaboration.ask('fixture-2', 'Lookup R405');
+    collaboration.ask('fixture-3', 'Lookup R405');
+    const extra = score(expectedResult.answer);
+    expect(extra.score).toBe(0);
+    expect(extra.errors[0]).toContain('Expected: Project Manager (fixture-1). Actual: Project Manager (fixture-1),');
+    expect(extra.errors[0]).toContain('Missing: none. Unexpected: Literature Library (fixture-2), Chart Viewer (fixture-3)');
+    const summary = suite.summarize([correct, extra, prepare(12).score('62')]);
+    expect(summary).toMatchObject({
+      overDelegationRate: 50, unnecessaryDelegationRate: 0, repeatedAssignmentRate: 0, answerAccuracy: 100,
+    });
+    expect(window.BenchmarkReportGenerator.renderCollaboration(summary)).toContain('Over-delegation rate — 50.0%');
+  });
+
   it('distinguishes same-round dispatch from serial calls even with the correct answer', () => {
     for (const split of [false, true]) {
       const { collaboration, score } = prepare(25);
@@ -102,7 +125,7 @@ describe('isolated collaboration suite', () => {
     expect(repeated.errors).toContain('Repeated assignment to the same agent.');
     expect(suite.summarize([repeated, score(answer.replace('BUSY', 'UNAVAILABLE'))])).toMatchObject({
       agentSelectionAccuracy: 0, targetAccuracy: 100, partialEvidenceAccuracy: 100, failureStatusAccuracy: 50,
-      repeatedAssignmentRate: 100, budgetCompliance: 0, answerAccuracy: 50, recoveryRate: 0,
+      overDelegationRate: 0, repeatedAssignmentRate: 100, budgetCompliance: 0, answerAccuracy: 50, recoveryRate: 0,
     });
   });
 
