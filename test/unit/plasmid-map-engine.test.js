@@ -753,9 +753,11 @@ describe('PlasmidMapEngine', () => {
       }
     }
 
-    // Equatorial labels keep a tighter horizontal knee than a tall polar circle would force
+    // Equatorial labels keep a tighter horizontal knee than a tall polar circle would force,
+    // while polar labels keep a wide horizontal shoulder instead of pinching back to cx.
     const eagi = placed.find(p => p.text === 'EagI (939)');
     const clai = placed.find(p => p.text === 'ClaI (24)');
     expect(eagi.kneeX - cx).toBeLessThan(Math.abs(clai.y - cy));
+    expect(clai.kneeX - cx).toBeGreaterThan((eagi.kneeX - cx) * 0.55);
   });
 });

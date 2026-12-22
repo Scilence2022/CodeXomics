@@ -1748,24 +1748,39 @@ class PlasmidMapEngine {
         active[i].y = ys[i];
       }
 
-      // Fit an elliptical outer contour (rx, ry) so tall polar stacks do not
-      // bloat equatorial leaders far away from the plasmid.
+      // Fit a wide-shouldered elliptical outer contour (rx, ry, shoulder) so:
+      // 1) tall polar stacks do not bloat equatorial leaders far from the plasmid, and
+      // 2) upper/lower arc-to-horizontal knees stay gracefully outward near the label
+      //    column instead of pinching sharply inward toward the poles.
       const ry = Math.max(ringR + 12, ...ys.map(y => Math.abs(y - cy) + 2));
       const rx = Math.max(ringR + 12, Math.min(ry, ringR + 18));
       const column = Math.min(sideSpan - 44, rx + elbowLength);
+      const shoulder = 0.56;
+      const shoulderRest = 1 - shoulder;
       const outerRadiusAt = theta => {
-        if (rx === ry) return rx;
-        const c = Math.cos(theta);
-        const s = Math.sin(theta);
-        return (rx * ry) / Math.hypot(ry * c, rx * s);
+        const absSin = Math.abs(Math.sin(theta));
+        const absCos = Math.abs(Math.cos(theta));
+        if (absCos < 1e-6) return ry / Math.max(1e-6, absSin);
+        const t = (rx / ry) * (absSin / absCos);
+        if (t >= 1 / shoulder) return ry / absSin;
+        const disc = Math.max(0, 1 + t * t * (1 - 2 * shoulder));
+        const v = (t * shoulder + t * shoulderRest * Math.sqrt(disc)) / (1 + t * t * shoulderRest * shoulderRest);
+        const u = rx * (shoulder + shoulderRest * Math.sqrt(Math.max(0, 1 - v * v)));
+        return Math.hypot(u, ry * v);
+      };
+      const dYdThetaAt = theta => {
+        const eps = 1e-4;
+        const tA = Math.max(-Math.PI / 2 + 1e-5, theta - eps);
+        const tB = Math.min(Math.PI / 2 - 1e-5, theta + eps);
+        return (outerRadiusAt(tB) * Math.sin(tB) - outerRadiusAt(tA) * Math.sin(tA)) / (tB - tA);
       };
 
-      const maxEndSlope = 0.4;
+      const maxEndSlope = 0.45;
       const poleLimit = Math.PI / 2 - 1e-4;
       const routes = active.map(label => {
         const dy = label.y - cy;
         const ratio = Math.min(0.9999, Math.abs(dy) / ry);
-        const kneeU = rx * Math.sqrt(Math.max(0, 1 - ratio * ratio));
+        const kneeU = rx * (shoulder + shoulderRest * Math.sqrt(Math.max(0, 1 - ratio * ratio)));
         const endR = Math.hypot(kneeU, dy);
         const endAngle = Math.atan2(dy, kneeU);
         const delta = endAngle - label.hemiAngle;
@@ -1774,15 +1789,8 @@ class PlasmidMapEngine {
         // (horizontal arrival into the elbow). Because m1 is monotonically
         // non-increasing with endAngle and h11(s) = s^2(s - 1) <= 0 on [0, 1],
         // cubic Hermite routing preserves strict angular order with zero crossings.
-        const c1 = Math.cos(endAngle);
-        const s1 = Math.sin(endAngle);
-        let dYdTheta = endR * c1;
-        if (rx !== ry) {
-          const denom2 = (ry * c1) ** 2 + (rx * s1) ** 2;
-          const dR = (endR * (ry * ry - rx * rx) * c1 * s1) / denom2;
-          dYdTheta = dR * s1 + endR * c1;
-        }
-        const idealM1 = dYdTheta > 1e-4 ? -((endR - stubR) * s1) / dYdTheta : 0;
+        const dYdTheta = dYdThetaAt(endAngle);
+        const idealM1 = dYdTheta > 1e-4 ? -((endR - stubR) * Math.sin(endAngle)) / dYdTheta : 0;
         const m1 = Math.max(-maxEndSlope, Math.min(maxEndSlope, idealM1));
         return { label, kneeU, endAngle, delta, m1 };
       });
@@ -1805,7 +1813,7 @@ class PlasmidMapEngine {
       const steps =
         maxDelta < 0.08 && maxM1 < 0.08
           ? 1
-          : Math.max(8, Math.min(14, Math.ceil(Math.max(maxDelta / 0.08, 8))));
+          : Math.max(12, Math.min(18, Math.ceil(Math.max(maxDelta / 0.06, 12))));
       return routes.map(({ label, kneeU, endAngle, m1 }) => {
         const points = [[label.anchorX, label.anchorY]];
         for (let i = 0; i < steps; i++) {
