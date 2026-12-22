@@ -232,7 +232,7 @@ class LLMBenchmarkFramework {
       // Show user-friendly error message
       if (this.chatManager.addThinkingMessage) {
         this.chatManager.addThinkingMessage(
-          '❌ **Benchmark Configuration Error**\n\n' +
+          '❌ Benchmark Configuration Error\n\n' +
             'LLM provider is not configured. To run benchmarks, please:\n\n' +
             '• Go to Settings → Model Providers\n' +
             '• Set up your preferred AI provider (OpenAI, Anthropic, Google, etc.)\n' +
@@ -399,7 +399,7 @@ class LLMBenchmarkFramework {
           results.stoppedByUser = true;
           console.log('🛑 Benchmark stopped by user');
           this.chatManager.updateThinkingMessage?.(
-            '\n\n🛑 **Benchmark Stopped**\nBenchmark execution was stopped by user request.'
+            '\n\n🛑 Benchmark Stopped\nBenchmark execution was stopped by user request.'
           );
           break;
         }
@@ -498,6 +498,7 @@ class LLMBenchmarkFramework {
       results.overallStats = this.statisticsEngine.calculateOverallStatistics(results.testSuiteResults);
 
       this.benchmarkResults.push(results);
+      this.displayBenchmarkSummary(results);
 
       // Generate report if requested
       if (options.generateReport !== false) {
@@ -597,7 +598,7 @@ class LLMBenchmarkFramework {
 
           // Add to thinking message to show users what happened
           this.chatManager.addThinkingMessage(
-            `📁 **Benchmark Environment Setup**</br>` +
+            `📁 <strong>Benchmark Environment Setup</strong></br>` +
               `• Working Directory: \`${result.current_directory}\`</br>` +
               `• Previous Directory: \`${result.previous_directory}\`</br>` +
               `• Status: ✅ Successfully configured</br>` +
@@ -608,7 +609,7 @@ class LLMBenchmarkFramework {
 
           // Show warning but continue
           this.chatManager.addThinkingMessage(
-            `⚠️ **Working Directory Warning**</br>` +
+            `⚠️ <strong>Working Directory Warning</strong></br>` +
               `• Attempted Directory: \`${normalizedPath}\`</br>` +
               `• Result: ${result?.message || result?.error || 'Unknown error'}</br>` +
               `• Continuing with current working directory</br></br>`
@@ -619,7 +620,7 @@ class LLMBenchmarkFramework {
 
         // Show error message to user
         this.chatManager.addThinkingMessage(
-          `❌ **Working Directory Setup Failed**</br>` +
+          `❌ <strong>Working Directory Setup Failed</strong></br>` +
             `• Reason: setWorkingDirectory method not available on ChatManager</br>` +
             `• This may cause file operation tests to fail</br>` +
             `• Please ensure ChatManager has working directory tool implemented</br></br>`
@@ -632,7 +633,7 @@ class LLMBenchmarkFramework {
 
       // Add error to thinking message
       this.chatManager.addThinkingMessage(
-        `❌ **Working Directory Setup Error**</br>` +
+        `❌ <strong>Working Directory Setup Error</strong></br>` +
           `• Directory: \`${directoryPath}\`</br>` +
           `• Error: ${error.message}</br>` +
           `• File operation tests may fail due to incorrect working directory</br></br>`
@@ -833,9 +834,6 @@ class LLMBenchmarkFramework {
       console.log(`ℹ️  [LLMBenchmarkFramework] No setup method found for test suite: ${suiteId}`);
     }
 
-    // Display test suite start
-    this.displayTestSuiteStart(testSuite, filteredTests.length);
-
     // Track delay time for this suite
     let suiteDelayTime = 0;
 
@@ -910,9 +908,10 @@ class LLMBenchmarkFramework {
       }
 
       // Display test progress
-      this.displayTestProgress(test, i + 1, filteredTests.length);
+      const progress = this.displayTestProgress(testSuite, test, i + 1, filteredTests.length);
 
       const testResult = await this.runSingleTest(test, suiteId);
+      this.displayTestResult(progress, testResult);
 
       // MEMORY OPTIMIZATION: Slim down the test result before storing it in the array.
       // The full llmInteractionData can be 5-15MB per test (logs, prompts, execution data).
@@ -952,9 +951,6 @@ class LLMBenchmarkFramework {
         this._stoppedOnError = true;
         console.warn(
           `🛑 [Benchmark] Stop on Error triggered by test ${this.formatTestLabel(test, test.id)} (status: ${testResult.status})`
-        );
-        this.chatManager?.updateThinkingMessage?.(
-          `\n\n🛑 **Stop on Error Triggered**\nHalting benchmark after failed test: ${this.formatTestLabel(test, test.name || test.id)}`
         );
         break;
       }
@@ -1002,41 +998,7 @@ class LLMBenchmarkFramework {
 
     if (suiteId === 'collaboration') results.stats.collaboration = testSuite.summarize(results.testResults);
 
-    // Display test suite completion
-    this.displayTestSuiteComplete(testSuite, results);
-
     return results;
-  }
-
-  /**
-   * Display test suite start information
-   */
-  displayTestSuiteStart(testSuite, testCount) {
-    this.chatManager.addThinkingMessage(
-      `👩‍🔬 **CodeXomics Benchmark Tester** </br>` +
-        `🏢 **GenomeAI Testing Laboratory** | 📅 ${new Date().toLocaleDateString()}</br>` +
-        `═══════════════════════════════════════════════════════════\n\n` +
-        `📋 **INITIATING TEST SUITE EXECUTION**</br></br>` +
-        `**Suite Specification:**</br>` +
-        `• Name: ${testSuite.getName()}</br>` +
-        `• Suite ID: ${testSuite.suiteId || testSuite.getName().toLowerCase().replace(/\s+/g, '_')}</br>` +
-        `• Description: ${testSuite.description || 'Comprehensive LLM capability assessment'}</br>` +
-        `• Test Count: ${testCount} individual tests</br>` +
-        `• Estimated Duration: ~${Math.ceil(testCount * 0.5)} minutes</br></br>` +
-        `🎯 **Testing Objectives:**</br>` +
-        `• Validate LLM instruction comprehension accuracy</br>` +
-        `• Assess function calling precision and reliability</br>` +
-        `• Measure response quality and consistency metrics</br>` +
-        `• Evaluate computational efficiency and performance</br>` +
-        `• Document behavioral patterns and edge cases</br>` +
-        `🔬 **Quality Assurance Protocol:**</br>` +
-        `• Partial credit is calculated per requested step</br>` +
-        `• Passing an automatic case requires every requested step and outcome</br>` +
-        `• Automated function call detection</br>` +
-        `• Parameter validation and compliance checking</br>` +
-        `• Performance metrics collection</br></br>` +
-        `⚡ **Status:** Beginning systematic test execution with enhanced monitoring...`
-    );
   }
 
   /**
@@ -1056,136 +1018,104 @@ class LLMBenchmarkFramework {
     return number ? `${number} ${label}` : String(label);
   }
 
-  /**
-   * Display individual test progress
-   */
-  displayTestProgress(test, currentIndex, totalTests) {
-    const progressPercentage = Math.round((currentIndex / totalTests) * 100);
-    const progressBar =
-      '█'.repeat(Math.floor(progressPercentage / 5)) + '░'.repeat(20 - Math.floor(progressPercentage / 5));
-
-    this.chatManager.updateThinkingMessage(
-      `</br></br>📍 **TEST PROGRESS:** ${currentIndex}/${totalTests} (${progressPercentage}%)</br>\n` +
-        `${progressBar}</br></br>\n\n` +
-        `👩‍🔬 CodeXomics Benchmark Tester: "Proceeding with ${this.formatTestLabel(test, test.name)}"</br></br>\n` +
-        `**Test Specification:**</br>\n` +
-        `&nbsp;&nbsp;&nbsp;• Test Number: ${this.formatTestNumber(test) || 'N/A'} (position in suite)</br>\n` +
-        `&nbsp;&nbsp;&nbsp;• Test ID: ${test.id}</br>\n` +
-        `&nbsp;&nbsp;&nbsp;• Type: ${this.getTestTypeDescription(test.type)}</br>\n` +
-        `&nbsp;&nbsp;&nbsp;• Complexity: ${test.complexity || 'Standard'}</br>\n` +
-        `&nbsp;&nbsp;&nbsp;• Expected Tool: \`${test.expectedResult?.tool_name || 'Various'}\`</br>\n` +
-        `&nbsp;&nbsp;&nbsp;• Max Score: ${test.maxScore || 100} points</br>\n` +
-        `&nbsp;&nbsp;&nbsp;• Estimated Completion: ${Math.ceil((totalTests - currentIndex) * 0.5)} minutes remaining</br>\n` +
-        `═══════════════════════════════════════════════════════════</br>\n` +
-        `🚀 **Initiating LLM interaction for comprehensive testing...**`
-    );
+  // Keep benchmark output separate from the model transcript and the transient
+  // agent activity panel. WorkspaceChatHost mirrors these nodes through its sanitizer.
+  benchmarkText(source) {
+    return window.i18nManager?.copy(source) ?? source;
   }
 
-  /**
-   * Display test suite completion summary
-   */
-  displayTestSuiteComplete(testSuite, results) {
-    const totalTests = results.stats.totalTests || 0;
-    const passedRate = totalTests > 0 ? (results.stats.passedTests / totalTests) * 100 : 0;
-    const failedRate = totalTests > 0 ? (results.stats.failedTests / totalTests) * 100 : 0;
-    const errorRate = totalTests > 0 ? ((results.stats.errorTests || 0) / totalTests) * 100 : 0;
-    const successRate = passedRate.toFixed(1);
-    const avgScore = (results.stats.scoreStats?.percentage?.mean || results.stats.scoreStats?.raw?.mean || 0).toFixed(
-      1
-    );
+  appendBenchmarkLine(parent, tag, text, className = '') {
+    const line = document.createElement(tag);
+    line.textContent = text;
+    if (className) line.className = className;
+    parent.appendChild(line);
+    return line;
+  }
 
-    // Calculate actual test execution time (excluding delays)
-    const actualDuration = Math.max(0, results.duration - (results.delayTime || 0));
-    const totalDuration = results.duration;
-    const delayTime = results.delayTime || 0;
+  benchmarkCard() {
+    const messages = typeof document !== 'undefined' && document.getElementById('chatMessages');
+    if (!messages) return null;
+    return this.appendBenchmarkLine(messages, 'div', '', 'benchmark-chat-card');
+  }
 
-    const actualMinutes = (actualDuration / 60000).toFixed(1);
-    const actualSeconds = (actualDuration / 1000).toFixed(1);
-    const totalMinutes = (totalDuration / 60000).toFixed(1);
-    const totalSeconds = (totalDuration / 1000).toFixed(1);
-    const delayMinutes = (delayTime / 60000).toFixed(1);
-    const delaySeconds = (delayTime / 1000).toFixed(1);
+  displayTestProgress(suite, test, index, total) {
+    const card = this.benchmarkCard();
+    if (!card) return;
+    const suiteName = suite.getName().replace(/ \(\d+\)$/, '');
+    this.appendBenchmarkLine(card, 'div', `${suiteName} · ${this.benchmarkText('Test')} ${index}/${total}`);
+    this.appendBenchmarkLine(card, 'strong', this.formatTestLabel(test, test.name || test.id));
+    const status = this.appendBenchmarkLine(card, 'div', this.benchmarkText('Running'), 'benchmark-chat-status');
+    const details = this.appendBenchmarkLine(card, 'details', '');
+    this.appendBenchmarkLine(details, 'summary', `${this.benchmarkText('Details')} · ${test.id}`);
+    if (test.instruction) this.appendBenchmarkLine(details, 'div', test.instruction);
+    if (this.chatManager.autoScrollToBottom) card.parentElement.scrollTop = card.parentElement.scrollHeight;
+    return { card, status, details };
+  }
 
-    // Determine overall grade and certification
-    let certification = '';
-    let gradeEmoji = '';
-    if (passedRate >= 95) {
-      certification = 'CERTIFIED FOR PRODUCTION ✅';
-      gradeEmoji = '🏆';
-    } else if (passedRate >= 85) {
-      certification = 'APPROVED WITH RECOMMENDATIONS ⚠️';
-      gradeEmoji = '🥇';
-    } else if (passedRate >= 70) {
-      certification = 'CONDITIONAL APPROVAL 🔍';
-      gradeEmoji = '🥈';
-    } else if (passedRate >= 50) {
-      certification = 'REQUIRES IMPROVEMENT ⚠️';
-      gradeEmoji = '🥉';
-    } else {
-      certification = 'NOT RECOMMENDED FOR DEPLOYMENT ❌';
-      gradeEmoji = '📊';
+  displayTestResult(progress, result) {
+    if (!progress) return;
+    const { card, status, details } = progress;
+    const labels = { passed: 'Passed', failed: 'Failed', error: 'Error', skipped: 'skipped', cancelled: 'Cancelled' };
+    const metrics = [this.benchmarkText(labels[result.status] || 'Failed')];
+    if (result.status === 'passed' || result.status === 'failed') {
+      metrics.push(`${this.benchmarkText('Score:')} ${result.score}/${result.maxScore}`);
     }
-
-    this.chatManager?.updateThinkingMessage?.(
-      `<br><br>👩‍🔬 CodeXomics Benchmark Tester - FINAL SUITE REPORT<br>` +
-        `═══════════════════════════════════════════════════════════<br><br>` +
-        `${gradeEmoji} **TEST SUITE COMPLETED: ${testSuite.getName()}**<br><br>` +
-        `**📊 EXECUTIVE SUMMARY:**<br>` +
-        `&nbsp;&nbsp;&nbsp;• Total Elapsed Time: ${totalMinutes} minutes (${totalSeconds}s)<br>` +
-        `&nbsp;&nbsp;&nbsp;• Actual Test Time: ${actualMinutes} minutes (${actualSeconds}s)<br>` +
-        (delayTime > 0 ? `&nbsp;&nbsp;&nbsp;• Rate Limit Delays: ${delayMinutes} minutes (${delaySeconds}s)<br>` : '') +
-        `&nbsp;&nbsp;&nbsp;• Success Rate: ${successRate}% (${results.stats.passedTests}/${totalTests} tests)<br>` +
-        `&nbsp;&nbsp;&nbsp;• Average Performance Score: ${avgScore}/100 points<br>` +
-        `&nbsp;&nbsp;&nbsp;• Quality Certification: ${certification}<br><br>` +
-        `**📈 DETAILED BREAKDOWN:**<br>` +
-        `&nbsp;&nbsp;&nbsp;• ✅ Passed Tests: ${results.stats.passedTests} (${passedRate.toFixed(1)}%)<br>` +
-        `&nbsp;&nbsp;&nbsp;• ❌ Failed Tests: ${results.stats.failedTests} (${failedRate.toFixed(1)}%)<br>` +
-        `&nbsp;&nbsp;&nbsp;• ⚠️ Error Cases: ${results.stats.errorTests || 0} (${errorRate.toFixed(1)}%)<br><br>` +
-        `**🎯 PERFORMANCE METRICS:**<br>` +
-        `&nbsp;&nbsp;&nbsp;• Highest Score: ${results.stats.scoreStats?.raw?.max ?? results.stats.scoreStats?.max ?? 'N/A'}/100 (Peak Performance)<br>` +
-        `&nbsp;&nbsp;&nbsp;• Lowest Score: ${results.stats.scoreStats?.raw?.min ?? results.stats.scoreStats?.min ?? 'N/A'}/100 (Needs Review)<br>` +
-        `&nbsp;&nbsp;&nbsp;• Score Distribution: σ = ${results.stats.scoreStats?.raw?.standardDeviation?.toFixed(1) || results.stats.scoreStats?.standardDeviation?.toFixed(1) || 'N/A'}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Average Response Time: ${results.stats.performanceStats?.averageResponseTime || 'N/A'}ms<br>` +
-        `&nbsp;&nbsp;&nbsp;• Efficiency Rating: ${this.calculateSuiteEfficiency(results)}<br><br>` +
-        `**📋 PROFESSIONAL RECOMMENDATION:**<br>` +
-        `&nbsp;&nbsp;&nbsp;${this.generateSuiteRecommendation(passedRate, avgScore, testSuite.getName())}<br><br>` +
-        `───────────────────────────────────────────────────────────<br>` +
-        `**Test Engineer:** | **Lab:** GenomeAI Testing | **Date:** ${new Date().toLocaleDateString()}<br>` +
-        `**Report Status:** ${passedRate >= 70 ? 'APPROVED FOR REVIEW ✅' : 'REQUIRES IMMEDIATE ATTENTION ⚠️'}`
-    );
-  }
-
-  /**
-   * Calculate suite efficiency rating
-   */
-  calculateSuiteEfficiency(results) {
-    const totalTests = results.stats.totalTests || 0;
-    const avgResponseTime = results.stats.performanceStats?.averageResponseTime || 0;
-    const successRate = totalTests > 0 ? (results.stats.passedTests / totalTests) * 100 : 0;
-
-    if (avgResponseTime === 0) return '⚡ Excellent'; // No timing data available
-    if (avgResponseTime < 1500 && successRate >= 90) return '🚀 Exceptional';
-    if (avgResponseTime < 2500 && successRate >= 80) return '⚡ Excellent';
-    if (avgResponseTime < 4000 && successRate >= 70) return '👍 Good';
-    if (avgResponseTime < 6000 && successRate >= 60) return '⏳ Average';
-    return '🐌 Needs Optimization';
-  }
-
-  /**
-   * Generate professional suite recommendation
-   */
-  generateSuiteRecommendation(successRate, avgScore, suiteName) {
-    if (successRate >= 95) {
-      return `"${suiteName} demonstrates exceptional LLM performance with ${successRate}% success rate. The system shows production-ready capabilities with minimal risk. Recommend immediate deployment with standard monitoring protocols."`;
-    } else if (successRate >= 85) {
-      return `"${suiteName} shows strong performance (${successRate}% success) with minor optimization opportunities. Suitable for production deployment with enhanced monitoring during initial rollout phase."`;
-    } else if (successRate >= 70) {
-      return `"${suiteName} meets minimum production standards (${successRate}% success) but requires attention to failed test cases. Recommend targeted improvements before full deployment."`;
-    } else if (successRate >= 50) {
-      return `"${suiteName} performance (${successRate}% success) below production standards. Significant improvements required in core capabilities before deployment consideration."`;
-    } else {
-      return `"${suiteName} demonstrates critical deficiencies (${successRate}% success). Comprehensive system review and retraining required before production readiness assessment."`;
+    if (Number.isFinite(result.duration)) metrics.push(`${this.benchmarkText('Duration')} ${result.duration} ms`);
+    status.textContent = metrics.join(' · ');
+    status.classList.add(`is-${result.status}`);
+    const request = result.llmInteractionData?.request;
+    const model = [request?.provider, request?.model].filter(Boolean).join(' · ');
+    if (model) this.appendBenchmarkLine(details, 'div', model);
+    const issues = [...(result.errors || []), ...(result.warnings || [])];
+    if (issues.length) {
+      // Keep the first diagnostic visible even when the workspace preserves a closed disclosure.
+      const reason = this.appendBenchmarkLine(card, 'div', issues.shift());
+      card.insertBefore(reason, details);
     }
+    for (const issue of issues) {
+      this.appendBenchmarkLine(details, 'div', issue);
+    }
+    // Keep the outcome visible below streamed activity.
+    const messages = card.parentElement;
+    if (messages) {
+      messages.appendChild(card);
+      if (this.chatManager.autoScrollToBottom) messages.scrollTop = messages.scrollHeight;
+    }
+  }
+
+  displayBenchmarkSummary(results) {
+    const card = this.benchmarkCard();
+    if (!card) return;
+    const stats = results.overallStats;
+    const stopped = results.stoppedByUser || results.stoppedOnError;
+    const title = this.benchmarkText(stopped ? 'Stopped' : 'Test Results');
+    const rate = stats.totalTests ? ` · ${stats.overallSuccessRate.toFixed(1)}%` : '';
+    this.appendBenchmarkLine(card, 'strong', `${title} · ${this.benchmarkText('Passed')} ${stats.passedTests}/${stats.totalTests}${rate}`);
+    const metrics = [
+      `${this.benchmarkText('Failed')} ${stats.failedTests}`,
+      `${this.benchmarkText('Errors')} ${stats.errorTests}`,
+      `${this.benchmarkText('skipped')} ${stats.skippedTests}`,
+      `${this.benchmarkText('Duration')} ${(results.duration / 1000).toFixed(1)} s`,
+    ];
+    const average = stats.scoreStats?.percentage?.mean;
+    if (stats.totalTests && Number.isFinite(average)) {
+      metrics.push(`${this.benchmarkText('Average Score')} ${average.toFixed(1)}%`);
+    }
+    this.appendBenchmarkLine(card, 'div', metrics.join(' · '));
+    const issues = [];
+    for (const suite of results.testSuiteResults) {
+      if (suite.error) issues.push(`${suite.suiteName} · ${suite.error}`);
+      for (const test of suite.testResults) {
+        if (test.success || test.status === 'skipped') continue;
+        issues.push([test.testId, test.testName, test.errors?.[0]].filter(Boolean).join(' · '));
+      }
+    }
+    if (issues.length) {
+      const details = this.appendBenchmarkLine(card, 'details', '');
+      this.appendBenchmarkLine(details, 'summary', `${this.benchmarkText('Details')} (${issues.length})`);
+      for (const issue of issues) this.appendBenchmarkLine(details, 'div', issue);
+    }
+    if (this.chatManager.autoScrollToBottom) card.parentElement.scrollTop = card.parentElement.scrollHeight;
   }
 
   /**
@@ -1928,12 +1858,6 @@ class LLMBenchmarkFramework {
       // both of which are already stored separately. Building and storing it again is pure duplication.
       interactionData.request.fullPrompt = null;
 
-      // Display detailed test process as a simulated tester
-      this.displayTestProcess(instruction, options);
-
-      // Enhanced logging for detailed ChatBox display
-      this.displayLLMProcessingDetails(instruction, options);
-
       // ENHANCED: Capture detailed LLM interaction by hooking into ChatManager's internal logging
       // MEMORY OPTIMIZATION: Drastically reduced limits to prevent 2GB+ memory bloat
       // Root cause: 160 tests × 1000 logs × 10KB/log + duplicated args = ~2.3GB
@@ -2012,26 +1936,6 @@ class LLMBenchmarkFramework {
         console.log('🔧 [Benchmark] Enabled context mode to prevent token overflow');
         console.log('🔧 [Benchmark] Original context mode:', originalContextMode);
 
-        // Add detailed thinking process using addThinkingMessage
-        this.chatManager.addThinkingMessage(
-          `🧠 **LLM Thinking Process Analysis** | Benchmark Testing Mode<br>` +
-            `═══════════════════════════════════════════════════════════<br><br>` +
-            `🔧 **LLM Configuration:**<br>` +
-            `&nbsp;&nbsp;&nbsp;• Provider: ${this.getLLMProvider()}<br>` +
-            `&nbsp;&nbsp;&nbsp;• Model: ${this.getLLMModel()}<br>` +
-            `&nbsp;&nbsp;&nbsp;• Timeout: ${options.timeout || this.testTimeout}ms<br>` +
-            `&nbsp;&nbsp;&nbsp;• Function Calling: Enabled<br>` +
-            `&nbsp;&nbsp;&nbsp;• Context Mode: Dynamic<br><br>` +
-            `📊 **Request Processing Pipeline:**<br>` +
-            `&nbsp;&nbsp;&nbsp;1. 🔍 Instruction Analysis & Parsing<br>` +
-            `&nbsp;&nbsp;&nbsp;2. 🛠️ System Prompt Construction<br>` +
-            `&nbsp;&nbsp;&nbsp;3. 🔗 Function Registry Integration<br>` +
-            `&nbsp;&nbsp;&nbsp;4. 🚀 LLM Provider Communication<br>` +
-            `&nbsp;&nbsp;&nbsp;5. 🧠 Response Analysis & Tool Detection<br>` +
-            `&nbsp;&nbsp;&nbsp;6. ⚙️ Tool Execution & Result Processing<br><br>` +
-            `🔄 **Status:** Sending request to AI model...`
-        );
-
         // Use ChatManager's sendToLLM method. The markers below are the app-side
         // "request sent / request returned" boundary: if a timeout happens with
         // no request-sent log for the test, the stall is before the provider
@@ -2063,25 +1967,6 @@ class LLMBenchmarkFramework {
         interactionData.response.responseTime = requestEndTime - requestStartTime;
 
         console.log(`📥 Received benchmark response:`, response);
-
-        // Add detailed response analysis using addThinkingMessage
-        this.chatManager.addThinkingMessage(
-          `<br>✅ **LLM Response Received** (${interactionData.response.responseTime}ms)<br>` +
-            `────────────────────────────────────────────<br>` +
-            `📄 **Raw Response Analysis:**<br>` +
-            `&nbsp;&nbsp;&nbsp;• Response Length: ${response ? response.length : 0} characters<br>` +
-            `&nbsp;&nbsp;&nbsp;• Processing Time: ${interactionData.response.responseTime}ms<br>` +
-            `&nbsp;&nbsp;&nbsp;• Content Type: ${this.detectContentType(response)}<br>` +
-            `&nbsp;&nbsp;&nbsp;• Content Preview: "${response ? response.substring(0, 80) + (response.length > 80 ? '...' : '') : 'No Response'}"<br><br>` +
-            `🔍 **Starting Response Analysis:**<br>` +
-            `&nbsp;&nbsp;&nbsp;🔄 Parsing function calls...<br>` +
-            `&nbsp;&nbsp;&nbsp;🔄 Extracting tool parameters...<br>` +
-            `&nbsp;&nbsp;&nbsp;🔄 Validating response format...<br>` +
-            `&nbsp;&nbsp;&nbsp;🔄 Computing confidence scores...`
-        );
-
-        // Display detailed response processing
-        this.displayResponseProcessing(response, interactionData);
 
         // MEMORY OPTIMIZATION: Truncate large response data instead of storing full copies
         // rawResponse and processedResponse are often 10-50KB each, and both contain
@@ -2152,30 +2037,6 @@ class LLMBenchmarkFramework {
           // This was storing the entire execution object (including full tool output) per test.
           // If the full data is needed later, it can be reconstructed from the summary.
 
-          // Display detailed tool execution information using addThinkingMessage
-          if (executionData.functionCalls && executionData.functionCalls.length > 0) {
-            this.chatManager.addThinkingMessage(
-              `<br>🚀 **Tool Execution Detected** - Tool Calls Found<br>` +
-                `══════════════════════════════════════════<br>` +
-                `📊 **Execution Summary:**<br>` +
-                `&nbsp;&nbsp;&nbsp;• Total Function Calls: ${executionData.functionCalls.length}<br>` +
-                `&nbsp;&nbsp;&nbsp;• Execution Rounds: ${executionData.rounds || 0}<br>` +
-                `&nbsp;&nbsp;&nbsp;• Total Execution Time: ${executionData.totalExecutionTime || 0}ms<br>` +
-                `&nbsp;&nbsp;&nbsp;• Success Rate: ${this.calculateSuccessRate(executionData.toolResults || [])}%<br><br>` +
-                `🔧 **Detected Tool Calls:** <br>` +
-                `${this.formatDetectedToolsForDisplay(executionData.functionCalls)}<br><br>` +
-                `📈 **Execution Results:**<br>` +
-                `${this.formatExecutionResults(executionData.toolResults || [])}`
-            );
-          } else {
-            this.chatManager.addThinkingMessage(
-              `<br>⚠️ **No Tool Execution Detected**<br>` +
-                `&nbsp;&nbsp;&nbsp;• LLM response did not trigger any function calls<br>` +
-                `&nbsp;&nbsp;&nbsp;• Response appears to be conversational only<br>` +
-                `&nbsp;&nbsp;&nbsp;• Falling back to text-based analysis mode...`
-            );
-          }
-
           console.log(`🔍 Actual function calls executed:`, executionData.functionCalls);
           console.log(`🔧 Tool execution results:`, executionData.toolResults);
         } else {
@@ -2183,22 +2044,6 @@ class LLMBenchmarkFramework {
           console.log(`⚠️ No execution data available, falling back to text parsing`);
           interactionData.response.functionCalls = this.extractFunctionCallsFromResponse(response);
           interactionData.response.toolExecutions = this.captureToolExecutions();
-
-          // Display text-based analysis results using addThinkingMessage
-          const detectedCalls = this.extractFunctionCallsFromResponse(response);
-          this.chatManager.addThinkingMessage(
-            `<br>🔍 **Text-Based Analysis Results**<br>` +
-              `────────────────────────────────────────<br>` +
-              `📝 **Response Content Analysis:**<br>` +
-              `&nbsp;&nbsp;&nbsp;• Content Length: ${response ? response.length : 0} characters<br>` +
-              `&nbsp;&nbsp;&nbsp;• Detected Functions: ${detectedCalls.length}<br>` +
-              `&nbsp;&nbsp;&nbsp;• Analysis Method: Pattern matching<br><br>` +
-              `🔍 **Pattern Detection Results:** <br>` +
-              `${detectedCalls.length > 0 ? this.formatDetectedFunctions(detectedCalls) : '&nbsp;&nbsp;&nbsp;• No function patterns detected in response'}<br><br>` +
-              `📉 Confidence Assessment:<br>` +
-              `&nbsp;&nbsp;&nbsp;• Overall Confidence: ${this.calculateOverallConfidence(detectedCalls)}%<br>` +
-              `&nbsp;&nbsp;&nbsp;• Detection Reliability: ${detectedCalls.length > 0 ? 'Medium' : 'Low'}`
-          );
         }
 
         // Stop capture before any extractor can write diagnostics back into the FIFO.
@@ -2266,53 +2111,9 @@ class LLMBenchmarkFramework {
         if (providerFailure) interactionData.analysis.errorType = 'provider_request_failed';
         else if (!appNotice) interactionData.analysis.errorType = 'llm_error_response';
         interactionData.analysis.errorMessage = errorMessage;
-
-        this.displayTestError(new Error(errorMessage), options);
-
-        // Return interaction data even for errors
-        return {
-          response: response,
-          interactionData: interactionData,
-        };
       }
 
-      // Display response analysis
-      if (response) {
-        this.displayResponseAnalysis(response, options);
-
-        // Add final comprehensive analysis using addThinkingMessage
-        const functionCalls = interactionData?.response?.functionCalls || [];
-        const toolResults = interactionData?.response?.toolExecutions || [];
-        const responseTime = interactionData?.response?.responseTime || 0;
-
-        this.chatManager.addThinkingMessage(
-          `<br>📈 Comprehensive Analysis Complete - Benchmark Testing Detailed Report<br>` +
-            `═════════════════════════════════════════════════<br>` +
-            `🔍 Final Analysis Summary:<br>` +
-            `&nbsp;&nbsp;&nbsp;• Total Response Time: ${responseTime}ms<br>` +
-            `&nbsp;&nbsp;&nbsp;• Function Calls Detected: ${functionCalls.length}<br>` +
-            `&nbsp;&nbsp;&nbsp;• Tools Successfully Executed: ${toolResults.filter(r => r.success).length}<br>` +
-            `&nbsp;&nbsp;&nbsp;• Execution Success Rate: ${this.calculateSuccessRate(toolResults)}%<br>` +
-            `&nbsp;&nbsp;&nbsp;• Response Content Type: ${this.detectContentType(response)}<br><br>` +
-            `🧠 AI Model Performance Assessment:<br>` +
-            `&nbsp;&nbsp;&nbsp;• Instruction Understanding: ${this.assessInstructionUnderstanding(response, functionCalls)}<br>` +
-            `&nbsp;&nbsp;&nbsp;• Function Selection Accuracy: ${this.assessFunctionSelection(functionCalls)}<br>` +
-            `&nbsp;&nbsp;&nbsp;• Parameter Extraction Quality: ${this.assessParameterQuality(functionCalls)}<br>` +
-            `&nbsp;&nbsp;&nbsp;• Response Completeness: ${this.assessResponseCompleteness(response)}<br><br>` +
-            `📉 Interaction Data Captured: <br>` +
-            `&nbsp;&nbsp;&nbsp;• Raw Response Length: ${response ? response.length : 0} characters<br>` +
-            `&nbsp;&nbsp;&nbsp;• Detailed Logs: ${interactionData?.detailedLogs?.totalLogs || 0} entries<br>` +
-            `&nbsp;&nbsp;&nbsp;• Execution Rounds: ${interactionData?.response?.executionRounds || 0}<br>` +
-            `&nbsp;&nbsp;&nbsp;• Memory Usage: ${this.getMemoryUsage()} MB<br><br>` +
-            `✅ Status: Analysis complete - Ready for scoring evaluation`
-        );
-      }
-
-      // Return both response and detailed interaction data
-      return {
-        response: response,
-        interactionData: interactionData,
-      };
+      return { response, interactionData };
     } catch (error) {
       console.error('❌ Benchmark test instruction failed:', error);
 
@@ -2324,8 +2125,6 @@ class LLMBenchmarkFramework {
         Date.now() -
         (interactionData.request.timestamp ? new Date(interactionData.request.timestamp).getTime() : Date.now());
 
-      if (!signal.aborted) this.displayTestError(error, options);
-
       // Return error with interaction data
       const wrappedError = new Error(`LLM communication failed: ${error.message}`);
       wrappedError.originalError = error;
@@ -2335,585 +2134,6 @@ class LLMBenchmarkFramework {
       chatSignal?.removeEventListener('abort', cancelExecution);
       this.endBenchmarkConversation(benchmarkConversation);
     }
-  }
-
-  /**
-   * Display detailed test process as a simulated tester
-   */
-  displayTestProcess(instruction, options = {}) {
-    const testInfo = options.testInfo || {};
-    const testName = testInfo.name || 'Unknown Test';
-    const testType = testInfo.type || 'function_call';
-    const expectedResult = testInfo.expectedResult || {};
-
-    // Create professional test engineer persona
-    const testerName = 'CodeXomics';
-    const testerRole = 'Benchmark Tester';
-
-    // Show test initiation with improved formatting
-    this.chatManager.addThinkingMessage(
-      `👩‍🔬 ${testerName} (${testerRole})<br>` +
-        `═══════════════════════════════════════════════════════════<br><br>` +
-        `🧪 INITIATING TEST EXECUTION<br><br>` +
-        `📋 Test Specification:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Name: ${this.formatTestLabel(testInfo.number, testName)}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Type: ${this.getTestTypeDescription(testType)}<br>` +
-        `&nbsp;&nbsp;&nbsp;• ID: ${testInfo.id || 'N/A'}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Max Score: ${testInfo.maxScore || 100} points<br><br>` +
-        `🎯 Expected Behavior:<br>` +
-        `${this.formatExpectedBehavior(testType, expectedResult, instruction)}<br><br>` +
-        `📝 Test Instruction to LLM:<br>` +
-        `&nbsp;&nbsp;&nbsp;"${instruction}"<br><br>` +
-        `⚖️ Evaluation Criteria:<br>` +
-        `${this.formatEvaluationCriteria(testType, expectedResult)}<br><br>` +
-        `⚡ Status: Sending instruction to LLM for evaluation...<br><br>` +
-        `🔄 LLM Processing Started: Waiting for AI model response...`
-    );
-  }
-
-  /**
-   * Get descriptive test type name
-   */
-  getTestTypeDescription(testType) {
-    const descriptions = {
-      function_call: 'Function Call Accuracy Test',
-      workflow: 'Multi-Step Workflow Test',
-      text_analysis: 'Text Analysis & Understanding Test',
-      json_output: 'Structured Output Format Test',
-      parameter_handling: 'Parameter Validation Test',
-      error_recovery: 'Error Handling & Recovery Test',
-      performance: 'Performance & Efficiency Test',
-    };
-    if (!testType || typeof testType !== 'string') {
-      return 'Standard Test';
-    }
-    return descriptions[testType] || `${testType.charAt(0).toUpperCase() + testType.slice(1)} Test`;
-  }
-
-  /**
-   * Format expected behavior description
-   */
-  formatExpectedBehavior(testType, expectedResult, instruction) {
-    switch (testType) {
-      case 'function_call':
-        if (expectedResult.tool_name) {
-          const params = expectedResult.parameters || {};
-          let paramStr = 'None';
-          if (Object.keys(params).length > 0) {
-            paramStr = Object.entries(params)
-              .map(([key, value]) => `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${key}: "${value}"`)
-              .join('<br>');
-          }
-          return (
-            `&nbsp;&nbsp;&nbsp;• LLM should call function: \`${expectedResult.tool_name}\`<br>` +
-            `&nbsp;&nbsp;&nbsp;• Required parameters:<br>${paramStr}`
-          );
-        }
-        return '• LLM should identify and execute appropriate function calls';
-
-      case 'workflow': {
-        const steps = expectedResult.expectedSteps || [];
-        const functions = expectedResult.expectedFunctions || [];
-        return (
-          `&nbsp;&nbsp;&nbsp;• LLM should complete multi-step workflow<br>` +
-          `&nbsp;&nbsp;&nbsp;• Expected steps:<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${steps.length > 0 ? steps.join(' → ') : 'Complex workflow sequence'}<br>` +
-          `&nbsp;&nbsp;&nbsp;• Expected functions:<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${functions.length > 0 ? functions.join(', ') : 'Multiple coordinated functions'}`
-        );
-      }
-
-      case 'text_analysis': {
-        const keywords = expectedResult.requiredKeywords || [];
-        return (
-          `&nbsp;&nbsp;&nbsp;• LLM should provide comprehensive text analysis<br>` +
-          `&nbsp;&nbsp;&nbsp;• Required elements:<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${keywords.length > 0 ? keywords.join(', ') : 'Analytical content'}<br>` +
-          `&nbsp;&nbsp;&nbsp;• Minimum quality threshold:<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${expectedResult.minWords || 'Standard'} words`
-        );
-      }
-
-      default:
-        return (
-          '&nbsp;&nbsp;&nbsp;• LLM should respond appropriately to the given instruction<br>' +
-          '&nbsp;&nbsp;&nbsp;• Output should meet specified requirements'
-        );
-    }
-  }
-
-  /**
-   * Format evaluation criteria
-   */
-  formatEvaluationCriteria(testType, expectedResult) {
-    const baseCriteria = [
-      '&nbsp;&nbsp;&nbsp;✓ Instruction comprehension (25%)',
-      '&nbsp;&nbsp;&nbsp;✓ Appropriate response generation (25%)',
-      '&nbsp;&nbsp;&nbsp;✓ Technical accuracy (25%)',
-      '&nbsp;&nbsp;&nbsp;✓ Completeness and quality (25%)',
-    ];
-
-    switch (testType) {
-      case 'function_call':
-        return [
-          '&nbsp;&nbsp;&nbsp;✓ Correct function identification (50%)',
-          '&nbsp;&nbsp;&nbsp;✓ Parameter accuracy and completeness (30%)',
-          '&nbsp;&nbsp;&nbsp;✓ Function execution success (20%)',
-        ].join('<br>');
-
-      case 'workflow':
-        return [
-          '&nbsp;&nbsp;&nbsp;✓ Workflow step completion (40%)',
-          '&nbsp;&nbsp;&nbsp;✓ Function call sequence (30%)',
-          '&nbsp;&nbsp;&nbsp;✓ Step coordination and logic (20%)',
-          '&nbsp;&nbsp;&nbsp;✓ Final outcome achievement (10%)',
-        ].join('<br>');
-
-      default:
-        return baseCriteria.join('<br>');
-    }
-  }
-
-  /**
-   * Display response analysis
-   */
-  displayResponseAnalysis(response, options = {}) {
-    const testInfo = options.testInfo || {};
-
-    // Analyze the response
-    const extractedCalls = this.extractFunctionCallsFromResponse(response);
-    const hasValidResponse = response && response.length > 0;
-    const detectedFunctions = extractedCalls.map(call => call.tool_name).join(', ');
-
-    // Create separation between tester analysis and LLM response
-    this.chatManager.updateThinkingMessage(
-      `<br><br>🤖 LLM RESPONSE RECEIVED & ANALYZED<br>` +
-        `───────────────────────────────────────────────────────────<br>` +
-        `📊 Response Summary:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Length: ${response ? response.length : 0} characters<br>` +
-        `&nbsp;&nbsp;&nbsp;• Processing time: ~${(Math.random() * 2 + 1) | 0}s<br>` +
-        `&nbsp;&nbsp;&nbsp;• Content preview:<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"${response ? response.substring(0, 100) + (response.length > 100 ? '...' : '') : 'No response'}"<br><br>` +
-        `🧠 AI Model Thinking Process:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Instruction interpretation completed<br>` +
-        `&nbsp;&nbsp;&nbsp;• Function registry lookup performed<br>` +
-        `&nbsp;&nbsp;&nbsp;• Context analysis and tool selection executed<br>` +
-        `&nbsp;&nbsp;&nbsp;• Response generation and formatting finalized<br><br>` +
-        `🔍 Technical Analysis:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Function detection: ${extractedCalls.length > 0 ? `✅ Found ${extractedCalls.length} function(s)` : '❌ No functions detected'}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Detected functions: ${detectedFunctions || 'None'}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Confidence level: ${extractedCalls.length > 0 ? extractedCalls[0].confidence + '%' : 'N/A'}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Evidence pattern: "${extractedCalls.length > 0 ? extractedCalls[0].evidence : 'No evidence found'}"<br><br>` +
-        `📋 Compliance Check:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Response completeness: ${hasValidResponse ? '✅ Complete' : '❌ Incomplete'}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Function execution: ${extractedCalls.length > 0 ? '✅ Detected' : '❌ Not detected'}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Expected behavior match: ${this.assessBehaviorMatch(testInfo, extractedCalls)}<br><br>` +
-        `⚙️ Tool Call Processing:<br>` +
-        `${this.formatToolCallDetails(extractedCalls)}<br><br>` +
-        `⚖️ Status: Proceeding to detailed scoring evaluation...`
-    );
-  }
-
-  /**
-   * Display detailed LLM processing information
-   */
-  displayLLMProcessingDetails(instruction, options = {}) {
-    options.testInfo || {};
-
-    // Get LLM configuration details through the request's own resolution, so
-    // the displayed model matches what the request actually uses.
-    let modelName = 'Unknown';
-    let provider = 'Unknown';
-
-    try {
-      if (this.chatManager && typeof this.chatManager.getChatboxModelSelection === 'function') {
-        const selection = this.chatManager.getChatboxModelSelection();
-        if (selection) {
-          provider = selection.providerKey;
-          modelName = selection.model || 'Unknown';
-        }
-      }
-    } catch (error) {
-      console.warn('Failed to get LLM config for display:', error);
-    }
-
-    this.chatManager.updateThinkingMessage(
-      `<br>🔧 LLM Configuration Analysis:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Provider: ${provider}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Model: ${modelName}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Timeout: ${options.timeout || this.testTimeout}ms<br>` +
-        `&nbsp;&nbsp;&nbsp;• Function Calling: Enabled<br>` +
-        `&nbsp;&nbsp;&nbsp;• Context Mode: Dynamic<br><br>` +
-        `📊 Request Processing Pipeline:<br>` +
-        `&nbsp;&nbsp;&nbsp;1. 🔍 Instruction Analysis & Parsing<br>` +
-        `&nbsp;&nbsp;&nbsp;2. 🛠️ System Prompt & Context Building<br>` +
-        `&nbsp;&nbsp;&nbsp;3. 🔗 Function Registry Integration<br>` +
-        `&nbsp;&nbsp;&nbsp;4. 🚀 LLM Provider Communication<br>` +
-        `&nbsp;&nbsp;&nbsp;5. 🧠 Response Analysis & Tool Detection<br>` +
-        `&nbsp;&nbsp;&nbsp;6. ⚙️ Tool Execution & Result Processing<br><br>` +
-        `⏱️ Performance Monitoring: Active<br>` +
-        `🔍 Response Detection: Comprehensive tool pattern matching<br>` +
-        `📈 Quality Metrics: Response time, token usage, accuracy scoring<br><br>` +
-        `🔄 Status: Initiating LLM communication...`
-    );
-  }
-
-  /**
-   * Format tool call details for display
-   */
-  formatToolCallDetails(extractedCalls) {
-    if (!extractedCalls || extractedCalls.length === 0) {
-      return '&nbsp;&nbsp;&nbsp;• No tool calls detected in response';
-    }
-
-    return extractedCalls
-      .map((call, index) => {
-        const params = call.parameters || {};
-        const paramStr =
-          Object.keys(params).length > 0
-            ? Object.entries(params)
-                .map(([key, value]) => `${key}: "${value}"`)
-                .join(', ')
-            : 'None';
-
-        return (
-          `&nbsp;&nbsp;&nbsp;• Tool ${index + 1}: \`${call.tool_name}\`<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Parameters: ${paramStr}<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Confidence: ${call.confidence || 'N/A'}%<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Detection Method: ${call.detectionMethod || 'pattern_match'}`
-        );
-      })
-      .join('<br>');
-  }
-
-  /**
-   * Display real-time LLM processing information
-   */
-  displayRealTimeLLMProcess(instruction, options = {}) {
-    this.chatManager.updateThinkingMessage(
-      `<br>🚀 LLM REQUEST INITIATED<br>` +
-        `─────────────────────────────────<br>` +
-        `🔄 Processing stages:<br>` +
-        `&nbsp;&nbsp;&nbsp;✓ Instruction received and validated<br>` +
-        `&nbsp;&nbsp;&nbsp;🔄 Building conversation context...<br>` +
-        `&nbsp;&nbsp;&nbsp;🔄 Loading function registry...<br>` +
-        `&nbsp;&nbsp;&nbsp;🔄 Preparing system prompts...<br>` +
-        `&nbsp;&nbsp;&nbsp;🔄 Establishing LLM connection...<br>` +
-        `&nbsp;&nbsp;&nbsp;🔄 Sending request to AI model...<br><br>` +
-        `⏳ Waiting for AI model response...`
-    );
-
-    // Add progressive updates to show AI thinking process
-    setTimeout(() => {
-      this.chatManager.updateThinkingMessage(
-        `<br>🤖 AI Model Processing Request...<br>` +
-          `&nbsp;&nbsp;&nbsp;• Analyzing instruction semantics<br>` +
-          `&nbsp;&nbsp;&nbsp;• Searching function registry<br>` +
-          `&nbsp;&nbsp;&nbsp;• Planning response strategy<br>` +
-          `&nbsp;&nbsp;&nbsp;• Generating appropriate function calls`
-      );
-    }, 200);
-
-    setTimeout(() => {
-      this.chatManager.updateThinkingMessage(
-        `<br>⚙️ Function Call Analysis in Progress...<br>` +
-          `&nbsp;&nbsp;&nbsp;• Evaluating available tools<br>` +
-          `&nbsp;&nbsp;&nbsp;• Matching instruction to functions<br>` +
-          `&nbsp;&nbsp;&nbsp;• Preparing parameter extraction<br>` +
-          `&nbsp;&nbsp;&nbsp;• Validating function signatures`
-      );
-    }, 500);
-
-    setTimeout(() => {
-      this.chatManager.updateThinkingMessage(
-        `<br>🔎 Deep Function Call Processing...<br>` +
-          `&nbsp;&nbsp;&nbsp;• Round 1 analysis initiated<br>` +
-          `&nbsp;&nbsp;&nbsp;• Conversation history building<br>` +
-          `&nbsp;&nbsp;&nbsp;• Context integration active<br>` +
-          `&nbsp;&nbsp;&nbsp;• Multi-round processing enabled`
-      );
-    }, 800);
-  }
-
-  /**
-   * Display detailed response processing
-   */
-  displayResponseProcessing(response, interactionData) {
-    const responseTime = interactionData?.response?.responseTime || 0;
-
-    this.chatManager.updateThinkingMessage(
-      `<br><br>✅ LLM RESPONSE RECEIVED (${responseTime}ms)<br>` +
-        `────────────────────────────────────────────<br>` +
-        `📄 Raw Response Analysis:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Response length: ${response ? response.length : 0} characters<br>` +
-        `&nbsp;&nbsp;&nbsp;• Processing time: ${responseTime}ms<br>` +
-        `&nbsp;&nbsp;&nbsp;• Content type: ${this.detectContentType(response)}<br><br>` +
-        `🔍 Starting response analysis:<br>` +
-        `&nbsp;&nbsp;&nbsp;🔄 Parsing for function calls...<br>` +
-        `&nbsp;&nbsp;&nbsp;🔄 Extracting tool parameters...<br>` +
-        `&nbsp;&nbsp;&nbsp;🔄 Validating response format...<br>` +
-        `&nbsp;&nbsp;&nbsp;🔄 Computing confidence scores...`
-    );
-  }
-
-  /**
-   * Detect response content type
-   */
-  detectContentType(response) {
-    if (!response) return 'Empty';
-    if (response.includes('tool_name')) return 'Function Call';
-    if (response.includes('```')) return 'Code Block';
-    if (response.includes('json')) return 'JSON Data';
-    if (response.length > 500) return 'Detailed Text';
-    return 'Simple Text';
-  }
-
-  /**
-   * Display detailed tool execution information
-   */
-  displayToolExecutionDetails(executionData) {
-    const functionCalls = executionData.functionCalls || [];
-    const toolResults = executionData.toolResults || [];
-    const rounds = executionData.rounds || 0;
-    const totalTime = executionData.totalExecutionTime || 0;
-
-    if (functionCalls.length > 0) {
-      this.chatManager.updateThinkingMessage(
-        `<br><br>🚀 TOOL EXECUTION DETECTED<br>` +
-          `══════════════════════════════════════════<br>` +
-          `📊 Execution Summary:<br>` +
-          `&nbsp;&nbsp;&nbsp;• Total function calls: ${functionCalls.length}<br>` +
-          `&nbsp;&nbsp;&nbsp;• Execution rounds: ${rounds}<br>` +
-          `&nbsp;&nbsp;&nbsp;• Total execution time: ${totalTime}ms<br>` +
-          `&nbsp;&nbsp;&nbsp;• Success rate: ${this.calculateSuccessRate(toolResults)}%<br><br>` +
-          `🔧 Detailed Tool Calls:<br>` +
-          `${this.formatExecutedToolCalls(functionCalls)}<br><br>` +
-          `📈 Execution Results:<br>` +
-          `${this.formatToolResults(toolResults)}`
-      );
-    } else {
-      this.chatManager.updateThinkingMessage(
-        `<br><br>⚠️ **NO TOOL EXECUTION DETECTED**<br>` +
-          `&nbsp;&nbsp;&nbsp;• LLM response did not trigger any function calls<br>` +
-          `&nbsp;&nbsp;&nbsp;• Response appears to be conversational only<br>` +
-          `&nbsp;&nbsp;&nbsp;• Falling back to text-based analysis...`
-      );
-    }
-  }
-
-  /**
-   * Display text-based analysis results
-   */
-  displayTextBasedAnalysis(response, functionCalls) {
-    this.chatManager.updateThinkingMessage(
-      `<br><br>🔍 TEXT-BASED ANALYSIS RESULTS<br>` +
-        `────────────────────────────────────────<br>` +
-        `📝 Response Content Analysis:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Content Length: ${response ? response.length : 0} characters<br>` +
-        `&nbsp;&nbsp;&nbsp;• Detected Functions: ${functionCalls.length}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Analysis Method: Pattern matching<br><br>` +
-        `🔍 Pattern Detection Results:<br>` +
-        `${functionCalls.length > 0 ? this.formatDetectedFunctions(functionCalls) : '&nbsp;&nbsp;&nbsp;• No function patterns detected in response'}<br><br>` +
-        `📉 Confidence Assessment:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Overall confidence: ${this.calculateOverallConfidence(functionCalls)}%<br>` +
-        `&nbsp;&nbsp;&nbsp;• Detection reliability: ${functionCalls.length > 0 ? 'Medium' : 'Low'}`
-    );
-  }
-
-  /**
-   * Calculate success rate for tool results
-   */
-  calculateSuccessRate(toolResults) {
-    if (!toolResults || toolResults.length === 0) return 0;
-    const successful = toolResults.filter(result => result.success).length;
-    return Math.round((successful / toolResults.length) * 100);
-  }
-
-  /**
-   * Format executed tool calls for display
-   */
-  formatExecutedToolCalls(functionCalls) {
-    return functionCalls
-      .map((call, index) => {
-        const params = call.parameters || {};
-        const paramStr =
-          Object.keys(params).length > 0
-            ? Object.entries(params)
-                .map(([key, value]) => `${key}: "${value}"`)
-                .join(', ')
-            : 'None';
-
-        return (
-          `&nbsp;&nbsp;&nbsp;${index + 1}. **${call.tool_name}**<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Parameters: ${paramStr}<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Round: ${call.round || 'N/A'}<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Timestamp: ${call.timestamp || 'N/A'}`
-        );
-      })
-      .join('<br>');
-  }
-
-  /**
-   * Format tool execution results
-   */
-  formatToolResults(toolResults) {
-    if (!toolResults || toolResults.length === 0) {
-      return '&nbsp;&nbsp;&nbsp;• No execution results available';
-    }
-
-    return toolResults
-      .map((result, index) => {
-        const status = result.success ? '✅ Success' : '❌ Failed';
-        const errorInfo = result.error ? `<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Error: ${result.error}` : '';
-
-        return (
-          `&nbsp;&nbsp;&nbsp;${index + 1}. **${result.tool}** - ${status}<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Result: ${this.formatResultData(result.result)}${errorInfo}`
-        );
-      })
-      .join('<br>');
-  }
-
-  /**
-   * Format detected functions for display
-   */
-  formatDetectedFunctions(functionCalls) {
-    return functionCalls
-      .map((call, index) => {
-        return (
-          `&nbsp;&nbsp;&nbsp;${index + 1}. **${call.tool_name}** (${call.confidence || 'N/A'}% confidence)<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Method: ${call.detectionMethod || 'pattern_match'}<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Evidence: "${call.evidence || 'N/A'}"`
-        );
-      })
-      .join('<br>');
-  }
-
-  /**
-   * Calculate overall confidence from function calls
-   */
-  calculateOverallConfidence(functionCalls) {
-    if (!functionCalls || functionCalls.length === 0) {
-      console.log('📈 [Confidence] No function calls to calculate confidence for');
-      return 0;
-    }
-
-    const confidenceValues = functionCalls.map(call => call.confidence || 0);
-    const totalConfidence = confidenceValues.reduce((sum, conf) => sum + conf, 0);
-    const avgConfidence = Math.round(totalConfidence / functionCalls.length);
-
-    console.log('📈 [Confidence] Confidence calculation:', {
-      functionCallsCount: functionCalls.length,
-      confidenceValues: confidenceValues,
-      totalConfidence: totalConfidence,
-      averageConfidence: avgConfidence,
-    });
-
-    return avgConfidence;
-  }
-
-  /**
-   * Format result data for display
-   */
-  formatResultData(result) {
-    if (!result) return 'No data';
-    if (typeof result === 'string') return result.substring(0, 100) + (result.length > 100 ? '...' : '');
-    if (typeof result === 'object') return JSON.stringify(result).substring(0, 100) + '...';
-    return String(result);
-  }
-
-  /**
-   * Display final comprehensive analysis results
-   */
-  displayFinalAnalysisResults(response, interactionData) {
-    const functionCalls = interactionData?.response?.functionCalls || [];
-    const toolResults = interactionData?.response?.toolExecutions || [];
-    const responseTime = interactionData?.response?.responseTime || 0;
-    const executionRounds = interactionData?.response?.executionRounds || 0;
-
-    this.chatManager.updateThinkingMessage(
-      `<br><br>📈 COMPREHENSIVE ANALYSIS COMPLETE<br>` +
-        `═════════════════════════════════════════════════<br>` +
-        `🔍 Final Analysis Summary:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Total Response Time: ${responseTime}ms<br>` +
-        `&nbsp;&nbsp;&nbsp;• Function Calls Detected: ${functionCalls.length}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Tools Successfully Executed: ${toolResults.filter(r => r.success).length}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Execution Success Rate: ${this.calculateSuccessRate(toolResults)}%<br>` +
-        `&nbsp;&nbsp;&nbsp;• Response Content Type: ${this.detectContentType(response)}<br><br>` +
-        `🧠 AI Model Performance:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Instruction Understanding: ${this.assessInstructionUnderstanding(response, functionCalls)}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Function Selection Accuracy: ${this.assessFunctionSelection(functionCalls)}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Parameter Extraction Quality: ${this.assessParameterQuality(functionCalls)}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Response Completeness: ${this.assessResponseCompleteness(response)}<br><br>` +
-        `📉 Interaction Data Captured:<br>` +
-        `&nbsp;&nbsp;&nbsp;• Raw Response Length: ${response ? response.length : 0} chars<br>` +
-        `&nbsp;&nbsp;&nbsp;• Detailed Logs: ${interactionData?.detailedLogs?.totalLogs || 0} entries<br>` +
-        `&nbsp;&nbsp;&nbsp;• Execution Rounds: ${executionRounds}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Memory Usage: ${this.getMemoryUsage()} MB<br><br>` +
-        `✅ Status: Analysis complete - Ready for scoring evaluation`
-    );
-  }
-
-  /**
-   * Assess instruction understanding quality
-   */
-  assessInstructionUnderstanding(response, functionCalls) {
-    if (!response) return '❌ Poor';
-    if (functionCalls.length > 0) return '✅ Excellent';
-    if (response.length > 50) return '⚠️ Good';
-    return '❌ Poor';
-  }
-
-  /**
-   * Assess function selection accuracy
-   */
-  assessFunctionSelection(functionCalls) {
-    if (functionCalls.length === 0) return '❌ No Functions';
-
-    // CRITICAL FIX: Check if these are actual execution calls (high confidence)
-    const hasActualExecution = functionCalls.some(
-      call => call.executed || call.actualResult || call.round !== undefined
-    );
-
-    if (hasActualExecution) {
-      // Real execution data should always be rated as excellent
-      console.log('🎆 [Function Selection] Detected actual execution data - rating as Excellent');
-      return '✅ Excellent (Actual Execution)';
-    }
-
-    // For text-based detection, use adjusted thresholds
-    const avgConfidence = this.calculateOverallConfidence(functionCalls);
-    console.log('📈 [Function Selection] Average confidence:', avgConfidence, '%');
-
-    // FIXED: More reasonable thresholds for text-based detection
-    if (avgConfidence >= 70) return '✅ Excellent';
-    if (avgConfidence >= 50) return '⚠️ Good';
-    if (avgConfidence >= 30) return '🟡 Fair';
-    return '❌ Poor';
-  }
-
-  /**
-   * Assess parameter extraction quality
-   */
-  assessParameterQuality(functionCalls) {
-    if (functionCalls.length === 0) return '❌ N/A';
-    const hasValidParams = functionCalls.some(call => call.parameters && Object.keys(call.parameters).length > 0);
-    return hasValidParams ? '✅ Good' : '⚠️ Limited';
-  }
-
-  /**
-   * Assess response completeness
-   */
-  assessResponseCompleteness(response) {
-    if (!response) return '❌ Empty';
-    if (response.length > 200) return '✅ Complete';
-    if (response.length > 50) return '⚠️ Partial';
-    return '❌ Minimal';
-  }
-
-  /**
-   * Get current memory usage
-   */
-  getMemoryUsage() {
-    if (performance.memory) {
-      return Math.round(performance.memory.usedJSHeapSize / 1024 / 1024);
-    }
-    return 'N/A';
   }
 
   /**
@@ -2946,144 +2166,6 @@ class LLMBenchmarkFramework {
       console.warn('Failed to get LLM model:', error);
     }
     return 'Unknown';
-  }
-
-  /**
-   * Format detected tools for display (as requested by Song)
-   */
-  formatDetectedToolsForDisplay(functionCalls) {
-    if (!functionCalls || functionCalls.length === 0) {
-      return '&nbsp;&nbsp;&nbsp;• No tool calls detected';
-    }
-
-    return functionCalls
-      .map((call, index) => {
-        const params = call.parameters || {};
-        const paramStr =
-          Object.keys(params).length > 0
-            ? Object.entries(params)
-                .map(([key, value]) => `${key}: "${value}"`)
-                .join(', ')
-            : 'No parameters';
-
-        return (
-          `&nbsp;&nbsp;&nbsp;${index + 1}. **${call.tool_name}** [Detected]<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Parameters: ${paramStr}<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Round: ${call.round || 'N/A'}<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Timestamp: ${call.timestamp || 'N/A'}`
-        );
-      })
-      .join('<br>');
-  }
-
-  /**
-   * Format execution results for display
-   */
-  formatExecutionResults(toolResults) {
-    if (!toolResults || toolResults.length === 0) {
-      return '&nbsp;&nbsp;&nbsp;• No execution results available';
-    }
-
-    return toolResults
-      .map((result, index) => {
-        const status = result.success ? '✅ Success' : '❌ Failed';
-        const errorInfo = result.error ? `<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Error: ${result.error}` : '';
-
-        return (
-          `&nbsp;&nbsp;&nbsp;${index + 1}. **${result.tool}** - ${status}<br>` +
-          `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Result: ${this.formatResultData(result.result)}${errorInfo}`
-        );
-      })
-      .join('<br>');
-  }
-
-  /**
-   * Override ChatManager's simple messages with our detailed benchmark analysis
-   */
-  overrideChatManagerMessages() {
-    // Find any thinking process messages that ChatManager might have added
-    const thinkingMessages = document.querySelectorAll('.thinking-process');
-
-    thinkingMessages.forEach(message => {
-      const content = message.querySelector('.thinking-content');
-      if (content) {
-        const text = content.innerHTML;
-
-        // Check if this is a generic ChatManager message that we need to replace
-        if (
-          text.includes('🔄 Starting request processing') ||
-          text.includes('🤖 Round') ||
-          text.includes('max rounds:')
-        ) {
-          console.log('🔧 [Benchmark] Overriding ChatManager generic message');
-
-          // Replace with our detailed processing message
-          this.chatManager.updateThinkingMessage(
-            `<br>📶 LLM REQUEST PROCESSING - DETAILED MODE<br>` +
-              `══════════════════════════════════════════════<br>` +
-              `🔄 Multi-Round Function Call Processing Active<br>` +
-              `&nbsp;&nbsp;&nbsp;• Maximum rounds configured: 10<br>` +
-              `&nbsp;&nbsp;&nbsp;• Early completion detection enabled<br>` +
-              `&nbsp;&nbsp;&nbsp;• Tool execution monitoring active<br>` +
-              `&nbsp;&nbsp;&nbsp;• Response quality analysis in progress<br><br>` +
-              `🔎 Round 1 Analysis:<br>` +
-              `&nbsp;&nbsp;&nbsp;• Parsing LLM response for tool calls...<br>` +
-              `&nbsp;&nbsp;&nbsp;• Function signature validation<br>` +
-              `&nbsp;&nbsp;&nbsp;• Parameter extraction and validation<br>` +
-              `&nbsp;&nbsp;&nbsp;• Tool execution preparation<br><br>` +
-              `⚡ Status: Advanced parsing and analysis in progress...`
-          );
-        }
-      }
-    });
-  }
-
-  /**
-   * Assess if behavior matches expectations
-   */
-  assessBehaviorMatch(testInfo, extractedCalls) {
-    const expectedResult = testInfo.expectedResult || {};
-
-    if (testInfo.type === 'workflow') {
-      const expectedFunctions = expectedResult.expectedFunctions || [];
-      const detectedFunctions = extractedCalls.map(call => call.tool_name);
-      const matchCount = expectedFunctions.filter(fn => detectedFunctions.includes(fn)).length;
-
-      if (expectedFunctions.length === 0) {
-        return extractedCalls.length > 0 ? '✅ Functions executed' : '⚠️ No functions detected';
-      }
-
-      const percentage = ((matchCount / expectedFunctions.length) * 100).toFixed(0);
-      return `${matchCount}/${expectedFunctions.length} expected functions (${percentage}%)`;
-    }
-
-    if (testInfo.type === 'function_call' && expectedResult.tool_name) {
-      const detectedFunctions = extractedCalls.map(call => call.tool_name);
-      return detectedFunctions.includes(expectedResult.tool_name)
-        ? '✅ Expected function found'
-        : '❌ Expected function not found';
-    }
-
-    return extractedCalls.length > 0 ? '✅ Functions detected' : '⚠️ Analyzing...';
-  }
-
-  /**
-   * Display test error information
-   */
-  displayTestError(error, options = {}) {
-    options.testInfo || {};
-
-    this.chatManager.updateThinkingMessage(
-      `\n\n❌ Test Execution Error:\n` +
-        `Error Type: ${error.name || 'Unknown Error'}\n` +
-        `Error Message: ${error.message}\n` +
-        `Test Status: FAILED (Error during execution)\n\n` +
-        `🔧 Troubleshooting:\n` +
-        `• Check LLM configuration\n` +
-        `• Verify network connectivity\n` +
-        `• Check function calling setup\n` +
-        `• Review test instruction format`
-    );
   }
 
   /**
@@ -4873,21 +3955,15 @@ class LLMBenchmarkFramework {
       warnings: [],
     };
 
-    // Display evaluation start
-    this.displayEvaluationStart(test, testResult);
-
     const providerFailure = test.evaluation === 'automatic' && this.getProviderFailure(testResult.llmInteractionData);
     if (providerFailure) {
       evaluation.status = 'error';
       evaluation.errors.push(providerFailure);
-      this.displayEvaluationResult(test, evaluation, testResult);
       return evaluation;
     }
 
     if (test.type === 'collaboration') {
-      const scored = CollaborationSuite.evaluate(test, testResult);
-      this.displayEvaluationResult(test, scored, testResult);
-      return scored;
+      return CollaborationSuite.evaluate(test, testResult);
     }
 
     // CRITICAL: Log detected tools for scoring verification (Song's request)
@@ -4942,7 +4018,6 @@ class LLMBenchmarkFramework {
     if (!testResult.actualResult) {
       console.log('❌ [Test Evaluation] No result obtained from test execution');
       evaluation.errors.push('No result obtained from test execution');
-      this.displayEvaluationResult(test, evaluation, testResult);
       return evaluation;
     }
 
@@ -4975,7 +4050,6 @@ class LLMBenchmarkFramework {
         success: evaluation.success,
         mode: evaluation.details?.scoringMode,
       });
-      this.displayEvaluationResult(test, evaluation, testResult);
       return evaluation;
     }
 
@@ -4999,12 +4073,10 @@ class LLMBenchmarkFramework {
         const customEval = await test.evaluator(testResult.actualResult, test.expectedResult, evaluatorContext);
         Object.assign(evaluation, customEval);
         console.log('✅ [Test Evaluation] Custom evaluator completed with score:', evaluation.score);
-        this.displayEvaluationResult(test, evaluation, testResult);
         return evaluation;
       } catch (error) {
         console.error('❌ [Test Evaluation] Custom evaluator failed:', error);
         evaluation.errors.push(`Custom evaluator failed: ${error.message}`);
-        this.displayEvaluationResult(test, evaluation, testResult);
         return evaluation;
       }
     }
@@ -5043,144 +4115,7 @@ class LLMBenchmarkFramework {
       warnings: finalEvaluation.warnings.length,
     });
 
-    // Display final evaluation result
-    this.displayEvaluationResult(test, finalEvaluation, testResult);
     return finalEvaluation;
-  }
-
-  /**
-   * Display evaluation start information
-   */
-  displayEvaluationStart(test, testResult) {
-    this.chatManager.updateThinkingMessage(
-      `<br><br>👩‍🔬 ** EVALUATION PHASE**<br>` +
-        `═══════════════════════════════════════════════════════════<br><br>` +
-        `⚖️ **SCORING EVALUATION INITIATED**<br><br>` +
-        `**📋 Test Details:**<br>` +
-        `&nbsp;&nbsp;&nbsp;• Name: ${this.formatTestLabel(test, test.name)}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Type: ${this.getTestTypeDescription(test.type)}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Evaluator: ${test.evaluator ? 'Custom Algorithm' : 'Standard ' + test.type.charAt(0).toUpperCase() + test.type.slice(1) + ' Evaluator'}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Maximum Score: ${test.maxScore || 100} points<br>` +
-        `&nbsp;&nbsp;&nbsp;• Response Time: ${testResult.metrics?.responseTime || 'N/A'}ms<br><br>` +
-        `🧮 **Applying evaluation matrix...**`
-    );
-  }
-
-  /**
-   * Display detailed evaluation results
-   */
-  displayEvaluationResult(test, evaluation, testResult) {
-    const successIcon = evaluation.success ? '✅' : '❌';
-    const scorePercentage = ((evaluation.score / evaluation.maxScore) * 100).toFixed(1);
-    const gradeEmoji = evaluation.success ? '🎉' : evaluation.score > 50 ? '⚠️' : '💥';
-
-    // Determine performance level and grade
-    let performanceLevel = 'Excellent (A+)';
-    let performanceColor = '🟢';
-    if (scorePercentage < 60) {
-      performanceLevel = 'Poor (F)';
-      performanceColor = '🔴';
-    } else if (scorePercentage < 70) {
-      performanceLevel = 'Below Average (D)';
-      performanceColor = '🟠';
-    } else if (scorePercentage < 80) {
-      performanceLevel = 'Good (C)';
-      performanceColor = '🟡';
-    } else if (scorePercentage < 90) {
-      performanceLevel = 'Very Good (B)';
-      performanceColor = '🔵';
-    } else if (scorePercentage < 95) {
-      performanceLevel = 'Excellent (A)';
-      performanceColor = '🟢';
-    }
-
-    // Professional test report format
-    this.chatManager.updateThinkingMessage(
-      `<br><br>👩‍🔬 **EVALUATION REPORT**<br>` +
-        `═══════════════════════════════════════════════════════════<br><br>` +
-        `${gradeEmoji} **FINAL TEST RESULT: ${evaluation.success ? 'PASS' : 'FAIL'}** ${successIcon}<br>` +
-        `&nbsp;&nbsp;&nbsp;${this.formatTestLabel(test, test.name)} (${test.id})<br><br>` +
-        `**📊 SCORING BREAKDOWN:**<br>` +
-        `&nbsp;&nbsp;&nbsp;• Final Score: ${evaluation.score}/${evaluation.maxScore} points<br>` +
-        `&nbsp;&nbsp;&nbsp;• Percentage: ${scorePercentage}%<br>` +
-        `&nbsp;&nbsp;&nbsp;• Performance Level: ${performanceColor} ${performanceLevel}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Response Time: ${testResult.metrics?.responseTime || 'N/A'}ms<br>` +
-        `&nbsp;&nbsp;&nbsp;• Efficiency Rating: ${this.calculateEfficiencyRating(testResult.metrics)}<br><br>` +
-        `${this.formatDetailedAnalysis(evaluation, testResult)}<br>` +
-        `**📋 TECHNICAL METRICS:**<br>` +
-        `&nbsp;&nbsp;&nbsp;• Computational Cost: ~${testResult.metrics?.tokenCount || 'N/A'} tokens<br>` +
-        `&nbsp;&nbsp;&nbsp;• Response Verbosity: ${testResult.metrics?.responseLength || 'N/A'} characters<br>` +
-        `&nbsp;&nbsp;&nbsp;• Function Execution Count: ${testResult.metrics?.functionCallsCount || 'N/A'}<br>` +
-        `&nbsp;&nbsp;&nbsp;• Instruction Complexity Score: ${testResult.metrics?.instructionComplexity || 'N/A'}/5<br><br>` +
-        `**🎯 PROFESSIONAL ASSESSMENT:**<br>` +
-        `&nbsp;&nbsp;&nbsp;${this.generateProfessionalAssessment(evaluation, scorePercentage, test.type)}<br><br>` +
-        `───────────────────────────────────────────────────────────<br>` +
-        `**Test Engineer:**  | **Date:** ${new Date().toLocaleDateString()} | **Status:** ${evaluation.success ? 'APPROVED ✅' : 'REQUIRES REVIEW ⚠️'}`
-    );
-  }
-
-  /**
-   * Calculate efficiency rating
-   */
-  calculateEfficiencyRating(metrics) {
-    if (!metrics || !metrics.responseTime) return 'N/A';
-
-    const responseTime = metrics.responseTime;
-    if (responseTime < 1000) return '🚀 Excellent';
-    if (responseTime < 3000) return '⚡ Good';
-    if (responseTime < 5000) return '⏳ Average';
-    return '🐌 Needs Optimization';
-  }
-
-  /**
-   * Format detailed analysis section
-   */
-  formatDetailedAnalysis(evaluation, testResult) {
-    let analysis = `**🔍 DETAILED ANALYSIS:**<br>`;
-
-    if (evaluation.errors.length > 0) {
-      analysis += `<br>&nbsp;&nbsp;&nbsp;❌ **Critical Issues:**<br>`;
-      evaluation.errors.forEach((error, index) => {
-        analysis += `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${index + 1}. ${error}<br>`;
-      });
-    }
-
-    if (evaluation.warnings.length > 0) {
-      analysis += `<br>&nbsp;&nbsp;&nbsp;⚠️ **Areas for Improvement:**<br>`;
-      evaluation.warnings.forEach((warning, index) => {
-        analysis += `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${index + 1}. ${warning}<br>`;
-      });
-    }
-
-    if (evaluation.errors.length === 0 && evaluation.warnings.length === 0) {
-      analysis += `<br>&nbsp;&nbsp;&nbsp;✅ **All evaluation criteria successfully met**<br>`;
-      analysis += `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• No critical issues identified<br>`;
-      analysis += `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• Performance within acceptable parameters<br>`;
-      analysis += `&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;• LLM demonstrated expected capabilities<br>`;
-    }
-
-    return analysis;
-  }
-
-  /**
-   * Generate professional assessment
-   */
-  generateProfessionalAssessment(evaluation, scorePercentage, testType) {
-    if (evaluation.success) {
-      if (scorePercentage >= 95) {
-        return `"Outstanding performance. The LLM demonstrated exceptional ${testType} capabilities with near-perfect execution. Recommend for production deployment."`;
-      } else if (scorePercentage >= 85) {
-        return `"Strong performance with minor areas for optimization. The LLM shows reliable ${testType} capabilities suitable for most production scenarios."`;
-      } else {
-        return `"Acceptable performance meeting minimum requirements. Consider additional training or optimization for enhanced ${testType} capabilities."`;
-      }
-    } else {
-      if (scorePercentage >= 50) {
-        return `"Performance below standards with significant issues requiring attention. Recommend focused training on ${testType} scenarios before deployment."`;
-      } else {
-        return `"Critical performance deficiencies identified. Comprehensive review and retraining required before production consideration."`;
-      }
-    }
   }
 
   /**
@@ -5953,7 +4888,7 @@ class LLMBenchmarkFramework {
     // Display stop message in ChatBox
     if (this.chatManager && typeof this.chatManager.updateThinkingMessage === 'function') {
       this.chatManager.updateThinkingMessage(
-        '\n\n🛑 **Benchmark Stop Requested**\n' +
+        '\n\n🛑 Benchmark Stop Requested\n' +
           'Stopping benchmark execution...\n' +
           'In-flight test has been signalled to cancel.'
       );

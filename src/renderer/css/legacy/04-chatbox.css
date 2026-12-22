@@ -2430,3 +2430,54 @@
   color: var(--text-primary);
   border-color: var(--color-primary);
 }
+
+/* Shared by the floating ChatBox and the isolated workspace benchmark tab. */
+.benchmark-chat-card {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-inline-start: 3px solid var(--primary-color, #0284c7);
+  border-radius: 8px;
+  background: var(--bg-secondary, #f8fafc);
+  color: var(--text-primary, #111827);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.benchmark-chat-card > strong {
+  font-size: 15px;
+}
+
+.benchmark-chat-card summary {
+  cursor: pointer;
+  color: var(--text-secondary, #475569);
+}
+
+.benchmark-chat-card details > div {
+  padding-top: 6px;
+  white-space: pre-wrap;
+}
+
+.benchmark-chat-status {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-weight: 600;
+  background: var(--bg-primary, #fff);
+}
+
+.benchmark-chat-status.is-passed {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.benchmark-chat-status.is-failed,
+.benchmark-chat-status.is-error {
+  background: #fee2e2;
+  color: #881337;
+}
