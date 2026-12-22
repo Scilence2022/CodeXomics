@@ -443,12 +443,14 @@ class BenchmarkEvaluatorBase {
       });
     }
     if (options.modal === 'action_reference') {
-      const dialog = doc?.getElementById('actionReferenceModal');
-      const wasOpen = Boolean(dialog?.open);
+      const wasOpen = Boolean(win?.actionReference?.isOpen?.() ?? doc?.getElementById('actionReferenceModal')?.open);
       deferCleanup(() => {
         if (!wasOpen) {
-          const current = doc?.getElementById('actionReferenceModal');
-          if (current?.open) current.close?.();
+          if (win?.actionReference?.close) win.actionReference.close();
+          else {
+            const current = doc?.getElementById('actionReferenceModal');
+            if (current?.open) current.close?.();
+          }
         }
       });
     }

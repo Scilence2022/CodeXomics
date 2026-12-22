@@ -757,6 +757,7 @@ function createActionReference() {
   let dialog;
   let workspace;
   let resizableInitialized = false;
+  let panelFocusCleanup = null;
   const reports = new Map();
   const lastReport = new Map();
   let serial = 0;
@@ -766,6 +767,40 @@ function createActionReference() {
   const topicButtons = new Map();
   let currentPane = 'overview';
 
+  function updateHeading() {
+    if (!dialog) return;
+    const isGlobal = currentPane === 'library' || currentPane === 'history';
+    const workspaceEl = dialog.querySelector('.action-workspace');
+    if (workspaceEl) workspaceEl.dataset.view = isGlobal ? 'global' : 'topic';
+    const heading = dialog.querySelector('.topic-heading');
+    if (!heading) return;
+    if (currentPane === 'library') heading.textContent = translateCopy('Library');
+    else if (currentPane === 'history') heading.textContent = translateCopy('History');
+    else heading.textContent = translateCopy(actionReferenceTopics.find(item => item.id === activeId)?.title || '');
+  }
+
+  function bindPanelFocusRefresh() {
+    panelFocusCleanup?.();
+    panelFocusCleanup = null;
+    const hostDoc = dialog?.ownerDocument;
+    const hostWin = hostDoc?.defaultView;
+    if (!hostWin || hostDoc === document) return;
+    const refresh = () => {
+      if (!dialog?.open || !workspace) return;
+      workspace.updateGenomeContext();
+      if (!dialog.querySelector('.aw-inspector')?.hidden) workspace.inspect();
+    };
+    const onVisibility = () => {
+      if (hostDoc.visibilityState === 'visible') refresh();
+    };
+    hostWin.addEventListener('focus', refresh);
+    hostDoc.addEventListener('visibilitychange', onVisibility);
+    panelFocusCleanup = () => {
+      hostWin.removeEventListener('focus', refresh);
+      hostDoc.removeEventListener('visibilitychange', onVisibility);
+    };
+  }
+
   function showPane(name) {
     currentPane = name;
     workspace.pane(name);
@@ -773,6 +808,7 @@ function createActionReference() {
       button.setAttribute('aria-pressed', String(button.dataset.pane === name));
     }
     for (const panel of dialog.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
+    updateHeading();
     dialog.querySelector('.action-body').scrollTop = 0;
   }
 
@@ -1673,6 +1709,8 @@ function createActionReference() {
     };
     dialog.onclose = () => {
       if (!dialog.open) {
+        panelFocusCleanup?.();
+        panelFocusCleanup = null;
         workspace.hideShare();
         dialog.classList.remove('show');
         uiController?.abort();
@@ -1690,6 +1728,10 @@ function createActionReference() {
   return {
     runSafetyTest,
     listTestRuns: input => simulator.list(input),
+    isOpen: () => Boolean(dialog?.open),
+    close() {
+      if (dialog?.open) dialog.close();
+    },
     runSimulation({ id, inputs = {} } = {}) {
       if (!actionSimulations.has(id)) {
         return { success: false, error: 'This topic has no sequence simulation.' };
@@ -1867,6 +1909,14 @@ function createActionReference() {
         dialog.querySelector('.modal-close').addEventListener('click', () => dialog.close());
         dialog.addEventListener('keydown', event => {
           if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+            const share = dialog.querySelector('.aw-share');
+            if (share && !share.hidden) {
+              event.preventDefault();
+              event.stopPropagation();
+              workspace.hideShare();
+              return;
+            }
+            if (dialog.ownerDocument?.body?.classList.contains('workspace-panel')) return;
             event.stopPropagation();
             dialog.close();
           }
@@ -1942,13 +1992,24 @@ function createActionReference() {
         window.modalDragManager?.resetPosition('#actionReferenceModal');
         dialog.classList.add('show');
         dialog.show();
-        if (!resizableInitialized && window.resizableModalManager) {
-          resizableInitialized = true;
-          window.resizableModalManager.makeResizable('#actionReferenceModal');
+        if (window.openWorkspacePanel?.(dialog, 'actions')) {
+          bindPanelFocusRefresh();
+        } else {
+          if (!resizableInitialized && window.resizableModalManager) {
+            resizableInitialized = true;
+            window.resizableModalManager.makeResizable('#actionReferenceModal');
+          }
+          window.modalDragManager?.raiseFloatingWindow(dialog);
         }
+      } else if (!fromNavigation) {
+        if (!window.openWorkspacePanel?.(dialog, 'actions')) {
+          window.modalDragManager?.raiseFloatingWindow(dialog);
+        }
+      } else if (!dialog.ownerDocument?.body?.classList.contains('workspace-panel')) {
+        window.modalDragManager?.raiseFloatingWindow(dialog);
       }
+      workspace.updateGenomeContext();
       topicButtons.get(id).scrollIntoView?.({ block: 'nearest' });
-      window.modalDragManager?.raiseFloatingWindow(dialog);
       return { success: true, topic };
     },
   };
@@ -1977,7 +2038,7 @@ function createActionReference() {
     dialog.querySelector('.action-topic').value = id;
     dialog.querySelector('.action-summary').textContent = translateCopy(topic.summary);
     dialog.querySelector('.action-notes').value = notes.get(id) || '';
-    dialog.querySelector('.topic-heading').textContent = translateCopy(topic.title);
+    updateHeading();
     for (const [topicId, button] of topicButtons) button.setAttribute('aria-current', String(id === topicId));
     updateNotes();
   }
@@ -1993,9 +2054,15 @@ function createActionReference() {
       if (workspace.lastStatus) workspace.status(workspace.lastStatus);
       workspace.q('.aw-name').textContent = workspace.name || translateCopy('Session only');
       workspace.q('.aw-total').textContent = translateCopy('Reports') + ' · ' + reports.size;
+      workspace.updateGenomeContext();
       workspace.pane(currentPane);
+      updateHeading();
       dialog.querySelector('.topic-search').oninput();
     }
     window.i18nManager?.updateDOM?.(dialog);
+    if (dialog.ownerDocument && dialog.ownerDocument !== document) {
+      const title = dialog.querySelector('h3')?.textContent.trim().replace(/\s+/g, ' ');
+      if (title) dialog.ownerDocument.title = title;
+    }
   }
 }

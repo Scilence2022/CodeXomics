@@ -39,12 +39,12 @@ class ActionWorkspace {
     q('.action-workspace').insertAdjacentHTML('afterbegin', '<div class="aw-tabs"></div>');
     q('.topic-heading').insertAdjacentHTML(
       'beforebegin',
-      '<div class="aw-bar"><button class="aw-star"></button><button data-pane="library" data-i18n-copy>Library</button><button data-pane="history" data-i18n-copy>History</button><button class="aw-toggle" aria-expanded="false" data-i18n-copy>Inspector</button></div>'
+      '<div class="aw-bar"><button type="button" class="aw-sidebar-toggle" aria-expanded="true" aria-label="Toggle sidebar" title="Toggle sidebar" data-i18n-copy-attrs="aria-label title">☰</button><button type="button" class="aw-star"></button><span class="aw-global-nav"><button type="button" data-pane="library" data-i18n-copy>Library</button><button type="button" data-pane="history" data-i18n-copy>History</button></span><button type="button" class="aw-toggle" aria-expanded="false" data-i18n-copy>Inspector</button></div>'
     );
     q('.topic-search').insertAdjacentHTML('afterend', '<div class="aw-shortcuts"></div>');
     q('.action-reference-layout').insertAdjacentHTML(
       'afterend',
-      '<footer class="aw-status"><span class="aw-name"></span><span role="status" class="aw-save"></span><span class="aw-total"></span></footer>'
+      '<footer class="aw-status"><span class="aw-name"></span><span class="aw-genome"></span><span role="status" class="aw-save"></span><span class="aw-total"></span></footer>'
     );
     q('.action-body').insertAdjacentHTML(
       'beforeend',
@@ -121,6 +121,11 @@ class ActionWorkspace {
       field.value = text;
       field.oninput();
       this.suggest('');
+    };
+    q('.aw-sidebar-toggle').onclick = () => {
+      const layout = q('.action-reference-layout');
+      const collapsed = layout.classList.toggle('sidebar-collapsed');
+      q('.aw-sidebar-toggle').setAttribute('aria-expanded', String(!collapsed));
     };
     q('.aw-star').onclick = () => {
       this.pins = this.pins.includes(this.id) ? this.pins.filter(id => id !== this.id) : [this.id, ...this.pins];
@@ -217,6 +222,26 @@ class ActionWorkspace {
     this.q('.aw-proposal pre').textContent = text;
   }
 
+  updateGenomeContext() {
+    const el = this.q('.aw-genome');
+    if (!el) return;
+    const browser = typeof window !== 'undefined' ? window.genomeBrowser : null;
+    const chr = browser?.currentChromosome;
+    const length = chr ? browser?.currentSequence?.[chr]?.length : 0;
+    const fileName = browser?.fileManager?.currentFile?.name;
+    if (length) {
+      const label = [fileName, chr, length.toLocaleString() + ' bp'].filter(Boolean).join(' · ');
+      el.textContent = label;
+      el.title = label;
+      el.dataset.bound = 'true';
+    } else {
+      const label = this.t('No genome loaded');
+      el.textContent = label;
+      el.title = label;
+      el.dataset.bound = 'false';
+    }
+  }
+
   activate(id) {
     this.id = id;
     this.suggest(this.suggestions.get(id) || '');
@@ -224,6 +249,7 @@ class ActionWorkspace {
     this.drawTabs();
     this.drawVersions();
     this.noteChanged();
+    this.updateGenomeContext();
     if (!this.q('.aw-inspector').hidden) this.inspect();
     if (!this.restoring) this.changed('Opened topic');
   }
@@ -247,6 +273,41 @@ class ActionWorkspace {
     host.replaceChildren();
     for (const id of this.tabs) {
       const pair = document.createElement('div');
+      pair.dataset.tabId = id;
+      pair.draggable = this.tabs.length > 1;
+      pair.addEventListener('dragstart', event => {
+        this.dragTabId = id;
+        pair.classList.add('is-dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', id);
+        }
+      });
+      pair.addEventListener('dragover', event => {
+        if (!this.dragTabId || this.dragTabId === id) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        pair.classList.add('is-drop-target');
+      });
+      pair.addEventListener('dragleave', () => pair.classList.remove('is-drop-target'));
+      pair.addEventListener('drop', event => {
+        pair.classList.remove('is-drop-target');
+        const fromId = this.dragTabId;
+        if (!fromId || fromId === id) return;
+        event.preventDefault();
+        const fromIndex = this.tabs.indexOf(fromId);
+        const toIndex = this.tabs.indexOf(id);
+        if (fromIndex < 0 || toIndex < 0) return;
+        this.tabs.splice(fromIndex, 1);
+        this.tabs.splice(toIndex, 0, fromId);
+        this.dragTabId = null;
+        this.drawTabs();
+        this.changed();
+      });
+      pair.addEventListener('dragend', () => {
+        this.dragTabId = null;
+        for (const el of host.children) el.classList.remove('is-dragging', 'is-drop-target');
+      });
       host.append(pair);
       const tab = this.button(pair, this.title(id), () => {
         if (this.id !== id) this.jump(id);
@@ -433,10 +494,11 @@ class ActionWorkspace {
     const q = this.q;
     const name = mode === 'create' ? q('.aw-new').value.trim() : q('.aw-projects').value;
     if (mode !== 'import' && !name) return this.status('Choose a project name');
-    if (mode === 'delete' && !window.confirm(this.t('Delete local project?') + ' ' + name)) return;
+    const hostWin = this.dialog.ownerDocument?.defaultView || window;
+    if (mode === 'delete' && !hostWin.confirm(this.t('Delete local project?') + ' ' + name)) return;
     if (
       ['open', 'import'].includes(mode) &&
-      !window.confirm(this.t('Replace this workspace? Unsaved changes will be lost.'))
+      !hostWin.confirm(this.t('Replace this workspace? Unsaved changes will be lost.'))
     ) {
       return;
     }
@@ -637,6 +699,7 @@ class ActionWorkspace {
   }
 
   inspect() {
+    this.updateGenomeContext();
     const q = this.q;
     const browser = window.genomeBrowser;
     const chr = browser?.currentChromosome;
