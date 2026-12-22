@@ -269,6 +269,118 @@ describe('Plasmid view', () => {
     expect(arcCallouts).toHaveLength(4);
   });
 
+  it('controls radial enzyme outer ring distance, updates leader nodes and viewBox, and persists/resets settings', async () => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    browser.configManager = { set: vi.fn() };
+    el('plasmidModeBtn').click();
+
+    const radiusGroup = el('plasmidEnzymeLabelRadiusGroup');
+    const radiusInput = el('plasmidEnzymeLabelRadius');
+    const radiusValue = el('plasmidEnzymeLabelRadiusValue');
+    const layoutSelect = el('plasmidEnzymeLabelLayout');
+
+    // Hidden in default arc layout
+    expect(radiusGroup.hidden).toBe(true);
+    expect(el('plasmidMap').getAttribute('viewBox')).toBe('0 0 640 460');
+
+    view.enzymes = [
+      {
+        name: 'EcoRV',
+        pattern: 'GAT^ATC',
+        overhangType: 'blunt',
+        cuts: 1,
+        isUnique: true,
+        sites: [{ cutPos: 6, topCut0: 5 }],
+      },
+      {
+        name: 'EcoRI',
+        pattern: 'G^AATTC',
+        overhangType: "5'_overhang",
+        cuts: 1,
+        isUnique: true,
+        sites: [{ cutPos: 18, topCut0: 17 }],
+      },
+    ];
+
+    // Switching to radial reveals the outer ring distance control
+    layoutSelect.value = 'radial';
+    layoutSelect.dispatchEvent(new Event('change'));
+    expect(radiusGroup.hidden).toBe(false);
+    expect(radiusInput.value).toBe('0');
+    expect(radiusValue.textContent).toBe('0 px');
+
+    const measureEnzyme = name => {
+      const callout = [...el('plasmidMapLabels').querySelectorAll('.plasmid-callout.is-enzyme')].find(
+        g => g.dataset.enzyme === name
+      );
+      const text = callout.querySelector('text');
+      const poly = callout.querySelector('polyline');
+      const pts = poly
+        .getAttribute('points')
+        .trim()
+        .split(/\s+/)
+        .map(pair => pair.split(',').map(Number));
+      const x = Number(text.getAttribute('x'));
+      const y = Number(text.getAttribute('y'));
+      return {
+        x,
+        y,
+        dist: Math.hypot(x - 320, y - 230),
+        start: pts[0],
+        end: pts[pts.length - 1],
+      };
+    };
+
+    const baselineRight = measureEnzyme('EcoRV');
+    const baselineLeft = measureEnzyme('EcoRI');
+
+    // Live drag (input event) moves outer ring outward and dynamically updates leader end nodes without saving yet
+    const callsBeforeInput = browser.configManager.set.mock.calls.length;
+    radiusInput.value = '40';
+    radiusInput.dispatchEvent(new Event('input'));
+    expect(radiusValue.textContent).toBe('+40 px');
+    expect(browser.configManager.set.mock.calls.length).toBe(callsBeforeInput);
+    expect(el('plasmidMap').getAttribute('viewBox')).toBe('-40 -40 720 540');
+
+    const expandedRight = measureEnzyme('EcoRV');
+    const expandedLeft = measureEnzyme('EcoRI');
+    expect(expandedRight.dist).toBeGreaterThan(baselineRight.dist + 25);
+    expect(expandedLeft.dist).toBeGreaterThan(baselineLeft.dist + 25);
+    // Start node stays pinned to tick; end node follows the shifted label position
+    expect(expandedRight.start[0]).toBeCloseTo(baselineRight.start[0], 1);
+    expect(expandedRight.start[1]).toBeCloseTo(baselineRight.start[1], 1);
+    expect(expandedRight.end[0]).toBeCloseTo(expandedRight.x - 4, 1);
+    expect(expandedRight.end[1]).toBeCloseTo(expandedRight.y, 1);
+    expect(expandedLeft.end[0]).toBeCloseTo(expandedLeft.x + 4, 1);
+    expect(expandedLeft.end[1]).toBeCloseTo(expandedLeft.y, 1);
+
+    // Committing (change event) persists the setting
+    radiusInput.dispatchEvent(new Event('change'));
+    const saved = browser.configManager.set.mock.calls.at(-1)[1];
+    expect(saved.enzymeLabelRadiusOffset).toBe(40);
+
+    // Standalone SVG export preserves the expanded negative-origin viewBox and background rect
+    const standalone = view.engine.buildStandaloneSvg(el('plasmidMap'), {}, view.figure.exportOptions());
+    expect(standalone).toContain('viewBox="-40 -40 720 540"');
+    expect(standalone).toContain('x="-40" y="-40" width="720" height="540"');
+
+    // Negative offset pulls enzyme labels inward and restores standard viewBox
+    radiusInput.value = '-16';
+    radiusInput.dispatchEvent(new Event('change'));
+    expect(radiusValue.textContent).toBe('-16 px');
+    expect(el('plasmidMap').getAttribute('viewBox')).toBe('0 0 640 460');
+    const compactRight = measureEnzyme('EcoRV');
+    expect(compactRight.dist).toBeLessThan(baselineRight.dist);
+
+    // Restore Defaults resets both layout and outer ring distance
+    el('plasmidResetDisplaySettings').click();
+    expect(radiusInput.value).toBe('0');
+    expect(radiusValue.textContent).toBe('0 px');
+    expect(radiusGroup.hidden).toBe(true);
+    expect(el('plasmidMap').getAttribute('viewBox')).toBe('0 0 640 460');
+  });
+
   it('labels the joined origin feature only once and can move its name to a separate track', async () => {
     const { view } = attachView(await parse(fixture));
     el('plasmidModeBtn').click();

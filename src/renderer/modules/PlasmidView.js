@@ -285,6 +285,9 @@ class PlasmidView {
       'plasmidFeatureLayout',
       'plasmidLabelStyle',
       'plasmidEnzymeLabelLayout',
+      'plasmidEnzymeLabelRadiusGroup',
+      'plasmidEnzymeLabelRadius',
+      'plasmidEnzymeLabelRadiusValue',
       'plasmidTrackOrderList',
       'plasmidTooltip',
       'plasmidHoverCoord',
@@ -383,6 +386,17 @@ class PlasmidView {
     this.labelStyle = display.labelStyle;
     display.enzymeLabelLayout = this.engine.normalizeEnzymeLabelLayout(settings?.enzymeLabelLayout);
     if (el.plasmidEnzymeLabelLayout) el.plasmidEnzymeLabelLayout.value = display.enzymeLabelLayout;
+    display.enzymeLabelRadiusOffset = this.engine.normalizeEnzymeLabelRadiusOffset(settings?.enzymeLabelRadiusOffset);
+    if (el.plasmidEnzymeLabelRadius) el.plasmidEnzymeLabelRadius.value = String(display.enzymeLabelRadiusOffset);
+    if (el.plasmidEnzymeLabelRadiusValue) {
+      el.plasmidEnzymeLabelRadiusValue.textContent =
+        display.enzymeLabelRadiusOffset > 0
+          ? `+${display.enzymeLabelRadiusOffset} px`
+          : `${display.enzymeLabelRadiusOffset} px`;
+    }
+    if (el.plasmidEnzymeLabelRadiusGroup) {
+      el.plasmidEnzymeLabelRadiusGroup.hidden = display.enzymeLabelLayout !== 'radial';
+    }
     display.featureLayout = this.engine.normalizeFeatureLayout(settings?.featureLayout);
     this.featureLayout = display.featureLayout;
     display.trackOrder = PlasmidView.normalizeTrackOrder(settings?.trackOrder);
@@ -457,6 +471,18 @@ class PlasmidView {
     });
     el.plasmidEnzymeLabelLayout?.addEventListener('change', event => {
       this.applyDisplaySettings({ ...this.displaySettings, enzymeLabelLayout: event.target.value }, { save: true });
+    });
+    el.plasmidEnzymeLabelRadius?.addEventListener('input', event => {
+      this.applyDisplaySettings(
+        { ...this.displaySettings, enzymeLabelRadiusOffset: Number(event.target.value) },
+        { save: false }
+      );
+    });
+    el.plasmidEnzymeLabelRadius?.addEventListener('change', event => {
+      this.applyDisplaySettings(
+        { ...this.displaySettings, enzymeLabelRadiusOffset: Number(event.target.value) },
+        { save: true }
+      );
     });
     for (const select of [el.plasmidFeatureLayout, el.plasmidMapLayout]) {
       select?.addEventListener('change', event => {
@@ -2900,11 +2926,20 @@ class PlasmidView {
     }
 
     // 8. Anti-collision radial callout labels
+    const isRadialLayout = this.displaySettings.enzymeLabelLayout === 'radial';
+    const radialRadiusOffset = isRadialLayout
+      ? this.engine.normalizeEnzymeLabelRadiusOffset(this.displaySettings.enzymeLabelRadiusOffset)
+      : 0;
+    const viewBoxPad = radialRadiusOffset > 0 ? radialRadiusOffset : 0;
+    this._viewBoxPad = viewBoxPad;
+    el.plasmidMap?.setAttribute(
+      'viewBox',
+      `${-viewBoxPad} ${-viewBoxPad} ${PlasmidView.VIEWBOX_W + viewBoxPad * 2} ${PlasmidView.VIEWBOX_H + viewBoxPad * 2}`
+    );
     if (el.plasmidMapLabels) {
       el.plasmidMapLabels.replaceChildren();
       if (el.plasmidLabelCount) el.plasmidLabelCount.hidden = true;
       if (labelCandidates.length || namesLayout.dropped.length) {
-        const isRadialLayout = this.displaySettings.enzymeLabelLayout === 'radial';
         const effectiveCandidates = isRadialLayout
           ? this.engine.groupColocatedEnzymeCandidates(labelCandidates)
           : labelCandidates;
@@ -2914,13 +2949,14 @@ class PlasmidView {
           cy,
           labelRadius,
           enzymeLabelLayout: this.displaySettings.enzymeLabelLayout,
-          minY: 16,
-          maxY: 444,
+          enzymeLabelRadiusOffset: radialRadiusOffset,
+          minY: 16 - viewBoxPad,
+          maxY: 444 + viewBoxPad,
           minGap: Number(Font) + 3,
           maxPerSide: this.labelLimit(this.zoom),
           elbowLength: 8,
-          leftEdge: 8,
-          rightEdge: 632,
+          leftEdge: 8 - viewBoxPad,
+          rightEdge: 632 + viewBoxPad,
         });
         if (this.showEnzymeLabels && enzymeTickNodes.size) {
           const labeledEnzymes = new Set();
@@ -3064,7 +3100,7 @@ class PlasmidView {
           text.setAttribute('dominant-baseline', 'central');
           text.style.fontSize = Font + 'px';
           text.style.fontFamily = this.figure.family;
-          const space = item.textAnchor === 'start' ? 634 - item.textX : item.textX - 6;
+          const space = item.textAnchor === 'start' ? 634 + viewBoxPad - item.textX : item.textX - (6 - viewBoxPad);
           if (isRadialLayout && item.kind === 'enzyme' && Array.isArray(item.members) && item.members.length) {
             appendRadialEnzymeSpans(text, item, Math.max(24, space), Number(Font));
           } else {
@@ -4189,11 +4225,13 @@ class PlasmidView {
     }
     const rect = svg.getBoundingClientRect?.();
     if (!rect || !rect.width || !rect.height) return null;
-    const { VIEWBOX_W: width, VIEWBOX_H: height } = PlasmidView;
+    const pad = this._viewBoxPad || 0;
+    const width = PlasmidView.VIEWBOX_W + pad * 2;
+    const height = PlasmidView.VIEWBOX_H + pad * 2;
     const scale = Math.min(rect.width / width, rect.height / height);
     return {
-      x: (clientX - rect.left - (rect.width - width * scale) / 2) / scale,
-      y: (clientY - rect.top - (rect.height - height * scale) / 2) / scale,
+      x: -pad + (clientX - rect.left - (rect.width - width * scale) / 2) / scale,
+      y: -pad + (clientY - rect.top - (rect.height - height * scale) / 2) / scale,
     };
   }
 

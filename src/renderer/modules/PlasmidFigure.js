@@ -206,8 +206,11 @@ class PlasmidFigure {
       }
     }
     const legend = [...colors].map(([name, fills]) => ({ name, fills: [...fills] }));
-    const width = 640 + (legend.length && Key === 'right' ? 180 : 0);
-    const height = Key === 'right' ? Math.max(460, legend.length * 22 + 24) : 460 + Math.ceil(legend.length / 3) * 22;
+    const pad = this.view._viewBoxPad || 0;
+    const baseW = 640 + pad * 2;
+    const baseH = 460 + pad * 2;
+    const width = baseW + (legend.length && Key === 'right' ? 180 : 0);
+    const height = Key === 'right' ? Math.max(baseH, legend.length * 22 + 24) : baseH + Math.ceil(legend.length / 3) * 22;
     return {
       width,
       height,

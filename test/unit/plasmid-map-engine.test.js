@@ -760,4 +760,64 @@ describe('PlasmidMapEngine', () => {
     expect(eagi.kneeX - cx).toBeLessThan(Math.abs(clai.y - cy));
     expect(clai.kneeX - cx).toBeGreaterThan((eagi.kneeX - cx) * 0.55);
   });
+
+  it('adjusts radial enzyme outer ring distance and dynamically updates leader line nodes', () => {
+    expect(PlasmidMapEngine.normalizeEnzymeLabelRadiusOffset(undefined)).toBe(0);
+    expect(PlasmidMapEngine.normalizeEnzymeLabelRadiusOffset('bad')).toBe(0);
+    expect(PlasmidMapEngine.normalizeEnzymeLabelRadiusOffset(-100)).toBe(-20);
+    expect(PlasmidMapEngine.normalizeEnzymeLabelRadiusOffset(200)).toBe(80);
+    expect(PlasmidMapEngine.normalizeEnzymeLabelRadiusOffset(24.4)).toBe(24);
+
+    const cx = 320;
+    const cy = 230;
+    const items = [
+      { kind: 'enzyme', enzymeName: 'ClaI', siteIndex: 0, cutPos: 24, isUnique: true, angle: -1.2, anchorR: 155, priority: 300 },
+      { kind: 'enzyme', enzymeName: 'EcoRV', siteIndex: 0, cutPos: 187, isUnique: true, angle: 0.1, anchorR: 155, priority: 300 },
+      { kind: 'enzyme', enzymeName: 'EcoRI', siteIndex: 0, cutPos: 4359, isUnique: true, angle: -2.0, anchorR: 155, priority: 300 },
+      { kind: 'enzyme', enzymeName: 'PstI', siteIndex: 0, cutPos: 3611, isUnique: true, angle: 3.0, anchorR: 155, priority: 300 },
+    ];
+    const grouped = PlasmidMapEngine.groupColocatedEnzymeCandidates(items);
+
+    const runAtOffset = offset => {
+      const pad = Math.max(0, offset);
+      return PlasmidMapEngine.computeRadialLabels(grouped, {
+        enzymeLabelLayout: 'radial',
+        enzymeLabelRadiusOffset: offset,
+        cx,
+        cy,
+        labelRadius: 170,
+        minY: 16 - pad,
+        maxY: 444 + pad,
+        minGap: 13,
+        leftEdge: 8 - pad,
+        rightEdge: 632 + pad,
+      });
+    };
+
+    const inner = runAtOffset(-16);
+    const baseline = runAtOffset(0);
+    const outer = runAtOffset(48);
+
+    const distFromCenter = item => Math.hypot(item.kneeX - cx, item.y - cy);
+    for (const cutPos of [24, 187, 4359, 3611]) {
+      const a = inner.find(p => p.cutPos === cutPos);
+      const b = baseline.find(p => p.cutPos === cutPos);
+      const c = outer.find(p => p.cutPos === cutPos);
+
+      expect(distFromCenter(a)).toBeLessThan(distFromCenter(b));
+      expect(distFromCenter(c)).toBeGreaterThan(distFromCenter(b) + 30);
+
+      // Leader line start stays pinned to tick anchor and end node tracks the updated label position
+      for (const placed of [a, b, c]) {
+        const pts = placed.points.split(/\s+/).map(pair => pair.split(',').map(Number));
+        const [startX, startY] = pts[0];
+        const [endX, endY] = pts[pts.length - 1];
+        expect(startX).toBeCloseTo(placed.anchorX, 1);
+        expect(startY).toBeCloseTo(placed.anchorY, 1);
+        expect(endX).toBeCloseTo(placed.kneeX, 1);
+        expect(endY).toBeCloseTo(placed.y, 1);
+        expect(endX).toBeCloseTo(placed.textX + (placed.side === 'left' ? 4 : -4), 1);
+      }
+    }
+  });
 });

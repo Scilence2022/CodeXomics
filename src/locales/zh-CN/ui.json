@@ -3510,6 +3510,8 @@
     "Follow the arc": "弧线排列",
     "Align in vertical columns": "垂直对齐",
     "Radial fan (grouped)": "放射状分组排列",
+    "Restriction enzyme outer ring distance": "内切酶标签外圈距离",
+    "Adjust how far restriction enzyme labels sit from the map center in radial fan mode; leader lines adapt automatically.": "调整放射状分组模式下限制性内切酶名称距离中心的位置，引线节点会自动随之调整。",
     "Label layout": "标签布局",
     "Leader-line callouts": "外部引线标注",
     "Listed from the backbone outward. Use the arrows to move a track inward or outward.": "从质粒骨架向外排列。使用上下箭头将轨道向内或向外移动。",
