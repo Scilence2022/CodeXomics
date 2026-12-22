@@ -1346,12 +1346,18 @@ class TrackRenderer {
     return trackModules.BlastTrackRenderer.createBlastTrack(this, chromosome);
   }
 
-  createOutOfViewBlastSection(outOfViewResults, viewport, chromosome) {
-    return trackModules.BlastTrackRenderer.createOutOfViewBlastSection(this, outOfViewResults, viewport, chromosome);
+  createOutOfViewBlastSection(outOfViewResults, viewport, chromosome, settings) {
+    return trackModules.BlastTrackRenderer.createOutOfViewBlastSection(
+      this,
+      outOfViewResults,
+      viewport,
+      chromosome,
+      settings
+    );
   }
 
-  createOutOfViewBlastItem(result, viewport, chromosome) {
-    return trackModules.BlastTrackRenderer.createOutOfViewBlastItem(this, result, viewport, chromosome);
+  createOutOfViewBlastItem(result, viewport, chromosome, settings) {
+    return trackModules.BlastTrackRenderer.createOutOfViewBlastItem(this, result, viewport, chromosome, settings);
   }
 
   filterBlastResultsByViewport(results, viewport) {
@@ -1360,6 +1366,10 @@ class TrackRenderer {
 
   renderBlastElements(trackContent, visibleResults, viewport, settings) {
     return trackModules.BlastTrackRenderer.renderBlastElements(this, trackContent, visibleResults, viewport, settings);
+  }
+
+  adoptBlastTrackContent(mountedContent, freshContent) {
+    return trackModules.BlastTrackRenderer.adoptBlastTrackContent(mountedContent, freshContent);
   }
 
   filterGeneAnnotations(annotations, viewport) {
@@ -3226,10 +3236,17 @@ This action cannot be undone.`;
         height: 120,
         // Ruler settings - default to false to hide ruler
         showRuler: false,
-        // Blast result settings
-        resultHeight: 12,
-        resultSpacing: 14,
-        startYPosition: 40, // Start rendering results below the 35px ruler
+        // Blast result layout & display settings
+        resultHeight: 14,
+        resultSpacing: 8,
+        maxRows: 8,
+        colorScheme: 'score',
+        sortBy: 'score',
+        showLabels: true,
+        showMismatches: true,
+        showLegend: true,
+        minIdentity: 0,
+        maxEvalue: 0,
       },
       actions: {
         actionHeight: 10, // Height of each action element in pixels
@@ -3370,6 +3387,10 @@ This action cannot be undone.`;
 
   updatePrimerTrackSVG(chromosome) {
     return trackModules.TrackSettingsRefresh.updatePrimerTrackSVG(this, chromosome);
+  }
+
+  updateBlastTrackSVG(chromosome) {
+    return trackModules.TrackSettingsRefresh.updateBlastTrackSVG(this, chromosome);
   }
 
   updateReadsTrackSVG(chromosome) {

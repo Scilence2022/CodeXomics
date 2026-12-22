@@ -387,6 +387,10 @@ class TrackSettingsRefresh {
       trackRenderer.updatePrimerTrackSVG(currentChr);
     }
 
+    if (trackRenderer.genomeBrowser.visibleTracks.has('blast')) {
+      trackRenderer.updateBlastTrackSVG(currentChr);
+    }
+
     // Update reads track SVG
     if (trackRenderer.genomeBrowser.visibleTracks.has('reads')) {
       trackRenderer.updateReadsTrackSVG(currentChr);
@@ -439,6 +443,19 @@ class TrackSettingsRefresh {
     trackRenderer.adoptPrimerTrackContent(trackContent, primerContent);
 
     console.log('🧬 Primer track SVG updated');
+  }
+  static updateBlastTrackSVG(trackRenderer, chromosome) {
+    const blastTrack = document.querySelector('.blast-track');
+    if (!blastTrack) return;
+
+    const trackContent = blastTrack.querySelector('.track-content');
+    if (!trackContent) return;
+
+    const blastTrackElement = trackRenderer.createBlastTrack(chromosome);
+    const blastContent = blastTrackElement?.querySelector('.track-content');
+    if (!blastContent) return;
+
+    trackRenderer.adoptBlastTrackContent(trackContent, blastContent);
   }
 
   /**

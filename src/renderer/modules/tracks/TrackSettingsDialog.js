@@ -590,10 +590,18 @@ class TrackSettingsDialog {
 
       case 'blast':
         // BLAST-specific settings collection
-        settings.height = parseInt(modal.querySelector('#blastTrackHeight').value) || 120;
-        settings.showRuler = modal.querySelector('#blastShowRuler').checked;
-        settings.resultHeight = parseInt(modal.querySelector('#blastResultHeight').value) || 12;
-        settings.resultSpacing = parseInt(modal.querySelector('#blastResultSpacing').value) || 14;
+        settings.height = parseInt(modal.querySelector('#blastTrackHeight')?.value) || 120;
+        settings.showRuler = Boolean(modal.querySelector('#blastShowRuler')?.checked);
+        settings.resultHeight = parseInt(modal.querySelector('#blastResultHeight')?.value) || 14;
+        settings.resultSpacing = parseInt(modal.querySelector('#blastResultSpacing')?.value) || 8;
+        settings.maxRows = parseInt(modal.querySelector('#blastMaxRows')?.value) || 8;
+        settings.colorScheme = modal.querySelector('#blastColorScheme')?.value || 'score';
+        settings.sortBy = modal.querySelector('#blastSortBy')?.value || 'score';
+        settings.showLabels = modal.querySelector('#blastShowLabels')?.checked !== false;
+        settings.showMismatches = modal.querySelector('#blastShowMismatches')?.checked !== false;
+        settings.showLegend = modal.querySelector('#blastShowLegend')?.checked !== false;
+        settings.minIdentity = Math.max(0, Math.min(100, parseFloat(modal.querySelector('#blastMinIdentity')?.value) || 0));
+        settings.maxEvalue = Math.max(0, parseFloat(modal.querySelector('#blastMaxEvalue')?.value) || 0);
         break;
 
       case 'actions':

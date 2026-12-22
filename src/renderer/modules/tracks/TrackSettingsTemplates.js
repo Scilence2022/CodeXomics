@@ -959,12 +959,46 @@ class TrackSettingsTemplates {
     let advancedContent = '';
 
     if (trackType === 'blast') {
+      const colorScheme = settings.colorScheme || 'score';
+      const sortBy = settings.sortBy || 'score';
       basicContent = `
                 <div class="settings-section">
-                    <h4 data-i18n-copy>BLAST Track Settings</h4>
+                    <h4 data-i18n-copy>BLAST Track Display</h4>
                     <div class="form-group">
-                        <label for="blastTrackHeight" data-i18n-copy>Track Height (px):</label>
-                        <input type="number" id="blastTrackHeight" class="form-input" min="50" max="300" value="${settings.height || 120}">
+                        <label for="blastColorScheme" data-i18n-copy>Color By:</label>
+                        <select id="blastColorScheme" class="form-input">
+                            <option value="score" ${colorScheme === 'score' ? 'selected' : ''}>Bit Score (NCBI Scale)</option>
+                            <option value="identity" ${colorScheme === 'identity' ? 'selected' : ''}>Percent Identity</option>
+                            <option value="evalue" ${colorScheme === 'evalue' ? 'selected' : ''}>E-value Significance</option>
+                            <option value="strand" ${colorScheme === 'strand' ? 'selected' : ''}>Alignment Strand (+ / −)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="blastSortBy" data-i18n-copy>Sort Hits By:</label>
+                        <select id="blastSortBy" class="form-input">
+                            <option value="score" ${sortBy === 'score' ? 'selected' : ''}>Bit Score (Highest First)</option>
+                            <option value="evalue" ${sortBy === 'evalue' ? 'selected' : ''}>E-value (Most Significant)</option>
+                            <option value="identity" ${sortBy === 'identity' ? 'selected' : ''}>Percent Identity (Highest First)</option>
+                            <option value="position" ${sortBy === 'position' ? 'selected' : ''}>Genomic Position</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="blastShowLabels" data-i18n-copy>
+                            <input type="checkbox" id="blastShowLabels" ${settings.showLabels !== false ? 'checked' : ''}>
+                            Show Hit Labels
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label for="blastShowMismatches" data-i18n-copy>
+                            <input type="checkbox" id="blastShowMismatches" ${settings.showMismatches !== false ? 'checked' : ''}>
+                            Highlight Mismatches &amp; Gaps
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label for="blastShowLegend" data-i18n-copy>
+                            <input type="checkbox" id="blastShowLegend" ${settings.showLegend !== false ? 'checked' : ''}>
+                            Show Color Legend
+                        </label>
                     </div>
                     <div class="form-group">
                         <label for="blastShowRuler" data-i18n-copy>
@@ -976,14 +1010,30 @@ class TrackSettingsTemplates {
             `;
       advancedContent = `
                 <div class="settings-section">
-                    <h4 data-i18n-copy>BLAST Result Configuration</h4>
+                    <h4 data-i18n-copy>Layout &amp; Filtering</h4>
                     <div class="form-group">
-                        <label for="blastResultHeight" data-i18n-copy>Result Height (px):</label>
-                        <input type="number" id="blastResultHeight" class="form-input" min="8" max="30" value="${settings.resultHeight || 12}">
+                        <label for="blastTrackHeight" data-i18n-copy>Track Height (px):</label>
+                        <input type="number" id="blastTrackHeight" class="form-input" min="60" max="400" value="${settings.height || 120}">
                     </div>
                     <div class="form-group">
-                        <label for="blastResultSpacing" data-i18n-copy>Result Spacing (px):</label>
-                        <input type="number" id="blastResultSpacing" class="form-input" min="5" max="30" value="${settings.resultSpacing || 14}">
+                        <label for="blastResultHeight" data-i18n-copy>Hit Bar Height (px):</label>
+                        <input type="number" id="blastResultHeight" class="form-input" min="8" max="30" value="${settings.resultHeight || 14}">
+                    </div>
+                    <div class="form-group">
+                        <label for="blastResultSpacing" data-i18n-copy>Row Gap (px):</label>
+                        <input type="number" id="blastResultSpacing" class="form-input" min="4" max="30" value="${settings.resultSpacing || 8}">
+                    </div>
+                    <div class="form-group">
+                        <label for="blastMaxRows" data-i18n-copy>Max Visible Rows:</label>
+                        <input type="number" id="blastMaxRows" class="form-input" min="1" max="20" value="${settings.maxRows || 8}">
+                    </div>
+                    <div class="form-group">
+                        <label for="blastMinIdentity" data-i18n-copy>Minimum Identity (%):</label>
+                        <input type="number" id="blastMinIdentity" class="form-input" min="0" max="100" step="1" value="${settings.minIdentity || 0}">
+                    </div>
+                    <div class="form-group">
+                        <label for="blastMaxEvalue" data-i18n-copy>Max E-value (0 = no limit):</label>
+                        <input type="number" id="blastMaxEvalue" class="form-input" min="0" step="any" value="${settings.maxEvalue || 0}">
                     </div>
                 </div>
             `;

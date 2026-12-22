@@ -5432,57 +5432,167 @@ class BlastManager {
   }
 
   /**
-   * Show detailed information for a specific BLAST result
+   * Show detailed information for a specific BLAST result in an accessible native dialog.
    * @param {object} result - BLAST hit result object
    */
   showResultDetails(result) {
-    // You can implement this to show a modal with detailed information about the hit
-    console.log('BLAST Result Details:', result);
+    if (!result || typeof document === 'undefined' || !document.body) return null;
 
-    // Example: Scroll to the hit position in the genome browser
-    if (this.app && this.app.genomeBrowser) {
-      const chromosome = result.accession.split('.')[0];
-      const resultStart = result.hitRange.from;
-      const resultEnd = result.hitRange.to;
+    const formatPct = val => {
+      if (val === undefined || val === null || val === '') return 'N/A';
+      if (typeof val === 'number' && Number.isFinite(val)) return `${val.toFixed(1)}%`;
+      const cleaned = String(val).replace(/%+/g, '').trim();
+      const num = parseFloat(cleaned);
+      return Number.isFinite(num) ? `${num.toFixed(1)}%` : this.escapeHtml(String(val));
+    };
 
-      // Calculate appropriate viewport to show the result
-      const currentViewport = this.app.genomeBrowser.currentPosition;
-      const viewportSize = currentViewport.end - currentViewport.start;
-      const newStart = Math.max(0, Math.min(resultStart - viewportSize / 3, resultEnd - viewportSize));
-      const newEnd = newStart + viewportSize;
+    const hitFrom = Number(result.hitRange?.from ?? 0);
+    const hitTo = Number(result.hitRange?.to ?? 0);
+    const isForward = hitFrom <= hitTo;
+    const hitSpan = Math.abs(hitTo - hitFrom) + 1;
+    const queryFrom = result.queryRange?.from ?? '—';
+    const queryTo = result.queryRange?.to ?? '—';
+    const identityDisplay = formatPct(result.identityPercent !== undefined ? result.identityPercent : result.identity);
+    const coverageDisplay = formatPct(result.coverage);
+    const scoreDisplay = result.score || (Number.isFinite(result.bitScore) ? `${result.bitScore.toFixed(1)} bits` : 'N/A');
 
-      // Navigate to the new position
-      this.app.genomeBrowser.currentPosition = { start: newStart, end: newEnd };
-      if (this.app.genomeBrowser.currentSequence && this.app.genomeBrowser.currentSequence[chromosome]) {
-        this.app.genomeBrowser.displayGenomeView(chromosome, this.app.genomeBrowser.currentSequence[chromosome]);
-        if (this.app.genomeBrowser.genomeNavigationBar) {
-          this.app.genomeBrowser.genomeNavigationBar.update();
+    // Build formatted alignment text (supports both single alignment object and multi-HSP array)
+    let alignmentText = '';
+    if (Array.isArray(result.hsps) && result.hsps.length > 1) {
+      alignmentText = result.hsps
+        .map((hsp, idx) => {
+          const header = `=== HSP ${idx + 1} | Score: ${hsp.bitScore ?? hsp.score ?? 'N/A'} bits | E-value: ${hsp.evalue ?? 'N/A'} | Subject: ${hsp.hitFrom}-${hsp.hitTo} | Query: ${hsp.queryFrom}-${hsp.queryTo} ===`;
+          const body = this.formatAlignment(
+            { query: hsp.querySeq, subject: hsp.hitSeq, match: hsp.midline },
+            { from: hsp.queryFrom, to: hsp.queryTo },
+            { from: hsp.hitFrom, to: hsp.hitTo }
+          );
+          return `${header}\n${body}`;
+        })
+        .join('\n\n');
+    } else if (result.alignment && typeof result.alignment === 'object') {
+      alignmentText = this.formatAlignment(result.alignment, result.queryRange, result.hitRange);
+    } else if (typeof result.alignment === 'string') {
+      alignmentText = result.alignment;
+    }
+
+    // Remove any previous detail dialog
+    document.querySelector('.blast-detail-dialog')?.remove();
+
+    const opener = document.activeElement;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'blast-detail-dialog';
+    dialog.setAttribute('aria-labelledby', 'blastDetailTitle');
+
+    dialog.innerHTML = `
+      <div class="blast-detail-header">
+        <div class="blast-detail-heading">
+          <h3 id="blastDetailTitle">${this.escapeHtml(result.accession || result.id || 'BLAST Hit')}</h3>
+          <span class="blast-detail-strand-badge">${isForward ? 'Forward (+)' : 'Reverse (−)'}</span>
+        </div>
+        <form method="dialog"><button class="btn btn-secondary" autofocus>Close</button></form>
+      </div>
+      <p class="blast-detail-description">${this.escapeHtml(result.description || 'No description available')}</p>
+      <div class="blast-detail-metrics">
+        <div class="blast-detail-metric"><span>Score</span><strong>${this.escapeHtml(scoreDisplay)}</strong></div>
+        <div class="blast-detail-metric"><span>E-value</span><strong>${this.escapeHtml(String(result.evalue ?? 'N/A'))}</strong></div>
+        <div class="blast-detail-metric"><span>Identity</span><strong>${this.escapeHtml(identityDisplay)}</strong></div>
+        <div class="blast-detail-metric"><span>Coverage</span><strong>${this.escapeHtml(coverageDisplay)}</strong></div>
+        <div class="blast-detail-metric"><span>Subject Range</span><strong>${this.escapeHtml(String(hitFrom))} – ${this.escapeHtml(String(hitTo))} (${hitSpan.toLocaleString()} bp)</strong></div>
+        <div class="blast-detail-metric"><span>Query Range</span><strong>${this.escapeHtml(String(queryFrom))} – ${this.escapeHtml(String(queryTo))}</strong></div>
+        ${result.mismatches !== undefined ? `<div class="blast-detail-metric"><span>Mismatches</span><strong>${this.escapeHtml(String(result.mismatches))}</strong></div>` : ''}
+        ${result.gaps !== undefined ? `<div class="blast-detail-metric"><span>Gaps</span><strong>${this.escapeHtml(String(result.gaps))}</strong></div>` : ''}
+      </div>
+      <div class="blast-detail-actions">
+        <button type="button" class="btn btn-primary" data-action="jump"><i class="fas fa-crosshairs"></i> Jump to Hit</button>
+        ${alignmentText ? '<button type="button" class="btn btn-secondary" data-action="copy"><i class="fas fa-copy"></i> Copy Alignment</button>' : ''}
+        <button type="button" class="btn btn-secondary" data-action="open-results"><i class="fas fa-table"></i> Full Results</button>
+        <span class="blast-detail-status" role="status"></span>
+      </div>
+      ${alignmentText ? `<div class="blast-detail-alignment"><h4>Sequence Alignment</h4><pre tabindex="0"></pre></div>` : ''}
+    `;
+
+    const preEl = dialog.querySelector('.blast-detail-alignment pre');
+    if (preEl) {
+      preEl.textContent = alignmentText;
+    }
+
+    const statusEl = dialog.querySelector('.blast-detail-status');
+
+    dialog.querySelector('[data-action="jump"]')?.addEventListener('click', () => {
+      const genomeBrowser = this.app?.genomeBrowser || this.app;
+      if (genomeBrowser) {
+        const activeChr =
+          document.getElementById('chromosomeSelect')?.value ||
+          (genomeBrowser.currentSequence ? Object.keys(genomeBrowser.currentSequence)[0] : null);
+        const candidateChr = result.accession?.split('.')[0];
+        const chromosome =
+          (candidateChr && genomeBrowser.currentSequence?.[candidateChr] ? candidateChr : activeChr) || candidateChr;
+        const seq = chromosome ? genomeBrowser.currentSequence?.[chromosome] : null;
+        const seqLen = typeof seq === 'string' ? seq.length : null;
+        const viewport = genomeBrowser.currentPosition || { start: 0, end: 1000 };
+
+        const actualStart = Math.min(hitFrom, hitTo);
+        const actualEnd = Math.max(hitFrom, hitTo);
+        const hitWidth = Math.max(1, actualEnd - actualStart);
+        const currentSpan = Math.max(100, viewport.end - viewport.start);
+        const targetSpan = hitWidth > currentSpan * 0.85 ? Math.ceil(hitWidth * 1.4) : currentSpan;
+        const center = (actualStart + actualEnd) / 2;
+
+        let newStart = Math.max(0, Math.floor(center - targetSpan / 2));
+        let newEnd = newStart + targetSpan;
+        if (Number.isFinite(seqLen) && seqLen > 0 && newEnd > seqLen) {
+          newEnd = seqLen;
+          newStart = Math.max(0, seqLen - targetSpan);
         }
-        if (this.app.genomeBrowser.viewManager) {
-          this.app.genomeBrowser.viewManager.updateCurrentViewPosition(chromosome, newStart + 1, newEnd, {
+
+        genomeBrowser.currentPosition = { start: newStart, end: newEnd };
+        if (seq) {
+          genomeBrowser.displayGenomeView(chromosome, seq);
+          genomeBrowser.genomeNavigationBar?.update?.();
+          genomeBrowser.viewManager?.updateCurrentViewPosition?.(chromosome, newStart + 1, newEnd, {
             source: 'navigation',
           });
         }
       }
+      dialog.close();
+    });
+
+    dialog.querySelector('[data-action="copy"]')?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(alignmentText);
+        if (statusEl) statusEl.textContent = 'Alignment copied';
+      } catch (error) {
+        if (statusEl) statusEl.textContent = 'Clipboard unavailable';
+      }
+    });
+
+    dialog.querySelector('[data-action="open-results"]')?.addEventListener('click', () => {
+      dialog.close();
+      this.showResultsModal?.();
+    });
+
+    // Close on backdrop click
+    dialog.addEventListener('click', e => {
+      if (e.target === dialog) dialog.close();
+    });
+
+    dialog.addEventListener(
+      'close',
+      () => {
+        dialog.remove();
+        opener?.focus?.();
+      },
+      { once: true }
+    );
+
+    document.body.appendChild(dialog);
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
     }
-
-    // Example: Show detailed information in a modal
-    const modalContent = `
-            <div class="blast-result-details">
-                <h4>${result.accession} - ${result.description}</h4>
-                <div class="blast-details-section">
-                    <strong>Score:</strong> ${result.score}<br>
-                    <strong>E-value:</strong> ${result.evalue}<br>
-                    <strong>Identity:</strong> ${result.identity}%<br>
-                    <strong>Coverage:</strong> ${result.coverage}%<br>
-                    <strong>Length:</strong> ${result.length} bp<br>
-                    <strong>Position:</strong> ${result.hitRange.from} - ${result.hitRange.to}
-                </div>
-                ${result.alignment ? `<div class="blast-alignment"><h5>Alignment:</h5><pre>${result.alignment}</pre></div>` : ''}
-            </div>
-        `;
-
-    this.app.utils.showModal('BLAST Result Details', modalContent, 'modal-lg');
+    return dialog;
   }
 }
 
