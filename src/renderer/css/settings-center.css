@@ -462,7 +462,12 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
 
 #settingsCenterModal [data-pane='general.toolbar'] #generalSettingsModal .modal-footer,
 #settingsCenterModal [data-pane='system.about'] #generalSettingsModal .modal-footer,
-#settingsCenterModal #pluginManagementModal:not(:has(#settings-plugins-tab.active)) .modal-footer {
+#settingsCenterModal #pluginManagementModal:not(:has(#settings-plugins-tab.active)) .modal-footer,
+#settingsCenterModal #llmConfigModal:has(#models-config.active) .modal-footer,
+#settingsCenterModal
+  .settings-center-embedded
+  > .modal-content
+  > .modal-footer:not(:has(button:not(.settings-center-hidden))) {
   display: none;
 }
 

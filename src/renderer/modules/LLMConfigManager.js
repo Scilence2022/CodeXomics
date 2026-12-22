@@ -705,6 +705,7 @@ class LLMConfigManager {
           try {
             const text = await navigator.clipboard.readText();
             apiKeyInput.value = text;
+            apiKeyInput.dispatchEvent(new Event('input', { bubbles: true }));
             console.log(`Pasted content into ${config.inputId}`);
           } catch (err) {
             console.error('Failed to read clipboard contents: ', err);
