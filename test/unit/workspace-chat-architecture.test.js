@@ -1437,3 +1437,87 @@ it('lists embedded genome windows in current tab order after a reorder', async (
     lookup.mockRestore();
   }
 });
+
+describe('Workspace Chat local file utility tools without a genome target', () => {
+  afterEach(() => {
+    delete globalThis.window;
+  });
+
+  it('executes download_internet_file locally in workspace chat mode even when only a document tab is in scope', async () => {
+    const ToolExecutionService = require('../../src/renderer/modules/chat/services/ToolExecutionService.js');
+    const approveWorkingDirectory = vi.fn().mockResolvedValue({ success: true, path: '/Users/song/Downloads' });
+    const downloadInternetFile = vi.fn().mockResolvedValue({
+      success: true,
+      filePath: '/Users/song/Downloads/paper.pdf',
+      filename: 'paper.pdf',
+      fileSize: 12345,
+    });
+    const openMarkdownViewer = vi.fn().mockResolvedValue({
+      success: true,
+      filePath: '/Users/song/Downloads/report.md',
+      fileName: 'report.md',
+      windowTitle: 'report.md',
+    });
+    globalThis.window = {
+      electronAPI: {
+        approveWorkingDirectory,
+        downloadInternetFile,
+        openMarkdownViewer,
+      },
+    };
+
+    const app = { __isWorkspaceChat: true };
+    const chat = Object.create(ChatManager.prototype);
+    chat.app = app;
+    chat.services = {}; // workspace-chat.html does not load FileOperationService
+    chat.currentWorkingDirectory = '/Users/song/Downloads';
+    chat.workspaceScope = { mode: 'active', windowIds: ['doc-1'] };
+    chat.workspaceActiveWindowId = 'doc-1';
+    chat.workspaceWindows = [{ windowId: 'doc-1', title: 'Research Report', documentKind: 'research' }];
+    chat.activeTurnTarget = {
+      mode: 'active',
+      scope: { mode: 'active', windowIds: ['doc-1'] },
+      activeWindowId: 'doc-1',
+      targetIds: ['doc-1'],
+      windows: chat.workspaceWindows,
+    };
+    const gatewaySpy = vi.spyOn(chat, 'executeToolViaWorkspaceGateway');
+
+    const service = new ToolExecutionService(app, chat);
+    const result = await service.execute('download_internet_file', {
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC177421/pdf/jbacter177005930.pdf',
+      destinationPath: '/Users/song/Downloads',
+      filename: 'paper.pdf',
+    });
+
+    expect(gatewaySpy).not.toHaveBeenCalled();
+    expect(approveWorkingDirectory).toHaveBeenCalledWith('/Users/song/Downloads');
+    expect(downloadInternetFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC177421/pdf/jbacter177005930.pdf',
+        destinationPath: '/Users/song/Downloads',
+        filename: 'paper.pdf',
+      })
+    );
+    expect(result).toMatchObject({
+      success: true,
+      filePath: '/Users/song/Downloads/paper.pdf',
+      filename: 'paper.pdf',
+      tool: 'download_internet_file',
+    });
+
+    const mdResult = await service.execute('view_markdown_file', {
+      filePath: '/Users/song/Downloads/report.md',
+    });
+    expect(gatewaySpy).not.toHaveBeenCalled();
+    expect(openMarkdownViewer).toHaveBeenCalledWith({
+      filePath: '/Users/song/Downloads/report.md',
+      title: undefined,
+    });
+    expect(mdResult).toMatchObject({
+      success: true,
+      filePath: '/Users/song/Downloads/report.md',
+      tool: 'view_markdown_file',
+    });
+  });
+});
