@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T05:51:16.337Z",
-  "registryHash": "48e5bdb787fa3536c13c18264bc7d2cfe2b4e61f7d968fb3a331650c16649275",
+  "generatedAt": "2026-12-22T06:55:54.064Z",
+  "registryHash": "a4c27302d0eaa645f79a087bbb66cfec0f1359db2252e7f258fb8afee701eb47",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -26168,7 +26168,7 @@
     {
       "name": "list_action_topics",
       "version": "1.0.0",
-      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, reports). Set include_workspace: true when the user also asks to show or inspect current Actions workspace information.",
+      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, reports). Read-only. Set include_workspace: true to report the current workspace, even when closed (open: false). Do not open a topic to inspect workspace state.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -26670,7 +26670,7 @@
     {
       "name": "open_action_topic",
       "version": "1.0.0",
-      "description": "Display a topic or an imported report in the local Actions dialog. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
+      "description": "Opens the Actions dialog and changes workspace state. Use only for explicit requests to open a topic, pane or report in the UI. For lookup or current workspace information use list_action_topics. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -55777,7 +55777,7 @@
     "list_action_topics": {
       "name": "list_action_topics",
       "version": "1.0.0",
-      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, reports). Set include_workspace: true when the user also asks to show or inspect current Actions workspace information.",
+      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, reports). Read-only. Set include_workspace: true to report the current workspace, even when closed (open: false). Do not open a topic to inspect workspace state.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -56279,7 +56279,7 @@
     "open_action_topic": {
       "name": "open_action_topic",
       "version": "1.0.0",
-      "description": "Display a topic or an imported report in the local Actions dialog. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
+      "description": "Opens the Actions dialog and changes workspace state. Use only for explicit requests to open a topic, pane or report in the UI. For lookup or current workspace information use list_action_topics. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
       "category": "system",
       "surfaces": [
         "chatbox"

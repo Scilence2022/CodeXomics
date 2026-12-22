@@ -106,14 +106,19 @@ async function executeBenchmarkFixture(toolName, parameters, state) {
   if (state.workspace) {
     const tab = state.tabs.find(item => item.windowId === (parameters.windowId ?? 'original'));
     if (!tab) return { success: false, error: 'Unknown genome tab' };
+    if (parameters.expected_genome &&
+        String(parameters.expected_genome).trim().toLowerCase() !== tab.genomeName?.trim().toLowerCase()) {
+      return { success: false, error: 'Genome mismatch: expected_genome must match the loaded genome name' };
+    }
     switch (toolName) {
       case 'create_genome_tab': {
         if (path.basename(parameters.filePath || '') !== 'benchmark-circle.gbk' || parameters.showFileDialog) {
           return { success: false, error: 'Expected a benchmark GenBank fixture' };
         }
         const windowId = 'temporary-' + state.tabs.length;
-        state.tabs.push({ windowId, genomeName: 'benchmark-circle.gbk' });
-        return { success: true, action: 'loaded', windowId, filePath: parameters.filePath };
+        const genomeName = path.basename(parameters.filePath);
+        state.tabs.push({ windowId, genomeName });
+        return { success: true, action: 'loaded', windowId, genomeName, filePath: parameters.filePath };
       }
       case 'run_on_tabs': {
         const ids = parameters.windowIds ?? state.tabs.map(item => item.windowId);

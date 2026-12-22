@@ -35,6 +35,18 @@ function createImportFixture(ipc) {
 describe('file import outcomes', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('returns the loaded genome identity from the target renderer', async () => {
+    const { browser, manager, service } = createImportFixture();
+    manager.loadFile = async () => {
+      browser.currentGenomeName = 'canonical.gbk';
+      return { success: true };
+    };
+    await expect(service.loadGenomeFile({ filePath: '/alias.gbk' })).resolves.toMatchObject({
+      success: true,
+      genomeName: 'canonical.gbk',
+    });
+  });
+
   it('returns large file approval requirements without showing confirm or modifying the genome', async () => {
     vi.stubGlobal('confirm', vi.fn());
     const { browser, service } = createImportFixture(async () => ({

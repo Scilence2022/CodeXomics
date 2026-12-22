@@ -111,6 +111,7 @@ class FileOperationService {
         return {
           success: true,
           message: `Successfully loaded genome file: ${filePath}`,
+          genomeName: this.app.currentGenomeName,
           filePath: filePath,
           fileType: 'genome',
           tool: 'load_genome_file',

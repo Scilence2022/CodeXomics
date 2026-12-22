@@ -166,8 +166,7 @@ class ToolsIntegrator {
       props.expected_genome = {
         type: 'string',
         description:
-          'Optional. The genome name you expect to be loaded in the target window (from list_genome_tabs). ' +
-          'If it does not match, the call fails instead of returning data computed against the wrong genome.',
+          'Optional safety guard. Copy the exact genomeName returned by create_genome_tab or list_genome_tabs, including any file extension. Omit if unknown. A mismatch blocks the call.',
       };
     }
     return { ...tool, inputSchema: { ...schema, properties: props } };

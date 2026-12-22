@@ -1741,9 +1741,28 @@ class StrictAutomaticEvaluator {
     const executionRequired =
       assessmentMode === 'execution' || (assessmentMode === 'completion' && this.requireExecutionForCompletion);
     const calls = this.extractCurrentCalls(testResult, test);
+    const plan = test.expectedResult;
+    // A declared read may precede a single call-only submission. Keep both
+    // calls in the transcript for schema validation and duplicate detection.
+    if (
+      test.assertCallOnly &&
+      plan?.optionalPrerequisite &&
+      calls.length === 2 &&
+      calls[0].tool_name === plan.optionalPrerequisite &&
+      calls[1].tool_name === plan.tool_name
+    ) {
+      test = {
+        ...test,
+        expectedResult: {
+          ...plan,
+          tool_sequence: [plan.optionalPrerequisite, plan.tool_name],
+          parameters: [{}, plan.parameters],
+          requireToolOrder: true,
+        },
+      };
+    }
     // A pending task can enter progress in a separate update. Score both
     // operations, bind the id and shift all subsequent result assertions.
-    const plan = test.expectedResult;
     const followup = plan?.optionalFollowup;
     if (assessmentMode !== 'contract' && followup && calls.length === 2 && calls[1].tool_name === followup.tool_name) {
       test = {

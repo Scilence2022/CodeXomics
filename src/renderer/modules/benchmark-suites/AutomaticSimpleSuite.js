@@ -2343,6 +2343,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
           'Download a file from the URL https://ftp.ncbi.nlm.nih.gov/genomes/README_change_notice.txt to the working directory.',
         expectedResult: {
           tool_name: 'download_internet_file',
+          optionalPrerequisite: 'get_working_directory',
           parameters: {
             url: 'https://ftp.ncbi.nlm.nih.gov/genomes/README_change_notice.txt',
           },
@@ -3371,7 +3372,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction:
-          'Find the Overlap Extension PCR topic in the Actions reference and show the current Actions workspace information.',
+          'Find the Overlap Extension PCR topic in the Actions reference and report the current Actions workspace information without opening or changing the workspace.',
         expectedResult: {
           tool_name: 'list_action_topics',
           parameters: { query: 'Overlap Extension PCR', include_workspace: true },
