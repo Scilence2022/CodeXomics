@@ -4029,6 +4029,41 @@ System Information:
     if (compactBtn) {
       compactBtn.style.display = health.backend === 'sqlite' && health.ok ? 'inline-block' : 'none';
     }
+    const switchBtn = document.getElementById('storageSwitchBtn');
+    if (switchBtn) {
+      if (health.backend === 'json' && health.sqliteAvailable) {
+        switchBtn.dataset.action = 'enable';
+        switchBtn.textContent = 'Enable SQLite';
+        switchBtn.style.display = 'inline-block';
+      } else if (health.backend === 'sqlite' && health.ok && (health.pendingManifestSaves ?? 0) === 0) {
+        switchBtn.dataset.action = 'disable';
+        switchBtn.textContent = 'Switch to JSON';
+        switchBtn.style.display = 'inline-block';
+      } else if (health.backend === 'error' && /Interrupted/i.test(health.error || '')) {
+        switchBtn.dataset.action = 'resume';
+        switchBtn.textContent = 'Resume Switch';
+        switchBtn.style.display = 'inline-block';
+      } else {
+        delete switchBtn.dataset.action;
+        switchBtn.style.display = 'none';
+      }
+    }
+  }
+
+  async switchStorageBackendFromModal(explicitAction = null) {
+    if (!window.electronAPI?.switchProjectStorageBackend) return null;
+    const switchBtn = document.getElementById('storageSwitchBtn');
+    const action = explicitAction || switchBtn?.dataset?.action;
+    if (!['enable', 'disable', 'resume'].includes(action)) return null;
+    const result = await window.electronAPI.switchProjectStorageBackend(action);
+    if (!result?.success) {
+      this.showNotification?.(`Storage switch failed: ${result?.error || 'Unknown error'}`, 'error');
+      return result;
+    }
+    await this.loadProjects();
+    this.showNotification?.(`Project storage switched to ${String(result.backend || '').toUpperCase()}.`, 'success');
+    await this.openStorageHealthModal();
+    return result;
   }
 
   async compactStorageFromModal(keepRevisions = 20) {

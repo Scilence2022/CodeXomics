@@ -2,6 +2,15 @@
 
 适用于 CodeXomics v0.800.0，应用源码基线 `a43ade94`。这是[原存储规划](README.md)的补充。保留原方案对离线桌面、用户级 SQLite、文件授权和可逆迁移的约束，调整投入顺序。这里的“项目目录表”指本机登记的项目列表，与磁盘上的项目文件夹分开。
 
+## 第八轮实现进度
+
+针对代码层面的四个深层瓶颈与安全缺口完成专项加固与体验闭环：
+
+- **SQLite 工作线程复用池**。新增[工作线程客户端](../../src/main/sqlite-worker-pool.js)，让[项目目录引擎](../../src/main/project-catalog-sqlite.js)与[聊天会话引擎](../../src/main/workspace-chat-session-sqlite.js)复用长驻工作线程（空闲 30 秒自动释放，请求期间 `ref()` 保活、空闲 `unref()` 放行退出），同时保持每事务独立打开并关闭 `DatabaseSync` 连接，既消除每次调用 ~25 ms 的 V8 Worker 启动开销，又不长期占用文件句柄。
+- **聊天会话两阶段锁迁移加固**。[聊天迁移服务](../../src/main/workspace-chat-session-migration.js)与[命令行脚本](../../scripts/migrate-chat-sessions.cjs)补齐跨进程 `proper-lockfile` 互斥锁及两阶段切换日志（`enable` / `disable` / `resume`），先落盘切换载荷与路由标记再替换 `workspace-chat-sessions.json`，任意时刻中断均可通过 `resume` 校验摘要并恢复。
+- **应用内一键切换后端**。[主进程 IPC](../../src/main/project-ipc.js)、[preload](../../src/preload.js)、[项目管理器页面](../../src/project-manager.html)与[项目管理器](../../src/renderer/modules/ProjectManagerWindow.js)新增 `switchProjectStorageBackend`，在存储健康弹窗内直接提供 **Enable SQLite / Switch to JSON / Resume Switch** 操作并在切换后自动重载项目列表。
+- **工作区聊天 FTS5 搜索栏**。[工作区聊天页面](../../src/renderer/workspace-chat.html)与[聊天宿主](../../src/renderer/modules/WorkspaceChatHost.js)在会话抽屉内接入防抖搜索框（支持中文国际化），联动 `workspace-chat:sessions:search` 与项目过滤，直接展示 FTS5 高亮摘要片段。
+
 ## 第七轮实现进度
 
 按三个方向完成项目管理器可视化维护 UI、聊天会话 SQLite + FTS5 全文检索双后端与可逆迁移、以及默认启用评估与跨平台打包验证门禁。默认仍保持 JSON 为正式数据源，不自动迁移用户数据。

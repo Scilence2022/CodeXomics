@@ -731,6 +731,19 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
+  ipcMain.handle('switchProjectStorageBackend', async (event, action) => {
+    try {
+      if (!['enable', 'disable', 'resume'].includes(action)) {
+        throw new Error('Unsupported storage backend action');
+      }
+      const { switchCatalog } = require('./project-catalog-migration');
+      const result = await switchCatalog(app.getPath('userData'), action);
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   // Handle project settings saving
   ipcMain.handle('saveProjectSettings', async (event, settings) => {
     try {

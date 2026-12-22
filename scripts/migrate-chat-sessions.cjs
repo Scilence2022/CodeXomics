@@ -19,12 +19,12 @@ async function main() {
     return;
   }
   if (!require('node:module').isBuiltin('node:sqlite')) throw new Error('This command requires node:sqlite');
-  if (process.argv.length === 4 && ['enable', 'disable'].includes(action)) {
+  if (process.argv.length === 4 && ['enable', 'disable', 'resume'].includes(action)) {
     console.log(JSON.stringify(await switchChatSessionStorage(userData, action), null, 2));
     return;
   }
   throw new Error(
-    'Usage: node scripts/migrate-chat-sessions.cjs <enable|disable|health> <userData> or search <userData> <query>'
+    'Usage: node scripts/migrate-chat-sessions.cjs <enable|disable|resume|health> <userData> or search <userData> <query>'
   );
 }
 

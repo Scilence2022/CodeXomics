@@ -157,6 +157,30 @@ describe.runIf(isBuiltin('node:sqlite'))('Workspace chat sessions SQLite + FTS5 
     const dis = JSON.parse((await execFile(process.execPath, [cli, 'disable', directory])).stdout);
     expect(dis.backend).toBe('json');
   });
+
+  it('resumes an interrupted two-phase chat session storage switch and rejects unrelated edits', async () => {
+    await store.saveSession({
+      title: 'Resume Test',
+      messages: [{ sender: 'user', message: 'Check crash-safe two-phase switch' }],
+    });
+    const enabled = await switchChatSessionStorage(directory, 'enable');
+    const routePath = path.join(directory, 'workspace-storage', 'chat-sessions-route.json');
+    const state = JSON.parse(await fs.readFile(routePath, 'utf8'));
+
+    // Simulate a crash mid-enable after route marker was written with phase='enable'.
+    await fs.writeFile(routePath, JSON.stringify({ ...state, phase: 'enable' }));
+    await expect(store.listSessions()).rejects.toThrow(/Interrupted/);
+
+    // Unrelated modification to workspace-chat-sessions.json during switch must be rejected.
+    await fs.writeFile(storageFilePath, JSON.stringify({ version: 2, sessions: [] }));
+    await expect(switchChatSessionStorage(directory, 'resume')).rejects.toThrow(/changed during switch/);
+
+    // Restoring exact original bytes allows resume to complete cleanly.
+    await fs.copyFile(path.join(enabled.database, 'original', 'workspace-chat-sessions.json'), storageFilePath);
+    const resumed = await switchChatSessionStorage(directory, 'resume');
+    expect(resumed.backend).toBe('sqlite');
+    expect((await store.listSessions()).length).toBe(1);
+  });
 });
 
 describe('ProjectManagerWindow storage health and revision history UI', () => {
@@ -216,6 +240,10 @@ describe('ProjectManagerWindow storage health and revision history UI', () => {
         ],
       })),
       restoreProjectRevision: vi.fn(async () => ({ success: true, id: 'p1', restoredFromVersion: 1, version: 3 })),
+      switchProjectStorageBackend: vi.fn(async action => ({
+        success: true,
+        backend: action === 'disable' ? 'json' : 'sqlite',
+      })),
     };
 
     const ctx = vm.createContext({
@@ -243,6 +271,12 @@ describe('ProjectManagerWindow storage health and revision history UI', () => {
     expect(dom.window.document.getElementById('storageHealthModal').style.display).toBe('block');
     expect(dom.window.document.getElementById('storageHealthBody').textContent).toContain('SQLITE');
     expect(dom.window.document.getElementById('storageCompactBtn').style.display).toBe('inline-block');
+    const switchBtn = dom.window.document.getElementById('storageSwitchBtn');
+    expect(switchBtn.style.display).toBe('inline-block');
+    expect(switchBtn.dataset.action).toBe('disable');
+
+    await manager.switchStorageBackendFromModal();
+    expect(electronAPI.switchProjectStorageBackend).toHaveBeenCalledWith('disable');
 
     await manager.compactStorageFromModal(20);
     expect(electronAPI.compactProjectStorage).toHaveBeenCalledWith({ keepRevisions: 20, vacuum: true });

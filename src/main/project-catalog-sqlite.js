@@ -1,8 +1,12 @@
 'use strict';
 
-// One worker per transaction. Only the main process resolves the active database directory.
-const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
+// Pooled worker with per-transaction DatabaseSync connections. Only the main
+// process resolves the active database directory.
+const { isMainThread, parentPort, workerData } = require('node:worker_threads');
 const path = require('node:path');
+const { SqliteWorkerClient } = require('./sqlite-worker-pool');
+
+const workerClient = isMainThread ? new SqliteWorkerClient(__filename) : null;
 
 async function runCatalogDatabase(directory, request) {
   const fs = require('node:fs/promises');
@@ -20,18 +24,7 @@ async function runCatalogDatabase(directory, request) {
     });
     if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error('Invalid catalog path');
   }
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(__filename, { workerData: { directory, request } });
-    let response;
-    worker.once('message', value => {
-      response = value;
-    });
-    worker.once('error', reject);
-    worker.once('exit', code => {
-      if (code || !response) reject(new Error('Project catalog worker exited without a result'));
-      else resolve(response);
-    });
-  });
+  return workerClient.run({ directory, request });
 }
 
 const { randomUUID, createHash } = require('node:crypto');
@@ -86,8 +79,10 @@ function readRevision(db, id, version) {
   return project;
 }
 
+let activeDirectory = workerData?.directory || '';
+
 function token(version) {
-  return path.basename(workerData.directory) + ':' + version;
+  return path.basename(activeDirectory) + ':' + version;
 }
 
 function metadata(db) {
@@ -397,7 +392,7 @@ function execute(db, request) {
       if (!Number.isSafeInteger(keepRevisions) || keepRevisions < 1) {
         throw new Error('keepRevisions must be a positive integer');
       }
-      const prefix = path.basename(workerData.directory) + ':';
+      const prefix = path.basename(activeDirectory) + ':';
       const pendingByProject = new Map();
       for (const item of metadata(db).pendingManifestSaves || []) {
         if (typeof item?.id !== 'string' || typeof item?.version !== 'string') continue;
@@ -482,9 +477,9 @@ function execute(db, request) {
   }
 }
 
-if (!isMainThread && require.main === module && workerData?.request) {
+function handleWorkerRequest(directory, request) {
   const { DatabaseSync } = require('node:sqlite');
-  const { directory, request } = workerData;
+  activeDirectory = directory;
   const file = path.join(directory, 'workspace.sqlite');
   const importing = request.action === 'import';
   const readOnly = [
@@ -517,10 +512,21 @@ if (!isMainThread && require.main === module && workerData?.request) {
       db.exec('VACUUM');
       result.vacuumed = true;
     }
-    parentPort.postMessage(result);
+    return result;
   } finally {
     // Closing a connection rolls back any uncommitted transaction.
     db.close();
   }
 }
-module.exports = { runCatalogDatabase, SCHEMA_VERSION };
+
+if (!isMainThread && require.main === module && workerData?.pooled) {
+  parentPort.on('message', ({ id, directory, request }) => {
+    try {
+      const value = handleWorkerRequest(directory, request);
+      parentPort.postMessage({ id, value });
+    } catch (error) {
+      parentPort.postMessage({ id, error: error?.message || String(error) });
+    }
+  });
+}
+module.exports = { runCatalogDatabase, SCHEMA_VERSION, closeCatalogWorker: () => workerClient?.close() };

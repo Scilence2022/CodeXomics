@@ -1,13 +1,16 @@
 'use strict';
 
-// One worker per transaction. Only the main process resolves the active database directory.
-const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
+// Pooled worker with per-transaction DatabaseSync connections. Only the main
+// process resolves the active database directory.
+const { isMainThread, parentPort, workerData } = require('node:worker_threads');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { SqliteWorkerClient } = require('./sqlite-worker-pool');
 
 const SCHEMA_VERSION = 1;
 const APPLICATION_ID = 0x43584353; // CXCS
 const MAX_SESSIONS = 100;
+const workerClient = isMainThread ? new SqliteWorkerClient(__filename) : null;
 
 async function runChatSessionDatabase(directory, request) {
   const fs = require('node:fs/promises');
@@ -25,18 +28,7 @@ async function runChatSessionDatabase(directory, request) {
     });
     if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error('Invalid chat session database path');
   }
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(__filename, { workerData: { directory, request } });
-    let response;
-    worker.once('message', value => {
-      response = value;
-    });
-    worker.once('error', reject);
-    worker.once('exit', code => {
-      if (code || !response) reject(new Error('Chat session worker exited without a result'));
-      else resolve(response);
-    });
-  });
+  return workerClient.run({ directory, request });
 }
 
 function buildFtsQuery(raw) {
@@ -285,9 +277,8 @@ function execute(db, request) {
   }
 }
 
-if (!isMainThread && require.main === module && workerData?.request) {
+function handleWorkerRequest(directory, request) {
   const { DatabaseSync } = require('node:sqlite');
-  const { directory, request } = workerData;
   const file = path.join(directory, 'chat-sessions.sqlite');
   const importing = request.action === 'import';
   const readOnly = ['list', 'get', 'search', 'export', 'health'].includes(request.action);
@@ -306,10 +297,26 @@ if (!isMainThread && require.main === module && workerData?.request) {
     }
     const result = execute(db, request);
     db.exec('COMMIT');
-    parentPort.postMessage(result);
+    return result;
   } finally {
     db.close();
   }
 }
 
-module.exports = { runChatSessionDatabase, buildFtsQuery, SCHEMA_VERSION };
+if (!isMainThread && require.main === module && workerData?.pooled) {
+  parentPort.on('message', ({ id, directory, request }) => {
+    try {
+      const value = handleWorkerRequest(directory, request);
+      parentPort.postMessage({ id, value });
+    } catch (error) {
+      parentPort.postMessage({ id, error: error?.message || String(error) });
+    }
+  });
+}
+
+module.exports = {
+  runChatSessionDatabase,
+  buildFtsQuery,
+  SCHEMA_VERSION,
+  closeChatSessionWorker: () => workerClient?.close(),
+};

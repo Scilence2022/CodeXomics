@@ -9,6 +9,7 @@ const path = require('node:path');
 const { isBuiltin } = require('node:module');
 
 const REQUIRED_PACKAGED_FILES = [
+  'src/main/sqlite-worker-pool.js',
   'src/main/project-catalog.js',
   'src/main/project-catalog-sqlite.js',
   'src/main/project-catalog-migration.js',

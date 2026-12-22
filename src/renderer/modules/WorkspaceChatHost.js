@@ -911,6 +911,12 @@ class WorkspaceChatHost {
     document.getElementById('newSessionFromDrawerBtn')?.addEventListener('click', () => {
       this.projectPicker.startChat();
     });
+    document.getElementById('workspaceSessionsSearchInput')?.addEventListener('input', () => {
+      clearTimeout(this._sessionSearchTimer);
+      this._sessionSearchTimer = setTimeout(() => {
+        this.renderSessionsList().catch(error => this.reportSaveError(error));
+      }, 150);
+    });
     document.getElementById('clearAllSessionsBtn')?.addEventListener('click', async () => {
       if (this.projectPicker.projectId || !this.canChangeSession()) return;
       try {
@@ -1063,16 +1069,30 @@ class WorkspaceChatHost {
 
     const request = Symbol();
     this._sessionListRequest = request;
+    const searchQuery = document.getElementById('workspaceSessionsSearchInput')?.value?.trim() || '';
     const response = await this.ipc.invoke('workspace-chat:sessions:list');
     if (this._sessionListRequest !== request) return;
-    const sessions = this.projectPicker.render(response, Array.isArray(response?.sessions) ? response.sessions : []);
+    let sessions = this.projectPicker.render(response, Array.isArray(response?.sessions) ? response.sessions : []);
+    if (searchQuery) {
+      const searchResponse = await this.ipc.invoke('workspace-chat:sessions:search', {
+        query: searchQuery,
+        projectId: this.projectPicker.projectId || null,
+        limit: 30,
+      });
+      if (this._sessionListRequest !== request) return;
+      sessions = Array.isArray(searchResponse?.results) ? searchResponse.results : [];
+    }
     this.renderScopeBar();
 
     if (sessions.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'workspace-sessions-empty';
       empty.textContent = this.projectPicker.copy(
-        this.projectPicker.projectId ? 'No chats linked to this project yet.' : 'No saved workspace sessions yet.'
+        searchQuery
+          ? 'No matching chats found.'
+          : this.projectPicker.projectId
+            ? 'No chats linked to this project yet.'
+            : 'No saved workspace sessions yet.'
       );
       listEl.replaceChildren(empty);
       await this.renderAnalysisRunsList();
@@ -1107,6 +1127,7 @@ class WorkspaceChatHost {
           <span>${Number(session.messageCount || 0)} msgs</span>
           <span>${this.escapeHtml(updatedDate)}</span>
         </div>
+        ${session.snippet ? `<div class="workspace-session-snippet" style="font-size:12px;opacity:0.8;margin-top:4px">${this.escapeHtml(session.snippet)}</div>` : ''}
       `;
 
       card.querySelector('.workspace-session-delete')?.addEventListener('click', async event => {

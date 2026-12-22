@@ -537,6 +537,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   restoreProjectRevision: (projectId, targetVersion, expectedRevision) =>
     ipcRenderer.invoke('restoreProjectRevision', projectId, targetVersion, expectedRevision),
   compactProjectStorage: options => ipcRenderer.invoke('compactProjectStorage', options),
+  switchProjectStorageBackend: action => ipcRenderer.invoke('switchProjectStorageBackend', action),
   saveProjectSettings: settings => ipcRenderer.invoke('saveProjectSettings', settings),
   loadProjectSettings: () => ipcRenderer.invoke('loadProjectSettings'),
 
