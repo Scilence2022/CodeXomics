@@ -926,7 +926,7 @@ class PlasmidView {
     return { start: 0, end: this.sequenceLength };
   }
 
-  setOpen(open, { revealControls = false } = {}) {
+  setOpen(open, { revealControls = false, interactive = false } = {}) {
     const next = Boolean(open) && this.available;
     const wasActive = this.active;
     if (open && !this.available) {
@@ -936,14 +936,17 @@ class PlasmidView {
     if (!next) this.confirmedRecords.delete(viewState || this);
     if (viewState) viewState.plasmidViewOpen = next;
     else this.open = next;
-    this.refresh();
+    this.refresh(false, interactive);
     if (this.active !== wasActive) this.browser.refreshCurrentView?.();
     if (this.active && revealControls) this.browser.uiManager?.showPanel('plasmidDisplaySection');
     return this.active;
   }
 
   toggle() {
-    return this.setOpen(!this.elements.plasmidView || this.elements.plasmidView.hidden, { revealControls: true });
+    return this.setOpen(!this.elements.plasmidView || this.elements.plasmidView.hidden, {
+      revealControls: true,
+      interactive: true,
+    });
   }
 
   // A record opened as a plasmid goes straight to the map. FASTA declares no
@@ -992,7 +995,8 @@ class PlasmidView {
     if (tabName === 'digest') this.updateDigest();
   }
 
-  refresh(force = false) {
+  refresh(force = false, interactive = false) {
+    this.needsLargeRecordApproval = false;
     const browser = this.browser;
     const el = this.elements;
     const chromosome = browser.currentChromosome;
@@ -1008,12 +1012,15 @@ class PlasmidView {
       const key = viewState || this;
       const confirmed = this.confirmedRecords.get(key);
       if (confirmed?.sequences !== sequences || confirmed.chromosome !== chromosome || confirmed.length !== length) {
-        open = window.confirm(
-          this._t('Open the full sequence for "{{name}}" ({{length}} bp)? Large records can take longer to load.', {
-            name: chromosome,
-            length: length.toLocaleString(),
-          })
-        );
+        this.needsLargeRecordApproval = !interactive;
+        open =
+          interactive &&
+          window.confirm(
+            this._t('Open the full sequence for "{{name}}" ({{length}} bp)? Large records can take longer to load.', {
+              name: chromosome,
+              length: length.toLocaleString(),
+            })
+          );
         if (open) this.confirmedRecords.set(key, { sequences, chromosome, length });
         else if (viewState) viewState.plasmidViewOpen = false;
         else this.open = false;
@@ -4509,7 +4516,15 @@ class PlasmidView {
     return available;
   }
 
-  async exportSvg() {
+  async writeMap(filePath, content, context) {
+    context?.signal?.throwIfAborted();
+    const deadline = context?.commitNotAfter ?? context?.requestDeadline;
+    const written = await window.electronAPI.writeFile(filePath, content, deadline, this.browser.loadedGenomePath);
+    if (!written?.success) throw new Error(written?.error || 'Map export failed.');
+    return { success: true, action: 'saved', filePath: written.filePath || filePath };
+  }
+
+  async exportSvg(filePath, context) {
     const svg = this.elements.plasmidMap;
     if (!svg || !this.chromosome || !this.canExportMap()) {
       return { success: false, error: 'No open circular plasmid map to export.' };
@@ -4518,6 +4533,7 @@ class PlasmidView {
       const options = this.figure.exportOptions();
       const content = this.engine.buildStandaloneSvg(svg, options.theme, options);
       const defaultPath = `${this.chromosome.replace(/[^a-z0-9._-]+/gi, '_')}_plasmid_map.svg`;
+      if (filePath) return await this.writeMap(filePath, content, context);
       if (window.electronAPI?.showSaveDialog && window.electronAPI?.writeFile) {
         const result = await window.electronAPI.showSaveDialog({
           defaultPath,
@@ -4539,7 +4555,7 @@ class PlasmidView {
     }
   }
 
-  async exportPng() {
+  async exportPng(filePath, context) {
     const svg = this.elements.plasmidMap;
     if (!svg || !this.chromosome || !this.canExportMap()) {
       return { success: false, error: 'No open circular plasmid map to export.' };
@@ -4568,6 +4584,7 @@ class PlasmidView {
         const pngBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
         if (!pngBlob) throw new Error(this._t('PNG encoding failed'));
         const defaultPath = `${this.chromosome.replace(/[^a-z0-9._-]+/gi, '_')}_plasmid_map.png`;
+        if (filePath) return await this.writeMap(filePath, new Uint8Array(await pngBlob.arrayBuffer()), context);
         this._downloadBlob(pngBlob, defaultPath);
         this.browser.showNotification(this._t('Plasmid PNG map exported.'), 'success');
         return { success: true, action: 'download_started', filename: defaultPath };

@@ -1544,7 +1544,9 @@ class AnnotationReviewManager {
           : { approved: true, confirmed: true, principal: session.principal };
     }
 
-    const confirmed = window.confirm(request.prompt || `${action[0].toUpperCase()}${action.slice(1)} ${changeSet.id}?`);
+    const confirmed = await window.NotificationService.confirmAction(
+      request.prompt || `${action[0].toUpperCase()}${action.slice(1)} ${changeSet.id}?`
+    );
     if (!confirmed) return false;
     return ['archive', 'restore', 'delete'].includes(action)
       ? { confirmed: true, principal: this.settings.curatorIdentity }

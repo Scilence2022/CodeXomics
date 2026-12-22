@@ -896,6 +896,7 @@ class ChatManager {
       }
       this.startConversation();
       const agentRequestId = this.conversationState.currentRequestId;
+      this.agentPromptRequestId = agentRequestId;
       const cancelAgentRequest = () => {
         if (this.conversationState.currentRequestId === agentRequestId) this.abortCurrentConversation();
       };
@@ -941,6 +942,7 @@ class ChatManager {
       } finally {
         clearTimeout(deadlineTimer);
         signal?.removeEventListener('abort', cancelAgentRequest);
+        if (this.agentPromptRequestId === agentRequestId) this.agentPromptRequestId = null;
         this.endConversation(agentRequestId);
       }
     } catch (error) {
@@ -1755,6 +1757,7 @@ class ChatManager {
         executionContext: {
           source: this.isWorkspaceChatMode() ? 'workspace-chat' : 'chatbox',
           ...(options.executionContext && typeof options.executionContext === 'object' ? options.executionContext : {}),
+          ...(this.isUnattendedTurn() ? { unattended: true } : {}),
         },
       });
 
@@ -4386,6 +4389,23 @@ class ChatManager {
               approvalTargetsResolved = false;
             }
           }
+          if (
+            approvalTargetsResolved &&
+            this.isUnattendedTurn() &&
+            pendingToolExecutionQueue.some(tool => tool.requiresIntentApproval)
+          ) {
+            for (const tool of pendingToolExecutionQueue) {
+              this.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
+                status: 'blocked',
+                reason: 'Interactive approval required',
+                completedRound: currentRound,
+              });
+            }
+            taskCompleted = true;
+            toolExecutionState.terminationReason = 'interactive_approval_required';
+            finalResponse = 'Interactive approval is required. No pending actions ran. Review them in ChatBox.';
+            break;
+          }
           const approved =
             approvalTargetsResolved &&
             (await this.reviewChatToolApproval(pendingToolExecutionQueue, requestAbortController.signal));
@@ -6022,6 +6042,13 @@ class ChatManager {
 
   shouldRecoverBeforeToolExecution(responseAnalysis) {
     return chatModules.ToolCallReview.shouldRecoverBeforeToolExecution(responseAnalysis);
+  }
+
+  isUnattendedTurn() {
+    return (
+      this.benchmarkAutomationActive === true ||
+      (this.agentPromptRequestId != null && this.agentPromptRequestId === this.conversationState?.currentRequestId)
+    );
   }
 
   reviewChatToolApproval(tools, signal) {
@@ -11731,6 +11758,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         for (const term of regulatorySearchTerms) {
           try {
             const regResult = await this.searchFeatures({ query: term, caseSensitive: false });
+            if (regResult.success === false) return regResult;
             if (regResult.success && regResult.results.length > 0) {
               regulatoryGenes.push(...regResult.results.slice(0, 3)); // Limit to 3 per term
             }

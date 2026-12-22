@@ -176,6 +176,7 @@ function registerScreenshotsIpcHandlers({
       );
     }
 
+    if (options.aiInitiated) throw new Error('Provide a screenshot output path or enable auto_save.');
     const parentWindow = resolveScreenshotHostWindow(event);
     const extension = getScreenshotExtension(format);
     const defaultFilename = String(options.defaultFilename || `codexomics-screenshot.${extension}`);

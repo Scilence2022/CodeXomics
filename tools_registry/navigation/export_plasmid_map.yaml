@@ -1,6 +1,6 @@
 name: export_plasmid_map
 version: 1.0.0
-description: 'Export the open circular plasmid map as SVG or PNG using the interactive save or download flow.'
+description: 'Export the open circular plasmid map as SVG or PNG to an authorized file path.'
 category: navigation
 subcategory: plasmid
 keywords: [export, plasmid, map, svg, png, 导出, 质粒图谱]
@@ -17,6 +17,9 @@ parameters:
   required:
     - format
   properties:
+    filePath:
+      type: string
+      description: Provide an authorized .svg or .png destination. Omit to receive INPUT_REQUIRED without saving.
     format:
       type: string
       description: Image format for the exported plasmid map.

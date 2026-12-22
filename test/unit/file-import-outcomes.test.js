@@ -35,6 +35,23 @@ function createImportFixture(ipc) {
 describe('file import outcomes', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('returns large file approval requirements without showing confirm or modifying the genome', async () => {
+    vi.stubGlobal('confirm', vi.fn());
+    const { browser, service } = createImportFixture(async () => ({
+      success: true,
+      info: { name: 'large.gbk', extension: '.gbk', size: 51 * 1024 * 1024 },
+    }));
+    expect(await service.loadGenomeFile({ filePath: '/large.gbk' })).toMatchObject({
+      success: false,
+      code: 'APPROVAL_REQUIRED',
+      fileSizeMB: 51,
+      streamingThreshold: 50,
+    });
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(browser.loadedGenomePath).toBe('/previous.gbk');
+    expect(browser.showLoading).toHaveBeenLastCalledWith(false);
+  });
+
   it('reports a read failure to ChatBox and keeps the prior source and operons', async () => {
     const { browser, manager, service } = createImportFixture(async channel => {
       if (channel === 'get-file-info') {

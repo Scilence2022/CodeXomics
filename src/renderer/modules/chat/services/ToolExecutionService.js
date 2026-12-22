@@ -210,6 +210,110 @@ class ToolExecutionService {
     return null;
   }
 
+  // Decide before forwarding or agent routing. Only runtime metadata identifies the caller.
+  interactionBlock(tool, params, options) {
+    const chat = this.chatManager;
+    const source = options.executionContext?.source;
+    const unattended =
+      options.executionContext?.unattended === true ||
+      chat.isUnattendedTurn?.() ||
+      chat.benchmarkAutomationActive ||
+      ((options.externalRequest || options.executionContext) && !['chatbox', 'workspace-chat'].includes(source));
+    const input = (field, error) => ({ success: false, code: 'INPUT_REQUIRED', field, error });
+    const approval = error => ({ success: false, code: 'APPROVAL_REQUIRED', status: 'awaiting_approval', error });
+    if (
+      [
+        'load_genome_file',
+        'load_annotation_file',
+        'load_variant_file',
+        'load_reads_file',
+        'load_wig_tracks',
+        'load_operon_file',
+      ].includes(tool)
+    ) {
+      const tracks = tool === 'load_wig_tracks';
+      const path = tracks
+        ? params.filePaths || params.file_paths || params.filePath || params.file_path
+        : params.filePath || params.file_path || params.path;
+      const hasPath = Array.isArray(path) ? path.length > 0 : typeof path === 'string' && path.trim();
+      if ((!hasPath || params.showFileDialog) && (unattended || params.showFileDialog !== true)) {
+        return input(tracks ? 'filePaths' : 'filePath', 'Provide a file path. No file was loaded.');
+      }
+    }
+    if (tool === 'create_genome_tab' && params.showFileDialog && unattended) {
+      return input('filePath', 'Provide a file path to load in the new tab.');
+    }
+    if (
+      [
+        'export_fasta_sequence',
+        'export_genbank_format',
+        'export_cds_fasta',
+        'export_protein_fasta',
+        'export_gff_annotations',
+        'export_bed_format',
+        'export_current_view_fasta',
+        'export_data',
+      ].includes(tool)
+    ) {
+      const inline =
+        tool === 'export_data' &&
+        String(params.format).toLowerCase() === 'fasta' &&
+        params.chromosome &&
+        params.start &&
+        params.end;
+      // The docked ChatBox has no file service. Its target renderer checks the destination.
+      if (!inline && chat.services?.file?.shouldAutoSaveExport?.(params) === false) {
+        return input('filename', 'Provide an authorized filename or request auto_save. No file was written.');
+      }
+    }
+    if (
+      tool === 'capture_snapshot' &&
+      (params.auto_save !== undefined || params.autoSave !== undefined) &&
+      !params.auto_save &&
+      !params.autoSave &&
+      !chat.hasScreenshotOutputPath?.(params) &&
+      params.save !== false &&
+      params.saveFile !== false &&
+      !params.copyToClipboard &&
+      !params.copy_to_clipboard &&
+      !params.returnImageData &&
+      !params.return_image_data &&
+      !params.includeImageData &&
+      !params.include_image_data &&
+      !params.embedImage &&
+      !params.embed_image
+    ) {
+      return input('filename', 'Specify a screenshot path, enable auto_save or request image data.');
+    }
+    if (tool === 'export_plasmid_map' && !params.filePath) {
+      return input('filePath', 'Provide an authorized output file for the plasmid map.');
+    }
+    if (['execute_actions', 'action_execute_actions'].includes(tool)) {
+      if (unattended) return approval('Review and execute the queue in the Actions panel.');
+      if (!params.auto_save && !params.saveFile) {
+        return input('auto_save', 'Set auto_save with an optional filename before requesting queue approval.');
+      }
+    }
+    if (!unattended) return null;
+    if (tool === 'close_genome_tab') return approval('Close this tab interactively after reviewing unsaved changes.');
+    if (['clear_actions', 'action_clear_actions'].includes(tool) && params.forced !== true) {
+      return approval('Review the queue in the Actions panel before clearing it.');
+    }
+    if (['request_annotation_approval', 'reject_annotation_changeset'].includes(tool) && !options.executionContext) {
+      return approval('Leave the ChangeSet for curator review.');
+    }
+    if (
+      tool === 'manage_project' &&
+      (['delete_project', 'archive', 'delete_file', 'delete_folder', 'remove_files', 'open_external'].includes(
+        params.action
+      ) ||
+        (params.action === 'preview_file' && params.includeText))
+    ) {
+      return approval('Review this operation in Project Manager.');
+    }
+    return null;
+  }
+
   async _dispatch(toolName, parameters, options = {}) {
     const fixture = !options.executionContext && this.chatManager.activeTurnTarget?.collaboration;
     if (fixture && !fixture.allows(toolName, parameters)) {
@@ -225,6 +329,8 @@ class ToolExecutionService {
       return this.chatManager.benchmarkWorkspace.execute(toolName, parameters);
     }
 
+    const block = this.interactionBlock(toolName, parameters, options);
+    if (block) return block;
     const chat = this.chatManager;
     if (chat.peerRequest?.delegated && !chat.canRunDelegatedTool(toolName, parameters)) {
       return { success: false, error: 'Delegated workspace tasks can only retrieve information.' };

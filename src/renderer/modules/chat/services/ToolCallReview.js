@@ -188,10 +188,13 @@ class ToolCallReview {
     dialog.append(title, detail, list, actions);
 
     return new Promise(resolve => {
+      const deadline = Date.now() + 30000;
+      const timer = setTimeout(() => finish(false), 30000);
       const finish = accepted => {
+        clearTimeout(timer);
         signal?.removeEventListener('abort', abort);
         dialog.remove();
-        resolve(accepted);
+        resolve(accepted && Date.now() < deadline);
       };
       const abort = () => finish(false);
       cancel.addEventListener('click', () => finish(false), { once: true });
@@ -207,6 +210,7 @@ class ToolCallReview {
         { once: true }
       );
       signal?.addEventListener('abort', abort, { once: true });
+      dialog.addEventListener('close', abort, { once: true });
       document.body.append(dialog);
       try {
         dialog.showModal();

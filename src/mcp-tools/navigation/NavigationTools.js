@@ -112,11 +112,16 @@ class NavigationTools {
 
       export_plasmid_map: {
         name: 'export_plasmid_map',
-        description: 'Export the open circular plasmid map as SVG or PNG using the interactive save or download flow.',
+        description: 'Export the open circular plasmid map as SVG or PNG to an authorized file path.',
         parameters: {
           type: 'object',
           required: ['format'],
           properties: {
+            filePath: {
+              type: 'string',
+              description:
+                'Provide an authorized .svg or .png destination. Omit to receive INPUT_REQUIRED without saving.',
+            },
             format: { type: 'string', description: 'Image format for the exported plasmid map.', enum: ['svg', 'png'] },
           },
         },

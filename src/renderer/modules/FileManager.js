@@ -717,6 +717,19 @@ class FileManager {
       const usesDynamicLoading = extension === '.sam' || extension === '.bam' || isGzipped;
 
       if (fileSizeMB > streamingThreshold && !usesDynamicLoading) {
+        if (options.reportErrors === false) {
+          const error = `File size ${fileSizeMB.toFixed(1)} MB exceeds the ${streamingThreshold} MB threshold. Open it manually to confirm.`;
+          browser.updateStatus(error);
+          return {
+            success: false,
+            code: 'APPROVAL_REQUIRED',
+            status: 'awaiting_approval',
+            fileSizeMB,
+            streamingThreshold,
+            error,
+            filePath,
+          };
+        }
         const proceed = confirm(
           `This file is ${fileSizeMB.toFixed(1)} MB. Large files may take time to load and parse. Continue?`
         );
@@ -825,7 +838,7 @@ class FileManager {
       }
       console.error('Error loading file:', error);
       browser.updateStatus(`Error: ${message}`);
-      if (options.reportErrors !== false) alert(`Failed to load file: ${message}`);
+      if (options.reportErrors !== false) browser.showNotification?.(`Failed to load file: ${message}`, 'error');
       this.genomeBrowser.activityLog?.file(filePath, 'failed');
       return { success: false, status: 'failed', error: message, filePath };
     } finally {
@@ -2708,7 +2721,8 @@ Original error: ${error.message}`;
     } catch (error) {
       console.error('Error loading multiple quantitative track files:', error);
       this.genomeBrowser.updateStatus(`Error: ${error.message}`);
-      if (options.reportErrors !== false) alert(`Failed to load track files: ${error.message}`);
+      if (options.reportErrors !== false)
+        this.genomeBrowser.showNotification?.(`Failed to load track files: ${error.message}`, 'error');
       return { success: false, status: 'failed', error: error.message };
     } finally {
       // Ensure flag is cleared even if an error occurs

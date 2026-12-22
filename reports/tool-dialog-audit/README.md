@@ -1,6 +1,13 @@
 # 工具弹窗与自动化等待审计
 
-基线 `c2c207a8`。见[逐项清单](inventory.md)和[离线复现脚本](probes.cjs)。本次只审计，不改变现有操作或权限。
+基线 `c2c207a8`。见[逐项清单](inventory.md)和[离线复现脚本](probes.cjs)。下文审计表记录改动前的行为，行号对应基线。
+
+## 改进后的行为
+
+- [工具分发入口](../../src/renderer/modules/chat/services/ToolExecutionService.js) 根据运行时来源和当前请求判断是否允许交互。缺参数返回 `INPUT_REQUIRED`，需人工决定时可返回 `APPROVAL_REQUIRED`。这些结果表示操作没有执行，不会在后台自动重试。已有的基准拦截和外部审核身份检查仍然生效。
+- 本地 ChatBox 可明确请求 `showFileDialog: true`。打开选择器只表示等待选择。无人值守调用应传入路径。常规导出应指定文件名或 `auto_save`，质粒图导出应传入与格式匹配的 `filePath`。大文件需要在界面手动打开，超大质粒记录需要手动打开地图。
+- [交互确认](../../src/renderer/modules/core/NotificationService.js) 最长等待 30 秒。取消、超时或缺少可信点击时不批准。超时后需重新发起操作。手动菜单、用户主动打开的系统文件选择器和第三方插件不在此限。
+- 重新运行离线探针时三条路径均无 alert。缺染色体返回 `CHROMOSOME_REQUIRED` 和空结果，模拟网络失败保留原始错误。另见[交互回归测试](../../test/unit/tool-dialog-policy.test.js)。
 
 ## 范围与可信度
 

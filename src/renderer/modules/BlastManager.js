@@ -2402,15 +2402,11 @@ class BlastManager {
 
   // Add a notification method for user feedback
   showNotification(message, type = 'info') {
-    // Try to use the app's notification system if available
-    if (this.app && this.app.uiManager && this.app.uiManager.showNotification) {
-      this.app.uiManager.showNotification(message, type);
+    const target = typeof this.app?.showNotification === 'function' ? this.app : this.app?.uiManager;
+    if (typeof target?.showNotification === 'function') {
+      target.showNotification(message, type);
     } else {
-      // Fallback to console or alert
-      console.log(`[${type.toUpperCase()}] ${message}`);
-      if (type === 'error') {
-        alert(message);
-      }
+      console.warn(`[${type}] ${message}`);
     }
   }
 

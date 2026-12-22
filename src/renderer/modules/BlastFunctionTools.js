@@ -323,8 +323,8 @@ class BlastFunctionTools {
   /**
    * Create BLAST database from FASTA file
    */
-  async createBlastDatabase(params) {
-    const { inputFile, dbName, dbType, title, parseSeqids = true, outputDir, requireApproval = true } = params;
+  async createBlastDatabase(params, trustedDirectory = false) {
+    const { inputFile, dbName, dbType, title, parseSeqids = true, outputDir } = params;
 
     if (!inputFile) {
       throw new Error('inputFile parameter is required');
@@ -344,16 +344,17 @@ class BlastFunctionTools {
       //    file. createLocalDatabase transparently falls back to the app temp
       //    directory if that location is blocked by the file-access policy.
       //  - Explicit outputDir: this is a deliberate, possibly out-of-sandbox
-      //    location, so it requires additional permission approval (which may
-      //    prompt the user with a folder picker). Internal genome tools that pass
-      //    a pre-validated outputDir set requireApproval:false to skip the prompt.
+      //    location, so it requires additional permission approval from a prior user grant.
+      //    Tools must never open the native folder picker. Internal genome tools that pass
+      //    a pre-validated temp directory use the private second argument.
       let resolvedOutputDir;
       if (outputDir) {
-        if (requireApproval) {
-          const approval = await this.blastManager.approveDatabaseDirectory(outputDir, { promptIfNeeded: true });
+        if (!trustedDirectory) {
+          const approval = await this.blastManager.approveDatabaseDirectory(outputDir, { promptIfNeeded: false });
           if (!approval.approved) {
             return {
               success: false,
+              code: 'APPROVAL_REQUIRED',
               error: approval.cancelled
                 ? `Permission not granted: database directory selection was cancelled (${outputDir})`
                 : `Permission denied for database directory: ${outputDir}`,
@@ -572,15 +573,17 @@ class BlastFunctionTools {
       const outputDir = path.dirname(tempFile);
 
       // Create database
-      const result = await this.createBlastDatabase({
-        inputFile: tempFile,
-        dbName: finalDbName,
-        dbType: dbType,
-        title: `${finalDbName} - ${chromosome}`,
-        parseSeqids: true,
-        outputDir,
-        requireApproval: false,
-      });
+      const result = await this.createBlastDatabase(
+        {
+          inputFile: tempFile,
+          dbName: finalDbName,
+          dbType: dbType,
+          title: `${finalDbName} - ${chromosome}`,
+          parseSeqids: true,
+          outputDir,
+        },
+        true
+      );
 
       // Clean up temp file
       await this.blastManager.cleanupTempFile(tempFile);
@@ -640,15 +643,17 @@ class BlastFunctionTools {
       const outputDir = path.dirname(tempFile);
 
       // Create protein database
-      const result = await this.createBlastDatabase({
-        inputFile: tempFile,
-        dbName: finalDbName,
-        dbType: 'prot',
-        title: `${finalDbName} - ${chromosome} proteins`,
-        parseSeqids: true,
-        outputDir,
-        requireApproval: false,
-      });
+      const result = await this.createBlastDatabase(
+        {
+          inputFile: tempFile,
+          dbName: finalDbName,
+          dbType: 'prot',
+          title: `${finalDbName} - ${chromosome} proteins`,
+          parseSeqids: true,
+          outputDir,
+        },
+        true
+      );
 
       // Clean up temp file
       await this.blastManager.cleanupTempFile(tempFile);

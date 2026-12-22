@@ -535,10 +535,20 @@ class ProjectManagerTool {
         }
         const result = { kind: preview.binary ? 'binary' : 'text', size: preview.size, truncated: preview.truncated };
         if (input.includeText && !preview.binary) {
-          if (!window.confirm(`Share up to 4 KiB of text from this file with the AI tool caller?\n${info.path}`)) {
+          if (
+            !(await window.NotificationService.confirmAction(
+              `Share up to 4 KiB of text from this file with the AI tool caller?\n${info.path}`,
+              { deadline }
+            ))
+          ) {
             return { success: false, canceled: true, error: 'File sharing cancelled' };
           }
-          if (Date.now() >= deadline || m.currentProject !== project || !project.files.includes(file)) {
+          if (
+            Date.now() >= deadline ||
+            m.currentProject !== project ||
+            !project.files.includes(file) ||
+            this.fileInfo(file).path !== info.path
+          ) {
             throw new Error('File preview expired or target changed');
           }
           result.text = preview.text;
@@ -551,7 +561,13 @@ class ProjectManagerTool {
         if (!path) throw new Error('No file path');
         if (action === 'open_external') {
           if (
-            !window.confirm('Open this file with its default external application?\n' + path) ||
+            !(await window.NotificationService.confirmAction(
+              'Open this file with its default external application?\n' + path,
+              { deadline }
+            )) ||
+            m.currentProject !== project ||
+            !project.files.includes(file) ||
+            m.getFileAbsolutePath(file) !== path ||
             Date.now() >= deadline
           ) {
             throw new Error('External open cancelled');

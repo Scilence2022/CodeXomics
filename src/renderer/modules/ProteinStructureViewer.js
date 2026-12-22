@@ -388,7 +388,7 @@ class ProteinStructureViewer {
     const windowId = `protein-${pdbId}-${crypto.randomUUID()}`;
     const viewerWindow = window.open('', windowId, 'width=940,height=700,resizable=yes');
     if (!viewerWindow) {
-      alert('Popup blocked. Please allow popups for this site.');
+      this.showNotification('Could not open the 3D viewer window.', 'error');
       return false;
     }
 
@@ -753,8 +753,7 @@ class ProteinStructureViewer {
     } else if (window.app && window.app.showNotification) {
       window.app.showNotification(message, type);
     } else {
-      // Fallback to alert
-      alert(message);
+      console.warn(message);
     }
   }
 

@@ -231,10 +231,12 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     });
     const runSpy = vi.spyOn(framework, 'runAllBenchmarks');
 
-    await ui.startMainWindowBenchmark();
-
+    expect(await ui.startMainWindowBenchmark()).toMatchObject({
+      success: false,
+      error: expect.stringContaining('select at least one test suite'),
+    });
     expect(runSpy).not.toHaveBeenCalled();
-    expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('select at least one test suite'));
+    expect(window.alert).not.toHaveBeenCalled();
     expect(document.getElementById('exportResults').disabled).toBe(true);
     expect(document.getElementById('exportLLMInteractions').disabled).toBe(true);
   });

@@ -692,15 +692,19 @@ class ActionCommands {
 
     throw new Error(result.message || 'Failed to execute actions');
   }
-  static functionClearActions(manager, params) {
+  static async functionClearActions(manager, params) {
     const { status = 'all', forced = false } = params;
 
     // If not forced, show confirmation dialog
-    if (!forced) {
-      const shouldClear = confirm(
-        `Are you sure you want to clear all ${status === 'all' ? '' : status} actions? This action cannot be undone.`
+    if (forced !== true) {
+      const revision = window.ActionReview.revision(manager);
+      const context = params.__executionContext;
+      const signal = context?.signal ?? manager.genomeBrowser.chatManager?.conversationState?.abortController?.signal;
+      const shouldClear = await window.NotificationService.confirmAction(
+        `Are you sure you want to clear all ${status === 'all' ? '' : status} actions? This action cannot be undone.`,
+        { signal, deadline: context?.requestDeadline }
       );
-      if (!shouldClear) {
+      if (!shouldClear || revision !== window.ActionReview.revision(manager)) {
         return {
           success: false,
           message: 'Operation cancelled',

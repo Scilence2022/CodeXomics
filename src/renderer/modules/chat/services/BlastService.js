@@ -105,6 +105,17 @@ class BlastService {
 
   async _executeBlastRequest(methodName, params) {
     const normalizedParams = this._normalizeBlastParams(methodName, params || {});
+    if (
+      ['blastSequenceFromRegion', 'blastCreateDbFromGenome', 'blastCreateProteinDbFromGenome'].includes(methodName) &&
+      !normalizedParams.chromosome
+    ) {
+      return {
+        success: false,
+        code: 'CHROMOSOME_REQUIRED',
+        field: 'chromosome',
+        error: 'Specify a loaded chromosome.',
+      };
+    }
 
     // Priority 1: If BlastChatManagerIntegration (BlastFunctionTools) is available, prefer that
     if (this.chatManager.blastFunctionTools && typeof this.chatManager.blastFunctionTools.executeTool === 'function') {

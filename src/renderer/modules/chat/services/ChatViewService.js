@@ -37,6 +37,7 @@ class ChatViewService {
       if (geneName) {
         // Open view for specific gene
         const geneResults = await chat.searchFeatures({ query: geneName, caseSensitive: false });
+        if (geneResults.success === false) return geneResults;
         if (geneResults.count > 0 && geneResults.results.length > 0) {
           const gene = geneResults.results[0];
           // Use the UI response function instead of direct manager access

@@ -168,6 +168,7 @@ class InternalMCPServer {
         console.log(`📡 [InternalMCPServer] Delegating '${toolName}' to ChatManager`);
         const result = await chatManager.executeToolByName(toolName, parameters, {
           bypassAgent: true,
+          externalRequest: true,
           executionContext,
           signal,
         });

@@ -13,12 +13,12 @@ describe('genome tab and display tools', () => {
     const invoke = vi.fn().mockResolvedValue({ success: true, closed: true });
     vi.stubGlobal('ipcRenderer', { invoke });
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
-    vi.stubGlobal('confirm', confirm);
+    vi.stubGlobal('NotificationService', { confirmAction: confirm });
     const close = windowId => manager.executeLocalTool('close_genome_tab', { windowId });
     expect((await close('unknown')).success).toBe(false);
     expect(await close('b')).toMatchObject({ success: false, status: 'cancelled' });
     expect(invoke).not.toHaveBeenCalled();
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('sample.gbk'));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('sample.gbk'), expect.any(Object));
     expect((await close('b')).closed).toBe(true);
     expect(invoke).toHaveBeenCalledWith('window-tabs:close', 'b');
   });

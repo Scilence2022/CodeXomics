@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-21T14:14:01.488Z",
-  "registryHash": "b28a54c52e3e557fc2909b48857f001f9cfd78adb18c0c72362878afe3fc73aa",
+  "generatedAt": "2026-12-21T23:49:29.375Z",
+  "registryHash": "ca34ea513139e6067f3badffe1a418b431abf6407dbc0e1be4d9c857451bd823",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -14721,7 +14721,7 @@
     {
       "name": "export_plasmid_map",
       "version": "1.0.0",
-      "description": "Export the open circular plasmid map as SVG or PNG using the interactive save or download flow.",
+      "description": "Export the open circular plasmid map as SVG or PNG to an authorized file path.",
       "category": "navigation",
       "subcategory": "plasmid",
       "keywords": [
@@ -14748,6 +14748,10 @@
           "format"
         ],
         "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "Provide an authorized .svg or .png destination. Omit to receive INPUT_REQUIRED without saving."
+          },
           "format": {
             "type": "string",
             "description": "Image format for the exported plasmid map.",
@@ -44275,7 +44279,7 @@
     "export_plasmid_map": {
       "name": "export_plasmid_map",
       "version": "1.0.0",
-      "description": "Export the open circular plasmid map as SVG or PNG using the interactive save or download flow.",
+      "description": "Export the open circular plasmid map as SVG or PNG to an authorized file path.",
       "category": "navigation",
       "subcategory": "plasmid",
       "keywords": [
@@ -44302,6 +44306,10 @@
           "format"
         ],
         "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "Provide an authorized .svg or .png destination. Omit to receive INPUT_REQUIRED without saving."
+          },
           "format": {
             "type": "string",
             "description": "Image format for the exported plasmid map.",

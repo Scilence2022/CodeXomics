@@ -129,6 +129,12 @@ describe('Plasmid view', () => {
       expect(writeFile).not.toHaveBeenCalled();
       expect(await save()).toMatchObject({ success: false, error: 'Write failed' });
       expect(await save()).toMatchObject({ success: true, action: 'saved', filePath: 'map.svg' });
+      showSaveDialog.mockClear();
+      expect(
+        await manager.executeLocalTool('export_plasmid_map', { format: 'svg', filePath: '/tmp/view.svg' })
+      ).toMatchObject({ success: true, action: 'saved', filePath: '/tmp/view.svg' });
+      expect(showSaveDialog).not.toHaveBeenCalled();
+      expect(writeFile.mock.calls.at(-1)[0]).toBe('/tmp/view.svg');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -574,6 +580,9 @@ describe('Plasmid view', () => {
       expect(confirm).not.toHaveBeenCalled();
       browser.currentChromosome = 'LARGE';
       view.refresh();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(view.needsLargeRecordApproval).toBe(true);
+      el('plasmidModeBtn').click();
       expect(confirm).toHaveBeenCalledOnce();
       expect(el('plasmidView').hidden).toBe(true);
       expect(view.getSequenceViewRange('LARGE')).toBeNull();

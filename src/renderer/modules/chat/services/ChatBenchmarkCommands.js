@@ -28,7 +28,8 @@ class ChatBenchmarkCommands {
         return { success: false, error: 'Benchmark system not available. Please open it manually from the menu.' };
       }
     }
-    await bm.showBenchmarkInterface();
+    const result = await bm.showBenchmarkInterface();
+    if (result?.success === false) return result;
     return { success: true, message: 'Benchmark interface opened' };
   }
 
@@ -161,7 +162,8 @@ class ChatBenchmarkCommands {
       // The framework sets isRunning synchronously after validating the request.
       // Never wait for the entire suite in the ChatBox turn that launched it.
       if (!bm.framework?.isRunning) {
-        await run;
+        const result = await run;
+        if (result?.success === false) return result;
         return { success: false, error: 'Benchmark did not start' };
       }
       Promise.resolve(run).catch(error => console.error('[startBenchmark] Run failed:', error));

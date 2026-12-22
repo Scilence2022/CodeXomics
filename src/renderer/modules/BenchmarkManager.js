@@ -186,7 +186,7 @@ class BenchmarkManager {
         await this.initializationPromise;
       } catch (error) {
         this.showError('Failed to initialize benchmark system: ' + error.message);
-        return;
+        return { success: false, error: error.message };
       }
     }
 
@@ -194,7 +194,7 @@ class BenchmarkManager {
     if (!this.ui) {
       console.error('❌ BenchmarkUI not available after initialization');
       this.showError('Benchmark UI not properly initialized');
-      return;
+      return { success: false, error: 'Benchmark UI not properly initialized' };
     }
 
     await this.ui.showBenchmarkInterface(options);
@@ -706,11 +706,8 @@ class BenchmarkManager {
     if (this.app && this.app.showNotification) {
       this.app.showNotification(message, type);
     } else {
-      // Fallback to console and alert
+      // No renderer is available to display a toast.
       console.log(`[${type.toUpperCase()}] ${message}`);
-      if (type === 'error') {
-        alert('Error: ' + message);
-      }
     }
   }
 
