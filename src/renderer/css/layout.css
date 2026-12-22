@@ -738,14 +738,6 @@
     width: 240px;
   }
 
-  .header-right {
-    gap: 8px;
-  }
-
-  .header-right .btn {
-    padding-inline: 8px;
-  }
-
   .mcp-server-controls {
     margin-right: 12px;
   }
@@ -772,20 +764,70 @@
   }
 }
 
+/* Keep the search and position controls on the same row as file actions. */
 @media (max-width: 1640px) {
   .header {
-    flex-wrap: wrap;
-    row-gap: 10px;
+    padding-inline: 16px;
   }
 
   .header-center {
-    order: 3;
-    flex: 0 0 100%;
+    gap: 8px;
+    margin-inline: 12px;
+  }
+
+  .header-center .advanced-search-container,
+  .header-center #blastBtn,
+  .header-center #blastBtn i {
     margin: 0;
   }
 
   .header-right {
-    margin-left: auto;
+    gap: 6px;
+  }
+
+  .header .btn {
+    padding-inline: 10px;
+    height: 32px;
+    white-space: nowrap;
+  }
+}
+
+/* Icon buttons retain their localized title as a tooltip and accessible name. */
+@media (max-width: 1440px) {
+  .header-right > .btn > span[data-i18n] {
+    display: none;
+  }
+
+  .header-right > .btn {
+    min-width: 34px;
+  }
+
+  .header-right .annotation-review-badge {
+    position: absolute;
+    top: -7px;
+    right: -5px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .header-center #advancedSearchBtn span {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .header-right .dropdown-toggle span {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .header .app-name {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
 }
 

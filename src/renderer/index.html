@@ -84,7 +84,7 @@
         <div class="header-left">
           <h1 class="app-title">
             <i class="fas fa-dna"></i>
-            CodeXomics
+            <span class="app-name">CodeXomics</span>
             <span class="version-tag" id="version-tag">v0.3 beta</span>
           </h1>
         </div>
@@ -116,10 +116,9 @@
               class="btn btn-secondary"
               title="Advanced Search (Ctrl+Shift+F)"
               data-i18n-title="common:workspace.advancedSearch"
-              data-i18n="common:workspace.advanced"
             >
               <i class="fas fa-search-plus"></i>
-              Advanced
+              <span data-i18n="common:workspace.advanced">Advanced</span>
             </button>
           </div>
           <div class="position-container">
@@ -165,16 +164,20 @@
             type="button"
             title="Toggle LLM Benchmark"
             data-i18n-title="common:workspace.toggleBenchmark"
-            data-i18n="common:workspace.benchmark"
           >
             <i class="fas fa-vial" aria-hidden="true"></i>
-            Benchmark
+            <span data-i18n="common:workspace.benchmark">Benchmark</span>
           </button>
 
           <div class="file-menu-container">
-            <button id="openFileBtn" class="btn btn-primary dropdown-toggle" data-i18n="common:workspace.load">
+            <button
+              id="openFileBtn"
+              class="btn btn-primary dropdown-toggle"
+              title="Load File"
+              data-i18n-title="common:workspace.load"
+            >
               <i class="fas fa-folder-open"></i>
-              Load File
+              <span data-i18n="common:workspace.load">Load File</span>
               <i class="fas fa-chevron-down"></i>
             </button>
             <div class="dropdown-menu" id="fileDropdownMenu">
@@ -219,9 +222,14 @@
           </div>
 
           <div class="file-menu-container">
-            <button id="exportFileBtn" class="btn btn-secondary dropdown-toggle" data-i18n="common:workspace.export">
+            <button
+              id="exportFileBtn"
+              class="btn btn-secondary dropdown-toggle"
+              title="Export As"
+              data-i18n-title="common:workspace.export"
+            >
               <i class="fas fa-download"></i>
-              Export As
+              <span data-i18n="common:workspace.export">Export As</span>
               <i class="fas fa-chevron-down"></i>
             </button>
             <div class="dropdown-menu" id="exportDropdownMenu">
@@ -307,10 +315,9 @@
             aria-haspopup="dialog"
             aria-controls="settingsCenterModal"
             data-i18n-title="settings:window.open"
-            data-i18n="settings:window.title"
           >
             <i class="fas fa-gear" aria-hidden="true"></i>
-            Settings
+            <span data-i18n="settings:window.title">Settings</span>
           </button>
         </div>
       </header>
