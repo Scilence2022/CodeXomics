@@ -298,7 +298,7 @@ class FeatureGlyphLegend {
         type: 'promoter',
         strand: 1,
         width: 60,
-        description: 'Thin blue elbow with a half-arrowhead pointing along the strand.',
+        description: 'Blue baseline spanning the promoter with a fixed-size bent arrow pointing along the strand.',
       },
       {
         key: 'terminator',

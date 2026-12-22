@@ -266,13 +266,24 @@ class CanvasGenesRenderer {
     // Get operon info for color
     const operonInfo = CanvasGenesRenderer.geneShapes.operonInfo(this.genomeBrowser, gene, this.operons);
 
-    // Store hit region for interactivity
+    // Store hit region for interactivity (include fixed-size promoter arrow overhang)
+    let hitX = x;
+    let hitWidth = elementWidth;
+    if (CanvasGenesRenderer.geneShapes.type(gene) === 'promoter') {
+      const reverse = CanvasGenesRenderer.geneShapes.strand(gene.strand) === -1;
+      const endVisible = !(reverse ? isLeftTruncated : isRightTruncated);
+      if (endVisible) {
+        const overhang = CanvasGenesRenderer.geneShapes.promoterArrowLength(height);
+        if (reverse) hitX -= overhang;
+        hitWidth += overhang;
+      }
+    }
     this.geneHitRegions.push({
       gene,
       operonInfo,
-      x,
+      x: hitX,
       y,
-      width: elementWidth,
+      width: hitWidth,
       height,
       rowIndex,
     });
