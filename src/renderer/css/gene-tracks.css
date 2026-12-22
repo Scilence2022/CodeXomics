@@ -507,29 +507,78 @@ svg {
 }
 
 /* Track and Feature Checkboxes */
-.track-checkboxes {
-  position: absolute;
-  top: 100%;
-  left: 0;
+#genomeToolbar > .toolbar-section > #toggleTracks {
+  anchor-name: --toolbar-control, --tracks-button;
+}
+
+#genomeToolbar > .toolbar-section > #toggleFeatureFilters {
+  anchor-name: --toolbar-control, --filters-button;
+}
+
+#trackCheckboxes {
+  position-anchor: --tracks-button;
+}
+
+#featureFilterCheckboxes {
+  position-anchor: --filters-button;
+}
+
+#trackCheckboxes,
+#featureFilterCheckboxes {
+  position: fixed;
+  inset: auto;
+  top: calc(anchor(bottom) + 4px);
+  inset-inline: 8px;
+  justify-self: anchor-center;
+  margin: 0;
+  padding: 4px;
+  width: max-content;
+  min-width: 210px;
+  bottom: 8px;
+  height: fit-content;
+  max-height: stretch;
+  overflow-y: auto;
   background: var(--bg-primary);
+  color: var(--text-primary);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
-  z-index: 1000;
-  min-width: 200px;
-  display: none;
-  flex-direction: column;
+  font-size: 13px;
 }
 
-.track-checkboxes.show {
-  display: flex;
+:is(#toggleTracks, #toggleFeatureFilters):has(+ :popover-open)::after {
+  content: none;
+}
+
+#manageTracks,
+#manageFeatureFilters {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-top: 1px solid var(--border-color);
+  color: var(--primary-color);
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+#manageTracks:hover,
+#manageFeatureFilters:hover {
+  background: var(--bg-secondary);
+}
+
+#trackCheckboxes input:indeterminate {
+  background: linear-gradient(var(--primary-color) 0 0) center / 9px 3px no-repeat;
+  border-color: var(--primary-color);
 }
 
 .track-checkbox {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 7px 12px;
   cursor: pointer;
   transition: background-color 0.2s ease;
 }
@@ -568,24 +617,14 @@ svg {
   outline-offset: 2px;
 }
 
-.feature-filter-checkboxes {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  z-index: 1000;
-  min-width: 250px;
-  display: none;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+#featureFilterCheckboxes:popover-open {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(120px, 1fr));
   gap: 4px;
-  padding: 12px;
 }
 
-.feature-filter-checkboxes.show {
-  display: grid;
+#manageFeatureFilters {
+  grid-column: 1 / -1;
 }
 
 .feature-checkbox {

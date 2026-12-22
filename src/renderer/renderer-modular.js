@@ -1353,9 +1353,12 @@ class GenomeBrowser {
     // Track selection (toolbar checkbox container - using delegation)
     const trackCheckboxes = document.getElementById('trackCheckboxes');
     if (trackCheckboxes) {
+      trackCheckboxes.addEventListener('beforetoggle', event => {
+        if (event.newState === 'open') this.updateTrackVisibilityUI();
+      });
       trackCheckboxes.addEventListener('change', e => {
         if (e.target.type === 'checkbox') {
-          this.updateVisibleTracks();
+          window.SidebarControls.changeTrackVisibility(this, e.target, true);
         }
       });
     }
@@ -1365,7 +1368,7 @@ class GenomeBrowser {
     if (sidebarTrackControls) {
       sidebarTrackControls.addEventListener('change', e => {
         if (e.target.type === 'checkbox') {
-          this.updateVisibleTracksFromSidebar();
+          window.SidebarControls.changeTrackVisibility(this, e.target, false);
         }
       });
     }
@@ -1377,14 +1380,9 @@ class GenomeBrowser {
       });
     });
 
-    document.getElementById('toggleFeatureFilters').addEventListener('click', () => {
-      this.uiManager.openDisplayPanel('featuresSection');
-    });
-
-    // Setup feature filter event listeners
-    this.setupFeatureFilterListeners();
-
-    document.getElementById('toggleTracks').addEventListener('click', () => {
+    document.getElementById('manageTracks').addEventListener('click', () => {
+      trackCheckboxes.hidePopover();
+      if (this.plasmidView?.active) this.plasmidView.setOpen(false);
       this.uiManager.openDisplayPanel('tracksSection');
     });
 
@@ -1733,6 +1731,24 @@ class GenomeBrowser {
 
   setupFeatureFilterListeners() {
     const toolbarFilters = Object.keys(window.WorkspaceActions.filters);
+    const menu = document.getElementById('featureFilterCheckboxes');
+    menu.addEventListener('beforetoggle', event => {
+      if (event.newState !== 'open') return;
+      // Plasmid maps have their own dynamically generated feature types.
+      if (this.plasmidView?.active) {
+        event.preventDefault();
+        this.uiManager.openDisplayPanel('featuresSection');
+        return;
+      }
+      for (const id of toolbarFilters) {
+        this.syncToolbarFeatureFilter(id, this.geneFilters[window.WorkspaceActions.filters[id]]);
+      }
+    });
+    document.getElementById('manageFeatureFilters').addEventListener('click', () => {
+      menu.hidePopover();
+      this.uiManager.openDisplayPanel('featuresSection');
+    });
+
     document.querySelectorAll('#featuresSection [data-feature-visibility]').forEach(button => {
       button.addEventListener('click', () => {
         const visible = button.dataset.featureVisibility === 'all';
