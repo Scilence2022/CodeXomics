@@ -753,6 +753,24 @@ class UIManager {
     toggle.setAttribute('aria-pressed', String(iconsOnly));
   }
 
+  async applyViewerLayout(view, dock) {
+    const browser = this.genomeBrowser;
+    const plasmid = view === 'plasmid';
+    if (plasmid !== browser.plasmidView.active) {
+      // A large record may require confirmation. Leave the dock untouched on cancellation.
+      if (browser.plasmidView.setOpen(plasmid, { interactive: true }) !== plasmid) return;
+    }
+    // Plasmid mode already shows the sequence independently of the genome track selection.
+    if (!plasmid && (!browser.visibleTracks.has('genes') || !browser.visibleTracks.has('sequence'))) {
+      const tracks = new Set([...browser.visibleTracks, 'genes', 'sequence']);
+      window.SidebarControls.applyVisibleTracks(browser, tracks);
+    }
+    if (document.getElementById('sequenceDisplaySection')?.classList.contains('collapsed')) {
+      browser.sequenceUtils.toggleSequenceTrackCollapse(false);
+    }
+    await this.setSequencePanelDock(dock);
+  }
+
   async setSequencePanelDock(dock) {
     const config = this.genomeBrowser?.configManager;
     const viewer = document.getElementById('viewerContainer');
@@ -776,6 +794,16 @@ class UIManager {
     const dock = right ? 'right' : 'bottom';
     const visible = browser.plasmidView?.active || browser.visibleTracks?.has('sequence') || false;
     const collapsed = section.classList.contains('collapsed');
+    const activeView = browser.plasmidView?.active ? 'plasmid' : browser.visibleTracks?.has('genes') ? 'genes' : null;
+    for (const button of document.querySelectorAll('#viewerLayouts button')) {
+      const plasmid = button.dataset.view === 'plasmid';
+      button.disabled = plasmid
+        ? !browser.plasmidView?.available
+        : !browser.currentSequence?.[browser.currentChromosome];
+      const selected =
+        !button.disabled && visible && !collapsed && button.dataset.view === activeView && button.dataset.dock === dock;
+      button.setAttribute('aria-pressed', String(selected));
+    }
     section.style.display = visible ? 'flex' : 'none';
     splitter.style.display = visible && !collapsed ? 'flex' : 'none';
 
@@ -1030,6 +1058,16 @@ class UIManager {
     });
 
     splitter.addEventListener('dblclick', () => saveSize(null));
+    for (const button of document.querySelectorAll('#viewerLayouts button')) {
+      button.addEventListener('click', async () => {
+        try {
+          await this.applyViewerLayout(button.dataset.view, button.dataset.dock);
+        } catch (error) {
+          browser.showNotification(error.message, 'error');
+        }
+      });
+    }
+
     document.getElementById('toggleSequenceDockBtn')?.addEventListener('click', () => {
       this.setSequencePanelDock(isRight() ? 'bottom' : 'right');
     });
