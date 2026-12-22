@@ -140,6 +140,7 @@ class ToolCapabilityPolicy {
 
       system_utility: {
         tools: [
+          'get_working_directory',
           'set_working_directory',
           'list_action_topics',
           'list_action_reports',

@@ -773,7 +773,7 @@ class FileManager {
         this.autoWorkingDirectory = null;
         const fileDir = this.getPathModule().dirname(filePath);
         const updates = [
-          [browser.chatManager, 'setWorkingDirectory', { directory_path: fileDir }],
+          [browser.chatManager, 'useGenomeDirectory', fileDir],
           [browser.geneNotesManager, 'reloadForFile'],
           [browser.geneAttachmentsManager, 'reloadForFile'],
           [browser.primerManager, 'reloadForFile'],
@@ -782,8 +782,8 @@ class FileManager {
         for (const [manager, method, argument] of updates) {
           if (typeof manager?.[method] !== 'function') continue;
           try {
-            await manager[method](argument);
-            if (method === 'setWorkingDirectory') this.autoWorkingDirectory = fileDir;
+            const updated = await manager[method](argument);
+            if (method === 'useGenomeDirectory' && updated) this.autoWorkingDirectory = fileDir;
           } catch (error) {
             warnings.push(error.message);
             console.warn('Post-import update failed:', error);

@@ -443,6 +443,16 @@ class ToolExecutionQueue {
     }
     return false;
   }
+  // Only group full-text mirrors. Supplementary files can have the same article id.
+  static paperDownloadKey(name, parameters) {
+    if (name !== 'download_internet_file') return null;
+    const { url, destinationPath, destination_path, savePath, save_path } = parameters;
+    const match = /^https?:\/\/(?:www\.)?(?:europepmc\.org\/backend\/ptpmcrender\.fcgi\?.*?\baccid=|pmc\.ncbi\.nlm\.nih\.gov\/articles\/)(PMC\d+)(?:\/pdf(?:\/|$)|&|$)/i.exec(url);
+    if (!match || (!/\/pdf(?:\/|$)/i.test(url) && !/[?&]blobtype=pdf\b/i.test(url))) return null;
+    const destination = destinationPath || destination_path || savePath || save_path || '.';
+    return match[1].toUpperCase() + ':' + (destination === './' ? '.' : destination);
+  }
+
   static async executePendingToolExecutionQueue(
     chat,
     pendingToolExecutionQueue,
@@ -450,6 +460,7 @@ class ToolExecutionQueue {
     options = {}
   ) {
     const toolResults = [];
+    const papers = new Map();
     const referenceContext = Array.isArray(referenceToolResults) ? referenceToolResults.slice() : [];
 
     while (pendingToolExecutionQueue.length > 0) {
@@ -466,9 +477,14 @@ class ToolExecutionQueue {
             ? chat.cloneToolParameters(executionParameters)
             : null;
         const executionStart = Date.now();
-        const result = await chat.executeToolByName(tool.tool_name, executionParameters, {
-          signal: options.abortController?.signal,
-        });
+        const key = ToolExecutionQueue.paperDownloadKey(tool.tool_name, executionParameters);
+        const prior = key && papers.get(key);
+        const result = prior
+          ? { ...prior, reused: true }
+          : await chat.executeToolByName(tool.tool_name, executionParameters, {
+              signal: options.abortController?.signal,
+            });
+        if (key && result && result.errorCode !== 'DOWNLOAD_SOURCE_FAILED') papers.set(key, result);
         const explicitFailure = result && typeof result === 'object' && result.success === false;
         const executionTime = Date.now() - executionStart;
         const toolResult = {
@@ -485,6 +501,12 @@ class ToolExecutionQueue {
           executionTime,
         };
         if (explicitFailure && result.errorCode) toolResult.errorCode = result.errorCode;
+        if (explicitFailure && result.phase === 'destination_validation') {
+          toolResult.diagnostic = {
+            phase: result.phase, resolvedPath: result.resolvedPath, sideEffectsOccurred: result.sideEffectsOccurred,
+            suggestedTools: result.suggestedTools, recoverable: result.recoverable,
+          };
+        }
         if (resolvedParameters) {
           // Preserve just the effective arguments of reference calls for benchmark scoring.
           // The transcript continues to replay the model's original arguments.

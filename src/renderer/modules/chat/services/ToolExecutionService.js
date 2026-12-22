@@ -74,6 +74,10 @@ class ToolExecutionService {
         if (options.signal) Object.defineProperty(context, 'signal', { value: options.signal });
         parameters.__executionContext = Object.freeze(context);
       }
+      if (!parameters.__executionContext && options.signal &&
+          ['download_internet_file', 'utility_download_internet_file'].includes(toolName)) {
+        Object.defineProperty(parameters, '__executionContext', { value: { source: 'chatbox', signal: options.signal } });
+      }
       const aliases = ToolExecutionService.legacyAliases;
       if (Object.hasOwn(aliases, toolName)) {
         console.log(`[ToolExecutionService] Legacy alias: '${toolName}' → '${aliases[toolName]}'`);
@@ -170,6 +174,7 @@ class ToolExecutionService {
       'list_available_tools',
       'download_internet_file',
       'utility_download_internet_file',
+      'get_working_directory',
       'set_working_directory',
       'view_markdown_file',
       'add_task',
@@ -425,7 +430,8 @@ class ToolExecutionService {
         return await taskService[this._toCamelCase(toolName)](parameters);
       }
 
-      if (ToolExecutionService.chatboxLocalTools.has(toolName) && this.chatManager.isWorkspaceChatMode?.()) {
+      if (toolName === 'get_working_directory' ||
+          (ToolExecutionService.chatboxLocalTools.has(toolName) && this.chatManager.isWorkspaceChatMode?.())) {
         return this.chatManager.executeLocalTool(toolName, parameters);
       }
 

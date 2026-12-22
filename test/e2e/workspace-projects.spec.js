@@ -672,3 +672,38 @@ test('collaboration benchmark routes synthetic evidence through the real coordin
     });
   });
 });
+
+test('workspace file tools restore the directory and publish only verified PDFs', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  const bytes = Buffer.from(await pdf.save());
+  const server = require('node:http').createServer((request, response) => {
+    response.setHeader('Content-Type', 'application/pdf');
+    response.end(request.url === '/paper' ? bytes : Buffer.from('<html>Sign in</html>'));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await withWorkspace(async ({ launch, profile, getApp }) => {
+      let page = await launch();
+      const run = (name, parameters = {}) =>
+        page.evaluate(([tool, args]) => window.workspaceChatHost.chatManager.executeToolByName(tool, args), [name, parameters]);
+      const folder = path.join(profile, 'articles');
+      await fs.mkdir(folder);
+      expect(await run('set_working_directory', { directory_path: folder })).toMatchObject({ success: true });
+      await getApp().close();
+      page = await launch();
+      expect(await run('get_working_directory')).toMatchObject({ currentDirectory: folder, valid: true });
+      const url = 'http://127.0.0.1:' + server.address().port;
+      const args = { destinationPath: '.', filename: 'article.pdf' };
+      expect(await run('download_internet_file', { ...args, url: url + '/paper' })).toMatchObject({ success: true });
+      expect(await run('download_internet_file', { ...args, url: url + '/html' })).toMatchObject({
+        success: false, errorCode: 'DOWNLOAD_SOURCE_FAILED',
+      });
+      expect(await fs.readFile(path.join(folder, args.filename))).toEqual(bytes);
+      expect(await fs.readdir(folder)).toEqual([args.filename]);
+    });
+  } finally {
+    server.close();
+  }
+});

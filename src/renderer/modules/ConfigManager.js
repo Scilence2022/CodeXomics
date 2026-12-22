@@ -12,6 +12,7 @@ class ConfigManager {
    * list to preferences: runtime state and per-genome data stay out.
    */
   static PREFERENCE_SECTIONS = Object.freeze([
+    'workingDirectory',
     'search',
     'geneDetailSettings',
     'plasmidDisplay',

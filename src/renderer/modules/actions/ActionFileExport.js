@@ -255,6 +255,7 @@ class ActionFileExport {
   static _getCWD() {
     if (window.chatManager && typeof window.chatManager.getCurrentWorkingDirectory === 'function') {
       const cwd = window.chatManager.getCurrentWorkingDirectory();
+      if (!cwd) throw new Error('Select a working directory first');
       console.log(`🔍 [TRACE-EXECUTE_ACTIONS] _getCWD | source=chatManager | cwd=${cwd}`);
       return cwd;
     }

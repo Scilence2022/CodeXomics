@@ -14,6 +14,7 @@ const SUITE_FILES = [
 const SUITE_CLASSES = ['AutomaticSimpleSuite', 'AutomaticComplexSuite'];
 
 const BUILTIN_TOOL_EXEMPTIONS = {
+  get_working_directory: 'Requires host-specific Electron directory grants. Covered by workspace directory tests.',
   search_uniprot_database: 'Live remote database results vary. See interactive QA.',
   analyze_interpro_domains: 'Requires a remote job. See interactive QA.',
   edit_annotation: 'Structural authorization rejection is checked outside unattended runs.',

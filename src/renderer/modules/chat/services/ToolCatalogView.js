@@ -186,7 +186,7 @@ class ToolCatalogView {
       },
       system: {
         name: 'System Management',
-        tools: ['set_working_directory', 'list_available_tools'],
+        tools: ['get_working_directory', 'set_working_directory', 'list_available_tools'],
       },
       sequence_editing: {
         name: 'Sequence Editing',

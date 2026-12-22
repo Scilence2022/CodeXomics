@@ -9,6 +9,23 @@ const {
   assertAllowedFileAccess,
 } = require('./security-utils');
 
+function sourceFailure(message) {
+  return Object.assign(new Error(message), { errorCode: 'DOWNLOAD_SOURCE_FAILED' });
+}
+
+async function validatePdf(bytes) {
+  if (bytes.subarray(0, 5).toString() !== '%PDF-' || !bytes.subarray(-1024).includes('%%EOF')) {
+    throw sourceFailure('Expected a complete PDF, received invalid content');
+  }
+  try {
+    const { PDFDocument } = require('pdf-lib');
+    const document = await PDFDocument.load(bytes, { updateMetadata: false });
+    if (!document.getPageCount()) throw new Error('No pages');
+  } catch {
+    throw sourceFailure('Cannot read PDF pages');
+  }
+}
+
 function registerDownloadsIpcHandlers({
   ipcMain,
   app,
@@ -31,7 +48,11 @@ function registerDownloadsIpcHandlers({
     let deadlineTimer;
 
     try {
-      const { url, destinationPath, filename, commitNotAfter } = options;
+      const { url, destinationPath, filename } = options;
+      const deadline = Date.now() + 120000;
+      const commitNotAfter = Number.isFinite(options.commitNotAfter)
+        ? Math.min(options.commitNotAfter, deadline)
+        : deadline;
       const assertCanWrite = () => {
         controller.signal.throwIfAborted();
         assertWriteDeadline(commitNotAfter);
@@ -77,7 +98,7 @@ function registerDownloadsIpcHandlers({
       const remainingMs = Number.isFinite(commitNotAfter) ? commitNotAfter - Date.now() : 0;
       if (remainingMs > 0 && remainingMs <= 2 ** 31 - 1) {
         deadlineTimer = setTimeout(() => {
-          controller.abort(new Error('The MCP request deadline elapsed before the durable write'));
+          controller.abort(new Error('Download deadline elapsed before publication'));
         }, remainingMs);
       }
 
@@ -89,21 +110,32 @@ function registerDownloadsIpcHandlers({
         async handle => {
           const response = await new Promise((resolve, reject) => {
             const request = protocol.get(urlObj, { signal: controller.signal }, resolve);
-            request.on('error', reject);
+            request.on('error', error => reject(sourceFailure(error.message)));
             request.setTimeout(60000, () => request.destroy(new Error('Download timeout (60 seconds)')));
           });
           try {
             const { statusCode, statusMessage, headers } = response;
             if (statusCode >= 300 && statusCode < 400 && headers.location) {
-              throw Object.assign(new Error('Redirected downloads must be retried with the final HTTPS URL'), {
+              throw Object.assign(sourceFailure('Redirected downloads must be retried with the final HTTPS URL'), {
                 redirectUrl: headers.location,
               });
             }
-            if (statusCode !== 200) throw new Error(`HTTP Error: ${statusCode} ${statusMessage}`);
+            if (statusCode !== 200) throw sourceFailure(`HTTP Error: ${statusCode} ${statusMessage}`);
             const totalBytes = Number.parseInt(headers['content-length'], 10);
+            const pdf =
+              /\.pdf$/i.test(extractedFilename) ||
+              /\/pdf\/?$|\.pdf$/i.test(urlObj.pathname) ||
+              urlObj.searchParams.get('blobtype') === 'pdf' ||
+              /^application\/pdf\b/i.test(headers['content-type'] || '');
+            const chunks = [];
+            const maxPdfBytes = 64 * 1024 * 1024;
             const downloadChunks = async function* () {
               for await (const chunk of response) {
                 downloadedBytes += chunk.length;
+                if (pdf) {
+                  if (downloadedBytes > maxPdfBytes) throw new Error('PDF exceeds the 64 MiB validation limit');
+                  chunks.push(chunk);
+                }
                 if (totalBytes && !sender.isDestroyed()) {
                   sender.send('download-progress', {
                     url,
@@ -116,7 +148,10 @@ function registerDownloadsIpcHandlers({
               }
             };
             await handle.writeFile(downloadChunks(), { signal: controller.signal });
-            if (!response.complete) throw new Error('Download ended before the response was complete');
+            if (!response.complete || (Number.isFinite(totalBytes) && totalBytes !== downloadedBytes)) {
+              throw sourceFailure('Download ended before the response was complete');
+            }
+            if (pdf) await validatePdf(Buffer.concat(chunks));
           } finally {
             response.destroy();
           }
@@ -141,9 +176,12 @@ function registerDownloadsIpcHandlers({
       return { success: true, filePath: requestedPath, filename: extractedFilename, fileSize: downloadedBytes, url };
     } catch (error) {
       const failure = controller.signal.reason || error;
-      return failure.redirectUrl
-        ? { success: false, error: failure.message, redirectUrl: failure.redirectUrl }
-        : { success: false, error: failure.message };
+      return {
+        success: false,
+        error: failure.message,
+        ...(failure.errorCode ? { errorCode: failure.errorCode } : {}),
+        ...(failure.redirectUrl ? { redirectUrl: failure.redirectUrl } : {}),
+      };
     } finally {
       clearTimeout(deadlineTimer);
       if (requestId) downloads.delete(requestId);

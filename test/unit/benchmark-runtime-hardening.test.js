@@ -104,6 +104,9 @@ describe('benchmark runtime hardening', () => {
     'approves the working directory before downloading with %j',
     async options => {
       const { sandbox } = loadScript('src/renderer/modules/chat/services/FileOperationService.js');
+      sandbox.window.WorkspaceFileService = loadScript('src/renderer/modules/chat/services/WorkspaceFileService.js', {
+        window: sandbox.window,
+      }).exported;
       const approveWorkingDirectory = vi.fn().mockResolvedValueOnce({ success: false }).mockResolvedValueOnce({
         success: true,
         path: '/approved',

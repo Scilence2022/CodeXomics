@@ -18,21 +18,39 @@ class WorkspaceFileService {
       console.log(`📥 [WorkspaceFileService] Downloading file from: ${url}`);
       if (!url) throw new Error('URL is required for download');
 
-      let usingWorkingDirectoryDestination = false;
-      if (!destinationPath || destinationPath === '.' || destinationPath === './') {
-        destinationPath = WorkspaceFileService.getCurrentWorkingDirectory(chat);
-        usingWorkingDirectoryDestination = true;
-        console.log(`📥 [WorkspaceFileService] No destinationPath given; using working directory: ${destinationPath}`);
-      }
-
+      await chat.workingDirectoryReady;
+      assertCanStart();
+      const implicit = !destinationPath || destinationPath === '.' || destinationPath === './';
       const win = typeof window !== 'undefined' ? window : null;
-      if (destinationPath && win?.electronAPI?.approveWorkingDirectory) {
-        const approvalResult = await win.electronAPI.approveWorkingDirectory(destinationPath);
-        if (!approvalResult?.success) {
-          const directoryLabel = usingWorkingDirectoryDestination ? 'Working directory' : 'Download destination';
-          throw new Error(approvalResult?.error || `${directoryLabel} is not approved: ${destinationPath}`);
+      const candidates = implicit ? [chat.currentWorkingDirectory, chat.defaultDownloadDirectory] : [destinationPath];
+      let reason = 'No working directory available';
+      destinationPath = null;
+      for (const candidate of new Set(candidates)) {
+        assertCanStart();
+        if (!WorkspaceFileService.isUsablePath(candidate)) {
+          if (candidate) reason = 'Invalid working directory: ' + candidate;
+          continue;
         }
-        destinationPath = approvalResult.path || destinationPath;
+        const approval = await win?.electronAPI?.approveWorkingDirectory?.(candidate);
+        if (approval?.success) {
+          destinationPath = approval.path || candidate;
+          break;
+        }
+        reason = approval?.error || 'Directory is not approved';
+      }
+      assertCanStart();
+      if (!destinationPath) {
+        return {
+          success: false,
+          tool: 'download_internet_file',
+          errorCode: 'INVALID_WORKING_DIRECTORY',
+          phase: 'destination_validation',
+          sideEffectsOccurred: false,
+          recoverable: true,
+          resolvedPath: candidates[0] || null,
+          suggestedTools: ['get_working_directory'],
+          error: reason + '. Select an approved folder before downloading. No download started.',
+        };
       }
 
       assertCanStart();
@@ -52,7 +70,13 @@ class WorkspaceFileService {
       signal?.addEventListener('abort', cancelDownload, { once: true });
       try {
         const result = await download({ url, destinationPath, filename, commitNotAfter, requestId });
-        if (!result?.success) throw new Error(result?.error || 'Download failed');
+        if (!result?.success)
+          {return {
+            ...result,
+            success: false,
+            error: result?.error || 'Download failed',
+            tool: 'download_internet_file',
+          };}
         return {
           success: true,
           message: `Successfully downloaded file to: ${result.filePath}`,
@@ -66,6 +90,7 @@ class WorkspaceFileService {
         signal?.removeEventListener('abort', cancelDownload);
       }
     } catch (error) {
+      signal?.throwIfAborted();
       console.error('❌ [WorkspaceFileService] downloadInternetFile failed:', error);
       return { success: false, error: error.message, tool: 'download_internet_file' };
     }
@@ -169,6 +194,7 @@ class WorkspaceFileService {
     const { use_home_directory = false, create_if_missing = false, validate_permissions = true } = parameters;
 
     try {
+      await chat.workingDirectoryReady;
       let targetPath;
       const previousDirectory = chat.getCurrentWorkingDirectory();
       const pathModule = chat.getPathModule();
@@ -180,12 +206,11 @@ class WorkspaceFileService {
       };
 
       if (use_home_directory) {
-        const osModule = typeof window !== 'undefined' ? window.os : null;
-        targetPath =
-          osModule && typeof osModule.homedir === 'function' && osModule.homedir()
-            ? osModule.homedir()
-            : chat.getCurrentWorkingDirectory();
+        targetPath = (await window.electronAPI?.getAppPaths?.())?.paths?.home;
+        if (!targetPath) throw new Error('Home directory unavailable');
       } else if (directory_path) {
+        if (!isAbsolutePath(directory_path) && !previousDirectory)
+          {throw new Error('Select an absolute directory first');}
         targetPath = isAbsolutePath(directory_path)
           ? directory_path
           : pathModule && typeof pathModule.resolve === 'function'
@@ -236,15 +261,16 @@ class WorkspaceFileService {
         throw new Error('Working directory validation requires electronAPI.approveWorkingDirectory');
       }
 
-      if (typeof process !== 'undefined' && typeof process.chdir === 'function') {
-        process.chdir(targetPath);
+      if (chat.configManager?.setAndSaveImmediate) {
+        if (!(await chat.configManager.setAndSaveImmediate('workingDirectory', targetPath))) {
+          throw new Error('Could not persist working directory');
+        }
+      } else {
+        await chat.configManager?.set('workingDirectory', targetPath);
       }
-
+      chat.directoryWarning = null;
       chat.currentWorkingDirectory = targetPath;
-
-      if (chat.configManager) {
-        chat.configManager.set('workingDirectory', targetPath);
-      }
+      chat.configuredDirectory = targetPath;
 
       return {
         success: true,
@@ -268,27 +294,40 @@ class WorkspaceFileService {
     }
   }
 
-  /**
-   * Get current working directory
-   * @returns {string} Current working directory path
-   */
-  static getCurrentWorkingDirectory(chat) {
-    if (chat.currentWorkingDirectory) {
-      return chat.currentWorkingDirectory;
-    }
-
-    if (typeof process !== 'undefined' && typeof process.cwd === 'function') {
-      return process.cwd();
-    }
-
-    const os = typeof window !== 'undefined' ? window.os : null;
-    const homeDir = os && typeof os.homedir === 'function' ? os.homedir() : '';
-    if (homeDir) {
-      return homeDir;
-    }
-
-    return '/';
+  static isUsablePath(value) {
+    return typeof value === 'string' && /^(?:[A-Za-z]:)?[\\/]/.test(value) && !/^(?:[A-Za-z]:)?[\\/]+$/.test(value);
   }
+
+  static getCurrentWorkingDirectory(chat) {
+    return [chat.currentWorkingDirectory, chat.defaultDownloadDirectory].find(this.isUsablePath) || null;
+  }
+
+  static async inspect(chat) {
+    await chat.workingDirectoryReady;
+    const currentDirectory = this.getCurrentWorkingDirectory(chat);
+    const configuredDirectory = chat.configuredDirectory ?? null;
+    const info =
+      currentDirectory &&
+      (await window.electronAPI?.approveWorkingDirectory?.(currentDirectory, { inspectOnly: true }));
+    return {
+      success: true,
+      currentDirectory,
+      configuredDirectory,
+      defaultDownloadDirectory: chat.defaultDownloadDirectory || null,
+      source: currentDirectory
+        ? currentDirectory === configuredDirectory
+          ? 'configured'
+          : currentDirectory === chat.defaultDownloadDirectory
+            ? 'system_downloads'
+            : 'genome'
+        : 'unset',
+      valid: !!info?.success,
+      approved: !!info?.success,
+      writable: !!info?.permissions?.writable,
+      reason: info?.error || chat.directoryWarning || (!currentDirectory ? 'Select an approved directory' : null),
+    };
+  }
+
   static getPathModule() {
     if (typeof window !== 'undefined' && window.path) {
       return window.path;
@@ -306,34 +345,33 @@ class WorkspaceFileService {
   /**
    * Initialize working directory on startup
    */
-  static initializeWorkingDirectory(chat) {
+  static async initializeWorkingDirectory(chat) {
     try {
-      // Check if there's a saved working directory
-      let savedDirectory = null;
-      if (chat.configManager) {
-        savedDirectory = chat.configManager.get('workingDirectory', null);
+      await chat.configManager?.waitForInit?.();
+      const api = typeof window !== 'undefined' && window.electronAPI;
+      const saved = chat.configManager?.get?.('workingDirectory', null);
+      chat.currentWorkingDirectory = null;
+      chat.directoryWarning = null;
+      chat.configuredDirectory = saved || null;
+      let downloads;
+      try {
+        downloads = (await api?.getAppPaths?.())?.paths?.downloads;
+      } catch (error) {
+        chat.directoryWarning = error.message;
       }
-
-      if (savedDirectory) {
-        chat.currentWorkingDirectory = savedDirectory;
-        if (typeof process !== 'undefined' && typeof process.chdir === 'function') {
-          process.chdir(savedDirectory);
+      chat.defaultDownloadDirectory = this.isUsablePath(downloads) ? downloads : null;
+      for (const candidate of new Set([saved, downloads])) {
+        if (!candidate) continue;
+        const info =
+          this.isUsablePath(candidate) && (await api?.approveWorkingDirectory?.(candidate, { inspectOnly: true }));
+        if (info?.success) {
+          chat.currentWorkingDirectory = info.path || candidate;
+          return;
         }
-        // [ChatManager] Restored working directory
-      } else {
-        // Default to user home directory
-        const os = typeof window !== 'undefined' ? window.os : null;
-        const homeDir = os && typeof os.homedir === 'function' ? os.homedir() : chat.getCurrentWorkingDirectory();
-        chat.currentWorkingDirectory = homeDir;
-        if (typeof process !== 'undefined' && typeof process.chdir === 'function') {
-          process.chdir(homeDir);
-        }
-        // [ChatManager] Initialized working directory to home
+        chat.directoryWarning = info?.error || 'Invalid working directory: ' + candidate;
       }
     } catch (error) {
-      // [ChatManager] Error initializing working directory
-      // Fallback to a stable renderer-safe directory placeholder.
-      chat.currentWorkingDirectory = chat.getCurrentWorkingDirectory();
+      chat.directoryWarning = error.message;
     }
   }
 }

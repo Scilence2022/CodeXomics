@@ -1,0 +1,20 @@
+name: get_working_directory
+description: Read the current working directory, configured path, download default and permission status without changing them. Works in document tabs.
+version: '1.0.0'
+category: system
+intent: system_management
+priority: 1
+surfaces: [chatbox]
+keywords: ['working directory', 'work dir', 'working dir', 'workdir', 'current directory', 'cwd', 'pwd', '工作目录', '当前目录', '下载到哪里', '保存路径']
+enabled: true
+execution:
+  type: client
+  timeout: 5000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false

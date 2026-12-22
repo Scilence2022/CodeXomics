@@ -294,6 +294,7 @@ class ChatExportService {
       return filePath;
     }
 
+    if (!chat.getCurrentWorkingDirectory()) throw new Error('Select a working directory first');
     if (pathModule && typeof pathModule.resolve === 'function') {
       return pathModule.resolve(chat.getCurrentWorkingDirectory(), filePath);
     }
