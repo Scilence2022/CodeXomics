@@ -82,7 +82,7 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps a running panel live while the toolbar hides and restores it', () => {
+  it.each(['toolbar', 'header'])('keeps a running panel live when hidden from the %s', source => {
     const panel = document.getElementById('benchmarkInterface');
     document.body.insertAdjacentHTML(
       'afterbegin',
@@ -94,7 +94,11 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     ui.isRunning = true;
     framework.totalTestCount = 3;
 
-    ui.showBenchmarkInterface({ toggle: true });
+    if (source === 'header') {
+      panel.querySelector('.hide-benchmark-btn').click();
+    } else {
+      ui.showBenchmarkInterface({ toggle: true });
+    }
     const footer = document.getElementById('benchmarkRunStatus');
     expect(footer.hidden).toBe(false);
     expect(footer.textContent).toContain('Running');

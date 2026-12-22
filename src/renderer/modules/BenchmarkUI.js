@@ -98,13 +98,14 @@ class BenchmarkUI {
       const existingInterface = document.getElementById('benchmarkInterface');
       if (existingInterface) {
         // Keep the live panel and its progress listeners attached throughout a run.
-        const hide = toggle && existingInterface.style.display !== 'none';
-        existingInterface.style.setProperty('display', hide ? 'none' : 'block', 'important');
-        button?.setAttribute('aria-expanded', String(!hide));
-        if (!hide) {
-          this.modelSelector?.refresh?.();
-          this.updateModelInfo();
+        if (toggle && existingInterface.style.display !== 'none') {
+          this.hideBenchmarkInterface();
+          return;
         }
+        existingInterface.style.setProperty('display', 'block', 'important');
+        button?.setAttribute('aria-expanded', 'true');
+        this.modelSelector?.refresh?.();
+        this.updateModelInfo();
         this.updateHeaderStatus();
         return; // Exit early - do not create duplicate
       }
@@ -312,7 +313,7 @@ class BenchmarkUI {
                     flex-shrink: 0;
                 }
 
-                .close-benchmark-btn {
+                .hide-benchmark-btn {
                     width: 30px;
                     height: 30px;
                     border: 1px solid transparent;
@@ -327,10 +328,10 @@ class BenchmarkUI {
                     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
                 }
 
-                .close-benchmark-btn:hover {
-                    background: rgba(231, 76, 60, 0.12);
-                    color: #dc2626;
-                    border-color: rgba(231, 76, 60, 0.25);
+                .hide-benchmark-btn:hover {
+                    background: var(--bg-secondary, #f1f5f9);
+                    color: var(--text-primary, #1e293b);
+                    border-color: var(--border-color, #cbd5e1);
                 }
 
                 .benchmark-title {
@@ -779,8 +780,9 @@ class BenchmarkUI {
                         <div class="benchmark-subtitle" data-i18n-copy>LLM Instruction Following Benchmark</div>
                     </div>
                     <div class="header-controls">
-                        <button class="close-benchmark-btn" onclick="event.stopPropagation(); window.benchmarkUI.closeBenchmarkInterface()" data-i18n-copy-attrs="title" title="Close Benchmark Interface">
-                            <i class="fas fa-times"></i>
+                        <button type="button" class="hide-benchmark-btn" data-i18n-copy-attrs="title aria-label"
+                                title="Hide Benchmark Interface" aria-label="Hide Benchmark Interface">
+                            <i class="fas fa-eye-slash" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
@@ -1054,6 +1056,17 @@ class BenchmarkUI {
     return benchmarkInterface;
   }
 
+  hideBenchmarkInterface() {
+    const panel = document.getElementById('benchmarkInterface');
+    if (!panel) return;
+
+    panel.style.setProperty('display', 'none', 'important');
+    const button = document.getElementById('benchmarkBtn');
+    button?.setAttribute('aria-expanded', 'false');
+    button?.focus();
+    this.updateHeaderStatus();
+  }
+
   /**
    * Close benchmark interface
    */
@@ -1126,6 +1139,8 @@ class BenchmarkUI {
     window.benchmarkUI = this;
 
     // Button handlers
+    const hideBtn = document.querySelector('#benchmarkInterface .hide-benchmark-btn');
+    if (hideBtn) hideBtn.onclick = () => this.hideBenchmarkInterface();
     const startBtn = document.getElementById('startBenchmark');
     const pauseBtn = document.getElementById('pauseBenchmark');
     const stopBtn = document.getElementById('stopBenchmark');
