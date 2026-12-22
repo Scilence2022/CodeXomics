@@ -370,9 +370,25 @@ class TrackRenderer {
       });
       buttonsContainer.appendChild(circularBtn);
 
-      // Add restriction sites toggle & set menu controls in Gene Track header (main track only)
       if (!fileId) {
         const geneSettings = this.getTrackSettings('genes');
+        const referenceBtn = document.createElement('button');
+        referenceBtn.type = 'button';
+        referenceBtn.className = 'track-btn track-reference-sequence-btn';
+        referenceBtn.innerHTML = '<i class="fas fa-dna" aria-hidden="true"></i>';
+        const showSequence = Boolean(geneSettings.showSequence);
+        referenceBtn.classList.toggle('active', showSequence);
+        referenceBtn.setAttribute('aria-pressed', String(showSequence));
+        this.setTrackControlHint(referenceBtn, showSequence ? 'Hide reference sequence' : 'Show reference sequence');
+        referenceBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          const current = this.getTrackSettings('genes');
+          const next = { ...current, showSequence: !current.showSequence };
+          this.saveTrackSettings('genes', next);
+          this.applySettingsToTrack('genes', next);
+        });
+        buttonsContainer.appendChild(referenceBtn);
+
         const restrictionGroup = document.createElement('div');
         restrictionGroup.className = 'track-restriction-group';
 
@@ -516,8 +532,8 @@ class TrackRenderer {
     // Hide header button
     const hideHeaderBtn = document.createElement('button');
     hideHeaderBtn.className = 'track-btn track-hide-header-btn';
-    hideHeaderBtn.innerHTML = '<i class="fas fa-minus"></i>';
-    this.setTrackControlHint(hideHeaderBtn, 'Minimize the track header');
+    hideHeaderBtn.innerHTML = '<i class="fas fa-chevron-up"></i>';
+    this.setTrackControlHint(hideHeaderBtn, 'Hide the track header');
     hideHeaderBtn.addEventListener('click', e => {
       e.stopPropagation();
       this.toggleTrackHeader(trackType, hideHeaderBtn);
@@ -1020,7 +1036,7 @@ class TrackRenderer {
     if (trackHeader && hideHeaderBtn) {
       // Hide the header
       trackHeader.style.display = 'none';
-      hideHeaderBtn.innerHTML = '<i class="fas fa-plus"></i>';
+      hideHeaderBtn.innerHTML = '<i class="fas fa-chevron-down"></i>';
       this.setTrackControlHint(hideHeaderBtn, 'Show the track header');
 
       // Add floating button
@@ -2596,8 +2612,8 @@ class TrackRenderer {
     if (isHidden) {
       // Show header
       trackHeader.style.display = '';
-      button.innerHTML = '<i class="fas fa-minus"></i>';
-      this.setTrackControlHint(button, 'Minimize the track header');
+      button.innerHTML = '<i class="fas fa-chevron-up"></i>';
+      this.setTrackControlHint(button, 'Hide the track header');
 
       // Update state
       this.headerStates.set(trackType, false);
@@ -2610,7 +2626,7 @@ class TrackRenderer {
     } else {
       // Hide header
       trackHeader.style.display = 'none';
-      button.innerHTML = '<i class="fas fa-plus"></i>';
+      button.innerHTML = '<i class="fas fa-chevron-down"></i>';
       this.setTrackControlHint(button, 'Show the track header');
 
       // Update state
@@ -2691,7 +2707,7 @@ class TrackRenderer {
 
     const floatingBtn = document.createElement('button');
     floatingBtn.className = 'track-btn floating-header-btn';
-    floatingBtn.innerHTML = '<i class="fas fa-plus"></i>';
+    floatingBtn.innerHTML = '<i class="fas fa-chevron-down"></i>';
     this.setTrackControlHint(floatingBtn, 'Show the track header');
     floatingBtn.style.cssText = `
             position: absolute;
@@ -2725,8 +2741,8 @@ class TrackRenderer {
         // Update the hide header button
         const hideHeaderBtn = trackHeader.querySelector('.track-hide-header-btn');
         if (hideHeaderBtn) {
-          hideHeaderBtn.innerHTML = '<i class="fas fa-minus"></i>';
-          this.setTrackControlHint(hideHeaderBtn, 'Minimize the track header');
+          hideHeaderBtn.innerHTML = '<i class="fas fa-chevron-up"></i>';
+          this.setTrackControlHint(hideHeaderBtn, 'Hide the track header');
         }
 
         // Adjust track content

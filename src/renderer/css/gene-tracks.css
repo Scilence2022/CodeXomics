@@ -898,6 +898,7 @@ svg {
   border-bottom-right-radius: 0;
 }
 
+.track-reference-sequence-btn.active,
 .track-restriction-group .track-restriction-btn.active {
   color: var(--plasmid-enzyme, #0369a1);
   background: color-mix(in srgb, currentColor 15%, var(--bg-primary, white));

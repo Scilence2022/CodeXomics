@@ -30,6 +30,7 @@ describe('Track header controls', () => {
 
     Object.entries(renderer.trackConfig).forEach(([trackType, config]) => {
       const header = renderer.createTrackHeader(config.header, trackType);
+      expect(header.querySelector('.track-hide-header-btn .fa-chevron-up')).toBeTruthy();
       const buttons = header.querySelectorAll('button');
 
       expect(buttons.length, `${trackType} should expose header controls`).toBeGreaterThan(0);
@@ -43,7 +44,22 @@ describe('Track header controls', () => {
     });
   });
 
-  it('redraws restriction sites and the scissors button on each click without navigation', () => {
+  it('hides only the header and restores it with the opposite chevron', () => {
+    const renderer = new TrackRenderer(createGenomeBrowser());
+    const track = document.createElement('div');
+    track.className = 'reads-track';
+    const header = renderer.createTrackHeader('Reads', 'reads');
+    track.append(header);
+    header.querySelector('.track-hide-header-btn').click();
+    expect(header.style.display).toBe('none');
+    expect(track.style.display).toBe('');
+    track.querySelector('.floating-header-btn .fa-chevron-down').click();
+    expect(header.style.display).toBe('');
+    expect(header.querySelector('.track-hide-header-btn .fa-chevron-up')).toBeTruthy();
+    expect(track.querySelector('.floating-header-btn')).toBeNull();
+  });
+
+  function renderGenes() {
     document.body.innerHTML = '<select id="chromosomeSelect"><option>chr1</option></select><main></main>';
     const browser = createGenomeBrowser();
     browser.currentSequence.chr1 = 'AAAAAGAATTCAAAAA';
@@ -56,6 +72,25 @@ describe('Track header controls', () => {
     browser.displayGenomeView = chromosome => container.replaceChildren(renderer.createGeneTrack(chromosome));
     browser.displayGenomeView('chr1');
 
+    return { renderer, container };
+  }
+
+  it('toggles the reference sequence and its saved gene setting across redraws', () => {
+    const { renderer, container } = renderGenes();
+    const reference = () => container.querySelector('.track-reference-sequence-btn');
+    expect(reference().title).toBe('Show reference sequence');
+    for (const visible of [true, false]) {
+      reference().click();
+      expect(renderer.getTrackSettings('genes').showSequence).toBe(visible);
+      expect(reference().getAttribute('aria-pressed')).toBe(String(visible));
+      expect(reference().classList.contains('active')).toBe(visible);
+      expect(reference().title).toBe(visible ? 'Hide reference sequence' : 'Show reference sequence');
+      expect(Boolean(container.querySelector('.genes-sequence-visualization'))).toBe(visible);
+    }
+  });
+
+  it('redraws restriction sites and the scissors button on each click without navigation', () => {
+    const { container } = renderGenes();
     const scissors = () => container.querySelector('.track-restriction-btn');
     expect(scissors().getAttribute('aria-pressed')).toBe('false');
     for (const visible of [true, false]) {
