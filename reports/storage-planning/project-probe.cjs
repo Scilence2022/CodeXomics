@@ -248,6 +248,43 @@ async function processScenario(directory) {
   return outcomes;
 }
 
+// Kill just the synthetic child after publishing its manifest. This also
+// exercises immediate restart with a stale cross-process catalog lock.
+async function crashScenario(directory, dom) {
+  const root = path.join(directory, 'recovery');
+  await fs.mkdir(root);
+  const projectFilePath = path.join(root, 'Project.GAI');
+  const original = { id: 'p', name: 'Before', projectFilePath };
+  await fs.writeFile(path.join(root, 'projects.json'), JSON.stringify({ projects: { p: original } }));
+  const child = `
+    const [modulePath,dir] = process.argv.slice(1);
+    const {readCatalog,patchCatalog,revisions}=require(modulePath);
+    const fs=require('node:fs/promises');
+    (async ()=>{
+      const {projects}=await readCatalog(dir);
+      const change={id:'p',expected:revisions(projects).p,project:{...projects.p,name:'After',hasUnsavedChanges:false}};
+      await patchCatalog(dir,{changes:[change],manifest:{id:'p',content:'after'}},fs.writeFile,async (target,text)=>{
+        await fs.writeFile(target,text);
+        process.kill(process.pid,'SIGKILL');
+      });
+    })().catch(error=>{console.error(error);process.exitCode=1;});
+  `;
+  await assert.rejects(
+    execFile(process.execPath, ['-e', child, require.resolve('../../src/main/project-catalog'), root])
+  );
+  const { readCatalog } = require('../../src/main/project-catalog');
+  const staged = await readCatalog(root);
+  assert.equal(staged.projects.p.hasUnsavedChanges, true);
+  assert.equal(await fs.readFile(projectFilePath, 'utf8'), 'after');
+  const manager = await managerFor(root, dom);
+  assert(await manager.loadProjects());
+  const restored = await readCatalog(root);
+  assert.equal(restored.pendingManifestSaves, undefined);
+  assert.equal(restored.projects.p.name, 'After');
+  assert.equal(restored.projects.p.hasUnsavedChanges, false);
+  return { recovered: true };
+}
+
 async function main() {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'cx-project-probe-'));
   const { window } = new JSDOM();
@@ -260,6 +297,7 @@ async function main() {
         {
           electron: process.versions.electron,
           independentProcesses,
+          interruptedSave: await crashScenario(directory, window),
           current,
           sqlExample: await sqlScenario(directory),
           selection,

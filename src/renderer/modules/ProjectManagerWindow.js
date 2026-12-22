@@ -3764,7 +3764,7 @@ System Information:
             if (!opened.success) throw new Error(opened.error || 'Could not start a new window');
             return { requested: true, newWindow: true };
           }
-          if (automated && this.projects.get(project.id)?.hasUnsavedChanges) {
+          if (this.projects.get(project.id)?.hasUnsavedChanges) {
             throw new Error('Save the pending changes to this project before reopening it');
           }
           if (!automated && this.currentProject && this.currentProject.name) {

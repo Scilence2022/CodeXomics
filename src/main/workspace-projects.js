@@ -38,8 +38,12 @@ async function readProjectsFile(directory) {
   }
 }
 
-async function listWorkspaceProjects(directory) {
-  const data = await readProjectsFile(directory);
+async function listWorkspaceProjects(directory, index = null) {
+  const cached = await index?.query('projects');
+  return cached ?? projectSummaries(await readProjectsFile(directory));
+}
+
+function projectSummaries(data) {
   if (!data) return [];
 
   const projects = [];
@@ -65,4 +69,4 @@ async function getProjectGenomeEntries(directory, projectId) {
   };
 }
 
-module.exports = { listWorkspaceProjects, getProjectGenomeEntries };
+module.exports = { listWorkspaceProjects, getProjectGenomeEntries, projectSummaries };

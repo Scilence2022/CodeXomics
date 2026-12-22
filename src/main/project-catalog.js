@@ -42,13 +42,67 @@ async function withCatalogLock(directory, operation) {
   const file = path.join(directory, 'projects.json');
   const release = await lockfile.lock(file, {
     realpath: false,
-    retries: { retries: 30, minTimeout: 25, maxTimeout: 100 },
+    // A killed writer cannot release the lock. Allow the 10s stale interval
+    // to elapse on an immediate restart without stealing a live writer's lock.
+    stale: 10000,
+    retries: { retries: 120, minTimeout: 25, maxTimeout: 100 },
   });
   try {
     return await operation(await readCatalog(directory), file);
   } finally {
     await release();
   }
+}
+
+async function storeCatalog(data, file, write) {
+  data.catalogGeneration = randomUUID();
+  data.lastSaved = new Date().toISOString();
+  await write(file, JSON.stringify(data, null, 2));
+}
+
+function pendingSaves(data) {
+  const records = data.pendingManifestSaves ?? [];
+  if (!Array.isArray(records)) throw new Error('Invalid project recovery records');
+  return records;
+}
+
+function setPending(data, records) {
+  if (records.length) data.pendingManifestSaves = records;
+  else delete data.pendingManifestSaves;
+}
+
+// A crash can leave a durable draft either before or after publishing the
+// manifest. Recovery may acknowledge an exact match, never write to the path.
+async function recoverCatalog(directory, write, readManifest) {
+  const current = await readCatalog(directory);
+  if (!pendingSaves(current).length) return current;
+  return withCatalogLock(directory, async (data, file) => {
+    const pending = pendingSaves(data);
+    const remaining = [];
+    for (const record of pending) {
+      const { id, draftRevision, sha256, bytes } = record;
+      const project = Object.hasOwn(data.projects, id) && data.projects[id];
+      if (!project?.hasUnsavedChanges || revision(project) !== draftRevision) {
+        remaining.push(record);
+        continue;
+      }
+      try {
+        const content = await readManifest(project.projectFilePath || project.xmlFilePath, bytes);
+        if (content && content.length === bytes && createHash('sha256').update(content).digest('hex') === sha256) {
+          project.hasUnsavedChanges = false;
+          continue;
+        }
+      } catch {
+        // An offline or unauthorized manifest must leave the draft recoverable.
+      }
+      remaining.push(record);
+    }
+    if (remaining.length !== pending.length) {
+      setPending(data, remaining);
+      await storeCatalog(data, file, write);
+    }
+    return data;
+  });
 }
 
 async function patchCatalog(directory, patch, write, publish) {
@@ -83,32 +137,47 @@ async function patchCatalog(directory, patch, write, publish) {
       ids = [id, ...ids.filter(other => other !== id)];
     }
     data.recentProjects = ids.filter(id => Object.hasOwn(data.projects, id)).slice(0, 10);
-    let fileError = null;
+    const pending = pendingSaves(data).filter(record => !updated.has(record.id));
+    setPending(data, pending);
     if (patch.manifest) {
       const { id, content } = patch.manifest;
-      if (!updated.get(id) || typeof content !== 'string') throw new Error('Invalid project file update');
+      if (changes.length !== 1 || !updated.get(id) || typeof content !== 'string') {
+        throw new Error('Invalid project file update');
+      }
       const project = data.projects[id];
+      const draft = { ...project, hasUnsavedChanges: true };
+      const draftRevision = revision(draft);
+      data.projects[id] = draft;
+      setPending(data, [
+        ...pending,
+        {
+          id,
+          draftRevision,
+          sha256: createHash('sha256').update(content).digest('hex'),
+          bytes: Buffer.byteLength(content),
+        },
+      ]);
+      // Fail closed before touching the external file if the draft cannot be persisted.
+      await storeCatalog(data, file, write);
+      let published = false;
       try {
         await publish(project.projectFilePath || project.xmlFilePath, content);
+        published = true;
+        data.projects[id] = project;
+        setPending(data, pending);
+        await storeCatalog(data, file, write);
       } catch (error) {
-        // Retain the draft, as the original autosave path did. The caller
-        // needs its new revision to retry without accepting stale changes.
-        project.hasUnsavedChanges = true;
-        updated.set(id, revision(project));
-        fileError = error.message || 'Project file was not saved';
+        return {
+          success: false,
+          error: published
+            ? 'Project file saved but the catalog update failed: ' + error.message
+            : error.message || 'Project file was not saved',
+          revisions: { [id]: draftRevision },
+          recentProjects: data.recentProjects,
+        };
       }
-    }
-    if (changes.length) {
-      data.catalogGeneration = randomUUID();
-      data.lastSaved = new Date().toISOString();
-      try {
-        await write(file, JSON.stringify(data, null, 2));
-      } catch (error) {
-        if (patch.manifest && !fileError) {
-          throw new Error('Project file saved but the catalog update failed: ' + error.message);
-        }
-        throw error;
-      }
+    } else if (changes.length) {
+      await storeCatalog(data, file, write);
     } else if (recent) {
       await write(
         path.join(directory, 'recent-projects.json'),
@@ -116,11 +185,11 @@ async function patchCatalog(directory, patch, write, publish) {
       );
     }
     return {
-      success: !fileError,
-      error: fileError,
+      success: true,
+      error: null,
       revisions: Object.fromEntries(updated),
       recentProjects: data.recentProjects,
     };
   });
 }
-module.exports = { readCatalog, patchCatalog, revisions };
+module.exports = { readCatalog, recoverCatalog, patchCatalog, revisions };

@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { AnalysisRunStore, computeRunSha256 } = require('../../src/main/analysis-run-store');
+const { WorkspaceReadIndex } = require('../../src/main/workspace-read-index');
 const { WorkspaceChatSessionStore } = require('../../src/main/workspace-chat-session-store');
 
 async function time(operation) {
@@ -21,7 +22,7 @@ async function time(operation) {
 }
 
 async function measureRuns(dir, count, kib) {
-  const storageFilePath = path.join(dir, 'runs.json');
+  const storageFilePath = path.join(dir, 'workspace-analysis-runs.json');
   const store = new AnalysisRunStore({ storageFilePath });
   const runs = Array.from({ length: count }, (_, i) => {
     const run = {
@@ -43,6 +44,9 @@ async function measureRuns(dir, count, kib) {
   const list = () => store.listRuns({ projectId: 'p0', limit });
   const summaries = runs.map(run => store.toSummary(run));
   const cached = () => structuredClone(summaries.filter(s => s.projectIds.includes('p0')).slice(0, limit));
+  const readIndex = new WorkspaceReadIndex(dir);
+  const indexedStore = new AnalysisRunStore({ storageFilePath, readIndex });
+  const workerList = () => indexedStore.listRuns({ projectId: 'p0', limit });
   const db = new DatabaseSync(path.join(dir, 'list-' + count + '-' + kib + '.sqlite'));
   try {
     db.exec(`CREATE TABLE runs (seq INTEGER PRIMARY KEY, summary TEXT, payload TEXT);
@@ -60,6 +64,11 @@ async function measureRuns(dir, count, kib) {
     const query = () => stmt.all('p0', limit).map(row => JSON.parse(row.summary));
     assert.deepEqual(query(), await list());
     assert.deepEqual(cached(), await list());
+    const started = performance.now();
+    const first = await workerList();
+    const workerFirstMs = +(performance.now() - started).toFixed(3);
+    assert.deepEqual(first, await list());
+    assert.deepEqual(await readIndex.query('runs', { projectId: 'p0', limit }), first);
     return {
       count,
       kib,
@@ -67,8 +76,11 @@ async function measureRuns(dir, count, kib) {
       list: await time(list),
       cache: await time(cached),
       sqlite: await time(query),
+      workerFirstMs,
+      worker: await time(workerList),
     };
   } finally {
+    readIndex.close();
     db.close();
   }
 }

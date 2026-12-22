@@ -4,6 +4,7 @@
 const fs = require('node:fs/promises');
 const { captureSummary, normalizeSummaries } = require('./genome-summaries');
 const { compareGenomes } = require('./comparative-genome-service');
+const { WorkspaceReadIndex } = require('./workspace-read-index');
 const { AnalysisRunStore, formatRunMarkdown } = require('./analysis-run-store');
 const { listWorkspaceProjects, getProjectGenomeEntries } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
@@ -60,11 +61,14 @@ function registerWorkspaceChatIpcHandlers({
     new WorkspaceChatSessionStore({
       storageFilePath: path.join(app.getPath('userData'), 'workspace-chat-sessions.json'),
     });
+  const readIndex = app?.getPath && process.versions.electron ? new WorkspaceReadIndex(app.getPath('userData')) : null;
+  if (readIndex) app.once?.('before-quit', () => readIndex.close());
   const runStore =
     analysisRunStore ||
     (app?.getPath
       ? new AnalysisRunStore({
           storageFilePath: path.join(app.getPath('userData'), 'workspace-analysis-runs.json'),
+          readIndex,
         })
       : null);
 
@@ -1128,7 +1132,7 @@ function registerWorkspaceChatIpcHandlers({
   ipcMain.handle('workspace-chat:sessions:list', async () => {
     const sessions = await store.listSessions();
     try {
-      const projects = await listWorkspaceProjects(app.getPath('userData'));
+      const projects = await listWorkspaceProjects(app.getPath('userData'), readIndex);
       return { success: true, sessions, projects };
     } catch (error) {
       console.warn('[WorkspaceChat] Could not read project list:', error.message);

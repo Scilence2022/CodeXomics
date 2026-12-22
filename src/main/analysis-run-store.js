@@ -151,11 +151,12 @@ function formatRunMarkdown(run) {
 
 class AnalysisRunStore {
   /**
-   * @param {{ storageFilePath: string, maxRuns?: number, maxRunBytes?: number }} options
+   * @param {{ storageFilePath: string, maxRuns?: number, maxRunBytes?: number, readIndex?: import('./workspace-read-index').WorkspaceReadIndex | null }} options
    */
-  constructor({ storageFilePath, maxRuns = DEFAULT_MAX_RUNS, maxRunBytes = DEFAULT_MAX_RUN_BYTES }) {
+  constructor({ storageFilePath, maxRuns = DEFAULT_MAX_RUNS, maxRunBytes = DEFAULT_MAX_RUN_BYTES, readIndex = null }) {
     this.storageFilePath = storageFilePath;
     this.maxRuns = maxRuns;
+    this.readIndex = readIndex;
     this.maxRunBytes = maxRunBytes;
     /** @type {Promise<any>} */
     this._writeQueue = Promise.resolve();
@@ -243,6 +244,15 @@ class AnalysisRunStore {
 
   async listRuns({ conversationId = null, projectId = null, limit = 50 } = {}) {
     await this._writeQueue;
+    const capped = Math.trunc(Math.max(1, Math.min(this.maxRuns, Number(limit) || 50)));
+    if (
+      this.readIndex &&
+      (!projectId || typeof projectId === 'string') &&
+      (!conversationId || typeof conversationId === 'string')
+    ) {
+      const summaries = await this.readIndex.query('runs', { projectId, conversationId, limit: capped });
+      if (summaries) return summaries;
+    }
     let runs = await this._readAll();
     if (conversationId) {
       runs = runs.filter(r => r.conversationId === conversationId);
@@ -250,7 +260,6 @@ class AnalysisRunStore {
     if (projectId) {
       runs = runs.filter(r => Array.isArray(r.projectIds) && r.projectIds.includes(projectId));
     }
-    const capped = Math.max(1, Math.min(this.maxRuns, Number(limit) || 50));
     return runs.slice(0, capped).map(r => this.toSummary(r));
   }
 

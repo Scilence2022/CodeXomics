@@ -663,8 +663,18 @@ function registerProjectIpcHandlers(deps) {
 
   ipcMain.handle('loadProjectsData', async () => {
     try {
-      const { readCatalog, revisions } = require('./project-catalog');
-      const data = await readCatalog(app.getPath('userData'));
+      const { recoverCatalog, revisions } = require('./project-catalog');
+      const data = await recoverCatalog(app.getPath('userData'), writeProjectMetadata, async (filePath, bytes) => {
+        const safePath = assertAllowedFileAccess(app, filePath, {
+          operation: 'verify saved project file',
+          capability: FILE_CAPABILITIES.READ,
+          mustExist: true,
+          resolvePhysical: true,
+        });
+        const stats = await fs.promises.stat(safePath);
+        if (!stats.isFile() || stats.size !== bytes) return null;
+        return fs.promises.readFile(safePath);
+      });
       return { success: true, data: JSON.stringify(data), revisions: revisions(data.projects) };
     } catch (error) {
       return { success: false, error: error.message };

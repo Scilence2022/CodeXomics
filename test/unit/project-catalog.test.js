@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { readCatalog, patchCatalog, revisions } from '../../src/main/project-catalog';
+import { readCatalog, recoverCatalog, patchCatalog, revisions } from '../../src/main/project-catalog';
 import ProjectUtils from '../../src/renderer/modules/ProjectUtils';
 import ProjectXMLHandler from '../../src/renderer/modules/ProjectXMLHandler';
 
@@ -61,6 +61,58 @@ describe('Project catalog operations', () => {
     expect((await readCatalog(dir)).recentProjects).toEqual(ids.slice(-10).reverse());
     await Promise.all(['a', 'b'].map(id => save([], { touch: [id] })));
     expect((await readCatalog(dir)).recentProjects.slice(0, 2).sort()).toEqual(['a', 'b']);
+  });
+
+  it('does not publish a manifest without a durable draft', async () => {
+    const publish = vi.fn();
+    await expect(
+      patchCatalog(
+        dir,
+        { changes: [change('a', projects.a)], manifest: { id: 'a', content: 'edit' } },
+        async () => {
+          throw new Error('disk full');
+        },
+        publish
+      )
+    ).rejects.toThrow('disk full');
+    expect(publish).not.toHaveBeenCalled();
+    expect((await readCatalog(dir)).projects).toEqual(projects);
+  });
+
+  it('recovers only matching published bytes, preserving other edits and offline drafts', async () => {
+    const target = path.join(dir, 'Project.GAI');
+    const project = { id: 'a', name: 'New', projectFilePath: target, hasUnsavedChanges: false };
+    const content = '文档';
+    let writes = 0;
+    const interrupted = async (...args) => {
+      if (++writes === 2) throw new Error('interrupted');
+      await fs.writeFile(...args);
+    };
+    const result = await patchCatalog(
+      dir,
+      { changes: [change('a', project)], manifest: { id: 'a', content } },
+      interrupted,
+      fs.writeFile
+    );
+    expect(result.success).toBe(false);
+    const staged = await readCatalog(dir);
+    expect(staged.projects.a.hasUnsavedChanges).toBe(true);
+    expect(revisions(staged.projects).a).toBe(result.revisions.a);
+    await save([change('b', { id: 'b', name: 'Unrelated' })]);
+    const offline = await recoverCatalog(dir, fs.writeFile, async () => {
+      throw new Error('not authorized');
+    });
+    expect(offline.projects.a.hasUnsavedChanges).toBe(true);
+    const recover = () => recoverCatalog(dir, fs.writeFile, location => fs.readFile(location));
+    await fs.writeFile(target, '别的');
+    expect((await recover()).projects.a.hasUnsavedChanges).toBe(true);
+    expect(await fs.readFile(target, 'utf8')).toBe('别的');
+    await fs.writeFile(target, content);
+    const restored = await recover();
+    expect(restored.projects.a).toEqual(project);
+    expect(restored.projects.b.name).toBe('Unrelated');
+    expect(restored.pendingManifestSaves).toBeUndefined();
+    expect(await recover()).toEqual(restored);
   });
 
   it('does not replace a malformed catalog', async () => {
