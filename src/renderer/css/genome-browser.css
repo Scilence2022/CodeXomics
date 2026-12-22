@@ -452,6 +452,25 @@
   margin-left: 0;
 }
 
+#viewerLayouts {
+  display: flex;
+  gap: 2px;
+  padding-inline-end: 6px;
+  border-inline-end: 1px solid var(--border-color);
+}
+
+#viewerLayouts button {
+  color: var(--text-secondary);
+}
+
+#viewerLayouts button[aria-pressed='true'] {
+  color: var(--primary-hover);
+}
+
+#viewerLayouts svg {
+  pointer-events: none;
+}
+
 #genomeToolbar .toolbar-customize {
   margin-inline-start: auto;
 }
