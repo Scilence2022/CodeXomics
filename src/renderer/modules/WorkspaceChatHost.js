@@ -717,53 +717,85 @@ class WorkspaceChatHost {
   wireEditCommandScoping() {
     window.handleWorkspaceChatEditCommand = command => this.handleEditCommand(command);
     document.addEventListener('keydown', event => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
       const key = String(event.key || '').toLowerCase();
-      if (key !== 'c' && key !== 'a') return;
-      if (this.handleEditCommand(key === 'a' ? 'selectAll' : 'copy')) event.preventDefault();
+      if (key === 'a') {
+        if (this.handleSelectAllCommand()) event.preventDefault();
+        return;
+      }
+      if (key !== 'c') return;
+      const text = this.getCopyableSelectionText();
+      if (!text || !navigator.clipboard?.writeText) return;
+      event.preventDefault();
+      Promise.resolve(navigator.clipboard.writeText(text))
+        .then(() => {
+          this.showToast('Text copied to clipboard', 'success');
+        })
+        .catch(() => {
+          try {
+            document.execCommand('copy');
+          } catch (_) {}
+        });
     });
   }
 
-  handleEditCommand(command) {
+  handleSelectAllCommand() {
     const activeElement = document.activeElement;
-    if (command === 'selectAll') {
-      if (
-        !activeElement ||
-        activeElement.matches('input, textarea, button, select, [role="button"], [role="menuitem"], [role="tab"]')
-      ) {
-        return false;
-      }
-      if (activeElement.isContentEditable) {
-        document.execCommand('selectAll');
-        return true;
-      }
-      const region = activeElement.closest('[data-selectable-text]');
-      if (!region) return false;
-      const range = document.createRange();
-      range.selectNodeContents(region);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
+    if (
+      !activeElement ||
+      activeElement.matches('input, textarea, button, select, [role="button"], [role="menuitem"], [role="tab"]')
+    ) {
+      return false;
+    }
+    if (activeElement.isContentEditable) {
+      document.execCommand('selectAll');
       return true;
     }
+    const region = activeElement.closest('[data-selectable-text]');
+    if (!region) return false;
+    const range = document.createRange();
+    range.selectNodeContents(region);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  }
 
-    if (command !== 'copy' || !activeElement) return false;
-    let text = null;
-    if (activeElement.matches('input, textarea')) {
+  getCopyableSelectionText() {
+    const activeElement = document.activeElement;
+    if (activeElement?.matches('input, textarea')) {
       const { selectionStart, selectionEnd, value } = activeElement;
-      if (selectionStart !== null && selectionEnd !== null) text = value.slice(selectionStart, selectionEnd);
-    } else {
-      const selection = window.getSelection();
-      const region = activeElement.closest('[data-selectable-text]');
-      const scope = activeElement.isContentEditable ? activeElement : region;
-      if (!scope || (scope.contains(selection?.anchorNode) && scope.contains(selection?.focusNode))) {
-        text = selection?.toString();
+      if (selectionStart !== null && selectionEnd !== null && selectionEnd > selectionStart) {
+        return value.slice(selectionStart, selectionEnd);
       }
     }
-    if (!text) return false;
-    Promise.resolve(navigator.clipboard.writeText(text)).catch(() => {});
-    this.showToast('Text copied to clipboard', 'success');
-    return true;
+    const selection = window.getSelection();
+    const selected = selection?.toString() || '';
+    if (!selected) return '';
+    if (activeElement && !activeElement.matches('input, textarea')) {
+      const region = activeElement.closest('[data-selectable-text]');
+      const scope = activeElement.isContentEditable ? activeElement : region;
+      if (scope && (!scope.contains(selection?.anchorNode) || !scope.contains(selection?.focusNode))) {
+        return '';
+      }
+    }
+    return selected;
+  }
+
+  async handleEditCommand(command) {
+    if (command === 'selectAll') {
+      return this.handleSelectAllCommand();
+    }
+    if (command !== 'copy') return false;
+    const text = this.getCopyableSelectionText();
+    if (!text || !navigator.clipboard?.writeText) return false;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.showToast('Text copied to clipboard', 'success');
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   async setChatSide(side, persist = true) {

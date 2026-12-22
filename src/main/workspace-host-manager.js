@@ -386,7 +386,7 @@ function updateDocumentMenu(workspace) {
   if (!doc) {
     workspace.restoreMenu?.();
   } else if (Menu) {
-    const minimal = process.platform === 'darwin' ? [{ role: 'appMenu' }] : [];
+    const minimal = process.platform === 'darwin' ? [{ role: 'appMenu' }, { role: 'editMenu' }] : [];
     Menu.setApplicationMenu(doc.menu || Menu.buildFromTemplate(minimal));
   }
 }
@@ -976,21 +976,54 @@ function ensureWorkspaceChatView(workspace) {
 
   attachWorkspaceToggleShortcuts(chatView.webContents, () => workspace);
 
+  const executeChatEditCommand = command => {
+    if (chatView.webContents.isDestroyed()) return;
+    const fallback = () => {
+      if (chatView.webContents.isDestroyed() || typeof chatView.webContents[command] !== 'function') return;
+      chatView.webContents[command]();
+    };
+    if ((command === 'copy' || command === 'selectAll') && typeof chatView.webContents.executeJavaScript === 'function') {
+      chatView.webContents
+        .executeJavaScript(
+          `Promise.resolve(window.handleWorkspaceChatEditCommand?.(${JSON.stringify(command)})).then(result => result === true)`,
+          true
+        )
+        .then(handled => {
+          if (!handled) fallback();
+        })
+        .catch(fallback);
+      return;
+    }
+    fallback();
+  };
+
   chatView.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
     const primary = process.platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta;
     if (!primary || input.alt) return;
-    const key = String(input.key || '').toLowerCase();
-    if (key === 'x' && !input.shift) {
+    let key = String(input.key || '').toLowerCase();
+    if (!/^[a-z]$/.test(key)) {
+      const codeMatch = /^Key([A-Z])$/.exec(String(input.code || ''));
+      if (codeMatch) key = codeMatch[1].toLowerCase();
+    }
+    if (key === 'c' && !input.shift) {
       event.preventDefault();
-      chatView.webContents.cut?.();
+      executeChatEditCommand('copy');
+    } else if (key === 'v' && !input.shift) {
+      event.preventDefault();
+      executeChatEditCommand('paste');
+    } else if (key === 'a' && !input.shift) {
+      event.preventDefault();
+      executeChatEditCommand('selectAll');
+    } else if (key === 'x' && !input.shift) {
+      event.preventDefault();
+      executeChatEditCommand('cut');
     } else if (key === 'z') {
       event.preventDefault();
-      if (input.shift) chatView.webContents.redo?.();
-      else chatView.webContents.undo?.();
+      executeChatEditCommand(input.shift ? 'redo' : 'undo');
     } else if (key === 'y' && process.platform !== 'darwin' && !input.shift) {
       event.preventDefault();
-      chatView.webContents.redo?.();
+      executeChatEditCommand('redo');
     }
   });
 

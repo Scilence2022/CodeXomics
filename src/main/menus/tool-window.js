@@ -3,7 +3,7 @@
 const { app, dialog } = require('electron');
 const { rememberApprovedDialogPaths } = require('../security-utils');
 
-function buildToolWindowMenuTemplate(toolWindow, toolName, deps) {
+function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedWorkspaceChatEditCommand) {
   const template = [
     // Add the CodeXomics brand menu item (macOS only)
     ...(process.platform === 'darwin'
@@ -127,21 +127,27 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps) {
           label: 'Copy',
           accelerator: 'CmdOrCtrl+C',
           click: () => {
-            toolWindow.webContents.send('tool-menu-action', 'copy');
+            if (!executeFocusedWorkspaceChatEditCommand?.('copy')) {
+              toolWindow.webContents.send('tool-menu-action', 'copy');
+            }
           },
         },
         {
           label: 'Paste',
           accelerator: 'CmdOrCtrl+V',
           click: () => {
-            toolWindow.webContents.send('tool-menu-action', 'paste');
+            if (!executeFocusedWorkspaceChatEditCommand?.('paste')) {
+              toolWindow.webContents.send('tool-menu-action', 'paste');
+            }
           },
         },
         {
           label: 'Cut',
           accelerator: 'CmdOrCtrl+X',
           click: () => {
-            toolWindow.webContents.send('tool-menu-action', 'cut');
+            if (!executeFocusedWorkspaceChatEditCommand?.('cut')) {
+              toolWindow.webContents.send('tool-menu-action', 'cut');
+            }
           },
         },
         { type: 'separator' },
@@ -149,7 +155,9 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps) {
           label: 'Select All',
           accelerator: 'CmdOrCtrl+A',
           click: () => {
-            toolWindow.webContents.send('tool-menu-action', 'select-all');
+            if (!executeFocusedWorkspaceChatEditCommand?.('selectAll')) {
+              toolWindow.webContents.send('tool-menu-action', 'select-all');
+            }
           },
         },
         { type: 'separator' },

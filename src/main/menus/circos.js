@@ -22,6 +22,7 @@ function buildCircosPlotterMenuTemplate(circosWindow) {
         { label: 'Close', accelerator: 'CmdOrCtrl+W', click: () => circosWindow.close() },
       ],
     },
+    { role: 'editMenu' },
     {
       label: 'View',
       submenu: [

@@ -2,7 +2,7 @@
 
 const { app } = require('electron');
 
-function buildMCPServerManagerMenuTemplate(mcpWindow, deps) {
+function buildMCPServerManagerMenuTemplate(mcpWindow, deps, executeFocusedWorkspaceChatEditCommand) {
   const template = [
     ...(process.platform === 'darwin'
       ? [
@@ -61,21 +61,27 @@ function buildMCPServerManagerMenuTemplate(mcpWindow, deps) {
           label: 'Copy',
           accelerator: 'CmdOrCtrl+C',
           click: () => {
-            mcpWindow.webContents.send('mcp-server-manager-menu-action', 'copy');
+            if (!executeFocusedWorkspaceChatEditCommand?.('copy')) {
+              mcpWindow.webContents.send('mcp-server-manager-menu-action', 'copy');
+            }
           },
         },
         {
           label: 'Paste',
           accelerator: 'CmdOrCtrl+V',
           click: () => {
-            mcpWindow.webContents.send('mcp-server-manager-menu-action', 'paste');
+            if (!executeFocusedWorkspaceChatEditCommand?.('paste')) {
+              mcpWindow.webContents.send('mcp-server-manager-menu-action', 'paste');
+            }
           },
         },
         {
           label: 'Cut',
           accelerator: 'CmdOrCtrl+X',
           click: () => {
-            mcpWindow.webContents.send('mcp-server-manager-menu-action', 'cut');
+            if (!executeFocusedWorkspaceChatEditCommand?.('cut')) {
+              mcpWindow.webContents.send('mcp-server-manager-menu-action', 'cut');
+            }
           },
         },
         { type: 'separator' },
@@ -83,7 +89,9 @@ function buildMCPServerManagerMenuTemplate(mcpWindow, deps) {
           label: 'Select All',
           accelerator: 'CmdOrCtrl+A',
           click: () => {
-            mcpWindow.webContents.send('mcp-server-manager-menu-action', 'select-all');
+            if (!executeFocusedWorkspaceChatEditCommand?.('selectAll')) {
+              mcpWindow.webContents.send('mcp-server-manager-menu-action', 'select-all');
+            }
           },
         },
       ],
