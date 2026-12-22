@@ -232,7 +232,7 @@ class GeneShapeCreators {
     const clipped = clipLeft || clipRight;
     const parts = [];
     const add = (path, role = 'body') => parts.push({ path, role });
-    const { band, polygon, circle, ellipse } = GeneShapeCreators;
+    const { band, polygon, circle } = GeneShapeCreators;
     let shape = style?.[0];
 
     switch (shape) {
@@ -303,28 +303,13 @@ class GeneShapeCreators {
         );
         break;
       case 'repeat': {
-        const gap = h * 0.14;
-        const unit = h * 1.25;
-        const minSpan = h * 2 + gap;
-        if (!(h > 0) || w < minSpan) {
-          const stackGap = h * 0.07;
-          const row = (h - 2 * stackGap) / 3;
-          for (let i = 0; i < 3; i++) add(band(w, i * (row + stackGap), row, row / 2, clipLeft, clipRight));
-          break;
-        }
-        const count = Math.max(2, Math.round((w + gap) / (unit + gap)));
-        const ovalW = (w - (count - 1) * gap) / count;
-        const ry = h * 0.4;
-        const top = h / 2 - ry;
+        // Fit upright tiles to the visible span, even for a one-base line fragment.
+        const gap = h * 0.1;
+        const count = h > 0 ? Math.max(1, Math.round((w + gap) / (h * 0.4 + gap))) : 1;
+        const tileWidth = (w - (count - 1) * gap) / count;
         for (let i = 0; i < count; i++) {
-          const left = i * (ovalW + gap);
-          const isLeft = i === 0 && clipLeft;
-          const isRight = i === count - 1 && clipRight;
-          if (isLeft || isRight) {
-            add(band(ovalW, top, ry * 2, ry, isLeft, isRight, left));
-          } else {
-            add(ellipse(left + ovalW / 2, h / 2, ovalW / 2, ry));
-          }
+          const x = i * (tileWidth + gap);
+          add(band(tileWidth, 0, h, h * 0.16, i === 0 && clipLeft, i === count - 1 && clipRight, x));
         }
         break;
       }
