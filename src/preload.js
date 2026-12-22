@@ -461,7 +461,8 @@ ipcRenderer.on('project-manager-action', (event, request) => {
 contextBridge.exposeInMainWorld('electronAPI', {
   circosSettings: (action, parameters, deadline) => ipcRenderer.invoke('circos:settings', action, parameters, deadline),
   setCircosWindowVisibility: action => ipcRenderer.invoke('circos:set-window-visibility', action),
-  getCircosGenome: () => ipcRenderer.invoke('get-circos-genome-data'),
+  listCircosGenomes: () => ipcRenderer.invoke('list-genome-windows'),
+  getCircosGenome: windowId => ipcRenderer.invoke('get-circos-genome-data', windowId),
   getCircosTracks: request => ipcRenderer.invoke('get-circos-tracks', request),
   navigateFromCircos: target => ipcRenderer.invoke('circos-navigate', target),
   onCircosMenuAction: callback => ipcRenderer.on('circos-menu-action', (_event, action) => callback(action)),

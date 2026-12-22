@@ -4,7 +4,7 @@ window.CircosSettings = class CircosSettings {
   constructor(plotter, controls, initialLoad) {
     this.plot = plotter;
     this.queue = initialLoad;
-    this.defaultWindowSize = controls.gcWindowSlider[1];
+    this.defaults = Object.fromEntries(Object.values(controls));
     this.inputs = new Map(Object.entries(controls).map(([id, [key]]) => [key, document.getElementById(id)]));
     this.inputs.set('theme', document.getElementById('themeSelect'));
     this.inputs.set('chromosomeOrder', document.getElementById('chromosomeOrderSelect'));
@@ -167,11 +167,11 @@ window.CircosSettings = class CircosSettings {
   async prepareTracks(params) {
     const p = this.plot;
     if (p.source !== 'genome') return {};
-    const next = key => params[key] ?? (!params.reset && p[key]);
-    const windowSize = params.gcWindowSize ?? (params.reset ? this.defaultWindowSize : p.gcWindowSize);
+    const next = key => params[key] ?? (params.reset ? this.defaults[key] : p[key]);
+    const windowSize = next('gcWindowSize');
     const wigName = params.wigName ?? (params.reset ? p.wigNames[0] : p.wigName);
     const needGC =
-      ('gcWindowSize' in params || 'showGCContent' in params || 'showGCSkew' in params) &&
+      (params.reset || 'gcWindowSize' in params || 'showGCContent' in params || 'showGCSkew' in params) &&
       (next('showGCContent') || next('showGCSkew')) &&
       (p.requestedGCWindow !== windowSize || !p.trackData.gc_content || !p.trackData.gc_skew);
     const needWig =

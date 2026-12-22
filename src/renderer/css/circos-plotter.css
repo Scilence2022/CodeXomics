@@ -648,3 +648,20 @@ dialog form {
     width: 300px;
   }
 }
+
+#genomeMenu {
+  max-height: 60vh;
+  max-width: min(420px, 48vw);
+  overflow: auto;
+}
+
+#genomeMenu button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+#genomeMenu [aria-current]::after {
+  content: '✓';
+  margin-left: auto;
+}

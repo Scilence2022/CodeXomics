@@ -4,13 +4,14 @@ const { isMainFrameAtFile } = require('./security-utils');
 
 function registerCircosIpcHandlers({
   ipcMain,
+  windowRegistry,
   genomePage,
   getGenomeSender,
   setCircosWindowVisibility,
   accessCircosSettings,
   getMainGenomeTarget,
 }) {
-  registerCircosIpc(ipcMain);
+  registerCircosIpc(ipcMain, windowRegistry);
   const fromGenome =
     handler =>
     async (event, ...args) => {

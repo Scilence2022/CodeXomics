@@ -86,6 +86,14 @@ describe('Circos settings validation and live state', () => {
     vi.spyOn(settings, 'apply').mockImplementation(() => {});
   });
 
+  it('requests both default GC tracks at the default window size on reset', async () => {
+    expect(controls.showGCContentCheck[1]).toBe(true);
+    expect(controls.showGCSkewCheck[1]).toBe(true);
+    plot.api.getCircosTracks.mockResolvedValue({ success: true, gc_content: [], gc_skew: [] });
+    await settings.prepareTracks({ reset: true });
+    expect(plot.api.getCircosTracks).toHaveBeenCalledWith({ windowSize: controls.gcWindowSlider[1] });
+  });
+
   it('keeps the tool schema aligned with every slider, switch and select in the plotter', () => {
     expect(controls.gcTrackStyleSelect).toEqual(['gcTrackStyle', 'area']);
     const schema = manifest.toolsByName.set_circular_genome_settings.parameters.properties;
@@ -177,4 +185,23 @@ describe('Circos settings validation and live state', () => {
     expect(settings.apply).not.toHaveBeenCalled();
     await expect(settings.execute({ action: 'get', parameters: {} })).resolves.toMatchObject({ success: true });
   });
+});
+
+it('loads a single genome directly and offers newly opened tabs on the next click', async () => {
+  const doc = new DOMParser().parseFromString(fs.readFileSync('src/circos-plotter.html', 'utf8'), 'text/html');
+  const { sandbox } = loadScript('src/circos-plotter.js', { document: doc });
+  const plot = Object.create(vm.runInContext('CircosPlotter.prototype', sandbox));
+  const tabs = [{ windowId: 'a', genomeName: 'Genome' }];
+  plot.api = { listCircosGenomes: async () => tabs };
+  plot.loadCurrentGenomeData = vi.fn();
+  const menu = doc.getElementById('genomeMenu');
+  menu.showPopover = vi.fn();
+  await plot.chooseGenome();
+  expect(plot.loadCurrentGenomeData).toHaveBeenCalledWith({ windowId: 'a' });
+  tabs.push({ windowId: 'b', genomeName: 'Genome' });
+  await plot.chooseGenome();
+  expect(menu.showPopover).toHaveBeenCalledOnce();
+  expect(menu.children).toHaveLength(2);
+  menu.children[1].click();
+  expect(plot.loadCurrentGenomeData).toHaveBeenLastCalledWith({ windowId: 'b' });
 });

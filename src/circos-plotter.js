@@ -17,8 +17,8 @@ const CIRCOS_CONTROLS = {
   showTicksCheck: ['showTicks', false],
   showGenesCheck: ['showGenes', true],
   showLinksCheck: ['showLinks', true],
-  showGCContentCheck: ['showGCContent', false],
-  showGCSkewCheck: ['showGCSkew', false],
+  showGCContentCheck: ['showGCContent', true],
+  showGCSkewCheck: ['showGCSkew', true],
   showWigDataCheck: ['showWigData', false],
   gcTrackStyleSelect: ['gcTrackStyle', 'area'],
   showLegendCheck: ['showLegend', true],
@@ -529,13 +529,16 @@ class CircosPlotter {
 
     const buttons = {
       loadDataBtn: () => this.loadDataFile(),
-      loadCurrentBtn: () => this.loadCurrentGenomeData(),
+      loadCurrentBtn: () => this.chooseGenome(),
       zoomInBtn: () => this.zoomBy(1.5),
       zoomOutBtn: () => this.zoomBy(1 / 1.5),
       exportSvgBtn: () => this.exportSVG(),
       exportPngBtn: () => this.exportPNG(),
       exportDataBtn: () => this.exportData(),
-      resetBtn: () => this.resetPlot(),
+      resetBtn: () => {
+        this.resetPlot();
+        this.loadGCTracks();
+      },
       resetZoomBtn: () => this.resetZoom(),
       helpBtn: () => this.showHelp(),
       shuffleOrderBtn: () => this.shuffleChromosomes(),
@@ -777,14 +780,39 @@ class CircosPlotter {
     }
   }
 
-  async loadCurrentGenomeData({ initial = false } = {}) {
+  async chooseGenome() {
+    if (!this.api?.listCircosGenomes) return this.loadCurrentGenomeData();
+    try {
+      const tabs = await this.api.listCircosGenomes();
+      if (tabs.length <= 1) return this.loadCurrentGenomeData({ windowId: tabs[0]?.windowId });
+      const menu = document.getElementById('genomeMenu');
+      menu.replaceChildren(...tabs.map(({ windowId, genomeName }, index) => {
+        const button = document.createElement('button');
+        button.textContent = `${index + 1}. ${genomeName || windowId}`;
+        button.title = windowId;
+        if (this.source === 'genome' && windowId === this.genomeWindowId) {
+          button.setAttribute('aria-current', 'true');
+        }
+        button.addEventListener('click', () => this.loadCurrentGenomeData({ windowId }));
+        return button;
+      }));
+      menu.showPopover({ source: document.getElementById('loadCurrentBtn') });
+      (menu.querySelector('[aria-current]') || menu.firstElementChild).focus();
+    } catch (error) {
+      this.updateStatus(error.message, 'error');
+    }
+  }
+
+  async loadCurrentGenomeData({ initial = false, windowId } = {}) {
     if (!this.api?.getCircosGenome) return;
     const request = ++this.loadRequest;
     this.updateStatus('Loading current genome…', 'loading');
     try {
-      const result = await this.api.getCircosGenome();
+      const result = await this.api.getCircosGenome(windowId);
       if (request !== this.loadRequest) return;
       if (!result.success) throw new Error(result.error);
+      this.genomeWindowId = result.windowId;
+      if (result.genomeName) result.data.title = result.genomeName;
       this.setData(result.data, 'genome', result.wigTracks);
     } catch (error) {
       if (request === this.loadRequest) this.updateStatus(error.message, initial ? '' : 'error');
@@ -2010,7 +2038,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const actions = {
       'clear-plot': () => plotter.clearPlot(),
       'open-data': () => plotter.loadDataFile(),
-      'load-current': () => plotter.loadCurrentGenomeData(),
+      'load-current': () => plotter.chooseGenome(),
       'export-data': () => plotter.exportData(),
       'export-svg': () => plotter.exportSVG(),
       'export-png': () => plotter.exportPNG(),
