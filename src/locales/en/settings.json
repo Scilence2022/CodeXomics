@@ -2,6 +2,10 @@
   "window": {
     "title": "Settings",
     "open": "Open Settings",
+    "save": "Save",
+    "saveTitle": "Save changes",
+    "saveLabel": "Save changes",
+    "saveDisabled": "No unsaved changes",
     "resetPosition": "Reset Position & Size",
     "resetPositionLabel": "Reset position and size",
     "close": "Close Settings (Esc)",
