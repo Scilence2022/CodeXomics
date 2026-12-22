@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 
-// The index owns no durable data. Worker startup failure (including a runtime
+// The on-disk index is disposable. Worker startup failure (including a runtime
 // without node:sqlite), timeout or a failed refresh uses the original readers.
 class WorkspaceReadIndex {
   constructor(directory, { timeoutMs = 15000, idleMs = 60000 } = {}) {

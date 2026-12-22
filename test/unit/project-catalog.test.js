@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readCatalog, recoverCatalog, patchCatalog, revisions } from '../../src/main/project-catalog';
+import { exportPreviousCatalog } from '../../src/main/project-catalog-backup';
 import ProjectUtils from '../../src/renderer/modules/ProjectUtils';
 import ProjectXMLHandler from '../../src/renderer/modules/ProjectXMLHandler';
 
@@ -22,6 +23,43 @@ describe('Project catalog operations', () => {
 
   const change = (id, project) => ({ id, project, expected: versions[id] });
   const save = (changes, recent) => patchCatalog(dir, { changes, recent }, fs.writeFile);
+
+  it('exports a verified previous snapshot including visits and refuses overwrite or tampering', async () => {
+    await save([], { touch: ['b'] });
+    const before = await readCatalog(dir);
+    await save([change('a', null)]);
+    const output = path.join(dir, 'recovered.json');
+    await exportPreviousCatalog(dir, output);
+    expect(JSON.parse(await fs.readFile(output, 'utf8'))).toMatchObject(before);
+    await expect(exportPreviousCatalog(dir, file)).rejects.toMatchObject({ code: 'EEXIST' });
+    expect((await readCatalog(dir)).projects.a).toBeUndefined();
+    const backup = path.join(dir, 'workspace-storage', 'projects.previous.json');
+    const bytes = await fs.readFile(backup, 'utf8');
+    await fs.writeFile(backup, bytes.replace('Alpha', 'Omega'));
+    await expect(exportPreviousCatalog(dir, output + '.new')).rejects.toThrow('Invalid project catalog backup');
+    await expect(fs.stat(output + '.new')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('stops before publication if the storage folder is redirected', async () => {
+    const target = path.join(dir, 'other');
+    await fs.mkdir(target, { mode: 0o700 });
+    await fs.symlink(target, path.join(dir, 'workspace-storage'), 'junction');
+    const publish = vi.fn();
+    await expect(
+      patchCatalog(
+        dir,
+        {
+          changes: [change('a', projects.a)],
+          manifest: { id: 'a', content: 'new' },
+        },
+        fs.writeFile,
+        publish
+      )
+    ).rejects.toThrow(/private workspace/);
+    expect(publish).not.toHaveBeenCalled();
+    expect(await fs.readdir(target)).toEqual([]);
+    expect((await readCatalog(dir)).projects).toEqual(projects);
+  });
 
   it('selects without rewriting the catalog, changing another name or restoring removed records', async () => {
     const renamed = { ...projects.a, name: 'Revised' };

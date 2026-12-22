@@ -71,6 +71,19 @@ describe('security-utils', () => {
     expect(() => securityUtils.assertAllowedFileAccess(app, blockedPath)).toThrow(/Blocked access/);
   });
 
+  it('protects storage files even through approved roots and symlink aliases', () => {
+    const folder = path.join(app.getPath('userData'), 'workspace-storage');
+    const alias = path.join(app.getPath('documents'), 'alias');
+    fs.mkdirSync(folder);
+    fs.symlinkSync(folder, alias, 'junction');
+    securityUtils.rememberApprovedDialogPaths({ canceled: false, filePaths: [folder, alias] });
+    for (const root of [folder, alias]) {
+      expect(() => securityUtils.assertAllowedFileAccess(app, path.join(root, 'index-v1.sqlite'))).toThrow(
+        /private workspace/
+      );
+    }
+  });
+
   it('treats dialog-approved directories as scoped roots', () => {
     const approvedDir = path.join(rootDir, 'approved-project');
     const approvedChild = path.join(approvedDir, 'genomes', 'sample.fasta');

@@ -2,6 +2,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const { STORAGE_FOLDER } = require('./workspace-storage');
 const { pathToFileURL } = require('url');
 
 class ApprovedPathSet extends Set {
@@ -417,6 +418,21 @@ function assertAllowedFileAccess(app, targetPath, options = {}) {
     throw new Error(`File does not exist: ${resolvedPath}`);
   }
 
+  let userData;
+  try {
+    userData = app.getPath('userData');
+  } catch {
+    // Some standalone callers have no Electron profile.
+  }
+  const physicalPath = resolveFileAccessPath(resolvedPath);
+  if (userData) {
+    const internal = path.join(userData, STORAGE_FOLDER);
+    const physicalInternal = path.join(resolveFileAccessPath(userData), STORAGE_FOLDER);
+    if (isSubPath(internal, resolvedPath) || isSubPath(physicalInternal, physicalPath)) {
+      throw new Error('Blocked access to private workspace storage');
+    }
+  }
+
   if (allowApproved) {
     const grant = permissionBroker.findGrant(resolvedPath, { capability });
     if (grant) {
@@ -425,7 +441,6 @@ function assertAllowedFileAccess(app, targetPath, options = {}) {
   }
 
   const candidateRoots = allowedRoots.filter(root => isSubPath(root, resolvedPath));
-  const physicalPath = candidateRoots.length ? resolveFileAccessPath(resolvedPath) : null;
   const allowed = candidateRoots.some(root => isSubPath(resolveFileAccessPath(root), physicalPath));
   if (!allowed) {
     throw new Error(`Blocked ${operation} outside approved application directories: ${resolvedPath}`);

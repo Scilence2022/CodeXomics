@@ -85,6 +85,74 @@ describe('Workspace read index', () => {
     }
   );
 
+  it.runIf(isBuiltin('node:sqlite'))('shares a persistent snapshot across workers without rewriting hits', async () => {
+    const { DatabaseSync } = require('node:sqlite');
+    const peer = new WorkspaceReadIndex(directory);
+    await original.saveRun({ projectIds: ['p'] });
+    const expected = await original.listRuns();
+    const query = client => client.query('runs', { limit: 5 });
+    try {
+      expect(await Promise.all([query(index), query(peer)])).toEqual([expected, expected]);
+      const file = path.join(directory, 'workspace-storage', 'index-v1.sqlite');
+      const db = new DatabaseSync(file, { readOnly: true });
+      try {
+        const version = () => db.prepare('PRAGMA data_version').get().data_version;
+        const before = version();
+        expect(db.prepare('PRAGMA user_version').get().user_version).toBe(1);
+        expect(db.prepare('SELECT project FROM membership').get().project).toBe('p');
+        index.close();
+        expect(await query(index)).toEqual(expected);
+        expect(version()).toBe(before);
+        await original.saveRun({ projectIds: ['q'] });
+        expect(await query(peer)).toEqual(await original.listRuns());
+        expect(version()).not.toBe(before);
+        expect(await query(index)).toEqual(await original.listRuns());
+      } finally {
+        db.close();
+      }
+    } finally {
+      peer.close();
+    }
+  });
+
+  it.runIf(isBuiltin('node:sqlite'))('preserves future or damaged databases and falls back to JSON', async () => {
+    const { DatabaseSync } = require('node:sqlite');
+    const folder = path.join(directory, 'workspace-storage');
+    await fs.mkdir(folder, { mode: 0o700 });
+    const file = path.join(folder, 'index-v1.sqlite');
+    const db = new DatabaseSync(file);
+    db.exec('PRAGMA application_id=0x43584f49; PRAGMA user_version=99; CREATE TABLE future(id INTEGER)');
+    db.close();
+    await original.saveRun({ projectIds: ['p'] });
+    for (const content of [await fs.readFile(file), Buffer.from('corrupt index')]) {
+      await fs.writeFile(file, content);
+      expect(await index.query('runs', { limit: 10 })).toBeNull();
+      expect(await store.listRuns()).toEqual(await original.listRuns());
+      expect(await fs.readFile(file)).toEqual(content);
+    }
+  });
+
+  it.runIf(isBuiltin('node:sqlite'))('rolls back partial refreshes together with their source stamp', async () => {
+    const { DatabaseSync } = require('node:sqlite');
+    await original.saveRun({ projectIds: ['old'] });
+    const query = () => index.query('runs', { limit: 10 });
+    expect(await query()).toEqual(await original.listRuns());
+    const db = new DatabaseSync(path.join(directory, 'workspace-storage', 'index-v1.sqlite'));
+    try {
+      const snapshot = () => db.prepare('SELECT fingerprint, project FROM sources CROSS JOIN membership').all();
+      const before = snapshot();
+      await original.saveRun({ projectIds: ['new'] });
+      db.exec(`CREATE TRIGGER fail_refresh BEFORE INSERT ON membership WHEN NEW.project='old'
+        BEGIN SELECT RAISE(ABORT, 'simulated failure'); END`);
+      expect(await query()).toBeNull();
+      expect(snapshot()).toEqual(before);
+      db.exec('DROP TRIGGER fail_refresh');
+      expect(await query()).toEqual(await original.listRuns());
+    } finally {
+      db.close();
+    }
+  });
+
   it('falls back to the authoritative store if the worker is unavailable and does not hide malformed archives', async () => {
     await original.saveRun({ projectIds: ['p'] });
     index.start = () => {

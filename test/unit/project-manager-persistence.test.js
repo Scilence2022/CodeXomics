@@ -304,7 +304,12 @@ describe('Project Manager file import and persistence', () => {
 
     expect(project.files).toMatchObject([{ path: sourcePath }]);
     expect(fs.readFileSync(savedPath, 'utf8')).toBe(before);
-    expect(fs.readdirSync(appPaths.userData)).toEqual(['projects.json']);
+    expect(fs.readdirSync(appPaths.userData).sort()).toEqual(['projects.json', 'workspace-storage']);
+    const folder = path.join(appPaths.userData, 'workspace-storage');
+    expect(fs.readdirSync(folder)).toEqual(['projects.previous.json']);
+    expect(JSON.parse(fs.readFileSync(path.join(folder, 'projects.previous.json'), 'utf8')).catalog).toEqual(
+      JSON.parse(before)
+    );
     expect(indicator.textContent).toBe('● Project changes not saved');
     expect(manager.showNotification).toHaveBeenCalledWith(
       expect.stringContaining('Could not save project changes'),

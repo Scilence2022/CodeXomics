@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
+const { backupCatalog } = require('./project-catalog-backup');
 const lockfile = require('proper-lockfile');
 
 function revision(project) {
@@ -108,6 +109,7 @@ async function recoverCatalog(directory, write, readManifest) {
 async function patchCatalog(directory, patch, write, publish) {
   return withCatalogLock(directory, async (data, file) => {
     const { changes, recent } = patch;
+    const previous = changes.length && Object.keys(data.projects).length ? JSON.stringify(data) : null;
     const updated = new Map();
     for (const { id, expected, project } of changes) {
       if (typeof id !== 'string' || !id || (project !== null && project?.id !== id)) {
@@ -157,6 +159,7 @@ async function patchCatalog(directory, patch, write, publish) {
           bytes: Buffer.byteLength(content),
         },
       ]);
+      if (previous) await backupCatalog(directory, previous);
       // Fail closed before touching the external file if the draft cannot be persisted.
       await storeCatalog(data, file, write);
       let published = false;
@@ -177,6 +180,7 @@ async function patchCatalog(directory, patch, write, publish) {
         };
       }
     } else if (changes.length) {
+      if (previous) await backupCatalog(directory, previous);
       await storeCatalog(data, file, write);
     } else if (recent) {
       await write(

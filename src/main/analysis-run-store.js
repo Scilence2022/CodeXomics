@@ -186,6 +186,8 @@ class AnalysisRunStore {
     const payload = JSON.stringify({ schemaVersion: STORE_SCHEMA_VERSION, runs }, null, 2);
     await fs.writeFile(tmpPath, payload, 'utf8');
     await fs.rename(tmpPath, this.storageFilePath);
+    // Refresh after deletion or eviction even if the list view stays closed.
+    this.readIndex?.query('runs', { limit: 0 }).catch(() => {});
   }
 
   toSummary(run) {
