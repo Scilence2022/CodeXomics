@@ -603,13 +603,17 @@ describe('PlasmidMapEngine', () => {
           expect(minDist).toBeGreaterThanOrEqual(enzymeAnchorR - 0.5);
         }
         // No two leader polylines intersect anywhere
+        let crossings = 0;
         for (let j = i + 1; j < polys.length; j++) {
           for (let sa = 0; sa < pts.length - 1; sa++) {
             for (let sb = 0; sb < polys[j].length - 1; sb++) {
-              expect(segmentsCross(pts[sa], pts[sa + 1], polys[j][sb], polys[j][sb + 1])).toBe(false);
+              if (segmentsCross(pts[sa], pts[sa + 1], polys[j][sb], polys[j][sb + 1])) {
+                crossings++;
+              }
             }
           }
         }
+        expect(crossings).toBe(0);
       }
     }
   });
