@@ -409,6 +409,148 @@ describe('workspace title bar shortcut handling', () => {
     handle.webContents.emit('console-message', { level: 'error', message: 'While closed' });
     expect(handle.errorCount).toBe(1);
   });
+
+  it('does not clear the error count when DevTools opens before targets attach and stays synced with ConsoleModel', async () => {
+    vi.useFakeTimers();
+    try {
+      const hosts = createWorkspaceHostHarness();
+      const handle = hosts.createGenomeView({ windowId: 'win_1', activate: true });
+      const workspace = hosts.getWorkspaceForWindowId('win_1');
+
+      const devToolsPayloads = () =>
+        workspace.window.webContents.send.mock.calls
+          .filter(([channel]) => channel === 'workspace-devtools:state-updated')
+          .map(([, payload]) => payload);
+
+      // Accumulate errors before opening DevTools
+      handle.webContents.emit('console-message', { level: 'error', message: 'Err 1' });
+      handle.webContents.emit('console-message', { level: 'error', message: 'Err 2' });
+      expect(handle.errorCount).toBe(2);
+
+      press(handle.webContents, { key: 'F12' });
+      handle.devToolsView.webContents.emit('did-finish-load');
+      const injectedScript = handle.devToolsView.webContents.executeJavaScript.mock.calls.at(-1)?.[0];
+      expect(typeof injectedScript).toBe('string');
+
+      let devToolsErrors = 0;
+      const models = [];
+      const listeners = new Map();
+      const observers = [];
+      const emitEvent = eventName => {
+        for (const fn of listeners.get(eventName) || []) fn();
+      };
+
+      const ConsoleModel = {
+        allErrors: () => devToolsErrors,
+      };
+      const Events = {
+        MessageAdded: 'MessageAdded',
+        MessageUpdated: 'MessageUpdated',
+        ConsoleCleared: 'ConsoleCleared',
+      };
+      const manager = {
+        models: () => models,
+        targets: () => models,
+        addModelListener: (_model, event, fn) => {
+          if (!listeners.has(event)) listeners.set(event, []);
+          listeners.get(event).push(fn);
+        },
+        observeModels: (_model, observer) => {
+          observers.push(observer);
+          for (const m of models) observer.modelAdded?.(m);
+        },
+      };
+
+      let resolveRuntimeEnable;
+      let resolveLogEnable;
+      const mockModel = {
+        target: () => ({
+          runtimeAgent: () => ({
+            invoke_enable: () =>
+              new Promise(resolve => {
+                resolveRuntimeEnable = resolve;
+              }),
+          }),
+          logAgent: () => ({
+            invoke_enable: () =>
+              new Promise(resolve => {
+                resolveLogEnable = resolve;
+              }),
+          }),
+        }),
+      };
+
+      const frontendDispatch = vi.fn();
+      const devToolsWindow = {
+        location: { protocol: 'devtools:' },
+        __codexomicsImportDevToolsSdk: async () => ({
+          TargetManager: { TargetManager: { instance: () => manager } },
+          ConsoleModel: { ConsoleModel, Events },
+        }),
+        InspectorFrontendHost: { sendMessageToBackend: vi.fn() },
+        InspectorFrontendAPI: { dispatchMessage: frontendDispatch },
+      };
+
+      runInNewContext(injectedScript, {
+        window: devToolsWindow,
+        setTimeout,
+        clearTimeout,
+        console: {
+          debug: message => {
+            handle.devToolsView.webContents.emit('console-message', { level: 'verbose', message });
+          },
+        },
+      });
+
+      // Flush async SDK import while targets/models are still empty (just like did-finish-load)
+      await vi.advanceTimersByTimeAsync(500);
+      expect(observers.length).toBe(1);
+
+      // Opening DevTools must NOT clear the count to 0 before targets attach
+      expect(handle.errorCount).toBe(2);
+      expect(devToolsPayloads().some(p => p.devToolsOpen && p.devToolsErrorCount === 0)).toBe(false);
+
+      // Replayed console.clear() during startup must not prematurely clear via fallback hook
+      devToolsWindow.InspectorFrontendAPI.dispatchMessage({
+        method: 'Runtime.consoleAPICalled',
+        params: { type: 'clear' },
+      });
+      expect(handle.errorCount).toBe(2);
+
+      // Target attaches and replays 3 errors (2 console + 1 network) before enable resolves
+      models.push(mockModel);
+      for (const obs of observers) obs.modelAdded?.(mockModel);
+      devToolsErrors = 1;
+      emitEvent(Events.MessageAdded);
+      devToolsErrors = 2;
+      emitEvent(Events.MessageAdded);
+      devToolsErrors = 3;
+      emitEvent(Events.MessageAdded);
+      resolveRuntimeEnable();
+      await vi.advanceTimersByTimeAsync(0);
+      resolveLogEnable();
+      await vi.advanceTimersByTimeAsync(100);
+
+      // Syncs directly to 3 without ever dropping to 0
+      expect(handle.errorCount).toBe(3);
+      expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: true, devToolsErrorCount: 3 });
+      expect(devToolsPayloads().some(p => p.devToolsOpen && p.devToolsErrorCount === 0)).toBe(false);
+
+      // New error while DevTools is open updates count
+      devToolsErrors = 4;
+      emitEvent(Events.MessageAdded);
+      await vi.advanceTimersByTimeAsync(30);
+      expect(handle.errorCount).toBe(4);
+
+      // Clearing console inside DevTools immediately resets count to 0
+      devToolsErrors = 0;
+      emitEvent(Events.ConsoleCleared);
+      expect(handle.errorCount).toBe(0);
+      expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: true, devToolsErrorCount: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('workspace title bar shortcut hints', () => {
