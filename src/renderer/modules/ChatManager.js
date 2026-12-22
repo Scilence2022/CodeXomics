@@ -1164,11 +1164,10 @@ class ChatManager {
   }
 
   async downloadInternetFile(parameters = {}) {
-    if (!this.services || !this.services.file) {
-      console.error('[ChatManager] file not initialized');
-      return;
+    if (this.services?.file?.downloadInternetFile) {
+      return this.services.file.downloadInternetFile(parameters);
     }
-    return this.services.file.downloadInternetFile(parameters);
+    return chatModules.WorkspaceFileService.downloadInternetFile(this, parameters);
   }
 
   viewMarkdownFile(parameters) {
@@ -8375,6 +8374,7 @@ ${coreTools}
       get_skill: () => this.getSkill(parameters),
       download_internet_file: () => this.downloadInternetFile(parameters),
       utility_download_internet_file: () => this.downloadInternetFile(parameters),
+      view_markdown_file: () => this.viewMarkdownFile(parameters),
       utility_toggle_settings_modal: () => this.toggleSettingsModal(parameters),
       utility_toggle_chatbox: () => this.toggleChatBox(parameters),
       utility_set_chatbox_layout: () => this.setChatBoxLayout(parameters),

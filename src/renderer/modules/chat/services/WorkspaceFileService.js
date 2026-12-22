@@ -1,4 +1,76 @@
 class WorkspaceFileService {
+  static async downloadInternetFile(chat, parameters = {}) {
+    const context = parameters.__executionContext;
+    const signal = context?.signal;
+    const commitNotAfter = context?.commitNotAfter ?? context?.requestDeadline;
+    const assertCanStart = () => {
+      signal?.throwIfAborted();
+      if (Number.isFinite(commitNotAfter) && Date.now() >= commitNotAfter) {
+        throw new Error('The MCP request deadline elapsed before the download began');
+      }
+    };
+    try {
+      assertCanStart();
+      let { url, destinationPath, destination_path, savePath, save_path, filename, fileName, file_name } = parameters;
+      destinationPath = destinationPath || destination_path || savePath || save_path;
+      filename = filename || fileName || file_name;
+      if (url) url = url.replace(/[`\s]/g, '');
+      console.log(`📥 [WorkspaceFileService] Downloading file from: ${url}`);
+      if (!url) throw new Error('URL is required for download');
+
+      let usingWorkingDirectoryDestination = false;
+      if (!destinationPath || destinationPath === '.' || destinationPath === './') {
+        destinationPath = WorkspaceFileService.getCurrentWorkingDirectory(chat);
+        usingWorkingDirectoryDestination = true;
+        console.log(`📥 [WorkspaceFileService] No destinationPath given; using working directory: ${destinationPath}`);
+      }
+
+      const win = typeof window !== 'undefined' ? window : null;
+      if (destinationPath && win?.electronAPI?.approveWorkingDirectory) {
+        const approvalResult = await win.electronAPI.approveWorkingDirectory(destinationPath);
+        if (!approvalResult?.success) {
+          const directoryLabel = usingWorkingDirectoryDestination ? 'Working directory' : 'Download destination';
+          throw new Error(approvalResult?.error || `${directoryLabel} is not approved: ${destinationPath}`);
+        }
+        destinationPath = approvalResult.path || destinationPath;
+      }
+
+      assertCanStart();
+      const electronAPI = win?.electronAPI;
+      const ipcRenderer = win?.ipcRenderer;
+      const download =
+        electronAPI?.downloadInternetFile ||
+        (ipcRenderer && (options => ipcRenderer.invoke('download-internet-file', options)));
+      if (!download) throw new Error('electronAPI.downloadInternetFile not available');
+      const requestId = signal ? globalThis.crypto.randomUUID() : undefined;
+      const cancelDownload = () => {
+        const cancellation = electronAPI?.cancelInternetDownload
+          ? electronAPI.cancelInternetDownload(requestId)
+          : ipcRenderer?.invoke('cancel-internet-download', requestId);
+        cancellation?.catch(error => console.warn('Could not cancel download:', error));
+      };
+      signal?.addEventListener('abort', cancelDownload, { once: true });
+      try {
+        const result = await download({ url, destinationPath, filename, commitNotAfter, requestId });
+        if (!result?.success) throw new Error(result?.error || 'Download failed');
+        return {
+          success: true,
+          message: `Successfully downloaded file to: ${result.filePath}`,
+          filePath: result.filePath,
+          filename: result.filename,
+          fileSize: result.fileSize,
+          url,
+          tool: 'download_internet_file',
+        };
+      } finally {
+        signal?.removeEventListener('abort', cancelDownload);
+      }
+    } catch (error) {
+      console.error('❌ [WorkspaceFileService] downloadInternetFile failed:', error);
+      return { success: false, error: error.message, tool: 'download_internet_file' };
+    }
+  }
+
   static async viewMarkdownFile(parameters = {}) {
     try {
       const { filePath, title } = parameters;
