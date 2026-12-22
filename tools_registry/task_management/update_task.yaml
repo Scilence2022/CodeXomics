@@ -8,7 +8,6 @@ surfaces:
   - chatbox
 keywords: ['task', 'todo', 'update', 'status', 'progress', 'complete', 'finish']
 priority: 1
-resident: true
 
 # Tool execution metadata
 execution:

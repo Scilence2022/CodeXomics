@@ -17,6 +17,7 @@ keywords:
   - features
   - what can
 priority: 1
+resident: true
 execution:
   type: client
   timeout: 10000

@@ -240,6 +240,7 @@ class DynamicToolsSnapshotAdapter {
       return {
         ...definitions.reduce((merged, tool) => ({ ...merged, ...tool }), {}),
         ...preferred,
+        resident: definitions.some(tool => tool?.resident === true),
         keywords: [...new Set(definitions.flatMap(tool => tool?.keywords || []))],
         sample_usages: dedupeObjects(definitions.flatMap(tool => tool?.sample_usages || [])),
         parameters: {
@@ -921,18 +922,6 @@ class DynamicToolsSnapshotAdapter {
       selectedNames.add(entry.tool.name);
     }
 
-    // Fallback tools keep a completely unmatched prompt usable. They must not
-    // pad a strong, unambiguous result set with competing capabilities.
-    if (selected.length === 0) {
-      for (const name of this.getFallbackToolNames()) {
-        if (selected.length >= Math.min(10, limit)) break;
-        const fallbackTool = this.toolsByName.get(name);
-        if (fallbackTool && !selected.some(tool => tool.name === name)) {
-          selected.push(fallbackTool);
-        }
-      }
-    }
-
     return selected;
   }
 
@@ -1194,17 +1183,25 @@ class DynamicToolsSnapshotAdapter {
     return { valid: errors.length === 0, errors, schema };
   }
 
-  getFallbackToolNames() {
-    return [
-      'load_genome_file',
-      'load_annotation_file',
-      'navigate_to_position',
-      'get_current_state',
-      'find_gene_by_name',
-      'get_sequence',
-      'compute_gc',
-      'list_available_tools',
-    ];
+  getResidentToolNames(context = {}) {
+    const allowCoordination = this.isAgentSystemEnabled(context);
+    return this.snapshot.tools
+      .filter(tool => tool?.resident === true && (allowCoordination || tool.category !== 'coordination'))
+      .map(tool => tool.name);
+  }
+
+  getRequiredToolNames(context = {}, options = {}) {
+    const required = [];
+    if (this.isMultiGenomeContext(context)) {
+      required.push('compare_genomes', 'run_on_tabs', 'list_genome_tabs');
+    }
+    if (options.includeSkills) {
+      required.push('list_skills', 'get_skill');
+    }
+    if (context.agentSystemEnabled && context.hasWorkspacePeers) {
+      required.push('assign_task_to_agent', 'get_agent_status');
+    }
+    return required;
   }
 
   getRelevantPluginTools(query, maxTools = 10, context = {}) {
@@ -1686,15 +1683,19 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     }
     const selectedTools = this.selectRelevantTools(userQuery, context, options.selectionLimit, retrieval);
     const multiGenomeMode = this.isMultiGenomeContext(context);
-    const required = multiGenomeMode ? ['compare_genomes', 'run_on_tabs', 'list_genome_tabs'] : [];
-    if (options.includeSkills) required.push('list_skills', 'get_skill');
-    if (context.agentSystemEnabled && context.hasWorkspacePeers) {
-      required.push('assign_task_to_agent', 'get_agent_status');
-    }
-    for (const name of required) {
+    const alwaysIncludedNames = [
+      ...this.getResidentToolNames(context),
+      ...this.getRequiredToolNames(context, options),
+    ];
+    for (const name of alwaysIncludedNames) {
       if (selectedTools.some(tool => tool.name === name)) continue;
       const candidate = this.toolsByName.get(name);
-      if (candidate) selectedTools.push({ ...candidate, isBuiltIn: true });
+      if (candidate) {
+        selectedTools.push({
+          ...candidate,
+          isBuiltIn: Boolean(candidate.isBuiltIn || this.builtInTools.builtInToolsMap.has(name)),
+        });
+      }
     }
     const nativeTools = selectedTools
       .map(tool => this.toNativeFunctionTool(tool, { includeWindowRoutingParams: multiGenomeMode }))

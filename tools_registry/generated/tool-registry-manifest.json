@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-21T23:49:29.375Z",
-  "registryHash": "ca34ea513139e6067f3badffe1a418b431abf6407dbc0e1be4d9c857451bd823",
+  "generatedAt": "2026-12-22T02:30:52.807Z",
+  "registryHash": "b7282e06dff86dcc56b3df7b72184907a2ea00f31264cc3f283b028b67504e1d",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -14804,6 +14804,7 @@
         "partial match"
       ],
       "priority": 2,
+      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 10000,
@@ -15484,6 +15485,7 @@
         "overview"
       ],
       "priority": 2,
+      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -23106,6 +23108,7 @@
         "nucleotide"
       ],
       "priority": 1,
+      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -24363,7 +24366,6 @@
         "queue"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -24472,7 +24474,6 @@
         "queue"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 10000,
@@ -24860,7 +24861,6 @@
         "auto_save"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 60000,
@@ -24980,7 +24980,6 @@
         "completed"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -25089,7 +25088,6 @@
         "sequence"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -25347,7 +25345,6 @@
         "position"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -26200,6 +26197,7 @@
         "what can"
       ],
       "priority": 1,
+      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 10000,
@@ -28786,7 +28784,6 @@
         "step"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,
@@ -28901,7 +28898,6 @@
         "delete"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,
@@ -28982,7 +28978,6 @@
         "clear"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,
@@ -29067,7 +29062,6 @@
         "status"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,
@@ -29163,7 +29157,6 @@
         "finish"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,
@@ -44362,6 +44355,7 @@
         "partial match"
       ],
       "priority": 2,
+      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 10000,
@@ -45042,6 +45036,7 @@
         "overview"
       ],
       "priority": 2,
+      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -52664,6 +52659,7 @@
         "nucleotide"
       ],
       "priority": 1,
+      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -53921,7 +53917,6 @@
         "queue"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -54030,7 +54025,6 @@
         "queue"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 10000,
@@ -54418,7 +54412,6 @@
         "auto_save"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 60000,
@@ -54538,7 +54531,6 @@
         "completed"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -54647,7 +54639,6 @@
         "sequence"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -54905,7 +54896,6 @@
         "position"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -55758,6 +55748,7 @@
         "what can"
       ],
       "priority": 1,
+      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 10000,
@@ -58344,7 +58335,6 @@
         "step"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,
@@ -58459,7 +58449,6 @@
         "delete"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,
@@ -58540,7 +58529,6 @@
         "clear"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,
@@ -58625,7 +58613,6 @@
         "status"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,
@@ -58721,7 +58708,6 @@
         "finish"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 5000,

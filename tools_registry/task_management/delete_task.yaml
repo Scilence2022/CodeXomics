@@ -8,7 +8,6 @@ surfaces:
   - chatbox
 keywords: ['task', 'todo', 'delete', 'remove', 'clear']
 priority: 1
-resident: true
 
 # Tool execution metadata
 execution:

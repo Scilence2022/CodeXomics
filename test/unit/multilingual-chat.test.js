@@ -173,7 +173,7 @@ describe('multilingual chat tool requests', () => {
       config: { 'chatboxSettings.dynamicToolsSelectionLimit': 2 },
       responses: [
         ({ options }) => {
-          expect(options.selectedToolNames).toEqual(['open_new_view', 'save_view_state']);
+          expect(options.selectedToolNames.slice(0, 2)).toEqual(['open_new_view', 'save_view_state']);
           return openAiToolCall('open_new_view', { title: '教程，然后关闭' });
         },
         openAiToolCall('save_view_state', { name: '记录' }),
@@ -216,7 +216,7 @@ describe('multilingual chat tool requests', () => {
           return 'open settings modal';
         },
         ({ conversationHistory, options }) => {
-          expect(options.selectedToolNames).toEqual(['toggle_settings_modal']);
+          expect(options.selectedToolNames[0]).toBe('toggle_settings_modal');
           expect(conversationHistory.at(-1).content).toBe(query);
           expect(conversationHistory.some(message => message.content === 'open settings modal')).toBe(false);
           return openAiToolCall('toggle_settings_modal', parameters);
@@ -239,7 +239,10 @@ describe('multilingual chat tool requests', () => {
         ({ conversationHistory, options }) => {
           expect(conversationHistory.at(-1).content).toBe(query);
           const local = harness.chatManager.dynamicTools.selectRelevantTools(query, {}, 24);
-          expect(options.selectedToolNames).toEqual(local.map(tool => tool.name));
+          const expected = [
+            ...new Set([...local.map(tool => tool.name), ...harness.chatManager.dynamicTools.getResidentToolNames()]),
+          ];
+          expect(options.selectedToolNames).toEqual(expected);
           return '请明确您想打开哪项设置。';
         },
       ],

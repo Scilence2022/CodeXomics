@@ -6,6 +6,7 @@ description: "Find the best matching gene name or locus tag across loaded chromo
 category: 'navigation'
 keywords: ['find', 'gene', 'name', 'locus', 'tag', 'search', 'locate', 'gene search', 'fallback', 'partial match']
 priority: 2 # Lower priority than jump_to_gene
+resident: true
 
 # Tool execution metadata
 execution:

@@ -114,8 +114,8 @@ describe('model-facing tool contracts', () => {
       {},
       { nativeFunctionCalling: true, selectionLimit: 1 }
     );
-    expect(prompt.toolsUsed).toEqual(['viewer.compare']);
-    expect(prompt.nativeTools).toEqual([]);
+    expect(prompt.toolsUsed[0]).toBe('viewer.compare');
+    expect(prompt.nativeTools.some(tool => tool.function.name === 'viewer.compare')).toBe(false);
     expect(prompt.systemPrompt).toContain('"required":["title"]');
     expect(a.validateToolCall('viewer.compare', { title: 'Review' }).valid).toBe(true);
     expect(a.validateToolCall('viewer.compare', {}).valid).toBe(false);
