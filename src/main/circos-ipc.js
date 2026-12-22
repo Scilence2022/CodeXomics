@@ -4,26 +4,36 @@ const { isMainFrameAtFile } = require('./security-utils');
 const plotterPage = path.join(__dirname, '..', 'circos-plotter.html');
 const plotterSources = new WeakMap();
 
+function releaseSnapshot({ source, id }) {
+  if (source && !source.isDestroyed() && !source.webContents.isDestroyed()) {
+    source.webContents.executeJavaScript(`window.circosGenome?.close(${JSON.stringify(id)})`).catch(() => {});
+  }
+}
+
 function bindCircosSource(plotter, source) {
   const contents = plotter.webContents;
-  const id = String(contents.id);
-  plotterSources.set(contents, { id, source });
+  const binding = { source, generation: 0 };
+  plotterSources.set(contents, binding);
   plotter.once('closed', () => {
-    if (source && !source.isDestroyed() && !source.webContents.isDestroyed()) {
-      source.webContents.executeJavaScript(`window.circosGenome?.close(${JSON.stringify(id)})`).catch(() => {});
-    }
+    binding.generation++;
+    if (binding.id) releaseSnapshot(binding);
+    plotterSources.delete(contents);
   });
 }
 
-function registerCircosIpc(ipcMain) {
+function registerCircosIpc(ipcMain, windowRegistry) {
   const register = (channel, action, validate) => {
     ipcMain.handle(channel, async (event, input) => {
       try {
         const binding = plotterSources.get(event.sender);
         if (!binding || !isMainFrameAtFile(event, plotterPage)) throw new Error('Invalid circular genome plot window.');
-        const { source, id } = binding;
+        const loading = action === 'load';
+        const source = loading && input !== undefined ? windowRegistry.get(input)?.window : binding.source;
+        // Give concurrent loads distinct snapshots so a late reply cannot replace the selected genome.
+        const generation = loading ? ++binding.generation : binding.generation;
+        const id = loading ? `${event.sender.id}:${generation}` : binding.id;
         if (!source || source.isDestroyed() || source.webContents.isDestroyed()) {
-          throw new Error('The source genome window is closed. Open the circular genome plot from a genome window.');
+          throw new Error('The source genome window is closed. Load another genome.');
         }
         const args = validate ? validate(input) : null;
         const result = await source.webContents.executeJavaScript(`
@@ -36,6 +46,21 @@ function registerCircosIpc(ipcMain) {
             }
           })()
         `);
+        if (loading && result.success) {
+          if (generation !== binding.generation) {
+            releaseSnapshot({ source, id });
+            return { success: false, error: 'Genome load superseded.' };
+          }
+          if (binding.id) releaseSnapshot(binding);
+          Object.assign(binding, { source, id });
+          for (const [windowId, entry] of windowRegistry) {
+            if (entry.window === source) {
+              result.windowId = windowId;
+              result.genomeName = entry.genomeName;
+              break;
+            }
+          }
+        }
         if (action === 'navigate' && result.success) source.focus();
         return result;
       } catch (error) {

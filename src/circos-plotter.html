@@ -41,6 +41,7 @@
         <button id="loadCurrentBtn" data-i18n-copy>
           <i class="fas fa-dna" aria-hidden="true"></i>Load Current Genome
         </button>
+        <div popover id="genomeMenu" class="action-menu"></div>
         <button id="loadDataBtn" data-i18n-copy><i class="fas fa-folder-open" aria-hidden="true"></i>Load Data</button>
         <button id="examplesBtn" popovertarget="examplesMenu" data-i18n-copy>
           Examples<i class="fas fa-chevron-down" aria-hidden="true"></i>
@@ -240,7 +241,7 @@
             <span id="track-color-label" hidden data-i18n-copy>Color</span>
             <div id="controls">
               <div class="checkbox-group gene-track-control" data-track="gc_content">
-                <input type="checkbox" id="showGCContentCheck" />
+                <input type="checkbox" id="showGCContentCheck" checked />
                 <label for="showGCContentCheck" data-i18n-copy>GC Content</label>
                 <input
                   type="color"
@@ -251,7 +252,7 @@
                 />
               </div>
               <div class="checkbox-group gene-track-control" data-track="gc_skew">
-                <input type="checkbox" id="showGCSkewCheck" />
+                <input type="checkbox" id="showGCSkewCheck" checked />
                 <label for="showGCSkewCheck" data-i18n-copy>GC Skew</label>
                 <input
                   type="color"

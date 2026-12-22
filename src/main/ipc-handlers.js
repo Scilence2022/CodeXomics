@@ -790,6 +790,7 @@ function registerIpcHandlers(deps) {
   registerResourcesIpcHandlers({ ipcMain, BrowserWindow, getMainGenomeTarget });
   registerCircosIpcHandlers({
     ipcMain,
+    windowRegistry,
     genomePage,
     getGenomeSender,
     setCircosWindowVisibility,
