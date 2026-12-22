@@ -9,7 +9,6 @@ keywords:
   - sequence
   - auto_save
 priority: 1
-resident: true
 execution:
   type: client
   timeout: 60000

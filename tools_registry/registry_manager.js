@@ -290,7 +290,7 @@ class ToolsRegistryManager {
       return relevantTools;
     } catch (error) {
       console.error('Failed to get relevant tools:', error);
-      return await this.getFallbackTools();
+      return await this.getResidentTools();
     }
   }
 
@@ -1476,25 +1476,16 @@ class ToolsRegistryManager {
   }
 
   /**
-   * Get fallback tools when intent analysis fails
+   * Get resident tools declared with `resident: true` in the registry
    */
-  async getFallbackTools() {
-    const fallbackToolNames = [
-      'navigate_to_position',
-      'get_current_state',
-      'find_gene_by_name',
-      'get_sequence',
-      'compute_gc',
-      'calc_region_gc',
-    ];
-
+  async getResidentTools() {
     const tools = [];
-    for (const toolName of fallbackToolNames) {
+    for (const toolName of this.residentToolNames || []) {
       try {
         const definition = await this.getToolDefinition(toolName);
         tools.push(definition);
       } catch (error) {
-        console.warn(`Failed to load fallback tool ${toolName}:`, error);
+        console.warn(`Failed to load resident tool ${toolName}:`, error);
       }
     }
 

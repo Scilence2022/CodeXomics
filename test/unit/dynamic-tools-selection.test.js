@@ -74,11 +74,83 @@ describe('DynamicToolsSnapshotAdapter relevance selection', () => {
     expect(schema.required).toContain('filePath');
   });
 
-  it('does not select every built-in tool when the prompt has no relevance matches', () => {
+  it('returns no fallback tools from selectRelevantTools when the prompt has no relevance matches', () => {
     const adapter = createAdapter();
     const selected = adapter.selectRelevantTools('tell me a joke');
 
-    expect(selected.map(tool => tool.name)).toEqual(['load_genome_file', 'get_current_state']);
+    expect(selected).toEqual([]);
+  });
+
+  it('always includes resident tools and conditionally required tools in generateDynamicSystemPrompt', async () => {
+    const tools = [
+      { ...createTool('get_current_state', 'Get the current browser state', ['current state']), resident: true },
+      createTool('design_primers', 'Design PCR primers for a target sequence', ['design primers']),
+      createTool('list_skills', 'List available skills', ['skills']),
+      createTool('get_skill', 'Load a skill workflow', ['skill']),
+      createTool('compare_genomes', 'Compare genomes', ['compare']),
+      createTool('run_on_tabs', 'Run on tabs', ['tabs']),
+      createTool('list_genome_tabs', 'List genome tabs', ['tabs']),
+      createTool('assign_task_to_agent', 'Assign task to agent', ['agent']),
+      createTool('get_agent_status', 'Get agent status', ['agent']),
+    ];
+    const adapter = new DynamicToolsSnapshotAdapter(
+      {
+        tools,
+        builtInTools: tools.map(tool => ({ name: tool.name, category: tool.category, priority: tool.priority })),
+        categories: { categories: {} },
+        counts: { tools: tools.length, builtInTools: tools.length },
+      },
+      { agentSystemEnabled: false }
+    );
+
+    // Zero-match prompt gets only resident tools (no fallback)
+    const unmatched = await adapter.generateDynamicSystemPrompt('tell me a joke', {}, { selectionLimit: 4 });
+    expect(unmatched.toolsUsed).toEqual(['get_current_state']);
+
+    // Matched prompt keeps selectionLimit for relevant tools and appends resident + conditional required tools
+    const matched = await adapter.generateDynamicSystemPrompt(
+      'please design primers',
+      {
+        agentSystemEnabled: true,
+        hasWorkspacePeers: true,
+        isWorkspaceChat: true,
+        workspaceScope: { mode: 'all', windowIds: ['w1', 'w2'] },
+        workspaceWindows: [
+          { windowId: 'w1', genomeName: 'G1' },
+          { windowId: 'w2', genomeName: 'G2' },
+        ],
+      },
+      { selectionLimit: 1, includeSkills: true }
+    );
+    expect(matched.toolsUsed).toEqual(
+      expect.arrayContaining([
+        'design_primers',
+        'get_current_state',
+        'compare_genomes',
+        'run_on_tabs',
+        'list_genome_tabs',
+        'list_skills',
+        'get_skill',
+        'assign_task_to_agent',
+        'get_agent_status',
+      ])
+    );
+    expect(new Set(matched.toolsUsed).size).toBe(matched.toolsUsed.length);
+  });
+
+  it('exposes the optimized read-only resident tool set in the generated manifest', () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), 'tools_registry/generated/tool-registry-manifest.json'), 'utf8')
+    );
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, { agentSystemEnabled: false });
+
+    expect(adapter.getResidentToolNames().sort()).toEqual([
+      'find_gene_by_name',
+      'get_current_state',
+      'get_genome_info',
+      'get_sequence',
+      'list_available_tools',
+    ]);
   });
 
   it('selects different relevant tools for different prompts', () => {

@@ -5,7 +5,6 @@ description: 'Copy a sequence region into the sequence-editing clipboard and que
 category: 'sequence_editing'
 keywords: ['copy', 'sequence', 'clipboard', 'edit', 'manipulation', 'action', 'queue']
 priority: 1
-resident: true
 
 # Tool execution metadata
 execution:

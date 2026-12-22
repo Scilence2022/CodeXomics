@@ -5,6 +5,7 @@ description: "Read the nucleotide sequence and length for a genomic interval. Co
 category: 'sequence'
 keywords: ['sequence', 'dna', 'retrieve', 'get', 'extract', 'genomic region', 'nucleotide']
 priority: 1
+resident: true
 
 # Tool execution metadata
 execution:

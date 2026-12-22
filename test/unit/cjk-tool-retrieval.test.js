@@ -61,11 +61,11 @@ describe('Chinese query retrieval', () => {
     expect(select(query)).toContain(expectedTool);
   });
 
-  it('does not collapse to the generic fallback set', () => {
-    const fallback = createAdapter().getFallbackToolNames();
+  it('retrieves relevant tools instead of returning empty or only resident tools', () => {
+    const resident = new Set(createAdapter().getResidentToolNames());
     const selected = select('设计引物');
     expect(selected.length).toBeGreaterThan(0);
-    expect(selected).not.toEqual(fallback.slice(0, selected.length));
+    expect(selected.some(name => !resident.has(name))).toBe(true);
   });
 
   it('still retrieves the same tools for the English phrasing', () => {
