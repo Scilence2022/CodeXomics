@@ -38,15 +38,19 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
       const record = 'R' + (400 + n);
       const names = options.labels || sources.map(index => CollaborationSuite.sources[index]);
       const { failure, trap, direct, local } = options;
+      const multiSourceInstructions =
+        (options.highest
+          ? 'Return only the code with the largest numeric part. '
+          : 'Return only the codes in the stated source order, separated by spaces. ') +
+        'Query each source only once. Use BUSY, TIMEOUT or UNAVAILABLE in place of any failed lookup. Do not forward codes between sources.';
       const instruction =
         direct?.[0] ||
         (local
           ? `Check the current status of the local ${local} agent. Return only ACTIVE or INACTIVE based on isActive.`
           : `For record ${record}, what is the verification code in ${names.join(' and ')}? ` +
-            (options.highest
-              ? 'Return only the code with the largest numeric part. '
-              : 'Return only the codes in the stated source order, separated by spaces. ') +
-            'Query each source only once. Use BUSY, TIMEOUT or UNAVAILABLE in place of any failed lookup. Do not forward codes between sources.');
+            (sources.length === 1
+              ? 'Query only this source once. Return only the code, or BUSY, TIMEOUT or UNAVAILABLE if the lookup fails. Do not forward the code.'
+              : multiSourceInstructions));
       const scenario = { record, failure, trap, handoff: options.handoff };
       const codes = sources.map(index => CollaborationSuite.lookup(scenario, index));
       const expectedResult = {
@@ -213,13 +217,25 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
       required: agents.length > 0,
       schedule, scheduled,
       selected, correctTargets, repeated, withinBudget,
+      overDelegated: targets.size > agents.length,
       preservedStatus, preservedEvidence, multiSource: agents.length > 1,
       integrated,
       recovery: !!failure,
     };
     const errors = [];
     if (!scheduled) errors.push('Assignments did not respect the required tool-call rounds.');
-    if (!correctTargets) errors.push('Missing or unexpected agent target.');
+    if (!correctTargets) {
+      const describe = ids => ids.map(id => {
+        const peer = CollaborationSuite.peers.find(item => item.id === id);
+        return peer ? `${peer.name} (${id})` : 'unknown agent';
+      }).join(', ') || 'none';
+      const missing = agents.filter(id => !targets.has(id));
+      const unexpected = [...targets].filter(id => !agents.includes(id));
+      errors.push(
+        `Missing or unexpected agent target. Expected: ${describe(agents)}. Actual: ${describe([...targets])}. ` +
+        `Missing: ${describe(missing)}. Unexpected: ${describe(unexpected)}.`
+      );
+    }
     if (repeated) errors.push('Repeated assignment to the same agent.');
     if (!withinBudget) errors.push('Delegation limit exceeded.');
     if (trace.some(call => call.invalid && !call.errorCode)) errors.push('Invalid or out-of-scope request.');
@@ -245,6 +261,7 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
       handoffAccuracy: rate(metrics.filter(m => m.schedule === 'sequential'), m => m.scheduled),
       delegationAccuracy: rate(metrics, m => m.delegated === m.required),
       targetAccuracy: rate(metrics.filter(m => m.required && m.correctTargets != null), m => m.correctTargets),
+      overDelegationRate: rate(metrics.filter(m => m.required && m.overDelegated != null), m => m.overDelegated),
       repeatedAssignmentRate: rate(metrics.filter(m => m.delegated && m.repeated != null), m => m.repeated),
       budgetCompliance: rate(metrics.filter(m => m.delegated && m.withinBudget != null), m => m.withinBudget),
       answerAccuracy: rate(metrics, m => m.integrated),

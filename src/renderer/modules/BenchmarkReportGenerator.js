@@ -1289,6 +1289,7 @@ class BenchmarkReportGenerator {
       delegationAccuracy: 'Delegation decision accuracy',
       agentSelectionAccuracy: 'Strict assignment accuracy',
       targetAccuracy: 'Agent target accuracy',
+      overDelegationRate: 'Over-delegation rate',
       repeatedAssignmentRate: 'Delegated responses with repeated assignments',
       budgetCompliance: 'Delegation budget compliance',
       answerAccuracy: 'Final answer accuracy',
