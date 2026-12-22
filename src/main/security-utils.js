@@ -429,12 +429,12 @@ function assertAllowedFileAccess(app, targetPath, options = {}) {
     const internal = path.join(userData, STORAGE_FOLDER);
     const physicalInternal = path.join(resolveFileAccessPath(userData), STORAGE_FOLDER);
     if ([FILE_CAPABILITIES.WRITE, FILE_CAPABILITIES.DELETE].includes(capability)) {
-      for (const name of ['projects.json', 'recent-projects.json']) {
+      for (const name of ['projects.json', 'recent-projects.json', 'workspace-chat-sessions.json']) {
         if (
           path.relative(path.join(userData, name), resolvedPath) === '' ||
           path.relative(path.join(path.dirname(physicalInternal), name), physicalPath) === ''
         ) {
-          throw new Error('Blocked direct changes to project catalog files');
+          throw new Error('Blocked direct changes to protected workspace catalog files');
         }
       }
     }

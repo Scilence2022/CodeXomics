@@ -51,6 +51,15 @@
         >
           <i class="fa-solid fa-plus" aria-hidden="true"></i><span data-i18n-copy>New Project</span>
         </button>
+        <button
+          class="btn"
+          id="storageHealthBtn"
+          onclick="projectManagerWindow.openStorageHealthModal()"
+          title="Storage Health & Maintenance"
+          data-i18n-copy-attrs="title"
+        >
+          <i class="fa-solid fa-database" aria-hidden="true"></i><span data-i18n-copy>Storage</span>
+        </button>
       </div>
       <label class="switch simple-mode" title="Toggle Compact Mode" data-i18n-copy-attrs="title">
         <input type="checkbox" id="compactModeToggle" onchange="projectManagerWindow.toggleCompactMode()" />
@@ -386,6 +395,10 @@
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
         Properties
       </div>
+      <div class="context-menu-item" onclick="projectManagerWindow.openRevisionHistoryModal()" data-i18n-copy>
+        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+        Revision History
+      </div>
       <div class="context-menu-item danger" onclick="projectManagerWindow.deleteProject()" data-i18n-copy>
         <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
         Delete Project
@@ -464,6 +477,81 @@
           </button>
           <button class="btn btn-success" onclick="projectManagerWindow.processFilesWithOptions()" data-i18n-copy>
             Add Files
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Storage Health & Maintenance Modal -->
+    <div id="storageHealthModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 data-i18n-copy>Project Storage Health</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('storageHealthModal')"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <div id="storageHealthBody"></div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="btn btn-secondary"
+            id="storageRefreshBtn"
+            onclick="projectManagerWindow.openStorageHealthModal()"
+            data-i18n-copy
+          >
+            Refresh
+          </button>
+          <button
+            class="btn btn-primary"
+            id="storageCompactBtn"
+            onclick="projectManagerWindow.compactStorageFromModal()"
+            style="display: none"
+            data-i18n-copy
+          >
+            Compact History
+          </button>
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('storageHealthModal')"
+            data-i18n-copy
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Project Revision History Modal -->
+    <div id="revisionHistoryModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="revisionHistoryTitle" data-i18n-copy>Revision History</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('revisionHistoryModal')"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <div id="revisionHistoryBody"></div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('revisionHistoryModal')"
+            data-i18n-copy
+          >
+            Close
           </button>
         </div>
       </div>
@@ -957,7 +1045,6 @@
           });
         }
       });
-
     </script>
 
     <!-- Dependency scripts -->

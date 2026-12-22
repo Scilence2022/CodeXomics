@@ -2,6 +2,21 @@
 
 适用于 CodeXomics v0.800.0，应用源码基线 `a43ade94`。这是[原存储规划](README.md)的补充。保留原方案对离线桌面、用户级 SQLite、文件授权和可逆迁移的约束，调整投入顺序。这里的“项目目录表”指本机登记的项目列表，与磁盘上的项目文件夹分开。
 
+## 第七轮实现进度
+
+按三个方向完成项目管理器可视化维护 UI、聊天会话 SQLite + FTS5 全文检索双后端与可逆迁移、以及默认启用评估与跨平台打包验证门禁。默认仍保持 JSON 为正式数据源，不自动迁移用户数据。
+
+- **项目管理器 UI 接入**。[项目管理器页面](../../src/project-manager.html)与[交互模块](../../src/renderer/modules/ProjectManagerWindow.js)新增工具栏 **Storage** 按钮（打开存储健康与空间清理弹窗）和项目右键 **Revision History** 菜单项（查看历史版本并一键安全回滚为未保存草稿，再由用户显式保存更新 `.GAI`）。
+- **聊天会话 SQLite + FTS5**。新增[聊天会话 SQLite 引擎](../../src/main/workspace-chat-session-sqlite.js)与[迁移服务](../../src/main/workspace-chat-session-migration.js)，在独立工作线程维护 `chat-sessions.sqlite`、`session_projects` 与 `session_fts`（`unicode61` 分词），完整保留乐观锁冲突副本（`Copy of ...` + `checkpointId` 恢复）与 100 条上限。[会话存储](../../src/main/workspace-chat-session-store.js)统一支持 JSON 与 SQLite 双后端，并在 [IPC](../../src/main/ipc-workspace-chat.js)、[preload](../../src/preload.js) 和[维护脚本](../../scripts/migrate-chat-sessions.cjs)开放 `workspace-chat:sessions:search` 检索与 `enable`/`disable`/`health` 命令；[安全模块](../../src/main/security-utils.js)同步禁止普通文件接口直接改写 `workspace-chat-sessions.json`。
+- **打包验证与默认启用评估**。新增[打包与双端门禁验证脚本](../../scripts/verify-storage-packaging.cjs)和[上线就绪评估报告](rollout-readiness.md)，在 Electron 43.8.7（Node 24.22.1 / SQLite 3.53.4）下实测通过零原生插件校验、19 个打包模块核对及项目目录 + 聊天会话端到端升级/检索/清理/降级门禁。
+
+```sh
+node scripts/migrate-chat-sessions.cjs enable "/path/to/userData"
+node scripts/migrate-chat-sessions.cjs search "/path/to/userData" "lacZ"
+node scripts/migrate-chat-sessions.cjs disable "/path/to/userData"
+ELECTRON_RUN_AS_NODE=1 "$(node -p "require('electron')")" scripts/verify-storage-packaging.cjs
+```
+
 ## 第六轮实现进度
 
 补齐 SQLite 目录库的空间控制、版本历史回滚、健康诊断与输入溯源同步，并通过参数化 IPC 与离线维护命令对外开放（不暴露任意 SQL 接口）。默认仍保持 JSON 为正式数据源。

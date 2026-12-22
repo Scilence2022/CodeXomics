@@ -1188,6 +1188,19 @@ function registerWorkspaceChatIpcHandlers({
     return { success: true, ...result };
   });
 
+  ipcMain.handle('workspace-chat:sessions:search', async (_event, payload = {}) => {
+    try {
+      const { backend, results } = await store.searchSessions({
+        query: payload?.query || '',
+        projectId: payload?.projectId || null,
+        limit: payload?.limit,
+      });
+      return { success: true, backend, results };
+    } catch (error) {
+      return { success: false, error: error.message, results: [] };
+    }
+  });
+
   return { store, runStore, activeToolControllers };
 }
 

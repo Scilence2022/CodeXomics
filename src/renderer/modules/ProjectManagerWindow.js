@@ -3955,6 +3955,205 @@ System Information:
   }
 
   /**
+   * Format byte count for storage health display
+   */
+  formatStorageBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+  }
+
+  /**
+   * Open the Storage Health & Maintenance modal
+   */
+  async openStorageHealthModal() {
+    if (!window.electronAPI?.getProjectStorageHealth) {
+      this.showNotification?.('Storage diagnostics are unavailable in this environment', 'warning');
+      return null;
+    }
+    const body = document.getElementById('storageHealthBody');
+    const compactBtn = document.getElementById('storageCompactBtn');
+    if (body) {
+      body.textContent = 'Checking storage health...';
+    }
+    if (compactBtn) {
+      compactBtn.style.display = 'none';
+    }
+    this.showModal('storageHealthModal');
+    const health = await window.electronAPI.getProjectStorageHealth();
+    this.renderStorageHealth(health);
+    return health;
+  }
+
+  renderStorageHealth(health) {
+    const body = document.getElementById('storageHealthBody');
+    const compactBtn = document.getElementById('storageCompactBtn');
+    if (!body) return;
+    body.textContent = '';
+    if (!health || health.success === false) {
+      const msg = document.createElement('p');
+      msg.textContent = `Unable to inspect storage: ${health?.error || 'Unknown error'}`;
+      body.appendChild(msg);
+      return;
+    }
+    const rows = [
+      ['Backend', String(health.backend || 'unknown').toUpperCase()],
+      ['Status', health.ok ? 'Healthy' : `Attention required (${health.error || health.integrityCheck || 'error'})`],
+      ['Disk Usage', this.formatStorageBytes(health.diskBytes)],
+      ['Active Projects', String(health.activeProjects ?? 0)],
+      ['Draft Projects', String(health.drafts ?? 0)],
+      ['Pending Saves', String(health.pendingManifestSaves ?? 0)],
+      ['Stored Revisions', String(health.revisions ?? 0)],
+      ['Member Rows', String(health.fileRows ?? 0)],
+    ];
+    if (health.backend === 'sqlite') {
+      rows.push(['Removed Projects', String(health.removedProjects ?? 0)]);
+      rows.push(['Integrity Check', String(health.integrityCheck || 'unknown')]);
+      rows.push(['Foreign Key Violations', String(health.foreignKeyViolations ?? 0)]);
+      rows.push(['History Links / Inputs', `${health.historyLinks ?? 0} / ${health.inputRows ?? 0}`]);
+    }
+    const list = document.createElement('div');
+    list.style.display = 'grid';
+    list.style.gridTemplateColumns = '1fr 1fr';
+    list.style.gap = '6px 12px';
+    for (const [label, value] of rows) {
+      const dt = document.createElement('strong');
+      dt.textContent = label;
+      const dd = document.createElement('span');
+      dd.textContent = value;
+      list.appendChild(dt);
+      list.appendChild(dd);
+    }
+    body.appendChild(list);
+    if (compactBtn) {
+      compactBtn.style.display = health.backend === 'sqlite' && health.ok ? 'inline-block' : 'none';
+    }
+  }
+
+  async compactStorageFromModal(keepRevisions = 20) {
+    if (!window.electronAPI?.compactProjectStorage) return null;
+    const result = await window.electronAPI.compactProjectStorage({ keepRevisions, vacuum: true });
+    if (!result?.success) {
+      this.showNotification?.(`Compaction failed: ${result?.error || 'Unknown error'}`, 'error');
+      return result;
+    }
+    this.showNotification?.(
+      `Compacted storage: removed ${result.prunedRevisions} old revisions (${this.formatStorageBytes(result.beforeBytes)} -> ${this.formatStorageBytes(result.afterBytes)})`,
+      'success'
+    );
+    await this.openStorageHealthModal();
+    return result;
+  }
+
+  /**
+   * Open the Revision History modal for a project
+   */
+  async openRevisionHistoryModal(projectId = null) {
+    this.hideContextMenus?.();
+    const targetId = projectId || this.contextProject?.id || this.currentProject?.id;
+    if (!targetId) {
+      this.showNotification?.('Select a project to view revision history', 'warning');
+      return null;
+    }
+    if (!window.electronAPI?.listProjectRevisions) {
+      this.showNotification?.('Revision history is unavailable in this environment', 'warning');
+      return null;
+    }
+    const titleEl = document.getElementById('revisionHistoryTitle');
+    const body = document.getElementById('revisionHistoryBody');
+    const project = this.projects.get(targetId);
+    if (titleEl) {
+      titleEl.textContent = `Revision History — ${project?.name || targetId}`;
+    }
+    if (body) {
+      body.textContent = 'Loading revisions...';
+    }
+    this.showModal('revisionHistoryModal');
+    const result = await window.electronAPI.listProjectRevisions(targetId, 20);
+    this.renderRevisionHistory(result);
+    return result;
+  }
+
+  renderRevisionHistory(result) {
+    const body = document.getElementById('revisionHistoryBody');
+    if (!body) return;
+    body.textContent = '';
+    if (!result || result.success === false) {
+      const err = document.createElement('p');
+      err.textContent = `Unable to load revisions: ${result?.error || 'Unknown error'}`;
+      body.appendChild(err);
+      return;
+    }
+    if (!result.exists || !Array.isArray(result.revisions) || !result.revisions.length) {
+      const empty = document.createElement('p');
+      empty.textContent = 'No stored revisions found for this project.';
+      body.appendChild(empty);
+      return;
+    }
+    if (result.backend === 'json') {
+      const note = document.createElement('p');
+      note.textContent =
+        'JSON storage keeps only the current snapshot. Enable SQLite storage to retain and restore historical revisions.';
+      body.appendChild(note);
+    }
+    const list = document.createElement('div');
+    list.style.display = 'flex';
+    list.style.flexDirection = 'column';
+    list.style.gap = '8px';
+    for (const rev of result.revisions) {
+      const row = document.createElement('div');
+      row.style.display = 'flex';
+      row.style.justifyContent = 'space-between';
+      row.style.alignItems = 'center';
+      row.style.padding = '8px';
+      row.style.border = '1px solid var(--border-color, #444)';
+      row.style.borderRadius = '6px';
+
+      const info = document.createElement('div');
+      const heading = document.createElement('strong');
+      const badges = [rev.isCurrent ? 'Current' : null, rev.draft ? 'Draft' : null].filter(Boolean).join(', ');
+      heading.textContent = `v${rev.version} · ${rev.name || result.id}${badges ? ` (${badges})` : ''}`;
+      const meta = document.createElement('div');
+      meta.style.fontSize = '12px';
+      meta.style.opacity = '0.8';
+      meta.textContent = `${rev.fileCount ?? 0} files · ${String(rev.checksum || '').slice(0, 12)}${rev.lastModified ? ` · ${rev.lastModified}` : ''}`;
+      info.appendChild(heading);
+      info.appendChild(meta);
+      row.appendChild(info);
+
+      if (result.backend === 'sqlite' && !rev.isCurrent && !result.removed) {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-secondary';
+        btn.textContent = 'Restore';
+        btn.onclick = () => this.restoreRevisionFromModal(result.id, rev.version, result.currentRevision);
+        row.appendChild(btn);
+      }
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+  }
+
+  async restoreRevisionFromModal(projectId, targetVersion, expectedRevision) {
+    if (!window.electronAPI?.restoreProjectRevision) return null;
+    const res = await window.electronAPI.restoreProjectRevision(projectId, targetVersion, expectedRevision);
+    if (!res?.success) {
+      this.showNotification?.(`Restore failed: ${res?.error || 'Unknown error'}`, 'error');
+      return res;
+    }
+    await this.loadProjects();
+    if (this.projects.has(projectId)) {
+      await this.selectProject(projectId);
+    }
+    this.showNotification?.(
+      `Restored revision v${targetVersion} as v${res.version} (unsaved draft). Save to update the .GAI file.`,
+      'success'
+    );
+    await this.openRevisionHistoryModal(projectId);
+    return res;
+  }
+
+  /**
    * Report issue (for help menu)
    */
   async reportIssue(message) {

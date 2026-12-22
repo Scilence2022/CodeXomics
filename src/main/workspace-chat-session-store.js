@@ -138,9 +138,21 @@ class WorkspaceChatSessionStore {
     return write;
   }
 
-  async listSessions() {
+  async _activeSqlDatabase() {
+    if (path.basename(this.storageFilePath) !== 'workspace-chat-sessions.json') return null;
+    const { activeChatSessionDatabase } = require('./workspace-chat-session-migration');
+    return activeChatSessionDatabase(path.dirname(this.storageFilePath));
+  }
+
+  async listSessions({ projectId = null } = {}) {
+    const database = await this._activeSqlDatabase();
+    if (database) {
+      const { runChatSessionDatabase } = require('./workspace-chat-session-sqlite');
+      return (await runChatSessionDatabase(database, { action: 'list', projectId })).sessions;
+    }
     const sessions = await this._ensureLoaded();
     return sessions
+      .filter(s => !projectId || normalizeProjects(s.projects).some(ref => ref.id === projectId))
       .slice()
       .sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime())
       .map(s => ({
@@ -159,6 +171,11 @@ class WorkspaceChatSessionStore {
 
   async getSession(sessionId, checkpointId) {
     if (!sessionId || typeof sessionId !== 'string') return null;
+    const database = await this._activeSqlDatabase();
+    if (database) {
+      const { runChatSessionDatabase } = require('./workspace-chat-session-sqlite');
+      return (await runChatSessionDatabase(database, { action: 'get', sessionId, checkpointId })).session;
+    }
     const sessions = await this._ensureLoaded();
     // A crash can occur after committing a conflict copy but before the
     // originating window records its new ID.
@@ -168,6 +185,13 @@ class WorkspaceChatSessionStore {
   }
 
   async saveSession(input = {}) {
+    const database = await this._activeSqlDatabase();
+    if (database) {
+      const { runChatSessionDatabase } = require('./workspace-chat-session-sqlite');
+      const result = await runChatSessionDatabase(database, { action: 'save', input });
+      this._cache = null;
+      return result.session;
+    }
     return this._transact(sessions => {
       const now = new Date().toISOString();
       const requestedId = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : `ws_chat_${randomUUID()}`;
@@ -206,6 +230,12 @@ class WorkspaceChatSessionStore {
 
   async deleteSession(sessionId, expectedRevision) {
     if (!sessionId || typeof sessionId !== 'string') return { deleted: false };
+    const database = await this._activeSqlDatabase();
+    if (database) {
+      const { runChatSessionDatabase } = require('./workspace-chat-session-sqlite');
+      this._cache = null;
+      return runChatSessionDatabase(database, { action: 'delete', sessionId, expectedRevision });
+    }
     const result = await this._transact(sessions => {
       const index = sessions.findIndex(s => s.id === sessionId);
       if (index < 0 || (expectedRevision !== undefined && sessions[index].revision !== expectedRevision)) return null;
@@ -216,11 +246,71 @@ class WorkspaceChatSessionStore {
   }
 
   async clearSessions() {
+    const database = await this._activeSqlDatabase();
+    if (database) {
+      const { runChatSessionDatabase } = require('./workspace-chat-session-sqlite');
+      this._cache = null;
+      return runChatSessionDatabase(database, { action: 'clear' });
+    }
     return this._transact(sessions => {
       sessions.length = 0;
       return { cleared: true };
     });
   }
+
+  async searchSessions({ query = '', projectId = null, limit = 20 } = {}) {
+    const trimmed = typeof query === 'string' ? query.trim() : '';
+    const capped = Number.isSafeInteger(limit) ? Math.min(Math.max(limit, 1), 100) : 20;
+    if (!trimmed) return { backend: (await this._activeSqlDatabase()) ? 'sqlite' : 'json', results: [] };
+    const database = await this._activeSqlDatabase();
+    if (database) {
+      const { runChatSessionDatabase } = require('./workspace-chat-session-sqlite');
+      const { results } = await runChatSessionDatabase(database, {
+        action: 'search',
+        query: trimmed,
+        projectId: projectId || null,
+        limit: capped,
+      });
+      return { backend: 'sqlite', results };
+    }
+    const terms = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
+    const sessions = await this._ensureLoaded();
+    const matches = [];
+    for (const s of sessions) {
+      if (projectId && !normalizeProjects(s.projects).some(ref => ref.id === projectId)) continue;
+      const body = (s.messages || []).map(m => m.message || '').join('\n');
+      const haystack = `${s.title || ''}\n${body}`.toLowerCase();
+      if (!terms.every(term => haystack.includes(term))) continue;
+      const matchMsg = (s.messages || []).find(m =>
+        terms.some(term =>
+          String(m.message || '')
+            .toLowerCase()
+            .includes(term)
+        )
+      );
+      matches.push({
+        id: s.id,
+        revision: s.revision,
+        title: s.title,
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+        projects: normalizeProjects(s.projects),
+        scope: normalizeScope(s.scope),
+        messageCount: Array.isArray(s.messages) ? s.messages.length : 0,
+        preview:
+          (Array.isArray(s.messages) ? s.messages.find(m => m.sender === 'user')?.message : '')?.slice(0, 100) || '',
+        snippet: (matchMsg?.message || s.title || '').slice(0, 140),
+      });
+    }
+    matches.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+    return { backend: 'json', results: matches.slice(0, capped) };
+  }
 }
 
-module.exports = { WorkspaceChatSessionStore, normalizeScope };
+module.exports = {
+  WorkspaceChatSessionStore,
+  normalizeScope,
+  normalizeProjects,
+  normalizeMessages,
+  deriveTitle,
+};

@@ -137,6 +137,7 @@ const allowedInvokeChannels = [
   'workspace-chat:sessions:save',
   'workspace-chat:sessions:delete',
   'workspace-chat:sessions:clear',
+  'workspace-chat:sessions:search',
   'window-tabs:list',
   'window-tabs:switch',
   'window-tabs:detach',

@@ -3583,6 +3583,11 @@
     "Select primer pair from library": "从引物库选择引物对",
     "Select primer pair from library…": "从引物库选择引物对…",
     "Single cutters on current record": "当前记录单切点酶",
-    "e.g. GGGG": "例如 GGGG"
+    "e.g. GGGG": "例如 GGGG",
+    "Storage": "存储",
+    "Storage Health & Maintenance": "存储健康与维护",
+    "Revision History": "历史版本",
+    "Project Storage Health": "项目存储健康状态",
+    "Compact History": "清理历史版本"
   }
 }
