@@ -163,6 +163,9 @@ function handleGenomePopup(handle, { url, frameName }) {
   const reader = new WebContentsView({ webPreferences: createExternalToolWebPreferences() });
   restrictExternalToolContents(reader.webContents);
   const close = workspaceHostManager.openCitation(handle, reader, target.hostname, createMenu);
+  if (close?.doc && typeof createWorkspacePanelMenu === 'function') {
+    close.doc.setMenu(createWorkspacePanelMenu(close.doc, 'citation'));
+  }
   reader.webContents.loadURL(target.href).catch(error => {
     if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
     close();

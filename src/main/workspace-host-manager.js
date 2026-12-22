@@ -622,7 +622,7 @@ function syncDocumentZoomForSource(sourceWebContents, zoomLevel) {
 function openCitation(handle, view, title, restoreMenu) {
   const doc = createDocument(handle, view, title, 'citation', restoreMenu);
   doc.focus();
-  return doc.destroy;
+  return Object.assign(() => doc.destroy(), { doc });
 }
 
 function getToolDocuments() {

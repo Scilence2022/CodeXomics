@@ -32,30 +32,71 @@ function buildWorkspacePanelMenuTemplate(doc, kind) {
     if (source && !source.isDestroyed()) source.focus();
   };
 
+  const viewSubmenu =
+    kind === 'citation'
+      ? [
+          {
+            label: 'Back',
+            accelerator: 'CmdOrCtrl+[',
+            click: () => {
+              if (!page || page.isDestroyed()) return;
+              if (page.navigationHistory?.canGoBack?.()) page.navigationHistory.goBack();
+              else if (page.canGoBack?.()) page.goBack();
+            },
+          },
+          {
+            label: 'Forward',
+            accelerator: 'CmdOrCtrl+]',
+            click: () => {
+              if (!page || page.isDestroyed()) return;
+              if (page.navigationHistory?.canGoForward?.()) page.navigationHistory.goForward();
+              else if (page.canGoForward?.()) page.goForward();
+            },
+          },
+          {
+            label: 'Reload',
+            accelerator: 'CmdOrCtrl+R',
+            click: () => {
+              if (page && !page.isDestroyed()) page.reload();
+            },
+          },
+          { type: 'separator' },
+          { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: () => zoom(0.5) },
+          { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => zoom(-0.5) },
+          {
+            label: 'Reset Zoom',
+            accelerator: 'CmdOrCtrl+0',
+            click: () => {
+              if (page && !page.isDestroyed()) page.setZoomLevel(0);
+            },
+          },
+        ]
+      : [
+          { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: () => zoom(0.5) },
+          { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => zoom(-0.5) },
+          {
+            label: 'Reset Zoom',
+            accelerator: 'CmdOrCtrl+0',
+            click: () => {
+              if (page && !page.isDestroyed()) page.setZoomLevel(0);
+            },
+          },
+          { type: 'separator' },
+          {
+            label: 'Toggle Developer Tools',
+            accelerator: process.platform === 'darwin' ? 'Alt+Command+I' : 'Ctrl+Shift+I',
+            click: () => {
+              if (page && !page.isDestroyed()) page.toggleDevTools();
+            },
+          },
+        ];
+
   const template = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { role: 'editMenu' },
     {
       label: 'View',
-      submenu: [
-        { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: () => zoom(0.5) },
-        { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => zoom(-0.5) },
-        {
-          label: 'Reset Zoom',
-          accelerator: 'CmdOrCtrl+0',
-          click: () => {
-            if (page && !page.isDestroyed()) page.setZoomLevel(0);
-          },
-        },
-        { type: 'separator' },
-        {
-          label: 'Toggle Developer Tools',
-          accelerator: process.platform === 'darwin' ? 'Alt+Command+I' : 'Ctrl+Shift+I',
-          click: () => {
-            if (page && !page.isDestroyed()) page.toggleDevTools();
-          },
-        },
-      ],
+      submenu: viewSubmenu,
     },
     ...(kind === 'actions'
       ? [
