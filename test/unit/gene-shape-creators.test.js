@@ -75,6 +75,52 @@ describe('Shared feature glyphs', () => {
     expect(svg).toContain(`fill="${paint.fill}" stroke="none"`);
   });
 
+  it.each([1, -1])(
+    'draws a baseline for promoter span and a fixed-size arrow independent of width on strand %s',
+    strand => {
+      const h = 12;
+      const short = GeneShapeCreators.glyph({ type: 'promoter', strand }, 8, h);
+      const wide = GeneShapeCreators.glyph({ type: 'promoter', strand }, 120, h);
+
+      for (const [glyph, w] of [
+        [short, 8],
+        [wide, 120],
+      ]) {
+        expect(glyph.parts).toHaveLength(2);
+        const line = glyph.parts[0].path;
+        const head = glyph.parts[1].path;
+        const baseY = h * (strand === -1 ? 0.08 : 0.92);
+        const startX = strand === -1 ? w : 0;
+        const endX = strand === -1 ? 0 : w;
+        expect(line[0][0]).toBe('M');
+        expect(line[0][1]).toBeCloseTo(startX, 5);
+        expect(line[0][2]).toBeCloseTo(baseY, 5);
+        expect(line[1][0]).toBe('L');
+        expect(line[1][1]).toBeCloseTo(endX, 5);
+        expect(line[1][2]).toBeCloseTo(baseY, 5);
+        const tipX = head[1][1];
+        expect((tipX - endX) * strand).toBeCloseTo(GeneShapeCreators.promoterArrowLength(h), 5);
+      }
+
+      // Arrowhead geometry is identical regardless of promoter span width
+      const headSpan = glyph => {
+        const xs = glyph.parts[1].path.slice(0, -1).map(([, x]) => x);
+        const ys = glyph.parts[1].path.slice(0, -1).map(([, , y]) => y);
+        return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+      };
+      expect(headSpan(short).w).toBeCloseTo(headSpan(wide).w, 5);
+      expect(headSpan(short).h).toBeCloseTo(headSpan(wide).h, 5);
+
+      // When the 3' end is clipped, only the baseline is drawn
+      const clipped = GeneShapeCreators.glyph({ type: 'promoter', strand }, 40, h, {
+        clipRight: strand === 1,
+        clipLeft: strand === -1,
+      });
+      expect(clipped.parts).toHaveLength(1);
+      expect(clipped.parts[0].path).toHaveLength(2);
+    }
+  );
+
   it('draws repeat regions as a horizontal row of upright rounded rectangles whose count grows with width', () => {
     const h = 12;
     const medium = GeneShapeCreators.glyph({ type: 'repeat_region' }, 40, h);
@@ -92,9 +138,7 @@ describe('Shared feature glyphs', () => {
       expect(part.path[part.path.length - 1]).toEqual(['Z']);
     }
 
-    const xs = wide.parts.flatMap(part =>
-      part.path.filter(cmd => cmd[0] !== 'Z').map(cmd => cmd[cmd.length - 2])
-    );
+    const xs = wide.parts.flatMap(part => part.path.filter(cmd => cmd[0] !== 'Z').map(cmd => cmd[cmd.length - 2]));
     expect(Math.min(...xs)).toBeCloseTo(0, 5);
     expect(Math.max(...xs)).toBeCloseTo(120, 5);
 

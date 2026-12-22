@@ -99,6 +99,10 @@ class GeneShapeCreators {
     return ['promoter', 'terminator', 'regulatory', 'comment'].includes(GeneShapeCreators.type(feature)) ? 8 : 1;
   }
 
+  static promoterArrowLength(h) {
+    return Math.max(12, Math.min(20, h * 1.15));
+  }
+
   // Keep the full coordinates of each visible copy. The glyph clips them at
   // the viewport or sequence-line edges, so only real ends can carry tips.
   static project(feature, viewport, length) {
@@ -239,7 +243,6 @@ class GeneShapeCreators {
       case 'promoter': {
         // Rotate the whole elbow on the reverse strand, including the single vane.
         const reverse = direction === -1;
-        const startVisible = !(reverse ? clipRight : clipLeft);
         const endVisible = !(reverse ? clipLeft : clipRight) && options.headCap !== false;
         const x = value => (reverse ? w - value : value);
         const y = fraction => h * (reverse ? 1 - fraction : fraction);
@@ -249,26 +252,48 @@ class GeneShapeCreators {
           const base = w - Math.min(w * 0.4, h * 0.58, 7);
           const edge = h * 0.32;
           const point = (u, v) => [x(u), reverse ? h - v : v];
-          add(polygon([
-            point(0, h * 0.96),
-            point(0, edge),
-            point(base, edge),
-            point(base, 0),
-            point(w, edge + 1),
-            point(1, edge + 1),
-            point(1, h * 0.96),
-          ]), 'promoterHead');
+          add(
+            polygon([
+              point(0, h * 0.96),
+              point(0, edge),
+              point(base, edge),
+              point(base, 0),
+              point(w, edge + 1),
+              point(1, edge + 1),
+              point(1, h * 0.96),
+            ]),
+            'promoterHead'
+          );
           break;
         }
-        const stem = x(startVisible ? Math.min(0.5, w / 4) : 0);
-        const shaft = y(0.38);
-        const path = [['M', stem, startVisible ? y(0.9) : shaft]];
-        if (startVisible) path.push(['L', stem, shaft]);
-        path.push(['L', x(w), shaft]);
-        add(path, 'promoterLine');
+        // Horizontal baseline marks the promoter's genomic span along the
+        // genome-facing edge; at the 3' end, a vertical stem rises into a
+        // fixed-size bent arrow independent of the promoter's length.
+        const baseY = y(0.92);
+        const shaftY = y(0.32);
+        const path = [
+          ['M', x(0), baseY],
+          ['L', x(w), baseY],
+        ];
         if (endVisible) {
-          const base = x(w - Math.min(w * 0.45, h * 0.55, 8));
-          add(polygon([[base, shaft], [base, y(0.04)], [x(w), shaft]]), 'promoterHead');
+          const arrowLen = GeneShapeCreators.promoterArrowLength(h);
+          const headLen = Math.max(4.5, Math.min(7, h * 0.45));
+          const headHalfH = Math.min(h * 0.28, headLen * 0.65);
+          const tip = x(w + arrowLen);
+          const headBase = x(w + arrowLen - headLen);
+          const shaftEnd = x(w + arrowLen - headLen * 0.6);
+          path.push(['L', x(w), shaftY], ['L', shaftEnd, shaftY]);
+          add(path, 'promoterLine');
+          add(
+            polygon([
+              [headBase, shaftY - headHalfH],
+              [tip, shaftY],
+              [headBase, shaftY + headHalfH],
+            ]),
+            'promoterHead'
+          );
+        } else {
+          add(path, 'promoterLine');
         }
         break;
       }

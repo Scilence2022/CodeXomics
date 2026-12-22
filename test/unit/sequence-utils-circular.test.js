@@ -277,10 +277,23 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(line.querySelectorAll('.gene-promoter')).toHaveLength(2);
     expect(line.querySelector('.gene-indicators .gene-arrow')).toBeTruthy();
     const offsets = utils.getSequenceLineOffsets(index, {
-      baseHeight: 40, proteinHeight: 12, primerHeight: 12, indicatorHeight: 20,
+      baseHeight: 40,
+      proteinHeight: 12,
+      primerHeight: 12,
+      indicatorHeight: 20,
     });
     expect([...offsets]).toEqual([0, 80, 120]);
-    const hidden = utils.renderSequenceLine('AAAAA', 0, 'chr1', genes, [], 10, { showIndicators: false }, new Map(), index[0]);
+    const hidden = utils.renderSequenceLine(
+      'AAAAA',
+      0,
+      'chr1',
+      genes,
+      [],
+      10,
+      { showIndicators: false },
+      new Map(),
+      index[0]
+    );
     expect(hidden.querySelector('.gene-indicator-line')).toBeNull();
   });
 
@@ -331,7 +344,7 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(corners(6)).toEqual(middle.map(() => 4));
   });
 
-  it.each([1, -1])('draws one half-arrow at the true promoter end across lines on strand %s', strand => {
+  it.each([1, -1])('draws one bent arrow at the true promoter end across lines on strand %s', strand => {
     const gene = { type: 'promoter', start: 1, end: 12, strand };
     const render = start => {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -344,9 +357,13 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(first).toHaveLength(1);
     expect(first[0].getAttribute('stroke-width')).toBe('1');
     expect(last).toHaveLength(2);
-    const [base, shaft, , vane, tip] = last[1].getAttribute('d').match(/[\d.]+/g).map(Number);
+    const [base, topY, tip, shaft, , bottomY] = last[1]
+      .getAttribute('d')
+      .match(/-?[\d.]+/g)
+      .map(Number);
     expect((tip - base) * strand).toBeGreaterThan(0);
-    expect((shaft - vane) * strand).toBeGreaterThan(0);
+    expect(topY).toBeLessThan(shaft);
+    expect(bottomY).toBeGreaterThan(shaft);
   });
 
   it('scales arrowheads with bar height and keeps the tip within the feature', () => {
