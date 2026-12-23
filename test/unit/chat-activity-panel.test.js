@@ -3,7 +3,8 @@
  * collapsible block and collapses itself to a summary line when the request
  * finishes. These tests cover the grouping, the summaries, the failure
  * exemption that keeps detail on screen when it matters, the compact detail
- * level, and the sticky expand/collapse preference.
+ * level, and manual header expand/collapse without mutating the auto-collapse
+ * setting.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import '../../src/renderer/modules/chat/services/UIService.js';
@@ -323,14 +324,24 @@ describe('activity panel', () => {
       expect(finished.querySelector('.activity-chevron').classList.contains('fa-chevron-down')).toBe(true);
     });
 
-    it('persists a manual toggle so the next request opens the same way', () => {
+    it('does not disable auto-collapse when a finished panel is manually expanded', () => {
       cm.addThinkingMessage('');
       cm.finalizeCurrentThinkingProcess('req1');
 
       document.querySelector('.thinking-process .thinking-header').click();
 
-      expect(cm.activityAutoCollapse).toBe(false);
-      expect(settings.activityAutoCollapse).toBe(false);
+      expect(cm.activityAutoCollapse).toBe(true);
+      expect(cm.chatBoxSettingsManager.setSetting).not.toHaveBeenCalled();
+      expect(settings.activityAutoCollapse).toBeUndefined();
+
+      cm.conversationState = { currentRequestId: 'req2', startTime: Date.now() };
+      cm.addThinkingMessage('');
+      cm.finalizeCurrentThinkingProcess('req2');
+
+      const panels = document.querySelectorAll('.thinking-process');
+      expect(panels).toHaveLength(2);
+      expect(panels[0].classList.contains('activity-collapsed')).toBe(false);
+      expect(panels[1].classList.contains('activity-collapsed')).toBe(true);
     });
 
     it('does not collapse the whole panel when a round group is toggled', () => {

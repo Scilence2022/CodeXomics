@@ -51,12 +51,6 @@ class ChatActivityPanel {
     const toggle = () => {
       const collapsed = !panel.classList.contains('activity-collapsed');
       chat.setActivityPanelCollapsed(panel, collapsed);
-      // A manual toggle on a finished panel is a standing preference: the next
-      // request's panel opens the same way instead of snapping back.
-      if (panel.classList.contains('thinking-completed')) {
-        chat.activityAutoCollapse = collapsed;
-        chat.chatBoxSettingsManager?.setSetting?.('activityAutoCollapse', collapsed);
-      }
     };
 
     header.addEventListener('click', toggle);

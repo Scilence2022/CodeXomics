@@ -1840,7 +1840,7 @@
     "Leave blank to use the genomic binding window. Enter a sequence here when the primer contains intentional base differences.": "留空时使用基因组结合区间。若引物含有特意引入的碱基差异，请填写引物序列。",
     "Leave empty": "留空",
     "Leave empty to use current working directory...": "留空以使用当前工作目录…",
-    "Leave only the summary line once the run ends; a run with a failed tool stays expanded. Clicking a finished panel's header also updates this setting.": "运行结束后只显示摘要。包含失败工具的运行会保持展开。点击已结束面板的标题也可更新此设置。",
+    "Leave only the summary line once the run ends; a run with a failed tool stays expanded.": "运行结束后只显示摘要。包含失败工具的运行会保持展开。",
     "Legacy Models": "旧版模型",
     "Legacy Reconnection Delay (seconds):": "旧版服务器重连间隔（秒）：",
     "Legacy Server URL:": "旧版服务器 URL：",

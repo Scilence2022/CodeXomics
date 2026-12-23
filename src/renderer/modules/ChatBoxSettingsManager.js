@@ -680,7 +680,7 @@ class ChatBoxSettingsManager {
                                         <input type="checkbox" id="activityAutoCollapse" class="setting-checkbox">
                                         Collapse activity when a request finishes
                                     </label>
-                                    <small class="help-text" data-i18n-copy>Leave only the summary line once the run ends; a run with a failed tool stays expanded. Clicking a finished panel's header also updates this setting.</small>
+                                    <small class="help-text" data-i18n-copy>Leave only the summary line once the run ends; a run with a failed tool stays expanded.</small>
                                 </div>
 
                                 <div class="form-group">
