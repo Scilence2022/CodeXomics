@@ -726,18 +726,280 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
 }
 
 #workspaceProjectSummary,
-.workspace-project-names,
-#workspaceChatProjects {
+.workspace-project-names {
   flex-basis: 100%;
   font-size: 11px;
   color: var(--text-secondary, #6b7280);
   overflow-wrap: anywhere;
 }
 
-#workspaceChatProjects {
+/* Interactive Project Context Bar inside Scope Bar */
+.workspace-project-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color, #e5e7eb) 70%, transparent);
+}
+
+.workspace-project-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workspace-project-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.workspace-project-label i {
+  color: var(--primary-color, #3b82f6);
+}
+
+.workspace-project-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 2px 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-primary, #1f2937);
+  background: var(--bg-primary, #ffffff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.workspace-project-select:hover,
+.workspace-project-select:focus-visible {
+  border-color: var(--primary-color, #3b82f6);
+  outline: none;
+}
+
+.workspace-project-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-project-meta-row:empty,
+.workspace-project-meta-row:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.workspace-project-chips:not([hidden]) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workspace-project-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--primary-color, #3b82f6);
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 10%, var(--bg-primary, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--primary-color, #3b82f6) 32%, var(--border-color, #e5e7eb));
+}
+
+.workspace-project-chip.is-missing {
+  color: var(--text-secondary, #6b7280);
+  background: var(--bg-tertiary, #f1f5f9);
+  border-style: dashed;
+}
+
+.workspace-project-chip-name {
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 170px;
+}
+
+.workspace-project-chip-remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0 2px;
+  border-radius: 999px;
+}
+
+.workspace-project-chip-remove:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.workspace-project-load-btn:not([hidden]) {
+  border: 0;
+  background: transparent;
+  color: var(--primary-color, #3b82f6);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.workspace-project-load-btn:hover {
+  text-decoration: underline;
+}
+
+.workspace-project-load-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+  text-decoration: none;
+}
+
+/* Split New Chat button with upward project picker popover */
+.workspace-new-chat-split {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.workspace-new-chat-split > #newChatBtn {
+  flex: 1 1 auto;
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  margin-right: 0 !important;
+}
+
+.workspace-new-chat-caret {
+  flex: 0 0 auto !important;
+  min-width: 24px !important;
+  padding: 0 7px !important;
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.28) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+}
+
+.workspace-new-chat-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  min-width: 230px;
+  max-width: min(320px, calc(100vw - 24px));
+  z-index: 50;
+  background: var(--bg-primary, #ffffff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workspace-new-chat-menu[hidden] {
+  display: none;
+}
+
+.workspace-new-chat-menu-header,
+.workspace-new-chat-menu-section {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary, #6b7280);
+  padding: 4px 8px 2px;
+}
+
+.workspace-new-chat-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.workspace-new-chat-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary, #1f2937);
+  font-size: 12px;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.workspace-new-chat-menu-item:hover,
+.workspace-new-chat-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 10%, var(--bg-secondary, #f8fafc));
+  color: var(--primary-color, #3b82f6);
+  outline: none;
+}
+
+.workspace-new-chat-menu-item i {
+  font-size: 11px;
+  opacity: 0.8;
+  flex-shrink: 0;
+}
+
+.workspace-new-chat-menu-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-new-chat-menu-meta {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--text-secondary, #6b7280);
+  background: var(--bg-tertiary, #f1f5f9);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.workspace-new-chat-menu-divider {
+  height: 1px;
+  background: var(--border-color, #e5e7eb);
+  margin: 3px 4px;
+}
+
+.workspace-new-chat-menu-empty {
+  padding: 6px 8px;
+  font-size: 11.5px;
+  color: var(--text-secondary, #6b7280);
+  font-style: italic;
+}
+
+.workspace-new-chat-menu-footer {
+  color: var(--text-secondary, #6b7280);
+  font-size: 11.5px;
 }
 
 .workspace-sessions-drawer button[hidden] {

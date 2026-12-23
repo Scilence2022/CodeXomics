@@ -129,6 +129,7 @@ class WorkspaceChatHost {
     this.wireSessionPersistence();
     this.wireIpcListeners();
     await this.refreshWorkspaceState();
+    await this.projectPicker.refreshProjects();
     await this.ipc.invoke('workspace-chat:agent-ready');
     if (this.configManager.config.chat.pendingCheckpointId) {
       this.saveCurrentSession().catch(error => this.reportSaveError(error));
@@ -377,7 +378,22 @@ class WorkspaceChatHost {
     scopeBar.id = 'workspaceScopeBar';
     scopeBar.className = 'workspace-scope-bar';
     scopeBar.innerHTML = `
-      <div id="workspaceChatProjects" hidden></div>
+      <div class="workspace-project-bar" id="workspaceProjectBar">
+        <div class="workspace-project-row">
+          <span class="workspace-project-label">
+            <i class="fas fa-folder-open" aria-hidden="true"></i>
+            <span data-i18n-copy>Project</span>
+          </span>
+          <select id="workspaceActiveProjectSelect" class="workspace-project-select" aria-label="Chat project"></select>
+          <button type="button" id="workspaceProjectHistoryBtn" class="workspace-scope-refresh-btn" title="Workspace Sessions">
+            <i class="fas fa-history" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="workspace-project-meta-row">
+          <div id="workspaceChatProjects" class="workspace-project-chips" hidden></div>
+          <button type="button" id="workspaceLoadProjectGenomesBtn" class="workspace-project-load-btn" hidden></button>
+        </div>
+      </div>
       <div class="workspace-scope-header">
         <span class="workspace-scope-label">
           <i class="fas fa-dna" aria-hidden="true"></i>
@@ -549,11 +565,7 @@ class WorkspaceChatHost {
     const hintEl = document.getElementById('workspaceScopeHint');
     if (!scopeBar || !pillsContainer || !hintEl || !this.chatManager) return;
 
-    const badge = document.getElementById('workspaceChatProjects');
-    const names = this.projectPicker?.names(this.conversation?.projects);
-    badge.hidden = !names;
-    badge.textContent = names ? `${this.projectPicker.copy('Projects')} · ${names}` : '';
-    badge.title = badge.textContent;
+    this.projectPicker?.renderProjectBar?.();
     const scope = this.chatManager.getWorkspaceScope();
     const windows = Array.isArray(scope.windows) ? scope.windows : [];
     const activeWindowId = scope.activeWindowId || null;
@@ -699,9 +711,15 @@ class WorkspaceChatHost {
       hintEl.innerHTML = `<span><strong>${windows.length} tabs</strong> in scope</span>`;
     } else {
       if (scope.unresolvedCount || !inScopeCount || inScopeCount !== selectedSet.size) {
-        hintEl.textContent = scope.unresolvedCount
-          ? `Selection unavailable. ${scope.unresolvedCount} missing, changed or ambiguous. Reselect tabs to continue.`
-          : 'Selection unavailable. Choose open tabs to continue.';
+        if (!scope.unresolvedCount && selectedSet.size === 0 && this.conversation?.projects?.length > 0) {
+          hintEl.textContent = this.projectPicker.copy(
+            'No project genomes open. Load project genomes above or select tabs.'
+          );
+        } else {
+          hintEl.textContent = scope.unresolvedCount
+            ? `Selection unavailable. ${scope.unresolvedCount} missing, changed or ambiguous. Reselect tabs to continue.`
+            : 'Selection unavailable. Choose open tabs to continue.';
+        }
         return;
       }
       hintEl.innerHTML = `<span><strong>${inScopeCount} of ${windows.length}</strong> tabs selected</span>`;
@@ -856,6 +874,74 @@ class WorkspaceChatHost {
     document.body.classList.add(platformClass);
   }
 
+  mountNewChatProjectMenu() {
+    const newChatBtn = document.getElementById('newChatBtn');
+    if (!newChatBtn || document.getElementById('newChatProjectMenuBtn')) return;
+
+    const split = document.createElement('div');
+    split.className = 'workspace-new-chat-split';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.id = 'newChatProjectMenuBtn';
+    toggleBtn.className = 'btn btn-sm btn-primary workspace-new-chat-caret';
+    toggleBtn.title = this.projectPicker.copy('New chat with project…');
+    toggleBtn.setAttribute('aria-label', toggleBtn.title);
+    toggleBtn.setAttribute('aria-haspopup', 'menu');
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    toggleBtn.innerHTML = '<i class="fas fa-chevron-up" aria-hidden="true"></i>';
+
+    const menu = document.createElement('div');
+    menu.id = 'newChatProjectMenu';
+    menu.className = 'workspace-new-chat-menu';
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+
+    newChatBtn.parentNode.insertBefore(split, newChatBtn);
+    split.append(newChatBtn, toggleBtn, menu);
+
+    toggleBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      this.toggleNewChatProjectMenu().catch(err =>
+        console.warn('[WorkspaceChatHost] Failed to toggle project menu:', err?.message || err)
+      );
+    });
+
+    document.addEventListener('click', event => {
+      if (menu.hidden) return;
+      if (!split.contains(event.target)) this.closeNewChatProjectMenu();
+    });
+
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !menu.hidden) {
+        this.closeNewChatProjectMenu();
+        toggleBtn.focus();
+      }
+    });
+  }
+
+  async toggleNewChatProjectMenu() {
+    const menu = document.getElementById('newChatProjectMenu');
+    const toggleBtn = document.getElementById('newChatProjectMenuBtn');
+    if (!menu || !toggleBtn) return;
+    const willOpen = menu.hidden;
+    if (!willOpen) {
+      this.closeNewChatProjectMenu();
+      return;
+    }
+    await this.projectPicker?.refreshProjects();
+    this.projectPicker?.renderNewChatProjectMenu(menu);
+    menu.hidden = false;
+    toggleBtn.setAttribute('aria-expanded', 'true');
+  }
+
+  closeNewChatProjectMenu() {
+    const menu = document.getElementById('newChatProjectMenu');
+    const toggleBtn = document.getElementById('newChatProjectMenuBtn');
+    if (menu) menu.hidden = true;
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+  }
+
   wireWorkspaceControls() {
     this.applyPlatformClass();
 
@@ -893,6 +979,9 @@ class WorkspaceChatHost {
     forwardSettings('chatBoxSettingsBtn', 'chatbox-settings');
     forwardSettings('mcpServerMgmtBtn', 'mcp-settings');
     forwardSettings('chatSkillsBtn', { channel: 'open-settings', pane: 'skills' });
+
+    // Enhance New Chat button with a split dropdown for autonomous project selection
+    this.mountNewChatProjectMenu();
 
     // Intercept History button to open the Workspace Sessions drawer
     const historyBtn = document.getElementById('chatHistoryBtn');
@@ -1350,6 +1439,14 @@ class WorkspaceChatHost {
 
     this.ipc.on('workspace-chat:windows-updated', () => {
       this.refreshWorkspaceState();
+    });
+
+    this.ipc.on('workspace-chat:projects-updated', () => {
+      this.projectPicker?.refreshProjects().then(() => {
+        if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
+          return this.renderSessionsList();
+        }
+      }).catch(err => console.warn('[WorkspaceChatHost] Failed to refresh projects:', err?.message || err));
     });
 
     this._configSyncChain = Promise.resolve();

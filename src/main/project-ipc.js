@@ -644,11 +644,24 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
+  function notifyWorkspaceProjectsUpdated() {
+    try {
+      const workspaceHostManager = require('./workspace-host-manager');
+      for (const chat of workspaceHostManager.getAllChatWebContents?.() || []) {
+        if (chat && !chat.isDestroyed?.()) {
+          try {
+            chat.send('workspace-chat:projects-updated');
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
   // saveProjectsData accepts a versioned patch only, never an entire renderer snapshot.
   ipcMain.handle('saveProjectsData', async (_event, patch) => {
     try {
       const { ProjectRepository } = require('./project-catalog');
-      return await new ProjectRepository(app.getPath('userData')).patch(
+      const result = await new ProjectRepository(app.getPath('userData')).patch(
         patch,
         writeProjectMetadata,
         async (filePath, content, createOnly = false) => {
@@ -656,6 +669,8 @@ function registerProjectIpcHandlers(deps) {
           await writeProjectMetadata(safePath, content, createOnly);
         }
       );
+      if (result?.success !== false) notifyWorkspaceProjectsUpdated();
+      return result;
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -713,6 +728,7 @@ function registerProjectIpcHandlers(deps) {
         targetVersion,
         expectedRevision
       );
+      notifyWorkspaceProjectsUpdated();
       return { success: true, ...result };
     } catch (error) {
       return { success: false, error: error.message };
@@ -817,6 +833,7 @@ function registerProjectIpcHandlers(deps) {
         resolvePhysical: true,
       });
       const result = await importProjectHandoffBundle(app.getPath('userData'), safePath, options);
+      notifyWorkspaceProjectsUpdated();
       return { success: true, canceled: false, ...result };
     } catch (error) {
       return { success: false, error: error.message };

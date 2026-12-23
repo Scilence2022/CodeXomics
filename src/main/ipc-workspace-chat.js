@@ -6,7 +6,7 @@ const { captureSummary, normalizeSummaries } = require('./genome-summaries');
 const { compareGenomes } = require('./comparative-genome-service');
 const { WorkspaceReadIndex } = require('./workspace-read-index');
 const { AnalysisRunStore, formatRunMarkdown } = require('./analysis-run-store');
-const { workspaceOverview, getProjectGenomeEntries } = require('./workspace-projects');
+const { workspaceOverview, listWorkspaceProjects, getProjectGenomeEntries } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -1141,6 +1141,16 @@ function registerWorkspaceChatIpcHandlers({
       } catch (_) {}
     }
     return { success: true, delivered };
+  });
+
+  ipcMain.handle('workspace-chat:projects:list', async () => {
+    try {
+      const projects = await listWorkspaceProjects(app.getPath('userData'), readIndex);
+      return { success: true, projects: Array.isArray(projects) ? projects : [] };
+    } catch (error) {
+      console.warn('[WorkspaceChat] Could not read project list:', error.message);
+      return { success: true, projects: [], projectListUnavailable: true };
+    }
   });
 
   ipcMain.handle('workspace-chat:sessions:list', async () => {
