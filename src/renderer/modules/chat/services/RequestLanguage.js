@@ -263,6 +263,10 @@ const RequestLanguage = (() => {
     `^(?:(?:please|kindly)\\s+)?(?:move|put|place|dock|set|switch|position)\\s+(?:the\\s+)?${panelToken}\\s+(?:(?:to|on|at)\\s+)?(?:the\\s+)?${directionToken}$`,
     'i'
   );
+  const englishSubjectPlacement = new RegExp(
+    `^(?:(?:please|kindly)\\s+)?(?:the\\s+)?${panelToken}\\s+(?:move|put|place|dock|set|switch|position)\\s+(?:(?:to|on|at)\\s+)?(?:the\\s+)?${directionToken}$`,
+    'i'
+  );
 
   function panelPlacementRequests(value) {
     if (isInstructional(value) || isNegative(value)) return [];
@@ -273,7 +277,10 @@ const RequestLanguage = (() => {
     );
     const requests = new Map();
     for (const command of commands) {
-      const match = command.replace(chineseLead, '').match(chinesePlacement) || command.match(englishPlacement);
+      const match =
+        command.replace(chineseLead, '').match(chinesePlacement) ||
+        command.match(englishPlacement) ||
+        command.match(englishSubjectPlacement);
       if (!match) return [];
       const name = match[1].toLowerCase().replace(/\s/g, '');
       const side = match[2].toLowerCase();

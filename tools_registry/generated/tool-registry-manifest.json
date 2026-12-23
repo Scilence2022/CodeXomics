@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T23:28:14.158Z",
-  "registryHash": "4df398c60834f74a73b291e858b568d8b8d9b83fce80473cc882e66aa4d6d7e5",
+  "generatedAt": "2026-12-23T01:40:27.736Z",
+  "registryHash": "d4e02eb71fac20a8e321a0f8d35fb9d8fd3ce3f9e5d3d5229ffd49c836a00bad",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -27325,7 +27325,7 @@
     {
       "name": "set_chatbox_layout",
       "version": "1.0.0",
-      "description": "Dock the ChatBox in the right-side layout, return it to floating mode, or toggle between those layouts.",
+      "description": "Switch the ChatBox between docked and floating/popped-out mode, or toggle between them. Use set_panel_layout to dock the ChatBox on a specific side (left or right).",
       "category": "system",
       "keywords": [
         "dock chatbox",
@@ -27350,7 +27350,7 @@
         "properties": {
           "mode": {
             "type": "string",
-            "description": "Use 'docked' to attach the ChatBox to the right side, 'floating' to restore the movable window, or 'toggle' to switch layouts.",
+            "description": "Use 'docked' to attach the ChatBox back into the workspace, 'floating' to pop it out into a movable window, or 'toggle' to switch layouts.",
             "enum": [
               "docked",
               "floating",
@@ -27365,7 +27365,7 @@
         {
           "user_query": "Dock the ChatBox",
           "tool_call": "set_chatbox_layout(mode='docked')",
-          "thought": "The user wants the ChatBox attached to the right-side layout",
+          "thought": "The user wants the ChatBox docked back into the workspace",
           "expected_result": "The ChatBox is docked"
         },
         {
@@ -57276,7 +57276,7 @@
     "set_chatbox_layout": {
       "name": "set_chatbox_layout",
       "version": "1.0.0",
-      "description": "Dock the ChatBox in the right-side layout, return it to floating mode, or toggle between those layouts.",
+      "description": "Switch the ChatBox between docked and floating/popped-out mode, or toggle between them. Use set_panel_layout to dock the ChatBox on a specific side (left or right).",
       "category": "system",
       "keywords": [
         "dock chatbox",
@@ -57301,7 +57301,7 @@
         "properties": {
           "mode": {
             "type": "string",
-            "description": "Use 'docked' to attach the ChatBox to the right side, 'floating' to restore the movable window, or 'toggle' to switch layouts.",
+            "description": "Use 'docked' to attach the ChatBox back into the workspace, 'floating' to pop it out into a movable window, or 'toggle' to switch layouts.",
             "enum": [
               "docked",
               "floating",
@@ -57316,7 +57316,7 @@
         {
           "user_query": "Dock the ChatBox",
           "tool_call": "set_chatbox_layout(mode='docked')",
-          "thought": "The user wants the ChatBox attached to the right-side layout",
+          "thought": "The user wants the ChatBox docked back into the workspace",
           "expected_result": "The ChatBox is docked"
         },
         {

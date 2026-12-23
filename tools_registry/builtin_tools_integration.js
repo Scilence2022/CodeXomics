@@ -2715,7 +2715,8 @@ class BuiltInToolsIntegration {
       /\b(?:side\s*(?:bar|panel)|chat\s*box|sequence\s*(?:track|panel))\b|侧边栏|侧栏|聊天(?:框|面板)|序列(?:轨道|面板)/i;
     const layoutDirection = /\b(?:left|right|bottom)\b|左[侧边]|右[侧边]|底部|下[方边侧]/i;
     const layoutIntent = /\b(?:move|put|dock|place|position|switch|set)\b|放|移|靠|切换|设置|停靠/i;
-    if (layoutPanel.test(query) && layoutDirection.test(query) && layoutIntent.test(query)) {
+    const isDirectionalPanelLayout = layoutPanel.test(query) && layoutDirection.test(query) && layoutIntent.test(query);
+    if (isDirectionalPanelLayout) {
       relevantTools.push({
         name: 'set_panel_layout',
         confidence: 0.99,
@@ -2736,9 +2737,10 @@ class BuiltInToolsIntegration {
     }
 
     if (
-      /\b(dock|undock|float)\s+.*?\bchat\s*box\b/i.test(query) ||
-      /\bchat\s*box\b.*?\b(dock|undock|float|floating|docked)\b/i.test(query) ||
-      /\bchat\s*box\s+(layout|mode)\b/i.test(query)
+      (!isDirectionalPanelLayout || /\b(undock|float|floating)\b/i.test(query)) &&
+      (/\b(dock|undock|float)\s+.*?\bchat\s*box\b/i.test(query) ||
+        /\bchat\s*box\b.*?\b(dock|undock|float|floating|docked)\b/i.test(query) ||
+        /\bchat\s*box\s+(layout|mode)\b/i.test(query))
     ) {
       relevantTools.push({
         name: 'set_chatbox_layout',

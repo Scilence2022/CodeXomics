@@ -144,6 +144,43 @@ describe('UI control tools', () => {
     expect(document.getElementById('app').contains(document.getElementById('llmChatPanel'))).toBe(true);
   });
 
+  it('docks, floats, and toggles the ChatBox via workspace IPC in workspace chat mode', async () => {
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true, chatDetached: false, chatVisible: true })
+      .mockResolvedValueOnce({ success: true, chatDetached: true, chatVisible: true })
+      .mockResolvedValueOnce({ success: true, chatDetached: false, chatVisible: true });
+    window.ipcRenderer = { invoke };
+
+    const manager = Object.create(ChatManager.prototype);
+    manager.isWorkspaceChatMode = () => true;
+
+    try {
+      await expect(manager.setChatBoxLayout({ mode: 'docked' })).resolves.toMatchObject({
+        success: true,
+        new_state: 'docked',
+        visible: true,
+      });
+      expect(invoke).toHaveBeenNthCalledWith(1, 'workspace-chat:set-detached', { detached: false });
+
+      await expect(manager.setChatBoxLayout({ mode: 'floating' })).resolves.toMatchObject({
+        success: true,
+        new_state: 'floating',
+        visible: true,
+      });
+      expect(invoke).toHaveBeenNthCalledWith(2, 'workspace-chat:set-detached', { detached: true });
+
+      await expect(manager.setChatBoxLayout({ mode: 'toggle' })).resolves.toMatchObject({
+        success: true,
+        new_state: 'docked',
+        visible: true,
+      });
+      expect(invoke).toHaveBeenNthCalledWith(3, 'workspace-chat:toggle-detached');
+    } finally {
+      delete window.ipcRenderer;
+    }
+  });
+
   it('minimizes and restores the ChatBox idempotently', async () => {
     document.body.innerHTML = `
       <section id="llmChatPanel" style="display: flex"></section>
