@@ -269,16 +269,16 @@ class GeneShapeCreators {
         // Horizontal baseline marks the promoter's genomic span along the
         // genome-facing edge; at the 3' end, a vertical stem rises into a
         // fixed-size bent arrow independent of the promoter's length.
-        const baseY = y(0.92);
-        const shaftY = y(0.32);
+        const baseY = y(0.88);
+        const shaftY = y(0.3);
         const path = [
           ['M', x(0), baseY],
           ['L', x(w), baseY],
         ];
         if (endVisible) {
           const arrowLen = GeneShapeCreators.promoterArrowLength(h);
-          const headLen = Math.max(4.5, Math.min(7, h * 0.45));
-          const headHalfH = Math.min(h * 0.28, headLen * 0.65);
+          const headLen = Math.max(5, Math.min(7.5, h * 0.44));
+          const headHalfH = Math.min(h * 0.26, headLen * 0.62);
           const tip = x(w + arrowLen);
           const headBase = x(w + arrowLen - headLen);
           const shaftEnd = x(w + arrowLen - headLen * 0.6);
@@ -426,7 +426,7 @@ class GeneShapeCreators {
   }
 
   static partPaint(role, paint, strokeWidth, fill = paint.fill) {
-    if (role === 'promoterLine') return { fill: 'none', stroke: paint.fill, width: 1, opacity: 1 };
+    if (role === 'promoterLine') return { fill: 'none', stroke: paint.fill, width: 1.6, opacity: 1 };
     if (role === 'promoterHead') return { fill: paint.fill, stroke: 'none', width: 0, opacity: 1 };
     if (role === 'detail') return { fill: 'none', stroke: paint.accent, width: strokeWidth || 0.6, opacity: 0.6 };
     if (role === 'accent') return { fill: paint.accent, stroke: 'none', width: 0, opacity: 1 };
@@ -540,9 +540,13 @@ class GeneShapeCreators {
     const textGroup = document.createElementNS(SVG_NS, 'g');
     textGroup.setAttribute('class', 'svg-text-protected');
 
+    const isPromoter = GeneShapeCreators.type(gene) === 'promoter';
+    const isReverse = GeneShapeCreators.strand(gene.strand) === -1;
+    const textY = isPromoter ? height * (isReverse ? 0.62 : 0.38) : height / 2;
+
     const text = document.createElementNS(SVG_NS, 'text');
     text.setAttribute('x', width / 2);
-    text.setAttribute('y', height / 2);
+    text.setAttribute('y', textY);
     text.setAttribute('text-anchor', 'middle');
     text.setAttribute('dominant-baseline', 'central');
     text.setAttribute('font-size', `${fontSize}px`);

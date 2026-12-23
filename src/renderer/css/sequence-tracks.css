@@ -1137,6 +1137,11 @@
   flex-shrink: 0;
 }
 
+.gene-indicator-svg {
+  display: block;
+  overflow: visible;
+}
+
 /* Virtual scrolling container support */
 .virtualized .sequence-line {
   min-height: var(--sequence-line-height, 28px) !important;
@@ -1145,6 +1150,12 @@
     var(--sequence-line-spacing, 8px),
     var(--min-sequence-line-spacing, 12px)
   ) !important; /* minimum gap 12px */
+}
+
+/* Keep reverse promoter strip snug below its sequence line */
+.virtualized .sequence-line:has(+ .reverse-promoters),
+.protein-sequence-section .sequence-line:has(+ .reverse-promoters) {
+  margin-bottom: 2px !important;
 }
 
 /* Protein sequence section support */

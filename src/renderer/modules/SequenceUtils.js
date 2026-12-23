@@ -2272,7 +2272,10 @@ class SequenceUtils {
       row.className = 'gene-indicator-line ' + className;
       const baseOffset = this.strandLabelWidth + horizontalOffset;
       const height = this.getGeneIndicatorHitHeight(sequenceSettings.indicatorHeight || 8, sequenceSettings);
-      row.style.cssText = `height: ${height}px; margin-inline-start: calc(var(--sequence-coordinate-width) + var(--sequence-coordinate-gap) + ${baseOffset}px); margin-bottom: ${correctedMarginBottom}px; margin-top: ${verticalOffset}px;`;
+      const rowMarginBottom =
+        className === 'forward-promoters' ? Math.max(0, 2 - verticalOffset) : correctedMarginBottom;
+      const rowMarginTop = className === 'reverse-promoters' ? Math.max(0, verticalOffset) : verticalOffset;
+      row.style.cssText = `height: ${height}px; margin-inline-start: calc(var(--sequence-coordinate-width) + var(--sequence-coordinate-gap) + ${baseOffset}px); margin-bottom: ${rowMarginBottom}px; margin-top: ${rowMarginTop}px;`;
       row.innerHTML = this.createGeneIndicatorBarOptimized(
         lineSubsequence,
         lineStartPos,
@@ -3064,14 +3067,14 @@ class SequenceUtils {
     if (overlappingGenes.length === 0) {
       const result =
         `<svg class="gene-indicator-svg" style="width: ${lineWidth}px; ` +
-        `height: ${svgHeight}px; margin-left: 0;" viewBox="0 0 ${lineWidth} ${svgHeight}"></svg>`;
+        `height: ${svgHeight}px; margin-left: 0; overflow: visible;" viewBox="0 0 ${lineWidth} ${svgHeight}"></svg>`;
       this.svgCache.set(cacheKey, result);
       return result;
     }
 
     // Build SVG content
     const svgParts = [
-      `<svg class="gene-indicator-svg" style="width: ${lineWidth}px; height: ${svgHeight}px; margin-left: 0;" viewBox="0 0 ${lineWidth} ${svgHeight}">`,
+      `<svg class="gene-indicator-svg" style="width: ${lineWidth}px; height: ${svgHeight}px; margin-left: 0; overflow: visible;" viewBox="0 0 ${lineWidth} ${svgHeight}">`,
     ];
 
     overlappingGenes.forEach(gene => {
@@ -3723,15 +3726,18 @@ class SequenceUtils {
       hitHeight,
       yOffset,
     } = this.getGeneIndicatorGeometry(barHeight, settings);
-    const glyph = shapes.glyph(gene, width, height, {
+    const isPromoter = shapes.type(gene) === 'promoter';
+    const glyphHeight = isPromoter ? hitHeight : height;
+    const glyphYOffset = isPromoter ? 0 : yOffset;
+    const glyph = shapes.glyph(gene, width, glyphHeight, {
       clipLeft,
       clipRight,
       headCap: arrowHeight > 0,
-      headWidth: ((settings.arrowSize || 12) * height) / 8,
+      headWidth: ((settings.arrowSize || 12) * glyphHeight) / 8,
       headHeight: arrowHeight,
     });
     const paint = this.getGeneIndicatorPaint(gene, operons);
-    const parts = shapes.svgPaths(glyph, paint, Math.min(0.8, height * 0.09));
+    const parts = shapes.svgPaths(glyph, paint, Math.min(0.8, glyphHeight * 0.09));
     const marker =
       !['promoter', 'repeat_region'].includes(shapes.type(gene)) &&
       markerHeight > 0 &&
@@ -3741,14 +3747,41 @@ class SequenceUtils {
                  y1="${(height - markerHeight) / 2}" y2="${(height + markerHeight) / 2}"
                  stroke="${paint.stroke}" stroke-width="${Number(settings.startMarkerWidth) || 6}" />`
         : '';
+    let promoterLabel = '';
+    if (isPromoter && width >= 24 && glyphHeight >= 12) {
+      const rawLabel = shapes.label(gene);
+      if (rawLabel) {
+        const fontSize = Math.max(8, Math.min(10, Math.round(glyphHeight * 0.58 * 10) / 10));
+        const maxChars = Math.floor((width - 4) / (fontSize * 0.6));
+        if (maxChars >= 3) {
+          const displayLabel =
+            rawLabel.length > maxChars
+              ? maxChars > 4
+                ? rawLabel.slice(0, maxChars - 1) + '…'
+                : rawLabel.slice(0, maxChars)
+              : rawLabel;
+          const labelX = direction === -1 ? Math.min(width - 2, (width + 3) / 2) : Math.max(2, (width - 3) / 2);
+          const labelY = glyphHeight * (direction === -1 ? 0.62 : 0.42);
+          promoterLabel = `<text class="gene-indicator-promoter-label" x="${labelX}" y="${labelY}" text-anchor="middle" dominant-baseline="central" font-size="${fontSize}px" font-family="sans-serif" font-weight="600" fill="${paint.fill}" pointer-events="none">${this.escapeHtmlAttribute(displayLabel)}</text>`;
+        }
+      }
+    }
     const hover = settings.showHoverEffects === false ? '' : ' gene-indicator-hover';
-    const opacity = Number(settings.indicatorOpacity) || 0.7;
+    const baseOpacity = Number(settings.indicatorOpacity) || 0.7;
+    const opacity = isPromoter ? Math.max(baseOpacity, 0.92) : baseOpacity;
+    let hitX = x;
+    let hitWidth = width;
+    if (isPromoter && arrowHeight > 0 && !(direction === -1 ? clipLeft : clipRight)) {
+      const overhang = shapes.promoterArrowLength(glyphHeight);
+      if (direction === -1) hitX -= overhang;
+      hitWidth += overhang;
+    }
 
     return `<g class="gene-indicator${hover}">
-      <g class="${glyph.className}" transform="translate(${x} ${yOffset})" opacity="${opacity}" pointer-events="none">
-        ${parts}${marker}
+      <g class="${glyph.className}" transform="translate(${x} ${glyphYOffset})" opacity="${opacity}" pointer-events="none">
+        ${parts}${marker}${promoterLabel}
       </g>
-      ${this.createGeneIndicatorHitTarget(gene, x, width, hitHeight, settings)}
+      ${this.createGeneIndicatorHitTarget(gene, hitX, hitWidth, hitHeight, settings)}
     </g>`;
   }
 

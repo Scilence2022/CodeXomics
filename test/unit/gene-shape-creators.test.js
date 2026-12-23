@@ -67,11 +67,11 @@ describe('Shared feature glyphs', () => {
     expect(ctx.fill).toHaveBeenCalledTimes(1);
     expect(ctx.stroke).toHaveBeenCalledTimes(1);
     expect(gradient.addColorStop).toHaveBeenCalledWith(0, paint.fill);
-    expect(ctx.lineWidth).toBe(1);
+    expect(ctx.lineWidth).toBe(1.6);
     expect(ctx.strokeStyle).toBe(paint.fill);
     expect(ctx.fillStyle).toBe(paint.fill);
     const svg = GeneShapeCreators.svgPaths(glyph, paint, 0);
-    expect(svg).toContain(`fill="none" stroke="${paint.fill}" stroke-width="1"`);
+    expect(svg).toContain(`fill="none" stroke="${paint.fill}" stroke-width="1.6"`);
     expect(svg).toContain(`fill="${paint.fill}" stroke="none"`);
   });
 
@@ -89,7 +89,7 @@ describe('Shared feature glyphs', () => {
         expect(glyph.parts).toHaveLength(2);
         const line = glyph.parts[0].path;
         const head = glyph.parts[1].path;
-        const baseY = h * (strand === -1 ? 0.08 : 0.92);
+        const baseY = h * (strand === -1 ? 0.12 : 0.88);
         const startX = strand === -1 ? w : 0;
         const endX = strand === -1 ? 0 : w;
         expect(line[0][0]).toBe('M');
@@ -120,6 +120,23 @@ describe('Shared feature glyphs', () => {
       expect(clipped.parts[0].path).toHaveLength(2);
     }
   );
+
+  it('offsets promoter SVG labels away from the baseline on each strand', () => {
+    const fwd = GeneShapeCreators.createSVGGeneText(
+      { type: 'promoter', strand: 1, qualifiers: { label: 'P_tet' } },
+      80,
+      20,
+      {}
+    );
+    const rev = GeneShapeCreators.createSVGGeneText(
+      { type: 'promoter', strand: -1, qualifiers: { label: 'P_bla' } },
+      80,
+      20,
+      {}
+    );
+    expect(Number(fwd.querySelector('text').getAttribute('y'))).toBeCloseTo(20 * 0.38, 5);
+    expect(Number(rev.querySelector('text').getAttribute('y'))).toBeCloseTo(20 * 0.62, 5);
+  });
 
   it('draws repeat regions as a horizontal row of upright rounded rectangles whose count grows with width', () => {
     const h = 12;
