@@ -176,21 +176,39 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
 });
 
 describe('StorageMemorySettingsManager UI', () => {
-  it('renders unified storage status and manages persistent memories in Settings', async () => {
+  it('renders unified storage status and supports adding, filtering, pinning, editing, and guarded clearing of memories', async () => {
     const dom = new JSDOM(`
       <div id="workspaceStorageStatusList"></div>
       <button id="refreshWorkspaceStorageBtn"></button>
       <input type="checkbox" id="longTermMemoryEnabled" checked />
       <select id="longTermMemoryScope"><option value="global_and_project">G+P</option><option value="global_only">G</option></select>
-      <select id="longTermMemoryCategory"><option value="preference">Pref</option></select>
+      <select id="longTermMemoryAddScope"><option value="global">Global</option><option value="project">Project</option></select>
+      <input id="longTermMemoryAddProjectId" value="" />
+      <select id="longTermMemoryCategory"><option value="preference">Pref</option><option value="fact">Fact</option></select>
+      <select id="longTermMemoryAddImportance"><option value="5">5</option><option value="4" selected>4</option><option value="3">3</option></select>
       <input id="longTermMemoryInput" value="Always use FASTA" />
       <button id="addLongTermMemoryBtn"></button>
       <input id="longTermMemorySearchInput" />
+      <select id="longTermMemoryFilterScope"><option value="all">All</option><option value="global">Global</option><option value="project">Project</option></select>
+      <select id="longTermMemoryFilterCategory"><option value="all">All</option><option value="preference">Pref</option><option value="fact">Fact</option></select>
+      <button id="exportLongTermMemoryBtn"></button>
+      <button id="importLongTermMemoryBtn"></button>
       <button id="clearLongTermMemoryBtn"></button>
+      <div id="longTermMemorySummary"></div>
       <div id="longTermMemoryList"></div>
     `);
 
-    const memories = [{ id: 'mem_1', scope: 'global', category: 'preference', content: 'Prefer GenBank' }];
+    const memories = [
+      {
+        id: 'mem_1',
+        scope: 'global',
+        category: 'preference',
+        content: 'Prefer GenBank',
+        source: 'user',
+        importance: 3,
+        updatedAt: '2026-12-23T08:00:00.000Z',
+      },
+    ];
     const electronAPI = {
       getProjectStorageHealth: vi.fn(async () => ({
         success: true,
@@ -213,19 +231,36 @@ describe('StorageMemorySettingsManager UI', () => {
         success: true,
         ok: true,
         diskBytes: 4096,
-        memoryCount: 1,
-        globalCount: 1,
-        projectCount: 0,
+        memoryCount: memories.length,
+        globalCount: memories.filter(m => m.scope === 'global').length,
+        projectCount: memories.filter(m => m.scope === 'project').length,
       })),
       switchProjectStorageBackend: vi.fn(async () => ({ success: true, backend: 'sqlite' })),
       switchChatSessionStorage: vi.fn(async () => ({ success: true, backend: 'json' })),
-      listLongTermMemories: vi.fn(async () => ({ success: true, memories })),
+      listLongTermMemories: vi.fn(async opts => ({
+        success: true,
+        memories: memories.filter(
+          m => (!opts?.scope || m.scope === opts.scope) && (!opts?.category || m.category === opts.category)
+        ),
+      })),
       addLongTermMemory: vi.fn(async entry => {
-        memories.push({ id: 'mem_2', ...entry });
+        memories.push({ id: `mem_${memories.length + 1}`, updatedAt: '2026-12-23T08:10:00.000Z', ...entry });
         return { success: true };
       }),
-      deleteLongTermMemory: vi.fn(async () => ({ success: true })),
-      clearLongTermMemories: vi.fn(async () => ({ success: true })),
+      updateLongTermMemory: vi.fn(async patch => {
+        const target = memories.find(m => m.id === patch.id);
+        if (target) Object.assign(target, patch);
+        return { success: true, memory: target };
+      }),
+      deleteLongTermMemory: vi.fn(async id => {
+        const idx = memories.findIndex(m => m.id === id);
+        if (idx >= 0) memories.splice(idx, 1);
+        return { success: true };
+      }),
+      clearLongTermMemories: vi.fn(async () => {
+        memories.length = 0;
+        return { success: true };
+      }),
     };
 
     const configStore = { chatboxSettings: { longTermMemoryEnabled: true, longTermMemoryScope: 'global_and_project' } };
@@ -236,13 +271,14 @@ describe('StorageMemorySettingsManager UI', () => {
       },
     };
 
+    const confirmMock = vi.fn(() => false);
     const src = await fs.readFile(
       path.resolve(__dirname, '../../src/renderer/modules/StorageMemorySettingsManager.js'),
       'utf8'
     );
     const ctx = vm.createContext({
       console,
-      window: { electronAPI },
+      window: { electronAPI, confirm: confirmMock },
       document: dom.window.document,
       setTimeout,
       clearTimeout,
@@ -257,7 +293,40 @@ describe('StorageMemorySettingsManager UI', () => {
     expect(statusText).toContain('Long-Term Memory (SQLite + FTS5)');
 
     await mgr.refreshMemoryList();
-    expect(dom.window.document.getElementById('longTermMemoryList').textContent).toContain('Prefer GenBank');
+    const listEl = dom.window.document.getElementById('longTermMemoryList');
+    expect(listEl.textContent).toContain('Prefer GenBank');
+    expect(dom.window.document.getElementById('longTermMemorySummary').textContent).toContain('1 memory');
+
+    // Pin toggles importance from 3 -> 5.
+    const pinBtn = [...listEl.querySelectorAll('button')].find(b => b.textContent === 'Pin');
+    pinBtn.click();
+    await new Promise(r => setTimeout(r, 10));
+    expect(electronAPI.updateLongTermMemory).toHaveBeenCalledWith({ id: 'mem_1', importance: 5 });
+
+    // Edit -> modify textarea & category -> Save.
+    const editBtn = [...listEl.querySelectorAll('button')].find(b => b.textContent === 'Edit');
+    editBtn.click();
+    await new Promise(r => setTimeout(r, 10));
+    const textarea = listEl.querySelector('textarea');
+    expect(textarea?.value).toBe('Prefer GenBank');
+    textarea.value = 'Prefer GenBank with annotations';
+    const saveBtn = [...listEl.querySelectorAll('button')].find(b => b.textContent === 'Save');
+    saveBtn.click();
+    await new Promise(r => setTimeout(r, 10));
+    expect(electronAPI.updateLongTermMemory).toHaveBeenCalledWith({
+      id: 'mem_1',
+      content: 'Prefer GenBank with annotations',
+      category: 'preference',
+      importance: 5,
+    });
+    expect(listEl.textContent).toContain('Prefer GenBank with annotations');
+
+    // Clear respects confirm=false.
+    dom.window.document.getElementById('clearLongTermMemoryBtn').click();
+    await new Promise(r => setTimeout(r, 10));
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(electronAPI.clearLongTermMemories).not.toHaveBeenCalled();
+
     dom.window.close();
   });
 
