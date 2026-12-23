@@ -120,6 +120,7 @@ const TOOL_NAMES = {
     LOAD_OPERON_FILE: 'load_operon_file',
     DOWNLOAD_INTERNET_FILE: 'download_internet_file',
     VIEW_MARKDOWN_FILE: 'view_markdown_file',
+    READ_DOCUMENT: 'read_document',
     GET_LOADED_FILES_LIST: 'get_loaded_files_list',
   },
 

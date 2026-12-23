@@ -303,6 +303,24 @@ class ToolsRegistryManager {
 
     // Enhanced intent keywords mapping with comprehensive file loading patterns
     const intentKeywords = {
+      document_reading: [
+        'pdf',
+        'docx',
+        'xlsx',
+        'pptx',
+        'document',
+        'paper',
+        'literature',
+        'article',
+        'manuscript',
+        'read document',
+        'summarize paper',
+        '文献',
+        '论文',
+        '文档',
+        '总结文献',
+        '读取pdf',
+      ],
       project_management: [
         'project',
         'projects',

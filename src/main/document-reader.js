@@ -1,0 +1,1002 @@
+'use strict';
+// @ts-check
+
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const AdmZip = require('adm-zip');
+const { parseExternalToolURL } = require('./security-utils');
+
+const MAX_DOCUMENT_BYTES = 30 * 1024 * 1024; // 30 MB
+const DEFAULT_EXCERPT_CHARS = 16000;
+const MAX_EXCERPT_CHARS = 60000;
+const DEFAULT_FETCH_TIMEOUT_MS = 15000;
+const PROBE_TIMEOUT_MS = 2500;
+const MAX_XLSX_ROWS_PER_SHEET = 500;
+const MAX_XLSX_COLS_PER_ROW = 50;
+
+const SUPPORTED_EXTENSIONS = Object.freeze({
+  '.pdf': 'pdf',
+  '.docx': 'docx',
+  '.xlsx': 'xlsx',
+  '.pptx': 'pptx',
+  '.txt': 'text',
+  '.md': 'markdown',
+  '.markdown': 'markdown',
+  '.csv': 'csv',
+  '.tsv': 'tsv',
+  '.html': 'html',
+  '.htm': 'html',
+  '.xml': 'xml',
+  '.json': 'json',
+  '.yaml': 'yaml',
+  '.yml': 'yaml',
+  '.rtf': 'rtf',
+  '.log': 'text',
+});
+
+const UNSUPPORTED_LEGACY_EXTENSIONS = Object.freeze({
+  '.doc': '.docx or .pdf',
+  '.xls': '.xlsx or .csv',
+  '.ppt': '.pptx or .pdf',
+});
+
+const MIME_TO_FORMAT = Object.freeze({
+  'application/pdf': 'pdf',
+  'application/x-pdf': 'pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'text/html': 'html',
+  'application/xhtml+xml': 'html',
+  'text/markdown': 'markdown',
+  'text/csv': 'csv',
+  'text/tab-separated-values': 'tsv',
+  'application/json': 'json',
+  'text/json': 'json',
+  'application/xml': 'xml',
+  'text/xml': 'xml',
+  'application/rtf': 'rtf',
+  'text/rtf': 'rtf',
+  'text/plain': 'text',
+});
+
+/** @type {Promise<any> | null} */
+let pdfjsPromise = null;
+
+/** Cache parsed documents per WebContents so follow-up turns / paginated reads are instant. */
+const tabDocumentCache = new WeakMap();
+
+async function loadPdfJs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = import('pdfjs-dist/legacy/build/pdf.mjs').catch(error => {
+      pdfjsPromise = null;
+      throw error;
+    });
+  }
+  return pdfjsPromise;
+}
+
+function getPdfJsAssetUrls() {
+  try {
+    const pkgPath = require.resolve('pdfjs-dist/package.json');
+    const pkgDir = path.dirname(pkgPath);
+    return {
+      cMapUrl: pathToFileURL(path.join(pkgDir, 'cmaps') + path.sep).href,
+      standardFontDataUrl: pathToFileURL(path.join(pkgDir, 'standard_fonts') + path.sep).href,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function decodeXmlEntities(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function normalizeWhitespace(text) {
+  return String(text || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\u0000/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function hasPdfMagic(buffer) {
+  if (!Buffer.isBuffer(buffer) && !(buffer instanceof Uint8Array)) return false;
+  const head = Buffer.from(buffer.subarray(0, Math.min(buffer.length, 1024))).toString('latin1');
+  return head.includes('%PDF-');
+}
+
+function detectFormat({ filePath = '', url = '', contentType = '', buffer = null } = {}) {
+  const mime = String(contentType || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (mime && MIME_TO_FORMAT[mime]) {
+    return MIME_TO_FORMAT[mime];
+  }
+
+  let ext = '';
+  if (filePath) {
+    ext = path.extname(String(filePath)).toLowerCase();
+  } else if (url) {
+    try {
+      const parsed = new URL(url);
+      ext = path.extname(parsed.pathname || '').toLowerCase();
+    } catch {
+      ext = path.extname(String(url).split(/[?#]/)[0]).toLowerCase();
+    }
+  }
+
+  if (ext && UNSUPPORTED_LEGACY_EXTENSIONS[ext]) {
+    return `unsupported:${ext}`;
+  }
+  if (ext && SUPPORTED_EXTENSIONS[ext]) {
+    return SUPPORTED_EXTENSIONS[ext];
+  }
+  if (buffer && hasPdfMagic(buffer)) {
+    return 'pdf';
+  }
+  return null;
+}
+
+/**
+ * Extract text page-by-page from a PDF buffer using pdfjs-dist.
+ * @param {Buffer|Uint8Array} buffer
+ */
+async function extractPdfFromBuffer(buffer) {
+  const bytes = buffer instanceof Uint8Array ? new Uint8Array(buffer) : new Uint8Array(Buffer.from(buffer));
+  if (bytes.byteLength === 0) {
+    throw new Error('PDF document is empty (0 bytes).');
+  }
+  if (bytes.byteLength > MAX_DOCUMENT_BYTES) {
+    throw new Error(`PDF exceeds the maximum supported size of ${Math.round(MAX_DOCUMENT_BYTES / (1024 * 1024))} MB.`);
+  }
+  if (!hasPdfMagic(bytes)) {
+    throw new Error('Content is not a valid PDF document (missing %PDF- header).');
+  }
+
+  const pdfjs = await loadPdfJs();
+  const assetUrls = getPdfJsAssetUrls();
+  const loadingTask = pdfjs.getDocument({
+    data: bytes,
+    useSystemFonts: true,
+    disableFontFace: true,
+    isEvalSupported: false,
+    cMapPacked: true,
+    verbosity: 0,
+    ...assetUrls,
+  });
+
+  const pdfDoc = await loadingTask.promise;
+  const pages = [];
+  try {
+    for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+      const page = await pdfDoc.getPage(pageNum);
+      try {
+        const textContent = await page.getTextContent();
+        const parts = [];
+        let lastY = null;
+        for (const item of textContent.items || []) {
+          if (!item || typeof item.str !== 'string') continue;
+          const y = Array.isArray(item.transform) ? item.transform[5] : null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 4 && parts.length > 0) {
+            if (!parts[parts.length - 1].endsWith('\n')) {
+              parts.push('\n');
+            }
+          }
+          parts.push(item.str);
+          if (item.hasEOL) {
+            parts.push('\n');
+          } else if (item.str && !item.str.endsWith(' ') && !item.str.endsWith('\n')) {
+            parts.push(' ');
+          }
+          if (y !== null) lastY = y;
+        }
+        pages.push(normalizeWhitespace(parts.join('')));
+      } finally {
+        page.cleanup?.();
+      }
+    }
+  } finally {
+    await pdfDoc.destroy?.();
+  }
+
+  const nonEmptyPages = pages.filter(p => p.length > 0).length;
+  const isScanned = pages.length > 0 && nonEmptyPages === 0;
+  const fullText = pages
+    .map((pageText, index) => (pageText ? `[Page ${index + 1}]\n${pageText}` : ''))
+    .filter(Boolean)
+    .join('\n\n');
+
+  return {
+    format: 'pdf',
+    pageCount: pages.length,
+    pages,
+    isScanned,
+    fullText,
+    totalChars: fullText.length,
+  };
+}
+
+/**
+ * Extract paragraphs and tables from a .docx buffer using adm-zip.
+ * @param {Buffer} buffer
+ */
+function extractDocxFromBuffer(buffer) {
+  const zip = new AdmZip(Buffer.from(buffer));
+  const docEntry = zip.getEntry('word/document.xml');
+  if (!docEntry) {
+    throw new Error('Invalid DOCX archive: missing word/document.xml.');
+  }
+
+  const extractWordXml = xml => {
+    const blocks = [];
+    // Process tables and paragraphs in document order by tokenizing <w:tbl> and <w:p>.
+    const bodyMatch = /<w:body\b[^>]*>([\s\S]*?)<\/w:body>/i.exec(xml);
+    const body = bodyMatch ? bodyMatch[1] : xml;
+
+    const extractParagraphText = pXml => {
+      const cleaned = pXml
+        .replace(/<w:tab\b[^>]*\/>/gi, '\t')
+        .replace(/<w:(?:br|cr)\b[^>]*\/>/gi, '\n');
+      const runs = [];
+      const textRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi;
+      let m;
+      while ((m = textRe.exec(cleaned)) !== null) {
+        runs.push(decodeXmlEntities(m[1]));
+      }
+      return runs.join('').trim();
+    };
+
+    const tokenRe = /<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>|<w:p\b[^>]*>[\s\S]*?<\/w:p>/gi;
+    let token;
+    while ((token = tokenRe.exec(body)) !== null) {
+      const chunk = token[0];
+      if (chunk.startsWith('<w:tbl')) {
+        const rows = [];
+        const rowRe = /<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/gi;
+        let r;
+        while ((r = rowRe.exec(chunk)) !== null) {
+          const cells = [];
+          const cellRe = /<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/gi;
+          let c;
+          while ((c = cellRe.exec(r[1])) !== null) {
+            const cellParas = [];
+            const pRe = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/gi;
+            let p;
+            while ((p = pRe.exec(c[1])) !== null) {
+              const t = extractParagraphText(p[0]);
+              if (t) cellParas.push(t);
+            }
+            cells.push(cellParas.join(' '));
+          }
+          if (cells.some(Boolean)) rows.push(cells.join(' | '));
+        }
+        if (rows.length) blocks.push(rows.join('\n'));
+      } else {
+        const text = extractParagraphText(chunk);
+        if (text) blocks.push(text);
+      }
+    }
+    return blocks.join('\n\n');
+  };
+
+  const sections = [extractWordXml(docEntry.getData().toString('utf8'))];
+  const footnotesEntry = zip.getEntry('word/footnotes.xml');
+  if (footnotesEntry) {
+    const fnText = extractWordXml(footnotesEntry.getData().toString('utf8'));
+    if (fnText) sections.push('[Footnotes]\n' + fnText);
+  }
+
+  const fullText = normalizeWhitespace(sections.filter(Boolean).join('\n\n'));
+  return {
+    format: 'docx',
+    fullText,
+    totalChars: fullText.length,
+  };
+}
+
+function columnLettersToIndex(letters) {
+  let idx = 0;
+  for (const ch of letters.toUpperCase()) {
+    idx = idx * 26 + (ch.charCodeAt(0) - 64);
+  }
+  return idx - 1;
+}
+
+/**
+ * Extract worksheets from an .xlsx buffer using adm-zip.
+ * @param {Buffer} buffer
+ */
+function extractXlsxFromBuffer(buffer) {
+  const zip = new AdmZip(Buffer.from(buffer));
+
+  // Shared strings table
+  const sharedStrings = [];
+  const ssEntry = zip.getEntry('xl/sharedStrings.xml');
+  if (ssEntry) {
+    const ssXml = ssEntry.getData().toString('utf8');
+    const siRe = /<si\b[^>]*>([\s\S]*?)<\/si>/gi;
+    let si;
+    while ((si = siRe.exec(ssXml)) !== null) {
+      const parts = [];
+      const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/gi;
+      let t;
+      while ((t = tRe.exec(si[1])) !== null) {
+        parts.push(decodeXmlEntities(t[1]));
+      }
+      sharedStrings.push(parts.join(''));
+    }
+  }
+
+  // Relationship map (rId -> target path)
+  const rels = new Map();
+  const relsEntry = zip.getEntry('xl/_rels/workbook.xml.rels');
+  if (relsEntry) {
+    const relsXml = relsEntry.getData().toString('utf8');
+    const relRe = /<Relationship\b[^>]*>/gi;
+    let m;
+    while ((m = relRe.exec(relsXml)) !== null) {
+      const id = /\bId="([^"]+)"/.exec(m[0])?.[1];
+      const target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
+      if (id && target) rels.set(id, target);
+    }
+  }
+
+  // Sheet metadata from workbook.xml
+  const sheetDefs = [];
+  const wbEntry = zip.getEntry('xl/workbook.xml');
+  if (wbEntry) {
+    const wbXml = wbEntry.getData().toString('utf8');
+    const sheetRe = /<sheet\b[^>]*>/gi;
+    let m;
+    while ((m = sheetRe.exec(wbXml)) !== null) {
+      const name = decodeXmlEntities(/\bname="([^"]+)"/.exec(m[0])?.[1] || `Sheet${sheetDefs.length + 1}`);
+      const rId = /\br:id="([^"]+)"/.exec(m[0])?.[1];
+      let target = rId ? rels.get(rId) : null;
+      if (target) {
+        target = target.replace(/^\/+/, '');
+        if (!target.startsWith('xl/')) target = 'xl/' + target;
+      }
+      sheetDefs.push({ name, entryPath: target || `xl/worksheets/sheet${sheetDefs.length + 1}.xml` });
+    }
+  }
+
+  if (sheetDefs.length === 0) {
+    const fallbackEntries = zip
+      .getEntries()
+      .filter(e => /^xl\/worksheets\/sheet\d+\.xml$/i.test(e.entryName))
+      .sort((a, b) => a.entryName.localeCompare(b.entryName, undefined, { numeric: true }));
+    for (let i = 0; i < fallbackEntries.length; i++) {
+      sheetDefs.push({ name: `Sheet${i + 1}`, entryPath: fallbackEntries[i].entryName });
+    }
+  }
+
+  if (sheetDefs.length === 0) {
+    throw new Error('Invalid XLSX archive: no worksheets found.');
+  }
+
+  const sheets = [];
+  for (const def of sheetDefs) {
+    const entry = zip.getEntry(def.entryPath);
+    if (!entry) continue;
+    const sheetXml = entry.getData().toString('utf8');
+    const rows = [];
+    let totalRows = 0;
+    const rowRe = /<row\b[^>]*>([\s\S]*?)<\/row>/gi;
+    let rowMatch;
+    while ((rowMatch = rowRe.exec(sheetXml)) !== null) {
+      totalRows += 1;
+      if (rows.length >= MAX_XLSX_ROWS_PER_SHEET) continue;
+      const cells = [];
+      const cellRe = /<c\b([^>]*)>([\s\S]*?)<\/c>/gi;
+      let cellMatch;
+      while ((cellMatch = cellRe.exec(rowMatch[1])) !== null) {
+        const attrs = cellMatch[1];
+        const body = cellMatch[2];
+        const ref = /\br="([A-Z]+)\d+"/i.exec(attrs)?.[1];
+        const type = /\bt="([^"]+)"/.exec(attrs)?.[1] || '';
+        const colIdx = ref ? columnLettersToIndex(ref) : cells.length;
+        if (colIdx >= MAX_XLSX_COLS_PER_ROW) continue;
+
+        let value = '';
+        if (type === 'inlineStr') {
+          const parts = [];
+          const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/gi;
+          let t;
+          while ((t = tRe.exec(body)) !== null) parts.push(decodeXmlEntities(t[1]));
+          value = parts.join('');
+        } else {
+          const vMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/i.exec(body);
+          const rawVal = vMatch ? decodeXmlEntities(vMatch[1]) : '';
+          if (type === 's') {
+            const idx = Number.parseInt(rawVal, 10);
+            value = Number.isInteger(idx) && sharedStrings[idx] !== undefined ? sharedStrings[idx] : rawVal;
+          } else if (type === 'b') {
+            value = rawVal === '1' ? 'TRUE' : 'FALSE';
+          } else {
+            value = rawVal;
+          }
+        }
+        while (cells.length < colIdx) cells.push('');
+        cells[colIdx] = String(value).replace(/[\r\n\t]+/g, ' ').trim();
+      }
+      if (cells.some(Boolean)) {
+        rows.push(cells.join('\t'));
+      }
+    }
+    const truncatedRows = totalRows > rows.length;
+    const text =
+      rows.join('\n') +
+      (truncatedRows ? `\n... (${totalRows - rows.length} additional rows truncated; total ${totalRows} rows)` : '');
+    sheets.push({
+      name: def.name,
+      totalRows,
+      returnedRows: rows.length,
+      text: normalizeWhitespace(text),
+    });
+  }
+
+  const fullText = sheets
+    .map(s => `[Sheet: ${s.name} (${s.totalRows} rows)]\n${s.text}`)
+    .join('\n\n');
+
+  return {
+    format: 'xlsx',
+    sheetNames: sheets.map(s => s.name),
+    sheets,
+    fullText,
+    totalChars: fullText.length,
+  };
+}
+
+/**
+ * Extract slide text from a .pptx buffer using adm-zip.
+ * @param {Buffer} buffer
+ */
+function extractPptxFromBuffer(buffer) {
+  const zip = new AdmZip(Buffer.from(buffer));
+  const slideEntries = zip
+    .getEntries()
+    .filter(e => /^ppt\/slides\/slide\d+\.xml$/i.test(e.entryName))
+    .sort((a, b) => {
+      const aNum = Number.parseInt(/slide(\d+)\.xml/i.exec(a.entryName)?.[1] || '0', 10);
+      const bNum = Number.parseInt(/slide(\d+)\.xml/i.exec(b.entryName)?.[1] || '0', 10);
+      return aNum - bNum;
+    });
+
+  if (slideEntries.length === 0) {
+    throw new Error('Invalid PPTX archive: no slides found.');
+  }
+
+  const pages = slideEntries.map(entry => {
+    const xml = entry.getData().toString('utf8');
+    const paragraphs = [];
+    const pRe = /<a:p\b[^>]*>([\s\S]*?)<\/a:p>/gi;
+    let p;
+    while ((p = pRe.exec(xml)) !== null) {
+      const runs = [];
+      const tRe = /<a:t\b[^>]*>([\s\S]*?)<\/a:t>/gi;
+      let t;
+      while ((t = tRe.exec(p[1])) !== null) {
+        runs.push(decodeXmlEntities(t[1]));
+      }
+      const line = runs.join('').trim();
+      if (line) paragraphs.push(line);
+    }
+    return normalizeWhitespace(paragraphs.join('\n'));
+  });
+
+  const fullText = pages
+    .map((slideText, index) => (slideText ? `[Slide ${index + 1}]\n${slideText}` : ''))
+    .filter(Boolean)
+    .join('\n\n');
+
+  return {
+    format: 'pptx',
+    pageCount: pages.length,
+    pages,
+    fullText,
+    totalChars: fullText.length,
+  };
+}
+
+function extractHtmlText(rawHtml) {
+  const stripped = String(rawHtml || '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<\/(?:p|div|section|article|header|footer|h[1-6]|li|tr|blockquote|pre)>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:td|th)>/gi, '\t')
+    .replace(/<[^>]+>/g, ' ');
+  return normalizeWhitespace(
+    decodeXmlEntities(stripped)
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/\n[ \t]+/g, '\n')
+  );
+}
+
+function extractRtfText(rawRtf) {
+  let text = String(rawRtf || '');
+  // Remove common non-body RTF groups
+  text = text.replace(/\{\\\*?[a-z]+[^}]*\}/gi, match => {
+    if (/^\{\\\*?(?:fonttbl|colortbl|stylesheet|info|pict|object|header|footer)/i.test(match)) {
+      return '';
+    }
+    return match;
+  });
+  text = text
+    .replace(/\\par\b\s?/g, '\n')
+    .replace(/\\line\b\s?/g, '\n')
+    .replace(/\\tab\b\s?/g, '\t')
+    .replace(/\\'([0-9a-fA-F]{2})/g, (_m, hex) => String.fromCharCode(Number.parseInt(hex, 16)))
+    .replace(/\\u(-?\d+)\??/g, (_m, code) => {
+      const n = Number.parseInt(code, 10);
+      return String.fromCharCode(n < 0 ? n + 65536 : n);
+    })
+    .replace(/\\[a-z]+-?\d*\s?/gi, '')
+    .replace(/[{}]/g, '');
+  return normalizeWhitespace(text);
+}
+
+/**
+ * Extract structured text from a raw document buffer.
+ * @param {Buffer|Uint8Array} buffer
+ * @param {{ filePath?: string, url?: string, contentType?: string, title?: string }} [meta]
+ */
+async function extractDocumentFromBuffer(buffer, meta = {}) {
+  const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  if (buf.byteLength > MAX_DOCUMENT_BYTES) {
+    throw new Error(
+      `Document size (${(buf.byteLength / (1024 * 1024)).toFixed(1)} MB) exceeds the ${Math.round(
+        MAX_DOCUMENT_BYTES / (1024 * 1024)
+      )} MB limit.`
+    );
+  }
+
+  const format = detectFormat({ ...meta, buffer: buf });
+  if (!format) {
+    throw new Error(
+      'Unsupported document format. Supported formats: PDF (.pdf), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), Markdown (.md), Text (.txt), CSV/TSV, HTML, XML, JSON, YAML, RTF.'
+    );
+  }
+  if (format.startsWith('unsupported:')) {
+    const ext = format.slice('unsupported:'.length);
+    throw new Error(
+      `Legacy binary format '${ext}' is not supported directly. Convert it to ${UNSUPPORTED_LEGACY_EXTENSIONS[ext]} to read its content.`
+    );
+  }
+
+  if (format === 'pdf') return await extractPdfFromBuffer(buf);
+  if (format === 'docx') return extractDocxFromBuffer(buf);
+  if (format === 'xlsx') return extractXlsxFromBuffer(buf);
+  if (format === 'pptx') return extractPptxFromBuffer(buf);
+
+  const rawText = buf.toString('utf8');
+  let fullText;
+  if (format === 'html') fullText = extractHtmlText(rawText);
+  else if (format === 'rtf') fullText = extractRtfText(rawText);
+  else fullText = normalizeWhitespace(rawText);
+
+  return {
+    format,
+    fullText,
+    totalChars: fullText.length,
+  };
+}
+
+/**
+ * Extract a document from a local file path (caller must validate path permissions first).
+ * @param {string} safeFilePath
+ */
+async function extractDocumentFromFile(safeFilePath) {
+  const stats = await fs.stat(safeFilePath);
+  if (!stats.isFile()) {
+    throw new Error(`Path is not a file: ${safeFilePath}`);
+  }
+  if (stats.size > MAX_DOCUMENT_BYTES) {
+    throw new Error(
+      `File size (${(stats.size / (1024 * 1024)).toFixed(1)} MB) exceeds the ${Math.round(
+        MAX_DOCUMENT_BYTES / (1024 * 1024)
+      )} MB limit.`
+    );
+  }
+  const buffer = await fs.readFile(safeFilePath);
+  const parsed = await extractDocumentFromBuffer(buffer, { filePath: safeFilePath });
+  return {
+    ...parsed,
+    filePath: safeFilePath,
+    title: path.basename(safeFilePath),
+    sizeBytes: stats.size,
+  };
+}
+
+/**
+ * Format an extracted document with optional page range, sheet selection, search, and char budget.
+ */
+function sliceExtractedDocument(parsed, options = {}) {
+  const maxChars = Math.max(
+    500,
+    Math.min(MAX_EXCERPT_CHARS, Number.isFinite(Number(options.maxChars)) ? Number(options.maxChars) : DEFAULT_EXCERPT_CHARS)
+  );
+  const offset = Math.max(0, Number.isFinite(Number(options.offset)) ? Math.floor(Number(options.offset)) : 0);
+  const search = typeof options.search === 'string' ? options.search.trim() : '';
+
+  const result = {
+    format: parsed.format,
+    title: parsed.title || '',
+    ...(parsed.url ? { url: parsed.url } : {}),
+    ...(parsed.filePath ? { filePath: parsed.filePath } : {}),
+    ...(parsed.pageCount != null ? { pageCount: parsed.pageCount } : {}),
+    ...(parsed.sheetNames ? { sheetNames: parsed.sheetNames } : {}),
+    ...(parsed.isScanned ? { isScanned: true } : {}),
+    totalChars: parsed.totalChars,
+  };
+
+  // Search mode: find matching passages across pages/sheets/lines
+  if (search) {
+    const needle = search.toLowerCase();
+    const matches = [];
+    if (Array.isArray(parsed.pages) && parsed.pages.length > 0) {
+      for (let i = 0; i < parsed.pages.length; i++) {
+        const pageText = parsed.pages[i] || '';
+        const lower = pageText.toLowerCase();
+        let pos = lower.indexOf(needle);
+        while (pos !== -1 && matches.length < 25) {
+          const start = Math.max(0, pos - 140);
+          const end = Math.min(pageText.length, pos + needle.length + 220);
+          matches.push({
+            page: i + 1,
+            snippet: (start > 0 ? '…' : '') + pageText.slice(start, end).trim() + (end < pageText.length ? '…' : ''),
+          });
+          pos = lower.indexOf(needle, pos + needle.length);
+        }
+      }
+    } else {
+      const full = parsed.fullText || '';
+      const lower = full.toLowerCase();
+      let pos = lower.indexOf(needle);
+      while (pos !== -1 && matches.length < 25) {
+        const start = Math.max(0, pos - 140);
+        const end = Math.min(full.length, pos + needle.length + 220);
+        matches.push({
+          offset: pos,
+          snippet: (start > 0 ? '…' : '') + full.slice(start, end).trim() + (end < full.length ? '…' : ''),
+        });
+        pos = lower.indexOf(needle, pos + needle.length);
+      }
+    }
+    const text = matches
+      .map(m => (m.page ? `[Page ${m.page}] ${m.snippet}` : m.snippet))
+      .join('\n\n')
+      .slice(0, maxChars);
+    return {
+      ...result,
+      search,
+      matchCount: matches.length,
+      matches,
+      text,
+      returnedChars: text.length,
+      truncated: false,
+    };
+  }
+
+  // Sheet selection for XLSX
+  if (parsed.format === 'xlsx' && Array.isArray(parsed.sheets) && options.sheet !== undefined && options.sheet !== null && options.sheet !== '') {
+    const sheetParam = options.sheet;
+    let selected = null;
+    if (typeof sheetParam === 'number' || /^\d+$/.test(String(sheetParam))) {
+      const idx = Number(sheetParam) - 1;
+      selected = parsed.sheets[idx] || null;
+    } else {
+      selected =
+        parsed.sheets.find(s => s.name.toLowerCase() === String(sheetParam).trim().toLowerCase()) || null;
+    }
+    if (!selected) {
+      throw new Error(
+        `Sheet '${sheetParam}' not found. Available sheets: ${parsed.sheetNames.join(', ')}`
+      );
+    }
+    const sliced = selected.text.slice(offset, offset + maxChars);
+    const truncated = offset + sliced.length < selected.text.length;
+    return {
+      ...result,
+      selectedSheet: selected.name,
+      totalChars: selected.text.length,
+      offset,
+      returnedChars: sliced.length,
+      truncated,
+      text: sliced,
+    };
+  }
+
+  // Page/slide range selection for PDF and PPTX
+  if (Array.isArray(parsed.pages) && parsed.pages.length > 0 && (options.startPage != null || options.endPage != null)) {
+    const startPage = Math.max(1, Math.min(parsed.pages.length, Math.floor(Number(options.startPage) || 1)));
+    const endPage = Math.max(
+      startPage,
+      Math.min(parsed.pages.length, Math.floor(Number(options.endPage) || parsed.pages.length))
+    );
+    const label = parsed.format === 'pptx' ? 'Slide' : 'Page';
+    const rangeText = parsed.pages
+      .slice(startPage - 1, endPage)
+      .map((pageText, idx) => `[${label} ${startPage + idx}]\n${pageText || '(no extractable text on this page)'}`)
+      .join('\n\n');
+    const sliced = rangeText.slice(offset, offset + maxChars);
+    const truncated = offset + sliced.length < rangeText.length;
+    return {
+      ...result,
+      pageRange: { start: startPage, end: endPage },
+      offset,
+      returnedChars: sliced.length,
+      truncated,
+      text: sliced,
+    };
+  }
+
+  // Default full-text slice
+  const full = parsed.fullText || '';
+  const sliced = full.slice(offset, offset + maxChars);
+  const truncated = offset + sliced.length < full.length;
+  let note;
+  if (parsed.isScanned) {
+    note =
+      'This PDF contains no extractable text layer (it appears to be scanned images). OCR or manual text input is needed.';
+  } else if (truncated && parsed.pageCount > 1) {
+    note = `Excerpt truncated (${sliced.length} of ${full.length} chars across ${parsed.pageCount} pages). Call read_document with startPage/endPage or search to read remaining pages.`;
+  } else if (truncated) {
+    note = `Excerpt truncated (${sliced.length} of ${full.length} chars). Call read_document with offset=${offset + sliced.length} or search to read more.`;
+  }
+
+  return {
+    ...result,
+    offset,
+    returnedChars: sliced.length,
+    truncated,
+    ...(note ? { note } : {}),
+    text: sliced,
+  };
+}
+
+async function fetchDocumentBytesFromWebContents(webContents, rawUrl, { timeoutMs = DEFAULT_FETCH_TIMEOUT_MS } = {}) {
+  const safeUrl = parseExternalToolURL(rawUrl);
+  if (!safeUrl) {
+    throw new Error('Only HTTP(S) document URLs can be fetched from a reader tab.');
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('Document fetch timed out.')), timeoutMs);
+  try {
+    const fetcher =
+      typeof webContents?.session?.fetch === 'function'
+        ? (u, init) => webContents.session.fetch(u, init)
+        : (u, init) => globalThis.fetch(u, init);
+
+    const response = await fetcher(safeUrl.href, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} while fetching document from tab.`);
+    }
+    const contentLength = Number(response.headers?.get?.('content-length') || 0);
+    if (contentLength > MAX_DOCUMENT_BYTES) {
+      throw new Error(
+        `Document size (${(contentLength / (1024 * 1024)).toFixed(1)} MB) exceeds the ${Math.round(
+          MAX_DOCUMENT_BYTES / (1024 * 1024)
+        )} MB limit.`
+      );
+    }
+    const arrayBuffer = await response.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    if (buffer.byteLength > MAX_DOCUMENT_BYTES) {
+      throw new Error(
+        `Document size (${(buffer.byteLength / (1024 * 1024)).toFixed(1)} MB) exceeds the ${Math.round(
+          MAX_DOCUMENT_BYTES / (1024 * 1024)
+        )} MB limit.`
+      );
+    }
+    return {
+      buffer,
+      contentType: response.headers?.get?.('content-type') || '',
+      finalUrl: response.url || safeUrl.href,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function probeWebContents(webContents) {
+  let timer;
+  try {
+    const result = await Promise.race([
+      webContents.executeJavaScript(
+        `(() => {
+          const embed = document.querySelector('embed[type="application/pdf"], embed[type="application/x-google-chrome-pdf"]');
+          const iframe = !embed ? document.querySelector('iframe[src*=".pdf"]') : null;
+          const bodyText = document.body?.innerText || '';
+          return {
+            text: bodyText.slice(0, ${MAX_EXCERPT_CHARS}),
+            totalTextLength: bodyText.length,
+            contentType: document.contentType || '',
+            url: location.href || '',
+            title: document.title || '',
+            pdfEmbedSrc: embed?.src || iframe?.src || '',
+            hasPdfEmbed: Boolean(embed),
+          };
+        })()`
+      ),
+      new Promise(resolve => {
+        timer = setTimeout(() => resolve(null), PROBE_TIMEOUT_MS);
+      }),
+    ]);
+
+    // Back-compat with lightweight test doubles that return a plain string.
+    if (typeof result === 'string') {
+      return {
+        text: result,
+        totalTextLength: result.length,
+        contentType: 'text/html',
+        url: typeof webContents.getURL === 'function' ? webContents.getURL() : '',
+        title: '',
+        pdfEmbedSrc: '',
+        hasPdfEmbed: false,
+      };
+    }
+    return result && typeof result === 'object' ? result : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function shouldFetchBinaryDocument(probe, fallbackUrl) {
+  const mime = String(probe?.contentType || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (mime === 'application/pdf' || mime === 'application/x-pdf') return true;
+  if (probe?.hasPdfEmbed) return true;
+
+  const targetUrl = probe?.pdfEmbedSrc || probe?.url || fallbackUrl || '';
+  const bodyEmpty = !String(probe?.text || '').trim();
+  if (!bodyEmpty) return false;
+
+  const detected = detectFormat({ url: targetUrl, contentType: mime });
+  return detected === 'pdf' || detected === 'docx' || detected === 'xlsx' || detected === 'pptx';
+}
+
+/**
+ * Read a workspace document tab (HTML page, Chromium PDF viewer tab, or direct document URL).
+ * Caches parsed binary documents per (webContents, url) so follow-up turns and paginated reads are instant.
+ *
+ * @param {object} doc Workspace document handle ({ contextId, title, kind, webContents })
+ * @param {{ maxChars?: number, startPage?: number, endPage?: number, sheet?: string|number, search?: string, offset?: number }} [options]
+ */
+async function readWorkspaceDocumentTab(doc, options = {}) {
+  const maxChars = Number.isFinite(Number(options.maxChars)) ? Number(options.maxChars) : DEFAULT_EXCERPT_CHARS;
+  const baseSnapshot = {
+    id: doc.contextId,
+    title: String(doc.title || '').slice(0, 200),
+    kind: doc.kind,
+  };
+
+  const webContents = doc?.webContents;
+  if (!webContents || webContents.isDestroyed?.()) {
+    return baseSnapshot;
+  }
+
+  const fallbackUrl = typeof webContents.getURL === 'function' ? webContents.getURL() : '';
+  const probe = await probeWebContents(webContents);
+  const tabUrl = probe?.pdfEmbedSrc || probe?.url || fallbackUrl || '';
+
+  if (shouldFetchBinaryDocument(probe, fallbackUrl) && tabUrl) {
+    try {
+      const cached = tabDocumentCache.get(webContents);
+      let parsed;
+      if (cached && cached.url === tabUrl) {
+        parsed = cached.parsed;
+      } else {
+        const fetched = await fetchDocumentBytesFromWebContents(webContents, tabUrl);
+        parsed = await extractDocumentFromBuffer(fetched.buffer, {
+          url: fetched.finalUrl || tabUrl,
+          contentType: fetched.contentType || probe?.contentType || '',
+        });
+        parsed = {
+          ...parsed,
+          url: fetched.finalUrl || tabUrl,
+          title: baseSnapshot.title || probe?.title || '',
+        };
+        tabDocumentCache.set(webContents, { url: tabUrl, parsed, cachedAt: Date.now() });
+      }
+      const sliced = sliceExtractedDocument(parsed, { ...options, maxChars });
+      return {
+        ...baseSnapshot,
+        ...sliced,
+        title: baseSnapshot.title || sliced.title,
+      };
+    } catch (error) {
+      return {
+        ...baseSnapshot,
+        format: 'pdf',
+        url: tabUrl,
+        text: '',
+        note: `Could not extract PDF text from tab: ${error.message}`,
+      };
+    }
+  }
+
+  // Regular HTML/web document tab
+  if (probe && typeof probe.text === 'string') {
+    const parsed = {
+      format: 'html',
+      title: baseSnapshot.title || probe.title || '',
+      url: tabUrl || undefined,
+      fullText: probe.text,
+      totalChars: probe.totalTextLength || probe.text.length,
+    };
+    const hasQuery =
+      options.search ||
+      (options.offset != null && Number(options.offset) > 0) ||
+      options.startPage != null ||
+      options.endPage != null;
+    if (hasQuery) {
+      const sliced = sliceExtractedDocument(parsed, { ...options, maxChars });
+      return { ...baseSnapshot, ...sliced, title: baseSnapshot.title || sliced.title };
+    }
+    const text = probe.text.slice(0, maxChars);
+    const truncated = (probe.totalTextLength || probe.text.length) > text.length;
+    return {
+      ...baseSnapshot,
+      ...(tabUrl ? { url: tabUrl } : {}),
+      text,
+      ...(truncated
+        ? {
+            totalChars: probe.totalTextLength || probe.text.length,
+            truncated: true,
+          }
+        : {}),
+    };
+  }
+
+  return baseSnapshot;
+}
+
+module.exports = {
+  MAX_DOCUMENT_BYTES,
+  DEFAULT_EXCERPT_CHARS,
+  MAX_EXCERPT_CHARS,
+  SUPPORTED_EXTENSIONS,
+  detectFormat,
+  hasPdfMagic,
+  extractPdfFromBuffer,
+  extractDocxFromBuffer,
+  extractXlsxFromBuffer,
+  extractPptxFromBuffer,
+  extractHtmlText,
+  extractRtfText,
+  extractDocumentFromBuffer,
+  extractDocumentFromFile,
+  sliceExtractedDocument,
+  readWorkspaceDocumentTab,
+};

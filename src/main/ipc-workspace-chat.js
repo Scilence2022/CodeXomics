@@ -14,6 +14,11 @@ const workspaceHostManager = require('./workspace-host-manager');
 const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
 const { FILE_CAPABILITIES, rememberApprovedDialogPaths, assertAllowedFileAccess } = require('./security-utils');
+const {
+  readWorkspaceDocumentTab,
+  extractDocumentFromFile,
+  sliceExtractedDocument,
+} = require('./document-reader');
 
 const ALLOWED_SETTINGS_CHANNELS = new Set([
   'chatbox-settings',
@@ -108,23 +113,56 @@ function registerWorkspaceChatIpcHandlers({
   }
 
   async function readDocument(doc, limit) {
-    const snapshot = { id: doc.contextId, title: String(doc.title).slice(0, 200), kind: doc.kind };
-    let timer;
-    try {
-      const text = await Promise.race([
-        doc.webContents.executeJavaScript('document.body?.innerText?.slice(0, ' + Math.min(limit, 8000) + ')'),
-        new Promise(resolve => {
-          timer = setTimeout(resolve, 2000);
-        }),
-      ]);
-      if (typeof text === 'string') snapshot.text = text.slice(0, limit);
-    } catch {
-      // A page can navigate or close while its visible text is being read.
-    } finally {
-      clearTimeout(timer);
-    }
-    return snapshot;
+    return readWorkspaceDocumentTab(doc, { maxChars: limit });
   }
+
+  function findDocumentByContextId(documentId, workspace) {
+    if (documentId) {
+      for (const host of workspaceHostManager.workspaces.values()) {
+        for (const doc of host.documents.values()) {
+          if (!doc.isDestroyed() && doc.contextId === documentId) return doc;
+        }
+      }
+      return null;
+    }
+    if (workspace?.activeDocumentId) {
+      const activeDoc = workspace.documents?.get?.(workspace.activeDocumentId);
+      if (activeDoc && !activeDoc.isDestroyed()) return activeDoc;
+    }
+    return null;
+  }
+
+  ipcMain.handle('read-document', async (event, options = {}) => {
+    try {
+      const { documentId, filePath, startPage, endPage, sheet, search, offset, maxChars } = options || {};
+      const queryOpts = { startPage, endPage, sheet, search, offset, maxChars };
+
+      if (typeof filePath === 'string' && filePath.trim()) {
+        const safePath = assertAllowedFileAccess(app, filePath.trim(), {
+          operation: 'read document',
+          mustExist: true,
+        });
+        const parsed = await extractDocumentFromFile(safePath);
+        const sliced = sliceExtractedDocument(parsed, queryOpts);
+        return { success: true, source: 'file', ...sliced };
+      }
+
+      const workspace = resolveWorkspaceForEvent(event);
+      const doc = findDocumentByContextId(typeof documentId === 'string' ? documentId.trim() : '', workspace);
+      if (!doc) {
+        return {
+          success: false,
+          error: documentId
+            ? `Open document tab '${documentId}' was not found. Provide an active documentId or a local filePath.`
+            : 'No active document tab found and no filePath was provided.',
+        };
+      }
+      const snapshot = await readWorkspaceDocumentTab(doc, queryOpts);
+      return { success: true, source: 'tab', ...snapshot };
+    } catch (error) {
+      return { success: false, error: error?.message || String(error) };
+    }
+  });
 
   function cleanAgentTitle(rawTitle) {
     let title = String(rawTitle || '')

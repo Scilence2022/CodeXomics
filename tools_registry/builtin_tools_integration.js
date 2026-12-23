@@ -438,6 +438,13 @@ class BuiltInToolsIntegration {
       priority: 2,
     });
 
+    this.builtInToolsMap.set('read_document', {
+      method: 'readDocument',
+      category: 'utility',
+      type: 'built-in',
+      priority: 2,
+    });
+
     // System Tools - List Available Tools
     this.builtInToolsMap.set('list_available_tools', {
       method: 'listAvailableTools',
@@ -1811,6 +1818,27 @@ class BuiltInToolsIntegration {
         name: 'view_markdown_file',
         confidence: 0.9,
         reason: 'Markdown file viewing keywords detected',
+      });
+    }
+
+    // Check for read_document patterns (PDF, DOCX, XLSX, PPTX, paper/literature reading)
+    if (
+      /\.(pdf|docx|xlsx|pptx|rtf|csv|tsv|txt|html?)\b/i.test(query) ||
+      /\b(read|extract|summarize|parse|search|inspect|analyze)\s+.*?\b(pdf|pdfs|document|documents|paper|papers|article|articles|literature|manuscript|protocol|report|spreadsheet|workbook|slides?|docx|xlsx|pptx|pages?)\b/i.test(
+        query
+      ) ||
+      /\b(pdf|docx|xlsx|pptx|document|paper|literature)\s+.*?\b(content|text|pages?|summary|summarize|read|extract|table|methods?|results?|discussion|abstract)\b/i.test(
+        query
+      ) ||
+      /(总结|阅读|读取|解析|提取|查看|分析|翻页|搜索).{0,16}(文献|论文|文章|pdf|文档|报告|表格|excel|word|ppt|幻灯片|正文|全文|第\s*\d+\s*页)/i.test(
+        query
+      ) ||
+      /(pdf|文献|论文|文档).{0,16}(总结|概括|全文|正文|内容|读取|解析|提取|第\s*\d+\s*页)/i.test(query)
+    ) {
+      relevantTools.push({
+        name: 'read_document',
+        confidence: 0.92,
+        reason: 'Document or PDF reading keywords detected',
       });
     }
 

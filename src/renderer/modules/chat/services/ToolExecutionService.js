@@ -178,6 +178,7 @@ class ToolExecutionService {
       'get_working_directory',
       'set_working_directory',
       'view_markdown_file',
+      'read_document',
       'add_task',
       'update_task',
       'delete_task',

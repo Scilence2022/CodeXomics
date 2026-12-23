@@ -150,6 +150,7 @@ class ToolCapabilityPolicy {
           'manage_project',
           'list_skills',
           'get_skill',
+          'read_document',
           'remember_memory',
           'recall_memory',
           'forget_memory',
