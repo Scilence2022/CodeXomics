@@ -2579,7 +2579,11 @@ Metabolic Pathway Examples:
       }
       const scopeMode = settings.longTermMemoryScope || 'global_and_project';
       const activeProjectId =
-        projectId || this.chatManager?.activeProjectId || this.chatManager?.currentProjectId || null;
+        projectId ||
+        this.chatManager?.getBoundProjectId?.() ||
+        this.chatManager?.activeProjectId ||
+        this.chatManager?.currentProjectId ||
+        null;
       const result = await recallFn({
         query: typeof userQuery === 'string' ? userQuery.slice(0, 500) : '',
         projectId: activeProjectId,

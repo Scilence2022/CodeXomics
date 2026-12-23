@@ -341,6 +341,7 @@ class WorkspaceProjectPicker {
       host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: openIds });
       host.configManager.saveChatCheckpoint();
       host.renderScopeBar();
+      this.syncProjectManagerSelection(project.id);
       return;
     }
 
@@ -352,8 +353,20 @@ class WorkspaceProjectPicker {
       host.renderScopeBar();
       host.configManager.saveChatCheckpoint();
       await host.flushSessionSave();
+      this.syncProjectManagerSelection(project.id);
       host.showToast(this.copy('Linked chat to project "{{name}}".', { name: project.name }), 'info');
     }
+  }
+
+  syncProjectManagerSelection(projectId) {
+    if (!projectId || !this.host.ipc?.invoke) return;
+    this.host.ipc
+      .invoke('project-manager-action', {
+        action: 'selectProject',
+        projectId,
+        openIfClosed: false,
+      })
+      .catch(() => {});
   }
 
   async unlinkProject(projectId) {
@@ -454,6 +467,7 @@ class WorkspaceProjectPicker {
       host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: this.openTabs(project) });
       host.configManager.saveChatCheckpoint();
       host.renderScopeBar();
+      this.syncProjectManagerSelection(project.id);
     }
     host.closeSessionsDrawer();
     host.closeNewChatProjectMenu?.();

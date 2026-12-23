@@ -7,7 +7,7 @@ class ProjectManagerTool {
     this.tail = Promise.resolve();
   }
 
-  execute(input, deadline = Infinity) {
+  execute(input, deadline = Infinity, defaultProjectId = null) {
     const run = async () => {
       const m = this.manager;
       const { action } = input;
@@ -17,6 +17,25 @@ class ProjectManagerTool {
           throw new Error('Project list could not be read. Check storage and use refresh before proceeding.');
         }
         if (Date.now() >= deadline) throw new Error('Project action expired before it started');
+        // When invoked from a ChatBox bound to a project and Project Manager has
+        // no active project selected yet, activate the bound project automatically.
+        const skipAutoSelect = [
+          'select_project',
+          'create_project',
+          'open_project',
+          'list_projects',
+          'list_recent',
+          'describe_actions',
+        ];
+        if (
+          !m.currentProject &&
+          defaultProjectId &&
+          !skipAutoSelect.includes(action) &&
+          (input.projectId === undefined || input.projectId === defaultProjectId) &&
+          m.projects?.has?.(defaultProjectId)
+        ) {
+          await m.selectProject(defaultProjectId);
+        }
         if (action !== 'select_project' && input.projectId !== undefined && input.projectId !== m.currentProject?.id) {
           throw new Error('Active project changed. Check state and select_project first.');
         }
@@ -594,3 +613,4 @@ class ProjectManagerTool {
 }
 
 if (typeof window !== 'undefined') window.ProjectManagerTool = ProjectManagerTool;
+if (typeof module !== 'undefined' && module.exports) module.exports = ProjectManagerTool;

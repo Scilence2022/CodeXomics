@@ -229,4 +229,75 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     expect(host.ipc.invoke).toHaveBeenCalledWith('workspace-chat:load-project-headless-genomes', 'p1');
     expect(getScope().windowIds).toEqual(['win_1', 'headless_1']);
   });
+
+  it('syncs Project Manager selection silently when a project is chosen in ChatBox', async () => {
+    const projects = [{ id: 'p1', name: 'newProject', genomeIds: ['g1'] }];
+    const { host } = createHost({ projects });
+    const picker = new WorkspaceProjectPicker(host);
+    host.projectPicker = picker;
+    await picker.refreshProjects();
+
+    await picker.selectProjectForCurrentChat('p1');
+    expect(host.ipc.invoke).toHaveBeenCalledWith('project-manager-action', {
+      action: 'selectProject',
+      projectId: 'p1',
+      openIfClosed: false,
+    });
+  });
+
+  it('injects bound ChatBox projects into ConversationTranscriptService turn start message', () => {
+    const ConversationTranscriptService = require('../../src/renderer/modules/chat/services/ConversationTranscriptService.js');
+    const transcript = new ConversationTranscriptService(
+      {},
+      {
+        configManager: {
+          config: {
+            chat: {
+              workspaceProjects: [{ id: 'proj_new', name: 'newProject' }],
+            },
+          },
+        },
+        activeTurnTarget: null,
+        services: {},
+      }
+    );
+
+    const msg = transcript.createTurnStartMessage('你可以看到当前项目的内容吗？');
+    expect(msg.content).toContain('Active project(s) bound to this ChatBox conversation');
+    expect(msg.content).toContain('"id":"proj_new"');
+    expect(msg.content).toContain('"name":"newProject"');
+    expect(msg.content).toContain('你可以看到当前项目的内容吗？');
+  });
+
+  it('auto-activates defaultProjectId in ProjectManagerTool when no project is selected yet', async () => {
+    const ProjectManagerTool = require('../../src/renderer/modules/ProjectManagerTool.js');
+    const projA = { id: 'p1', name: 'newProject', files: [{ id: 'f1', name: 'a.gbk' }], folders: [] };
+    const projB = { id: 'p2', name: 'otherProject', files: [], folders: [] };
+    const manager = {
+      ready: Promise.resolve(),
+      persistence: { projectListLoadFailed: false },
+      currentProject: null,
+      projects: new Map([
+        ['p1', projA],
+        ['p2', projB],
+      ]),
+      selectProject: vi.fn(async id => {
+        manager.currentProject = manager.projects.get(id) || null;
+      }),
+    };
+    const tool = new ProjectManagerTool(manager);
+    tool.run = vi.fn(async input => ({ ok: true, activeId: manager.currentProject?.id, action: input.action }));
+
+    // When Project Manager has no active project, defaultProjectId is auto-selected
+    const res1 = await tool.execute({ action: 'list_files' }, Infinity, 'p1');
+    expect(manager.selectProject).toHaveBeenCalledWith('p1');
+    expect(res1).toMatchObject({ success: true, projectId: 'p1', activeId: 'p1' });
+
+    // When Project Manager already has a project selected, defaultProjectId does NOT override it
+    manager.currentProject = projB;
+    manager.selectProject.mockClear();
+    const res2 = await tool.execute({ action: 'state' }, Infinity, 'p1');
+    expect(manager.selectProject).not.toHaveBeenCalled();
+    expect(res2).toMatchObject({ success: true, projectId: 'p2', activeId: 'p2' });
+  });
 });

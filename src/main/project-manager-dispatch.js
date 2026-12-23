@@ -4,6 +4,7 @@ const { validateProjectInput, describeProjectActions } = require('../shared/proj
 
 const ACTIONS = new Set([
   'open',
+  'selectProject',
   'createNewProject',
   'loadProjectFromFile',
   'saveCurrentProject',
@@ -16,7 +17,13 @@ async function dispatchProjectManagerAction(createWindow, options = {}) {
   const action = options.action || 'open';
   if (!ACTIONS.has(action)) throw new Error('Unsupported Project Manager action');
   const target = await readyProjectWindow(createWindow);
-  if (action !== 'open') target.webContents.send('project-manager-action', { action, filePath: options.filePath });
+  if (action !== 'open') {
+    target.webContents.send('project-manager-action', {
+      action,
+      filePath: options.filePath,
+      projectId: options.projectId,
+    });
+  }
   return { success: true, action: 'requested' };
 }
 
@@ -48,7 +55,7 @@ async function readyProjectWindow(createWindow) {
 
 // Menu commands can be fire-and-forget. A tool must await the actual operation in the
 // live Project Manager, including initial hydration, validation and persistence.
-function requestProjectResult(contents, parameters, deadline) {
+function requestProjectResult(contents, parameters, deadline, defaultProjectId = null) {
   const requestId = randomUUID();
   return new Promise((resolve, reject) => {
     const finish = (error, result) => {
@@ -75,14 +82,20 @@ function requestProjectResult(contents, parameters, deadline) {
     contents.once('render-process-gone', closed);
     contents.once('did-start-navigation', closed);
     try {
-      contents.send('project-manager-action', { action: 'manage_project', requestId, parameters, deadline });
+      contents.send('project-manager-action', {
+        action: 'manage_project',
+        requestId,
+        parameters,
+        deadline,
+        defaultProjectId,
+      });
     } catch (error) {
       finish(error);
     }
   });
 }
 
-async function dispatchProjectTool(deps, existing, input, requestDeadline) {
+async function dispatchProjectTool(deps, existing, input, requestDeadline, defaultProjectId = null) {
   validateProjectInput(input);
   const { action, target, layout, windowAction } = input;
   for (const value of [input.location, input.filePath, ...(input.filePaths || [])]) {
@@ -172,7 +185,7 @@ async function dispatchProjectTool(deps, existing, input, requestDeadline) {
     }
     return { success: true, action, windowAction, requested: true };
   }
-  return requestProjectResult(win.webContents, input, deadline);
+  return requestProjectResult(win.webContents, input, deadline, defaultProjectId);
 }
 
 module.exports = { dispatchProjectManagerAction, dispatchProjectTool };
