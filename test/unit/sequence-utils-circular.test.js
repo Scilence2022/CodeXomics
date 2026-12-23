@@ -355,7 +355,7 @@ describe('SequenceUtils circular bottom sequence track', () => {
     const first = render(strand === 1 ? 0 : 6);
     const last = render(strand === 1 ? 6 : 0);
     expect(first).toHaveLength(1);
-    expect(first[0].getAttribute('stroke-width')).toBe('1');
+    expect(first[0].getAttribute('stroke-width')).toBe('1.6');
     expect(last).toHaveLength(2);
     const [base, topY, tip, shaft, , bottomY] = last[1]
       .getAttribute('d')
@@ -365,6 +365,34 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(topY).toBeLessThan(shaft);
     expect(bottomY).toBeGreaterThan(shaft);
   });
+
+  it.each([1, -1])(
+    'renders sequence-view promoters at full strip height with overflow-visible SVG, expanded hit target, and compact label on strand %s',
+    strand => {
+      const gene = { type: 'promoter', start: 2, end: 10, strand, qualifiers: { label: 'P_tet' } };
+      const barHtml = utils.createGeneIndicatorBarOptimized('ACGTACGTACGT', 0, [gene], [], 10, false, {
+        indicatorHeight: 8,
+        showStartMarkers: true,
+      });
+      const host = document.createElement('div');
+      host.innerHTML = barHtml;
+      const svg = host.querySelector('.gene-indicator-svg');
+      expect(svg.style.overflow).toBe('visible');
+
+      const glyphGroup = host.querySelector('.gene-promoter');
+      expect(glyphGroup.getAttribute('transform')).toBe('translate(10 0)');
+      expect(Number(glyphGroup.getAttribute('opacity'))).toBeGreaterThanOrEqual(0.92);
+
+      const label = host.querySelector('.gene-indicator-promoter-label');
+      expect(label).toBeTruthy();
+      expect(label.textContent).toBe('P_tet');
+
+      const hit = host.querySelector('.gene-indicator-hit-area');
+      const overhang = SequenceUtils.geneShapes.promoterArrowLength(16);
+      expect(Number(hit.getAttribute('width'))).toBeCloseTo(90 + overhang, 5);
+      expect(Number(hit.getAttribute('x'))).toBeCloseTo(strand === -1 ? 10 - overhang : 10, 5);
+    }
+  );
 
   it('scales arrowheads with bar height and keeps the tip within the feature', () => {
     const render = (height, strand, start = 2, end = 5) => {

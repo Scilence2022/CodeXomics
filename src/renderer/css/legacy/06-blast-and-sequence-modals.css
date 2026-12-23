@@ -1994,6 +1994,7 @@
 
 .gene-indicator-svg {
   display: block;
+  overflow: visible;
 }
 
 .gene-indicator-hover:hover > g {
