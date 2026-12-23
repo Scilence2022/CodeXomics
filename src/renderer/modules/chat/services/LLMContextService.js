@@ -898,6 +898,7 @@ class LLMContextService {
       'open_plasmid_analysis',
       'export_plasmid_map',
       'set_display_mode',
+      'set_viewer_layout',
       'switch_to_view',
       'create_annotation',
       'export_data',
@@ -950,6 +951,7 @@ class LLMContextService {
         'open_plasmid_analysis',
         'export_plasmid_map',
         'set_display_mode',
+        'set_viewer_layout',
         'switch_to_view',
         'create_annotation',
         'export_data',
@@ -1996,6 +1998,8 @@ Workspace UI Actions (shared with the Command Palette):
   - list_ui_actions: Inspect trusted UI actions, live states, and availability across settings panes, toolbar layout/presets/spacing, feature filters, tracks, navigation controls, and workspace dialogs
   - run_ui_action: Execute a trusted action ID from list_ui_actions (pass boolean value when requiresValue is true)
   - set_panel_layout: Move sidebar/chatbox left or right, or dock sequence_track right or bottom; call once per panel
+  - get_viewer_layout: Read the active viewer layout preset (genes_bottom, genes_right, plasmid_bottom, plasmid_right, or null when custom) and preset availability
+  - set_viewer_layout: Apply one of the 4 viewer layout presets atomically (genes_bottom, genes_right, plasmid_bottom, plasmid_right), ensuring tracks are visible and sequence is expanded and docked
 
 Track Settings:
   - get_track_settings: Get current settings for a specific track type

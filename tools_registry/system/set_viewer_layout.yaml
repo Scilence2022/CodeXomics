@@ -1,0 +1,59 @@
+name: set_viewer_layout
+version: '1.0.0'
+description: 'Apply one of the 4 viewer layout presets atomically: genes_bottom (linear genes track with sequence below), genes_right (linear genes track with sequence on the right), plasmid_bottom (circular plasmid map with sequence below), or plasmid_right (circular plasmid map with sequence on the right). Ensures the genes and sequence tracks are visible in genes mode, expands a collapsed sequence panel, and docks the sequence panel. Use set_panel_layout to move sidebar/chatbox or dock sequence_track without changing view mode, and set_display_mode to switch plasmid/genome without changing dock position.'
+category: system
+subcategory: interface_controls
+keywords:
+  [
+    'viewer layout',
+    'layout preset',
+    'view layout',
+    'genes_bottom',
+    'genes_right',
+    'plasmid_bottom',
+    'plasmid_right',
+    'genes track with sequence below',
+    'genes track with sequence on the right',
+    'plasmid view with sequence below',
+    'plasmid view with sequence on the right',
+    '视图布局',
+    '布局预设',
+    '基因轨道',
+    '质粒视图',
+    '序列在底部',
+    '序列在右侧',
+  ]
+priority: 1
+execution:
+  type: client
+  timeout: 15000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    preset:
+      type: string
+      enum: ['genes_bottom', 'genes_right', 'plasmid_bottom', 'plasmid_right']
+      description: "Viewer layout preset to apply: 'genes_bottom' (genes track with sequence below), 'genes_right' (genes track with sequence on the right), 'plasmid_bottom' (plasmid view with sequence below), or 'plasmid_right' (plasmid view with sequence on the right)."
+  required: ['preset']
+sample_usages:
+  - user_query: 'Switch to plasmid view with sequence on the right'
+    tool_call: "set_viewer_layout(preset='plasmid_right')"
+    expected_result: 'Opens plasmid view, expands the sequence panel, and docks it on the right.'
+  - user_query: 'Show the genes track with sequence below'
+    tool_call: "set_viewer_layout(preset='genes_bottom')"
+    expected_result: 'Switches to linear genes track with genes and sequence tracks visible and sequence docked at the bottom.'
+  - user_query: '切换到质粒视图并把序列放在底部'
+    tool_call: "set_viewer_layout(preset='plasmid_bottom')"
+    expected_result: 'Applies plasmid_bottom preset with sequence docked below the circular plasmid map.'
+returns:
+  success: 'boolean - Whether the viewer layout reached the requested preset'
+  preset: 'string - Verified active preset id'
+  view: 'string - Resulting active view (genes or plasmid)'
+  sequenceDock: 'string - Resulting sequence dock position (bottom or right)'
+  sequenceVisible: 'boolean - Whether the sequence panel is visible'
+  sequenceCollapsed: 'boolean - Whether the sequence panel is collapsed'
+  message: 'string - Human-readable confirmation'
