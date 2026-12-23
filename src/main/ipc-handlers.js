@@ -482,7 +482,6 @@ function getBamReaderState(reader) {
  * @param {Map} deps.toolMenuTemplates - Tool menu templates
  * @param {BrowserWindow} deps.currentActiveWindow - Currently active window
  * @param {Array} deps.fileOpenQueue - Queue for file opening
- * @param {Map} deps.analyzerPendingData - Pending analyzer data storage
  * @param {Function} deps.getWindowRegistryStatus - Get window registry diagnostics
  * @param {Function} deps.syncWindowsWithMCPServer - Sync windows with MCP server
  * @param {Function} deps.registerGenomeWindow - Register a genome window
@@ -493,16 +492,6 @@ function getBamReaderState(reader) {
  * @param {Function} deps.createDebugWindow - Create debug window
  * @param {Function} deps.accessCircosSettings - Read or change the source window’s plot settings
  * @param {Function} deps.setCircosWindowVisibility - Set the source genome window's Circos plotter state
- * @param {Function} deps.createKEGGWindow - Create KEGG window
- * @param {Function} deps.createGOWindow - Create GO window
- * @param {Function} deps.createUniProtWindow - Create UniProt window
- * @param {Function} deps.createInterProWindow - Create InterPro window
- * @param {Function} deps.createNCBIWindow - Create NCBI window
- * @param {Function} deps.createSTRINGWindow - Create STRING window
- * @param {Function} deps.createDAVIDWindow - Create DAVID window
- * @param {Function} deps.createReactomeWindow - Create Reactome window
- * @param {Function} deps.createPDBWindow - Create PDB window
- * @param {Function} deps.createGeneAnnotationRefineWindow - Create gene annotation refine window
  * @param {Function} deps.createBlastDownloaderWindow - Create BLAST+ downloader window
  * @param {Function} deps.createBlastConfigWindow - Create BLAST config window
  * @param {Function} deps.createProGenFixerWindow - Create ProGenFixer window
@@ -531,7 +520,6 @@ function registerIpcHandlers(deps) {
     getUnifiedMCPServer,
     getUnifiedServerStatus,
 
-    analyzerPendingData,
     getWindowRegistryStatus,
     syncWindowsWithMCPServer,
     switchToWindowTab,
@@ -541,16 +529,6 @@ function registerIpcHandlers(deps) {
     setCircosWindowVisibility,
     accessCircosSettings,
 
-    createKEGGWindow,
-    createGOWindow,
-    createUniProtWindow,
-    createInterProWindow,
-    createNCBIWindow,
-    createSTRINGWindow,
-    createDAVIDWindow,
-    createReactomeWindow,
-    createPDBWindow,
-    createGeneAnnotationRefineWindow,
     createBlastDownloaderWindow,
     createBlastConfigWindow,
 
@@ -799,18 +777,8 @@ function registerIpcHandlers(deps) {
   });
   registerToolsIpcHandlers({
     ipcMain,
-    createInterProWindow,
-    createKEGGWindow,
-    createGOWindow,
-    createUniProtWindow,
-    createNCBIWindow,
-    createSTRINGWindow,
-    createDAVIDWindow,
-    createReactomeWindow,
-    createPDBWindow,
     createBlastDownloaderWindow,
     createBlastConfigWindow,
-    createGeneAnnotationRefineWindow,
     createDeepGeneResearchWindow,
     createMenu,
     createCustomExternalToolWindow,
@@ -819,11 +787,7 @@ function registerIpcHandlers(deps) {
   });
   registerChatIpcHandlers({
     ipcMain,
-    analyzerPendingData,
     getCurrentMainWindow,
-    createKEGGWindow,
-    createGOWindow,
-    createInterProWindow,
     BrowserWindow,
   });
   registerWorkspaceChatIpcHandlers({

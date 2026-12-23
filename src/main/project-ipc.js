@@ -1620,51 +1620,6 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
-  // Handle saving refined gene annotation
-  ipcMain.handle('save-refined-annotation', async (event, data) => {
-    try {
-      const { gene, refinedAnnotation } = data;
-
-      console.log('Saving refined annotation for gene:', gene);
-
-      // Get the active genome view to access the genome browser
-      const targetWindow =
-        (typeof deps.getCurrentMainWindow === 'function' && deps.getCurrentMainWindow()) || deps.mainWindow;
-      if (!targetWindow || !targetWindow.webContents) {
-        throw new Error('Main window not available');
-      }
-
-      // Send the refined annotation to the main window for saving
-      const result = await targetWindow.webContents.executeJavaScript(`
-      (async function() {
-        if (window.genomeBrowser && window.genomeBrowser.updateGeneAnnotation) {
-          try {
-            await window.genomeBrowser.updateGeneAnnotation('${gene}', ${JSON.stringify(refinedAnnotation)});
-            return { success: true, message: 'Annotation updated successfully' };
-          } catch (error) {
-            return { success: false, error: error.message };
-          }
-        } else {
-          return { success: false, error: 'Genome browser not available' };
-        }
-      })()
-    `);
-
-      if (result.success) {
-        console.log('Refined annotation saved successfully for gene:', gene);
-        return { success: true, message: result.message };
-      } else {
-        throw new Error(result.error || 'Failed to save annotation');
-      }
-    } catch (error) {
-      console.error('Error saving refined annotation:', error);
-      return {
-        success: false,
-        error: error.message,
-      };
-    }
-  });
-
   // Handle checking if project exists
   ipcMain.handle('checkProjectExists', async (event, directory, projectName) => {
     try {

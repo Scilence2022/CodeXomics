@@ -1389,31 +1389,6 @@ function buildNewTabMenuTemplate(hostWindow) {
         }
       },
     },
-    { type: 'separator' },
-    {
-      id: 'new-database-tab',
-      label: translateLabel('Databases'),
-      submenu: [
-        { id: 'new-db-ncbi', label: translateLabel('NCBI Browser'), click: invoke('createNCBIWindow') },
-        { id: 'new-db-uniprot', label: translateLabel('UniProt'), click: invoke('createUniProtWindow') },
-        { id: 'new-db-kegg', label: translateLabel('KEGG Pathways'), click: invoke('createKEGGWindow') },
-        { id: 'new-db-pdb', label: translateLabel('PDB 3D Structures'), click: invoke('createPDBWindow') },
-        { id: 'new-db-go', label: translateLabel('Gene Ontology (GO)'), click: invoke('createGOWindow') },
-        { id: 'new-db-interpro', label: translateLabel('InterPro Domains'), click: invoke('createInterProWindow') },
-        { id: 'new-db-string', label: translateLabel('STRING Interactions'), click: invoke('createSTRINGWindow') },
-        { id: 'new-db-reactome', label: translateLabel('Reactome Pathways'), click: invoke('createReactomeWindow') },
-        {
-          id: 'new-db-david',
-          label: translateLabel('DAVID Functional Annotation'),
-          click: invoke('createDAVIDWindow'),
-        },
-        {
-          id: 'new-db-gene-refine',
-          label: translateLabel('Gene Annotation Refine'),
-          click: invoke('createGeneAnnotationRefineWindow'),
-        },
-      ],
-    },
   ];
 }
 

@@ -18,20 +18,10 @@ describe('Window Management Module', () => {
     expect(content).toContain("'use strict'");
   });
 
-  it('should have 21 window creation functions', () => {
+  it('should have 11 window creation functions', () => {
     const funcs = [
       'createWindow',
       'createCircosWindow',
-      'createKEGGWindow',
-      'createGOWindow',
-      'createUniProtWindow',
-      'createInterProWindow',
-      'createNCBIWindow',
-      'createSTRINGWindow',
-      'createDAVIDWindow',
-      'createReactomeWindow',
-      'createPDBWindow',
-      'createGeneAnnotationRefineWindow',
       'createBlastDownloaderWindow',
       'createBlastConfigWindow',
       'createProGenFixerWindow',

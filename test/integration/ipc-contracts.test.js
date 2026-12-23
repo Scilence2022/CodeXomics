@@ -33,7 +33,7 @@ describe('IPC Channel Contracts', () => {
   it('should find ipcMain.on registrations', () => {
     const content = readAllIpcSources();
     const ons = content.match(/ipcMain\.on\(\s*['"]/g) || [];
-    expect(ons.length).toBeGreaterThan(20);
+    expect(ons.length).toBeGreaterThan(10);
   });
 
   it('should have critical IPC channel categories across source', () => {

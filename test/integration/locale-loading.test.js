@@ -119,7 +119,6 @@ describe('Locale Loading Integration', () => {
         .map(file => path.join(directory, file));
     const files = [
       ...htmlFiles(src),
-      ...htmlFiles(path.join(src, 'bioinformatics-tools')),
       path.join(src, 'renderer', 'workspace-host.html'),
       path.join(src, 'renderer', 'updates.html'),
     ];
