@@ -458,9 +458,10 @@ describe('benchmark contracts against the current tool registry', () => {
     });
   });
 
-  it('allows one get_annotation lookup before deleting the target annotation', () => {
+  it('allows one get_annotation or search_annotations lookup before deleting the target annotation', () => {
     const test = suites.simple.getTests().find(item => item.id === 'annot_auto_06');
     const lookup = { tool_name: 'get_annotation', parameters: { identifier: 'fakG' } };
+    const search = { tool_name: 'search_annotations', parameters: { query: 'fakG' } };
     const remove = { tool_name: 'delete_annotation', parameters: { identifier: 'fakG' } };
     const passes = calls => score(test, calls, 'completion').success;
     expect(passes([lookup, remove])).toBe(true);
@@ -468,6 +469,11 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(passes([remove, lookup])).toBe(false);
     expect(passes([{ tool_name: 'get_annotation', parameters: { identifier: 'lacZ' } }, remove])).toBe(false);
     expect(passes([lookup, remove, remove])).toBe(false);
+    expect(passes([search, remove])).toBe(true);
+    expect(passes([search])).toBe(false);
+    expect(passes([remove, search])).toBe(false);
+    expect(passes([{ tool_name: 'search_annotations', parameters: { query: 'lacZ' } }, remove])).toBe(false);
+    expect(passes([search, remove, remove])).toBe(false);
   });
 
   it('scores split partial set_track_settings calls that partition the expected keys', () => {
