@@ -1,7 +1,8 @@
 /**
- * System Integration for Dynamic Tools Registry
- * Integrates the tools registry with existing CodeXomics components
- * Enhanced with Plugin Tools Bridge for seamless plugin integration
+ * System Integration for Dynamic Tools Registry (LEGACY)
+ *
+ * Note: The live Electron renderer consumes snapshots from `src/main/tool-registry-service.js`
+ * via `src/renderer/modules/DynamicToolsSnapshotAdapter.js`. Retained for legacy tests.
  */
 
 const ToolsRegistryManager = require('./registry_manager');

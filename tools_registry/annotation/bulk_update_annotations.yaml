@@ -3,6 +3,11 @@ version: 1.0.0
 description: Update multiple annotations in a single operation with change tracking
 category: annotation
 subcategory: annotation_crud
+keywords:
+  - bulk update annotations
+  - batch update annotations
+  - update multiple annotations
+  - 批量更新注释
 
 execution:
   type: client-side

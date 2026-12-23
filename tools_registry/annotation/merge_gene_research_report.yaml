@@ -3,6 +3,11 @@ version: 1.0.0
 description: Create a reviewable ChangeSet from a Deep Gene Research report or structured proposal. It never applies an annotation mutation directly.
 category: annotation
 subcategory: annotation_crud
+keywords:
+  - merge gene research report
+  - import dgr report
+  - merge annotation proposal
+  - 合并基因研究报告
 
 execution:
   type: client-side

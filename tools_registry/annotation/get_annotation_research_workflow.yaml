@@ -3,6 +3,11 @@ version: 2.0.0
 description: Retrieve a resumable DGR research workflow; annotation:propose callers materialize completed proposals as reviewable ChangeSets, while research-only callers can defer that step.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - annotation research workflow
+  - dgr workflow status
+  - gene research progress
+  - 注释研究工作流
 execution:
   type: client-side
   requires_data: true

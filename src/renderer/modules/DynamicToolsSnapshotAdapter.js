@@ -1020,12 +1020,8 @@ class DynamicToolsSnapshotAdapter {
     return this.getScopedWindows(context).filter(w => !w.documentKind).length >= 2;
   }
 
-  applyWindowRoutingParams(name, baseParameters, includeWindowRoutingParams = false) {
-    const parameters = {
-      ...baseParameters,
-      properties: { ...(baseParameters?.properties || {}) },
-    };
-    const WINDOW_ROUTING_EXCLUDED = new Set([
+  static WINDOW_ROUTING_EXCLUDED = Object.freeze(
+    new Set([
       'list_genome_tabs',
       'switch_genome_tab',
       'close_genome_tab',
@@ -1033,21 +1029,43 @@ class DynamicToolsSnapshotAdapter {
       'compare_genomes',
       'list_analysis_runs',
       'get_analysis_run',
+      'manage_project',
       'list_skills',
       'get_skill',
       'list_available_tools',
-      'read_document',
+      'download_internet_file',
+      'utility_download_internet_file',
       'get_working_directory',
       'set_working_directory',
-      'download_internet_file',
+      'view_markdown_file',
+      'read_document',
       'add_task',
       'update_task',
       'delete_task',
       'list_tasks',
       'clear_tasks',
       'clear_completed_tasks',
-    ]);
-    if (includeWindowRoutingParams && !WINDOW_ROUTING_EXCLUDED.has(name)) {
+      'update_agent_setting',
+      'get_agent_settings',
+      'toggle_agent_mode',
+      'evo2_generate',
+      'evo2_get_result',
+      'evo2_cancel',
+      'toggle_chatbox',
+      'set_chatbox_layout',
+      'set_chatbox_minimized',
+      'utility_toggle_chatbox',
+      'utility_set_chatbox_layout',
+      'utility_set_chatbox_minimized',
+    ])
+  );
+
+  applyWindowRoutingParams(name, baseParameters, includeWindowRoutingParams = false) {
+    const parameters = {
+      ...baseParameters,
+      properties: { ...(baseParameters?.properties || {}) },
+    };
+    if (includeWindowRoutingParams && !DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED.has(name)) {
       if (!parameters.properties.windowId) {
         parameters.properties.windowId = {
           type: 'string',

@@ -3,6 +3,11 @@ version: 2.0.0
 description: Create a reviewed inverse ChangeSet for a previous annotation commit; rollback is never applied directly.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - rollback annotation changeset
+  - revert annotation commit
+  - undo annotation change
+  - 回滚注释变更集
 execution:
   type: client-side
   requires_data: true

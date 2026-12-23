@@ -3,6 +3,11 @@ version: 2.0.0
 description: Record a curator rejection for an awaiting-review or approved annotation ChangeSet and revoke any outstanding approval capability.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - reject annotation changeset
+  - decline changeset
+  - curator rejection
+  - 拒绝注释变更集
 execution:
   type: client-side
   requires_data: true

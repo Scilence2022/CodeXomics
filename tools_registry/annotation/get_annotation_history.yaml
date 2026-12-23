@@ -3,6 +3,11 @@ version: 1.0.0
 description: Retrieve change history for a specific annotation or the entire genome
 category: annotation
 subcategory: change_tracking
+keywords:
+  - annotation history
+  - change history
+  - feature modification log
+  - 注释历史记录
 
 execution:
   type: client-side

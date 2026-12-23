@@ -15,7 +15,7 @@ categories:
       - 'reads_loading'
       - 'tracks_loading'
       - 'operon_loading'
-    tools_count: 6
+    tools_count: 7
 
   navigation:
     name: 'Navigation & State Management'
@@ -31,7 +31,7 @@ categories:
       - 'browser_navigation'
       - 'state_management'
       - 'track_control'
-    tools_count: 37
+    tools_count: 47
 
   sequence:
     name: 'Sequence Analysis'
@@ -44,7 +44,7 @@ categories:
       - 'sequence_analysis'
       - 'motif_search'
       - 'prediction'
-    tools_count: 8
+    tools_count: 18
 
   protein:
     name: 'Protein Structure'
@@ -57,7 +57,7 @@ categories:
       - 'structure_visualization'
       - 'alphafold_integration'
       - 'pdb_search'
-    tools_count: 6
+    tools_count: 5
 
   database:
     name: 'Database Integration'
@@ -70,7 +70,7 @@ categories:
       - 'interpro_analysis'
       - 'database_queries'
       - 'cross_references'
-    tools_count: 6
+    tools_count: 13
 
   data_management:
     name: 'Data Management'
@@ -83,7 +83,7 @@ categories:
       - 'data_export'
       - 'codon_analysis'
       - 'region_analysis'
-    tools_count: 3
+    tools_count: 7
 
   annotation:
     name: 'Annotation Management'
@@ -110,7 +110,7 @@ categories:
       - 'import'
       - 'conversion'
       - 'validation'
-    tools_count: 9
+    tools_count: 10
 
   pathway:
     name: 'Pathway & BLAST'
@@ -122,7 +122,7 @@ categories:
       - 'pathway_visualization'
       - 'blast_search'
       - 'metabolic_analysis'
-    tools_count: 3
+    tools_count: 2
 
   sequence_editing:
     name: 'Sequence Editing'
@@ -134,7 +134,7 @@ categories:
       - 'sequence_manipulation'
       - 'action_management'
       - 'clipboard_operations'
-    tools_count: 10
+    tools_count: 11
 
   primer_design:
     name: 'Primer Design & PCR'
@@ -146,7 +146,7 @@ categories:
       - 'design'
       - 'analysis'
       - 'mapping'
-    tools_count: 4
+    tools_count: 6
 
   system:
     name: 'System Management'
@@ -163,7 +163,7 @@ categories:
       - 'action_reference'
       - 'action_reports'
       - 'action_safety_tests'
-    tools_count: 25
+    tools_count: 39
 
   benchmark:
     name: 'Benchmark Management'

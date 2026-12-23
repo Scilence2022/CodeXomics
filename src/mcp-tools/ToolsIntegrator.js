@@ -19,6 +19,18 @@ const AnnotationTools = require('./annotation/AnnotationTools');
 const AgentChatTools = require('./utility/AgentChatTools');
 
 const { isFanoutSafeTool } = require('../main/tool-gateway.js');
+const { toolSurfaces } = require('../main/tool-registry-service.js');
+
+let cachedRegistryManifest = null;
+function loadRegistryManifest() {
+  if (cachedRegistryManifest) return cachedRegistryManifest;
+  try {
+    cachedRegistryManifest = require('../../tools_registry/generated/tool-registry-manifest.json');
+  } catch {
+    cachedRegistryManifest = { tools: [], toolsByName: {} };
+  }
+  return cachedRegistryManifest;
+}
 
 class ToolsIntegrator {
   constructor(server) {
@@ -59,14 +71,56 @@ class ToolsIntegrator {
       this.agentChatTools,
     ];
     this.toolDefinitionsByModule = new Map(modules.map(toolModule => [toolModule, toolModule.getTools()]));
+    this.registryManifest = loadRegistryManifest();
+    this.manifestDelegatedTools = new Set();
     this.allTools = this.combineAllTools();
 
     // Store the full tool set separately for agent mode reference
     this._fullToolList = null;
   }
 
+  deriveToolFromManifest(toolName) {
+    const entry = this.registryManifest?.toolsByName?.[toolName];
+    if (!entry) return null;
+    const schema = entry.parameters || { type: 'object', properties: {}, required: [] };
+    return {
+      name: entry.name,
+      description: entry.description || `${entry.name} CodeXomics tool`,
+      inputSchema: {
+        type: 'object',
+        properties: { ...(schema.properties || {}) },
+        required: Array.isArray(schema.required) ? [...schema.required] : [],
+      },
+    };
+  }
+
   combineAllTools() {
-    return Object.assign({}, ...this.toolDefinitionsByModule.values(), this.getGenomeTabTools());
+    const combined = Object.assign({}, ...this.toolDefinitionsByModule.values(), this.getGenomeTabTools());
+    const toolsByName = this.registryManifest?.toolsByName || {};
+
+    // Auto-derive MCP tool definitions for YAML tools that opt into manifest-backed
+    // MCP exposure without duplicating schemas in src/mcp-tools/.
+    for (const [name, entry] of Object.entries(toolsByName)) {
+      if (combined[name]) continue;
+      if (entry?.mcp_auto_expose === true && toolSurfaces(entry).includes('mcp')) {
+        const derived = this.deriveToolFromManifest(name);
+        if (derived) {
+          combined[name] = derived;
+          this.manifestDelegatedTools.add(name);
+        }
+      }
+    }
+
+    // Enforce YAML `surfaces`: never advertise a tool in MCP when its canonical
+    // YAML descriptor explicitly excludes the `mcp` surface.
+    for (const name of Object.keys(combined)) {
+      const entry = toolsByName[name];
+      if (entry && !toolSurfaces(entry).includes('mcp')) {
+        delete combined[name];
+      }
+    }
+
+    return combined;
   }
 
   /**
@@ -249,6 +303,11 @@ class ToolsIntegrator {
 
     // Route to appropriate tool module based on tool name
     try {
+      // Manifest-derived MCP tools delegate directly to the renderer via ToolGateway.
+      if (this.manifestDelegatedTools.has(toolName)) {
+        return await this.navigationTools.executeClientTool(toolName, parameters, clientId);
+      }
+
       // Navigation tools
       if (this.toolDefinitionsByModule.get(this.navigationTools)[toolName]) {
         return await this.navigationTools.executeClientTool(toolName, parameters, clientId);

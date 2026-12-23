@@ -7,10 +7,11 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const { ToolRegistryService } = require('../src/main/tool-registry-service');
+const { ToolRegistryService, toolSurfaces } = require('../src/main/tool-registry-service');
 const FunctionCallsOrganizer = require('../src/renderer/modules/FunctionCallsOrganizer');
 const ToolsIntegrator = require('../src/mcp-tools/ToolsIntegrator');
 const ToolExecutionService = require('../src/renderer/modules/chat/services/ToolExecutionService');
+const DynamicToolsSnapshotAdapter = require('../src/renderer/modules/DynamicToolsSnapshotAdapter');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -306,6 +307,165 @@ async function validateToolRegistryConsistency() {
   );
   const mcpNames = collectMcpToolNames();
   pushComparison(report, 'src/mcp-tools schemas', mcpNames, routedNames(mcpNames), 'mcpMissingRegistry');
+
+  // 0. MCP surface enforcement: no tool exposed by ToolsIntegrator may have a
+  //    YAML `surfaces` list that excludes 'mcp'.
+  const mcpSurfaceViolations = mcpNames.filter(name => {
+    const entry = snapshot.toolsByName?.[name];
+    return entry && !toolSurfaces(entry).includes('mcp');
+  });
+  report.comparisons['src/mcp-tools -> YAML surfaces'] = {
+    checked: mcpNames.length,
+    violations: mcpSurfaceViolations,
+  };
+  if (mcpSurfaceViolations.length > 0) {
+    report.errors.push({
+      source: 'mcp_surfaces',
+      message: 'MCP exposes tools whose YAML surfaces exclude mcp',
+      tools: mcpSurfaceViolations,
+    });
+  }
+
+  // --- Bidirectional & metadata completeness checks ---
+  // 1. Forward policy coverage: every YAML tool must declare an explicit
+  //    policy in ToolCapabilityPolicy so no new tool silently falls through to
+  //    the default once-per-same-parameters block.
+  const policyNameSet = new Set(collectLlmPolicyNames());
+  const registryMissingPolicy = [...registryNames].filter(name => !policyNameSet.has(name)).sort();
+  report.comparisons['registryTools -> ToolCapabilityPolicy'] = {
+    checked: registryNames.size,
+    missing: registryMissingPolicy,
+  };
+  if (registryMissingPolicy.length > 0) {
+    report.errors.push({
+      source: 'ToolCapabilityPolicy',
+      message: 'Registry YAML tools are missing explicit policies in ToolCapabilityPolicy.js',
+      tools: registryMissingPolicy,
+    });
+  }
+
+  // 1b. Forward ToolNames.js coverage: every canonical YAML tool must be
+  //     present in ToolNames.js (regenerated via `npm run tool-registry:generate`).
+  const toolNameConstSet = new Set(collectToolNamesConstants());
+  const registryMissingToolNames = [...registryNames].filter(name => !toolNameConstSet.has(name)).sort();
+  report.comparisons['registryTools -> ToolNames.js'] = {
+    checked: registryNames.size,
+    missing: registryMissingToolNames,
+  };
+  if (registryMissingToolNames.length > 0) {
+    report.errors.push({
+      source: 'ToolNames.js',
+      message: 'Registry YAML tools are missing from ToolNames.js; run `npm run tool-registry:generate`',
+      tools: registryMissingToolNames,
+    });
+  }
+
+  // 2. YAML metadata completeness: description, keywords, filename/category parity.
+  const missingDescription = [];
+  const missingKeywords = [];
+  const mismatchedFileNames = [];
+  const mismatchedCategories = [];
+  const declaredCategories = new Set(Object.keys(snapshot.categories?.categories || {}));
+  for (const tool of snapshot.tools) {
+    if (!tool.description || !String(tool.description).trim()) {
+      missingDescription.push(tool.name);
+    }
+    if (!Array.isArray(tool.keywords) || tool.keywords.filter(k => typeof k === 'string' && k.trim()).length === 0) {
+      missingKeywords.push(tool.name);
+    }
+    if (tool.sourceFile) {
+      const base = path.basename(tool.sourceFile, path.extname(tool.sourceFile));
+      if (base !== tool.name) {
+        mismatchedFileNames.push({ tool: tool.name, sourceFile: tool.sourceFile });
+      }
+      const topDir = tool.sourceFile.split(/[\\/]/)[0];
+      if (topDir && (tool.category !== topDir || !declaredCategories.has(tool.category))) {
+        mismatchedCategories.push({ tool: tool.name, directory: topDir, category: tool.category });
+      }
+    }
+  }
+  report.comparisons['registryTools metadata'] = {
+    checked: snapshot.tools.length,
+    missingDescription,
+    missingKeywords,
+    mismatchedFileNames,
+    mismatchedCategories,
+  };
+  if (missingDescription.length > 0) {
+    report.errors.push({
+      source: 'yaml_metadata',
+      message: 'Registry YAML tools are missing descriptions',
+      tools: missingDescription.sort(),
+    });
+  }
+  if (missingKeywords.length > 0) {
+    report.errors.push({
+      source: 'yaml_metadata',
+      message: 'Registry YAML tools are missing retrieval keywords',
+      tools: missingKeywords.sort(),
+    });
+  }
+  if (mismatchedFileNames.length > 0) {
+    report.errors.push({
+      source: 'yaml_metadata',
+      message: 'Registry YAML filenames do not match their tool name',
+      tools: mismatchedFileNames,
+    });
+  }
+  if (mismatchedCategories.length > 0) {
+    report.errors.push({
+      source: 'yaml_metadata',
+      message: 'Registry YAML categories do not match their directory or tool_categories.yaml',
+      tools: mismatchedCategories,
+    });
+  }
+
+  // 3. ChatBox-local tool scope parity: ToolExecutionService.chatboxLocalTools
+  //    and DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED must stay aligned.
+  const chatboxLocal = [...(ToolExecutionService.chatboxLocalTools || [])].sort();
+  const windowExcluded = [...(DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED || [])].sort();
+  const localOnly = chatboxLocal.filter(name => !DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED?.has(name));
+  const excludedOnly = windowExcluded.filter(name => !ToolExecutionService.chatboxLocalTools?.has(name));
+  report.comparisons['chatboxLocalTools <-> WINDOW_ROUTING_EXCLUDED'] = {
+    chatboxLocalCount: chatboxLocal.length,
+    windowExcludedCount: windowExcluded.length,
+    onlyInChatboxLocal: localOnly,
+    onlyInWindowExcluded: excludedOnly,
+  };
+  if (localOnly.length > 0 || excludedOnly.length > 0) {
+    report.errors.push({
+      source: 'window_routing_scope',
+      message: 'ToolExecutionService.chatboxLocalTools and DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED are out of sync',
+      onlyInChatboxLocal: localOnly,
+      onlyInWindowExcluded: excludedOnly,
+    });
+  }
+
+  // 4. Generated manifest freshness: detect stale tool-registry-manifest.json.
+  const manifestPath = path.join(ROOT, 'tools_registry', 'generated', 'tool-registry-manifest.json');
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const manifestFresh = manifest.registryHash === snapshot.registryHash;
+    report.comparisons['generatedManifest'] = {
+      fresh: manifestFresh,
+      manifestHash: manifest.registryHash || null,
+      liveHash: snapshot.registryHash,
+    };
+    if (!manifestFresh) {
+      report.errors.push({
+        source: 'generated_manifest',
+        message: 'tools_registry/generated/tool-registry-manifest.json is stale; run `npm run tool-registry:generate`',
+        manifestHash: manifest.registryHash || null,
+        liveHash: snapshot.registryHash,
+      });
+    }
+  } catch (error) {
+    report.errors.push({
+      source: 'generated_manifest',
+      message: 'Unable to read tools_registry/generated/tool-registry-manifest.json',
+      error: error.message,
+    });
+  }
 
   report.success = report.errors.length === 0;
   return report;
