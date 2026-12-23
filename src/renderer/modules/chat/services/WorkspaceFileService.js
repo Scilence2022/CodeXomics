@@ -131,6 +131,46 @@ class WorkspaceFileService {
       };
     }
   }
+
+  static async readDocument(parameters = {}) {
+    try {
+      const electronAPI = typeof window !== 'undefined' ? window.electronAPI : null;
+      const ipcRenderer = typeof window !== 'undefined' ? window.ipcRenderer : null;
+      const reader =
+        electronAPI?.readDocument ||
+        (ipcRenderer && (options => ipcRenderer.invoke('read-document', options)));
+      if (!reader) {
+        throw new Error('Document reader IPC bridge is unavailable');
+      }
+
+      const payload = {
+        documentId: parameters.documentId || parameters.document_id || undefined,
+        filePath: parameters.filePath || parameters.file_path || parameters.path || undefined,
+        startPage: parameters.startPage ?? parameters.start_page,
+        endPage: parameters.endPage ?? parameters.end_page,
+        sheet: parameters.sheet ?? parameters.sheetName ?? parameters.sheet_name,
+        search: parameters.search ?? parameters.query,
+        offset: parameters.offset,
+        maxChars: parameters.maxChars ?? parameters.max_chars,
+      };
+
+      const result = await reader(payload);
+      if (result?.success) {
+        return {
+          ...result,
+          tool: 'read_document',
+        };
+      }
+      throw new Error(result?.error || 'Failed to read document');
+    } catch (error) {
+      console.error('❌ [WorkspaceFileService] Error reading document:', error);
+      return {
+        success: false,
+        error: error.message,
+        tool: 'read_document',
+      };
+    }
+  }
   static async getLoadedFilesList(chat, parameters = {}) {
     try {
       const { includeMetadata = true } = parameters;

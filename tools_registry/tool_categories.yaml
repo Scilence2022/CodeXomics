@@ -226,7 +226,7 @@ categories:
       - 'document_viewer'
       - 'helper_functions'
       - 'project_management'
-    tools_count: 3
+    tools_count: 4
 
   task_management:
     name: 'Task Management'

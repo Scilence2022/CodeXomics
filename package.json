@@ -124,6 +124,7 @@
     "ngl": "^2.3.1",
     "papaparse": "^5.7.2",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "~5.4.624",
     "proper-lockfile": "^4.1.2",
     "semver": "^7.7.3",
     "ws": "^8.14.2"

@@ -1176,6 +1176,10 @@ class ChatManager {
     return chatModules.WorkspaceFileService.viewMarkdownFile(parameters);
   }
 
+  readDocument(parameters) {
+    return chatModules.WorkspaceFileService.readDocument(parameters);
+  }
+
   getLoadedFilesList(parameters) {
     return chatModules.WorkspaceFileService.getLoadedFilesList(this, parameters);
   }
@@ -8991,6 +8995,7 @@ ${coreTools}
       download_internet_file: () => this.downloadInternetFile(parameters),
       utility_download_internet_file: () => this.downloadInternetFile(parameters),
       view_markdown_file: () => this.viewMarkdownFile(parameters),
+      read_document: () => this.readDocument(parameters),
       utility_toggle_settings_modal: () => this.toggleSettingsModal(parameters),
       utility_toggle_chatbox: () => this.toggleChatBox(parameters),
       utility_set_chatbox_layout: () => this.setChatBoxLayout(parameters),

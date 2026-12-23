@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T01:40:27.736Z",
-  "registryHash": "d4e02eb71fac20a8e321a0f8d35fb9d8fd3ce3f9e5d3d5229ffd49c836a00bad",
+  "generatedAt": "2026-12-23T03:12:12.776Z",
+  "registryHash": "757b8a705753a4c3af3caaec0967ff299b5217f29f9cb4ea3e2d523aa582a02b",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 247,
-    "appTools": 247,
+    "tools": 248,
+    "appTools": 248,
     "userTools": 0,
-    "uniqueTools": 247,
+    "uniqueTools": 248,
     "categories": 18,
-    "builtInTools": 212,
+    "builtInTools": 213,
     "diagnostics": 0
   },
   "categories": {
@@ -259,7 +259,7 @@
           "helper_functions",
           "project_management"
         ],
-        "tools_count": 3
+        "tools_count": 4
       },
       "task_management": {
         "name": "Task Management",
@@ -30119,6 +30119,165 @@
         "category": "utility",
         "type": "built-in",
         "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "read_document",
+      "version": "1.0.0",
+      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer and web pages) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
+      "category": "utility",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "read",
+        "document",
+        "pdf",
+        "paper",
+        "literature",
+        "article",
+        "docx",
+        "word",
+        "xlsx",
+        "excel",
+        "spreadsheet",
+        "pptx",
+        "slides",
+        "text",
+        "markdown",
+        "csv",
+        "tsv",
+        "summarize",
+        "extract",
+        "page",
+        "pages",
+        "文献",
+        "论文",
+        "文档",
+        "总结"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 20000,
+        "retries": 1,
+        "requires_auth": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "Context ID of an open workspace document tab (for example \"document-...\" from workspace tab excerpts). If neither documentId nor filePath is given, reads the active document tab.",
+            "required": false
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Absolute path to a local document file (.pdf, .docx, .xlsx, .pptx, .txt, .md, .csv, .tsv, .html, .xml, .json, .yaml, .rtf).",
+            "required": false
+          },
+          "startPage": {
+            "type": "integer",
+            "description": "1-based starting page number (for PDF) or slide number (for PPTX).",
+            "required": false
+          },
+          "endPage": {
+            "type": "integer",
+            "description": "1-based ending page number (for PDF) or slide number (for PPTX), inclusive.",
+            "required": false
+          },
+          "sheet": {
+            "type": "string",
+            "description": "Worksheet name or 1-based sheet index to read from an Excel (.xlsx) workbook.",
+            "required": false
+          },
+          "search": {
+            "type": "string",
+            "description": "Case-insensitive keyword or phrase to search inside the document and return matching snippets with page numbers.",
+            "required": false
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Character offset for paginating long documents (default 0).",
+            "required": false
+          },
+          "maxChars": {
+            "type": "integer",
+            "description": "Maximum number of characters to return (default 16000, max 60000).",
+            "required": false
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Read pages 6 to 15 of the open PDF paper",
+          "tool_call": "read_document(documentId='document-1234', startPage=6, endPage=15)",
+          "thought": "The initial excerpt was truncated. Use read_document with startPage and endPage to read the rest of the PDF.",
+          "expected_result": "Extracted text for pages 6 through 15 of the PDF"
+        },
+        {
+          "user_query": "Search the open PDF for Discussion",
+          "tool_call": "read_document(documentId='document-1234', search='Discussion')",
+          "thought": "Search inside the active PDF document for the Discussion section.",
+          "expected_result": "Matching snippets and page numbers containing Discussion"
+        },
+        {
+          "user_query": "Read the supplementary Excel table at /path/to/TableS1.xlsx",
+          "tool_call": "read_document(filePath='/path/to/TableS1.xlsx', sheet='Sheet1')",
+          "thought": "Extract rows from the requested worksheet in the local XLSX file.",
+          "expected_result": "Sheet list and tabular contents of Sheet1"
+        },
+        {
+          "user_query": "Summarize the protocol in /path/to/protocol.docx",
+          "tool_call": "read_document(filePath='/path/to/protocol.docx')",
+          "thought": "Extract text from the local Word document so it can be summarized.",
+          "expected_result": "Extracted paragraphs and tables from protocol.docx"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "download_internet_file",
+          "view_markdown_file"
+        ],
+        "alternatives": []
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 800,
+        "last_used": null,
+        "tags": [
+          "document",
+          "pdf",
+          "docx",
+          "xlsx",
+          "pptx",
+          "reader",
+          "literature",
+          "utility"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "utility/read_document.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "readDocument"
+      },
+      "builtin": {
+        "name": "read_document",
+        "method": "readDocument",
+        "category": "utility",
+        "type": "built-in",
+        "priority": 2,
         "isBuiltIn": true,
         "isExternal": false,
         "source": "builtin_tools_map"
@@ -60075,6 +60234,165 @@
         "source": "builtin_tools_map"
       }
     },
+    "read_document": {
+      "name": "read_document",
+      "version": "1.0.0",
+      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer and web pages) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
+      "category": "utility",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "read",
+        "document",
+        "pdf",
+        "paper",
+        "literature",
+        "article",
+        "docx",
+        "word",
+        "xlsx",
+        "excel",
+        "spreadsheet",
+        "pptx",
+        "slides",
+        "text",
+        "markdown",
+        "csv",
+        "tsv",
+        "summarize",
+        "extract",
+        "page",
+        "pages",
+        "文献",
+        "论文",
+        "文档",
+        "总结"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 20000,
+        "retries": 1,
+        "requires_auth": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "Context ID of an open workspace document tab (for example \"document-...\" from workspace tab excerpts). If neither documentId nor filePath is given, reads the active document tab.",
+            "required": false
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Absolute path to a local document file (.pdf, .docx, .xlsx, .pptx, .txt, .md, .csv, .tsv, .html, .xml, .json, .yaml, .rtf).",
+            "required": false
+          },
+          "startPage": {
+            "type": "integer",
+            "description": "1-based starting page number (for PDF) or slide number (for PPTX).",
+            "required": false
+          },
+          "endPage": {
+            "type": "integer",
+            "description": "1-based ending page number (for PDF) or slide number (for PPTX), inclusive.",
+            "required": false
+          },
+          "sheet": {
+            "type": "string",
+            "description": "Worksheet name or 1-based sheet index to read from an Excel (.xlsx) workbook.",
+            "required": false
+          },
+          "search": {
+            "type": "string",
+            "description": "Case-insensitive keyword or phrase to search inside the document and return matching snippets with page numbers.",
+            "required": false
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Character offset for paginating long documents (default 0).",
+            "required": false
+          },
+          "maxChars": {
+            "type": "integer",
+            "description": "Maximum number of characters to return (default 16000, max 60000).",
+            "required": false
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Read pages 6 to 15 of the open PDF paper",
+          "tool_call": "read_document(documentId='document-1234', startPage=6, endPage=15)",
+          "thought": "The initial excerpt was truncated. Use read_document with startPage and endPage to read the rest of the PDF.",
+          "expected_result": "Extracted text for pages 6 through 15 of the PDF"
+        },
+        {
+          "user_query": "Search the open PDF for Discussion",
+          "tool_call": "read_document(documentId='document-1234', search='Discussion')",
+          "thought": "Search inside the active PDF document for the Discussion section.",
+          "expected_result": "Matching snippets and page numbers containing Discussion"
+        },
+        {
+          "user_query": "Read the supplementary Excel table at /path/to/TableS1.xlsx",
+          "tool_call": "read_document(filePath='/path/to/TableS1.xlsx', sheet='Sheet1')",
+          "thought": "Extract rows from the requested worksheet in the local XLSX file.",
+          "expected_result": "Sheet list and tabular contents of Sheet1"
+        },
+        {
+          "user_query": "Summarize the protocol in /path/to/protocol.docx",
+          "tool_call": "read_document(filePath='/path/to/protocol.docx')",
+          "thought": "Extract text from the local Word document so it can be summarized.",
+          "expected_result": "Extracted paragraphs and tables from protocol.docx"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "download_internet_file",
+          "view_markdown_file"
+        ],
+        "alternatives": []
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 800,
+        "last_used": null,
+        "tags": [
+          "document",
+          "pdf",
+          "docx",
+          "xlsx",
+          "pptx",
+          "reader",
+          "literature",
+          "utility"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "utility/read_document.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "readDocument"
+      },
+      "builtin": {
+        "name": "read_document",
+        "method": "readDocument",
+        "category": "utility",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "view_markdown_file": {
       "name": "view_markdown_file",
       "version": "1.0.0",
@@ -60760,6 +61078,16 @@
     {
       "name": "view_markdown_file",
       "method": "viewMarkdownFile",
+      "category": "utility",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "read_document",
+      "method": "readDocument",
       "category": "utility",
       "type": "built-in",
       "priority": 2,
@@ -62883,6 +63211,16 @@
     "view_markdown_file": {
       "name": "view_markdown_file",
       "method": "viewMarkdownFile",
+      "category": "utility",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "read_document": {
+      "name": "read_document",
+      "method": "readDocument",
       "category": "utility",
       "type": "built-in",
       "priority": 2,

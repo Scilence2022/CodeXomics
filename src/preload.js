@@ -139,6 +139,7 @@ const allowedInvokeChannels = [
   'workspace-chat:sessions:delete',
   'workspace-chat:sessions:clear',
   'workspace-chat:sessions:search',
+  'read-document',
   'storage:chat-sessions:health',
   'storage:chat-sessions:switch',
   'memory:health',
@@ -799,6 +800,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   downloadInternetFile: options => ipcRenderer.invoke('download-internet-file', options),
   cancelInternetDownload: requestId => ipcRenderer.invoke('cancel-internet-download', requestId),
   openMarkdownViewer: options => ipcRenderer.invoke('open-markdown-viewer', options),
+  readDocument: options => ipcRenderer.invoke('read-document', options),
   openCliConsole: () => ipcRenderer.invoke('open-cli-console'),
 
   // Dynamic tool registry APIs
