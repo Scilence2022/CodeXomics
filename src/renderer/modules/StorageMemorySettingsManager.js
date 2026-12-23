@@ -13,6 +13,7 @@ class StorageMemorySettingsManager {
     this.configManager = configManager || (typeof window !== 'undefined' ? window.genomeBrowser?.configManager : null);
     this.bound = false;
     this._searchTimer = null;
+    this.editingMemoryId = null;
     this.initialize();
   }
 
@@ -49,33 +50,74 @@ class StorageMemorySettingsManager {
     const addBtn = document.getElementById('addLongTermMemoryBtn');
     const inputEl = document.getElementById('longTermMemoryInput');
     const categoryEl = document.getElementById('longTermMemoryCategory');
-    addBtn?.addEventListener('click', async () => {
+    const addScopeEl = document.getElementById('longTermMemoryAddScope');
+    const addProjectIdEl = document.getElementById('longTermMemoryAddProjectId');
+    const addImportanceEl = document.getElementById('longTermMemoryAddImportance');
+
+    const syncAddScopeVisibility = () => {
+      if (!addProjectIdEl) return;
+      const isProject = addScopeEl?.value === 'project';
+      addProjectIdEl.style.display = isProject ? 'block' : 'none';
+      if (isProject && !addProjectIdEl.value.trim()) {
+        const activeId = window.chatManager?.activeProjectId || window.chatManager?.currentProjectId || '';
+        if (activeId) addProjectIdEl.value = activeId;
+      }
+    };
+    addScopeEl?.addEventListener('change', syncAddScopeVisibility);
+    syncAddScopeVisibility();
+
+    const submitAdd = async () => {
       const content = inputEl?.value?.trim() || '';
       if (!content || !window.electronAPI?.addLongTermMemory) return;
+      const scope = addScopeEl?.value === 'project' ? 'project' : 'global';
+      const projectId = scope === 'project' ? addProjectIdEl?.value?.trim() || null : null;
+      if (scope === 'project' && !projectId) {
+        addProjectIdEl?.focus();
+        return;
+      }
+      const importance = Number(addImportanceEl?.value) || 4;
       const res = await window.electronAPI.addLongTermMemory({
-        scope: 'global',
+        scope,
+        projectId,
         category: categoryEl?.value || 'preference',
         content,
         source: 'user',
-        importance: 4,
+        importance,
       });
       if (res?.success) {
         if (inputEl) inputEl.value = '';
         await Promise.all([this.refreshMemoryList(), this.refreshStorageStatus()]);
       }
+    };
+
+    addBtn?.addEventListener('click', submitAdd);
+    inputEl?.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        submitAdd();
+      }
     });
 
     const searchInput = document.getElementById('longTermMemorySearchInput');
+    const filterScopeEl = document.getElementById('longTermMemoryFilterScope');
+    const filterCategoryEl = document.getElementById('longTermMemoryFilterCategory');
+    const triggerRefresh = () => {
+      this.refreshMemoryList(searchInput?.value?.trim() || '');
+    };
     searchInput?.addEventListener('input', () => {
       clearTimeout(this._searchTimer);
-      this._searchTimer = setTimeout(() => {
-        this.refreshMemoryList(searchInput.value.trim());
-      }, 150);
+      this._searchTimer = setTimeout(triggerRefresh, 150);
     });
+    filterScopeEl?.addEventListener('change', triggerRefresh);
+    filterCategoryEl?.addEventListener('change', triggerRefresh);
 
     const clearBtn = document.getElementById('clearLongTermMemoryBtn');
     clearBtn?.addEventListener('click', async () => {
       if (!window.electronAPI?.clearLongTermMemories) return;
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        if (!window.confirm('Clear all stored persistent long-term memories? This cannot be undone.')) return;
+      }
+      this.editingMemoryId = null;
       await window.electronAPI.clearLongTermMemories({});
       await Promise.all([this.refreshMemoryList(), this.refreshStorageStatus()]);
     });
@@ -241,57 +283,213 @@ class StorageMemorySettingsManager {
     }
   }
 
-  async refreshMemoryList(query = '') {
+  async refreshMemoryList(query = null) {
     const listEl = document.getElementById('longTermMemoryList');
+    const summaryEl = document.getElementById('longTermMemorySummary');
     if (!listEl) return;
     const api = window.electronAPI;
     if (!api?.listLongTermMemories) {
       listEl.textContent = 'Persistent long-term memory is unavailable in this environment.';
       return;
     }
-    const result = query
-      ? await api.searchLongTermMemories({ query, scopeMode: 'global_and_project', limit: 50 })
-      : await api.listLongTermMemories({ limit: 50 });
+    const effectiveQuery =
+      query !== null ? String(query).trim() : document.getElementById('longTermMemorySearchInput')?.value?.trim() || '';
+    const filterScope = document.getElementById('longTermMemoryFilterScope')?.value || 'all';
+    const filterCategory = document.getElementById('longTermMemoryFilterCategory')?.value || 'all';
+
+    const result = effectiveQuery
+      ? await api.searchLongTermMemories({ query: effectiveQuery, scopeMode: 'global_and_project', limit: 100 })
+      : await api.listLongTermMemories({
+          scope: filterScope === 'all' ? undefined : filterScope,
+          category: filterCategory === 'all' ? undefined : filterCategory,
+          limit: 100,
+        });
+
+    let memories = Array.isArray(result?.memories) ? result.memories : [];
+    if (effectiveQuery) {
+      if (filterScope !== 'all') memories = memories.filter(m => m.scope === filterScope);
+      if (filterCategory !== 'all') memories = memories.filter(m => m.category === filterCategory);
+    }
+
+    if (summaryEl) {
+      const globalCount = memories.filter(m => m.scope === 'global').length;
+      const projectCount = memories.filter(m => m.scope === 'project').length;
+      summaryEl.textContent = memories.length
+        ? `Showing ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} (${globalCount} global · ${projectCount} project)`
+        : '';
+    }
+
     listEl.textContent = '';
-    const memories = Array.isArray(result?.memories) ? result.memories : [];
     if (!memories.length) {
       const empty = document.createElement('p');
       empty.className = 'help-text';
-      empty.textContent = query ? 'No matching memories found.' : 'No persistent long-term memories stored yet.';
+      empty.textContent =
+        effectiveQuery || filterScope !== 'all' || filterCategory !== 'all'
+          ? 'No matching memories found.'
+          : 'No persistent long-term memories stored yet.';
       listEl.appendChild(empty);
       return;
     }
+
+    const categories = ['preference', 'fact', 'workflow', 'decision', 'general'];
     for (const mem of memories) {
-      const row = document.createElement('div');
-      row.style.display = 'flex';
-      row.style.justifyContent = 'space-between';
-      row.style.alignItems = 'center';
-      row.style.gap = '8px';
-      row.style.padding = '6px 8px';
-      row.style.marginBottom = '6px';
-      row.style.border = '1px solid var(--border-color, #444)';
-      row.style.borderRadius = '6px';
+      const card = document.createElement('div');
+      card.style.display = 'flex';
+      card.style.flexDirection = 'column';
+      card.style.gap = '6px';
+      card.style.padding = '8px 10px';
+      card.style.marginBottom = '8px';
+      card.style.border = '1px solid var(--border-color, #444)';
+      card.style.borderRadius = '6px';
 
-      const info = document.createElement('div');
-      const badge = document.createElement('strong');
-      badge.style.fontSize = '12px';
-      badge.textContent = `[${mem.scope}${mem.projectId ? `:${mem.projectId}` : ''} · ${mem.category}] `;
-      const text = document.createElement('span');
-      text.textContent = mem.content;
-      info.appendChild(badge);
-      info.appendChild(text);
-      row.appendChild(info);
+      const header = document.createElement('div');
+      header.style.display = 'flex';
+      header.style.justifyContent = 'space-between';
+      header.style.alignItems = 'center';
+      header.style.gap = '8px';
+      header.style.flexWrap = 'wrap';
 
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'btn btn-secondary';
-      delBtn.textContent = 'Delete';
-      delBtn.addEventListener('click', async () => {
-        await api.deleteLongTermMemory(mem.id);
-        await Promise.all([this.refreshMemoryList(query), this.refreshStorageStatus()]);
-      });
-      row.appendChild(delBtn);
-      listEl.appendChild(row);
+      const meta = document.createElement('div');
+      meta.style.fontSize = '12px';
+      meta.style.opacity = '0.85';
+      const scopeLabel = mem.scope === 'project' ? `Project:${mem.projectId || '?'}` : 'Global';
+      const pinLabel = mem.importance >= 5 ? ' · ★ Pinned' : ` · Priority ${mem.importance ?? 3}`;
+      const sourceLabel = mem.source ? ` · ${mem.source}` : '';
+      const updatedLabel = mem.updatedAt ? ` · ${String(mem.updatedAt).slice(0, 16).replace('T', ' ')}` : '';
+      meta.textContent = `[${scopeLabel} · ${mem.category}]${pinLabel}${sourceLabel}${updatedLabel}`;
+      header.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.style.display = 'flex';
+      actions.style.gap = '6px';
+
+      if (this.editingMemoryId === mem.id) {
+        card.appendChild(header);
+
+        const editControls = document.createElement('div');
+        editControls.style.display = 'flex';
+        editControls.style.gap = '6px';
+
+        const catSelect = document.createElement('select');
+        catSelect.className = 'input-full';
+        catSelect.style.width = '120px';
+        for (const cat of categories) {
+          const opt = document.createElement('option');
+          opt.value = cat;
+          opt.textContent = cat.charAt(0).toUpperCase() + cat.slice(1);
+          if (cat === mem.category) opt.selected = true;
+          catSelect.appendChild(opt);
+        }
+
+        const impSelect = document.createElement('select');
+        impSelect.className = 'input-full';
+        impSelect.style.width = '115px';
+        for (const [val, label] of [
+          [5, 'Pinned (5)'],
+          [4, 'High (4)'],
+          [3, 'Normal (3)'],
+          [2, 'Low (2)'],
+          [1, 'Minimal (1)'],
+        ]) {
+          const opt = document.createElement('option');
+          opt.value = String(val);
+          opt.textContent = label;
+          if (Number(val) === Number(mem.importance ?? 3)) opt.selected = true;
+          impSelect.appendChild(opt);
+        }
+        editControls.appendChild(catSelect);
+        editControls.appendChild(impSelect);
+        card.appendChild(editControls);
+
+        const textarea = document.createElement('textarea');
+        textarea.className = 'input-full';
+        textarea.rows = 3;
+        textarea.value = mem.content;
+        card.appendChild(textarea);
+
+        const editActions = document.createElement('div');
+        editActions.style.display = 'flex';
+        editActions.style.gap = '6px';
+        editActions.style.justifyContent = 'flex-end';
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn btn-primary';
+        saveBtn.textContent = 'Save';
+        saveBtn.addEventListener('click', async () => {
+          const nextContent = textarea.value.trim();
+          if (!nextContent || !api.updateLongTermMemory) return;
+          const res = await api.updateLongTermMemory({
+            id: mem.id,
+            content: nextContent,
+            category: catSelect.value,
+            importance: Number(impSelect.value),
+          });
+          if (res?.success) {
+            this.editingMemoryId = null;
+            await this.refreshMemoryList(effectiveQuery);
+          }
+        });
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-secondary';
+        cancelBtn.textContent = 'Cancel';
+        cancelBtn.addEventListener('click', () => {
+          this.editingMemoryId = null;
+          this.refreshMemoryList(effectiveQuery);
+        });
+
+        editActions.appendChild(cancelBtn);
+        editActions.appendChild(saveBtn);
+        card.appendChild(editActions);
+      } else {
+        if (api.updateLongTermMemory) {
+          const pinBtn = document.createElement('button');
+          pinBtn.type = 'button';
+          pinBtn.className = 'btn btn-secondary';
+          pinBtn.textContent = mem.importance >= 5 ? 'Unpin' : 'Pin';
+          pinBtn.addEventListener('click', async () => {
+            await api.updateLongTermMemory({
+              id: mem.id,
+              importance: mem.importance >= 5 ? 3 : 5,
+            });
+            await this.refreshMemoryList(effectiveQuery);
+          });
+          actions.appendChild(pinBtn);
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'btn btn-secondary';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', () => {
+            this.editingMemoryId = mem.id;
+            this.refreshMemoryList(effectiveQuery);
+          });
+          actions.appendChild(editBtn);
+        }
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-secondary';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', async () => {
+          await api.deleteLongTermMemory(mem.id);
+          await Promise.all([this.refreshMemoryList(effectiveQuery), this.refreshStorageStatus()]);
+        });
+        actions.appendChild(delBtn);
+
+        header.appendChild(actions);
+        card.appendChild(header);
+
+        const body = document.createElement('div');
+        body.style.whiteSpace = 'pre-wrap';
+        body.style.wordBreak = 'break-word';
+        body.textContent = mem.content;
+        card.appendChild(body);
+      }
+
+      listEl.appendChild(card);
     }
   }
 }

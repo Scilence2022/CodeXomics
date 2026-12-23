@@ -3617,6 +3617,15 @@
     "Import Bundle": "导入交接包",
     "Import Portable Handoff Bundle": "导入可移植项目交接包",
     "Export Handoff Bundle": "导出交接包",
-    "Research Timeline": "科研时间线"
+    "Research Timeline": "科研时间线",
+    "Global": "全局",
+    "Project ID...": "项目 ID...",
+    "Pinned (5)": "置顶 (5)",
+    "High (4)": "高 (4)",
+    "Normal (3)": "普通 (3)",
+    "Low (2)": "低 (2)",
+    "Minimal (1)": "最低 (1)",
+    "All Scopes": "全部作用域",
+    "All Categories": "全部分类"
   }
 }

@@ -8643,31 +8643,65 @@ Supported formats:
                     <option value="global_only" data-i18n-copy>Global Preferences Only</option>
                   </select>
                 </div>
-                <div class="form-group" style="display: flex; gap: 6px; align-items: center">
-                  <select id="longTermMemoryCategory" style="width: 130px">
+                <div class="form-group" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch">
+                  <select id="longTermMemoryAddScope" class="input-full" style="width: 110px; flex: 0 0 auto">
+                    <option value="global" data-i18n-copy>Global</option>
+                    <option value="project" data-i18n-copy>Project</option>
+                  </select>
+                  <input
+                    type="text"
+                    id="longTermMemoryAddProjectId"
+                    class="input-full"
+                    style="width: 140px; flex: 0 0 auto; display: none"
+                    placeholder="Project ID..."
+                    data-i18n-copy-attrs="placeholder"
+                  />
+                  <select id="longTermMemoryCategory" class="input-full" style="width: 120px; flex: 0 0 auto">
                     <option value="preference" data-i18n-copy>Preference</option>
                     <option value="fact" data-i18n-copy>Fact</option>
                     <option value="workflow" data-i18n-copy>Workflow</option>
                     <option value="decision" data-i18n-copy>Decision</option>
                     <option value="general" data-i18n-copy>General</option>
                   </select>
+                  <select id="longTermMemoryAddImportance" class="input-full" style="width: 115px; flex: 0 0 auto">
+                    <option value="5" data-i18n-copy>Pinned (5)</option>
+                    <option value="4" selected data-i18n-copy>High (4)</option>
+                    <option value="3" data-i18n-copy>Normal (3)</option>
+                    <option value="2" data-i18n-copy>Low (2)</option>
+                    <option value="1" data-i18n-copy>Minimal (1)</option>
+                  </select>
                   <input
                     type="text"
                     id="longTermMemoryInput"
                     class="input-full"
+                    style="flex: 1 1 220px"
                     placeholder="Add a persistent preference or research note..."
                     data-i18n-copy-attrs="placeholder"
                   />
                   <button type="button" id="addLongTermMemoryBtn" class="btn btn-primary" data-i18n-copy>Add</button>
                 </div>
-                <div class="form-group" style="display: flex; gap: 6px; align-items: center">
+                <div class="form-group" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch">
                   <input
                     type="search"
                     id="longTermMemorySearchInput"
                     class="input-full"
+                    style="flex: 1 1 180px"
                     placeholder="Search stored memories..."
                     data-i18n-copy-attrs="placeholder"
                   />
+                  <select id="longTermMemoryFilterScope" class="input-full" style="width: 115px; flex: 0 0 auto">
+                    <option value="all" data-i18n-copy>All Scopes</option>
+                    <option value="global" data-i18n-copy>Global</option>
+                    <option value="project" data-i18n-copy>Project</option>
+                  </select>
+                  <select id="longTermMemoryFilterCategory" class="input-full" style="width: 130px; flex: 0 0 auto">
+                    <option value="all" data-i18n-copy>All Categories</option>
+                    <option value="preference" data-i18n-copy>Preference</option>
+                    <option value="fact" data-i18n-copy>Fact</option>
+                    <option value="workflow" data-i18n-copy>Workflow</option>
+                    <option value="decision" data-i18n-copy>Decision</option>
+                    <option value="general" data-i18n-copy>General</option>
+                  </select>
                   <button type="button" id="exportLongTermMemoryBtn" class="btn btn-secondary" data-i18n-copy>
                     Export Memories
                   </button>
@@ -8678,6 +8712,7 @@ Supported formats:
                     Clear Memories
                   </button>
                 </div>
+                <div id="longTermMemorySummary" class="help-text" style="margin-bottom: 8px"></div>
                 <div id="longTermMemoryList"></div>
               </div>
             </div>
