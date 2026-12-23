@@ -51,7 +51,7 @@ class PluginTestFramework {
       'gc-content-plot': 'fas fa-chart-line',
       heatmap: 'fas fa-th',
       'sequence-alignment': 'fas fa-align-left',
-      'dot-plot': 'fas fa-chart-scatter',
+      'dot-plot': 'fas fa-braille',
     };
     return iconMap[pluginId] || 'fas fa-chart-bar';
   }

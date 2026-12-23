@@ -42,8 +42,8 @@ class ChatVisualization {
             `;
       vizHeader.innerHTML = `
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <i class="fas fa-chart-network" style="font-size: 16px;"></i>
-                    <span>🎨 Visualization: ${chat.formatToolName(toolName)}</span>
+                    <i class="fas fa-chart-column" style="font-size: 16px;"></i>
+                    <span>Visualization: ${chat.formatToolName(toolName)}</span>
                 </div>
                 <button class="viz-expand-btn" title="Expand" style="
                     background: rgba(255,255,255,0.2);

@@ -429,6 +429,12 @@
   }
 }
 
+/* Keep small details such as the zoom signs legible without enlarging button labels. */
+#genomeToolbar > .toolbar-section > button > i,
+.sequence-controls.genome-toolbar-icons-only .genome-toolbar-button > i {
+  font-size: 15px;
+}
+
 #genomeToolbar > [hidden] {
   display: none;
 }

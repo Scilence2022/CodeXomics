@@ -132,10 +132,13 @@ class GenomeToolbar {
         this.save({ hidden: checkbox.checked ? hidden.filter(item => item !== key) : [...hidden, key] });
         this.list.querySelector('[data-key="' + key + '"] input').focus();
       };
-      const icon = document.createElement('i');
-      const source = this.bar.querySelector('[data-control="' + key + '"] > button > i');
-      const fallback = { sidebar: 'columns', chromosome: 'dna', primers: 'vial', chat: 'robot' };
-      icon.className = source?.className || 'fas fa-' + (fallback[key] || 'circle');
+      // Mirror the actual control, including inline SVGs, even for hidden sections.
+      const source = this.bar.querySelector(`[data-control="${key}"] > button > :is(i, svg)`);
+      const icon = source?.cloneNode(true) || document.createElement('i');
+      if (!source) {
+        const fallback = { sidebar: 'columns', chromosome: 'dna', chat: 'robot' };
+        icon.className = 'fas fa-' + (fallback[key] || 'circle');
+      }
       icon.setAttribute('aria-hidden', 'true');
       label.append(checkbox, icon, name);
       row.append(label);

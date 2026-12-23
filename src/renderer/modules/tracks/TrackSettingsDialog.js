@@ -9,7 +9,7 @@ class TrackSettingsDialog {
     modal.innerHTML = `
             <div class="modal-content" style="max-width: 700px;">
                 <div class="modal-header">
-                    <h3 id="trackSettingsTitle" data-i18n-copy><i class="fas fa-cog"></i> Track Settings</h3>
+                    <h3 id="trackSettingsTitle" data-i18n-copy><i class="fas fa-sliders" aria-hidden="true"></i> Track Settings</h3>
                     <div class="modal-controls">
                         <button class="modal-close" id="closeTrackSettingsModal">&times;</button>
                     </div>

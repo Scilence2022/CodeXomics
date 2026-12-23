@@ -107,7 +107,7 @@ class AdvancedSearchManager {
         <div id="advancedSearchModal" class="modal floating-tool-window">
             <div class="modal-content large resizable" data-min-width="560" data-min-height="500" data-max-width="1600">
                 <div class="modal-header">
-                    <h3 data-i18n-copy><i class="fas fa-search-plus"></i> Advanced Search</h3>
+                    <h3 data-i18n-copy><i class="fas fa-binoculars" aria-hidden="true"></i> Advanced Search</h3>
                     <div class="modal-controls">
                         <span class="keyboard-shortcut-hint">
                             <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>

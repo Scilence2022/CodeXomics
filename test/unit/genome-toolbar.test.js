@@ -36,6 +36,15 @@ describe('Genome toolbar', () => {
     open.mockRestore();
   });
 
+  it('mirrors both SVG and font icons in settings even for hidden controls', () => {
+    for (const key of ['primers', 'tracks', 'search', 'trackSettings']) {
+      const source = find(`[data-control="${key}"] > button > :is(i, svg)`);
+      const preview = find(`[data-key="${key}"] label > :is(i, svg)`);
+      expect(preview.isEqualNode(source)).toBe(true);
+      expect(preview.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
+
   it('saves visibility, spacing and keyboard order while retaining the original buttons', () => {
     const button = find('#zoomInBtn');
     find('[data-key="zoom"] [data-move="up"]').click();
