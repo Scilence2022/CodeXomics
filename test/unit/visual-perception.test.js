@@ -454,4 +454,204 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
       expect(isReadOnlyToolName('observe_ui')).toBe(true);
     });
   });
+
+  describe('Phase 2: Visual diagnostics, before/after diffing, and self-correction guidance', () => {
+    const makeSolidProbe = (r, g, b, size = 16) => {
+      const data = new Uint8ClampedArray(size * size * 4);
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = r;
+        data[i + 1] = g;
+        data[i + 2] = b;
+        data[i + 3] = 255;
+      }
+      return { width: size, height: size, data };
+    };
+
+    const makeStripedProbe = (size = 16) => {
+      const data = new Uint8ClampedArray(size * size * 4);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const idx = (y * size + x) * 4;
+          const dark = (x + y) % 2 === 0;
+          data[idx] = dark ? 20 : 240;
+          data[idx + 1] = dark ? 40 : 240;
+          data[idx + 2] = dark ? 80 : 240;
+          data[idx + 3] = 255;
+        }
+      }
+      return { width: size, height: size, data };
+    };
+
+    beforeEach(() => {
+      document.body.innerHTML = '';
+    });
+
+    it('detects blank/uniform renders vs rich rendered content', () => {
+      const service = new VisualPerceptionService({}, {});
+      const blankMetrics = service.analyzeProbePixels(makeSolidProbe(255, 255, 255));
+      expect(blankMetrics.blankRatio).toBe(1);
+      expect(blankMetrics.luminanceStdDev).toBe(0);
+
+      const blankDiag = service.collectVisualDiagnostics('current_view', null, blankMetrics, {});
+      expect(blankDiag.status).toBe('issue');
+      expect(blankDiag.issues.some(i => i.code === 'blank_or_uniform_render')).toBe(true);
+
+      const richMetrics = service.analyzeProbePixels(makeStripedProbe());
+      expect(richMetrics.blankRatio).toBeLessThan(0.6);
+      expect(richMetrics.luminanceStdDev).toBeGreaterThan(50);
+
+      const richDiag = service.collectVisualDiagnostics('current_view', null, richMetrics, {});
+      expect(richDiag.status).toBe('ok');
+      expect(richDiag.issues).toHaveLength(0);
+    });
+
+    it('detects overlay occlusion, collapsed tracks, and off-screen tracks', () => {
+      document.body.innerHTML = `
+        <div id="genomeViewer" style="width:1000px;height:400px;">
+          <div data-track-type="genes" style="width:1000px;height:2px;"></div>
+          <div data-track-type="reads" style="width:1000px;height:120px;"></div>
+        </div>
+        <div id="floatingModal" class="modal show" style="width:500px;height:300px;"></div>
+      `;
+      const viewer = document.getElementById('genomeViewer');
+      const genesTrack = viewer.querySelector('[data-track-type="genes"]');
+      const readsTrack = viewer.querySelector('[data-track-type="reads"]');
+      const modal = document.getElementById('floatingModal');
+
+      viewer.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 400, width: 1000, height: 400 });
+      genesTrack.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 2, width: 1000, height: 2 });
+      readsTrack.getBoundingClientRect = () => ({ left: 0, top: 450, right: 1000, bottom: 570, width: 1000, height: 120 });
+      modal.getBoundingClientRect = () => ({ left: 0, top: 0, right: 500, bottom: 300, width: 500, height: 300 });
+
+      const service = new VisualPerceptionService(
+        {
+          trackRenderer: {
+            trackSettings: {
+              genes: { visible: true },
+              reads: { visible: true },
+              gc: { visible: true },
+            },
+          },
+        },
+        {}
+      );
+
+      const diag = service.collectVisualDiagnostics('current_view', viewer, { blankRatio: 0.4, luminanceStdDev: 40, edgeDensity: 0.2 }, { activeView: 'genome' });
+      const codes = diag.issues.map(i => i.code);
+      expect(diag.status).toBe('issue');
+      expect(diag.metrics.occludedRatio).toBeCloseTo(0.375, 2);
+      expect(codes).toContain('occluded_by_overlay');
+      expect(codes).toContain('collapsed_track');
+      expect(codes).toContain('scrolled_out_of_view');
+      expect(codes).toContain('missing_rendered_track');
+    });
+
+    it('tracks observationId and computes before/after visualDiff across sequential observations', async () => {
+      const captureScreenshot = vi.fn().mockResolvedValue({
+        success: true,
+        target: 'visible_tracks',
+        format: 'jpeg',
+        mimeType: 'image/jpeg',
+        width: 1200,
+        height: 700,
+        imageData: SAMPLE_BASE64,
+      });
+
+      const app = {
+        currentChromosome: 'chr1',
+        currentPosition: { start: 0, end: 10000 },
+        plasmidView: { active: false },
+        screenshotManager: { captureScreenshot },
+      };
+      const service = new VisualPerceptionService(app, {
+        llmConfigManager: { supportsVision: () => true },
+        getChatboxModelSelection: () => ({ providerKey: 'anthropic', model: 'claude-sonnet-4-6' }),
+      });
+
+      const probeBefore = makeSolidProbe(240, 240, 240);
+      const probeAfter = makeStripedProbe();
+
+      const compressSpy = vi
+        .spyOn(service, 'compressObservationImage')
+        .mockResolvedValueOnce({
+          dataUrl: SAMPLE_DATA_URL,
+          mimeType: 'image/jpeg',
+          width: 1200,
+          height: 700,
+          originalWidth: 1200,
+          originalHeight: 700,
+          sizeBytes: 4096,
+          probe: probeBefore,
+        })
+        .mockResolvedValueOnce({
+          dataUrl: SAMPLE_DATA_URL,
+          mimeType: 'image/jpeg',
+          width: 1200,
+          height: 700,
+          originalWidth: 1200,
+          originalHeight: 700,
+          sizeBytes: 5120,
+          probe: probeAfter,
+        });
+
+      const first = await service.observeUi({ target: 'current_view', reason: 'Baseline check' });
+      expect(first.observationId).toBe('obs_1');
+      expect(first.visualDiff).toBeUndefined();
+      expect(first.visualDiagnostics.status).toBe('issue');
+
+      // Simulate zooming in before re-observing
+      app.currentPosition = { start: 1000, end: 4000 };
+      const second = await service.observeUi({ target: 'current_view', reason: 'Verify after zoom' });
+      expect(second.observationId).toBe('obs_2');
+      expect(second.visualDiff).toBeDefined();
+      expect(second.visualDiff.comparedToObservationId).toBe('obs_1');
+      expect(second.visualDiff.changed).toBe(true);
+      expect(second.visualDiff.changedPixelRatio).toBeGreaterThan(0.4);
+      expect(second.visualDiff.stateChanges.position).toEqual({
+        from: { start: 0, end: 10000, length: 10000 },
+        to: { start: 1000, end: 4000, length: 3000 },
+      });
+      expect(second.visualDiagnostics.status).toBe('ok');
+
+      // Resetting turn clears observation history
+      service.beginTurn();
+      expect(service.observationHistory).toHaveLength(0);
+      expect(compressSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('emits visual self-correction prompt guidance only for vision-capable non-benchmark turns', () => {
+      const visionService = new VisualPerceptionService(
+        {},
+        {
+          isBenchmarkMode: () => false,
+          llmConfigManager: { supportsVision: () => true },
+          getChatboxModelSelection: () => ({ providerKey: 'google', model: 'gemini-3.5-flash' }),
+        }
+      );
+      const guidance = visionService.getVisualPerceptionGuidance();
+      expect(guidance).toContain('[Visual Perception & Self-Correction]');
+      expect(guidance).toContain('visualDiagnostics');
+      expect(guidance).toContain('visualDiff');
+
+      const benchmarkService = new VisualPerceptionService(
+        {},
+        {
+          isBenchmarkMode: () => true,
+          llmConfigManager: { supportsVision: () => true },
+          getChatboxModelSelection: () => ({ providerKey: 'google', model: 'gemini-3.5-flash' }),
+        }
+      );
+      expect(benchmarkService.getVisualPerceptionGuidance()).toBe('');
+
+      const textOnlyService = new VisualPerceptionService(
+        {},
+        {
+          isBenchmarkMode: () => false,
+          llmConfigManager: { supportsVision: () => false },
+          getChatboxModelSelection: () => ({ providerKey: 'deepseek', model: 'deepseek-chat' }),
+        }
+      );
+      expect(textOnlyService.getVisualPerceptionGuidance()).toBe('');
+    });
+  });
 });

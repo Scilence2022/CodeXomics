@@ -4622,6 +4622,7 @@ class ChatManager {
           'Model requests are disabled in Settings → Assistant Access.'
       );
     }
+    this.services?.visualPerception?.beginTurn?.();
     const activity = this.benchmarkAutomationActive ? null : this.app?.activityLog;
     const turn = { action: 'turn' };
     // Set up the AbortController. The loop keeps its own reference so its
@@ -6459,13 +6460,26 @@ class ChatManager {
         signal?.throwIfAborted();
         console.log('🔧 [buildSystemMessage] Generated prompt data:', promptData);
 
+        const rawNativeTools = Array.isArray(promptData.nativeTools) ? promptData.nativeTools : [];
+        // Only advertise observe_ui and visual self-correction guidance when
+        // the active model supports image inputs (and never during benchmarks).
+        const allowVisualTools = !this.isBenchmarkMode() && this.isCurrentModelVisionCapable();
+        this.currentNativeTools = allowVisualTools
+          ? rawNativeTools
+          : rawNativeTools.filter(tool => (tool?.function?.name || tool?.name) !== 'observe_ui');
+        const hasObserveUi = this.currentNativeTools.some(tool => (tool?.function?.name || tool?.name) === 'observe_ui');
+        const visualGuidance =
+          allowVisualTools && hasObserveUi
+            ? this.getVisualPerceptionService().getVisualPerceptionGuidance()
+            : '';
+
         // Apply section configuration filtering to dynamic prompt
         const configuredPrompt = await this.applySystemPromptSectionConfig(
           promptData.systemPrompt,
           sectionConfig,
           currentUserQuery
         );
-        const extraContext = `${skillIndex}${longTermMemory}`.trim();
+        const extraContext = [skillIndex, longTermMemory, visualGuidance].filter(Boolean).join('\n\n').trim();
         const filteredPrompt = extraContext ? `${configuredPrompt}\n\n${extraContext}` : configuredPrompt;
         const metadata = await this.createSystemPromptMetadata({
           mode: 'dynamic',
@@ -6475,13 +6489,6 @@ class ChatManager {
           userQuery: lastUserQuery,
         });
         signal?.throwIfAborted();
-        const rawNativeTools = Array.isArray(promptData.nativeTools) ? promptData.nativeTools : [];
-        // Only advertise observe_ui when the active model supports image inputs
-        // (and keep it out of benchmark runs so oracle baselines are unaffected).
-        const allowVisualTools = !this.isBenchmarkMode() && this.isCurrentModelVisionCapable();
-        this.currentNativeTools = allowVisualTools
-          ? rawNativeTools
-          : rawNativeTools.filter(tool => (tool?.function?.name || tool?.name) !== 'observe_ui');
         this.lastSystemPromptMetadata = metadata;
         return filteredPrompt;
       } catch (error) {

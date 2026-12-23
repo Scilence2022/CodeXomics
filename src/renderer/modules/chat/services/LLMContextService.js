@@ -748,6 +748,20 @@ class LLMContextService {
       }
     }
 
+    // When the user asks for visual optimization, readability checks, or
+    // publication-ready layout and a vision-capable model is active, do not
+    // terminate immediately after a single adjustment tool — let the agent
+    // re-observe and verify the rendered result.
+    if (
+      this.chatManager?.isCurrentModelVisionCapable?.() &&
+      !this.chatManager?.isBenchmarkMode?.() &&
+      /\b(clearer|readable|readability|overlap|overlapping|crowded|cluttered|publication|verify\s+visually|check\s+how\s+it\s+looks|make\s+it\s+look)\b|更清晰|清晰|优化.*?(?:展示|显示|视图|布局)|论文插图|标签重叠|确认.*?(?:效果|显示|渲染)/i.test(
+        message || ''
+      )
+    ) {
+      return false;
+    }
+
     // Simple task patterns that typically complete with one tool call
     const singleExecutionPatterns = [
       // Search patterns
@@ -3055,6 +3069,7 @@ ${this.chatManager.getPluginSystemInfo()}`;
           }
         } else if (result.tool === 'observe_ui' && resultData) {
           const obs = resultData.__codexomicsVisualObservation || null;
+          const obsId = resultData.observationId ? this.chatManager.escapeHtml(resultData.observationId) : '';
           const targetLabel = this.chatManager.escapeHtml(resultData.resolvedTarget || resultData.target || 'current_view');
           const detailLabel = this.chatManager.escapeHtml(resultData.detail || 'auto');
           const reasonText = resultData.reason ? this.chatManager.escapeHtml(resultData.reason) : '';
@@ -3065,15 +3080,42 @@ ${this.chatManager.getPluginSystemInfo()}`;
           const sizeKb = resultData.image?.sizeBytes
             ? `${(resultData.image.sizeBytes / 1024).toFixed(1)} KB`
             : '';
-          const metaParts = [targetLabel, detailLabel, dims, sizeKb].filter(Boolean).join(' · ');
+          const metaParts = [obsId, targetLabel, detailLabel, dims, sizeKb].filter(Boolean).join(' · ');
+          const diag = resultData.visualDiagnostics || null;
+          const diff = resultData.visualDiff || null;
 
           resultDisplay += `<div style="margin-top: 6px; padding: 8px 10px; background: var(--bg-secondary, #f5f7fa); border-radius: 6px; border: 1px solid var(--border-color, #e0e4ea); font-size: 0.9em;">`;
-          resultDisplay += `<div style="display: flex; align-items: center; gap: 6px; color: var(--text-primary, #222);">`;
+          resultDisplay += `<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-primary, #222);">`;
           resultDisplay += `<i class="fas fa-eye" style="color: #1976d2;"></i>`;
           resultDisplay += `<span><strong>Visual Observation</strong> <span style="opacity: 0.75;">(${metaParts})</span></span>`;
+          if (diag?.status) {
+            const diagColor = diag.status === 'issue' ? '#c62828' : diag.status === 'warning' ? '#b26a00' : '#2e7d32';
+            const diagBg = diag.status === 'issue' ? '#ffebee' : diag.status === 'warning' ? '#fff8e1' : '#e8f5e9';
+            resultDisplay += `<span style="font-size: 0.8em; padding: 1px 6px; border-radius: 10px; background: ${diagBg}; color: ${diagColor}; font-weight: 600;">${this.chatManager.escapeHtml(diag.status.toUpperCase())}</span>`;
+          }
+          if (diff) {
+            const diffBadgeColor = diff.changed ? '#1565c0' : '#616161';
+            const diffBadgeBg = diff.changed ? '#e3f2fd' : '#eeeeee';
+            const diffLabel =
+              diff.changedPixelRatio !== null && diff.changedPixelRatio !== undefined
+                ? `Δ ${(diff.changedPixelRatio * 100).toFixed(1)}% vs ${diff.comparedToObservationId}`
+                : `${diff.changed ? 'Changed' : 'Unchanged'} vs ${diff.comparedToObservationId}`;
+            resultDisplay += `<span style="font-size: 0.8em; padding: 1px 6px; border-radius: 10px; background: ${diffBadgeBg}; color: ${diffBadgeColor};">${this.chatManager.escapeHtml(diffLabel)}</span>`;
+          }
           resultDisplay += `</div>`;
           if (reasonText) {
             resultDisplay += `<div style="margin-top: 4px; color: var(--text-secondary, #555);">Reason: ${reasonText}</div>`;
+          }
+          if (diff?.summary) {
+            resultDisplay += `<div style="margin-top: 4px; color: var(--text-secondary, #555); font-size: 0.86em;">${this.chatManager.escapeHtml(diff.summary)}</div>`;
+          }
+          if (Array.isArray(diag?.issues) && diag.issues.length > 0) {
+            resultDisplay += `<div style="margin-top: 4px; font-size: 0.85em;">`;
+            for (const issue of diag.issues) {
+              const color = issue.severity === 'issue' ? '#c62828' : '#b26a00';
+              resultDisplay += `<div style="color: ${color};">• ${this.chatManager.escapeHtml(issue.message || issue.code)}</div>`;
+            }
+            resultDisplay += `</div>`;
           }
           if (resultData.uiContext?.redactedSensitiveFields > 0) {
             resultDisplay += `<div style="margin-top: 4px; color: #6a1b9a; font-size: 0.85em;"><i class="fas fa-shield-alt"></i> Redacted ${resultData.uiContext.redactedSensitiveFields} sensitive field(s) before capture</div>`;

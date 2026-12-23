@@ -22,6 +22,22 @@ const VISUAL_DETAIL_PROFILES = Object.freeze({
 
 const MAX_OBSERVATION_IMAGE_BYTES = 1.5 * 1024 * 1024; // 1.5 MB ceiling after compression
 const MIN_REGION_DIMENSION = 16;
+const PROBE_DIMENSION = 64;
+const MAX_OBSERVATION_HISTORY = 8;
+const PIXEL_DIFF_THRESHOLD = 12; // per-channel delta (0-255) to count a probe pixel as changed
+const MEANINGFUL_VISUAL_CHANGE_RATIO = 0.015; // 1.5% of probe pixels changed
+const BLANK_RENDER_RATIO_THRESHOLD = 0.97;
+const BLANK_LUMINANCE_STDDEV_THRESHOLD = 2.0;
+const OCCLUSION_WARNING_RATIO = 0.08;
+
+const OVERLAY_OCCLUSION_SELECTORS = [
+  '.floating-tool-window.show',
+  '.modal.show',
+  'dialog[open]',
+  '.chat-panel.resizable-movable:not(.docked)',
+  '#benchmarkInterface',
+  '.notification-container .notification-toast',
+].join(', ');
 
 const SENSITIVE_ELEMENT_SELECTORS = [
   'input[type="password"]',
@@ -45,6 +61,39 @@ class VisualPerceptionService {
   constructor(app, chatManager) {
     this.app = app;
     this.chatManager = chatManager;
+    this.observationHistory = [];
+    this.observationCounter = 0;
+  }
+
+  /**
+   * Reset per-turn visual observation history at the start of a new ChatBox turn.
+   */
+  beginTurn() {
+    this.observationHistory = [];
+    this.observationCounter = 0;
+  }
+
+  clearTurnObservations() {
+    this.beginTurn();
+  }
+
+  /**
+   * Concise system-prompt guidance for the Observe -> Adjust -> Re-observe -> Verify
+   * self-correction loop. Returned only when a vision-capable model is active and
+   * benchmark mode is off.
+   */
+  getVisualPerceptionGuidance() {
+    if (this.chatManager?.isBenchmarkMode?.() || !this.isCurrentModelVisionCapable()) {
+      return '';
+    }
+    return [
+      '[Visual Perception & Self-Correction]',
+      '- You have `observe_ui` to visually inspect the rendered CodeXomics interface in memory (never saved to disk).',
+      '- Use `observe_ui` on demand for visual clarity, label overlap, layout readability, publication-ready figures, or debugging why a track/view looks blank, clipped, or hidden.',
+      '- Self-correction loop: after adjusting zoom, layout, or track settings for a visual goal, call `observe_ui` again to verify the rendered result. Each call automatically includes `visualDiagnostics` (blank render, overlay occlusion, collapsed/off-screen tracks) and `visualDiff` (before/after pixel & UI state changes vs the prior observation of the same target, or pass `compareTo: "<observationId>"`).',
+      '- If `visualDiagnostics` flags an issue (e.g. `blank_or_uniform_render`, `occluded_by_overlay`, `collapsed_track`, `scrolled_out_of_view`) or `visualDiff.changed` is false after an attempted fix, adjust your approach and verify once more; stop as soon as the rendered view meets the goal (respecting the per-turn observation budget).',
+      '- Rely on structured tools (`get_current_state`, `get_sequence`, `list_annotations`) for exact genomic coordinates, sequences, and quantitative values rather than reading them from pixels.',
+    ].join('\n');
   }
 
   /**
@@ -389,6 +438,27 @@ class VisualPerceptionService {
       ctx.fillRect(0, 0, dstW, dstH);
       ctx.drawImage(img, 0, 0, dstW, dstH);
 
+      // Extract a tiny 64x64 RGBA probe in the same decode pass for blank-render
+      // detection and fast before/after pixel diffing.
+      let probe = null;
+      try {
+        const probeCanvas = document.createElement('canvas');
+        probeCanvas.width = PROBE_DIMENSION;
+        probeCanvas.height = PROBE_DIMENSION;
+        const probeCtx = probeCanvas.getContext?.('2d');
+        if (probeCtx) {
+          probeCtx.fillStyle = '#ffffff';
+          probeCtx.fillRect(0, 0, PROBE_DIMENSION, PROBE_DIMENSION);
+          probeCtx.drawImage(img, 0, 0, PROBE_DIMENSION, PROBE_DIMENSION);
+          const imageData = probeCtx.getImageData(0, 0, PROBE_DIMENSION, PROBE_DIMENSION);
+          if (imageData?.data?.length) {
+            probe = { width: PROBE_DIMENSION, height: PROBE_DIMENSION, data: imageData.data };
+          }
+        }
+      } catch {
+        probe = null;
+      }
+
       let quality = profile.quality;
       let dataUrl = canvas.toDataURL('image/jpeg', quality);
       let b64 = dataUrl.split(',')[1] || '';
@@ -409,6 +479,7 @@ class VisualPerceptionService {
         originalWidth: srcW,
         originalHeight: srcH,
         sizeBytes,
+        probe,
       };
     } catch {
       return {
@@ -419,7 +490,371 @@ class VisualPerceptionService {
         originalWidth,
         originalHeight,
         sizeBytes: rawBytes,
+        probe: null,
       };
+    }
+  }
+
+  /**
+   * Analyze a downsampled RGBA pixel probe for blank/uniform rendering,
+   * luminance contrast, and visual edge density.
+   */
+  analyzeProbePixels(probe) {
+    if (!probe || !probe.data || !(probe.width > 0) || !(probe.height > 0)) {
+      return null;
+    }
+    const { width, height, data } = probe;
+    const totalPixels = width * height;
+    if (totalPixels === 0 || data.length < totalPixels * 4) return null;
+
+    // Sample corner/background reference color from top-left pixel.
+    const bgR = data[0];
+    const bgG = data[1];
+    const bgB = data[2];
+
+    let bgMatchCount = 0;
+    let lumSum = 0;
+    let lumSqSum = 0;
+    let edgeCount = 0;
+    let edgeComparisons = 0;
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = (y * width + x) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+
+        if (Math.abs(r - bgR) <= 8 && Math.abs(g - bgG) <= 8 && Math.abs(b - bgB) <= 8) {
+          bgMatchCount++;
+        }
+
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        lumSum += lum;
+        lumSqSum += lum * lum;
+
+        if (x + 1 < width) {
+          const rightIdx = idx + 4;
+          const dr = Math.abs(r - data[rightIdx]);
+          const dg = Math.abs(g - data[rightIdx + 1]);
+          const db = Math.abs(b - data[rightIdx + 2]);
+          if (Math.max(dr, dg, db) > 18) edgeCount++;
+          edgeComparisons++;
+        }
+        if (y + 1 < height) {
+          const downIdx = idx + width * 4;
+          const dr = Math.abs(r - data[downIdx]);
+          const dg = Math.abs(g - data[downIdx + 1]);
+          const db = Math.abs(b - data[downIdx + 2]);
+          if (Math.max(dr, dg, db) > 18) edgeCount++;
+          edgeComparisons++;
+        }
+      }
+    }
+
+    const blankRatio = Number((bgMatchCount / totalPixels).toFixed(4));
+    const meanLum = lumSum / totalPixels;
+    const variance = Math.max(0, lumSqSum / totalPixels - meanLum * meanLum);
+    const luminanceStdDev = Number(Math.sqrt(variance).toFixed(2));
+    const edgeDensity = edgeComparisons > 0 ? Number((edgeCount / edgeComparisons).toFixed(4)) : 0;
+
+    return { blankRatio, luminanceStdDev, edgeDensity };
+  }
+
+  /**
+   * Compute intersection area ratio between two rects (relative to targetRect).
+   */
+  computeRectOverlapRatio(targetRect, overlayRect) {
+    if (!targetRect || !overlayRect) return 0;
+    const targetArea = Math.max(0, targetRect.width) * Math.max(0, targetRect.height);
+    if (targetArea <= 0) return 0;
+    const left = Math.max(targetRect.left, overlayRect.left);
+    const top = Math.max(targetRect.top, overlayRect.top);
+    const right = Math.min(targetRect.right, overlayRect.right);
+    const bottom = Math.min(targetRect.bottom, overlayRect.bottom);
+    const overlapArea = Math.max(0, right - left) * Math.max(0, bottom - top);
+    return overlapArea / targetArea;
+  }
+
+  /**
+   * Inspect live DOM geometry for overlay occlusion, collapsed/off-screen
+   * tracks, and clipped content, combined with pixel-level render metrics.
+   */
+  collectVisualDiagnostics(target, targetElement, probeMetrics, uiContext = {}) {
+    const issues = [];
+    const suggestions = [];
+    const metrics = {
+      ...(probeMetrics || {}),
+      occludedRatio: 0,
+    };
+
+    // 1. Pixel-level blank / uniform render detection
+    if (probeMetrics) {
+      if (
+        probeMetrics.blankRatio >= BLANK_RENDER_RATIO_THRESHOLD ||
+        probeMetrics.luminanceStdDev < BLANK_LUMINANCE_STDDEV_THRESHOLD
+      ) {
+        issues.push({
+          code: 'blank_or_uniform_render',
+          severity: 'issue',
+          message: `Captured ${target} appears nearly blank or uniform (blankRatio=${probeMetrics.blankRatio}, luminanceStdDev=${probeMetrics.luminanceStdDev}).`,
+        });
+        suggestions.push(
+          'Check whether data is loaded for this region, whether the target track is enabled/expanded, or navigate to a populated coordinate range.'
+        );
+      }
+    }
+
+    if (typeof document !== 'undefined') {
+      // 2. Overlay occlusion check on non-dialog, non-full targets
+      const checkOcclusion =
+        targetElement &&
+        typeof targetElement.getBoundingClientRect === 'function' &&
+        !['full_application', 'active_dialog'].includes(target);
+      if (checkOcclusion) {
+        const targetRect = targetElement.getBoundingClientRect();
+        let maxOverlap = 0;
+        const occluders = [];
+        try {
+          for (const overlay of document.querySelectorAll(OVERLAY_OCCLUSION_SELECTORS)) {
+            if (!overlay || overlay === targetElement || targetElement.contains?.(overlay) || overlay.contains?.(targetElement)) {
+              continue;
+            }
+            if (!this.isElementVisiblyRendered(overlay)) continue;
+            const oRect = overlay.getBoundingClientRect?.();
+            const ratio = this.computeRectOverlapRatio(targetRect, oRect);
+            if (ratio >= OCCLUSION_WARNING_RATIO) {
+              maxOverlap = Math.max(maxOverlap, ratio);
+              occluders.push({
+                id: overlay.id || overlay.className?.toString()?.split(/\s+/)[0] || overlay.tagName?.toLowerCase(),
+                overlapRatio: Number(ratio.toFixed(3)),
+              });
+            }
+          }
+        } catch {
+          // Ignore selector issues in minimal DOM mocks
+        }
+        metrics.occludedRatio = Number(maxOverlap.toFixed(3));
+        if (occluders.length > 0) {
+          issues.push({
+            code: 'occluded_by_overlay',
+            severity: maxOverlap >= 0.3 ? 'issue' : 'warning',
+            message: `Visible overlay(s) cover ${Math.round(maxOverlap * 100)}% of the target area.`,
+            details: occluders,
+          });
+          suggestions.push('Close, minimize, or dock overlapping floating panels/modals before capturing or inspecting.');
+        }
+      }
+
+      // 3. Collapsed, off-screen, or missing tracks when inspecting genome views
+      if (['current_view', 'tracks', 'track'].includes(target) && uiContext.activeView !== 'plasmid') {
+        const viewer = document.getElementById('genomeViewer');
+        const viewerRect = viewer?.getBoundingClientRect?.();
+        if (viewer && viewerRect && viewerRect.height > 0) {
+          const trackNodes = Array.from(viewer.querySelectorAll('[data-track-type]'));
+          const renderedTypes = new Set();
+          const collapsedTracks = [];
+          const offscreenTracks = [];
+
+          for (const node of trackNodes) {
+            const type = node.dataset?.trackType;
+            if (!type) continue;
+            renderedTypes.add(type);
+            const rect = node.getBoundingClientRect?.();
+            if (!rect) continue;
+            if (rect.height <= 4 || rect.width <= 4) {
+              collapsedTracks.push(type);
+            } else if (rect.bottom <= viewerRect.top + 2 || rect.top >= viewerRect.bottom - 2) {
+              offscreenTracks.push(type);
+            }
+          }
+
+          if (collapsedTracks.length > 0) {
+            issues.push({
+              code: 'collapsed_track',
+              severity: 'warning',
+              message: `Track(s) rendered with near-zero height: ${collapsedTracks.join(', ')}.`,
+              details: collapsedTracks,
+            });
+            suggestions.push('Increase track height or expand collapsed tracks via set_track_settings or toggle_track.');
+          }
+          if (offscreenTracks.length > 0) {
+            issues.push({
+              code: 'scrolled_out_of_view',
+              severity: 'warning',
+              message: `Track(s) are currently scrolled outside the visible viewport: ${offscreenTracks.join(', ')}.`,
+              details: offscreenTracks,
+            });
+            suggestions.push('Use observe_ui(target="track", trackType="...") or adjust viewer layout/track heights to bring tracks into view.');
+          }
+
+          const trackSettings = this.app?.trackRenderer?.trackSettings;
+          if (trackSettings && typeof trackSettings === 'object') {
+            const missingEnabled = Object.entries(trackSettings)
+              .filter(([name, cfg]) => cfg && cfg.visible === true && !renderedTypes.has(name) && name !== 'sequence')
+              .map(([name]) => name);
+            if (missingEnabled.length > 0) {
+              issues.push({
+                code: 'missing_rendered_track',
+                severity: 'warning',
+                message: `Enabled track(s) not found in the rendered genome viewer: ${missingEnabled.join(', ')}.`,
+                details: missingEnabled,
+              });
+            }
+          }
+        }
+      }
+
+      // 4. Severe content clipping on a focused element (single track or dialog)
+      if (targetElement && ['track', 'active_dialog'].includes(target)) {
+        const clientH = Number(targetElement.clientHeight) || 0;
+        const scrollH = Number(targetElement.scrollHeight) || 0;
+        if (clientH > 0 && scrollH > clientH * 1.5) {
+          issues.push({
+            code: 'clipped_content',
+            severity: 'warning',
+            message: `Target content overflows vertically (scrollHeight=${scrollH}px vs clientHeight=${clientH}px).`,
+          });
+        }
+      }
+    }
+
+    const hasIssue = issues.some(item => item.severity === 'issue');
+    const hasWarning = issues.some(item => item.severity === 'warning');
+    const status = hasIssue ? 'issue' : hasWarning ? 'warning' : 'ok';
+
+    return {
+      status,
+      issues,
+      metrics,
+      ...(suggestions.length > 0 ? { suggestions } : {}),
+    };
+  }
+
+  /**
+   * Compare two observations (pixel probe + structured UI state) to quantify
+   * before/after visual impact of agent actions.
+   */
+  computeVisualDiff(previousObs, currentObs) {
+    if (!previousObs || !currentObs) return null;
+
+    let changedPixelRatio = null;
+    let meanPixelDelta = null;
+
+    if (
+      previousObs.probe?.data &&
+      currentObs.probe?.data &&
+      previousObs.probe.data.length === currentObs.probe.data.length
+    ) {
+      const a = previousObs.probe.data;
+      const b = currentObs.probe.data;
+      const totalPixels = Math.floor(a.length / 4);
+      let changedPixels = 0;
+      let totalDelta = 0;
+
+      for (let i = 0; i < totalPixels * 4; i += 4) {
+        const dr = Math.abs(a[i] - b[i]);
+        const dg = Math.abs(a[i + 1] - b[i + 1]);
+        const db = Math.abs(a[i + 2] - b[i + 2]);
+        const maxCh = Math.max(dr, dg, db);
+        totalDelta += (dr + dg + db) / 3;
+        if (maxCh > PIXEL_DIFF_THRESHOLD) {
+          changedPixels++;
+        }
+      }
+
+      if (totalPixels > 0) {
+        changedPixelRatio = Number((changedPixels / totalPixels).toFixed(4));
+        meanPixelDelta = Number((totalDelta / totalPixels).toFixed(2));
+      }
+    }
+
+    const stateChanges = {};
+    const prevUi = previousObs.uiContext || {};
+    const currUi = currentObs.uiContext || {};
+
+    if (prevUi.activeView !== currUi.activeView) {
+      stateChanges.activeView = { from: prevUi.activeView, to: currUi.activeView };
+    }
+    if (prevUi.chromosome !== currUi.chromosome) {
+      stateChanges.chromosome = { from: prevUi.chromosome, to: currUi.chromosome };
+    }
+    if (
+      prevUi.position?.start !== currUi.position?.start ||
+      prevUi.position?.end !== currUi.position?.end
+    ) {
+      stateChanges.position = { from: prevUi.position, to: currUi.position };
+    }
+    if (prevUi.viewerLayout !== currUi.viewerLayout) {
+      stateChanges.viewerLayout = { from: prevUi.viewerLayout, to: currUi.viewerLayout };
+    }
+    if (prevUi.sidebarVisible !== currUi.sidebarVisible) {
+      stateChanges.sidebarVisible = { from: prevUi.sidebarVisible, to: currUi.sidebarVisible };
+    }
+    if ((prevUi.activeModal?.id || null) !== (currUi.activeModal?.id || null)) {
+      stateChanges.activeModal = {
+        from: prevUi.activeModal?.id || null,
+        to: currUi.activeModal?.id || null,
+      };
+    }
+
+    const prevTracks = new Set(Array.isArray(prevUi.visibleTracks) ? prevUi.visibleTracks : []);
+    const currTracks = new Set(Array.isArray(currUi.visibleTracks) ? currUi.visibleTracks : []);
+    const addedTracks = [...currTracks].filter(t => !prevTracks.has(t));
+    const removedTracks = [...prevTracks].filter(t => !currTracks.has(t));
+    if (addedTracks.length > 0 || removedTracks.length > 0) {
+      stateChanges.visibleTracks = { added: addedTracks, removed: removedTracks };
+    }
+
+    const hasStateChanges = Object.keys(stateChanges).length > 0;
+    const pixelsChanged = changedPixelRatio !== null && changedPixelRatio >= MEANINGFUL_VISUAL_CHANGE_RATIO;
+    const changed = pixelsChanged || hasStateChanges;
+
+    let summary;
+    if (changedPixelRatio !== null) {
+      const pct = (changedPixelRatio * 100).toFixed(1);
+      summary = changed
+        ? `Visual change detected vs ${previousObs.id}: ${pct}% pixels changed${hasStateChanges ? ` (${Object.keys(stateChanges).join(', ')} updated)` : ''}.`
+        : `No meaningful visual change vs ${previousObs.id} (${pct}% pixels changed).`;
+    } else {
+      summary = hasStateChanges
+        ? `UI state changed vs ${previousObs.id}: ${Object.keys(stateChanges).join(', ')}.`
+        : `No UI state change detected vs ${previousObs.id}.`;
+    }
+
+    return {
+      comparedToObservationId: previousObs.id,
+      changed,
+      changedPixelRatio,
+      meanPixelDelta,
+      stateChanges,
+      summary,
+    };
+  }
+
+  findComparisonBaseline(compareTo, target, resolvedTarget) {
+    if (this.observationHistory.length === 0) return null;
+    if (compareTo === false || compareTo === 'none') return null;
+
+    if (typeof compareTo === 'string' && compareTo.trim() && compareTo !== 'previous') {
+      const id = compareTo.trim();
+      return this.observationHistory.find(entry => entry.id === id) || null;
+    }
+
+    // Default: compare against the most recent observation of the same target.
+    for (let i = this.observationHistory.length - 1; i >= 0; i--) {
+      const entry = this.observationHistory[i];
+      if (entry.resolvedTarget === resolvedTarget || entry.target === target) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  recordObservation(entry) {
+    this.observationHistory.push(entry);
+    if (this.observationHistory.length > MAX_OBSERVATION_HISTORY) {
+      this.observationHistory.shift();
     }
   }
 
@@ -612,6 +1047,7 @@ class VisualPerceptionService {
       };
     }
 
+    const targetElement = this.resolveTargetElementForDiagnostics(target, parameters);
     const { captured, resolvedTarget, redactedSensitiveFields } = await this.captureTargetPixels(
       target,
       parameters,
@@ -627,9 +1063,26 @@ class VisualPerceptionService {
     );
 
     const uiContext = this.collectUiContext(redactedSensitiveFields);
+    const observationId = `obs_${++this.observationCounter}`;
+    const probeMetrics = this.analyzeProbePixels(compressed.probe);
+    const visualDiagnostics = this.collectVisualDiagnostics(target, targetElement, probeMetrics, uiContext);
+
+    const baseline = this.findComparisonBaseline(parameters.compareTo ?? parameters.compare_to, target, resolvedTarget);
+    const currentRecord = {
+      id: observationId,
+      target,
+      resolvedTarget,
+      capturedAt,
+      probe: compressed.probe || null,
+      uiContext,
+    };
+    const visualDiff = baseline ? this.computeVisualDiff(baseline, currentRecord) : null;
+    this.recordObservation(currentRecord);
+
     const result = {
       success: true,
       tool: 'observe_ui',
+      observationId,
       target,
       resolvedTarget,
       detail,
@@ -646,6 +1099,8 @@ class VisualPerceptionService {
         detail,
       },
       uiContext,
+      visualDiagnostics,
+      ...(visualDiff ? { visualDiff } : {}),
       note: 'Rendered UI image is attached in memory for visual inspection. Rely on structured tools for exact genomic coordinates, sequences, and quantitative values.',
     };
 
@@ -653,6 +1108,7 @@ class VisualPerceptionService {
     // live ChatBox preview without ever serializing into JSON text or disk.
     Object.defineProperty(result, '__codexomicsVisualObservation', {
       value: {
+        observationId,
         dataUrl: compressed.dataUrl,
         mimeType: compressed.mimeType,
         width: compressed.width,
@@ -668,6 +1124,30 @@ class VisualPerceptionService {
     });
 
     return result;
+  }
+
+  resolveTargetElementForDiagnostics(target, parameters = {}) {
+    if (typeof document === 'undefined') return null;
+    try {
+      if (target === 'current_view') {
+        return this.app?.plasmidView?.active
+          ? document.getElementById('plasmidView')
+          : document.getElementById('genomeViewer');
+      }
+      if (target === 'tracks') return document.getElementById('genomeViewer');
+      if (target === 'plasmid_view') return document.getElementById('plasmidView');
+      if (target === 'sidebar') return this.findSidebarElement();
+      if (target === 'active_dialog') return this.findActiveDialogElement();
+      if (target === 'track') {
+        const trackType = parameters.trackType || parameters.track_type;
+        if (trackType && typeof this.app?.screenshotManager?.getTrackElement === 'function') {
+          return this.app.screenshotManager.getTrackElement(trackType);
+        }
+      }
+    } catch {
+      return null;
+    }
+    return null;
   }
 }
 
