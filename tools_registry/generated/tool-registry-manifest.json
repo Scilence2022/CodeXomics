@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T08:57:17.214Z",
-  "registryHash": "c4379c09da046ffc32576144733f176f7eb2cf2a174b76d1007faa6cbcb3324e",
+  "generatedAt": "2026-12-23T13:31:48.754Z",
+  "registryHash": "bca97137772631102d22e315aceafd65458c9b86081c59c3b5e59005f5aa0698",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -14810,7 +14810,6 @@
         "partial match"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 10000,
@@ -15364,7 +15363,6 @@
         "session"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -15491,7 +15489,6 @@
         "overview"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -23114,7 +23111,6 @@
         "nucleotide"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -26142,6 +26138,7 @@
       "category": "system",
       "intent": "system_management",
       "priority": 1,
+      "resident": true,
       "surfaces": [
         "chatbox"
       ],
@@ -45461,7 +45458,6 @@
         "partial match"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 10000,
@@ -46015,7 +46011,6 @@
         "session"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -46142,7 +46137,6 @@
         "overview"
       ],
       "priority": 2,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -53765,7 +53759,6 @@
         "nucleotide"
       ],
       "priority": 1,
-      "resident": true,
       "execution": {
         "type": "client",
         "timeout": 15000,
@@ -56793,6 +56786,7 @@
       "category": "system",
       "intent": "system_management",
       "priority": 1,
+      "resident": true,
       "surfaces": [
         "chatbox"
       ],

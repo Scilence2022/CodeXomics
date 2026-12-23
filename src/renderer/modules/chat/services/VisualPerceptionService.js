@@ -150,9 +150,18 @@ class VisualPerceptionService {
    * self-correction loop and visual-assisted interaction fallback. Returned only
    * when a vision-capable model is active and benchmark mode is off.
    */
-  getVisualPerceptionGuidance() {
+  getVisualPerceptionGuidance({ concise = false } = {}) {
     if (this.chatManager?.isBenchmarkMode?.() || !this.isCurrentModelVisionCapable()) {
       return '';
+    }
+    if (concise) {
+      return [
+        'Use `observe_ui` for questions about the visible interface, rendering issues and visual checks.',
+        'Inspect before visual adjustments and verify afterward. Avoid redundant captures.',
+        'Claim visual inspection only after a successful observation with an attached image.',
+        'Prefer structured tools for exact data and actions. If no dedicated action exists, look up',
+        '`interact_ui` with list_available_tools(tool_name="interact_ui") if it is missing.',
+      ].join(' ');
     }
     return [
       '[Visual Perception, Self-Correction & Visual-Assisted Interaction]',
@@ -1623,6 +1632,7 @@ class VisualPerceptionService {
       },
       uiContext,
       visualDiagnostics,
+      ...(this.observationHistory.length === 1 ? { guidance: this.getVisualPerceptionGuidance() } : {}),
       ...(visualDiff ? { visualDiff } : {}),
       ...(interactiveElements ? { interactiveElements } : {}),
       note: interactiveElements

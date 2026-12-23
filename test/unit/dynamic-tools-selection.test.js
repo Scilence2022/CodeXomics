@@ -138,19 +138,100 @@ describe('DynamicToolsSnapshotAdapter relevance selection', () => {
     expect(new Set(matched.toolsUsed).size).toBe(matched.toolsUsed.length);
   });
 
-  it('exposes the optimized read-only resident tool set in the generated manifest', () => {
-    const manifest = JSON.parse(
-      fs.readFileSync(path.join(process.cwd(), 'tools_registry/generated/tool-registry-manifest.json'), 'utf8')
-    );
-    const adapter = new DynamicToolsSnapshotAdapter(manifest, { agentSystemEnabled: false });
-
-    expect(adapter.getResidentToolNames().sort()).toEqual([
-      'find_gene_by_name',
+  describe('resident tools from the shipped manifest', () => {
+    const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
+    const globalTools = ['get_working_directory', 'list_available_tools'];
+    const genomeTools = [
       'get_current_state',
       'get_genome_info',
       'get_sequence',
-      'list_available_tools',
-    ]);
+      'find_gene_by_name',
+      'get_viewer_layout',
+    ];
+    const doc = { windowId: 'd', documentKind: 'citation' };
+    const first = { windowId: 'a', genomeName: 'a.gbk' };
+    const second = { windowId: 'b', genomeName: 'b.gbk' };
+    const multiTools = ['compare_genomes', 'run_on_tabs', 'list_genome_tabs'];
+
+    it.each([
+      ['empty', {}, []],
+      ['empty tab', { workspaceWindows: [{ windowId: 'blank', genomeName: null }] }, []],
+      ['vision', { allowVisualTools: true }, ['observe_ui']],
+      ['standalone genome', { hasData: true }, genomeTools],
+      ['vision with genome', { hasData: true, allowVisualTools: true }, [...genomeTools, 'observe_ui']],
+      [
+        'document',
+        {
+          applicationTools: [...globalTools, 'read_document'],
+          allowVisualTools: true,
+          activeWindowId: 'd',
+          workspaceScope: { mode: 'active' },
+          workspaceWindows: [first, doc],
+        },
+        ['read_document'],
+      ],
+      ['mixed', { workspaceWindows: [first, doc], workspaceScope: { mode: 'all' } }, [...genomeTools, 'read_document']],
+      [
+        'active only',
+        {
+          workspaceWindows: [first, second, doc],
+          workspaceScope: { mode: 'active' },
+          activeWindowId: 'a',
+        },
+        genomeTools,
+      ],
+      [
+        'selected genomes',
+        {
+          workspaceWindows: [first, second, doc],
+          workspaceScope: { mode: 'selected', windowIds: ['a', 'b'] },
+        },
+        [...genomeTools, ...multiTools],
+      ],
+      [
+        'all',
+        {
+          workspaceWindows: [first, second, doc],
+          workspaceScope: { mode: 'all' },
+        },
+        [...genomeTools, ...multiTools, 'read_document'],
+      ],
+    ])('selects only applicable tools for a follow-up in %s', async (_, context, extra) => {
+      const result = await adapter.generateDynamicSystemPrompt('继续', context, { nativeFunctionCalling: true });
+      expect(adapter.getResidentToolNames().sort()).toEqual(globalTools);
+      expect([...result.toolsUsed].sort()).toEqual([...globalTools, ...extra].sort());
+      expect(result.nativeTools.map(tool => tool.function.name)).toEqual(result.toolsUsed);
+      expect(result.multiGenomeMode).toBe(extra.includes('compare_genomes'));
+      expect(result.systemPrompt.includes('Multi-Genome Rules')).toBe(result.multiGenomeMode);
+      const reader = result.nativeTools.find(tool => tool.function.name === 'read_document');
+      if (reader) expect(reader.function.parameters.properties).not.toHaveProperty('windowId');
+    });
+
+    it('reserves the ranked limit for additional tools even if a resident ranks first', async () => {
+      const query = 'get_working_directory then capture_snapshot';
+      const result = await adapter.generateDynamicSystemPrompt(query, {}, { selectionLimit: 1 });
+      expect(result.toolsUsed).toEqual(['capture_snapshot', ...globalTools]);
+    });
+
+    it('retains the memory read for implicit recall without making writes resident', async () => {
+      const enabled = await adapter.generateDynamicSystemPrompt('按我上次的偏好来', { allowMemoryTools: true });
+      expect(enabled.toolsUsed).toEqual([...globalTools, 'recall_memory']);
+      const disabled = await adapter.generateDynamicSystemPrompt('recall_memory', { allowMemoryTools: false });
+      expect(disabled.toolsUsed).not.toContain('recall_memory');
+    });
+
+    it('omits gated tools from benchmark text, native schemas and metadata even on exact matches', async () => {
+      const result = await adapter.generateDynamicSystemPrompt(
+        'observe_ui interact_ui remember_memory forget_memory recall_memory list_skills get_skill',
+        { benchmarkMode: true, allowVisualTools: true, allowMemoryTools: true },
+        { includeSkills: true }
+      );
+      const gated = /observe_ui|interact_ui|remember_memory|forget_memory|recall_memory|list_skills|get_skill/;
+      expect(result.systemPrompt).not.toMatch(gated);
+      expect(result.toolsUsed.join(' ')).not.toMatch(gated);
+      expect(result.nativeTools.map(tool => tool.function.name).join(' ')).not.toMatch(gated);
+    });
   });
 
   it('selects different relevant tools for different prompts', () => {

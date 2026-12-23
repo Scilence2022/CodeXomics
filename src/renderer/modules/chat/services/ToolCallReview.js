@@ -390,6 +390,7 @@ class ToolCallReview {
       chat.dynamicTools.isMultiGenomeContext({
         workspaceWindows: chat.activeTurnTarget?.windows || chat.workspaceWindows || [],
         workspaceScope: chat.activeTurnTarget?.scope || chat.workspaceScope || null,
+        activeWindowId: chat.activeTurnTarget?.activeWindowId || chat.workspaceActiveWindowId,
       })
     );
   }
@@ -410,9 +411,12 @@ class ToolCallReview {
     const addedSelections = [];
     const addedNativeTools = [];
 
-    const applicationTools = chat.getDocumentScopeTools?.();
+    const availability = chat.getToolAvailabilityContext?.() || { applicationTools: chat.getDocumentScopeTools?.() };
     for (const name of uniqueNames) {
-      if (advertisedNames.has(name) || (applicationTools && !applicationTools.includes(name))) continue;
+      if (advertisedNames.has(name)) continue;
+      const allowed = chat.dynamicTools.isToolAvailable?.(name, availability) ??
+        (!availability.applicationTools || availability.applicationTools.includes(name));
+      if (!allowed) continue;
       const tool = chat.dynamicTools.getToolDefinition?.(name) || chat.dynamicTools.toolsByName?.get?.(name);
       if (!tool || (tool.category === 'coordination' && !chat.agentSystemEnabled)) {
         // Genuinely not a capability this build has; the existing

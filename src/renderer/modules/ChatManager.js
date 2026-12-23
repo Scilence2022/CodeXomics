@@ -1227,6 +1227,16 @@ class ChatManager {
     return local ? [...local].filter(name => !['run_on_tabs', 'compare_genomes'].includes(name)) : null;
   }
 
+  getToolAvailabilityContext() {
+    const benchmarkMode = this.isBenchmarkMode();
+    return {
+      applicationTools: this.getDocumentScopeTools(),
+      benchmarkMode,
+      allowVisualTools: !benchmarkMode && this.isCurrentModelVisionCapable(),
+      allowMemoryTools: !benchmarkMode && this._checkLongTermMemoryAvailable().ok,
+    };
+  }
+
   getWorkingDirectory() {
     return chatModules.WorkspaceFileService.inspect(this);
   }
@@ -6688,10 +6698,12 @@ class ChatManager {
     if (dynamicToolsRegistryEnabled && this.dynamicToolsEnabled && this.dynamicTools) {
       try {
         console.log('🔧 [buildSystemMessage] Using Dynamic Tools Registry...');
-        const context = this.getCurrentContextForDynamicTools();
-        context.previousDownloadFailure = this.previousDownloadFailure;
-        context.applicationTools = this.getDocumentScopeTools();
-        const lastUserQuery = this.getLastUserQuery();
+        const context = {
+          ...this.getCurrentContextForDynamicTools(),
+          ...this.getToolAvailabilityContext(),
+          previousDownloadFailure: this.previousDownloadFailure,
+        };
+        const lastUserQuery = turnQuery;
         console.log('🔧 [buildSystemMessage] Context:', context);
         console.log('🔧 [buildSystemMessage] Last user query:', lastUserQuery);
 
@@ -6704,20 +6716,10 @@ class ChatManager {
         signal?.throwIfAborted();
         console.log('🔧 [buildSystemMessage] Generated prompt data:', promptData);
 
-        const rawNativeTools = Array.isArray(promptData.nativeTools) ? promptData.nativeTools : [];
-        // Only advertise observe_ui and visual self-correction guidance when
-        // the active model supports image inputs (and never during benchmarks).
-        const allowVisualTools = !this.isBenchmarkMode() && this.isCurrentModelVisionCapable();
-        this.currentNativeTools = allowVisualTools
-          ? rawNativeTools
-          : rawNativeTools.filter(tool => {
-              const name = tool?.function?.name || tool?.name;
-              return name !== 'observe_ui' && name !== 'interact_ui';
-            });
-        const hasObserveUi = this.currentNativeTools.some(tool => (tool?.function?.name || tool?.name) === 'observe_ui');
+        this.currentNativeTools = promptData.nativeTools || [];
         const visualGuidance =
-          allowVisualTools && hasObserveUi
-            ? this.getVisualPerceptionService().getVisualPerceptionGuidance()
+          context.allowVisualTools && promptData.toolsUsed?.includes('observe_ui')
+            ? this.getVisualPerceptionService().getVisualPerceptionGuidance({ concise: true })
             : '';
 
         // Apply section configuration filtering to dynamic prompt

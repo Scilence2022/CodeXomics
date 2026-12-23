@@ -57,8 +57,10 @@ class ToolCatalogView {
             result.query_filtered = true;
           }
 
-          // Organize by category
+          // An exact lookup also advertises the tool for the next round. Match prompt eligibility.
+          const availability = chat.getToolAvailabilityContext?.();
           for (const tool of toolsToList) {
+            if (availability && chat.dynamicTools.isToolAvailable?.(tool.name, availability) === false) continue;
             const cat = tool.category || 'uncategorized';
 
             // Skip if category filter is set and doesn't match
