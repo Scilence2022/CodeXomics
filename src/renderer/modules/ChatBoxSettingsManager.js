@@ -75,6 +75,14 @@ class ChatBoxSettingsManager {
       memoryMaxEntries: 10000,
       longTermMemoryEnabled: true,
       longTermMemoryScope: 'global_and_project',
+      knowledgeWriteMode: 'semi_auto', // 'semi_auto' | 'strict_preview' | 'full_auto'
+      knowledgeSearchMode: 'fts_entity', // 'fts_entity' | 'hybrid_embedding'
+      knowledgeProjectFolderSync: false, // Mirror project KB entries to <project>/.codexomics-knowledge/
+      knowledgeManagerDefaultView: 'window', // 'window' | 'drawer' | 'project_tab'
+      knowledgeAutoRecallBudget: 1800, // Max chars injected per turn
+      knowledgeEmbeddingEndpoint: '',
+      knowledgeEmbeddingModel: '',
+      knowledgeEmbeddingApiKey: '',
 
       // Multi-Agent LLM settings
       agentLLMProvider: 'auto', // auto, openai, anthropic, google, local
@@ -369,6 +377,14 @@ class ChatBoxSettingsManager {
       memoryMaxEntries: 10000,
       longTermMemoryEnabled: true,
       longTermMemoryScope: 'global_and_project',
+      knowledgeWriteMode: 'semi_auto', // 'semi_auto' | 'strict_preview' | 'full_auto'
+      knowledgeSearchMode: 'fts_entity', // 'fts_entity' | 'hybrid_embedding'
+      knowledgeProjectFolderSync: false, // Mirror project KB entries to <project>/.codexomics-knowledge/
+      knowledgeManagerDefaultView: 'window', // 'window' | 'drawer' | 'project_tab'
+      knowledgeAutoRecallBudget: 1800, // Max chars injected per turn
+      knowledgeEmbeddingEndpoint: '',
+      knowledgeEmbeddingModel: '',
+      knowledgeEmbeddingApiKey: '',
 
       // Multi-Agent LLM settings
       agentLLMProvider: 'auto',

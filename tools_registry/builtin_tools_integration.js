@@ -525,6 +525,35 @@ class BuiltInToolsIntegration {
       priority: 2,
     });
 
+    // System Tools - Project-Aware Knowledge Base (SQLite + FTS5 + Entities + Revisions)
+    this.builtInToolsMap.set('kb_search', {
+      method: 'kbSearch',
+      category: 'system',
+      type: 'built-in',
+      priority: 2,
+    });
+
+    this.builtInToolsMap.set('kb_get', {
+      method: 'kbGet',
+      category: 'system',
+      type: 'built-in',
+      priority: 2,
+    });
+
+    this.builtInToolsMap.set('kb_upsert', {
+      method: 'kbUpsert',
+      category: 'system',
+      type: 'built-in',
+      priority: 2,
+    });
+
+    this.builtInToolsMap.set('kb_archive', {
+      method: 'kbArchive',
+      category: 'system',
+      type: 'built-in',
+      priority: 2,
+    });
+
     // Navigation & View Control Tools
     this.builtInToolsMap.set('zoom_in', {
       method: 'zoomIn',
@@ -1806,6 +1835,43 @@ class BuiltInToolsIntegration {
         name: 'forget_memory',
         confidence: 0.85,
         reason: 'Long-term memory deletion keywords detected',
+      });
+    }
+
+    // Check for Knowledge Base extraction, update, and search patterns
+    if (
+      /\b(knowledge\s*base|kb)\b/i.test(query) ||
+      /\b(extract|save|store|update|merge|record|summarize)\s+.*?\b(knowledge|kb|findings?|notes?|literature|paper|pdf|webpage)\b/i.test(
+        query
+      ) ||
+      /(知识库|存入.*?知识|更新.*?知识|提取.*?(?:信息|内容|结论|知识)|记录到.*?项目|归档.*?知识|整理.*?文献)/.test(
+        query
+      )
+    ) {
+      relevantTools.push(
+        {
+          name: 'kb_search',
+          confidence: 0.9,
+          reason: 'Knowledge base keywords detected',
+        },
+        {
+          name: 'kb_get',
+          confidence: 0.85,
+          reason: 'Knowledge base detail lookup keywords detected',
+        },
+        {
+          name: 'kb_upsert',
+          confidence: 0.9,
+          reason: 'Knowledge base extraction/update keywords detected',
+        }
+      );
+    }
+
+    if (/\b(archive|restore)\s+.*?\b(knowledge|kb|note|entry)\b/i.test(query) || /(归档|恢复).*?知识/.test(query)) {
+      relevantTools.push({
+        name: 'kb_archive',
+        confidence: 0.85,
+        reason: 'Knowledge base archive/restore keywords detected',
       });
     }
 

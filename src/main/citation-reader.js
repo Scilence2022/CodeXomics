@@ -8,6 +8,7 @@ const {
   resolveCitationAddress,
   extractCitationEntity,
   buildChatPromptFromCitation,
+  buildKnowledgeExtractionPromptFromCitation,
   formatCitationReference,
 } = require('./citation-reader-utils');
 
@@ -165,6 +166,15 @@ function createReaderActions({ electron, hosts, openReader, warn, copy }) {
           case 'ask': {
             const workspace = doc.workspace;
             const draft = buildChatPromptFromCitation({ ...ref, selectionText: payload.selectionText });
+            const result = hosts.setWorkspaceChatVisible(workspace, true);
+            if (!result.success) throw new Error(result.error);
+            if (workspace.agentReady) workspace.chatView.webContents.send('workspace-chat:citation', draft);
+            else (workspace.pendingCitations ??= []).push(draft);
+            break;
+          }
+          case 'extract_kb': {
+            const workspace = doc.workspace;
+            const draft = buildKnowledgeExtractionPromptFromCitation({ ...ref, selectionText: payload.selectionText });
             const result = hosts.setWorkspaceChatVisible(workspace, true);
             if (!result.success) throw new Error(result.error);
             if (workspace.agentReady) workspace.chatView.webContents.send('workspace-chat:citation', draft);

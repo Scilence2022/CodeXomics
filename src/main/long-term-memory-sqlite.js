@@ -1,18 +1,52 @@
 'use strict';
 
 // Pooled worker with per-transaction DatabaseSync connections for persistent
-// AI long-term memory (global user preferences + project-scoped research facts).
+// AI long-term memory & project-scoped Knowledge Base (Schema v2).
+// Zero native addons: uses Electron/Node bundled `node:sqlite` + FTS5.
 const { isMainThread, parentPort, workerData } = require('node:worker_threads');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { SqliteWorkerClient } = require('./sqlite-worker-pool');
 const { storageDirectory } = require('./workspace-storage');
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const APPLICATION_ID = 0x43584c4d; // CXLM
-const MAX_MEMORIES_PER_SCOPE = 500;
+const MAX_MEMORIES_PER_SCOPE = 5000;
+const MAX_CONTENT_CHARS = 50000;
+const MAX_SUMMARY_CHARS = 400;
+const MAX_TITLE_CHARS = 240;
+
 const VALID_SCOPES = new Set(['global', 'project']);
-const VALID_CATEGORIES = new Set(['preference', 'fact', 'workflow', 'decision', 'general']);
+const VALID_CATEGORIES = new Set([
+  'preference',
+  'fact',
+  'workflow',
+  'decision',
+  'general',
+  'genome_fact',
+  'gene_note',
+  'literature',
+  'webpage',
+  'protocol',
+  'finding',
+]);
+const VALID_ENTRY_TYPES = new Set([
+  'preference',
+  'fact',
+  'workflow',
+  'decision',
+  'general',
+  'genome_fact',
+  'gene_note',
+  'literature',
+  'webpage',
+  'protocol',
+  'finding',
+]);
+const VALID_STATUSES = new Set(['verified', 'ai_extracted', 'draft', 'pending_review', 'archived']);
+const VALID_INJECTION_POLICIES = new Set(['pinned', 'auto', 'manual']);
+const VALID_WRITE_MODES = new Set(['semi_auto', 'strict_preview', 'full_auto']);
+
 const workerClient = isMainThread ? new SqliteWorkerClient(__filename) : null;
 
 function buildFtsQuery(raw) {
@@ -20,11 +54,175 @@ function buildFtsQuery(raw) {
   const terms = raw
     .trim()
     .split(/\s+/)
-    .map(term => term.replace(/"/g, '').trim())
+    .map(term => term.replace(/["'*()[\]{}:^~]/g, '').trim())
     .filter(Boolean)
     .slice(0, 12);
   if (!terms.length) return '';
   return terms.map(term => `"${term}"*`).join(' AND ');
+}
+
+function safeJsonParse(raw, fallback) {
+  if (typeof raw !== 'string' || !raw) return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function normalizeTags(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const tag of raw) {
+    const clean = String(tag || '').trim().slice(0, 64);
+    const key = clean.toLowerCase();
+    if (clean && !seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+function normalizeProjectIds(projectIds, primaryProjectId, scope) {
+  const out = [];
+  const seen = new Set();
+  const push = id => {
+    if (typeof id !== 'string') return;
+    const trimmed = id.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  };
+  if (scope === 'project') {
+    push(primaryProjectId);
+  }
+  if (Array.isArray(projectIds)) {
+    for (const id of projectIds) push(id);
+  }
+  return out;
+}
+
+function normalizeProvenance(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const allowed = [
+    'sourceKind',
+    'genomeId',
+    'genomeName',
+    'sourceSha256',
+    'chromosome',
+    'start',
+    'end',
+    'geneName',
+    'locusTag',
+    'url',
+    'canonicalUrl',
+    'documentId',
+    'documentTitle',
+    'filePath',
+    'fileSha256',
+    'pageRange',
+    'quote',
+    'entityType',
+    'entityId',
+    'chatSessionId',
+    'analysisRunId',
+    'dgrTaskId',
+    'capturedAt',
+  ];
+  const out = {};
+  for (const key of allowed) {
+    const val = raw[key];
+    if (val === undefined || val === null || val === '') continue;
+    if (key === 'start' || key === 'end') {
+      const n = Number(val);
+      if (Number.isFinite(n)) out[key] = Math.trunc(n);
+    } else if (key === 'quote') {
+      out[key] = String(val).trim().slice(0, 1000);
+    } else {
+      out[key] = String(val).trim().slice(0, 1024);
+    }
+  }
+  return out;
+}
+
+function normalizeEntities(rawEntities, provenance = {}) {
+  const map = new Map();
+  const add = (type, value) => {
+    const t = String(type || '').trim().toLowerCase().slice(0, 40);
+    const v = String(value || '').trim().slice(0, 256);
+    if (!t || !v) return;
+    const norm = v.toLowerCase();
+    const key = `${t}:${norm}`;
+    if (!map.has(key)) map.set(key, { type: t, value: v, normalized: norm });
+  };
+
+  if (Array.isArray(rawEntities)) {
+    for (const ent of rawEntities) {
+      if (!ent || typeof ent !== 'object') continue;
+      add(ent.type || ent.entityType, ent.value || ent.entityValue || ent.id);
+    }
+  } else if (rawEntities && typeof rawEntities === 'object') {
+    for (const [type, val] of Object.entries(rawEntities)) {
+      if (Array.isArray(val)) val.forEach(item => add(type, item));
+      else add(type, val);
+    }
+  }
+
+  // Auto-derive entities from structured provenance
+  if (provenance.geneName) add('gene', provenance.geneName);
+  if (provenance.locusTag) add('locus_tag', provenance.locusTag);
+  if (provenance.genomeId) add('genome_id', provenance.genomeId);
+  if (provenance.genomeName) add('genome', provenance.genomeName);
+  if (provenance.entityType && provenance.entityId) add(provenance.entityType, provenance.entityId);
+  if (provenance.canonicalUrl || provenance.url) add('url', provenance.canonicalUrl || provenance.url);
+  if (provenance.fileSha256) add('file_sha256', provenance.fileSha256);
+
+  return [...map.values()].slice(0, 60);
+}
+
+function deriveSummary(summary, content) {
+  const cleanSummary = typeof summary === 'string' ? summary.trim().slice(0, MAX_SUMMARY_CHARS) : '';
+  if (cleanSummary) return cleanSummary;
+  const text = String(content || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= 240) return text;
+  return `${text.slice(0, 237).trimEnd()}...`;
+}
+
+function deriveTitle(title, content) {
+  const cleanTitle = typeof title === 'string' ? title.trim().slice(0, MAX_TITLE_CHARS) : '';
+  if (cleanTitle) return cleanTitle;
+  const firstLine = String(content || '')
+    .split(/\r?\n/)
+    .map(l => l.replace(/^#+\s*/, '').trim())
+    .find(Boolean);
+  if (!firstLine) return '';
+  return firstLine.length <= 80 ? firstLine : `${firstLine.slice(0, 77).trimEnd()}...`;
+}
+
+function cosineSimilarity(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length === 0 || a.length !== b.length) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    const x = Number(a[i]) || 0;
+    const y = Number(b[i]) || 0;
+    dot += x * y;
+    normA += x * x;
+    normB += y * y;
+  }
+  if (normA <= 0 || normB <= 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+function contentDigest(title, summary, content) {
+  return createHash('sha256').update(`${title}\n${summary}\n${content}`).digest('hex');
 }
 
 async function resolveMemoryDbFile(userDataDir, createDir = true) {
@@ -32,9 +230,20 @@ async function resolveMemoryDbFile(userDataDir, createDir = true) {
   return path.join(root, 'long-term-memory.sqlite');
 }
 
+const READ_ONLY_ACTIONS = new Set([
+  'list',
+  'search',
+  'health',
+  'get',
+  'revisions',
+  'find_duplicates',
+  'project_counts',
+  'list_facets',
+]);
+
 async function runLongTermMemoryDatabase(userDataDir, request) {
   const fs = require('node:fs/promises');
-  const readOnly = ['list', 'search', 'health'].includes(request.action);
+  const readOnly = READ_ONLY_ACTIONS.has(request.action);
   let root;
   let exists = true;
   try {
@@ -64,9 +273,19 @@ async function runLongTermMemoryDatabase(userDataDir, request) {
         memoryCount: 0,
         globalCount: 0,
         projectCount: 0,
+        pendingReviewCount: 0,
+        archivedCount: 0,
         ftsRowCount: 0,
+        embeddingCount: 0,
         diskBytes: 0,
       };
+    }
+    if (request.action === 'get') return { memory: null, memories: [] };
+    if (request.action === 'revisions') return { revisions: [] };
+    if (request.action === 'find_duplicates') return { groups: [] };
+    if (request.action === 'project_counts') return { counts: {} };
+    if (request.action === 'list_facets') {
+      return { tags: [], entryTypes: {}, statuses: {}, sourceKinds: {}, projectCounts: {} };
     }
     return { memories: [] };
   }
@@ -89,6 +308,59 @@ async function runLongTermMemoryDatabase(userDataDir, request) {
   return result;
 }
 
+function createV2AuxTables(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS memory_project_links (
+      memory_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'linked',
+      linked_at TEXT NOT NULL,
+      PRIMARY KEY(memory_id, project_id),
+      FOREIGN KEY(memory_id) REFERENCES memories(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_mem_proj_links_proj ON memory_project_links(project_id, memory_id);
+
+    CREATE TABLE IF NOT EXISTS memory_entities (
+      memory_id TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_value TEXT NOT NULL,
+      normalized_value TEXT NOT NULL,
+      PRIMARY KEY(memory_id, entity_type, normalized_value),
+      FOREIGN KEY(memory_id) REFERENCES memories(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_mem_entities_lookup ON memory_entities(entity_type, normalized_value);
+
+    CREATE TABLE IF NOT EXISTS memory_revisions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      memory_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'general',
+      entry_type TEXT NOT NULL DEFAULT 'general',
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      provenance_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'verified',
+      change_note TEXT NOT NULL DEFAULT '',
+      actor TEXT NOT NULL DEFAULT 'user',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(memory_id) REFERENCES memories(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_mem_revisions_mem ON memory_revisions(memory_id, version DESC);
+
+    CREATE TABLE IF NOT EXISTS memory_embeddings (
+      memory_id TEXT PRIMARY KEY NOT NULL,
+      model TEXT NOT NULL,
+      dims INTEGER NOT NULL,
+      vector_json TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY(memory_id) REFERENCES memories(id) ON DELETE CASCADE
+    );
+  `);
+}
+
 function ensureSchema(db) {
   const version = db.prepare('PRAGMA user_version').get().user_version;
   const owner = db.prepare('PRAGMA application_id').get().application_id;
@@ -103,136 +375,803 @@ function ensureSchema(db) {
         importance INTEGER NOT NULL DEFAULT 3 CHECK(importance BETWEEN 1 AND 5),
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
-        last_accessed_at TEXT
+        last_accessed_at TEXT,
+        title TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        entry_type TEXT NOT NULL DEFAULT 'general',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        provenance_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'verified',
+        injection_policy TEXT NOT NULL DEFAULT 'auto',
+        version INTEGER NOT NULL DEFAULT 1,
+        pending_update_json TEXT
       );
       CREATE INDEX idx_memories_scope_proj ON memories(scope, project_id, importance DESC, updated_at DESC);
+      CREATE INDEX idx_memories_status_type ON memories(status, entry_type, updated_at DESC);
       CREATE VIRTUAL TABLE memories_fts USING fts5(memory_id UNINDEXED, category, content, tokenize='unicode61');
       PRAGMA application_id=${APPLICATION_ID};
       PRAGMA user_version=${SCHEMA_VERSION};`);
+    createV2AuxTables(db);
     return;
   }
-  if (version !== SCHEMA_VERSION || owner !== APPLICATION_ID) {
+
+  if (owner !== APPLICATION_ID) {
+    throw new Error('Unexpected long-term memory database application id');
+  }
+
+  if (version === 1) {
+    // Lossless in-place upgrade from v1 -> v2
+    const existingCols = new Set(db.prepare('PRAGMA table_info(memories)').all().map(c => c.name));
+    const additions = [
+      ["title", "TEXT NOT NULL DEFAULT ''"],
+      ["summary", "TEXT NOT NULL DEFAULT ''"],
+      ["entry_type", "TEXT NOT NULL DEFAULT 'general'"],
+      ["tags_json", "TEXT NOT NULL DEFAULT '[]'"],
+      ["provenance_json", "TEXT NOT NULL DEFAULT '{}'"],
+      ["status", "TEXT NOT NULL DEFAULT 'verified'"],
+      ["injection_policy", "TEXT NOT NULL DEFAULT 'auto'"],
+      ["version", "INTEGER NOT NULL DEFAULT 1"],
+      ["pending_update_json", "TEXT"],
+    ];
+    for (const [col, def] of additions) {
+      if (!existingCols.has(col)) {
+        db.exec(`ALTER TABLE memories ADD COLUMN ${col} ${def}`);
+      }
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS idx_memories_status_type ON memories(status, entry_type, updated_at DESC)');
+    createV2AuxTables(db);
+
+    // Backfill v2 metadata for v1 rows
+    const rows = db.prepare('SELECT * FROM memories').all();
+    const upd = db.prepare(
+      'UPDATE memories SET title=?, summary=?, entry_type=?, injection_policy=? WHERE id=?'
+    );
+    const linkStmt = db.prepare(
+      'INSERT OR IGNORE INTO memory_project_links(memory_id, project_id, role, linked_at) VALUES (?,?,?,?)'
+    );
+    for (const row of rows) {
+      const entryType = VALID_ENTRY_TYPES.has(row.category) ? row.category : 'general';
+      const title = deriveTitle(row.title, row.content);
+      const summary = deriveSummary(row.summary, row.content);
+      const policy = row.importance >= 5 ? 'pinned' : 'auto';
+      upd.run(title, summary, entryType, policy, row.id);
+      if (row.scope === 'project' && row.project_id) {
+        linkStmt.run(row.id, row.project_id, 'primary', row.created_at || new Date().toISOString());
+      }
+    }
+    db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
+    return;
+  }
+
+  if (version !== SCHEMA_VERSION) {
     throw new Error('Unexpected long-term memory database version');
   }
 }
 
-function formatRow(row) {
+function hydrateRow(db, row) {
+  if (!row) return null;
+  const links = db
+    .prepare('SELECT project_id, role FROM memory_project_links WHERE memory_id=? ORDER BY role DESC, linked_at ASC')
+    .all(row.id);
+  const projectIds = links.map(l => l.project_id);
+  if (row.project_id && !projectIds.includes(row.project_id)) {
+    projectIds.unshift(row.project_id);
+  }
+  const entities = db
+    .prepare('SELECT entity_type AS type, entity_value AS value FROM memory_entities WHERE memory_id=?')
+    .all(row.id);
+  const tags = safeJsonParse(row.tags_json, []);
+  const provenance = safeJsonParse(row.provenance_json, {});
+  const pendingUpdate = row.pending_update_json ? safeJsonParse(row.pending_update_json, null) : null;
+
   return {
     id: row.id,
     scope: row.scope,
-    projectId: row.project_id || null,
+    projectId: row.project_id || projectIds[0] || null,
+    projectIds,
     category: row.category,
+    entryType: row.entry_type || row.category || 'general',
+    title: row.title || '',
+    summary: row.summary || '',
     content: row.content,
+    tags: Array.isArray(tags) ? tags : [],
+    provenance: provenance && typeof provenance === 'object' ? provenance : {},
+    entities,
     source: row.source,
     importance: row.importance,
+    status: row.status || 'verified',
+    injectionPolicy: row.injection_policy || (row.importance >= 5 ? 'pinned' : 'auto'),
+    version: row.version || 1,
+    pendingUpdate,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastAccessedAt: row.last_accessed_at || null,
     ...(row.snippet !== undefined ? { snippet: row.snippet } : {}),
+    ...(row.score !== undefined ? { score: row.score } : {}),
   };
 }
 
-function syncFts(db, id, category, content) {
+function syncFts(db, id, category, { title = '', summary = '', content = '', tags = [], entities = [] } = {}) {
+  const parts = [
+    title,
+    summary && summary !== content ? summary : '',
+    content,
+    Array.isArray(tags) && tags.length ? tags.join(' ') : '',
+    Array.isArray(entities) && entities.length ? entities.map(e => `${e.type}:${e.value} ${e.value}`).join(' ') : '',
+  ].filter(Boolean);
+  const indexedText = parts.join('\n');
   db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(id);
-  db.prepare('INSERT INTO memories_fts(memory_id, category, content) VALUES (?,?,?)').run(id, category, content);
+  db.prepare('INSERT INTO memories_fts(memory_id, category, content) VALUES (?,?,?)').run(
+    id,
+    category || 'general',
+    indexedText
+  );
 }
 
-function scopeClause(scopeMode, projectId) {
-  if (scopeMode === 'global_only') return { where: "m.scope='global'", params: [] };
+function syncProjectLinks(db, memoryId, projectIds, primaryProjectId, now) {
+  db.prepare('DELETE FROM memory_project_links WHERE memory_id=?').run(memoryId);
+  const stmt = db.prepare(
+    'INSERT OR IGNORE INTO memory_project_links(memory_id, project_id, role, linked_at) VALUES (?,?,?,?)'
+  );
+  for (const pid of projectIds) {
+    stmt.run(memoryId, pid, pid === primaryProjectId ? 'primary' : 'linked', now);
+  }
+}
+
+function syncEntities(db, memoryId, entities) {
+  db.prepare('DELETE FROM memory_entities WHERE memory_id=?').run(memoryId);
+  const stmt = db.prepare(
+    'INSERT OR IGNORE INTO memory_entities(memory_id, entity_type, entity_value, normalized_value) VALUES (?,?,?,?)'
+  );
+  for (const ent of entities) {
+    stmt.run(memoryId, ent.type, ent.value, ent.normalized);
+  }
+}
+
+function recordRevision(db, row, changeNote = '', actor = 'user') {
+  db.prepare(
+    `INSERT INTO memory_revisions
+     (memory_id, version, title, summary, content, category, entry_type, tags_json, provenance_json, status, change_note, actor, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+  ).run(
+    row.id,
+    row.version || 1,
+    row.title || '',
+    row.summary || '',
+    row.content,
+    row.category || 'general',
+    row.entry_type || row.category || 'general',
+    row.tags_json || '[]',
+    row.provenance_json || '{}',
+    row.status || 'verified',
+    String(changeNote || '').slice(0, 400),
+    String(actor || 'user').slice(0, 32),
+    new Date().toISOString()
+  );
+}
+
+function scopeClause(scopeMode, projectId, includeArchived = false) {
+  const statusCond = includeArchived ? '1=1' : "m.status != 'archived'";
+  if (scopeMode === 'all') {
+    return { where: statusCond, params: [] };
+  }
+  if (scopeMode === 'global_only') {
+    return { where: `(${statusCond} AND m.scope='global')`, params: [] };
+  }
   if (scopeMode === 'project_only') {
     if (!projectId) return { where: '1=0', params: [] };
-    return { where: "m.scope='project' AND m.project_id=?", params: [projectId] };
+    return {
+      where: `(${statusCond} AND (m.project_id=? OR EXISTS (SELECT 1 FROM memory_project_links l WHERE l.memory_id=m.id AND l.project_id=?)))`,
+      params: [projectId, projectId],
+    };
   }
   if (projectId) {
-    return { where: "(m.scope='global' OR (m.scope='project' AND m.project_id=?))", params: [projectId] };
+    return {
+      where: `(${statusCond} AND (m.scope='global' OR m.project_id=? OR EXISTS (SELECT 1 FROM memory_project_links l WHERE l.memory_id=m.id AND l.project_id=?)))`,
+      params: [projectId, projectId],
+    };
   }
-  return { where: "m.scope='global'", params: [] };
+  return { where: `(${statusCond} AND m.scope='global')`, params: [] };
+}
+
+function findMatchingCandidates(db, { scope, projectIds, title, entities }) {
+  const candidateIds = new Set();
+  // 1. Exact high-value entity matches (doi, pmid, pmc, url, file_sha256, locus_tag)
+  const strongTypes = new Set(['doi', 'pmid', 'pmc', 'url', 'file_sha256', 'locus_tag']);
+  const entStmt = db.prepare(
+    'SELECT DISTINCT memory_id FROM memory_entities WHERE entity_type=? AND normalized_value=?'
+  );
+  for (const ent of entities) {
+    if (!strongTypes.has(ent.type)) continue;
+    for (const row of entStmt.all(ent.type, ent.normalized)) {
+      candidateIds.add(row.memory_id);
+    }
+  }
+
+  // 2. Normalized title match in same scope
+  const cleanTitle = String(title || '').trim().toLowerCase();
+  if (cleanTitle.length >= 4) {
+    const rows = db
+      .prepare("SELECT id FROM memories WHERE lower(trim(title))=? AND status != 'archived' LIMIT 10")
+      .all(cleanTitle);
+    for (const r of rows) candidateIds.add(r.id);
+  }
+
+  if (!candidateIds.size) return [];
+
+  const results = [];
+  for (const cid of candidateIds) {
+    const row = db.prepare("SELECT * FROM memories WHERE id=? AND status != 'archived'").get(cid);
+    if (!row) continue;
+    // Check scope overlap
+    if (scope === 'project' && projectIds.length > 0) {
+      const links = db
+        .prepare('SELECT project_id FROM memory_project_links WHERE memory_id=?')
+        .all(cid)
+        .map(l => l.project_id);
+      const overlaps =
+        row.scope === 'global' ||
+        projectIds.includes(row.project_id) ||
+        links.some(pid => projectIds.includes(pid));
+      if (!overlaps) continue;
+    }
+    results.push(hydrateRow(db, row));
+  }
+  return results.slice(0, 5);
+}
+
+function mergeContent(existingContent, incomingContent, mode) {
+  if (mode === 'replace') return incomingContent;
+  if (mode === 'append') {
+    if (!existingContent) return incomingContent;
+    if (existingContent.includes(incomingContent)) return existingContent;
+    return `${existingContent.trimEnd()}\n\n---\n\n${incomingContent.trim()}`.slice(0, MAX_CONTENT_CHARS);
+  }
+  // 'merge': avoid duplicating exact blocks while preserving existing content
+  if (!existingContent) return incomingContent;
+  if (existingContent.includes(incomingContent)) return existingContent;
+  if (incomingContent.includes(existingContent)) return incomingContent;
+  return `${existingContent.trimEnd()}\n\n### Update (${new Date().toISOString().slice(0, 10)})\n${incomingContent.trim()}`.slice(
+    0,
+    MAX_CONTENT_CHARS
+  );
 }
 
 function execute(db, request) {
   switch (request.action) {
     case 'add': {
       const scope = VALID_SCOPES.has(request.scope) ? request.scope : 'global';
-      const projectId =
+      const primaryProjectId =
         scope === 'project' && typeof request.projectId === 'string' && request.projectId.trim()
           ? request.projectId.trim()
-          : null;
-      if (scope === 'project' && !projectId) throw new Error('projectId is required for project-scoped memory');
-      const content = typeof request.content === 'string' ? request.content.trim().slice(0, 2000) : '';
+          : scope === 'project' && Array.isArray(request.projectIds) && request.projectIds[0]
+            ? String(request.projectIds[0]).trim()
+            : null;
+      const projectIds = normalizeProjectIds(request.projectIds, primaryProjectId, scope);
+      if (scope === 'project' && !primaryProjectId) {
+        throw new Error('projectId is required for project-scoped memory');
+      }
+      const content = typeof request.content === 'string' ? request.content.trim().slice(0, MAX_CONTENT_CHARS) : '';
       if (!content) throw new Error('Memory content cannot be empty');
       const category = VALID_CATEGORIES.has(request.category) ? request.category : 'general';
+      const entryType = VALID_ENTRY_TYPES.has(request.entryType) ? request.entryType : category;
+      const title = deriveTitle(request.title, content);
+      const summary = deriveSummary(request.summary, content);
+      const tags = normalizeTags(request.tags);
+      const provenance = normalizeProvenance(request.provenance);
+      const entities = normalizeEntities(request.entities, provenance);
       const source =
         typeof request.source === 'string' && request.source.trim() ? request.source.trim().slice(0, 64) : 'user';
       const importance = Number.isSafeInteger(request.importance) ? Math.min(Math.max(request.importance, 1), 5) : 3;
+      const status = VALID_STATUSES.has(request.status)
+        ? request.status
+        : source === 'assistant'
+          ? 'ai_extracted'
+          : 'verified';
+      const injectionPolicy = VALID_INJECTION_POLICIES.has(request.injectionPolicy)
+        ? request.injectionPolicy
+        : importance >= 5
+          ? 'pinned'
+          : 'auto';
       const now = new Date().toISOString();
 
       // Deduplicate identical memory in the same scope/project.
-      const existing = projectId
+      const existing = primaryProjectId
         ? db
-            .prepare('SELECT * FROM memories WHERE scope=? AND project_id=? AND content=?')
-            .get(scope, projectId, content)
-        : db.prepare('SELECT * FROM memories WHERE scope=? AND project_id IS NULL AND content=?').get(scope, content);
+            .prepare("SELECT * FROM memories WHERE scope=? AND project_id=? AND content=? AND status != 'archived'")
+            .get(scope, primaryProjectId, content)
+        : db
+            .prepare("SELECT * FROM memories WHERE scope=? AND project_id IS NULL AND content=? AND status != 'archived'")
+            .get(scope, content);
       if (existing) {
-        db.prepare('UPDATE memories SET category=?, importance=?, updated_at=? WHERE id=?').run(
+        const mergedTags = normalizeTags([...safeJsonParse(existing.tags_json, []), ...tags]);
+        const mergedProv = { ...safeJsonParse(existing.provenance_json, {}), ...provenance };
+        const mergedEntities = normalizeEntities(
+          [
+            ...db
+              .prepare('SELECT entity_type AS type, entity_value AS value FROM memory_entities WHERE memory_id=?')
+              .all(existing.id),
+            ...entities,
+          ],
+          mergedProv
+        );
+        const nextImp = Math.max(existing.importance, importance);
+        db.prepare(
+          'UPDATE memories SET category=?, entry_type=?, title=?, summary=?, tags_json=?, provenance_json=?, importance=?, updated_at=? WHERE id=?'
+        ).run(
           category,
-          Math.max(existing.importance, importance),
+          entryType,
+          request.title ? title : existing.title || title,
+          request.summary ? summary : existing.summary || summary,
+          JSON.stringify(mergedTags),
+          JSON.stringify(mergedProv),
+          nextImp,
           now,
           existing.id
         );
-        syncFts(db, existing.id, category, content);
+        if (projectIds.length) {
+          const existingLinks = db
+            .prepare('SELECT project_id FROM memory_project_links WHERE memory_id=?')
+            .all(existing.id)
+            .map(l => l.project_id);
+          syncProjectLinks(
+            db,
+            existing.id,
+            [...new Set([...existingLinks, ...projectIds])],
+            existing.project_id || primaryProjectId,
+            now
+          );
+        }
+        syncEntities(db, existing.id, mergedEntities);
+        syncFts(db, existing.id, category, {
+          title: request.title ? title : existing.title || title,
+          summary: request.summary ? summary : existing.summary || summary,
+          content,
+          tags: mergedTags,
+          entities: mergedEntities,
+        });
         return {
-          memory: formatRow(db.prepare('SELECT * FROM memories WHERE id=?').get(existing.id)),
+          memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(existing.id)),
           deduplicated: true,
         };
       }
 
       const id = `mem_${randomUUID()}`;
       db.prepare(
-        `INSERT INTO memories (id, scope, project_id, category, content, source, importance, created_at, updated_at, last_accessed_at)
-         VALUES (?,?,?,?,?,?,?,?,?,NULL)`
-      ).run(id, scope, projectId, category, content, source, importance, now, now);
-      syncFts(db, id, category, content);
+        `INSERT INTO memories
+         (id, scope, project_id, category, content, source, importance, created_at, updated_at, last_accessed_at,
+          title, summary, entry_type, tags_json, provenance_json, status, injection_policy, version, pending_update_json)
+         VALUES (?,?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,1,NULL)`
+      ).run(
+        id,
+        scope,
+        primaryProjectId,
+        category,
+        content,
+        source,
+        importance,
+        now,
+        now,
+        title,
+        summary,
+        entryType,
+        JSON.stringify(tags),
+        JSON.stringify(provenance),
+        status,
+        injectionPolicy
+      );
+      syncProjectLinks(db, id, projectIds, primaryProjectId, now);
+      syncEntities(db, id, entities);
+      syncFts(db, id, category, { title, summary, content, tags, entities });
 
-      // Enforce per-scope retention bound (evict lowest importance, oldest updated).
-      const excess = projectId
+      // Enforce per-scope retention bound (never evict verified/pinned entries).
+      const excess = primaryProjectId
         ? db
             .prepare(
-              'SELECT id FROM memories WHERE scope=? AND project_id=? ORDER BY importance DESC, updated_at DESC LIMIT -1 OFFSET ?'
+              `SELECT id FROM memories
+               WHERE scope=? AND project_id=? AND injection_policy != 'pinned' AND status != 'verified'
+               ORDER BY importance DESC, updated_at DESC LIMIT -1 OFFSET ?`
             )
-            .all(scope, projectId, MAX_MEMORIES_PER_SCOPE)
+            .all(scope, primaryProjectId, MAX_MEMORIES_PER_SCOPE)
         : db
             .prepare(
-              'SELECT id FROM memories WHERE scope=? AND project_id IS NULL ORDER BY importance DESC, updated_at DESC LIMIT -1 OFFSET ?'
+              `SELECT id FROM memories
+               WHERE scope=? AND project_id IS NULL AND injection_policy != 'pinned' AND status != 'verified'
+               ORDER BY importance DESC, updated_at DESC LIMIT -1 OFFSET ?`
             )
             .all(scope, MAX_MEMORIES_PER_SCOPE);
       for (const row of excess) {
         db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(row.id);
         db.prepare('DELETE FROM memories WHERE id=?').run(row.id);
       }
-      return { memory: formatRow(db.prepare('SELECT * FROM memories WHERE id=?').get(id)), deduplicated: false };
+      return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), deduplicated: false };
     }
+
+    case 'upsert': {
+      const writeMode = VALID_WRITE_MODES.has(request.writeMode) ? request.writeMode : 'semi_auto';
+      const actor = typeof request.actor === 'string' && request.actor.trim() ? request.actor.trim() : 'assistant';
+      const mergeMode = ['merge', 'append', 'replace'].includes(request.mode) ? request.mode : 'merge';
+      const now = new Date().toISOString();
+
+      // Update existing entry by ID
+      if (typeof request.id === 'string' && request.id.trim()) {
+        const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(request.id.trim());
+        if (!existing) throw new Error(`Knowledge entry '${request.id}' not found`);
+
+        const incomingContent =
+          request.content !== undefined ? String(request.content).trim().slice(0, MAX_CONTENT_CHARS) : existing.content;
+        if (!incomingContent) throw new Error('Knowledge content cannot be empty');
+
+        const nextContent =
+          request.content !== undefined ? mergeContent(existing.content, incomingContent, mergeMode) : existing.content;
+        const nextTitle = request.title !== undefined ? deriveTitle(request.title, nextContent) : existing.title;
+        const nextSummary =
+          request.summary !== undefined ? deriveSummary(request.summary, nextContent) : deriveSummary('', nextContent);
+        const nextCategory = VALID_CATEGORIES.has(request.category) ? request.category : existing.category;
+        const nextEntryType = VALID_ENTRY_TYPES.has(request.entryType) ? request.entryType : existing.entry_type;
+        const existingTags = safeJsonParse(existing.tags_json, []);
+        const nextTags =
+          request.tags !== undefined
+            ? mergeMode === 'replace'
+              ? normalizeTags(request.tags)
+              : normalizeTags([...existingTags, ...normalizeTags(request.tags)])
+            : existingTags;
+        const existingProv = safeJsonParse(existing.provenance_json, {});
+        const nextProv =
+          request.provenance !== undefined
+            ? { ...existingProv, ...normalizeProvenance(request.provenance) }
+            : existingProv;
+        const existingEntities = db
+          .prepare('SELECT entity_type AS type, entity_value AS value FROM memory_entities WHERE memory_id=?')
+          .all(existing.id);
+        const nextEntities =
+          request.entities !== undefined || request.provenance !== undefined
+            ? normalizeEntities([...existingEntities, ...(Array.isArray(request.entities) ? request.entities : [])], nextProv)
+            : normalizeEntities(existingEntities, nextProv);
+        const nextImportance = Number.isSafeInteger(request.importance)
+          ? Math.min(Math.max(request.importance, 1), 5)
+          : existing.importance;
+        const nextPolicy = VALID_INJECTION_POLICIES.has(request.injectionPolicy)
+          ? request.injectionPolicy
+          : existing.injection_policy;
+        const changeNote = String(request.changeNote || '').trim().slice(0, 400);
+
+        // Protect verified entries under semi_auto or ALL entries under strict_preview when actor is assistant
+        const requiresConfirmation =
+          actor === 'assistant' &&
+          !request.confirmed &&
+          (writeMode === 'strict_preview' || (writeMode === 'semi_auto' && existing.status === 'verified'));
+
+        if (requiresConfirmation) {
+          const proposal = {
+            title: nextTitle,
+            summary: nextSummary,
+            content: nextContent,
+            category: nextCategory,
+            entryType: nextEntryType,
+            tags: nextTags,
+            provenance: nextProv,
+            entities: nextEntities,
+            importance: nextImportance,
+            injectionPolicy: nextPolicy,
+            changeNote: changeNote || 'Proposed AI update',
+            proposedBy: actor,
+            proposedAt: now,
+          };
+          db.prepare('UPDATE memories SET pending_update_json=?, updated_at=? WHERE id=?').run(
+            JSON.stringify(proposal),
+            now,
+            existing.id
+          );
+          return {
+            memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(existing.id)),
+            action: 'pending_confirmation',
+            requiresReview: true,
+            message:
+              'Target entry is protected by current knowledge write policy. Update staged as pending review.',
+          };
+        }
+
+        // Snapshot previous revision before updating
+        recordRevision(db, existing, changeNote || `Updated (${mergeMode})`, actor);
+
+        const nextVersion = (existing.version || 1) + 1;
+        const nextStatus = VALID_STATUSES.has(request.status)
+          ? request.status
+          : actor === 'user'
+            ? 'verified'
+            : existing.status;
+
+        db.prepare(
+          `UPDATE memories
+           SET title=?, summary=?, content=?, category=?, entry_type=?, tags_json=?, provenance_json=?,
+               importance=?, injection_policy=?, status=?, version=?, pending_update_json=NULL, updated_at=?
+           WHERE id=?`
+        ).run(
+          nextTitle,
+          nextSummary,
+          nextContent,
+          nextCategory,
+          nextEntryType,
+          JSON.stringify(nextTags),
+          JSON.stringify(nextProv),
+          nextImportance,
+          nextPolicy,
+          nextStatus,
+          nextVersion,
+          now,
+          existing.id
+        );
+
+        if (Array.isArray(request.projectIds) || request.projectId) {
+          const existingLinks = db
+            .prepare('SELECT project_id FROM memory_project_links WHERE memory_id=?')
+            .all(existing.id)
+            .map(l => l.project_id);
+          const mergedProjects = normalizeProjectIds(
+            mergeMode === 'replace' ? request.projectIds : [...existingLinks, ...(request.projectIds || [])],
+            request.projectId || existing.project_id,
+            existing.scope
+          );
+          syncProjectLinks(db, existing.id, mergedProjects, request.projectId || existing.project_id, now);
+        }
+
+        syncEntities(db, existing.id, nextEntities);
+        syncFts(db, existing.id, nextCategory, {
+          title: nextTitle,
+          summary: nextSummary,
+          content: nextContent,
+          tags: nextTags,
+          entities: nextEntities,
+        });
+
+        return {
+          memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(existing.id)),
+          action: 'updated',
+          version: nextVersion,
+        };
+      }
+
+      // Create path: check duplicate candidates unless forceNew
+      const scope = VALID_SCOPES.has(request.scope)
+        ? request.scope
+        : request.projectId || (Array.isArray(request.projectIds) && request.projectIds.length)
+          ? 'project'
+          : 'global';
+      const primaryProjectId =
+        scope === 'project'
+          ? (typeof request.projectId === 'string' && request.projectId.trim()) ||
+            (Array.isArray(request.projectIds) && String(request.projectIds[0] || '').trim()) ||
+            null
+          : null;
+      const projectIds = normalizeProjectIds(request.projectIds, primaryProjectId, scope);
+      const provenance = normalizeProvenance(request.provenance);
+      const entities = normalizeEntities(request.entities, provenance);
+      const title = deriveTitle(request.title, request.content);
+
+      if (!request.forceNew) {
+        const candidates = findMatchingCandidates(db, { scope, projectIds, title, entities });
+        if (candidates.length > 0 && request.autoMerge !== true) {
+          return {
+            action: 'duplicate_candidates_found',
+            deduplicated: false,
+            candidates: candidates.map(c => ({
+              id: c.id,
+              title: c.title,
+              summary: c.summary,
+              entryType: c.entryType,
+              status: c.status,
+              projectIds: c.projectIds,
+              updatedAt: c.updatedAt,
+            })),
+            message:
+              'Matching knowledge entries already exist. Call kb_get(id) and kb_upsert(id=..., mode="merge") to update, or retry with forceNew=true.',
+          };
+        }
+        if (candidates.length > 0 && request.autoMerge === true) {
+          return execute(db, {
+            ...request,
+            action: 'upsert',
+            id: candidates[0].id,
+            mode: mergeMode,
+          });
+        }
+      }
+
+      const initialStatus = VALID_STATUSES.has(request.status)
+        ? request.status
+        : actor === 'assistant'
+          ? writeMode === 'strict_preview' && !request.confirmed
+            ? 'pending_review'
+            : 'ai_extracted'
+          : 'verified';
+
+      const added = execute(db, {
+        ...request,
+        action: 'add',
+        scope,
+        projectId: primaryProjectId,
+        projectIds,
+        status: initialStatus,
+        source: request.source || actor,
+      });
+
+      return {
+        ...added,
+        action: initialStatus === 'pending_review' ? 'staged_for_review' : added.deduplicated ? 'deduplicated' : 'created',
+        requiresReview: initialStatus === 'pending_review',
+      };
+    }
+
     case 'update': {
       const { id } = request;
       if (typeof id !== 'string' || !id) throw new Error('Invalid memory id');
       const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(id);
       if (!existing) throw new Error('Memory entry not found');
-      const content = request.content !== undefined ? String(request.content).trim().slice(0, 2000) : existing.content;
+      const content = request.content !== undefined ? String(request.content).trim().slice(0, MAX_CONTENT_CHARS) : existing.content;
       if (!content) throw new Error('Memory content cannot be empty');
       const category = VALID_CATEGORIES.has(request.category) ? request.category : existing.category;
+      const entryType = VALID_ENTRY_TYPES.has(request.entryType) ? request.entryType : existing.entry_type || category;
+      const title = request.title !== undefined ? deriveTitle(request.title, content) : existing.title || deriveTitle('', content);
+      const summary =
+        request.summary !== undefined ? deriveSummary(request.summary, content) : existing.summary || deriveSummary('', content);
+      const tags = request.tags !== undefined ? normalizeTags(request.tags) : safeJsonParse(existing.tags_json, []);
+      const provenance =
+        request.provenance !== undefined
+          ? { ...safeJsonParse(existing.provenance_json, {}), ...normalizeProvenance(request.provenance) }
+          : safeJsonParse(existing.provenance_json, {});
       const importance = Number.isSafeInteger(request.importance)
         ? Math.min(Math.max(request.importance, 1), 5)
         : existing.importance;
+      const status = VALID_STATUSES.has(request.status) ? request.status : existing.status;
+      const injectionPolicy = VALID_INJECTION_POLICIES.has(request.injectionPolicy)
+        ? request.injectionPolicy
+        : importance >= 5
+          ? 'pinned'
+          : existing.injection_policy === 'pinned' && importance < 5
+            ? 'auto'
+            : existing.injection_policy;
+      const scope = VALID_SCOPES.has(request.scope) ? request.scope : existing.scope;
+      const primaryProjectId =
+        scope === 'global'
+          ? null
+          : request.projectId !== undefined
+            ? String(request.projectId || '').trim() || existing.project_id
+            : existing.project_id;
       const now = new Date().toISOString();
-      db.prepare('UPDATE memories SET content=?, category=?, importance=?, updated_at=? WHERE id=?').run(
+
+      recordRevision(db, existing, request.changeNote || 'Manual edit', request.actor || 'user');
+      const nextVersion = (existing.version || 1) + 1;
+
+      db.prepare(
+        `UPDATE memories
+         SET scope=?, project_id=?, content=?, category=?, entry_type=?, title=?, summary=?, tags_json=?,
+             provenance_json=?, importance=?, status=?, injection_policy=?, version=?, updated_at=?
+         WHERE id=?`
+      ).run(
+        scope,
+        primaryProjectId,
         content,
         category,
+        entryType,
+        title,
+        summary,
+        JSON.stringify(tags),
+        JSON.stringify(provenance),
         importance,
+        status,
+        injectionPolicy,
+        nextVersion,
         now,
         id
       );
-      syncFts(db, id, category, content);
-      return { memory: formatRow(db.prepare('SELECT * FROM memories WHERE id=?').get(id)) };
+
+      if (request.projectIds !== undefined || request.scope !== undefined || request.projectId !== undefined) {
+        const nextProjectIds = normalizeProjectIds(
+          request.projectIds !== undefined ? request.projectIds : primaryProjectId ? [primaryProjectId] : [],
+          primaryProjectId,
+          scope
+        );
+        syncProjectLinks(db, id, nextProjectIds, primaryProjectId, now);
+      }
+
+      const nextEntities =
+        request.entities !== undefined || request.provenance !== undefined
+          ? normalizeEntities(request.entities, provenance)
+          : db
+              .prepare('SELECT entity_type AS type, entity_value AS value FROM memory_entities WHERE memory_id=?')
+              .all(id)
+              .map(e => ({ ...e, normalized: e.value.toLowerCase() }));
+      if (request.entities !== undefined || request.provenance !== undefined) {
+        syncEntities(db, id, nextEntities);
+      }
+      syncFts(db, id, category, { title, summary, content, tags, entities: nextEntities });
+      return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)) };
     }
+
+    case 'review': {
+      const { id, decision } = request;
+      if (typeof id !== 'string' || !id) throw new Error('Invalid memory id');
+      const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(id);
+      if (!existing) throw new Error('Memory entry not found');
+      const now = new Date().toISOString();
+      const pending = existing.pending_update_json ? safeJsonParse(existing.pending_update_json, null) : null;
+
+      if (decision === 'approve') {
+        if (pending) {
+          recordRevision(db, existing, pending.changeNote || 'Approved AI update', 'user');
+          const nextVersion = (existing.version || 1) + 1;
+          const tags = normalizeTags(pending.tags || safeJsonParse(existing.tags_json, []));
+          const provenance = normalizeProvenance(pending.provenance || safeJsonParse(existing.provenance_json, {}));
+          const entities = normalizeEntities(pending.entities, provenance);
+          db.prepare(
+            `UPDATE memories
+             SET title=?, summary=?, content=?, category=?, entry_type=?, tags_json=?, provenance_json=?,
+                 importance=?, injection_policy=?, status='verified', version=?, pending_update_json=NULL, updated_at=?
+             WHERE id=?`
+          ).run(
+            pending.title || existing.title,
+            pending.summary || existing.summary,
+            pending.content || existing.content,
+            pending.category || existing.category,
+            pending.entryType || existing.entry_type,
+            JSON.stringify(tags),
+            JSON.stringify(provenance),
+            pending.importance ?? existing.importance,
+            pending.injectionPolicy || existing.injection_policy,
+            nextVersion,
+            now,
+            id
+          );
+          syncEntities(db, id, entities);
+          syncFts(db, id, pending.category || existing.category, {
+            title: pending.title || existing.title,
+            summary: pending.summary || existing.summary,
+            content: pending.content || existing.content,
+            tags,
+            entities,
+          });
+        } else {
+          db.prepare("UPDATE memories SET status='verified', updated_at=? WHERE id=?").run(now, id);
+        }
+        return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), decision: 'approved' };
+      }
+
+      if (decision === 'reject') {
+        if (pending) {
+          db.prepare('UPDATE memories SET pending_update_json=NULL, updated_at=? WHERE id=?').run(now, id);
+          return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), decision: 'rejected_update' };
+        }
+        if (existing.status === 'pending_review') {
+          db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(id);
+          db.prepare('DELETE FROM memories WHERE id=?').run(id);
+          return { deleted: true, id, decision: 'rejected_draft' };
+        }
+        db.prepare("UPDATE memories SET status='archived', updated_at=? WHERE id=?").run(now, id);
+        return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), decision: 'archived' };
+      }
+
+      throw new Error('Review decision must be approve or reject');
+    }
+
+    case 'archive': {
+      const { id } = request;
+      if (typeof id !== 'string' || !id) return { archived: false };
+      const res = db
+        .prepare("UPDATE memories SET status='archived', updated_at=? WHERE id=?")
+        .run(new Date().toISOString(), id);
+      return { archived: res.changes > 0, id };
+    }
+
+    case 'restore': {
+      const { id } = request;
+      if (typeof id !== 'string' || !id) return { restored: false };
+      const res = db
+        .prepare("UPDATE memories SET status='verified', updated_at=? WHERE id=?")
+        .run(new Date().toISOString(), id);
+      return { restored: res.changes > 0, id };
+    }
+
     case 'delete': {
       const { id } = request;
       if (typeof id !== 'string' || !id) return { deleted: false };
@@ -240,10 +1179,15 @@ function execute(db, request) {
       const result = db.prepare('DELETE FROM memories WHERE id=?').run(id);
       return { deleted: result.changes > 0, id };
     }
+
     case 'clear': {
       let rows;
       if (request.scope === 'project' && request.projectId) {
-        rows = db.prepare("SELECT id FROM memories WHERE scope='project' AND project_id=?").all(request.projectId);
+        rows = db
+          .prepare(
+            "SELECT DISTINCT m.id FROM memories m LEFT JOIN memory_project_links l ON l.memory_id=m.id WHERE m.scope='project' AND (m.project_id=? OR l.project_id=?)"
+          )
+          .all(request.projectId, request.projectId);
       } else if (request.scope === 'global') {
         rows = db.prepare("SELECT id FROM memories WHERE scope='global'").all();
       } else {
@@ -257,100 +1201,682 @@ function execute(db, request) {
       }
       return { cleared: rows.length };
     }
+
+    case 'get': {
+      if (Array.isArray(request.ids)) {
+        const cleanIds = request.ids.filter(id => typeof id === 'string' && id.trim()).slice(0, 20);
+        const memories = cleanIds
+          .map(id => db.prepare('SELECT * FROM memories WHERE id=?').get(id.trim()))
+          .filter(Boolean)
+          .map(row => hydrateRow(db, row));
+        return { memories, memory: memories[0] || null };
+      }
+      if (typeof request.id !== 'string' || !request.id.trim()) return { memory: null, memories: [] };
+      const row = db.prepare('SELECT * FROM memories WHERE id=?').get(request.id.trim());
+      const memory = row ? hydrateRow(db, row) : null;
+      return { memory, memories: memory ? [memory] : [] };
+    }
+
+    case 'revisions': {
+      if (typeof request.id !== 'string' || !request.id.trim()) return { revisions: [] };
+      const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 100) : 30;
+      const rows = db
+        .prepare('SELECT * FROM memory_revisions WHERE memory_id=? ORDER BY version DESC, id DESC LIMIT ?')
+        .all(request.id.trim(), limit);
+      return {
+        revisions: rows.map(r => ({
+          id: r.id,
+          memoryId: r.memory_id,
+          version: r.version,
+          title: r.title,
+          summary: r.summary,
+          content: r.content,
+          category: r.category,
+          entryType: r.entry_type,
+          tags: safeJsonParse(r.tags_json, []),
+          provenance: safeJsonParse(r.provenance_json, {}),
+          status: r.status,
+          changeNote: r.change_note,
+          actor: r.actor,
+          createdAt: r.created_at,
+        })),
+      };
+    }
+
+    case 'rollback': {
+      const { id, version } = request;
+      if (typeof id !== 'string' || !id || !Number.isSafeInteger(version)) {
+        throw new Error('id and integer version are required for rollback');
+      }
+      const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(id);
+      if (!existing) throw new Error('Memory entry not found');
+      const rev = db
+        .prepare('SELECT * FROM memory_revisions WHERE memory_id=? AND version=? ORDER BY id DESC LIMIT 1')
+        .get(id, version);
+      if (!rev) throw new Error(`Revision v${version} not found`);
+
+      recordRevision(db, existing, `Before rollback to v${version}`, 'user');
+      const nextVersion = (existing.version || 1) + 1;
+      const now = new Date().toISOString();
+      const tags = safeJsonParse(rev.tags_json, []);
+      const provenance = safeJsonParse(rev.provenance_json, {});
+      const entities = normalizeEntities([], provenance);
+
+      db.prepare(
+        `UPDATE memories
+         SET title=?, summary=?, content=?, category=?, entry_type=?, tags_json=?, provenance_json=?,
+             status=?, version=?, pending_update_json=NULL, updated_at=?
+         WHERE id=?`
+      ).run(
+        rev.title,
+        rev.summary,
+        rev.content,
+        rev.category,
+        rev.entry_type,
+        rev.tags_json,
+        rev.provenance_json,
+        rev.status,
+        nextVersion,
+        now,
+        id
+      );
+      syncEntities(db, id, entities);
+      syncFts(db, id, rev.category, { title: rev.title, summary: rev.summary, content: rev.content, tags, entities });
+      return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), rolledBackTo: version };
+    }
+
     case 'list': {
-      const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 200) : 50;
+      const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 500) : 50;
+      const offset = Number.isSafeInteger(request.offset) ? Math.max(request.offset, 0) : 0;
       const conditions = [];
       const params = [];
       if (VALID_SCOPES.has(request.scope)) {
-        conditions.push('scope=?');
+        conditions.push('m.scope=?');
         params.push(request.scope);
       }
       if (typeof request.projectId === 'string' && request.projectId.trim()) {
-        conditions.push('project_id=?');
-        params.push(request.projectId.trim());
+        const pid = request.projectId.trim();
+        conditions.push(
+          '(m.project_id=? OR EXISTS (SELECT 1 FROM memory_project_links l WHERE l.memory_id=m.id AND l.project_id=?))'
+        );
+        params.push(pid, pid);
       }
       if (VALID_CATEGORIES.has(request.category)) {
-        conditions.push('category=?');
+        conditions.push('m.category=?');
         params.push(request.category);
       }
-      const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-      const rows = db
-        .prepare(`SELECT * FROM memories ${where} ORDER BY importance DESC, updated_at DESC LIMIT ?`)
-        .all(...params, limit);
-      return { memories: rows.map(formatRow) };
-    }
-    case 'search': {
-      const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 100) : 20;
-      const ftsQuery = buildFtsQuery(request.query);
-      const { where, params } = scopeClause(request.scopeMode || 'global_and_project', request.projectId || null);
-      if (!ftsQuery) {
-        const rows = db
-          .prepare(`SELECT m.* FROM memories m WHERE ${where} ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?`)
-          .all(...params, limit);
-        return { memories: rows.map(formatRow) };
+      if (VALID_ENTRY_TYPES.has(request.entryType)) {
+        conditions.push('m.entry_type=?');
+        params.push(request.entryType);
       }
+      if (VALID_STATUSES.has(request.status)) {
+        conditions.push('m.status=?');
+        params.push(request.status);
+      } else if (!request.includeArchived) {
+        conditions.push("m.status != 'archived'");
+      }
+      if (request.pendingOnly) {
+        conditions.push("(m.pending_update_json IS NOT NULL OR m.status IN ('pending_review', 'ai_extracted'))");
+      }
+      if (typeof request.tag === 'string' && request.tag.trim()) {
+        conditions.push('lower(m.tags_json) LIKE ?');
+        params.push(`%"${request.tag.trim().toLowerCase()}"%`);
+      }
+      if (typeof request.sourceKind === 'string' && request.sourceKind.trim()) {
+        conditions.push('m.provenance_json LIKE ?');
+        params.push(`%"sourceKind":"${request.sourceKind.trim()}"%`);
+      }
+      if (typeof request.entityValue === 'string' && request.entityValue.trim()) {
+        const norm = request.entityValue.trim().toLowerCase();
+        if (typeof request.entityType === 'string' && request.entityType.trim()) {
+          conditions.push(
+            'EXISTS (SELECT 1 FROM memory_entities e WHERE e.memory_id=m.id AND e.entity_type=? AND e.normalized_value=?)'
+          );
+          params.push(request.entityType.trim().toLowerCase(), norm);
+        } else {
+          conditions.push('EXISTS (SELECT 1 FROM memory_entities e WHERE e.memory_id=m.id AND e.normalized_value=?)');
+          params.push(norm);
+        }
+      }
+      const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+      let orderBy = 'm.importance DESC, m.updated_at DESC';
+      if (request.sortBy === 'updated') orderBy = 'm.updated_at DESC';
+      else if (request.sortBy === 'accessed') orderBy = 'COALESCE(m.last_accessed_at, m.updated_at) DESC';
+      else if (request.sortBy === 'title') orderBy = 'lower(m.title) ASC, m.updated_at DESC';
+
       const rows = db
-        .prepare(
-          `SELECT m.*, snippet(memories_fts, 2, '[', ']', '...', 18) AS snippet, bm25(memories_fts) AS rank
-           FROM memories_fts
-           JOIN memories m ON m.id = memories_fts.memory_id
-           WHERE memories_fts MATCH ? AND ${where}
-           ORDER BY rank, m.importance DESC, m.updated_at DESC
-           LIMIT ?`
-        )
-        .all(ftsQuery, ...params, limit);
-      return { memories: rows.map(formatRow) };
+        .prepare(`SELECT m.* FROM memories m ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`)
+        .all(...params, limit, offset);
+      return { memories: rows.map(row => hydrateRow(db, row)) };
     }
+
+    case 'search': {
+      const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 200) : 20;
+      const ftsQuery = buildFtsQuery(request.query);
+      const { where, params } = scopeClause(
+        request.scopeMode || 'global_and_project',
+        request.projectId || null,
+        Boolean(request.includeArchived)
+      );
+      const extraConds = [];
+      const extraParams = [];
+      if (VALID_ENTRY_TYPES.has(request.entryType)) {
+        extraConds.push('m.entry_type=?');
+        extraParams.push(request.entryType);
+      }
+      if (VALID_STATUSES.has(request.status)) {
+        extraConds.push('m.status=?');
+        extraParams.push(request.status);
+      }
+      if (typeof request.tag === 'string' && request.tag.trim()) {
+        extraConds.push('lower(m.tags_json) LIKE ?');
+        extraParams.push(`%"${request.tag.trim().toLowerCase()}"%`);
+      }
+      const fullWhere = extraConds.length ? `${where} AND ${extraConds.join(' AND ')}` : where;
+      const fullParams = [...params, ...extraParams];
+
+      let rows = [];
+      if (!ftsQuery) {
+        rows = db
+          .prepare(`SELECT m.* FROM memories m WHERE ${fullWhere} ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?`)
+          .all(...fullParams, limit);
+      } else {
+        rows = db
+          .prepare(
+            `SELECT m.*, snippet(memories_fts, 2, '[', ']', '...', 18) AS snippet, bm25(memories_fts) AS rank
+             FROM memories_fts
+             JOIN memories m ON m.id = memories_fts.memory_id
+             WHERE memories_fts MATCH ? AND ${fullWhere}
+             ORDER BY rank, m.importance DESC, m.updated_at DESC
+             LIMIT ?`
+          )
+          .all(ftsQuery, ...fullParams, limit);
+
+        // CJK / substring fallback when unicode61 FTS5 misses contiguous CJK phrases
+        if (rows.length < limit) {
+          const rawQ = String(request.query || '').trim();
+          const terms = rawQ.split(/\s+/).filter(Boolean).slice(0, 6);
+          if (terms.length > 0) {
+            const seen = new Set(rows.map(r => r.id));
+            const likeConds = terms.map(
+              () => '(m.title LIKE ? OR m.summary LIKE ? OR m.content LIKE ? OR m.tags_json LIKE ?)'
+            );
+            const likeParams = [];
+            for (const t of terms) {
+              const pat = `%${t}%`;
+              likeParams.push(pat, pat, pat, pat);
+            }
+            const fallbackRows = db
+              .prepare(
+                `SELECT m.* FROM memories m
+                 WHERE ${fullWhere} AND (${likeConds.join(' AND ')})
+                 ORDER BY m.importance DESC, m.updated_at DESC
+                 LIMIT ?`
+              )
+              .all(...fullParams, ...likeParams, limit);
+            for (const fr of fallbackRows) {
+              if (!seen.has(fr.id) && rows.length < limit) {
+                seen.add(fr.id);
+                rows.push(fr);
+              }
+            }
+          }
+        }
+      }
+
+      // Optional hybrid vector boost if queryEmbedding is supplied
+      if (Array.isArray(request.queryEmbedding) && request.queryEmbedding.length > 0) {
+        const embRows = db.prepare('SELECT memory_id, vector_json FROM memory_embeddings').all();
+        const scoreById = new Map();
+        for (const r of rows) scoreById.set(r.id, 0.5 + (r.importance || 3) * 0.05);
+        for (const er of embRows) {
+          const vec = safeJsonParse(er.vector_json, null);
+          const sim = cosineSimilarity(request.queryEmbedding, vec);
+          if (sim >= 0.35) {
+            scoreById.set(er.memory_id, (scoreById.get(er.memory_id) || 0) + sim);
+          }
+        }
+        const existingIds = new Set(rows.map(r => r.id));
+        const rankedIds = [...scoreById.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, limit);
+        const byId = new Map(rows.map(r => [r.id, r]));
+        const merged = [];
+        for (const [mid, score] of rankedIds) {
+          let row = byId.get(mid);
+          if (!row && !existingIds.has(mid)) {
+            row = db.prepare(`SELECT m.* FROM memories m WHERE m.id=? AND ${fullWhere}`).get(mid, ...fullParams);
+          }
+          if (row) merged.push({ ...row, score });
+        }
+        rows = merged;
+      }
+
+      return { memories: rows.map(row => hydrateRow(db, row)) };
+    }
+
     case 'recall': {
-      const maxItems = Number.isSafeInteger(request.maxItems) ? Math.min(Math.max(request.maxItems, 1), 20) : 8;
-      const maxChars = Number.isSafeInteger(request.maxChars) ? Math.min(Math.max(request.maxChars, 200), 4000) : 1500;
-      const { where, params } = scopeClause(request.scopeMode || 'global_and_project', request.projectId || null);
+      const maxItems = Number.isSafeInteger(request.maxItems) ? Math.min(Math.max(request.maxItems, 1), 25) : 8;
+      const maxChars = Number.isSafeInteger(request.maxChars) ? Math.min(Math.max(request.maxChars, 200), 6000) : 1800;
+      const { where, params } = scopeClause(request.scopeMode || 'global_and_project', request.projectId || null, false);
+      const autoWhere = `${where} AND m.injection_policy != 'manual' AND m.status != 'pending_review'`;
+
       const selected = [];
       const seen = new Set();
+      const pushRow = row => {
+        if (!row || seen.has(row.id) || selected.length >= maxItems) return;
+        seen.add(row.id);
+        selected.push(row);
+      };
+
+      // 1. Pinned entries first (always recalled in scope)
+      const pinned = db
+        .prepare(
+          `SELECT m.* FROM memories m WHERE ${autoWhere} AND m.injection_policy='pinned'
+           ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?`
+        )
+        .all(...params, maxItems);
+      for (const row of pinned) pushRow(row);
+
+      // 2. Exact biological/citation entity matches from current active context (gene, locus_tag, doi, pmid, genome_id, url)
+      const ctxEntities = Array.isArray(request.contextEntities) ? request.contextEntities : [];
+      if (ctxEntities.length > 0 && selected.length < maxItems) {
+        const entStmt = db.prepare(
+          `SELECT m.* FROM memories m
+           JOIN memory_entities e ON e.memory_id = m.id
+           WHERE ${autoWhere} AND e.entity_type=? AND e.normalized_value=?
+           ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?`
+        );
+        for (const ent of ctxEntities.slice(0, 12)) {
+          if (!ent?.type || !ent?.value) continue;
+          const hits = entStmt.all(
+            ...params,
+            String(ent.type).trim().toLowerCase(),
+            String(ent.value).trim().toLowerCase(),
+            maxItems
+          );
+          for (const row of hits) pushRow(row);
+        }
+      }
+
+      // 3. FTS5 + CJK fallback hits for user query
       const ftsQuery = buildFtsQuery(request.query);
-      if (ftsQuery) {
+      if (ftsQuery && selected.length < maxItems) {
         const hits = db
           .prepare(
             `SELECT m.* FROM memories_fts
              JOIN memories m ON m.id = memories_fts.memory_id
-             WHERE memories_fts MATCH ? AND ${where}
+             WHERE memories_fts MATCH ? AND ${autoWhere}
              ORDER BY bm25(memories_fts), m.importance DESC
              LIMIT ?`
           )
           .all(ftsQuery, ...params, maxItems);
-        for (const row of hits) {
-          seen.add(row.id);
-          selected.push(row);
+        for (const row of hits) pushRow(row);
+      }
+
+      // 4. Optional vector similarity recall if queryEmbedding is provided
+      if (Array.isArray(request.queryEmbedding) && request.queryEmbedding.length > 0 && selected.length < maxItems) {
+        const embRows = db.prepare('SELECT memory_id, vector_json FROM memory_embeddings').all();
+        const scored = [];
+        for (const er of embRows) {
+          if (seen.has(er.memory_id)) continue;
+          const sim = cosineSimilarity(request.queryEmbedding, safeJsonParse(er.vector_json, null));
+          if (sim >= 0.42) scored.push([er.memory_id, sim]);
+        }
+        scored.sort((a, b) => b[1] - a[1]);
+        for (const [mid] of scored.slice(0, maxItems)) {
+          const row = db.prepare(`SELECT m.* FROM memories m WHERE m.id=? AND ${autoWhere}`).get(mid, ...params);
+          pushRow(row);
         }
       }
+
+      // 5. Fill remaining budget with top-importance recent entries
       if (selected.length < maxItems) {
         const top = db
-          .prepare(`SELECT m.* FROM memories m WHERE ${where} ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?`)
+          .prepare(`SELECT m.* FROM memories m WHERE ${autoWhere} ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?`)
           .all(...params, maxItems);
-        for (const row of top) {
-          if (selected.length >= maxItems) break;
-          if (!seen.has(row.id)) {
-            seen.add(row.id);
-            selected.push(row);
-          }
-        }
+        for (const row of top) pushRow(row);
       }
+
       const bounded = [];
       let usedChars = 0;
       const now = new Date().toISOString();
       const touch = db.prepare('UPDATE memories SET last_accessed_at=? WHERE id=?');
+      const lines = [];
       for (const row of selected) {
-        const line = `- [${row.scope}/${row.category}] ${row.content}`;
+        const hydrated = hydrateRow(db, row);
+        const brief = hydrated.summary || hydrated.content;
+        const hasRichTitle = hydrated.title && !brief.startsWith(hydrated.title.slice(0, 24));
+        const provTag = hydrated.provenance?.entityId
+          ? ` (${hydrated.provenance.entityId})`
+          : hydrated.provenance?.geneName
+            ? ` (gene:${hydrated.provenance.geneName})`
+            : hydrated.provenance?.pageRange
+              ? ` (p.${hydrated.provenance.pageRange})`
+              : '';
+        const text = hasRichTitle ? `${hydrated.title}: ${brief}` : brief;
+        const line = `- [${hydrated.scope}/${hydrated.entryType}] ${text}${provTag} [id:${hydrated.id}]`;
         if (usedChars + line.length + 1 > maxChars && bounded.length > 0) break;
         usedChars += line.length + 1;
-        bounded.push(formatRow(row));
+        bounded.push(hydrated);
+        lines.push(line);
         touch.run(now, row.id);
       }
       const promptBlock = bounded.length
-        ? `## Persistent Long-Term Memory\n${bounded.map(m => `- [${m.scope}/${m.category}] ${m.content}`).join('\n')}`
+        ? `## Persistent Long-Term Memory\n${lines.join('\n')}`
         : '';
       return { memories: bounded, promptBlock };
     }
+
+    case 'find_duplicates': {
+      const groups = [];
+      const visitedPairs = new Set();
+      // Group by strong entity matches
+      const dupEnts = db
+        .prepare(
+          `SELECT e.entity_type, e.normalized_value, count(DISTINCT e.memory_id) AS cnt
+           FROM memory_entities e
+           JOIN memories m ON m.id = e.memory_id
+           WHERE m.status != 'archived' AND e.entity_type IN ('doi','pmid','pmc','url','file_sha256','locus_tag')
+           GROUP BY e.entity_type, e.normalized_value
+           HAVING cnt > 1
+           LIMIT 50`
+        )
+        .all();
+      for (const g of dupEnts) {
+        const rows = db
+          .prepare(
+            `SELECT m.* FROM memories m
+             JOIN memory_entities e ON e.memory_id = m.id
+             WHERE m.status != 'archived' AND e.entity_type=? AND e.normalized_value=?
+             ORDER BY m.importance DESC, m.updated_at DESC`
+          )
+          .all(g.entity_type, g.normalized_value);
+        if (rows.length > 1) {
+          const sig = rows.map(r => r.id).sort().join(',');
+          if (!visitedPairs.has(sig)) {
+            visitedPairs.add(sig);
+            groups.push({
+              reason: `Shared ${g.entity_type}: ${g.normalized_value}`,
+              items: rows.map(r => hydrateRow(db, r)),
+            });
+          }
+        }
+      }
+      // Group by identical normalized title
+      const dupTitles = db
+        .prepare(
+          `SELECT lower(trim(title)) AS norm_title, count(*) AS cnt
+           FROM memories
+           WHERE status != 'archived' AND length(trim(title)) >= 4
+           GROUP BY lower(trim(title))
+           HAVING cnt > 1
+           LIMIT 50`
+        )
+        .all();
+      for (const t of dupTitles) {
+        const rows = db
+          .prepare("SELECT * FROM memories WHERE status != 'archived' AND lower(trim(title))=? ORDER BY updated_at DESC")
+          .all(t.norm_title);
+        if (rows.length > 1) {
+          const sig = rows.map(r => r.id).sort().join(',');
+          if (!visitedPairs.has(sig)) {
+            visitedPairs.add(sig);
+            groups.push({
+              reason: `Same title: "${rows[0].title}"`,
+              items: rows.map(r => hydrateRow(db, r)),
+            });
+          }
+        }
+      }
+      return { groups };
+    }
+
+    case 'merge': {
+      const { targetId, sourceIds } = request;
+      if (typeof targetId !== 'string' || !Array.isArray(sourceIds) || !sourceIds.length) {
+        throw new Error('targetId and non-empty sourceIds are required');
+      }
+      const target = db.prepare('SELECT * FROM memories WHERE id=?').get(targetId);
+      if (!target) throw new Error('Target memory not found');
+      const sources = sourceIds
+        .filter(sid => typeof sid === 'string' && sid !== targetId)
+        .map(sid => db.prepare('SELECT * FROM memories WHERE id=?').get(sid))
+        .filter(Boolean);
+      if (!sources.length) return { memory: hydrateRow(db, target), mergedCount: 0 };
+
+      recordRevision(db, target, `Merged ${sources.length} duplicate item(s)`, 'user');
+      let mergedBody = target.content;
+      const mergedTags = [...safeJsonParse(target.tags_json, [])];
+      const mergedProv = { ...safeJsonParse(target.provenance_json, {}) };
+      const mergedProjects = db
+        .prepare('SELECT project_id FROM memory_project_links WHERE memory_id=?')
+        .all(targetId)
+        .map(l => l.project_id);
+      if (target.project_id) mergedProjects.push(target.project_id);
+      const mergedEntities = db
+        .prepare('SELECT entity_type AS type, entity_value AS value FROM memory_entities WHERE memory_id=?')
+        .all(targetId);
+      let maxImportance = target.importance;
+
+      for (const src of sources) {
+        mergedBody = mergeContent(mergedBody, src.content, 'append');
+        mergedTags.push(...safeJsonParse(src.tags_json, []));
+        Object.assign(mergedProv, { ...safeJsonParse(src.provenance_json, {}), ...mergedProv });
+        maxImportance = Math.max(maxImportance, src.importance || 3);
+        const sLinks = db
+          .prepare('SELECT project_id FROM memory_project_links WHERE memory_id=?')
+          .all(src.id)
+          .map(l => l.project_id);
+        mergedProjects.push(...sLinks);
+        if (src.project_id) mergedProjects.push(src.project_id);
+        mergedEntities.push(
+          ...db
+            .prepare('SELECT entity_type AS type, entity_value AS value FROM memory_entities WHERE memory_id=?')
+            .all(src.id)
+        );
+        db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(src.id);
+        db.prepare('DELETE FROM memories WHERE id=?').run(src.id);
+      }
+
+      const normTags = normalizeTags(mergedTags);
+      const normEntities = normalizeEntities(mergedEntities, mergedProv);
+      const now = new Date().toISOString();
+      const nextVersion = (target.version || 1) + 1;
+      const nextSummary = deriveSummary(request.summary || target.summary, mergedBody);
+
+      db.prepare(
+        `UPDATE memories
+         SET content=?, summary=?, tags_json=?, provenance_json=?, importance=?, version=?, updated_at=?
+         WHERE id=?`
+      ).run(
+        mergedBody,
+        nextSummary,
+        JSON.stringify(normTags),
+        JSON.stringify(mergedProv),
+        maxImportance,
+        nextVersion,
+        now,
+        targetId
+      );
+      syncProjectLinks(db, targetId, [...new Set(mergedProjects.filter(Boolean))], target.project_id, now);
+      syncEntities(db, targetId, normEntities);
+      syncFts(db, targetId, target.category, {
+        title: target.title,
+        summary: nextSummary,
+        content: mergedBody,
+        tags: normTags,
+        entities: normEntities,
+      });
+
+      return {
+        memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(targetId)),
+        mergedCount: sources.length,
+      };
+    }
+
+    case 'bulk_update': {
+      const ids = Array.isArray(request.ids) ? request.ids.filter(id => typeof id === 'string' && id.trim()) : [];
+      if (!ids.length) return { updated: 0 };
+      const now = new Date().toISOString();
+      let updated = 0;
+
+      for (const id of ids.slice(0, 200)) {
+        const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(id);
+        if (!existing) continue;
+        if (request.operation === 'delete') {
+          db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(id);
+          db.prepare('DELETE FROM memories WHERE id=?').run(id);
+          updated += 1;
+          continue;
+        }
+        if (request.operation === 'archive') {
+          db.prepare("UPDATE memories SET status='archived', updated_at=? WHERE id=?").run(now, id);
+          updated += 1;
+          continue;
+        }
+        if (request.operation === 'verify') {
+          db.prepare("UPDATE memories SET status='verified', updated_at=? WHERE id=?").run(now, id);
+          updated += 1;
+          continue;
+        }
+        if (request.operation === 'add_tags' && Array.isArray(request.tags)) {
+          const nextTags = normalizeTags([...safeJsonParse(existing.tags_json, []), ...request.tags]);
+          db.prepare('UPDATE memories SET tags_json=?, updated_at=? WHERE id=?').run(JSON.stringify(nextTags), now, id);
+          const ents = db
+            .prepare('SELECT entity_type AS type, entity_value AS value FROM memory_entities WHERE memory_id=?')
+            .all(id);
+          syncFts(db, id, existing.category, {
+            title: existing.title,
+            summary: existing.summary,
+            content: existing.content,
+            tags: nextTags,
+            entities: ents,
+          });
+          updated += 1;
+          continue;
+        }
+        if (request.operation === 'link_project' && typeof request.projectId === 'string' && request.projectId.trim()) {
+          const pid = request.projectId.trim();
+          db.prepare(
+            "INSERT OR IGNORE INTO memory_project_links(memory_id, project_id, role, linked_at) VALUES (?,?,'linked',?)"
+          ).run(id, pid, now);
+          if (request.moveToProject) {
+            db.prepare("UPDATE memories SET scope='project', project_id=?, updated_at=? WHERE id=?").run(pid, now, id);
+          }
+          updated += 1;
+          continue;
+        }
+        if (request.operation === 'set_global') {
+          db.prepare("UPDATE memories SET scope='global', project_id=NULL, updated_at=? WHERE id=?").run(now, id);
+          db.prepare('DELETE FROM memory_project_links WHERE memory_id=?').run(id);
+          updated += 1;
+        }
+      }
+      return { updated };
+    }
+
+    case 'unlink_project': {
+      const { projectId, strategy = 'convert_global' } = request;
+      if (typeof projectId !== 'string' || !projectId.trim()) return { affected: 0 };
+      const pid = projectId.trim();
+      const now = new Date().toISOString();
+      const affectedRows = db
+        .prepare(
+          'SELECT DISTINCT m.* FROM memories m LEFT JOIN memory_project_links l ON l.memory_id=m.id WHERE m.project_id=? OR l.project_id=?'
+        )
+        .all(pid, pid);
+
+      let affected = 0;
+      for (const row of affectedRows) {
+        db.prepare('DELETE FROM memory_project_links WHERE memory_id=? AND project_id=?').run(row.id, pid);
+        const remaining = db
+          .prepare('SELECT project_id FROM memory_project_links WHERE memory_id=? ORDER BY linked_at ASC')
+          .all(row.id)
+          .map(r => r.project_id);
+
+        if (remaining.length > 0) {
+          if (row.project_id === pid) {
+            db.prepare('UPDATE memories SET project_id=?, updated_at=? WHERE id=?').run(remaining[0], now, row.id);
+          }
+          affected += 1;
+          continue;
+        }
+
+        if (strategy === 'delete') {
+          db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(row.id);
+          db.prepare('DELETE FROM memories WHERE id=?').run(row.id);
+        } else if (strategy === 'archive') {
+          db.prepare("UPDATE memories SET status='archived', project_id=NULL, scope='global', updated_at=? WHERE id=?").run(
+            now,
+            row.id
+          );
+        } else {
+          db.prepare("UPDATE memories SET scope='global', project_id=NULL, updated_at=? WHERE id=?").run(now, row.id);
+        }
+        affected += 1;
+      }
+      return { affected, strategy };
+    }
+
+    case 'project_counts': {
+      const rows = db
+        .prepare(
+          `SELECT project_id, count(DISTINCT memory_id) AS total
+           FROM (
+             SELECT id AS memory_id, project_id FROM memories WHERE project_id IS NOT NULL AND status != 'archived'
+             UNION
+             SELECT l.memory_id, l.project_id FROM memory_project_links l
+             JOIN memories m ON m.id = l.memory_id WHERE m.status != 'archived'
+           )
+           GROUP BY project_id`
+        )
+        .all();
+      const counts = {};
+      for (const r of rows) counts[r.project_id] = r.total;
+      return { counts };
+    }
+
+    case 'list_facets': {
+      const rows = db.prepare('SELECT tags_json, entry_type, status, provenance_json FROM memories').all();
+      const tagMap = new Map();
+      const entryTypes = {};
+      const statuses = {};
+      const sourceKinds = {};
+      for (const r of rows) {
+        statuses[r.status] = (statuses[r.status] || 0) + 1;
+        if (r.status === 'archived') continue;
+        entryTypes[r.entry_type] = (entryTypes[r.entry_type] || 0) + 1;
+        const prov = safeJsonParse(r.provenance_json, {});
+        const sk = prov?.sourceKind || 'manual';
+        sourceKinds[sk] = (sourceKinds[sk] || 0) + 1;
+        for (const t of safeJsonParse(r.tags_json, [])) {
+          tagMap.set(t, (tagMap.get(t) || 0) + 1);
+        }
+      }
+      const tags = [...tagMap.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 60)
+        .map(([tag, count]) => ({ tag, count }));
+      const { counts: projectCounts } = execute(db, { action: 'project_counts' });
+      return { tags, entryTypes, statuses, sourceKinds, projectCounts };
+    }
+
+    case 'set_embedding': {
+      const { id, model, vector } = request;
+      if (typeof id !== 'string' || !id || !Array.isArray(vector) || !vector.length) {
+        throw new Error('Valid id and embedding vector are required');
+      }
+      const row = db.prepare('SELECT title, summary, content FROM memories WHERE id=?').get(id);
+      if (!row) throw new Error('Memory entry not found');
+      const hash = contentDigest(row.title, row.summary, row.content);
+      db.prepare(
+        `INSERT OR REPLACE INTO memory_embeddings(memory_id, model, dims, vector_json, content_hash, updated_at)
+         VALUES (?,?,?,?,?,?)`
+      ).run(id, String(model || 'embedding'), vector.length, JSON.stringify(vector), hash, new Date().toISOString());
+      return { stored: true, id, dims: vector.length };
+    }
+
     case 'health': {
       const integrityCheck = db.prepare('PRAGMA integrity_check').get().integrity_check;
       const foreignKeyViolations = db.prepare('PRAGMA foreign_key_check').all().length;
@@ -359,12 +1885,22 @@ function execute(db, request) {
         integrityCheck,
         foreignKeyViolations,
         schemaVersion: db.prepare('PRAGMA user_version').get().user_version,
-        memoryCount: db.prepare('SELECT count(*) AS total FROM memories').get().total,
-        globalCount: db.prepare("SELECT count(*) AS total FROM memories WHERE scope='global'").get().total,
-        projectCount: db.prepare("SELECT count(*) AS total FROM memories WHERE scope='project'").get().total,
+        memoryCount: db.prepare("SELECT count(*) AS total FROM memories WHERE status != 'archived'").get().total,
+        globalCount: db.prepare("SELECT count(*) AS total FROM memories WHERE scope='global' AND status != 'archived'").get()
+          .total,
+        projectCount: db.prepare("SELECT count(*) AS total FROM memories WHERE scope='project' AND status != 'archived'").get()
+          .total,
+        pendingReviewCount: db
+          .prepare(
+            "SELECT count(*) AS total FROM memories WHERE pending_update_json IS NOT NULL OR status IN ('pending_review','ai_extracted')"
+          )
+          .get().total,
+        archivedCount: db.prepare("SELECT count(*) AS total FROM memories WHERE status='archived'").get().total,
         ftsRowCount: db.prepare('SELECT count(*) AS total FROM memories_fts').get().total,
+        embeddingCount: db.prepare('SELECT count(*) AS total FROM memory_embeddings').get().total,
       };
     }
+
     default:
       throw new Error('Unsupported long-term memory operation');
   }
@@ -372,15 +1908,29 @@ function execute(db, request) {
 
 function handleWorkerRequest(file, request) {
   const { DatabaseSync } = require('node:sqlite');
-  const readOnly = ['list', 'search', 'health'].includes(request.action);
-  const db = new DatabaseSync(file, { readOnly });
+  const readOnly = READ_ONLY_ACTIONS.has(request.action);
+  let db = new DatabaseSync(file, { readOnly });
   try {
     db.exec('PRAGMA busy_timeout=3000; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON');
+    const version = db.prepare('PRAGMA user_version').get().user_version;
+    const owner = db.prepare('PRAGMA application_id').get().application_id;
+    // If a v1 DB is opened by a read-only call, temporarily reopen read-write to migrate seamlessly.
+    if (readOnly && owner === APPLICATION_ID && version === 1) {
+      db.close();
+      db = new DatabaseSync(file, { readOnly: false });
+      db.exec('PRAGMA busy_timeout=3000; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON');
+      db.exec('BEGIN IMMEDIATE');
+      ensureSchema(db);
+      db.exec('COMMIT');
+      db.close();
+      db = new DatabaseSync(file, { readOnly: true });
+      db.exec('PRAGMA busy_timeout=3000; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON');
+    }
     db.exec(readOnly ? 'BEGIN' : 'BEGIN IMMEDIATE');
     if (readOnly) {
-      const version = db.prepare('PRAGMA user_version').get().user_version;
-      const owner = db.prepare('PRAGMA application_id').get().application_id;
-      if (version !== SCHEMA_VERSION || owner !== APPLICATION_ID) {
+      const curVer = db.prepare('PRAGMA user_version').get().user_version;
+      const curOwner = db.prepare('PRAGMA application_id').get().application_id;
+      if (curVer !== SCHEMA_VERSION || curOwner !== APPLICATION_ID) {
         throw new Error('Unexpected long-term memory database version');
       }
     } else {
@@ -409,6 +1959,7 @@ module.exports = {
   runLongTermMemoryDatabase,
   resolveMemoryDbFile,
   buildFtsQuery,
+  cosineSimilarity,
   SCHEMA_VERSION,
   closeLongTermMemoryWorker: () => workerClient?.close(),
 };

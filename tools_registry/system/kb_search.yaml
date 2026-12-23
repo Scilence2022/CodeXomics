@@ -1,0 +1,105 @@
+name: kb_search
+version: 1.0.0
+description: 'Search the persistent project-aware Knowledge Base (SQLite FTS5 + entity index + optional hybrid embeddings) by keywords, project, entry type, tags, or biological/citation entities (gene, locus_tag, DOI, PMID, URL). Returns compact summaries and IDs; use kb_get to load full Markdown bodies on demand.'
+category: system
+surfaces:
+  - chatbox
+keywords:
+  - knowledge base
+  - search knowledge
+  - kb search
+  - lookup note
+  - literature note
+  - project knowledge
+  - 知识库
+  - 查找知识
+  - 搜索知识库
+  - 项目知识
+priority: 2
+execution:
+  type: client
+  timeout: 12000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    query:
+      type: string
+      description: 'Keywords or phrase to search across titles, summaries, bodies, tags, and entities (leave empty to list top entries)'
+      default: ''
+    scopeMode:
+      type: string
+      enum:
+        - global_and_project
+        - project_only
+        - global_only
+        - all
+      description: 'Scope filter for search'
+      default: global_and_project
+    projectId:
+      type: string
+      description: 'Optional project ID filter (defaults to the active bound project)'
+      default: null
+    entryType:
+      type: string
+      enum:
+        - genome_fact
+        - gene_note
+        - literature
+        - webpage
+        - protocol
+        - finding
+        - decision
+        - preference
+        - workflow
+        - fact
+        - general
+      description: 'Optional entry type filter'
+    tag:
+      type: string
+      description: 'Optional tag filter'
+    entityType:
+      type: string
+      description: 'Optional exact entity type filter (e.g. gene, locus_tag, doi, pmid, uniprot, pdb, url, genome_id)'
+    entityValue:
+      type: string
+      description: 'Optional exact entity value filter (e.g. lacZ, 10.1038/..., PMID)'
+    limit:
+      type: integer
+      minimum: 1
+      maximum: 50
+      description: 'Maximum number of results to return'
+      default: 10
+  required: []
+sample_usages:
+  - user_query: 'Search the project knowledge base for rpoS regulation findings'
+    tool_call: "kb_search(query='rpoS regulation', scopeMode='project_only')"
+    thought: 'Search project-scoped knowledge base entries before extracting or answering'
+    expected_result: 'Compact list of matching knowledge base entries with IDs, titles, summaries, and provenance'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances:
+    - kb_get
+    - kb_upsert
+  alternatives:
+    - recall_memory
+  prerequisites: []
+  follow_up:
+    - kb_get
+    - kb_upsert
+metadata:
+  usage_count: 0
+  success_rate: 0.0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - system
+    - knowledge
+    - search
+  complexity: simple
+  usage_pattern: occasional
+  recommendation: 'Use to check existing project/global knowledge before answering or before creating/updating entries'

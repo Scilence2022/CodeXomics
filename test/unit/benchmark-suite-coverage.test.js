@@ -56,6 +56,11 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   toggle_circular_genome_plotter:
     'Native window lifecycle and source-window isolation are covered by analysis-window control tests.',
   // Agent Skill discovery tools, deliberately outside the benchmark.
+  // Knowledge Base tools, deliberately outside the benchmark (suppressed in benchmark mode like memory tools).
+  kb_search: 'Knowledge base tools are suppressed during benchmark runs by design; covered by knowledge-base unit tests.',
+  kb_get: 'Knowledge base tools are suppressed during benchmark runs by design; covered by knowledge-base unit tests.',
+  kb_upsert: 'Knowledge base tools are suppressed during benchmark runs by design; covered by knowledge-base unit tests.',
+  kb_archive: 'Knowledge base tools are suppressed during benchmark runs by design; covered by knowledge-base unit tests.',
   // LLMContextService omits the skill index whenever isBenchmarkMode() is true, so these
   // tools are unreachable during a benchmark run by design; benchmark prompts and the
   // oracle baseline are unaffected by installed skills. Covered by test/unit/skill-service.test.js.

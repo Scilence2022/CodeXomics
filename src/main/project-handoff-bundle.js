@@ -83,7 +83,7 @@ async function createProjectHandoffBundle(
         action: 'list',
         scope: 'project',
         projectId,
-        limit: 200,
+        limit: 500,
       });
       memories = Array.isArray(res?.memories) ? res.memories : [];
     } catch {
@@ -198,7 +198,15 @@ async function importProjectHandoffBundle(userDataDir, bundlePath, { importChats
         scope: 'project',
         projectId: newProjectId,
         category: mem.category || 'fact',
+        entryType: mem.entryType || mem.category || 'fact',
+        title: mem.title || '',
+        summary: mem.summary || '',
         content: mem.content,
+        tags: Array.isArray(mem.tags) ? mem.tags : [],
+        provenance: mem.provenance && typeof mem.provenance === 'object' ? mem.provenance : {},
+        entities: Array.isArray(mem.entities) ? mem.entities : [],
+        status: mem.status || 'verified',
+        injectionPolicy: mem.injectionPolicy || 'auto',
         source: 'bundle-import',
         importance: mem.importance,
       });

@@ -411,7 +411,7 @@ app.whenReady().then(async () => {
   mcp.setMCPDependencies(deps);
   const ipcHandlers = registerIpcHandlers(deps);
   registerProjectIpcHandlers(deps);
-  registerStorageMemoryIpcHandlers({ ipcMain, app });
+  registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow, deps });
   Promise.allSettled([
     require('./main/project-catalog-migration').ensureDefaultSqliteStorage(app.getPath('userData')),
     require('./main/workspace-chat-session-migration').ensureDefaultChatSqliteStorage(app.getPath('userData')),

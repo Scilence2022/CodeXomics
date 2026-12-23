@@ -91,6 +91,42 @@
           <div id="workspaceAnalysisRunsList" class="workspace-analysis-runs-list"></div>
         </div>
       </div>
+      <div id="workspaceKnowledgeDrawer" class="workspace-sessions-drawer" aria-label="Project Knowledge Base">
+        <div class="workspace-sessions-header">
+          <h4>
+            <i class="fas fa-book-open" aria-hidden="true"></i>
+            <span data-i18n-copy>Knowledge Base</span>
+          </h4>
+          <div style="display: flex; gap: 6px">
+            <button type="button" id="openFullKnowledgeManagerFromDrawerBtn" class="btn btn-sm btn-primary">
+              <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+              <span data-i18n-copy>Full Manager</span>
+            </button>
+            <button type="button" id="closeKnowledgeDrawerBtn" class="btn btn-sm btn-secondary">
+              <i class="fas fa-times" aria-hidden="true"></i>
+              <span data-i18n-copy>Close</span>
+            </button>
+          </div>
+        </div>
+        <div class="workspace-sessions-actions">
+          <button type="button" id="extractActiveContextFromDrawerBtn" class="btn btn-sm btn-primary">
+            <i class="fas fa-magic" aria-hidden="true"></i>
+            <span data-i18n-copy>Extract Active Context</span>
+          </button>
+        </div>
+        <div class="workspace-sessions-search" style="padding: 0 12px 8px">
+          <input
+            type="search"
+            id="workspaceKnowledgeSearchInput"
+            class="form-control"
+            style="width: 100%; box-sizing: border-box"
+            placeholder="Search project knowledge..."
+            aria-label="Search project knowledge"
+            data-i18n-copy-attrs="placeholder aria-label"
+          />
+        </div>
+        <div id="workspaceKnowledgeList" class="workspace-sessions-list"></div>
+      </div>
     </div>
     <div id="workspaceChatToastHost" class="workspace-chat-toast-host"></div>
 

@@ -4345,6 +4345,81 @@ System Information:
       ul.appendChild(li);
     }
     container.appendChild(ul);
+    this.renderProjectKnowledgeList(targetId).catch(() => {});
+  }
+
+  async renderProjectKnowledgeList(projectId = null, query = null) {
+    const container = document.getElementById('projectKnowledgeList');
+    if (!container) return;
+    const targetId = projectId || this.currentProject?.id;
+    const searchInput = document.getElementById('projectKnowledgeSearchInput');
+    if (searchInput && !searchInput.dataset.kbBound) {
+      searchInput.dataset.kbBound = '1';
+      let timer = null;
+      searchInput.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => this.renderProjectKnowledgeList(null, searchInput.value.trim()), 150);
+      });
+    }
+    if (!targetId) {
+      container.textContent = 'Select a project to view its knowledge base.';
+      return;
+    }
+    const api = window.electronAPI;
+    if (!api?.listLongTermMemories) return;
+    const effectiveQuery = query !== null ? query : searchInput?.value?.trim() || '';
+    const res = effectiveQuery
+      ? await api.searchLongTermMemories({
+          query: effectiveQuery,
+          projectId: targetId,
+          scopeMode: 'project_only',
+          limit: 30,
+        })
+      : await api.listLongTermMemories({ projectId: targetId, limit: 30 });
+    const entries = Array.isArray(res?.memories) ? res.memories : [];
+    container.textContent = '';
+    if (!entries.length) {
+      const empty = document.createElement('p');
+      empty.style.cssText = 'opacity:0.75;font-size:12px;margin:4px 0;';
+      empty.textContent = effectiveQuery ? 'No matching project knowledge.' : 'No project knowledge entries yet.';
+      container.appendChild(empty);
+      return;
+    }
+    for (const item of entries) {
+      const row = document.createElement('div');
+      row.style.cssText =
+        'padding:6px 8px;margin-bottom:6px;border:1px solid var(--border-color,#444);border-radius:6px;font-size:12px;cursor:pointer;';
+      const head = document.createElement('div');
+      head.style.fontWeight = '600';
+      head.textContent = `[${item.entryType || item.category}] ${item.title || item.content.slice(0, 50)}`;
+      const sum = document.createElement('div');
+      sum.style.cssText = 'opacity:0.8;margin-top:2px;';
+      sum.textContent = (item.summary || item.content).slice(0, 120);
+      row.append(head, sum);
+      row.addEventListener('click', () => {
+        api.openKnowledgeBaseManager?.({ projectId: targetId, itemId: item.id });
+      });
+      container.appendChild(row);
+    }
+  }
+
+  openProjectKnowledgeManager(projectId = null) {
+    const targetId = projectId || this.currentProject?.id || null;
+    window.electronAPI?.openKnowledgeBaseManager?.(targetId ? { projectId: targetId } : {});
+  }
+
+  async syncProjectKnowledgeFolderFromUI(projectId = null) {
+    const targetId = projectId || this.currentProject?.id;
+    if (!targetId || !window.electronAPI?.syncProjectKnowledgeFolder) return;
+    const res = await window.electronAPI.syncProjectKnowledgeFolder(targetId);
+    if (res?.success && res.synced) {
+      this.showNotification?.(`Synced ${res.count} knowledge entries to ${res.directory}`, 'success');
+    } else {
+      this.showNotification?.(
+        `Folder sync skipped: ${res?.reason || res?.error || 'project has no folder on disk'}`,
+        'warning'
+      );
+    }
   }
 
   async exportHandoffBundleFromUI(projectId = null) {
