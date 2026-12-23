@@ -1916,14 +1916,22 @@ class StrictAutomaticEvaluator {
       }
     }
     // Keep the preflight in the contract so its schema, arguments and order are checked.
-    const preflight = plan?.optionalPreflight;
-    if (test.assertCallOnly && preflight && calls[0]?.tool_name === preflight.tool_name) {
+    const preflights = Array.isArray(plan?.optionalPreflight)
+      ? plan.optionalPreflight
+      : plan?.optionalPreflight
+        ? [plan.optionalPreflight]
+        : [];
+    const matchedPreflight =
+      test.assertCallOnly && preflights.length > 0
+        ? preflights.find(entry => calls[0]?.tool_name === entry.tool_name)
+        : null;
+    if (matchedPreflight) {
       test = {
         ...test,
         expectedResult: {
           ...plan,
-          tool_sequence: [preflight.tool_name, plan.tool_name],
-          parameters: [preflight.parameters, plan.parameters],
+          tool_sequence: [matchedPreflight.tool_name, plan.tool_name],
+          parameters: [matchedPreflight.parameters, plan.parameters],
           requireToolOrder: true,
         },
       };

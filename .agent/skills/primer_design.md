@@ -113,12 +113,14 @@ steps:
 
   - id: specificity_forward
     description: >-
-      Scan the loaded genome for forward-primer binding sites. With no templateSequence the
-      tool searches the active genome, which is the specificity question that matters here.
+      Scan the loaded chromosome for forward-primer binding sites. Pass chromosome (without
+      templateSequence or start/end) to search the full chromosome rather than only the current
+      viewport (±5 kb).
     tool: find_primer_binding_sites
     condition: '{{input.check_specificity}} == true'
     parameters:
       sequence: '{{steps.pair.forward.sequence}}'
+      chromosome: '{{steps.pair.target.chromosome}}'
       scoringMode: 'thermodynamic'
       maxMismatches: 3
       max3PrimeMismatches: 1
@@ -127,11 +129,12 @@ steps:
     store_result_as: fwd_sites
 
   - id: specificity_reverse
-    description: 'Scan the loaded genome for reverse-primer binding sites'
+    description: 'Scan the loaded chromosome for reverse-primer binding sites'
     tool: find_primer_binding_sites
     condition: '{{input.check_specificity}} == true'
     parameters:
       sequence: '{{steps.pair.reverse.sequence}}'
+      chromosome: '{{steps.pair.target.chromosome}}'
       scoringMode: 'thermodynamic'
       maxMismatches: 3
       max3PrimeMismatches: 1
@@ -215,7 +218,9 @@ agent_notes: |
   - upstream/downstream are biological, not coordinate-based. On a reverse-strand gene,
     upstream means HIGHER coordinates. design_primers already handles this; do not flip it.
   - find_primer_binding_sites takes ONE primer per call, so the forward and reverse checks are
-    two separate calls. Omit templateSequence to search the loaded genome.
+    two separate calls. Pass chromosome (and omit templateSequence/start/end) to scan the entire
+    loaded chromosome for off-target binding sites; omitting both templateSequence and chromosome
+    only searches around the current viewing region (±5000 bp).
   - Exactly one binding site per primer is the specific case. Two or more means possible
     off-target amplification: report the extra sites with their coordinates and Tm, and offer to
     redesign with a tighter Tm window or a shifted target interval.

@@ -191,7 +191,24 @@ const PRIMER_TOOL_SCHEMAS = {
         templateSequence: {
           type: 'string',
           description:
-            'Optional. The larger template DNA sequence to search within. If not provided, the tool will automatically search the current active genome or chromosome.',
+            'Optional. A custom template DNA sequence to search within. Omit when searching the current view — by default (when neither templateSequence nor chromosome is provided), the tool automatically searches around the current viewing region (viewingRegion ± 5000 bp) without needing a prior get_sequence call.',
+        },
+        chromosome: {
+          type: 'string',
+          description:
+            'Optional. Exact chromosome/contig name from the loaded genome to search. When provided without start/end, searches the entire chromosome for off-target binding sites.',
+        },
+        start: {
+          type: 'number',
+          description:
+            'Optional. 1-based start coordinate when searching a specific interval on chromosome (defaults to 1).',
+          minimum: 1,
+        },
+        end: {
+          type: 'number',
+          description:
+            'Optional. 1-based end coordinate when searching a specific interval on chromosome (defaults to chromosome length).',
+          minimum: 1,
         },
         maxMismatches: {
           type: 'number',

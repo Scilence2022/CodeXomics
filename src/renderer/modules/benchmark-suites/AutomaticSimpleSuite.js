@@ -1629,7 +1629,10 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
           this.prepareAnnotations(context, { seed: { name: 'fakG', type: 'gene', start: 500000, end: 501500 } }),
         expectedResult: {
           tool_name: 'delete_annotation',
-          optionalPreflight: { tool_name: 'get_annotation', parameters: { identifier: 'fakG' } },
+          optionalPreflight: [
+            { tool_name: 'get_annotation', parameters: { identifier: 'fakG' } },
+            { tool_name: 'search_annotations', parameters: { query: 'fakG' } },
+          ],
           parameters: {
             identifier: 'fakG',
           },
