@@ -555,6 +555,22 @@ class SequenceUtils {
     container.addEventListener('click', primerClickHandler);
     container._primerSelectClickHandler = primerClickHandler;
 
+    const existingPrimerContextMenuHandler = container._primerContextMenuHandler;
+    if (existingPrimerContextMenuHandler) {
+      container.removeEventListener('contextmenu', existingPrimerContextMenuHandler);
+    }
+
+    const primerContextMenuHandler = event => {
+      const target = event.target.closest?.('.primer-select-target');
+      if (!target || !container.contains(target)) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      this.handlePrimerContextMenu(event, target);
+    };
+    container.addEventListener('contextmenu', primerContextMenuHandler);
+    container._primerContextMenuHandler = primerContextMenuHandler;
+
     console.log('✅ [SequenceUtils] Cursor mouseleave handler attached (persistence mode)');
   }
 
@@ -565,6 +581,469 @@ class SequenceUtils {
       return;
     }
     this.genomeBrowser.selectPrimer?.(primer);
+  }
+
+  handlePrimerContextMenu(event, target) {
+    const primer = this.findPrimerFromSelectTarget(target);
+    if (!primer) {
+      console.warn('⚠️ [SequenceUtils] Could not resolve right-clicked primer:', target?.dataset || {});
+      return;
+    }
+    this.showPrimerContextMenu(event, primer);
+  }
+
+  resolvePrimerId(primer) {
+    if (!primer) return null;
+    return primer.primerId || primer.sourcePrimer?.id || primer.id || null;
+  }
+
+  getPrimerFullSequence(primer) {
+    if (!primer) return '';
+    return String(primer.sequence || primer.sourcePrimer?.sequence || this.getPrimerSequence(primer) || '')
+      .toUpperCase()
+      .replace(/[^ATCGN]/g, '');
+  }
+
+  _notifyPrimerAction(message, type = 'info') {
+    if (typeof this.genomeBrowser?.showNotification === 'function') {
+      this.genomeBrowser.showNotification(message, type);
+    } else if (typeof this.genomeBrowser?.uiManager?.updateStatus === 'function') {
+      this.genomeBrowser.uiManager.updateStatus(message, {
+        highlight: true,
+        color: type === 'error' ? '#ef4444' : '#10b981',
+        duration: 3500,
+      });
+    } else if (typeof this.genomeBrowser?.updateStatus === 'function') {
+      this.genomeBrowser.updateStatus(message, {
+        highlight: true,
+        color: type === 'error' ? '#ef4444' : '#10b981',
+        duration: 3500,
+      });
+    }
+  }
+
+  async _copyPlainTextToClipboard(text, successMessage) {
+    if (!text) return false;
+    try {
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.writeText === 'function'
+      ) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
+      if (successMessage) this._notifyPrimerAction(successMessage, 'success');
+      return true;
+    } catch (error) {
+      console.error('❌ [SequenceUtils] Failed to copy primer text:', error);
+      this._notifyPrimerAction(`Failed to copy: ${error?.message || error}`, 'error');
+      return false;
+    }
+  }
+
+  closePrimerContextMenu() {
+    if (this._primerContextMenuCleanup) {
+      this._primerContextMenuCleanup();
+      this._primerContextMenuCleanup = null;
+    }
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('.sequence-primer-context-menu').forEach(el => el.remove());
+    }
+    this._activePrimerContextMenu = null;
+  }
+
+  showPrimerContextMenu(event, primer) {
+    if (typeof document === 'undefined' || !primer) return null;
+
+    this.closePrimerContextMenu();
+    document.querySelectorAll('.gene-context-menu').forEach(el => el.remove());
+
+    const name = this.getFeatureDisplayName(primer);
+    const isReverse = primer.strand === -1 || primer.strand === '-';
+    const strandSymbol = isReverse ? '-' : '+';
+    const start = Math.min(primer.start, primer.end);
+    const end = Math.max(primer.start, primer.end);
+    const siteLength = Math.max(1, end - start + 1);
+    const chromosome = primer.chromosome || this.genomeBrowser?.currentChromosome || '';
+    const oligo = this.getPrimerFullSequence(primer);
+    const primerId = this.resolvePrimerId(primer);
+    const storedPrimer = primerId ? this.genomeBrowser?.primerManager?.getPrimer?.(primerId) : null;
+    const mismatchCount = Array.isArray(primer.mismatches) ? primer.mismatches.length : 0;
+
+    const menu = document.createElement('div');
+    menu.className = 'sequence-primer-context-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', `Primer actions for ${name}`);
+
+    // Compact header identifying the right-clicked primer
+    const header = document.createElement('div');
+    header.className = 'sequence-primer-context-menu-header';
+
+    const titleRow = document.createElement('div');
+    titleRow.className = 'sequence-primer-context-menu-title';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'sequence-primer-context-menu-name';
+    nameSpan.textContent = name;
+    nameSpan.title = name;
+    const strandBadge = document.createElement('span');
+    strandBadge.className = `sequence-primer-context-menu-strand ${isReverse ? 'reverse' : 'forward'}`;
+    strandBadge.textContent = isReverse ? '3′←5′ (-)' : '5′→3′ (+)';
+    titleRow.append(nameSpan, strandBadge);
+
+    const metaRow = document.createElement('div');
+    metaRow.className = 'sequence-primer-context-menu-meta';
+    const metaParts = [
+      `${chromosome ? `${chromosome}:` : ''}${start.toLocaleString()}-${end.toLocaleString()}`,
+      `${oligo ? oligo.length : siteLength} bp`,
+    ];
+    if (Number.isFinite(primer.tm)) metaParts.push(`Tm ${primer.tm.toFixed(1)}°C`);
+    if (mismatchCount > 0) metaParts.push(`${mismatchCount} mm`);
+    metaRow.textContent = metaParts.join(' · ');
+
+    header.append(titleRow, metaRow);
+    menu.appendChild(header);
+
+    const canEdit = Boolean(storedPrimer || (primerId && this.genomeBrowser?.primerLibraryUI?.openEdit));
+    const canZoom = Boolean(this.genomeBrowser?.navigationManager?.navigateToPosition);
+    const canHighlight = typeof this.genomeBrowser?.highlightGeneSequence === 'function';
+    const canOpenLibrary = typeof this.genomeBrowser?.primerLibraryUI?.open === 'function';
+
+    const items = [
+      {
+        id: 'view-details',
+        label: 'View Details',
+        icon: 'fas fa-info-circle',
+        action: () => {
+          this.genomeBrowser.selectPrimer?.(primer);
+        },
+      },
+      {
+        id: 'edit-primer',
+        label: 'Edit Primer',
+        icon: 'fas fa-edit',
+        disabled: !canEdit,
+        action: () => {
+          this.genomeBrowser.selectPrimer?.(primer);
+          if (typeof this.genomeBrowser?.primerDetailsPanel?.openInlineEditor === 'function' && storedPrimer) {
+            this.genomeBrowser.primerDetailsPanel.openInlineEditor();
+          } else if (primerId && typeof this.genomeBrowser?.primerLibraryUI?.openEdit === 'function') {
+            this.genomeBrowser.primerLibraryUI.openEdit(primerId);
+          }
+        },
+      },
+      {
+        id: 'zoom-to-primer',
+        label: 'Zoom to Primer',
+        icon: 'fas fa-search-plus',
+        disabled: !canZoom,
+        action: () => {
+          const padding = Math.max(200, siteLength * 3);
+          const zoomStart = Math.max(1, start - padding);
+          const zoomEnd = end + padding;
+          const result = this.genomeBrowser.navigationManager.navigateToPosition(chromosome, zoomStart, zoomEnd);
+          if (result && result.success === false) {
+            this._notifyPrimerAction(result.error || 'Could not zoom to primer', 'error');
+          } else {
+            this.scrollToPosition?.(start - 1, 'center');
+          }
+        },
+      },
+      { separator: true },
+      {
+        id: 'copy-sequence',
+        label: "Copy Sequence (5'→3')",
+        icon: 'fas fa-copy',
+        disabled: !oligo,
+        action: () => {
+          void this._copyPlainTextToClipboard(oligo, `Copied primer sequence (${oligo.length} bp)`);
+        },
+      },
+      {
+        id: 'copy-revcomp',
+        label: 'Copy Reverse Complement',
+        icon: 'fas fa-exchange-alt',
+        disabled: !oligo,
+        action: () => {
+          const revComp = this.getReverseComplement(oligo);
+          void this._copyPlainTextToClipboard(revComp, `Copied reverse complement (${revComp.length} bp)`);
+        },
+      },
+      {
+        id: 'copy-info',
+        label: 'Copy Binding Info',
+        icon: 'fas fa-clipboard-list',
+        action: () => {
+          const lines = [
+            `Primer: ${name}`,
+            `Position: ${chromosome ? `${chromosome}:` : ''}${start}-${end} (${strandSymbol})`,
+            `Length: ${oligo ? oligo.length : siteLength} bp`,
+          ];
+          if (oligo) lines.splice(1, 0, `Sequence (5'-3'): ${oligo}`);
+          if (Number.isFinite(primer.tm)) lines.push(`Tm: ${primer.tm.toFixed(1)}°C`);
+          if (mismatchCount > 0) lines.push(`Mismatches: ${mismatchCount}`);
+          void this._copyPlainTextToClipboard(lines.join('\n'), `Copied info for "${name}"`);
+        },
+      },
+      {
+        id: 'highlight-binding',
+        label: 'Highlight Binding Region',
+        icon: 'fas fa-highlighter',
+        disabled: !canHighlight,
+        action: () => {
+          this.genomeBrowser.highlightGeneSequence?.(primer);
+        },
+      },
+    ];
+
+    if (canOpenLibrary) {
+      items.push(
+        { separator: true },
+        {
+          id: 'open-library',
+          label: 'Open Primer Library',
+          icon: 'fas fa-book-open',
+          action: () => {
+            this.genomeBrowser.primerLibraryUI.open();
+          },
+        }
+      );
+    }
+
+    items.push(
+      { separator: true },
+      {
+        id: 'delete-primer',
+        label: 'Delete Primer',
+        icon: 'fas fa-trash-alt',
+        danger: true,
+        action: () => {
+          void this.deletePrimerFromSequenceTrack(primer);
+        },
+      }
+    );
+
+    const buttons = [];
+    for (const item of items) {
+      if (item.separator) {
+        const sep = document.createElement('div');
+        sep.className = 'sequence-primer-context-menu-separator';
+        sep.setAttribute('role', 'separator');
+        menu.appendChild(sep);
+        continue;
+      }
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `sequence-primer-context-menu-item${item.danger ? ' danger' : ''}`;
+      btn.setAttribute('role', 'menuitem');
+      btn.dataset.action = item.id;
+      if (item.disabled) btn.disabled = true;
+
+      const icon = document.createElement('i');
+      icon.className = item.icon;
+      icon.setAttribute('aria-hidden', 'true');
+
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = item.label;
+      labelSpan.setAttribute('data-i18n-copy', '');
+
+      btn.append(icon, labelSpan);
+      btn.addEventListener('click', clickEvent => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+        if (btn.disabled) return;
+        this.closePrimerContextMenu();
+        item.action();
+      });
+
+      menu.appendChild(btn);
+      if (!item.disabled) buttons.push(btn);
+    }
+
+    menu.style.left = `${event.clientX ?? 0}px`;
+    menu.style.top = `${event.clientY ?? 0}px`;
+    document.body.appendChild(menu);
+
+    if (typeof window !== 'undefined' && window.i18nManager?.updateDOM) {
+      window.i18nManager.updateDOM(menu);
+    }
+
+    // Clamp menu position inside viewport bounds
+    const rect = menu.getBoundingClientRect();
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
+    const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0;
+    if (viewportWidth > 0 && rect.width > 0) {
+      let left = event.clientX ?? 0;
+      if (left + rect.width + 8 > viewportWidth) {
+        left = Math.max(8, viewportWidth - rect.width - 8);
+      }
+      menu.style.left = `${Math.max(8, left)}px`;
+    }
+    if (viewportHeight > 0 && rect.height > 0) {
+      let top = event.clientY ?? 0;
+      if (top + rect.height + 8 > viewportHeight) {
+        top = Math.max(8, viewportHeight - rect.height - 8);
+      }
+      menu.style.top = `${Math.max(8, top)}px`;
+    }
+
+    const onKeyDown = keyEvent => {
+      if (keyEvent.key === 'Escape') {
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        this.closePrimerContextMenu();
+        return;
+      }
+      if (!buttons.length) return;
+      const activeIdx = buttons.indexOf(document.activeElement);
+      if (keyEvent.key === 'ArrowDown') {
+        keyEvent.preventDefault();
+        buttons[(activeIdx + 1 + buttons.length) % buttons.length]?.focus();
+      } else if (keyEvent.key === 'ArrowUp') {
+        keyEvent.preventDefault();
+        buttons[(activeIdx <= 0 ? buttons.length : activeIdx) - 1]?.focus();
+      } else if (keyEvent.key === 'Home') {
+        keyEvent.preventDefault();
+        buttons[0]?.focus();
+      } else if (keyEvent.key === 'End') {
+        keyEvent.preventDefault();
+        buttons[buttons.length - 1]?.focus();
+      }
+    };
+
+    const onOutsidePointerDown = pointerEvent => {
+      if (!menu.contains(pointerEvent.target)) {
+        this.closePrimerContextMenu();
+      }
+    };
+
+    const onDismissEvent = () => {
+      this.closePrimerContextMenu();
+    };
+
+    const scrollContainer = this.sequenceLayout?.container || null;
+    document.addEventListener('pointerdown', onOutsidePointerDown, true);
+    document.addEventListener('mousedown', onOutsidePointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', onDismissEvent);
+      window.addEventListener('blur', onDismissEvent);
+    }
+    if (scrollContainer) {
+      scrollContainer.addEventListener('scroll', onDismissEvent, { passive: true });
+    }
+
+    this._activePrimerContextMenu = menu;
+    this._primerContextMenuCleanup = () => {
+      document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+      document.removeEventListener('mousedown', onOutsidePointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', onDismissEvent);
+        window.removeEventListener('blur', onDismissEvent);
+      }
+      if (scrollContainer) {
+        scrollContainer.removeEventListener('scroll', onDismissEvent);
+      }
+    };
+
+    return menu;
+  }
+
+  async deletePrimerFromSequenceTrack(primer) {
+    if (!primer) return false;
+    const name = this.getFeatureDisplayName(primer);
+    const primerId = this.resolvePrimerId(primer);
+    const chromosome = primer.chromosome || this.genomeBrowser?.currentChromosome || '';
+    const manager = this.genomeBrowser?.primerManager;
+    const hasPair = Boolean(primerId && manager?.getPairForPrimer?.(primerId));
+
+    const confirmMessage = hasPair
+      ? `Delete primer "${name}"? This will also remove any primer pair that uses it.`
+      : `Delete primer "${name}"?`;
+    if (typeof confirm === 'function' && !confirm(confirmMessage)) {
+      return false;
+    }
+
+    let removed = false;
+    try {
+      if (manager && primerId && manager.getPrimer?.(primerId)) {
+        removed = Boolean(await manager.removePrimer(primerId));
+      } else if (typeof this.genomeBrowser?.deletePrimerAnnotations === 'function') {
+        const isReverse = primer.strand === -1 || primer.strand === '-';
+        const count = await this.genomeBrowser.deletePrimerAnnotations(chromosome, candidate => {
+          const candidateId = this.resolvePrimerId(candidate);
+          if (primerId && candidateId && String(candidateId) === String(primerId)) return true;
+          const candidateReverse = candidate.strand === -1 || candidate.strand === '-';
+          return candidate.start === primer.start && candidate.end === primer.end && candidateReverse === isReverse;
+        });
+        removed = count > 0;
+      } else if (chromosome) {
+        const isReverse = primer.strand === -1 || primer.strand === '-';
+        const removeFrom = collection => {
+          if (!Array.isArray(collection?.[chromosome])) return 0;
+          const before = collection[chromosome].length;
+          collection[chromosome] = collection[chromosome].filter(feature => {
+            const type = String(feature?.type || '').toLowerCase();
+            if (type !== 'primer' && type !== 'primer_bind') return true;
+            if (primerId && feature.id != null && String(feature.id) === String(primerId)) return false;
+            const featureReverse = feature.strand === -1 || feature.strand === '-';
+            return !(feature.start === primer.start && feature.end === primer.end && featureReverse === isReverse);
+          });
+          return before - collection[chromosome].length;
+        };
+        const removedAnnotations = removeFrom(this.genomeBrowser?.currentAnnotations);
+        const removedUserFeatures = removeFrom(this.genomeBrowser?.userDefinedFeatures);
+        removed = removedAnnotations > 0 || removedUserFeatures > 0;
+      }
+    } catch (error) {
+      console.error('❌ [SequenceUtils] Failed to delete primer:', error);
+      this._notifyPrimerAction(`Failed to delete primer "${name}": ${error?.message || error}`, 'error');
+      return false;
+    }
+
+    if (!removed) {
+      this._notifyPrimerAction(`Could not find primer "${name}" to delete`, 'error');
+      return false;
+    }
+
+    // Clear selection & Primer Details sidebar if the deleted primer was selected
+    const selected = this.genomeBrowser?.selectedPrimer;
+    const selectedId = this.resolvePrimerId(selected);
+    const sameSelected =
+      Boolean(selected) &&
+      ((primerId && selectedId && String(selectedId) === String(primerId)) ||
+        (selected.start === primer.start &&
+          selected.end === primer.end &&
+          (selected.strand === -1 || selected.strand === '-') === (primer.strand === -1 || primer.strand === '-')));
+    if (sameSelected) {
+      this.genomeBrowser.clearGeneSelection?.();
+    }
+
+    this.clearRenderCache();
+    this.genomeBrowser?.primerLibraryUI?.refresh?.();
+
+    const seq = chromosome ? this.genomeBrowser?.currentSequence?.[chromosome] : null;
+    // PrimerManager.refreshPrimerViews() only re-renders the sequence track when
+    // visibleTracks has 'sequence'; ensure the Sequence Track updates in all layouts.
+    if (chromosome && seq && !(manager && this.genomeBrowser?.visibleTracks?.has('sequence'))) {
+      this.displayEnhancedSequence(chromosome, seq);
+    }
+    if (!manager && chromosome && seq && typeof this.genomeBrowser?.displayGenomeView === 'function') {
+      this.genomeBrowser.displayGenomeView(chromosome, seq);
+    }
+
+    this._notifyPrimerAction(`Deleted primer "${name}"`, 'success');
+    return true;
   }
 
   findPrimerFromSelectTarget(target) {
@@ -2076,7 +2555,10 @@ class SequenceUtils {
     return Boolean(this.genomeBrowser.getQualifierValue?.(feature?.qualifiers, 'translation'));
   }
 
-  getSequenceLineOffsets(lineFeatures, { baseHeight, proteinHeight, primerHeight, restrictionHeight = 20, indicatorHeight = 0 }) {
+  getSequenceLineOffsets(
+    lineFeatures,
+    { baseHeight, proteinHeight, primerHeight, restrictionHeight = 20, indicatorHeight = 0 }
+  ) {
     const offsets = new Float64Array(lineFeatures.length + 1);
     lineFeatures.forEach(({ cds, primerLanes, restrictionSites, indicators = [] }, index) => {
       // The measured base row already includes one indicator strip.
