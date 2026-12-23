@@ -112,7 +112,7 @@ function decodeXmlEntities(text) {
 function normalizeWhitespace(text) {
   return String(text || '')
     .replace(/\r\n?/g, '\n')
-    .replace(/\u0000/g, '')
+    .replaceAll('\0', '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();

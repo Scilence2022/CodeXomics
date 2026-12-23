@@ -1557,14 +1557,15 @@ class BuiltInToolsIntegration {
     return {
       // Direct file path patterns
       file_path:
-        /[\w\-\\./]+\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)$/i,
+        /[\w\-\\./]+\.(fasta|fa|fas|fna|genbank|gbk|gbff|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)$/i,
 
       // Quoted file paths
       quoted_path:
-        /"[^"]*\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)"/i,
+        /"[^"]*\.(fasta|fa|fas|fna|genbank|gbk|gbff|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)"/i,
 
       // Load commands with file types
-      load_genome: /(load|open|import)\s+(genome|fasta|genbank|gbk|gb)\s+(file)?/i,
+      load_genome:
+        /\b(load|open|import)\s+.*?\b(genomes?|fasta|fa|fas|fna|genbank|gbk|gbff|gb)\b|(?:打开|加载|载入|导入).*?(?:基因组|fasta|fa|fas|fna|genbank|gbk|gbff|gb)/i,
       load_annotation: /\b(load|open|import)\s+.*?\b(annotations?|gff|bed|gtf)\b/i,
       load_variant: /(load|open|import)\s+(variant|vcf|mutation)\s+(file)?/i,
       load_reads: /(load|open|import)\s+(reads|sam|bam|alignment)\s+(file)?/i,
@@ -1572,11 +1573,11 @@ class BuiltInToolsIntegration {
       load_operon: /(load|open|import)\s+(operon|operons|regulatory)\s+(file)?/i,
 
       // Generic file loading
-      load_file: /(load|open|import)\s+(file|data)/i,
+      load_file: /\b(load|open|import)\s+.*?\b(files?|data)\b|(?:打开|加载|载入|导入).*?(?:文件|数据)/i,
 
       // File extensions in context
       has_extension:
-        /\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)/i,
+        /\.(fasta|fa|fas|fna|genbank|gbk|gbff|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)/i,
     };
   }
 
@@ -1882,7 +1883,12 @@ class BuiltInToolsIntegration {
         console.log(`🎯 [Built-in Tools] File loading pattern detected: ${patternName}`);
 
         // Add relevant file loading tools based on pattern
-        if (patternName.includes('genome') || queryLower.includes('fasta') || queryLower.includes('genbank')) {
+        if (
+          patternName.includes('genome') ||
+          /\b(fasta|fa|fas|fna|genbank|gbk|gbff|gb)\b/i.test(queryLower) ||
+          /\.(fasta|fa|fas|fna|genbank|gbk|gbff|gb)(?:\.gz)?\b/i.test(queryLower) ||
+          /基因组/.test(query)
+        ) {
           relevantTools.push({
             name: 'load_genome_file',
             confidence: 0.95,

@@ -239,15 +239,61 @@ describe('agent loop', () => {
       harness.chatManager.dynamicToolsEnabled = true;
       harness.chatManager.dynamicTools = { getAllTools: async () => catalog };
 
+      const thinkingMessages = [];
+      harness.chatManager.showThinkingProcess = true;
+      harness.chatManager.updateThinkingMessage = message => thinkingMessages.push(message);
+
       await harness.send('List all available tools and then zoom in.');
 
       expect(harness.toolCalls.map(call => call.tool_name)).toEqual(['list_available_tools', 'zoom_in']);
+      expect(thinkingMessages).toContain(
+        '♻️ Ignored 1 duplicate tool instance(s) from this response: list_available_tools'
+      );
       const result = harness.requests[1].find(message => message.role === 'tool');
       const inventory = JSON.parse(result.content.split('\n')[0]);
       expect(inventory.total_tools).toBe(214);
       expect(inventory.categories.navigation.tools).toEqual(catalog.slice(0, 200).map(tool => tool.name));
       expect(inventory.categories.sequence.tools).toEqual(catalog.slice(200).map(tool => tool.name));
       expect(result.content.length).toBeLessThan(8192);
+    });
+
+    it('advertises a tool looked up by exact tool_name in currentNativeTools for the next round', async () => {
+      const Adapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter');
+      const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
+      const adapter = new Adapter(manifest, { agentSystemEnabled: false });
+
+      const harness = createAgentLoopHarness({
+        responses: [
+          openAiToolCall('list_available_tools', { tool_name: 'load_genome_file' }),
+          openAiToolCall('load_genome_file', { filePath: 'ecoli.gbk' }),
+          'Loaded ecoli.gbk.',
+        ],
+        tools: {
+          list_available_tools: parameters => harness.chatManager.listAvailableTools(parameters),
+          load_genome_file: parameters => ({ success: true, filePath: parameters.filePath }),
+        },
+      });
+      harness.chatManager.dynamicToolsEnabled = true;
+      harness.chatManager.dynamicTools = adapter;
+      const listDef = adapter.getToolDefinition('list_available_tools');
+      harness.chatManager.currentNativeTools = [adapter.toNativeFunctionTool(listDef)];
+      harness.chatManager.lastSystemPromptMetadata = {
+        selectedTools: [{ name: 'list_available_tools', category: 'system' }],
+        selectedToolCount: 1,
+      };
+
+      const answer = await harness.send('打开项目里的ECOLI gbk文件');
+
+      expect(answer).toContain('ecoli.gbk');
+      expect(harness.toolCalls.map(call => call.tool_name)).toEqual(['list_available_tools', 'load_genome_file']);
+      expect(harness.chatManager.currentNativeTools.map(tool => tool.function.name)).toEqual([
+        'list_available_tools',
+        'load_genome_file',
+      ]);
+      expect(harness.chatManager.lastSystemPromptMetadata.selectedTools.map(tool => tool.name)).toEqual([
+        'list_available_tools',
+        'load_genome_file',
+      ]);
     });
   });
 

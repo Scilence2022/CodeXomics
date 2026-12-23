@@ -18,6 +18,7 @@ describe('model-facing tool contracts', () => {
 
   it.each([
     ['列出所有工具', 'list_available_tools'],
+    ['打开项目里的ECOLI gbk文件', 'load_genome_file'],
     ['查看当前浏览器状态', 'get_current_state'],
     ['列出已加载的文件', 'get_loaded_files_list'],
     ['关闭当前视图', 'close_view'],
@@ -25,6 +26,13 @@ describe('model-facing tool contracts', () => {
     ['截取当前视图', 'capture_snapshot'],
   ])('grounds the first action for %s', (query, name) => {
     expect(adapter.selectRelevantTools(query, {}, 1)[0].name).toBe(name);
+  });
+
+  it('matches Chinese gbk file-open queries in BuiltInToolsIntegration', () => {
+    const BuiltInToolsIntegration = require('../../tools_registry/builtin_tools_integration');
+    const integration = new BuiltInToolsIntegration();
+    const matches = integration.analyzeBuiltInToolRelevance('打开项目里的ECOLI gbk文件');
+    expect(matches.some(item => item.name === 'load_genome_file')).toBe(true);
   });
 
   it('keeps a slot for the second Chinese instruction in a two-tool budget', () => {

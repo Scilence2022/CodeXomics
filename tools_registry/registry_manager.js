@@ -730,14 +730,15 @@ class ToolsRegistryManager {
     // Enhanced file loading detection with specific patterns
     const fileLoadingPatterns = {
       direct_path: /\/?(?:[\w.-]+\/)*[\w.-]+\.[a-z]{2,5}/i, // File path patterns
-      genome_loading: /(load|open|import)\s+(genome|fasta|genbank|gbk|gb)/i,
+      genome_loading:
+        /\b(load|open|import)\s+.*?\b(genomes?|fasta|fa|fas|fna|genbank|gbk|gbff|gb)\b|(?:打开|加载|载入|导入).*?(?:基因组|fasta|fa|fas|fna|genbank|gbk|gbff|gb)/i,
       annotation_loading: /\b(load|open|import)\s+.*?\b(annotations?|gff|bed|gtf)\b/i,
       variant_loading: /(load|open|import)\s+(variant|vcf|mutation)/i,
       reads_loading: /(load|open|import)\s+(reads|sam|bam|alignment)/i,
       wig_loading: /\b(load|open|import)\s+.*?\b(wig|wiggle|bigwig|bedgraph|bdg|tracks?)\b/i,
       operon_loading: /(load|open|import)\s+(operon|operons|regulatory)/i,
       file_extension:
-        /\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)$/i,
+        /\.(fasta|fa|fas|fna|genbank|gbk|gbff|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)$/i,
     };
 
     // Check for file loading patterns first (highest priority)
@@ -1357,7 +1358,10 @@ class ToolsRegistryManager {
           const queryLower = intent.query.toLowerCase();
           if (
             tool.subcategory === 'genome_loading' &&
-            (queryLower.includes('genome') || queryLower.includes('fasta') || queryLower.includes('genbank'))
+            (queryLower.includes('genome') ||
+              /\b(fasta|fa|fas|fna|genbank|gbk|gbff|gb)\b/i.test(queryLower) ||
+              /\.(fasta|fa|fas|fna|genbank|gbk|gbff|gb)(?:\.gz)?\b/i.test(queryLower) ||
+              /基因组/.test(intent.query))
           ) {
             score += 50;
           } else if (

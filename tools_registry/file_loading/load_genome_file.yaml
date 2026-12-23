@@ -4,7 +4,7 @@ description: 'Load genome files (FASTA/GenBank) directly with file path specific
 category: 'file_loading'
 subcategory: 'genome_loading'
 priority: 1
-keywords: ['genome', 'fasta', 'genbank', 'load', 'file', 'sequence', 'dna']
+keywords: ['genome', 'fasta', 'fa', 'fas', 'fna', 'genbank', 'gbk', 'gbff', 'gb', 'load', 'file', 'sequence', 'dna']
 execution_type: 'built-in'
 complexity: 'simple'
 
