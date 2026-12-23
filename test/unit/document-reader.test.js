@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +19,8 @@ const {
   extractDocumentFromFile,
   sliceExtractedDocument,
   readWorkspaceDocumentTab,
+  attachPdfResponseCapture,
+  getCapturedPdfBuffer,
 } = require('../../src/main/document-reader');
 const { registerWorkspaceChatIpcHandlers } = require('../../src/main/ipc-workspace-chat');
 const workspaceHostManager = require('../../src/main/workspace-host-manager');
@@ -237,9 +240,9 @@ describe('document-reader', () => {
     expect(rtf.fullText).toContain('Hello');
     expect(rtf.fullText).toContain('World');
 
-    await expect(
-      extractDocumentFromBuffer(Buffer.from('legacy binary'), { filePath: 'old.doc' })
-    ).rejects.toThrow(/\.docx or \.pdf/i);
+    await expect(extractDocumentFromBuffer(Buffer.from('legacy binary'), { filePath: 'old.doc' })).rejects.toThrow(
+      /\.docx or \.pdf/i
+    );
   });
 
   it('extracts PDF text from a Chromium PDF viewer citation tab using session.fetch and caches it', async () => {
@@ -253,7 +256,8 @@ describe('document-reader', () => {
       status: 200,
       url: 'https://watermark02.silverchair.com/11-21-7331.pdf?token=abc',
       headers: { get: name => (name.toLowerCase() === 'content-type' ? 'application/pdf' : null) },
-      arrayBuffer: async () => pdfBuffer.buffer.slice(pdfBuffer.byteOffset, pdfBuffer.byteOffset + pdfBuffer.byteLength),
+      arrayBuffer: async () =>
+        pdfBuffer.buffer.slice(pdfBuffer.byteOffset, pdfBuffer.byteOffset + pdfBuffer.byteLength),
     });
 
     const doc = {
@@ -391,5 +395,218 @@ describe('document-reader', () => {
     expect(zhHits.some(t => t.name === 'read_document')).toBe(true);
     const enHits = integration.analyzeBuiltInToolRelevance('Please summarize this PDF paper');
     expect(enHits.some(t => t.name === 'read_document')).toBe(true);
+  });
+
+  it('captures PDF bytes passively via CDP on initial load and reads without refetching', async () => {
+    const pdfBuffer = await buildSamplePdf([
+      ['Journal of Molecular Biology (1979) 131, 169-189', 'Ribosomal Protein Modification in Escherichia coli'],
+      ['The rimJ mutation maps at 31 minutes on the E. coli genetic map.'],
+    ]);
+    const pdfUrl = 'https://pdf.sciencedirectassets.com/272582/main.pdf?X-Amz-Security-Token=single-use';
+
+    let attached = false;
+    const dbg = Object.assign(new EventEmitter(), {
+      isAttached: () => attached,
+      attach: vi.fn(() => {
+        attached = true;
+      }),
+      detach: vi.fn(() => {
+        attached = false;
+      }),
+      sendCommand: vi.fn(async (method, params) => {
+        if (method === 'Fetch.getResponseBody' && params?.requestId === 'req-pdf') {
+          return { body: pdfBuffer.toString('base64'), base64Encoded: true };
+        }
+        return {};
+      }),
+    });
+
+    const sessionFetch = vi.fn().mockRejectedValue(new Error('Should never refetch captured PDF'));
+    const wc = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+      getURL: () => `${pdfUrl}#page=1`,
+      executeJavaScript: vi.fn().mockResolvedValue({
+        text: '',
+        totalTextLength: 0,
+        contentType: 'application/pdf',
+        url: `${pdfUrl}#page=1`,
+        title: 'PII: 0022-2836(79)90072-X',
+        pdfEmbedSrc: '',
+        hasPdfEmbed: true,
+      }),
+      session: { fetch: sessionFetch },
+      debugger: dbg,
+    });
+
+    expect(attachPdfResponseCapture(wc)).toBe(true);
+    expect(dbg.attach).toHaveBeenCalledWith('1.3');
+    expect(dbg.sendCommand).toHaveBeenCalledWith(
+      'Fetch.enable',
+      expect.objectContaining({ patterns: expect.any(Array) })
+    );
+
+    // Non-PDF HTML response should continue immediately without reading body
+    dbg.emit('message', {}, 'Fetch.requestPaused', {
+      requestId: 'req-html',
+      request: { url: 'https://www.sciencedirect.com/science/article/pii/002228367990072X' },
+      responseStatusCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
+    });
+
+    // Errored response should call Fetch.failRequest without hanging
+    dbg.emit('message', {}, 'Fetch.requestPaused', {
+      requestId: 'req-err',
+      request: { url: 'https://example.org/broken.pdf' },
+      responseErrorReason: 'ConnectionRefused',
+    });
+
+    // PDF response with Cache-Control: no-store should be captured and continued
+    dbg.emit('message', {}, 'Fetch.requestPaused', {
+      requestId: 'req-pdf',
+      request: { url: pdfUrl },
+      responseStatusCode: 200,
+      responseHeaders: [
+        { name: 'Content-Type', value: 'application/pdf' },
+        { name: 'Cache-Control', value: 'no-store' },
+      ],
+    });
+
+    await new Promise(resolve => setImmediate(resolve));
+
+    expect(dbg.sendCommand).toHaveBeenCalledWith('Fetch.continueResponse', { requestId: 'req-html' });
+    expect(dbg.sendCommand).toHaveBeenCalledWith('Fetch.failRequest', {
+      requestId: 'req-err',
+      errorReason: 'ConnectionRefused',
+    });
+    expect(dbg.sendCommand).toHaveBeenCalledWith('Fetch.getResponseBody', { requestId: 'req-pdf' });
+    expect(dbg.sendCommand).toHaveBeenCalledWith('Fetch.continueResponse', { requestId: 'req-pdf' });
+    expect(getCapturedPdfBuffer(wc, [`${pdfUrl}#page=1`])?.buffer.equals(pdfBuffer)).toBe(true);
+
+    const doc = {
+      contextId: 'document-sd-pdf',
+      title: 'PII: 0022-2836(79)90072-X',
+      kind: 'citation',
+      isDestroyed: () => false,
+      webContents: wc,
+    };
+
+    const result = await readWorkspaceDocumentTab(doc, { maxChars: 16000 });
+    expect(result.format).toBe('pdf');
+    expect(result.pageCount).toBe(2);
+    expect(result.text).toContain('Ribosomal Protein Modification in Escherichia coli');
+    expect(result.text).toContain('rimJ mutation maps at 31 minutes');
+    expect(sessionFetch).not.toHaveBeenCalled();
+
+    // Simulate DevTools detaching and closing -> capture should re-attach automatically
+    attached = false;
+    wc.emit('devtools-closed');
+    expect(dbg.attach).toHaveBeenCalledTimes(2);
+
+    wc.emit('destroyed');
+    expect(dbg.detach).toHaveBeenCalled();
+  });
+
+  it('falls back to page-context force-cache fetch when CDP capture is unavailable', async () => {
+    const pdfBuffer = await buildSamplePdf([['Cached in Chromium HTTP cache: rimJ acetyltransferase']]);
+    const pdfUrl = 'https://pdf.sciencedirectassets.com/cached/main.pdf';
+    const sessionFetch = vi.fn().mockRejectedValue(new Error('Should not hit session.fetch when page cache succeeds'));
+
+    const executeJavaScript = vi
+      .fn()
+      .mockResolvedValueOnce({
+        text: '',
+        totalTextLength: 0,
+        contentType: 'application/pdf',
+        url: pdfUrl,
+        title: 'main.pdf',
+        pdfEmbedSrc: '',
+        hasPdfEmbed: true,
+      })
+      .mockResolvedValueOnce({
+        base64: pdfBuffer.toString('base64'),
+        contentType: 'application/pdf',
+        finalUrl: pdfUrl,
+      });
+
+    const doc = {
+      contextId: 'document-page-cache',
+      title: 'main.pdf',
+      kind: 'citation',
+      isDestroyed: () => false,
+      webContents: {
+        isDestroyed: () => false,
+        getURL: () => pdfUrl,
+        executeJavaScript,
+        session: { fetch: sessionFetch },
+      },
+    };
+
+    const result = await readWorkspaceDocumentTab(doc, { maxChars: 16000 });
+    expect(result.format).toBe('pdf');
+    expect(result.text).toContain('rimJ acetyltransferase');
+    expect(sessionFetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects anti-bot HTML verification pages returned for a PDF tab without caching them', async () => {
+    const pdfBuffer = await buildSamplePdf([['Actual PDF body after reload']]);
+    const pdfUrl = 'https://pdf.sciencedirectassets.com/protected/main.pdf?token=expired';
+    const antiBotHtml = Buffer.from(
+      '<html><body><h1>Security verification</h1><p>Request Verification: In Progress</p></body></html>'
+    );
+
+    const sessionFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        url: pdfUrl,
+        headers: { get: name => (name.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null) },
+        arrayBuffer: async () =>
+          antiBotHtml.buffer.slice(antiBotHtml.byteOffset, antiBotHtml.byteOffset + antiBotHtml.byteLength),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        url: pdfUrl,
+        headers: { get: name => (name.toLowerCase() === 'content-type' ? 'application/pdf' : null) },
+        arrayBuffer: async () =>
+          pdfBuffer.buffer.slice(pdfBuffer.byteOffset, pdfBuffer.byteOffset + pdfBuffer.byteLength),
+      });
+
+    const doc = {
+      contextId: 'document-antibot-pdf',
+      title: 'protected.pdf',
+      kind: 'citation',
+      isDestroyed: () => false,
+      webContents: {
+        isDestroyed: () => false,
+        getURL: () => pdfUrl,
+        executeJavaScript: vi.fn().mockImplementation(script => {
+          if (String(script).includes('document.querySelector')) {
+            return Promise.resolve({
+              text: '',
+              totalTextLength: 0,
+              contentType: 'application/pdf',
+              url: pdfUrl,
+              title: 'protected.pdf',
+              pdfEmbedSrc: '',
+              hasPdfEmbed: true,
+            });
+          }
+          return Promise.resolve(null);
+        }),
+        session: { fetch: sessionFetch },
+      },
+    };
+
+    const blocked = await readWorkspaceDocumentTab(doc, { maxChars: 16000 });
+    expect(blocked.format).toBe('pdf');
+    expect(blocked.text).toBe('');
+    expect(blocked.note).toMatch(/security verification|anti-bot/i);
+
+    // Subsequent attempt must not be poisoned by the failed anti-bot HTML response
+    const recovered = await readWorkspaceDocumentTab(doc, { maxChars: 16000 });
+    expect(recovered.format).toBe('pdf');
+    expect(recovered.text).toContain('Actual PDF body after reload');
   });
 });
