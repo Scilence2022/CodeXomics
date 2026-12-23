@@ -267,9 +267,12 @@ class BaseCompositionAnalyzer {
 
   _defaultPosition() {
     const gb = this.genomeBrowser || {};
-    const sel = gb.currentSequenceSelection;
+    const manual = gb.currentSequenceSelection?.active !== false ? gb.currentSequenceSelection : null;
+    const shared = gb.sequenceSelection?.active ? gb.sequenceSelection : null;
+    const sel = manual || shared;
     if (sel && Number.isFinite(Number(sel.start))) {
-      return Math.round(Number(sel.start)); // already 1-based
+      const offset = sel.coordinateSystem === 'zero-based-inclusive' ? 1 : 0;
+      return Math.round(Number(sel.start)) + offset; // 1-based
     }
     const pos = gb.currentPosition;
     if (pos && Number.isFinite(Number(pos.start)) && Number.isFinite(Number(pos.end))) {

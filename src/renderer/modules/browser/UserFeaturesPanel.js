@@ -212,21 +212,25 @@ class UserFeaturesPanel {
     // Populate chromosome dropdown
     browser.populateChromosomeSelectForFeature(chromosomeSelect);
 
-    // Handle sequence selection
-    if (browser.currentSequenceSelection && !browser.currentSequenceSelection.wrapsOrigin) {
-      const { chromosome } = browser.currentSequenceSelection;
-      const offset = browser.currentSequenceSelection.coordinateSystem === 'zero-based-inclusive' ? 1 : 0;
-      const start = Math.min(browser.currentSequenceSelection.start, browser.currentSequenceSelection.end) + offset;
-      const end = Math.max(browser.currentSequenceSelection.start, browser.currentSequenceSelection.end) + offset;
-      if (chromosomeSelect) chromosomeSelect.value = chromosome;
+    // Handle sequence selection (prefer manual selection, fall back to active shared selection)
+    const manualSelection = browser.currentSequenceSelection?.active !== false ? browser.currentSequenceSelection : null;
+    const sharedSelection = browser.sequenceSelection?.active ? browser.sequenceSelection : null;
+    const activeSelection = manualSelection || sharedSelection;
+
+    if (activeSelection && !activeSelection.wrapsOrigin && !(activeSelection.segments?.length > 1) && Number.isFinite(Number(activeSelection.start)) && Number.isFinite(Number(activeSelection.end))) {
+      const chromosome = activeSelection.chromosome || document.getElementById('chromosomeSelect')?.value;
+      const offset = activeSelection.coordinateSystem === 'zero-based-inclusive' ? 1 : 0;
+      const start = Math.min(Number(activeSelection.start), Number(activeSelection.end)) + offset;
+      const end = Math.max(Number(activeSelection.start), Number(activeSelection.end)) + offset;
+      if (chromosomeSelect && chromosome) chromosomeSelect.value = chromosome;
       if (startInput) startInput.value = start;
       if (endInput) endInput.value = end;
       if (selectionText) {
         selectionText.textContent = `Using selected region: ${chromosome}:${start}-${end} (${end - start + 1} bp)`;
       }
       if (selectionInfo) selectionInfo.style.display = 'block';
-    } else if (browser.currentSequenceSelection?.wrapsOrigin) {
-      if (chromosomeSelect) chromosomeSelect.value = browser.currentSequenceSelection.chromosome;
+    } else if (activeSelection?.wrapsOrigin || activeSelection?.segments?.length > 1) {
+      if (chromosomeSelect && activeSelection.chromosome) chromosomeSelect.value = activeSelection.chromosome;
       if (startInput) startInput.value = '';
       if (endInput) endInput.value = '';
       if (selectionText) {

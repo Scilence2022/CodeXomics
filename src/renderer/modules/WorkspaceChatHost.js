@@ -58,6 +58,13 @@ class WorkspaceChatHost {
       get sequenceSelection() {
         return this._cachedGenomeState?.sequenceSelection || null;
       },
+      get currentSequenceSelection() {
+        const selection = this._cachedGenomeState?.sequenceSelection;
+        return selection?.active ? selection : null;
+      },
+      get displayMode() {
+        return this._cachedGenomeState?.displayMode || null;
+      },
       get currentGenomeName() {
         return this._cachedGenomeState?.genomeName || null;
       },

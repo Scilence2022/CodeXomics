@@ -1384,12 +1384,38 @@ class DynamicToolsSnapshotAdapter {
     const visibleTracks = Array.isArray(genomeContext.visibleTracks) ? genomeContext.visibleTracks.join(', ') : 'None';
     const loadedFiles = Array.isArray(genomeContext.loadedFiles) ? genomeContext.loadedFiles.length : 0;
     const overlays = genomeContext.restrictionSiteOverlays || {};
+    const formatSequenceSelection = sel => {
+      if (!sel || !sel.active) return null;
+      const chrPrefix = sel.chromosome ? `${sel.chromosome}:` : '';
+      const range =
+        Array.isArray(sel.segments) && sel.segments.length > 1
+          ? sel.segments.map(s => `${s.start}-${s.end}`).join(' / ')
+          : `${sel.start}-${sel.end}`;
+      const details = [];
+      if (Number.isFinite(sel.length)) details.push(`${sel.length} bp`);
+      if (sel.wrapsOrigin) details.push('wraps origin');
+      if (sel.source) details.push(`source: ${sel.source}`);
+      if (sel.geneName && sel.source === 'gene') details.push(`gene: ${sel.geneName}`);
+      return `${chrPrefix}${range}${details.length ? ` (${details.join(', ')})` : ''}`;
+    };
+    const selectionText = formatSequenceSelection(genomeContext.sequenceSelection);
+    const selectedGene = genomeContext.selectedGene;
+    const selectedGeneText = selectedGene
+      ? `${selectedGene.geneName || 'Unknown'}${
+          selectedGene.locusTag && selectedGene.locusTag !== 'Unknown' ? ` (${selectedGene.locusTag})` : ''
+        }${selectedGene.position ? ` [${selectedGene.position}${selectedGene.strand ? `, ${selectedGene.strand}` : ''}]` : ''}`
+      : null;
     const displayContext = [
       genomeContext.displayMode && `- Display mode: ${genomeContext.displayMode}`,
+      genomeContext.plasmidAnalysisPanel && `- Plasmid analysis panel: ${genomeContext.plasmidAnalysisPanel}`,
       genomeContext.activeViewId && `- Active view ID: ${genomeContext.activeViewId}`,
+      selectionText && `- Sequence selection: ${selectionText}`,
+      selectedGeneText && `- Selected gene: ${selectedGeneText}`,
       Object.keys(overlays).length > 0 &&
         `- Restriction-site overlays (enabled by surface): ${JSON.stringify(overlays)}. These overlays are separate from the track list.`,
-    ].filter(Boolean).join('\n');
+    ]
+      .filter(Boolean)
+      .join('\n');
 
     const nativeNames = new Set(nativeTools.map(tool => tool.function.name));
     const textTools = tools.filter(tool => !nativeNames.has(tool.name));
