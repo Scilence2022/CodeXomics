@@ -13,7 +13,6 @@ const {
 } = require('./security-utils');
 const workspaceHostManager = require('./workspace-host-manager');
 const { bindCircosSource } = require('./circos-ipc');
-const { attachPdfResponseCapture } = require('./document-reader');
 const circosWindows = new WeakMap();
 
 // External references (set by main module via setWindowMgmtDependencies)
@@ -282,7 +281,7 @@ function openCitationReader(source, target, options = {}) {
   }
   if (doc) readerActions().attach(doc);
   configureCitationReaderContents(reader, doc, source);
-  attachPdfResponseCapture(reader.webContents);
+  require('./document-reader').attachPdfResponseCapture(reader.webContents);
   reader.webContents.loadURL(target.href).catch(error => {
     if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
     close?.();
