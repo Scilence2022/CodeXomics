@@ -315,17 +315,33 @@ class SelectionControls {
     browser.applyManualSequenceSelection(selection);
   }
   static applyManualSequenceSelection(browser, selection) {
-    browser.currentSequenceSelection = selection;
+    if (!selection) {
+      browser.clearSequenceSelection?.();
+      return;
+    }
+    const normalizedSelection = {
+      ...selection,
+      active: selection.active !== false,
+    };
+    browser.currentSequenceSelection = normalizedSelection;
+    browser.sequenceSelection = { ...normalizedSelection };
     browser.plasmidView?.updateSelectionOverlay();
 
     // Update copy button state when manual selection is made
     browser.updateCopyButtonState();
 
     // Update status bar with selection information
-    const rangeLabel = selection.segments
+    const segments =
+      Array.isArray(normalizedSelection.segments) && normalizedSelection.segments.length > 0
+        ? normalizedSelection.segments
+        : [{ start: normalizedSelection.start, end: normalizedSelection.end }];
+    const rangeLabel = segments
       .map(segment => `${segment.start.toLocaleString()}-${segment.end.toLocaleString()}`)
       .join(' / ');
-    const statusMessage = `🔵 Sequence Track Selection: ${selection.chromosome}:${rangeLabel} (${selection.length.toLocaleString()} bp)`;
+    const length = Number.isFinite(normalizedSelection.length)
+      ? normalizedSelection.length
+      : segments.reduce((sum, segment) => sum + Math.abs(segment.end - segment.start) + 1, 0);
+    const statusMessage = `🔵 Sequence Track Selection: ${normalizedSelection.chromosome}:${rangeLabel} (${length.toLocaleString()} bp)`;
 
     if (browser.uiManager) {
       browser.uiManager.updateStatus(statusMessage);

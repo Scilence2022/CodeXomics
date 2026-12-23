@@ -524,15 +524,28 @@ class ChatSelectionService {
       chat.app.clearSequenceSelection();
     }
 
-    // Set the sequence selection
-    chat.app.sequenceSelection = {
+    // Set the sequence selection in both manual and shared selection slots so
+    // PlasmidView, Sequence Track, ActionManager, and ChatBox stay in sync.
+    const selectionLength = regionEnd - regionStart + 1;
+    const selection = {
+      chromosome: targetChromosome,
       start: regionStart,
       end: regionEnd,
       active: true,
-      chromosome: targetChromosome,
+      coordinateSystem: 'one-based-inclusive',
       source: 'tool', // Mark that this selection came from a tool call
+      length: selectionLength,
+      wrapsOrigin: false,
+      segments: [{ start: regionStart, end: regionEnd }],
       geneName: `Region ${regionStart}-${regionEnd}`,
     };
+    chat.app.currentSequenceSelection = selection;
+    chat.app.sequenceSelection = { ...selection };
+
+    // Sync visual overlays in Plasmid View, Sequence Track, and Copy button state.
+    chat.app.plasmidView?.updateSelectionOverlay?.();
+    chat.app.sequenceUtils?.restoreSequenceHighlight?.();
+    chat.app.updateCopyButtonState?.();
 
     // Repaint the sequence selection overlay. The legacy this.app.highlightSequenceRegion
     // hook was never implemented (silent no-op); use the HighlightManager render pass,
@@ -546,7 +559,6 @@ class ChatSelectionService {
     }
 
     // Update status
-    const selectionLength = regionEnd - regionStart + 1;
     const statusMessage = `🔵 Region Selected: ${regionStart.toLocaleString()}-${regionEnd.toLocaleString()} (${selectionLength.toLocaleString()} bp) on ${targetChromosome}`;
 
     if (typeof chat.app.updateStatus === 'function') {

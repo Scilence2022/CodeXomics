@@ -543,6 +543,8 @@ class GenomeViewManager {
       chatHistory: [],
       selectedGene: null,
       selectedRead: null,
+      sequenceSelection: { start: null, end: null, active: false },
+      currentSequenceSelection: null,
 
       // Sidebar state (independent per view)
       sidebarPanels: {
@@ -757,6 +759,22 @@ class GenomeViewManager {
       // Save selected items (unique per view)
       viewState.selectedGene = this.genomeBrowser.selectedGene;
       viewState.selectedRead = this.genomeBrowser.selectedRead;
+      viewState.sequenceSelection = this.genomeBrowser.sequenceSelection
+        ? {
+            ...this.genomeBrowser.sequenceSelection,
+            ...(Array.isArray(this.genomeBrowser.sequenceSelection.segments) && {
+              segments: this.genomeBrowser.sequenceSelection.segments.map(s => ({ ...s })),
+            }),
+          }
+        : { start: null, end: null, active: false };
+      viewState.currentSequenceSelection = this.genomeBrowser.currentSequenceSelection
+        ? {
+            ...this.genomeBrowser.currentSequenceSelection,
+            ...(Array.isArray(this.genomeBrowser.currentSequenceSelection.segments) && {
+              segments: this.genomeBrowser.currentSequenceSelection.segments.map(s => ({ ...s })),
+            }),
+          }
+        : null;
 
       // Save positional region highlights (unique per view, session-only)
       viewState.highlights = Array.isArray(this.genomeBrowser.highlights)
@@ -852,6 +870,24 @@ class GenomeViewManager {
       // Restore selected items (unique per view)
       this.genomeBrowser.selectedGene = viewState.selectedGene;
       this.genomeBrowser.selectedRead = viewState.selectedRead;
+      this.genomeBrowser.sequenceSelection = viewState.sequenceSelection
+        ? {
+            ...viewState.sequenceSelection,
+            ...(Array.isArray(viewState.sequenceSelection.segments) && {
+              segments: viewState.sequenceSelection.segments.map(s => ({ ...s })),
+            }),
+          }
+        : { start: null, end: null, active: false };
+      this.genomeBrowser.currentSequenceSelection = viewState.currentSequenceSelection
+        ? {
+            ...viewState.currentSequenceSelection,
+            ...(Array.isArray(viewState.currentSequenceSelection.segments) && {
+              segments: viewState.currentSequenceSelection.segments.map(s => ({ ...s })),
+            }),
+          }
+        : null;
+      this.genomeBrowser.plasmidView?.updateSelectionOverlay?.();
+      this.genomeBrowser.updateCopyButtonState?.();
 
       // Restore positional region highlights (unique per view, session-only).
       // The subsequent refreshCurrentView() repaints them via displayGenomeView.
@@ -1492,6 +1528,24 @@ class GenomeViewManager {
       // Restore selected items
       this.genomeBrowser.selectedGene = viewState.selectedGene;
       this.genomeBrowser.selectedRead = viewState.selectedRead;
+      this.genomeBrowser.sequenceSelection = viewState.sequenceSelection
+        ? {
+            ...viewState.sequenceSelection,
+            ...(Array.isArray(viewState.sequenceSelection.segments) && {
+              segments: viewState.sequenceSelection.segments.map(s => ({ ...s })),
+            }),
+          }
+        : { start: null, end: null, active: false };
+      this.genomeBrowser.currentSequenceSelection = viewState.currentSequenceSelection
+        ? {
+            ...viewState.currentSequenceSelection,
+            ...(Array.isArray(viewState.currentSequenceSelection.segments) && {
+              segments: viewState.currentSequenceSelection.segments.map(s => ({ ...s })),
+            }),
+          }
+        : null;
+      this.genomeBrowser.plasmidView?.updateSelectionOverlay?.();
+      this.genomeBrowser.updateCopyButtonState?.();
 
       // Sidebar panels live outside #genomeViewer, so the cached DOM does not
       // carry them; without this the previous view's panels stay on screen.

@@ -1502,7 +1502,10 @@ class ChatManager {
         visibleTracks: genomeState.visibleTracks || [],
         displayMode: genomeState.displayMode,
         activeViewId: genomeState.activeViewId,
+        plasmidAnalysisPanel: genomeState.plasmidAnalysisPanel ?? null,
         restrictionSiteOverlays: genomeState.restrictionSiteOverlays,
+        selectedGene: genomeState.selectedGene || null,
+        sequenceSelection: genomeState.sequenceSelection || null,
         loadedFiles: genomeState.loadedFiles,
         sequenceLength: genomeState.sequenceLength,
         annotationsCount: genomeState.annotationsCount,
@@ -2728,6 +2731,96 @@ class ChatManager {
       : shown;
   }
 
+  resolveActiveSequenceSelection(sequenceLength = 0) {
+    const manual = this.app?.currentSequenceSelection;
+    const shared = this.app?.sequenceSelection;
+    const toFiniteCoord = value => {
+      if (value === null || value === undefined || value === '') return NaN;
+      const num = Number(value);
+      return Number.isFinite(num) ? num : NaN;
+    };
+    const isActiveCandidate = candidate => {
+      if (!candidate || typeof candidate !== 'object') return false;
+      if (candidate.active === false) return false;
+      return Number.isFinite(toFiniteCoord(candidate.start)) && Number.isFinite(toFiniteCoord(candidate.end));
+    };
+
+    let activeSource = null;
+    if (isActiveCandidate(manual)) {
+      activeSource = manual;
+    } else if (shared?.active === true && isActiveCandidate(shared)) {
+      activeSource = shared;
+    }
+
+    if (!activeSource) {
+      if (shared && typeof shared === 'object') {
+        return {
+          active: false,
+          start: null,
+          end: null,
+          length: null,
+        };
+      }
+      return null;
+    }
+
+    const offset = activeSource.coordinateSystem === 'zero-based-inclusive' ? 1 : 0;
+    const start = toFiniteCoord(activeSource.start) + offset;
+    const end = toFiniteCoord(activeSource.end) + offset;
+    const segments =
+      Array.isArray(activeSource.segments) && activeSource.segments.length > 0
+        ? activeSource.segments
+            .map(seg => ({
+              start: toFiniteCoord(seg?.start) + offset,
+              end: toFiniteCoord(seg?.end) + offset,
+            }))
+            .filter(seg => Number.isFinite(seg.start) && Number.isFinite(seg.end))
+        : null;
+    const wrapsOrigin = Boolean(activeSource.wrapsOrigin || (segments && segments.length > 1) || start > end);
+    const explicitLength = toFiniteCoord(activeSource.length);
+    let length = Number.isFinite(explicitLength) && explicitLength > 0 ? explicitLength : null;
+    if (length === null) {
+      if (segments && segments.length > 0) {
+        length = segments.reduce((sum, seg) => sum + Math.abs(seg.end - seg.start) + 1, 0);
+      } else if (wrapsOrigin && sequenceLength > 0 && start > end) {
+        length = sequenceLength - start + end + 1;
+      } else {
+        length = Math.abs(end - start) + 1;
+      }
+    }
+
+    return {
+      active: true,
+      chromosome: activeSource.chromosome || this.app?.currentChromosome || null,
+      start,
+      end,
+      length,
+      ...(activeSource.source && { source: activeSource.source }),
+      ...(wrapsOrigin && { wrapsOrigin: true }),
+      ...(segments && { segments }),
+      ...(activeSource.strand !== undefined &&
+        activeSource.strand !== null && {
+          strand: activeSource.strand === -1 || activeSource.strand === '-' ? '-' : '+',
+        }),
+      ...(activeSource.geneName && { geneName: activeSource.geneName }),
+    };
+  }
+
+  formatSequenceSelectionForPrompt(selection) {
+    if (!selection || !selection.active) return 'None';
+    const chrPrefix = selection.chromosome ? `${selection.chromosome}:` : '';
+    const rangeLabel =
+      Array.isArray(selection.segments) && selection.segments.length > 1
+        ? selection.segments.map(seg => `${seg.start}-${seg.end}`).join(' / ')
+        : `${selection.start}-${selection.end}`;
+    const details = [];
+    if (Number.isFinite(selection.length)) details.push(`${selection.length} bp`);
+    if (selection.wrapsOrigin) details.push('wraps origin');
+    if (selection.source) details.push(`source: ${selection.source}`);
+    if (selection.geneName && selection.source === 'gene') details.push(`gene: ${selection.geneName}`);
+    return `${chrPrefix}${rangeLabel}${details.length ? ` (${details.join(', ')})` : ''}`;
+  }
+
   getCurrentState({ include_tracks = true, include_data_summary = true } = {}) {
     if (this.isWorkspaceChatMode()) {
       const cached = this.app?._cachedGenomeState || {};
@@ -2735,6 +2828,7 @@ class ChatManager {
         windowId: cached.windowId || this.workspaceActiveWindowId || null,
         displayMode: cached.displayMode || null,
         activeViewId: cached.activeViewId || null,
+        plasmidAnalysisPanel: cached.plasmidAnalysisPanel ?? null,
         ...(include_tracks && { restrictionSiteOverlays: cached.restrictionSiteOverlays || {} }),
         genomeName: cached.genomeName || null,
         ...(cached.savedSummary && { savedSummary: true, capturedAt: cached.capturedAt }),
@@ -2754,6 +2848,7 @@ class ChatManager {
         selectedGene: cached.selectedGene || null,
         sequenceSelection: cached.sequenceSelection || null,
         viewingRegion: cached.viewingRegion || null,
+        openViews: Array.isArray(cached.openViews) ? cached.openViews : [],
       };
       return state;
     }
@@ -2770,6 +2865,11 @@ class ChatManager {
           (count, features) => count + (Array.isArray(features) ? features.length : 0),
           0
         );
+    const sequenceLength =
+      this.app.sequenceLength ||
+      this.app.currentSequence?.[this.app.currentChromosome]?.length ||
+      this.app.plasmidView?.sequenceLength ||
+      0;
 
     const state = {
       displayMode: this.app.plasmidView?.active ? 'plasmid' : 'genome',
@@ -2791,11 +2891,7 @@ class ChatManager {
         restrictionSiteOverlays: this.getRestrictionSiteOverlays(),
       }),
       ...(include_data_summary && { loadedFiles: this.app.loadedFiles || [] }),
-      sequenceLength:
-        this.app.sequenceLength ||
-        this.app.currentSequence?.[this.app.currentChromosome]?.length ||
-        this.app.plasmidView?.sequenceLength ||
-        0,
+      sequenceLength,
       annotationsCount,
       userDefinedFeaturesCount: Object.keys(this.app.userDefinedFeatures || {}).length,
 
@@ -2818,18 +2914,8 @@ class ChatManager {
           }
         : null,
 
-      // Enhanced: Add sequence selection information
-      sequenceSelection: this.app.sequenceSelection
-        ? {
-            active: this.app.sequenceSelection.active,
-            start: this.app.sequenceSelection.start,
-            end: this.app.sequenceSelection.end,
-            length:
-              this.app.sequenceSelection.active && this.app.sequenceSelection.start && this.app.sequenceSelection.end
-                ? this.app.sequenceSelection.end - this.app.sequenceSelection.start + 1
-                : null,
-          }
-        : null,
+      // Enhanced: Add sequence selection information (unified across manual & gene selections)
+      sequenceSelection: this.resolveActiveSequenceSelection(sequenceLength),
 
       // Enhanced: Add current viewing region details
       viewingRegion: this.app.currentPosition
@@ -8805,16 +8891,17 @@ CURRENT GENOME STATE:
       context.genomeBrowser.currentState.availableChromosomes
     )}
 - Position: ${JSON.stringify(context.genomeBrowser.currentState.currentPosition) || 'None'}
+- Display Mode: ${context.genomeBrowser.currentState.displayMode || 'genome'}${
+      context.genomeBrowser.currentState.plasmidAnalysisPanel
+        ? ` (Plasmid Analysis Panel: ${context.genomeBrowser.currentState.plasmidAnalysisPanel})`
+        : ''
+    }
 - Selected Gene: ${
       context.genomeBrowser.currentState.selectedGene
         ? `${context.genomeBrowser.currentState.selectedGene.geneName} (${context.genomeBrowser.currentState.selectedGene.locusTag})`
         : 'None'
     }
-- Sequence Selection: ${
-      context.genomeBrowser.currentState.sequenceSelection?.active
-        ? `${context.genomeBrowser.currentState.sequenceSelection.start}-${context.genomeBrowser.currentState.sequenceSelection.end} (${context.genomeBrowser.currentState.sequenceSelection.length} bp)`
-        : 'None'
-    }
+- Sequence Selection: ${this.formatSequenceSelectionForPrompt(context.genomeBrowser.currentState.sequenceSelection)}
 - Visible Tracks: ${context.genomeBrowser.currentState.visibleTracks.join(', ') || 'None'}
 - Loaded Files: ${context.genomeBrowser.currentState.loadedFiles.length} files
 - Sequence Length: ${context.genomeBrowser.currentState.sequenceLength?.toLocaleString() || 'Unknown'}

@@ -100,8 +100,12 @@ class LLMContextService {
         );
       }
 
-      case 'get_current_state':
-        return `📊 Current state: ${result.currentChromosome || 'No chromosome selected'}, position ${result.currentPosition?.start || 0}-${result.currentPosition?.end || 0}, ${result.annotationsCount || 0} annotations loaded`;
+      case 'get_current_state': {
+        const selectionSuffix = result.sequenceSelection?.active
+          ? `, selection ${this.chatManager.formatSequenceSelectionForPrompt(result.sequenceSelection)}`
+          : '';
+        return `📊 Current state: ${result.currentChromosome || 'No chromosome selected'}, position ${result.currentPosition?.start || 0}-${result.currentPosition?.end || 0}, ${result.annotationsCount || 0} annotations loaded${selectionSuffix}`;
+      }
 
       case 'get_sequence':
         return `🧬 Retrieved ${result.length}bp sequence from ${result.chromosome}:${result.start}-${result.end}`;
@@ -2369,6 +2373,13 @@ Current CodeXomics State:
       context.genomeBrowser.currentState.availableChromosomes
     )}
 - Current position: ${JSON.stringify(context.genomeBrowser.currentState.currentPosition) || 'None'}
+- Display mode: ${context.genomeBrowser.currentState.displayMode || 'genome'}
+- Selected gene: ${
+      context.genomeBrowser.currentState.selectedGene
+        ? `${context.genomeBrowser.currentState.selectedGene.geneName} (${context.genomeBrowser.currentState.selectedGene.locusTag})`
+        : 'None'
+    }
+- Sequence selection: ${this.chatManager.formatSequenceSelectionForPrompt(context.genomeBrowser.currentState.sequenceSelection)}
 - Visible tracks: ${context.genomeBrowser.currentState.visibleTracks.join(', ') || 'None'}
 - Loaded files: ${context.genomeBrowser.currentState.loadedFiles.length} files
 - Sequence length: ${context.genomeBrowser.currentState.sequenceLength}
@@ -2691,6 +2702,13 @@ Current CodeXomics State:
       context.genomeBrowser.currentState.availableChromosomes
     )}
 - Current position: ${JSON.stringify(context.genomeBrowser.currentState.currentPosition) || 'None'}
+- Display mode: ${context.genomeBrowser.currentState.displayMode || 'genome'}
+- Selected gene: ${
+      context.genomeBrowser.currentState.selectedGene
+        ? `${context.genomeBrowser.currentState.selectedGene.geneName} (${context.genomeBrowser.currentState.selectedGene.locusTag})`
+        : 'None'
+    }
+- Sequence selection: ${this.chatManager.formatSequenceSelectionForPrompt(context.genomeBrowser.currentState.sequenceSelection)}
 - Visible tracks: ${context.genomeBrowser.currentState.visibleTracks.join(', ') || 'None'}
 - Loaded files: ${context.genomeBrowser.currentState.loadedFiles.length} files
 - Sequence length: ${context.genomeBrowser.currentState.sequenceLength}
