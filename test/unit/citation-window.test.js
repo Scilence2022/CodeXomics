@@ -67,6 +67,7 @@ function setupGenomeView() {
       if (name === './workspace-host-manager') return { createGenomeView: () => view, openCitation };
       if (name === './circos-ipc') return {};
       if (name === './citation-reader') return require('../../src/main/citation-reader');
+      if (name === './document-reader') return require('../../src/main/document-reader');
       if (name === './security-utils') return require('../../src/main/security-utils');
       return require(name);
     },
@@ -149,13 +150,7 @@ describe('genome citation links', () => {
     expect(
       childHandler({ url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12345/', disposition: 'foreground-tab' })
     ).toEqual({ action: 'deny' });
-    expect(openCitation).toHaveBeenNthCalledWith(
-      2,
-      firstDoc,
-      readers[1],
-      'pmc.ncbi.nlm.nih.gov',
-      undefined
-    );
+    expect(openCitation).toHaveBeenNthCalledWith(2, firstDoc, readers[1], 'pmc.ncbi.nlm.nih.gov', undefined);
     expect(readers[1].webContents.loadURL).toHaveBeenCalledExactlyOnceWith(
       'https://pmc.ncbi.nlm.nih.gov/articles/PMC12345/'
     );
@@ -163,14 +158,9 @@ describe('genome citation links', () => {
     expect(
       childHandler({ url: 'https://www.nature.com/articles/s41586-024-00001-1', disposition: 'background-tab' })
     ).toEqual({ action: 'deny' });
-    expect(openCitation).toHaveBeenNthCalledWith(
-      3,
-      firstDoc,
-      readers[2],
-      'www.nature.com',
-      undefined,
-      { focus: false }
-    );
+    expect(openCitation).toHaveBeenNthCalledWith(3, firstDoc, readers[2], 'www.nature.com', undefined, {
+      focus: false,
+    });
 
     for (const badDetails of [
       { url: 'javascript:alert(1)' },
@@ -188,10 +178,14 @@ describe('genome citation links', () => {
     open({ url: 'https://pubmed.ncbi.nlm.nih.gov/28533366/' });
     const reader = readers[0];
 
-    reader.webContents.emit('context-menu', {}, {
-      linkURL: 'https://www.uniprot.org/uniprotkb/P0A6Y8/entry',
-      selectionText: 'DnaK',
-    });
+    reader.webContents.emit(
+      'context-menu',
+      {},
+      {
+        linkURL: 'https://www.uniprot.org/uniprotkb/P0A6Y8/entry',
+        selectionText: 'DnaK',
+      }
+    );
     expect(Menu.buildFromTemplate).toHaveBeenCalledTimes(1);
     expect(popup).toHaveBeenCalledWith({ window: nativeWindow });
     const linkTemplate = Menu.buildFromTemplate.mock.calls[0][0];
@@ -223,10 +217,14 @@ describe('genome citation links', () => {
     linkTemplate.find(item => item.label === 'Copy Page URL').click();
     expect(clipboard.writeText).toHaveBeenLastCalledWith('https://pubmed.ncbi.nlm.nih.gov/28533366/');
 
-    reader.webContents.emit('context-menu', {}, {
-      isEditable: true,
-      editFlags: { canCut: true, canCopy: true, canPaste: true, canSelectAll: true },
-    });
+    reader.webContents.emit(
+      'context-menu',
+      {},
+      {
+        isEditable: true,
+        editFlags: { canCut: true, canCopy: true, canPaste: true, canSelectAll: true },
+      }
+    );
     const editableTemplate = Menu.buildFromTemplate.mock.calls[1][0];
     editableTemplate.find(item => item.label === 'Cut').click();
     editableTemplate.find(item => item.label === 'Paste').click();

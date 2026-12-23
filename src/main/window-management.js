@@ -13,6 +13,7 @@ const {
 } = require('./security-utils');
 const workspaceHostManager = require('./workspace-host-manager');
 const { bindCircosSource } = require('./circos-ipc');
+const { attachPdfResponseCapture } = require('./document-reader');
 const circosWindows = new WeakMap();
 
 // External references (set by main module via setWindowMgmtDependencies)
@@ -123,7 +124,9 @@ function createToolSurface(kind, options, source = getCurrentMainWindow()) {
 
 function readerActions() {
   return require('./citation-reader').createReaderActions({
-    electron: require('electron'), hosts: workspaceHostManager, openReader: openCitationReader,
+    electron: require('electron'),
+    hosts: workspaceHostManager,
+    openReader: openCitationReader,
     warn: (title, message) => dialog.showMessageBox({ type: 'warning', message: title, detail: message }),
     copy: interfaceCopy,
   });
@@ -279,6 +282,7 @@ function openCitationReader(source, target, options = {}) {
   }
   if (doc) readerActions().attach(doc);
   configureCitationReaderContents(reader, doc, source);
+  attachPdfResponseCapture(reader.webContents);
   reader.webContents.loadURL(target.href).catch(error => {
     if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
     close?.();
@@ -565,7 +569,8 @@ async function setCircosWindowVisibility(source, action) {
   if (contents.isDestroyed()) throw new Error('The source genome window is unavailable.');
   plotter ??= createCircosPlotter(source);
   await plotter.ready;
-  if (plotter.window.isDestroyed() || plotter.closing) throw new Error('The circular genome plot window was closed while opening.');
+  if (plotter.window.isDestroyed() || plotter.closing)
+    throw new Error('The circular genome plot window was closed while opening.');
   if (plotter.window.isMinimized()) plotter.window.restore();
   plotter.window.show();
   plotter.window.focus();
@@ -601,17 +606,21 @@ async function accessCircosSettings(source, action, parameters = {}, deadline) {
 }
 
 function createCircosPlotter(source) {
-  const circosWindow = createToolSurface('circos', {
-    ...(process.platform === 'darwin' ? {} : workspaceHostManager.getGenomeWindowTitleBarOptions()),
-    width: 1400,
-    height: 900,
-    minWidth: 1000,
-    minHeight: 700,
-    webPreferences: createSecureWebPreferences(),
-    title: 'Circular Genome Plotter - CodeXomics',
-    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
-    show: false,
-  }, source);
+  const circosWindow = createToolSurface(
+    'circos',
+    {
+      ...(process.platform === 'darwin' ? {} : workspaceHostManager.getGenomeWindowTitleBarOptions()),
+      width: 1400,
+      height: 900,
+      minWidth: 1000,
+      minHeight: 700,
+      webPreferences: createSecureWebPreferences(),
+      title: 'Circular Genome Plotter - CodeXomics',
+      icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      show: false,
+    },
+    source
+  );
   const contents = source.webContents;
   const closeWithSource = () => circosWindow.destroy();
   bindCircosSource(circosWindow, source);
@@ -1231,8 +1240,12 @@ async function createCustomExternalToolWindow(toolData) {
 }
 
 function getProjectManagerWindow() {
-  return workspaceHostManager.getToolDocuments?.().find(doc => doc.kind === 'project') ||
-    BrowserWindow.getAllWindows().find(win => win.__codexomicsProjectManager || isWindowAtFile(win, 'project-manager.html'));
+  return (
+    workspaceHostManager.getToolDocuments?.().find(doc => doc.kind === 'project') ||
+    BrowserWindow.getAllWindows().find(
+      win => win.__codexomicsProjectManager || isWindowAtFile(win, 'project-manager.html')
+    )
+  );
 }
 
 function createProjectManagerWindow() {

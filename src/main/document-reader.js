@@ -14,6 +14,16 @@ const DEFAULT_FETCH_TIMEOUT_MS = 15000;
 const PROBE_TIMEOUT_MS = 2500;
 const MAX_XLSX_ROWS_PER_SHEET = 500;
 const MAX_XLSX_COLS_PER_ROW = 50;
+const MAX_CAPTURED_PDFS_PER_TAB = 3;
+
+const CDP_PDF_FETCH_PATTERNS = Object.freeze([
+  { urlPattern: 'http://*', resourceType: 'Document', requestStage: 'Response' },
+  { urlPattern: 'https://*', resourceType: 'Document', requestStage: 'Response' },
+  { urlPattern: 'http://*', resourceType: 'Other', requestStage: 'Response' },
+  { urlPattern: 'https://*', resourceType: 'Other', requestStage: 'Response' },
+  { urlPattern: 'http://*.pdf*', requestStage: 'Response' },
+  { urlPattern: 'https://*.pdf*', requestStage: 'Response' },
+]);
 
 const SUPPORTED_EXTENSIONS = Object.freeze({
   '.pdf': 'pdf',
@@ -66,6 +76,12 @@ let pdfjsPromise = null;
 
 /** Cache parsed documents per WebContents so follow-up turns / paginated reads are instant. */
 const tabDocumentCache = new WeakMap();
+
+/** Passively captured PDF response buffers per WebContents (zero-refetch, survives Cache-Control: no-store). */
+const tabPdfCaptureCache = new WeakMap();
+
+/** Track WebContents instances that already have CDP PDF capture attached. */
+const attachedPdfCaptureWebContents = new WeakSet();
 
 async function loadPdfJs() {
   if (!pdfjsPromise) {
@@ -254,9 +270,7 @@ function extractDocxFromBuffer(buffer) {
     const body = bodyMatch ? bodyMatch[1] : xml;
 
     const extractParagraphText = pXml => {
-      const cleaned = pXml
-        .replace(/<w:tab\b[^>]*\/>/gi, '\t')
-        .replace(/<w:(?:br|cr)\b[^>]*\/>/gi, '\n');
+      const cleaned = pXml.replace(/<w:tab\b[^>]*\/>/gi, '\t').replace(/<w:(?:br|cr)\b[^>]*\/>/gi, '\n');
       const runs = [];
       const textRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi;
       let m;
@@ -437,7 +451,9 @@ function extractXlsxFromBuffer(buffer) {
           }
         }
         while (cells.length < colIdx) cells.push('');
-        cells[colIdx] = String(value).replace(/[\r\n\t]+/g, ' ').trim();
+        cells[colIdx] = String(value)
+          .replace(/[\r\n\t]+/g, ' ')
+          .trim();
       }
       if (cells.some(Boolean)) {
         rows.push(cells.join('\t'));
@@ -455,9 +471,7 @@ function extractXlsxFromBuffer(buffer) {
     });
   }
 
-  const fullText = sheets
-    .map(s => `[Sheet: ${s.name} (${s.totalRows} rows)]\n${s.text}`)
-    .join('\n\n');
+  const fullText = sheets.map(s => `[Sheet: ${s.name} (${s.totalRows} rows)]\n${s.text}`).join('\n\n');
 
   return {
     format: 'xlsx',
@@ -635,7 +649,10 @@ async function extractDocumentFromFile(safeFilePath) {
 function sliceExtractedDocument(parsed, options = {}) {
   const maxChars = Math.max(
     500,
-    Math.min(MAX_EXCERPT_CHARS, Number.isFinite(Number(options.maxChars)) ? Number(options.maxChars) : DEFAULT_EXCERPT_CHARS)
+    Math.min(
+      MAX_EXCERPT_CHARS,
+      Number.isFinite(Number(options.maxChars)) ? Number(options.maxChars) : DEFAULT_EXCERPT_CHARS
+    )
   );
   const offset = Math.max(0, Number.isFinite(Number(options.offset)) ? Math.floor(Number(options.offset)) : 0);
   const search = typeof options.search === 'string' ? options.search.trim() : '';
@@ -700,20 +717,23 @@ function sliceExtractedDocument(parsed, options = {}) {
   }
 
   // Sheet selection for XLSX
-  if (parsed.format === 'xlsx' && Array.isArray(parsed.sheets) && options.sheet !== undefined && options.sheet !== null && options.sheet !== '') {
+  if (
+    parsed.format === 'xlsx' &&
+    Array.isArray(parsed.sheets) &&
+    options.sheet !== undefined &&
+    options.sheet !== null &&
+    options.sheet !== ''
+  ) {
     const sheetParam = options.sheet;
     let selected = null;
     if (typeof sheetParam === 'number' || /^\d+$/.test(String(sheetParam))) {
       const idx = Number(sheetParam) - 1;
       selected = parsed.sheets[idx] || null;
     } else {
-      selected =
-        parsed.sheets.find(s => s.name.toLowerCase() === String(sheetParam).trim().toLowerCase()) || null;
+      selected = parsed.sheets.find(s => s.name.toLowerCase() === String(sheetParam).trim().toLowerCase()) || null;
     }
     if (!selected) {
-      throw new Error(
-        `Sheet '${sheetParam}' not found. Available sheets: ${parsed.sheetNames.join(', ')}`
-      );
+      throw new Error(`Sheet '${sheetParam}' not found. Available sheets: ${parsed.sheetNames.join(', ')}`);
     }
     const sliced = selected.text.slice(offset, offset + maxChars);
     const truncated = offset + sliced.length < selected.text.length;
@@ -729,7 +749,11 @@ function sliceExtractedDocument(parsed, options = {}) {
   }
 
   // Page/slide range selection for PDF and PPTX
-  if (Array.isArray(parsed.pages) && parsed.pages.length > 0 && (options.startPage != null || options.endPage != null)) {
+  if (
+    Array.isArray(parsed.pages) &&
+    parsed.pages.length > 0 &&
+    (options.startPage != null || options.endPage != null)
+  ) {
     const startPage = Math.max(1, Math.min(parsed.pages.length, Math.floor(Number(options.startPage) || 1)));
     const endPage = Math.max(
       startPage,
@@ -776,7 +800,264 @@ function sliceExtractedDocument(parsed, options = {}) {
   };
 }
 
-async function fetchDocumentBytesFromWebContents(webContents, rawUrl, { timeoutMs = DEFAULT_FETCH_TIMEOUT_MS } = {}) {
+function normalizeCacheUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return rawUrl.split('#')[0];
+  }
+}
+
+function getHeaderValue(headers, targetName) {
+  if (!Array.isArray(headers)) return '';
+  const lower = targetName.toLowerCase();
+  for (const header of headers) {
+    if (String(header?.name || '').toLowerCase() === lower) {
+      return String(header?.value || '');
+    }
+  }
+  return '';
+}
+
+function isPdfResponseHeaders(responseHeaders, requestUrl) {
+  const contentLength = Number(getHeaderValue(responseHeaders, 'content-length') || 0);
+  if (contentLength > MAX_DOCUMENT_BYTES) return false;
+
+  const mime = getHeaderValue(responseHeaders, 'content-type').split(';')[0].trim().toLowerCase();
+  if (mime === 'application/pdf' || mime === 'application/x-pdf') return true;
+  if ((!mime || mime === 'application/octet-stream') && detectFormat({ url: requestUrl }) === 'pdf') {
+    return true;
+  }
+  return false;
+}
+
+function recordCapturedPdfBuffer(webContents, { url, buffer, contentType = 'application/pdf' }) {
+  if (!webContents || !url) return false;
+  const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || []);
+  if (buf.byteLength === 0 || buf.byteLength > MAX_DOCUMENT_BYTES || !hasPdfMagic(buf)) {
+    return false;
+  }
+
+  const normalized = normalizeCacheUrl(url);
+  if (!normalized) return false;
+
+  let store = tabPdfCaptureCache.get(webContents);
+  if (!store) {
+    store = { entries: new Map(), lastUrl: null };
+    tabPdfCaptureCache.set(webContents, store);
+  }
+
+  if (store.entries.has(normalized)) {
+    store.entries.delete(normalized);
+  }
+  store.entries.set(normalized, {
+    buffer: buf,
+    contentType: contentType || 'application/pdf',
+    url: normalized,
+    capturedAt: Date.now(),
+  });
+  store.lastUrl = normalized;
+
+  while (store.entries.size > MAX_CAPTURED_PDFS_PER_TAB) {
+    const oldestKey = store.entries.keys().next().value;
+    store.entries.delete(oldestKey);
+  }
+
+  // Invalidate any stale parsed cache for this URL so the freshly captured PDF is parsed.
+  const parsedCached = tabDocumentCache.get(webContents);
+  if (parsedCached && normalizeCacheUrl(parsedCached.url) === normalized) {
+    tabDocumentCache.delete(webContents);
+  }
+
+  return true;
+}
+
+function getCapturedPdfBuffer(webContents, candidateUrls = []) {
+  const store = webContents ? tabPdfCaptureCache.get(webContents) : null;
+  if (!store || store.entries.size === 0) return null;
+
+  for (const candidate of candidateUrls) {
+    const normalized = normalizeCacheUrl(candidate);
+    if (!normalized) continue;
+    const entry = store.entries.get(normalized);
+    if (entry) {
+      return {
+        buffer: entry.buffer,
+        contentType: entry.contentType,
+        finalUrl: entry.url,
+        source: 'cdp-capture',
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Attach passive CDP response capture to a citation/document WebContents so PDF bytes are
+ * captured directly from Chromium's own initial response without issuing a second network request.
+ * Works even when the remote server sends `Cache-Control: no-store` or single-use signed tokens.
+ */
+function attachPdfResponseCapture(webContents) {
+  if (
+    !webContents ||
+    webContents.isDestroyed?.() ||
+    !webContents.debugger ||
+    typeof webContents.debugger.attach !== 'function' ||
+    typeof webContents.debugger.sendCommand !== 'function'
+  ) {
+    return false;
+  }
+  if (attachedPdfCaptureWebContents.has(webContents)) return true;
+
+  const dbg = webContents.debugger;
+  const enableCapture = () => {
+    if (webContents.isDestroyed?.()) return false;
+    try {
+      if (!dbg.isAttached?.()) {
+        dbg.attach('1.3');
+      }
+      Promise.resolve(
+        dbg.sendCommand('Fetch.enable', {
+          patterns: CDP_PDF_FETCH_PATTERNS,
+        })
+      ).catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const onMessage = async (_event, method, params) => {
+    if (method !== 'Fetch.requestPaused' || webContents.isDestroyed?.()) return;
+    const { requestId, request, responseStatusCode, responseHeaders = [], responseErrorReason } = params || {};
+    if (!requestId) return;
+
+    if (responseErrorReason) {
+      try {
+        await dbg.sendCommand('Fetch.failRequest', {
+          requestId,
+          errorReason: responseErrorReason,
+        });
+      } catch {
+        // Ignore if target closed or debugger detached.
+      }
+      return;
+    }
+
+    try {
+      const requestUrl = request?.url || '';
+      if (responseStatusCode >= 200 && responseStatusCode < 300 && isPdfResponseHeaders(responseHeaders, requestUrl)) {
+        const body = await dbg.sendCommand('Fetch.getResponseBody', { requestId });
+        if (body && typeof body.body === 'string') {
+          const buffer = body.base64Encoded ? Buffer.from(body.body, 'base64') : Buffer.from(body.body, 'utf8');
+          const contentType = getHeaderValue(responseHeaders, 'content-type') || 'application/pdf';
+          recordCapturedPdfBuffer(webContents, { url: requestUrl, buffer, contentType });
+        }
+      }
+    } catch {
+      // Never block or break page loading if response body capture fails.
+    } finally {
+      try {
+        await dbg.sendCommand('Fetch.continueResponse', { requestId });
+      } catch {
+        // Ignore if target closed or debugger detached.
+      }
+    }
+  };
+
+  const onDevToolsClosed = () => {
+    enableCapture();
+  };
+
+  const cleanup = () => {
+    try {
+      dbg.removeListener?.('message', onMessage);
+      webContents.removeListener?.('devtools-closed', onDevToolsClosed);
+      if (dbg.isAttached?.()) dbg.detach?.();
+    } catch {
+      // Ignore cleanup errors on destroyed targets.
+    }
+  };
+
+  dbg.on?.('message', onMessage);
+  webContents.on?.('devtools-closed', onDevToolsClosed);
+  webContents.once?.('destroyed', cleanup);
+
+  if (!enableCapture()) {
+    cleanup();
+    return false;
+  }
+
+  attachedPdfCaptureWebContents.add(webContents);
+  return true;
+}
+
+async function fetchDocumentBytesFromPageContext(webContents, rawUrl, { timeoutMs = DEFAULT_FETCH_TIMEOUT_MS } = {}) {
+  if (!webContents || typeof webContents.executeJavaScript !== 'function') return null;
+  const safeUrl = parseExternalToolURL(rawUrl);
+  if (!safeUrl) return null;
+
+  let timer;
+  try {
+    const result = await Promise.race([
+      webContents.executeJavaScript(
+        `(async () => {
+          try {
+            const resp = await fetch(${JSON.stringify(safeUrl.href)}, {
+              method: 'GET',
+              cache: 'force-cache',
+              credentials: 'include',
+            });
+            if (!resp.ok) return null;
+            const buf = await resp.arrayBuffer();
+            if (!buf || buf.byteLength === 0 || buf.byteLength > ${MAX_DOCUMENT_BYTES}) return null;
+            const bytes = new Uint8Array(buf);
+            const chunkSize = 0x8000;
+            const chunks = [];
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+              chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+            }
+            return {
+              base64: btoa(chunks.join('')),
+              contentType: resp.headers.get('content-type') || '',
+              finalUrl: resp.url || ${JSON.stringify(safeUrl.href)},
+            };
+          } catch {
+            return null;
+          }
+        })()`
+      ),
+      new Promise(resolve => {
+        timer = setTimeout(() => resolve(null), Math.min(timeoutMs, 10000));
+      }),
+    ]);
+
+    if (!result || typeof result !== 'object' || typeof result.base64 !== 'string' || !result.base64) {
+      return null;
+    }
+    const buffer = Buffer.from(result.base64, 'base64');
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_DOCUMENT_BYTES) return null;
+    return {
+      buffer,
+      contentType: result.contentType || '',
+      finalUrl: result.finalUrl || safeUrl.href,
+      source: 'page-cache-fetch',
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchDocumentBytesFromWebContents(
+  webContents,
+  rawUrl,
+  { timeoutMs = DEFAULT_FETCH_TIMEOUT_MS, referer = '' } = {}
+) {
   const safeUrl = parseExternalToolURL(rawUrl);
   if (!safeUrl) {
     throw new Error('Only HTTP(S) document URLs can be fetched from a reader tab.');
@@ -790,8 +1071,15 @@ async function fetchDocumentBytesFromWebContents(webContents, rawUrl, { timeoutM
         ? (u, init) => webContents.session.fetch(u, init)
         : (u, init) => globalThis.fetch(u, init);
 
+    const headers = {
+      Accept: 'application/pdf,application/octet-stream,*/*;q=0.8',
+      ...(referer && parseExternalToolURL(referer) ? { Referer: referer } : {}),
+    };
+
     const response = await fetcher(safeUrl.href, {
       method: 'GET',
+      cache: 'force-cache',
+      headers,
       redirect: 'follow',
       signal: controller.signal,
     });
@@ -819,6 +1107,7 @@ async function fetchDocumentBytesFromWebContents(webContents, rawUrl, { timeoutM
       buffer,
       contentType: response.headers?.get?.('content-type') || '',
       finalUrl: response.url || safeUrl.href,
+      source: 'session-fetch',
     };
   } finally {
     clearTimeout(timer);
@@ -909,15 +1198,51 @@ async function readWorkspaceDocumentTab(doc, options = {}) {
   const fallbackUrl = typeof webContents.getURL === 'function' ? webContents.getURL() : '';
   const probe = await probeWebContents(webContents);
   const tabUrl = probe?.pdfEmbedSrc || probe?.url || fallbackUrl || '';
+  const capturedPdf = getCapturedPdfBuffer(webContents, [tabUrl, fallbackUrl, probe?.pdfEmbedSrc]);
+  const expectsPdf =
+    Boolean(capturedPdf) ||
+    probe?.hasPdfEmbed ||
+    ['application/pdf', 'application/x-pdf'].includes(
+      String(probe?.contentType || '')
+        .split(';')[0]
+        .trim()
+        .toLowerCase()
+    ) ||
+    detectFormat({ url: tabUrl, contentType: probe?.contentType || '' }) === 'pdf';
 
-  if (shouldFetchBinaryDocument(probe, fallbackUrl) && tabUrl) {
+  if ((capturedPdf || shouldFetchBinaryDocument(probe, fallbackUrl)) && tabUrl) {
     try {
+      const normalizedTabUrl = normalizeCacheUrl(tabUrl);
       const cached = tabDocumentCache.get(webContents);
       let parsed;
-      if (cached && cached.url === tabUrl) {
+      if (cached && normalizeCacheUrl(cached.url) === normalizedTabUrl) {
         parsed = cached.parsed;
       } else {
-        const fetched = await fetchDocumentBytesFromWebContents(webContents, tabUrl);
+        let fetched = capturedPdf;
+        if (!fetched) {
+          const fromPage = await fetchDocumentBytesFromPageContext(webContents, tabUrl);
+          if (fromPage && (!expectsPdf || hasPdfMagic(fromPage.buffer))) {
+            fetched = fromPage;
+          }
+        }
+        if (!fetched) {
+          fetched = await fetchDocumentBytesFromWebContents(webContents, tabUrl, {
+            referer: fallbackUrl || probe?.url || '',
+          });
+        }
+        if (expectsPdf && !hasPdfMagic(fetched.buffer)) {
+          const responseFormat = detectFormat({
+            contentType: fetched.contentType || '',
+            buffer: fetched.buffer,
+          });
+          const detail =
+            responseFormat === 'html'
+              ? 'The remote server returned an HTML page (likely a security verification or anti-bot challenge) instead of the PDF binary.'
+              : 'The fetched response is not a valid PDF document (missing %PDF- header).';
+          throw new Error(
+            `${detail} Reload the PDF tab so CodeXomics captures it on load, or download the PDF locally and read it via filePath.`
+          );
+        }
         parsed = await extractDocumentFromBuffer(fetched.buffer, {
           url: fetched.finalUrl || tabUrl,
           contentType: fetched.contentType || probe?.contentType || '',
@@ -927,7 +1252,7 @@ async function readWorkspaceDocumentTab(doc, options = {}) {
           url: fetched.finalUrl || tabUrl,
           title: baseSnapshot.title || probe?.title || '',
         };
-        tabDocumentCache.set(webContents, { url: tabUrl, parsed, cachedAt: Date.now() });
+        tabDocumentCache.set(webContents, { url: normalizedTabUrl, parsed, cachedAt: Date.now() });
       }
       const sliced = sliceExtractedDocument(parsed, { ...options, maxChars });
       return {
@@ -999,4 +1324,7 @@ module.exports = {
   extractDocumentFromFile,
   sliceExtractedDocument,
   readWorkspaceDocumentTab,
+  attachPdfResponseCapture,
+  recordCapturedPdfBuffer,
+  getCapturedPdfBuffer,
 };
