@@ -743,7 +743,7 @@ class TurnRequirements {
       const isViewRequest = /\bviews?\b|视图/.test(message);
       return requirement(
         isViewRequest ? 'open_view' : 'open',
-        toolName => (isViewRequest ? toolName === 'open_new_view' : verbTool('open', 'view')(toolName)),
+        toolName => (isViewRequest ? toolName === 'open_new_view' : verbTool('open', 'view', 'load')(toolName)),
         isViewRequest ? 'open_new_view' : 'open_image_file'
       );
     }

@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T03:17:02.082Z",
-  "registryHash": "2eb4a2fd13f2270803d288817aafcce7826bfbacbc0ac67f1dd7322ae3617966",
+  "generatedAt": "2026-12-23T03:37:20.159Z",
+  "registryHash": "53e82343d41f3aef74d7cc4ac38e3e5ed848ac6283e47d83f873ee4d61a8728a",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -10972,8 +10972,15 @@
       "keywords": [
         "genome",
         "fasta",
+        "fa",
+        "fas",
+        "fna",
         "genbank",
+        "gbk",
+        "gbff",
+        "gb",
         "load",
+        "open",
         "file",
         "sequence",
         "dna"
@@ -41257,8 +41264,15 @@
       "keywords": [
         "genome",
         "fasta",
+        "fa",
+        "fas",
+        "fna",
         "genbank",
+        "gbk",
+        "gbff",
+        "gb",
         "load",
+        "open",
         "file",
         "sequence",
         "dna"

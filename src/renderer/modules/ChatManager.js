@@ -1374,8 +1374,24 @@ class ChatManager {
     return result;
   }
 
-  listAvailableTools(parameters, selectedTools) {
-    return chatModules.ToolCatalogView.listAvailableTools(this, parameters, selectedTools);
+  async listAvailableTools(parameters, selectedTools) {
+    const result = await chatModules.ToolCatalogView.listAvailableTools(this, parameters, selectedTools);
+    if (
+      result?.success &&
+      result.filtered_tool &&
+      Array.isArray(result.tools) &&
+      result.tools.length > 0 &&
+      chatModules.ToolCallReview?.appendAdvertisedTools
+    ) {
+      const discoveredTools = result.tools.map(tool => tool?.name).filter(Boolean);
+      const expansion = chatModules.ToolCallReview.appendAdvertisedTools(this, discoveredTools);
+      if (expansion.expanded) {
+        console.log(
+          `[Tool Catalog Expansion] Advertised ${expansion.addedTools.length} tool(s) looked up via list_available_tools: ${expansion.addedTools.join(', ')}`
+        );
+      }
+    }
+    return result;
   }
 
   getCoreToolsInfo(category, includeDetails) {
@@ -5056,8 +5072,12 @@ class ChatManager {
             this.updateThinkingMessage(`💬 No tool calls detected - conversational response`);
           }
           if (duplicateSuppressedToolCount > 0) {
+            const suppressedNames = [
+              ...new Set(pendingExecution.suppressedTools.map(tool => tool?.tool_name).filter(Boolean)),
+            ];
+            const suppressedSuffix = suppressedNames.length > 0 ? `: ${suppressedNames.join(', ')}` : '';
             this.updateThinkingMessage(
-              `♻️ Ignored ${duplicateSuppressedToolCount} duplicate tool instance(s) from this response`
+              `♻️ Ignored ${duplicateSuppressedToolCount} duplicate tool instance(s) from this response${suppressedSuffix}`
             );
           }
           if (policyBlockedToolCount > 0) {
