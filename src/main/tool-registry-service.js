@@ -212,6 +212,21 @@ class ToolRegistryService {
       );
     }
 
+    // Recompute per-category tool counts from the loaded unique tools so
+    // snapshot metadata never drifts from stale numbers in tool_categories.yaml.
+    const countsByCategory = {};
+    for (const tool of Object.values(toolsByName)) {
+      const cat = tool.category || 'uncategorized';
+      countsByCategory[cat] = (countsByCategory[cat] || 0) + 1;
+    }
+    if (categories && categories.categories && typeof categories.categories === 'object') {
+      for (const [catName, catInfo] of Object.entries(categories.categories)) {
+        if (catInfo && typeof catInfo === 'object') {
+          catInfo.tools_count = countsByCategory[catName] || 0;
+        }
+      }
+    }
+
     return {
       success: diagnostics.every(diagnostic => diagnostic.severity !== 'error'),
       schemaVersion: SNAPSHOT_SCHEMA_VERSION,

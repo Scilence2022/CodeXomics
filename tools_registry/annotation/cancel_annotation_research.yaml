@@ -3,6 +3,11 @@ version: 2.0.0
 description: Cancel an annotation research workflow while retaining a durable task audit record.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - cancel annotation research
+  - stop gene research
+  - abort dgr workflow
+  - 取消注释研究
 execution:
   type: client-side
   requires_data: true

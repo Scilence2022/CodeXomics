@@ -3,6 +3,11 @@ version: 2.0.0
 description: Record approval from the authenticated curator identity or a trusted local confirmation dialog and obtain a short-lived apply capability.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - request annotation approval
+  - approve changeset
+  - curator confirmation
+  - 审批注释变更集
 execution:
   type: client-side
   requires_data: true

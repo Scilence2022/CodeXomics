@@ -3,6 +3,11 @@ version: 2.0.0
 description: Resolve a genome annotation to a stable feature target with a feature hash and current annotation revision before autonomous research.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - resolve annotation target
+  - feature target hash
+  - bind annotation revision
+  - 解析注释目标
 
 execution:
   type: client-side

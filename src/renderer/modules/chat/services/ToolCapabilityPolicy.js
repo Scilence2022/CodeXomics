@@ -151,6 +151,10 @@ class ToolCapabilityPolicy {
           'list_skills',
           'get_skill',
           'read_document',
+          'view_markdown_file',
+          'download_internet_file',
+          'blast_get_installation_status',
+          'switch_ui_style',
           'remember_memory',
           'recall_memory',
           'forget_memory',
@@ -236,7 +240,14 @@ class ToolCapabilityPolicy {
       },
 
       feature_navigation: {
-        tools: ['jump_to_gene', 'jump_to_feature', 'focus_on_gene', 'select_gene', 'select_sequence_region'],
+        tools: [
+          'jump_to_gene',
+          'jump_to_feature',
+          'focus_on_gene',
+          'select_gene',
+          'select_sequence_region',
+          'zoom_to_gene',
+        ],
         policy: 'parameter_based',
       },
 
@@ -254,16 +265,24 @@ class ToolCapabilityPolicy {
       },
 
       search: {
-        tools: ['find_gene_by_name', 'search_features', 'search_sequence_motif', 'list_available_tools'],
+        tools: [
+          'find_gene_by_name',
+          'search_features',
+          'search_sequence_motif',
+          'search_pattern',
+          'list_available_tools',
+        ],
         policy: 'parameter_based',
       },
 
       analysis: {
         tools: [
           'codon_usage_analysis',
+          'genome_codon_usage_analysis',
           'compute_gc',
           'calc_region_gc',
           'translate_dna',
+          'translate_sequence',
           'reverse_complement',
           'get_coding_sequence',
           'analyze_interpro_domains',
@@ -272,6 +291,7 @@ class ToolCapabilityPolicy {
           'find_restriction_sites',
           'virtual_digest',
           'list_restriction_enzymes',
+          'predict_promoter',
         ],
         policy: 'parameter_based',
       },
@@ -301,15 +321,80 @@ class ToolCapabilityPolicy {
         policy: 'parameter_based_rate_limited',
       },
 
+      track_settings_operations: {
+        tools: ['set_track_settings', 'batch_set_track_settings', 'reset_track_settings'],
+        policy: 'parameter_based',
+      },
+
+      export_operations: {
+        tools: [
+          'configure_export_settings',
+          'export_bed_format',
+          'export_cds_fasta',
+          'export_current_view_fasta',
+          'export_fasta_sequence',
+          'export_genbank_format',
+          'export_gff_annotations',
+          'export_protein_fasta',
+        ],
+        policy: 'parameter_based',
+      },
+
+      blast_management: {
+        tools: [
+          'blast_create_database',
+          'blast_create_db_from_genome',
+          'blast_create_protein_db_from_genome',
+          'blast_create_quick_db_for_current_genome',
+          'blast_delete_database',
+          'blast_detect_sequence_type',
+          'blast_export_results',
+          'blast_filter_results',
+          'blast_list_databases',
+          'blast_validate_database',
+        ],
+        policy: 'parameter_based',
+      },
+
+      pathway_operations: {
+        tools: ['find_pathway_genes', 'show_metabolic_pathway'],
+        policy: 'parameter_based',
+      },
+
+      plugin_inspection: {
+        tools: ['list_plugins', 'search_plugins', 'get_plugin_info', 'get_plugin_functions', 'validate_plugin'],
+        policy: 'parameter_based',
+      },
+
+      plugin_operations: {
+        tools: [
+          'install_plugin',
+          'uninstall_plugin',
+          'enable_plugin',
+          'disable_plugin',
+          'create_plugin',
+          'execute_plugin',
+          'call_plugin_function',
+        ],
+        policy: 'parameter_based',
+      },
+
       state: {
         tools: [
           'get_current_state',
           'get_genome_info',
+          'get_chromosome_list',
+          'get_loaded_files_list',
           'get_file_info',
           'get_sequence',
           'get_current_region',
           'get_visible_tracks',
           'get_track_status',
+          'get_track_settings',
+          'get_all_track_settings',
+          'get_track_settings_schema',
+          'get_gene_details',
+          'get_nearby_features',
           'get_annotation',
           'list_annotations',
           'find_intergenic_regions',
@@ -319,6 +404,8 @@ class ToolCapabilityPolicy {
           'get_operons',
           'list_highlights',
           'get_bookmarks',
+          'list_dna_markers',
+          'get_dna_marker_info',
         ],
         policy: 'parameter_based',
       },
@@ -335,13 +422,27 @@ class ToolCapabilityPolicy {
       external_api: {
         tools: [
           'blast_search',
+          'blast_search_online',
+          'blast_search_local',
+          'blast_search_batch',
+          'blast_sequence',
+          'blast_protein',
           'blast_sequence_from_region',
           'fetch_protein_structure',
+          'search_pdb_structures',
+          'search_alphafold_structures',
+          'alphafold_search',
+          'alphafold_get_structure',
           'get_uniprot_entry',
           'search_uniprot_database',
           'advanced_uniprot_search',
+          'uniprot_search',
+          'uniprot_get_protein',
+          'uniprot_get_annotation',
           'search_interpro_entry',
           'get_interpro_entry_details',
+          'interpro_search',
+          'kegg_search',
           'fetch_alphafold_structure',
         ],
         policy: 'rate_limited',

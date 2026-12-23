@@ -1,8 +1,51 @@
 // @ts-check
 /**
+ * ToolHandlerRegistry - Declarative, introspectable service-handler registry
+ * for ToolExecutionService. Replaces ad-hoc per-service dispatch chains with
+ * explicit priority-ordered resolvers that can be queried for coverage checks.
+ */
+class ToolHandlerRegistry {
+  constructor() {
+    this.resolvers = [];
+  }
+
+  /**
+   * Register a service resolver evaluated in registration order.
+   * @param {string} name - Human-readable service identifier
+   * @param {(toolName: string, options: object) => Promise<object|null>|object|null} getService
+   * @param {(toolName: string) => string} methodNameFor
+   */
+  registerService(name, getService, methodNameFor) {
+    this.resolvers.push({ name, getService, methodNameFor });
+    return this;
+  }
+
+  listServices() {
+    return this.resolvers.map(entry => entry.name);
+  }
+
+  async resolve(toolName, options = {}) {
+    for (const entry of this.resolvers) {
+      const service = await entry.getService(toolName, options);
+      if (!service) continue;
+      const methodName = entry.methodNameFor(toolName);
+      if (typeof service[methodName] === 'function') {
+        return {
+          serviceName: entry.name,
+          methodName,
+          invoke: params => service[methodName](params),
+        };
+      }
+    }
+    return null;
+  }
+}
+
+/**
  * ToolExecutionService - Tool routing logic extracted from ChatManager
  */
 class ToolExecutionService {
+  static ToolHandlerRegistry = ToolHandlerRegistry;
   static legacyAliases = Object.freeze({
     find_gene: 'find_gene_by_name',
     search_gene_by_name: 'find_gene_by_name',
@@ -56,6 +99,64 @@ class ToolExecutionService {
     this.app = app;
     this.chatManager = chatManager;
     this.activeAgentExecutions = new Map();
+    this.handlerRegistry = this._createDefaultHandlerRegistry();
+  }
+
+  _createDefaultHandlerRegistry() {
+    const registry = new ToolHandlerRegistry();
+    const toMethod = toolName => this._toCamelCase(toolName);
+
+    registry
+      .registerService(
+        'file',
+        () => this.chatManager.services?.file || new window.FileOperationService(this.app, this.chatManager),
+        toMethod
+      )
+      .registerService(
+        'annotation',
+        (_toolName, options) => {
+          // Only the local benchmark turn uses the disposable proposal ledger.
+          // Review UI and external callers retain the genome's real service.
+          const fixture =
+            this.chatManager.benchmarkAutomationActive === true && !options.executionContext
+              ? this.chatManager.benchmarkAnnotationService
+              : null;
+          return fixture || this.chatManager.services?.annotation || new window.AnnotationService(this.app, this.chatManager);
+        },
+        toMethod
+      )
+      .registerService('annotationWorkflow', () => this.chatManager.services?.annotationWorkflow || null, toMethod)
+      .registerService(
+        'blast',
+        () => this.chatManager.services?.blast || new window.BlastService(this.app, this.chatManager),
+        toMethod
+      )
+      .registerService(
+        'protein',
+        () => this.chatManager.services?.protein || new window.ProteinService(this.app, this.chatManager),
+        toMethod
+      )
+      .registerService(
+        'analysis',
+        () => this.chatManager.services?.analysis || new window.GenomeAnalysisService(this.app, this.chatManager),
+        toMethod
+      )
+      .registerService(
+        'primer',
+        async toolName => {
+          if (this._isPrimerTool(toolName)) {
+            await this._ensurePrimerServiceLoaded();
+          }
+          if (typeof window.PrimerService !== 'function') return null;
+          if (this.chatManager.services && !this.chatManager.services.primer) {
+            this.chatManager.services.primer = new window.PrimerService(this.app, this.chatManager);
+          }
+          return this.chatManager.services?.primer || new window.PrimerService(this.app, this.chatManager);
+        },
+        toMethod
+      );
+
+    return registry;
   }
 
   async execute(toolName, parameters, options = {}) {
@@ -466,66 +567,10 @@ class ToolExecutionService {
         return await this.chatManager.executeLocalTool(toolName, parameters);
       }
 
-      // --- PRIORITY 2: NEW EXTRACTED SERVICES ---
-      // 1. File Operation Services
-      const fileService =
-        this.chatManager.services?.file || new window.FileOperationService(this.app, this.chatManager);
-      if (typeof fileService[this._toCamelCase(toolName)] === 'function') {
-        return await fileService[this._toCamelCase(toolName)](parameters);
-      }
-
-      // 2. Annotation Services
-      // Only the local benchmark turn uses the disposable proposal ledger.
-      // Review UI and external callers retain the genome's real service.
-      const fixture =
-        this.chatManager.benchmarkAutomationActive === true && !options.executionContext
-          ? this.chatManager.benchmarkAnnotationService
-          : null;
-      const annotationService =
-        fixture || this.chatManager.services?.annotation || new window.AnnotationService(this.app, this.chatManager);
-      if (typeof annotationService[this._toCamelCase(toolName)] === 'function') {
-        return await annotationService[this._toCamelCase(toolName)](parameters);
-      }
-
-      // 2.5. Deterministic DGR -> ChangeSet workflow. This is intentionally
-      // separate from free-form agent routing so task state is resumable.
-      const annotationWorkflowService = this.chatManager.services?.annotationWorkflow;
-      if (annotationWorkflowService && typeof annotationWorkflowService[this._toCamelCase(toolName)] === 'function') {
-        return await annotationWorkflowService[this._toCamelCase(toolName)](parameters);
-      }
-
-      // 3. BLAST Services
-      const blastService = this.chatManager.services?.blast || new window.BlastService(this.app, this.chatManager);
-      if (typeof blastService[this._toCamelCase(toolName)] === 'function') {
-        return await blastService[this._toCamelCase(toolName)](parameters);
-      }
-
-      // 4. Protein Services
-      const proteinService =
-        this.chatManager.services?.protein || new window.ProteinService(this.app, this.chatManager);
-      if (typeof proteinService[this._toCamelCase(toolName)] === 'function') {
-        return await proteinService[this._toCamelCase(toolName)](parameters);
-      }
-
-      // 5. Genome Analysis Services
-      const analysisService =
-        this.chatManager.services?.analysis || new window.GenomeAnalysisService(this.app, this.chatManager);
-      if (typeof analysisService[this._toCamelCase(toolName)] === 'function') {
-        return await analysisService[this._toCamelCase(toolName)](parameters);
-      }
-
-      // 6. Primer Services (bypasses multi-agent re-entry, 7-layer direct path)
-      if (this._isPrimerTool(toolName)) {
-        await this._ensurePrimerServiceLoaded();
-      }
-      if (typeof window.PrimerService === 'function') {
-        if (this.chatManager.services && !this.chatManager.services.primer) {
-          this.chatManager.services.primer = new window.PrimerService(this.app, this.chatManager);
-        }
-        const primerService = this.chatManager.services?.primer || new window.PrimerService(this.app, this.chatManager);
-        if (typeof primerService[this._toCamelCase(toolName)] === 'function') {
-          return await primerService[this._toCamelCase(toolName)](parameters);
-        }
+      // --- PRIORITY 2: REGISTERED SERVICE HANDLERS ---
+      const resolvedHandler = await this.handlerRegistry.resolve(toolName, options);
+      if (resolvedHandler) {
+        return await resolvedHandler.invoke(parameters);
       }
 
       // --- PRIORITY 3: MULTI-AGENT ROUTING (when enabled) ---

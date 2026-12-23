@@ -3,6 +3,11 @@ version: 2.0.0
 description: Validate structured research evidence and create a reviewable annotation ChangeSet without modifying the genome.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - create annotation changeset
+  - propose annotation change
+  - draft changeset
+  - 创建注释变更集
 
 execution:
   type: client-side

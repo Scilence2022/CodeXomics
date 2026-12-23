@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T15:19:34.930Z",
-  "registryHash": "50fa6411f05aca9548f07b7f61239b70ba2eb94cd2d6b614f4c3810180f1bb51",
+  "generatedAt": "2026-12-23T15:37:39.686Z",
+  "registryHash": "d8d6c4b8f50d0df32334846941ba0a781eaefc1c9750d2efd43e74a7de786d52",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -32,7 +32,7 @@
           "tracks_loading",
           "operon_loading"
         ],
-        "tools_count": 6
+        "tools_count": 7
       },
       "navigation": {
         "name": "Navigation & State Management",
@@ -49,7 +49,7 @@
           "state_management",
           "track_control"
         ],
-        "tools_count": 37
+        "tools_count": 47
       },
       "sequence": {
         "name": "Sequence Analysis",
@@ -63,7 +63,7 @@
           "motif_search",
           "prediction"
         ],
-        "tools_count": 8
+        "tools_count": 18
       },
       "protein": {
         "name": "Protein Structure",
@@ -77,7 +77,7 @@
           "alphafold_integration",
           "pdb_search"
         ],
-        "tools_count": 6
+        "tools_count": 5
       },
       "database": {
         "name": "Database Integration",
@@ -91,7 +91,7 @@
           "database_queries",
           "cross_references"
         ],
-        "tools_count": 6
+        "tools_count": 13
       },
       "data_management": {
         "name": "Data Management",
@@ -105,7 +105,7 @@
           "codon_analysis",
           "region_analysis"
         ],
-        "tools_count": 3
+        "tools_count": 7
       },
       "annotation": {
         "name": "Annotation Management",
@@ -134,7 +134,7 @@
           "conversion",
           "validation"
         ],
-        "tools_count": 9
+        "tools_count": 10
       },
       "pathway": {
         "name": "Pathway & BLAST",
@@ -147,7 +147,7 @@
           "blast_search",
           "metabolic_analysis"
         ],
-        "tools_count": 3
+        "tools_count": 2
       },
       "sequence_editing": {
         "name": "Sequence Editing",
@@ -160,7 +160,7 @@
           "action_management",
           "clipboard_operations"
         ],
-        "tools_count": 10
+        "tools_count": 11
       },
       "primer_design": {
         "name": "Primer Design & PCR",
@@ -173,7 +173,7 @@
           "analysis",
           "mapping"
         ],
-        "tools_count": 4
+        "tools_count": 6
       },
       "system": {
         "name": "System Management",
@@ -191,7 +191,7 @@
           "action_reports",
           "action_safety_tests"
         ],
-        "tools_count": 25
+        "tools_count": 39
       },
       "benchmark": {
         "name": "Benchmark Management",
@@ -281,6 +281,13 @@
       "description": "Atomically apply an approved annotation ChangeSet only when target hash and revision preconditions still match.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "apply annotation changeset",
+        "commit annotation",
+        "apply changeset",
+        "annotation curation",
+        "应用注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -323,7 +330,6 @@
         "method": "applyAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "apply_annotation_changeset",
@@ -342,6 +348,13 @@
       "description": "Archive a completed external Deep Gene Research task only after its target and current qualifier snapshot match the live supported gene annotation feature, then register the verified genome-scoped JSON attachment.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "archive annotation research",
+        "archive dgr",
+        "save gene research",
+        "deep gene research",
+        "归档基因研究"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -397,7 +410,6 @@
         "method": "archiveAnnotationResearch"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "archive_annotation_research",
@@ -616,6 +628,12 @@
       "description": "Update multiple annotations in a single operation with change tracking",
       "category": "annotation",
       "subcategory": "annotation_crud",
+      "keywords": [
+        "bulk update annotations",
+        "batch update annotations",
+        "update multiple annotations",
+        "批量更新注释"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -691,7 +709,6 @@
         "method": "bulkUpdateAnnotations"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "bulk_update_annotations",
@@ -710,6 +727,12 @@
       "description": "Cancel an annotation research workflow while retaining a durable task audit record.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "cancel annotation research",
+        "stop gene research",
+        "abort dgr workflow",
+        "取消注释研究"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -748,7 +771,6 @@
         "method": "cancelAnnotationResearch"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "cancel_annotation_research",
@@ -767,6 +789,12 @@
       "description": "Validate structured research evidence and create a reviewable annotation ChangeSet without modifying the genome.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "create annotation changeset",
+        "propose annotation change",
+        "draft changeset",
+        "创建注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -877,7 +905,6 @@
         "method": "createAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "create_annotation_changeset",
@@ -1295,6 +1322,13 @@
       "description": "Get the per-genome revisioned annotation ChangeSet audit trail.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "annotation audit",
+        "audit trail",
+        "changeset audit",
+        "annotation revision history",
+        "注释审计日志"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -1331,7 +1365,6 @@
         "method": "getAnnotationAudit"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "get_annotation_audit",
@@ -1350,6 +1383,12 @@
       "description": "Retrieve an annotation ChangeSet and its validation, approval, or commit state.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "get annotation changeset",
+        "inspect changeset",
+        "changeset status",
+        "查看注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -1387,7 +1426,6 @@
         "method": "getAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "get_annotation_changeset",
@@ -1406,6 +1444,12 @@
       "description": "Retrieve change history for a specific annotation or the entire genome",
       "category": "annotation",
       "subcategory": "change_tracking",
+      "keywords": [
+        "annotation history",
+        "change history",
+        "feature modification log",
+        "注释历史记录"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": false
@@ -1450,7 +1494,6 @@
         "method": "getAnnotationHistory"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "get_annotation_history",
@@ -1469,6 +1512,12 @@
       "description": "Retrieve a resumable DGR research workflow; annotation:propose callers materialize completed proposals as reviewable ChangeSets, while research-only callers can defer that step.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "annotation research workflow",
+        "dgr workflow status",
+        "gene research progress",
+        "注释研究工作流"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -1507,7 +1556,6 @@
         "method": "getAnnotationResearchWorkflow"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "get_annotation_research_workflow",
@@ -1942,6 +1990,12 @@
       "description": "List lightweight annotation ChangeSet summaries for single or batch human review.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "list annotation changesets",
+        "pending changesets",
+        "review changesets",
+        "列出注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -2006,7 +2060,6 @@
         "method": "listAnnotationChangesets"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "list_annotation_changesets",
@@ -2513,6 +2566,12 @@
       "description": "Create a reviewable ChangeSet from a Deep Gene Research report or structured proposal. It never applies an annotation mutation directly.",
       "category": "annotation",
       "subcategory": "annotation_crud",
+      "keywords": [
+        "merge gene research report",
+        "import dgr report",
+        "merge annotation proposal",
+        "合并基因研究报告"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -2594,7 +2653,6 @@
         "method": "mergeGeneResearchReport"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "merge_gene_research_report",
@@ -2613,6 +2671,12 @@
       "description": "Record a curator rejection for an awaiting-review or approved annotation ChangeSet and revoke any outstanding approval capability.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "reject annotation changeset",
+        "decline changeset",
+        "curator rejection",
+        "拒绝注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -2655,7 +2719,6 @@
         "method": "rejectAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "reject_annotation_changeset",
@@ -2674,6 +2737,12 @@
       "description": "Record approval from the authenticated curator identity or a trusted local confirmation dialog and obtain a short-lived apply capability.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "request annotation approval",
+        "approve changeset",
+        "curator confirmation",
+        "审批注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -2715,7 +2784,6 @@
         "method": "requestAnnotationApproval"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "request_annotation_approval",
@@ -2734,6 +2802,12 @@
       "description": "Resolve a genome annotation to a stable feature target with a feature hash and current annotation revision before autonomous research.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "resolve annotation target",
+        "feature target hash",
+        "bind annotation revision",
+        "解析注释目标"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -2778,7 +2852,6 @@
         "method": "resolveAnnotationTarget"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "resolve_annotation_target",
@@ -2797,6 +2870,12 @@
       "description": "Create a reviewed inverse ChangeSet for a previous annotation commit; rollback is never applied directly.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "rollback annotation changeset",
+        "revert annotation commit",
+        "undo annotation change",
+        "回滚注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -2837,7 +2916,6 @@
         "method": "rollbackAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "rollback_annotation_changeset",
@@ -2994,6 +3072,12 @@
       "description": "Start a resumable Deep Gene Research job bound to an exact CodeXomics feature target; it never writes annotations directly.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "start annotation research",
+        "launch deep gene research",
+        "run dgr job",
+        "启动注释研究"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -3136,7 +3220,6 @@
         "method": "startAnnotationResearch"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "start_annotation_research",
@@ -3155,6 +3238,12 @@
       "description": "Legacy compatibility tool that creates a reviewable annotation ChangeSet; it does not mutate an annotation directly.",
       "category": "annotation",
       "subcategory": "annotation_crud",
+      "keywords": [
+        "update annotation",
+        "edit gene annotation",
+        "modify feature qualifier",
+        "更新注释"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -3218,7 +3307,6 @@
         "method": "updateAnnotation"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "update_annotation",
@@ -31494,6 +31582,13 @@
       "description": "Atomically apply an approved annotation ChangeSet only when target hash and revision preconditions still match.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "apply annotation changeset",
+        "commit annotation",
+        "apply changeset",
+        "annotation curation",
+        "应用注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -31536,7 +31631,6 @@
         "method": "applyAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "apply_annotation_changeset",
@@ -31555,6 +31649,13 @@
       "description": "Archive a completed external Deep Gene Research task only after its target and current qualifier snapshot match the live supported gene annotation feature, then register the verified genome-scoped JSON attachment.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "archive annotation research",
+        "archive dgr",
+        "save gene research",
+        "deep gene research",
+        "归档基因研究"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -31610,7 +31711,6 @@
         "method": "archiveAnnotationResearch"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "archive_annotation_research",
@@ -31829,6 +31929,12 @@
       "description": "Update multiple annotations in a single operation with change tracking",
       "category": "annotation",
       "subcategory": "annotation_crud",
+      "keywords": [
+        "bulk update annotations",
+        "batch update annotations",
+        "update multiple annotations",
+        "批量更新注释"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -31904,7 +32010,6 @@
         "method": "bulkUpdateAnnotations"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "bulk_update_annotations",
@@ -31923,6 +32028,12 @@
       "description": "Cancel an annotation research workflow while retaining a durable task audit record.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "cancel annotation research",
+        "stop gene research",
+        "abort dgr workflow",
+        "取消注释研究"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -31961,7 +32072,6 @@
         "method": "cancelAnnotationResearch"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "cancel_annotation_research",
@@ -31980,6 +32090,12 @@
       "description": "Validate structured research evidence and create a reviewable annotation ChangeSet without modifying the genome.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "create annotation changeset",
+        "propose annotation change",
+        "draft changeset",
+        "创建注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -32090,7 +32206,6 @@
         "method": "createAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "create_annotation_changeset",
@@ -32508,6 +32623,13 @@
       "description": "Get the per-genome revisioned annotation ChangeSet audit trail.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "annotation audit",
+        "audit trail",
+        "changeset audit",
+        "annotation revision history",
+        "注释审计日志"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -32544,7 +32666,6 @@
         "method": "getAnnotationAudit"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "get_annotation_audit",
@@ -32563,6 +32684,12 @@
       "description": "Retrieve an annotation ChangeSet and its validation, approval, or commit state.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "get annotation changeset",
+        "inspect changeset",
+        "changeset status",
+        "查看注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -32600,7 +32727,6 @@
         "method": "getAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "get_annotation_changeset",
@@ -32619,6 +32745,12 @@
       "description": "Retrieve change history for a specific annotation or the entire genome",
       "category": "annotation",
       "subcategory": "change_tracking",
+      "keywords": [
+        "annotation history",
+        "change history",
+        "feature modification log",
+        "注释历史记录"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": false
@@ -32663,7 +32795,6 @@
         "method": "getAnnotationHistory"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "get_annotation_history",
@@ -32682,6 +32813,12 @@
       "description": "Retrieve a resumable DGR research workflow; annotation:propose callers materialize completed proposals as reviewable ChangeSets, while research-only callers can defer that step.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "annotation research workflow",
+        "dgr workflow status",
+        "gene research progress",
+        "注释研究工作流"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -32720,7 +32857,6 @@
         "method": "getAnnotationResearchWorkflow"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "get_annotation_research_workflow",
@@ -33155,6 +33291,12 @@
       "description": "List lightweight annotation ChangeSet summaries for single or batch human review.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "list annotation changesets",
+        "pending changesets",
+        "review changesets",
+        "列出注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -33219,7 +33361,6 @@
         "method": "listAnnotationChangesets"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "list_annotation_changesets",
@@ -33726,6 +33867,12 @@
       "description": "Create a reviewable ChangeSet from a Deep Gene Research report or structured proposal. It never applies an annotation mutation directly.",
       "category": "annotation",
       "subcategory": "annotation_crud",
+      "keywords": [
+        "merge gene research report",
+        "import dgr report",
+        "merge annotation proposal",
+        "合并基因研究报告"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -33807,7 +33954,6 @@
         "method": "mergeGeneResearchReport"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "merge_gene_research_report",
@@ -33826,6 +33972,12 @@
       "description": "Record a curator rejection for an awaiting-review or approved annotation ChangeSet and revoke any outstanding approval capability.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "reject annotation changeset",
+        "decline changeset",
+        "curator rejection",
+        "拒绝注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -33868,7 +34020,6 @@
         "method": "rejectAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "reject_annotation_changeset",
@@ -33887,6 +34038,12 @@
       "description": "Record approval from the authenticated curator identity or a trusted local confirmation dialog and obtain a short-lived apply capability.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "request annotation approval",
+        "approve changeset",
+        "curator confirmation",
+        "审批注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -33928,7 +34085,6 @@
         "method": "requestAnnotationApproval"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "request_annotation_approval",
@@ -33947,6 +34103,12 @@
       "description": "Resolve a genome annotation to a stable feature target with a feature hash and current annotation revision before autonomous research.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "resolve annotation target",
+        "feature target hash",
+        "bind annotation revision",
+        "解析注释目标"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -33991,7 +34153,6 @@
         "method": "resolveAnnotationTarget"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "resolve_annotation_target",
@@ -34010,6 +34171,12 @@
       "description": "Create a reviewed inverse ChangeSet for a previous annotation commit; rollback is never applied directly.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "rollback annotation changeset",
+        "revert annotation commit",
+        "undo annotation change",
+        "回滚注释变更集"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -34050,7 +34217,6 @@
         "method": "rollbackAnnotationChangeset"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "rollback_annotation_changeset",
@@ -34207,6 +34373,12 @@
       "description": "Start a resumable Deep Gene Research job bound to an exact CodeXomics feature target; it never writes annotations directly.",
       "category": "annotation",
       "subcategory": "autonomous_curation",
+      "keywords": [
+        "start annotation research",
+        "launch deep gene research",
+        "run dgr job",
+        "启动注释研究"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -34349,7 +34521,6 @@
         "method": "startAnnotationResearch"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "start_annotation_research",
@@ -34368,6 +34539,12 @@
       "description": "Legacy compatibility tool that creates a reviewable annotation ChangeSet; it does not mutate an annotation directly.",
       "category": "annotation",
       "subcategory": "annotation_crud",
+      "keywords": [
+        "update annotation",
+        "edit gene annotation",
+        "modify feature qualifier",
+        "更新注释"
+      ],
       "execution": {
         "type": "client-side",
         "requires_data": true
@@ -34431,7 +34608,6 @@
         "method": "updateAnnotation"
       },
       "priority": 1,
-      "keywords": [],
       "sample_usages": [],
       "builtin": {
         "name": "update_annotation",

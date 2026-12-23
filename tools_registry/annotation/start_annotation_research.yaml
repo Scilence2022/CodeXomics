@@ -3,6 +3,11 @@ version: 2.0.0
 description: Start a resumable Deep Gene Research job bound to an exact CodeXomics feature target; it never writes annotations directly.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - start annotation research
+  - launch deep gene research
+  - run dgr job
+  - 启动注释研究
 execution:
   type: client-side
   requires_data: true

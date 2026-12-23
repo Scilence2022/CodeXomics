@@ -20,6 +20,8 @@ const READ_ONLY_TOOL_PREFIXES = Object.freeze([
   'find_',
   'compute_',
   'calculate_',
+  'calc_',
+  'assess_',
   'translate_',
   'reverse_',
   'analyze_',
@@ -31,7 +33,22 @@ const READ_ONLY_TOOL_PREFIXES = Object.freeze([
 
 // Pure computational or read-only tools whose verb prefix would otherwise not match READ_ONLY_TOOL_PREFIXES.
 const READ_ONLY_TOOL_NAMES = Object.freeze(
-  new Set(['design_primers', 'read_document', 'observe_ui', 'kb_search', 'kb_get', 'recall_memory'])
+  new Set([
+    'design_primers',
+    'read_document',
+    'observe_ui',
+    'kb_search',
+    'kb_get',
+    'recall_memory',
+    'blast_detect_sequence_type',
+    'blast_list_databases',
+    'blast_validate_database',
+    'blast_get_installation_status',
+    'predict_promoter',
+    'validate_plugin',
+    'show_action_list',
+    'compare_genomes',
+  ])
 );
 
 function isReadOnlyToolName(name) {

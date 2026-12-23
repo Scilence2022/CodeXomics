@@ -3,6 +3,12 @@ version: 2.0.0
 description: Atomically apply an approved annotation ChangeSet only when target hash and revision preconditions still match.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - apply annotation changeset
+  - commit annotation
+  - apply changeset
+  - annotation curation
+  - 应用注释变更集
 execution:
   type: client-side
   requires_data: true

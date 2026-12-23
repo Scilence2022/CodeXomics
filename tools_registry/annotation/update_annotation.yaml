@@ -3,6 +3,11 @@ version: 1.0.0
 description: Legacy compatibility tool that creates a reviewable annotation ChangeSet; it does not mutate an annotation directly.
 category: annotation
 subcategory: annotation_crud
+keywords:
+  - update annotation
+  - edit gene annotation
+  - modify feature qualifier
+  - 更新注释
 
 execution:
   type: client-side

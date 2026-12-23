@@ -25,17 +25,16 @@ Versioned documentation must agree on all of the following:
 
 When adding a new AI-callable tool, update every relevant registry. Missing one of these is the most common cause of invisible tools, incorrect "External" classification, or `Policy blocked` behavior.
 
-1. Create the YAML schema in `tools_registry/<category>/<tool_name>.yaml`.
+1. Create the YAML schema in `tools_registry/<category>/<tool_name>.yaml` with a non-empty `description`, `parameters`, `keywords` (English + Chinese terms when applicable for `DynamicToolsSnapshotAdapter` retrieval), and optional `sample_usages`.
 2. Add the tool to `builtInToolsMap` in `tools_registry/builtin_tools_integration.js` when it is a local built-in ChatBox tool.
-3. Add keyword matching in `analyzeBuiltInToolRelevance()` in `tools_registry/builtin_tools_integration.js`.
-4. Wire execution through `ChatManager.executeLocalTool()` or the appropriate service under `src/renderer/modules/chat/services/`.
-5. Add the name constant to `src/renderer/modules/chat/constants/ToolNames.js`.
-6. Add the tool to `src/renderer/modules/FunctionCallsOrganizer.js`.
-7. Add intent keywords in `tools_registry/registry_manager.js`.
-8. Add or update the category in `tools_registry/tool_categories.yaml`.
-9. If external MCP clients should see it, add the MCP definition under `src/mcp-tools/` and make sure `ToolsIntegrator` exposes/routes it.
-10. Add an explicit policy in `LLMContextService.shouldAllowToolExecution()` so repeated legitimate calls are not blocked by the default "allow once per same parameters" rule.
-11. Decide which entry points offer it. Without a `surfaces` key the tool is offered everywhere it can run; add `surfaces: [chatbox]` (or another subset of `chatbox`, `mcp`, `cli`) to its YAML to narrow that. The CLI lists built-in tools whose surfaces include `cli`. MCP does not read `surfaces` yet; its list still comes from `src/mcp-tools/`.
+3. Wire execution through `ChatManager.executeLocalTool()` or the appropriate service under `src/renderer/modules/chat/services/`. If it is a ChatBox-local tool (no genome window target), add it to both `ToolExecutionService.chatboxLocalTools` and `DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED`.
+4. Add an explicit policy in `src/renderer/modules/chat/services/ToolCapabilityPolicy.js` (used by `ToolExecutionPolicy` / `LLMContextService.shouldAllowToolExecution()`) so repeated legitimate calls are not blocked by the default "allow once per same parameters" rule.
+5. Verify read-only side-effect classification in `src/shared/tool-side-effects.js` if the tool is read-only and its name does not start with a `READ_ONLY_TOOL_PREFIXES` verb.
+6. If adding a brand-new category directory, register it in `tools_registry/tool_categories.yaml` (`tools_count` is computed dynamically by `ToolRegistryService`). `FunctionCallsOrganizer` ingests tools and aliases automatically from the registry snapshot via `registerToolRegistrySnapshot()`.
+7. If external MCP clients should see it, either set `mcp_auto_expose: true` in its YAML (for standard `ToolGateway`-delegated tools derived from the manifest) or add a custom module handler under `src/mcp-tools/` and wire it in `ToolsIntegrator`.
+8. Decide which entry points offer it. Without a `surfaces` key the tool is offered everywhere it can run; add `surfaces: [chatbox]` (or another subset of `chatbox`, `mcp`, `cli`) to its YAML to narrow that. Both the CLI and MCP (`ToolsIntegrator.combineAllTools()`) enforce `surfaces` from the manifest.
+9. Run `npm run tool-registry:generate` to regenerate `tools_registry/generated/tool-registry-manifest.json` and `src/renderer/modules/chat/constants/ToolNames.js` (do not hand-edit `ToolNames.js`).
+10. Run `npm run tool-registry:validate` to verify bidirectional consistency (policy coverage, YAML metadata/keywords, `ToolNames.js` coverage, `chatboxLocalTools`/`WINDOW_ROUTING_EXCLUDED` parity, and manifest freshness). Note: `tools_registry/registry_manager.js` and `tools_registry/system_integration.js` are legacy modules retained only for historical tests; live renderer retrieval uses `ToolRegistryService` + `DynamicToolsSnapshotAdapter`.
 
 Current local facts to keep in mind:
 

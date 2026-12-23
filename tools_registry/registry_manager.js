@@ -1,6 +1,10 @@
 /**
- * CodeXomics Tools Registry Manager
- * Implements dynamic tool retrieval and injection system
+ * CodeXomics Tools Registry Manager (LEGACY)
+ *
+ * Note: The live Electron renderer uses main-process `src/main/tool-registry-service.js`
+ * + renderer `src/renderer/modules/DynamicToolsSnapshotAdapter.js` for dynamic tool
+ * retrieval and prompt construction. Keep this file only for backwards-compatible
+ * Node scripts/tests; add retrieval keywords to each tool's YAML `keywords` field.
  */
 
 const fs = require('fs').promises;

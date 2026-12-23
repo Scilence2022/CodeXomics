@@ -3,6 +3,11 @@ version: 2.0.0
 description: List lightweight annotation ChangeSet summaries for single or batch human review.
 category: annotation
 subcategory: autonomous_curation
+keywords:
+  - list annotation changesets
+  - pending changesets
+  - review changesets
+  - 列出注释变更集
 execution:
   type: client-side
   requires_data: true

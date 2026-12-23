@@ -556,6 +556,25 @@ class FunctionCallsOrganizer {
       }
 
       this.functionToCategory = this.buildFunctionMapping();
+
+      // Also register canonical aliases from the snapshot so aliased calls
+      // inherit their target tool's execution category automatically.
+      const aliases = snapshot.aliases && typeof snapshot.aliases === 'object' ? snapshot.aliases : {};
+      for (const [alias, target] of Object.entries(aliases)) {
+        if (!alias || !target || this.functionToCategory.has(alias)) continue;
+        const targetCategory = this.functionToCategory.get(target);
+        if (!targetCategory || !this.functionCategories[targetCategory]) continue;
+        this.functionCategories[targetCategory].functions.push(alias);
+        this.dynamicRegistryTools.set(alias, {
+          category: targetCategory,
+          registryCategory: 'alias',
+          aliasOf: target,
+          source: 'tool-registry-alias',
+          isBuiltIn: false,
+        });
+      }
+
+      this.functionToCategory = this.buildFunctionMapping();
       console.log(
         `✅ [FunctionCallsOrganizer] Registered ${this.dynamicRegistryTools.size} registry-backed dynamic tools`
       );
@@ -571,12 +590,13 @@ class FunctionCallsOrganizer {
     if (category === 'file_loading') return 'dataRetrieval';
     if (['navigation', 'state', 'system', 'utility', 'track_settings'].includes(category)) return 'browserActions';
     if (['sequence', 'primer_design'].includes(category)) return 'sequenceAnalysis';
-    if (['annotation', 'data_management', 'file_operations', 'export', 'actions'].includes(category)) {
+    if (['annotation', 'data_management', 'file_operations', 'export', 'actions', 'sequence_editing'].includes(category)) {
       return 'dataManipulation';
     }
     if (['blast', 'pathway'].includes(category)) return 'blastSearch';
     if (category === 'external_apis' && toolName.includes('blast')) return 'blastSearch';
     if (['database', 'protein', 'external_apis'].includes(category)) return 'databaseIntegration';
+    if (category === 'plugin_management') return 'pluginManagement';
     if (category === 'coordination') return 'coordination';
     if (category === 'benchmark') return 'benchmarkManagement';
     if (category === 'task_management') return 'browserActions';
