@@ -74,6 +74,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   set_viewer_layout: 'Persistent viewer layout preset switching is covered by viewer-layout unit tests.',
   observe_ui:
     'On-demand ChatBox visual perception tool; suppressed during benchmark runs by design and covered by visual-perception unit tests.',
+  interact_ui:
+    'Controlled visual-assisted UI interaction tool for plugins and custom widgets; suppressed during benchmark runs by design and covered by visual-perception unit tests.',
   read_document:
     'Requires a real multi-format document (PDF/DOCX/XLSX/PPTX) on disk; parsing is covered by document-reader unit tests.',
 };

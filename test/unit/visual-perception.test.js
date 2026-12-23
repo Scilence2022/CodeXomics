@@ -629,9 +629,10 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
         }
       );
       const guidance = visionService.getVisualPerceptionGuidance();
-      expect(guidance).toContain('[Visual Perception & Self-Correction]');
+      expect(guidance).toContain('[Visual Perception, Self-Correction & Visual-Assisted Interaction]');
       expect(guidance).toContain('visualDiagnostics');
       expect(guidance).toContain('visualDiff');
+      expect(guidance).toContain('interact_ui');
 
       const benchmarkService = new VisualPerceptionService(
         {},
@@ -652,6 +653,198 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
         }
       );
       expect(textOnlyService.getVisualPerceptionGuidance()).toBe('');
+    });
+  });
+
+  describe('Phase 3: Element discovery, Set-of-Mark, and controlled visual interaction (interact_ui)', () => {
+    beforeEach(() => {
+      document.body.innerHTML = '';
+      Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true });
+      Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+    });
+
+    it('discovers interactive plugin/UI elements while excluding sensitive and ChatBox self-control elements', () => {
+      document.body.innerHTML = `
+        <div id="pluginHost" class="plugin-panel" data-plugin-id="heatmap-plugin" style="width:400px;height:300px;">
+          <button id="pluginExportBtn" style="width:120px;height:32px;">Export SVG</button>
+          <input id="pluginThreshold" type="text" value="0.05" style="width:80px;height:24px;" />
+          <input id="pluginCheck" type="checkbox" style="width:18px;height:18px;" />
+          <select id="pluginPalette" style="width:120px;height:28px;">
+            <option value="viridis">Viridis</option>
+            <option value="plasma">Plasma</option>
+          </select>
+        </div>
+        <input id="openaiApiKey" type="password" value="sk-secret" style="width:150px;height:24px;" />
+        <textarea id="chatInput" style="width:200px;height:40px;"></textarea>
+      `;
+
+      const setRect = (id, left, top, width, height) => {
+        const el = document.getElementById(id);
+        el.getBoundingClientRect = () => ({ left, top, right: left + width, bottom: top + height, width, height });
+      };
+      setRect('pluginHost', 10, 10, 400, 300);
+      setRect('pluginExportBtn', 20, 20, 120, 32);
+      setRect('pluginThreshold', 20, 60, 80, 24);
+      setRect('pluginCheck', 20, 95, 18, 18);
+      setRect('pluginPalette', 20, 125, 120, 28);
+      setRect('openaiApiKey', 500, 20, 150, 24);
+      setRect('chatInput', 500, 60, 200, 40);
+
+      const service = new VisualPerceptionService({}, {});
+      const elements = service.discoverInteractiveElements('full_application', document.body, {
+        x: 0,
+        y: 0,
+        width: 1440,
+        height: 900,
+      });
+
+      const labels = elements.map(e => e.label);
+      expect(labels).toContain('Export SVG');
+      expect(elements.find(e => e.label === 'Export SVG').inPlugin).toBe(true);
+      expect(elements.some(e => e.label === 'openaiApiKey')).toBe(false);
+      expect(elements.some(e => e.label === 'chatInput')).toBe(false);
+      expect(service.discoveredElements.size).toBe(4);
+    });
+
+    it('executes click, set_value, toggle, select_option, and scroll via elementId and coordinates', async () => {
+      document.body.innerHTML = `
+        <div id="pluginPanel" class="plugin-panel" style="width:400px;height:300px;">
+          <button id="runPluginBtn" style="width:100px;height:30px;">Run Analysis</button>
+          <input id="thresholdInput" type="text" value="10" style="width:80px;height:24px;" />
+          <input id="showLabelsChk" type="checkbox" style="width:18px;height:18px;" />
+          <select id="colorSelect" style="width:100px;height:24px;">
+            <option value="blue">Blue</option>
+            <option value="red">Red</option>
+          </select>
+        </div>
+      `;
+
+      const setRect = (id, left, top, width, height) => {
+        const el = document.getElementById(id);
+        el.getBoundingClientRect = () => ({ left, top, right: left + width, bottom: top + height, width, height });
+      };
+      setRect('pluginPanel', 0, 0, 400, 300);
+      setRect('runPluginBtn', 10, 10, 100, 30);
+      setRect('thresholdInput', 10, 50, 80, 24);
+      setRect('showLabelsChk', 10, 85, 18, 18);
+      setRect('colorSelect', 10, 115, 100, 24);
+
+      const service = new VisualPerceptionService({}, { llmConfigManager: { supportsVision: () => false } });
+      const elements = service.discoverInteractiveElements('full_application', document.body, {
+        x: 0,
+        y: 0,
+        width: 1440,
+        height: 900,
+      });
+
+      const btnId = elements.find(e => e.label === 'Run Analysis').id;
+      const inputId = elements.find(e => e.tag === 'input' && e.checked === undefined).id;
+      const chkId = elements.find(e => e.checked !== undefined).id;
+      const selId = elements.find(e => e.tag === 'select').id;
+
+      let clicked = false;
+      document.getElementById('runPluginBtn').addEventListener('click', () => {
+        clicked = true;
+      });
+
+      const clickRes = await service.interactUi({ action: 'click', elementId: btnId, reason: 'Run plugin' });
+      expect(clickRes.success).toBe(true);
+      expect(clickRes.target.inPlugin).toBe(true);
+      expect(clicked).toBe(true);
+
+      const valRes = await service.interactUi({ action: 'set_value', elementId: inputId, value: '42' });
+      expect(valRes.afterState.value).toBe('42');
+      expect(valRes.stateChanged).toBe(true);
+
+      const togRes = await service.interactUi({ action: 'toggle', elementId: chkId });
+      expect(togRes.afterState.checked).toBe(true);
+      expect(togRes.stateChanged).toBe(true);
+
+      const selRes = await service.interactUi({ action: 'select_option', elementId: selId, value: 'Red' });
+      expect(selRes.afterState.value).toBe('red');
+      expect(selRes.stateChanged).toBe(true);
+
+      // Coordinate-based fallback via document.elementFromPoint
+      const origElemFromPoint = document.elementFromPoint;
+      document.elementFromPoint = vi.fn(() => document.getElementById('runPluginBtn'));
+      try {
+        const coordRes = await service.interactUi({ action: 'hover', x: 50, y: 25 });
+        expect(coordRes.success).toBe(true);
+        expect(coordRes.target.label).toBe('Run Analysis');
+      } finally {
+        document.elementFromPoint = origElemFromPoint;
+      }
+    });
+
+    it('blocks sensitive inputs and requires confirmDestructive=true for destructive controls', async () => {
+      document.body.innerHTML = `
+        <input id="secretKey" type="password" value="secret" style="width:120px;height:24px;" />
+        <button id="wipeBtn" style="width:120px;height:30px;">Delete All Data</button>
+      `;
+      const secretKey = document.getElementById('secretKey');
+      const wipeBtn = document.getElementById('wipeBtn');
+      secretKey.getBoundingClientRect = () => ({ left: 10, top: 10, right: 130, bottom: 34, width: 120, height: 24 });
+      wipeBtn.getBoundingClientRect = () => ({ left: 10, top: 50, right: 130, bottom: 80, width: 120, height: 30 });
+
+      const service = new VisualPerceptionService({}, {});
+      const origElemFromPoint = document.elementFromPoint;
+      document.elementFromPoint = vi.fn((x, y) => (y < 40 ? secretKey : wipeBtn));
+
+      try {
+        await expect(service.interactUi({ action: 'set_value', x: 50, y: 20, value: 'hacked' })).rejects.toThrow(
+          /privacy\/security guardrail/i
+        );
+        await expect(service.interactUi({ action: 'click', x: 50, y: 60 })).rejects.toThrow(/destructive-action guard/i);
+        const confirmed = await service.interactUi({
+          action: 'click',
+          x: 50,
+          y: 60,
+          confirmDestructive: true,
+        });
+        expect(confirmed.success).toBe(true);
+      } finally {
+        document.elementFromPoint = origElemFromPoint;
+      }
+    });
+
+    it('registers interact_ui as ChatBox-only mutating tool with bounded_visual_interaction policy', async () => {
+      const builtIn = new BuiltInToolsIntegration({});
+      expect(builtIn.builtInToolsMap.get('interact_ui')?.method).toBe('interactUi');
+
+      const organizer = new FunctionCallsOrganizer({ app: {} });
+      expect(organizer.getFunctionCategory('interact_ui')).toBeTruthy();
+
+      const snapshot = await new ToolRegistryService({ userRegistryRoot: null }).getSnapshot({ force: true });
+      const tool = snapshot.tools.find(t => t.name === 'interact_ui');
+      expect(tool).toBeDefined();
+      expect(toolSurfaces(tool)).toEqual(['chatbox']);
+      expect(isReadOnlyToolName('interact_ui')).toBe(false);
+
+      const capabilityPolicy = new ToolCapabilityPolicy();
+      expect(capabilityPolicy.getPolicyForTool('interact_ui')).toEqual({
+        name: 'visual_interaction',
+        policy: { tools: ['interact_ui'], policy: 'bounded_visual_interaction' },
+      });
+
+      // Verify per-turn interaction cap
+      const policy = new ToolExecutionPolicy({
+        chatManager: { configManager: { get: (_k, fb) => fb } },
+        capabilityPolicy,
+      });
+      const turnStart = { role: 'user', content: 'Click plugin buttons' };
+      Object.defineProperty(turnStart, '__codexomicsTurnStart', { value: true, enumerable: false });
+      const history = [turnStart];
+      for (let i = 0; i < 8; i++) {
+        const msg = { role: 'tool', name: 'interact_ui', content: '{}' };
+        Object.defineProperty(msg, '__codexomicsToolExecutions', {
+          value: [{ tool: 'interact_ui', parameters: { action: 'click', elementId: `el_${i}` }, success: true }],
+          enumerable: false,
+        });
+        history.push(msg);
+      }
+      expect(
+        policy.shouldAllowToolExecution({ tool_name: 'interact_ui', parameters: { action: 'click', elementId: 'el_9' } }, history, 9, [])
+      ).toBe(false);
     });
   });
 });

@@ -163,6 +163,7 @@ class ToolExecutionPolicy {
       'highlight_region',
       'remove_highlight',
       'clear_highlights',
+      'interact_ui',
     ];
 
     for (let i = lastExecIdx + 1; i < conversationHistory.length; i++) {
@@ -241,6 +242,7 @@ class ToolExecutionPolicy {
       'repeatable_ui_operations',
       'screenshot_operations',
       'visual_observation',
+      'visual_interaction',
       'research_task_polling',
       'evo2_job_control',
     ];
@@ -328,6 +330,10 @@ class ToolExecutionPolicy {
       return this.shouldAllowVisualObservation(tool, toolKey, conversationHistory, toolResults);
     }
 
+    if (policyType === 'bounded_visual_interaction') {
+      return this.shouldAllowVisualInteraction(tool, conversationHistory, toolResults);
+    }
+
     if (policyName === 'file_operations') {
       const wasSuccessful = this.chatManager.wasToolExecutedSuccessfully(toolKey, conversationHistory);
       if (wasSuccessful) {
@@ -412,6 +418,41 @@ class ToolExecutionPolicy {
         return true;
       }
       console.log(`[Policy] Visual observation already succeeded with same parameters and no intervening view change: ${toolName}`);
+      return false;
+    }
+
+    return true;
+  }
+
+  shouldAllowVisualInteraction(tool, conversationHistory = [], toolResults = []) {
+    const toolName = tool.tool_name;
+    const chatboxSettings = this.chatManager?.configManager?.get?.('chatboxSettings', {}) || {};
+    const configuredLimit = Number(chatboxSettings.maxVisualInteractionsPerTurn);
+    const maxPerTurn = Number.isFinite(configuredLimit)
+      ? Math.max(1, Math.min(Math.trunc(configuredLimit), 20))
+      : 8;
+
+    let turnStart = 0;
+    for (let i = conversationHistory.length - 1; i >= 0; i--) {
+      if (conversationHistory[i]?.__codexomicsTurnStart === true) {
+        turnStart = i;
+        break;
+      }
+    }
+    const turnHistory = conversationHistory.slice(turnStart);
+    let turnInteractions = 0;
+    for (const msg of turnHistory) {
+      const executions = this.getMessageToolExecutions(msg);
+      if (executions) {
+        turnInteractions += executions.filter(ex => ex.success && ex.tool === toolName).length;
+      } else if (this.messageRecordsSuccessfulExecution(msg, toolName)) {
+        turnInteractions += 1;
+      }
+    }
+
+    const plannedInRound = toolResults.filter(r => r.tool === toolName).length;
+    if (turnInteractions + plannedInRound >= maxPerTurn) {
+      console.log(`[Policy] Maximum visual interactions per turn reached (${maxPerTurn}): ${toolName}`);
       return false;
     }
 

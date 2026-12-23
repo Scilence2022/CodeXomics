@@ -277,6 +277,10 @@ class ChatManager {
     return this.getVisualPerceptionService().observeUi(parameters);
   }
 
+  interactUi(parameters) {
+    return this.getVisualPerceptionService().interactUi(parameters);
+  }
+
   getChatHistoryService() {
     this.services ??= {};
     if (!this.services.history) {
@@ -5795,6 +5799,7 @@ class ChatManager {
 
     switch (toolName) {
       case 'observe_ui':
+      case 'interact_ui':
         // Defense in depth: raw image bytes ride in the non-enumerable
         // __codexomicsVisualObservation carrier and must never enter JSON text.
         delete sanitized.imageData;
@@ -6466,7 +6471,10 @@ class ChatManager {
         const allowVisualTools = !this.isBenchmarkMode() && this.isCurrentModelVisionCapable();
         this.currentNativeTools = allowVisualTools
           ? rawNativeTools
-          : rawNativeTools.filter(tool => (tool?.function?.name || tool?.name) !== 'observe_ui');
+          : rawNativeTools.filter(tool => {
+              const name = tool?.function?.name || tool?.name;
+              return name !== 'observe_ui' && name !== 'interact_ui';
+            });
         const hasObserveUi = this.currentNativeTools.some(tool => (tool?.function?.name || tool?.name) === 'observe_ui');
         const visualGuidance =
           allowVisualTools && hasObserveUi
@@ -8799,6 +8807,7 @@ TOOL AVAILABILITY:
         'list_ui_actions',
         'run_ui_action',
         'observe_ui',
+        'interact_ui',
       ],
     };
 
@@ -9148,6 +9157,7 @@ ${coreTools}
       list_ui_actions: () => this.listUiActions(parameters),
       run_ui_action: () => this.runUiAction(parameters),
       observe_ui: () => this.observeUi(parameters),
+      interact_ui: () => this.interactUi(parameters),
       toggle_gel_electrophoresis: () => this.services.ui.toggleGelElectrophoresis(parameters),
       toggle_dna_marker_browser: () => this.services.ui.toggleDnaMarkerBrowser(parameters),
       toggle_restriction_enzyme_browser: () => this.services.ui.toggleRestrictionEnzymeBrowser(parameters),
@@ -9916,6 +9926,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'list_ui_actions',
       'run_ui_action',
       'observe_ui',
+      'interact_ui',
     ];
 
     // Add plugin functions if available

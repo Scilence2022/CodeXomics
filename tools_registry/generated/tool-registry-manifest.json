@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T08:53:29.147Z",
-  "registryHash": "809567df3aca311835165ffbc8061242927b5fbb30d189050627195ae6b67d5c",
+  "generatedAt": "2026-12-23T08:57:17.214Z",
+  "registryHash": "c4379c09da046ffc32576144733f176f7eb2cf2a174b76d1007faa6cbcb3324e",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 251,
-    "appTools": 251,
+    "tools": 252,
+    "appTools": 252,
     "userTools": 0,
-    "uniqueTools": 251,
+    "uniqueTools": 252,
     "categories": 18,
-    "builtInTools": 216,
+    "builtInTools": 217,
     "diagnostics": 0
   },
   "categories": {
@@ -26194,6 +26194,177 @@
       }
     },
     {
+      "name": "interact_ui",
+      "version": "1.0.0",
+      "description": "Perform a controlled, auditable UI interaction (click, double_click, hover, focus, set_value, select_option, toggle, scroll) on an interactive element discovered via observe_ui(annotateElements=true) or at viewport (x, y) coordinates. Use this as a fallback for third-party plugin panels, custom visualization controls, or UI elements not covered by a dedicated structured tool. Sensitive credential fields and ChatBox self-controls are strictly blocked.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "interact ui",
+        "click button",
+        "click element",
+        "click control",
+        "toggle control",
+        "plugin button",
+        "plugin ui",
+        "plugin panel",
+        "visual click",
+        "set input",
+        "select option",
+        "scroll panel",
+        "点击按钮",
+        "点击界面",
+        "插件按钮",
+        "插件界面",
+        "视觉交互",
+        "操作插件",
+        "滚动面板"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Interaction action to perform on the target UI element.",
+            "enum": [
+              "click",
+              "double_click",
+              "hover",
+              "focus",
+              "set_value",
+              "select_option",
+              "toggle",
+              "scroll"
+            ]
+          },
+          "elementId": {
+            "type": "string",
+            "description": "Element handle returned by observe_ui(annotateElements=true), e.g. \"el_3\". Preferred over raw coordinates."
+          },
+          "x": {
+            "type": "number",
+            "description": "Viewport X coordinate in CSS pixels (used for canvas/SVG/unlabeled targets when elementId is omitted)."
+          },
+          "y": {
+            "type": "number",
+            "description": "Viewport Y coordinate in CSS pixels (used for canvas/SVG/unlabeled targets when elementId is omitted)."
+          },
+          "value": {
+            "description": "Value for set_value (string/number), select_option (option value or text), or toggle (boolean)."
+          },
+          "deltaX": {
+            "type": "number",
+            "description": "Horizontal scroll delta in pixels for action=\"scroll\" (clamped to [-2000, 2000]).",
+            "default": 0
+          },
+          "deltaY": {
+            "type": "number",
+            "description": "Vertical scroll delta in pixels for action=\"scroll\" (clamped to [-2000, 2000]).",
+            "default": 200
+          },
+          "reason": {
+            "type": "string",
+            "description": "Brief explanation of why this UI interaction is needed (shown transparently to the user in ChatBox)."
+          },
+          "verifyAfter": {
+            "type": "boolean",
+            "description": "When true, automatically capture a lightweight post-interaction visual observation with visualDiff to verify the effect.",
+            "default": false
+          },
+          "verifyTarget": {
+            "type": "string",
+            "description": "Optional observe_ui target to capture when verifyAfter=true (defaults to \"current_view\")."
+          },
+          "confirmDestructive": {
+            "type": "boolean",
+            "description": "Must be explicitly true (after user authorization) to click elements matching destructive-action guardrails.",
+            "default": false
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Click the Export SVG button inside the third-party plugin panel.",
+          "tool_call": "interact_ui(action=\"click\", elementId=\"el_4\", reason=\"Trigger plugin Export SVG button\", verifyAfter=true)",
+          "expected_result": "Clicks the discovered plugin button, reports before/after element state, and attaches a post-interaction visual verification."
+        },
+        {
+          "user_query": "Scroll down inside the active dialog to inspect the remaining options.",
+          "tool_call": "interact_ui(action=\"scroll\", elementId=\"el_1\", deltaY=300, reason=\"Scroll dialog to reveal lower options\")",
+          "expected_result": "Scrolls the target container by 300px and reports updated scrollTop."
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "observe_ui"
+        ],
+        "conflicts_with": [],
+        "enhances": [
+          "observe_ui",
+          "run_ui_action"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "observe_ui"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "interface_controls",
+          "visual_perception",
+          "visual_interaction",
+          "plugin_support"
+        ],
+        "complexity": "moderate",
+        "usage_pattern": "occasional"
+      },
+      "returns": {
+        "success": "boolean - Whether the UI interaction succeeded",
+        "result": "object - Structured interaction report (action, target metadata including elementId/tag/label/inPlugin/coordinates, beforeState, afterState, stateChanged, and optional visualVerification when verifyAfter=true).",
+        "error": "string - Error message if blocked by guardrails or if the target element could not be interacted with"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/interact_ui.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "interactUi"
+      },
+      "builtin": {
+        "name": "interact_ui",
+        "method": "interactUi",
+        "category": "system",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "list_action_reports",
       "version": "1.0.0",
       "description": "List imported Actions reports in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
@@ -26954,6 +27125,11 @@
           "compareTo": {
             "type": "string",
             "description": "Optional prior observationId (e.g. \"obs_1\") to compare before/after visual and UI state changes against. Defaults to the most recent observation of the same target in the current turn; pass \"none\" to skip comparison."
+          },
+          "annotateElements": {
+            "type": "boolean",
+            "description": "When true, discovers visible interactive UI elements (including third-party plugin controls), draws numbered Set-of-Mark boxes on the in-memory image, and returns interactiveElements[] handles (el_1, el_2, ...) for use with interact_ui.",
+            "default": false
           }
         },
         "required": []
@@ -27005,7 +27181,7 @@
       },
       "returns": {
         "success": "boolean - Whether visual observation succeeded",
-        "result": "object - Structured UI metadata (observationId, target, resolvedTarget, detail, reason, capturedAt, visionAttached, image dimensions/size, uiContext, visualDiagnostics for blank/occluded/collapsed/off-screen anomalies, and visualDiff for before/after pixel and UI-state comparison). When the active model supports vision, the rendered image is attached in memory for multimodal reasoning and never saved to disk.",
+        "result": "object - Structured UI metadata (observationId, target, resolvedTarget, detail, reason, capturedAt, visionAttached, image dimensions/size, uiContext, visualDiagnostics for blank/occluded/collapsed/off-screen anomalies, visualDiff for before/after pixel and UI-state comparison, and interactiveElements[] when annotateElements=true). When the active model supports vision, the rendered image is attached in memory for multimodal reasoning and never saved to disk.",
         "error": "string - Error message if success is false"
       },
       "source": "app_registry",
@@ -56668,6 +56844,177 @@
         "source": "builtin_tools_map"
       }
     },
+    "interact_ui": {
+      "name": "interact_ui",
+      "version": "1.0.0",
+      "description": "Perform a controlled, auditable UI interaction (click, double_click, hover, focus, set_value, select_option, toggle, scroll) on an interactive element discovered via observe_ui(annotateElements=true) or at viewport (x, y) coordinates. Use this as a fallback for third-party plugin panels, custom visualization controls, or UI elements not covered by a dedicated structured tool. Sensitive credential fields and ChatBox self-controls are strictly blocked.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "interact ui",
+        "click button",
+        "click element",
+        "click control",
+        "toggle control",
+        "plugin button",
+        "plugin ui",
+        "plugin panel",
+        "visual click",
+        "set input",
+        "select option",
+        "scroll panel",
+        "点击按钮",
+        "点击界面",
+        "插件按钮",
+        "插件界面",
+        "视觉交互",
+        "操作插件",
+        "滚动面板"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Interaction action to perform on the target UI element.",
+            "enum": [
+              "click",
+              "double_click",
+              "hover",
+              "focus",
+              "set_value",
+              "select_option",
+              "toggle",
+              "scroll"
+            ]
+          },
+          "elementId": {
+            "type": "string",
+            "description": "Element handle returned by observe_ui(annotateElements=true), e.g. \"el_3\". Preferred over raw coordinates."
+          },
+          "x": {
+            "type": "number",
+            "description": "Viewport X coordinate in CSS pixels (used for canvas/SVG/unlabeled targets when elementId is omitted)."
+          },
+          "y": {
+            "type": "number",
+            "description": "Viewport Y coordinate in CSS pixels (used for canvas/SVG/unlabeled targets when elementId is omitted)."
+          },
+          "value": {
+            "description": "Value for set_value (string/number), select_option (option value or text), or toggle (boolean)."
+          },
+          "deltaX": {
+            "type": "number",
+            "description": "Horizontal scroll delta in pixels for action=\"scroll\" (clamped to [-2000, 2000]).",
+            "default": 0
+          },
+          "deltaY": {
+            "type": "number",
+            "description": "Vertical scroll delta in pixels for action=\"scroll\" (clamped to [-2000, 2000]).",
+            "default": 200
+          },
+          "reason": {
+            "type": "string",
+            "description": "Brief explanation of why this UI interaction is needed (shown transparently to the user in ChatBox)."
+          },
+          "verifyAfter": {
+            "type": "boolean",
+            "description": "When true, automatically capture a lightweight post-interaction visual observation with visualDiff to verify the effect.",
+            "default": false
+          },
+          "verifyTarget": {
+            "type": "string",
+            "description": "Optional observe_ui target to capture when verifyAfter=true (defaults to \"current_view\")."
+          },
+          "confirmDestructive": {
+            "type": "boolean",
+            "description": "Must be explicitly true (after user authorization) to click elements matching destructive-action guardrails.",
+            "default": false
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Click the Export SVG button inside the third-party plugin panel.",
+          "tool_call": "interact_ui(action=\"click\", elementId=\"el_4\", reason=\"Trigger plugin Export SVG button\", verifyAfter=true)",
+          "expected_result": "Clicks the discovered plugin button, reports before/after element state, and attaches a post-interaction visual verification."
+        },
+        {
+          "user_query": "Scroll down inside the active dialog to inspect the remaining options.",
+          "tool_call": "interact_ui(action=\"scroll\", elementId=\"el_1\", deltaY=300, reason=\"Scroll dialog to reveal lower options\")",
+          "expected_result": "Scrolls the target container by 300px and reports updated scrollTop."
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "observe_ui"
+        ],
+        "conflicts_with": [],
+        "enhances": [
+          "observe_ui",
+          "run_ui_action"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "observe_ui"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "interface_controls",
+          "visual_perception",
+          "visual_interaction",
+          "plugin_support"
+        ],
+        "complexity": "moderate",
+        "usage_pattern": "occasional"
+      },
+      "returns": {
+        "success": "boolean - Whether the UI interaction succeeded",
+        "result": "object - Structured interaction report (action, target metadata including elementId/tag/label/inPlugin/coordinates, beforeState, afterState, stateChanged, and optional visualVerification when verifyAfter=true).",
+        "error": "string - Error message if blocked by guardrails or if the target element could not be interacted with"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/interact_ui.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "interactUi"
+      },
+      "builtin": {
+        "name": "interact_ui",
+        "method": "interactUi",
+        "category": "system",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "list_action_reports": {
       "name": "list_action_reports",
       "version": "1.0.0",
@@ -57429,6 +57776,11 @@
           "compareTo": {
             "type": "string",
             "description": "Optional prior observationId (e.g. \"obs_1\") to compare before/after visual and UI state changes against. Defaults to the most recent observation of the same target in the current turn; pass \"none\" to skip comparison."
+          },
+          "annotateElements": {
+            "type": "boolean",
+            "description": "When true, discovers visible interactive UI elements (including third-party plugin controls), draws numbered Set-of-Mark boxes on the in-memory image, and returns interactiveElements[] handles (el_1, el_2, ...) for use with interact_ui.",
+            "default": false
           }
         },
         "required": []
@@ -57480,7 +57832,7 @@
       },
       "returns": {
         "success": "boolean - Whether visual observation succeeded",
-        "result": "object - Structured UI metadata (observationId, target, resolvedTarget, detail, reason, capturedAt, visionAttached, image dimensions/size, uiContext, visualDiagnostics for blank/occluded/collapsed/off-screen anomalies, and visualDiff for before/after pixel and UI-state comparison). When the active model supports vision, the rendered image is attached in memory for multimodal reasoning and never saved to disk.",
+        "result": "object - Structured UI metadata (observationId, target, resolvedTarget, detail, reason, capturedAt, visionAttached, image dimensions/size, uiContext, visualDiagnostics for blank/occluded/collapsed/off-screen anomalies, visualDiff for before/after pixel and UI-state comparison, and interactiveElements[] when annotateElements=true). When the active model supports vision, the rendered image is attached in memory for multimodal reasoning and never saved to disk.",
         "error": "string - Error message if success is false"
       },
       "source": "app_registry",
@@ -63247,6 +63599,16 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "interact_ui",
+      "method": "interactUi",
+      "category": "system",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "set_chatbox_layout",
       "method": "setChatBoxLayout",
       "category": "system",
@@ -65402,6 +65764,16 @@
     "observe_ui": {
       "name": "observe_ui",
       "method": "observeUi",
+      "category": "system",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "interact_ui": {
+      "name": "interact_ui",
+      "method": "interactUi",
       "category": "system",
       "type": "built-in",
       "priority": 2,

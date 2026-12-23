@@ -1387,6 +1387,13 @@ class BuiltInToolsIntegration {
       priority: 2,
     });
 
+    this.builtInToolsMap.set('interact_ui', {
+      method: 'interactUi',
+      category: 'system',
+      type: 'built-in',
+      priority: 2,
+    });
+
     this.builtInToolsMap.set('set_chatbox_layout', {
       method: 'setChatBoxLayout',
       category: 'system',
@@ -2827,6 +2834,25 @@ class BuiltInToolsIntegration {
         name: 'observe_ui',
         confidence: 0.94,
         reason: 'Visual UI inspection or readability keywords detected',
+      });
+    }
+
+    // Check for visual-assisted UI interaction (plugin buttons, custom controls, visual click/scroll)
+    if (
+      /\b(click|press|tap|interact\s+with|hover|scroll)\s+.*?\b(button|control|element|plugin|widget|dialog|modal|panel|tab|checkbox|dropdown|select|slider)\b/i.test(
+        query
+      ) ||
+      /(?:点击|按一下|操作|勾选|滚动).*?(?:按钮|控件|插件|面板|弹窗|对话框|下拉框|选项)/i.test(query)
+    ) {
+      relevantTools.push({
+        name: 'observe_ui',
+        confidence: 0.92,
+        reason: 'Visual discovery needed before visual-assisted UI interaction',
+      });
+      relevantTools.push({
+        name: 'interact_ui',
+        confidence: 0.92,
+        reason: 'Visual-assisted UI interaction keywords detected',
       });
     }
 

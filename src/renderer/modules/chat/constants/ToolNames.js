@@ -279,6 +279,7 @@ const TOOL_NAMES = {
     LIST_UI_ACTIONS: 'list_ui_actions',
     RUN_UI_ACTION: 'run_ui_action',
     OBSERVE_UI: 'observe_ui',
+    INTERACT_UI: 'interact_ui',
   },
 
   // === Track Settings Tools ===

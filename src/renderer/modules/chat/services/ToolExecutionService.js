@@ -460,6 +460,7 @@ class ToolExecutionService {
           'get_viewer_layout',
           'set_viewer_layout',
           'observe_ui',
+          'interact_ui',
         ].includes(toolName)
       ) {
         return await this.chatManager.executeLocalTool(toolName, parameters);

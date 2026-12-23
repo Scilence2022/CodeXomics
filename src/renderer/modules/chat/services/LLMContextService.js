@@ -2014,7 +2014,8 @@ Workspace UI Actions (shared with the Command Palette):
   - set_panel_layout: Move sidebar/chatbox left or right, or dock sequence_track right or bottom; call once per panel
   - get_viewer_layout: Read the active viewer layout preset (genes_bottom, genes_right, plasmid_bottom, plasmid_right, or null when custom) and preset availability
   - set_viewer_layout: Apply one of the 4 viewer layout presets atomically (genes_bottom, genes_right, plasmid_bottom, plasmid_right), ensuring tracks are visible and sequence is expanded and docked
-  - observe_ui: Visually inspect the rendered CodeXomics interface on demand (in memory, never saved to disk) to check readability, label overlap, layout clarity, or rendering issues
+  - observe_ui: Visually inspect the rendered CodeXomics interface on demand (in memory, never saved to disk) to check readability, label overlap, layout clarity, or rendering issues; pass annotateElements=true to discover numbered interactive elements
+  - interact_ui: Perform a controlled UI interaction (click, set_value, select_option, toggle, scroll, hover, focus) on an element discovered via observe_ui(annotateElements=true) or viewport (x, y) for third-party plugins and controls not covered by dedicated tools
 
 Track Settings:
   - get_track_settings: Get current settings for a specific track type
@@ -3126,6 +3127,40 @@ ${this.chatManager.getPluginSystemInfo()}`;
           if (obs?.dataUrl && obs.dataUrl.startsWith('data:image/')) {
             resultDisplay += `<details style="margin-top: 6px;"><summary style="cursor: pointer; color: #1976d2; font-size: 0.88em;">View captured frame (in-memory only)</summary>`;
             resultDisplay += `<div style="margin-top: 6px;"><img src="${obs.dataUrl}" alt="UI visual observation (${targetLabel})" style="max-width: 100%; max-height: 260px; border-radius: 4px; border: 1px solid var(--border-color, #ddd); display: block;" /></div>`;
+            resultDisplay += `</details>`;
+          }
+          resultDisplay += `</div>`;
+        } else if (result.tool === 'interact_ui' && resultData) {
+          const actionLabel = this.chatManager.escapeHtml(String(resultData.action || 'interact').toUpperCase());
+          const targetInfo = resultData.target || {};
+          const targetLabel = this.chatManager.escapeHtml(targetInfo.label || targetInfo.elementId || targetInfo.tag || 'UI element');
+          const idBadge = targetInfo.elementId ? ` · ${this.chatManager.escapeHtml(targetInfo.elementId)}` : '';
+          const reasonText = resultData.reason ? this.chatManager.escapeHtml(resultData.reason) : '';
+          const obs = resultData.__codexomicsVisualObservation || null;
+          const verifyDiff = resultData.visualVerification?.visualDiff || null;
+
+          resultDisplay += `<div style="margin-top: 6px; padding: 8px 10px; background: var(--bg-secondary, #f5f7fa); border-radius: 6px; border: 1px solid var(--border-color, #e0e4ea); font-size: 0.9em;">`;
+          resultDisplay += `<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-primary, #222);">`;
+          resultDisplay += `<i class="fas fa-mouse-pointer" style="color: #7b1fa2;"></i>`;
+          resultDisplay += `<span style="font-size: 0.8em; padding: 1px 6px; border-radius: 10px; background: #f3e5f5; color: #6a1b9a; font-weight: 600;">${actionLabel}</span>`;
+          resultDisplay += `<span><strong>${targetLabel}</strong><span style="opacity: 0.7;">${idBadge}</span></span>`;
+          if (targetInfo.inPlugin) {
+            resultDisplay += `<span style="font-size: 0.78em; padding: 1px 6px; border-radius: 10px; background: #ede7f6; color: #4527a0;">Plugin UI</span>`;
+          }
+          if (verifyDiff) {
+            const diffText =
+              verifyDiff.changedPixelRatio !== null && verifyDiff.changedPixelRatio !== undefined
+                ? `Δ ${(verifyDiff.changedPixelRatio * 100).toFixed(1)}% vs ${verifyDiff.comparedToObservationId}`
+                : `${verifyDiff.changed ? 'Changed' : 'Unchanged'} vs ${verifyDiff.comparedToObservationId}`;
+            resultDisplay += `<span style="font-size: 0.8em; padding: 1px 6px; border-radius: 10px; background: #e3f2fd; color: #1565c0;">${this.chatManager.escapeHtml(diffText)}</span>`;
+          }
+          resultDisplay += `</div>`;
+          if (reasonText) {
+            resultDisplay += `<div style="margin-top: 4px; color: var(--text-secondary, #555);">Reason: ${reasonText}</div>`;
+          }
+          if (obs?.dataUrl && obs.dataUrl.startsWith('data:image/')) {
+            resultDisplay += `<details style="margin-top: 6px;"><summary style="cursor: pointer; color: #1976d2; font-size: 0.88em;">View post-interaction frame (in-memory only)</summary>`;
+            resultDisplay += `<div style="margin-top: 6px;"><img src="${obs.dataUrl}" alt="Post-interaction visual verification" style="max-width: 100%; max-height: 240px; border-radius: 4px; border: 1px solid var(--border-color, #ddd); display: block;" /></div>`;
             resultDisplay += `</details>`;
           }
           resultDisplay += `</div>`;

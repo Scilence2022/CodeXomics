@@ -91,6 +91,10 @@ parameters:
     compareTo:
       type: string
       description: 'Optional prior observationId (e.g. "obs_1") to compare before/after visual and UI state changes against. Defaults to the most recent observation of the same target in the current turn; pass "none" to skip comparison.'
+    annotateElements:
+      type: boolean
+      description: 'When true, discovers visible interactive UI elements (including third-party plugin controls), draws numbered Set-of-Mark boxes on the in-memory image, and returns interactiveElements[] handles (el_1, el_2, ...) for use with interact_ui.'
+      default: false
   required: []
 sample_usages:
   - user_query: 'Check whether the gene labels in the current view are overlapping and adjust the view to make it clearer.'
@@ -127,5 +131,5 @@ metadata:
   usage_pattern: occasional
 returns:
   success: 'boolean - Whether visual observation succeeded'
-  result: 'object - Structured UI metadata (observationId, target, resolvedTarget, detail, reason, capturedAt, visionAttached, image dimensions/size, uiContext, visualDiagnostics for blank/occluded/collapsed/off-screen anomalies, and visualDiff for before/after pixel and UI-state comparison). When the active model supports vision, the rendered image is attached in memory for multimodal reasoning and never saved to disk.'
+  result: 'object - Structured UI metadata (observationId, target, resolvedTarget, detail, reason, capturedAt, visionAttached, image dimensions/size, uiContext, visualDiagnostics for blank/occluded/collapsed/off-screen anomalies, visualDiff for before/after pixel and UI-state comparison, and interactiveElements[] when annotateElements=true). When the active model supports vision, the rendered image is attached in memory for multimodal reasoning and never saved to disk.'
   error: 'string - Error message if success is false'

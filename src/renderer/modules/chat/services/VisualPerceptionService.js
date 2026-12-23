@@ -39,6 +39,69 @@ const OVERLAY_OCCLUSION_SELECTORS = [
   '.notification-container .notification-toast',
 ].join(', ');
 
+const INTERACTIVE_ELEMENT_SELECTORS = [
+  'button',
+  '[role="button"]',
+  'a[href]',
+  'input:not([type="hidden"])',
+  'select',
+  'textarea',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[role="checkbox"]',
+  '[role="switch"]',
+  '[role="slider"]',
+  'summary',
+  '[data-action]',
+  '[data-plugin-action]',
+  '.tab-button',
+  'canvas',
+].join(', ');
+
+const PLUGIN_CONTAINER_SELECTORS = [
+  '[data-plugin-id]',
+  '[data-plugin]',
+  '.plugin-panel',
+  '.plugin-container',
+  '.plugin-widget',
+  '.plugin-modal',
+  '.plugin-view',
+  '.floating-tool-window',
+].join(', ');
+
+const FORBIDDEN_INTERACTION_SELECTORS = [
+  'input[type="password"]',
+  'input[id*="ApiKey" i]',
+  'input[name*="apiKey" i]',
+  'input[id*="token" i]',
+  'input[name*="token" i]',
+  'input[id*="secret" i]',
+  'input[name*="secret" i]',
+  '[data-sensitive="true"]',
+  '#llmConfigModal input',
+  '#llmConfigModal textarea',
+  '#chatInput',
+  '#sendChatBtn',
+  '#sendMessageBtn',
+  '#stopChatBtn',
+  '#clearChatBtn',
+].join(', ');
+
+const DESTRUCTIVE_LABEL_PATTERN =
+  /\b(delete\s+all|reset\s+all|clear\s+all|factory\s+reset|uninstall|remove\s+account|revoke\s+(key|token)|wipe\s+data|purge)\b|全部删除|清空所有|恢复出厂|卸载插件|撤销密钥/i;
+
+const MAX_ANNOTATED_ELEMENTS = 40;
+const VALID_INTERACTION_ACTIONS = new Set([
+  'click',
+  'double_click',
+  'hover',
+  'focus',
+  'set_value',
+  'select_option',
+  'toggle',
+  'scroll',
+]);
+
 const SENSITIVE_ELEMENT_SELECTORS = [
   'input[type="password"]',
   'input[id*="ApiKey" i]',
@@ -63,14 +126,19 @@ class VisualPerceptionService {
     this.chatManager = chatManager;
     this.observationHistory = [];
     this.observationCounter = 0;
+    this.discoveredElements = new Map();
+    this.elementCounter = 0;
   }
 
   /**
-   * Reset per-turn visual observation history at the start of a new ChatBox turn.
+   * Reset per-turn visual observation history and discovered element handles
+   * at the start of a new ChatBox turn.
    */
   beginTurn() {
     this.observationHistory = [];
     this.observationCounter = 0;
+    this.discoveredElements = new Map();
+    this.elementCounter = 0;
   }
 
   clearTurnObservations() {
@@ -79,19 +147,20 @@ class VisualPerceptionService {
 
   /**
    * Concise system-prompt guidance for the Observe -> Adjust -> Re-observe -> Verify
-   * self-correction loop. Returned only when a vision-capable model is active and
-   * benchmark mode is off.
+   * self-correction loop and visual-assisted interaction fallback. Returned only
+   * when a vision-capable model is active and benchmark mode is off.
    */
   getVisualPerceptionGuidance() {
     if (this.chatManager?.isBenchmarkMode?.() || !this.isCurrentModelVisionCapable()) {
       return '';
     }
     return [
-      '[Visual Perception & Self-Correction]',
+      '[Visual Perception, Self-Correction & Visual-Assisted Interaction]',
       '- You have `observe_ui` to visually inspect the rendered CodeXomics interface in memory (never saved to disk).',
       '- Use `observe_ui` on demand for visual clarity, label overlap, layout readability, publication-ready figures, or debugging why a track/view looks blank, clipped, or hidden.',
       '- Self-correction loop: after adjusting zoom, layout, or track settings for a visual goal, call `observe_ui` again to verify the rendered result. Each call automatically includes `visualDiagnostics` (blank render, overlay occlusion, collapsed/off-screen tracks) and `visualDiff` (before/after pixel & UI state changes vs the prior observation of the same target, or pass `compareTo: "<observationId>"`).',
       '- If `visualDiagnostics` flags an issue (e.g. `blank_or_uniform_render`, `occluded_by_overlay`, `collapsed_track`, `scrolled_out_of_view`) or `visualDiff.changed` is false after an attempted fix, adjust your approach and verify once more; stop as soon as the rendered view meets the goal (respecting the per-turn observation budget).',
+      '- Visual-assisted interaction: always prefer dedicated structured tools when available. For third-party plugin panels, complex visualization controls, or UI elements not covered by a dedicated tool, call `observe_ui(annotateElements=true)` to discover numbered interactive elements (`el_1`, `el_2`, ...), then use `interact_ui(action=..., elementId=...)` (or viewport `(x, y)` for canvas/SVG targets) with optional `verifyAfter: true`.',
       '- Rely on structured tools (`get_current_state`, `get_sequence`, `list_annotations`) for exact genomic coordinates, sequences, and quantitative values rather than reading them from pixels.',
     ].join('\n');
   }
@@ -383,9 +452,18 @@ class VisualPerceptionService {
 
   /**
    * Downscale and compress a captured image in memory according to `detail`
-   * so visual observations stay fast and token-efficient.
+   * so visual observations stay fast and token-efficient. Optionally draws
+   * Set-of-Mark numbered bounding boxes onto the offscreen canvas copy when
+   * `annotations` are provided (never mutating the live DOM).
    */
-  async compressObservationImage(base64Data, mimeType, detail, originalWidth = null, originalHeight = null) {
+  async compressObservationImage(
+    base64Data,
+    mimeType,
+    detail,
+    originalWidth = null,
+    originalHeight = null,
+    annotationOptions = null
+  ) {
     const profile = VISUAL_DETAIL_PROFILES[detail] || VISUAL_DETAIL_PROFILES.auto;
     const cleanMime = mimeType || 'image/png';
     const rawDataUrl = `data:${cleanMime};base64,${base64Data}`;
@@ -438,8 +516,8 @@ class VisualPerceptionService {
       ctx.fillRect(0, 0, dstW, dstH);
       ctx.drawImage(img, 0, 0, dstW, dstH);
 
-      // Extract a tiny 64x64 RGBA probe in the same decode pass for blank-render
-      // detection and fast before/after pixel diffing.
+      // Extract a tiny 64x64 RGBA probe in the same decode pass (before any
+      // Set-of-Mark overlay) for blank-render detection and pixel diffing.
       let probe = null;
       try {
         const probeCanvas = document.createElement('canvas');
@@ -457,6 +535,10 @@ class VisualPerceptionService {
         }
       } catch {
         probe = null;
+      }
+
+      if (annotationOptions?.elements?.length > 0 && annotationOptions.captureRect) {
+        this.drawSetOfMarkAnnotations(ctx, dstW, dstH, annotationOptions.captureRect, annotationOptions.elements);
       }
 
       let quality = profile.quality;
@@ -858,6 +940,431 @@ class VisualPerceptionService {
     }
   }
 
+  // ==========================================
+  // Phase 3: Element Discovery, Set-of-Mark & Controlled Visual Interaction
+  // ==========================================
+
+  isElementForbiddenForInteraction(element) {
+    if (!element) return true;
+    try {
+      if (typeof element.matches === 'function' && element.matches(FORBIDDEN_INTERACTION_SELECTORS)) {
+        return true;
+      }
+      if (typeof element.closest === 'function') {
+        if (element.closest('[data-sensitive="true"]')) return true;
+        if (element.closest('#llmConfigModal') && ['INPUT', 'TEXTAREA'].includes(element.tagName)) return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  isDestructiveElement(element, label = '') {
+    const text = `${label || ''} ${element?.id || ''} ${element?.getAttribute?.('aria-label') || ''}`.trim();
+    return DESTRUCTIVE_LABEL_PATTERN.test(text);
+  }
+
+  isPluginElement(element) {
+    if (!element || typeof element.closest !== 'function') return false;
+    try {
+      return Boolean(element.closest(PLUGIN_CONTAINER_SELECTORS));
+    } catch {
+      return false;
+    }
+  }
+
+  extractElementLabel(element) {
+    if (!element) return '';
+    const candidates = [
+      element.getAttribute?.('aria-label'),
+      element.getAttribute?.('title'),
+      element.getAttribute?.('placeholder'),
+      element.getAttribute?.('data-tooltip'),
+      element.innerText || element.textContent,
+      element.value && element.type !== 'password' ? String(element.value) : '',
+      element.id,
+      element.getAttribute?.('name'),
+    ];
+    for (const raw of candidates) {
+      const cleaned = String(raw || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleaned) return cleaned.slice(0, 80);
+    }
+    return element.tagName ? element.tagName.toLowerCase() : 'element';
+  }
+
+  snapshotElementState(element) {
+    if (!element) return null;
+    const tag = (element.tagName || '').toLowerCase();
+    const state = {
+      tag,
+      disabled: Boolean(element.disabled || element.getAttribute?.('aria-disabled') === 'true'),
+    };
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+      if (element.type === 'checkbox' || element.type === 'radio') {
+        state.checked = Boolean(element.checked);
+      } else if (element.type !== 'password') {
+        state.value = String(element.value ?? '').slice(0, 120);
+      }
+    }
+    if (element.getAttribute?.('aria-pressed') !== null && element.getAttribute?.('aria-pressed') !== undefined) {
+      state.ariaPressed = element.getAttribute('aria-pressed');
+    }
+    if (element.getAttribute?.('aria-expanded') !== null && element.getAttribute?.('aria-expanded') !== undefined) {
+      state.ariaExpanded = element.getAttribute('aria-expanded');
+    }
+    if (element.getAttribute?.('aria-selected') !== null && element.getAttribute?.('aria-selected') !== undefined) {
+      state.ariaSelected = element.getAttribute('aria-selected');
+    }
+    if (Number.isFinite(element.scrollTop) || Number.isFinite(element.scrollLeft)) {
+      state.scrollTop = Math.round(element.scrollTop || 0);
+      state.scrollLeft = Math.round(element.scrollLeft || 0);
+    }
+    return state;
+  }
+
+  /**
+   * Discover visible, safe interactive UI elements inside the observed target
+   * (including third-party plugin panels and canvas/SVG widgets) and register
+   * turn-local handles (`el_1`, `el_2`, ...) for `interact_ui`.
+   */
+  discoverInteractiveElements(target, targetElement, captureRect = null) {
+    if (typeof document === 'undefined') return [];
+    const root =
+      targetElement && typeof targetElement.querySelectorAll === 'function' ? targetElement : document.body || document;
+    const vw = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1440;
+    const vh = typeof window !== 'undefined' && window.innerHeight > 0 ? window.innerHeight : 900;
+    const bounds = captureRect || { x: 0, y: 0, width: vw, height: vh };
+
+    let candidates = [];
+    try {
+      candidates = Array.from(root.querySelectorAll(INTERACTIVE_ELEMENT_SELECTORS));
+    } catch {
+      return [];
+    }
+
+    const discovered = [];
+    const seen = new Set();
+
+    for (const el of candidates) {
+      if (discovered.length >= MAX_ANNOTATED_ELEMENTS) break;
+      if (!el || seen.has(el)) continue;
+      if (!this.isElementVisiblyRendered(el)) continue;
+      if (this.isElementForbiddenForInteraction(el)) continue;
+
+      const rect = el.getBoundingClientRect?.();
+      if (!rect || rect.width < 6 || rect.height < 6) continue;
+
+      // Must intersect the observed capture rectangle
+      const overlap = this.computeRectOverlapRatio(rect, {
+        left: bounds.x,
+        top: bounds.y,
+        right: bounds.x + bounds.width,
+        bottom: bounds.y + bounds.height,
+        width: bounds.width,
+        height: bounds.height,
+      });
+      if (overlap < 0.2) continue;
+
+      seen.add(el);
+      const index = discovered.length + 1;
+      const id = `el_${++this.elementCounter}`;
+      const tag = (el.tagName || '').toLowerCase();
+      const role = el.getAttribute?.('role') || (tag === 'a' ? 'link' : tag);
+      const label = this.extractElementLabel(el);
+      const inPlugin = this.isPluginElement(el);
+      const entryRect = {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      };
+
+      const descriptor = {
+        id,
+        index,
+        tag,
+        role,
+        label,
+        rect: entryRect,
+        disabled: Boolean(el.disabled || el.getAttribute?.('aria-disabled') === 'true'),
+        inPlugin,
+      };
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        descriptor.checked = Boolean(el.checked);
+      }
+
+      this.discoveredElements.set(id, { ...descriptor, element: el });
+      discovered.push(descriptor);
+    }
+
+    return discovered;
+  }
+
+  /**
+   * Draw numbered Set-of-Mark bounding boxes directly onto the offscreen
+   * observation canvas copy so the model can map visual controls to `elementId`.
+   */
+  drawSetOfMarkAnnotations(ctx, canvasW, canvasH, captureRect, elements = []) {
+    if (!ctx || !captureRect || !(captureRect.width > 0) || !(captureRect.height > 0)) return;
+    const scaleX = canvasW / captureRect.width;
+    const scaleY = canvasH / captureRect.height;
+
+    ctx.save();
+    ctx.lineWidth = 1.5;
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textBaseline = 'top';
+
+    for (const el of elements) {
+      const rx = (el.rect.x - captureRect.x) * scaleX;
+      const ry = (el.rect.y - captureRect.y) * scaleY;
+      const rw = Math.max(4, el.rect.width * scaleX);
+      const rh = Math.max(4, el.rect.height * scaleY);
+
+      ctx.strokeStyle = el.inPlugin ? '#7b1fa2' : '#d32f2f';
+      ctx.strokeRect(rx, ry, rw, rh);
+
+      const badgeText = String(el.index);
+      const badgeW = Math.max(16, badgeText.length * 7 + 6);
+      const badgeH = 14;
+      const bx = Math.max(0, Math.min(rx, canvasW - badgeW));
+      const by = Math.max(0, Math.min(ry, canvasH - badgeH));
+
+      ctx.fillStyle = el.inPlugin ? '#7b1fa2' : '#d32f2f';
+      ctx.fillRect(bx, by, badgeW, badgeH);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(badgeText, bx + 3, by + 2);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Controlled visual-assisted interaction for UI elements (including
+   * third-party plugin controls and canvas/SVG widgets) discovered via
+   * `observe_ui(annotateElements=true)` or specified by viewport `(x, y)`.
+   */
+  async interactUi(parameters = {}) {
+    const action = String(parameters.action || '')
+      .trim()
+      .toLowerCase();
+    if (!VALID_INTERACTION_ACTIONS.has(action)) {
+      throw new Error(
+        `Unsupported interact_ui action "${parameters.action}". Expected one of: ${[...VALID_INTERACTION_ACTIONS].join(', ')}`
+      );
+    }
+
+    const reason = typeof parameters.reason === 'string' ? parameters.reason.trim().slice(0, 240) : '';
+    const confirmDestructive = parameters.confirmDestructive === true || parameters.confirm_destructive === true;
+    const verifyAfter = parameters.verifyAfter === true || parameters.verify_after === true;
+
+    let element = null;
+    let resolvedElementId = null;
+    let clickX = null;
+    let clickY = null;
+
+    if (typeof parameters.elementId === 'string' && parameters.elementId.trim()) {
+      resolvedElementId = parameters.elementId.trim();
+      const record = this.discoveredElements.get(resolvedElementId);
+      if (!record || !record.element) {
+        throw new Error(
+          `Unknown elementId "${resolvedElementId}". Call observe_ui(annotateElements=true) first to discover live interactive element handles.`
+        );
+      }
+      element = record.element;
+      if (element.isConnected === false) {
+        throw new Error(
+          `Element "${resolvedElementId}" is no longer attached to the DOM. Re-run observe_ui(annotateElements=true) to refresh element handles.`
+        );
+      }
+    } else if (Number.isFinite(Number(parameters.x)) && Number.isFinite(Number(parameters.y))) {
+      clickX = Number(parameters.x);
+      clickY = Number(parameters.y);
+      const vw = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : clickX + 1;
+      const vh = typeof window !== 'undefined' && window.innerHeight > 0 ? window.innerHeight : clickY + 1;
+      if (clickX < 0 || clickY < 0 || clickX > vw || clickY > vh) {
+        throw new Error(`Coordinates (${clickX}, ${clickY}) are outside the viewport (${vw}x${vh})`);
+      }
+      if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') {
+        throw new Error('Coordinate-based element lookup (document.elementFromPoint) is unavailable');
+      }
+      element = document.elementFromPoint(clickX, clickY);
+      if (!element) {
+        throw new Error(`No interactive element found at viewport coordinates (${clickX}, ${clickY})`);
+      }
+    } else {
+      throw new Error('Provide either elementId (from observe_ui with annotateElements=true) or numeric x and y viewport coordinates');
+    }
+
+    // Security & safety guardrails
+    if (this.isElementForbiddenForInteraction(element)) {
+      throw new Error(
+        'Interaction blocked by privacy/security guardrail: cannot interact with password/API-key inputs or ChatBox self-control elements.'
+      );
+    }
+
+    if (!this.isElementVisiblyRendered(element)) {
+      throw new Error('Target element is currently hidden or has zero rendered size.');
+    }
+
+    if (element.disabled || element.getAttribute?.('aria-disabled') === 'true') {
+      throw new Error(`Target element "${this.extractElementLabel(element)}" is disabled.`);
+    }
+
+    const label = this.extractElementLabel(element);
+    if (
+      ['click', 'double_click', 'toggle'].includes(action) &&
+      this.isDestructiveElement(element, label) &&
+      !confirmDestructive
+    ) {
+      throw new Error(
+        `Interaction blocked by destructive-action guard on "${label}". Ask the user to confirm or pass confirmDestructive=true if explicitly authorized.`
+      );
+    }
+
+    const rect = element.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
+    const clientX = clickX !== null ? clickX : Math.round(rect.left + rect.width / 2);
+    const clientY = clickY !== null ? clickY : Math.round(rect.top + rect.height / 2);
+    const beforeState = this.snapshotElementState(element);
+
+    const dispatchMouse = type => {
+      const MouseEvt = typeof MouseEvent === 'function' ? MouseEvent : Event;
+      element.dispatchEvent(
+        new MouseEvt(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX,
+          clientY,
+        })
+      );
+    };
+
+    if (action === 'click') {
+      dispatchMouse('pointerdown');
+      dispatchMouse('mousedown');
+      dispatchMouse('pointerup');
+      dispatchMouse('mouseup');
+      if (typeof element.click === 'function') {
+        element.click();
+      } else {
+        dispatchMouse('click');
+      }
+    } else if (action === 'double_click') {
+      dispatchMouse('mousedown');
+      dispatchMouse('mouseup');
+      dispatchMouse('click');
+      dispatchMouse('dblclick');
+    } else if (action === 'hover') {
+      dispatchMouse('pointerover');
+      dispatchMouse('mouseover');
+      dispatchMouse('mousemove');
+    } else if (action === 'focus') {
+      if (typeof element.focus === 'function') element.focus();
+      element.dispatchEvent(new Event('focus', { bubbles: false }));
+    } else if (action === 'toggle') {
+      if (element.type === 'checkbox' || element.type === 'radio') {
+        const desired = parameters.value !== undefined ? Boolean(parameters.value) : !element.checked;
+        element.checked = desired;
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+        element.dispatchEvent(new Event('change', { bubbles: true }));
+      } else if (typeof element.click === 'function') {
+        element.click();
+      } else {
+        dispatchMouse('click');
+      }
+    } else if (action === 'set_value') {
+      const tag = (element.tagName || '').toLowerCase();
+      if (!['input', 'textarea', 'select'].includes(tag)) {
+        throw new Error(`set_value requires an input, textarea, or select element (got <${tag}>)`);
+      }
+      if (parameters.value === undefined || parameters.value === null) {
+        throw new Error('value is required for set_value');
+      }
+      element.value = String(parameters.value);
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (action === 'select_option') {
+      const tag = (element.tagName || '').toLowerCase();
+      if (tag !== 'select') {
+        throw new Error(`select_option requires a <select> element (got <${tag}>)`);
+      }
+      if (parameters.value === undefined || parameters.value === null) {
+        throw new Error('value is required for select_option');
+      }
+      const targetVal = String(parameters.value);
+      const options = Array.from(element.options || []);
+      const match = options.find(opt => opt.value === targetVal || opt.textContent?.trim() === targetVal);
+      if (!match) {
+        const available = options.map(opt => opt.value || opt.textContent?.trim()).slice(0, 12);
+        throw new Error(`Option "${targetVal}" not found in <select>. Available: ${available.join(', ')}`);
+      }
+      element.value = match.value;
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (action === 'scroll') {
+      const rawDx = Number(parameters.deltaX ?? parameters.delta_x ?? 0);
+      const rawDy = Number(parameters.deltaY ?? parameters.delta_y ?? 200);
+      const dx = Number.isFinite(rawDx) ? Math.max(-2000, Math.min(rawDx, 2000)) : 0;
+      const dy = Number.isFinite(rawDy) ? Math.max(-2000, Math.min(rawDy, 2000)) : 0;
+      if (typeof element.scrollBy === 'function') {
+        element.scrollBy(dx, dy);
+      } else {
+        element.scrollLeft = (element.scrollLeft || 0) + dx;
+        element.scrollTop = (element.scrollTop || 0) + dy;
+      }
+      element.dispatchEvent(new Event('scroll', { bubbles: true }));
+    }
+
+    const afterState = this.snapshotElementState(element);
+    const stateChanged = JSON.stringify(beforeState) !== JSON.stringify(afterState);
+
+    const result = {
+      success: true,
+      tool: 'interact_ui',
+      action,
+      reason: reason || undefined,
+      target: {
+        elementId: resolvedElementId,
+        tag: (element.tagName || '').toLowerCase(),
+        label,
+        inPlugin: this.isPluginElement(element),
+        coordinates: { x: clientX, y: clientY },
+      },
+      beforeState,
+      afterState,
+      stateChanged,
+    };
+
+    if (verifyAfter && this.isCurrentModelVisionCapable()) {
+      try {
+        const verification = await this.observeUi({
+          target: parameters.verifyTarget || 'current_view',
+          detail: 'low',
+          reason: `Post-interaction verification after ${action} on "${label}"`,
+        });
+        result.visualVerification = {
+          observationId: verification.observationId,
+          visualDiagnostics: verification.visualDiagnostics,
+          visualDiff: verification.visualDiff || null,
+        };
+        if (verification.__codexomicsVisualObservation) {
+          Object.defineProperty(result, '__codexomicsVisualObservation', {
+            value: verification.__codexomicsVisualObservation,
+            enumerable: false,
+            configurable: true,
+            writable: true,
+          });
+        }
+      } catch (verifyError) {
+        result.visualVerificationError = verifyError.message;
+      }
+    }
+
+    return result;
+  }
+
   /**
    * Capture raw in-memory image bytes for the requested UI target.
    */
@@ -1047,6 +1554,7 @@ class VisualPerceptionService {
       };
     }
 
+    const annotateElements = parameters.annotateElements === true || parameters.annotate_elements === true;
     const targetElement = this.resolveTargetElementForDiagnostics(target, parameters);
     const { captured, resolvedTarget, redactedSensitiveFields } = await this.captureTargetPixels(
       target,
@@ -1054,12 +1562,27 @@ class VisualPerceptionService {
       detail
     );
 
+    let captureRect = null;
+    if (targetElement && typeof targetElement.getBoundingClientRect === 'function') {
+      const r = targetElement.getBoundingClientRect();
+      captureRect = { x: r.left, y: r.top, width: r.width, height: r.height };
+    } else if (target === 'region' && parameters.region) {
+      captureRect = this.resolveRegionRect(parameters.region);
+    } else if (typeof window !== 'undefined') {
+      captureRect = { x: 0, y: 0, width: window.innerWidth || 1440, height: window.innerHeight || 900 };
+    }
+
+    const interactiveElements = annotateElements
+      ? this.discoverInteractiveElements(target, targetElement, captureRect)
+      : null;
+
     const compressed = await this.compressObservationImage(
       captured.imageData,
       captured.mimeType || (captured.format === 'jpeg' ? 'image/jpeg' : 'image/png'),
       detail,
       captured.width || null,
-      captured.height || null
+      captured.height || null,
+      interactiveElements ? { elements: interactiveElements, captureRect } : null
     );
 
     const uiContext = this.collectUiContext(redactedSensitiveFields);
@@ -1101,7 +1624,10 @@ class VisualPerceptionService {
       uiContext,
       visualDiagnostics,
       ...(visualDiff ? { visualDiff } : {}),
-      note: 'Rendered UI image is attached in memory for visual inspection. Rely on structured tools for exact genomic coordinates, sequences, and quantitative values.',
+      ...(interactiveElements ? { interactiveElements } : {}),
+      note: interactiveElements
+        ? 'Rendered UI image is attached with numbered Set-of-Mark boxes matching interactiveElements[].index. Use interact_ui(action=..., elementId="el_...") for controls not covered by dedicated tools.'
+        : 'Rendered UI image is attached in memory for visual inspection. Rely on structured tools for exact genomic coordinates, sequences, and quantitative values.',
     };
 
     // Non-enumerable payload: flows to ConversationTranscriptService and the
