@@ -308,6 +308,16 @@
             </div>
           </div>
           <button
+            id="openKnowledgeBaseBtn"
+            class="btn btn-secondary"
+            type="button"
+            title="Open Knowledge Base (Cmd/Ctrl+Shift+K)"
+            data-i18n-copy-attrs="title"
+          >
+            <i class="fas fa-book" aria-hidden="true"></i>
+            <span data-i18n-copy>Knowledge Base</span>
+          </button>
+          <button
             id="openSettingsCenterBtn"
             class="btn btn-secondary"
             type="button"
@@ -7947,6 +7957,7 @@ Supported formats:
             <button class="tab-button" data-tab="model" data-i18n-copy>Generation</button>
             <button class="tab-button" data-tab="execution" data-i18n-copy>Execution</button>
             <button class="tab-button" data-tab="context" data-i18n-copy>Context</button>
+            <button class="tab-button" data-tab="knowledge" data-i18n-copy>Knowledge Base</button>
             <button class="tab-button" data-tab="memory" data-i18n-copy>Memory</button>
             <button class="tab-button" data-tab="skills" data-i18n-copy>Skills</button>
           </div>
@@ -8576,74 +8587,20 @@ Supported formats:
               </div>
             </div>
 
-            <!-- Memory Tab -->
-            <div id="memory-tab" class="tab-content">
-              <div class="form-section">
-                <h4 data-i18n-copy>🧠 Memory System</h4>
-                <div class="form-group">
-                  <label data-i18n-copy>
-                    <input type="checkbox" id="memorySystemEnabled" class="setting-checkbox" />
-                    Enable Memory System
-                  </label>
-                  <small class="help-text" data-i18n-copy
-                    >Enable intelligent memory caching and context management</small
-                  >
-                </div>
-
-                <div class="form-group">
-                  <label data-i18n-copy>
-                    <input type="checkbox" id="memoryCacheEnabled" class="setting-checkbox" />
-                    Enable memory caching
-                  </label>
-                  <small class="help-text" data-i18n-copy>Cache memory operations for improved performance</small>
-                </div>
-
-                <div class="form-group">
-                  <label data-i18n-copy>
-                    <input type="checkbox" id="memoryOptimizationEnabled" class="setting-checkbox" />
-                    Enable memory optimization
-                  </label>
-                  <small class="help-text" data-i18n-copy>Automatically optimize memory usage and cleanup</small>
-                </div>
-
-                <div class="form-group">
-                  <label for="memoryCleanupInterval" data-i18n-copy>Memory cleanup interval (minutes):</label>
-                  <input type="number" id="memoryCleanupInterval" class="input-full" min="1" max="60" step="1" />
-                  <small class="help-text" data-i18n-copy>How often to perform memory cleanup operations</small>
-                </div>
-
-                <div class="form-group">
-                  <label for="memoryMaxEntries" data-i18n-copy>Maximum memory entries:</label>
-                  <input type="number" id="memoryMaxEntries" class="input-full" min="100" max="100000" step="100" />
-                  <small class="help-text" data-i18n-copy>Maximum number of entries to keep in memory</small>
-                </div>
-              </div>
-
-              <div class="form-section" id="longTermMemorySection">
+            <!-- Knowledge Base Tab -->
+            <div id="knowledge-tab" class="tab-content">
+              <div class="form-section" id="knowledgeBaseSettingsSection">
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap">
-                  <h4 style="margin: 0" data-i18n-copy>💾 Persistent Knowledge Base &amp; Long-Term Memory (SQLite)</h4>
+                  <h4 style="margin: 0" data-i18n-copy>📚 Knowledge Base</h4>
                   <button type="button" id="openKnowledgeBaseManagerBtn" class="btn btn-primary btn-sm" data-i18n-copy>
                     Open Knowledge Base Manager
                   </button>
                 </div>
-                <div class="form-group" style="margin-top: 8px">
-                  <label data-i18n-copy>
-                    <input type="checkbox" id="longTermMemoryEnabled" class="setting-checkbox" checked />
-                    Enable Persistent Knowledge Base &amp; Long-Term Memory
-                  </label>
-                  <small class="help-text" data-i18n-copy>
-                    Persist user preferences, genome findings, webpage notes, and PDF literature extractions across
-                    restarts using local SQLite FTS5. Automatically disabled during benchmark runs.
-                  </small>
-                </div>
-                <div class="form-group">
-                  <label for="longTermMemoryScope" data-i18n-copy>Knowledge &amp; memory injection scope:</label>
-                  <select id="longTermMemoryScope" class="input-full">
-                    <option value="global_and_project" data-i18n-copy>Global + Current Project</option>
-                    <option value="project_only" data-i18n-copy>Current Project Only</option>
-                    <option value="global_only" data-i18n-copy>Global Preferences Only</option>
-                  </select>
-                </div>
+                <p class="help-text" style="margin-top: 8px" data-i18n-copy>
+                  The research knowledge base stores genome findings, webpage notes and PDF literature extractions with
+                  provenance, entity links and revision history. Entries can be reviewed in the Knowledge Base Manager
+                  (main-window toolbar, Workspace ChatBox, Project Manager or Citation Reader).
+                </p>
                 <div class="form-group">
                   <label for="knowledgeWriteMode" data-i18n-copy>AI write &amp; update policy:</label>
                   <select id="knowledgeWriteMode" class="input-full">
@@ -8714,6 +8671,73 @@ Supported formats:
                     <input type="checkbox" id="knowledgeProjectFolderSync" class="setting-checkbox" />
                     Sync project knowledge to portable Markdown files in project folder (.codexomics-knowledge/)
                   </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Memory Tab -->
+            <div id="memory-tab" class="tab-content">
+              <div class="form-section">
+                <h4 data-i18n-copy>🧠 Memory System</h4>
+                <div class="form-group">
+                  <label data-i18n-copy>
+                    <input type="checkbox" id="memorySystemEnabled" class="setting-checkbox" />
+                    Enable Memory System
+                  </label>
+                  <small class="help-text" data-i18n-copy
+                    >Enable intelligent memory caching and context management</small
+                  >
+                </div>
+
+                <div class="form-group">
+                  <label data-i18n-copy>
+                    <input type="checkbox" id="memoryCacheEnabled" class="setting-checkbox" />
+                    Enable memory caching
+                  </label>
+                  <small class="help-text" data-i18n-copy>Cache memory operations for improved performance</small>
+                </div>
+
+                <div class="form-group">
+                  <label data-i18n-copy>
+                    <input type="checkbox" id="memoryOptimizationEnabled" class="setting-checkbox" />
+                    Enable memory optimization
+                  </label>
+                  <small class="help-text" data-i18n-copy>Automatically optimize memory usage and cleanup</small>
+                </div>
+
+                <div class="form-group">
+                  <label for="memoryCleanupInterval" data-i18n-copy>Memory cleanup interval (minutes):</label>
+                  <input type="number" id="memoryCleanupInterval" class="input-full" min="1" max="60" step="1" />
+                  <small class="help-text" data-i18n-copy>How often to perform memory cleanup operations</small>
+                </div>
+
+                <div class="form-group">
+                  <label for="memoryMaxEntries" data-i18n-copy>Maximum memory entries:</label>
+                  <input type="number" id="memoryMaxEntries" class="input-full" min="100" max="100000" step="100" />
+                  <small class="help-text" data-i18n-copy>Maximum number of entries to keep in memory</small>
+                </div>
+              </div>
+
+              <div class="form-section" id="longTermMemorySection">
+                <h4 style="margin: 0" data-i18n-copy>💾 Persistent Long-Term Memory (SQLite)</h4>
+                <div class="form-group" style="margin-top: 8px">
+                  <label data-i18n-copy>
+                    <input type="checkbox" id="longTermMemoryEnabled" class="setting-checkbox" checked />
+                    Enable Persistent Long-Term Memory
+                  </label>
+                  <small class="help-text" data-i18n-copy>
+                    Persist user preferences, genome findings, webpage notes, and PDF literature extractions across
+                    restarts using local SQLite FTS5. Automatically disabled during benchmark runs. Knowledge Base
+                    behavior (AI write policy, retrieval mode, manager entry) is configured in the Knowledge Base tab.
+                  </small>
+                </div>
+                <div class="form-group">
+                  <label for="longTermMemoryScope" data-i18n-copy>Knowledge &amp; memory injection scope:</label>
+                  <select id="longTermMemoryScope" class="input-full">
+                    <option value="global_and_project" data-i18n-copy>Global + Current Project</option>
+                    <option value="project_only" data-i18n-copy>Current Project Only</option>
+                    <option value="global_only" data-i18n-copy>Global Preferences Only</option>
+                  </select>
                 </div>
                 <div class="form-group" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch">
                   <select id="longTermMemoryAddScope" class="input-full" style="width: 110px; flex: 0 0 auto">
