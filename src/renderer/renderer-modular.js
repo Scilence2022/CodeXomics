@@ -1419,9 +1419,26 @@ class GenomeBrowser {
     });
 
     document.getElementById('openSettingsCenterBtn')?.addEventListener('click', () => window.settingsCenter?.open());
+    document.getElementById('openKnowledgeBaseBtn')?.addEventListener('click', () => this.openKnowledgeBaseManager());
+    document.addEventListener('keydown', event => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.shiftKey &&
+        !event.altKey &&
+        String(event.key).toLowerCase() === 'k'
+      ) {
+        event.preventDefault();
+        this.openKnowledgeBaseManager();
+      }
+    });
     document
       .getElementById('benchmarkBtn')
       ?.addEventListener('click', () => this.openBenchmarkInterface({ toggle: true }));
+  }
+
+  openKnowledgeBaseManager() {
+    const projectId = window.chatManager?.getBoundProjectId?.() || window.chatManager?.activeProjectId || null;
+    window.electronAPI?.openKnowledgeBaseManager?.(projectId ? { projectId } : {});
   }
 
   showMCPSettingsModal() {

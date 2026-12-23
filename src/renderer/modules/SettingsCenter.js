@@ -45,7 +45,11 @@ class SettingsCenter {
     literature: { native: true, aliasModalId: 'literatureSettingsModal' },
     external: { modalId: 'externalToolsModal', saveButton: '#saveExternalTools' },
     blast: { native: true },
-    plugins: { modalId: 'pluginManagementModal', saveButton: '#savePluginSettings', saveScope: '#settings-plugins-tab' },
+    plugins: {
+      modalId: 'pluginManagementModal',
+      saveButton: '#savePluginSettings',
+      saveScope: '#settings-plugins-tab',
+    },
   });
 
   static PANES = Object.freeze([
@@ -244,6 +248,31 @@ class SettingsCenter {
         '温度',
         '采样温度',
         '上下文',
+      ],
+    },
+    {
+      id: 'ai.knowledge',
+      group: 'ai',
+      host: 'agents',
+      tab: 'knowledge',
+      label: 'Knowledge Base',
+      icon: 'fa-book',
+      description: 'AI write policy, retrieval mode, auto-recall budget and the Knowledge Base manager entry.',
+      keywords: [
+        'knowledge',
+        'kb',
+        'memory',
+        'retrieval',
+        'embedding',
+        'vector',
+        'fts5',
+        'provenance',
+        'write policy',
+        '知识库',
+        '检索',
+        '向量',
+        '溯源',
+        '写入策略',
       ],
     },
     {
@@ -1123,7 +1152,9 @@ class SettingsCenter {
   }
 
   static controlValue(element) {
-    return element.type === 'checkbox' || element.type === 'radio' ? Boolean(element.checked) : String(element.value ?? '');
+    return element.type === 'checkbox' || element.type === 'radio'
+      ? Boolean(element.checked)
+      : String(element.value ?? '');
   }
 
   captureHostSnapshot(hostId) {
