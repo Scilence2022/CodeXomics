@@ -2,32 +2,9 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { isGenomeSource, genomeSourceId } = require('./genome-source');
-
-// Project Manager owns projects.json. Only expose references and source IDs to
-// ChatBox. Project entries are metadata, never authorization to read a file.
-function collectProjectGenomeEntries(project) {
-  const entries = [];
-  const seen = new Set();
-  const root = project?.dataFolderPath;
-  for (const file of Array.isArray(project?.files) ? project.files : []) {
-    const source = file?.absolutePath || file?.path;
-    if (!isGenomeSource(source)) continue;
-    let fullPath = source;
-    if (!path.isAbsolute(source)) {
-      if (typeof root !== 'string' || !path.isAbsolute(root)) continue;
-      fullPath = path.resolve(root, source);
-      const relative = path.relative(root, fullPath);
-      if (relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
-    }
-    const normalized = path.normalize(fullPath);
-    const genomeId = genomeSourceId(normalized);
-    if (seen.has(genomeId)) continue;
-    seen.add(genomeId);
-    entries.push({ genomeId, filePath: normalized });
-  }
-  return entries;
-}
+const { activeDatabase } = require('./project-storage-route');
+const { runCatalogDatabase } = require('./project-catalog-sqlite');
+const { collectProjectGenomeEntries, projectSummaries } = require('./project-references');
 
 async function readProjectsFile(directory) {
   try {
@@ -38,25 +15,21 @@ async function readProjectsFile(directory) {
   }
 }
 
-async function listWorkspaceProjects(directory) {
-  const data = await readProjectsFile(directory);
-  if (!data) return [];
-
-  const projects = [];
-  for (const [id, project] of Object.entries(data?.projects || {})) {
-    if (!id || !project || typeof project.name !== 'string' || !project.name.trim()) continue;
-    const entries = collectProjectGenomeEntries(project);
-    projects.push({ id, name: project.name.trim(), genomeIds: entries.map(e => e.genomeId) });
-  }
-  return projects.sort((a, b) => a.name.localeCompare(b.name));
+async function listWorkspaceProjects(directory, index = null) {
+  const database = await activeDatabase(directory);
+  if (database) return (await runCatalogDatabase(database, { action: 'summaries' })).projects;
+  const cached = await index?.query('projects');
+  return cached ?? projectSummaries(await readProjectsFile(directory));
 }
 
 // Main-process only: callers MUST still validate each returned path via
 // assertAllowedFileAccess() before reading.
 async function getProjectGenomeEntries(directory, projectId) {
   if (typeof projectId !== 'string' || !projectId) return null;
-  const data = await readProjectsFile(directory);
-  const project = data?.projects?.[projectId];
+  const database = await activeDatabase(directory);
+  const project = database
+    ? (await runCatalogDatabase(database, { action: 'project', id: projectId })).project
+    : (await readProjectsFile(directory))?.projects?.[projectId];
   if (!project || typeof project.name !== 'string' || !project.name.trim()) return null;
   return {
     id: projectId,
@@ -65,4 +38,97 @@ async function getProjectGenomeEntries(directory, projectId) {
   };
 }
 
-module.exports = { listWorkspaceProjects, getProjectGenomeEntries };
+async function workspaceOverview(directory, index, sessions, runStore) {
+  const links = { session: sessions.flatMap(session => (session.projects || []).map(ref => [ref.id, session.id])) };
+  let inputs;
+  if (runStore) {
+    try {
+      const runs =
+        typeof runStore.listRunProvenance === 'function'
+          ? await runStore.listRunProvenance({ limit: runStore.maxRuns ?? 100 })
+          : await runStore.listRuns({ limit: runStore.maxRuns ?? 100 });
+      links.run = runs.flatMap(run => (run.projectIds || []).map(id => [id, run.runId]));
+      if (typeof runStore.listRunProvenance === 'function') {
+        inputs = runs.flatMap(run =>
+          (run.inputs || []).map((item, ordinal) => [
+            run.runId,
+            ordinal,
+            item.genomeId ?? null,
+            item.sourceSha256 ?? null,
+          ])
+        );
+      }
+    } catch (error) {
+      console.warn('[WorkspaceChat] Could not read analysis history:', error.message);
+    }
+  }
+  const database = await activeDatabase(directory);
+  if (database) return runCatalogDatabase(database, { action: 'workspace', links, inputs });
+  const projects = await listWorkspaceProjects(directory, index);
+  const counts = [];
+  for (const [kind, refs] of Object.entries(links)) {
+    const records = new Map();
+    for (const [id, record] of refs) {
+      if (!records.has(id)) records.set(id, new Set());
+      records.get(id).add(record);
+    }
+    for (const [id, ids] of records) counts.push({ id, kind, total: ids.size });
+  }
+  return { projects, counts };
+}
+
+async function projectHistory(
+  directory,
+  projectId,
+  { genomeId = null, sha256 = null, sessions = [], runStore = null } = {}
+) {
+  if (typeof projectId !== 'string' || !projectId) throw new Error('Invalid project identity');
+  const database = await activeDatabase(directory);
+  if (database) {
+    const result = await runCatalogDatabase(database, {
+      action: 'history',
+      id: projectId,
+      genomeId: genomeId ?? '',
+      sha256: sha256 ?? '',
+    });
+    return {
+      backend: 'sqlite',
+      linked: result.linked,
+      matching: genomeId && sha256 ? result.matching : [],
+    };
+  }
+  const linked = [];
+  for (const session of sessions || []) {
+    if ((session.projects || []).some(ref => ref?.id === projectId)) {
+      linked.push({ kind: 'session', record_id: session.id });
+    }
+  }
+  const matching = [];
+  if (runStore) {
+    const runs =
+      typeof runStore.listRunProvenance === 'function'
+        ? await runStore.listRunProvenance({ limit: runStore.maxRuns ?? 100, projectId })
+        : await runStore.listRuns({ limit: runStore.maxRuns ?? 100, projectId });
+    for (const run of runs) {
+      linked.push({ kind: 'run', record_id: run.runId });
+      if (
+        genomeId &&
+        sha256 &&
+        (run.inputs || []).some(item => item?.genomeId === genomeId && item?.sourceSha256 === sha256)
+      ) {
+        matching.push(run.runId);
+      }
+    }
+  }
+  linked.sort((a, b) => a.kind.localeCompare(b.kind) || a.record_id.localeCompare(b.record_id));
+  matching.sort();
+  return { backend: 'json', linked, matching };
+}
+
+module.exports = {
+  workspaceOverview,
+  projectHistory,
+  listWorkspaceProjects,
+  getProjectGenomeEntries,
+  projectSummaries,
+};

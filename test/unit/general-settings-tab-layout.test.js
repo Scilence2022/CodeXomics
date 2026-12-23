@@ -37,8 +37,8 @@ describe('General Settings tab layout', () => {
     expect(modal.querySelector('#performance-tab')).toBe(null);
   });
 
-  it('keeps Caching and omits the unused general memory controls', () => {
-    expect(sectionsOf('caching-tab')).toEqual(['Caching']);
+  it('keeps Caching and Workspace SQLite Storage while omitting the unused general memory controls', () => {
+    expect(sectionsOf('caching-tab')).toEqual(['Caching', 'Workspace SQLite Storage']);
     expect(modal.querySelector('#maxSequenceLength, #renderingMode')).toBeNull();
     expect(doc.querySelector('#multiAgentSettingsModal .tab-button[data-tab="memory"]')).not.toBeNull();
     expect(tabOf('enableFileCache')).toBe('caching-tab');

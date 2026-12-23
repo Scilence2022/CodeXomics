@@ -1182,7 +1182,11 @@ class ChatManager {
 
   getDocumentScopeTools() {
     const windows = this.activeTurnTarget?.windows || this.workspaceWindows;
-    if (!this.isWorkspaceChatMode() || !windows?.some(tab => tab.documentKind) || this.resolveScopedWindowIds().length) {
+    if (
+      !this.isWorkspaceChatMode() ||
+      !windows?.some(tab => tab.documentKind) ||
+      this.resolveScopedWindowIds().length
+    ) {
       return null;
     }
     const local = this.services?.execution?.constructor.chatboxLocalTools;
@@ -1272,6 +1276,68 @@ class ChatManager {
     return this.services.skill.listSkills(parameters);
   }
 
+  _checkLongTermMemoryAvailable() {
+    if (typeof this.isBenchmarkMode === 'function' && this.isBenchmarkMode()) {
+      return { ok: false, error: 'Persistent long-term memory is disabled during benchmark runs' };
+    }
+    const settings = this.configManager?.get?.('chatboxSettings') || {};
+    if (settings.longTermMemoryEnabled === false) {
+      return { ok: false, error: 'Persistent long-term memory is disabled in ChatBox Settings -> Memory' };
+    }
+    if (typeof window === 'undefined' || !window.electronAPI?.addLongTermMemory) {
+      return { ok: false, error: 'Persistent long-term memory IPC is unavailable in this environment' };
+    }
+    return { ok: true, settings };
+  }
+
+  async rememberMemory(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error };
+    const scope = parameters?.scope === 'project' ? 'project' : 'global';
+    const projectId =
+      scope === 'project' ? parameters?.projectId || this.activeProjectId || this.currentProjectId || null : null;
+    if (scope === 'project' && !projectId) {
+      return { success: false, error: 'No active project ID available for project-scoped memory' };
+    }
+    const result = await window.electronAPI.addLongTermMemory({
+      scope,
+      projectId,
+      category: parameters?.category || 'preference',
+      content: parameters?.content,
+      source: 'assistant',
+      importance: Number.isSafeInteger(parameters?.importance) ? parameters.importance : 4,
+    });
+    if (result?.success) {
+      window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
+    }
+    return result;
+  }
+
+  async recallMemory(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error, memories: [] };
+    const scopeMode = parameters?.scopeMode || guard.settings.longTermMemoryScope || 'global_and_project';
+    const projectId = parameters?.projectId || this.activeProjectId || this.currentProjectId || null;
+    return window.electronAPI.searchLongTermMemories({
+      query: typeof parameters?.query === 'string' ? parameters.query : '',
+      projectId,
+      scopeMode,
+      limit: Number.isSafeInteger(parameters?.limit) ? parameters.limit : 10,
+    });
+  }
+
+  async forgetMemory(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error };
+    const id = typeof parameters?.id === 'string' ? parameters.id.trim() : '';
+    if (!id) return { success: false, error: 'Memory id is required' };
+    const result = await window.electronAPI.deleteLongTermMemory(id);
+    if (result?.success) {
+      window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
+    }
+    return result;
+  }
+
   /**
    * Load one Agent Skill's full workflow body on demand.
    * @param {Object} parameters - Must include skill_id
@@ -1285,9 +1351,7 @@ class ChatManager {
     if (result?.success) {
       const skillTools = [
         ...(Array.isArray(result.tools_used) ? result.tools_used : []),
-        ...(Array.isArray(result.workflow?.steps)
-          ? result.workflow.steps.map(step => step?.tool).filter(Boolean)
-          : []),
+        ...(Array.isArray(result.workflow?.steps) ? result.workflow.steps.map(step => step?.tool).filter(Boolean) : []),
       ];
       if (skillTools.length > 0 && chatModules.ToolCallReview?.appendAdvertisedTools) {
         const expansion = chatModules.ToolCallReview.appendAdvertisedTools(this, skillTools);
@@ -1558,8 +1622,12 @@ class ChatManager {
   async captureTurnWorkspaceTarget() {
     if (this.benchmarkAutomationActive && this.benchmarkCollaboration) {
       return {
-        mode: 'selected', scope: { mode: 'selected', windowIds: [] }, targetIds: [], windows: [],
-        collaboration: this.benchmarkCollaboration, peers: this.benchmarkCollaboration.peers,
+        mode: 'selected',
+        scope: { mode: 'selected', windowIds: [] },
+        targetIds: [],
+        windows: [],
+        collaboration: this.benchmarkCollaboration,
+        peers: this.benchmarkCollaboration.peers,
       };
     }
     const ipc =
@@ -1570,8 +1638,11 @@ class ChatManager {
     const batchScope = batchWindows && { mode: 'selected', windowIds: batchWindows.map(tab => tab.windowId) };
     if (batchScope && !this.isWorkspaceChatMode()) {
       return {
-        mode: batchScope.mode, scope: batchScope, targetIds: batchScope.windowIds,
-        activeWindowId: batchScope.windowIds[0], windows: batchWindows,
+        mode: batchScope.mode,
+        scope: batchScope,
+        targetIds: batchScope.windowIds,
+        activeWindowId: batchScope.windowIds[0],
+        windows: batchWindows,
       };
     }
     if (this.isWorkspaceChatMode()) {
@@ -3984,7 +4055,8 @@ class ChatManager {
     } else if (isProcessingFiles) {
       sendBtn.title = i18n?.copy('Processing attached files…') ?? 'Processing attached files…';
     } else if (!hasContent) {
-      sendBtn.title = i18n?.copy('Enter a message or attach a file to send') ?? 'Enter a message or attach a file to send';
+      sendBtn.title =
+        i18n?.copy('Enter a message or attach a file to send') ?? 'Enter a message or attach a file to send';
     } else {
       sendBtn.title = i18n?.copy('Send message') ?? 'Send message';
     }
@@ -4005,11 +4077,48 @@ class ChatManager {
       return 'image';
     }
     const textExts = new Set([
-      'txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'yaml', 'yml', 'xml',
-      'gb', 'gbk', 'genbank', 'fa', 'fasta', 'fna', 'faa', 'fastq', 'fq',
-      'gff', 'gff3', 'gtf', 'bed', 'bedgraph', 'vcf', 'sam', 'log',
-      'py', 'js', 'ts', 'jsx', 'tsx', 'r', 'sh', 'bash', 'zsh',
-      'html', 'css', 'sql', 'ini', 'toml', 'cfg', 'conf',
+      'txt',
+      'md',
+      'markdown',
+      'csv',
+      'tsv',
+      'json',
+      'yaml',
+      'yml',
+      'xml',
+      'gb',
+      'gbk',
+      'genbank',
+      'fa',
+      'fasta',
+      'fna',
+      'faa',
+      'fastq',
+      'fq',
+      'gff',
+      'gff3',
+      'gtf',
+      'bed',
+      'bedgraph',
+      'vcf',
+      'sam',
+      'log',
+      'py',
+      'js',
+      'ts',
+      'jsx',
+      'tsx',
+      'r',
+      'sh',
+      'bash',
+      'zsh',
+      'html',
+      'css',
+      'sql',
+      'ini',
+      'toml',
+      'cfg',
+      'conf',
     ]);
     if (type.startsWith('text/') || type === 'application/json' || type === 'application/xml' || textExts.has(ext)) {
       return 'text';
@@ -4525,12 +4634,10 @@ class ChatManager {
             mode: turnTarget.mode,
             windowIds: turnTarget.targetIds,
             bindings: new chatModules.GenomeRegistry(turnTarget.windows).bind(turnTarget.targetIds),
-            genomeNames: turnTarget.targetIds.map(
-              id => {
-                const tab = turnTarget.windows.find(w => w.windowId === id);
-                return tab?.genomeName || tab?.title || id;
-              }
-            ),
+            genomeNames: turnTarget.targetIds.map(id => {
+              const tab = turnTarget.windows.find(w => w.windowId === id);
+              return tab?.genomeName || tab?.title || id;
+            }),
           };
         }
         await this.refreshWorkspaceGenomeContext(requestAbortController.signal);
@@ -4716,7 +4823,8 @@ class ChatManager {
             tools: roundTools,
             selectedToolNames: summaryOnly ? [] : this.lastSystemPromptMetadata?.selectedTools?.map(tool => tool.name),
             nativeFunctionCalling,
-            constrainedToolOutput: !summaryOnly && this.configManager.get('chatboxSettings.enableConstrainedToolOutput', true),
+            constrainedToolOutput:
+              !summaryOnly && this.configManager.get('chatboxSettings.enableConstrainedToolOutput', true),
             toolChoice: 'auto',
             parallelToolCalls: true,
             reasoningEffort,
@@ -4743,9 +4851,13 @@ class ChatManager {
         // A final evidence summary is still a counted, parsed round. Reject
         // textual tool requests too, even if the provider ignored the empty list.
         if (summaryOnly) {
-          const complete = this.isCleanCompletionStop(responseAnalysis) && responseText.trim() &&
-            !responseAnalysis.toolCalls.length && !responseAnalysis.invalidToolCalls?.length &&
-            !responseAnalysis.hasToolCallIntent && !this.isInterimActionResponse(responseText);
+          const complete =
+            this.isCleanCompletionStop(responseAnalysis) &&
+            responseText.trim() &&
+            !responseAnalysis.toolCalls.length &&
+            !responseAnalysis.invalidToolCalls?.length &&
+            !responseAnalysis.hasToolCallIntent &&
+            !this.isInterimActionResponse(responseText);
           toolExecutionState.terminationReason = complete ? 'workspace summary' : 'incomplete workspace summary';
           finalResponse = complete ? responseText : 'Unable to summarize the workspace results. No further tools ran.';
           break;
@@ -5359,7 +5471,8 @@ class ChatManager {
               // Give the model one bounded opportunity to correct parameters or
               // choose an alternate capability. Repeated failure still terminates.
               const delegationExhausted = failedResults.some(result => result.errorCode === 'DELEGATION_LIMIT_REACHED');
-              const canSummarize = currentRound < maxRounds &&
+              const canSummarize =
+                currentRound < maxRounds &&
                 chatModules.TurnRecovery.canSummarizeWorkspaceResults(toolExecutionState, failedResults);
               if (successfulResults.length > 0) {
                 toolExecutionState.workspaceSummaryOnly = delegationExhausted && canSummarize;
@@ -5379,8 +5492,8 @@ class ChatManager {
                 console.log('Automatic retry allowed:', automaticRetryAllowed);
                 console.log('========================');
 
-                const exhausted = !automaticRetryAllowed || toolExecutionState.consecutiveFailureRounds >= 2 ||
-                  delegationExhausted;
+                const exhausted =
+                  !automaticRetryAllowed || toolExecutionState.consecutiveFailureRounds >= 2 || delegationExhausted;
                 if (exhausted && canSummarize) {
                   toolExecutionState.workspaceSummaryOnly = true;
                 } else if (exhausted || currentRound >= maxRounds) {
@@ -6011,16 +6124,28 @@ class ChatManager {
   }
 
   canRunDelegatedTool(name, parameters) {
-    return chatModules.ToolCallReview.isAppTool(this, name) && this.isRetrievalOnlyToolName(name) &&
-      window.ToolSideEffects.isReadOnlyToolCall(name, parameters);
+    return (
+      chatModules.ToolCallReview.isAppTool(this, name) &&
+      this.isRetrievalOnlyToolName(name) &&
+      window.ToolSideEffects.isReadOnlyToolCall(name, parameters)
+    );
   }
 
   getDelegationPeers() {
     const coordinator = this.multiAgentSystem?.agents?.get('CoordinatorAgent');
-    if (!this.agentSystemEnabled || !coordinator?.isActive || coordinator._enabledBySettings === false ||
-        this.peerRequest || !this.activeTurnTarget?.peers?.length) return [];
-    if (this.isBenchmarkMode() && (!this.benchmarkCollaboration ||
-        this.activeTurnTarget.collaboration !== this.benchmarkCollaboration)) return [];
+    if (
+      !this.agentSystemEnabled ||
+      !coordinator?.isActive ||
+      coordinator._enabledBySettings === false ||
+      this.peerRequest ||
+      !this.activeTurnTarget?.peers?.length
+    )
+      return [];
+    if (
+      this.isBenchmarkMode() &&
+      (!this.benchmarkCollaboration || this.activeTurnTarget.collaboration !== this.benchmarkCollaboration)
+    )
+      return [];
     return this.activeTurnTarget.peers;
   }
 
@@ -6142,6 +6267,9 @@ class ChatManager {
     this.currentNativeTools = [];
 
     await this.services?.skill?.ensureSnapshot?.();
+    const lastUserMessage = [...(this.conversationHistory || [])].reverse().find(m => m?.role === 'user');
+    const turnQuery = typeof lastUserMessage?.content === 'string' ? lastUserMessage.content : '';
+    await this.services?.context?.prepareLongTermMemoryForTurn?.(turnQuery);
     const skillIndex = this.services?.context?.getSkillsContextString?.() || '';
 
     // [MCP Integration] Check for specific MCP server prompts first
@@ -8851,6 +8979,9 @@ ${coreTools}
       manage_project: () => this.manageProject(parameters),
       list_skills: () => this.listSkills(parameters),
       get_skill: () => this.getSkill(parameters),
+      remember_memory: () => this.rememberMemory(parameters),
+      recall_memory: () => this.recallMemory(parameters),
+      forget_memory: () => this.forgetMemory(parameters),
       download_internet_file: () => this.downloadInternetFile(parameters),
       utility_download_internet_file: () => this.downloadInternetFile(parameters),
       view_markdown_file: () => this.viewMarkdownFile(parameters),
@@ -11359,9 +11490,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         resolved.pdbData,
         resolved.proteinName,
         resolved.structureId,
-        viewers
-          ? { ...resolved.viewerOptions, onViewerOpened: viewer => viewers.add(viewer) }
-          : resolved.viewerOptions
+        viewers ? { ...resolved.viewerOptions, onViewerOpened: viewer => viewers.add(viewer) } : resolved.viewerOptions
       );
       if (opened === false) return { success: false, error: 'Could not open the 3D viewer window.' };
 

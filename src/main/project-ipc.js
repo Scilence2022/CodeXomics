@@ -644,31 +644,180 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
-  // Handle projects data saving
-  ipcMain.handle('saveProjectsData', async (event, projectsData) => {
+  // saveProjectsData accepts a versioned patch only, never an entire renderer snapshot.
+  ipcMain.handle('saveProjectsData', async (_event, patch) => {
     try {
-      const userDataPath = app.getPath('userData');
-      const projectsFilePath = path.join(userDataPath, 'projects.json');
-
-      await writeProjectMetadata(projectsFilePath, JSON.stringify(projectsData, null, 2));
-      return { success: true };
+      const { ProjectRepository } = require('./project-catalog');
+      return await new ProjectRepository(app.getPath('userData')).patch(
+        patch,
+        writeProjectMetadata,
+        async (filePath, content, createOnly = false) => {
+          const safePath = assertAllowedFileAccess(app, filePath, { operation: 'save project file directly' });
+          await writeProjectMetadata(safePath, content, createOnly);
+        }
+      );
     } catch (error) {
       return { success: false, error: error.message };
     }
   });
 
-  // Handle projects data loading
   ipcMain.handle('loadProjectsData', async () => {
     try {
-      const userDataPath = app.getPath('userData');
-      const projectsFilePath = path.join(userDataPath, 'projects.json');
+      const { ProjectRepository } = require('./project-catalog');
+      const {
+        catalog: data,
+        revisions,
+        backend,
+      } = await new ProjectRepository(app.getPath('userData')).load(writeProjectMetadata, async (filePath, bytes) => {
+        const safePath = assertAllowedFileAccess(app, filePath, {
+          operation: 'verify saved project file',
+          capability: FILE_CAPABILITIES.READ,
+          mustExist: true,
+          resolvePhysical: true,
+        });
+        const stats = await fs.promises.stat(safePath);
+        if (!stats.isFile() || stats.size !== bytes) return null;
+        return fs.promises.readFile(safePath);
+      });
+      return { success: true, data: JSON.stringify(data), revisions, backend };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
 
-      if (fs.existsSync(projectsFilePath)) {
-        const data = fs.readFileSync(projectsFilePath, 'utf8');
-        return { success: true, data: data };
-      } else {
-        return { success: true, data: null };
+  ipcMain.handle('getProjectStorageHealth', async () => {
+    try {
+      const { ProjectRepository } = require('./project-catalog');
+      const health = await new ProjectRepository(app.getPath('userData')).health();
+      return { success: true, ...health };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('listProjectRevisions', async (event, projectId, limit = 20) => {
+    try {
+      const { ProjectRepository } = require('./project-catalog');
+      const result = await new ProjectRepository(app.getPath('userData')).listRevisions(projectId, limit);
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('restoreProjectRevision', async (event, projectId, targetVersion, expectedRevision) => {
+    try {
+      const { ProjectRepository } = require('./project-catalog');
+      const result = await new ProjectRepository(app.getPath('userData')).restoreRevision(
+        projectId,
+        targetVersion,
+        expectedRevision
+      );
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('compactProjectStorage', async (event, options = {}) => {
+    try {
+      const { ProjectRepository } = require('./project-catalog');
+      const keepRevisions = Number.isSafeInteger(options?.keepRevisions) ? options.keepRevisions : 20;
+      const vacuum = options?.vacuum === true;
+      const result = await new ProjectRepository(app.getPath('userData')).compact({ keepRevisions, vacuum });
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('switchProjectStorageBackend', async (event, action) => {
+    try {
+      if (!['enable', 'disable', 'resume'].includes(action)) {
+        throw new Error('Unsupported storage backend action');
       }
+      const { switchCatalog } = require('./project-catalog-migration');
+      const result = await switchCatalog(app.getPath('userData'), action);
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('getProjectHistory', async (event, projectId, filter = {}) => {
+    try {
+      const userData = app.getPath('userData');
+      const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
+      const { AnalysisRunStore } = require('./analysis-run-store');
+      const { workspaceOverview, projectHistory } = require('./workspace-projects');
+      const sessionStore = new WorkspaceChatSessionStore({
+        storageFilePath: path.join(userData, 'workspace-chat-sessions.json'),
+      });
+      const runStore = new AnalysisRunStore({
+        storageFilePath: path.join(userData, 'workspace-analysis-runs.json'),
+      });
+      const sessions = await sessionStore.listSessions();
+      await workspaceOverview(userData, null, sessions, runStore);
+      const history = await projectHistory(userData, projectId, {
+        genomeId: typeof filter?.genomeId === 'string' && filter.genomeId.trim() ? filter.genomeId.trim() : null,
+        sha256: typeof filter?.sha256 === 'string' && filter.sha256.trim() ? filter.sha256.trim() : null,
+        sessions,
+        runStore,
+      });
+      return { success: true, projectId, ...history };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('exportProjectHandoffBundle', async (event, projectId, options = {}) => {
+    try {
+      const { createProjectHandoffBundle } = require('./project-handoff-bundle');
+      const safeName = String(projectId || 'project').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const picked = await dialog.showSaveDialog({
+        title: 'Export Portable Project Handoff Bundle',
+        defaultPath: `${safeName}.codexomics-bundle.json`,
+        filters: [{ name: 'CodeXomics Handoff Bundle', extensions: ['json'] }],
+      });
+      if (picked.canceled || !picked.filePath) return { success: true, canceled: true };
+      rememberApprovedDialogPaths(picked, {
+        source: 'project-handoff-bundle-export',
+        capabilities: [FILE_CAPABILITIES.READ, FILE_CAPABILITIES.WRITE],
+        operation: 'exportProjectHandoffBundle',
+      });
+      const safePath = assertAllowedFileAccess(app, picked.filePath, {
+        operation: 'export project handoff bundle',
+        resolvePhysical: true,
+      });
+      const bundle = await createProjectHandoffBundle(app.getPath('userData'), projectId, safePath, options);
+      return { success: true, canceled: false, filePath: safePath, manifest: bundle.manifest };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('importProjectHandoffBundle', async (event, options = {}) => {
+    try {
+      const { importProjectHandoffBundle } = require('./project-handoff-bundle');
+      const picked = await dialog.showOpenDialog({
+        title: 'Import Portable Project Handoff Bundle',
+        properties: ['openFile'],
+        filters: [{ name: 'CodeXomics Handoff Bundle', extensions: ['json'] }],
+      });
+      if (picked.canceled || !picked.filePaths?.length) return { success: true, canceled: true };
+      rememberApprovedDialogPaths(picked, {
+        source: 'project-handoff-bundle-import',
+        capabilities: [FILE_CAPABILITIES.READ],
+        operation: 'importProjectHandoffBundle',
+      });
+      const safePath = assertAllowedFileAccess(app, picked.filePaths[0], {
+        operation: 'import project handoff bundle',
+        capability: FILE_CAPABILITIES.READ,
+        mustExist: true,
+        resolvePhysical: true,
+      });
+      const result = await importProjectHandoffBundle(app.getPath('userData'), safePath, options);
+      return { success: true, canceled: false, ...result };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -710,7 +859,9 @@ function registerProjectIpcHandlers(deps) {
         if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html'))) {
           throw new Error('Only a genome window can request Project Manager tools');
         }
-        const existing = deps.getProjectManagerWindow?.() || BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
+        const existing =
+          deps.getProjectManagerWindow?.() ||
+          BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
         return await dispatchProjectTool(deps, existing, options.parameters, options.deadline);
       }
       if (options.action === 'loadProjectFromFile') {
@@ -1039,7 +1190,7 @@ function registerProjectIpcHandlers(deps) {
   });
 
   // Handle project file save with path
-  ipcMain.handle('saveProjectFile', async (event, defaultPath, content) => {
+  ipcMain.handle('saveProjectFile', async (event, defaultPath, content, selectOnly = false) => {
     try {
       const { dialog } = require('electron');
 
@@ -1069,6 +1220,7 @@ function registerProjectIpcHandlers(deps) {
         }
         rememberApprovedDialogPaths(result);
         const safeFilePath = assertAllowedFileAccess(app, result.filePath, { operation: 'save project file' });
+        if (selectOnly) return { success: true, filePath: safeFilePath };
         await writeProjectMetadata(safeFilePath, content);
         console.log(`✅ Project saved: ${safeFilePath}`);
         return { success: true, filePath: safeFilePath };
@@ -1848,7 +2000,9 @@ function registerProjectIpcHandlers(deps) {
                   if (projectInfo && projectInfo.dataFolderPath) {
                     // Send file addition notification to project manager
                     const allWindows = BrowserWindow.getAllWindows();
-                    const projectManagerWindow = deps.getProjectManagerWindow?.() || allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
+                    const projectManagerWindow =
+                      deps.getProjectManagerWindow?.() ||
+                      allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
 
                     if (projectManagerWindow) {
                       const relativePath = path.relative(projectInfo.dataFolderPath, finalOutputPath);
@@ -1913,7 +2067,9 @@ function registerProjectIpcHandlers(deps) {
               if (projectInfo && projectInfo.dataFolderPath) {
                 // Send file addition notification to project manager
                 const allWindows = BrowserWindow.getAllWindows();
-                const projectManagerWindow = deps.getProjectManagerWindow?.() || allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
+                const projectManagerWindow =
+                  deps.getProjectManagerWindow?.() ||
+                  allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
 
                 if (projectManagerWindow) {
                   const relativePath = path.relative(projectInfo.dataFolderPath, finalOutputPath);

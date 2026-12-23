@@ -111,6 +111,7 @@ class ProjectXMLHandler {
         fileEl.appendChild(this.createTextElement(doc, 'ID', file.id));
         fileEl.appendChild(this.createTextElement(doc, 'Name', file.name));
         fileEl.appendChild(this.createTextElement(doc, 'Path', file.path));
+        if (file.locationKind) fileEl.setAttribute('locationKind', file.locationKind);
         if (file.absolutePath) {
           fileEl.appendChild(this.createTextElement(doc, 'AbsolutePath', file.absolutePath));
         }
@@ -348,6 +349,8 @@ class ProjectXMLHandler {
             folder: [],
           };
 
+          const kind = fileEl.getAttribute('locationKind');
+          if (kind === 'internal' || kind === 'external') file.locationKind = kind;
           // Optional absolute path (absent in older project files)
           const absolutePath = this.getElementText(fileEl, 'AbsolutePath');
           if (absolutePath) {

@@ -247,6 +247,30 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  // Rebase only members proven to belong to the original directory. Older
+  // scans stored both a relative path and an absolute cache of that same path.
+  function relocateMembers(project, previousRoot) {
+    if (!previousRoot || !project.dataFolderPath || previousRoot === project.dataFolderPath) return;
+    const root = previousRoot.replace(/\\/g, '/').replace(/\/+$/, '') + '/';
+    for (const file of project.files) {
+      if (!file?.path || file.locationKind === 'external') continue;
+      const stored = file.path.replace(/\\/g, '/');
+      const internal = file.locationKind === 'internal';
+      const relative = internal && stored.startsWith(root) ? stored.slice(root.length) : stored;
+      if (
+        !relative ||
+        /^(?:\/|[A-Za-z]:)/.test(relative) ||
+        relative.split('/').some(part => !part || part === '.' || part === '..')
+      ) {
+        continue;
+      }
+      if (!internal && file.absolutePath?.replace(/\\/g, '/') !== root + relative) continue;
+      file.path = relative;
+      file.absolutePath = joinPath(project.dataFolderPath, ...relative.split('/'));
+      file.locationKind = 'internal';
+    }
+  }
+
   /** Generate a collision-resistant id (replaces deprecated `substr` usage). */
   function generateId(prefix) {
     return `${prefix || 'id'}_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
@@ -295,5 +319,6 @@
     deepClone,
     generateId,
     normalizeProject,
+    relocateMembers,
   };
 });

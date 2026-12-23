@@ -103,9 +103,7 @@ function refreshActiveMenu() {
 
 async function loadRecentProjectsMenu() {
   try {
-    const fs = require('fs').promises;
-    const path = require('path');
-    const data = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'projects.json'), 'utf8'));
+    const data = await require('./project-catalog').readCatalog(app.getPath('userData'));
     updateRecentProjectsMenu(
       (data.recentProjects || [])
         .map(id => data.projects?.[id])
@@ -546,7 +544,8 @@ function createDeepGeneResearchMenu(deepGeneResearchWindow) {
     menuDependencies,
     executeFocusedWorkspaceChatEditCommand
   );
-  if (deepGeneResearchWindow.kind) return deepGeneResearchWindow.setMenu(createWindowMenu(deepGeneResearchWindow, template));
+  if (deepGeneResearchWindow.kind)
+    return deepGeneResearchWindow.setMenu(createWindowMenu(deepGeneResearchWindow, template));
   // Store menu template
   toolMenuTemplates.set(deepGeneResearchWindow.id, { template, toolName: 'Deep Gene Research' });
 

@@ -6,11 +6,7 @@ import vm from 'vm';
 const ROOT = process.cwd();
 const SUITE_DIR = path.join(ROOT, 'src/renderer/modules/benchmark-suites');
 const BENCHMARK_CSV_DIR = path.join(ROOT, 'docs/reference/benchmark-suites');
-const SUITE_FILES = [
-  'BenchmarkEvaluatorBase.js',
-  'AutomaticSimpleSuite.js',
-  'AutomaticComplexSuite.js',
-];
+const SUITE_FILES = ['BenchmarkEvaluatorBase.js', 'AutomaticSimpleSuite.js', 'AutomaticComplexSuite.js'];
 const SUITE_CLASSES = ['AutomaticSimpleSuite', 'AutomaticComplexSuite'];
 
 const BUILTIN_TOOL_EXEMPTIONS = {
@@ -66,6 +62,9 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   run_action_safety_test: 'Window-local test simulator covered by action-safety-simulator tests.',
   list_skills: 'Agent Skill discovery tool; skills are suppressed during benchmark runs by design.',
   get_skill: 'Agent Skill loader; skills are suppressed during benchmark runs by design.',
+  remember_memory: 'Persistent SQLite long-term memory writer; suppressed during benchmark runs by design.',
+  recall_memory: 'Persistent SQLite long-term memory search tool; suppressed during benchmark runs by design.',
+  forget_memory: 'Persistent SQLite long-term memory deletion tool; suppressed during benchmark runs by design.',
   list_ui_actions: 'Unified workspace UI action catalog discovery tool covered by workspace-actions unit tests.',
   run_ui_action: 'Unified workspace UI action executor covered by workspace-actions unit tests.',
   set_chatbox_layout: 'Standalone window docking and floating are covered by ui-control-tools unit tests.',
@@ -190,7 +189,6 @@ describe('benchmark suite coverage', () => {
       expect(test.expectedResult.tool_sequence.flat()).toEqual(expect.arrayContaining(tools));
     }
   });
-
 
   it('numbers every test by its position in the suite', () => {
     const suites = loadSuites();

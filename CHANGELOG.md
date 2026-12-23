@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **SQLite Hybrid Storage Layer**: Built on Electron's bundled `node:sqlite` (zero native addons) with reusable idle-timeout worker pools (`SqliteWorkerClient`), cross-process locking, crash-safe two-phase switching (`enable` / `disable` / `resume`), and automatic SQLite initialization for fresh user profiles.
+- **Project Catalog Revisions, Provenance & Handoff Bundles**: Added per-project versioned updates, crash recovery for Save / Save As, revision history browsing & safe rollback, `compact` + `VACUUM` history pruning, linked chat/analysis input provenance (`genomeId` + `sourceSha256`), a unified **Research Timeline** in the Project Manager Details Panel, and SHA-256 verified **Portable Handoff Bundles** (export & import).
+- **Workspace Chat FTS5 Full-Text Search**: Added dual-backend SQLite + FTS5 (`unicode61`) storage for workspace chat sessions with conflict-copy preservation and an in-drawer **Search chats...** bar.
+- **Persistent AI Long-Term Memory (SQLite + FTS5)**: Added global and project-scoped persistent memory storage, benchmark-safe prompt recall, built-in ChatBox tools (`remember_memory`, `recall_memory`, `forget_memory`), JSON export/import, and unified Storage & Memory management panels in Settings. See [Workspace Storage & Memory](docs/user-guides/STORAGE_AND_MEMORY.md).
+
 ## [0.800.0] - 2026-12-20
 
 ### Added

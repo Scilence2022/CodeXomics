@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
-import { createRequire } from 'node:module';
+import { createRequire, isBuiltin } from 'node:module';
 import ProjectUtils from '../../src/renderer/modules/ProjectUtils.js';
 
 const require = createRequire(import.meta.url);
@@ -69,6 +69,7 @@ describe('Project Manager file import and persistence', () => {
             },
           };
         }
+        if (name === './project-catalog') return require('../../src/main/project-catalog');
         if (name === './security-utils') return security;
         if (name === './menu-builder') return { updateRecentProjectsMenu: vi.fn() };
         if (name === './project-manager-dispatch') return {};
@@ -303,7 +304,12 @@ describe('Project Manager file import and persistence', () => {
 
     expect(project.files).toMatchObject([{ path: sourcePath }]);
     expect(fs.readFileSync(savedPath, 'utf8')).toBe(before);
-    expect(fs.readdirSync(appPaths.userData)).toEqual(['projects.json']);
+    expect(fs.readdirSync(appPaths.userData).sort()).toEqual(['projects.json', 'workspace-storage']);
+    const folder = path.join(appPaths.userData, 'workspace-storage');
+    expect(fs.readdirSync(folder)).toEqual(['projects.previous.json']);
+    expect(JSON.parse(fs.readFileSync(path.join(folder, 'projects.previous.json'), 'utf8')).catalog).toEqual(
+      JSON.parse(before)
+    );
     expect(indicator.textContent).toBe('● Project changes not saved');
     expect(manager.showNotification).toHaveBeenCalledWith(
       expect.stringContaining('Could not save project changes'),
@@ -338,6 +344,47 @@ describe('Project Manager file import and persistence', () => {
     delete manager.saveProjectAsXML;
     return project;
   }
+
+  it.runIf(isBuiltin('node:sqlite'))(
+    'coordinates SQLite direct and Save As publication across preload, IPC and reopen',
+    async () => {
+      const { switchCatalog } = require('../../src/main/project-catalog-migration');
+      const project = await openFileProject();
+      await manager.saveProjects(project);
+      await switchCatalog(appPaths.userData, 'enable');
+      manager.currentProject = null;
+      manager.projects.clear();
+      window.electronAPI.updateRecentProjects = vi.fn();
+      window.electronAPI.setActiveProject = vi.fn();
+      expect(await manager.loadProjects()).toBe(true);
+      const loaded = manager.projects.get(project.id);
+      manager.currentProject = loaded;
+      expect(manager.persistence.backend).toBe('sqlite');
+      expect(await manager.saveProjectAsXML(true)).toBe(project.projectFilePath);
+      const destination = path.join(appPaths.documents, 'redirected.GAI');
+      loaded.name = 'Published';
+      choosePaths.mockResolvedValueOnce({ canceled: false, filePath: destination });
+      expect(await manager.saveProjectAsXML(false, true)).toBe(destination);
+      expect(fs.readFileSync(destination, 'utf8')).toBe('Published');
+      expect(fs.readFileSync(project.projectFilePath, 'utf8')).toBe(project.name);
+      const response = await window.electronAPI.loadProjectsData();
+      expect(JSON.parse(response.data).projects[project.id]).toMatchObject({
+        projectFilePath: destination,
+        hasUnsavedChanges: false,
+      });
+      const existing = path.join(appPaths.documents, 'existing.GAI');
+      fs.writeFileSync(existing, 'keep');
+      expect(await manager.persistence.saveProjectAsXML(false, false, loaded, existing)).toBeNull();
+      expect(fs.readFileSync(existing, 'utf8')).toBe('keep');
+      expect(loaded.projectFilePath).toBe(destination);
+      expect(await manager.saveProjectAsXML(true)).toBe(destination);
+      await switchCatalog(appPaths.userData, 'disable');
+      expect(
+        JSON.parse(fs.readFileSync(path.join(appPaths.userData, 'projects.json'), 'utf8')).projects[project.id]
+          .projectFilePath
+      ).toBe(destination);
+    }
+  );
 
   it.each(['json', 'genomeproj'])('keeps legacy .%s projects readable after autosave', async extension => {
     const project = await openFileProject();
@@ -409,6 +456,40 @@ describe('Project Manager file import and persistence', () => {
     expect(indicator.textContent).toBe('');
     const stored = JSON.parse((await window.electronAPI.loadProjectsData()).data);
     expect(stored.projects[project.id].hasUnsavedChanges).toBe(false);
+  });
+
+  it('persists an unsaved draft when an existing manifest write fails and lets the owner retry', async () => {
+    const project = await openFileProject();
+    await manager.saveProjects(project);
+    project.name = 'Preserve this edit';
+    writeFailure = project.projectFilePath;
+    expect(await manager.saveProjectAndAutoUpdateFile(project)).toBe(false);
+    const saved = JSON.parse((await window.electronAPI.loadProjectsData()).data);
+    expect(saved.projects[project.id]).toMatchObject({ name: project.name, hasUnsavedChanges: true });
+    writeFailure = null;
+    expect(await manager.saveProjectAndAutoUpdateFile(project)).toBe(true);
+    expect(project.hasUnsavedChanges).toBe(false);
+  });
+
+  it('checks the loaded catalog version before another manager can replace a manifest', async () => {
+    const project = await openFileProject();
+    await manager.saveProjects(project);
+    const other = Object.assign(Object.create(window.ProjectManagerWindow.prototype), {
+      projects: new Map(),
+      recentProjects: [],
+      xmlHandler: manager.xmlHandler,
+      updateSaveButtonState: vi.fn(),
+      showNotification: vi.fn(),
+    });
+    expect(await other.loadProjects()).toBe(true);
+    const stale = other.projects.get(project.id);
+    project.name = 'Saved by first manager';
+    expect(await manager.saveProjectAndAutoUpdateFile(project)).toBe(true);
+    stale.name = 'Old snapshot';
+    expect(await other.saveProjectAndAutoUpdateFile(stale)).toBe(false);
+    expect(stale.hasUnsavedChanges).toBe(true);
+    expect(fs.readFileSync(project.projectFilePath, 'utf8')).toBe(project.name);
+    expect(JSON.parse((await window.electronAPI.loadProjectsData()).data).projects[project.id].name).toBe(project.name);
   });
 
   it('serializes writes to the same destination', async () => {

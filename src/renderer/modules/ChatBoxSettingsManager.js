@@ -73,6 +73,8 @@ class ChatBoxSettingsManager {
       memoryOptimizationEnabled: true,
       memoryCleanupInterval: 300000, // 5 minutes
       memoryMaxEntries: 10000,
+      longTermMemoryEnabled: true,
+      longTermMemoryScope: 'global_and_project',
 
       // Multi-Agent LLM settings
       agentLLMProvider: 'auto', // auto, openai, anthropic, google, local
@@ -365,6 +367,8 @@ class ChatBoxSettingsManager {
       memoryOptimizationEnabled: true,
       memoryCleanupInterval: 300000,
       memoryMaxEntries: 10000,
+      longTermMemoryEnabled: true,
+      longTermMemoryScope: 'global_and_project',
 
       // Multi-Agent LLM settings
       agentLLMProvider: 'auto',

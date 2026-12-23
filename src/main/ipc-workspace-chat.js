@@ -4,19 +4,16 @@
 const fs = require('node:fs/promises');
 const { captureSummary, normalizeSummaries } = require('./genome-summaries');
 const { compareGenomes } = require('./comparative-genome-service');
+const { WorkspaceReadIndex } = require('./workspace-read-index');
 const { AnalysisRunStore, formatRunMarkdown } = require('./analysis-run-store');
-const { listWorkspaceProjects, getProjectGenomeEntries } = require('./workspace-projects');
+const { workspaceOverview, getProjectGenomeEntries } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const workspaceHostManager = require('./workspace-host-manager');
 const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
-const {
-  FILE_CAPABILITIES,
-  rememberApprovedDialogPaths,
-  assertAllowedFileAccess,
-} = require('./security-utils');
+const { FILE_CAPABILITIES, rememberApprovedDialogPaths, assertAllowedFileAccess } = require('./security-utils');
 
 const ALLOWED_SETTINGS_CHANNELS = new Set([
   'chatbox-settings',
@@ -60,11 +57,14 @@ function registerWorkspaceChatIpcHandlers({
     new WorkspaceChatSessionStore({
       storageFilePath: path.join(app.getPath('userData'), 'workspace-chat-sessions.json'),
     });
+  const readIndex = app?.getPath && process.versions.electron ? new WorkspaceReadIndex(app.getPath('userData')) : null;
+  if (readIndex) app.once?.('before-quit', () => readIndex.close());
   const runStore =
     analysisRunStore ||
     (app?.getPath
       ? new AnalysisRunStore({
           storageFilePath: path.join(app.getPath('userData'), 'workspace-analysis-runs.json'),
+          readIndex,
         })
       : null);
 
@@ -112,9 +112,7 @@ function registerWorkspaceChatIpcHandlers({
     let timer;
     try {
       const text = await Promise.race([
-        doc.webContents.executeJavaScript(
-          'document.body?.innerText?.slice(0, ' + Math.min(limit, 8000) + ')'
-        ),
+        doc.webContents.executeJavaScript('document.body?.innerText?.slice(0, ' + Math.min(limit, 8000) + ')'),
         new Promise(resolve => {
           timer = setTimeout(resolve, 2000);
         }),
@@ -171,8 +169,7 @@ function registerWorkspaceChatIpcHandlers({
   ipcMain.handle('workspace-chat:ask-agent', (event, { id, question, turnId } = {}) => {
     const from = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
     const to = workspaceHostManager.workspaces.get(id);
-    if (!from || from === to ||
-        typeof question !== 'string' || !question.trim() || question.length > 8000) {
+    if (!from || from === to || typeof question !== 'string' || !question.trim() || question.length > 8000) {
       return { error: 'Choose another available agent and enter a question of up to 8000 characters.' };
     }
     const sender = event.sender;
@@ -222,7 +219,12 @@ function registerWorkspaceChatIpcHandlers({
       recipient.once('destroyed', closed);
       event.sender.once('destroyed', closed);
       try {
-        recipient.send('workspace-chat:agent-question', { requestId, delegated, from: agentName(from).split(' · ')[0], question });
+        recipient.send('workspace-chat:agent-question', {
+          requestId,
+          delegated,
+          from: agentName(from).split(' · ')[0],
+          question,
+        });
       } catch {
         closed();
       }
@@ -232,10 +234,14 @@ function registerWorkspaceChatIpcHandlers({
   ipcMain.handle('workspace-chat:agent-reply', (event, { requestId, answer, error, sourceStatus } = {}) => {
     const pending = pendingQuestions.get(requestId);
     if (!pending || pending.recipient !== event.sender) return false;
-    pending.finish(typeof answer === 'string' && answer.trim()
-      ? { answer: answer.slice(0, 32000) }
-      : { error: String(error || 'No agent response.'),
-          ...(['BUSY', 'TIMEOUT', 'UNAVAILABLE'].includes(sourceStatus) ? { sourceStatus } : {}) });
+    pending.finish(
+      typeof answer === 'string' && answer.trim()
+        ? { answer: answer.slice(0, 32000) }
+        : {
+            error: String(error || 'No agent response.'),
+            ...(['BUSY', 'TIMEOUT', 'UNAVAILABLE'].includes(sourceStatus) ? { sourceStatus } : {}),
+          }
+    );
     return true;
   });
 
@@ -273,8 +279,11 @@ function registerWorkspaceChatIpcHandlers({
       for (const doc of host.documents.values()) {
         if (doc.isDestroyed()) continue;
         windows.push({
-          windowId: doc.contextId, title: doc.title, documentKind: doc.kind,
-          workspaceId: host.workspaceId, inCurrentWorkspace: host === workspace,
+          windowId: doc.contextId,
+          title: doc.title,
+          documentKind: doc.kind,
+          workspaceId: host.workspaceId,
+          inCurrentWorkspace: host === workspace,
           isActiveInWorkspace: host === workspace && host.activeDocumentId === doc.id,
         });
       }
@@ -378,7 +387,10 @@ function registerWorkspaceChatIpcHandlers({
       title: 'Load Background Genomes (Read-Only)',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Genome Files (FASTA / GenBank)', extensions: ['fa', 'fasta', 'fas', 'fna', 'gb', 'gbk', 'gbff', 'genbank', 'gz'] },
+        {
+          name: 'Genome Files (FASTA / GenBank)',
+          extensions: ['fa', 'fasta', 'fas', 'fna', 'gb', 'gbk', 'gbff', 'genbank', 'gz'],
+        },
         { name: 'All Files', extensions: ['*'] },
       ],
     };
@@ -533,7 +545,8 @@ function registerWorkspaceChatIpcHandlers({
       return { success: false, error: 'Genome scope unavailable. Select open genome tabs and try again.' };
     }
     const docs = [...workspaceHostManager.workspaces.values()].flatMap(host =>
-      [...host.documents.values()].filter(doc => ids.includes(doc.contextId)));
+      [...host.documents.values()].filter(doc => ids.includes(doc.contextId))
+    );
     const genomeIds = ids.filter(id => !state.windows.some(tab => tab.windowId === id && tab.documentKind));
     const loads = new Map(
       ids.map(id => [id, windowRegistry.get(id)?.loadId || headlessGenomeService?.get(id)?.loadId || null])
@@ -739,7 +752,12 @@ function registerWorkspaceChatIpcHandlers({
     if (!readOnly && turns.get(event.sender)?.delegated) {
       return { success: false, error: 'Delegated workspace tasks are read-only.' };
     }
-    if (!readOnly && !isBenchmarkTool && (requireExplicitTarget || turns.get(event.sender)?.targets.size > 1) && !windowId) {
+    if (
+      !readOnly &&
+      !isBenchmarkTool &&
+      (requireExplicitTarget || turns.get(event.sender)?.targets.size > 1) &&
+      !windowId
+    ) {
       return {
         success: false,
         error:
@@ -1128,8 +1146,8 @@ function registerWorkspaceChatIpcHandlers({
   ipcMain.handle('workspace-chat:sessions:list', async () => {
     const sessions = await store.listSessions();
     try {
-      const projects = await listWorkspaceProjects(app.getPath('userData'));
-      return { success: true, sessions, projects };
+      const { projects, counts } = await workspaceOverview(app.getPath('userData'), readIndex, sessions, runStore);
+      return { success: true, sessions, projects, counts };
     } catch (error) {
       console.warn('[WorkspaceChat] Could not read project list:', error.message);
       return { success: true, sessions, projects: [], projectListUnavailable: true };
@@ -1168,6 +1186,19 @@ function registerWorkspaceChatIpcHandlers({
     const result = await store.clearSessions();
     notifySessionChange(event.sender, null);
     return { success: true, ...result };
+  });
+
+  ipcMain.handle('workspace-chat:sessions:search', async (_event, payload = {}) => {
+    try {
+      const { backend, results } = await store.searchSessions({
+        query: payload?.query || '',
+        projectId: payload?.projectId || null,
+        limit: payload?.limit,
+      });
+      return { success: true, backend, results };
+    } catch (error) {
+      return { success: false, error: error.message, results: [] };
+    }
   });
 
   return { store, runStore, activeToolControllers };

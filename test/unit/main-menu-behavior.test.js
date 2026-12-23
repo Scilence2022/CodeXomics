@@ -107,6 +107,7 @@ function harness(platform = 'darwin', savedProjects = {}) {
           BrowserWindow: { getFocusedWindow: () => host },
         };
       }
+      if (name === './project-catalog') return { readCatalog: async () => savedProjects };
       if (name === 'fs') return { promises: { readFile: async () => JSON.stringify(savedProjects) } };
       if (name === './security-utils' || name === '../security-utils') return { rememberApprovedDialogPaths: vi.fn() };
       if (name === './project-manager-dispatch') return { dispatchProjectManagerAction: dispatch };

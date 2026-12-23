@@ -51,6 +51,24 @@
         >
           <i class="fa-solid fa-plus" aria-hidden="true"></i><span data-i18n-copy>New Project</span>
         </button>
+        <button
+          class="btn"
+          id="importBundleBtn"
+          onclick="projectManagerWindow.importHandoffBundleFromUI()"
+          title="Import Portable Handoff Bundle"
+          data-i18n-copy-attrs="title"
+        >
+          <i class="fa-solid fa-box-open" aria-hidden="true"></i><span data-i18n-copy>Import Bundle</span>
+        </button>
+        <button
+          class="btn"
+          id="storageHealthBtn"
+          onclick="projectManagerWindow.openStorageHealthModal()"
+          title="Storage Health & Maintenance"
+          data-i18n-copy-attrs="title"
+        >
+          <i class="fa-solid fa-database" aria-hidden="true"></i><span data-i18n-copy>Storage</span>
+        </button>
       </div>
       <label class="switch simple-mode" title="Toggle Compact Mode" data-i18n-copy-attrs="title">
         <input type="checkbox" id="compactModeToggle" onchange="projectManagerWindow.toggleCompactMode()" />
@@ -277,6 +295,21 @@
                   Analyze Project
                 </button>
               </section>
+              <section id="projectTimelineSection">
+                <h4 data-i18n-copy>Research Timeline</h4>
+                <div id="projectTimelineList"></div>
+                <div class="quick-actions" style="margin-top: 8px">
+                  <button class="btn" onclick="projectManagerWindow.openRevisionHistoryModal()" data-i18n-copy>
+                    Revision History
+                  </button>
+                  <button class="btn" onclick="projectManagerWindow.openProjectHistoryModal()" data-i18n-copy>
+                    Linked History
+                  </button>
+                  <button class="btn" onclick="projectManagerWindow.exportHandoffBundleFromUI()" data-i18n-copy>
+                    Export Handoff Bundle
+                  </button>
+                </div>
+              </section>
             </aside>
           </div>
         </div>
@@ -386,6 +419,18 @@
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
         Properties
       </div>
+      <div class="context-menu-item" onclick="projectManagerWindow.openRevisionHistoryModal()" data-i18n-copy>
+        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+        Revision History
+      </div>
+      <div class="context-menu-item" onclick="projectManagerWindow.openProjectHistoryModal()" data-i18n-copy>
+        <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
+        Linked History
+      </div>
+      <div class="context-menu-item" onclick="projectManagerWindow.exportHandoffBundleFromUI()" data-i18n-copy>
+        <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
+        Export Handoff Bundle
+      </div>
       <div class="context-menu-item danger" onclick="projectManagerWindow.deleteProject()" data-i18n-copy>
         <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
         Delete Project
@@ -464,6 +509,137 @@
           </button>
           <button class="btn btn-success" onclick="projectManagerWindow.processFilesWithOptions()" data-i18n-copy>
             Add Files
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Storage Health & Maintenance Modal -->
+    <div id="storageHealthModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 data-i18n-copy>Project Storage Health</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('storageHealthModal')"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <div id="storageHealthBody"></div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="btn btn-secondary"
+            id="storageRefreshBtn"
+            onclick="projectManagerWindow.openStorageHealthModal()"
+            data-i18n-copy
+          >
+            Refresh
+          </button>
+          <button
+            class="btn btn-primary"
+            id="storageCompactBtn"
+            onclick="projectManagerWindow.compactStorageFromModal()"
+            style="display: none"
+            data-i18n-copy
+          >
+            Compact History
+          </button>
+          <button
+            class="btn btn-secondary"
+            id="storageSwitchBtn"
+            onclick="projectManagerWindow.switchStorageBackendFromModal()"
+            style="display: none"
+          ></button>
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('storageHealthModal')"
+            data-i18n-copy
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Project Revision History Modal -->
+    <div id="revisionHistoryModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="revisionHistoryTitle" data-i18n-copy>Revision History</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('revisionHistoryModal')"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <div id="revisionHistoryBody"></div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('revisionHistoryModal')"
+            data-i18n-copy
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Project Linked History & Provenance Modal -->
+    <div id="projectHistoryModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="projectHistoryTitle" data-i18n-copy>Project History & Provenance</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('projectHistoryModal')"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <div style="display: flex; gap: 6px; margin-bottom: 10px">
+            <input
+              type="text"
+              id="projectHistoryGenomeIdInput"
+              class="form-control"
+              placeholder="Optional genomeId..."
+            />
+            <input
+              type="text"
+              id="projectHistoryShaInput"
+              class="form-control"
+              placeholder="Optional source SHA-256..."
+            />
+            <button
+              class="btn btn-secondary"
+              onclick="projectManagerWindow.filterProjectHistoryFromModal()"
+              data-i18n-copy
+            >
+              Filter
+            </button>
+          </div>
+          <div id="projectHistoryBody"></div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('projectHistoryModal')"
+            data-i18n-copy
+          >
+            Close
           </button>
         </div>
       </div>
@@ -957,7 +1133,6 @@
           });
         }
       });
-
     </script>
 
     <!-- Dependency scripts -->

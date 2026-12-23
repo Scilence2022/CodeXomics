@@ -416,8 +416,10 @@ class WorkspaceChatHost {
         if (mode === 'selected' && (!nextWindowIds || nextWindowIds.length === 0)) {
           // Start with the active tab when the inventory includes read-only pages.
           const allIds = (this._state.windows || []).map(w => w.windowId);
-          nextWindowIds = currentScope.activeWindowId && currentScope.windows.some(tab => tab.documentKind)
-            ? [currentScope.activeWindowId] : allIds.slice(0, 2);
+          nextWindowIds =
+            currentScope.activeWindowId && currentScope.windows.some(tab => tab.documentKind)
+              ? [currentScope.activeWindowId]
+              : allIds.slice(0, 2);
         }
         this.chatManager.setWorkspaceScope({ mode, windowIds: nextWindowIds });
         this.renderScopeBar();
@@ -684,7 +686,8 @@ class WorkspaceChatHost {
     if (scope.mode === 'active') {
       const activeWin = windows.find(w => w.windowId === activeWindowId) || windows[0];
       if (activeWin?.documentKind) {
-        hintEl.textContent = this.projectPicker.copy('Read-only context from the active tab') + ' · ' + labels.get(activeWin.windowId);
+        hintEl.textContent =
+          this.projectPicker.copy('Read-only context from the active tab') + ' · ' + labels.get(activeWin.windowId);
         return;
       }
       const name = labels.get(activeWin.windowId);
@@ -908,6 +911,12 @@ class WorkspaceChatHost {
     document.getElementById('newSessionFromDrawerBtn')?.addEventListener('click', () => {
       this.projectPicker.startChat();
     });
+    document.getElementById('workspaceSessionsSearchInput')?.addEventListener('input', () => {
+      clearTimeout(this._sessionSearchTimer);
+      this._sessionSearchTimer = setTimeout(() => {
+        this.renderSessionsList().catch(error => this.reportSaveError(error));
+      }, 150);
+    });
     document.getElementById('clearAllSessionsBtn')?.addEventListener('click', async () => {
       if (this.projectPicker.projectId || !this.canChangeSession()) return;
       try {
@@ -1060,16 +1069,30 @@ class WorkspaceChatHost {
 
     const request = Symbol();
     this._sessionListRequest = request;
+    const searchQuery = document.getElementById('workspaceSessionsSearchInput')?.value?.trim() || '';
     const response = await this.ipc.invoke('workspace-chat:sessions:list');
     if (this._sessionListRequest !== request) return;
-    const sessions = this.projectPicker.render(response, Array.isArray(response?.sessions) ? response.sessions : []);
+    let sessions = this.projectPicker.render(response, Array.isArray(response?.sessions) ? response.sessions : []);
+    if (searchQuery) {
+      const searchResponse = await this.ipc.invoke('workspace-chat:sessions:search', {
+        query: searchQuery,
+        projectId: this.projectPicker.projectId || null,
+        limit: 30,
+      });
+      if (this._sessionListRequest !== request) return;
+      sessions = Array.isArray(searchResponse?.results) ? searchResponse.results : [];
+    }
     this.renderScopeBar();
 
     if (sessions.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'workspace-sessions-empty';
       empty.textContent = this.projectPicker.copy(
-        this.projectPicker.projectId ? 'No chats linked to this project yet.' : 'No saved workspace sessions yet.'
+        searchQuery
+          ? 'No matching chats found.'
+          : this.projectPicker.projectId
+            ? 'No chats linked to this project yet.'
+            : 'No saved workspace sessions yet.'
       );
       listEl.replaceChildren(empty);
       await this.renderAnalysisRunsList();
@@ -1104,6 +1127,7 @@ class WorkspaceChatHost {
           <span>${Number(session.messageCount || 0)} msgs</span>
           <span>${this.escapeHtml(updatedDate)}</span>
         </div>
+        ${session.snippet ? `<div class="workspace-session-snippet" style="font-size:12px;opacity:0.8;margin-top:4px">${this.escapeHtml(session.snippet)}</div>` : ''}
       `;
 
       card.querySelector('.workspace-session-delete')?.addEventListener('click', async event => {
@@ -1137,10 +1161,13 @@ class WorkspaceChatHost {
     if (!section || !listEl || !this.ipc?.invoke) return;
 
     const projectId = this.projectPicker?.projectId || null;
+    const request = Symbol();
+    this._analysisListRequest = request;
     const response = await this.ipc.invoke('workspace-chat:analysis-runs:list', {
       projectId,
       limit: 15,
     });
+    if (this._analysisListRequest !== request || (this.projectPicker?.projectId || null) !== projectId) return;
     const runs = Array.isArray(response?.runs) ? response.runs : [];
     section.hidden = runs.length === 0;
     if (heading) {
@@ -1298,7 +1325,11 @@ class WorkspaceChatHost {
     this.ipc.on('workspace-chat:agent-question', async (_event, { requestId, from, question, delegated }) => {
       const chat = this.chatManager;
       if (chat.conversationState.isProcessing || chat.peerRequest || this._benchmarkRunning) {
-        await this.ipc.invoke('workspace-chat:agent-reply', { requestId, error: 'Agent is busy.', sourceStatus: 'BUSY' });
+        await this.ipc.invoke('workspace-chat:agent-reply', {
+          requestId,
+          error: 'Agent is busy.',
+          sourceStatus: 'BUSY',
+        });
         return;
       }
       const request = { requestId, delegated };

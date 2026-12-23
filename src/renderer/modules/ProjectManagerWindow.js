@@ -289,26 +289,29 @@ class ProjectManagerWindow {
         }
 
         const xmlContent = this.xmlHandler.projectToXML(project);
-        const saveResult = await window.electronAPI.saveProjectToSpecificFile(
-          structureResult.projectFilePath,
-          xmlContent
-        );
-
-        if (!saveResult.success) {
-          throw new Error(`Failed to save project file: ${saveResult.error}`);
+        const coordinated = this.persistence.backend === 'sqlite';
+        if (!coordinated) {
+          const result = await window.electronAPI.saveProjectToSpecificFile(
+            structureResult.projectFilePath,
+            xmlContent
+          );
+          if (!result.success) throw new Error(`Failed to save project file: ${result.error}`);
         }
-
-        console.log(`✅ Project.GAI file created: ${structureResult.projectFilePath}`);
-
-        // Step 4: Add to project list and update UI
         this.projects.set(projectId, project);
         this.addToRecentProjects(projectId);
-        const saved = await this.saveProjects();
+        const saved = coordinated
+          ? await this.persistence.saveProjects(project, false, {
+              id: projectId,
+              content: xmlContent,
+              createOnly: true,
+            })
+          : await this.saveProjects(project);
+        if (!saved && coordinated) project.hasUnsavedChanges = true;
 
         this.renderProjectTree();
         await this.selectProject(projectId, { saveRecent: false });
         if (input) {
-          if (!saved) throw new Error('Project created, but the project list could not be saved');
+          if (!saved) throw new Error('Could not finish saving the project and its catalog entry');
           return project;
         }
         this.closeModal('newProjectModal');
@@ -589,7 +592,7 @@ class ProjectManagerWindow {
     this.renderProjectTree();
     this.renderProjectContent();
     this.updateStatusBar();
-    const saved = saveRecent ? this.saveProjects() : true;
+    const saved = saveRecent ? this.persistence.saveProjects(null, true) : true;
     this.updateSaveButtonState();
     return Promise.all([notified, saved]).then(([, ok]) => ok);
   }
@@ -1082,7 +1085,7 @@ class ProjectManagerWindow {
       }
 
       const imported = copiedPaths.length
-        ? await this.processSelectedFiles(copiedPaths, targetPath, project)
+        ? await this.processSelectedFiles(copiedPaths, targetPath, project, 'internal')
         : { added: [], saved: false };
       if (failures.length > 0) {
         this.showNotification(
@@ -1097,7 +1100,12 @@ class ProjectManagerWindow {
     }
   }
 
-  async processSelectedFiles(filePaths, folderOverride = null, project = this.currentProject) {
+  async processSelectedFiles(
+    filePaths,
+    folderOverride = null,
+    project = this.currentProject,
+    locationKind = 'external'
+  ) {
     if (!project) return;
     const added = [];
     const failures = [];
@@ -1127,6 +1135,7 @@ class ProjectManagerWindow {
             id: this.generateId(),
             name: fileInfo.name,
             path: filePath,
+            locationKind,
             size: fileInfo.size || 0,
             type: this.detectFileType(fileInfo.name),
             folder: [...targetFolder],
@@ -1248,7 +1257,7 @@ class ProjectManagerWindow {
       // Update project modification time
       project.modified = new Date().toISOString();
 
-      if (!project.projectFilePath && !project.xmlFilePath && !(await this.saveProjects())) return;
+      if (!project.projectFilePath && !project.xmlFilePath && !(await this.saveProjects(project))) return;
       await this.saveProjectAsXML(false, false, project);
     } catch (error) {
       console.error('Error saving current project:', error);
@@ -1823,8 +1832,8 @@ class ProjectManagerWindow {
 
   // ====== Data persistence ======
 
-  saveProjects() {
-    return this.persistence.saveProjects();
+  saveProjects(project = this.currentProject) {
+    return this.persistence.saveProjects(project);
   }
 
   saveProjectAndAutoUpdateFile(project = this.currentProject) {
@@ -2899,7 +2908,7 @@ ${Object.entries(stats.fileTypes)
 
     this.projects.set(newId, projectData);
     this.addToRecentProjects(newId);
-    const saved = await this.saveProjects();
+    const saved = await this.saveProjects(projectData);
     this.renderProjectTree();
     await this.selectProject(newId, { saveRecent: false });
     if (saved) this.showNotification('Project restored from backup', 'success');
@@ -2929,7 +2938,7 @@ ${Object.entries(stats.fileTypes)
       if (!(await this.backupProject(destination)) || this.currentProject !== project || Date.now() >= deadline) return;
       const projectName = project.name;
       this.removeProject(project);
-      const saved = await this.saveProjects();
+      const saved = await this.saveProjects(null);
       if (saved) this.showNotification(`Project "${projectName}" archived successfully`, 'success');
       return saved;
     }
@@ -3061,6 +3070,7 @@ ${Object.entries(stats.fileTypes)
   }
 
   removeProject(project) {
+    this.persistence.stageRemoval(project.id);
     this.projects.delete(project.id);
     this.recentProjects = this.recentProjects.filter(id => id !== project.id);
     this.expandedProjects.delete(project.id);
@@ -3757,7 +3767,7 @@ System Information:
             if (!opened.success) throw new Error(opened.error || 'Could not start a new window');
             return { requested: true, newWindow: true };
           }
-          if (automated && this.projects.get(project.id)?.hasUnsavedChanges) {
+          if (this.projects.get(project.id)?.hasUnsavedChanges) {
             throw new Error('Save the pending changes to this project before reopening it');
           }
           if (!automated && this.currentProject && this.currentProject.name) {
@@ -3800,6 +3810,7 @@ System Information:
           // New structure: Project.GAI inside the project directory
           // (name comparison is case-insensitive). Old structure:
           // <ProjectName>.prj.GAI alongside the data folder.
+          const previousRoot = project.dataFolderPath;
           const projectDir = ProjectUtils.getParentPath(filePath);
           if (fileName.toLowerCase() === 'project.gai') {
             project.dataFolderPath = projectDir;
@@ -3808,6 +3819,8 @@ System Information:
             project.dataFolderPath = ProjectUtils.joinPath(projectDir, project.name);
             project.location = projectDir;
           }
+
+          ProjectUtils.relocateMembers(project, previousRoot);
 
           // Update project metadata
           project.xmlFileName = fileName;
@@ -3821,7 +3834,10 @@ System Information:
           this.projects.set(project.id, project);
           this.addToRecentProjects(project.id);
           const selected = this.selectProject(project.id, { saveRecent: false });
-          const saved = await this.saveProjects();
+          const saved =
+            this.persistence.backend === 'sqlite'
+              ? await this.persistence.saveProjects(project, false, null, true)
+              : await this.saveProjects(project);
           if (automated) {
             await selected;
             if (!saved || this.currentProject !== project) throw new Error('Could not finish opening project');
@@ -3936,6 +3952,447 @@ System Information:
     if (modal) {
       modal.style.display = 'block';
     }
+  }
+
+  /**
+   * Format byte count for storage health display
+   */
+  formatStorageBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+  }
+
+  /**
+   * Open the Storage Health & Maintenance modal
+   */
+  async openStorageHealthModal() {
+    if (!window.electronAPI?.getProjectStorageHealth) {
+      this.showNotification?.('Storage diagnostics are unavailable in this environment', 'warning');
+      return null;
+    }
+    const body = document.getElementById('storageHealthBody');
+    const compactBtn = document.getElementById('storageCompactBtn');
+    if (body) {
+      body.textContent = 'Checking storage health...';
+    }
+    if (compactBtn) {
+      compactBtn.style.display = 'none';
+    }
+    this.showModal('storageHealthModal');
+    const health = await window.electronAPI.getProjectStorageHealth();
+    this.renderStorageHealth(health);
+    return health;
+  }
+
+  renderStorageHealth(health) {
+    const body = document.getElementById('storageHealthBody');
+    const compactBtn = document.getElementById('storageCompactBtn');
+    if (!body) return;
+    body.textContent = '';
+    if (!health || health.success === false) {
+      const msg = document.createElement('p');
+      msg.textContent = `Unable to inspect storage: ${health?.error || 'Unknown error'}`;
+      body.appendChild(msg);
+      return;
+    }
+    const rows = [
+      ['Backend', String(health.backend || 'unknown').toUpperCase()],
+      ['Status', health.ok ? 'Healthy' : `Attention required (${health.error || health.integrityCheck || 'error'})`],
+      ['Disk Usage', this.formatStorageBytes(health.diskBytes)],
+      ['Active Projects', String(health.activeProjects ?? 0)],
+      ['Draft Projects', String(health.drafts ?? 0)],
+      ['Pending Saves', String(health.pendingManifestSaves ?? 0)],
+      ['Stored Revisions', String(health.revisions ?? 0)],
+      ['Member Rows', String(health.fileRows ?? 0)],
+    ];
+    if (health.backend === 'sqlite') {
+      rows.push(['Removed Projects', String(health.removedProjects ?? 0)]);
+      rows.push(['Integrity Check', String(health.integrityCheck || 'unknown')]);
+      rows.push(['Foreign Key Violations', String(health.foreignKeyViolations ?? 0)]);
+      rows.push(['History Links / Inputs', `${health.historyLinks ?? 0} / ${health.inputRows ?? 0}`]);
+    }
+    const list = document.createElement('div');
+    list.style.display = 'grid';
+    list.style.gridTemplateColumns = '1fr 1fr';
+    list.style.gap = '6px 12px';
+    for (const [label, value] of rows) {
+      const dt = document.createElement('strong');
+      dt.textContent = label;
+      const dd = document.createElement('span');
+      dd.textContent = value;
+      list.appendChild(dt);
+      list.appendChild(dd);
+    }
+    body.appendChild(list);
+    if (compactBtn) {
+      compactBtn.style.display = health.backend === 'sqlite' && health.ok ? 'inline-block' : 'none';
+    }
+    const switchBtn = document.getElementById('storageSwitchBtn');
+    if (switchBtn) {
+      if (health.backend === 'json' && health.sqliteAvailable) {
+        switchBtn.dataset.action = 'enable';
+        switchBtn.textContent = 'Enable SQLite';
+        switchBtn.style.display = 'inline-block';
+      } else if (health.backend === 'sqlite' && health.ok && (health.pendingManifestSaves ?? 0) === 0) {
+        switchBtn.dataset.action = 'disable';
+        switchBtn.textContent = 'Switch to JSON';
+        switchBtn.style.display = 'inline-block';
+      } else if (health.backend === 'error' && /Interrupted/i.test(health.error || '')) {
+        switchBtn.dataset.action = 'resume';
+        switchBtn.textContent = 'Resume Switch';
+        switchBtn.style.display = 'inline-block';
+      } else {
+        delete switchBtn.dataset.action;
+        switchBtn.style.display = 'none';
+      }
+    }
+  }
+
+  async switchStorageBackendFromModal(explicitAction = null) {
+    if (!window.electronAPI?.switchProjectStorageBackend) return null;
+    const switchBtn = document.getElementById('storageSwitchBtn');
+    const action = explicitAction || switchBtn?.dataset?.action;
+    if (!['enable', 'disable', 'resume'].includes(action)) return null;
+    const result = await window.electronAPI.switchProjectStorageBackend(action);
+    if (!result?.success) {
+      this.showNotification?.(`Storage switch failed: ${result?.error || 'Unknown error'}`, 'error');
+      return result;
+    }
+    await this.loadProjects();
+    this.showNotification?.(`Project storage switched to ${String(result.backend || '').toUpperCase()}.`, 'success');
+    await this.openStorageHealthModal();
+    return result;
+  }
+
+  async compactStorageFromModal(keepRevisions = 20) {
+    if (!window.electronAPI?.compactProjectStorage) return null;
+    const result = await window.electronAPI.compactProjectStorage({ keepRevisions, vacuum: true });
+    if (!result?.success) {
+      this.showNotification?.(`Compaction failed: ${result?.error || 'Unknown error'}`, 'error');
+      return result;
+    }
+    this.showNotification?.(
+      `Compacted storage: removed ${result.prunedRevisions} old revisions (${this.formatStorageBytes(result.beforeBytes)} -> ${this.formatStorageBytes(result.afterBytes)})`,
+      'success'
+    );
+    await this.openStorageHealthModal();
+    return result;
+  }
+
+  /**
+   * Open the Revision History modal for a project
+   */
+  async openRevisionHistoryModal(projectId = null) {
+    this.hideContextMenus?.();
+    const targetId = projectId || this.contextProject?.id || this.currentProject?.id;
+    if (!targetId) {
+      this.showNotification?.('Select a project to view revision history', 'warning');
+      return null;
+    }
+    if (!window.electronAPI?.listProjectRevisions) {
+      this.showNotification?.('Revision history is unavailable in this environment', 'warning');
+      return null;
+    }
+    const titleEl = document.getElementById('revisionHistoryTitle');
+    const body = document.getElementById('revisionHistoryBody');
+    const project = this.projects.get(targetId);
+    if (titleEl) {
+      titleEl.textContent = `Revision History — ${project?.name || targetId}`;
+    }
+    if (body) {
+      body.textContent = 'Loading revisions...';
+    }
+    this.showModal('revisionHistoryModal');
+    const result = await window.electronAPI.listProjectRevisions(targetId, 20);
+    this.renderRevisionHistory(result);
+    return result;
+  }
+
+  renderRevisionHistory(result) {
+    const body = document.getElementById('revisionHistoryBody');
+    if (!body) return;
+    body.textContent = '';
+    if (!result || result.success === false) {
+      const err = document.createElement('p');
+      err.textContent = `Unable to load revisions: ${result?.error || 'Unknown error'}`;
+      body.appendChild(err);
+      return;
+    }
+    if (!result.exists || !Array.isArray(result.revisions) || !result.revisions.length) {
+      const empty = document.createElement('p');
+      empty.textContent = 'No stored revisions found for this project.';
+      body.appendChild(empty);
+      return;
+    }
+    if (result.backend === 'json') {
+      const note = document.createElement('p');
+      note.textContent =
+        'JSON storage keeps only the current snapshot. Enable SQLite storage to retain and restore historical revisions.';
+      body.appendChild(note);
+    }
+    const list = document.createElement('div');
+    list.style.display = 'flex';
+    list.style.flexDirection = 'column';
+    list.style.gap = '8px';
+    for (const rev of result.revisions) {
+      const row = document.createElement('div');
+      row.style.display = 'flex';
+      row.style.justifyContent = 'space-between';
+      row.style.alignItems = 'center';
+      row.style.padding = '8px';
+      row.style.border = '1px solid var(--border-color, #444)';
+      row.style.borderRadius = '6px';
+
+      const info = document.createElement('div');
+      const heading = document.createElement('strong');
+      const badges = [rev.isCurrent ? 'Current' : null, rev.draft ? 'Draft' : null].filter(Boolean).join(', ');
+      heading.textContent = `v${rev.version} · ${rev.name || result.id}${badges ? ` (${badges})` : ''}`;
+      const meta = document.createElement('div');
+      meta.style.fontSize = '12px';
+      meta.style.opacity = '0.8';
+      meta.textContent = `${rev.fileCount ?? 0} files · ${String(rev.checksum || '').slice(0, 12)}${rev.lastModified ? ` · ${rev.lastModified}` : ''}`;
+      info.appendChild(heading);
+      info.appendChild(meta);
+      row.appendChild(info);
+
+      if (result.backend === 'sqlite' && !rev.isCurrent && !result.removed) {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-secondary';
+        btn.textContent = 'Restore';
+        btn.onclick = () => this.restoreRevisionFromModal(result.id, rev.version, result.currentRevision);
+        row.appendChild(btn);
+      }
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+  }
+
+  async restoreRevisionFromModal(projectId, targetVersion, expectedRevision) {
+    if (!window.electronAPI?.restoreProjectRevision) return null;
+    const res = await window.electronAPI.restoreProjectRevision(projectId, targetVersion, expectedRevision);
+    if (!res?.success) {
+      this.showNotification?.(`Restore failed: ${res?.error || 'Unknown error'}`, 'error');
+      return res;
+    }
+    await this.loadProjects();
+    if (this.projects.has(projectId)) {
+      await this.selectProject(projectId);
+    }
+    this.showNotification?.(
+      `Restored revision v${targetVersion} as v${res.version} (unsaved draft). Save to update the .GAI file.`,
+      'success'
+    );
+    await this.openRevisionHistoryModal(projectId);
+    return res;
+  }
+
+  /**
+   * Open the Project Linked History & Input Provenance modal
+   */
+  async openProjectHistoryModal(projectId = null, filter = null) {
+    this.hideContextMenus?.();
+    const targetId = projectId || this.contextProject?.id || this.currentProject?.id;
+    if (!targetId) {
+      this.showNotification?.('Select a project to view linked history', 'warning');
+      return null;
+    }
+    if (!window.electronAPI?.getProjectHistory) {
+      this.showNotification?.('Project history lookup is unavailable in this environment', 'warning');
+      return null;
+    }
+    this._historyProjectId = targetId;
+    const titleEl = document.getElementById('projectHistoryTitle');
+    const body = document.getElementById('projectHistoryBody');
+    const project = this.projects.get(targetId);
+    if (titleEl) {
+      titleEl.textContent = `Project History & Provenance — ${project?.name || targetId}`;
+    }
+    if (body) {
+      body.textContent = 'Loading linked sessions and analysis runs...';
+    }
+    this.showModal('projectHistoryModal');
+    const result = await window.electronAPI.getProjectHistory(targetId, filter || {});
+    this.renderProjectHistory(result, filter || {});
+    return result;
+  }
+
+  async filterProjectHistoryFromModal() {
+    if (!this._historyProjectId) return null;
+    const genomeId = document.getElementById('projectHistoryGenomeIdInput')?.value?.trim() || '';
+    const sha256 = document.getElementById('projectHistoryShaInput')?.value?.trim() || '';
+    return this.openProjectHistoryModal(this._historyProjectId, { genomeId, sha256 });
+  }
+
+  renderProjectHistory(result, filter = {}) {
+    const body = document.getElementById('projectHistoryBody');
+    if (!body) return;
+    body.textContent = '';
+    if (!result || result.success === false) {
+      const err = document.createElement('p');
+      err.textContent = `Unable to load project history: ${result?.error || 'Unknown error'}`;
+      body.appendChild(err);
+      return;
+    }
+    const linked = Array.isArray(result.linked) ? result.linked : [];
+    const sessions = linked.filter(item => item.kind === 'session');
+    const runs = linked.filter(item => item.kind === 'run');
+    const matching = new Set(Array.isArray(result.matching) ? result.matching : []);
+
+    const summary = document.createElement('p');
+    summary.textContent = `Backend: ${String(result.backend || 'json').toUpperCase()} · ${sessions.length} linked chats · ${runs.length} linked analyses${
+      filter.genomeId && filter.sha256 ? ` · ${matching.size} matched input version` : ''
+    }`;
+    body.appendChild(summary);
+
+    const renderGroup = (headingText, items) => {
+      const heading = document.createElement('strong');
+      heading.textContent = headingText;
+      body.appendChild(heading);
+      if (!items.length) {
+        const none = document.createElement('p');
+        none.style.opacity = '0.75';
+        none.textContent = 'None';
+        body.appendChild(none);
+        return;
+      }
+      const ul = document.createElement('ul');
+      for (const item of items) {
+        const li = document.createElement('li');
+        li.textContent =
+          item.kind === 'run' && matching.has(item.record_id)
+            ? `${item.record_id} (used matching input version)`
+            : item.record_id;
+        ul.appendChild(li);
+      }
+      body.appendChild(ul);
+    };
+
+    renderGroup('Linked Workspace Chats', sessions);
+    renderGroup('Linked Comparative Analysis Runs', runs);
+  }
+
+  /**
+   * Render unified Research Timeline (revisions + linked chats/analyses + project memories)
+   * inside the Details Panel.
+   */
+  async renderProjectTimeline(projectId = null) {
+    const container = document.getElementById('projectTimelineList');
+    if (!container) return;
+    const targetId = projectId || this.currentProject?.id;
+    if (!targetId) {
+      container.textContent = 'Select a project to inspect its timeline.';
+      return;
+    }
+    const api = window.electronAPI;
+    if (!api) return;
+    container.textContent = 'Loading timeline...';
+
+    const [revsRes, histRes, memRes] = await Promise.all([
+      api.listProjectRevisions ? api.listProjectRevisions(targetId, 5).catch(() => null) : null,
+      api.getProjectHistory ? api.getProjectHistory(targetId, {}).catch(() => null) : null,
+      api.listLongTermMemories
+        ? api.listLongTermMemories({ scope: 'project', projectId: targetId, limit: 10 }).catch(() => null)
+        : null,
+    ]);
+
+    const items = [];
+    for (const rev of revsRes?.revisions || []) {
+      items.push({
+        kind: 'Revision',
+        label: `v${rev.version} · ${rev.name || targetId} (${rev.fileCount ?? 0} files)`,
+        time: rev.lastModified || '',
+      });
+    }
+    for (const link of histRes?.linked || []) {
+      items.push({
+        kind: link.kind === 'session' ? 'Chat' : 'Analysis',
+        label: link.record_id,
+        time: '',
+      });
+    }
+    for (const mem of memRes?.memories || []) {
+      items.push({
+        kind: `Memory (${mem.category})`,
+        label: mem.content,
+        time: mem.updatedAt || '',
+      });
+    }
+
+    container.textContent = '';
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.style.opacity = '0.75';
+      empty.textContent = 'No recorded timeline activity yet.';
+      container.appendChild(empty);
+      return;
+    }
+
+    const ul = document.createElement('ul');
+    ul.style.paddingLeft = '16px';
+    ul.style.margin = '4px 0';
+    for (const entry of items.slice(0, 15)) {
+      const li = document.createElement('li');
+      li.style.fontSize = '12px';
+      li.style.marginBottom = '4px';
+      const badge = document.createElement('strong');
+      badge.textContent = `[${entry.kind}] `;
+      const text = document.createElement('span');
+      text.textContent = entry.label;
+      li.appendChild(badge);
+      li.appendChild(text);
+      ul.appendChild(li);
+    }
+    container.appendChild(ul);
+  }
+
+  async exportHandoffBundleFromUI(projectId = null) {
+    this.hideContextMenus?.();
+    const targetId = projectId || this.contextProject?.id || this.currentProject?.id;
+    if (!targetId) {
+      this.showNotification?.('Select a project to export a handoff bundle', 'warning');
+      return null;
+    }
+    if (!window.electronAPI?.exportProjectHandoffBundle) return null;
+    const res = await window.electronAPI.exportProjectHandoffBundle(targetId, {
+      includeChats: true,
+      includeAnalyses: true,
+      includeMemories: true,
+    });
+    if (res?.canceled) return res;
+    if (!res?.success) {
+      this.showNotification?.(`Handoff export failed: ${res?.error || 'Unknown error'}`, 'error');
+      return res;
+    }
+    const m = res.manifest || {};
+    this.showNotification?.(
+      `Exported handoff bundle (${m.fileCount ?? 0} files, ${m.chatCount ?? 0} chats, ${m.analysisCount ?? 0} analyses, ${m.memoryCount ?? 0} memories).`,
+      'success'
+    );
+    return res;
+  }
+
+  async importHandoffBundleFromUI() {
+    if (!window.electronAPI?.importProjectHandoffBundle) return null;
+    const res = await window.electronAPI.importProjectHandoffBundle({
+      importChats: true,
+      importMemories: true,
+    });
+    if (res?.canceled) return res;
+    if (!res?.success) {
+      this.showNotification?.(`Handoff import failed: ${res?.error || 'Unknown error'}`, 'error');
+      return res;
+    }
+    await this.loadProjects();
+    if (res.projectId && this.projects.has(res.projectId)) {
+      await this.selectProject(res.projectId);
+    }
+    this.showNotification?.(
+      `Imported "${res.projectName}" (${res.importedChats ?? 0} chats, ${res.importedMemories ?? 0} memories).`,
+      'success'
+    );
+    return res;
   }
 
   /**
@@ -4533,7 +4990,7 @@ Built with ❤️ for the bioinformatics community.
 
     if (confirm(`Are you sure you want to delete project "${project.name}"? This action cannot be undone.`)) {
       this.removeProject(project);
-      const saved = await this.saveProjects();
+      const saved = await this.saveProjects(null);
       if (saved) this.showNotification(`Project "${project.name}" deleted`, 'success');
     }
   }
@@ -4559,7 +5016,7 @@ Built with ❤️ for the bioinformatics community.
       newProject.modified = new Date().toISOString();
 
       this.projects.set(newProject.id, newProject);
-      const saved = await this.saveProjects();
+      const saved = await this.saveProjects(newProject);
       this.renderProjectTree();
       if (saved) this.showNotification(`Project duplicated as "${newName}"`, 'success');
       return saved && newProject;
@@ -5116,6 +5573,7 @@ FEATURES             Location/Qualifiers
     document.getElementById('detailsPanelToggle').checked = this.detailsOpen;
     document.getElementById('detailsButton').setAttribute('aria-pressed', String(this.detailsOpen));
     this.updateDetailsPanel();
+    if (this.detailsOpen) this.renderProjectTimeline().catch(() => {});
     localStorage.setItem('projectManager-detailsPanel', this.detailsOpen ? 'open' : 'closed');
   }
 
