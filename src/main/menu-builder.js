@@ -7,8 +7,13 @@ const workspaceHostManager = require('./workspace-host-manager');
 const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
 let recentProjects = [];
 const windowMenus = new WeakMap();
+const projectManagerMenuStates = new WeakMap();
 const buildGenomeMenuTemplate = require('./menus/genome');
 const buildProjectManagerMenuTemplate = require('./menus/project-manager');
+const {
+  normalizeProjectManagerMenuState,
+  applyProjectManagerMenuState,
+} = buildProjectManagerMenuTemplate;
 const buildToolWindowMenuTemplate = require('./menus/tool-window');
 const buildDeepGeneResearchMenuTemplate = require('./menus/deep-gene-research');
 const buildMCPServerManagerMenuTemplate = require('./menus/mcp-server-manager');
@@ -571,13 +576,43 @@ function createDeepGeneResearchMenu(deepGeneResearchWindow) {
 
 // Create Project Manager specific menu system
 function createProjectManagerMenu(projectManagerWindow) {
-  const template = buildProjectManagerMenuTemplate(
-    projectManagerWindow,
-    menuDependencies,
-    buildRecentProjectsSubmenu,
-    executeFocusedWorkspaceChatEditCommand
-  );
-  return createWindowMenu(projectManagerWindow, template, { native: true, popup: true });
+  const build = () => {
+    const state = projectManagerMenuStates.get(projectManagerWindow);
+    const template = buildProjectManagerMenuTemplate(
+      projectManagerWindow,
+      menuDependencies,
+      buildRecentProjectsSubmenu,
+      executeFocusedWorkspaceChatEditCommand,
+      state
+    );
+    const menu = Menu.buildFromTemplate(localizeMenu(template));
+    projectManagerWindow.__codexomicsPopupMenu = menu;
+    return menu;
+  };
+  windowMenus.set(projectManagerWindow, () => {
+    const menu = build();
+    if (typeof projectManagerWindow.setMenu === 'function') projectManagerWindow.setMenu(menu);
+    Menu.setApplicationMenu(menu);
+    return menu;
+  });
+  return build();
+}
+
+function updateProjectManagerMenuState(projectManagerWindow, partialState = {}) {
+  if (!projectManagerWindow) return null;
+  const previous = projectManagerMenuStates.get(projectManagerWindow) || {};
+  const next = normalizeProjectManagerMenuState({ ...previous, ...partialState });
+  projectManagerMenuStates.set(projectManagerWindow, next);
+
+  const candidates = new Set([
+    projectManagerWindow.__codexomicsPopupMenu,
+    projectManagerWindow.menu,
+    Menu.getApplicationMenu?.(),
+  ]);
+  for (const menu of candidates) {
+    if (menu) applyProjectManagerMenuState(menu, next);
+  }
+  return next;
 }
 
 // Create specialized menu for MCP Server Manager window
@@ -639,6 +674,7 @@ module.exports = {
   refreshActiveMenu,
   createDeepGeneResearchMenu,
   createProjectManagerMenu,
+  updateProjectManagerMenuState,
   createMCPServerManagerMenu,
   setMenuDependencies,
   updateRecentProjectsMenu,

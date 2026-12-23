@@ -84,7 +84,35 @@ class ProjectManagerWindow {
     // Enable drag & drop file import
     this.setupDragAndDrop();
 
+    // Sync initial menu checked/enabled states with main process
+    this.syncMenuState();
+
     console.log('Project Manager Window initialized successfully');
+  }
+
+  /**
+   * Synchronize live Project Manager state (open project, selection, view/sort/panel toggles)
+   * with the native application and popup menus.
+   */
+  syncMenuState() {
+    const ipc = window.electronAPI?.ipcRenderer;
+    if (!ipc || typeof ipc.send !== 'function') return;
+    const sidebar = document.querySelector('.sidebar');
+    ipc.send('project-manager-menu-state', {
+      hasProject: Boolean(this.currentProject),
+      hasSelection: (this.selectedFiles?.size || 0) > 0,
+      hasClipboard: Boolean(this.clipboard?.files?.length),
+      viewMode: this.currentViewMode || this.viewMode || 'grid',
+      sortBy: this.sortBy || 'name',
+      showHiddenFiles: Boolean(this.showHiddenFiles),
+      showFileExtensions: this.showFileExtensions !== false,
+      sidebarVisible: sidebar ? sidebar.style.display !== 'none' : true,
+      detailsPanelVisible: Boolean(this.detailsOpen),
+      statsPanelVisible: Boolean(this.statsVisible),
+      compactTreeMode: Boolean(this.compactTreeMode),
+      simpleMode: Boolean(this.isCompactMode),
+      headerVisible: !this.headerCollapsed,
+    });
   }
 
   setupEventListeners() {
@@ -1291,6 +1319,7 @@ class ProjectManagerWindow {
 
     this.updateFileCardSelection();
     this.updateStatusBar();
+    this.syncMenuState();
   }
 
   /**
@@ -1308,6 +1337,7 @@ class ProjectManagerWindow {
 
     this.updateFileCardSelection();
     this.updateStatusBar();
+    this.syncMenuState();
     this.showNotification(`Selected ${visibleFiles.length} files`, 'info');
   }
 
@@ -1320,6 +1350,7 @@ class ProjectManagerWindow {
     this.selectedFiles.clear();
     this.updateFileCardSelection();
     this.updateStatusBar();
+    this.syncMenuState();
   }
 
   /**
@@ -2389,6 +2420,7 @@ class ProjectManagerWindow {
   setSortBy(sortBy) {
     this.sortBy = sortBy;
     this.renderProjectContent();
+    this.syncMenuState();
     this.showNotification(`Sorted by ${sortBy}`, 'info');
   }
 
@@ -2396,7 +2428,10 @@ class ProjectManagerWindow {
    * Set view mode (grid, list, details)
    */
   setViewMode(mode) {
-    if (this.currentViewMode === mode) return;
+    if (this.currentViewMode === mode) {
+      this.syncMenuState();
+      return;
+    }
 
     this.currentViewMode = mode;
     this.viewMode = mode; // For compatibility
@@ -2407,6 +2442,7 @@ class ProjectManagerWindow {
       btn.setAttribute('aria-pressed', String(selected));
     });
     this.renderFiles();
+    this.syncMenuState();
   }
 
   /**
@@ -2560,12 +2596,14 @@ class ProjectManagerWindow {
   toggleHiddenFiles(show) {
     this.showHiddenFiles = show;
     this.renderProjectContent();
+    this.syncMenuState();
     this.showNotification(`Hidden files ${show ? 'shown' : 'hidden'}`, 'info');
   }
 
   toggleFileExtensions(show) {
     this.showFileExtensions = show;
     this.renderProjectContent();
+    this.syncMenuState();
     this.showNotification(`File extensions ${show ? 'shown' : 'hidden'}`, 'info');
   }
 
@@ -2577,7 +2615,10 @@ class ProjectManagerWindow {
     const splitter = document.querySelector('.sidebar-splitter');
     if (!sidebar) return;
 
-    if (this.isCompactMode) return;
+    if (this.isCompactMode) {
+      this.syncMenuState();
+      return;
+    }
     const show = sidebar.style.display === 'none';
     if (!show && this.headerCollapsed) this.toggleHeaderCollapse();
     document.getElementById('sidebarToggle').checked = show;
@@ -2585,6 +2626,7 @@ class ProjectManagerWindow {
     if (splitter) splitter.style.display = show ? '' : 'none';
 
     localStorage.setItem('projectManager_sidebarHidden', show ? 'false' : 'true');
+    this.syncMenuState();
   }
 
   /**
@@ -3499,23 +3541,35 @@ For more help, visit the User Guide or report issues.
 
 File Operations:
 • Ctrl/Cmd+N — New Project
-• Ctrl/Cmd+Shift+N — New Folder
-• Ctrl/Cmd+O — Open Project
+• Ctrl/Cmd+O — Open Project...
 • Ctrl/Cmd+S — Save Project
 • Ctrl/Cmd+Shift+S — Save Project As...
+• Ctrl/Cmd+I — Import Files...
+• Ctrl/Cmd+Shift+N — Create Folder
+• Ctrl/Cmd+Shift+W — Close Project
 
-Editing:
-• Ctrl/Cmd+A — Select All Files (with a project open)
+Editing & Search:
+• Ctrl/Cmd+Z / Shift+Z — Undo / Redo
+• Ctrl/Cmd+X / C / V — Cut / Copy / Paste
+• Ctrl/Cmd+A — Select All Files
+• Ctrl/Cmd+F — Find Files...
+• Cmd+Alt+F (macOS) / Ctrl+H — Find and Replace...
 • Delete — Delete Selected Files
-• Escape — Clear Selection
+• Escape — Close Dialogs / Context Menus
 
-View:
+View & Layout:
 • F5 — Refresh Projects
+• Ctrl/Cmd+1 / 2 / 3 — Grid / List / Details View
 • F8 — Toggle Sidebar
 • F9 — Toggle Details Panel
+• Ctrl/Cmd+Plus / - / 0 — Zoom In / Zoom Out / Actual Size
 
-Help:
-• F1 — Documentation
+Tools & Window:
+• Ctrl/Cmd+Shift+P — Project Properties
+• Ctrl/Cmd+Shift+D — Bulk Download Manager
+• Ctrl/Cmd+Alt+B — Download BLAST+ Tools
+• Ctrl/Cmd+W — Close Window
+• F1 — Project Manager Help
         `.trim();
 
     if (asText) return shortcuts;
@@ -4508,7 +4562,7 @@ System Information:
 • Projects Count: ${this.projects.size}
 • Files in Current Project: ${this.currentProject ? this.currentProject.files?.length || 0 : 0}
 • Timestamp: ${new Date().toISOString()}
-• CodeXomics Version: 0.722.0
+• CodeXomics Version: 0.800.0
             `.trim();
 
       if (message) return { to: 'support@codexomics.com', subject, body };
@@ -4531,7 +4585,7 @@ System Information:
 📁 Project Manager
 Part of CodeXomics
 
-Version: 0.722.0
+Version: 0.800.0
 
 🎯 Purpose:
 Advanced project management for genomic data analysis and bioinformatics workflows.
@@ -4568,6 +4622,7 @@ Built with ❤️ for the bioinformatics community.
     this.isCompactMode = !this.isCompactMode;
     document.body.classList.toggle('compact-mode', this.isCompactMode);
     document.getElementById('compactModeToggle').checked = this.isCompactMode;
+    this.syncMenuState();
     this.renderProjectTree();
     this.saveCompactModePreference(this.isCompactMode);
   }
@@ -5033,7 +5088,7 @@ Built with ❤️ for the bioinformatics community.
   /**
    * Enhanced folder-operation methods
    */
-  async renameProject(projectId = this.currentContextProjectId, requestedName) {
+  async renameProject(projectId = this.currentContextProjectId || this.currentProject?.id, requestedName) {
     this.hideContextMenus();
     if (!projectId) return;
 
@@ -5070,7 +5125,7 @@ Built with ❤️ for the bioinformatics community.
     }
   }
 
-  async duplicateProject(projectId = this.currentContextProjectId, requestedName) {
+  async duplicateProject(projectId = this.currentContextProjectId || this.currentProject?.id, requestedName) {
     this.hideContextMenus();
     if (!projectId) return;
 
@@ -5455,6 +5510,7 @@ FEATURES             Location/Qualifiers
 
     // Save the setting to localStorage
     this.saveTreeViewPreference();
+    this.syncMenuState();
 
     console.log(`Tree view mode: ${this.compactTreeMode ? 'compact' : 'normal'}`);
   }
@@ -5556,6 +5612,7 @@ FEATURES             Location/Qualifiers
     document.querySelector('.status-bar').classList.toggle('status-bar-collapsed', this.headerCollapsed);
     document.getElementById('headerToggle').classList.toggle('collapsed', this.headerCollapsed);
     localStorage.setItem('projectManagerHeaderCollapsed', String(this.headerCollapsed));
+    this.syncMenuState();
   }
 
   /**
@@ -5650,6 +5707,7 @@ FEATURES             Location/Qualifiers
     this.updateDetailsPanel();
     if (this.detailsOpen) this.renderProjectTimeline().catch(() => {});
     localStorage.setItem('projectManager-detailsPanel', this.detailsOpen ? 'open' : 'closed');
+    this.syncMenuState();
   }
 
   /**
@@ -5672,6 +5730,7 @@ FEATURES             Location/Qualifiers
 
       // Save preference
       localStorage.setItem('projectManager-statsPanel', this.statsVisible ? 'visible' : 'hidden');
+      this.syncMenuState();
     }
   }
 
@@ -5735,6 +5794,7 @@ FEATURES             Location/Qualifiers
       indicator.setAttribute('data-i18n-copy', '');
       indicator.textContent = listSaveFailed ? '● Project changes not saved' : hasChanges ? '● Unsaved changes' : '';
     }
+    this.syncMenuState();
   }
 
   async openProjectChats() {

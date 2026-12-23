@@ -3,42 +3,203 @@
 const { app, dialog } = require('electron');
 const { rememberApprovedDialogPaths } = require('../security-utils');
 
+const DEFAULT_PROJECT_MANAGER_MENU_STATE = Object.freeze({
+  hasProject: false,
+  hasSelection: false,
+  hasClipboard: false,
+  viewMode: 'grid',
+  sortBy: 'name',
+  showHiddenFiles: false,
+  showFileExtensions: true,
+  sidebarVisible: true,
+  detailsPanelVisible: false,
+  statsPanelVisible: true,
+  compactTreeMode: false,
+  simpleMode: false,
+  headerVisible: true,
+});
+
+const VIEW_MODES = new Set(['grid', 'list', 'details']);
+const SORT_FIELDS = new Set(['name', 'modified', 'size', 'type']);
+
+const PROJECT_REQUIRED_ITEM_IDS = [
+  'pm-save-project',
+  'pm-save-project-as',
+  'pm-export-xml',
+  'pm-export-json',
+  'pm-export-handoff-bundle',
+  'pm-import-files',
+  'pm-close-project',
+  'pm-find-files',
+  'pm-find-replace',
+  'pm-project-properties',
+  'pm-project-statistics',
+  'pm-analyze-project',
+  'pm-project-chats',
+  'pm-project-knowledge',
+  'pm-sync-knowledge-folder',
+  'pm-revision-history',
+  'pm-linked-history',
+  'pm-create-folder',
+  'pm-auto-organize',
+  'pm-group-by-date',
+  'pm-clean-empty-folders',
+  'pm-rename-project',
+  'pm-duplicate-project',
+  'pm-backup-project',
+  'pm-restore-backup',
+  'pm-archive-project',
+  'pm-delete-project',
+  'pm-validate-files',
+  'pm-find-duplicates',
+  'pm-check-integrity',
+  'pm-open-genome-viewer',
+  'pm-open-external-editor',
+  'pm-open-file-explorer',
+];
+
+const SELECTION_REQUIRED_ITEM_IDS = [
+  'pm-clear-selection',
+  'pm-batch-rename',
+  'pm-batch-move',
+  'pm-batch-delete',
+];
+
+function normalizeProjectManagerMenuState(rawState = {}) {
+  const s = rawState && typeof rawState === 'object' ? rawState : {};
+  return {
+    hasProject: Boolean(s.hasProject),
+    hasSelection: Boolean(s.hasSelection),
+    hasClipboard: Boolean(s.hasClipboard),
+    viewMode: VIEW_MODES.has(s.viewMode) ? s.viewMode : DEFAULT_PROJECT_MANAGER_MENU_STATE.viewMode,
+    sortBy: SORT_FIELDS.has(s.sortBy) ? s.sortBy : DEFAULT_PROJECT_MANAGER_MENU_STATE.sortBy,
+    showHiddenFiles:
+      typeof s.showHiddenFiles === 'boolean'
+        ? s.showHiddenFiles
+        : DEFAULT_PROJECT_MANAGER_MENU_STATE.showHiddenFiles,
+    showFileExtensions:
+      typeof s.showFileExtensions === 'boolean'
+        ? s.showFileExtensions
+        : DEFAULT_PROJECT_MANAGER_MENU_STATE.showFileExtensions,
+    sidebarVisible:
+      typeof s.sidebarVisible === 'boolean' ? s.sidebarVisible : DEFAULT_PROJECT_MANAGER_MENU_STATE.sidebarVisible,
+    detailsPanelVisible:
+      typeof s.detailsPanelVisible === 'boolean'
+        ? s.detailsPanelVisible
+        : DEFAULT_PROJECT_MANAGER_MENU_STATE.detailsPanelVisible,
+    statsPanelVisible:
+      typeof s.statsPanelVisible === 'boolean'
+        ? s.statsPanelVisible
+        : DEFAULT_PROJECT_MANAGER_MENU_STATE.statsPanelVisible,
+    compactTreeMode:
+      typeof s.compactTreeMode === 'boolean'
+        ? s.compactTreeMode
+        : DEFAULT_PROJECT_MANAGER_MENU_STATE.compactTreeMode,
+    simpleMode:
+      typeof s.simpleMode === 'boolean' ? s.simpleMode : DEFAULT_PROJECT_MANAGER_MENU_STATE.simpleMode,
+    headerVisible:
+      typeof s.headerVisible === 'boolean' ? s.headerVisible : DEFAULT_PROJECT_MANAGER_MENU_STATE.headerVisible,
+  };
+}
+
+function applyProjectManagerMenuState(menu, rawState = {}) {
+  if (!menu || typeof menu.getMenuItemById !== 'function') return;
+  const state = normalizeProjectManagerMenuState(rawState);
+
+  const setEnabled = (id, enabled) => {
+    const item = menu.getMenuItemById(id);
+    if (item) item.enabled = Boolean(enabled);
+  };
+  const setChecked = (id, checked) => {
+    const item = menu.getMenuItemById(id);
+    if (item) item.checked = Boolean(checked);
+  };
+
+  for (const id of PROJECT_REQUIRED_ITEM_IDS) {
+    setEnabled(id, state.hasProject);
+  }
+  for (const id of SELECTION_REQUIRED_ITEM_IDS) {
+    setEnabled(id, state.hasProject && state.hasSelection);
+  }
+
+  setChecked('pm-view-grid', state.viewMode === 'grid');
+  setChecked('pm-view-list', state.viewMode === 'list');
+  setChecked('pm-view-details', state.viewMode === 'details');
+
+  setChecked('pm-sort-name', state.sortBy === 'name');
+  setChecked('pm-sort-modified', state.sortBy === 'modified');
+  setChecked('pm-sort-size', state.sortBy === 'size');
+  setChecked('pm-sort-type', state.sortBy === 'type');
+
+  setChecked('pm-show-hidden', state.showHiddenFiles);
+  setChecked('pm-show-extensions', state.showFileExtensions);
+  setChecked('pm-toggle-sidebar', state.sidebarVisible);
+  setChecked('pm-toggle-details', state.detailsPanelVisible);
+  setChecked('pm-toggle-stats', state.statsPanelVisible);
+  setChecked('pm-toggle-compact-tree', state.compactTreeMode);
+  setChecked('pm-toggle-simple-mode', state.simpleMode);
+  setChecked('pm-toggle-header', state.headerVisible);
+}
+
 function buildProjectManagerMenuTemplate(
   projectManagerWindow,
   deps,
   buildRecentProjectsSubmenu,
-  executeFocusedWorkspaceChatEditCommand
+  executeFocusedWorkspaceChatEditCommand,
+  rawState = {}
 ) {
+  const isMac = process.platform === 'darwin';
+  const appName = deps?.APP_NAME || (typeof app?.getName === 'function' ? app.getName() : 'CodeXomics');
+  const state = normalizeProjectManagerMenuState(rawState);
+  const send = (channel, ...args) => {
+    const wc = projectManagerWindow?.webContents;
+    if (wc && !wc.isDestroyed?.()) {
+      wc.send(channel, ...args);
+    }
+  };
+  const adjustZoom = delta => {
+    const wc = projectManagerWindow?.webContents;
+    if (!wc || wc.isDestroyed?.() || typeof wc.getZoomLevel !== 'function') return;
+    if (delta === 0) {
+      wc.setZoomLevel(0);
+    } else {
+      wc.setZoomLevel(Math.max(-5, Math.min(5, wc.getZoomLevel() + delta)));
+    }
+  };
+
   const template = [
     // File Menu
     {
       label: 'File',
       submenu: [
         {
+          id: 'pm-new-project',
           label: 'New Project',
           accelerator: 'CmdOrCtrl+N',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-new-project');
-          },
+          click: () => send('menu-new-project'),
         },
         {
+          id: 'pm-open-project',
           label: 'Open Project...',
           accelerator: 'CmdOrCtrl+O',
           click: async () => {
-            const result = await dialog.showOpenDialog(projectManagerWindow.getNativeWindow?.() || projectManagerWindow, {
-              properties: ['openFile'],
-              filters: [
-                { name: 'CodeXomics Project Files', extensions: ['GAI', 'prj.GAI'] },
-                { name: 'XML Files', extensions: ['xml'] },
-                { name: 'Project Files', extensions: ['genomeproj', 'json'] },
-                { name: 'All Files', extensions: ['*'] },
-              ],
-              title: 'Open Project',
-            });
+            const result = await dialog.showOpenDialog(
+              projectManagerWindow.getNativeWindow?.() || projectManagerWindow,
+              {
+                properties: ['openFile'],
+                filters: [
+                  { name: 'CodeXomics Project Files', extensions: ['GAI', 'prj.GAI'] },
+                  { name: 'XML Files', extensions: ['xml'] },
+                  { name: 'Project Files', extensions: ['genomeproj', 'json'] },
+                  { name: 'All Files', extensions: ['*'] },
+                ],
+                title: 'Open Project',
+              }
+            );
             rememberApprovedDialogPaths(result);
 
             if (!result.canceled && result.filePaths.length > 0) {
-              projectManagerWindow.webContents.send('menu-open-project', result.filePaths[0]);
+              send('menu-open-project', result.filePaths[0]);
             }
           },
         },
@@ -49,130 +210,159 @@ function buildProjectManagerMenuTemplate(
         },
         { type: 'separator' },
         {
+          id: 'pm-save-project',
           label: 'Save Project',
           accelerator: 'CmdOrCtrl+S',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-save-project');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-save-project'),
         },
         {
+          id: 'pm-save-project-as',
           label: 'Save Project As...',
           accelerator: 'CmdOrCtrl+Shift+S',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-save-project-as');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-save-project-as'),
         },
         {
           label: 'Export Project',
           submenu: [
             {
+              id: 'pm-export-xml',
               label: 'Export as XML',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-export-xml');
-              },
+              enabled: state.hasProject,
+              click: () => send('menu-export-xml'),
             },
             {
+              id: 'pm-export-json',
               label: 'Export as JSON',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-export-json');
-              },
+              enabled: state.hasProject,
+              click: () => send('menu-export-json'),
+            },
+            { type: 'separator' },
+            {
+              id: 'pm-export-handoff-bundle',
+              label: 'Export Handoff Bundle...',
+              enabled: state.hasProject,
+              click: () => send('menu-export-handoff-bundle'),
             },
           ],
         },
         { type: 'separator' },
         {
+          id: 'pm-import-files',
           label: 'Import Files...',
           accelerator: 'CmdOrCtrl+I',
+          enabled: state.hasProject,
           click: async () => {
-            const result = await dialog.showOpenDialog(projectManagerWindow.getNativeWindow?.() || projectManagerWindow, {
-              properties: ['openFile', 'multiSelections'],
-              filters: [
-                {
-                  name: 'Genome Files',
-                  extensions: [
-                    'fasta',
-                    'fa',
-                    'fas',
-                    'gff',
-                    'gff3',
-                    'gtf',
-                    'vcf',
-                    'bam',
-                    'sam',
-                    'wig',
-                    'bw',
-                    'bigwig',
-                    'bedgraph',
-                    'bdg',
-                    'bed',
-                    'gb',
-                    'gbk',
-                    'gbff',
-                  ],
-                },
-                { name: 'All Files', extensions: ['*'] },
-              ],
-              title: 'Import Files to Project',
-            });
+            const result = await dialog.showOpenDialog(
+              projectManagerWindow.getNativeWindow?.() || projectManagerWindow,
+              {
+                properties: ['openFile', 'multiSelections'],
+                filters: [
+                  {
+                    name: 'Genome Files',
+                    extensions: [
+                      'fasta',
+                      'fa',
+                      'fas',
+                      'fna',
+                      'gff',
+                      'gff3',
+                      'gtf',
+                      'vcf',
+                      'bam',
+                      'sam',
+                      'wig',
+                      'bw',
+                      'bigwig',
+                      'bedgraph',
+                      'bdg',
+                      'bed',
+                      'gb',
+                      'gbk',
+                      'gbff',
+                      'genbank',
+                    ],
+                  },
+                  { name: 'All Files', extensions: ['*'] },
+                ],
+                title: 'Import Files to Project',
+              }
+            );
             rememberApprovedDialogPaths(result);
 
             if (!result.canceled && result.filePaths.length > 0) {
-              projectManagerWindow.webContents.send('menu-import-files', result.filePaths);
+              send('menu-import-files', result.filePaths);
             }
           },
         },
         {
+          id: 'pm-import-project',
           label: 'Import Project...',
           click: async () => {
-            const result = await dialog.showOpenDialog(projectManagerWindow.getNativeWindow?.() || projectManagerWindow, {
-              properties: ['openFile'],
-              filters: [
-                { name: 'Project Files', extensions: ['prj.GAI', 'xml', 'json', 'genomeproj'] },
-                { name: 'All Files', extensions: ['*'] },
-              ],
-              title: 'Import Project',
-            });
+            const result = await dialog.showOpenDialog(
+              projectManagerWindow.getNativeWindow?.() || projectManagerWindow,
+              {
+                properties: ['openFile'],
+                filters: [
+                  { name: 'Project Files', extensions: ['prj.GAI', 'GAI', 'xml', 'json', 'genomeproj'] },
+                  { name: 'All Files', extensions: ['*'] },
+                ],
+                title: 'Import Project',
+              }
+            );
             rememberApprovedDialogPaths(result);
 
             if (!result.canceled && result.filePaths.length > 0) {
-              projectManagerWindow.webContents.send('menu-import-project', result.filePaths[0]);
+              send('menu-import-project', result.filePaths[0]);
             }
           },
+        },
+        {
+          id: 'pm-import-handoff-bundle',
+          label: 'Import Handoff Bundle...',
+          click: () => send('menu-import-handoff-bundle'),
         },
         { type: 'separator' },
         {
+          id: 'pm-close-project',
           label: 'Close Project',
-          accelerator: 'CmdOrCtrl+W',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-close-project');
-          },
+          accelerator: 'CmdOrCtrl+Shift+W',
+          enabled: state.hasProject,
+          click: () => send('menu-close-project'),
         },
-        {
-          label: 'Close Window',
-          accelerator: process.platform === 'darwin' ? 'Cmd+Shift+W' : 'Ctrl+Shift+W',
-          click: () => {
-            projectManagerWindow.close();
-          },
-        },
+        ...(isMac
+          ? []
+          : [
+              {
+                label: 'Exit',
+                accelerator: 'Ctrl+Q',
+                click: () => app.quit(),
+              },
+            ]),
       ],
     },
 
-    // Search && Edit Menu
+    // Edit Menu
     {
-      label: 'Search && Edit',
+      label: 'Edit',
       submenu: [
         {
-          label: 'Find Files...',
-          accelerator: 'CmdOrCtrl+F',
+          label: 'Undo',
+          accelerator: 'CmdOrCtrl+Z',
           click: () => {
-            projectManagerWindow.webContents.send('menu-find-files');
+            if (!executeFocusedWorkspaceChatEditCommand?.('undo')) {
+              projectManagerWindow?.webContents?.undo?.();
+            }
           },
         },
         {
-          label: 'Find and Replace...',
-          accelerator: 'CmdOrCtrl+H',
+          label: 'Redo',
+          accelerator: isMac ? 'Cmd+Shift+Z' : 'Ctrl+Y',
           click: () => {
-            projectManagerWindow.webContents.send('menu-find-replace');
+            if (!executeFocusedWorkspaceChatEditCommand?.('redo')) {
+              projectManagerWindow?.webContents?.redo?.();
+            }
           },
         },
         { type: 'separator' },
@@ -181,7 +371,7 @@ function buildProjectManagerMenuTemplate(
           accelerator: 'CmdOrCtrl+X',
           click: () => {
             if (!executeFocusedWorkspaceChatEditCommand?.('cut')) {
-              projectManagerWindow.webContents.send('menu-cut');
+              send('menu-cut');
             }
           },
         },
@@ -190,7 +380,7 @@ function buildProjectManagerMenuTemplate(
           accelerator: 'CmdOrCtrl+C',
           click: () => {
             if (!executeFocusedWorkspaceChatEditCommand?.('copy')) {
-              projectManagerWindow.webContents.send('menu-copy');
+              send('menu-copy');
             }
           },
         },
@@ -199,7 +389,7 @@ function buildProjectManagerMenuTemplate(
           accelerator: 'CmdOrCtrl+V',
           click: () => {
             if (!executeFocusedWorkspaceChatEditCommand?.('paste')) {
-              projectManagerWindow.webContents.send('menu-paste');
+              send('menu-paste');
             }
           },
         },
@@ -209,16 +399,30 @@ function buildProjectManagerMenuTemplate(
           accelerator: 'CmdOrCtrl+A',
           click: () => {
             if (!executeFocusedWorkspaceChatEditCommand?.('selectAll')) {
-              projectManagerWindow.webContents.send('menu-select-all');
+              send('menu-select-all');
             }
           },
         },
         {
+          id: 'pm-clear-selection',
           label: 'Clear Selection',
-          accelerator: 'Escape',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-clear-selection');
-          },
+          enabled: state.hasProject && state.hasSelection,
+          click: () => send('menu-clear-selection'),
+        },
+        { type: 'separator' },
+        {
+          id: 'pm-find-files',
+          label: 'Find Files...',
+          accelerator: 'CmdOrCtrl+F',
+          enabled: state.hasProject,
+          click: () => send('menu-find-files'),
+        },
+        {
+          id: 'pm-find-replace',
+          label: 'Find and Replace...',
+          accelerator: isMac ? 'Cmd+Alt+F' : 'Ctrl+H',
+          enabled: state.hasProject,
+          click: () => send('menu-find-replace'),
         },
       ],
     },
@@ -230,35 +434,35 @@ function buildProjectManagerMenuTemplate(
         {
           label: 'Refresh',
           accelerator: 'F5',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-refresh');
-          },
+          click: () => send('menu-refresh'),
         },
         { type: 'separator' },
         {
           label: 'View Mode',
           submenu: [
             {
+              id: 'pm-view-grid',
               label: 'Grid View',
               type: 'radio',
-              checked: true,
-              click: () => {
-                projectManagerWindow.webContents.send('menu-view-mode', 'grid');
-              },
+              accelerator: 'CmdOrCtrl+1',
+              checked: state.viewMode === 'grid',
+              click: () => send('menu-view-mode', 'grid'),
             },
             {
+              id: 'pm-view-list',
               label: 'List View',
               type: 'radio',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-view-mode', 'list');
-              },
+              accelerator: 'CmdOrCtrl+2',
+              checked: state.viewMode === 'list',
+              click: () => send('menu-view-mode', 'list'),
             },
             {
+              id: 'pm-view-details',
               label: 'Details View',
               type: 'radio',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-view-mode', 'details');
-              },
+              accelerator: 'CmdOrCtrl+3',
+              checked: state.viewMode === 'details',
+              click: () => send('menu-view-mode', 'details'),
             },
           ],
         },
@@ -266,70 +470,114 @@ function buildProjectManagerMenuTemplate(
           label: 'Sort By',
           submenu: [
             {
+              id: 'pm-sort-name',
               label: 'Name',
               type: 'radio',
-              checked: true,
-              click: () => {
-                projectManagerWindow.webContents.send('menu-sort-by', 'name');
-              },
+              checked: state.sortBy === 'name',
+              click: () => send('menu-sort-by', 'name'),
             },
             {
+              id: 'pm-sort-modified',
               label: 'Date Modified',
               type: 'radio',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-sort-by', 'modified');
-              },
+              checked: state.sortBy === 'modified',
+              click: () => send('menu-sort-by', 'modified'),
             },
             {
+              id: 'pm-sort-size',
               label: 'Size',
               type: 'radio',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-sort-by', 'size');
-              },
+              checked: state.sortBy === 'size',
+              click: () => send('menu-sort-by', 'size'),
             },
             {
+              id: 'pm-sort-type',
               label: 'Type',
               type: 'radio',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-sort-by', 'type');
-              },
+              checked: state.sortBy === 'type',
+              click: () => send('menu-sort-by', 'type'),
             },
           ],
         },
         { type: 'separator' },
         {
+          id: 'pm-show-hidden',
           label: 'Show Hidden Files',
           type: 'checkbox',
-          click: menuItem => {
-            projectManagerWindow.webContents.send('menu-toggle-hidden-files', menuItem.checked);
-          },
+          checked: state.showHiddenFiles,
+          click: menuItem => send('menu-toggle-hidden-files', menuItem.checked),
         },
         {
+          id: 'pm-show-extensions',
           label: 'Show File Extensions',
           type: 'checkbox',
-          checked: true,
-          click: menuItem => {
-            projectManagerWindow.webContents.send('menu-toggle-file-extensions', menuItem.checked);
-          },
+          checked: state.showFileExtensions,
+          click: menuItem => send('menu-toggle-file-extensions', menuItem.checked),
         },
         { type: 'separator' },
         {
+          id: 'pm-toggle-sidebar',
           label: 'Toggle Sidebar',
+          type: 'checkbox',
           accelerator: 'F8',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-toggle-sidebar');
-          },
+          checked: state.sidebarVisible,
+          click: () => send('menu-toggle-sidebar'),
         },
         {
+          id: 'pm-toggle-details',
           label: 'Toggle Details Panel',
+          type: 'checkbox',
           accelerator: 'F9',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-toggle-details-panel');
-          },
+          checked: state.detailsPanelVisible,
+          click: () => send('menu-toggle-details-panel'),
+        },
+        {
+          id: 'pm-toggle-stats',
+          label: 'Show Statistics Panel',
+          type: 'checkbox',
+          checked: state.statsPanelVisible,
+          click: () => send('menu-toggle-stats-panel'),
+        },
+        {
+          id: 'pm-toggle-compact-tree',
+          label: 'Compact Tree View',
+          type: 'checkbox',
+          checked: state.compactTreeMode,
+          click: () => send('menu-toggle-compact-tree'),
+        },
+        {
+          id: 'pm-toggle-simple-mode',
+          label: 'Simple Mode',
+          type: 'checkbox',
+          checked: state.simpleMode,
+          click: () => send('menu-toggle-simple-mode'),
+        },
+        {
+          id: 'pm-toggle-header',
+          label: 'Show Header Bar',
+          type: 'checkbox',
+          checked: state.headerVisible,
+          click: () => send('menu-toggle-header'),
+        },
+        { type: 'separator' },
+        {
+          label: 'Zoom In',
+          accelerator: 'CmdOrCtrl+Plus',
+          click: () => adjustZoom(0.5),
+        },
+        {
+          label: 'Zoom Out',
+          accelerator: 'CmdOrCtrl+-',
+          click: () => adjustZoom(-0.5),
+        },
+        {
+          label: 'Actual Size',
+          accelerator: 'CmdOrCtrl+0',
+          click: () => adjustZoom(0),
         },
         {
           label: 'Toggle Full Screen',
-          accelerator: process.platform === 'darwin' ? 'Ctrl+Cmd+F' : 'F11',
+          accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11',
           click: () => {
             const isFullScreen = projectManagerWindow.isFullScreen();
             projectManagerWindow.setFullScreen(!isFullScreen);
@@ -337,25 +585,19 @@ function buildProjectManagerMenuTemplate(
         },
         { type: 'separator' },
         {
-          label: 'Developer Tools',
-          accelerator: process.platform === 'darwin' ? 'Cmd+Alt+I' : 'Ctrl+Shift+I',
-          click: () => {
-            projectManagerWindow.webContents.toggleDevTools();
-          },
+          label: 'Toggle Developer Tools',
+          accelerator: isMac ? 'Cmd+Alt+I' : 'Ctrl+Shift+I',
+          click: () => projectManagerWindow.webContents.toggleDevTools(),
         },
         {
           label: 'Reload',
           accelerator: 'CmdOrCtrl+R',
-          click: () => {
-            projectManagerWindow.webContents.reload();
-          },
+          click: () => projectManagerWindow.webContents.reload(),
         },
         {
           label: 'Force Reload',
           accelerator: 'CmdOrCtrl+Shift+R',
-          click: () => {
-            projectManagerWindow.webContents.reloadIgnoringCache();
-          },
+          click: () => projectManagerWindow.webContents.reloadIgnoringCache(),
         },
       ],
     },
@@ -365,74 +607,124 @@ function buildProjectManagerMenuTemplate(
       label: 'Project',
       submenu: [
         {
+          id: 'pm-project-properties',
           label: 'Project Properties',
           accelerator: 'CmdOrCtrl+Shift+P',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-project-properties');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-project-properties'),
         },
         {
+          id: 'pm-project-statistics',
           label: 'Project Statistics',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-project-statistics');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-project-statistics'),
+        },
+        {
+          id: 'pm-analyze-project',
+          label: 'Analyze Project',
+          enabled: state.hasProject,
+          click: () => send('menu-analyze-project'),
         },
         { type: 'separator' },
         {
+          id: 'pm-project-chats',
+          label: 'Project Chats',
+          enabled: state.hasProject,
+          click: () => send('menu-project-chats'),
+        },
+        {
+          id: 'pm-project-knowledge',
+          label: 'Project Knowledge Base',
+          enabled: state.hasProject,
+          click: () => send('menu-project-knowledge'),
+        },
+        {
+          id: 'pm-sync-knowledge-folder',
+          label: 'Sync Knowledge Folder',
+          enabled: state.hasProject,
+          click: () => send('menu-sync-knowledge-folder'),
+        },
+        { type: 'separator' },
+        {
+          id: 'pm-revision-history',
+          label: 'Revision History',
+          enabled: state.hasProject,
+          click: () => send('menu-revision-history'),
+        },
+        {
+          id: 'pm-linked-history',
+          label: 'Linked Research History',
+          enabled: state.hasProject,
+          click: () => send('menu-linked-history'),
+        },
+        { type: 'separator' },
+        {
+          id: 'pm-create-folder',
           label: 'Create Folder',
           accelerator: 'CmdOrCtrl+Shift+N',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-create-folder');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-create-folder'),
         },
         {
           label: 'Organize Files',
           submenu: [
             {
+              id: 'pm-auto-organize',
               label: 'Auto-organize by Type',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-auto-organize');
-              },
+              enabled: state.hasProject,
+              click: () => send('menu-auto-organize'),
             },
             {
+              id: 'pm-group-by-date',
               label: 'Group by Date',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-group-by-date');
-              },
+              enabled: state.hasProject,
+              click: () => send('menu-group-by-date'),
             },
             {
+              id: 'pm-clean-empty-folders',
               label: 'Clean Empty Folders',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-clean-empty-folders');
-              },
+              enabled: state.hasProject,
+              click: () => send('menu-clean-empty-folders'),
             },
           ],
         },
         { type: 'separator' },
         {
-          label: 'Backup Project',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-backup-project');
-          },
+          id: 'pm-rename-project',
+          label: 'Rename Project',
+          enabled: state.hasProject,
+          click: () => send('menu-rename-project'),
         },
         {
+          id: 'pm-duplicate-project',
+          label: 'Duplicate Project',
+          enabled: state.hasProject,
+          click: () => send('menu-duplicate-project'),
+        },
+        {
+          id: 'pm-backup-project',
+          label: 'Backup Project',
+          enabled: state.hasProject,
+          click: () => send('menu-backup-project'),
+        },
+        {
+          id: 'pm-restore-backup',
           label: 'Restore from Backup',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-restore-backup');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-restore-backup'),
         },
         { type: 'separator' },
         {
+          id: 'pm-archive-project',
           label: 'Archive Project',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-archive-project');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-archive-project'),
         },
         {
+          id: 'pm-delete-project',
           label: 'Delete Project',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-delete-project');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-delete-project'),
         },
       ],
     },
@@ -442,44 +734,50 @@ function buildProjectManagerMenuTemplate(
       label: 'Tools',
       submenu: [
         {
+          id: 'pm-storage-health',
+          label: 'Storage Health & Maintenance',
+          click: () => send('menu-storage-health'),
+        },
+        { type: 'separator' },
+        {
+          id: 'pm-validate-files',
           label: 'Validate Files',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-validate-files');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-validate-files'),
         },
         {
+          id: 'pm-find-duplicates',
           label: 'Find Duplicates',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-find-duplicates');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-find-duplicates'),
         },
         {
+          id: 'pm-check-integrity',
           label: 'Check File Integrity',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-check-integrity');
-          },
+          enabled: state.hasProject,
+          click: () => send('menu-check-integrity'),
         },
         { type: 'separator' },
         {
           label: 'Batch Operations',
           submenu: [
             {
+              id: 'pm-batch-rename',
               label: 'Batch Rename',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-batch-rename');
-              },
+              enabled: state.hasProject && state.hasSelection,
+              click: () => send('menu-batch-rename'),
             },
             {
+              id: 'pm-batch-move',
               label: 'Batch Move',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-batch-move');
-              },
+              enabled: state.hasProject && state.hasSelection,
+              click: () => send('menu-batch-move'),
             },
             {
+              id: 'pm-batch-delete',
               label: 'Batch Delete',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-batch-delete');
-              },
+              enabled: state.hasProject && state.hasSelection,
+              click: () => send('menu-batch-delete'),
             },
           ],
         },
@@ -487,97 +785,83 @@ function buildProjectManagerMenuTemplate(
         {
           label: 'Download BLAST+ Tools',
           accelerator: 'CmdOrCtrl+Alt+B',
-          click: () => {
-            deps.createBlastDownloaderWindow();
-          },
+          click: () => deps.createBlastDownloaderWindow(),
         },
         {
           label: 'Configure BLAST Tools',
-          click: () => {
-            deps.createBlastConfigWindow();
-          },
+          click: () => deps.createBlastConfigWindow(),
         },
         { type: 'separator' },
         {
           label: 'External Tools',
           submenu: [
             {
+              id: 'pm-open-genome-viewer',
               label: 'Open in Genome Viewer',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-open-genome-viewer');
-              },
+              enabled: state.hasProject,
+              click: () => send('menu-open-genome-viewer'),
             },
             {
+              id: 'pm-open-external-editor',
               label: 'Open in External Editor',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-open-external-editor');
-              },
+              enabled: state.hasProject,
+              click: () => send('menu-open-external-editor'),
             },
             {
+              id: 'pm-open-file-explorer',
               label: 'Open in File Explorer',
-              click: () => {
-                projectManagerWindow.webContents.send('menu-open-file-explorer');
-              },
+              enabled: state.hasProject,
+              click: () => send('menu-open-file-explorer'),
             },
           ],
         },
-        { type: 'separator' },
-        {
-          label: 'Preferences...',
-          accelerator: process.platform === 'darwin' ? 'Cmd+,' : 'Ctrl+,',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-preferences');
-          },
-        },
+        ...(isMac
+          ? []
+          : [
+              { type: 'separator' },
+              {
+                label: 'Preferences...',
+                accelerator: 'Ctrl+,',
+                click: () => send('menu-preferences'),
+              },
+            ]),
       ],
     },
 
-    // Download Menu - copied from main window
+    // Download Menu
     {
-      label: '📥 Download',
+      label: 'Download',
       submenu: [
         {
           label: 'NCBI Databases',
-          click: () => {
-            deps.createGenomicDownloadWindow('ncbi-unified');
-          },
+          click: () => deps.createGenomicDownloadWindow('ncbi-unified'),
         },
         {
           label: 'EMBL-EBI Databases',
-          click: () => {
-            deps.createGenomicDownloadWindow('embl-unified');
-          },
+          click: () => deps.createGenomicDownloadWindow('embl-unified'),
         },
         {
           label: 'DDBJ Sequences',
-          click: () => {
-            deps.createGenomicDownloadWindow('ddbj-sequences');
-          },
+          click: () => deps.createGenomicDownloadWindow('ddbj-sequences'),
         },
         {
           label: 'UniProt Proteins',
-          click: () => {
-            deps.createGenomicDownloadWindow('uniprot-proteins');
-          },
+          click: () => deps.createGenomicDownloadWindow('uniprot-proteins'),
         },
         {
           label: 'KEGG Pathways',
-          click: () => {
-            deps.createGenomicDownloadWindow('kegg-pathways');
-          },
+          click: () => deps.createGenomicDownloadWindow('kegg-pathways'),
         },
         { type: 'separator' },
         {
           label: 'Bulk Download Manager',
           accelerator: 'CmdOrCtrl+Shift+D',
-          click: () => {
-            deps.createGenomicDownloadWindow('bulk-manager');
-          },
+          click: () => deps.createGenomicDownloadWindow('bulk-manager'),
         },
       ],
     },
 
-    // Window Menu - cloned from main window
+    // Window Menu
     {
       label: 'Window',
       submenu: [
@@ -590,9 +874,8 @@ function buildProjectManagerMenuTemplate(
           label: 'Close',
           accelerator: 'CmdOrCtrl+W',
           click: () => {
-            const focusedWindow = projectManagerWindow;
-            if (focusedWindow) {
-              focusedWindow.close();
+            if (projectManagerWindow && !projectManagerWindow.isDestroyed?.()) {
+              projectManagerWindow.close();
             }
           },
         },
@@ -603,54 +886,40 @@ function buildProjectManagerMenuTemplate(
             {
               label: 'Optimal Layout (Main 75% + Project Manager 25%)',
               accelerator: 'CmdOrCtrl+Alt+L',
-              click: () => {
-                deps.arrangeWindowsOptimal();
-              },
+              click: () => deps.arrangeWindowsOptimal(),
             },
             {
               label: 'Side by Side (50% + 50%)',
               accelerator: 'CmdOrCtrl+Alt+S',
-              click: () => {
-                deps.arrangeWindowsSideBySide();
-              },
+              click: () => deps.arrangeWindowsSideBySide(),
             },
             {
               label: 'Main Window Focus',
               accelerator: 'CmdOrCtrl+Alt+M',
-              click: () => {
-                deps.arrangeMainWindowFocus();
-              },
+              click: () => deps.arrangeMainWindowFocus(),
             },
             {
               label: 'Project Manager Focus',
               accelerator: 'CmdOrCtrl+Alt+P',
-              click: () => {
-                deps.arrangeProjectManagerFocus();
-              },
+              click: () => deps.arrangeProjectManagerFocus(),
             },
             { type: 'separator' },
             {
               label: 'Stack Vertically',
-              click: () => {
-                deps.arrangeWindowsVertical();
-              },
+              click: () => deps.arrangeWindowsVertical(),
             },
             {
               label: 'Cascade Windows',
-              click: () => {
-                deps.arrangeWindowsCascade();
-              },
+              click: () => deps.arrangeWindowsCascade(),
             },
             { type: 'separator' },
             {
               label: 'Reset to Default Positions',
-              click: () => {
-                deps.resetWindowPositions();
-              },
+              click: () => deps.resetWindowPositions(),
             },
           ],
         },
-        ...(process.platform === 'darwin'
+        ...(isMac
           ? [
               { type: 'separator' },
               {
@@ -669,83 +938,66 @@ function buildProjectManagerMenuTemplate(
         {
           label: 'Project Manager Help',
           accelerator: 'F1',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-help');
-          },
+          click: () => send('menu-help'),
         },
         {
           label: 'Keyboard Shortcuts',
           accelerator: 'CmdOrCtrl+/',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-keyboard-shortcuts');
-          },
+          click: () => send('menu-keyboard-shortcuts'),
         },
         {
           label: 'User Guide',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-user-guide');
-          },
+          click: () => send('menu-user-guide'),
         },
         { type: 'separator' },
         {
           label: 'File Format Support',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-file-formats');
-          },
+          click: () => send('menu-file-formats'),
         },
         {
           label: 'Best Practices',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-best-practices');
-          },
+          click: () => send('menu-best-practices'),
         },
         { type: 'separator' },
         {
           label: 'Report Issue',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-report-issue');
-          },
+          click: () => send('menu-report-issue'),
         },
         {
           label: 'Send Feedback',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-send-feedback');
-          },
+          click: () => send('menu-send-feedback'),
         },
-        { type: 'separator' },
-        {
-          label: 'About Project Manager',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-about');
-          },
-        },
+        ...(isMac
+          ? []
+          : [
+              { type: 'separator' },
+              {
+                label: 'About Project Manager',
+                click: () => send('menu-about'),
+              },
+            ]),
       ],
     },
   ];
 
-  // Add platform-specific menu adjustments
-  if (process.platform === 'darwin') {
-    // macOS specific adjustments
+  // macOS App Menu
+  if (isMac) {
     template.unshift({
-      label: app.getName(),
+      label: appName,
       submenu: [
         {
           label: 'About Project Manager',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-about');
-          },
+          click: () => send('menu-about'),
         },
         { type: 'separator' },
         {
           label: 'Preferences...',
           accelerator: 'Cmd+,',
-          click: () => {
-            projectManagerWindow.webContents.send('menu-preferences');
-          },
+          click: () => send('menu-preferences'),
         },
         { type: 'separator' },
         {
-          label: 'Hide Project Manager',
+          label: `Hide ${appName}`,
           accelerator: 'Cmd+H',
           role: 'hide',
         },
@@ -760,16 +1012,21 @@ function buildProjectManagerMenuTemplate(
         },
         { type: 'separator' },
         {
-          label: 'Quit',
+          label: `Quit ${appName}`,
           accelerator: 'Cmd+Q',
-          click: () => {
-            projectManagerWindow.close();
-          },
+          click: () => app.quit(),
         },
       ],
     });
   }
+
   return template;
 }
+
+buildProjectManagerMenuTemplate.DEFAULT_STATE = DEFAULT_PROJECT_MANAGER_MENU_STATE;
+buildProjectManagerMenuTemplate.normalizeProjectManagerMenuState = normalizeProjectManagerMenuState;
+buildProjectManagerMenuTemplate.applyProjectManagerMenuState = applyProjectManagerMenuState;
+buildProjectManagerMenuTemplate.PROJECT_REQUIRED_ITEM_IDS = PROJECT_REQUIRED_ITEM_IDS;
+buildProjectManagerMenuTemplate.SELECTION_REQUIRED_ITEM_IDS = SELECTION_REQUIRED_ITEM_IDS;
 
 module.exports = buildProjectManagerMenuTemplate;
