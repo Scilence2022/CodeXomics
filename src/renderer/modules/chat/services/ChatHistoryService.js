@@ -86,8 +86,9 @@ class ChatHistoryService {
                         Chat History
                         <span class="total-messages">${conversations.length} conversations</span>
                     </h3>
-                    <button class="modal-close" onclick="chatManager.closeChatHistoryModal()">
-                        <i class="fas fa-times"></i>
+                    <button type="button" class="btn btn-sm btn-secondary" data-close-history>
+                        <i class="fas fa-times" aria-hidden="true"></i>
+                        <span data-i18n-copy>Close</span>
                     </button>
                 </div>
                 <div class="modal-body chat-history-body">
@@ -118,7 +119,7 @@ class ChatHistoryService {
             </div>
         `;
 
-    // Add modal to page
+    modal.querySelector('[data-close-history]').addEventListener('click', () => this.closeChatHistoryModal());
     document.body.appendChild(modal);
 
     // Add escape key handler
@@ -351,7 +352,7 @@ class ChatHistoryService {
                             <i class="fas fa-download"></i>
                             Export Conversation
                         </button>
-                        <button class="btn btn-sm btn-secondary" onclick="chatManager.showChatHistoryModal()">
+                        <button class="btn btn-sm btn-secondary" type="button" data-back-to-history>
                             <i class="fas fa-arrow-left"></i>
                             Back to History
                         </button>
@@ -360,6 +361,7 @@ class ChatHistoryService {
             </div>
         `;
 
+    modal.querySelector('[data-back-to-history]').addEventListener('click', () => modal.remove());
     modal.querySelectorAll('.conversation-message').forEach((element, index) => {
       this.chatManager.restoreChatActivity(element, conversation.messages[index]);
     });
@@ -678,7 +680,7 @@ class ChatHistoryService {
                 </div>
                 <div class="modal-body">
                     <div class="search-actions">
-                        <button class="btn btn-sm btn-secondary" onclick="chatManager.showChatHistoryModal()">
+                        <button class="btn btn-sm btn-secondary" type="button" data-back-to-history>
                             <i class="fas fa-arrow-left"></i>
                             Back to History
                         </button>
@@ -690,6 +692,10 @@ class ChatHistoryService {
             </div>
         `;
 
+    modal.querySelector('[data-back-to-history]').addEventListener('click', () => {
+      modal.remove();
+      this.showChatHistoryModal();
+    });
     document.body.appendChild(modal);
   }
 }

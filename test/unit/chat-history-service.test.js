@@ -31,6 +31,28 @@ describe('ChatHistoryService', () => {
     expect(history).toHaveLength(6);
   });
 
+  it('returns from details and search to a single history list that can be closed', () => {
+    const history = [message('first', 1)];
+    const service = new ChatHistoryService(null, {
+      configManager: { getChatHistory: () => history },
+      formatMessage: text => text,
+      restoreChatActivity: vi.fn(),
+    });
+    service.showChatHistoryModal();
+    const list = document.getElementById('chatHistoryModal');
+    service.showConversationDetails(0);
+    document.querySelector('.conversation-detail-modal [data-back-to-history]').click();
+    expect(document.querySelector('.conversation-detail-modal')).toBeNull();
+    expect(document.getElementById('chatHistoryModal')).toBe(list);
+
+    service.showSearchResults('first', history);
+    document.querySelector('.chat-search-modal [data-back-to-history]').click();
+    expect(document.querySelector('.chat-search-modal')).toBeNull();
+    expect(document.querySelectorAll('#chatHistoryModal')).toHaveLength(1);
+    document.querySelector('#chatHistoryModal [data-close-history]').click();
+    expect(document.getElementById('chatHistoryModal')).toBeNull();
+  });
+
   it('keeps the conversation selected for deletion local to its window', () => {
     const manager = id => ({
       configManager: { getChatHistory: () => [message(id, 0)], setChatHistory: vi.fn(), save: vi.fn() },
