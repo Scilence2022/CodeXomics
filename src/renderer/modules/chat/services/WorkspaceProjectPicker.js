@@ -1,5 +1,7 @@
-// Project membership organizes chats. It never changes an existing conversation's
-// tool scope, even if Project Manager switches to another project.
+// Project membership organizes chats. For an existing conversation with messages,
+// changing project membership never alters its tool scope, even if Project Manager
+// switches to another project. For a brand-new empty chat, selecting a project
+// initializes both the project link and its genome scope.
 class WorkspaceProjectPicker {
   constructor(host) {
     this.host = host;
@@ -7,22 +9,48 @@ class WorkspaceProjectPicker {
     this.link = document.getElementById('workspaceProjectLink');
     this.loadHeadless = document.getElementById('workspaceProjectLoadHeadless');
     this.summary = document.getElementById('workspaceProjectSummary');
+    this.activeSelect = document.getElementById('workspaceActiveProjectSelect');
+    this.loadProjectGenomesBtn = document.getElementById('workspaceLoadProjectGenomesBtn');
+    this.projectHistoryBtn = document.getElementById('workspaceProjectHistoryBtn');
     this.projects = new Map();
     this.projectId = '';
+    this.projectListUnavailable = false;
     this._loadingProjectHeadless = false;
+    this._refreshPromise = null;
+
     window.addEventListener('app-language-changed', () => {
       if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
         host.renderSessionsList().catch(error => host.reportSaveError(error));
-      } else host.renderScopeBar();
+      } else {
+        host.renderScopeBar();
+      }
     });
-    this.filter.addEventListener('change', () => {
+
+    this.filter?.addEventListener('change', () => {
       this.projectId = this.filter.value;
       this.host.renderSessionsList().catch(error => this.host.reportSaveError(error));
     });
-    this.link.addEventListener('click', () => this.toggleLink().catch(error => this.host.reportSaveError(error)));
+    this.link?.addEventListener('click', () => this.toggleLink().catch(error => this.host.reportSaveError(error)));
     this.loadHeadless?.addEventListener('click', () =>
-      this.loadProjectGenomesInBackground().catch(error => this.host.showToast(error.message, 'warning'))
+      this.loadProjectGenomesInBackground(this.projectId, {
+        selectInScope: this.isProjectLinkedToCurrentChat(this.projectId),
+      }).catch(error => this.host.showToast(error.message, 'warning'))
     );
+    this.activeSelect?.addEventListener('change', () => {
+      const selectedId = this.activeSelect.value;
+      this.selectProjectForCurrentChat(selectedId).catch(error => this.host.reportSaveError(error));
+    });
+    this.loadProjectGenomesBtn?.addEventListener('click', () => {
+      const targetId = this.getPrimaryLinkedProjectId();
+      if (!targetId) return;
+      this.loadProjectGenomesInBackground(targetId, { selectInScope: true }).catch(error =>
+        this.host.showToast(error.message, 'warning')
+      );
+    });
+    this.projectHistoryBtn?.addEventListener('click', () => {
+      const targetId = this.getPrimaryLinkedProjectId();
+      this.host.openSessionsDrawer(targetId).catch(error => this.host.reportSaveError(error));
+    });
   }
 
   copy(text, values = {}) {
@@ -33,82 +61,319 @@ class WorkspaceProjectPicker {
     return refs.map(ref => this.projects.get(ref.id)?.label || ref.name).join(', ');
   }
 
+  getPrimaryLinkedProjectId() {
+    return this.host.conversation?.projects?.[0]?.id || '';
+  }
+
+  isProjectLinkedToCurrentChat(projectId) {
+    if (!projectId) return false;
+    return Boolean(this.host.conversation?.projects?.some(ref => ref.id === projectId));
+  }
+
+  isConversationEmpty() {
+    const host = this.host;
+    const messages = host.chatManager?.getTranscriptService?.()?.currentSessionMessages?.() || [];
+    const summaries = host.configManager?.config?.chat?.genomeSummaries || [];
+    return messages.length === 0 && summaries.length === 0 && !host.conversation?.revision;
+  }
+
   // Match only exact sources, skipping ambiguous duplicate views. The user
   // can select a particular view manually in the scope bar.
   openTabs(project) {
-    const windows = this.host.chatManager.getWorkspaceScope().windows;
+    if (!project || !Array.isArray(project.genomeIds)) return [];
+    const windows = this.host.chatManager?.getWorkspaceScope?.()?.windows || [];
     return project.genomeIds.flatMap(id => {
       const matches = windows.filter(tab => !tab.savedSummary && tab.genomeId === id && tab.sourceSha256);
       return matches.length === 1 ? [matches[0].windowId] : [];
     });
   }
 
-  render(response, sessions) {
-    const host = this.host;
-    const refs = host.conversation?.projects || [];
-    this.projects = new Map((response?.projects || []).map(project => [project.id, { ...project }]));
-    // A missing project remains discoverable and can be unlinked.
-    for (const ref of [...refs, ...sessions.flatMap(session => session.projects || [])]) {
-      if (!this.projects.has(ref.id)) this.projects.set(ref.id, { ...ref, missing: true });
+  syncProjects(rawProjects = [], sessions = [], counts = []) {
+    const refs = this.host.conversation?.projects || [];
+    const previousRuns = new Map();
+    for (const [id, proj] of this.projects.entries()) {
+      if (proj.runCount) previousRuns.set(id, proj.runCount);
     }
-    for (const { id, kind, total } of response?.counts || []) {
-      if (kind !== 'run') continue;
-      if (!this.projects.has(id)) {
-        this.projects.set(id, { id, name: this.copy('Unknown project') + ' (' + id + ')', missing: true });
+    this.projects = new Map((rawProjects || []).map(project => [project.id, { ...project }]));
+    // A missing project remains discoverable and can be unlinked.
+    for (const ref of [...refs, ...(sessions || []).flatMap(session => session.projects || [])]) {
+      if (ref?.id && !this.projects.has(ref.id)) {
+        this.projects.set(ref.id, { ...ref, genomeIds: [], missing: true });
       }
-      this.projects.get(id).runCount = total;
+    }
+    if (Array.isArray(counts) && counts.length > 0) {
+      for (const { id, kind, total } of counts) {
+        if (kind !== 'run') continue;
+        if (!this.projects.has(id)) {
+          this.projects.set(id, { id, name: this.copy('Unknown project') + ' (' + id + ')', genomeIds: [], missing: true });
+        }
+        this.projects.get(id).runCount = total;
+      }
+    } else {
+      for (const [id, runCount] of previousRuns.entries()) {
+        if (this.projects.has(id)) this.projects.get(id).runCount = runCount;
+      }
     }
     if (this.projectId && !this.projects.has(this.projectId)) {
-      this.projects.set(this.projectId, { id: this.projectId, name: this.copy('Unknown project'), missing: true });
+      this.projects.set(this.projectId, {
+        id: this.projectId,
+        name: this.copy('Unknown project'),
+        genomeIds: [],
+        missing: true,
+      });
     }
-    this.filter.replaceChildren(new Option(this.copy('All projects and unlinked chats'), ''));
-    const names = new Set();
+    const nameCounts = new Set();
     const duplicates = new Set();
     for (const { name } of this.projects.values()) {
-      if (names.has(name)) duplicates.add(name);
-      names.add(name);
+      if (nameCounts.has(name)) duplicates.add(name);
+      nameCounts.add(name);
     }
     for (const project of this.projects.values()) {
       const { id, name, missing } = project;
       const label = duplicates.has(name) ? `${name} (${id})` : name;
       project.label = missing ? `${label} · ${this.copy('unavailable')}` : label;
-      this.filter.add(new Option(project.label, id));
     }
-    this.filter.value = this.projectId;
+  }
+
+  async refreshProjects() {
+    if (!this.host.ipc?.invoke) return;
+    if (this._refreshPromise) return this._refreshPromise;
+    this._refreshPromise = (async () => {
+      try {
+        const response = await this.host.ipc.invoke('workspace-chat:projects:list');
+        this.projectListUnavailable = Boolean(response?.projectListUnavailable);
+        if (response && response.success !== false) {
+          this.syncProjects(response.projects || []);
+          this.renderProjectBar();
+        }
+      } catch (error) {
+        console.warn('[WorkspaceProjectPicker] Could not refresh projects:', error?.message || error);
+      } finally {
+        this._refreshPromise = null;
+      }
+    })();
+    return this._refreshPromise;
+  }
+
+  renderProjectBar() {
+    const host = this.host;
+    const refs = host.conversation?.projects || [];
+    const primaryId = refs[0]?.id || '';
+    const primaryProject = primaryId ? this.projects.get(primaryId) : null;
+
+    // Ensure linked projects are represented in the map even before refreshProjects completes.
+    for (const ref of refs) {
+      if (ref?.id && !this.projects.has(ref.id)) {
+        this.projects.set(ref.id, { ...ref, genomeIds: [], label: ref.name, missing: true });
+      }
+    }
+
+    if (this.activeSelect) {
+      const isEmpty = this.isConversationEmpty();
+      const noneLabel = isEmpty ? this.copy('No project (General)') : this.copy('No project');
+      this.activeSelect.replaceChildren(new Option(noneLabel, ''));
+      for (const project of this.projects.values()) {
+        if (project.missing && !refs.some(ref => ref.id === project.id)) continue;
+        const genomeCount = Array.isArray(project.genomeIds) ? project.genomeIds.length : 0;
+        const optionText =
+          !project.missing && genomeCount > 0 ? `${project.label} (${genomeCount})` : project.label;
+        this.activeSelect.add(new Option(optionText, project.id));
+      }
+      this.activeSelect.value = primaryId;
+      this.activeSelect.title = primaryProject
+        ? this.copy('Chat project') + ': ' + primaryProject.label
+        : this.copy('Choose a project for this conversation');
+    }
+
+    const badge = document.getElementById('workspaceChatProjects');
+    if (badge) {
+      badge.hidden = refs.length === 0;
+      badge.replaceChildren();
+      if (refs.length > 0) {
+        for (const ref of refs) {
+          const proj = this.projects.get(ref.id);
+          const label = proj?.label || ref.name;
+          const chip = document.createElement('span');
+          chip.className = `workspace-project-chip${proj?.missing ? ' is-missing' : ''}`;
+          chip.dataset.projectId = ref.id;
+          chip.title = label;
+
+          const text = document.createElement('span');
+          text.className = 'workspace-project-chip-name';
+          text.textContent = label;
+
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'workspace-project-chip-remove';
+          removeBtn.textContent = '×';
+          removeBtn.title = this.copy('Unlink current chat') + ' · ' + label;
+          removeBtn.setAttribute('aria-label', removeBtn.title);
+          removeBtn.addEventListener('click', event => {
+            event.stopPropagation();
+            this.unlinkProject(ref.id).catch(error => host.reportSaveError(error));
+          });
+
+          chip.append(text, removeBtn);
+          badge.appendChild(chip);
+        }
+      }
+    }
+
+    if (this.loadProjectGenomesBtn) {
+      const openCount = primaryProject && !primaryProject.missing ? this.openTabs(primaryProject).length : 0;
+      const totalCount = primaryProject && !primaryProject.missing ? (primaryProject.genomeIds?.length || 0) : 0;
+      const missingCount = Math.max(0, totalCount - openCount);
+      this.loadProjectGenomesBtn.hidden = !primaryProject || primaryProject.missing || missingCount === 0;
+      this.loadProjectGenomesBtn.disabled = this._loadingProjectHeadless;
+      this.loadProjectGenomesBtn.textContent =
+        this.copy('+ Load project genomes') + (missingCount > 0 ? ` (${missingCount})` : '');
+      this.loadProjectGenomesBtn.title = this.copy('Load project genomes in background');
+    }
+
+    if (this.projectHistoryBtn) {
+      this.projectHistoryBtn.title = primaryProject
+        ? this.copy('View chats in this project') + ' · ' + primaryProject.label
+        : this.copy('Workspace Sessions');
+      this.projectHistoryBtn.setAttribute('aria-label', this.projectHistoryBtn.title);
+    }
+  }
+
+  render(response, sessions) {
+    const host = this.host;
+    const refs = host.conversation?.projects || [];
+    this.projectListUnavailable = Boolean(response?.projectListUnavailable);
+    this.syncProjects(response?.projects || [], sessions, response?.counts || []);
+
+    if (this.filter) {
+      this.filter.replaceChildren(new Option(this.copy('All projects and unlinked chats'), ''));
+      for (const project of this.projects.values()) {
+        this.filter.add(new Option(project.label, project.id));
+      }
+      this.filter.value = this.projectId;
+    }
+
     const project = this.projects.get(this.projectId);
     const linked = refs.some(ref => ref.id === this.projectId);
-    this.link.hidden = !project || !host.currentSessionId || (project.missing && !linked);
-    this.link.textContent = linked ? this.copy('Unlink current chat') : this.copy('Link current chat');
+    if (this.link) {
+      this.link.hidden = !project || !host.currentSessionId || (project.missing && !linked);
+      this.link.textContent = linked ? this.copy('Unlink current chat') : this.copy('Link current chat');
+    }
     const openCount = project && !project.missing ? this.openTabs(project).length : 0;
-    const totalCount = project && !project.missing ? project.genomeIds.length : 0;
+    const totalCount = project && !project.missing ? (project.genomeIds?.length || 0) : 0;
     if (this.loadHeadless) {
       this.loadHeadless.hidden = !project || project.missing || totalCount <= openCount;
       this.loadHeadless.disabled = this._loadingProjectHeadless;
       this.loadHeadless.textContent = this.copy('Load project genomes in background');
     }
-    document.getElementById('clearAllSessionsBtn').hidden = Boolean(project);
+    const clearBtn = document.getElementById('clearAllSessionsBtn');
+    if (clearBtn) clearBtn.hidden = Boolean(project);
     const create = document.getElementById('newSessionFromDrawerBtn');
-    create.disabled = Boolean(project?.missing);
-    create.querySelector('span').textContent = project ? this.copy('New project chat') : this.copy('New Chat');
-    const filtered = project ? sessions.filter(s => s.projects?.some(ref => ref.id === project.id)) : sessions;
-    this.summary.textContent = response?.projectListUnavailable
-      ? this.copy('Project list unavailable. Saved chats are still accessible.')
-      : project?.missing
-        ? this.copy('Project unavailable. Reopen it in Project Manager to start a project chat.')
-        : project
-          ? this.copy(
-              '{{count}} chats · New chats select {{open}} of {{total}} project genomes. Only unique open tabs are selected.',
-              {
-                count: filtered.length,
-                open: this.openTabs(project).length,
-                total: project.genomeIds.length,
-              }
-            )
-          : '';
-    if (project?.runCount) {
-      this.summary.textContent += ' · ' + this.copy('Saved Comparisons') + ' (' + project.runCount + ')';
+    if (create) {
+      create.disabled = Boolean(project?.missing);
+      const span = create.querySelector('span');
+      if (span) span.textContent = project ? this.copy('New project chat') : this.copy('New Chat');
     }
+    const filtered = project ? sessions.filter(s => s.projects?.some(ref => ref.id === project.id)) : sessions;
+    if (this.summary) {
+      this.summary.textContent = response?.projectListUnavailable
+        ? this.copy('Project list unavailable. Saved chats are still accessible.')
+        : project?.missing
+          ? this.copy('Project unavailable. Reopen it in Project Manager to start a project chat.')
+          : project
+            ? this.copy(
+                '{{count}} chats · New chats select {{open}} of {{total}} project genomes. Only unique open tabs are selected.',
+                {
+                  count: filtered.length,
+                  open: openCount,
+                  total: totalCount,
+                }
+              )
+            : '';
+      if (project?.runCount) {
+        this.summary.textContent += ' · ' + this.copy('Saved Comparisons') + ' (' + project.runCount + ')';
+      }
+    }
+    this.renderProjectBar();
     return filtered;
+  }
+
+  async selectProjectForCurrentChat(projectId) {
+    const host = this.host;
+    if (!host.canChangeSession()) {
+      this.renderProjectBar();
+      return;
+    }
+
+    const isEmpty = this.isConversationEmpty();
+
+    if (!projectId) {
+      if (isEmpty) {
+        if (host.conversation) {
+          host.conversation.projects = [];
+        }
+        delete host.configManager.config.chat.workspaceProjects;
+        host.chatManager.setWorkspaceScope({ mode: 'active', windowIds: [] });
+        host.configManager.saveChatCheckpoint();
+        host.renderScopeBar();
+        return;
+      }
+      if (host.conversation && host.conversation.projects?.length > 0) {
+        host.conversation.projects = [];
+        host.configManager.config.chat.workspaceProjects = [];
+        host.renderScopeBar();
+        host.configManager.saveChatCheckpoint();
+        await host.flushSessionSave();
+        host.showToast(this.copy('Unlinked chat from project.'), 'info');
+      }
+      return;
+    }
+
+    const project = this.projects.get(projectId);
+    if (!project || project.missing) {
+      this.renderProjectBar();
+      return;
+    }
+
+    if (isEmpty) {
+      host.conversation = new window.WorkspaceConversation(undefined, 0, [{ id: project.id, name: project.name }]);
+      host.configManager.config.chat.workspaceProjects = host.conversation.projects;
+      const openIds = this.openTabs(project);
+      host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: openIds });
+      host.configManager.saveChatCheckpoint();
+      host.renderScopeBar();
+      return;
+    }
+
+    // Active conversation: update project membership without changing tool scope.
+    host.conversation ??= new window.WorkspaceConversation();
+    if (!host.conversation.projects.some(ref => ref.id === project.id)) {
+      host.conversation.projects = [{ id: project.id, name: project.name }];
+      host.configManager.config.chat.workspaceProjects = host.conversation.projects;
+      host.renderScopeBar();
+      host.configManager.saveChatCheckpoint();
+      await host.flushSessionSave();
+      host.showToast(this.copy('Linked chat to project "{{name}}".', { name: project.name }), 'info');
+    }
+  }
+
+  async unlinkProject(projectId) {
+    const host = this.host;
+    if (!projectId || !host.conversation || !host.canChangeSession()) return;
+    const nextRefs = (host.conversation.projects || []).filter(ref => ref.id !== projectId);
+    const isEmpty = this.isConversationEmpty();
+    host.conversation.projects = nextRefs;
+    host.configManager.config.chat.workspaceProjects = nextRefs;
+    if (isEmpty && nextRefs.length === 0) {
+      host.chatManager.setWorkspaceScope({ mode: 'active', windowIds: [] });
+    }
+    host.renderScopeBar();
+    host.configManager.saveChatCheckpoint();
+    if (!isEmpty) {
+      await host.flushSessionSave();
+    }
+    if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
+      await host.renderSessionsList();
+    }
   }
 
   async toggleLink() {
@@ -122,18 +387,20 @@ class WorkspaceProjectPicker {
     } else if (!project.missing) {
       conversation.projects = [...refs, { id: project.id, name: project.name }];
     } else return;
+    host.configManager.config.chat.workspaceProjects = conversation.projects;
     host.renderScopeBar();
     host.configManager.saveChatCheckpoint();
     await host.flushSessionSave();
     await host.renderSessionsList();
   }
 
-  async loadProjectGenomesInBackground() {
+  async loadProjectGenomesInBackground(targetProjectId = this.projectId, { selectInScope = false } = {}) {
     const host = this.host;
-    const project = this.projects.get(this.projectId);
+    const project = this.projects.get(targetProjectId);
     if (!project || project.missing || this._loadingProjectHeadless || !host.ipc?.invoke) return;
     this._loadingProjectHeadless = true;
     if (this.loadHeadless) this.loadHeadless.disabled = true;
+    if (this.loadProjectGenomesBtn) this.loadProjectGenomesBtn.disabled = true;
     try {
       const result = await host.ipc.invoke('workspace-chat:load-project-headless-genomes', project.id);
       if (!result?.success) {
@@ -141,6 +408,17 @@ class WorkspaceProjectPicker {
         return;
       }
       await host.refreshWorkspaceState();
+      if (selectInScope && this.isProjectLinkedToCurrentChat(project.id)) {
+        const scope = host.chatManager.getWorkspaceScope();
+        const projectTabIds = this.openTabs(project);
+        const loadedIds = (result.loaded || []).map(ds => ds.windowId).filter(Boolean);
+        const merged = [...new Set([...(scope.mode === 'selected' ? scope.windowIds || [] : []), ...projectTabIds, ...loadedIds])];
+        if (merged.length > 0) {
+          host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: merged });
+          host.configManager.saveChatCheckpoint();
+          host.renderScopeBar();
+        }
+      }
       if (result.loaded?.length) {
         host.showToast(
           this.copy('Loaded {{count}} project genome(s) in background.', { count: result.loaded.length }),
@@ -154,26 +432,126 @@ class WorkspaceProjectPicker {
           'warning'
         );
       }
-      await host.renderSessionsList();
+      if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
+        await host.renderSessionsList();
+      }
     } finally {
       this._loadingProjectHeadless = false;
       if (this.loadHeadless) this.loadHeadless.disabled = false;
+      this.renderProjectBar();
     }
   }
 
-  startChat() {
+  startChatForProject(projectId = '') {
     const host = this.host;
     if (!host.canChangeSession()) return;
-    const project = this.projects.get(this.projectId);
-    if (this.projectId && (!project || project.missing)) return;
+    const project = projectId ? this.projects.get(projectId) : null;
+    if (projectId && (!project || project.missing)) return;
     host.chatManager.startNewChat();
     if (project) {
       host.conversation = new window.WorkspaceConversation(undefined, 0, [{ id: project.id, name: project.name }]);
+      host.configManager.config.chat.workspaceProjects = host.conversation.projects;
       host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: this.openTabs(project) });
+      host.configManager.saveChatCheckpoint();
       host.renderScopeBar();
     }
     host.closeSessionsDrawer();
+    host.closeNewChatProjectMenu?.();
+    document.getElementById('chatInput')?.focus();
+  }
+
+  startChat() {
+    this.startChatForProject(this.projectId);
+  }
+
+  renderNewChatProjectMenu(menuEl) {
+    if (!menuEl) return;
+    menuEl.replaceChildren();
+
+    const header = document.createElement('div');
+    header.className = 'workspace-new-chat-menu-header';
+    header.textContent = this.copy('Start New Chat');
+    menuEl.appendChild(header);
+
+    const generalBtn = document.createElement('button');
+    generalBtn.type = 'button';
+    generalBtn.className = 'workspace-new-chat-menu-item';
+    generalBtn.dataset.projectId = '';
+    generalBtn.innerHTML = `<i class="fas fa-comments" aria-hidden="true"></i><span class="workspace-new-chat-menu-name"></span>`;
+    generalBtn.querySelector('.workspace-new-chat-menu-name').textContent = this.copy('General Chat (No Project)');
+    generalBtn.addEventListener('click', () => this.startChatForProject(''));
+    menuEl.appendChild(generalBtn);
+
+    const available = [...this.projects.values()].filter(project => !project.missing);
+
+    const divider = document.createElement('div');
+    divider.className = 'workspace-new-chat-menu-divider';
+    menuEl.appendChild(divider);
+
+    const section = document.createElement('div');
+    section.className = 'workspace-new-chat-menu-section';
+    section.textContent = this.copy('Projects');
+    menuEl.appendChild(section);
+
+    if (available.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'workspace-new-chat-menu-empty';
+      empty.textContent = this.projectListUnavailable
+        ? this.copy('Project list unavailable.')
+        : this.copy('No projects yet.');
+      menuEl.appendChild(empty);
+    } else {
+      const list = document.createElement('div');
+      list.className = 'workspace-new-chat-menu-list';
+      for (const project of available) {
+        const openCount = this.openTabs(project).length;
+        const totalCount = Array.isArray(project.genomeIds) ? project.genomeIds.length : 0;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'workspace-new-chat-menu-item';
+        item.dataset.projectId = project.id;
+
+        const icon = document.createElement('i');
+        icon.className = 'fas fa-folder';
+        icon.setAttribute('aria-hidden', 'true');
+
+        const name = document.createElement('span');
+        name.className = 'workspace-new-chat-menu-name';
+        name.textContent = project.label;
+
+        const meta = document.createElement('span');
+        meta.className = 'workspace-new-chat-menu-meta';
+        meta.textContent = totalCount > 0 ? `${openCount}/${totalCount}` : '0';
+        meta.title = this.copy('{{open}} of {{total}} project genomes open', {
+          open: openCount,
+          total: totalCount,
+        });
+
+        item.append(icon, name, meta);
+        item.addEventListener('click', () => this.startChatForProject(project.id));
+        list.appendChild(item);
+      }
+      menuEl.appendChild(list);
+    }
+
+    const footerDivider = document.createElement('div');
+    footerDivider.className = 'workspace-new-chat-menu-divider';
+    menuEl.appendChild(footerDivider);
+
+    const openPmBtn = document.createElement('button');
+    openPmBtn.type = 'button';
+    openPmBtn.className = 'workspace-new-chat-menu-item workspace-new-chat-menu-footer';
+    openPmBtn.innerHTML = `<i class="fas fa-external-link-alt" aria-hidden="true"></i><span class="workspace-new-chat-menu-name"></span>`;
+    openPmBtn.querySelector('.workspace-new-chat-menu-name').textContent = this.copy('Open Project Manager…');
+    openPmBtn.addEventListener('click', () => {
+      this.host.closeNewChatProjectMenu?.();
+      this.host.ipc?.invoke?.('project-manager-action', { action: 'open' }).catch(() => {});
+    });
+    menuEl.appendChild(openPmBtn);
   }
 }
 
 window.WorkspaceProjectPicker = WorkspaceProjectPicker;
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = WorkspaceProjectPicker;
+}
