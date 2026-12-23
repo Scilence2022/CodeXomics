@@ -1263,6 +1263,267 @@
   background: var(--bg-secondary);
 }
 
+/* MCP Tools pull-up multi-select menu */
+#llmChatPanel .mcp-tools-menu-container {
+  position: relative;
+  display: inline-flex;
+  flex: 1;
+  min-width: 92px;
+}
+
+#llmChatPanel .mcp-tools-menu-container > #mcpToggleBtn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+#llmChatPanel .mcp-tools-btn i {
+  margin-right: 0;
+}
+
+#llmChatPanel .mcp-tools-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#llmChatPanel .mcp-tools-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  background: rgba(255, 255, 255, 0.24);
+  color: inherit;
+}
+
+#llmChatPanel .mcp-tools-count-badge[hidden] {
+  display: none;
+}
+
+#llmChatPanel .mcp-tools-chevron {
+  font-size: 9px;
+  opacity: 0.78;
+  transition: transform 0.16s ease;
+  margin-left: 1px;
+}
+
+#llmChatPanel .mcp-tools-menu-container.open .mcp-tools-chevron {
+  transform: rotate(180deg);
+}
+
+#llmChatPanel .mcp-tools-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  min-width: 248px;
+  max-width: min(320px, calc(100vw - 24px));
+  z-index: 1200;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-primary, #ffffff);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
+  color: var(--text-primary, #1f2937);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#llmChatPanel .mcp-tools-menu[hidden] {
+  display: none;
+}
+
+#llmChatPanel .mcp-tools-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 3px;
+  user-select: none;
+}
+
+#llmChatPanel .mcp-tools-menu-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary, #6b7280);
+}
+
+#llmChatPanel .mcp-tools-menu-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+  background: var(--bg-tertiary, #f1f5f9);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+#llmChatPanel .mcp-tools-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+#llmChatPanel .mcp-tools-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary, #1f2937);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+#llmChatPanel .mcp-tools-menu-item:hover:not(:disabled),
+#llmChatPanel .mcp-tools-menu-item:focus-visible {
+  background: var(--bg-hover, rgba(15, 23, 42, 0.05));
+  outline: none;
+}
+
+#llmChatPanel .mcp-tools-menu-item:disabled {
+  opacity: 0.72;
+  cursor: progress;
+}
+
+#llmChatPanel .mcp-tools-menu-checkbox {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 4px;
+  border: 1.5px solid var(--border-strong, #cbd5e1);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  color: #ffffff;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+#llmChatPanel .mcp-tools-menu-item.is-connected .mcp-tools-menu-checkbox {
+  background: #27ae60;
+  border-color: #27ae60;
+  color: #ffffff;
+}
+
+#llmChatPanel .mcp-tools-menu-item.is-pending .mcp-tools-menu-checkbox {
+  border-color: var(--primary-color, #3b82f6);
+  color: var(--primary-color, #3b82f6);
+  background: transparent;
+}
+
+#llmChatPanel .mcp-tools-menu-item-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#llmChatPanel .mcp-tools-menu-item-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+#llmChatPanel .mcp-tools-menu-item-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary, #1f2937);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#llmChatPanel .mcp-tools-menu-item-meta {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-tertiary, #f1f5f9);
+  color: var(--text-secondary, #6b7280);
+}
+
+#llmChatPanel .mcp-tools-menu-item-meta.is-connected {
+  background: rgba(39, 174, 96, 0.14);
+  color: #1f8a4c;
+}
+
+#llmChatPanel .mcp-tools-menu-item-meta.is-pending {
+  background: rgba(59, 130, 246, 0.12);
+  color: var(--primary-color, #2563eb);
+}
+
+#llmChatPanel .mcp-tools-menu-item-url {
+  font-size: 11px;
+  color: var(--text-secondary, #6b7280);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#llmChatPanel .mcp-tools-menu-empty {
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--text-secondary, #6b7280);
+  font-style: italic;
+  text-align: center;
+}
+
+#llmChatPanel .mcp-tools-menu-divider {
+  height: 1px;
+  background: var(--border-color, #e5e7eb);
+  margin: 3px 4px;
+}
+
+#llmChatPanel .mcp-tools-menu-footer-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+#llmChatPanel .mcp-tools-menu-footer-btn:hover,
+#llmChatPanel .mcp-tools-menu-footer-btn:focus-visible {
+  background: var(--bg-hover, rgba(15, 23, 42, 0.05));
+  color: var(--text-primary, #1f2937);
+  outline: none;
+}
+
+#llmChatPanel .mcp-tools-menu-footer-btn i {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
 /* ==========================================================================
    ChatBox composer layout, attachments, and unified Model/Effort/Temp menu
    ========================================================================== */
@@ -1835,11 +2096,29 @@
   color: #f3f4f6;
 }
 
-[data-ui-style='midnight'] #llmChatPanel .chat-model-menu-popover {
+[data-ui-style='midnight'] #llmChatPanel .chat-model-menu-popover,
+[data-ui-style='midnight'] #llmChatPanel .mcp-tools-menu {
   background: #1f2937;
   border-color: #374151;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   color: #f9fafb;
+}
+
+[data-ui-style='midnight'] #llmChatPanel .mcp-tools-menu-item-name {
+  color: #f3f4f6;
+}
+
+[data-ui-style='midnight'] #llmChatPanel .mcp-tools-menu-divider {
+  background: #374151;
+}
+
+[data-ui-style='midnight'] #llmChatPanel .mcp-tools-menu-checkbox {
+  border-color: #6b7280;
+}
+
+[data-ui-style='midnight'] #llmChatPanel .mcp-tools-menu-item-meta.is-connected {
+  background: rgba(39, 174, 96, 0.22);
+  color: #6ee7b7;
 }
 
 [data-ui-style='midnight'] #llmChatPanel .chat-model-menu-item-title,
@@ -1876,11 +2155,35 @@
     color: #f3f4f6;
   }
 
-  #llmChatPanel .chat-model-menu-popover {
+  #llmChatPanel .chat-model-menu-popover,
+  #llmChatPanel .mcp-tools-menu {
     background: #1f2937;
     border-color: #374151;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     color: #f9fafb;
+  }
+
+  #llmChatPanel .mcp-tools-menu-item:hover:not(:disabled),
+  #llmChatPanel .mcp-tools-menu-footer-btn:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  #llmChatPanel .mcp-tools-menu-item-name,
+  #llmChatPanel .mcp-tools-menu-footer-btn:hover {
+    color: #f3f4f6;
+  }
+
+  #llmChatPanel .mcp-tools-menu-divider {
+    background: #374151;
+  }
+
+  #llmChatPanel .mcp-tools-menu-checkbox {
+    border-color: #6b7280;
+  }
+
+  #llmChatPanel .mcp-tools-menu-item-meta.is-connected {
+    background: rgba(39, 174, 96, 0.22);
+    color: #6ee7b7;
   }
 
   #llmChatPanel .chat-model-menu-item:hover,

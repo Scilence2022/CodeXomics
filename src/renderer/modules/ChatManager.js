@@ -2001,6 +2001,9 @@ class ChatManager {
       // A reconnected server may serve different prompt content.
       this.invalidateMcpPromptCache(data?.serverId);
       this.updateMCPStatus('connected');
+      if (this.isMCPToolsMenuOpen()) {
+        this.populateMCPServerListPopup();
+      }
     });
 
     this.mcpServerManager.on('serverDisconnected', data => {
@@ -2013,16 +2016,31 @@ class ChatManager {
         // Update button state even if some servers are still connected
         this.updateMCPToggleButton();
       }
+      if (this.isMCPToolsMenuOpen()) {
+        this.populateMCPServerListPopup();
+      }
     });
 
     this.mcpServerManager.on('serverError', data => {
       data.server?.name || data.serverId || 'Unknown Server';
       // [ChatManager] MCP Server error
+      if (this.isMCPToolsMenuOpen()) {
+        this.populateMCPServerListPopup();
+      }
+    });
+
+    this.mcpServerManager.on('serverUpdated', () => {
+      if (this.isMCPToolsMenuOpen()) {
+        this.populateMCPServerListPopup();
+      }
     });
 
     this.mcpServerManager.on('toolsUpdated', data => {
       // [ChatManager] Tools updated for server
       // Refresh the MCP tools list in the UI
+      if (this.isMCPToolsMenuOpen()) {
+        this.populateMCPServerListPopup();
+      }
       if (window.genomeBrowser && window.genomeBrowser.populateMCPToolsList) {
         setTimeout(() => {
           window.genomeBrowser.populateMCPToolsList();
@@ -2158,117 +2176,206 @@ class ChatManager {
   }
 
   /**
-   * Toggle MCP connection
+   * Toggle MCP Tools pull-up multi-select menu
    */
   async toggleMCPConnection() {
-    // Instead of toggling all servers, show a server list popup
-    this.showMCPServerListPopup();
+    if (this.isMCPToolsMenuOpen()) {
+      this.closeMCPToolsMenu();
+    } else {
+      this.openMCPToolsMenu();
+    }
   }
 
   /**
-   * Show MCP Server list popup
+   * Check whether the MCP Tools pull-up menu is currently open
+   * @returns {boolean}
+   */
+  isMCPToolsMenuOpen() {
+    const menu = document.getElementById('mcpToolsMenu');
+    return Boolean(menu && !menu.hidden);
+  }
+
+  /**
+   * Open the MCP Tools pull-up multi-select menu
+   */
+  openMCPToolsMenu() {
+    const menu = document.getElementById('mcpToolsMenu');
+    const toggleBtn = document.getElementById('mcpToggleBtn');
+    const container = document.getElementById('mcpToolsMenuContainer');
+    if (!menu || !toggleBtn) return;
+
+    // Close sibling footer menus so popovers never overlap
+    document.getElementById('chatMoreMenu')?.classList.remove('show');
+    const newChatMenu = document.getElementById('newChatProjectMenu');
+    if (newChatMenu && !newChatMenu.hidden) {
+      newChatMenu.hidden = true;
+      document.getElementById('newChatProjectMenuBtn')?.setAttribute('aria-expanded', 'false');
+    }
+
+    this.populateMCPServerListPopup();
+    menu.hidden = false;
+    toggleBtn.setAttribute('aria-expanded', 'true');
+    container?.classList.add('open');
+  }
+
+  /**
+   * Close the MCP Tools pull-up multi-select menu
+   */
+  closeMCPToolsMenu() {
+    const menu = document.getElementById('mcpToolsMenu');
+    const toggleBtn = document.getElementById('mcpToggleBtn');
+    const container = document.getElementById('mcpToolsMenuContainer');
+    if (menu) menu.hidden = true;
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+    container?.classList.remove('open');
+  }
+
+  /**
+   * Show MCP Server list pull-up menu (back-compat alias)
    */
   showMCPServerListPopup() {
-    // Remove any existing popup
-    const existingPopup = document.getElementById('mcpServerListPopup');
-    if (existingPopup) {
-      existingPopup.remove();
-    }
-
-    // Create popup
-    const popup = document.createElement('div');
-    popup.id = 'mcpServerListPopup';
-    popup.className = 'mcp-server-list-popup';
-    popup.innerHTML = `
-            <div class="mcp-server-list-container">
-                <div class="mcp-server-list-header">
-                    <h3 data-i18n="chat.mcpServers">MCP Servers</h3>
-                    <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close"
-                            onclick="document.getElementById('mcpServerListPopup').remove()">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-                <div class="mcp-server-list-content">
-                    <div id="mcpServerListItems"></div>
-                </div>
-                <div class="mcp-server-list-footer">
-                    <button class="btn btn-sm btn-secondary" data-i18n="buttons.close"
-                            onclick="document.getElementById('mcpServerListPopup').remove()">
-                        Close
-                    </button>
-                </div>
-            </div>
-        `;
-
-    // Add popup to document
-    document.body.appendChild(popup);
-
-    // Populate server list
-    this.populateMCPServerListPopup();
-    window.i18nManager?.updateDOM(popup);
+    this.openMCPToolsMenu();
   }
 
   /**
-   * Populate MCP Server list popup
+   * Populate MCP Tools pull-up multi-select menu
    */
   populateMCPServerListPopup() {
-    const serverList = document.getElementById('mcpServerListItems');
-    if (!serverList) return;
+    const menu = document.getElementById('mcpToolsMenu');
+    if (!menu) return;
 
     const servers = this.mcpServerManager?.getServerStatus() || [];
+    const connectedCount = servers.filter(s => s.connected).length;
+    const pendingIds = this._pendingMCPServerIds || new Set();
+
+    menu.innerHTML = '';
+
+    // Header
+    const header = document.createElement('div');
+    header.className = 'mcp-tools-menu-header';
+    const title = document.createElement('span');
+    title.className = 'mcp-tools-menu-title';
+    title.setAttribute('data-i18n', 'chat.mcpServers');
+    title.textContent = 'MCP Servers';
+    header.appendChild(title);
+
+    if (servers.length > 0) {
+      const counter = document.createElement('span');
+      counter.className = 'mcp-tools-menu-count';
+      counter.textContent = `${connectedCount}/${servers.length}`;
+      header.appendChild(counter);
+    }
+    menu.appendChild(header);
+
+    // Server list
     if (servers.length === 0) {
-      const message = this.mcpServerManager ? 'No MCP servers configured' : 'MCPServerManager not available';
-      serverList.innerHTML = `<div class="empty-state" data-i18n-copy>${message}</div>`;
-      window.i18nManager?.updateDOM(serverList);
-      return;
+      const empty = document.createElement('div');
+      empty.className = 'mcp-tools-menu-empty';
+      empty.setAttribute('data-i18n-copy', '');
+      empty.textContent = this.mcpServerManager ? 'No MCP servers configured' : 'MCPServerManager not available';
+      menu.appendChild(empty);
+    } else {
+      const list = document.createElement('div');
+      list.className = 'mcp-tools-menu-list';
+
+      servers.forEach(server => {
+        const isPending = pendingIds.has(server.id);
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = `mcp-tools-menu-item${server.connected ? ' is-connected' : ''}${isPending ? ' is-pending' : ''}`;
+        item.setAttribute('role', 'menuitemcheckbox');
+        item.setAttribute('aria-checked', String(Boolean(server.connected)));
+        item.dataset.serverId = server.id;
+        item.disabled = isPending;
+        item.title = server.url || server.name;
+
+        const checkbox = document.createElement('span');
+        checkbox.className = 'mcp-tools-menu-checkbox';
+        checkbox.setAttribute('aria-hidden', 'true');
+        if (isPending) {
+          checkbox.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        } else if (server.connected) {
+          checkbox.innerHTML = '<i class="fas fa-check"></i>';
+        }
+
+        const body = document.createElement('span');
+        body.className = 'mcp-tools-menu-item-body';
+
+        const nameRow = document.createElement('span');
+        nameRow.className = 'mcp-tools-menu-item-name-row';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'mcp-tools-menu-item-name';
+        nameEl.textContent = server.name;
+        nameRow.appendChild(nameEl);
+
+        if (isPending) {
+          const statusBadge = document.createElement('span');
+          statusBadge.className = 'mcp-tools-menu-item-meta is-pending';
+          statusBadge.setAttribute('data-i18n-copy', '');
+          statusBadge.textContent = 'Connecting…';
+          nameRow.appendChild(statusBadge);
+        } else if (server.connected && server.toolCount > 0) {
+          const countBadge = document.createElement('span');
+          countBadge.className = 'mcp-tools-menu-item-meta is-connected';
+          countBadge.textContent = `${server.toolCount}`;
+          nameRow.appendChild(countBadge);
+        }
+
+        const urlEl = document.createElement('span');
+        urlEl.className = 'mcp-tools-menu-item-url';
+        urlEl.textContent = server.url || '';
+
+        body.appendChild(nameRow);
+        if (server.url) {
+          body.appendChild(urlEl);
+        }
+
+        item.appendChild(checkbox);
+        item.appendChild(body);
+
+        item.addEventListener('click', e => {
+          e.stopPropagation();
+          this.toggleMCPServerConnection(server.id);
+        });
+
+        list.appendChild(item);
+      });
+
+      menu.appendChild(list);
     }
 
-    serverList.innerHTML = '';
+    // Footer link to full MCP Servers settings
+    const divider = document.createElement('div');
+    divider.className = 'mcp-tools-menu-divider';
+    menu.appendChild(divider);
 
-    servers.forEach(server => {
-      const serverItem = document.createElement('div');
-      serverItem.className = 'mcp-server-list-item';
-      serverItem.innerHTML = `
-                <div class="mcp-server-info">
-                    <div class="mcp-server-name">${this.escapeHtml(server.name)}</div>
-                    <div class="mcp-server-details">
-                        <span class="mcp-server-url">${this.escapeHtml(server.url)}</span>
-                        <span class="mcp-server-status ${server.connected ? 'connected' : 'disconnected'}" data-i18n-copy>
-                            ${server.connected ? '● Connected' : '○ Disconnected'}
-                        </span>
-                    </div>
-                </div>
-                <div class="mcp-server-controls">
-                    <label class="toggle-label">
-                        <input type="checkbox"
-                               class="mcp-server-toggle"
-                               data-server-id="${server.id}"
-                               ${server.enabled ? 'checked' : ''}>
-                        <span class="toggle-slider"></span>
-                        <span class="toggle-text" data-i18n-copy>${server.enabled ? 'Enabled' : 'Disabled'}</span>
-                    </label>
-                    <button class="btn btn-sm ${server.connected ? 'btn-secondary' : 'btn-primary'}" data-i18n-copy
-                            onclick="genomeBrowser.chatManager.toggleMCPServerConnection('${server.id}')">
-                        ${server.connected ? 'Disconnect' : 'Connect'}
-                    </button>
-                </div>
-            `;
-      serverList.appendChild(serverItem);
+    const manageBtn = document.createElement('button');
+    manageBtn.type = 'button';
+    manageBtn.className = 'mcp-tools-menu-footer-btn';
+    manageBtn.setAttribute('role', 'menuitem');
+    manageBtn.innerHTML = `<i class="fas fa-sliders-h" aria-hidden="true"></i><span data-i18n-copy>External MCP Servers</span>`;
+    manageBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      this.closeMCPToolsMenu();
+      document.getElementById('mcpServerMgmtBtn')?.click();
     });
-    window.i18nManager?.updateDOM(serverList);
+    menu.appendChild(manageBtn);
 
-    // Add event listeners for enable/disable toggles
-    const toggles = serverList.querySelectorAll('.mcp-server-toggle');
-    toggles.forEach(toggle => {
-      toggle.addEventListener('change', e => {
-        const serverId = e.target.dataset.serverId;
-        const enabled = e.target.checked;
-        this.toggleMCPServerEnabled(serverId, enabled);
-        const label = toggle.closest('label').querySelector('.toggle-text');
-        label.textContent = enabled ? 'Enabled' : 'Disabled';
-        window.i18nManager?.updateDOM(label);
-      });
-    });
+    window.i18nManager?.updateDOM(menu);
+  }
+
+  /**
+   * Check whether a specific MCP server is currently connected
+   * @param {string} serverId - Server ID
+   * @returns {boolean}
+   */
+  isMCPServerConnected(serverId) {
+    if (!this.mcpServerManager) return false;
+    if (this.mcpServerManager.activeServers?.has(serverId)) return true;
+    const status = this.mcpServerManager.getServerStatus?.() || [];
+    const entry = status.find(s => s.id === serverId);
+    return Boolean(entry?.connected);
   }
 
   /**
@@ -2293,19 +2400,30 @@ class ChatManager {
     const server = this.mcpServerManager.getServer(serverId);
     if (!server) return;
 
+    if (!this._pendingMCPServerIds) {
+      this._pendingMCPServerIds = new Set();
+    }
+    if (this._pendingMCPServerIds.has(serverId)) return;
+
+    const isConnected = this.isMCPServerConnected(serverId);
+    this._pendingMCPServerIds.add(serverId);
+    this.populateMCPServerListPopup();
+
     try {
-      if (server.connected) {
+      if (isConnected) {
         await this.mcpServerManager.disconnectFromServer(serverId);
         this.showNotification(`Disconnected from ${server.name}`, 'info');
       } else {
         await this.mcpServerManager.connectToServer(serverId);
         this.showNotification(`Connected to ${server.name}`, 'success');
       }
-      // Refresh the server list
-      this.populateMCPServerListPopup();
     } catch (error) {
       console.error(`Error toggling connection to server ${serverId}:`, error);
       this.showNotification(`Error: ${error.message}`, 'error');
+    } finally {
+      this._pendingMCPServerIds.delete(serverId);
+      this.updateMCPToggleButton();
+      this.populateMCPServerListPopup();
     }
   }
 
@@ -2334,6 +2452,18 @@ class ChatManager {
 
     // Update button state
     toggleBtn.dataset.connected = isConnected.toString();
+
+    // Update connected count badge on the trigger button
+    const badge = document.getElementById('mcpToolsCountBadge');
+    if (badge) {
+      if (connectedCount > 0) {
+        badge.textContent = String(connectedCount);
+        badge.hidden = false;
+      } else {
+        badge.textContent = '';
+        badge.hidden = true;
+      }
+    }
 
     // Update button title
     const message =
@@ -3653,10 +3783,15 @@ class ChatManager {
                             <i class="fas fa-history"></i>
                             History
                         </button>
-                        <button id="mcpToggleBtn" class="btn btn-sm btn-secondary mcp-tools-btn" title="Toggle MCP Tools" data-i18n-copy data-i18n-copy-attrs="title" data-connected="false">
-                            <i class="fas fa-microchip"></i>
-                            MCP Tools
-                        </button>
+                        <div class="mcp-tools-menu-container" id="mcpToolsMenuContainer">
+                            <button type="button" id="mcpToggleBtn" class="btn btn-sm btn-secondary mcp-tools-btn" title="Toggle MCP Tools" data-i18n-copy-attrs="title" data-connected="false" aria-haspopup="menu" aria-expanded="false" aria-controls="mcpToolsMenu">
+                                <i class="fas fa-microchip" aria-hidden="true"></i>
+                                <span class="mcp-tools-btn-label" data-i18n-copy>MCP Tools</span>
+                                <span class="mcp-tools-count-badge" id="mcpToolsCountBadge" hidden></span>
+                                <i class="fas fa-chevron-up mcp-tools-chevron" aria-hidden="true"></i>
+                            </button>
+                            <div class="mcp-tools-menu" id="mcpToolsMenu" role="menu" aria-label="MCP Servers" data-i18n-aria-label="chat.mcpServers" hidden></div>
+                        </div>
                         <div class="chat-more-menu-container">
                             <button id="chatMoreBtn" class="btn btn-sm btn-secondary" title="More actions" data-i18n-title="chat.more">
                                 <i class="fas fa-ellipsis-h"></i>
@@ -3994,14 +4129,32 @@ class ChatManager {
       }
     });
 
-    // MCP Toggle button event handler
-    document.getElementById('mcpToggleBtn')?.addEventListener('click', () => {
+    // MCP Toggle button event handler (opens pull-up multi-select menu)
+    document.getElementById('mcpToggleBtn')?.addEventListener('click', e => {
+      e.stopPropagation();
       this.toggleMCPConnection();
     });
+
+    if (!this._mcpToolsMenuDismissBound) {
+      this._mcpToolsMenuDismissBound = true;
+      document.addEventListener('click', e => {
+        if (!this.isMCPToolsMenuOpen()) return;
+        if (!e.target.closest('#mcpToolsMenuContainer')) {
+          this.closeMCPToolsMenu();
+        }
+      });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && this.isMCPToolsMenuOpen()) {
+          this.closeMCPToolsMenu();
+          document.getElementById('mcpToggleBtn')?.focus();
+        }
+      });
+    }
 
     // "More" actions dropdown (Skills / Export / MCP Servers)
     document.getElementById('chatMoreBtn')?.addEventListener('click', e => {
       e.stopPropagation();
+      this.closeMCPToolsMenu();
       document.getElementById('chatMoreMenu')?.classList.toggle('show');
     });
 
