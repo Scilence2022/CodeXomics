@@ -8710,6 +8710,8 @@ TOOL AVAILABILITY:
         'toggle_chatbox',
         'set_chatbox_layout',
         'set_panel_layout',
+        'get_viewer_layout',
+        'set_viewer_layout',
         'set_chatbox_minimized',
         'toggle_sidebar',
         'toggle_sidebar_panel',
@@ -9061,6 +9063,8 @@ ${coreTools}
       toggle_chatbox: () => this.toggleChatBox(parameters),
       set_chatbox_layout: () => this.setChatBoxLayout(parameters),
       set_panel_layout: () => this.setPanelLayout(parameters),
+      get_viewer_layout: () => this.getViewerLayout(parameters),
+      set_viewer_layout: () => this.setViewerLayout(parameters),
       set_chatbox_minimized: () => this.setChatBoxMinimized(parameters),
       toggle_sidebar: () => this.toggleSidebar(parameters),
       toggle_sidebar_panel: () => this.toggleSidebarPanel(parameters),
@@ -9206,6 +9210,14 @@ ${coreTools}
 
   setPanelLayout(parameters) {
     return chatModules.ChatWindowCommands.setPanelLayout(this, parameters);
+  }
+
+  getViewerLayout(parameters) {
+    return chatModules.ChatWindowCommands.getViewerLayout(this, parameters);
+  }
+
+  setViewerLayout(parameters) {
+    return chatModules.ChatWindowCommands.setViewerLayout(this, parameters);
   }
 
   setChatBoxLayout(parameters) {
@@ -9809,6 +9821,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'toggle_chatbox',
       'set_chatbox_layout',
       'set_panel_layout',
+      'get_viewer_layout',
+      'set_viewer_layout',
       'set_chatbox_minimized',
       'toggle_sidebar',
       'toggle_sidebar_panel',

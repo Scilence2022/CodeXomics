@@ -455,6 +455,8 @@ class ToolExecutionService {
           'list_ui_actions',
           'run_ui_action',
           'set_panel_layout',
+          'get_viewer_layout',
+          'set_viewer_layout',
         ].includes(toolName)
       ) {
         return await this.chatManager.executeLocalTool(toolName, parameters);

@@ -149,6 +149,7 @@ class ToolExecutionPolicy {
       'reorder_genome_tabs',
       'open_plasmid_analysis',
       'set_display_mode',
+      'set_viewer_layout',
       'create_genome_tab',
       'switch_to_view',
       'open_new_view',

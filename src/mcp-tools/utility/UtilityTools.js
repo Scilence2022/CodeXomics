@@ -15,7 +15,14 @@ const analysisWindowDescriptions = {
 // Reuse the shipped YAML snapshot so nested plot settings match ChatBox and CLI.
 const { toolsByName } = require('../../../tools_registry/generated/tool-registry-manifest.json');
 const plotSettingsTools = ['get_circular_genome_settings', 'set_circular_genome_settings'];
-const manifestUtilityTools = [...plotSettingsTools, 'list_ui_actions', 'run_ui_action', 'set_panel_layout'];
+const manifestUtilityTools = [
+  ...plotSettingsTools,
+  'list_ui_actions',
+  'run_ui_action',
+  'set_panel_layout',
+  'get_viewer_layout',
+  'set_viewer_layout',
+];
 
 class UtilityTools {
   constructor(server) {

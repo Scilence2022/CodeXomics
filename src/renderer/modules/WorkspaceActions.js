@@ -91,6 +91,36 @@ class WorkspaceActions {
       );
     }
 
+    if (typeof browser.uiManager?.getViewerLayoutState === 'function') {
+      const layoutState = browser.uiManager.getViewerLayoutState();
+      for (const preset of layoutState.presets || []) {
+        add(
+          `layout.${preset.id}`,
+          preset.label,
+          async () => {
+            const result = await browser.uiManager.applyViewerLayout(preset.view, preset.dock, { interactive: false });
+            if (!result?.success) throw new Error(result?.error || `Could not apply layout preset ${preset.id}.`);
+            return result;
+          },
+          {
+            available: preset.available,
+            state: preset.active,
+            keywords: [
+              'viewer layout',
+              'layout preset',
+              preset.id,
+              preset.view,
+              preset.dock,
+              preset.view === 'plasmid' ? '质粒视图' : '基因轨道',
+              preset.dock === 'right' ? '右侧' : '底部',
+              '视图布局',
+              '布局预设',
+            ],
+          }
+        );
+      }
+    }
+
     if (typeof browser.viewManager?.createNewView === 'function') {
       add(
         'workspace.newView',

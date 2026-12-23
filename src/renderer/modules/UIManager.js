@@ -753,22 +753,124 @@ class UIManager {
     toggle.setAttribute('aria-pressed', String(iconsOnly));
   }
 
-  async applyViewerLayout(view, dock) {
+  static VIEWER_LAYOUT_PRESETS = Object.freeze([
+    Object.freeze({
+      id: 'genes_bottom',
+      view: 'genes',
+      dock: 'bottom',
+      label: 'Genes track with sequence below',
+    }),
+    Object.freeze({
+      id: 'genes_right',
+      view: 'genes',
+      dock: 'right',
+      label: 'Genes track with sequence on the right',
+    }),
+    Object.freeze({
+      id: 'plasmid_bottom',
+      view: 'plasmid',
+      dock: 'bottom',
+      label: 'Plasmid view with sequence below',
+    }),
+    Object.freeze({
+      id: 'plasmid_right',
+      view: 'plasmid',
+      dock: 'right',
+      label: 'Plasmid view with sequence on the right',
+    }),
+  ]);
+
+  getViewerLayoutState() {
+    const browser = this.genomeBrowser;
+    const section = document.getElementById('sequenceDisplaySection');
+    const right = browser?.configManager?.get('ui.sequencePanelDock') === 'right';
+    const sequenceDock = right ? 'right' : 'bottom';
+    const plasmidActive = Boolean(browser?.plasmidView?.active);
+    const hasSequence = Boolean(browser?.currentSequence?.[browser?.currentChromosome]);
+    const plasmidAvailable = Boolean(browser?.plasmidView?.available);
+    const sequenceVisible = plasmidActive || Boolean(browser?.visibleTracks?.has('sequence'));
+    const sequenceCollapsed = Boolean(section?.classList.contains('collapsed'));
+    const view = plasmidActive ? 'plasmid' : browser?.visibleTracks?.has('genes') ? 'genes' : null;
+    const presets = UIManager.VIEWER_LAYOUT_PRESETS.map(preset => {
+      const available = preset.view === 'plasmid' ? plasmidAvailable : hasSequence;
+      const active =
+        available && sequenceVisible && !sequenceCollapsed && preset.view === view && preset.dock === sequenceDock;
+      return { ...preset, available, active };
+    });
+    const activePreset = presets.find(preset => preset.active)?.id || null;
+    return {
+      activePreset,
+      view,
+      sequenceDock,
+      sequenceVisible,
+      sequenceCollapsed,
+      presets,
+    };
+  }
+
+  async applyViewerLayout(view, dock, { interactive = true } = {}) {
+    if (!['genes', 'plasmid'].includes(view) || !['bottom', 'right'].includes(dock)) {
+      return { success: false, error: 'Invalid viewer layout preset.' };
+    }
     const browser = this.genomeBrowser;
     const plasmid = view === 'plasmid';
-    if (plasmid !== browser.plasmidView.active) {
+    if (plasmid) {
+      if (!browser?.plasmidView) {
+        return { success: false, error: 'Plasmid display is unavailable in this window.' };
+      }
+      if (!browser.plasmidView.available) {
+        return {
+          success: false,
+          error: 'Plasmid layouts require a circular GenBank record or a FASTA record.',
+        };
+      }
+    } else if (!browser?.currentSequence?.[browser?.currentChromosome]) {
+      return {
+        success: false,
+        error: 'Load a genome sequence before applying a viewer layout preset.',
+      };
+    }
+    if (plasmid !== Boolean(browser.plasmidView?.active)) {
       // A large record may require confirmation. Leave the dock untouched on cancellation.
-      if (browser.plasmidView.setOpen(plasmid, { interactive: true }) !== plasmid) return;
+      if (browser.plasmidView.setOpen(plasmid, { interactive }) !== plasmid) {
+        return browser.plasmidView.needsLargeRecordApproval
+          ? {
+              success: false,
+              code: 'APPROVAL_REQUIRED',
+              error: 'Open the large record manually in Plasmid Map first.',
+            }
+          : { success: false, error: 'Display change cancelled or unavailable.' };
+      }
     }
     // Plasmid mode already shows the sequence independently of the genome track selection.
-    if (!plasmid && (!browser.visibleTracks.has('genes') || !browser.visibleTracks.has('sequence'))) {
-      const tracks = new Set([...browser.visibleTracks, 'genes', 'sequence']);
+    if (!plasmid && (!browser.visibleTracks?.has('genes') || !browser.visibleTracks?.has('sequence'))) {
+      const tracks = new Set([...(browser.visibleTracks || []), 'genes', 'sequence']);
       window.SidebarControls.applyVisibleTracks(browser, tracks);
     }
     if (document.getElementById('sequenceDisplaySection')?.classList.contains('collapsed')) {
-      browser.sequenceUtils.toggleSequenceTrackCollapse(false);
+      browser.sequenceUtils?.toggleSequenceTrackCollapse(false);
     }
-    await this.setSequencePanelDock(dock);
+    const actualDock = await this.setSequencePanelDock(dock);
+    if (actualDock !== dock) {
+      return { success: false, error: `Sequence panel did not reach dock position ${dock}.` };
+    }
+    const state = this.getViewerLayoutState();
+    const expectedPreset = `${view}_${dock}`;
+    if (state.activePreset !== expectedPreset) {
+      return {
+        success: false,
+        error: `Viewer layout did not reach preset ${expectedPreset}.`,
+        ...state,
+      };
+    }
+    return {
+      success: true,
+      preset: state.activePreset,
+      view: state.view,
+      sequenceDock: state.sequenceDock,
+      sequenceVisible: state.sequenceVisible,
+      sequenceCollapsed: state.sequenceCollapsed,
+    };
   }
 
   async setSequencePanelDock(dock) {
