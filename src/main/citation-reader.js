@@ -22,11 +22,11 @@ function createReaderActions({ electron, hosts, openReader, warn, copy }) {
       .slice(0, 90)
       .replace(/&/g, '&&');
 
-  async function library(source, reference, position) {
+  async function buildLibraryTemplate(source, reference) {
     const directory = app.getPath('userData');
     store ??= new CitationBookmarkStore(directory);
     const [items, projects] = await Promise.all([store.list(), listWorkspaceProjects(directory)]);
-    if (source.isDestroyed()) return;
+    if (source.isDestroyed()) return null;
     const scopes = [
       { scope: 'global', name: copy('Global') },
       ...projects.map(p => ({ scope: 'project:' + p.id, name: p.name })),
@@ -78,6 +78,12 @@ function createReaderActions({ electron, hosts, openReader, warn, copy }) {
         })),
       }
     );
+    return template;
+  }
+
+  async function library(source, reference, position) {
+    const template = await buildLibraryTemplate(source, reference);
+    if (!template || source.isDestroyed()) return;
     Menu.buildFromTemplate(template).popup({ window: source.getNativeWindow(), ...position });
   }
 
@@ -183,7 +189,7 @@ function createReaderActions({ electron, hosts, openReader, warn, copy }) {
       return true;
     };
   }
-  return { attach, library };
+  return { attach, library, buildLibraryTemplate };
 }
 
 module.exports = { createReaderActions };

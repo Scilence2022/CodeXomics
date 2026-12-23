@@ -77,7 +77,11 @@
   button('source', 'dna', 'Return to source genome');
   library.onclick = async () => {
     try {
-      await window.electronAPI.documentTabAction('reference-library');
+      const rect = library.getBoundingClientRect();
+      await window.electronAPI.documentTabAction('reference-library', null, {
+        x: Math.round(rect.left),
+        y: Math.round(rect.bottom),
+      });
     } catch (error) {
       window.alert(error.message);
     }
