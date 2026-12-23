@@ -828,7 +828,9 @@
 
         const projectTool = new ProjectManagerTool(projectManagerWindow);
         window.electronAPI?.onProjectManagerAction(async request => {
-          if (request.action === 'manage_project') return projectTool.execute(request.parameters, request.deadline);
+          if (request.action === 'manage_project') {
+            return projectTool.execute(request.parameters, request.deadline, request.defaultProjectId);
+          }
           try {
             const actions = {
               createNewProject: () => projectManagerWindow.createNewProject(),

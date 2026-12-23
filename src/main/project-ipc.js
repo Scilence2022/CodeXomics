@@ -873,13 +873,35 @@ function registerProjectIpcHandlers(deps) {
   ipcMain.handle('project-manager-action', async (event, options = {}) => {
     try {
       if (options.action === 'manage_project') {
-        if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html'))) {
-          throw new Error('Only a genome window can request Project Manager tools');
+        const isGenomeWindow = isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html'));
+        const isWorkspaceChat = isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'workspace-chat.html'));
+        if (!isGenomeWindow && !isWorkspaceChat) {
+          throw new Error('Only a genome window or Workspace ChatBox can request Project Manager tools');
         }
         const existing =
           deps.getProjectManagerWindow?.() ||
           BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
-        return await dispatchProjectTool(deps, existing, options.parameters, options.deadline);
+        const defaultProjectId =
+          typeof options.defaultProjectId === 'string' && options.defaultProjectId.trim()
+            ? options.defaultProjectId.trim()
+            : null;
+        return await dispatchProjectTool(deps, existing, options.parameters, options.deadline, defaultProjectId);
+      }
+      if (options.action === 'selectProject' && options.openIfClosed === false) {
+        if (typeof options.projectId !== 'string' || !options.projectId.trim()) {
+          return { success: false, skipped: true };
+        }
+        const existing =
+          deps.getProjectManagerWindow?.() ||
+          BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
+        if (!existing || existing.isDestroyed?.() || existing.webContents?.isDestroyed?.()) {
+          return { success: true, synced: false };
+        }
+        existing.webContents.send('project-manager-action', {
+          action: 'selectProject',
+          projectId: options.projectId.trim(),
+        });
+        return { success: true, synced: true };
       }
       if (options.action === 'loadProjectFromFile') {
         assertAllowedFileAccess(app, options.filePath, { operation: 'open project', mustExist: true });

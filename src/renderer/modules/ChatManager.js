@@ -1290,12 +1290,17 @@ class ChatManager {
     return { ok: true, settings };
   }
 
+  getBoundProjectId() {
+    const workspaceProjects = this.configManager?.config?.chat?.workspaceProjects;
+    const boundId = Array.isArray(workspaceProjects) ? workspaceProjects.find(p => p?.id)?.id || null : null;
+    return this.activeProjectId || this.currentProjectId || boundId || null;
+  }
+
   async rememberMemory(parameters = {}) {
     const guard = this._checkLongTermMemoryAvailable();
     if (!guard.ok) return { success: false, error: guard.error };
     const scope = parameters?.scope === 'project' ? 'project' : 'global';
-    const projectId =
-      scope === 'project' ? parameters?.projectId || this.activeProjectId || this.currentProjectId || null : null;
+    const projectId = scope === 'project' ? parameters?.projectId || this.getBoundProjectId() : null;
     if (scope === 'project' && !projectId) {
       return { success: false, error: 'No active project ID available for project-scoped memory' };
     }
@@ -1317,7 +1322,7 @@ class ChatManager {
     const guard = this._checkLongTermMemoryAvailable();
     if (!guard.ok) return { success: false, error: guard.error, memories: [] };
     const scopeMode = parameters?.scopeMode || guard.settings.longTermMemoryScope || 'global_and_project';
-    const projectId = parameters?.projectId || this.activeProjectId || this.currentProjectId || null;
+    const projectId = parameters?.projectId || this.getBoundProjectId();
     return window.electronAPI.searchLongTermMemories({
       query: typeof parameters?.query === 'string' ? parameters.query : '',
       projectId,
@@ -9191,6 +9196,8 @@ ${coreTools}
     __executionContext?.signal?.throwIfAborted();
     if (!window.electronAPI?.projectManagerAction) return { success: false, error: 'Project Manager unavailable' };
     const request = { action: 'manage_project', parameters: input };
+    const boundProjectId = this.getBoundProjectId?.();
+    if (boundProjectId) request.defaultProjectId = boundProjectId;
     const deadline = __executionContext?.commitNotAfter ?? __executionContext?.requestDeadline;
     if (Number.isFinite(deadline)) request.deadline = deadline;
     return window.electronAPI.projectManagerAction(request);

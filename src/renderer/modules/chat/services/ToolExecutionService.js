@@ -169,6 +169,7 @@ class ToolExecutionService {
       'compare_genomes',
       'list_analysis_runs',
       'get_analysis_run',
+      'manage_project',
       'list_skills',
       'get_skill',
       'list_available_tools',
