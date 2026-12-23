@@ -1031,6 +1031,55 @@ class WorkspaceChatHost {
     return this.conversation?.id || null;
   }
 
+  getCurrentProjectRefs() {
+    const source =
+      Array.isArray(this.conversation?.projects) && this.conversation.projects.length > 0
+        ? this.conversation.projects
+        : Array.isArray(this.configManager?.config?.chat?.workspaceProjects)
+          ? this.configManager.config.chat.workspaceProjects
+          : [];
+    return source
+      .filter(ref => ref && typeof ref.id === 'string' && ref.id)
+      .map(ref => ({ id: ref.id, name: ref.name }));
+  }
+
+  bindProjectsToNewConversation(projectRefs = []) {
+    const refs = projectRefs
+      .filter(ref => ref && typeof ref.id === 'string' && ref.id)
+      .map(ref => ({ id: ref.id, name: ref.name }));
+    if (refs.length === 0) return;
+
+    this.conversation = new WorkspaceConversation(undefined, 0, refs);
+    this.configManager.config.chat.workspaceProjects = this.conversation.projects;
+
+    const openIds = [];
+    const seen = new Set();
+    let hasAvailableProject = false;
+    let primaryAvailableId = null;
+    for (const ref of refs) {
+      const project = this.projectPicker?.projects?.get(ref.id);
+      if (project && !project.missing) {
+        hasAvailableProject = true;
+        if (!primaryAvailableId) primaryAvailableId = project.id;
+        for (const windowId of this.projectPicker.openTabs(project)) {
+          if (!seen.has(windowId)) {
+            seen.add(windowId);
+            openIds.push(windowId);
+          }
+        }
+      }
+    }
+    if (hasAvailableProject) {
+      this.chatManager?.setWorkspaceScope({ mode: 'selected', windowIds: openIds });
+      if (primaryAvailableId) {
+        this.projectPicker?.syncProjectManagerSelection?.(primaryAvailableId);
+      }
+    }
+
+    this.configManager.saveChatCheckpoint();
+    if (this.chatManager) this.renderScopeBar();
+  }
+
   detachConversation() {
     this.conversation = null;
     WorkspaceConversation.detach(this.configManager.config.chat);
@@ -1054,11 +1103,16 @@ class WorkspaceChatHost {
     this.workspaceApp.onChatTurnComplete = () => {
       this.flushSessionSave().catch(error => this.reportSaveError(error));
     };
-    this.workspaceApp.beforeNewChat = () => {
+    this.workspaceApp.beforeNewChat = (options = {}) => {
       if (!this.canChangeSession()) return false;
+      const inheritedProjects = options?.inheritProject === false ? [] : this.getCurrentProjectRefs();
       this.workspaceApp.onChatTurnComplete();
       this._sessionRevision++;
       this.detachConversation();
+      this.closeNewChatProjectMenu();
+      if (inheritedProjects.length > 0) {
+        this.bindProjectsToNewConversation(inheritedProjects);
+      }
       return true;
     };
   }

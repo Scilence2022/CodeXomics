@@ -300,4 +300,125 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     expect(manager.selectProject).not.toHaveBeenCalled();
     expect(res2).toMatchObject({ success: true, projectId: 'p2', activeId: 'p2' });
   });
+
+  it('inherits current conversation project info when starting a new chat', async () => {
+    const WorkspaceChatHost = require('../../src/renderer/modules/WorkspaceChatHost.js');
+    let nextId = 1;
+    window.WorkspaceConversation = class {
+      constructor(id = `ws_conv_${nextId++}`, revision = 0, projs = []) {
+        this.id = id;
+        this.revision = revision;
+        this.projects = projs;
+      }
+
+      static detach(checkpoint) {
+        delete checkpoint.workspaceSessionId;
+        delete checkpoint.sessionRevision;
+        delete checkpoint.pendingCheckpointId;
+        delete checkpoint.workspaceScope;
+        delete checkpoint.workspaceProjects;
+        delete checkpoint.genomeSummaries;
+      }
+    };
+
+    const projects = [
+      { id: 'p1', name: 'E. coli Study', genomeIds: ['g1'] },
+      { id: 'p2', name: 'Phage Screen', genomeIds: ['g2'] },
+    ];
+    const windows = [
+      { windowId: 'win_1', genomeId: 'g1', sourceSha256: 'sha1' },
+      { windowId: 'win_2', genomeId: 'g2', sourceSha256: 'sha2' },
+    ];
+    let scope = { mode: 'selected', windowIds: ['win_1'], windows };
+    const host = new WorkspaceChatHost();
+    host.ipc = {
+      invoke: vi.fn(async channel => {
+        if (channel === 'workspace-chat:projects:list') return { success: true, projects };
+        return { success: true };
+      }),
+    };
+    host.configManager = {
+      config: {
+        chat: {
+          workspaceSessionId: 'ws_old',
+          sessionRevision: 3,
+          workspaceProjects: [
+            { id: 'p1', name: 'E. coli Study' },
+            { id: 'p2', name: 'Phage Screen' },
+          ],
+          genomeSummaries: [],
+        },
+      },
+      saveChatCheckpoint: vi.fn(),
+    };
+    host.workspaceApp = {};
+    host.chatManager = {
+      conversationState: { isProcessing: false },
+      activeTurnTarget: null,
+      getWorkspaceScope: vi.fn(() => ({ ...scope, windows })),
+      setWorkspaceScope: vi.fn(next => {
+        scope = { ...scope, ...next, windows };
+      }),
+      getTranscriptService: vi.fn(() => ({
+        currentSessionMessages: () => [],
+      })),
+      startNewChat: vi.fn(options => {
+        host.workspaceApp.beforeNewChat?.(options);
+      }),
+    };
+    host.flushSessionSave = vi.fn(async () => {});
+    host.renderScopeBar = vi.fn(() => {
+      host.projectPicker?.renderProjectBar();
+    });
+
+    host.projectPicker = new WorkspaceProjectPicker(host);
+    host.wireSessionPersistence();
+    await host.projectPicker.refreshProjects();
+
+    const oldConversation = host.conversation;
+    expect(oldConversation.id).toBe('ws_old');
+
+    // Standard "New Chat" inherits the current conversation's project info into a fresh conversation
+    host.chatManager.startNewChat();
+
+    expect(host.conversation).not.toBe(oldConversation);
+    expect(host.conversation.id).not.toBe('ws_old');
+    expect(host.conversation.revision).toBe(0);
+    expect(host.conversation.projects).toEqual([
+      { id: 'p1', name: 'E. coli Study' },
+      { id: 'p2', name: 'Phage Screen' },
+    ]);
+    expect(host.configManager.config.chat.workspaceProjects).toEqual([
+      { id: 'p1', name: 'E. coli Study' },
+      { id: 'p2', name: 'Phage Screen' },
+    ]);
+    expect(scope).toMatchObject({ mode: 'selected', windowIds: ['win_1', 'win_2'] });
+    // Inherited array is cloned so mutating the new conversation does not mutate the previous one
+    expect(host.conversation.projects).not.toBe(oldConversation.projects);
+
+    // Explicitly choosing "General Chat (No Project)" clears project info instead of inheriting
+    host.projectPicker.startChatForProject('');
+
+    expect(host.conversation).toBeNull();
+    expect(host.configManager.config.chat.workspaceProjects).toBeUndefined();
+    expect(scope).toMatchObject({ mode: 'active', windowIds: [] });
+  });
+
+  it('inherits current project from Sessions drawer New Chat when no project filter is active', async () => {
+    const projects = [{ id: 'p1', name: 'Alpha Project', genomeIds: ['g1'] }];
+    const { host } = createHost({ projects });
+    const picker = new WorkspaceProjectPicker(host);
+    host.projectPicker = picker;
+    await picker.refreshProjects();
+
+    picker.projectId = '';
+    picker.startChat();
+    expect(host.chatManager.startNewChat).toHaveBeenCalledWith();
+
+    host.chatManager.startNewChat.mockClear();
+    picker.projectId = 'p1';
+    picker.startChat();
+    expect(host.chatManager.startNewChat).toHaveBeenCalledWith({ inheritProject: false });
+    expect(host.conversation.projects).toEqual([{ id: 'p1', name: 'Alpha Project' }]);
+  });
 });
