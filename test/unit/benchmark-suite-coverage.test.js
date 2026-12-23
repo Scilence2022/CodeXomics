@@ -72,6 +72,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
     'Persistent native and renderer dock positions are covered by panel-layout unit and Electron E2E tests.',
   get_viewer_layout: 'Viewer layout preset inspection is covered by viewer-layout unit tests.',
   set_viewer_layout: 'Persistent viewer layout preset switching is covered by viewer-layout unit tests.',
+  read_document:
+    'Requires a real multi-format document (PDF/DOCX/XLSX/PPTX) on disk; parsing is covered by document-reader unit tests.',
 };
 
 function loadSuites() {

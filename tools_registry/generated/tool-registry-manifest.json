@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T03:37:20.159Z",
-  "registryHash": "53e82343d41f3aef74d7cc4ac38e3e5ed848ac6283e47d83f873ee4d61a8728a",
+  "generatedAt": "2026-12-23T03:48:32.841Z",
+  "registryHash": "b9574e4357b13e144e615231e6493f61b1e6e613bf18b6daf98534557692922c",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -10980,7 +10980,6 @@
         "gbff",
         "gb",
         "load",
-        "open",
         "file",
         "sequence",
         "dna"
@@ -41272,7 +41271,6 @@
         "gbff",
         "gb",
         "load",
-        "open",
         "file",
         "sequence",
         "dna"
