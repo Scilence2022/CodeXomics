@@ -29,6 +29,7 @@
     "docs:build": "mkdocs build --strict",
     "docs:validate": "node scripts/validate-documentation.js && mkdocs build --strict",
     "docs:deploy": "mkdocs gh-deploy --force",
+    "icons:build": "bash scripts/build-icons.sh",
     "tool-registry:generate": "node scripts/generate-tool-registry-manifest.js",
     "tool-registry:validate": "node scripts/validate-tool-registry-consistency.js",
     "dataset:build": "node scripts/tool-calling-dataset.js build",
@@ -264,7 +265,7 @@
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "win": {
-      "icon": "build/icons/512x512.png",
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",

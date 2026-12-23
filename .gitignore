@@ -28,9 +28,6 @@ site/
 *.rpm
 *.snap
 *.AppImage
-build/icons/*.png
-build/icon.icns
-build/icon.ico
 build/background.png
 
 # Packaged archives
