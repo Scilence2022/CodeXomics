@@ -810,8 +810,14 @@ class DynamicToolsSnapshotAdapter {
     return { ranked, clauses, workspaceActions };
   }
 
-  selectRelevantTools(query, context = {}, limit = Infinity, retrieval = this.rankRelevantTools(query, context)) {
-    let scoredTools = retrieval.ranked;
+  selectRelevantTools(
+    query,
+    context = {},
+    limit = Infinity,
+    retrieval = this.rankRelevantTools(query, context),
+    { reserved = [], eligible = () => true } = {}
+  ) {
+    let scoredTools = retrieval.ranked.filter(entry => eligible(entry.tool.name));
 
     // Avoid offering overlapping view and file operations for a single explicit workspace action.
     const actions = retrieval.workspaceActions;
@@ -879,18 +885,20 @@ class DynamicToolsSnapshotAdapter {
     }
 
     const selected = [];
-    const selectedNames = new Set();
+    // Keep reserved matches in their clause's ranking so a weaker match for an already
+    // satisfied clause cannot crowd out the best match for the next instruction.
+    const selectedNames = new Set(reserved);
     for (const [index, clause] of retrieval.clauses.entries()) {
       const requested = this.chatManager?.getRequestedGelOperation?.(clause)?.tool || retrieval.workspaceActions[index];
       const tool = this.toolsByName.get(requested);
-      if (!tool || selected.length >= limit || selectedNames.has(tool.name)) continue;
+      if (!tool || !eligible(tool.name) || selected.length >= limit || selectedNames.has(tool.name)) continue;
       selected.push(tool);
       selectedNames.add(tool.name);
     }
 
     if (actions.some(name => ['close_genome_tab', 'detach_genome_tab', 'reorder_genome_tabs'].includes(name))) {
       const list = this.toolsByName.get('list_genome_tabs');
-      if (list && selected.length < limit && !selectedNames.has(list.name)) {
+      if (list && eligible(list.name) && selected.length < limit && !selectedNames.has(list.name)) {
         selected.push(list);
         selectedNames.add(list.name);
       }
@@ -993,11 +1001,23 @@ class DynamicToolsSnapshotAdapter {
     return windows.filter(w => w && !w.documentKind);
   }
 
+  getScopedWindows(context = {}) {
+    const windows = Array.isArray(context.workspaceWindows) ? context.workspaceWindows.filter(Boolean) : [];
+    const scope = context.workspaceScope;
+    if (scope?.unresolvedCount) return [];
+    if (scope?.mode === 'selected') {
+      const ids = new Set(scope.windowIds);
+      return windows.filter(w => ids.has(w.windowId));
+    }
+    if (scope?.mode === 'active' || (!scope && context.isWorkspaceChat)) {
+      const activeId = context.activeWindowId || windows.find(w => w.isActiveInWorkspace || w.isFocused)?.windowId;
+      return windows.filter(w => w.windowId === activeId);
+    }
+    return windows;
+  }
+
   isMultiGenomeContext(context = {}) {
-    const genomeWindows = this.getGenomeWindows(context);
-    if (genomeWindows.length >= 2) return true;
-    const mode = context?.workspaceScope?.mode;
-    return Boolean(mode && mode !== 'active');
+    return this.getScopedWindows(context).filter(w => !w.documentKind).length >= 2;
   }
 
   applyWindowRoutingParams(name, baseParameters, includeWindowRoutingParams = false) {
@@ -1016,6 +1036,7 @@ class DynamicToolsSnapshotAdapter {
       'list_skills',
       'get_skill',
       'list_available_tools',
+      'read_document',
       'get_working_directory',
       'set_working_directory',
       'download_internet_file',
@@ -1193,10 +1214,40 @@ class DynamicToolsSnapshotAdapter {
       .map(tool => tool.name);
   }
 
-  getRequiredToolNames(context = {}, options = {}) {
+  // Apply the same restrictions before ranking fills the budget and on subsequent lookups.
+  isToolAvailable(name, context = {}) {
+    if (context.applicationTools && !context.applicationTools.includes(name)) return false;
+    if (name === 'observe_ui' || name === 'interact_ui') {
+      return !context.benchmarkMode && Boolean(context.allowVisualTools);
+    }
+    if (['remember_memory', 'forget_memory', 'recall_memory'].includes(name)) {
+      return !context.benchmarkMode && Boolean(context.allowMemoryTools);
+    }
+    if (name === 'list_skills' || name === 'get_skill') return !context.benchmarkMode;
+    return true;
+  }
+
+  getRequiredToolNames(context = {}, options = {}, query = '') {
     const required = [];
-    if (this.isMultiGenomeContext(context)) {
+    const scoped = this.getScopedWindows(context);
+    const genomes = scoped.filter(w => !w.documentKind);
+    const hasData = context.hasData || context.genomeBrowser?.currentChromosome;
+    const hasGenome = genomes.some(w => w.genomeName || w.genomeId || w.headlessGenome || w.savedSummary);
+    if (hasGenome || (hasData && (genomes.length || !context.workspaceWindows?.length))) {
+      required.push('get_current_state', 'get_genome_info', 'get_sequence', 'find_gene_by_name', 'get_viewer_layout');
+    }
+    if (context.applicationTools || scoped.some(w => w.documentKind)) {
+      required.push('read_document');
+    }
+    if (genomes.length >= 2) {
       required.push('compare_genomes', 'run_on_tabs', 'list_genome_tabs');
+    }
+    if (context.allowVisualTools) required.push('observe_ui');
+    if (
+      context.allowMemoryTools &&
+      /\b(?:recall|what do you remember|(?:saved|previous) preferences?)\b|还记得|回忆|查找记忆|(?:之前|上次|保存的).*?偏好/i.test(query)
+    ) {
+      required.push('recall_memory');
     }
     if (options.includeSkills) {
       required.push('list_skills', 'get_skill');
@@ -1205,6 +1256,26 @@ class DynamicToolsSnapshotAdapter {
       required.push('assign_task_to_agent', 'get_agent_status');
     }
     return required;
+  }
+
+  getToolDiscoveryGuidance(context) {
+    const capabilities = [
+      ['read_document', 'document reading'],
+      ['manage_project', 'project management'],
+      ['recall_memory', 'long-term memory'],
+      ['set_viewer_layout', 'viewer layout'],
+      ['interact_ui', 'UI interaction'],
+      ['get_genome_info', 'genome analysis'],
+    ]
+      .filter(([name]) => this.toolsByName.has(name) && this.isToolAvailable(name, context))
+      .map(([, label]) => label);
+    return [
+      'The tools shown are a subset.',
+      capabilities.length ? `Discoverable capabilities include ${capabilities.join(', ')}.` : '',
+      'Before concluding a capability is missing, search with list_available_tools(query="...").',
+      'Once you know the name, use list_available_tools(tool_name="exact_name") to load an available tool',
+      'for the next call this turn. Respect scope, authorization and configuration limits.',
+    ].filter(Boolean).join(' ');
   }
 
   getRelevantPluginTools(query, maxTools = 10, context = {}) {
@@ -1466,17 +1537,8 @@ class DynamicToolsSnapshotAdapter {
     const genomeWindows = this.getGenomeWindows(context);
     let workspaceSection = '';
     if (!context.applicationTools && (genomeWindows.length >= 2 || (context.isWorkspaceChat && genomeWindows.length >= 1))) {
-      const scope = context.workspaceScope || { mode: 'active', windowIds: [] };
-      const genomeIds = new Set(genomeWindows.map(w => w.windowId));
-      const scopedSet = new Set(
-        scope.mode === 'all'
-          ? genomeWindows.map(w => w.windowId)
-          : scope.mode === 'selected'
-            ? (scope.windowIds || []).filter(id => genomeIds.has(id))
-            : [
-                context.activeWindowId || genomeWindows.find(w => w.isActiveInWorkspace || w.isFocused)?.windowId,
-              ].filter(id => genomeIds.has(id))
-      );
+      const scope = context.workspaceScope || { mode: context.isWorkspaceChat ? 'active' : 'all' };
+      const scopedSet = new Set(this.getScopedWindows(context).filter(w => !w.documentKind).map(w => w.windowId));
       const scopeLabel =
         scope.mode === 'all'
           ? `All Open Genomes (${genomeWindows.length})`
@@ -1503,12 +1565,14 @@ class DynamicToolsSnapshotAdapter {
       workspaceSection =
         `\n- Workspace Chat Scope: ${scopeLabel}\n` +
         `- ${hasExtras ? 'Genome tabs, background genomes and saved summaries' : 'Open Genome Tabs'} (${genomeWindows.length}):\n${windowLines.join('\n')}\n` +
-        `- Multi-Genome Rules: To operate on a single genome tab (read-only or mutating), call the target tool directly ` +
-        `with \`windowId\` (and optional \`expected_genome\`). ` +
-        `Use \`compare_genomes\` for a single-call comparative summary / gene presence matrix, ` +
-        `and use \`run_on_tabs\` only when running a read-only tool across multiple genome tabs in parallel (not for single-tab calls). ` +
-        `Only access genome data on tabs marked IN SCOPE. To include another tab, ask the user to change scope. ` +
-        `When multiple genomes are in scope, never run a mutating or navigation tool without an explicit \`windowId\`.`;
+        '- Only access genome data on tabs marked IN SCOPE. To include another tab, ask the user to change scope.';
+      if (scopedSet.size >= 2) {
+        workspaceSection +=
+          '\n- Multi-Genome Rules: To operate on a single genome tab, call the target tool directly ' +
+          'with `windowId` (and optional `expected_genome`). Use `compare_genomes` for a comparative summary ' +
+          'or gene presence matrix and `run_on_tabs` for parallel read-only calls (not for single-tab calls). ' +
+          'Always specify `windowId` for mutations and navigation.';
+      }
     }
 
     return `# CodeXomics - Enhanced Dynamic Tools System
@@ -1710,20 +1774,26 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
       const english = await options.translateQuery(userQuery);
       if (english) retrieval = this.rankRelevantTools(userQuery, context, english);
     }
-    let selectedTools = this.selectRelevantTools(userQuery, context, options.selectionLimit, retrieval);
     const directoryQuery = /\b(?:work(?:ing)?\s*dir(?:ectory)?|current\s+(?:dir(?:ectory)?|folder)|cwd|pwd)\b|工作目录|当前目录|保存路径|下载到哪里/i.test(userQuery);
     const downloadQuery = /\bdownload\b|下载/i.test(userQuery);
     const followUp = context.previousDownloadFailure && (directoryQuery || /\b(?:where|folder|path|retry)\b|哪里|路径|重试/i.test(userQuery));
     const multiGenomeMode = this.isMultiGenomeContext(context);
     const alwaysIncludedNames = [
-      ...(directoryQuery || downloadQuery || followUp ? ['get_working_directory'] : []),
       ...(downloadQuery || followUp ? ['download_internet_file'] : []),
       ...(followUp ? ['set_working_directory'] : []),
       ...this.getResidentToolNames(context),
-      ...this.getRequiredToolNames(context, options),
+      ...this.getRequiredToolNames(context, options, userQuery),
     ];
-    for (const name of alwaysIncludedNames) {
-      if (selectedTools.some(tool => tool.name === name)) continue;
+    // Reserve the dynamic limit for additional, usable matches, including explicit workspace actions.
+    const required = new Set(alwaysIncludedNames.filter(name => this.isToolAvailable(name, context)));
+    const selectedTools = this.selectRelevantTools(
+      userQuery,
+      context,
+      options.selectionLimit,
+      retrieval,
+      { reserved: required, eligible: name => this.isToolAvailable(name, context) }
+    );
+    for (const name of required) {
       const candidate = this.toolsByName.get(name);
       if (candidate) {
         selectedTools.push({
@@ -1732,16 +1802,12 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
         });
       }
     }
-    if (context.applicationTools) {
-      const local = new Set(context.applicationTools);
-      selectedTools = selectedTools.filter(tool => local.has(tool.name));
-    }
     const nativeTools = selectedTools
       .map(tool => this.toNativeFunctionTool(tool, { includeWindowRoutingParams: multiGenomeMode }))
       .filter(Boolean);
     return {
       systemPrompt: this.buildPrompt(selectedTools, context, options.nativeFunctionCalling ? nativeTools : []) +
-        '\nTools shown are a subset. Distinguish scope, authorization and configuration errors from missing capabilities.' +
+        (required.has('list_available_tools') ? '\n' + this.getToolDiscoveryGuidance(context) : '') +
         (context.applicationTools ? ' No genome is in scope. File operations do not require a genome.' : '') +
         (directoryQuery || downloadQuery || followUp ?
           ' Use get_working_directory for folder questions. Do not change folders without a request. For one paper download one PDF, give it a .pdf filename and try a mirror only after a source failure. Never retry local write errors with another URL.' : '') +
@@ -1767,7 +1833,9 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
   async generateNonDynamicSystemPrompt(context = {}) {
     const allowCoordination = this.isAgentSystemEnabled(context);
     const allTools = await this.getAllTools();
-    const tools = allTools.filter(tool => allowCoordination || tool.category !== 'coordination');
+    const tools = allTools.filter(tool =>
+      (allowCoordination || tool.category !== 'coordination') && this.isToolAvailable(tool.name, context)
+    );
     return {
       systemPrompt: this.buildPrompt(tools, context),
       toolsUsed: tools.map(tool => tool.name),

@@ -596,6 +596,7 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
 
       const first = await service.observeUi({ target: 'current_view', reason: 'Baseline check' });
       expect(first.observationId).toBe('obs_1');
+      expect(first.guidance).toContain('visualDiagnostics');
       expect(first.visualDiff).toBeUndefined();
       expect(first.visualDiagnostics.status).toBe('issue');
 
@@ -603,6 +604,7 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
       app.currentPosition = { start: 1000, end: 4000 };
       const second = await service.observeUi({ target: 'current_view', reason: 'Verify after zoom' });
       expect(second.observationId).toBe('obs_2');
+      expect(second.guidance).toBeUndefined();
       expect(second.visualDiff).toBeDefined();
       expect(second.visualDiff.comparedToObservationId).toBe('obs_1');
       expect(second.visualDiff.changed).toBe(true);

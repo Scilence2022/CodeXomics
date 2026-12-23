@@ -4,6 +4,7 @@ version: '1.0.0'
 category: system
 intent: system_management
 priority: 1
+resident: true
 surfaces: [chatbox]
 keywords: ['working directory', 'work dir', 'working dir', 'workdir', 'current directory', 'cwd', 'pwd', '工作目录', '当前目录', '下载到哪里', '保存路径']
 enabled: true

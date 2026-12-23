@@ -22,6 +22,46 @@ function withRealPrompt(spec) {
 }
 
 describe('multilingual chat tool requests', () => {
+  it('offers visual inspection for an implicit follow-up and loads interaction only on exact lookup', async () => {
+    const { chatManager: chat } = withRealPrompt({});
+    chat.llmConfigManager.supportsVision = () => true;
+    chat.getChatboxModelSelection = () => ({ providerKey: 'openai', model: 'gpt-4o' });
+    chat.currentMessage = '现在好点了吗';
+    const prompt = await chat.buildSystemMessage();
+    const nativeNames = () => chat.currentNativeTools.map(tool => tool.function.name);
+    const selectedNames = () => chat.lastSystemPromptMetadata.selectedTools.map(tool => tool.name);
+    expect(prompt).toContain('list_available_tools(query=');
+    expect(prompt).toContain('list_available_tools(tool_name="interact_ui")');
+    expect(prompt).not.toContain('visualDiagnostics');
+    expect(nativeNames()).toContain('observe_ui');
+    expect(nativeNames()).toEqual(selectedNames());
+    expect(nativeNames()).not.toContain('interact_ui');
+    await chat.listAvailableTools({ query: 'interact_ui' });
+    expect(nativeNames()).not.toContain('interact_ui');
+    await chat.listAvailableTools({ tool_name: 'interact_ui' });
+    expect(nativeNames().at(-1)).toBe('interact_ui');
+    expect(nativeNames()).toEqual(selectedNames());
+  });
+
+  it('keeps unavailable tools out of prompts, exact lookups and rejected-call recovery', async () => {
+    const { chatManager: chat } = withRealPrompt({});
+    chat.llmConfigManager.supportsVision = () => false;
+    chat.currentMessage = '看看界面 observe_ui interact_ui recall_memory';
+    const prompt = await chat.buildSystemMessage();
+    expect(prompt).not.toMatch(/observe_ui|interact_ui|recall_memory/);
+    for (const name of ['observe_ui', 'interact_ui', 'recall_memory']) {
+      expect((await chat.listAvailableTools({ tool_name: name })).total_tools).toBe(0);
+      const rejected = chat.analyzeLLMResponse('', chat.currentMessage, {
+        analyzed: { toolCalls: [{ tool_name: name, parameters: {} }] },
+        modelIntent: new Map([[0, true]]),
+      });
+      expect(rejected.invalidToolCalls.map(call => call.tool_name)).toContain(name);
+      expect(chat.expandAdvertisedToolsForRejectedCalls(rejected).expanded).toBe(false);
+      expect(chat.lastSystemPromptMetadata.selectedTools.map(tool => tool.name)).not.toContain(name);
+      expect(chat.currentNativeTools.map(tool => tool.function.name)).not.toContain(name);
+    }
+  });
+
   it.each([
     '请帮我关闭当前视图',
     '把当前视图关掉',
