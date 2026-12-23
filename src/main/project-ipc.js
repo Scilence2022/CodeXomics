@@ -15,7 +15,7 @@ const { randomUUID } = require('crypto');
 const { TextDecoder } = require('node:util');
 const path = require('path');
 const fs = require('fs');
-const { updateRecentProjectsMenu } = require('./menu-builder');
+const { updateRecentProjectsMenu, updateProjectManagerMenuState } = require('./menu-builder');
 const { dispatchProjectManagerAction, dispatchProjectTool } = require('./project-manager-dispatch');
 const {
   FILE_CAPABILITIES,
@@ -2136,6 +2136,19 @@ function registerProjectIpcHandlers(deps) {
         });
       }
     });
+  });
+  // Sync Project Manager menu checked/enabled states from renderer
+  ipcMain.on('project-manager-menu-state', (event, state) => {
+    if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'project-manager.html'))) {
+      return;
+    }
+    const targetWindow =
+      deps.getProjectManagerWindow?.() ||
+      BrowserWindow.fromWebContents(event.sender) ||
+      BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
+    if (targetWindow && !targetWindow.isDestroyed?.()) {
+      updateProjectManagerMenuState(targetWindow, state);
+    }
   });
 }
 

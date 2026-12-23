@@ -924,12 +924,20 @@
             if (projectManagerWindow) projectManagerWindow.exportProjectAsJSON();
           });
 
+          ipcRenderer.on('menu-export-handoff-bundle', () => {
+            if (projectManagerWindow) projectManagerWindow.exportHandoffBundleFromUI();
+          });
+
           ipcRenderer.on('menu-import-files', (event, filePaths) => {
             if (projectManagerWindow) projectManagerWindow.importFiles(filePaths);
           });
 
           ipcRenderer.on('menu-import-project', (event, filePath) => {
             if (projectManagerWindow) projectManagerWindow.importProject(filePath);
+          });
+
+          ipcRenderer.on('menu-import-handoff-bundle', () => {
+            if (projectManagerWindow) projectManagerWindow.importHandoffBundleFromUI();
           });
 
           ipcRenderer.on('menu-close-project', () => {
@@ -1000,6 +1008,22 @@
             if (projectManagerWindow) projectManagerWindow.toggleDetailsPanel();
           });
 
+          ipcRenderer.on('menu-toggle-stats-panel', () => {
+            if (projectManagerWindow) projectManagerWindow.toggleStatsPanel();
+          });
+
+          ipcRenderer.on('menu-toggle-compact-tree', () => {
+            if (projectManagerWindow) projectManagerWindow.toggleCompactTreeMode();
+          });
+
+          ipcRenderer.on('menu-toggle-simple-mode', () => {
+            if (projectManagerWindow) projectManagerWindow.toggleCompactMode();
+          });
+
+          ipcRenderer.on('menu-toggle-header', () => {
+            if (projectManagerWindow) projectManagerWindow.toggleHeaderCollapse();
+          });
+
           // Project Menu Events
           ipcRenderer.on('menu-project-properties', () => {
             if (projectManagerWindow) projectManagerWindow.showProjectProperties();
@@ -1007,6 +1031,30 @@
 
           ipcRenderer.on('menu-project-statistics', () => {
             if (projectManagerWindow) projectManagerWindow.showProjectStatistics();
+          });
+
+          ipcRenderer.on('menu-analyze-project', () => {
+            if (projectManagerWindow) projectManagerWindow.analyzeProject();
+          });
+
+          ipcRenderer.on('menu-project-chats', () => {
+            if (projectManagerWindow) projectManagerWindow.openProjectChats();
+          });
+
+          ipcRenderer.on('menu-project-knowledge', () => {
+            if (projectManagerWindow) projectManagerWindow.openProjectKnowledgeManager();
+          });
+
+          ipcRenderer.on('menu-sync-knowledge-folder', () => {
+            if (projectManagerWindow) projectManagerWindow.syncProjectKnowledgeFolderFromUI();
+          });
+
+          ipcRenderer.on('menu-revision-history', () => {
+            if (projectManagerWindow) projectManagerWindow.openRevisionHistoryModal();
+          });
+
+          ipcRenderer.on('menu-linked-history', () => {
+            if (projectManagerWindow) projectManagerWindow.openProjectHistoryModal();
           });
 
           ipcRenderer.on('menu-create-folder', () => {
@@ -1023,6 +1071,14 @@
 
           ipcRenderer.on('menu-clean-empty-folders', () => {
             if (projectManagerWindow) projectManagerWindow.cleanEmptyFolders();
+          });
+
+          ipcRenderer.on('menu-rename-project', () => {
+            if (projectManagerWindow) projectManagerWindow.renameProject(projectManagerWindow.currentProject?.id);
+          });
+
+          ipcRenderer.on('menu-duplicate-project', () => {
+            if (projectManagerWindow) projectManagerWindow.duplicateProject(projectManagerWindow.currentProject?.id);
           });
 
           ipcRenderer.on('menu-backup-project', () => {
@@ -1042,6 +1098,10 @@
           });
 
           // Tools Menu Events
+          ipcRenderer.on('menu-storage-health', () => {
+            if (projectManagerWindow) projectManagerWindow.openStorageHealthModal();
+          });
+
           ipcRenderer.on('menu-validate-files', () => {
             if (projectManagerWindow) projectManagerWindow.validateFiles();
           });
