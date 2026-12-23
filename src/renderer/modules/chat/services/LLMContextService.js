@@ -752,6 +752,20 @@ class LLMContextService {
       }
     }
 
+    // When the user asks for visual optimization, readability checks, or
+    // publication-ready layout and a vision-capable model is active, do not
+    // terminate immediately after a single adjustment tool — let the agent
+    // re-observe and verify the rendered result.
+    if (
+      this.chatManager?.isCurrentModelVisionCapable?.() &&
+      !this.chatManager?.isBenchmarkMode?.() &&
+      /\b(clearer|readable|readability|overlap|overlapping|crowded|cluttered|publication|verify\s+visually|check\s+how\s+it\s+looks|make\s+it\s+look)\b|更清晰|清晰|优化.*?(?:展示|显示|视图|布局)|论文插图|标签重叠|确认.*?(?:效果|显示|渲染)/i.test(
+        message || ''
+      )
+    ) {
+      return false;
+    }
+
     // Simple task patterns that typically complete with one tool call
     const singleExecutionPatterns = [
       // Search patterns
@@ -2004,6 +2018,8 @@ Workspace UI Actions (shared with the Command Palette):
   - set_panel_layout: Move sidebar/chatbox left or right, or dock sequence_track right or bottom; call once per panel
   - get_viewer_layout: Read the active viewer layout preset (genes_bottom, genes_right, plasmid_bottom, plasmid_right, or null when custom) and preset availability
   - set_viewer_layout: Apply one of the 4 viewer layout presets atomically (genes_bottom, genes_right, plasmid_bottom, plasmid_right), ensuring tracks are visible and sequence is expanded and docked
+  - observe_ui: Visually inspect the rendered CodeXomics interface on demand (in memory, never saved to disk) to check readability, label overlap, layout clarity, or rendering issues; pass annotateElements=true to discover numbered interactive elements
+  - interact_ui: Perform a controlled UI interaction (click, set_value, select_option, toggle, scroll, hover, focus) on an element discovered via observe_ui(annotateElements=true) or viewport (x, y) for third-party plugins and controls not covered by dedicated tools
 
 Track Settings:
   - get_track_settings: Get current settings for a specific track type
@@ -3070,6 +3086,102 @@ ${this.chatManager.getPluginSystemInfo()}`;
               resultDisplay += `<span style="color: #4CAF50;">Status: Success</span>`;
             }
           }
+        } else if (result.tool === 'observe_ui' && resultData) {
+          const obs = resultData.__codexomicsVisualObservation || null;
+          const obsId = resultData.observationId ? this.chatManager.escapeHtml(resultData.observationId) : '';
+          const targetLabel = this.chatManager.escapeHtml(resultData.resolvedTarget || resultData.target || 'current_view');
+          const detailLabel = this.chatManager.escapeHtml(resultData.detail || 'auto');
+          const reasonText = resultData.reason ? this.chatManager.escapeHtml(resultData.reason) : '';
+          const dims =
+            resultData.image?.width && resultData.image?.height
+              ? `${resultData.image.width}×${resultData.image.height}`
+              : '';
+          const sizeKb = resultData.image?.sizeBytes
+            ? `${(resultData.image.sizeBytes / 1024).toFixed(1)} KB`
+            : '';
+          const metaParts = [obsId, targetLabel, detailLabel, dims, sizeKb].filter(Boolean).join(' · ');
+          const diag = resultData.visualDiagnostics || null;
+          const diff = resultData.visualDiff || null;
+
+          resultDisplay += `<div style="margin-top: 6px; padding: 8px 10px; background: var(--bg-secondary, #f5f7fa); border-radius: 6px; border: 1px solid var(--border-color, #e0e4ea); font-size: 0.9em;">`;
+          resultDisplay += `<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-primary, #222);">`;
+          resultDisplay += `<i class="fas fa-eye" style="color: #1976d2;"></i>`;
+          resultDisplay += `<span><strong>Visual Observation</strong> <span style="opacity: 0.75;">(${metaParts})</span></span>`;
+          if (diag?.status) {
+            const diagColor = diag.status === 'issue' ? '#c62828' : diag.status === 'warning' ? '#b26a00' : '#2e7d32';
+            const diagBg = diag.status === 'issue' ? '#ffebee' : diag.status === 'warning' ? '#fff8e1' : '#e8f5e9';
+            resultDisplay += `<span style="font-size: 0.8em; padding: 1px 6px; border-radius: 10px; background: ${diagBg}; color: ${diagColor}; font-weight: 600;">${this.chatManager.escapeHtml(diag.status.toUpperCase())}</span>`;
+          }
+          if (diff) {
+            const diffBadgeColor = diff.changed ? '#1565c0' : '#616161';
+            const diffBadgeBg = diff.changed ? '#e3f2fd' : '#eeeeee';
+            const diffLabel =
+              diff.changedPixelRatio !== null && diff.changedPixelRatio !== undefined
+                ? `Δ ${(diff.changedPixelRatio * 100).toFixed(1)}% vs ${diff.comparedToObservationId}`
+                : `${diff.changed ? 'Changed' : 'Unchanged'} vs ${diff.comparedToObservationId}`;
+            resultDisplay += `<span style="font-size: 0.8em; padding: 1px 6px; border-radius: 10px; background: ${diffBadgeBg}; color: ${diffBadgeColor};">${this.chatManager.escapeHtml(diffLabel)}</span>`;
+          }
+          resultDisplay += `</div>`;
+          if (reasonText) {
+            resultDisplay += `<div style="margin-top: 4px; color: var(--text-secondary, #555);">Reason: ${reasonText}</div>`;
+          }
+          if (diff?.summary) {
+            resultDisplay += `<div style="margin-top: 4px; color: var(--text-secondary, #555); font-size: 0.86em;">${this.chatManager.escapeHtml(diff.summary)}</div>`;
+          }
+          if (Array.isArray(diag?.issues) && diag.issues.length > 0) {
+            resultDisplay += `<div style="margin-top: 4px; font-size: 0.85em;">`;
+            for (const issue of diag.issues) {
+              const color = issue.severity === 'issue' ? '#c62828' : '#b26a00';
+              resultDisplay += `<div style="color: ${color};">• ${this.chatManager.escapeHtml(issue.message || issue.code)}</div>`;
+            }
+            resultDisplay += `</div>`;
+          }
+          if (resultData.uiContext?.redactedSensitiveFields > 0) {
+            resultDisplay += `<div style="margin-top: 4px; color: #6a1b9a; font-size: 0.85em;"><i class="fas fa-shield-alt"></i> Redacted ${resultData.uiContext.redactedSensitiveFields} sensitive field(s) before capture</div>`;
+          }
+          if (resultData.visionAttached === false && resultData.visionUnavailableReason) {
+            resultDisplay += `<div style="margin-top: 4px; color: #b26a00; font-size: 0.85em;">${this.chatManager.escapeHtml(resultData.visionUnavailableReason)}</div>`;
+          }
+          if (obs?.dataUrl && obs.dataUrl.startsWith('data:image/')) {
+            resultDisplay += `<details style="margin-top: 6px;"><summary style="cursor: pointer; color: #1976d2; font-size: 0.88em;">View captured frame (in-memory only)</summary>`;
+            resultDisplay += `<div style="margin-top: 6px;"><img src="${obs.dataUrl}" alt="UI visual observation (${targetLabel})" style="max-width: 100%; max-height: 260px; border-radius: 4px; border: 1px solid var(--border-color, #ddd); display: block;" /></div>`;
+            resultDisplay += `</details>`;
+          }
+          resultDisplay += `</div>`;
+        } else if (result.tool === 'interact_ui' && resultData) {
+          const actionLabel = this.chatManager.escapeHtml(String(resultData.action || 'interact').toUpperCase());
+          const targetInfo = resultData.target || {};
+          const targetLabel = this.chatManager.escapeHtml(targetInfo.label || targetInfo.elementId || targetInfo.tag || 'UI element');
+          const idBadge = targetInfo.elementId ? ` · ${this.chatManager.escapeHtml(targetInfo.elementId)}` : '';
+          const reasonText = resultData.reason ? this.chatManager.escapeHtml(resultData.reason) : '';
+          const obs = resultData.__codexomicsVisualObservation || null;
+          const verifyDiff = resultData.visualVerification?.visualDiff || null;
+
+          resultDisplay += `<div style="margin-top: 6px; padding: 8px 10px; background: var(--bg-secondary, #f5f7fa); border-radius: 6px; border: 1px solid var(--border-color, #e0e4ea); font-size: 0.9em;">`;
+          resultDisplay += `<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-primary, #222);">`;
+          resultDisplay += `<i class="fas fa-mouse-pointer" style="color: #7b1fa2;"></i>`;
+          resultDisplay += `<span style="font-size: 0.8em; padding: 1px 6px; border-radius: 10px; background: #f3e5f5; color: #6a1b9a; font-weight: 600;">${actionLabel}</span>`;
+          resultDisplay += `<span><strong>${targetLabel}</strong><span style="opacity: 0.7;">${idBadge}</span></span>`;
+          if (targetInfo.inPlugin) {
+            resultDisplay += `<span style="font-size: 0.78em; padding: 1px 6px; border-radius: 10px; background: #ede7f6; color: #4527a0;">Plugin UI</span>`;
+          }
+          if (verifyDiff) {
+            const diffText =
+              verifyDiff.changedPixelRatio !== null && verifyDiff.changedPixelRatio !== undefined
+                ? `Δ ${(verifyDiff.changedPixelRatio * 100).toFixed(1)}% vs ${verifyDiff.comparedToObservationId}`
+                : `${verifyDiff.changed ? 'Changed' : 'Unchanged'} vs ${verifyDiff.comparedToObservationId}`;
+            resultDisplay += `<span style="font-size: 0.8em; padding: 1px 6px; border-radius: 10px; background: #e3f2fd; color: #1565c0;">${this.chatManager.escapeHtml(diffText)}</span>`;
+          }
+          resultDisplay += `</div>`;
+          if (reasonText) {
+            resultDisplay += `<div style="margin-top: 4px; color: var(--text-secondary, #555);">Reason: ${reasonText}</div>`;
+          }
+          if (obs?.dataUrl && obs.dataUrl.startsWith('data:image/')) {
+            resultDisplay += `<details style="margin-top: 6px;"><summary style="cursor: pointer; color: #1976d2; font-size: 0.88em;">View post-interaction frame (in-memory only)</summary>`;
+            resultDisplay += `<div style="margin-top: 6px;"><img src="${obs.dataUrl}" alt="Post-interaction visual verification" style="max-width: 100%; max-height: 240px; border-radius: 4px; border: 1px solid var(--border-color, #ddd); display: block;" /></div>`;
+            resultDisplay += `</details>`;
+          }
+          resultDisplay += `</div>`;
         } else if (
           result.tool === 'list_available_tools' &&
           resultData &&

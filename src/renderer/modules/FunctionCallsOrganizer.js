@@ -72,6 +72,8 @@ class FunctionCallsOrganizer {
           'toggle_top_banner',
           'list_ui_actions',
           'run_ui_action',
+          'observe_ui',
+          'interact_ui',
           'switch_ui_style',
           'get_track_settings',
           'set_track_settings',

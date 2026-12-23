@@ -199,6 +199,16 @@ class ToolCapabilityPolicy {
         policy: 'always_allowed',
       },
 
+      visual_observation: {
+        tools: ['observe_ui'],
+        policy: 'bounded_visual_observation',
+      },
+
+      visual_interaction: {
+        tools: ['interact_ui'],
+        policy: 'bounded_visual_interaction',
+      },
+
       sequence_editing_actions: {
         tools: [
           'copy_sequence',

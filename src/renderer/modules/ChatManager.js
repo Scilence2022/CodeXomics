@@ -252,6 +252,35 @@ class ChatManager {
     return this.services.transcript;
   }
 
+  getVisualPerceptionService() {
+    if (!this.services) this.services = {};
+    if (!this.services.visualPerception) {
+      const ServiceClass =
+        (typeof window !== 'undefined' && window.VisualPerceptionService) ||
+        (typeof globalThis !== 'undefined' && globalThis.VisualPerceptionService) ||
+        (typeof module !== 'undefined' && module.exports ? require('./chat/services/VisualPerceptionService') : null);
+      if (!ServiceClass) throw new Error('VisualPerceptionService is required before ChatManager');
+      this.services.visualPerception = new ServiceClass(this.app, this);
+    }
+    return this.services.visualPerception;
+  }
+
+  isCurrentModelVisionCapable() {
+    try {
+      return this.getVisualPerceptionService().isCurrentModelVisionCapable();
+    } catch {
+      return false;
+    }
+  }
+
+  observeUi(parameters) {
+    return this.getVisualPerceptionService().observeUi(parameters);
+  }
+
+  interactUi(parameters) {
+    return this.getVisualPerceptionService().interactUi(parameters);
+  }
+
   getChatHistoryService() {
     this.services ??= {};
     if (!this.services.history) {
@@ -284,6 +313,7 @@ class ChatManager {
       ['researchProgress', 'ResearchProgressService'],
       ['skill', 'SkillService'],
       ['transcript', 'ConversationTranscriptService'],
+      ['visualPerception', 'VisualPerceptionService'],
     ];
 
     for (const [key, className] of serviceDefinitions) {
@@ -4835,6 +4865,7 @@ class ChatManager {
           'Model requests are disabled in Settings → Assistant Access.'
       );
     }
+    this.services?.visualPerception?.beginTurn?.();
     const activity = this.benchmarkAutomationActive ? null : this.app?.activityLog;
     const turn = { action: 'turn' };
     // Set up the AbortController. The loop keeps its own reference so its
@@ -6006,6 +6037,13 @@ class ChatManager {
     // ─── Tool-specific sanitization rules ───────────────────────────────
 
     switch (toolName) {
+      case 'observe_ui':
+      case 'interact_ui':
+        // Defense in depth: raw image bytes ride in the non-enumerable
+        // __codexomicsVisualObservation carrier and must never enter JSON text.
+        delete sanitized.imageData;
+        delete sanitized.dataUrl;
+        break;
       case 'list_primers':
         if (Array.isArray(sanitized.primers) && JSON.stringify(sanitized.primers).length > 24 * 1024) {
           sanitized.primers = sanitized.primers.map(({ id, name, bindingSiteCount, predictionsCached }) => ({
@@ -6666,13 +6704,29 @@ class ChatManager {
         signal?.throwIfAborted();
         console.log('🔧 [buildSystemMessage] Generated prompt data:', promptData);
 
+        const rawNativeTools = Array.isArray(promptData.nativeTools) ? promptData.nativeTools : [];
+        // Only advertise observe_ui and visual self-correction guidance when
+        // the active model supports image inputs (and never during benchmarks).
+        const allowVisualTools = !this.isBenchmarkMode() && this.isCurrentModelVisionCapable();
+        this.currentNativeTools = allowVisualTools
+          ? rawNativeTools
+          : rawNativeTools.filter(tool => {
+              const name = tool?.function?.name || tool?.name;
+              return name !== 'observe_ui' && name !== 'interact_ui';
+            });
+        const hasObserveUi = this.currentNativeTools.some(tool => (tool?.function?.name || tool?.name) === 'observe_ui');
+        const visualGuidance =
+          allowVisualTools && hasObserveUi
+            ? this.getVisualPerceptionService().getVisualPerceptionGuidance()
+            : '';
+
         // Apply section configuration filtering to dynamic prompt
         const configuredPrompt = await this.applySystemPromptSectionConfig(
           promptData.systemPrompt,
           sectionConfig,
           currentUserQuery
         );
-        const extraContext = `${skillIndex}${longTermMemory}`.trim();
+        const extraContext = [skillIndex, longTermMemory, visualGuidance].filter(Boolean).join('\n\n').trim();
         const filteredPrompt = extraContext ? `${configuredPrompt}\n\n${extraContext}` : configuredPrompt;
         const metadata = await this.createSystemPromptMetadata({
           mode: 'dynamic',
@@ -6682,7 +6736,6 @@ class ChatManager {
           userQuery: lastUserQuery,
         });
         signal?.throwIfAborted();
-        this.currentNativeTools = Array.isArray(promptData.nativeTools) ? promptData.nativeTools : [];
         this.lastSystemPromptMetadata = metadata;
         return filteredPrompt;
       } catch (error) {
@@ -8992,6 +9045,8 @@ TOOL AVAILABILITY:
         'set_circular_genome_settings',
         'list_ui_actions',
         'run_ui_action',
+        'observe_ui',
+        'interact_ui',
       ],
     };
 
@@ -9341,6 +9396,8 @@ ${coreTools}
       toggle_top_banner: () => this.toggleTopBanner(parameters),
       list_ui_actions: () => this.listUiActions(parameters),
       run_ui_action: () => this.runUiAction(parameters),
+      observe_ui: () => this.observeUi(parameters),
+      interact_ui: () => this.interactUi(parameters),
       toggle_gel_electrophoresis: () => this.services.ui.toggleGelElectrophoresis(parameters),
       toggle_dna_marker_browser: () => this.services.ui.toggleDnaMarkerBrowser(parameters),
       toggle_restriction_enzyme_browser: () => this.services.ui.toggleRestrictionEnzymeBrowser(parameters),
@@ -10108,6 +10165,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'set_circular_genome_settings',
       'list_ui_actions',
       'run_ui_action',
+      'observe_ui',
+      'interact_ui',
     ];
 
     // Add plugin functions if available

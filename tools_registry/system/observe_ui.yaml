@@ -1,0 +1,135 @@
+name: observe_ui
+version: 1.0.0
+description: 'Capture an in-memory visual observation of the rendered CodeXomics interface (current view, genome tracks, a single track, plasmid view, active dialog, sidebar, local region, or full application) together with compact structured UI state. Use this on demand when visual inspection is needed to check readability, label overlap, layout clarity, rendering issues, or whether a UI change looks right. Never writes to disk; use capture_snapshot when the user asks to save or export a screenshot file.'
+category: system
+subcategory: interface_controls
+surfaces:
+  - chatbox
+keywords:
+  - observe ui
+  - inspect ui
+  - look at screen
+  - look at view
+  - visual check
+  - visual inspection
+  - see the interface
+  - check layout
+  - check rendering
+  - label overlap
+  - overlapping labels
+  - readability
+  - crowded
+  - publication figure
+  - 看看界面
+  - 看一下界面
+  - 视觉检查
+  - 检查界面
+  - 检查显示效果
+  - 标签重叠
+  - 遮挡
+  - 更清晰
+  - 论文插图
+priority: 2
+execution:
+  type: client
+  timeout: 15000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    target:
+      type: string
+      description: 'Rendered UI area to observe. Defaults to "current_view" (active genome tracks or plasmid map) to minimize noise and protect privacy.'
+      enum:
+        - current_view
+        - tracks
+        - track
+        - plasmid_view
+        - active_dialog
+        - sidebar
+        - region
+        - full_application
+      default: current_view
+    trackType:
+      type: string
+      description: 'Track type to inspect when target is "track" (for example genes, reads, gc, sequence, variants, wigTracks, primers, proteins, actions, blast).'
+    region:
+      type: object
+      description: 'Local viewport rectangle in CSS pixels when target is "region".'
+      properties:
+        x:
+          type: number
+          description: 'Left coordinate in CSS pixels'
+        y:
+          type: number
+          description: 'Top coordinate in CSS pixels'
+        width:
+          type: number
+          description: 'Width in CSS pixels (minimum 16)'
+        height:
+          type: number
+          description: 'Height in CSS pixels (minimum 16)'
+      required:
+        - x
+        - y
+        - width
+        - height
+    detail:
+      type: string
+      description: 'Image resolution/compression level. Use "low" for quick layout checks, "auto" (default) for general inspection, or "high" for dense labels or fine visual detail.'
+      enum:
+        - low
+        - auto
+        - high
+      default: auto
+    reason:
+      type: string
+      description: 'Brief explanation of why visual inspection is needed (shown transparently to the user in ChatBox).'
+    compareTo:
+      type: string
+      description: 'Optional prior observationId (e.g. "obs_1") to compare before/after visual and UI state changes against. Defaults to the most recent observation of the same target in the current turn; pass "none" to skip comparison.'
+    annotateElements:
+      type: boolean
+      description: 'When true, discovers visible interactive UI elements (including third-party plugin controls), draws numbered Set-of-Mark boxes on the in-memory image, and returns interactiveElements[] handles (el_1, el_2, ...) for use with interact_ui.'
+      default: false
+  required: []
+sample_usages:
+  - user_query: 'Check whether the gene labels in the current view are overlapping and adjust the view to make it clearer.'
+    tool_call: 'observe_ui(target="current_view", detail="auto", reason="Check gene label overlap and visual readability")'
+    expected_result: 'Returns an in-memory rendered image of the current view along with structured UI state (active view, coordinates, visible tracks, layout).'
+  - user_query: 'Why can I not see the track I just opened?'
+    tool_call: 'observe_ui(target="tracks", detail="low", reason="Check whether the track is collapsed, scrolled out of view, or occluded")'
+    expected_result: 'Returns a compact visual observation of the genome tracks viewport and structured track visibility metadata.'
+  - user_query: 'Look closely at the plasmid map labels to see if they are crowded.'
+    tool_call: 'observe_ui(target="plasmid_view", detail="high", reason="Inspect plasmid map label density and collisions")'
+    expected_result: 'Returns a high-detail visual observation of the plasmid view and current UI metadata.'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances:
+    - get_current_state
+    - get_viewer_layout
+    - capture_snapshot
+  alternatives: []
+  prerequisites: []
+  follow_up:
+    - capture_snapshot
+metadata:
+  usage_count: 0
+  success_rate: 0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - system
+    - interface_controls
+    - visual_perception
+    - ui_inspection
+  complexity: moderate
+  usage_pattern: occasional
+returns:
+  success: 'boolean - Whether visual observation succeeded'
+  result: 'object - Structured UI metadata (observationId, target, resolvedTarget, detail, reason, capturedAt, visionAttached, image dimensions/size, uiContext, visualDiagnostics for blank/occluded/collapsed/off-screen anomalies, visualDiff for before/after pixel and UI-state comparison, and interactiveElements[] when annotateElements=true). When the active model supports vision, the rendered image is attached in memory for multimodal reasoning and never saved to disk.'
+  error: 'string - Error message if success is false'

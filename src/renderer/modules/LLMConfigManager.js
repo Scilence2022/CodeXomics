@@ -1394,6 +1394,10 @@ class LLMConfigManager {
     return llmModules.ProviderModelCatalog.contextWindow(this, providerKey, model);
   }
 
+  supportsVision(providerKey, model) {
+    return llmModules.ProviderModelCatalog.supportsVision(this, providerKey, model);
+  }
+
   fetchProviderModels(providerKey, config, includeLimits) {
     return llmModules.ProviderModelCatalog.fetchProviderModels(this, providerKey, config, includeLimits);
   }
