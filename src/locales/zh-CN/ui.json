@@ -3642,6 +3642,10 @@
     "Low (2)": "低 (2)",
     "Minimal (1)": "最低 (1)",
     "All Scopes": "全部作用域",
-    "All Categories": "全部分类"
+    "All Categories": "全部分类",
+    "Project Knowledge Base": "项目知识库",
+    "Open Knowledge Base": "打开知识库",
+    "Sync Folder": "同步文件夹",
+    "Search project knowledge...": "搜索项目知识..."
   }
 }
