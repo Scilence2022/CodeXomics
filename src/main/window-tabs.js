@@ -1345,16 +1345,40 @@ function showWindowTabContextMenu(sender, options = {}) {
   return { success: true };
 }
 
-function buildNewTabMenuTemplate(hostWindow) {
+async function buildNewTabMenuTemplate(hostWindow) {
   const workspace = workspaceHostManager.getWorkspaceForHost(hostWindow);
   if (!workspace || !workspace.viewIds.length) return [];
 
   const activeViewId = workspace.activeViewId || workspace.viewIds[0];
   const getSource = () => workspaceHostManager.getViewHandle(activeViewId);
+  const wm = getWindowManagement();
   const invoke = method => () => {
-    const wm = getWindowManagement();
-    if (typeof wm?.[method] === 'function') wm[method]();
+    const currentWm = getWindowManagement();
+    if (typeof currentWm?.[method] === 'function') currentWm[method]();
   };
+
+  let referenceSubmenu = null;
+  const source = getSource();
+  if (source && typeof wm?.getReferenceLibraryMenuTemplate === 'function') {
+    try {
+      referenceSubmenu = await wm.getReferenceLibraryMenuTemplate(source);
+    } catch (error) {
+      console.error('[WindowTabs] Failed to build Saved References submenu:', error);
+    }
+  }
+
+  const referenceMenuItem =
+    Array.isArray(referenceSubmenu) && referenceSubmenu.length
+      ? {
+          id: 'new-reference-library-tab',
+          label: translateLabel('Saved References'),
+          submenu: referenceSubmenu,
+        }
+      : {
+          id: 'new-reference-library-tab',
+          label: translateLabel('Saved References'),
+          enabled: false,
+        };
 
   return [
     {
@@ -1378,27 +1402,18 @@ function buildNewTabMenuTemplate(hostWindow) {
       label: translateLabel('Deep Gene Research'),
       click: invoke('createDeepGeneResearchWindow'),
     },
-    {
-      id: 'new-reference-library-tab',
-      label: translateLabel('Saved References'),
-      click: () => {
-        const wm = getWindowManagement();
-        const source = getSource();
-        if (source && typeof wm?.showReferenceLibrary === 'function') {
-          wm.showReferenceLibrary(source);
-        }
-      },
-    },
+    referenceMenuItem,
   ];
 }
 
-function showNewTabMenu(sender, options = {}) {
+async function showNewTabMenu(sender, options = {}) {
   if (typeof Menu?.buildFromTemplate !== 'function') return { success: false, error: 'Menu unavailable' };
   const hostWindow = BrowserWindow.fromWebContents(sender);
   if (!hostWindow || hostWindow.isDestroyed() || hostWindow.webContents !== sender) {
     return { success: false, error: 'Window unavailable' };
   }
-  const template = buildNewTabMenuTemplate(hostWindow);
+  const template = await buildNewTabMenuTemplate(hostWindow);
+  if (hostWindow.isDestroyed()) return { success: false, error: 'Window unavailable' };
   if (!template.length) return { success: false, error: 'Workspace unavailable' };
   const popupOptions = { window: hostWindow };
   if (Number.isFinite(options?.x)) popupOptions.x = Math.round(options.x);

@@ -1811,7 +1811,8 @@ function setCurrentActiveWindow(win) {
 }
 
 module.exports = {
-  showReferenceLibrary: source => readerActions().library(source),
+  showReferenceLibrary: (source, position) => readerActions().library(source, undefined, position),
+  getReferenceLibraryMenuTemplate: (source, reference) => readerActions().buildLibraryTemplate(source, reference),
   createWindow,
   getCurrentMainWindow,
   getCurrentActiveWindow,

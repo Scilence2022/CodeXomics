@@ -220,7 +220,8 @@ function registerWindowsIpcHandlers({
     if (action === 'reference-library') {
       const source = workspaceHostManager.getViewHandle(workspace.activeViewId);
       if (!source || workspace.activeDocumentId) return false;
-      return require('./window-management').showReferenceLibrary(source);
+      const position = Number.isInteger(payload?.x) && Number.isInteger(payload?.y) ? { x: payload.x, y: payload.y } : {};
+      return require('./window-management').showReferenceLibrary(source, position);
     }
     return workspaceHostManager.documentAction(workspace, action, id, payload);
   });

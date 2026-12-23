@@ -884,7 +884,7 @@ describe('workspace title bar shortcut hints', () => {
     }
   });
 
-  it('builds a new-tab type menu with genome, tools, references, and databases', () => {
+  it('builds a new-tab type menu with genome, tools, and inline Saved References submenu', async () => {
     const Module = require('module');
     const originalLoad = Module._load;
     const popup = vi.fn();
@@ -892,10 +892,16 @@ describe('workspace title bar shortcut hints', () => {
     const hostWindow = { webContents: {}, isDestroyed: () => false };
     const sourceHandle = { windowId: 'win-1' };
     const workspace = { viewIds: ['win-1'], activeViewId: 'win-1', documents: new Map() };
+    const referenceSubmenu = [
+      { label: 'Global (0)', submenu: [{ label: 'No saved references', enabled: false }] },
+      { type: 'separator' },
+      { label: 'Databases', submenu: [{ label: 'PubMed', click: vi.fn() }] },
+    ];
     const wm = {
       createProjectManagerWindow: vi.fn(),
       createCircosWindow: vi.fn(),
       createDeepGeneResearchWindow: vi.fn(),
+      getReferenceLibraryMenuTemplate: vi.fn().mockResolvedValue(referenceSubmenu),
       showReferenceLibrary: vi.fn(),
     };
     const createWindow = vi.fn(() => ({ windowId: 'win-2' }));
@@ -923,8 +929,9 @@ describe('workspace title bar shortcut hints', () => {
     try {
       const windowTabs = require('../../src/main/window-tabs.js');
       windowTabs.setWindowTabsDependencies({ createWindow, windowManagement: wm });
-      const res = windowTabs.showNewTabMenu(hostWindow.webContents, { x: 345, y: 38 });
+      const res = await windowTabs.showNewTabMenu(hostWindow.webContents, { x: 345, y: 38 });
       expect(res).toEqual({ success: true });
+      expect(wm.getReferenceLibraryMenuTemplate).toHaveBeenCalledWith(sourceHandle);
       expect(popup).toHaveBeenCalledWith({ window: hostWindow, x: 345, y: 38 });
 
       const template = buildFromTemplate.mock.calls[0][0];
@@ -937,8 +944,10 @@ describe('workspace title bar shortcut hints', () => {
       expect(wm.createCircosWindow).toHaveBeenCalledOnce();
       byId('new-research-tab').click();
       expect(wm.createDeepGeneResearchWindow).toHaveBeenCalledOnce();
-      byId('new-reference-library-tab').click();
-      expect(wm.showReferenceLibrary).toHaveBeenCalledWith(sourceHandle);
+      const refItem = byId('new-reference-library-tab');
+      expect(refItem.submenu).toEqual(referenceSubmenu);
+      expect(refItem.click).toBeUndefined();
+      expect(wm.showReferenceLibrary).not.toHaveBeenCalled();
       expect(byId('new-database-tab')).toBeUndefined();
     } finally {
       Module._load = originalLoad;
