@@ -54,6 +54,102 @@ class ProviderModelCatalog {
     return windows;
   }
 
+  /**
+   * Extract per-model vision capability flags from provider listing metadata
+   * when advertised (e.g. OpenRouter `architecture.modality` or `input_modalities`).
+   */
+  static extractVisionCapabilities(providerKey, data) {
+    const entries = providerKey === 'google' ? data?.models : (data?.data ?? data);
+    const capabilities = new Map();
+    if (!Array.isArray(entries)) return capabilities;
+    for (const entry of entries) {
+      const id =
+        providerKey === 'google' ? String(entry?.name || '').replace(/^models\//, '') : entry?.id || entry?.name;
+      if (typeof id !== 'string' || !id.trim()) continue;
+      const inputModalities =
+        entry?.architecture?.input_modalities ||
+        entry?.input_modalities ||
+        entry?.modalities;
+      if (Array.isArray(inputModalities) && inputModalities.length > 0) {
+        capabilities.set(
+          id.trim(),
+          inputModalities.some(m => /^(image|vision|multimodal)$/i.test(String(m || '')))
+        );
+        continue;
+      }
+      const modality = entry?.architecture?.modality;
+      if (typeof modality === 'string' && modality.trim()) {
+        const inputPart = modality.split('->')[0] || modality;
+        capabilities.set(id.trim(), /\bimage\b/i.test(inputPart));
+      }
+    }
+    return capabilities;
+  }
+
+  /**
+   * Determine whether a provider/model pair accepts image inputs.
+   * Prefers provider-advertised modality metadata when fresh, then falls back
+   * to known multimodal model families.
+   */
+  static supportsVision(manager, providerKey, model, config = manager?.providers?.[providerKey]) {
+    const normalizedProvider = String(providerKey || '').trim().toLowerCase();
+    const rawModel = String(model || '').trim();
+    if (!rawModel) return false;
+
+    const provider = manager?.providers?.[providerKey];
+    const reported = provider?.modelVisionCapabilities?.[rawModel];
+    if (
+      typeof reported === 'boolean' &&
+      (!config || provider?.modelsFingerprint === manager?.getProviderCredentialFingerprint?.(config))
+    ) {
+      return reported;
+    }
+
+    const id = rawModel
+      .toLowerCase()
+      .replace(/^[a-z0-9._-]+\//, '')
+      .replace(/:(free|extended|thinking|beta)$/i, '');
+
+    // Explicitly text-only model families.
+    if (
+      /^deepseek-(chat|reasoner|coder|r1|v2|v2\.5|v3(\.\d+)?)/.test(id) ||
+      /^gpt-3\.5/.test(id) ||
+      /^o1-(mini|preview)/.test(id) ||
+      /^text-embedding/.test(id) ||
+      /^qwen[\d.]*-coder/.test(id)
+    ) {
+      return false;
+    }
+
+    // Anthropic: Claude 3+ and Claude 4+ all accept image inputs.
+    if (normalizedProvider === 'anthropic' || /^claude-(3|4|opus-4|sonnet-4|haiku-4)/.test(id)) {
+      return /^claude-(3|4|opus-4|sonnet-4|haiku-4)/.test(id);
+    }
+
+    // Google: Gemini models accept multimodal image inputs.
+    if (normalizedProvider === 'google' || /^gemini-/.test(id)) {
+      return /^gemini-/.test(id);
+    }
+
+    // OpenAI vision-capable models (GPT-4o, GPT-4.1, GPT-4.5, GPT-4-turbo, GPT-4-vision, GPT-5*, o1, o3, o4*).
+    if (
+      /^(gpt-4o|chatgpt-4o|gpt-4\.1|gpt-4\.5|gpt-4-turbo|gpt-4-vision|gpt-5|o1($|-\d)|o3($|-)|o4-)/.test(id)
+    ) {
+      return true;
+    }
+
+    // Known open-weight & third-party vision / multimodal families.
+    if (
+      /(^|[-_])(vl|vision|pixtral|llava|internvl|minicpm-v|cogvlm|glm-4(\.\d+)?v|step-1v|kimi-k2\.5|qwen2(\.5)?-vl|qwen3-vl|qwen3\.5|llama-4|gemma-3|mistral-small-3\.1|molmo|paligemma|phi-3\.5-vision|phi-4-multimodal)($|[-_.\d])/.test(
+        id
+      )
+    ) {
+      return true;
+    }
+
+    return false;
+  }
+
   static updateContextHint(manager, providerKey) {
     const status = document.getElementById(providerKey + 'ModelsStatus');
     const select = document.getElementById(providerKey + 'Model');
@@ -192,7 +288,13 @@ class ProviderModelCatalog {
     if (models.length === 0) {
       throw new Error('The provider returned an empty model list');
     }
-    return includeLimits ? { models, windows: this.extractContextWindows(providerKey, data) } : models;
+    return includeLimits
+      ? {
+          models,
+          windows: this.extractContextWindows(providerKey, data),
+          visionCapabilities: this.extractVisionCapabilities(providerKey, data),
+        }
+      : models;
   }
 
   /**
@@ -277,7 +379,7 @@ class ProviderModelCatalog {
       manager.setModelRefreshBusy(providerKey, true);
 
       try {
-        const { models, windows } = await manager.fetchProviderModels(providerKey, config, true);
+        const { models, windows, visionCapabilities } = await manager.fetchProviderModels(providerKey, config, true);
         // Order before truncating so the curated models the provider reported
         // survive the cap even when the listing endpoint is huge.
         const ordered = manager.orderFetchedModels(providerKey, models);
@@ -287,6 +389,11 @@ class ProviderModelCatalog {
         provider.modelContextWindows = Object.fromEntries(
           provider.remoteModels.filter(id => windows.has(id)).map(id => [id, windows.get(id)])
         );
+        if (visionCapabilities && visionCapabilities.size > 0) {
+          provider.modelVisionCapabilities = Object.fromEntries(
+            provider.remoteModels.filter(id => visionCapabilities.has(id)).map(id => [id, visionCapabilities.get(id)])
+          );
+        }
         provider.availableModels = [...provider.remoteModels];
         provider.modelsSource = 'remote';
         provider.modelsUpdatedAt = new Date().toISOString();

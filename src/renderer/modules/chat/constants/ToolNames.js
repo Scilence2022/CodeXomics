@@ -278,6 +278,7 @@ const TOOL_NAMES = {
     TOGGLE_TOP_BANNER: 'toggle_top_banner',
     LIST_UI_ACTIONS: 'list_ui_actions',
     RUN_UI_ACTION: 'run_ui_action',
+    OBSERVE_UI: 'observe_ui',
   },
 
   // === Track Settings Tools ===

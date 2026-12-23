@@ -104,6 +104,7 @@ class ScreenshotManager {
           returnImageData,
           maxImageBytes,
           save,
+          notify: parameters.notify,
         });
       }
 
@@ -123,6 +124,7 @@ class ScreenshotManager {
           returnImageData,
           maxImageBytes,
           save,
+          notify: parameters.notify,
         });
       }
 
@@ -139,6 +141,7 @@ class ScreenshotManager {
         returnImageData,
         maxImageBytes,
         save,
+        notify: parameters.notify,
         scale: parameters.scale || parameters.scaleFactor || parameters.resolutionScale,
         background: parameters.background || parameters.backgroundColor || parameters.background_color,
         maxPixels: parameters.maxPixels || parameters.max_pixels,

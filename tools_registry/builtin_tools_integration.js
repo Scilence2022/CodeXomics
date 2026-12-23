@@ -1380,6 +1380,13 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('observe_ui', {
+      method: 'observeUi',
+      category: 'system',
+      type: 'built-in',
+      priority: 2,
+    });
+
     this.builtInToolsMap.set('set_chatbox_layout', {
       method: 'setChatBoxLayout',
       category: 'system',
@@ -2801,6 +2808,25 @@ class BuiltInToolsIntegration {
         name: 'set_viewer_layout',
         confidence: 0.99,
         reason: 'Combined viewer layout preset keywords detected',
+      });
+    }
+
+    // Check for on-demand visual UI perception / layout readability inspection
+    if (
+      /\b(observe|inspect|check|look\s+at|see|view)\s+.*?\b(ui|interface|screen|view|layout|rendering|labels?|tracks?|plasmid\s+map|dialog|modal)\b/i.test(
+        query
+      ) ||
+      /\b(overlapping|overlap|crowded|cluttered|cut\s*off|occluded|hidden|blank|unreadable|clearer|publication[- ]ready|visual\s+(check|inspect|inspection|review|quality))\b/i.test(
+        query
+      ) ||
+      /(?:看一下|看看|查看|检查|观察).*?(?:界面|视图|画面|显示效果|布局|渲染|标签|轨道|质粒图|对话框|弹窗)|(?:标签|标注).*?(?:重叠|拥挤|遮挡|不清)|(?:调整|优化).*?(?:更清晰|展示效果|论文插图)|为什么.*?看不到.*?(?:轨道|视图)/i.test(
+        query
+      )
+    ) {
+      relevantTools.push({
+        name: 'observe_ui',
+        confidence: 0.94,
+        reason: 'Visual UI inspection or readability keywords detected',
       });
     }
 

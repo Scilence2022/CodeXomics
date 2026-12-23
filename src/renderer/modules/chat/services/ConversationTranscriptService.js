@@ -23,6 +23,13 @@
 const DEFAULT_MAX_CONTEXT_TOKENS = 120000;
 /** Floor for a configured budget; below this nothing useful survives trimming. */
 const MIN_MAX_CONTEXT_TOKENS = 4000;
+/** Maximum number of recent visual observation images kept in active transcript memory. */
+const MAX_RETAINED_OBSERVATION_IMAGES = 2;
+const OBSERVATION_IMAGE_TOKEN_ESTIMATES = {
+  low: 256,
+  auto: 768,
+  high: 1536,
+};
 
 class ConversationTranscriptService {
   constructor(app, chatManager) {
@@ -181,6 +188,90 @@ class ConversationTranscriptService {
     return false;
   }
 
+  /**
+   * Attach in-memory visual observation image(s) to a canonical tool-result
+   * message as a non-enumerable property. This keeps image bytes out of JSON
+   * serialization and persisted chat history while letting provider adapters
+   * translate them into native multimodal inputs at request time.
+   */
+  attachToolResultImages(message, images) {
+    if (!message || !Array.isArray(images) || images.length === 0) return message;
+    const valid = images
+      .filter(img => typeof img?.dataUrl === 'string' && img.dataUrl.startsWith('data:image/'))
+      .map(img => ({
+        dataUrl: img.dataUrl,
+        mimeType: img.mimeType || 'image/jpeg',
+        width: img.width || null,
+        height: img.height || null,
+        detail: ['low', 'auto', 'high'].includes(img.detail) ? img.detail : 'auto',
+        target: img.target || 'current_view',
+        reason: img.reason || '',
+        label: img.label || '',
+      }));
+    if (valid.length === 0) return message;
+    Object.defineProperty(message, '__codexomicsToolImages', {
+      value: valid,
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    });
+    return message;
+  }
+
+  getMessageToolImages(message) {
+    const images = message?.__codexomicsToolImages;
+    return Array.isArray(images) && images.length > 0 ? images : null;
+  }
+
+  clearMessageToolImages(message) {
+    if (message && Object.prototype.hasOwnProperty.call(message, '__codexomicsToolImages')) {
+      delete message.__codexomicsToolImages;
+      return true;
+    }
+    return false;
+  }
+
+  extractVisualObservation(result) {
+    const observation = result?.result?.__codexomicsVisualObservation;
+    if (!observation || typeof observation.dataUrl !== 'string' || !observation.dataUrl.startsWith('data:image/')) {
+      return null;
+    }
+    return observation;
+  }
+
+  /**
+   * Keep only the most recent visual observation images in active transcript
+   * memory so multi-step visual loops do not accumulate stale screenshots.
+   * Structured JSON metadata on older tool results remains intact.
+   */
+  pruneStaleObservationImages(conversationHistory = [], maxRetained = MAX_RETAINED_OBSERVATION_IMAGES) {
+    if (!Array.isArray(conversationHistory) || conversationHistory.length === 0) return 0;
+    const limit = Math.max(0, Math.trunc(maxRetained));
+    let retained = 0;
+    let evicted = 0;
+    let firstMutatedIndex = Infinity;
+
+    for (let index = conversationHistory.length - 1; index >= 0; index--) {
+      const message = conversationHistory[index];
+      const images = this.getMessageToolImages(message);
+      if (!images) continue;
+      if (retained < limit) {
+        retained++;
+      } else if (this.clearMessageToolImages(message)) {
+        evicted++;
+        firstMutatedIndex = Math.min(firstMutatedIndex, index);
+      }
+    }
+
+    if (evicted > 0 && Number.isFinite(firstMutatedIndex)) {
+      for (let index = firstMutatedIndex; index < conversationHistory.length; index++) {
+        this.clearReasoningReplay(conversationHistory[index]);
+      }
+    }
+
+    return evicted;
+  }
+
   buildAssistantToolCallMessage(assistantText, toolsToExecute, reasoningReplay = null) {
     const message = {
       role: 'assistant',
@@ -219,6 +310,12 @@ class ConversationTranscriptService {
       name: result.tool,
       content: body,
     };
+    if (result.success) {
+      const observation = this.extractVisualObservation(result);
+      if (observation) {
+        this.attachToolResultImages(message, [observation]);
+      }
+    }
     return this.attachToolExecutionRecords(message, [
       { tool: result.tool, parameters: result.parameters, success: result.success },
     ]);
@@ -322,9 +419,11 @@ class ConversationTranscriptService {
     const round = [];
     const protocol = this.buildToolRound(round, options);
     conversationHistory.push(...round);
+    this.pruneStaleObservationImages(conversationHistory);
     if (options.savedTurn) {
       // Keep the provider-facing messages as an atomic batch. Non-enumerable
-      // reasoning signatures and the execution-policy ledger are turn-local.
+      // reasoning signatures, visual observation images, and the execution-policy
+      // ledger are turn-local and intentionally excluded by structuredClone.
       (options.savedTurn.toolRounds ??= []).push(structuredClone(round));
     }
     return protocol;
@@ -366,14 +465,19 @@ class ConversationTranscriptService {
         this.warnOnOversizedToolResult(result.tool, sanitizedStr);
         return `${result.tool} executed successfully with parameters: ${JSON.stringify(result.parameters || {})}: ${sanitizedStr}`;
       });
-      conversationHistory.push(
-        this.attachToolExecutionRecords(
-          this.createToolExecutionFeedbackMessage(
-            `[Tool Result]\n${successMessages.join('; ')}\n${this.buildToolRoundGuidance(queuedResearchTask)}`
-          ),
-          successfulResults.map(result => ({ tool: result.tool, parameters: result.parameters, success: true }))
-        )
+      const feedbackMessage = this.attachToolExecutionRecords(
+        this.createToolExecutionFeedbackMessage(
+          `[Tool Result]\n${successMessages.join('; ')}\n${this.buildToolRoundGuidance(queuedResearchTask)}`
+        ),
+        successfulResults.map(result => ({ tool: result.tool, parameters: result.parameters, success: true }))
       );
+      const visualObservations = successfulResults
+        .map(result => this.extractVisualObservation(result))
+        .filter(Boolean);
+      if (visualObservations.length > 0) {
+        this.attachToolResultImages(feedbackMessage, visualObservations);
+      }
+      conversationHistory.push(feedbackMessage);
     }
 
     if (failedResults.length > 0) {
@@ -408,6 +512,9 @@ class ConversationTranscriptService {
           imageTokens += 1024;
         }
       }
+    }
+    for (const img of this.getMessageToolImages(message) || []) {
+      imageTokens += OBSERVATION_IMAGE_TOKEN_ESTIMATES[img.detail] || OBSERVATION_IMAGE_TOKEN_ESTIMATES.auto;
     }
     for (const call of message?.tool_calls || []) {
       text += `${call?.function?.name || ''}${call?.function?.arguments || ''}`;
@@ -445,12 +552,13 @@ class ConversationTranscriptService {
 
   compactResultMessageContent(message) {
     const original = String(message?.content ?? '');
+    const hadImages = this.clearMessageToolImages(message);
     const executions = this.getMessageToolExecutions(message) || [];
     const toolNames = executions.map(execution => execution.tool).filter(Boolean);
     const stub =
       `[Result omitted to stay within the context budget${toolNames.length ? `: ${toolNames.join(', ')}` : ''}. ` +
       `The call already ran; do not repeat it. Re-run it only if you need the values again.]`;
-    if (stub.length >= original.length) return false;
+    if (!hadImages && stub.length >= original.length) return false;
     message.content = stub;
     Object.defineProperty(message, '__codexomicsCompacted', { value: true, enumerable: false });
     return true;

@@ -131,10 +131,36 @@ class ProviderTranscript {
   }
 
   /**
+   * Valid in-memory visual observation images attached to a canonical tool-result
+   * message by ConversationTranscriptService.
+   */
+  static getToolImages(message) {
+    const images = message?.__codexomicsToolImages;
+    if (!Array.isArray(images) || images.length === 0) return [];
+    return images.filter(img => typeof img?.dataUrl === 'string' && img.dataUrl.startsWith('data:image/'));
+  }
+
+  static formatToolImageLabel(images = []) {
+    const summaries = images.map(img => {
+      const dims = img.width && img.height ? `, ${img.width}x${img.height}` : '';
+      const detail = img.detail ? `, detail=${img.detail}` : '';
+      const reason = img.reason ? `, reason="${img.reason}"` : '';
+      return `target=${img.target || 'current_view'}${dims}${detail}${reason}`;
+    });
+    return (
+      `[CodeXomics visual observation image attached from observe_ui (${summaries.join('; ')}). ` +
+      'Inspect this rendered UI image directly alongside the structured metadata in the tool result above. ' +
+      'This is an automated visual observation, not a new user request.]'
+    );
+  }
+
+  /**
    * The canonical transcript as an OpenAI-compatible provider receives it. For a
    * provider that wants reasoning back within a turn (DeepSeek), the turn's
-   * assistant tool-call messages gain `reasoning_content`; every other provider
-   * gets the transcript unchanged, as the same array.
+   * assistant tool-call messages gain `reasoning_content`; when any tool result
+   * carries in-memory visual observation images, a transient multimodal user
+   * message is inserted immediately after that tool-result batch (OpenAI's
+   * Chat Completions API does not accept image_url blocks inside `role: "tool"`).
    */
   static toOpenAICompatibleMessages(
     manager,
@@ -144,17 +170,80 @@ class ProviderTranscript {
     options = {}
   ) {
     const spec = OPENAI_COMPATIBLE_PROVIDERS[providerKey];
-    if (!spec?.replayReasoningContent || options.omitReasoningReplay) return conversationHistory;
-    const turnStart = manager.getCurrentTurnStart(conversationHistory);
+    const shouldReplayReasoning = Boolean(spec?.replayReasoningContent && !options.omitReasoningReplay);
+    const hasToolImages = conversationHistory.some(msg => ProviderTranscript.getToolImages(msg).length > 0);
+    if (!shouldReplayReasoning && !hasToolImages) return conversationHistory;
+
+    const turnStart = shouldReplayReasoning ? manager.getCurrentTurnStart(conversationHistory) : Infinity;
     let changed = false;
-    const messages = conversationHistory.map((message, index) => {
-      if (index < turnStart || message?.role !== 'assistant') return message;
-      const replay = manager.getReasoningReplay(message, 'openai-compatible');
-      if (!replay || replay.provider !== providerKey) return message;
+    const output = [];
+    let pendingToolImages = [];
+
+    const flushPendingToolImages = () => {
+      if (pendingToolImages.length === 0) return;
       changed = true;
-      return { ...message, reasoning_content: replay.reasoningContent };
-    });
-    return changed ? messages : conversationHistory;
+      output.push({
+        role: 'user',
+        content: [
+          { type: 'text', text: ProviderTranscript.formatToolImageLabel(pendingToolImages) },
+          ...pendingToolImages.map(img => ({
+            type: 'image_url',
+            image_url: {
+              url: img.dataUrl,
+              ...(img.detail ? { detail: img.detail } : {}),
+            },
+          })),
+        ],
+      });
+      pendingToolImages = [];
+    };
+
+    for (let index = 0; index < conversationHistory.length; index++) {
+      const message = conversationHistory[index];
+      const toolImages = ProviderTranscript.getToolImages(message);
+
+      if (message?.role === 'tool') {
+        output.push(message);
+        if (toolImages.length > 0) {
+          pendingToolImages.push(...toolImages);
+        }
+        continue;
+      }
+
+      flushPendingToolImages();
+
+      if (message?.role === 'user' && toolImages.length > 0 && typeof message.content === 'string') {
+        changed = true;
+        output.push({
+          ...message,
+          content: [
+            { type: 'text', text: message.content },
+            ...toolImages.map(img => ({
+              type: 'image_url',
+              image_url: {
+                url: img.dataUrl,
+                ...(img.detail ? { detail: img.detail } : {}),
+              },
+            })),
+          ],
+        });
+        continue;
+      }
+
+      if (shouldReplayReasoning && index >= turnStart && message?.role === 'assistant') {
+        const replay = manager.getReasoningReplay(message, 'openai-compatible');
+        if (replay && replay.provider === providerKey) {
+          changed = true;
+          output.push({ ...message, reasoning_content: replay.reasoningContent });
+          continue;
+        }
+      }
+
+      output.push(message);
+    }
+
+    flushPendingToolImages();
+    return changed ? output : conversationHistory;
   }
 
   /** Gemini 3 and later validate thought signatures on function calls. */
@@ -217,10 +306,29 @@ class ProviderTranscript {
       if (message.role === 'system') continue;
 
       if (message.role === 'tool') {
+        const toolImages = ProviderTranscript.getToolImages(message);
+        let toolContent = String(message.content ?? '');
+        if (toolImages.length > 0) {
+          const blocks = [{ type: 'text', text: toolContent }];
+          for (const img of toolImages) {
+            const parsed = ProviderTranscript.parseDataUrl(img.dataUrl);
+            if (parsed) {
+              blocks.push({
+                type: 'image',
+                source: {
+                  type: 'base64',
+                  media_type: parsed.mediaType,
+                  data: parsed.data,
+                },
+              });
+            }
+          }
+          if (blocks.length > 1) toolContent = blocks;
+        }
         const block = {
           type: 'tool_result',
           tool_use_id: message.tool_call_id,
-          content: String(message.content ?? ''),
+          content: toolContent,
         };
         if (pendingToolResults) pendingToolResults.push(block);
         else pendingToolResults = [block];
@@ -274,6 +382,26 @@ class ProviderTranscript {
         continue;
       }
 
+      const attachedImages = ProviderTranscript.getToolImages(message);
+      if (attachedImages.length > 0 && typeof message.content === 'string') {
+        const blocks = [{ type: 'text', text: message.content }];
+        for (const img of attachedImages) {
+          const parsed = ProviderTranscript.parseDataUrl(img.dataUrl);
+          if (parsed) {
+            blocks.push({
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: parsed.mediaType,
+                data: parsed.data,
+              },
+            });
+          }
+        }
+        messages.push({ role: message.role, content: blocks });
+        continue;
+      }
+
       messages.push(message);
     }
 
@@ -291,10 +419,26 @@ class ProviderTranscript {
   static toGoogleContents(manager, conversationHistory = [], options = {}) {
     const contents = [];
     let pendingResponses = null;
+    let pendingToolImages = [];
     const turnStart = manager.getCurrentTurnStart(conversationHistory);
 
     const flushResponses = () => {
       if (pendingResponses) {
+        if (pendingToolImages.length > 0) {
+          pendingResponses.push({ text: ProviderTranscript.formatToolImageLabel(pendingToolImages) });
+          for (const img of pendingToolImages) {
+            const parsed = ProviderTranscript.parseDataUrl(img.dataUrl);
+            if (parsed) {
+              pendingResponses.push({
+                inlineData: {
+                  mimeType: parsed.mediaType,
+                  data: parsed.data,
+                },
+              });
+            }
+          }
+          pendingToolImages = [];
+        }
         contents.push({ role: 'user', parts: pendingResponses });
         pendingResponses = null;
       }
@@ -313,6 +457,10 @@ class ProviderTranscript {
         };
         if (pendingResponses) pendingResponses.push(part);
         else pendingResponses = [part];
+        const toolImages = ProviderTranscript.getToolImages(message);
+        if (toolImages.length > 0) {
+          pendingToolImages.push(...toolImages);
+        }
         continue;
       }
 
@@ -357,6 +505,26 @@ class ProviderTranscript {
 
       // A null-content assistant turn would produce an invalid empty part.
       const text = typeof message.content === 'string' ? message.content : '';
+      const attachedImages = ProviderTranscript.getToolImages(message);
+      if (attachedImages.length > 0) {
+        const parts = [];
+        if (text) parts.push({ text });
+        for (const img of attachedImages) {
+          const parsed = ProviderTranscript.parseDataUrl(img.dataUrl);
+          if (parsed) {
+            parts.push({
+              inlineData: {
+                mimeType: parsed.mediaType,
+                data: parsed.data,
+              },
+            });
+          }
+        }
+        if (parts.length > 0) {
+          contents.push({ role: message.role === 'assistant' ? 'model' : 'user', parts });
+        }
+        continue;
+      }
       if (!text) continue;
       contents.push({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text }] });
     }

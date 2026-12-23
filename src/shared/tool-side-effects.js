@@ -30,7 +30,7 @@ const READ_ONLY_TOOL_PREFIXES = Object.freeze([
 ]);
 
 // Pure computational or read-only tools whose verb prefix would otherwise not match READ_ONLY_TOOL_PREFIXES.
-const READ_ONLY_TOOL_NAMES = Object.freeze(new Set(['design_primers', 'read_document']));
+const READ_ONLY_TOOL_NAMES = Object.freeze(new Set(['design_primers', 'read_document', 'observe_ui']));
 
 function isReadOnlyToolName(name) {
   if (typeof name !== 'string' || !name) return false;

@@ -2000,6 +2000,7 @@ Workspace UI Actions (shared with the Command Palette):
   - set_panel_layout: Move sidebar/chatbox left or right, or dock sequence_track right or bottom; call once per panel
   - get_viewer_layout: Read the active viewer layout preset (genes_bottom, genes_right, plasmid_bottom, plasmid_right, or null when custom) and preset availability
   - set_viewer_layout: Apply one of the 4 viewer layout presets atomically (genes_bottom, genes_right, plasmid_bottom, plasmid_right), ensuring tracks are visible and sequence is expanded and docked
+  - observe_ui: Visually inspect the rendered CodeXomics interface on demand (in memory, never saved to disk) to check readability, label overlap, layout clarity, or rendering issues
 
 Track Settings:
   - get_track_settings: Get current settings for a specific track type
@@ -3052,6 +3053,40 @@ ${this.chatManager.getPluginSystemInfo()}`;
               resultDisplay += `<span style="color: #4CAF50;">Status: Success</span>`;
             }
           }
+        } else if (result.tool === 'observe_ui' && resultData) {
+          const obs = resultData.__codexomicsVisualObservation || null;
+          const targetLabel = this.chatManager.escapeHtml(resultData.resolvedTarget || resultData.target || 'current_view');
+          const detailLabel = this.chatManager.escapeHtml(resultData.detail || 'auto');
+          const reasonText = resultData.reason ? this.chatManager.escapeHtml(resultData.reason) : '';
+          const dims =
+            resultData.image?.width && resultData.image?.height
+              ? `${resultData.image.width}×${resultData.image.height}`
+              : '';
+          const sizeKb = resultData.image?.sizeBytes
+            ? `${(resultData.image.sizeBytes / 1024).toFixed(1)} KB`
+            : '';
+          const metaParts = [targetLabel, detailLabel, dims, sizeKb].filter(Boolean).join(' · ');
+
+          resultDisplay += `<div style="margin-top: 6px; padding: 8px 10px; background: var(--bg-secondary, #f5f7fa); border-radius: 6px; border: 1px solid var(--border-color, #e0e4ea); font-size: 0.9em;">`;
+          resultDisplay += `<div style="display: flex; align-items: center; gap: 6px; color: var(--text-primary, #222);">`;
+          resultDisplay += `<i class="fas fa-eye" style="color: #1976d2;"></i>`;
+          resultDisplay += `<span><strong>Visual Observation</strong> <span style="opacity: 0.75;">(${metaParts})</span></span>`;
+          resultDisplay += `</div>`;
+          if (reasonText) {
+            resultDisplay += `<div style="margin-top: 4px; color: var(--text-secondary, #555);">Reason: ${reasonText}</div>`;
+          }
+          if (resultData.uiContext?.redactedSensitiveFields > 0) {
+            resultDisplay += `<div style="margin-top: 4px; color: #6a1b9a; font-size: 0.85em;"><i class="fas fa-shield-alt"></i> Redacted ${resultData.uiContext.redactedSensitiveFields} sensitive field(s) before capture</div>`;
+          }
+          if (resultData.visionAttached === false && resultData.visionUnavailableReason) {
+            resultDisplay += `<div style="margin-top: 4px; color: #b26a00; font-size: 0.85em;">${this.chatManager.escapeHtml(resultData.visionUnavailableReason)}</div>`;
+          }
+          if (obs?.dataUrl && obs.dataUrl.startsWith('data:image/')) {
+            resultDisplay += `<details style="margin-top: 6px;"><summary style="cursor: pointer; color: #1976d2; font-size: 0.88em;">View captured frame (in-memory only)</summary>`;
+            resultDisplay += `<div style="margin-top: 6px;"><img src="${obs.dataUrl}" alt="UI visual observation (${targetLabel})" style="max-width: 100%; max-height: 260px; border-radius: 4px; border: 1px solid var(--border-color, #ddd); display: block;" /></div>`;
+            resultDisplay += `</details>`;
+          }
+          resultDisplay += `</div>`;
         } else if (
           result.tool === 'list_available_tools' &&
           resultData &&

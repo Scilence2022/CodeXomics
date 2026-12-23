@@ -240,6 +240,7 @@ class ToolExecutionPolicy {
       'system_utility',
       'repeatable_ui_operations',
       'screenshot_operations',
+      'visual_observation',
       'research_task_polling',
       'evo2_job_control',
     ];
@@ -323,6 +324,10 @@ class ToolExecutionPolicy {
       return true;
     }
 
+    if (policyType === 'bounded_visual_observation') {
+      return this.shouldAllowVisualObservation(tool, toolKey, conversationHistory, toolResults);
+    }
+
     if (policyName === 'file_operations') {
       const wasSuccessful = this.chatManager.wasToolExecutedSuccessfully(toolKey, conversationHistory);
       if (wasSuccessful) {
@@ -359,6 +364,55 @@ class ToolExecutionPolicy {
 
     if (policyType === 'parameter_based') {
       return this.allowIfNoSuccessfulExistingExecution(toolName, toolKey, conversationHistory);
+    }
+
+    return true;
+  }
+
+  shouldAllowVisualObservation(tool, toolKey, conversationHistory = [], toolResults = []) {
+    const toolName = tool.tool_name;
+    const chatboxSettings = this.chatManager?.configManager?.get?.('chatboxSettings', {}) || {};
+    const configuredLimit = Number(chatboxSettings.maxVisualObservationsPerTurn);
+    const maxPerTurn = Number.isFinite(configuredLimit)
+      ? Math.max(1, Math.min(Math.trunc(configuredLimit), 10))
+      : 4;
+
+    // Count visual observations only within the active turn so later user turns
+    // get a fresh observation budget.
+    let turnStart = 0;
+    for (let i = conversationHistory.length - 1; i >= 0; i--) {
+      if (conversationHistory[i]?.__codexomicsTurnStart === true) {
+        turnStart = i;
+        break;
+      }
+    }
+    const turnHistory = conversationHistory.slice(turnStart);
+    let turnObservations = 0;
+    for (const msg of turnHistory) {
+      const executions = this.getMessageToolExecutions(msg);
+      if (executions) {
+        turnObservations += executions.filter(ex => ex.success && ex.tool === toolName).length;
+      } else if (this.messageRecordsSuccessfulExecution(msg, toolName)) {
+        turnObservations += 1;
+      }
+    }
+
+    const plannedInRound = toolResults.filter(r => r.tool === toolName).length;
+    if (turnObservations + plannedInRound >= maxPerTurn) {
+      console.log(`[Policy] Maximum visual observations per turn reached (${maxPerTurn}): ${toolName}`);
+      return false;
+    }
+
+    // Avoid repeating the exact same observation back-to-back without any
+    // intervening UI/view state change.
+    const existingExecution = this.chatManager?.findExistingExecution?.(toolKey, turnHistory);
+    if (existingExecution && existingExecution.success) {
+      if (this.hasViewStateChangedSinceLastExecution(toolName, turnHistory)) {
+        console.log(`[Policy] View state changed since last ${toolName}; allowing refreshed observation`);
+        return true;
+      }
+      console.log(`[Policy] Visual observation already succeeded with same parameters and no intervening view change: ${toolName}`);
+      return false;
     }
 
     return true;
