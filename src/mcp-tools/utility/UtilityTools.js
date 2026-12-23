@@ -151,7 +151,8 @@ class UtilityTools {
 
       set_chatbox_layout: {
         name: 'set_chatbox_layout',
-        description: 'Dock the ChatBox to the right-side layout, return it to floating mode, or toggle layouts.',
+        description:
+          'Switch the ChatBox between docked and floating/popped-out mode, or toggle between them. Use set_panel_layout to dock the ChatBox on a specific side (left or right).',
         parameters: {
           type: 'object',
           properties: {

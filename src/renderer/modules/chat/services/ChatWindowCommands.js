@@ -888,6 +888,32 @@ class ChatWindowCommands {
       return { success: false, error: `Invalid mode: '${mode}'. Use 'docked', 'floating', or 'toggle'.` };
     }
 
+    if (chat.isWorkspaceChatMode?.() || chat.isEmbeddedWorkspaceGenomeView?.()) {
+      const ipc = (typeof window !== 'undefined' && window.ipcRenderer) || null;
+      if (!ipc?.invoke) {
+        return { success: false, error: 'Workspace ChatBox is unavailable.' };
+      }
+      try {
+        const result =
+          effectiveMode === 'toggle'
+            ? await ipc.invoke('workspace-chat:toggle-detached')
+            : await ipc.invoke('workspace-chat:set-detached', { detached: effectiveMode === 'floating' });
+        if (!result?.success) {
+          return { success: false, error: result?.error || 'Workspace ChatBox is unavailable.' };
+        }
+        const newState = result.chatDetached ? 'floating' : 'docked';
+        return {
+          success: true,
+          message: `ChatBox layout set to ${newState}`,
+          new_state: newState,
+          visible: Boolean(result.chatVisible),
+        };
+      } catch (error) {
+        if (error.name === 'AbortError') throw error;
+        return { success: false, error: error.message };
+      }
+    }
+
     const chatPanel = document.getElementById('llmChatPanel');
     const dockContainer = document.getElementById('chatDockContainer');
     const dockSplitter = document.getElementById('chatDockSplitter');

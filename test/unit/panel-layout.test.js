@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 const UIManager = require('../../src/renderer/modules/UIManager.js');
 const ChatWindowCommands = require('../../src/renderer/modules/chat/services/ChatWindowCommands.js');
 const BuiltInToolsIntegration = require('../../tools_registry/builtin_tools_integration.js');
+const ChatRequestLanguage = require('../../src/renderer/modules/chat/services/RequestLanguage.js');
 const UtilityTools = require('../../src/mcp-tools/utility/UtilityTools.js');
 const ToolCapabilityPolicy = require('../../src/renderer/modules/chat/services/ToolCapabilityPolicy.js');
 const { isReadOnlyToolName } = require('../../src/shared/tool-side-effects.js');
@@ -109,9 +110,18 @@ describe('set_panel_layout', () => {
   it('is discoverable in English and Chinese, with the same registry and MCP schema', () => {
     const name = 'set_panel_layout';
     const builtIn = new BuiltInToolsIntegration();
-    for (const query of ['Move the sidebar to the left', '把 ChatBox 放到右侧，把序列轨道移到底部']) {
+    for (const query of ['Move the sidebar to the left', '把 ChatBox 放到右侧，把序列轨道移到底部', 'ChatBox dock right']) {
       expect(builtIn.analyzeBuiltInToolRelevance(query).map(result => result.name)).toContain(name);
     }
+    expect(builtIn.analyzeBuiltInToolRelevance('ChatBox dock right').map(result => result.name)).not.toContain(
+      'set_chatbox_layout'
+    );
+    expect(ChatRequestLanguage.panelPlacementRequests('ChatBox dock right')).toEqual([
+      { panel: 'chatbox', position: 'right' },
+    ]);
+    expect(ChatRequestLanguage.panelPlacementRequests('ChatBox dock left')).toEqual([
+      { panel: 'chatbox', position: 'left' },
+    ]);
     expect(builtIn.builtInToolsMap.get(name).method).toBe('setPanelLayout');
     expect(new UtilityTools({}).getTools()[name].parameters).toEqual(manifest.toolsByName[name].parameters);
     expect(new ToolCapabilityPolicy().getPolicyForTool(name).name).toBe('system_utility');
