@@ -64,7 +64,6 @@ const allowedInvokeChannels = [
   'download-internet-file',
   'cancel-internet-download',
   'read-plugin-file',
-  'save-refined-annotation',
   'scan-plugin-directory',
   'select-plugin-file',
   'selectFastaFile',
@@ -351,15 +350,11 @@ const allowedSendChannels = [
   'open-chopchop-window',
   'open-custom-external-tool',
   'open-deep-gene-research-window',
-  'open-gene-annotation-refine',
   'open-progenfixer-window',
   'open-project-manager',
   'open-resource-manager',
-  'request-llm-interpretation',
-  'request-pending-data',
   'update-external-tools-menu',
   'update-window-genome-name',
-  'window-ready',
 ];
 
 const safeIpcRenderer = {

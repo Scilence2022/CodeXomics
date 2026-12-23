@@ -166,62 +166,6 @@ class GeneDetailsSettings {
     }
   }
 
-  // Open Gene Annotation Refine tool
-  static openGeneAnnotationRefine(browser) {
-    try {
-      // Get the currently selected gene information
-      const selectedGene = browser.getSelectedGeneInfo();
-
-      if (!selectedGene) {
-        console.warn('No gene selected for annotation refinement');
-        browser.showNotification('Please select a gene first to refine its annotation', 'warning');
-        return;
-      }
-
-      // Open the Gene Annotation Refine tool window
-      // Send message to main process to open the tool window
-      ipcRenderer.send('open-gene-annotation-refine', {
-        gene: selectedGene.name || selectedGene.locusTag,
-        geneInfo: selectedGene,
-      });
-
-      // Update status
-      if (browser.uiManager) {
-        browser.uiManager.updateStatus(
-          `Opening Gene Annotation Refine tool for ${selectedGene.name || selectedGene.locusTag}...`
-        );
-      }
-    } catch (error) {
-      console.error('Error opening Gene Annotation Refine tool:', error);
-      browser.showNotification('Error opening Gene Annotation Refine tool: ' + error.message, 'error');
-    }
-  }
-
-  // Get currently selected gene information
-  static getSelectedGeneInfo() {
-    // This method should return the currently selected gene's information
-    // For now, we'll try to get it from the current gene details
-    const geneDetailsContent = document.getElementById('geneDetailsContent');
-    if (!geneDetailsContent || geneDetailsContent.querySelector('.no-gene-selected')) {
-      return null;
-    }
-
-    // Try to extract gene information from the current display
-    // This is a simplified approach - in a real implementation, you'd want to store this more reliably
-    const geneNameElement = geneDetailsContent.querySelector('.gene-name');
-    const locusTagElement = geneDetailsContent.querySelector('.locus-tag');
-
-    if (geneNameElement || locusTagElement) {
-      return {
-        name: geneNameElement ? geneNameElement.textContent : null,
-        locusTag: locusTagElement ? locusTagElement.textContent : null,
-        // Add other gene properties as needed
-      };
-    }
-
-    return null;
-  }
-
   // Legacy method for backward compatibility - now searches both
   static searchProteinStructures(browser, geneName) {
     if (!browser.chatManager) {

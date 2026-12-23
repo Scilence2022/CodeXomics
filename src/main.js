@@ -321,16 +321,6 @@ function buildModuleDeps() {
     createCircosWindow: wm.createCircosWindow,
     setCircosWindowVisibility: wm.setCircosWindowVisibility,
     accessCircosSettings: wm.accessCircosSettings,
-    createKEGGWindow: wm.createKEGGWindow,
-    createGOWindow: wm.createGOWindow,
-    createUniProtWindow: wm.createUniProtWindow,
-    createInterProWindow: wm.createInterProWindow,
-    createNCBIWindow: wm.createNCBIWindow,
-    createSTRINGWindow: wm.createSTRINGWindow,
-    createDAVIDWindow: wm.createDAVIDWindow,
-    createReactomeWindow: wm.createReactomeWindow,
-    createPDBWindow: wm.createPDBWindow,
-    createGeneAnnotationRefineWindow: wm.createGeneAnnotationRefineWindow,
     createBlastDownloaderWindow: wm.createBlastDownloaderWindow,
     createBlastConfigWindow: wm.createBlastConfigWindow,
     createProGenFixerWindow: wm.createProGenFixerWindow,
@@ -372,9 +362,6 @@ function buildModuleDeps() {
 
     // File queue
     processFileQueue,
-
-    // Other
-    analyzerPendingData: new Map(),
   };
 }
 

@@ -2,18 +2,8 @@
 
 function registerToolsIpcHandlers({
   ipcMain,
-  createInterProWindow,
-  createKEGGWindow,
-  createGOWindow,
-  createUniProtWindow,
-  createNCBIWindow,
-  createSTRINGWindow,
-  createDAVIDWindow,
-  createReactomeWindow,
-  createPDBWindow,
   createBlastDownloaderWindow,
   createBlastConfigWindow,
-  createGeneAnnotationRefineWindow,
   createDeepGeneResearchWindow,
   createMenu,
   createCustomExternalToolWindow,
@@ -21,51 +11,6 @@ function registerToolsIpcHandlers({
   createProGenFixerWindow,
 }) {
   // IPC handlers for opening tool windows (for testing and external access)
-  ipcMain.on('open-interpro-window', () => {
-    console.log('IPC: Opening InterPro window...');
-    createInterProWindow();
-  });
-
-  ipcMain.on('open-kegg-window', () => {
-    console.log('IPC: Opening KEGG window...');
-    createKEGGWindow();
-  });
-
-  ipcMain.on('open-go-window', () => {
-    console.log('IPC: Opening GO window...');
-    createGOWindow();
-  });
-
-  ipcMain.on('open-uniprot-window', () => {
-    console.log('IPC: Opening UniProt window...');
-    createUniProtWindow();
-  });
-
-  ipcMain.on('open-ncbi-window', () => {
-    console.log('IPC: Opening NCBI window...');
-    createNCBIWindow();
-  });
-
-  ipcMain.on('open-string-window', () => {
-    console.log('IPC: Opening STRING window...');
-    createSTRINGWindow();
-  });
-
-  ipcMain.on('open-david-window', () => {
-    console.log('IPC: Opening DAVID window...');
-    createDAVIDWindow();
-  });
-
-  ipcMain.on('open-reactome-window', () => {
-    console.log('IPC: Opening Reactome window...');
-    createReactomeWindow();
-  });
-
-  ipcMain.on('open-pdb-window', () => {
-    console.log('IPC: Opening PDB window...');
-    createPDBWindow();
-  });
-
   ipcMain.on('open-blast-downloader-window', () => {
     console.log('IPC: Opening BLAST+ Downloader window...');
     createBlastDownloaderWindow();
@@ -73,11 +18,6 @@ function registerToolsIpcHandlers({
 
   ipcMain.on('open-blast-config-window', () => {
     createBlastConfigWindow();
-  });
-
-  ipcMain.on('open-gene-annotation-refine', (event, data) => {
-    console.log('IPC: Opening Gene Annotation Refine window...', data);
-    createGeneAnnotationRefineWindow();
   });
 
   // External Tools Configuration IPC handlers

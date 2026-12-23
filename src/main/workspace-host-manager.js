@@ -639,7 +639,7 @@ function openCitation(handle, view, title, restoreMenu, options = {}) {
 
 function getToolDocuments() {
   return [...workspaces.values()].flatMap(workspace => [...workspace.documents.values()])
-    .filter(doc => !doc.isDestroyed() && ['project', 'circos', 'database'].includes(doc.kind));
+    .filter(doc => !doc.isDestroyed() && ['project', 'circos'].includes(doc.kind));
 }
 
 

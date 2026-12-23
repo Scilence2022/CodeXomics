@@ -597,30 +597,6 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
 
         { type: 'separator' },
         {
-          label: 'KEGG Pathway Enrichment Analysis',
-          accelerator: 'CmdOrCtrl+Shift+K',
-          enabled: false,
-          click: () => {
-            deps.createKEGGWindow();
-          },
-        },
-        {
-          label: 'Gene Ontology (GO) Analyzer',
-          accelerator: 'CmdOrCtrl+Alt+G',
-          enabled: false,
-          click: () => {
-            deps.createGOWindow();
-          },
-        },
-        {
-          label: 'InterPro Domain Analysis',
-          enabled: false,
-          click: () => {
-            deps.createInterProWindow();
-          },
-        },
-        { type: 'separator' },
-        {
           label: 'Deep Gene Research',
           accelerator: 'CmdOrCtrl+Shift+W',
           click: async () => {

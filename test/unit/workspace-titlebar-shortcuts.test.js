@@ -689,7 +689,7 @@ describe('workspace title bar shortcut hints', () => {
     win.close();
   });
 
-  it.each(['project', 'circos', 'research', 'gel', 'markers', 'enzymes', 'protein', 'database', 'citation'])(
+  it.each(['project', 'circos', 'research', 'gel', 'markers', 'enzymes', 'protein', 'citation'])(
     'drags a %s tab past another document and renders the updated mixed order',
     async kind => {
       const { win } = await loadTitlebar();
@@ -897,16 +897,6 @@ describe('workspace title bar shortcut hints', () => {
       createCircosWindow: vi.fn(),
       createDeepGeneResearchWindow: vi.fn(),
       showReferenceLibrary: vi.fn(),
-      createNCBIWindow: vi.fn(),
-      createUniProtWindow: vi.fn(),
-      createKEGGWindow: vi.fn(),
-      createPDBWindow: vi.fn(),
-      createGOWindow: vi.fn(),
-      createInterProWindow: vi.fn(),
-      createSTRINGWindow: vi.fn(),
-      createReactomeWindow: vi.fn(),
-      createDAVIDWindow: vi.fn(),
-      createGeneAnnotationRefineWindow: vi.fn(),
     };
     const createWindow = vi.fn(() => ({ windowId: 'win-2' }));
 
@@ -949,12 +939,7 @@ describe('workspace title bar shortcut hints', () => {
       expect(wm.createDeepGeneResearchWindow).toHaveBeenCalledOnce();
       byId('new-reference-library-tab').click();
       expect(wm.showReferenceLibrary).toHaveBeenCalledWith(sourceHandle);
-
-      const dbSubmenu = byId('new-database-tab').submenu;
-      expect(dbSubmenu.map(item => item.id)).toContain('new-db-ncbi');
-      expect(dbSubmenu.map(item => item.id)).toContain('new-db-uniprot');
-      dbSubmenu.find(item => item.id === 'new-db-ncbi').click();
-      expect(wm.createNCBIWindow).toHaveBeenCalledOnce();
+      expect(byId('new-database-tab')).toBeUndefined();
     } finally {
       Module._load = originalLoad;
       delete require.cache[windowTabsPath];
