@@ -173,6 +173,73 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
     expect(recallMock).toHaveBeenCalledTimes(1);
     expect(svc.getLongTermMemoryContextString()).toBe('');
   });
+
+  it('injects recalled long-term memory into ChatManager dynamic and custom system prompts using the active user query', async () => {
+    const chatSrc = await fs.readFile(path.resolve(__dirname, '../../src/renderer/modules/ChatManager.js'), 'utf8');
+    const prepareMock = vi.fn(async () => '## Persistent Long-Term Memory\n- [global/preference] Prefer GenBank');
+    const ctx = vm.createContext({
+      console,
+      window: {},
+      document: { getElementById: () => null },
+      RequestLanguage: { hasNonEnglishText: () => false, maskTranslationValues: s => s },
+    });
+    const ChatManagerClass = vm.runInContext(`${chatSrc}\n;ChatManager;`, ctx);
+
+    const makeChat = ({
+      customPrompt = '',
+      memoryBlock = '## Persistent Long-Term Memory\n- [global/preference] Prefer GenBank\n',
+    } = {}) => {
+      const chat = Object.create(ChatManagerClass.prototype);
+      chat.currentMessage = 'analyze lacZ operon';
+      chat.chatHistory = [];
+      chat.mcpServerManager = null;
+      chat.dynamicToolsEnabled = true;
+      chat.dynamicTools = {
+        generateDynamicSystemPrompt: vi.fn(async () => ({
+          systemPrompt: 'BASE_DYNAMIC_PROMPT',
+          nativeTools: [],
+        })),
+      };
+      chat.configManager = {
+        get: (key, fallback) => {
+          if (key === 'chatboxSettings.customSystemPrompt') return customPrompt;
+          if (key === 'chatboxSettings.enableDynamicToolsRegistry') return true;
+          return fallback;
+        },
+      };
+      chat.services = {
+        skill: { ensureSnapshot: vi.fn(async () => {}) },
+        context: {
+          prepareLongTermMemoryForTurn: prepareMock,
+          getSkillsContextString: () => '',
+          getLongTermMemoryContextString: () => memoryBlock,
+        },
+      };
+      chat.getSystemPromptSectionConfig = () => ({ toggles: { memoryContext: false } });
+      chat.getCurrentContextForDynamicTools = () => ({});
+      chat.getDocumentScopeTools = () => [];
+      chat.getDynamicToolsSelectionLimit = () => 20;
+      chat.applySystemPromptSectionConfig = async prompt => prompt;
+      chat.createSystemPromptMetadata = async () => ({ mode: 'dynamic' });
+      chat.processSystemPromptVariables = prompt => prompt;
+      chat.getOptimizedToolContext = () => 'TOOL_CTX';
+      return chat;
+    };
+
+    // 1. Dynamic Tools Registry path (default active path) receives active userMessage and appends memory.
+    const dynamicChat = makeChat();
+    const dynamicPrompt = await dynamicChat.buildSystemMessage({ userMessage: 'inspect lacZ' });
+    expect(prepareMock).toHaveBeenCalledWith('inspect lacZ');
+    expect(dynamicPrompt).toContain('BASE_DYNAMIC_PROMPT');
+    expect(dynamicPrompt).toContain('## Persistent Long-Term Memory');
+
+    // 2. Falls back to getLastUserQuery() when userMessage option is omitted, and injects into custom prompt.
+    const customChat = makeChat({ customPrompt: 'CUSTOM_PROMPT' });
+    const customPrompt = await customChat.buildSystemMessage({});
+    expect(prepareMock).toHaveBeenCalledWith('analyze lacZ operon');
+    expect(customPrompt).toContain('CUSTOM_PROMPT');
+    expect(customPrompt).toContain('## Persistent Long-Term Memory');
+  });
 });
 
 describe('StorageMemorySettingsManager UI', () => {

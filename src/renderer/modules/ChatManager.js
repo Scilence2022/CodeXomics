@@ -6153,7 +6153,7 @@ class ChatManager {
     const history = [];
 
     // Add system context message
-    const systemMessage = await this.buildSystemMessage(options);
+    const systemMessage = await this.buildSystemMessage({ ...options, userMessage: newMessage });
     const languageGuidance = ChatRequestLanguage.hasNonEnglishText(newMessage)
       ? '\n\nAnswer in the language of the user’s request unless they explicitly ask for another language. ' +
         'If permission to change the workspace is unclear, ask a brief clarifying question.'
@@ -6267,10 +6267,10 @@ class ChatManager {
     this.currentNativeTools = [];
 
     await this.services?.skill?.ensureSnapshot?.();
-    const lastUserMessage = [...(this.conversationHistory || [])].reverse().find(m => m?.role === 'user');
-    const turnQuery = typeof lastUserMessage?.content === 'string' ? lastUserMessage.content : '';
+    const turnQuery = (typeof options.userMessage === 'string' && options.userMessage) || this.getLastUserQuery() || '';
     await this.services?.context?.prepareLongTermMemoryForTurn?.(turnQuery);
     const skillIndex = this.services?.context?.getSkillsContextString?.() || '';
+    const longTermMemory = this.services?.context?.getLongTermMemoryContextString?.() || '';
 
     // [MCP Integration] Check for specific MCP server prompts first
     if (this.mcpServerManager && this.mcpServerManager.serverPrompts) {
@@ -6324,7 +6324,7 @@ class ChatManager {
                 );
                 const toolContext = useOptimizedPrompt ? this.getOptimizedToolContext() : this.getCompleteToolContext();
 
-                return `${promptText}\n\n${skillIndex}${toolContext}`;
+                return `${promptText}\n\n${skillIndex}${longTermMemory}${toolContext}`;
               }
             }
           } catch (error) {
@@ -6367,7 +6367,7 @@ class ChatManager {
         memorySection = memoryContext ? `\n\n[Memory Context]\n${memoryContext}` : '';
       }
 
-      return `${processedPrompt}\n\n${skillIndex}${toolContext}${memorySection}`;
+      return `${processedPrompt}\n\n${skillIndex}${longTermMemory}${toolContext}${memorySection}`;
     }
 
     // Check if Dynamic Tools Registry is enabled in settings
@@ -6404,7 +6404,8 @@ class ChatManager {
           sectionConfig,
           currentUserQuery
         );
-        const filteredPrompt = skillIndex ? `${configuredPrompt}\n\n${skillIndex}` : configuredPrompt;
+        const extraContext = `${skillIndex}${longTermMemory}`.trim();
+        const filteredPrompt = extraContext ? `${configuredPrompt}\n\n${extraContext}` : configuredPrompt;
         const metadata = await this.createSystemPromptMetadata({
           mode: 'dynamic',
           prompt: filteredPrompt,
