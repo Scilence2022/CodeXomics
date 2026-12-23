@@ -10,7 +10,7 @@ edit_uri: edit/main/docs/
 theme:
   name: material
   language: en
-  favicon: assets/logo.png
+  favicon: assets/favicon.png
   logo: assets/logo.png
   palette:
     - media: '(prefers-color-scheme: light)'

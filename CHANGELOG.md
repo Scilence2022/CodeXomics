@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Workspace Chat FTS5 Full-Text Search**: Added dual-backend SQLite + FTS5 (`unicode61`) storage for workspace chat sessions with conflict-copy preservation and an in-drawer **Search chats...** bar.
 - **Persistent AI Long-Term Memory (SQLite + FTS5)**: Added global and project-scoped persistent memory storage, benchmark-safe prompt recall, built-in ChatBox tools (`remember_memory`, `recall_memory`, `forget_memory`), JSON export/import, and unified Storage & Memory management panels in Settings. See [Workspace Storage & Memory](docs/user-guides/STORAGE_AND_MEMORY.md).
 
+### Changed
+
+- Regenerate every application icon from one source with `npm run icons:build`. The macOS icon now follows the Apple icon grid, so it shows at the same size as other apps in the Dock, and includes the 1024px Retina size it was missing. Windows builds use a real multi-size `build/icon.ico`, the background noise in the artwork is cleaned up, and the documentation site loads a 64px favicon instead of the 1024px logo. Duplicate and unused icon files are removed.
+
 ## [0.800.0] - 2026-12-20
 
 ### Added
