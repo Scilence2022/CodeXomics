@@ -380,9 +380,13 @@ class CanvasGenesRenderer {
     this.ctx.textAlign = 'center';
     this.ctx.textBaseline = 'middle';
 
+    const isPromoter = CanvasGenesRenderer.geneShapes.type(gene) === 'promoter';
+    const isReverse = CanvasGenesRenderer.geneShapes.strand(gene.strand) === -1;
+    const textY = isPromoter ? height * (isReverse ? 0.62 : 0.38) : height / 2;
+
     // Save state to prevent stretching/scaling effects on text if we were using transforms
     // But here we are drawing effectively 1:1 pixel mapping, so standard text drawing is fine
-    this.ctx.fillText(displayText, width / 2, height / 2);
+    this.ctx.fillText(displayText, width / 2, textY);
   }
 
   // Interaction handlers

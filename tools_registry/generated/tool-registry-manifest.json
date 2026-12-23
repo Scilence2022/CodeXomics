@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T03:12:12.776Z",
-  "registryHash": "757b8a705753a4c3af3caaec0967ff299b5217f29f9cb4ea3e2d523aa582a02b",
+  "generatedAt": "2026-12-23T03:17:02.082Z",
+  "registryHash": "2eb4a2fd13f2270803d288817aafcce7826bfbacbc0ac67f1dd7322ae3617966",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 248,
-    "appTools": 248,
+    "tools": 250,
+    "appTools": 250,
     "userTools": 0,
-    "uniqueTools": 248,
+    "uniqueTools": 250,
     "categories": 18,
-    "builtInTools": 213,
+    "builtInTools": 215,
     "diagnostics": 0
   },
   "categories": {
@@ -26053,6 +26053,83 @@
       }
     },
     {
+      "name": "get_viewer_layout",
+      "version": "1.0.0",
+      "description": "Read the active viewer layout preset (genes_bottom, genes_right, plasmid_bottom, plasmid_right, or null when custom), current view mode, sequence dock position, sequence visibility/collapse state, and availability of each preset.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "keywords": [
+        "viewer layout",
+        "layout preset",
+        "view layout",
+        "current layout",
+        "genes bottom",
+        "genes right",
+        "plasmid bottom",
+        "plasmid right",
+        "sequence below",
+        "sequence on the right",
+        "视图布局",
+        "布局预设",
+        "当前布局"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 5000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "What viewer layout preset is currently active?",
+          "tool_call": "get_viewer_layout()",
+          "expected_result": "Returns activePreset, view, sequenceDock, sequence visibility/collapse state, and preset availability."
+        },
+        {
+          "user_query": "Which layout presets are available for this record?",
+          "tool_call": "get_viewer_layout()",
+          "expected_result": "Lists all 4 presets with their live available and active flags."
+        }
+      ],
+      "returns": {
+        "success": "boolean - Whether viewer layout state was read",
+        "activePreset": "string|null - Active preset id (genes_bottom, genes_right, plasmid_bottom, plasmid_right) or null if custom",
+        "view": "string|null - Active view (genes, plasmid, or null)",
+        "sequenceDock": "string - Current sequence panel dock position (bottom or right)",
+        "sequenceVisible": "boolean - Whether the sequence panel is visible",
+        "sequenceCollapsed": "boolean - Whether the sequence panel is collapsed",
+        "presets": "array - The 4 presets with id, view, dock, label, available, and active flags",
+        "message": "string - Human-readable summary"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/get_viewer_layout.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "getViewerLayout"
+      },
+      "builtin": {
+        "name": "get_viewer_layout",
+        "method": "getViewerLayout",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "get_working_directory",
       "description": "Read the current working directory, configured path, download default and permission status without changing them. Works in document tabs.",
       "version": "1.0.0",
@@ -27928,6 +28005,104 @@
       "builtin": {
         "name": "set_panel_layout",
         "method": "setPanelLayout",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "set_viewer_layout",
+      "version": "1.0.0",
+      "description": "Apply one of the 4 viewer layout presets atomically: genes_bottom (linear genes track with sequence below), genes_right (linear genes track with sequence on the right), plasmid_bottom (circular plasmid map with sequence below), or plasmid_right (circular plasmid map with sequence on the right). Ensures the genes and sequence tracks are visible in genes mode, expands a collapsed sequence panel, and docks the sequence panel. Use set_panel_layout to move sidebar/chatbox or dock sequence_track without changing view mode, and set_display_mode to switch plasmid/genome without changing dock position.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "keywords": [
+        "viewer layout",
+        "layout preset",
+        "view layout",
+        "genes_bottom",
+        "genes_right",
+        "plasmid_bottom",
+        "plasmid_right",
+        "genes track with sequence below",
+        "genes track with sequence on the right",
+        "plasmid view with sequence below",
+        "plasmid view with sequence on the right",
+        "视图布局",
+        "布局预设",
+        "基因轨道",
+        "质粒视图",
+        "序列在底部",
+        "序列在右侧"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "genes_bottom",
+              "genes_right",
+              "plasmid_bottom",
+              "plasmid_right"
+            ],
+            "description": "Viewer layout preset to apply: 'genes_bottom' (genes track with sequence below), 'genes_right' (genes track with sequence on the right), 'plasmid_bottom' (plasmid view with sequence below), or 'plasmid_right' (plasmid view with sequence on the right)."
+          }
+        },
+        "required": [
+          "preset"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Switch to plasmid view with sequence on the right",
+          "tool_call": "set_viewer_layout(preset='plasmid_right')",
+          "expected_result": "Opens plasmid view, expands the sequence panel, and docks it on the right."
+        },
+        {
+          "user_query": "Show the genes track with sequence below",
+          "tool_call": "set_viewer_layout(preset='genes_bottom')",
+          "expected_result": "Switches to linear genes track with genes and sequence tracks visible and sequence docked at the bottom."
+        },
+        {
+          "user_query": "切换到质粒视图并把序列放在底部",
+          "tool_call": "set_viewer_layout(preset='plasmid_bottom')",
+          "expected_result": "Applies plasmid_bottom preset with sequence docked below the circular plasmid map."
+        }
+      ],
+      "returns": {
+        "success": "boolean - Whether the viewer layout reached the requested preset",
+        "preset": "string - Verified active preset id",
+        "view": "string - Resulting active view (genes or plasmid)",
+        "sequenceDock": "string - Resulting sequence dock position (bottom or right)",
+        "sequenceVisible": "boolean - Whether the sequence panel is visible",
+        "sequenceCollapsed": "boolean - Whether the sequence panel is collapsed",
+        "message": "string - Human-readable confirmation"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/set_viewer_layout.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "setViewerLayout"
+      },
+      "builtin": {
+        "name": "set_viewer_layout",
+        "method": "setViewerLayout",
         "category": "system",
         "type": "built-in",
         "priority": 1,
@@ -56162,6 +56337,83 @@
         "source": "builtin_tools_map"
       }
     },
+    "get_viewer_layout": {
+      "name": "get_viewer_layout",
+      "version": "1.0.0",
+      "description": "Read the active viewer layout preset (genes_bottom, genes_right, plasmid_bottom, plasmid_right, or null when custom), current view mode, sequence dock position, sequence visibility/collapse state, and availability of each preset.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "keywords": [
+        "viewer layout",
+        "layout preset",
+        "view layout",
+        "current layout",
+        "genes bottom",
+        "genes right",
+        "plasmid bottom",
+        "plasmid right",
+        "sequence below",
+        "sequence on the right",
+        "视图布局",
+        "布局预设",
+        "当前布局"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 5000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "What viewer layout preset is currently active?",
+          "tool_call": "get_viewer_layout()",
+          "expected_result": "Returns activePreset, view, sequenceDock, sequence visibility/collapse state, and preset availability."
+        },
+        {
+          "user_query": "Which layout presets are available for this record?",
+          "tool_call": "get_viewer_layout()",
+          "expected_result": "Lists all 4 presets with their live available and active flags."
+        }
+      ],
+      "returns": {
+        "success": "boolean - Whether viewer layout state was read",
+        "activePreset": "string|null - Active preset id (genes_bottom, genes_right, plasmid_bottom, plasmid_right) or null if custom",
+        "view": "string|null - Active view (genes, plasmid, or null)",
+        "sequenceDock": "string - Current sequence panel dock position (bottom or right)",
+        "sequenceVisible": "boolean - Whether the sequence panel is visible",
+        "sequenceCollapsed": "boolean - Whether the sequence panel is collapsed",
+        "presets": "array - The 4 presets with id, view, dock, label, available, and active flags",
+        "message": "string - Human-readable summary"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/get_viewer_layout.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "getViewerLayout"
+      },
+      "builtin": {
+        "name": "get_viewer_layout",
+        "method": "getViewerLayout",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "get_working_directory": {
       "name": "get_working_directory",
       "description": "Read the current working directory, configured path, download default and permission status without changing them. Works in document tabs.",
@@ -58038,6 +58290,104 @@
       "builtin": {
         "name": "set_panel_layout",
         "method": "setPanelLayout",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "set_viewer_layout": {
+      "name": "set_viewer_layout",
+      "version": "1.0.0",
+      "description": "Apply one of the 4 viewer layout presets atomically: genes_bottom (linear genes track with sequence below), genes_right (linear genes track with sequence on the right), plasmid_bottom (circular plasmid map with sequence below), or plasmid_right (circular plasmid map with sequence on the right). Ensures the genes and sequence tracks are visible in genes mode, expands a collapsed sequence panel, and docks the sequence panel. Use set_panel_layout to move sidebar/chatbox or dock sequence_track without changing view mode, and set_display_mode to switch plasmid/genome without changing dock position.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "keywords": [
+        "viewer layout",
+        "layout preset",
+        "view layout",
+        "genes_bottom",
+        "genes_right",
+        "plasmid_bottom",
+        "plasmid_right",
+        "genes track with sequence below",
+        "genes track with sequence on the right",
+        "plasmid view with sequence below",
+        "plasmid view with sequence on the right",
+        "视图布局",
+        "布局预设",
+        "基因轨道",
+        "质粒视图",
+        "序列在底部",
+        "序列在右侧"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "genes_bottom",
+              "genes_right",
+              "plasmid_bottom",
+              "plasmid_right"
+            ],
+            "description": "Viewer layout preset to apply: 'genes_bottom' (genes track with sequence below), 'genes_right' (genes track with sequence on the right), 'plasmid_bottom' (plasmid view with sequence below), or 'plasmid_right' (plasmid view with sequence on the right)."
+          }
+        },
+        "required": [
+          "preset"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Switch to plasmid view with sequence on the right",
+          "tool_call": "set_viewer_layout(preset='plasmid_right')",
+          "expected_result": "Opens plasmid view, expands the sequence panel, and docks it on the right."
+        },
+        {
+          "user_query": "Show the genes track with sequence below",
+          "tool_call": "set_viewer_layout(preset='genes_bottom')",
+          "expected_result": "Switches to linear genes track with genes and sequence tracks visible and sequence docked at the bottom."
+        },
+        {
+          "user_query": "切换到质粒视图并把序列放在底部",
+          "tool_call": "set_viewer_layout(preset='plasmid_bottom')",
+          "expected_result": "Applies plasmid_bottom preset with sequence docked below the circular plasmid map."
+        }
+      ],
+      "returns": {
+        "success": "boolean - Whether the viewer layout reached the requested preset",
+        "preset": "string - Verified active preset id",
+        "view": "string - Resulting active view (genes or plasmid)",
+        "sequenceDock": "string - Resulting sequence dock position (bottom or right)",
+        "sequenceVisible": "boolean - Whether the sequence panel is visible",
+        "sequenceCollapsed": "boolean - Whether the sequence panel is collapsed",
+        "message": "string - Human-readable confirmation"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/set_viewer_layout.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "setViewerLayout"
+      },
+      "builtin": {
+        "name": "set_viewer_layout",
+        "method": "setViewerLayout",
         "category": "system",
         "type": "built-in",
         "priority": 1,
@@ -62487,6 +62837,26 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "get_viewer_layout",
+      "method": "getViewerLayout",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "set_viewer_layout",
+      "method": "setViewerLayout",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "set_chatbox_layout",
       "method": "setChatBoxLayout",
       "category": "system",
@@ -64612,6 +64982,26 @@
     "set_panel_layout": {
       "name": "set_panel_layout",
       "method": "setPanelLayout",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "get_viewer_layout": {
+      "name": "get_viewer_layout",
+      "method": "getViewerLayout",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "set_viewer_layout": {
+      "name": "set_viewer_layout",
+      "method": "setViewerLayout",
       "category": "system",
       "type": "built-in",
       "priority": 1,

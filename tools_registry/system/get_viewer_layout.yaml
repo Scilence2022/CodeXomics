@@ -1,0 +1,49 @@
+name: get_viewer_layout
+version: '1.0.0'
+description: 'Read the active viewer layout preset (genes_bottom, genes_right, plasmid_bottom, plasmid_right, or null when custom), current view mode, sequence dock position, sequence visibility/collapse state, and availability of each preset.'
+category: system
+subcategory: interface_controls
+keywords:
+  [
+    'viewer layout',
+    'layout preset',
+    'view layout',
+    'current layout',
+    'genes bottom',
+    'genes right',
+    'plasmid bottom',
+    'plasmid right',
+    'sequence below',
+    'sequence on the right',
+    '视图布局',
+    '布局预设',
+    '当前布局',
+  ]
+priority: 1
+execution:
+  type: client
+  timeout: 5000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties: {}
+  required: []
+sample_usages:
+  - user_query: 'What viewer layout preset is currently active?'
+    tool_call: 'get_viewer_layout()'
+    expected_result: 'Returns activePreset, view, sequenceDock, sequence visibility/collapse state, and preset availability.'
+  - user_query: 'Which layout presets are available for this record?'
+    tool_call: 'get_viewer_layout()'
+    expected_result: 'Lists all 4 presets with their live available and active flags.'
+returns:
+  success: 'boolean - Whether viewer layout state was read'
+  activePreset: 'string|null - Active preset id (genes_bottom, genes_right, plasmid_bottom, plasmid_right) or null if custom'
+  view: 'string|null - Active view (genes, plasmid, or null)'
+  sequenceDock: 'string - Current sequence panel dock position (bottom or right)'
+  sequenceVisible: 'boolean - Whether the sequence panel is visible'
+  sequenceCollapsed: 'boolean - Whether the sequence panel is collapsed'
+  presets: 'array - The 4 presets with id, view, dock, label, available, and active flags'
+  message: 'string - Human-readable summary'

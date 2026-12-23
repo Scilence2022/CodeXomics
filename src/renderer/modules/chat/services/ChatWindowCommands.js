@@ -867,6 +867,62 @@ class ChatWindowCommands {
     }
   }
 
+  /** Inspect the active viewer layout preset and preset availability. */
+  static getViewerLayout(chat, { __executionContext: context } = {}) {
+    context?.signal?.throwIfAborted();
+    const ui = chat.app?.uiManager || window.genomeBrowser?.uiManager;
+    if (typeof ui?.getViewerLayoutState !== 'function') {
+      return { success: false, error: 'Viewer layout controls are unavailable in this window.' };
+    }
+    const state = ui.getViewerLayoutState();
+    return {
+      success: true,
+      ...state,
+      message: state.activePreset
+        ? `Active viewer layout preset: ${state.activePreset}.`
+        : `Custom viewer layout (view: ${state.view || 'none'}, sequenceDock: ${state.sequenceDock}).`,
+    };
+  }
+
+  /** Apply one of the 4 viewer layout presets atomically without blocking on confirmation dialogs. */
+  static async setViewerLayout(chat, { preset, __executionContext: context } = {}) {
+    const presetMap = {
+      genes_bottom: { view: 'genes', dock: 'bottom', label: 'Genes track with sequence below' },
+      genes_right: { view: 'genes', dock: 'right', label: 'Genes track with sequence on the right' },
+      plasmid_bottom: { view: 'plasmid', dock: 'bottom', label: 'Plasmid view with sequence below' },
+      plasmid_right: { view: 'plasmid', dock: 'right', label: 'Plasmid view with sequence on the right' },
+    };
+    const spec = presetMap[preset];
+    if (!spec) {
+      return {
+        success: false,
+        error: `Choose one of: ${Object.keys(presetMap).join(', ')}.`,
+      };
+    }
+    try {
+      context?.signal?.throwIfAborted();
+      const ui = chat.app?.uiManager || window.genomeBrowser?.uiManager;
+      if (typeof ui?.applyViewerLayout !== 'function') {
+        return { success: false, error: 'Viewer layout controls are unavailable in this window.' };
+      }
+      const result = await ui.applyViewerLayout(spec.view, spec.dock, { interactive: false });
+      if (!result?.success) {
+        return {
+          success: false,
+          ...(result?.code ? { code: result.code } : {}),
+          error: result?.error || `Viewer layout did not reach preset ${preset}.`,
+        };
+      }
+      return {
+        ...result,
+        message: `Applied viewer layout preset: ${preset} (${spec.label}).`,
+      };
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      return { success: false, error: error.message };
+    }
+  }
+
   /**
    * Dock, float, or toggle the ChatBox layout.
    */

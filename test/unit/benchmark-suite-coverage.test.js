@@ -70,6 +70,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   set_chatbox_layout: 'Standalone window docking and floating are covered by ui-control-tools unit tests.',
   set_panel_layout:
     'Persistent native and renderer dock positions are covered by panel-layout unit and Electron E2E tests.',
+  get_viewer_layout: 'Viewer layout preset inspection is covered by viewer-layout unit tests.',
+  set_viewer_layout: 'Persistent viewer layout preset switching is covered by viewer-layout unit tests.',
 };
 
 function loadSuites() {

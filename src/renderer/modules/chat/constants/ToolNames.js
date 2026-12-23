@@ -270,6 +270,8 @@ const TOOL_NAMES = {
     TOGGLE_CHATBOX: 'toggle_chatbox',
     SET_CHATBOX_LAYOUT: 'set_chatbox_layout',
     SET_PANEL_LAYOUT: 'set_panel_layout',
+    GET_VIEWER_LAYOUT: 'get_viewer_layout',
+    SET_VIEWER_LAYOUT: 'set_viewer_layout',
     SET_CHATBOX_MINIMIZED: 'set_chatbox_minimized',
     TOGGLE_SIDEBAR: 'toggle_sidebar',
     TOGGLE_SIDEBAR_PANEL: 'toggle_sidebar_panel',

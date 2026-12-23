@@ -11,6 +11,7 @@ const MAX_TOOL_EXPANSIONS_PER_TURN = 3;
 // not a denial: a matching model judgment still needs a human approval.
 const REVERSIBLE_UI_TOOLS = new Set([
   'set_panel_layout',
+  'set_viewer_layout',
   'toggle_chatbox',
   'set_chatbox_layout',
   'set_chatbox_minimized',

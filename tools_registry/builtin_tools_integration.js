@@ -1366,6 +1366,20 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('get_viewer_layout', {
+      method: 'getViewerLayout',
+      category: 'system',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('set_viewer_layout', {
+      method: 'setViewerLayout',
+      category: 'system',
+      type: 'built-in',
+      priority: 1,
+    });
+
     this.builtInToolsMap.set('set_chatbox_layout', {
       method: 'setChatBoxLayout',
       category: 'system',
@@ -2749,6 +2763,38 @@ class BuiltInToolsIntegration {
         name: 'set_panel_layout',
         confidence: 0.99,
         reason: 'Specific panel dock position requested',
+      });
+    }
+
+    // Match combined viewer layout presets (genes/plasmid view + sequence bottom/right, or explicit layout preset queries)
+    const explicitViewerLayoutPreset =
+      /\b(?:genes_(?:bottom|right)|plasmid_(?:bottom|right)|viewer\s+layout(?:\s+presets?)?|view\s+layout(?:\s+presets?)?|layout\s+presets?)\b|视图布局(?:预设)?|布局预设/i.test(
+        query
+      );
+    const hasViewerMode =
+      /\b(?:plasmid(?:\s+(?:view|map|mode))?|circular\s+(?:view|map)|genes?\s+(?:track|view)|linear\s+(?:view|tracks?))\b|质粒(?:视图|图谱|模式)|环形视图|基因(?:轨道|视图)|线性视图/i.test(
+        query
+      );
+    const hasSequenceDock =
+      /\bsequence\s+.*?\b(?:below|bottom|under|right)\b|\b(?:below|bottom|right)\s+.*?\bsequence\b|序列.*?(?:底部|下方|下面|右侧|右边)|(?:底部|下方|下面|右侧|右边).*?序列/i.test(
+        query
+      );
+    const asksViewerLayoutState =
+      /\b(?:what|which|get|show|check|current|active|available)\s+.*?\b(?:viewer\s+layout|view\s+layout|layout\s+presets?)\b|当前.*?(?:视图布局|布局预设)|哪些.*?(?:视图布局|布局预设)/i.test(
+        query
+      );
+    if (explicitViewerLayoutPreset || (hasViewerMode && hasSequenceDock)) {
+      if (asksViewerLayoutState) {
+        relevantTools.push({
+          name: 'get_viewer_layout',
+          confidence: 0.99,
+          reason: 'Inspect active viewer layout preset and availability',
+        });
+      }
+      relevantTools.push({
+        name: 'set_viewer_layout',
+        confidence: 0.99,
+        reason: 'Combined viewer layout preset keywords detected',
       });
     }
 
