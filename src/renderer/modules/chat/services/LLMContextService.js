@@ -2593,6 +2593,7 @@ Metabolic Pathway Examples:
 
   async prepareLongTermMemoryForTurn(userQuery = '', projectId = null) {
     this._turnMemoryPromptBlock = '';
+    this._lastRecalledMemories = [];
     try {
       if (typeof this.chatManager?.isBenchmarkMode === 'function' && this.chatManager.isBenchmarkMode()) {
         return '';
@@ -2615,18 +2616,40 @@ Metabolic Pathway Examples:
         this.chatManager?.activeProjectId ||
         this.chatManager?.currentProjectId ||
         null;
+      const captured =
+        typeof this.chatManager?._captureActiveContextProvenance === 'function'
+          ? this.chatManager._captureActiveContextProvenance()
+          : null;
+      const searchMode = settings.knowledgeSearchMode === 'hybrid_embedding' ? 'hybrid_embedding' : 'fts_entity';
+      const embeddingConfig =
+        searchMode === 'hybrid_embedding' && settings.knowledgeEmbeddingEndpoint && settings.knowledgeEmbeddingModel
+          ? {
+              endpoint: settings.knowledgeEmbeddingEndpoint,
+              model: settings.knowledgeEmbeddingModel,
+              apiKey: settings.knowledgeEmbeddingApiKey || '',
+            }
+          : null;
+      const maxChars = Number.isFinite(Number(settings.knowledgeAutoRecallBudget))
+        ? Math.min(Math.max(Number(settings.knowledgeAutoRecallBudget), 400), 6000)
+        : 1800;
+
       const result = await recallFn({
         query: typeof userQuery === 'string' ? userQuery.slice(0, 500) : '',
         projectId: activeProjectId,
         scopeMode,
-        maxItems: 8,
-        maxChars: 1500,
+        contextEntities: captured?.entities || [],
+        searchMode,
+        embeddingConfig,
+        maxItems: 10,
+        maxChars,
       });
+      this._lastRecalledMemories = result?.success && Array.isArray(result.memories) ? result.memories : [];
       this._turnMemoryPromptBlock = result?.success && result.promptBlock ? String(result.promptBlock) : '';
       return this._turnMemoryPromptBlock;
     } catch (error) {
       console.warn('[LLMContextService] Failed to recall long-term memory:', error);
       this._turnMemoryPromptBlock = '';
+      this._lastRecalledMemories = [];
       return '';
     }
   }

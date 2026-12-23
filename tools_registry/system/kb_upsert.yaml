@@ -1,0 +1,158 @@
+name: kb_upsert
+version: 1.0.0
+description: 'Create or incrementally update/merge a structured Knowledge Base entry from the current genome, webpage, opened PDF literature, or conversation. Supports automatic active-context provenance capture, multi-project linking, duplicate detection, revision history, and configurable write-mode review policies.'
+category: system
+surfaces:
+  - chatbox
+keywords:
+  - knowledge base
+  - save to knowledge base
+  - update knowledge base
+  - extract to knowledge base
+  - kb upsert
+  - record finding
+  - 存入知识库
+  - 更新知识库
+  - 提取到知识库
+  - 写入知识库
+  - 记录到项目知识库
+priority: 2
+execution:
+  type: client
+  timeout: 15000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    id:
+      type: string
+      description: 'Existing knowledge entry ID to update/merge. Omit to create a new entry (duplicate candidates are checked automatically).'
+    mode:
+      type: string
+      enum:
+        - merge
+        - append
+        - replace
+      description: 'Update strategy when id is provided (default merge)'
+      default: merge
+    title:
+      type: string
+      description: 'Clear, concise title for the knowledge card (max 240 chars)'
+    summary:
+      type: string
+      description: 'Compact 1-3 sentence summary (<=400 chars) used for fast prompt recall'
+    content:
+      type: string
+      description: 'Full structured Markdown body (findings, coordinates, citations, page numbers, methodology)'
+    entryType:
+      type: string
+      enum:
+        - genome_fact
+        - gene_note
+        - literature
+        - webpage
+        - protocol
+        - finding
+        - decision
+        - preference
+        - workflow
+        - fact
+        - general
+      description: 'Semantic type of the knowledge entry'
+      default: finding
+    scope:
+      type: string
+      enum:
+        - project
+        - global
+      description: "Scope: defaults to 'project' when a project is bound (except preferences which default to 'global')"
+    projectId:
+      type: string
+      description: 'Primary project ID (auto-filled from the active bound project when omitted)'
+    projectIds:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of project IDs to link this entry to multiple projects'
+    tags:
+      type: array
+      items:
+        type: string
+      description: 'Searchable tags (e.g. ["rpoS", "stress-response", "PDF"])'
+    entities:
+      type: array
+      items:
+        type: object
+        properties:
+          type:
+            type: string
+          value:
+            type: string
+      description: 'Structured biological or citation entities (e.g. [{type:"gene", value:"lacZ"}, {type:"doi", value:"10.1038/..."}])'
+    provenance:
+      type: object
+      description: 'Optional explicit provenance fields (sourceKind, url, documentTitle, pageRange, quote, genomeName, geneName, locusTag, entityType, entityId)'
+    captureActiveContext:
+      type: boolean
+      description: 'When true (default), automatically enriches provenance and entities from the active genome tab, webpage, or open PDF tab'
+      default: true
+    importance:
+      type: integer
+      minimum: 1
+      maximum: 5
+      description: 'Importance weight 1 (low) to 5 (pinned/high)'
+      default: 4
+    injectionPolicy:
+      type: string
+      enum:
+        - pinned
+        - auto
+        - manual
+      description: 'Prompt injection behavior: pinned (always), auto (recalled by context/query), manual (only via explicit search)'
+      default: auto
+    changeNote:
+      type: string
+      description: 'Short note describing what changed when updating an existing entry'
+    forceNew:
+      type: boolean
+      description: 'Set true to create a new entry even if similar candidates exist'
+      default: false
+    autoMerge:
+      type: boolean
+      description: 'Set true to automatically merge into the top duplicate candidate if one matches by entity/title'
+      default: false
+  required:
+    - content
+sample_usages:
+  - user_query: 'Extract the key findings about talB from this open PDF paper and save them to the current project knowledge base.'
+    tool_call: "kb_upsert(title='talB metabolic regulation in E. coli', summary='PDF reports talB expression increases 3.2-fold under oxidative stress (p.4-6).', content='## Key Findings\\n- ...', entryType='literature', tags=['talB', 'oxidative-stress'], provenance={sourceKind:'pdf', pageRange:'4-6'}, captureActiveContext=true)"
+    thought: 'Save structured literature findings with active PDF provenance into the bound project knowledge base'
+    expected_result: 'Created or updated knowledge entry (or duplicate candidates / pending review status)'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances:
+    - kb_search
+    - kb_get
+    - read_document
+  alternatives:
+    - remember_memory
+  prerequisites: []
+  follow_up:
+    - kb_search
+metadata:
+  usage_count: 0
+  success_rate: 0.0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - system
+    - knowledge
+    - extraction
+    - persistence
+  complexity: moderate
+  usage_pattern: occasional
+  recommendation: 'Use when asked to extract, save, or update genome, webpage, or PDF literature findings in the Knowledge Base'

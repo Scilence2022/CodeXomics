@@ -392,6 +392,12 @@ class WorkspaceChatHost {
             <span data-i18n-copy>Project</span>
           </span>
           <select id="workspaceActiveProjectSelect" class="workspace-project-select" aria-label="Chat project"></select>
+          <button type="button" id="workspaceExtractKnowledgeBtn" class="workspace-scope-refresh-btn" title="Extract current genome/webpage/PDF to Knowledge Base">
+            <i class="fas fa-magic" aria-hidden="true"></i>
+          </button>
+          <button type="button" id="workspaceKnowledgeBtn" class="workspace-scope-refresh-btn" title="Knowledge Base">
+            <i class="fas fa-book-open" aria-hidden="true"></i>
+          </button>
           <button type="button" id="workspaceProjectHistoryBtn" class="workspace-scope-refresh-btn" title="Workspace Sessions">
             <i class="fas fa-history" aria-hidden="true"></i>
           </button>
@@ -455,6 +461,122 @@ class WorkspaceChatHost {
     document.getElementById('workspaceScopeRefreshBtn')?.addEventListener('click', () => {
       this.refreshWorkspaceState();
     });
+    document.getElementById('workspaceKnowledgeBtn')?.addEventListener('click', () => this.openKnowledgeView());
+    document
+      .getElementById('workspaceExtractKnowledgeBtn')
+      ?.addEventListener('click', () => this.triggerExtractContextToKnowledgeBase());
+    document.getElementById('closeKnowledgeDrawerBtn')?.addEventListener('click', () => this.closeKnowledgeDrawer());
+    document.getElementById('openFullKnowledgeManagerFromDrawerBtn')?.addEventListener('click', () => {
+      const pid = this.chatManager?.getBoundProjectId?.() || null;
+      window.electronAPI?.openKnowledgeBaseManager?.(pid ? { projectId: pid } : {});
+    });
+    document.getElementById('extractActiveContextFromDrawerBtn')?.addEventListener('click', () => {
+      this.closeKnowledgeDrawer();
+      this.triggerExtractContextToKnowledgeBase();
+    });
+    const kbSearchInput = document.getElementById('workspaceKnowledgeSearchInput');
+    if (kbSearchInput) {
+      let timer = null;
+      kbSearchInput.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => this.renderKnowledgeDrawerList(kbSearchInput.value.trim()), 150);
+      });
+    }
+    window.electronAPI?.onKnowledgeChanged?.(() => {
+      if (document.getElementById('workspaceKnowledgeDrawer')?.classList.contains('open')) {
+        this.renderKnowledgeDrawerList(document.getElementById('workspaceKnowledgeSearchInput')?.value?.trim() || '');
+      }
+    });
+  }
+
+  openKnowledgeView() {
+    const settings = this.configManager?.get?.('chatboxSettings') || {};
+    const defaultView = settings.knowledgeManagerDefaultView || 'window';
+    const projectId = this.chatManager?.getBoundProjectId?.() || null;
+    if (defaultView === 'drawer') {
+      this.openKnowledgeDrawer();
+    } else {
+      window.electronAPI?.openKnowledgeBaseManager?.(projectId ? { projectId } : {});
+    }
+  }
+
+  async openKnowledgeDrawer() {
+    const drawer = document.getElementById('workspaceKnowledgeDrawer');
+    if (!drawer) return;
+    drawer.classList.add('open');
+    await this.renderKnowledgeDrawerList(document.getElementById('workspaceKnowledgeSearchInput')?.value?.trim() || '');
+  }
+
+  closeKnowledgeDrawer() {
+    document.getElementById('workspaceKnowledgeDrawer')?.classList.remove('open');
+  }
+
+  async renderKnowledgeDrawerList(query = '') {
+    const listEl = document.getElementById('workspaceKnowledgeList');
+    if (!listEl) return;
+    const api = window.electronAPI;
+    if (!api?.listLongTermMemories) {
+      listEl.textContent = 'Knowledge Base is unavailable.';
+      return;
+    }
+    const projectId = this.chatManager?.getBoundProjectId?.() || null;
+    const res = query
+      ? await api.searchLongTermMemories({
+          query,
+          projectId,
+          scopeMode: projectId ? 'global_and_project' : 'all',
+          limit: 40,
+        })
+      : await api.listLongTermMemories({
+          projectId: projectId || undefined,
+          limit: 40,
+        });
+    const items = Array.isArray(res?.memories) ? res.memories : [];
+    listEl.textContent = '';
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.style.cssText = 'padding:12px;opacity:0.7;font-size:12px;';
+      empty.textContent = query ? 'No matching knowledge entries.' : 'No knowledge entries stored yet.';
+      listEl.appendChild(empty);
+      return;
+    }
+    for (const item of items) {
+      const card = document.createElement('div');
+      card.className = 'workspace-session-item';
+      card.style.cssText = 'padding:8px 10px;border-bottom:1px solid var(--border-color,#333);cursor:pointer;';
+      const title = document.createElement('div');
+      title.style.cssText = 'font-weight:600;font-size:12px;margin-bottom:3px;';
+      title.textContent = `[${item.entryType || item.category}] ${item.title || item.content.slice(0, 50)}`;
+      const summary = document.createElement('div');
+      summary.style.cssText = 'font-size:11px;opacity:0.8;';
+      summary.textContent = (item.summary || item.content).slice(0, 130);
+      card.append(title, summary);
+      card.addEventListener('click', () => {
+        api.openKnowledgeBaseManager?.({ projectId: item.projectId || projectId || undefined, itemId: item.id });
+      });
+      listEl.appendChild(card);
+    }
+  }
+
+  triggerExtractContextToKnowledgeBase() {
+    const scope = this.chatManager?.getWorkspaceScope?.() || {};
+    const activeWin = (scope.windows || []).find(w => w.windowId === scope.activeWindowId) || scope.windows?.[0] || null;
+    const boundProject = this.conversation?.projects?.[0]?.name || '';
+    const projectPhrase = boundProject ? `project "${boundProject}"` : 'the active project';
+    let prompt;
+    if (activeWin?.documentKind) {
+      prompt = `Please extract the key biological findings from the currently open document/webpage "${activeWin.title || 'active tab'}" (call read_document if truncated), check existing entries via kb_search, and save or merge them into ${projectPhrase} Knowledge Base using kb_upsert with structured provenance, entities, and page/URL citations.`;
+    } else if (activeWin) {
+      prompt = `Please inspect the current genome context ("${activeWin.genomeName || activeWin.title}", selected gene/region via get_current_state), check existing entries via kb_search, and extract or update the key genomic findings into ${projectPhrase} Knowledge Base using kb_upsert with structured provenance and entities.`;
+    } else {
+      prompt = `Please summarize the key findings from our current conversation, check existing entries via kb_search, and save or update them in ${projectPhrase} Knowledge Base using kb_upsert.`;
+    }
+    const input = document.getElementById('chatInput');
+    if (input) {
+      input.value = prompt;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+    }
   }
 
   async loadHeadlessGenomes() {

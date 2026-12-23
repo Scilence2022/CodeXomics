@@ -33,6 +33,17 @@ class StorageMemorySettingsManager {
 
     const enabledCheckbox = document.getElementById('longTermMemoryEnabled');
     const scopeSelect = document.getElementById('longTermMemoryScope');
+    const writeModeSelect = document.getElementById('knowledgeWriteMode');
+    const searchModeSelect = document.getElementById('knowledgeSearchMode');
+    const embeddingGroup = document.getElementById('knowledgeEmbeddingConfigGroup');
+    const embEndpointInput = document.getElementById('knowledgeEmbeddingEndpoint');
+    const embModelInput = document.getElementById('knowledgeEmbeddingModel');
+    const embKeyInput = document.getElementById('knowledgeEmbeddingApiKey');
+    const defaultViewSelect = document.getElementById('knowledgeManagerDefaultView');
+    const recallBudgetInput = document.getElementById('knowledgeAutoRecallBudget');
+    const folderSyncCheckbox = document.getElementById('knowledgeProjectFolderSync');
+    const openManagerBtn = document.getElementById('openKnowledgeBaseManagerBtn');
+
     const settings = this.configManager?.get?.('chatboxSettings') || {};
     if (enabledCheckbox) {
       enabledCheckbox.checked = settings.longTermMemoryEnabled !== false;
@@ -46,6 +57,68 @@ class StorageMemorySettingsManager {
         this._updateChatboxSetting('longTermMemoryScope', scopeSelect.value);
       });
     }
+    if (writeModeSelect) {
+      writeModeSelect.value = settings.knowledgeWriteMode || 'semi_auto';
+      writeModeSelect.addEventListener('change', () => {
+        this._updateChatboxSetting('knowledgeWriteMode', writeModeSelect.value);
+      });
+    }
+    const syncEmbeddingVis = () => {
+      if (embeddingGroup) {
+        embeddingGroup.style.display = searchModeSelect?.value === 'hybrid_embedding' ? 'block' : 'none';
+      }
+    };
+    if (searchModeSelect) {
+      searchModeSelect.value = settings.knowledgeSearchMode || 'fts_entity';
+      syncEmbeddingVis();
+      searchModeSelect.addEventListener('change', () => {
+        this._updateChatboxSetting('knowledgeSearchMode', searchModeSelect.value);
+        syncEmbeddingVis();
+      });
+    }
+    if (embEndpointInput) {
+      embEndpointInput.value = settings.knowledgeEmbeddingEndpoint || '';
+      embEndpointInput.addEventListener('change', () => {
+        this._updateChatboxSetting('knowledgeEmbeddingEndpoint', embEndpointInput.value.trim());
+      });
+    }
+    if (embModelInput) {
+      embModelInput.value = settings.knowledgeEmbeddingModel || '';
+      embModelInput.addEventListener('change', () => {
+        this._updateChatboxSetting('knowledgeEmbeddingModel', embModelInput.value.trim());
+      });
+    }
+    if (embKeyInput) {
+      embKeyInput.value = settings.knowledgeEmbeddingApiKey || '';
+      embKeyInput.addEventListener('change', () => {
+        this._updateChatboxSetting('knowledgeEmbeddingApiKey', embKeyInput.value.trim());
+      });
+    }
+    if (defaultViewSelect) {
+      defaultViewSelect.value = settings.knowledgeManagerDefaultView || 'window';
+      defaultViewSelect.addEventListener('change', () => {
+        this._updateChatboxSetting('knowledgeManagerDefaultView', defaultViewSelect.value);
+      });
+    }
+    if (recallBudgetInput) {
+      recallBudgetInput.value = String(settings.knowledgeAutoRecallBudget || 1800);
+      recallBudgetInput.addEventListener('change', () => {
+        const val = Number(recallBudgetInput.value);
+        if (Number.isFinite(val)) {
+          this._updateChatboxSetting('knowledgeAutoRecallBudget', Math.min(Math.max(Math.trunc(val), 400), 6000));
+        }
+      });
+    }
+    if (folderSyncCheckbox) {
+      folderSyncCheckbox.checked = Boolean(settings.knowledgeProjectFolderSync);
+      folderSyncCheckbox.addEventListener('change', () => {
+        this._updateChatboxSetting('knowledgeProjectFolderSync', folderSyncCheckbox.checked);
+      });
+    }
+    openManagerBtn?.addEventListener('click', () => {
+      const activeId = window.chatManager?.getBoundProjectId?.() || window.chatManager?.activeProjectId || null;
+      window.electronAPI?.openKnowledgeBaseManager?.(activeId ? { projectId: activeId } : {});
+    });
 
     const addBtn = document.getElementById('addLongTermMemoryBtn');
     const inputEl = document.getElementById('longTermMemoryInput');
@@ -100,6 +173,7 @@ class StorageMemorySettingsManager {
 
     const searchInput = document.getElementById('longTermMemorySearchInput');
     const filterScopeEl = document.getElementById('longTermMemoryFilterScope');
+    const filterProjectEl = document.getElementById('longTermMemoryFilterProject');
     const filterCategoryEl = document.getElementById('longTermMemoryFilterCategory');
     const triggerRefresh = () => {
       this.refreshMemoryList(searchInput?.value?.trim() || '');
@@ -109,7 +183,18 @@ class StorageMemorySettingsManager {
       this._searchTimer = setTimeout(triggerRefresh, 150);
     });
     filterScopeEl?.addEventListener('change', triggerRefresh);
+    filterProjectEl?.addEventListener('change', triggerRefresh);
     filterCategoryEl?.addEventListener('change', triggerRefresh);
+
+    const exportMdBtn = document.getElementById('exportKnowledgeMarkdownBtn');
+    exportMdBtn?.addEventListener('click', async () => {
+      if (!window.electronAPI?.exportLongTermMemories) return;
+      const pid = filterProjectEl?.value && filterProjectEl.value !== 'all' ? filterProjectEl.value : undefined;
+      await window.electronAPI.exportLongTermMemories({ format: 'markdown', projectId: pid });
+    });
+
+    this.projectNames = new Map();
+    this._refreshProjectSelectors();
 
     const clearBtn = document.getElementById('clearLongTermMemoryBtn');
     clearBtn?.addEventListener('click', async () => {
@@ -150,6 +235,41 @@ class StorageMemorySettingsManager {
     if (!this.configManager) return;
     const current = this.configManager.get?.('chatboxSettings') || {};
     this.configManager.set?.('chatboxSettings', { ...current, [key]: value });
+  }
+
+  async _refreshProjectSelectors() {
+    const api = window.electronAPI;
+    if (!api?.listKnowledgeProjects) return;
+    try {
+      const res = await api.listKnowledgeProjects();
+      const projects = Array.isArray(res?.projects) ? res.projects : [];
+      this.projectNames = new Map(projects.map(p => [p.id, p.name || p.id]));
+
+      const addProjectEl = document.getElementById('longTermMemoryAddProjectId');
+      if (addProjectEl && addProjectEl.tagName === 'SELECT') {
+        const prev = addProjectEl.value;
+        addProjectEl.textContent = '';
+        addProjectEl.appendChild(new Option('Select project...', ''));
+        for (const p of projects) {
+          addProjectEl.appendChild(new Option(p.name || p.id, p.id));
+        }
+        const activeId = window.chatManager?.getBoundProjectId?.() || window.chatManager?.activeProjectId || '';
+        addProjectEl.value = prev || activeId || '';
+      }
+
+      const filterProjectEl = document.getElementById('longTermMemoryFilterProject');
+      if (filterProjectEl && filterProjectEl.tagName === 'SELECT') {
+        const prev = filterProjectEl.value || 'all';
+        filterProjectEl.textContent = '';
+        filterProjectEl.appendChild(new Option('All Projects', 'all'));
+        for (const p of projects) {
+          filterProjectEl.appendChild(new Option(p.name || p.id, p.id));
+        }
+        filterProjectEl.value = prev;
+      }
+    } catch {
+      // Non-fatal
+    }
   }
 
   async refreshStorageStatus() {
@@ -295,12 +415,19 @@ class StorageMemorySettingsManager {
     const effectiveQuery =
       query !== null ? String(query).trim() : document.getElementById('longTermMemorySearchInput')?.value?.trim() || '';
     const filterScope = document.getElementById('longTermMemoryFilterScope')?.value || 'all';
+    const filterProject = document.getElementById('longTermMemoryFilterProject')?.value || 'all';
     const filterCategory = document.getElementById('longTermMemoryFilterCategory')?.value || 'all';
 
     const result = effectiveQuery
-      ? await api.searchLongTermMemories({ query: effectiveQuery, scopeMode: 'global_and_project', limit: 100 })
+      ? await api.searchLongTermMemories({
+          query: effectiveQuery,
+          projectId: filterProject !== 'all' ? filterProject : null,
+          scopeMode: filterProject !== 'all' ? 'project_only' : 'global_and_project',
+          limit: 100,
+        })
       : await api.listLongTermMemories({
           scope: filterScope === 'all' ? undefined : filterScope,
+          projectId: filterProject === 'all' ? undefined : filterProject,
           category: filterCategory === 'all' ? undefined : filterCategory,
           limit: 100,
         });
@@ -352,7 +479,8 @@ class StorageMemorySettingsManager {
       const meta = document.createElement('div');
       meta.style.fontSize = '12px';
       meta.style.opacity = '0.85';
-      const scopeLabel = mem.scope === 'project' ? `Project:${mem.projectId || '?'}` : 'Global';
+      const projectLabel = mem.projectId ? this.projectNames?.get?.(mem.projectId) || mem.projectId : '?';
+      const scopeLabel = mem.scope === 'project' ? `Project:${projectLabel}` : 'Global';
       const pinLabel = mem.importance >= 5 ? ' · ★ Pinned' : ` · Priority ${mem.importance ?? 3}`;
       const sourceLabel = mem.source ? ` · ${mem.source}` : '';
       const updatedLabel = mem.updatedAt ? ` · ${String(mem.updatedAt).slice(0, 16).replace('T', ' ')}` : '';

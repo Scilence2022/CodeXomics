@@ -1340,21 +1340,128 @@ class ChatManager {
     return this.activeProjectId || this.currentProjectId || boundId || null;
   }
 
+  _getKnowledgeRuntimeOptions(settings = {}) {
+    const writeMode = ['semi_auto', 'strict_preview', 'full_auto'].includes(settings.knowledgeWriteMode)
+      ? settings.knowledgeWriteMode
+      : 'semi_auto';
+    const searchMode = ['fts_entity', 'hybrid_embedding'].includes(settings.knowledgeSearchMode)
+      ? settings.knowledgeSearchMode
+      : 'fts_entity';
+    const projectFolderSync = Boolean(settings.knowledgeProjectFolderSync);
+    const embeddingConfig =
+      searchMode === 'hybrid_embedding' && settings.knowledgeEmbeddingEndpoint && settings.knowledgeEmbeddingModel
+        ? {
+            endpoint: settings.knowledgeEmbeddingEndpoint,
+            model: settings.knowledgeEmbeddingModel,
+            apiKey: settings.knowledgeEmbeddingApiKey || '',
+          }
+        : null;
+    return { writeMode, searchMode, projectFolderSync, embeddingConfig };
+  }
+
+  _captureActiveContextProvenance() {
+    const provenance = { capturedAt: new Date().toISOString() };
+    const entities = [];
+    let suggestedEntryType = 'finding';
+
+    const docs = Array.isArray(this.activeTurnTarget?.documentContext) ? this.activeTurnTarget.documentContext : [];
+    const activeDoc = docs.find(d => d?.active) || docs[0] || null;
+    if (activeDoc) {
+      const isPdf =
+        activeDoc.format === 'pdf' ||
+        activeDoc.documentKind === 'pdf' ||
+        /\.pdf(?:$|[?#])/i.test(String(activeDoc.url || activeDoc.title || ''));
+      provenance.sourceKind = isPdf ? 'pdf' : 'webpage';
+      suggestedEntryType = isPdf ? 'literature' : 'webpage';
+      if (activeDoc.documentId || activeDoc.id) provenance.documentId = String(activeDoc.documentId || activeDoc.id);
+      if (activeDoc.title) provenance.documentTitle = String(activeDoc.title);
+      if (activeDoc.url) {
+        provenance.url = String(activeDoc.url);
+        provenance.canonicalUrl = String(activeDoc.url);
+      }
+      if (activeDoc.filePath) provenance.filePath = String(activeDoc.filePath);
+      if (activeDoc.entity?.type && activeDoc.entity?.id) {
+        provenance.entityType = String(activeDoc.entity.type);
+        provenance.entityId = String(activeDoc.entity.id);
+        entities.push({ type: provenance.entityType, value: provenance.entityId });
+      }
+    }
+
+    const gb = this.genomeBrowser;
+    const scope = typeof this.getWorkspaceScope === 'function' ? this.getWorkspaceScope() : null;
+    const activeGenomeWin =
+      scope?.windows?.find(w => !w.documentKind && (w.windowId === scope.activeWindowId || w.isActiveInWorkspace)) ||
+      scope?.windows?.find(w => !w.documentKind) ||
+      null;
+
+    if (activeGenomeWin || gb?.currentChromosome || gb?.currentGenomeName) {
+      if (!provenance.sourceKind) {
+        provenance.sourceKind = 'genome';
+        suggestedEntryType = gb?.selectedGene ? 'gene_note' : 'genome_fact';
+      }
+      if (activeGenomeWin?.genomeId) {
+        provenance.genomeId = String(activeGenomeWin.genomeId);
+        entities.push({ type: 'genome_id', value: provenance.genomeId });
+      }
+      if (activeGenomeWin?.sourceSha256) provenance.sourceSha256 = String(activeGenomeWin.sourceSha256);
+      const genomeName = activeGenomeWin?.genomeName || gb?.currentGenomeName || activeGenomeWin?.title;
+      if (genomeName) {
+        provenance.genomeName = String(genomeName);
+        entities.push({ type: 'genome', value: provenance.genomeName });
+      }
+      if (gb?.currentChromosome) provenance.chromosome = String(gb.currentChromosome);
+      if (gb?.currentPosition) {
+        if (Number.isFinite(gb.currentPosition.start)) provenance.start = Math.trunc(gb.currentPosition.start);
+        if (Number.isFinite(gb.currentPosition.end)) provenance.end = Math.trunc(gb.currentPosition.end);
+      }
+      const selGene = gb?.selectedGene;
+      if (selGene) {
+        const geneName = selGene.qualifiers?.gene || selGene.name || '';
+        const locusTag = selGene.qualifiers?.locus_tag || selGene.locus_tag || '';
+        if (geneName) {
+          provenance.geneName = String(geneName);
+          entities.push({ type: 'gene', value: provenance.geneName });
+        }
+        if (locusTag) {
+          provenance.locusTag = String(locusTag);
+          entities.push({ type: 'locus_tag', value: provenance.locusTag });
+        }
+      }
+    }
+
+    if (!provenance.sourceKind) provenance.sourceKind = 'chat';
+    return { provenance, entities, suggestedEntryType };
+  }
+
   async rememberMemory(parameters = {}) {
     const guard = this._checkLongTermMemoryAvailable();
     if (!guard.ok) return { success: false, error: guard.error };
-    const scope = parameters?.scope === 'project' ? 'project' : 'global';
-    const projectId = scope === 'project' ? parameters?.projectId || this.getBoundProjectId() : null;
+    const boundProjectId = this.getBoundProjectId();
+    const category = parameters?.category || 'preference';
+    const scope =
+      parameters?.scope === 'project' || parameters?.scope === 'global'
+        ? parameters.scope
+        : category !== 'preference' && boundProjectId
+          ? 'project'
+          : 'global';
+    const projectId = scope === 'project' ? parameters?.projectId || boundProjectId : null;
     if (scope === 'project' && !projectId) {
       return { success: false, error: 'No active project ID available for project-scoped memory' };
     }
+    const opts = this._getKnowledgeRuntimeOptions(guard.settings);
     const result = await window.electronAPI.addLongTermMemory({
       scope,
       projectId,
-      category: parameters?.category || 'preference',
+      category,
+      entryType: parameters?.entryType || category,
+      title: parameters?.title,
+      summary: parameters?.summary,
       content: parameters?.content,
+      tags: parameters?.tags,
       source: 'assistant',
       importance: Number.isSafeInteger(parameters?.importance) ? parameters.importance : 4,
+      projectFolderSync: opts.projectFolderSync,
+      embeddingConfig: opts.embeddingConfig,
     });
     if (result?.success) {
       window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
@@ -1367,10 +1474,13 @@ class ChatManager {
     if (!guard.ok) return { success: false, error: guard.error, memories: [] };
     const scopeMode = parameters?.scopeMode || guard.settings.longTermMemoryScope || 'global_and_project';
     const projectId = parameters?.projectId || this.getBoundProjectId();
+    const opts = this._getKnowledgeRuntimeOptions(guard.settings);
     return window.electronAPI.searchLongTermMemories({
       query: typeof parameters?.query === 'string' ? parameters.query : '',
       projectId,
       scopeMode,
+      searchMode: opts.searchMode,
+      embeddingConfig: opts.embeddingConfig,
       limit: Number.isSafeInteger(parameters?.limit) ? parameters.limit : 10,
     });
   }
@@ -1381,6 +1491,139 @@ class ChatManager {
     const id = typeof parameters?.id === 'string' ? parameters.id.trim() : '';
     if (!id) return { success: false, error: 'Memory id is required' };
     const result = await window.electronAPI.deleteLongTermMemory(id);
+    if (result?.success) {
+      window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
+    }
+    return result;
+  }
+
+  async kbSearch(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error, memories: [] };
+    const opts = this._getKnowledgeRuntimeOptions(guard.settings);
+    const scopeMode = parameters?.scopeMode || guard.settings.longTermMemoryScope || 'global_and_project';
+    const projectId = parameters?.projectId || this.getBoundProjectId();
+    const limit = Number.isSafeInteger(parameters?.limit) ? parameters.limit : 10;
+
+    let res;
+    if (parameters?.entityValue && typeof window.electronAPI.listLongTermMemories === 'function') {
+      res = await window.electronAPI.listLongTermMemories({
+        projectId: scopeMode === 'project_only' ? projectId : undefined,
+        scope: scopeMode === 'global_only' ? 'global' : undefined,
+        entryType: parameters?.entryType,
+        tag: parameters?.tag,
+        entityType: parameters?.entityType,
+        entityValue: parameters?.entityValue,
+        limit,
+      });
+    } else {
+      res = await window.electronAPI.searchLongTermMemories({
+        query: typeof parameters?.query === 'string' ? parameters.query : '',
+        projectId,
+        scopeMode,
+        entryType: parameters?.entryType,
+        tag: parameters?.tag,
+        searchMode: opts.searchMode,
+        embeddingConfig: opts.embeddingConfig,
+        limit,
+      });
+    }
+    if (!res?.success) return res;
+    return {
+      success: true,
+      count: (res.memories || []).length,
+      entries: (res.memories || []).map(m => ({
+        id: m.id,
+        title: m.title,
+        summary: m.summary || m.content?.slice(0, 240),
+        entryType: m.entryType,
+        scope: m.scope,
+        projectIds: m.projectIds,
+        tags: m.tags,
+        status: m.status,
+        importance: m.importance,
+        provenance: m.provenance,
+        updatedAt: m.updatedAt,
+      })),
+    };
+  }
+
+  async kbGet(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error };
+    if (typeof window.electronAPI?.getLongTermMemory !== 'function') {
+      return { success: false, error: 'Knowledge base get IPC is unavailable' };
+    }
+    return window.electronAPI.getLongTermMemory({
+      id: typeof parameters?.id === 'string' ? parameters.id.trim() : undefined,
+      ids: Array.isArray(parameters?.ids) ? parameters.ids : undefined,
+    });
+  }
+
+  async kbUpsert(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error };
+    if (typeof window.electronAPI?.upsertLongTermMemory !== 'function') {
+      return { success: false, error: 'Knowledge base upsert IPC is unavailable' };
+    }
+    const opts = this._getKnowledgeRuntimeOptions(guard.settings);
+    const captured = parameters?.captureActiveContext !== false ? this._captureActiveContextProvenance() : null;
+    const boundProjectId = this.getBoundProjectId();
+    const entryType = parameters?.entryType || captured?.suggestedEntryType || 'finding';
+    const scope =
+      parameters?.scope === 'project' || parameters?.scope === 'global'
+        ? parameters.scope
+        : entryType !== 'preference' && boundProjectId
+          ? 'project'
+          : 'global';
+    const projectId = scope === 'project' ? parameters?.projectId || boundProjectId : null;
+    const mergedProvenance = {
+      ...(captured?.provenance || {}),
+      ...(parameters?.provenance && typeof parameters.provenance === 'object' ? parameters.provenance : {}),
+    };
+    const mergedEntities = [
+      ...(captured?.entities || []),
+      ...(Array.isArray(parameters?.entities) ? parameters.entities : []),
+    ];
+
+    const result = await window.electronAPI.upsertLongTermMemory({
+      id: parameters?.id,
+      mode: parameters?.mode || 'merge',
+      writeMode: opts.writeMode,
+      actor: 'assistant',
+      forceNew: Boolean(parameters?.forceNew),
+      autoMerge: Boolean(parameters?.autoMerge),
+      changeNote: parameters?.changeNote,
+      scope,
+      projectId,
+      projectIds: Array.isArray(parameters?.projectIds) ? parameters.projectIds : undefined,
+      category: parameters?.category || entryType,
+      entryType,
+      title: parameters?.title,
+      summary: parameters?.summary,
+      content: parameters?.content,
+      tags: parameters?.tags,
+      provenance: mergedProvenance,
+      entities: mergedEntities,
+      importance: Number.isSafeInteger(parameters?.importance) ? parameters.importance : 4,
+      injectionPolicy: parameters?.injectionPolicy || 'auto',
+      projectFolderSync: opts.projectFolderSync,
+      embeddingConfig: opts.embeddingConfig,
+    });
+    if (result?.success) {
+      window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
+    }
+    return result;
+  }
+
+  async kbArchive(parameters = {}) {
+    const guard = this._checkLongTermMemoryAvailable();
+    if (!guard.ok) return { success: false, error: guard.error };
+    const id = typeof parameters?.id === 'string' ? parameters.id.trim() : '';
+    if (!id) return { success: false, error: 'Knowledge entry id is required' };
+    const fn = parameters?.restore ? window.electronAPI?.restoreLongTermMemory : window.electronAPI?.archiveLongTermMemory;
+    if (typeof fn !== 'function') return { success: false, error: 'Knowledge base archive IPC is unavailable' };
+    const result = await fn(id);
     if (result?.success) {
       window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
     }
@@ -9311,6 +9554,10 @@ ${coreTools}
       remember_memory: () => this.rememberMemory(parameters),
       recall_memory: () => this.recallMemory(parameters),
       forget_memory: () => this.forgetMemory(parameters),
+      kb_search: () => this.kbSearch(parameters),
+      kb_get: () => this.kbGet(parameters),
+      kb_upsert: () => this.kbUpsert(parameters),
+      kb_archive: () => this.kbArchive(parameters),
       download_internet_file: () => this.downloadInternetFile(parameters),
       utility_download_internet_file: () => this.downloadInternetFile(parameters),
       view_markdown_file: () => this.viewMarkdownFile(parameters),

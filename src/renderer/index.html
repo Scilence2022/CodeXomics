@@ -8620,41 +8620,121 @@ Supported formats:
               </div>
 
               <div class="form-section" id="longTermMemorySection">
-                <h4 data-i18n-copy>💾 Persistent Long-Term Memory (SQLite)</h4>
-                <div class="form-group">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap">
+                  <h4 style="margin: 0" data-i18n-copy>💾 Persistent Knowledge Base &amp; Long-Term Memory (SQLite)</h4>
+                  <button type="button" id="openKnowledgeBaseManagerBtn" class="btn btn-primary btn-sm" data-i18n-copy>
+                    Open Knowledge Base Manager
+                  </button>
+                </div>
+                <div class="form-group" style="margin-top: 8px">
                   <label data-i18n-copy>
                     <input type="checkbox" id="longTermMemoryEnabled" class="setting-checkbox" checked />
-                    Enable Persistent Long-Term Memory
+                    Enable Persistent Knowledge Base &amp; Long-Term Memory
                   </label>
                   <small class="help-text" data-i18n-copy>
-                    Persist user preferences and project facts across restarts using local SQLite FTS5. Automatically
-                    disabled during benchmark runs.
+                    Persist user preferences, genome findings, webpage notes, and PDF literature extractions across
+                    restarts using local SQLite FTS5. Automatically disabled during benchmark runs.
                   </small>
                 </div>
                 <div class="form-group">
-                  <label for="longTermMemoryScope" data-i18n-copy>Memory injection scope:</label>
+                  <label for="longTermMemoryScope" data-i18n-copy>Knowledge &amp; memory injection scope:</label>
                   <select id="longTermMemoryScope" class="input-full">
                     <option value="global_and_project" data-i18n-copy>Global + Current Project</option>
                     <option value="project_only" data-i18n-copy>Current Project Only</option>
                     <option value="global_only" data-i18n-copy>Global Preferences Only</option>
                   </select>
                 </div>
+                <div class="form-group">
+                  <label for="knowledgeWriteMode" data-i18n-copy>AI write &amp; update policy:</label>
+                  <select id="knowledgeWriteMode" class="input-full">
+                    <option value="semi_auto" data-i18n-copy>
+                      Semi-automatic (new AI entries save for review; verified entries require confirmation)
+                    </option>
+                    <option value="strict_preview" data-i18n-copy>
+                      Strict review (all AI writes and updates stage as pending review)
+                    </option>
+                    <option value="full_auto" data-i18n-copy>
+                      Full automatic (commit directly with full revision history &amp; rollback)
+                    </option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="knowledgeSearchMode" data-i18n-copy>Knowledge retrieval mode:</label>
+                  <select id="knowledgeSearchMode" class="input-full">
+                    <option value="fts_entity" data-i18n-copy>
+                      Local SQLite FTS5 + Biological Entity Matching (offline, fast)
+                    </option>
+                    <option value="hybrid_embedding" data-i18n-copy>
+                      Hybrid FTS5 + Entity + Vector Embeddings (auto-fallback to FTS5 when offline)
+                    </option>
+                  </select>
+                </div>
+                <div id="knowledgeEmbeddingConfigGroup" class="form-group" style="display: none; padding-left: 12px; border-left: 2px solid var(--border-color, #444)">
+                  <label for="knowledgeEmbeddingEndpoint" data-i18n-copy>Embedding API endpoint:</label>
+                  <input
+                    type="text"
+                    id="knowledgeEmbeddingEndpoint"
+                    class="input-full"
+                    placeholder="https://api.openai.com/v1/embeddings or http://localhost:11434/v1/embeddings"
+                  />
+                  <label for="knowledgeEmbeddingModel" style="margin-top: 6px" data-i18n-copy>Embedding model:</label>
+                  <input
+                    type="text"
+                    id="knowledgeEmbeddingModel"
+                    class="input-full"
+                    placeholder="text-embedding-3-small / nomic-embed-text"
+                  />
+                  <label for="knowledgeEmbeddingApiKey" style="margin-top: 6px" data-i18n-copy>Embedding API key (optional for local):</label>
+                  <input type="password" id="knowledgeEmbeddingApiKey" class="input-full" placeholder="sk-..." />
+                </div>
+                <div class="form-group" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+                  <div style="flex: 1 1 200px">
+                    <label for="knowledgeManagerDefaultView" data-i18n-copy>Default Knowledge Base UI entry:</label>
+                    <select id="knowledgeManagerDefaultView" class="input-full">
+                      <option value="window" data-i18n-copy>Standalone Knowledge Base Window</option>
+                      <option value="drawer" data-i18n-copy>Workspace ChatBox Quick Drawer</option>
+                      <option value="project_tab" data-i18n-copy>Project Manager Embedded Panel</option>
+                    </select>
+                  </div>
+                  <div style="flex: 0 1 180px">
+                    <label for="knowledgeAutoRecallBudget" data-i18n-copy>Auto-recall char budget:</label>
+                    <input
+                      type="number"
+                      id="knowledgeAutoRecallBudget"
+                      class="input-full"
+                      min="400"
+                      max="6000"
+                      step="100"
+                      value="1800"
+                    />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label data-i18n-copy>
+                    <input type="checkbox" id="knowledgeProjectFolderSync" class="setting-checkbox" />
+                    Sync project knowledge to portable Markdown files in project folder (.codexomics-knowledge/)
+                  </label>
+                </div>
                 <div class="form-group" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch">
                   <select id="longTermMemoryAddScope" class="input-full" style="width: 110px; flex: 0 0 auto">
                     <option value="global" data-i18n-copy>Global</option>
                     <option value="project" data-i18n-copy>Project</option>
                   </select>
-                  <input
-                    type="text"
+                  <select
                     id="longTermMemoryAddProjectId"
                     class="input-full"
-                    style="width: 140px; flex: 0 0 auto; display: none"
-                    placeholder="Project ID..."
-                    data-i18n-copy-attrs="placeholder"
-                  />
-                  <select id="longTermMemoryCategory" class="input-full" style="width: 120px; flex: 0 0 auto">
+                    style="width: 165px; flex: 0 0 auto; display: none"
+                    aria-label="Project"
+                  ></select>
+                  <select id="longTermMemoryCategory" class="input-full" style="width: 130px; flex: 0 0 auto">
                     <option value="preference" data-i18n-copy>Preference</option>
                     <option value="fact" data-i18n-copy>Fact</option>
+                    <option value="genome_fact" data-i18n-copy>Genome Fact</option>
+                    <option value="gene_note" data-i18n-copy>Gene Note</option>
+                    <option value="literature" data-i18n-copy>Literature</option>
+                    <option value="webpage" data-i18n-copy>Webpage</option>
+                    <option value="protocol" data-i18n-copy>Protocol</option>
+                    <option value="finding" data-i18n-copy>Finding</option>
                     <option value="workflow" data-i18n-copy>Workflow</option>
                     <option value="decision" data-i18n-copy>Decision</option>
                     <option value="general" data-i18n-copy>General</option>
@@ -8690,19 +8770,31 @@ Supported formats:
                     <option value="global" data-i18n-copy>Global</option>
                     <option value="project" data-i18n-copy>Project</option>
                   </select>
+                  <select id="longTermMemoryFilterProject" class="input-full" style="width: 145px; flex: 0 0 auto">
+                    <option value="all" data-i18n-copy>All Projects</option>
+                  </select>
                   <select id="longTermMemoryFilterCategory" class="input-full" style="width: 130px; flex: 0 0 auto">
-                    <option value="all" data-i18n-copy>All Categories</option>
+                    <option value="all" data-i18n-copy>All Types</option>
                     <option value="preference" data-i18n-copy>Preference</option>
                     <option value="fact" data-i18n-copy>Fact</option>
+                    <option value="genome_fact" data-i18n-copy>Genome Fact</option>
+                    <option value="gene_note" data-i18n-copy>Gene Note</option>
+                    <option value="literature" data-i18n-copy>Literature</option>
+                    <option value="webpage" data-i18n-copy>Webpage</option>
+                    <option value="protocol" data-i18n-copy>Protocol</option>
+                    <option value="finding" data-i18n-copy>Finding</option>
                     <option value="workflow" data-i18n-copy>Workflow</option>
                     <option value="decision" data-i18n-copy>Decision</option>
                     <option value="general" data-i18n-copy>General</option>
                   </select>
                   <button type="button" id="exportLongTermMemoryBtn" class="btn btn-secondary" data-i18n-copy>
-                    Export Memories
+                    Export JSON
+                  </button>
+                  <button type="button" id="exportKnowledgeMarkdownBtn" class="btn btn-secondary" data-i18n-copy>
+                    Export MD
                   </button>
                   <button type="button" id="importLongTermMemoryBtn" class="btn btn-secondary" data-i18n-copy>
-                    Import Memories
+                    Import JSON
                   </button>
                   <button type="button" id="clearLongTermMemoryBtn" class="btn btn-secondary" data-i18n-copy>
                     Clear Memories

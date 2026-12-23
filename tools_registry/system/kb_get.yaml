@@ -1,0 +1,60 @@
+name: kb_get
+version: 1.0.0
+description: 'Retrieve the full Markdown content, structured provenance, linked projects, entities, and pending updates for one or more Knowledge Base entries by ID.'
+category: system
+surfaces:
+  - chatbox
+keywords:
+  - knowledge base
+  - read knowledge
+  - get knowledge
+  - kb get
+  - 读取知识
+  - 查看知识详情
+priority: 2
+execution:
+  type: client
+  timeout: 10000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    id:
+      type: string
+      description: 'Single knowledge entry ID (e.g. mem_...)'
+    ids:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of up to 10 knowledge entry IDs to fetch in one call'
+  required: []
+sample_usages:
+  - user_query: 'Read the full details of knowledge entry mem_1234'
+    tool_call: "kb_get(id='mem_1234')"
+    thought: 'Load full Markdown content and provenance before merging new findings'
+    expected_result: 'Full knowledge entry record including content, tags, entities, and provenance'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances:
+    - kb_upsert
+  alternatives: []
+  prerequisites:
+    - kb_search
+  follow_up:
+    - kb_upsert
+metadata:
+  usage_count: 0
+  success_rate: 0.0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - system
+    - knowledge
+    - retrieval
+  complexity: simple
+  usage_pattern: occasional
+  recommendation: 'Use when you need the full body or provenance of a knowledge entry found via recall or kb_search'

@@ -1,0 +1,58 @@
+name: kb_archive
+version: 1.0.0
+description: 'Archive (soft-delete, recoverable) or restore a Knowledge Base entry by ID.'
+category: system
+surfaces:
+  - chatbox
+keywords:
+  - archive knowledge
+  - remove knowledge
+  - restore knowledge
+  - 归档知识
+  - 恢复知识
+priority: 2
+execution:
+  type: client
+  timeout: 10000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    id:
+      type: string
+      description: 'Knowledge entry ID (e.g. mem_...)'
+    restore:
+      type: boolean
+      description: 'Set true to restore an archived entry instead of archiving it'
+      default: false
+  required:
+    - id
+sample_usages:
+  - user_query: 'Archive outdated knowledge entry mem_1234'
+    tool_call: "kb_archive(id='mem_1234')"
+    thought: 'Soft-archive the outdated entry so it no longer appears in active recall'
+    expected_result: 'Confirmation that the knowledge entry was archived'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances: []
+  alternatives:
+    - forget_memory
+  prerequisites:
+    - kb_search
+  follow_up: []
+metadata:
+  usage_count: 0
+  success_rate: 0.0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - system
+    - knowledge
+    - lifecycle
+  complexity: simple
+  usage_pattern: occasional
+  recommendation: 'Prefer archiving over permanent deletion when retiring outdated knowledge'

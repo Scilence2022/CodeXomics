@@ -168,6 +168,28 @@ function buildChatPromptFromCitation({ title = '', url = '', entity = null, sele
   return lines.join('\n').trim();
 }
 
+function buildKnowledgeExtractionPromptFromCitation({ title = '', url = '', entity = null, selectionText = '' } = {}) {
+  const safeUrl = parseExternalToolURL(url)?.href || '';
+  const cleanTitle = String(title || '').trim();
+  const cleanSelection = String(selectionText || '').trim().slice(0, 1500);
+  const headerParts = [];
+  if (cleanTitle) headerParts.push(cleanTitle);
+  if (entity?.label && !cleanTitle.includes(entity.label)) headerParts.push(`(${entity.label})`);
+
+  const lines = [];
+  if (headerParts.length || safeUrl) {
+    lines.push(`Reference: ${headerParts.join(' ')}${safeUrl ? ` — ${safeUrl}` : ''}`.trim());
+  }
+  if (cleanSelection) {
+    lines.push('', `Selected excerpt:\n> ${cleanSelection.replace(/\r?\n/g, '\n> ')}`);
+  }
+  lines.push(
+    '',
+    'Please read this reference (call read_document if the page or PDF excerpt is truncated), check existing entries with kb_search, and extract or update the key biological findings into the active project Knowledge Base via kb_upsert with structured provenance, entities, and page/URL citations.'
+  );
+  return lines.join('\n').trim();
+}
+
 /**
  * Format a compact citation string suitable for pasting into notes or annotations.
  */
@@ -223,6 +245,7 @@ module.exports = {
   resolveCitationAddress,
   extractCitationEntity,
   buildChatPromptFromCitation,
+  buildKnowledgeExtractionPromptFromCitation,
   formatCitationReference,
   CitationBookmarkStore,
 };

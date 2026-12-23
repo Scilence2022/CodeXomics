@@ -295,6 +295,28 @@
                   Analyze Project
                 </button>
               </section>
+              <section id="projectKnowledgeSection">
+                <h4 data-i18n-copy>Project Knowledge Base</h4>
+                <div style="display: flex; gap: 6px; margin-bottom: 6px">
+                  <input
+                    type="search"
+                    id="projectKnowledgeSearchInput"
+                    class="form-input"
+                    style="flex: 1; font-size: 12px"
+                    placeholder="Search project knowledge..."
+                    data-i18n-copy-attrs="placeholder"
+                  />
+                </div>
+                <div id="projectKnowledgeList" style="max-height: 220px; overflow-y: auto"></div>
+                <div class="quick-actions" style="margin-top: 8px">
+                  <button class="btn" onclick="projectManagerWindow.openProjectKnowledgeManager()" data-i18n-copy>
+                    Open Knowledge Base
+                  </button>
+                  <button class="btn" onclick="projectManagerWindow.syncProjectKnowledgeFolderFromUI()" data-i18n-copy>
+                    Sync Folder
+                  </button>
+                </div>
+              </section>
               <section id="projectTimelineSection">
                 <h4 data-i18n-copy>Research Timeline</h4>
                 <div id="projectTimelineList"></div>

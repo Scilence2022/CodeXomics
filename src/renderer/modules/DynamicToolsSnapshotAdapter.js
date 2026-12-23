@@ -1220,7 +1220,11 @@ class DynamicToolsSnapshotAdapter {
     if (name === 'observe_ui' || name === 'interact_ui') {
       return !context.benchmarkMode && Boolean(context.allowVisualTools);
     }
-    if (['remember_memory', 'forget_memory', 'recall_memory'].includes(name)) {
+    if (
+      ['remember_memory', 'forget_memory', 'recall_memory', 'kb_search', 'kb_get', 'kb_upsert', 'kb_archive'].includes(
+        name
+      )
+    ) {
       return !context.benchmarkMode && Boolean(context.allowMemoryTools);
     }
     if (name === 'list_skills' || name === 'get_skill') return !context.benchmarkMode;
@@ -1249,6 +1253,16 @@ class DynamicToolsSnapshotAdapter {
     ) {
       required.push('recall_memory');
     }
+    if (
+      context.allowMemoryTools &&
+      (/\b(?:knowledge\s*base|kb)\b/i.test(query) ||
+        /\b(?:extract|save|store|update|merge|record)\s+.*?\b(?:knowledge|kb|findings?|notes?|literature|paper|pdf|webpage)\b/i.test(
+          query
+        ) ||
+        /(?:知识库|存入.*?知识|更新.*?知识|提取.*?(?:信息|内容|结论|知识)|记录到.*?项目|查找知识)/.test(query))
+    ) {
+      required.push('kb_search', 'kb_get', 'kb_upsert');
+    }
     if (options.includeSkills) {
       required.push('list_skills', 'get_skill');
     }
@@ -1263,6 +1277,7 @@ class DynamicToolsSnapshotAdapter {
       ['read_document', 'document reading'],
       ['manage_project', 'project management'],
       ['recall_memory', 'long-term memory'],
+      ['kb_upsert', 'project knowledge base'],
       ['set_viewer_layout', 'viewer layout'],
       ['interact_ui', 'UI interaction'],
       ['get_genome_info', 'genome analysis'],
