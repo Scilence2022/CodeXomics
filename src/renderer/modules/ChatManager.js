@@ -13495,8 +13495,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     }
   }
 
-  startNewChat() {
-    if (this.app?.beforeNewChat?.() === false) return;
+  startNewChat(options = {}) {
+    if (this.app?.beforeNewChat?.(options) === false) return;
     console.log('Starting new chat...');
 
     this.resetChatDisplay();

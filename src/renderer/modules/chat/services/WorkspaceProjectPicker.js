@@ -460,7 +460,7 @@ class WorkspaceProjectPicker {
     if (!host.canChangeSession()) return;
     const project = projectId ? this.projects.get(projectId) : null;
     if (projectId && (!project || project.missing)) return;
-    host.chatManager.startNewChat();
+    host.chatManager.startNewChat({ inheritProject: false });
     if (project) {
       host.conversation = new window.WorkspaceConversation(undefined, 0, [{ id: project.id, name: project.name }]);
       host.configManager.config.chat.workspaceProjects = host.conversation.projects;
@@ -475,7 +475,16 @@ class WorkspaceProjectPicker {
   }
 
   startChat() {
-    this.startChatForProject(this.projectId);
+    if (this.projectId) {
+      this.startChatForProject(this.projectId);
+      return;
+    }
+    const host = this.host;
+    if (!host.canChangeSession()) return;
+    host.chatManager.startNewChat();
+    host.closeSessionsDrawer();
+    host.closeNewChatProjectMenu?.();
+    document.getElementById('chatInput')?.focus();
   }
 
   renderNewChatProjectMenu(menuEl) {
