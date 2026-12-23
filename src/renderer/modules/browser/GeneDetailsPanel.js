@@ -609,13 +609,13 @@ class GeneDetailsPanel {
                 }
                 <div id="deep-research-report-container" style="display: contents;"></div>
                 <button class="btn gene-deep-research-btn gene-action-btn" title="Open Deep Research for this gene">
-                    <i class="fas fa-search-plus"></i> Deep Research
+                    <i class="fas fa-microscope" aria-hidden="true"></i> Deep Research
                 </button>`;
 
     if (geneType === 'CDS' || geneType === 'gene') {
       html += `
                 <button class="btn gene-search-pdb-btn gene-action-btn" title="Search experimental structures in PDB">
-                    <i class="fas fa-microscope"></i> PDB
+                    <i class="fas fa-cube" aria-hidden="true"></i> PDB
                 </button>
                 <button class="btn gene-search-alphafold-btn gene-action-btn" title="Search AI-predicted structures in AlphaFold">
                     <i class="fas fa-brain"></i> AlphaFold
@@ -649,7 +649,7 @@ class GeneDetailsPanel {
             .map(value => {
               const researchDate = browser.getAnnotationNoteResearchDate(value);
               const sourceBadge = researchDate
-                ? `<span class="gene-annotation-note-source-badge research" title="Added by Deep Gene Research"><i class="fas fa-robot"></i> Deep Gene Research &middot; ${researchDate}</span>`
+                ? `<span class="gene-annotation-note-source-badge research" title="Added by Deep Gene Research"><i class="fas fa-microscope" aria-hidden="true"></i> Deep Gene Research &middot; ${researchDate}</span>`
                 : hasResearchNote
                   ? '<span class="gene-annotation-note-source-badge original">Original annotation</span>'
                   : '';

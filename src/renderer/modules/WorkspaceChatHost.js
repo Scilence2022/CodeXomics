@@ -193,7 +193,7 @@ class WorkspaceChatHost {
           <span>Chat</span>
         </button>
         <button type="button" class="workspace-view-tab" data-workspace-view-tab="benchmark" role="tab" aria-selected="false">
-          <i class="fas fa-flask" aria-hidden="true"></i>
+          <i class="fas fa-gauge-high" aria-hidden="true"></i>
           <span>Benchmark</span>
           <span class="workspace-benchmark-tab-indicator" hidden aria-hidden="true"></span>
         </button>

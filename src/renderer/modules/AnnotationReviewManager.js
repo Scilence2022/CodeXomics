@@ -669,7 +669,7 @@ class AnnotationReviewManager {
           <div class="annotation-review-meta">
             <span><i class="fas fa-list-check"></i> ${changeSet.operationCount} changes</span>
             <span><i class="fas fa-book"></i> ${changeSet.evidenceCount} evidence records</span>
-            <span><i class="fas fa-user-robot"></i> ${this._escape(changeSet.createdBy || 'unknown')}</span>
+            <span><i class="fas fa-robot"></i> ${this._escape(changeSet.createdBy || 'unknown')}</span>
             <span><i class="fas fa-clock"></i> ${this._escape(this._formatDate(changeSet.createdAt))}</span>
           </div>
           ${preview ? `<div class="annotation-review-preview-lines">${preview}</div>` : ''}

@@ -810,7 +810,7 @@ class SequenceUtils {
         {
           id: 'open-library',
           label: 'Open Primer Library',
-          icon: 'fas fa-book-open',
+          icon: 'fas fa-vials',
           action: () => {
             this.genomeBrowser.primerLibraryUI.open();
           },

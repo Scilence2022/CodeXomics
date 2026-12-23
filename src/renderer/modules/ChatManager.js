@@ -3756,7 +3756,7 @@ class ChatManager {
                                 <button type="button" id="chatAttachBtn" class="chat-attach-btn"
                                         title="Add files or images" aria-label="Add files or images"
                                         data-i18n-copy-attrs="title,aria-label">
-                                    <i class="fas fa-plus" aria-hidden="true"></i>
+                                    <i class="fas fa-paperclip" aria-hidden="true"></i>
                                 </button>
                                 <input type="file" id="chatFileInput" class="chat-file-input-hidden" multiple
                                        accept="image/*,.txt,.md,.csv,.tsv,.json,.yaml,.yml,.xml,.gb,.gbk,.genbank,.fa,.fasta,.fna,.faa,.gff,.gff3,.gtf,.bed,.vcf,.sam,.pdf,.log,.py,.js,.ts,.r,.sh"

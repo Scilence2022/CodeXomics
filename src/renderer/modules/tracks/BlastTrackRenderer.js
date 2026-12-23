@@ -500,7 +500,7 @@ class BlastTrackRenderer {
       const runBtn = document.createElement('button');
       runBtn.type = 'button';
       runBtn.className = 'blast-track-action-btn';
-      runBtn.innerHTML = '<i class="fas fa-search"></i> Run BLAST';
+      runBtn.innerHTML = '<i class="fas fa-bolt" aria-hidden="true"></i> Run BLAST';
       runBtn.addEventListener('click', e => {
         e.stopPropagation();
         trackRenderer.genomeBrowser.blastManager.showBlastModal();

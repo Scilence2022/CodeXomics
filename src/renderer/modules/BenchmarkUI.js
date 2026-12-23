@@ -776,7 +776,7 @@ class BenchmarkUI {
                 <div class="benchmark-header" id="benchmarkHeader">
                     <div class="header-content">
                         <h1 class="benchmark-title">
-                            <i class="fas fa-flask title-icon" aria-hidden="true"></i>
+                            <i class="fas fa-gauge-high title-icon" aria-hidden="true"></i>
                             <span class="title-text" data-i18n-copy>CodeXomics Benchmark</span>
                         </h1>
                         <div class="benchmark-subtitle" data-i18n-copy>LLM Instruction Following Benchmark</div>

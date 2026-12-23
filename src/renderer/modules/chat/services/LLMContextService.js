@@ -3197,7 +3197,7 @@ ${this.chatManager.getPluginSystemInfo()}`;
 
           // Handle visualization if present (detecting visualizationElement)
           if (resultData && resultData.visualizationElement instanceof HTMLElement) {
-            resultDisplay += `<br><div style="margin-top: 8px; color: #1565C0;"><i class="fas fa-chart-network"></i> Visualization Generated</div>`;
+            resultDisplay += `<br><div style="margin-top: 8px; color: #1565C0;"><i class="fas fa-chart-column"></i> Visualization Generated</div>`;
           }
 
           if (this.chatManager.showDetailedToolData && resultData) {

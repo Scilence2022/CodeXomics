@@ -1389,7 +1389,7 @@ class PluginManagementUI {
                       .map(
                         ([funcName, func]) => `
                         <li class="function-item">
-                            <h4><i class="fas fa-function"></i> ${funcName}</h4>
+                            <h4><i class="fas fa-code"></i> ${funcName}</h4>
                             <p>${func.description || 'No description'}</p>
                             ${
                               func.parameters

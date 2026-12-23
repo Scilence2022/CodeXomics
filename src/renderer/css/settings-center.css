@@ -1356,7 +1356,7 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
   opacity: 0.3;
 }
 
-#toolbarControls label i {
+#toolbarControls label :is(i, svg) {
   width: 22px;
   text-align: center;
   color: var(--text-secondary);
