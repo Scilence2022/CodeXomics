@@ -150,37 +150,19 @@ Yes:
 
 ### How do I install plugins?
 
-1. **Open Marketplace**: Plugins → Plugin Marketplace
-2. **Browse plugins**: Filter by category or search
-3. **Select plugin**: Click for details and reviews
-4. **Install**: Click install button
-5. **Activate**: Plugin becomes available in menus
+Open Plugins → Plugin Marketplace, select a package and review its version and inspection information. Installation stores external package metadata/files; it does not run downloaded JavaScript or automatically add AI tools.
 
 ### Are plugins safe?
 
-Plugins undergo validation including:
-
-- **Security scanning** for malicious code
-- **Functionality testing** for stability
-- **Code review** for quality
-- **User feedback** and ratings
+Static inspection checks particular package bytes and declarations. It does not authenticate a publisher or prove runtime safety. Downloaded code execution remains blocked; a trusted app-owned display fallback is not the downloaded implementation.
 
 ### Can I develop my own plugins?
 
-Yes! See the **[Plugin Development Guide](../developer-guides/PLUGIN_DEVELOPMENT_GUIDE.md)** for:
-
-- Development environment setup
-- Plugin API documentation
-- Examples and templates
-- Publishing guidelines
+See the [Plugin Development Guide](../developer-guides/PLUGIN_DEVELOPMENT_GUIDE.md) for the metadata-only package contract, validation and testing guidance. Arbitrary third-party JavaScript execution is not supported by the current desktop runtime.
 
 ### How do I uninstall plugins?
 
-1. **Plugin Manager**: Plugins → Manage Plugins
-2. **Select plugin**: Find the plugin to remove
-3. **Uninstall**: Click uninstall button
-4. **Confirm**: Confirm removal
-5. **Restart**: Restart application if required
+Find the installed item in Plugins → Manage Plugins, select Uninstall and review the result. The [Marketplace Guide](PLUGIN_MARKETPLACE_GUIDE.md) explains package and runtime states.
 
 ## 🤖 AI Assistant
 

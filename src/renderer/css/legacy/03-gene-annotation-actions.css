@@ -949,3 +949,80 @@ path.svg-gene-element.selected.border-highlight text {
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   /* Ensure smooth position transitions */
 }
+
+/* Plugin Center: package evidence and runtime status are separate. */
+#pluginManagementModal .plugin-header {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#pluginManagementModal .plugin-info,
+#pluginManagementModal .plugin-evidence {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#pluginManagementModal .plugin-actions {
+  flex-wrap: wrap;
+}
+#pluginManagementModal .plugin-name {
+  color: var(--text-primary);
+}
+.plugin-status.status-ready {
+  color: #155724;
+  background: #d4edda;
+}
+.plugin-status:is(.status-metadata-only, .status-unverified) {
+  color: #664d03;
+  background: #fff3cd;
+}
+.plugin-status:is(.status-blocked, .status-missing) {
+  color: #842029;
+  background: #f8d7da;
+}
+.plugin-evidence {
+  color: var(--text-secondary);
+  font-size: 0.9em;
+}
+.plugin-center-details {
+  max-width: min(700px, 90vw);
+  max-height: 84vh;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+.plugin-center-details::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+.plugin-center-details dt,
+#plugin-details-modal dt {
+  font-weight: 600;
+  margin-top: 10px;
+}
+.plugin-center-details dd,
+#plugin-details-modal dd {
+  margin-left: 0;
+  overflow-wrap: anywhere;
+}
+.plugin-center-market-card {
+  padding: 14px;
+  margin: 8px 0;
+  border: 1px solid var(--border-color, #ddd);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.plugin-center-market-card h4 {
+  margin: 0 0 8px;
+}
+.plugin-center-market-card p {
+  margin: 4px 0 8px;
+}
+.plugin-center-market-status {
+  font-weight: 600;
+}
+.plugin-center-market-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

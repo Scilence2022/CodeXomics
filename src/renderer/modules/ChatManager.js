@@ -7179,6 +7179,7 @@ class ChatManager {
       category: tool.category || 'uncategorized',
       executionType: tool.execution_type || tool.executionType || tool.type || 'unknown',
       source: tool.source || null,
+      ...(tool.source === 'plugin' ? { pluginIdentity: tool.plugin_identity } : {}),
     }));
     const selectedToolsByCategory = selectedTools.reduce((acc, tool) => {
       acc[tool.category] = (acc[tool.category] || 0) + 1;
@@ -9433,14 +9434,16 @@ TOOL AVAILABILITY:
    * Get plugin tool categories from plugin manager
    */
   getPluginToolCategories() {
-    if (!this.pluginManager || !this.pluginManager.getPluginToolCategories) {
-      return {};
-    }
-
     try {
-      return this.pluginManager.getPluginToolCategories();
-    } catch (error) {
-      console.error('Error getting plugin tool categories:', error);
+      const tools = this.dynamicTools?.collectPluginTools?.() || this.pluginFunctionCallsIntegrator?.getCatalog?.().tools || [];
+      const categories = {};
+      for (const tool of tools) {
+        const category = tool.plugin_type === 'utility' ? 'pluginUtilities' :
+          tool.plugin_type === 'visualization' ? 'pluginVisualizations' : 'pluginFunctions';
+        (categories[category] ||= []).push(tool.name);
+      }
+      return categories;
+    } catch {
       return {};
     }
   }
@@ -10135,96 +10138,16 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
    * Get plugin system information for system message
    */
   getPluginSystemInfo() {
-    // Use the new plugin prompt system (preferred)
-    if (this.pluginManager && this.pluginManager.getPluginSystemPromptSection) {
-      try {
-        return this.pluginManager.getPluginSystemPromptSection();
-      } catch (error) {
-        console.error('Error getting plugin system prompt section:', error);
-      }
-    }
-
-    // Use the integrator if available (fallback)
-    if (this.pluginFunctionCallsIntegrator) {
-      try {
-        const systemInfo = this.pluginFunctionCallsIntegrator.getPluginFunctionsSystemInfo();
-        const stats = this.pluginFunctionCallsIntegrator.getPluginFunctionStats();
-
-        let info = systemInfo;
-        info += '\\n\\nPLUGIN SYSTEM STATISTICS:\\n';
-        info += `Total Plugin Functions: ${stats.totalFunctions}\\n`;
-        info += `Available Plugins: ${Object.keys(stats.pluginCounts).join(', ')}\\n`;
-        info += `Function Categories: ${Object.keys(stats.categoryStats).join(', ')}\\n`;
-
-        return info;
-      } catch (error) {
-        console.error('Error getting plugin system info from integrator:', error);
-      }
-    }
-
-    // Fallback to original method
-    if (!this.pluginManager) {
-      return 'Plugin system not available.';
-    }
-
+    // The tool prompt must use the same effective catalog as discovery and
+    // dispatch; installed manifests and visualization metadata are not tools.
     try {
-      const pluginFunctions = this.pluginManager.getAvailableFunctions();
-      const visualizations = this.pluginManager.getAvailableVisualizations();
-
-      let info = '';
-
-      if (pluginFunctions.length > 0) {
-        info += 'Available Plugin Functions:\\n';
-        pluginFunctions.forEach(func => {
-          info += `- ${func.name}: ${func.description}\\n`;
-        });
-
-        info += '\\nPlugin Function Examples:\\n';
-        info +=
-          '- Analyze GC content: {"tool_name": "genomic-analysis.analyzeGCContent", "parameters": {"chromosome": "chr1", "start": 1000, "end": 5000, "windowSize": 1000}}\\n';
-        info +=
-          '- Find motifs: {"tool_name": "genomic-analysis.findMotifs", "parameters": {"chromosome": "chr1", "start": 1000, "end": 5000, "motif": "GAATTC", "strand": "both"}}\\n';
-        info +=
-          '- Calculate diversity: {"tool_name": "genomic-analysis.calculateDiversity", "parameters": {"sequences": ["ATGC", "CGTA"], "metric": "shannon"}}\\n';
-        info +=
-          '- Compare regions: {"tool_name": "genomic-analysis.compareRegions", "parameters": {"regions": [{"chromosome": "chr1", "start": 1000, "end": 2000, "name": "region1"}], "analysisType": "gc"}}\\n';
-        info +=
-          '- Build phylogenetic tree: {"tool_name": "phylogenetic-analysis.buildPhylogeneticTree", "parameters": {"sequences": [{"id": "seq1", "sequence": "ATGC", "name": "Sequence 1"}], "method": "nj"}}\\n';
-        info +=
-          '- Predict gene function: {"tool_name": "ml-analysis.predictGeneFunction", "parameters": {"sequence": "ATGCGCTATCG", "model": "cnn", "threshold": 0.7}}\\n';
-        info +=
-          '- Cluster sequences: {"tool_name": "ml-analysis.clusterSequences", "parameters": {"sequences": [{"id": "seq1", "sequence": "ATGC"}], "algorithm": "kmeans", "numClusters": 3}}\\n';
-
-        // UniProt Database Search Functions
-        info += '\\nUNIPROT DATABASE SEARCH FUNCTIONS:\\n';
-        info +=
-          '- Search UniProt database: {"tool_name": "uniprot-search.searchUniProt", "parameters": {"query": "TP53", "organism": "human", "reviewedOnly": true, "maxResults": 10}}\\n';
-        info +=
-          '- Search by gene name: {"tool_name": "uniprot-search.searchByGene", "parameters": {"geneName": "INS", "organism": "human", "reviewedOnly": true}}\\n';
-        info +=
-          '- Search by protein name: {"tool_name": "uniprot-search.searchByProtein", "parameters": {"proteinName": "insulin", "organism": "human"}}\\n';
-        info +=
-          '- Get protein by ID: {"tool_name": "uniprot-search.getProteinById", "parameters": {"uniprotId": "P04637", "includeSequence": true}}\\n';
-        info +=
-          '- Search by function: {"tool_name": "uniprot-search.searchByFunction", "parameters": {"keywords": "kinase", "organism": "mouse", "maxResults": 15}}\\n';
-      }
-
-      if (visualizations.length > 0) {
-        info += '\\nAvailable Visualization Plugins:\\n';
-        visualizations.forEach(viz => {
-          info += `- ${viz.id}: ${viz.description} (supports: ${viz.supportedDataTypes.join(', ')})\\n`;
-        });
-
-        info += '\\nVisualization Examples:\\n';
-        info += 'Note: Visualizations are automatically rendered when plugin functions return compatible data.\\n';
-        info +=
-          'For example, GC content analysis will automatically show a plot, phylogenetic analysis will show a tree.\\n';
-      }
-
-      return info;
-    } catch (error) {
-      console.error('Error getting plugin system info:', error);
-      return 'Plugin system available but could not load details.';
+      if (this.pluginFunctionCallsIntegrator) return this.pluginFunctionCallsIntegrator.getPluginFunctionsSystemInfo();
+      const tools = this.dynamicTools?.collectPluginTools?.() || [];
+      return tools.length
+        ? tools.map(tool => `- ${tool.name}: ${tool.description}`).join('\n')
+        : 'No plugin functions available.';
+    } catch {
+      return 'Plugin catalog unavailable.';
     }
   }
 

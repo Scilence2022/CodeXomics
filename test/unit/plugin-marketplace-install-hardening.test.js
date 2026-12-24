@@ -12,48 +12,70 @@ describe('plugin marketplace install hardening', () => {
     delete window.electronAPI;
   });
 
-  it('registers marketplace visualization plugins with a trusted fallback renderer when plugin code is blocked', async () => {
-    const registered = [];
+  it('never registers an in-memory plugin after a disk failure', async () => {
     const marketplace = Object.create(PluginMarketplace.prototype);
     marketplace.pluginManager = {
-      pathResolver: {
-        getInstallPath: pluginId => `/tmp/codexomics-plugins/${pluginId}`,
-      },
-      registerPlugin: vi.fn(async (pluginId, pluginDefinition) => {
-        registered.push({ pluginId, pluginDefinition });
+      pathResolver: { getInstallPath: () => '/tmp/fixture' },
+      getPlugin: vi.fn(() => null),
+      registerPlugin: vi.fn(),
+    };
+    window.electronAPI = {
+      writePluginFiles: vi.fn(async () => ({ success: false, error: 'disk failure' })),
+      loadPluginFromDisk: vi.fn(),
+    };
+    const download = {
+      pluginId: 'fixture',
+      version: '1.0.0',
+      data: { 'README.txt': 'inert' },
+      manifest: { id: 'fixture', version: '1.0.0', type: 'utility' },
+      packageSha256: 'a'.repeat(64),
+    };
+    await expect(marketplace.installDownloadedPlugin(download)).rejects.toThrow('disk failure');
+    expect(marketplace.pluginManager.registerPlugin).not.toHaveBeenCalled();
+    await expect(marketplace.installDownloadedPlugin({ ...download, packageSha256: undefined })).rejects.toThrow(
+      'Verified disk installation'
+    );
+    expect(window.electronAPI.writePluginFiles).toHaveBeenCalledTimes(1);
+  });
+  it('requires exact verified disk receipt and keeps downloaded code blocked', async () => {
+    const marketplace = Object.create(PluginMarketplace.prototype);
+    let runtime = null;
+    marketplace.pluginManager = {
+      pathResolver: { getInstallPath: () => '/tmp/fixture' },
+      getPlugin: vi.fn(() => runtime),
+      registerPlugin: vi.fn(async (id, definition) => {
+        runtime = definition;
       }),
     };
-
+    const manifest = { id: 'fixture', version: '1.0.0', type: 'utility' };
+    const download = {
+      pluginId: 'fixture',
+      version: '1.0.0',
+      data: { 'README.txt': 'inert' },
+      manifest,
+      packageSha256: 'a'.repeat(64),
+    };
     window.electronAPI = {
       writePluginFiles: vi.fn(async () => ({
-        success: false,
-        error: 'plugin install path escapes user plugin directory',
+        success: true,
+        packageSha256: 'a'.repeat(64),
+        installedSha256: 'b'.repeat(64),
+      })),
+      loadPluginFromDisk: vi.fn(async () => ({
+        success: true,
+        attested: true,
+        manifest,
+        packageSha256: 'a'.repeat(64),
+        installedSha256: 'b'.repeat(64),
       })),
     };
-
-    const result = await marketplace.installDownloadedPlugin({
-      pluginId: 'protein-interaction-network',
-      data: {
-        'index.js': 'module.exports = {};',
-      },
-      manifest: {
-        id: 'protein-interaction-network',
-        name: 'Protein Interaction Network Visualizer',
-        description: 'Interactive protein-protein interaction network analysis and visualization',
-        version: '1.8.3',
-        type: 'visualization',
-        supportedDataTypes: ['protein-interaction', 'ppi-network'],
-      },
+    expect(await marketplace.installDownloadedPlugin(download)).toMatchObject({
+      success: true,
+      packageSha256: 'a'.repeat(64),
+      installedSha256: 'b'.repeat(64),
     });
-
-    expect(result.success).toBe(true);
-    expect(window.electronAPI.writePluginFiles).toHaveBeenCalledTimes(1);
+    expect(runtime.codeExecutionBlocked).toBe(true);
     expect(marketplace.pluginManager.registerPlugin).toHaveBeenCalledTimes(1);
-    expect(registered[0].pluginDefinition.codeExecutionBlocked).toBe(true);
-    expect(registered[0].pluginDefinition.supportedDataTypes).toEqual(['protein-interaction', 'ppi-network']);
-    expect(typeof registered[0].pluginDefinition.executor).toBe('function');
-    expect(registered[0].pluginDefinition.renderNetwork).toBe(registered[0].pluginDefinition.executor);
-    expect(registered[0].pluginDefinition.visualize).toBe(registered[0].pluginDefinition.executor);
   });
 
   it('resolves visualization supported data types from contribution metadata', () => {
@@ -114,10 +136,14 @@ describe('plugin marketplace install hardening', () => {
       {
         id: 'protein-interaction-network',
         version: '1.8.3',
-        source: { id: 'official' },
+        source: { id: 'manual', url: null },
         dependencies: [],
       },
       {
+        success: true,
+        manifest: marketplace.pluginManager.getPlugin(),
+        packageSha256: 'a'.repeat(64),
+        installedSha256: 'b'.repeat(64),
         installedAt: new Date('2026-06-05T00:00:00.000Z'),
       }
     );
@@ -132,6 +158,43 @@ describe('plugin marketplace install hardening', () => {
     expect(JSON.stringify(savedValues[0].value)).toContain('protein-interaction-network');
   });
 
+  it('does not restore registry-only or mismatched disk metadata', async () => {
+    const marketplace = Object.create(PluginMarketplace.prototype);
+    marketplace.installedPlugins = new Map([
+      ['legacy', { id: 'legacy', version: '1.0.0', manifest: { id: 'legacy' } }],
+      ['changed', { id: 'changed', version: '1.0.0', packageSha256: 'a'.repeat(64), installedSha256: 'b'.repeat(64) }],
+    ]);
+    marketplace.pluginManager = {
+      pathResolver: { getInstallPath: () => '/tmp/fixture' },
+      getPlugin: vi.fn(() => null),
+      registerPlugin: vi.fn(),
+    };
+    marketplace.emitEvent = vi.fn();
+    window.electronAPI = {
+      loadPluginFromDisk: vi.fn(async () => ({
+        success: true,
+        attested: true,
+        manifest: { id: 'changed', version: '1.0.0' },
+        packageSha256: 'a'.repeat(64),
+        installedSha256: 'c'.repeat(64),
+      })),
+    };
+    const result = await marketplace.restoreInstalledPlugins();
+    expect(result.every(entry => !entry.success)).toBe(true);
+    expect(marketplace.installedPlugins.get('legacy').verificationStatus).toBe('legacy-unverified');
+    expect(marketplace.installedPlugins.get('changed').verificationStatus).toBe('verification-failed');
+    expect(marketplace.pluginManager.registerPlugin).not.toHaveBeenCalled();
+  });
+  it('does not choose a source for ambiguous bare IDs', async () => {
+    const marketplace = Object.create(PluginMarketplace.prototype);
+    marketplace.marketplaceSources = new Map([
+      ['one', { enabled: true }],
+      ['two', { enabled: true }],
+    ]);
+    marketplace.findPluginInSource = vi.fn();
+    await expect(marketplace.findPlugin('fixture')).rejects.toThrow('explicit source');
+    expect(marketplace.findPluginInSource).not.toHaveBeenCalled();
+  });
   it('validates visualization plugins against callable visualization methods', () => {
     const validDefinition = {
       name: 'Network Renderer',

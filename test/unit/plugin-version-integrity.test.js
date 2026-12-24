@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { loadScript } from '../helpers/load-script';
 const { exported: Resolver } = loadScript('src/renderer/modules/PluginDependencyResolver.js');
+const source = { id: 'fixture', url: 'http://localhost:3001/api/v1' };
 const resolver = () =>
   new Resolver({
-    searchPlugins: async () => [
-      { id: 'dep', version: '2.0.0', downloadUrl: '/2/download' },
-      { id: 'dep', version: '0.2.4', downloadUrl: '/0/download' },
-    ],
+    findPluginInSource: async (sourceId, id) =>
+      sourceId === source.id && id === 'dep'
+        ? { id: 'dep', version: '0.2.4', downloadUrl: '/0/download', source }
+        : null,
   });
 describe('plugin package and version integrity', () => {
   it.each([
@@ -21,12 +22,14 @@ describe('plugin package and version integrity', () => {
   });
   it('orders prereleases below releases', () => expect(resolver().compareVersions('1.0.0-beta.1', '1.0.0')).toBe(-1));
   it('uses actual compatible metadata', async () => {
-    const result = await resolver().findCompatiblePlugin({ id: 'dep', version: '^0.2.3' });
+    const result = await resolver().findCompatiblePlugin({ id: 'dep', version: '^0.2.3' }, source);
     expect(result.version).toBe('0.2.4');
     expect(result.downloadUrl).toBe('/0/download');
   });
   it('rejects unavailable versions', async () => {
-    await expect(resolver().findCompatiblePlugin({ id: 'dep', version: '^1.0.0' })).rejects.toThrow('No available');
+    await expect(resolver().findCompatiblePlugin({ id: 'dep', version: '^1.0.0' }, source)).rejects.toThrow(
+      'No available'
+    );
   });
   it('uses edge ranges and preserves package identity in a diamond graph', async () => {
     const packages = [
@@ -34,10 +37,14 @@ describe('plugin package and version integrity', () => {
       { id: 'left', version: '1.0.0', dependencies: [{ id: 'dep', version: '^1.0.0' }] },
       { id: 'right', version: '1.0.0', dependencies: [{ id: 'dep', version: '>=1.4.0 <2.0.0' }] },
     ];
-    const r = new Resolver({ searchPlugins: async () => packages });
+    const r = new Resolver({
+      findPluginInSource: async (sourceId, id) =>
+        sourceId === source.id ? { ...packages.find(p => p.id === id), source } : null,
+    });
     const plan = await r.createInstallPlan({
       id: 'root',
       version: '1.0.0',
+      source,
       dependencies: [
         { id: 'left', version: '*' },
         { id: 'right', version: '*' },
@@ -46,6 +53,16 @@ describe('plugin package and version integrity', () => {
     expect(plan.plugins.map(p => p.id)).toEqual(['dep', 'left', 'right', 'root']);
     expect(plan.plugins[0].downloadUrl).toBe('/1.5');
     expect(packages[0].isDependency).toBeUndefined();
+  });
+  it('rejects a cross-source dependency even when its version is compatible', async () => {
+    const r = new Resolver({
+      findPluginInSource: async () => ({
+        id: 'dep',
+        version: '0.2.4',
+        source: { id: 'other', url: 'https://other.test/api/v1' },
+      }),
+    });
+    await expect(r.findCompatiblePlugin({ id: 'dep', version: '^0.2.3' }, source)).rejects.toThrow('selected source');
   });
   it('rejects incompatible constraints rather than picking highest', () => {
     expect(() =>

@@ -477,199 +477,55 @@ class PluginMarketplaceUI {
 
   async loadPluginList() {
     const pluginList = document.getElementById('plugin-list');
-    if (!pluginList) return;
-
+    const status = document.getElementById('marketplace-status');
+    if (!pluginList || !status) return;
+    const request = (this.listRequest = (this.listRequest || 0) + 1);
+    status.textContent = 'Loading plugin catalog…';
     try {
-      const statusElement = document.getElementById('marketplace-status');
-
-      // Show loading state with search context
-      if (this.searchQuery) {
-        statusElement.textContent = `Searching for "${this.searchQuery}"...`;
-      } else {
-        statusElement.textContent = 'Loading plugins...';
-      }
-
-      // Use the search query set by searchPlugins() method
-      const searchQuery = this.searchQuery || '';
-      const plugins = await this.marketplace.searchPlugins(searchQuery, this.filters);
-
-      console.log(`📄 Loaded ${plugins.length} plugins${searchQuery ? ` for query: "${searchQuery}"` : ''}`);
-
-      if (plugins.length === 0) {
-        const noResultsMessage = searchQuery ? `No plugins found for "${searchQuery}"` : 'No plugins available';
-
-        pluginList.innerHTML = `
-                    <div style="text-align: center; padding: 40px; color: #666;">
-                        <div style="font-size: 48px; margin-bottom: 20px;">📎</div>
-                        <h3>${noResultsMessage}</h3>
-                        <p>${
-                          searchQuery
-                            ? 'Try a different search term or clear the search to see all plugins.'
-                            : 'Check your marketplace server connection or submit the first plugin!'
-                        }</p>
-                        ${
-                          searchQuery
-                            ? `<button onclick="pluginMarketplaceUI.clearSearch()" 
-                                    style="background: #2196F3; color: white; border: none; 
-                                           padding: 10px 20px; border-radius: 4px; cursor: pointer; margin-top: 10px; margin-right: 10px;">
-                                Clear Search
-                            </button>`
-                            : ''
-                        }
-                        <button onclick="pluginMarketplaceUI.showSubmissionDialog()" 
-                                style="background: #4CAF50; color: white; border: none; 
-                                       padding: 10px 20px; border-radius: 4px; cursor: pointer; margin-top: 10px;">
-                            Submit ${searchQuery ? 'Plugin' : 'First Plugin'}
-                        </button>
-                    </div>
-                `;
-        statusElement.textContent = searchQuery ? `No results for "${searchQuery}"` : 'No plugins available';
-        return;
-      }
-
-      const pluginCards = plugins
-        .map(plugin => {
-          // Check if plugin is installed and get version info
-          const installInfo = this.getPluginInstallInfo(plugin.id, plugin.version);
-          const isInstalled = installInfo.isInstalled;
-          const installedVersion = installInfo.version;
-          const needsUpdate = installInfo.needsUpdate;
-          needsUpdate && plugin.version;
-
-          return `
-                <div style="border: 1px solid ${isInstalled ? '#4CAF50' : '#ddd'}; border-radius: 6px; padding: 15px; 
-                           margin-bottom: 15px; background: ${isInstalled ? '#f1f8f4' : '#f9f9f9'}; position: relative;">
-                    ${
-                      isInstalled && needsUpdate
-                        ? `
-                        <div style="position: absolute; top: 10px; right: 10px; display: flex; gap: 5px; align-items: center;">
-                            <span style="background: #FF9800; color: white; padding: 3px 10px; 
-                                       border-radius: 12px; font-size: 11px; font-weight: 600; animation: pulse 2s infinite;">
-                                ⚡ UPDATE AVAILABLE
-                            </span>
-                        </div>
-                    `
-                        : ''
-                    }
-                    <div style="display: flex; justify-content: space-between; align-items: start;">
-                        <div style="flex: 1; ${isInstalled && needsUpdate ? 'padding-right: 140px;' : ''}">
-                            <h4 style="margin: 0 0 5px 0;">
-                                ${plugin.name} v${plugin.version}
-                                ${
-                                  isInstalled && installedVersion
-                                    ? `
-                                    <span style="color: #666; font-weight: normal; font-size: 12px;">
-                                        (installed: v${installedVersion})
-                                    </span>
-                                `
-                                    : ''
-                                }
-                            </h4>
-                            <p style="margin: 0 0 5px 0; color: #666; font-size: 13px;">by ${plugin.author}</p>
-                            <p style="margin: 0 0 10px 0; color: #333;">${plugin.description}</p>
-                            <div style="display: flex; gap: 5px; margin-bottom: 10px; flex-wrap: wrap;">
-                                <span style="background: #e3f2fd; color: #1976d2; padding: 2px 8px; 
-                                           border-radius: 12px; font-size: 11px;">${plugin.category}</span>
-                                <span style="background: #f3e5f5; color: #7b1fa2; padding: 2px 8px; 
-                                           border-radius: 12px; font-size: 11px;">${plugin.type}</span>
-                                ${
-                                  plugin.tags
-                                    ? plugin.tags
-                                        .slice(0, 2)
-                                        .map(
-                                          tag =>
-                                            `<span style="background: #e8f5e8; color: #2e7d32; padding: 2px 8px; 
-                                                   border-radius: 12px; font-size: 11px;">${tag}</span>`
-                                        )
-                                        .join('')
-                                    : ''
-                                }
-                            </div>
-                            <div style="font-size: 12px; color: #666;">
-                                Downloads: ${plugin.downloads || 0} | 
-                                Rating: ${'★'.repeat(Math.floor(plugin.rating || 0))}${'☆'.repeat(5 - Math.floor(plugin.rating || 0))}
-                                ${plugin.size ? ` | Size: ${this.formatFileSize(plugin.size)}` : ''}
-                            </div>
-                        </div>
-                        <div style="display: flex; flex-direction: column; gap: 5px; margin-left: 15px; min-width: 120px;">
-                            ${
-                              isInstalled && needsUpdate
-                                ? `
-                                <button onclick="pluginMarketplaceUI.updatePlugin('${plugin.id}')"
-                                        style="background: linear-gradient(135deg, #FF9800 0%, #F57C00 100%); 
-                                               color: white; border: none; 
-                                               padding: 10px 16px; border-radius: 6px; cursor: pointer; 
-                                               white-space: nowrap; font-weight: 600; font-size: 13px;
-                                               box-shadow: 0 2px 8px rgba(255, 152, 0, 0.3);
-                                               transition: all 0.2s ease;"
-                                        onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 4px 12px rgba(255, 152, 0, 0.4)';"
-                                        onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 8px rgba(255, 152, 0, 0.3)';">
-                                    ⚡ Update to v${plugin.version}
-                                </button>
-                            `
-                                : isInstalled
-                                  ? `
-                                <button style="background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%); 
-                                               color: white; border: none; 
-                                               padding: 10px 16px; border-radius: 6px; cursor: default; 
-                                               white-space: nowrap; font-weight: 600; font-size: 13px;
-                                               box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
-                                               display: flex; align-items: center; justify-content: center; gap: 6px;">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                        <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z" fill="white"/>
-                                    </svg>
-                                    Installed
-                                </button>
-                            `
-                                  : `
-                                <button onclick="pluginMarketplaceUI.installPlugin('${plugin.id}')"
-                                        style="background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%); 
-                                               color: white; border: none; 
-                                               padding: 10px 16px; border-radius: 6px; cursor: pointer; 
-                                               white-space: nowrap; font-weight: 600; font-size: 13px;
-                                               box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
-                                               transition: all 0.2s ease;"
-                                        onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 4px 12px rgba(76, 175, 80, 0.4)';"
-                                        onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 8px rgba(76, 175, 80, 0.3)';">
-                                    📥 Install
-                                </button>
-                            `
-                            }
-                            <button onclick="pluginMarketplaceUI.viewPluginDetails('${plugin.id}')"
-                                    style="background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%); 
-                                           color: white; border: none; 
-                                           padding: 8px 12px; border-radius: 6px; cursor: pointer; 
-                                           font-size: 12px; font-weight: 500;
-                                           box-shadow: 0 2px 6px rgba(33, 150, 243, 0.25);
-                                           transition: all 0.2s ease;"
-                                    onmouseover="this.style.transform='translateY(-1px)'; this.style.boxShadow='0 4px 10px rgba(33, 150, 243, 0.35)';"
-                                    onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 6px rgba(33, 150, 243, 0.25)';">
-                                Details
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            `;
-        })
-        .join('');
-
-      pluginList.innerHTML = pluginCards;
-      document.getElementById('marketplace-status').textContent = `${plugins.length} plugins loaded`;
+      const plugins = await this.marketplace.searchPlugins(this.searchQuery || '', this.filters);
+      if (request !== this.listRequest) return;
+      pluginList.replaceChildren();
+      for (const plugin of plugins) pluginList.append(this.createMarketplaceCard(plugin));
+      status.textContent = plugins.length ? `${plugins.length} catalog records` : 'No matching catalog records';
     } catch (error) {
-      pluginList.innerHTML = `
-                <div style="text-align: center; padding: 40px; color: #d32f2f;">
-                    <div style="font-size: 48px; margin-bottom: 20px;">⚠️</div>
-                    <h3>Error loading plugins</h3>
-                    <p>${error.message}</p>
-                    <button onclick="pluginMarketplaceUI.showConfiguration()" 
-                            style="background: #f57c00; color: white; border: none; 
-                                   padding: 10px 20px; border-radius: 4px; cursor: pointer; margin-top: 10px;">
-                        Check Configuration
-                    </button>
-                </div>
-            `;
-      document.getElementById('marketplace-status').textContent = 'Error loading plugins';
+      if (request !== this.listRequest) return;
+      pluginList.textContent = 'Unable to load plugin catalog';
+      status.textContent = `Catalog error: ${error.message}`;
     }
+  }
+
+  createMarketplaceCard(plugin) {
+    const card = document.createElement('article');
+    const source = typeof plugin.source === 'string' ? plugin.source : plugin.source?.id;
+    const info = this.getPluginInstallInfo(plugin.id, plugin.version, source);
+    card.className = 'plugin-center-market-card';
+    card.dataset.pluginId = plugin.id;
+    card.dataset.pluginStatus = info.status;
+    const heading = document.createElement('h4');
+    heading.textContent = `${plugin.name || plugin.id} v${plugin.version || 'Unknown'}`;
+    const status = document.createElement('p');
+    status.className = 'plugin-center-market-status';
+    status.textContent = `${info.label} · ${info.receiptLabel}${info.version ? ` · Local v${info.version}` : ''}`;
+    const sourceLabel = document.createElement('p');
+    sourceLabel.textContent = `Catalog source: ${source || 'Unknown'}${info.source ? ` · Local source: ${info.source}` : ''}`;
+    const description = document.createElement('p');
+    description.textContent = plugin.description || '';
+    const actions = document.createElement('div');
+    actions.className = 'plugin-center-market-actions';
+    const add = (text, handler) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-secondary';
+      button.textContent = text;
+      button.disabled = this.activeOperations?.has(plugin.id) || false;
+      button.addEventListener('click', handler);
+      actions.append(button);
+    };
+    if (info.needsUpdate) add(`Update to v${plugin.version}`, () => this.updatePlugin(plugin.id, plugin));
+    else if (!info.hasLocalRecord && source) add('Install package', () => this.installPlugin(plugin.id, plugin));
+    add('Details', () => this.showPluginDetailsModal(plugin));
+    card.append(heading, status, sourceLabel, description, actions);
+    return card;
   }
 
   async checkConnectionStatus() {
@@ -702,38 +558,55 @@ class PluginMarketplaceUI {
    * @param {string} marketVersion - Marketplace version for comparison (optional)
    * @returns {Object} Installation info {isInstalled, version, needsUpdate}
    */
-  getPluginInstallInfo(pluginId, marketVersion = null) {
-    const result = {
-      isInstalled: false,
-      version: null,
-      needsUpdate: false,
+  getPluginInstallInfo(pluginId, marketVersion = null, catalogSource = null) {
+    const manager = this.marketplace?.pluginManager;
+    const receipt = this.marketplace?.installedPlugins?.get(pluginId);
+    const registered = !!manager?.getPlugin?.(pluginId);
+    const reported = manager?.getPluginStatus?.(pluginId);
+    let status = reported || (registered ? 'unverified' : receipt ? 'missing' : 'catalog-only');
+    if (!registered && !receipt) status = 'catalog-only';
+    if (['verification-failed', 'persistence-failed'].includes(receipt?.verificationStatus) && status !== 'missing') {
+      status = 'blocked';
+    }
+    const labels = {
+      ready: 'Ready',
+      disabled: 'Disabled',
+      'metadata-only': 'Metadata only',
+      missing: 'Missing / not registered',
+      blocked: 'Blocked',
+      unverified: 'Unverified',
+      'catalog-only': 'Catalog only',
     };
-
-    if (!this.marketplace || !this.marketplace.pluginManager) {
-      return result;
-    }
-
-    const pluginManager = this.marketplace.pluginManager;
-
-    // Check in visualization registry
-    let installedPlugin = pluginManager.pluginRegistry?.visualization?.get(pluginId);
-
-    // Check in function registry if not found
-    if (!installedPlugin) {
-      installedPlugin = pluginManager.pluginRegistry?.function?.get(pluginId);
-    }
-
-    if (installedPlugin) {
-      result.isInstalled = true;
-      result.version = installedPlugin.version || '1.0.0';
-
-      // Check if update is available
-      if (marketVersion) {
-        result.needsUpdate = this.compareVersions(result.version, marketVersion);
-      }
-    }
-
-    return result;
+    const source = typeof receipt?.source === 'string' ? receipt.source : receipt?.source?.id;
+    const isInstalled =
+      receipt?.verificationStatus === 'verified' &&
+      /^[a-f0-9]{64}$/i.test(receipt.packageSha256 || '') &&
+      /^[a-f0-9]{64}$/i.test(receipt.installedSha256 || '');
+    const version = receipt?.version || manager?.getPlugin?.(pluginId)?.version || null;
+    const needsUpdate =
+      isInstalled &&
+      registered &&
+      status !== 'blocked' &&
+      status !== 'missing' &&
+      !!source &&
+      source !== 'manual' &&
+      source === catalogSource &&
+      this.compareVersions(version, marketVersion);
+    return {
+      status,
+      label: labels[status] || 'Unverified',
+      receipt,
+      version,
+      source,
+      isInstalled,
+      needsUpdate,
+      hasLocalRecord: registered || !!receipt,
+      receiptLabel: isInstalled
+        ? 'Package receipt recorded'
+        : receipt
+          ? 'Package receipt unverified'
+          : 'No package receipt',
+    };
   }
 
   /**
@@ -751,25 +624,45 @@ class PluginMarketplaceUI {
   /**
    * Update an installed plugin to the latest version
    */
-  async updatePlugin(pluginId) {
+  async updatePlugin(pluginId, selected) {
+    this.activeOperations ||= new Set();
+    if (this.activeOperations.has(pluginId)) return;
+    const catalogSource = selected?.source?.id || selected?.source;
+    const info = this.getPluginInstallInfo(pluginId, selected?.version, catalogSource);
+    if (
+      !info.needsUpdate ||
+      !window.confirm(`Update ${pluginId} using source ${catalogSource}? Downloaded plugin code is not executed.`)
+    ) {
+      return;
+    }
+    this.activeOperations.add(pluginId);
+    const status = document.getElementById('marketplace-status');
     try {
-      console.log(`🔄 Updating plugin: ${pluginId}`);
-      document.getElementById('marketplace-status').textContent = `Updating ${pluginId}...`;
-
-      const installResult = await this.marketplace.updateManager.updatePlugin(pluginId);
-
-      if (installResult.success) {
-        alert(`✅ Plugin ${pluginId} updated successfully to v${installResult.plugin?.version || 'latest'}!`);
-        await this.loadPluginList(); // Refresh to show updated status
-        console.log(`✅ Plugin ${pluginId} updated successfully`);
-      } else {
-        throw new Error(installResult.error || 'Installation failed');
+      if (status) status.textContent = `Updating ${pluginId}…`;
+      const result = await this.marketplace.updateManager.updatePlugin(pluginId, { automatic: false });
+      if (!result?.success) throw new Error(result?.error || 'Update failed');
+      const current = this.getPluginInstallInfo(pluginId);
+      if (
+        !current.isInstalled ||
+        current.status === 'missing' ||
+        (result.toVersion && current.version !== result.toVersion)
+      ) {
+        throw new Error('Verified update receipt unavailable');
+      }
+      if (status) {
+        status.textContent =
+          result.action === 'already-updated'
+            ? `${pluginId}: already up to date`
+            : `${pluginId}: package updated to v${current.version}; runtime status ${current.label}`;
       }
     } catch (error) {
-      console.error(`❌ Failed to update plugin ${pluginId}:`, error);
-      alert(`❌ Failed to update ${pluginId}: ${error.message}`);
+      if (status) status.textContent = `Update failed: ${error.message}`;
     } finally {
-      document.getElementById('marketplace-status').textContent = 'Ready';
+      this.activeOperations.delete(pluginId);
+      // Refresh the buttons without overwriting the outcome.
+      const outcome = status?.textContent;
+      await this.loadPluginList();
+      if (status && outcome) status.textContent = outcome;
     }
   }
 
@@ -848,20 +741,41 @@ class PluginMarketplaceUI {
     console.log('✅ Plugin list refreshed');
   }
 
-  async installPlugin(pluginId) {
+  async installPlugin(pluginId, selected) {
+    this.activeOperations ||= new Set();
+    if (this.activeOperations.has(pluginId)) return;
+    const source = selected?.source?.id || selected?.source;
+    if (!source || selected?.id !== pluginId || this.getPluginInstallInfo(pluginId).hasLocalRecord) return;
+    if (
+      !window.confirm(
+        `Install package ${pluginId} v${selected.version} from ${source}? Downloaded plugin code is not executed.`
+      )
+    ) {
+      return;
+    }
+    this.activeOperations.add(pluginId);
+    const status = document.getElementById('marketplace-status');
     try {
-      document.getElementById('marketplace-status').textContent = `Installing ${pluginId}...`;
-
-      const result = await this.marketplace.installPlugin(pluginId);
-
-      if (result.success) {
-        alert(`✅ Plugin ${pluginId} installed successfully!`);
-        this.loadPluginList();
+      if (status) status.textContent = `Installing ${pluginId}…`;
+      const result = await this.marketplace.installPlugin(pluginId, { plugin: selected, requireDisk: true });
+      if (!result?.success) throw new Error(result?.error || 'Installation failed');
+      const current = this.getPluginInstallInfo(pluginId);
+      if (
+        !current.isInstalled ||
+        current.status === 'missing' ||
+        current.version !== selected.version ||
+        current.source !== source
+      ) {
+        throw new Error('Verified installation receipt unavailable');
       }
+      if (status) status.textContent = `${pluginId}: package installed; runtime status ${current.label}`;
     } catch (error) {
-      alert(`❌ Failed to install ${pluginId}: ${error.message}`);
+      if (status) status.textContent = `Installation failed: ${error.message}`;
     } finally {
-      document.getElementById('marketplace-status').textContent = 'Ready';
+      this.activeOperations.delete(pluginId);
+      const outcome = status?.textContent;
+      await this.loadPluginList();
+      if (status && outcome) status.textContent = outcome;
     }
   }
 
@@ -983,231 +897,58 @@ Try:
   }
 
   showPluginDetailsModal(plugin) {
-    // Create modal backdrop
+    document.getElementById('plugin-details-modal')?.remove();
     const detailsModal = document.createElement('div');
     detailsModal.id = 'plugin-details-modal';
     detailsModal.className = 'details-modal-backdrop';
-
-    // Extract command information
-    const commands = this.extractCommandsInfo(plugin);
-    const dataTypes = plugin.supportedDataTypes || [];
-    const keywords = plugin.keywords || [];
-    const tags = plugin.tags || [];
-
-    // Build modal content
-    detailsModal.innerHTML = `
-            <div class="details-modal-content">
-                <div class="details-header">
-                    <h2>📦 ${plugin.name || plugin.id}</h2>
-                    <button onclick="document.getElementById('plugin-details-modal').remove()" 
-                            class="details-close-btn">×</button>
-                </div>
-                
-                <div class="details-body">
-                    <!-- Version & Author Section -->
-                    <div class="details-section">
-                        <h3>📌 Basic Information</h3>
-                        <div class="info-grid">
-                            <div class="info-item">
-                                <span class="info-label">Version:</span>
-                                <span class="info-value">${plugin.version || 'N/A'}</span>
-                            </div>
-                            <div class="info-item">
-                                <span class="info-label">Author:</span>
-                                <span class="info-value">${plugin.author || 'Unknown'}</span>
-                            </div>
-                            <div class="info-item">
-                                <span class="info-label">Category:</span>
-                                <span class="info-value badge category-badge">${plugin.category || 'general'}</span>
-                            </div>
-                            <div class="info-item">
-                                <span class="info-label">Type:</span>
-                                <span class="info-value badge type-badge">${plugin.type || 'unknown'}</span>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Description Section -->
-                    <div class="details-section">
-                        <h3>📝 Description</h3>
-                        <p class="description-text">${plugin.description || 'No description available'}</p>
-                    </div>
-                    
-                    <!-- Commands Section -->
-                    ${
-                      commands.length > 0
-                        ? `
-                    <div class="details-section">
-                        <h3>⚡ Available Commands (${commands.length})</h3>
-                        <div class="commands-list">
-                            ${commands
-                              .map(
-                                cmd => `
-                                <div class="command-item">
-                                    <div class="command-header">
-                                        <code class="command-id">${cmd.command}</code>
-                                        ${cmd.title ? `<span class="command-title">${cmd.title}</span>` : ''}
-                                    </div>
-                                    ${cmd.description ? `<p class="command-description">${cmd.description}</p>` : ''}
-                                </div>
-                            `
-                              )
-                              .join('')}
-                        </div>
-                    </div>
-                    `
-                        : ''
-                    }
-                    
-                    <!-- Supported Data Types Section -->
-                    ${
-                      dataTypes.length > 0
-                        ? `
-                    <div class="details-section">
-                        <h3>🗂️ Supported Data Types (${dataTypes.length})</h3>
-                        <div class="tags-container">
-                            ${dataTypes
-                              .map(
-                                type => `
-                                <span class="tag datatype-tag">${type}</span>
-                            `
-                              )
-                              .join('')}
-                        </div>
-                    </div>
-                    `
-                        : ''
-                    }
-                    
-                    <!-- Keywords Section -->
-                    ${
-                      keywords.length > 0
-                        ? `
-                    <div class="details-section">
-                        <h3>🔍 Keywords (${keywords.length})</h3>
-                        <div class="tags-container">
-                            ${keywords
-                              .map(
-                                kw => `
-                                <span class="tag keyword-tag">${kw}</span>
-                            `
-                              )
-                              .join('')}
-                        </div>
-                    </div>
-                    `
-                        : ''
-                    }
-                    
-                    <!-- Tags Section -->
-                    ${
-                      tags.length > 0
-                        ? `
-                    <div class="details-section">
-                        <h3>🏷️ Tags (${tags.length})</h3>
-                        <div class="tags-container">
-                            ${tags
-                              .map(
-                                tag => `
-                                <span class="tag general-tag">${tag}</span>
-                            `
-                              )
-                              .join('')}
-                        </div>
-                    </div>
-                    `
-                        : ''
-                    }
-                    
-                    <!-- Dependencies Section -->
-                    ${
-                      plugin.dependencies && plugin.dependencies.length > 0
-                        ? `
-                    <div class="details-section">
-                        <h3>📦 Dependencies (${plugin.dependencies.length})</h3>
-                        <ul class="dependencies-list">
-                            ${plugin.dependencies
-                              .map(
-                                dep => `
-                                <li><code>${typeof dep === 'string' ? dep : dep.id}</code></li>
-                            `
-                              )
-                              .join('')}
-                        </ul>
-                    </div>
-                    `
-                        : ''
-                    }
-                    
-                    <!-- Additional Metadata -->
-                    <div class="details-section metadata-section">
-                        <h3>ℹ️ Additional Information</h3>
-                        <div class="info-grid">
-                            ${
-                              plugin.homepage
-                                ? `
-                            <div class="info-item">
-                                <span class="info-label">Homepage:</span>
-                                <a href="${plugin.homepage}" target="_blank" class="info-link">${plugin.homepage}</a>
-                            </div>
-                            `
-                                : ''
-                            }
-                            ${
-                              plugin.repository
-                                ? `
-                            <div class="info-item">
-                                <span class="info-label">Repository:</span>
-                                <a href="${plugin.repository}" target="_blank" class="info-link">${plugin.repository}</a>
-                            </div>
-                            `
-                                : ''
-                            }
-                            ${
-                              plugin.license
-                                ? `
-                            <div class="info-item">
-                                <span class="info-label">License:</span>
-                                <span class="info-value">${plugin.license}</span>
-                            </div>
-                            `
-                                : ''
-                            }
-                            ${
-                              plugin.installedAt
-                                ? `
-                            <div class="info-item">
-                                <span class="info-label">Installed:</span>
-                                <span class="info-value">${new Date(plugin.installedAt).toLocaleString()}</span>
-                            </div>
-                            `
-                                : ''
-                            }
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="details-footer">
-                    <button onclick="document.getElementById('plugin-details-modal').remove()" 
-                            class="btn-secondary details-btn">Close</button>
-                </div>
-            </div>
-        `;
-
-    // Add styles for details modal
-    this.addDetailsModalStyles();
-
-    // Append to body
-    document.body.appendChild(detailsModal);
-
-    // Click outside to close
-    detailsModal.addEventListener('click', e => {
-      if (e.target === detailsModal) {
-        detailsModal.remove();
-      }
+    const content = document.createElement('div');
+    content.className = 'details-modal-content';
+    content.setAttribute('role', 'dialog');
+    content.setAttribute('aria-modal', 'true');
+    const header = document.createElement('div');
+    header.className = 'details-header';
+    const title = document.createElement('h2');
+    title.textContent = plugin.name || plugin.id;
+    const close = document.createElement('button');
+    close.className = 'details-close-btn';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Close');
+    close.addEventListener('click', () => detailsModal.remove());
+    header.append(title, close);
+    const body = document.createElement('div');
+    body.className = 'details-body';
+    const info = this.getPluginInstallInfo(plugin.id);
+    const description = document.createElement('p');
+    description.textContent = plugin.description || '';
+    const evidence = document.createElement('dl');
+    const add = (label, value) => {
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = String(value ?? 'Not recorded');
+      evidence.append(dt, dd);
+    };
+    add('Plugin ID', plugin.id);
+    add('Catalog version', plugin.version);
+    add('Catalog source', plugin.source?.id || plugin.source);
+    add('Local version', info.version);
+    add('Local source', info.source);
+    add('Runtime status', info.label);
+    add('Installation evidence', info.receiptLabel);
+    add('Last verification outcome', info.receipt?.verificationStatus);
+    add('Package SHA-256 (stored)', info.receipt?.packageSha256);
+    add('Installed SHA-256 (stored)', info.receipt?.installedSha256);
+    const note = document.createElement('p');
+    note.textContent = 'Catalog entries and stored receipts do not prove execution readiness or a fresh disk audit.';
+    body.append(description, evidence, note);
+    content.append(header, body);
+    detailsModal.append(content);
+    detailsModal.addEventListener('click', event => {
+      if (event.target === detailsModal) detailsModal.remove();
     });
-
-    console.log('✅ Plugin details modal displayed');
+    this.addDetailsModalStyles();
+    document.body.append(detailsModal);
+    close.focus();
   }
 
   extractCommandsInfo(plugin) {
@@ -1586,3 +1327,5 @@ Try:
 if (typeof window !== 'undefined') {
   window.PluginMarketplaceUI = PluginMarketplaceUI;
 }
+
+if (typeof module !== 'undefined' && module.exports) module.exports = PluginMarketplaceUI;

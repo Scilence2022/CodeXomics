@@ -131,6 +131,21 @@ describe('marketplace publication', () => {
       const download = await fetch(`${endpoint}/plugins/fixture-plugin/1.0.0/download`);
       expect(download.status).toBe(200);
       expect(Buffer.from(await download.arrayBuffer())).toEqual(archive);
+      const advertised = await fetch(endpoint + '/plugins/fixture-plugin').then(r => r.json());
+      expect(advertised.data).toMatchObject({ archiveSha256: sha256, verificationStatus: 'catalog-bound' });
+      const legacy = await fetch(endpoint + '/plugins/protein-interaction-network').then(r => r.json());
+      expect(legacy.data).toMatchObject({
+        verificationStatus: 'legacy-unverified',
+        downloadAvailable: false,
+        security: null,
+      });
+      expect((await fetch(endpoint + '/plugins/protein-interaction-network/1.8.3/download')).status).toBe(409);
+      expect((await fetch(endpoint + '/plugins/fixture-plugin/0.0.0/download')).status).toBe(404);
+      const published = path.join(dataDir, 'packages', sha256 + '.zip');
+      await fs.writeFile(published, 'tampered');
+      expect((await fetch(endpoint + '/plugins/fixture-plugin/1.0.0/download')).status).toBe(422);
+      await fs.rm(published);
+      expect((await fetch(endpoint + '/plugins/fixture-plugin/1.0.0/download')).status).toBe(404);
     } finally {
       if (child) {
         const exited = new Promise(resolve => child.once('exit', resolve));

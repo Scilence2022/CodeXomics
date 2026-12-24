@@ -433,6 +433,38 @@ class ToolExecutionService {
     return null;
   }
 
+  getPluginCatalogDecision(toolName) {
+    if (!toolName.includes('.')) return { collision: false, tool: null };
+    return this.chatManager.dynamicTools?.getPluginCatalogDecision?.(toolName) ||
+      this.chatManager.pluginFunctionCallsIntegrator?.getPluginCatalogDecision?.(toolName) ||
+      { collision: false, tool: null };
+  }
+
+  pluginCatalogBlock(toolName, options = {}) {
+    if (!toolName.includes('.')) return null;
+    const decision = this.getPluginCatalogDecision(toolName);
+    if (decision.collision) {
+      return { success: false, code: 'PLUGIN_TOOL_COLLISION', error: 'Ambiguous tool identity; resolve the catalog collision.' };
+    }
+    const source = options.executionContext?.source;
+    if (decision.tool && (options.externalRequest || options.executionContext) &&
+        !['chatbox', 'workspace-chat'].includes(source)) {
+      return { success: false, code: 'PLUGIN_TOOL_SURFACE_DENIED', error: 'Plugin functions are available only through ChatBox.' };
+    }
+    // The original model turn may have advertised a different origin or
+    // plugin version. Never redirect that call to another provider.
+    const selected = !options.executionContext && this.chatManager.lastSystemPromptMetadata?.selectedTools
+      ?.find(tool => tool.name === toolName);
+    if (selected && (
+      (selected.source === 'plugin' && (!decision.tool ||
+        (selected.pluginIdentity && selected.pluginIdentity !== decision.tool.plugin_identity))) ||
+      (decision.tool && selected.source && selected.source !== 'plugin')
+    )) {
+      return { success: false, code: 'PLUGIN_TOOL_STALE', error: 'Advertised tool is no longer the same eligible plugin. Refresh the catalog.' };
+    }
+    return null;
+  }
+
   async _dispatch(toolName, parameters, options = {}) {
     // Registry surfaces are a discovery restriction, not authorization. Refuse
     // direct non-ChatBox requests as well, before any gateway or agent dispatch.
@@ -456,6 +488,8 @@ class ToolExecutionService {
         };
       }
     }
+    const catalogBlock = this.pluginCatalogBlock(toolName, options);
+    if (catalogBlock) return catalogBlock;
 
     const fixture = !options.executionContext && this.chatManager.activeTurnTarget?.collaboration;
     if (fixture && !fixture.allows(toolName, parameters)) {
@@ -612,6 +646,12 @@ class ToolExecutionService {
         return await resolvedHandler.invoke(parameters);
       }
 
+      // Explicit plugin identities use the same catalog/dispatch guard rather
+      // than allowing an agent to infer a handler from dotted syntax.
+      if (toolName.includes('.') && this.getPluginCatalogDecision(toolName).tool) {
+        return this._dispatchRemaining(toolName, parameters);
+      }
+
       // --- PRIORITY 3: MULTI-AGENT ROUTING (when enabled) ---
       if (this.chatManager.agentSystemEnabled && this.chatManager.multiAgentSystem && !options.bypassAgent) {
         let dispatched;
@@ -642,6 +682,9 @@ class ToolExecutionService {
 
   async _dispatchRemaining(toolName, parameters, local) {
     {
+      const catalogBlock = this.pluginCatalogBlock(toolName, { executionContext: parameters.__executionContext });
+      if (catalogBlock) return catalogBlock;
+      const decision = this.getPluginCatalogDecision(toolName);
       // Special handling for known MCP tools that match their server IDs
       const knownMcpToolServerMapping = {
         'deep-gene-research': 'deep-gene-research',
@@ -678,79 +721,22 @@ class ToolExecutionService {
         }
       }
 
-      // --- PRIORITY 4.5: PLUGIN FUNCTION CALLS (e.g., protein-interaction-network.visualize) ---
-      // Plugin tools use dot-notation: "plugin-id.function-name"
+      // A dotted name is syntax, not evidence of an installed, callable
+      // plugin. Do not fall back to arbitrary or guessed plugin handlers.
       if (toolName.includes('.')) {
-        // Try PluginFunctionCallsIntegrator first
-        if (this.chatManager && this.chatManager.pluginFunctionCallsIntegrator) {
-          if (this.chatManager.pluginFunctionCallsIntegrator.isPluginFunction(toolName)) {
-            console.log(`[ToolExecutionService] Routing to PluginFunctionCallsIntegrator: ${toolName}`);
-            return await this.chatManager.pluginFunctionCallsIntegrator.executePluginFunction(toolName, parameters);
-          } else {
-            // Tool has plugin format but isn't in the integrator map - try PluginManager directly
-            console.log(
-              `[ToolExecutionService] Plugin tool '${toolName}' not in integrator map, trying PluginManager.executeFunctionByName`
-            );
-            if (
-              this.chatManager.pluginManager &&
-              typeof this.chatManager.pluginManager.executeFunctionByName === 'function'
-            ) {
-              try {
-                const result = await this.chatManager.pluginManager.executeFunctionByName(toolName, parameters);
-                if (result !== undefined) {
-                  return result;
-                }
-              } catch (e) {
-                console.warn(
-                  `[ToolExecutionService] PluginManager.executeFunctionByName failed for '${toolName}':`,
-                  e.message
-                );
-                return {
-                  success: false,
-                  error: `Plugin tool execution failed: ${e.message}`,
-                  toolName: toolName,
-                };
-              }
-            }
-          }
-        } else {
-          // No integrator but tool name looks like a plugin - try PluginManager directly
-          console.log(
-            `[ToolExecutionService] No PluginFunctionCallsIntegrator, trying PluginManager for '${toolName}'`
-          );
-          if (
-            this.chatManager &&
-            this.chatManager.pluginManager &&
-            typeof this.chatManager.pluginManager.executeFunctionByName === 'function'
-          ) {
-            try {
-              const result = await this.chatManager.pluginManager.executeFunctionByName(toolName, parameters);
-              if (result !== undefined) {
-                return result;
-              }
-            } catch (e) {
-              console.warn(
-                `[ToolExecutionService] PluginManager.executeFunctionByName failed for '${toolName}':`,
-                e.message
-              );
-              return {
-                success: false,
-                error: `Plugin tool execution failed: ${e.message}`,
-                toolName: toolName,
-              };
-            }
-          }
+        if (!decision.tool) {
+          return { success: false, code: 'PLUGIN_TOOL_UNAVAILABLE', error: 'Plugin tool is not currently registered and eligible.' };
         }
-
-        // If we reach here, the plugin tool was advertised but has no executable implementation
-        console.warn(
-          `[ToolExecutionService] Plugin tool '${toolName}' was not found. The plugin may not be installed or the function is not registered.`
-        );
-        return {
-          success: false,
-          error: `Plugin tool '${toolName}' is not available. The required plugin may not be installed or the function is not registered. Please check your installed plugins.`,
-          toolName: toolName,
-        };
+        const integrator = this.chatManager.pluginFunctionCallsIntegrator;
+        if (integrator?.isPluginFunction(toolName)) {
+          return await integrator.executePluginFunction(toolName, parameters);
+        }
+        // The canonical manager still revalidates eligibility immediately
+        // before invocation. A missing integrator does not widen the catalog.
+        if (!integrator && typeof this.chatManager.pluginManager?.executeFunctionByName === 'function') {
+          return await this.chatManager.pluginManager.executeFunctionByName(toolName, parameters);
+        }
+        return { success: false, code: 'PLUGIN_TOOL_UNAVAILABLE', error: 'Plugin catalog changed before invocation.' };
       }
 
       // --- PRIORITY 5: ACTION MANAGER TOOLS ---

@@ -12,7 +12,7 @@ class PluginMarketplace {
     this.options = {
       enableSecurityValidation: false, // Optional static package checks; downloaded code execution stays blocked
       enableDependencyResolution: true,
-      enableAutoUpdates: true,
+      enableAutoUpdates: false,
       cacheTimeout: 3600000, // 1 hour
       maxConcurrentDownloads: 3,
       ...options,
@@ -192,123 +192,147 @@ class PluginMarketplace {
 
   /**
    * Restore installed plugins by re-registering them with PluginManagerV2
-   * First attempts to load from disk, then falls back to manifest in localStorage
+   * Verify on-disk receipts before restoring metadata; never trust a registry-only fallback.
    */
   async restoreInstalledPlugins() {
-    if (this.installedPlugins.size === 0) {
-      console.log('📋 No installed plugins to restore');
-      return;
-    }
-
-    console.log(`🔄 Restoring ${this.installedPlugins.size} installed plugins to PluginManagerV2...`);
-    console.log('📋 Plugins to restore:', Array.from(this.installedPlugins.keys()));
-
-    let restoredCount = 0;
-    let failedCount = 0;
-
+    const results = [];
     for (const [pluginId, pluginInfo] of this.installedPlugins) {
       try {
-        console.log(`🔄 Attempting to restore plugin: ${pluginId}`);
-
-        // Check if plugin is already registered
-        const existingPlugin = this.pluginManager.getPlugin(pluginId);
-        if (existingPlugin) {
-          console.log(`✅ Plugin ${pluginId} already registered`);
-          restoredCount++;
-          continue;
+        const disk = await this.verifyInstalledPackage(pluginInfo);
+        const registered = this.pluginManager.getPlugin(pluginId);
+        if (
+          registered &&
+          (registered.id !== pluginId ||
+            registered.version !== pluginInfo.version ||
+            registered.codeExecutionBlocked !== true)
+        )
+          throw new Error('Runtime registration does not match verified package');
+        if (!registered) {
+          const manifest = this.preparePluginDefinitionForRegistration(pluginId, {
+            ...disk.manifest,
+            codeExecutionBlocked: true,
+          });
+          await this.pluginManager.registerPlugin(pluginId, manifest);
         }
-
-        // Try to load plugin from disk first
-        let manifest = null;
-        let loadedFromDisk = false;
-
-        if (typeof window !== 'undefined' && window.electronAPI && window.electronAPI.loadPluginFromDisk) {
-          const installPath = this.pluginManager.pathResolver
-            ? this.pluginManager.pathResolver.getInstallPath(pluginId)
-            : `/plugins/${pluginId}`;
-
-          console.log(`💾 Attempting to load plugin from disk: ${installPath}`);
-
-          try {
-            const diskResult = await window.electronAPI.loadPluginFromDisk({
-              pluginId,
-              installPath,
-            });
-
-            if (diskResult.success) {
-              manifest = diskResult.manifest;
-              loadedFromDisk = true;
-              console.log(`✅ Loaded plugin ${pluginId} from disk`);
-            } else {
-              console.warn(`⚠️  Plugin ${pluginId} not found on disk: ${diskResult.error}`);
-            }
-          } catch (diskError) {
-            console.warn(`⚠️  Failed to load plugin ${pluginId} from disk:`, diskError);
-          }
-        }
-
-        // Fall back to manifest from localStorage if not loaded from disk
-        if (!manifest) {
-          console.log(`📝 Using stored manifest for plugin: ${pluginId}`);
-          manifest = pluginInfo.manifest || {
-            id: pluginId,
-            name: pluginInfo.name || pluginId,
-            description: pluginInfo.description || '',
-            version: pluginInfo.version,
-            author: pluginInfo.author || 'Unknown',
-            category: pluginInfo.category || 'general',
-            type: pluginInfo.type || 'function',
-            dependencies: pluginInfo.dependencies || [],
-            tags: pluginInfo.tags || [],
-            homepage: pluginInfo.homepage || '',
-            repository: pluginInfo.repository || '',
-            license: pluginInfo.license || 'Unknown',
-            // Type-specific fields
-            ...(pluginInfo.type === 'function'
-              ? {
-                  functions: pluginInfo.functions || {},
-                }
-              : {}),
-          };
-        }
-
-        manifest = this.preparePluginDefinitionForRegistration(pluginId, manifest, pluginInfo);
-
-        console.log(`📦 Restoring plugin manifest:`, {
-          id: manifest.id,
-          name: manifest.name,
-          type: manifest.type,
-          version: manifest.version,
-          loadedFromDisk,
-          hasExecutor: typeof manifest.executor === 'function',
-        });
-
-        // Re-register plugin with PluginManagerV2
-        await this.pluginManager.registerPlugin(pluginId, manifest);
-
-        // Verify registration
-        const verifyPlugin = this.pluginManager.getPlugin(pluginId);
-        if (verifyPlugin) {
-          console.log(`✅ Restored and verified plugin: ${pluginId}`);
-          restoredCount++;
-        } else {
-          console.error(`❌ Plugin ${pluginId} registration returned but plugin not found!`);
-          failedCount++;
-        }
+        if (!this.pluginManager.getPlugin(pluginId)) throw new Error('Plugin registration was not verified');
+        pluginInfo.verificationStatus = 'verified';
+        pluginInfo.autoUpdate = false;
+        results.push({ pluginId, success: true });
       } catch (error) {
-        console.error(`❌ Failed to restore plugin ${pluginId}:`, error);
-        failedCount++;
+        pluginInfo.verificationStatus =
+          this.validDigest(pluginInfo.packageSha256) && this.validDigest(pluginInfo.installedSha256)
+            ? 'verification-failed'
+            : 'legacy-unverified';
+        pluginInfo.autoUpdate = false;
+        results.push({ pluginId, success: false, error: error.message });
+        this.emitEvent('plugin-verification-failed', { pluginId, error: error.message });
       }
     }
+    return results;
+  }
 
-    console.log(`✅ Plugin restoration complete: ${restoredCount} restored, ${failedCount} failed`);
+  validDigest(value) {
+    return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+  }
 
-    // Final verification - log all registered plugins
-    console.log('📊 Final plugin registry state:', {
-      functionPlugins: Array.from(this.pluginManager.pluginRegistry.function?.keys() || []),
-      visualizationPlugins: Array.from(this.pluginManager.pluginRegistry.visualization?.keys() || []),
-      utilityPlugins: Array.from(this.pluginManager.pluginRegistry.utility?.keys() || []),
+  async verifyInstalledPackage(info) {
+    if (!info || !this.validDigest(info.packageSha256) || !this.validDigest(info.installedSha256)) {
+      throw new Error('Installed plugin provenance is unverified');
+    }
+    if (!window.electronAPI?.loadPluginFromDisk) throw new Error('Plugin disk verification unavailable');
+    const disk = await window.electronAPI.loadPluginFromDisk({
+      pluginId: info.id,
+      installPath: this.pluginManager.pathResolver.getInstallPath(info.id),
     });
+    if (
+      !disk?.success ||
+      disk.attested !== true ||
+      disk.manifest?.id !== info.id ||
+      disk.manifest?.version !== info.version ||
+      disk.packageSha256 !== info.packageSha256 ||
+      disk.installedSha256 !== info.installedSha256
+    ) {
+      throw new Error(disk?.error || 'Installed plugin package receipt mismatch');
+    }
+    return disk;
+  }
+
+  sourceBinding(source) {
+    if (!source || typeof source.id !== 'string' || typeof source.url !== 'string')
+      throw new Error('Marketplace source identity is missing');
+    const configured = this.marketplaceSources?.get(source.id);
+    if (!configured?.enabled || configured.url !== source.url)
+      throw new Error('Marketplace source changed or disabled');
+    const url = new URL(source.url);
+    if (
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      !(
+        url.protocol === 'https:' ||
+        (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+      )
+    ) {
+      throw new Error('Unsafe marketplace source URL');
+    }
+    return { id: source.id, url: source.url };
+  }
+
+  dependencyFingerprint(dependencies = []) {
+    if (!Array.isArray(dependencies)) throw new Error('Invalid dependency metadata');
+    const seen = new Set();
+    return JSON.stringify(
+      dependencies
+        .map(dep => {
+          if (
+            !dep ||
+            typeof dep.id !== 'string' ||
+            !/^[A-Za-z0-9_-]{1,128}$/.test(dep.id) ||
+            typeof dep.version !== 'string' ||
+            seen.has(dep.id)
+          )
+            throw new Error('Invalid dependency metadata');
+          seen.add(dep.id);
+          return [dep.id, dep.version];
+        })
+        .sort((a, b) => a[0].localeCompare(b[0]))
+    );
+  }
+
+  catalogBinding(plugin) {
+    if (
+      !plugin ||
+      typeof plugin.id !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(plugin.id) ||
+      typeof plugin.version !== 'string' ||
+      this.compareVersions(plugin.version, plugin.version) !== 0
+    ) {
+      throw new Error('Invalid plugin catalog identity');
+    }
+    const source = this.sourceBinding(plugin.source);
+    // The published archive hash and the canonical inspected contents hash are
+    // different digests. Both are required; a local checksum alone is not provenance.
+    const archiveSha256 = plugin.archiveSha256 || plugin.packageSha256;
+    const packageSha256 = plugin.security?.checksum;
+    if (
+      !this.validDigest(archiveSha256) ||
+      !this.validDigest(packageSha256) ||
+      (plugin.packageSha256 && plugin.packageSha256 !== archiveSha256) ||
+      (plugin.security?.archiveSha256 && plugin.security.archiveSha256 !== archiveSha256)
+    ) {
+      throw new Error('Marketplace package has no verified catalog digests');
+    }
+    const downloadUrl =
+      source.url.replace(/\/+$/, '') +
+      '/plugins/' +
+      encodeURIComponent(plugin.id) +
+      '/' +
+      encodeURIComponent(plugin.version) +
+      '/download';
+    if (plugin.downloadUrl && plugin.downloadUrl !== downloadUrl)
+      throw new Error('Marketplace download URL does not match catalog source');
+    return { source, archiveSha256, packageSha256, downloadUrl };
   }
 
   /**
@@ -619,11 +643,13 @@ class PluginMarketplace {
       );
 
       const searchPromises = [];
+      const searchedSourceIds = [];
 
       // Search across all enabled sources
       for (const [sourceId, source] of this.marketplaceSources) {
         if (source.enabled) {
           console.log(`✅ Adding search for source: ${sourceId} (${source.url})`);
+          searchedSourceIds.push(sourceId);
           searchPromises.push(this.searchInSource(sourceId, query, filters));
         } else {
           console.log(`⏭️ Skipping disabled source: ${sourceId}`);
@@ -637,7 +663,7 @@ class PluginMarketplace {
 
       sourceResults.forEach((result, index) => {
         if (result.status === 'fulfilled') {
-          const sourceId = Array.from(this.marketplaceSources.keys())[index];
+          const sourceId = searchedSourceIds[index];
           const source = this.marketplaceSources.get(sourceId);
 
           result.value.forEach(plugin => {
@@ -706,6 +732,7 @@ class PluginMarketplace {
    * Call real marketplace API
    */
   async callRealMarketplaceAPI(source, query, filters) {
+    this.sourceBinding(source);
     try {
       // Build query parameters
       const params = new URLSearchParams();
@@ -729,6 +756,7 @@ class PluginMarketplace {
           Accept: 'application/json',
           'User-Agent': 'GenomeExplorer/2.0.0',
         },
+        redirect: 'error',
         signal: AbortSignal.timeout(10000), // 10 second timeout
       });
 
@@ -850,107 +878,190 @@ class PluginMarketplace {
    * Install plugin with dependency resolution
    */
   async installPlugin(pluginId, options = {}) {
+    this.activeInstalls ||= new Set();
+    if (this.activeInstalls.size) throw new Error('Plugin install already in progress');
+    this.activeInstalls.add(pluginId);
     try {
-      console.log(`📦 Starting installation of plugin: ${pluginId}`);
-
-      // 1. Find plugin in marketplace
       const plugin = options.plugin || (await this.findPlugin(pluginId));
-      if (!plugin) {
-        throw new Error(`Plugin ${pluginId} not found in marketplace`);
-      }
-
-      // 2. Check if already installed and registered
-      if (this.installedPlugins.has(pluginId) && !options.force) {
-        const installed = this.installedPlugins.get(pluginId);
-        if (this.compareVersions(installed.version, plugin.version) >= 0) {
-          // Also verify it's actually registered in PluginManagerV2
-          const isRegistered = this.pluginManager.getPlugin(pluginId);
-
-          if (isRegistered) {
-            console.log(`✅ Plugin ${pluginId} is already up to date and registered`);
-            return { success: true, action: 'already-installed' };
-          } else {
-            console.log(`⚠️ Plugin ${pluginId} is in marketplace but not registered, re-registering...`);
-            // Fall through to re-install and register
-          }
+      if (!plugin || plugin.id !== pluginId) throw new Error('Plugin catalog identity mismatch');
+      const binding = this.catalogBinding(plugin);
+      const installed = this.installedPlugins.get(pluginId);
+      if (installed) {
+        if (installed.source !== binding.source.id || installed.sourceUrl !== binding.source.url) {
+          throw new Error('Installed plugin belongs to another or unverified source');
         }
+        if (
+          installed.version === plugin.version &&
+          installed.packageSha256 === binding.packageSha256 &&
+          installed.archiveSha256 === binding.archiveSha256
+        ) {
+          await this.verifyInstalledPackage(installed);
+          if (this.pluginManager.getPlugin(pluginId)) return { success: true, action: 'already-installed' };
+          throw new Error('Verified disk package is not registered; restart or repair before installation');
+        }
+        if (!options.force || !options.requireDisk)
+          throw new Error('Use the verified update workflow before replacing an installed package');
+        if (this.compareVersions(plugin.version, installed.version) <= 0)
+          throw new Error('Catalog version is not a newer immutable release');
+        await this.verifyInstalledPackage(installed);
       }
-
-      // 3. Resolve dependencies
       const installPlan = await this.dependencyResolver.createInstallPlan(plugin);
-      console.log(`📋 Install plan created: ${installPlan.plugins.length} plugins to install`);
-
-      // Inspect the downloaded bytes before any package is installed.
       const preparedDownloads = new Map();
-      // 4. Validate security
-      if (this.options.enableSecurityValidation) {
-        for (const entry of installPlan.plugins) {
-          const download = await this.downloadPlugin(entry);
-          if (!window.electronAPI?.inspectPluginPackage) throw new Error('Plugin package inspection is unavailable');
-          const inspected = await window.electronAPI.inspectPluginPackage({
-            pluginId: entry.id,
-            version: entry.version,
-            data: this.serializePackageData(download),
-            manifest: download.manifest,
-          });
-          if (!inspected.success) throw new Error(inspected.error || 'Plugin package inspection failed');
-          entry.packageEvidence = inspected.evidence;
-          download.manifest = inspected.evidence.manifest;
-          download.packageSha256 = inspected.evidence.sha256;
-          preparedDownloads.set(entry.id, download);
+      const reusable = new Set();
+      for (const entry of installPlan.plugins) {
+        const bound = this.catalogBinding(entry);
+        if (bound.source.id !== binding.source.id || bound.source.url !== binding.source.url)
+          throw new Error('Dependency source mismatch');
+        const previous = this.installedPlugins.get(entry.id);
+        if (entry.isDependency && previous) {
+          if (
+            previous.source !== bound.source.id ||
+            previous.sourceUrl !== bound.source.url ||
+            previous.version !== entry.version ||
+            previous.packageSha256 !== bound.packageSha256 ||
+            previous.archiveSha256 !== bound.archiveSha256
+          ) {
+            throw new Error('Existing dependency conflicts with verified catalog identity');
+          }
+          await this.verifyInstalledPackage(previous);
+          if (!this.pluginManager.getPlugin(entry.id)) throw new Error('Dependency is not registered');
+          reusable.add(entry.id);
+          continue;
         }
-        await this.securityValidator.validateInstallPlan(installPlan);
-        console.log('🔒 Security validation passed');
+        if (this.pluginManager.getPlugin(entry.id) && !previous)
+          throw new Error('Plugin ID is already registered outside Marketplace');
+        const download = await this.downloadPlugin(entry);
+        if (!window.electronAPI?.inspectPluginPackage) throw new Error('Plugin package inspection is unavailable');
+        const inspected = await window.electronAPI.inspectPluginPackage({
+          pluginId: entry.id,
+          version: entry.version,
+          data: this.serializePackageData(download),
+          manifest: download.manifest,
+        });
+        if (
+          !inspected?.success ||
+          inspected.evidence?.sha256 !== bound.packageSha256 ||
+          inspected.evidence?.manifest?.id !== entry.id ||
+          inspected.evidence?.manifest?.version !== entry.version
+        ) {
+          throw new Error(inspected?.error || 'Downloaded package differs from verified catalog');
+        }
+        if (
+          this.dependencyFingerprint(entry.dependencies) !==
+            this.dependencyFingerprint(inspected.evidence.manifest.dependencies) ||
+          (entry.type && inspected.evidence.manifest.type !== entry.type)
+        )
+          throw new Error('Package manifest differs from catalog dependency/type metadata');
+        entry.packageEvidence = inspected.evidence;
+        download.manifest = inspected.evidence.manifest;
+        download.packageSha256 = inspected.evidence.sha256;
+        download.expectedInstalledSha256 = previous?.installedSha256 ?? null;
+        preparedDownloads.set(entry.id, download);
       }
-
-      // 5. Download and install plugins in dependency order
-      const results = await this.executeInstallPlan(installPlan, preparedDownloads, options.requireDisk);
-
-      const failed = results.find(result => !result.success);
-      if (failed) throw new Error(failed.error || 'Plugin installation failed');
+      // Optional static policy checks are independent of mandatory identity verification.
+      if (this.options.enableSecurityValidation) {
+        await this.securityValidator.validateInstallPlan({
+          ...installPlan,
+          plugins: installPlan.plugins.filter(p => !reusable.has(p.id)),
+        });
+      }
+      const results = await this.executeInstallPlan(installPlan, preparedDownloads, reusable);
+      if (results.some(result => !result.success)) {
+        const error = new Error('Plugin installation did not complete; review per-package receipts');
+        error.results = results;
+        throw error;
+      }
       this.stats.totalInstalls++;
       this.emitEvent('plugin-installed', { pluginId, results });
-
-      console.log(`✅ Plugin ${pluginId} installed successfully`);
       return { success: true, results };
     } catch (error) {
       this.stats.failedInstalls++;
-      console.error(`❌ Failed to install plugin ${pluginId}:`, error);
-      this.emitEvent('plugin-install-failed', { pluginId, error: error.message });
+      this.emitEvent('plugin-install-failed', { pluginId, error: error.message, results: error.results || [] });
       throw error;
+    } finally {
+      this.activeInstalls.delete(pluginId);
+    }
+  }
+
+  async installManualPackage(download) {
+    const pluginId = download?.pluginId;
+    if (
+      typeof pluginId !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(pluginId) ||
+      !this.validDigest(download?.packageSha256)
+    ) {
+      throw new Error('A reviewed manual package identity and digest are required');
+    }
+    this.activeInstalls ||= new Set();
+    if (this.activeInstalls.size) throw new Error('Plugin install already in progress');
+    this.activeInstalls.add(pluginId);
+    try {
+      if (this.installedPlugins.has(pluginId) || this.pluginManager.getPlugin(pluginId)) {
+        throw new Error('Manual install cannot replace an existing package');
+      }
+      if (!window.electronAPI?.inspectPluginPackage) throw new Error('Plugin package inspection is unavailable');
+      const inspected = await window.electronAPI.inspectPluginPackage({
+        pluginId,
+        version: download.version,
+        data: this.serializePackageData(download),
+        manifest: download.manifest,
+      });
+      if (
+        !inspected?.success ||
+        inspected.evidence?.sha256 !== download.packageSha256 ||
+        inspected.evidence.manifest?.id !== pluginId ||
+        inspected.evidence.manifest?.version !== download.version
+      ) {
+        throw new Error(inspected?.error || 'Manual package inspection failed');
+      }
+      if (this.dependencyFingerprint(inspected.evidence.manifest.dependencies) !== '[]')
+        throw new Error('Manual packages with dependencies require a separately verified dependency workflow');
+      if (this.options?.enableSecurityValidation)
+        await this.securityValidator.validateInstallPlan({
+          plugins: [
+            { id: pluginId, version: download.version, source: { id: 'manual' }, packageEvidence: inspected.evidence },
+          ],
+        });
+      const receipt = await this.installDownloadedPlugin({
+        ...download,
+        manifest: inspected.evidence.manifest,
+        packageSha256: inspected.evidence.sha256,
+        expectedInstalledSha256: null,
+      });
+      await this.registerInstalledPlugin(
+        {
+          id: pluginId,
+          version: download.version,
+          source: { id: 'manual', url: null },
+          dependencies: receipt.manifest.dependencies || [],
+        },
+        receipt
+      );
+      return receipt;
+    } finally {
+      this.activeInstalls.delete(pluginId);
     }
   }
 
   /**
    * Find plugin by ID across all sources
    */
-  async findPlugin(pluginId) {
-    // First check cache
-    if (this.pluginCache.has(pluginId)) {
-      const cached = this.pluginCache.get(pluginId);
-      if (Date.now() - cached.timestamp < this.options.cacheTimeout) {
-        return cached.plugin;
-      }
+  async findPlugin(pluginId, binding = null) {
+    if (binding) {
+      const source = this.sourceBinding(binding);
+      return this.findPluginInSource(source.id, pluginId);
     }
-
-    // Search across all sources
-    for (const [sourceId] of this.marketplaceSources) {
-      try {
-        const plugin = await this.findPluginInSource(sourceId, pluginId);
-        if (plugin) {
-          // Cache the result
-          this.pluginCache.set(pluginId, {
-            plugin,
-            timestamp: Date.now(),
-          });
-          return plugin;
-        }
-      } catch (error) {
-        console.warn(`Failed to search in source ${sourceId}:`, error);
-      }
+    const enabled = Array.from(this.marketplaceSources.values()).filter(source => source.enabled);
+    if (enabled.length > 1) throw new Error('Multiple marketplace sources enabled; select an explicit source');
+    const matches = [];
+    for (const [sourceId, source] of this.marketplaceSources) {
+      if (!source.enabled) continue;
+      const plugin = await this.findPluginInSource(sourceId, pluginId);
+      if (plugin) matches.push(plugin);
     }
-
-    return null;
+    if (matches.length > 1)
+      throw new Error('Plugin ID is ambiguous across marketplace sources; select an explicit source');
+    return matches[0] || null;
   }
 
   /**
@@ -958,6 +1069,8 @@ class PluginMarketplace {
    */
   async findPluginInSource(sourceId, pluginId) {
     const source = this.marketplaceSources.get(sourceId);
+    this.sourceBinding(source);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(pluginId)) throw new Error('Invalid plugin ID');
 
     if (source.url.startsWith('file://')) {
       // Local source search
@@ -994,6 +1107,7 @@ class PluginMarketplace {
         const directResp = await fetch(directUrl, {
           method: 'GET',
           headers: { Accept: 'application/json' },
+          redirect: 'error',
           signal: AbortSignal.timeout(8000),
         });
         if (directResp.ok) {
@@ -1015,6 +1129,7 @@ class PluginMarketplace {
       const response = await fetch(listUrl, {
         method: 'GET',
         headers: { Accept: 'application/json' },
+        redirect: 'error',
         signal: AbortSignal.timeout(10000),
       });
 
@@ -1059,44 +1174,35 @@ class PluginMarketplace {
   /**
    * Execute install plan
    */
-  async executeInstallPlan(installPlan, preparedDownloads = new Map(), requireDisk = false) {
+  async executeInstallPlan(installPlan, preparedDownloads = new Map(), reusable = new Set()) {
     const results = [];
-
     for (const plugin of installPlan.plugins) {
+      if (reusable.has(plugin.id)) {
+        results.push({ pluginId: plugin.id, success: true, action: 'already-verified' });
+        continue;
+      }
+      let receipt;
       try {
-        console.log(`📥 Installing ${plugin.id} v${plugin.version}...`);
-
-        // Download plugin
-        const downloadResult = preparedDownloads.get(plugin.id) || (await this.downloadPlugin(plugin));
-
-        downloadResult.requireDisk = requireDisk;
-        // Install plugin
-        const installResult = await this.installDownloadedPlugin(downloadResult);
-        if (!installResult?.success) throw new Error(installResult?.error || 'Plugin installation failed');
-
-        // Register as installed (await to ensure persistence)
-        await this.registerInstalledPlugin(plugin, installResult);
-
+        const download = preparedDownloads.get(plugin.id);
+        if (!download) throw new Error('Package was not inspected before installation');
+        receipt = await this.installDownloadedPlugin(download);
+        await this.registerInstalledPlugin(plugin, receipt);
         results.push({
           pluginId: plugin.id,
           success: true,
           action: 'installed',
+          packageSha256: receipt.packageSha256,
+          installedSha256: receipt.installedSha256,
         });
       } catch (error) {
-        console.error(`❌ Failed to install ${plugin.id}:`, error);
-        results.push({
-          pluginId: plugin.id,
-          success: false,
-          error: error.message,
-        });
-
-        // If this is a dependency, stop the installation
-        if (plugin.isDependency) {
-          throw new Error(`Failed to install dependency ${plugin.id}: ${error.message}`);
-        }
+        if (receipt && this.pluginManager.getPlugin(plugin.id))
+          await this.pluginManager.uninstallPlugin(plugin.id, { keepFiles: true, notify: false });
+        results.push({ pluginId: plugin.id, success: false, error: error.message });
+        // A failed dependency/root stops the remaining plan. Already verified
+        // receipts remain truthful, not represented as a transaction rollback.
+        break;
       }
     }
-
     return results;
   }
 
@@ -1111,234 +1217,193 @@ class PluginMarketplace {
   }
 
   async downloadPlugin(plugin) {
-    console.log(`⬇️ Downloading ${plugin.id} from ${plugin.downloadUrl}...`);
-
-    try {
-      const response = await fetch(plugin.downloadUrl, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json, application/zip, application/octet-stream',
-          'User-Agent': 'GenomeExplorer/2.0.0',
-        },
-        signal: AbortSignal.timeout(60000), // 60 second timeout for download
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-
-      const contentType = response.headers.get('content-type');
-      let downloadResult;
-
-      if (contentType && contentType.includes('application/json')) {
-        // Server returned JSON (mock plugin package)
-        const data = await response.json();
-
-        if (!data.success) {
-          throw new Error(data.error || 'Download failed');
-        }
-
-        console.log(`✅ Downloaded ${plugin.id} as JSON package`);
-
-        if (data.data?.manifest?.id !== plugin.id || data.data.manifest.version !== plugin.version) {
-          throw new Error(`Downloaded package identity mismatch for ${plugin.id}@${plugin.version}`);
-        }
-
-        // Use manifest from server response
-        downloadResult = {
-          pluginId: plugin.id,
-          version: plugin.version,
-          data: data.data.files, // JSON package files
-          manifest: data.data.manifest,
-        };
-      } else {
-        // Server returned binary file (actual zip/tarball)
-        const blob = await response.blob();
-        const arrayBuffer = await blob.arrayBuffer();
-
-        console.log(`✅ Downloaded ${plugin.id} (${blob.size} bytes)`);
-
-        // Return downloaded binary data with manifest from plugin metadata
-        downloadResult = {
-          pluginId: plugin.id,
-          version: plugin.version,
-          data: arrayBuffer,
-          blob: blob,
-          manifest: {
-            id: plugin.id,
-            name: plugin.name,
-            description: plugin.description,
-            version: plugin.version,
-            author: plugin.author,
-            category: plugin.category,
-            type: plugin.type,
-            dependencies: plugin.dependencies || [],
-            tags: plugin.tags || [],
-            homepage: plugin.homepage,
-            repository: plugin.repository,
-            license: plugin.license,
-            // Include contributes for commands, visualizations, etc.
-            ...(plugin.contributes ? { contributes: plugin.contributes } : {}),
-            // Add required fields for visualization plugins
-            ...(plugin.type === 'visualization'
-              ? {
-                  supportedDataTypes: plugin.supportedDataTypes || ['generic'],
-                }
-              : {}),
-            // Add required fields for function plugins
-            ...(plugin.type === 'function'
-              ? {
-                  functions: plugin.functions || {},
-                }
-              : {}),
-          },
-        };
-      }
-
-      return downloadResult;
-    } catch (error) {
-      console.error(`❌ Failed to download ${plugin.id}:`, error);
-      throw new Error(`Download failed: ${error.message}`);
+    const binding = this.catalogBinding(plugin);
+    const response = await fetch(binding.downloadUrl, {
+      method: 'GET',
+      headers: { Accept: 'application/zip, application/octet-stream' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) throw new Error('Plugin download failed: HTTP ' + response.status);
+    if (response.headers.get('content-type')?.includes('application/json'))
+      throw new Error('Published archive required; JSON fallback is unverified');
+    const maximum = 32 * 1024 * 1024;
+    const declared = response.headers.get('content-length');
+    if (declared && (!/^\d+$/.test(declared) || Number(declared) > maximum)) {
+      await response.body?.cancel();
+      throw new Error('Plugin archive exceeds download limit');
     }
+    if (!response.body) throw new Error('Published archive unavailable');
+    const reader = response.body.getReader();
+    const chunks = [];
+    let length = 0;
+    try {
+      for (;;) {
+        const next = await reader.read();
+        if (next.done) break;
+        length += next.value.byteLength;
+        if (length > maximum) throw new Error('Plugin archive exceeds download limit');
+        chunks.push(next.value);
+      }
+    } catch (error) {
+      await reader.cancel().catch(() => {});
+      throw error;
+    } finally {
+      reader.releaseLock();
+    }
+    if (!length) throw new Error('Published archive is empty');
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), v =>
+      v.toString(16).padStart(2, '0')
+    ).join('');
+    if (digest !== binding.archiveSha256) throw new Error('Downloaded archive digest mismatch');
+    // Main inspection must derive the actual manifest from the archive.
+    return {
+      pluginId: plugin.id,
+      version: plugin.version,
+      data: bytes.buffer,
+      manifest: { id: plugin.id, version: plugin.version },
+      archiveSha256: digest,
+    };
   }
 
   /**
    * Install downloaded plugin
    */
-  async installDownloadedPlugin(downloadResult) {
-    console.log(`🔧 Installing ${downloadResult.pluginId}...`);
-
-    try {
-      // 1. Get installation path from path resolver
-      const installPath = this.pluginManager.pathResolver
-        ? this.pluginManager.pathResolver.getInstallPath(downloadResult.pluginId)
-        : `/plugins/${downloadResult.pluginId}`;
-
-      console.log(`💾 Plugin will be installed to: ${installPath}`);
-
-      // 2. Write plugin files to disk (if we have actual file data)
-      if (downloadResult.blob || downloadResult.data) {
-        console.log(`📦 Writing plugin files to disk...`);
-
-        try {
-          // Use Electron IPC to write files to user plugins directory
-          if (typeof window !== 'undefined' && window.electronAPI && window.electronAPI.writePluginFiles) {
-            // Convert data to serializable format for IPC
-            let serializableData = downloadResult.data;
-
-            if (downloadResult.blob instanceof Blob) {
-              // Convert Blob to ArrayBuffer then to Uint8Array for IPC serialization
-              const arrayBuffer = await downloadResult.blob.arrayBuffer();
-              serializableData = Array.from(new Uint8Array(arrayBuffer));
-              console.log(`📦 Converted Blob to array (${serializableData.length} bytes)`);
-            } else if (downloadResult.data instanceof ArrayBuffer) {
-              // Convert ArrayBuffer to Uint8Array array for IPC serialization
-              serializableData = Array.from(new Uint8Array(downloadResult.data));
-              console.log(`📦 Converted ArrayBuffer to array (${serializableData.length} bytes)`);
-            } else if (typeof downloadResult.data === 'object' && !Array.isArray(downloadResult.data)) {
-              // JSON package with files object - already serializable
-              serializableData = downloadResult.data;
-              console.log(`📦 Using JSON package data`);
-            }
-
-            const writeResult = await window.electronAPI.writePluginFiles({
-              pluginId: downloadResult.pluginId,
-              installPath: installPath,
-              data: serializableData,
-              manifest: downloadResult.manifest,
-              packageSha256: downloadResult.packageSha256,
-            });
-            if (!writeResult?.success) {
-              throw new Error(writeResult?.error || 'Plugin file write failed');
-            }
-            console.log(`✅ Plugin files written to disk at ${installPath}`);
-          } else {
-            if (downloadResult.packageSha256 || downloadResult.requireDisk) {
-              throw new Error('Validated plugin package cannot be written');
-            }
-            console.warn('⚠️  electronAPI.writePluginFiles not available, plugin files not written to disk');
-            console.warn('⚠️  Plugin will only exist in memory and will be lost on restart');
-          }
-        } catch (writeError) {
-          if (downloadResult.packageSha256 || downloadResult.requireDisk) throw writeError;
-          console.error(`❌ Failed to write plugin files to disk:`, writeError);
-          console.warn('⚠️  Continuing with in-memory registration only');
-        }
+  async installDownloadedPlugin(download) {
+    if (
+      !window.electronAPI?.writePluginFiles ||
+      !window.electronAPI?.loadPluginFromDisk ||
+      !this.validDigest(download.packageSha256)
+    )
+      throw new Error('Verified disk installation is required');
+    const prior = this.installedPlugins?.get(download.pluginId);
+    if (this.pluginManager.getPlugin(download.pluginId) && !prior)
+      throw new Error('Plugin ID is registered outside Marketplace');
+    if (
+      prior &&
+      (!this.validDigest(download.expectedInstalledSha256) ||
+        download.expectedInstalledSha256 !== prior.installedSha256)
+    )
+      throw new Error('Existing plugin must be replaced through the verified update workflow');
+    // Check registration structure before making a durable change.
+    this.pluginManager.validatePluginDefinition?.(
+      this.preparePluginDefinitionForRegistration(download.pluginId, {
+        ...download.manifest,
+        codeExecutionBlocked: true,
+      })
+    );
+    const installPath = this.pluginManager.pathResolver.getInstallPath(download.pluginId);
+    const receipt = await window.electronAPI.writePluginFiles({
+      pluginId: download.pluginId,
+      installPath,
+      data: this.serializePackageData(download),
+      manifest: download.manifest,
+      packageSha256: download.packageSha256,
+      expectedInstalledSha256: download.expectedInstalledSha256 ?? null,
+    });
+    if (
+      !receipt?.success ||
+      receipt.packageSha256 !== download.packageSha256 ||
+      !this.validDigest(receipt.installedSha256)
+    ) {
+      if (receipt?.success && prior) {
+        prior.verificationStatus = 'verification-failed';
+        if (this.pluginManager.getPlugin(download.pluginId))
+          await this.pluginManager.uninstallPlugin(download.pluginId, { keepFiles: true, notify: false });
       }
-
-      // 3. Load and instantiate the plugin to get proper definition
-      let pluginDefinition;
-
-      if (downloadResult.data && typeof downloadResult.data === 'object' && downloadResult.data['index.js']) {
-        console.warn(
-          `⚠️ Plugin code execution is disabled for ${downloadResult.pluginId}; registering manifest metadata only`
-        );
-        pluginDefinition = this.preparePluginDefinitionForRegistration(
-          downloadResult.pluginId,
-          downloadResult.manifest,
-          {
-            codeExecutionBlocked: true,
-            ...(downloadResult.plugin || {}),
-            ...(downloadResult.manifest || {}),
-          }
-        );
-        pluginDefinition.codeExecutionBlocked = true;
-      } else {
-        // No code available, use manifest only
-        pluginDefinition = this.preparePluginDefinitionForRegistration(
-          downloadResult.pluginId,
-          downloadResult.manifest,
-          downloadResult.plugin || {}
-        );
-      }
-
-      // 4. Register plugin with plugin manager (in-memory registration)
-      if (this.pluginManager) {
-        if (downloadResult.requireDisk && this.pluginManager.getPlugin(downloadResult.pluginId)) {
-          await this.pluginManager.uninstallPlugin(downloadResult.pluginId, { keepFiles: true, notify: false });
-        }
-        await this.pluginManager.registerPlugin(downloadResult.pluginId, pluginDefinition);
-      } else {
-        throw new Error('Plugin manager not available');
-      }
-
-      console.log(`✅ Successfully installed ${downloadResult.pluginId}`);
-
-      return {
-        success: true,
-        installedAt: new Date(),
-        installPath: installPath,
-      };
-    } catch (error) {
-      console.error(`❌ Failed to install ${downloadResult.pluginId}:`, error);
-      throw new Error(`Installation failed: ${error.message}`);
+      throw new Error(receipt?.error || 'Disk installation receipt could not be verified');
     }
+    // The install transaction receipt attests content digests; re-read the
+    // actual installed package for its authoritative manifest before registration.
+    let disk;
+    try {
+      disk = await this.verifyInstalledPackage({
+        id: download.pluginId,
+        version: download.version,
+        packageSha256: receipt.packageSha256,
+        installedSha256: receipt.installedSha256,
+      });
+    } catch (error) {
+      if (prior) prior.verificationStatus = 'verification-failed';
+      if (this.pluginManager.getPlugin(download.pluginId))
+        await this.pluginManager.uninstallPlugin(download.pluginId, { keepFiles: true, notify: false });
+      throw new Error('Package bytes written but disk verification failed: ' + error.message);
+    }
+    try {
+      if (this.pluginManager.getPlugin(download.pluginId)) {
+        await this.pluginManager.uninstallPlugin(download.pluginId, { keepFiles: true, notify: false });
+      }
+      const definition = this.preparePluginDefinitionForRegistration(download.pluginId, {
+        ...disk.manifest,
+        codeExecutionBlocked: true,
+      });
+      await this.pluginManager.registerPlugin(download.pluginId, definition);
+      if (!this.pluginManager.getPlugin(download.pluginId)) throw new Error('Registration could not be verified');
+    } catch (error) {
+      if (this.pluginManager.getPlugin(download.pluginId))
+        await this.pluginManager.uninstallPlugin(download.pluginId, { keepFiles: true, notify: false });
+      if (prior) prior.verificationStatus = 'verification-failed';
+      throw new Error('Package bytes written but registration failed: ' + error.message);
+    }
+    return {
+      ...receipt,
+      manifest: disk.manifest,
+      success: true,
+      installedAt: new Date(),
+      installPath,
+      archiveSha256: download.archiveSha256 || null,
+    };
   }
 
   /**
    * Register installed plugin with complete manifest data
    */
-  async registerInstalledPlugin(plugin, installResult) {
-    // Get complete manifest from plugin manager if available
-    const installedPlugin = this.pluginManager.getPlugin(plugin.id);
-    const manifest = installedPlugin || plugin;
-    const persistentManifest = this.createPersistentManifest(manifest);
-
-    this.installedPlugins.set(plugin.id, {
+  async registerInstalledPlugin(plugin, receipt) {
+    const manual = plugin.source?.id === 'manual';
+    const binding = manual ? { source: { id: 'manual', url: null } } : this.catalogBinding(plugin);
+    if (
+      !receipt?.success ||
+      receipt.manifest?.id !== plugin.id ||
+      receipt.manifest?.version !== plugin.version ||
+      !this.validDigest(receipt.packageSha256) ||
+      !this.validDigest(receipt.installedSha256) ||
+      (!manual && (receipt.packageSha256 !== binding.packageSha256 || receipt.archiveSha256 !== binding.archiveSha256))
+    ) {
+      throw new Error('Cannot publish an unverified installation receipt');
+    }
+    const manifest = this.createPersistentManifest({ ...receipt.manifest, codeExecutionBlocked: true });
+    const installed = {
       id: plugin.id,
       version: plugin.version,
-      source: plugin.source?.id || 'unknown',
-      installedAt: installResult.installedAt,
-      dependencies: plugin.dependencies || [],
-      autoUpdate: true,
-      // Store complete manifest data for restoration
-      manifest: persistentManifest,
-    });
-
-    // Save to config immediately (await to ensure persistence)
-    await this.saveInstalledPluginsRegistry();
-
-    console.log(`💾 Saved ${plugin.id} to installed plugins registry`);
+      source: binding.source.id,
+      sourceUrl: binding.source.url,
+      packageSha256: receipt.packageSha256,
+      installedSha256: receipt.installedSha256,
+      archiveSha256: receipt.archiveSha256 || null,
+      installedAt: receipt.installedAt,
+      dependencies: manifest.dependencies || [],
+      autoUpdate: false,
+      verificationStatus: 'verified',
+      manifest,
+    };
+    this.installedPlugins.set(plugin.id, installed);
+    try {
+      await this.saveInstalledPluginsRegistry();
+    } catch (error) {
+      // Disk write occurred, but registry persistence did not. Do not report a
+      // successful install or leave the runtime registration active.
+      installed.verificationStatus = 'persistence-failed';
+      if (this.pluginManager.getPlugin(plugin.id))
+        await this.pluginManager.uninstallPlugin(plugin.id, { keepFiles: true, notify: false });
+      throw new Error('Package bytes written but registry persistence failed: ' + error.message);
+    }
+    return installed;
   }
 
   /**
@@ -1410,58 +1475,25 @@ class PluginMarketplace {
    * Save installed plugins registry to ConfigManager (with immediate persistence)
    */
   async saveInstalledPluginsRegistry() {
-    if (this.configManager) {
-      const registryData = {};
-      for (const [id, plugin] of this.installedPlugins) {
-        registryData[id] = plugin;
-      }
+    if (!this.configManager?.setAndSaveImmediate) throw new Error('Durable plugin registry persistence is unavailable');
+    const registryData = Object.fromEntries(this.installedPlugins);
+    if (!(await this.configManager.setAndSaveImmediate('marketplace.installed', registryData))) {
+      throw new Error('Failed to persist installed plugin registry');
+    }
+    return true;
+  }
 
-      console.log('💾 Saving installed plugins registry:', {
-        pluginCount: Object.keys(registryData).length,
-        pluginIds: Object.keys(registryData),
-      });
-
-      // Use immediate save to ensure persistence (bypasses debounce)
-      // This is critical for plugin installation - data must be written to localStorage immediately
-      if (this.configManager.setAndSaveImmediate) {
-        const success = await this.configManager.setAndSaveImmediate('marketplace.installed', registryData);
-        if (success) {
-          console.log('✅ Plugin registry saved to localStorage immediately');
-        } else {
-          throw new Error('Failed to persist installed plugin registry');
-        }
-      } else {
-        // Fallback to regular set (for backward compatibility)
-        this.configManager.set('marketplace.installed', registryData);
-        console.warn('⚠️  Using debounced save (setAndSaveImmediate not available)');
-      }
-
-      // Verify save was successful by reading from ConfigManager
-      setTimeout(() => {
-        const savedData = this.configManager.get('marketplace.installed');
-        console.log('✅ Verified saved data in ConfigManager:', {
-          pluginCount: Object.keys(savedData || {}).length,
-          pluginIds: Object.keys(savedData || {}),
-        });
-
-        // Also verify localStorage directly
-        try {
-          const localStorageData = localStorage.getItem('marketplaceSettings');
-          if (localStorageData) {
-            const parsed = JSON.parse(localStorageData);
-            console.log('✅ Verified data in localStorage:', {
-              hasInstalled: !!parsed.installed,
-              pluginCount: Object.keys(parsed.installed || {}).length,
-            });
-          } else {
-            console.warn('⚠️  marketplaceSettings not found in localStorage');
-          }
-        } catch (e) {
-          console.error('❌ Error verifying localStorage:', e);
-        }
-      }, 200);
-    } else {
-      console.warn('⚠️  ConfigManager not available, cannot save installed plugins registry');
+  async removeInstalledReceipt(pluginId) {
+    const receipt = this.installedPlugins.get(pluginId);
+    if (!receipt) return;
+    this.installedPlugins.delete(pluginId);
+    try {
+      await this.saveInstalledPluginsRegistry();
+    } catch (error) {
+      // Files are already removed. Retain an explicit repair record instead
+      // of claiming that both disk and registry were successfully updated.
+      this.installedPlugins.set(pluginId, { ...receipt, verificationStatus: 'removal-pending', autoUpdate: false });
+      throw new Error('Package removed but registry cleanup failed: ' + error.message);
     }
   }
 
@@ -1484,17 +1516,7 @@ class PluginMarketplace {
         this.emitEvent('marketplace-plugin-activated', data);
       });
 
-      // Handle plugin uninstall - remove from installed registry and persist
-      this.pluginManager.on('plugin-uninstalled', async data => {
-        const { pluginId } = data;
-        console.log(`🗑️ Marketplace received plugin-uninstalled event for: ${pluginId}`);
-
-        if (this.installedPlugins.has(pluginId)) {
-          this.installedPlugins.delete(pluginId);
-          await this.saveInstalledPluginsRegistry();
-          console.log(`✅ Removed ${pluginId} from marketplace installed registry`);
-        }
-
+      this.pluginManager.on('plugin-uninstalled', data => {
         this.emitEvent('marketplace-plugin-uninstalled', data);
       });
     }
@@ -1528,7 +1550,10 @@ class PluginMarketplace {
     for (const [pluginId, installedPlugin] of this.installedPlugins) {
       if (installedPlugin.autoUpdate) {
         try {
-          const latestPlugin = await this.findPlugin(pluginId);
+          const latestPlugin = await this.findPlugin(pluginId, {
+            id: installedPlugin.source,
+            url: installedPlugin.sourceUrl,
+          });
           if (latestPlugin && this.compareVersions(latestPlugin.version, installedPlugin.version) > 0) {
             updateablePlugins.push({
               current: installedPlugin,

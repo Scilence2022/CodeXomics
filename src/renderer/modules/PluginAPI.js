@@ -16,7 +16,8 @@ class PluginAPI {
       ...permissions,
     };
 
-    // Initialize cache with LRU eviction
+    // Retain cache management compatibility. Application data is not cached
+    // until a reliable document/revision scope exists.
     this.cache = new Map();
     this.cacheMaxSize = 100;
     this.cacheStats = {
@@ -54,19 +55,6 @@ class PluginAPI {
     this.metrics.totalRequests++;
 
     try {
-      // Generate cache key
-      const cacheKey = `seq:${chromosome}:${start}:${end}:${JSON.stringify(options)}`;
-
-      // Check cache first
-      if (this.cache.has(cacheKey)) {
-        this.cacheStats.hits++;
-        const cached = this.cache.get(cacheKey);
-        // Move to end (LRU)
-        this.cache.delete(cacheKey);
-        this.cache.set(cacheKey, cached);
-        return cached.data;
-      }
-
       this.cacheStats.misses++;
 
       // Get sequence from app
@@ -82,15 +70,6 @@ class PluginAPI {
       if (!sequence) {
         throw new PluginDataError(`Unable to retrieve sequence for ${chromosome}:${start}-${end}`);
       }
-
-      // Cache the result
-      const cacheEntry = {
-        data: sequence,
-        timestamp: Date.now(),
-        accessCount: 1,
-      };
-
-      this.setCacheEntry(cacheKey, cacheEntry);
 
       // Update metrics
       const responseTime = performance.now() - startTime;
@@ -116,13 +95,6 @@ class PluginAPI {
     this.metrics.totalRequests++;
 
     try {
-      const cacheKey = `ann:${region.chromosome}:${region.start}:${region.end}:${JSON.stringify(filters)}`;
-
-      if (this.cache.has(cacheKey)) {
-        this.cacheStats.hits++;
-        return this.getCacheEntry(cacheKey).data;
-      }
-
       this.cacheStats.misses++;
 
       let annotations = [];
@@ -133,14 +105,6 @@ class PluginAPI {
       } else if (typeof window !== 'undefined' && window.genomeBrowser?.getAnnotations) {
         annotations = await window.genomeBrowser.getAnnotations(region, filters);
       }
-
-      const cacheEntry = {
-        data: annotations,
-        timestamp: Date.now(),
-        accessCount: 1,
-      };
-
-      this.setCacheEntry(cacheKey, cacheEntry);
 
       const responseTime = performance.now() - startTime;
       this.updateMetrics(responseTime);
@@ -162,13 +126,6 @@ class PluginAPI {
     this.metrics.totalRequests++;
 
     try {
-      const cacheKey = `feat:${chromosome}:${start}:${end}:${type}`;
-
-      if (this.cache.has(cacheKey)) {
-        this.cacheStats.hits++;
-        return this.getCacheEntry(cacheKey).data;
-      }
-
       this.cacheStats.misses++;
 
       let features = [];
@@ -177,14 +134,6 @@ class PluginAPI {
       } else if (typeof window !== 'undefined' && window.genomeBrowser?.getFeatures) {
         features = await window.genomeBrowser.getFeatures(chromosome, start, end, type);
       }
-
-      const cacheEntry = {
-        data: features,
-        timestamp: Date.now(),
-        accessCount: 1,
-      };
-
-      this.setCacheEntry(cacheKey, cacheEntry);
 
       const responseTime = performance.now() - startTime;
       this.updateMetrics(responseTime);
@@ -231,13 +180,6 @@ class PluginAPI {
     this.metrics.totalRequests++;
 
     try {
-      const cacheKey = `track:${trackName}:${region ? `${region.chromosome}:${region.start}:${region.end}` : 'full'}`;
-
-      if (this.cache.has(cacheKey)) {
-        this.cacheStats.hits++;
-        return this.getCacheEntry(cacheKey).data;
-      }
-
       this.cacheStats.misses++;
 
       let trackData = null;
@@ -245,16 +187,6 @@ class PluginAPI {
         trackData = await this.app.genomeBrowser.getTrackData(trackName, region);
       } else if (typeof window !== 'undefined' && window.genomeBrowser?.getTrackData) {
         trackData = await window.genomeBrowser.getTrackData(trackName, region);
-      }
-
-      if (trackData) {
-        const cacheEntry = {
-          data: trackData,
-          timestamp: Date.now(),
-          accessCount: 1,
-        };
-
-        this.setCacheEntry(cacheKey, cacheEntry);
       }
 
       const responseTime = performance.now() - startTime;
@@ -339,6 +271,7 @@ class PluginAPI {
    * Update permissions
    */
   updatePermissions(newPermissions) {
+    this.clearCache();
     this.permissions = { ...this.permissions, ...newPermissions };
     console.log('PluginAPI permissions updated:', this.permissions);
   }

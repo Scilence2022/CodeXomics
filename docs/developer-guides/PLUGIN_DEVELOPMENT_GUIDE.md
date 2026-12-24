@@ -1,916 +1,107 @@
 # Plugin Development Guide
 
-This guide covers plugin development for CodeXomics using Plugin API `2.0.0`.
+CodeXomics separates extension metadata from executable code. This guide describes the current external package contract, not an SDK for running downloaded JavaScript. The in-app Plugin API version and extension classes are internal interfaces, not a supported third-party execution sandbox.
 
-## 📋 Table of Contents
+## Local development setup
 
-1. [Overview](#overview)
-2. [Getting Started](#getting-started)
-3. [Plugin Architecture](#plugin-architecture)
-4. [Development Environment](#development-environment)
-5. [Basic Plugin Template](#basic-plugin-template)
-6. [Plugin API Reference](#plugin-api-reference)
-7. [Advanced Features](#advanced-features)
-8. [Testing & Debugging](#testing-debugging)
-9. [Publishing & Distribution](#publishing-distribution)
-10. [Best Practices](#best-practices)
+For application contributions, use Git, a code editor, Node.js 22.12+ within the 22.x line and npm 10+ (see the [repository install instructions](https://github.com/Scilence2022/CodeXomics#build-from-source)). Standalone tests also run on Node 20 after dependencies are installed. Install the repository's pinned dependencies with `npm ci`; use `npm run dev` for the desktop development build or `npm run start-with-marketplace` for the app and local catalog server together. The latter is useful for testing discovery and metadata, not executing external packages. Use DevTools for diagnostics from a fresh, isolated profile. No dedicated third-party runtime SDK or separate downloadable template package is required for metadata fixture development.
 
-## 🎯 Overview
+For an application-owned change, follow the [Developer Guide](DEVELOPER_GUIDE.md) and existing registry/tests. A marketplace package cannot claim application-owned status.
 
-### What are Plugins?
+## Package and manifest
 
-Plugins are modular extensions that enhance CodeXomics's functionality. They can:
+An external package is a ZIP archive or the marketplace's file-map representation. Use a root `manifest.json` or `plugin.json` and ordinary relative package paths. The actual package bytes are inspected; a catalog description alone is not package evidence. A package's identity and version must match the selected item. Avoid duplicate or ambiguous manifests, path traversal, symlinks and absolute paths.
 
-- Add new analysis tools and algorithms
-- Integrate with external databases and services
-- Provide custom visualization components
-- Extend the AI assistant with specialized functions
-- Create domain-specific workflows
-
-### Plugin System Architecture
-
-The CodeXomics plugin system is built on several core components:
-
-- **PluginManager**: Central plugin management and lifecycle
-- **PluginAPI**: Standardized interface for plugin interaction
-- **SmartExecutor**: Intelligent plugin execution engine
-- **FunctionCallsIntegrator**: AI integration for plugin functions
-- **SecurityValidator**: Plugin security and validation
-- **Marketplace**: Plugin discovery and distribution
-
-### Plugin Types
-
-1. **Analysis Plugins**: Bioinformatics algorithms and tools
-2. **Visualization Plugins**: Custom charts, graphs, and displays
-3. **Database Plugins**: Data source integrations
-4. **Workflow Plugins**: Automated analysis pipelines
-5. **AI Enhancement Plugins**: Specialized AI functions
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- **JavaScript/TypeScript knowledge**: Core programming skills
-- **Node.js**: v16.0+ for development and testing
-- **Git**: Version control for plugin development
-- **Basic bioinformatics understanding**: Domain knowledge helpful
-
-### Development Tools
-
-- **Code Editor**: VS Code, WebStorm, or similar
-- **Browser DevTools**: For debugging and testing
-- **Plugin Test Framework**: Built-in testing utilities
-- **Marketplace CLI**: Plugin publishing tools
-
-### System Requirements
-
-- **Development Machine**: Same as CodeXomics requirements
-- **Memory**: 8GB+ recommended for development
-- **Storage**: Additional space for dependencies and test data
-
-## 🏗️ Plugin Architecture
-
-### Plugin Structure
-
-Every plugin follows a standard structure:
-
-```
-my-plugin/
-├── package.json          # Plugin metadata and dependencies
-├── plugin.js            # Main plugin file
-├── manifest.json        # Plugin manifest
-├── README.md            # Documentation
-├── tests/               # Test files
-│   ├── unit/           # Unit tests
-│   └── integration/    # Integration tests
-├── assets/             # Static assets
-│   ├── icons/         # Plugin icons
-│   └── images/        # Documentation images
-└── docs/              # Additional documentation
-```
-
-### Plugin Manifest
-
-The `manifest.json` file defines your plugin:
+A neutral, metadata-only manifest example:
 
 ```json
 {
-  "id": "my-awesome-plugin",
-  "name": "My Awesome Plugin",
+  "id": "example-notebook-metadata",
+  "name": "Notebook Metadata Example",
   "version": "1.0.0",
-  "description": "A plugin that does awesome things with genomic data",
-  "author": "Your Name",
+  "description": "A non-executable example used to test manifest display.",
+  "type": "utility",
+  "category": "examples",
+  "author": "Example author",
   "license": "MIT",
-  "homepage": "https://github.com/yourname/my-awesome-plugin",
-  "keywords": ["genomics", "analysis", "visualization"],
-  "engines": {
-    "codexomics": ">=0.7.0"
-  },
-  "main": "plugin.js",
-  "category": "analysis",
-  "permissions": ["read-files", "write-files", "network-access"],
-  "dependencies": {
-    "lodash": "^4.17.21"
-  },
-  "aiIntegration": {
-    "enabled": true,
-    "functions": ["analyzeSequence", "generateReport"]
-  }
+  "dependencies": [],
+  "permissions": []
 }
 ```
 
-### Basic Plugin Template
+This example grants no access and declares no callable functions. Put it in a package with a plain text README; do not add source that expects to run in CodeXomics.
 
-```javascript
-/**
- * My Awesome Plugin for CodeXomics
- * @version 1.0.0
- */
-class MyAwesomePlugin {
-  constructor(app, api) {
-    this.app = app;
-    this.api = api;
-    this.name = 'My Awesome Plugin';
-    this.version = '1.0.0';
-    this.initialized = false;
-  }
+| Field                                                          | Meaning                                                                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `id`                                                           | Package identity; use a stable, unique identifier distinct from built-in extensions.                                     |
+| `name`, `description`, `author`, `license`, `category`, `tags` | Descriptive metadata; author claims and labels do not authenticate the author.                                           |
+| `version`                                                      | Exact package version (use semantic versions).                                                                           |
+| `type`                                                         | Display category, conventionally `function`, `visualization` or `utility`; not execution permission.                     |
+| `main`                                                         | Optional declared entry-point path for metadata; adding it does not enable dynamic loading.                              |
+| `dependencies`, `compatibility`                                | Package declarations; not permission grants, and not proof that a dependency is available or compatible.                 |
+| `permissions`                                                  | Declared permissions examined by static validation. They do not grant filesystem, network, project, AI, or other access. |
+| `contributes`, `functions`, `supportedDataTypes`               | Declarative contribution information where supported. These are never proof of a registered callable implementation.     |
 
-  /**
-   * Initialize the plugin
-   */
-  async initialize() {
-    try {
-      // Setup plugin resources
-      await this.setupResources();
+The local inspection digest (`packageSha256`) identifies canonical inspected contents. The storage receipt (`.codexomics-package.json`) additionally records `installedSha256`, the installed file-set digest, which is checked against files on disk. The catalog may provide `archiveSha256` for the original ZIP bytes; these digests refer to different representations and must not be substituted for one another. A legacy package without a receipt is unverified; do not manufacture a receipt or treat legacy metadata as evidence of integrity. No digest authenticates the publisher.
 
-      // Register UI components
-      this.registerUI();
+The source of truth for package inspection is `src/main/plugin-package-inspector.js`; install, persisted state and recovery are mediated by the main process. Marketplace discovery is managed by `PluginMarketplace.js`; runtime registration is managed by `PluginManagerV2.js`, independently of discovery metadata.
 
-      // Register AI functions
-      this.registerAIFunctions();
+## Trust and runtime boundary
 
-      this.initialized = true;
-      console.log(`${this.name} initialized successfully`);
-    } catch (error) {
-      console.error(`Failed to initialize ${this.name}:`, error);
-      throw error;
-    }
-  }
+- **Built-in implementation:** application-owned code registered by the application, with an actual callable implementation or an exact owned command. Existing permission and execution checks still apply; installation does not grant those permissions.
+- **Installed external metadata:** package information and files are stored, but downloaded JavaScript is not loaded or executed. An enabled preference is not evidence of execution capability.
+- **Trusted display fallback:** some external visualization declarations have an app-owned presentation fallback. It displays information using existing application code; it is neither the downloaded implementation nor an executable AI tool.
+- **Static inspection:** the package inspector calculates a deterministic digest of the manifest and package contents and checks package identity, paths and limits. Static source/permission checks are limited to the selected bytes and rules. A clear result does not prove absence of vulnerabilities, runtime behavior, publisher identity or code signing.
+- **Authenticity:** catalog source names, provider claims, a publisher name, or a digest do not authenticate the publisher. Do not call these packages signed, verified-publisher, sandboxed or security-certified on that basis.
 
-  /**
-   * Setup plugin resources
-   */
-  async setupResources() {
-    // Initialize data structures, load assets, etc.
-  }
+The application intentionally does not provide a sandboxed runtime for arbitrary downloaded JavaScript. Do not bypass this by evaluating source, importing the installed entry point, injecting markup or loading an external package as a Node module. Do not publish instructions that promise automatic exposure to ChatBox, MCP, CLI or any other tool surface. Metadata alone cannot create a trusted command or executor.
 
-  /**
-   * Register UI components
-   */
-  registerUI() {
-    // Add menu items, toolbar buttons, panels, etc.
-    this.api.ui.addMenuItem({
-      label: 'My Analysis Tool',
-      action: () => this.openAnalysisTool(),
-      category: 'Tools',
-    });
-  }
+## Installation lifecycle and recovery
 
-  /**
-   * Register AI-callable functions
-   */
-  registerAIFunctions() {
-    this.api.ai.registerFunction({
-      name: 'analyzeSequence',
-      description: 'Analyze DNA sequence with my awesome algorithm',
-      parameters: {
-        sequence: { type: 'string', required: true },
-        options: { type: 'object', required: false },
-      },
-      execute: this.analyzeSequence.bind(this),
-    });
-  }
+Discovery, package inspection, installation, enabled/disabled preference, and runtime availability are independent states. A catalog entry may remain visible when installation is unavailable. A stored package can remain blocked. An installed version must not be reported as updated until the corresponding package and metadata operations succeed.
 
-  /**
-   * Main analysis function
-   */
-  async analyzeSequence(params) {
-    const { sequence, options = {} } = params;
+Lifecycle verification states include `verified` (integrity evidence, not publisher authenticity), `verification-failed`, `legacy-unverified` and `persistence-failed`. Missing disk evidence or failed persistence must not be recovered by trusting an old manifest from renderer storage. An unverifiable catalog entry can be listed without being installable. Manual local-source installations are excluded from automatic updates; marketplace updates are bound to the installed source identity and URL.
 
-    // Validate input
-    if (!sequence || typeof sequence !== 'string') {
-      throw new Error('Invalid sequence provided');
-    }
+If installation, validation, registration or updating fails, inspect the reported state and error before retrying. Do not modify package directories or internal storage by hand. When a previous version is available through the application's recovery mechanism, restore that version explicitly and verify the displayed package identity and version. Keep the pre-existing data intact. A successful rollback does not convert a failed update into a successful update. The package store uses bounded, per-plugin staging and a recovery journal; where the current/previous state is ambiguous or corrupt, it preserves evidence for explicit recovery rather than guessing. Old rollback snapshots without integrity evidence cannot establish a verified restore. A recovered package remains metadata-only unless it already has a trusted application-owned implementation. Recovery is not code execution approval.
 
-    // Perform analysis
-    const results = await this.performAnalysis(sequence, options);
+Do not use a real research project or real credentials when debugging packages. Do not test a downloaded executable to decide whether it is safe.
 
-    // Return results in standard format
-    return {
-      success: true,
-      data: results,
-      metadata: {
-        plugin: this.name,
-        version: this.version,
-        timestamp: new Date().toISOString(),
-      },
-    };
-  }
+## Regression and release verification
 
-  /**
-   * Open analysis tool interface
-   */
-  openAnalysisTool() {
-    const panel = this.api.ui.createPanel({
-      title: 'My Analysis Tool',
-      content: this.createAnalysisUI(),
-      width: 800,
-      height: 600,
-    });
+Use an isolated temporary application profile and inert, synthetic manifests containing only plain text and descriptive metadata. No network service or model provider is necessary for these regression scenarios (a local fixture for catalog responses is sufficient where needed).
 
-    panel.show();
-  }
+| Scenario                                  | Expected observation                                                                                                                |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Catalog available, not installed          | Listing is distinct from installed state; discovery alone creates no executable function.                                           |
+| Catalog unavailable                       | Show the actual transport/cache state; no fabricated fresh results or success. Existing installed metadata remains distinguishable. |
+| Metadata-only install/restart             | Correct ID/version and blocking status, no downloaded source loaded, no new AI-callable function.                                   |
+| Enable/disable                            | Preference persists; disabled registrations are not available; enabling a metadata-only package does not grant code execution.      |
+| Built-in/fallback display                 | Distinguish an actual trusted implementation from a display-only fallback. Do not treat a fallback as a successful analysis.        |
+| Invalid package / digest mismatch         | Reject identity, path, size and changed-content failures before publishing success; preserve previously installed version.          |
+| Update failure or interrupted persistence | Explicit error/current version state; no phantom installation or success, no replacement of unrelated package.                      |
+| Duplicate IDs or command names            | Reject collisions; do not dispatch by an unrelated command's suffix.                                                                |
+| Tool catalog                              | Only genuine enabled application-owned executors or exact owned commands appear; re-check at dispatch time.                         |
+| Restart or uninstall                      | Reconcile persisted package/registry state. Removed package metadata and callable functions cannot remain stale.                    |
+| Malformed metadata                        | Render as text, never interpret HTML; no package content or private profile paths in AI tool descriptions.                          |
 
-  /**
-   * Create analysis UI
-   */
-  createAnalysisUI() {
-    return `
-            <div class="my-plugin-panel">
-                <h3>Sequence Analysis</h3>
-                <textarea id="sequence-input" placeholder="Enter DNA sequence..."></textarea>
-                <button onclick="this.runAnalysis()">Analyze</button>
-                <div id="results-area"></div>
-            </div>
-        `;
-  }
+Existing focused tests live in `test/unit/plugin-*.test.js`. Run them using the repository's pinned dependencies:
 
-  /**
-   * Perform the actual analysis
-   */
-  async performAnalysis(sequence, options) {
-    // Implement your analysis algorithm here
-    return {
-      length: sequence.length,
-      gcContent: this.calculateGCContent(sequence),
-      composition: this.analyzeComposition(sequence),
-    };
-  }
-
-  /**
-   * Calculate GC content
-   */
-  calculateGCContent(sequence) {
-    const gcCount = (sequence.match(/[GC]/gi) || []).length;
-    return (gcCount / sequence.length) * 100;
-  }
-
-  /**
-   * Analyze sequence composition
-   */
-  analyzeComposition(sequence) {
-    const composition = { A: 0, T: 0, G: 0, C: 0 };
-    for (const base of sequence.toUpperCase()) {
-      if (composition.hasOwnProperty(base)) {
-        composition[base]++;
-      }
-    }
-    return composition;
-  }
-
-  /**
-   * Cleanup when plugin is deactivated
-   */
-  async deactivate() {
-    // Clean up resources, remove UI elements, etc.
-    this.api.ui.removeAllComponents(this.name);
-    this.initialized = false;
-  }
-}
-
-// Export plugin class
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = MyAwesomePlugin;
-}
-
-// Browser export
-if (typeof window !== 'undefined') {
-  window.MyAwesomePlugin = MyAwesomePlugin;
-}
+```sh
+npm ci
+npx vitest run test/unit/plugin-*.test.js
+npm run lint
 ```
 
-## 🛠️ Development Environment
+Run actual Electron regression with `npm run test:e2e` on a display-capable environment (Linux CI uses Xvfb). The matrix above is a release verification plan, not a statement that every combination is currently tested. Separate successful unit, renderer, IPC, storage and real Electron results in release notes. Do not describe a mocked or static check as an execution sandbox test.
 
-### Setting Up Development
+## Package quality and reporting problems
 
-1. **Clone the plugin template**:
+Use minimal, accurate permissions and dependency declarations, version control, a clear license and a concise README. Validate untrusted input as data; render metadata as text; avoid logging private inputs, credentials or full profile paths. Preserve keyboard navigation, screen-reader labels, readable status text (not color alone), and clear cancellation/failure feedback. These are contribution guidelines, not capabilities conferred on a downloaded package.
 
-```bash
-git clone https://github.com/codexomics/plugin-template.git my-plugin
-cd my-plugin
-npm install
-```
+If an issue persists, use the [repository issue tracker](https://github.com/Scilence2022/CodeXomics/issues). Include the CodeXomics build/revision and operating system, the plugin ID/version and source label, the relevant lifecycle/status label, the reproduction with an inert fixture, and a redacted error or screenshot. Do not share real research data, source packages that you are not authorized to share, account secrets or complete profile logs.
 
-2. **Configure development environment**:
+For users, consult the [Marketplace Guide](../user-guides/PLUGIN_MARKETPLACE_GUIDE.md), the [FAQ](../user-guides/FAQ.md), and the [architecture overview](../architecture/PLUGIN_SYSTEM_DEEP_ANALYSIS.md).
 
-```bash
-# Link to local CodeXomics for testing
-npm link ../CodeXomics
+## Publishing
 
-# Start development server
-npm run dev
-```
-
-3. **Set up testing**:
-
-```bash
-# Run plugin tests
-npm test
-
-# Run with coverage
-npm run test:coverage
-```
-
-### Development Workflow
-
-1. **Design Phase**: Plan plugin functionality and API
-2. **Implementation**: Code the plugin following best practices
-3. **Testing**: Unit tests, integration tests, manual testing
-4. **Documentation**: README, API docs, examples
-5. **Validation**: Security review, performance testing
-6. **Publishing**: Submit to marketplace
-
-### Development Tools Integration
-
-```javascript
-// webpack.config.js for plugin development
-module.exports = {
-  entry: './plugin.js',
-  output: {
-    filename: 'plugin.bundle.js',
-    library: 'MyPlugin',
-    libraryTarget: 'umd',
-  },
-  externals: {
-    codexomics: 'CodeXomics',
-  },
-  module: {
-    rules: [
-      {
-        test: /\.js$/,
-        exclude: /node_modules/,
-        use: 'babel-loader',
-      },
-      {
-        test: /\.css$/,
-        use: ['style-loader', 'css-loader'],
-      },
-    ],
-  },
-};
-```
-
-## 📚 Plugin API Reference
-
-### Core API Objects
-
-#### App Context
-
-```javascript
-// Access to main application
-this.app.fileManager; // File operations
-this.app.trackRenderer; // Visualization
-this.app.navigationManager; // Navigation
-this.app.chatManager; // AI integration
-```
-
-#### Plugin API
-
-```javascript
-// UI Methods
-this.api.ui.addMenuItem(options)
-this.api.ui.createPanel(options)
-this.api.ui.showNotification(message, type)
-
-// Data Methods
-this.api.data.getCurrentGenome()
-this.api.data.getSelectedRegion()
-this.api.data.exportSequence(format, region)
-
-// AI Methods
-this.api.ai.registerFunction(function)
-this.api.ai.callFunction(name, params)
-this.api.ai.addToChat(message)
-
-// Utility Methods
-this.api.utils.validateSequence(sequence)
-this.api.utils.formatNumber(number)
-this.api.utils.downloadFile(data, filename)
-```
-
-### Event System
-
-```javascript
-// Listen to application events
-this.api.events.on('genome-loaded', genome => {
-  console.log('New genome loaded:', genome.name);
-});
-
-this.api.events.on('region-selected', region => {
-  console.log('Region selected:', region);
-});
-
-// Emit custom events
-this.api.events.emit('plugin-analysis-complete', {
-  plugin: this.name,
-  results: analysisResults,
-});
-```
-
-### Data Access Patterns
-
-```javascript
-// Access current genomic data
-const genome = this.api.data.getCurrentGenome();
-const annotations = this.api.data.getAnnotations();
-const variants = this.api.data.getVariants();
-
-// Work with selected regions
-const selectedRegion = this.api.data.getSelectedRegion();
-if (selectedRegion) {
-  const sequence = this.api.data.getSequence(selectedRegion);
-  // Process sequence
-}
-
-// Export data
-this.api.data.exportSequence('fasta', selectedRegion);
-this.api.data.exportAnnotations('gff', selectedRegion);
-```
-
-## 🔬 Advanced Features
-
-### Custom Visualization Components
-
-```javascript
-class CustomVisualization {
-  constructor(container, data, options) {
-    this.container = container;
-    this.data = data;
-    this.options = options;
-    this.svg = null;
-  }
-
-  render() {
-    // Create SVG visualization
-    this.svg = d3
-      .select(this.container)
-      .append('svg')
-      .attr('width', this.options.width)
-      .attr('height', this.options.height);
-
-    // Render your custom visualization
-    this.renderChart();
-  }
-
-  renderChart() {
-    // Implement custom D3.js visualization
-    const chart = this.svg
-      .selectAll('.data-point')
-      .data(this.data)
-      .enter()
-      .append('circle')
-      .attr('class', 'data-point')
-      .attr('r', 5)
-      .attr('cx', d => d.x)
-      .attr('cy', d => d.y);
-  }
-
-  update(newData) {
-    this.data = newData;
-    this.renderChart();
-  }
-}
-```
-
-### AI Function Integration
-
-```javascript
-// Register sophisticated AI functions
-this.api.ai.registerFunction({
-  name: 'predictGeneFunction',
-  description: 'Predict gene function using machine learning',
-  parameters: {
-    sequence: {
-      type: 'string',
-      required: true,
-      description: 'DNA sequence to analyze',
-    },
-    model: {
-      type: 'string',
-      required: false,
-      default: 'default',
-      enum: ['default', 'prokaryotic', 'eukaryotic'],
-    },
-    confidence: {
-      type: 'number',
-      required: false,
-      default: 0.8,
-      minimum: 0.0,
-      maximum: 1.0,
-    },
-  },
-  execute: async params => {
-    const prediction = await this.mlModel.predict(params);
-    return {
-      prediction: prediction.function,
-      confidence: prediction.confidence,
-      evidence: prediction.evidence,
-    };
-  },
-});
-```
-
-### Database Integration
-
-```javascript
-class DatabaseConnector {
-  constructor(config) {
-    this.config = config;
-    this.connected = false;
-  }
-
-  async connect() {
-    try {
-      this.connection = await this.establishConnection();
-      this.connected = true;
-    } catch (error) {
-      throw new Error(`Database connection failed: ${error.message}`);
-    }
-  }
-
-  async query(sql, params) {
-    if (!this.connected) {
-      await this.connect();
-    }
-    return await this.connection.query(sql, params);
-  }
-
-  async searchGenes(criteria) {
-    const sql = `
-            SELECT gene_id, symbol, description, organism
-            FROM genes 
-            WHERE description LIKE ? 
-            AND organism = ?
-        `;
-    return await this.query(sql, [`%${criteria.keyword}%`, criteria.organism]);
-  }
-}
-```
-
-## 🧪 Testing & Debugging
-
-### Unit Testing
-
-```javascript
-// test/unit/plugin.test.js
-const MyAwesomePlugin = require('../../plugin.js');
-const mockAPI = require('../mocks/api-mock.js');
-
-describe('MyAwesomePlugin', () => {
-  let plugin;
-  let mockApp;
-
-  beforeEach(() => {
-    mockApp = {
-      /* mock app object */
-    };
-    plugin = new MyAwesomePlugin(mockApp, mockAPI);
-  });
-
-  test('should initialize correctly', async () => {
-    await plugin.initialize();
-    expect(plugin.initialized).toBe(true);
-  });
-
-  test('should calculate GC content correctly', () => {
-    const sequence = 'ATGCGCTA';
-    const gcContent = plugin.calculateGCContent(sequence);
-    expect(gcContent).toBe(50);
-  });
-
-  test('should handle invalid sequence', async () => {
-    await expect(plugin.analyzeSequence({ sequence: null })).rejects.toThrow('Invalid sequence provided');
-  });
-});
-```
-
-### Integration Testing
-
-```javascript
-// test/integration/plugin-integration.test.js
-const PluginTestFramework = require('codexomics/test-framework');
-
-describe('Plugin Integration Tests', () => {
-  let testFramework;
-
-  beforeAll(async () => {
-    testFramework = new PluginTestFramework();
-    await testFramework.setup();
-  });
-
-  test('should integrate with AI system', async () => {
-    const plugin = await testFramework.loadPlugin('./plugin.js');
-    const result = await testFramework.callAIFunction('analyzeSequence', {
-      sequence: 'ATGCGCTAG',
-    });
-
-    expect(result.success).toBe(true);
-    expect(result.data).toHaveProperty('gcContent');
-  });
-
-  afterAll(async () => {
-    await testFramework.cleanup();
-  });
-});
-```
-
-### Debugging Techniques
-
-```javascript
-// Enable debug mode
-const DEBUG = true;
-
-class MyAwesomePlugin {
-  debug(message, data) {
-    if (DEBUG) {
-      console.log(`[${this.name}] ${message}`, data);
-    }
-  }
-
-  async analyzeSequence(params) {
-    this.debug('Starting sequence analysis', { params });
-
-    try {
-      const results = await this.performAnalysis(params.sequence);
-      this.debug('Analysis complete', { results });
-      return results;
-    } catch (error) {
-      this.debug('Analysis failed', { error });
-      throw error;
-    }
-  }
-}
-```
-
-## 📦 Publishing & Distribution
-
-### Preparing for Publication
-
-1. **Complete documentation**:
-   - README with clear usage instructions
-   - API documentation
-   - Examples and tutorials
-   - Changelog
-
-2. **Test thoroughly**:
-   - Unit tests with good coverage
-   - Integration tests
-   - Manual testing in different scenarios
-   - Performance testing
-
-3. **Security review**:
-   - Validate all inputs
-   - Sanitize outputs
-   - Check for vulnerabilities
-   - Follow security best practices
-
-### Publishing to Marketplace
-
-```bash
-# Install marketplace CLI
-npm install -g codexomics-cli
-
-# Login to marketplace
-gai-cli login
-
-# Validate plugin
-gai-cli validate ./
-
-# Publish plugin
-gai-cli publish --version 1.0.0 --description "Initial release"
-```
-
-### Marketplace Submission
-
-```json
-// marketplace-config.json
-{
-  "category": "analysis",
-  "tags": ["genomics", "sequence-analysis", "machine-learning"],
-  "screenshots": ["assets/screenshot-1.png", "assets/screenshot-2.png"],
-  "demo": {
-    "enabled": true,
-    "sampleData": "assets/sample-data.json"
-  },
-  "pricing": {
-    "model": "free",
-    "license": "MIT"
-  },
-  "support": {
-    "email": "support@example.com",
-    "github": "https://github.com/username/plugin",
-    "documentation": "https://plugin-docs.example.com"
-  }
-}
-```
-
-## 💡 Best Practices
-
-### Code Quality
-
-1. **Follow coding standards**:
-   - Use consistent naming conventions
-   - Write clear, self-documenting code
-   - Add comprehensive comments
-   - Use TypeScript for type safety
-
-2. **Error handling**:
-   - Always handle errors gracefully
-   - Provide meaningful error messages
-   - Log errors for debugging
-   - Don't crash the host application
-
-3. **Performance optimization**:
-   - Minimize memory usage
-   - Use efficient algorithms
-   - Implement lazy loading
-   - Cache expensive computations
-
-### Security Considerations
-
-1. **Input validation**:
-   - Validate all user inputs
-   - Sanitize data before processing
-   - Use allowlists instead of blocklists
-   - Check file types and sizes
-
-2. **Permission management**:
-   - Request minimal necessary permissions
-   - Explain why permissions are needed
-   - Handle permission denials gracefully
-   - Regular permission audits
-
-3. **Data protection**:
-   - Encrypt sensitive data
-   - Use secure communication protocols
-   - Don't log sensitive information
-   - Follow data protection regulations
-
-### User Experience
-
-1. **Intuitive interface**:
-   - Follow platform UI guidelines
-   - Use consistent visual elements
-   - Provide clear feedback
-   - Support keyboard shortcuts
-
-2. **Documentation**:
-   - Write clear user guides
-   - Provide examples and tutorials
-   - Include troubleshooting sections
-   - Keep documentation updated
-
-3. **Accessibility**:
-   - Support screen readers
-   - Use appropriate color contrast
-   - Provide keyboard navigation
-   - Include alt text for images
-
-## 📖 Example Plugins
-
-### Simple Sequence Analyzer
-
-```javascript
-class SequenceAnalyzerPlugin {
-  constructor(app, api) {
-    this.app = app;
-    this.api = api;
-    this.name = 'Sequence Analyzer';
-  }
-
-  async initialize() {
-    this.api.ai.registerFunction({
-      name: 'analyzeBasicStats',
-      description: 'Calculate basic sequence statistics',
-      parameters: {
-        sequence: { type: 'string', required: true },
-      },
-      execute: this.analyzeBasicStats.bind(this),
-    });
-  }
-
-  analyzeBasicStats({ sequence }) {
-    return {
-      length: sequence.length,
-      gcContent: this.calculateGC(sequence),
-      composition: this.getComposition(sequence),
-      melting_temperature: this.calculateTm(sequence),
-    };
-  }
-
-  calculateGC(sequence) {
-    const gc = (sequence.match(/[GC]/gi) || []).length;
-    return ((gc / sequence.length) * 100).toFixed(2);
-  }
-
-  // Additional methods...
-}
-```
-
-### Visualization Plugin
-
-```javascript
-class GenomeCircosPlugin {
-  constructor(app, api) {
-    this.app = app;
-    this.api = api;
-    this.name = 'Circos Visualizer';
-  }
-
-  async initialize() {
-    this.api.ui.addMenuItem({
-      label: 'Circos Plot',
-      action: () => this.createCircosPlot(),
-      category: 'Visualization',
-    });
-  }
-
-  createCircosPlot() {
-    const panel = this.api.ui.createPanel({
-      title: 'Circos Genome Plot',
-      content: '<div id="circos-container"></div>',
-      width: 800,
-      height: 800,
-    });
-
-    panel.onShow(() => {
-      this.renderCircos('#circos-container');
-    });
-
-    panel.show();
-  }
-
-  renderCircos(container) {
-    // Implement Circos visualization using D3.js
-    const svg = d3.select(container).append('svg').attr('width', 800).attr('height', 800);
-
-    // Render circular genome plot
-    this.drawChromosomes(svg);
-    this.drawGenes(svg);
-    this.drawConnections(svg);
-  }
-
-  // Circos rendering methods...
-}
-```
-
-## 🔗 Resources
-
-### Documentation Links
-
-- Plugin API Reference
-- Testing Framework Guide
-- Security Guidelines
-- UI Design Guide
-
-### Example Repositories
-
-- [Plugin Template](https://github.com/codexomics/plugin-template)
-- [Example Plugins](https://github.com/codexomics/example-plugins)
-- [Community Plugins](https://github.com/codexomics/community-plugins)
-
-### Community Resources
-
-- [Plugin Developer Forum](https://forum.codexomics.com/plugins)
-- [Discord Channel](https://discord.gg/codexomics)
-- [Monthly Developer Meetups](https://meetup.com/codexomics-devs)
-
-## 📞 Support
-
-### Getting Help
-
-- **Documentation**: Check this guide and API docs
-- **GitHub Issues**: Report bugs and ask questions
-- **Community Forum**: Connect with other developers
-- **Email Support**: developer-support@codexomics.com
-
-### Contributing to Plugin Ecosystem
-
-- Share your plugins with the community
-- Contribute to core plugin infrastructure
-- Write tutorials and examples
-- Help other developers in forums
-
----
-
-**Happy plugin development!** 🚀
+The marketplace server is a catalog/distribution component, not a trusted execution authority. Publish a truthful manifest, package version, supported compatibility declarations and documentation. Supply a new version when contents change; never imply that a successful submission enables execution by the AI or authenticates your identity. A third-party execution SDK, signed publisher identities, granular runtime permission mediation and isolated resource budgets would require separate implementation, review and testing.

@@ -434,6 +434,7 @@ class ToolCallReview {
         category: tool.category || 'uncategorized',
         executionType: tool.execution_type || tool.executionType || tool.type || 'unknown',
         source: tool.source || null,
+        ...(tool.source === 'plugin' ? { pluginIdentity: tool.plugin_identity } : {}),
       });
       advertisedNames.add(name);
       addedTools.push(name);

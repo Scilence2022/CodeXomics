@@ -3,6 +3,9 @@
  * Executes by feature category to optimize ChatBox response speed and accuracy
  * Enhanced with dynamic plugin tools integration
  */
+const OrganizerPluginCatalog =
+  typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('../../shared/plugin-tool-catalog') : window.PluginToolCatalog;
+
 class FunctionCallsOrganizer {
   constructor(chatManager) {
     this.chatManager = chatManager;
@@ -497,8 +500,9 @@ class FunctionCallsOrganizer {
       },
     };
 
-    // Feature map
-    this.functionToCategory = this.buildFunctionMapping();
+    // Feature map. Dotted plugin names are populated from the live catalog.
+    this.pluginManager = null;
+    this.refreshPluginTools();
   }
 
   /**
@@ -610,6 +614,7 @@ class FunctionCallsOrganizer {
    * @returns {Object} the analysis result
    */
   analyzeRequestStrategy(userMessage, requestedTools = []) {
+    this.refreshPluginTools();
     const strategy = {
       categories: new Set(),
       priorityGroups: new Map(),
@@ -621,9 +626,8 @@ class FunctionCallsOrganizer {
     const messageKeywords = this.extractKeywords(userMessage.toLowerCase());
 
     console.log('📊 [FunctionCallsOrganizer] analyzeRequestStrategy:', {
-      userMessage,
-      requestedTools,
-      messageKeywords,
+      requestedToolCount: requestedTools.length,
+      keywordCount: messageKeywords.length,
     });
 
     // Analyze the requested tools
@@ -934,6 +938,7 @@ class FunctionCallsOrganizer {
    * Get the feature list by category
    */
   getFunctionsByCategory(categoryName) {
+    this.refreshPluginTools();
     return this.functionCategories[categoryName]?.functions || [];
   }
 
@@ -941,6 +946,7 @@ class FunctionCallsOrganizer {
    * Get the category info for a feature
    */
   getFunctionCategory(functionName) {
+    this.refreshPluginTools();
     // First check the traditional feature map
     const categoryName = this.functionToCategory.get(functionName);
     if (categoryName) {
@@ -950,43 +956,6 @@ class FunctionCallsOrganizer {
       };
     }
 
-    // Check whether it's a plugin feature (a function name containing a dot)
-    if (functionName.includes('.')) {
-      const [pluginId] = functionName.split('.');
-
-      // Determine the category from the plugin ID
-      switch (pluginId) {
-        case 'genomic-analysis':
-          return {
-            name: 'pluginGenomicAnalysis',
-            ...this.functionCategories.pluginGenomicAnalysis,
-          };
-        case 'phylogenetic-analysis':
-          return {
-            name: 'pluginPhylogenetic',
-            ...this.functionCategories.pluginPhylogenetic,
-          };
-        case 'biological-networks':
-          return {
-            name: 'pluginNetworkAnalysis',
-            ...this.functionCategories.pluginNetworkAnalysis,
-          };
-        case 'ml-analysis':
-          return {
-            name: 'pluginMachineLearning',
-            ...this.functionCategories.pluginMachineLearning,
-          };
-        default:
-          // Unknown plugin, return the default category
-          return {
-            name: 'pluginGeneral',
-            priority: 3,
-            description: 'General plugin functions',
-            functions: [],
-          };
-      }
-    }
-
     return null;
   }
 
@@ -994,6 +963,7 @@ class FunctionCallsOrganizer {
    * Get statistics for all categories
    */
   getCategoryStatistics() {
+    this.refreshPluginTools();
     const stats = {};
     for (const [name, category] of Object.entries(this.functionCategories)) {
       stats[name] = {
@@ -1012,75 +982,33 @@ class FunctionCallsOrganizer {
    * @param {PluginManagerV2} pluginManager - The plugin manager instance
    */
   registerPluginTools(pluginManager) {
-    if (!pluginManager) {
-      console.warn('⚠️ [FunctionCallsOrganizer] No plugin manager provided');
-      return;
+    this.pluginManager = pluginManager || null;
+    this.refreshPluginTools();
+  }
+
+  refreshPluginTools() {
+    this.dynamicPluginTools.clear();
+    for (const [name, category] of Object.entries(this.functionCategories)) {
+      if (name.startsWith('plugin')) category.functions = category.functions.filter(tool => !tool.includes('.'));
     }
-
-    try {
-      console.log('🔌 [FunctionCallsOrganizer] Registering plugin tools...');
-
-      // Clear existing dynamic tools
-      this.dynamicPluginTools.clear();
-
-      // Get visualization plugins
-      const visualizations = pluginManager.getAvailableVisualizations ? pluginManager.getAvailableVisualizations() : [];
-
-      for (const viz of visualizations) {
-        const toolName = `${viz.id}.visualize`;
-        const renderName = `${viz.id}.renderNetwork`;
-
-        this.dynamicPluginTools.set(toolName, {
-          type: 'visualization',
-          pluginId: viz.id,
-          name: viz.name,
-          category: 'pluginVisualizations',
-        });
-
-        this.dynamicPluginTools.set(renderName, {
-          type: 'visualization',
-          pluginId: viz.id,
-          name: viz.name,
-          category: 'pluginVisualizations',
-        });
-
-        // Add to function category if not already present
-        if (!this.functionCategories.pluginVisualizations.functions.includes(toolName)) {
-          this.functionCategories.pluginVisualizations.functions.push(toolName);
-        }
-        if (!this.functionCategories.pluginVisualizations.functions.includes(renderName)) {
-          this.functionCategories.pluginVisualizations.functions.push(renderName);
-        }
+    // Use the effective ChatBox catalog when available, including collision
+    // checks against app and server tools. No synthetic visualization aliases.
+    const tools = this.chatManager.dynamicTools?.collectPluginTools?.() ||
+      OrganizerPluginCatalog?.collectPluginToolCatalog(this.pluginManager).tools || [];
+    for (const tool of tools) {
+      const category = tool.plugin_type === 'visualization' ? 'pluginVisualizations' :
+        tool.plugin_type === 'utility' ? 'pluginUtilities' : 'pluginFunctions';
+      this.dynamicPluginTools.set(tool.name, {
+        type: tool.plugin_type,
+        pluginId: tool.plugin_id,
+        name: tool.name,
+        category,
+      });
+      if (!this.functionCategories[category].functions.includes(tool.name)) {
+        this.functionCategories[category].functions.push(tool.name);
       }
-
-      // Get function plugins
-      const functionPlugins = pluginManager.getAllFunctions ? pluginManager.getAllFunctions() : [];
-
-      for (const func of functionPlugins) {
-        const toolName = `${func.pluginId}.${func.name}`;
-
-        this.dynamicPluginTools.set(toolName, {
-          type: 'function',
-          pluginId: func.pluginId,
-          name: func.name,
-          category: 'pluginFunctions',
-        });
-
-        // Add to function category if not already present
-        if (!this.functionCategories.pluginFunctions.functions.includes(toolName)) {
-          this.functionCategories.pluginFunctions.functions.push(toolName);
-        }
-      }
-
-      // Rebuild function mapping
-      this.functionToCategory = this.buildFunctionMapping();
-
-      console.log(`✅ [FunctionCallsOrganizer] Registered ${this.dynamicPluginTools.size} plugin tools`);
-      console.log('   - Visualization tools:', this.functionCategories.pluginVisualizations.functions.length);
-      console.log('   - Function tools:', this.functionCategories.pluginFunctions.functions.length);
-    } catch (error) {
-      console.error('❌ [FunctionCallsOrganizer] Error registering plugin tools:', error);
     }
+    this.functionToCategory = this.buildFunctionMapping();
   }
 
   /**
@@ -1089,7 +1017,8 @@ class FunctionCallsOrganizer {
    * @returns {boolean}
    */
   isPluginTool(toolName) {
-    return this.dynamicPluginTools.has(toolName) || toolName.includes('.');
+    this.refreshPluginTools();
+    return this.dynamicPluginTools.has(toolName);
   }
 
   /**
@@ -1098,6 +1027,7 @@ class FunctionCallsOrganizer {
    * @returns {Object|null}
    */
   getPluginToolInfo(toolName) {
+    this.refreshPluginTools();
     return this.dynamicPluginTools.get(toolName) || null;
   }
 
@@ -1106,6 +1036,7 @@ class FunctionCallsOrganizer {
    * @returns {Array}
    */
   getAllPluginTools() {
+    this.refreshPluginTools();
     return Array.from(this.dynamicPluginTools.entries()).map(([name, info]) => ({
       name,
       ...info,

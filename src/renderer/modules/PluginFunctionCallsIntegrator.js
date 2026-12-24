@@ -2,13 +2,17 @@
  * PluginFunctionCallsIntegrator - plugin function-call integrator
  * Ensures plugin-system features can be correctly invoked by the ChatBox LLM via function calling
  */
+const IntegratorPluginCatalog =
+  typeof module !== 'undefined' && module.exports
+    ? require('../../shared/plugin-tool-catalog')
+    : window.PluginToolCatalog;
+
 class PluginFunctionCallsIntegrator {
   constructor(chatManager, pluginManager) {
     this.chatManager = chatManager;
     this.pluginManager = pluginManager;
 
     // Plugin function map
-    this.pluginFunctionMap = new Map();
 
     // Initialize the plugin function map
     this.initializePluginFunctionMap();
@@ -19,29 +23,56 @@ class PluginFunctionCallsIntegrator {
   /**
    * Initialize the plugin function map
    */
+  getCatalog() {
+    const adapter = this.chatManager?.dynamicTools;
+    if (adapter?.collectPluginTools && adapter?.getPluginCatalogDecision) {
+      const tools = adapter.collectPluginTools();
+      return { tools, diagnostics: adapter.pluginCatalogDiagnostics, collisions: adapter.pluginCollisionNames };
+    }
+    const mcpTools = this.chatManager?.mcpServerManager?.getAllAvailableTools?.() || [];
+    const reserved = IntegratorPluginCatalog.reservePluginToolOrigins([
+      ...mcpTools.map(tool => ({ ...tool, source: 'mcp' })),
+      ...Object.keys(typeof window !== 'undefined' ? window.toolsRegistry || {} : {}).map(name => ({
+        name,
+        source: 'dynamic_registry',
+      })),
+    ]);
+    return IntegratorPluginCatalog.collectPluginToolCatalog(this.pluginManager, reserved);
+  }
+
+  getPluginCatalogDecision(name) {
+    const catalog = this.getCatalog();
+    return {
+      collision: catalog.collisions?.has(name) || false,
+      tool: catalog.tools.find(tool => tool.name === name) || null,
+    };
+  }
+
+  get pluginFunctionMap() {
+    const catalog = this.getCatalog();
+    return new Map(
+      catalog.tools.map(tool => [
+        tool.name,
+        {
+          name: tool.name,
+          pluginId: tool.plugin_id,
+          functionName: tool.name.slice(tool.plugin_id.length + 1),
+          description: tool.description,
+          parameters: tool.parameters,
+          plugin: {
+            id: tool.plugin_id,
+            name: tool.plugin_name,
+            version: tool.plugin_version,
+            category: tool.plugin_type,
+          },
+          plugin_identity: tool.plugin_identity,
+        },
+      ])
+    );
+  }
+
   initializePluginFunctionMap() {
-    if (!this.pluginManager) {
-      console.warn('PluginManager not available for function mapping');
-      return;
-    }
-
-    try {
-      const availableFunctions = this.pluginManager.getAvailableFunctions();
-
-      for (const func of availableFunctions) {
-        this.pluginFunctionMap.set(func.name, {
-          pluginId: func.plugin.id,
-          functionName: func.name.split('.')[1],
-          description: func.description,
-          parameters: func.parameters,
-          plugin: func.plugin,
-        });
-      }
-
-      console.log(`Mapped ${this.pluginFunctionMap.size} plugin functions for LLM calling`);
-    } catch (error) {
-      console.error('Failed to initialize plugin function map:', error);
-    }
+    return this.pluginFunctionMap;
   }
 
   /**
@@ -60,21 +91,17 @@ class PluginFunctionCallsIntegrator {
    * @returns {Promise<Object>} the execution result
    */
   async executePluginFunction(toolName, parameters) {
-    if (!this.isPluginFunction(toolName)) {
-      throw new Error(`Plugin function not found: ${toolName}`);
-    }
-
     const functionInfo = this.pluginFunctionMap.get(toolName);
+    if (!functionInfo) throw new Error(`Plugin function not available: ${toolName}`);
 
     try {
       console.log(`Executing plugin function: ${toolName}`);
       console.log(`Plugin: ${functionInfo.plugin.name} v${functionInfo.plugin.version}`);
-      console.log(`Parameters:`, parameters);
 
       // Execute the feature through PluginManager
       const result = await this.pluginManager.executeFunctionByName(toolName, parameters);
 
-      console.log(`Plugin function ${toolName} executed successfully:`, result);
+      console.log(`Plugin function ${toolName} completed`);
 
       // Wrap the result in a uniform format
       return {
@@ -82,12 +109,11 @@ class PluginFunctionCallsIntegrator {
         result: result,
         plugin: functionInfo.plugin,
         functionName: toolName,
-        parameters: parameters,
         executionTime: Date.now(),
       };
     } catch (error) {
-      console.error(`Plugin function execution failed for ${toolName}:`, error);
-      throw new Error(`Plugin function ${toolName} failed: ${error.message}`);
+      console.error(`Plugin function execution failed for ${toolName}`);
+      throw new Error(`Plugin function ${toolName} failed.`);
     }
   }
 
@@ -139,18 +165,7 @@ class PluginFunctionCallsIntegrator {
       }
     }
 
-    info += '\\nPLUGIN FUNCTION CALLING EXAMPLES:\\n';
-    info += '================================\\n';
-
-    // Provide examples for each plugin category
-    const examples = this.generatePluginExamples();
-    for (const example of examples) {
-      info += `- ${example.description}:\\n`;
-      info += `  ${JSON.stringify(example.call)}\\n`;
-    }
-
-    info +=
-      '\\nNOTE: Plugin functions are executed in a sandboxed environment with access to MicrobeGenomicsFunctions and safe app interfaces.\\n';
+    info += '\nOnly the currently listed registered plugin functions are callable.\n';
 
     return info;
   }
@@ -160,89 +175,7 @@ class PluginFunctionCallsIntegrator {
    * @returns {Array} the array of examples
    */
   generatePluginExamples() {
-    const examples = [];
-
-    // Genome analysis examples
-    if (this.pluginFunctionMap.has('genomic-analysis.analyzeGCContent')) {
-      examples.push({
-        description: 'Analyze GC content in genomic region',
-        call: {
-          tool_name: 'genomic-analysis.analyzeGCContent',
-          parameters: {
-            chromosome: 'chr1',
-            start: 1000,
-            end: 5000,
-            windowSize: 1000,
-          },
-        },
-      });
-    }
-
-    if (this.pluginFunctionMap.has('genomic-analysis.findMotifs')) {
-      examples.push({
-        description: 'Find sequence motifs',
-        call: {
-          tool_name: 'genomic-analysis.findMotifs',
-          parameters: {
-            chromosome: 'chr1',
-            start: 1000,
-            end: 5000,
-            motif: 'GAATTC',
-            strand: 'both',
-          },
-        },
-      });
-    }
-
-    // Phylogenetic analysis examples
-    if (this.pluginFunctionMap.has('phylogenetic-analysis.buildPhylogeneticTree')) {
-      examples.push({
-        description: 'Build phylogenetic tree',
-        call: {
-          tool_name: 'phylogenetic-analysis.buildPhylogeneticTree',
-          parameters: {
-            sequences: [
-              { id: 'seq1', sequence: 'ATGCGCTATCG', name: 'Sequence 1' },
-              { id: 'seq2', sequence: 'ATGAAAGAATT', name: 'Sequence 2' },
-            ],
-            method: 'nj',
-            distanceMetric: 'hamming',
-          },
-        },
-      });
-    }
-
-    // Machine learning analysis examples
-    if (this.pluginFunctionMap.has('ml-analysis.predictGeneFunction')) {
-      examples.push({
-        description: 'Predict gene function using ML',
-        call: {
-          tool_name: 'ml-analysis.predictGeneFunction',
-          parameters: {
-            sequence: 'ATGCGCTATCGATGAAAGAATT',
-            model: 'cnn',
-            threshold: 0.7,
-          },
-        },
-      });
-    }
-
-    // Biological network analysis examples
-    if (this.pluginFunctionMap.has('biological-networks.buildProteinInteractionNetwork')) {
-      examples.push({
-        description: 'Build protein interaction network',
-        call: {
-          tool_name: 'biological-networks.buildProteinInteractionNetwork',
-          parameters: {
-            proteins: ['TP53', 'MDM2', 'ATM', 'CHEK2'],
-            confidenceThreshold: 0.7,
-            interactionDatabase: 'string',
-          },
-        },
-      });
-    }
-
-    return examples;
+    return [];
   }
 
   /**
@@ -263,7 +196,7 @@ class PluginFunctionCallsIntegrator {
       this.pluginManager.validateParameters(parameters, functionInfo.parameters);
       return true;
     } catch (error) {
-      console.warn(`Plugin function parameter validation failed for ${toolName}:`, error.message);
+      console.warn(`Plugin function parameter validation failed for ${toolName}`);
       return false;
     }
   }
@@ -320,7 +253,6 @@ class PluginFunctionCallsIntegrator {
    * Refresh the plugin function map (called when the plugin system updates)
    */
   refreshPluginFunctionMap() {
-    this.pluginFunctionMap.clear();
     this.initializePluginFunctionMap();
     console.log('Plugin function map refreshed');
   }

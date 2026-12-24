@@ -28,6 +28,7 @@ class CommandDefinition {
     this.keybinding = options.keybinding || null;
     this.enablement = options.enablement || null;
     this.extensionId = options.extensionId || null;
+    this.parameters = options.parameters || null;
     this.isInternal = options.isInternal || false;
 
     // Execution tracking
@@ -94,6 +95,9 @@ class CommandRegistry {
    */
   registerCommand(commandId, handler, options = {}) {
     if (this._commands.has(commandId)) {
+      if (this._commands.get(commandId).extensionId !== (options.extensionId || null)) {
+        throw new Error(`Command already belongs to another owner: ${commandId}`);
+      }
       console.warn(`Command ${commandId} is already registered, replacing...`);
       this.unregisterCommand(commandId);
     }
@@ -132,7 +136,7 @@ class CommandRegistry {
 
     // Return disposable
     return {
-      dispose: () => this.unregisterCommand(commandId),
+      dispose: () => this._commands.get(commandId) === definition && this.unregisterCommand(commandId),
     };
   }
 
@@ -249,6 +253,10 @@ class CommandRegistry {
 
     if (!definition) {
       throw new Error(`Command not found: ${commandId}`);
+    }
+
+    if (definition.extensionId && this.canExecuteExtension && !this.canExecuteExtension(definition.extensionId)) {
+      throw new Error(`Command owner is unavailable: ${definition.extensionId}`);
     }
 
     // Check enablement

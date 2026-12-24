@@ -2,6 +2,8 @@
 
 ## Overview
 
+This guide applies only to existing application-owned test windows. Their presence does not enable downloaded package code, and copying or pasting does not grant execution permission. Use synthetic, non-sensitive text. See the [Plugin Marketplace Guide](PLUGIN_MARKETPLACE_GUIDE.md) for the external-package boundary.
+
 Plugin Test windows now include full copy/paste functionality through three convenient methods: menu bar buttons, keyboard shortcuts, and right-click context menu.
 
 ## How to Use

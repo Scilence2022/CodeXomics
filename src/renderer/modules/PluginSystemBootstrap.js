@@ -14,7 +14,7 @@ class PluginSystemBootstrap {
       'PluginSecurityValidator',
       'PluginUpdateManager',
       'PluginManagerV2',
-      'PluginMarketplaceUI',
+      'PluginManagementUI',
     ];
 
     console.log('🚀 PluginSystemBootstrap initialized');
@@ -39,11 +39,8 @@ class PluginSystemBootstrap {
     try {
       console.log('🔧 Starting PluginManagerV2 system initialization...');
 
-      // 1. Load all required modules
-      await this.loadAllModules();
-
-      // 2. Verify all modules are available
-      this.verifyModulesLoaded();
+      const missing = this.requiredModules.filter(name => typeof window[name] !== 'function');
+      if (missing.length) throw new Error(`Missing plugin modules: ${missing.join(', ')}`);
 
       // 3. Initialize PluginManagerV2
       const pluginManager = new PluginManagerV2(app, configManager, {
@@ -56,16 +53,18 @@ class PluginSystemBootstrap {
       });
 
       // 4. Wait for complete initialization
-      await new Promise(resolve => {
-        const checkInit = () => {
-          if (pluginManager.isInitialized) {
-            resolve();
-          } else {
-            setTimeout(checkInit, 100);
-          }
-        };
-        setTimeout(checkInit, 100);
-      });
+      let timer;
+      try {
+        await Promise.race([
+          pluginManager.waitForInitialization(),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Plugin initialization timed out')), 30000);
+          }),
+        ]);
+        if (!pluginManager.isInitialized) throw new Error('Plugin manager did not initialize');
+      } finally {
+        clearTimeout(timer);
+      }
 
       // 5. Initialize Plugin Management UI
       const pluginManagementUI = new PluginManagementUI(pluginManager, configManager);

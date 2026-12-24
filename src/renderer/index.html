@@ -5922,7 +5922,7 @@ Supported formats:
             <div class="tab-header">
               <button class="tab-btn active" data-tab="installed" data-i18n-copy>
                 <i class="fas fa-check-circle"></i>
-                Installed Plugins
+                Installed & Registered Plugins
               </button>
               <button class="tab-btn" data-tab="available" data-i18n-copy>
                 <i class="fas fa-plus-circle"></i>
@@ -5948,6 +5948,10 @@ Supported formats:
                 <div id="visualizationPluginsList" class="plugins-list">
                   <!-- Visualization plugins will be populated here -->
                 </div>
+              </div>
+              <div class="plugin-section">
+                <h4 data-i18n-copy><i class="fas fa-toolbox"></i> Utility and other plugin records</h4>
+                <div id="utilityPluginsList" class="plugins-list"></div>
               </div>
             </div>
 
@@ -6018,13 +6022,8 @@ Supported formats:
               <div class="settings-section">
                 <h4 data-i18n-copy><i class="fas fa-shield-alt"></i> Security Settings</h4>
                 <div class="form-group">
-                  <label data-i18n-copy>
-                    <input type="checkbox" id="enablePluginSandbox" checked />
-                    Enable Plugin Sandbox (Recommended)
-                  </label>
-                  <small class="help-text" data-i18n-copy
-                    >Restricts plugin access to system resources for security</small
-                  >
+                  <strong data-i18n-copy>Downloaded plugin code is not executed.</strong>
+                  <small class="help-text" data-i18n-copy>Installed packages and runtime readiness are separate.</small>
                 </div>
               </div>
 
@@ -6932,13 +6931,8 @@ Supported formats:
                   >
                 </div>
                 <div class="form-group">
-                  <label data-i18n="settings:system.pluginSandbox">
-                    <input type="checkbox" id="enablePluginSandboxMode" checked />
-                    Enable plugin sandbox mode
-                  </label>
-                  <small class="help-text" data-i18n="settings:system.pluginSandboxHelp"
-                    >Run plugins with restricted capabilities where supported</small
-                  >
+                  <strong data-i18n-copy>Downloaded plugin code is not executed.</strong>
+                  <small class="help-text" data-i18n-copy>Installed packages and runtime readiness are separate.</small>
                 </div>
                 <div class="form-group">
                   <label data-i18n="settings:system.blockSources">
@@ -9085,6 +9079,7 @@ skills/
 
     <!-- ChatManager - loads AFTER plugin system -->
     <script defer src="modules/chat/services/RequestLanguage.js"></script>
+    <script defer src="../shared/plugin-tool-catalog.js"></script>
     <script defer src="modules/DynamicToolsSnapshotAdapter.js"></script>
     <script defer src="modules/chat/services/WorkspaceFileService.js"></script>
     <script defer src="modules/chat/services/ToolCatalogView.js"></script>

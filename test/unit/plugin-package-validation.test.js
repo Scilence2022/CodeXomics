@@ -7,7 +7,8 @@ const { inspectPluginPackage } = require('../../src/main/plugin-package-inspecto
 const AdmZip = require('adm-zip');
 const { exported: Validator } = loadScript('src/renderer/modules/PluginSecurityValidator.js');
 const { exported: Marketplace, sandbox: marketplaceEnvironment } = loadScript(
-  'src/renderer/modules/PluginMarketplace.js'
+  'src/renderer/modules/PluginMarketplace.js',
+  { URL }
 );
 const manifest = { id: 'real-plugin', version: '1.0.0', permissions: [] };
 function evidence(code, extra = {}) {
@@ -72,7 +73,16 @@ describe('real plugin package inspection', () => {
   });
   it('downloads and validates the same package that the installation consumes', async () => {
     const marketplace = Object.create(Marketplace.prototype);
-    const item = { id: manifest.id, version: manifest.version };
+    const source = { id: 'fixture', url: 'http://localhost:3001/api/v1', enabled: true };
+    const item = {
+      id: manifest.id,
+      version: manifest.version,
+      source,
+      packageSha256: 'a'.repeat(64),
+      security: { checksum: evidence('console.log("safe")').sha256 },
+    };
+    marketplace.marketplaceSources = new Map([[source.id, source]]);
+    marketplace.pluginManager = { getPlugin: () => null };
     const downloaded = {
       pluginId: item.id,
       version: item.version,

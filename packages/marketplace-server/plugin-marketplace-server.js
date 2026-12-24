@@ -45,6 +45,49 @@ function sha256(data) {
   return crypto.createHash('sha256').update(data).digest('hex');
 }
 
+function catalogEntry(plugin) {
+  const bound =
+    SHA256.test(plugin.packageSha256 || '') &&
+    SHA256.test(plugin.security?.checksum || '') &&
+    plugin.security?.archiveSha256 === plugin.packageSha256;
+  // Legacy/sample metadata remains discoverable, not a claim of verified bytes.
+  const { security, ...rest } = plugin;
+  return {
+    ...rest,
+    archiveSha256: bound ? plugin.packageSha256 : null,
+    security: bound ? { checksum: security.checksum, archiveSha256: security.archiveSha256 } : null,
+    verificationStatus: bound ? 'catalog-bound' : 'legacy-unverified',
+    downloadAvailable: bound,
+  };
+}
+
+async function verifiedArchive(plugin) {
+  if (!plugin || plugin.status !== 'published' || !catalogEntry(plugin).downloadAvailable) {
+    throw Object.assign(new Error('Published package has no verified catalog binding'), { statusCode: 409 });
+  }
+  const archive = path.join(PACKAGES_DIR, plugin.packageSha256 + '.zip');
+  let bytes;
+  try {
+    const info = await fs.lstat(archive);
+    if (!info.isFile() || info.size <= 0 || info.size > MAX_PACKAGE_BYTES) throw new Error('Archive unavailable');
+    bytes = await fs.readFile(archive);
+  } catch (error) {
+    throw Object.assign(new Error('Published archive unavailable'), { statusCode: 404, cause: error });
+  }
+  try {
+    if (bytes.length > MAX_PACKAGE_BYTES || sha256(bytes) !== plugin.packageSha256)
+      throw new Error('Archive digest mismatch');
+    const evidence = inspectPluginPackage({ data: bytes, pluginId: plugin.id, version: plugin.version });
+    if (evidence.sha256 !== plugin.security.checksum) throw new Error('Package contents mismatch');
+  } catch (error) {
+    throw Object.assign(new Error('Published archive integrity verification failed'), {
+      statusCode: 422,
+      cause: error,
+    });
+  }
+  return bytes;
+}
+
 function requireAdministrator(req, res, next) {
   if (!ADMIN_TOKEN) return res.status(503).json({ success: false, error: 'Marketplace administration is disabled' });
   const provided = req.get('authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
@@ -142,15 +185,7 @@ async function initializeSamplePlugins() {
         genomeExplorer: '>=2.0.0',
         platforms: ['windows', 'macos', 'linux'],
       },
-      security: {
-        checksum: 'sha256:def789ghi012...',
-        signature: 'verified',
-        scanResults: {
-          malware: false,
-          suspicious: false,
-          lastScanned: '2024-12-03T09:00:00Z',
-        },
-      },
+      security: null,
     },
   };
 
@@ -234,6 +269,28 @@ function generatePluginId(name) {
 /**
  * Validate plugin metadata
  */
+function dependencyFingerprint(dependencies = []) {
+  if (!Array.isArray(dependencies)) throw new Error('Invalid dependency metadata');
+  const seen = new Set();
+  return JSON.stringify(
+    dependencies
+      .map(dep => {
+        if (
+          !dep ||
+          typeof dep.id !== 'string' ||
+          !/^[A-Za-z0-9_-]{1,128}$/.test(dep.id) ||
+          typeof dep.version !== 'string' ||
+          !semver.validRange(dep.version) ||
+          seen.has(dep.id)
+        ) {
+          throw new Error('Invalid dependency metadata');
+        }
+        seen.add(dep.id);
+        return [dep.id, dep.version];
+      })
+      .sort((a, b) => a[0].localeCompare(b[0]))
+  );
+}
 function validatePluginMetadata(metadata) {
   const required = ['name', 'description', 'version', 'author', 'category', 'type'];
   const missing = required.filter(field => typeof metadata?.[field] !== 'string' || !metadata[field].trim());
@@ -355,7 +412,7 @@ app.get('/api/v1/plugins', (req, res) => {
     res.json({
       success: true,
       data: {
-        plugins,
+        plugins: plugins.map(catalogEntry),
         pagination: {
           total,
           limit: parseInt(limit),
@@ -394,7 +451,7 @@ app.get('/api/v1/plugins/:id', (req, res) => {
 
     res.json({
       success: true,
-      data: plugin,
+      data: catalogEntry(plugin),
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
@@ -415,93 +472,21 @@ app.get('/api/v1/plugins/:id/:version/download', async (req, res) => {
   try {
     const { id, version } = req.params;
     const plugin = Object.hasOwn(pluginMetadata.plugins, id) ? pluginMetadata.plugins[id] : null;
-
-    if (!plugin) {
-      return res.status(404).json({
-        success: false,
-        error: 'Plugin not found',
-      });
+    if (!plugin || plugin.status !== 'published' || plugin.id !== id || plugin.version !== version) {
+      return res.status(404).json({ success: false, error: 'Published plugin version not found' });
     }
-
-    if (plugin.version !== version) {
-      return res.status(404).json({
-        success: false,
-        error: 'Plugin version not found',
-        message: `Version ${version} not found. Available version: ${plugin.version}`,
-      });
-    }
-
+    const bytes = await verifiedArchive(plugin);
+    // Send the same verified buffer; count only an available verified package.
     await trackDownload(id);
-
-    if (SHA256.test(plugin.packageSha256 || '')) {
-      return res.download(path.join(PACKAGES_DIR, `${plugin.packageSha256}.zip`), `${id}-${version}.zip`);
-    }
-
-    // Serve previously bundled packages through the legacy directory layout.
-    const pluginPackagePath = path.join(PLUGINS_DIR, id, `${id}.zip`);
-
-    // Check if actual plugin file exists
-    try {
-      await fs.access(pluginPackagePath);
-      // File exists, serve it
-      console.log(`📦 Serving plugin file: ${pluginPackagePath}`);
-      res.download(pluginPackagePath, `${id}-${version}.zip`);
-    } catch (error) {
-      // File doesn't exist - check for directory structure with real files
-      const pluginDir = path.join(PLUGINS_DIR, id, version);
-      const indexPath = path.join(pluginDir, 'index.js');
-      const manifestPath = path.join(pluginDir, 'manifest.json');
-      const readmePath = path.join(pluginDir, 'README.md');
-
-      try {
-        await fs.access(indexPath);
-        await fs.access(manifestPath);
-
-        // Real plugin files exist - read and send them
-        const [indexJs, manifestJson, readmeMd] = await Promise.all([
-          fs.readFile(indexPath, 'utf-8'),
-          fs.readFile(manifestPath, 'utf-8'),
-          fs.readFile(readmePath, 'utf-8').catch(() => `# ${plugin.name}\n\n${plugin.description}`),
-        ]);
-
-        const manifest = JSON.parse(manifestJson);
-
-        console.log(`📦 Serving real plugin files for ${id} from ${pluginDir}`);
-
-        res.json({
-          success: true,
-          data: {
-            pluginId: plugin.id,
-            version: plugin.version,
-            manifest: manifest,
-            files: {
-              'manifest.json': manifestJson,
-              'index.js': indexJs,
-              'README.md': readmeMd,
-            },
-            size: plugin.size,
-            checksum: plugin.security.checksum,
-          },
-          message: 'Plugin package downloaded successfully',
-          timestamp: new Date().toISOString(),
-        });
-      } catch (fileError) {
-        // Neither zip nor directory files exist - this should not happen
-        console.error(`❌ Plugin files not found for ${id}:`, fileError);
-        res.status(404).json({
-          success: false,
-          error: 'Plugin files not found',
-          message: `Plugin ${id} is registered but files are missing. Please contact the plugin author.`,
-        });
-      }
-    }
+    res
+      .type('application/zip')
+      .attachment(id + '-' + version + '.zip')
+      .send(bytes);
   } catch (error) {
-    console.error('❌ Download plugin error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Internal server error',
-      message: error.message,
-    });
+    if (!error.statusCode) console.error('Could not serve verified archive', error);
+    return res
+      .status(error.statusCode || 500)
+      .json({ success: false, error: error.statusCode ? error.message : 'Could not serve verified archive' });
   }
 });
 
@@ -513,34 +498,22 @@ app.post('/api/v1/plugins/:id/download', async (req, res) => {
   try {
     const { id } = req.params;
     const plugin = Object.hasOwn(pluginMetadata.plugins, id) ? pluginMetadata.plugins[id] : null;
-
-    if (!plugin) {
-      return res.status(404).json({
-        success: false,
-        error: 'Plugin not found',
-      });
-    }
-
-    await trackDownload(id);
-
-    // Return download information
-    res.json({
+    if (!plugin || plugin.status !== 'published' || plugin.id !== id)
+      return res.status(404).json({ success: false, error: 'Plugin not found' });
+    await verifiedArchive(plugin);
+    return res.json({
       success: true,
       data: {
-        downloadUrl: `${req.protocol}://${req.get('host')}/api/v1/plugins/${id}/${plugin.version}/download`,
-        checksum: plugin.security.checksum,
-        size: plugin.size,
+        downloadUrl:
+          '/api/v1/plugins/' + encodeURIComponent(id) + '/' + encodeURIComponent(plugin.version) + '/download',
         version: plugin.version,
+        archiveSha256: plugin.packageSha256,
       },
-      timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error('❌ Track download error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Internal server error',
-      message: error.message,
-    });
+    return res
+      .status(error.statusCode || 500)
+      .json({ success: false, error: error.statusCode ? error.message : 'Could not verify archive' });
   }
 });
 
@@ -560,7 +533,12 @@ app.post('/api/v1/plugins/submit', upload.single('files'), async (req, res) => {
     if (!file) throw new Error('One ZIP plugin archive is required');
 
     const bytes = await readPluginUpload(file.filename);
-    inspectPluginPackage({ data: bytes, pluginId, version: metadata.version });
+    const evidence = inspectPluginPackage({ data: bytes, pluginId, version: metadata.version });
+    if (
+      dependencyFingerprint(metadata.dependencies) !== dependencyFingerprint(evidence.manifest.dependencies) ||
+      (evidence.manifest.type && evidence.manifest.type !== metadata.type)
+    )
+      throw new Error('Package manifest differs from catalog metadata');
     const packageSha256 = sha256(bytes);
     const submissionId = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -679,6 +657,11 @@ app.post('/api/v1/submissions/:id/approve', requireAdministrator, async (req, re
         bytes = await readPluginUpload(submission.archiveFilename);
         if (sha256(bytes) !== expectedDigest) throw new Error('Archive digest changed');
         evidence = inspectPluginPackage({ data: bytes, pluginId: submission.id, version: submission.version });
+        if (
+          dependencyFingerprint(submission.dependencies) !== dependencyFingerprint(evidence.manifest.dependencies) ||
+          (evidence.manifest.type && evidence.manifest.type !== submission.type)
+        )
+          throw new Error('Package manifest differs from reviewed catalog metadata');
       } catch (error) {
         throw Object.assign(new Error('Submitted archive cannot be verified', { cause: error }), { statusCode: 422 });
       }
