@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import '../../src/renderer/modules/chat/services/UIService.js';
 import ChatManager from '../../src/renderer/modules/ChatManager.js';
+import RuntimeReceipt from '../../src/renderer/modules/chat/services/RuntimeReceipt.js';
 
 describe('activity panel', () => {
   let cm;
@@ -29,6 +30,10 @@ describe('activity panel', () => {
     cm.activityPanelElement = null;
     cm.activityPanelSeq = 0;
     cm.conversationState = { currentRequestId: 'req1', startTime: Date.now() };
+    // A finalized UI element alone isn't proof of a completed request. Seed
+    // actual terminal evidence for these success-presentation fixtures.
+    cm.runtimeReceipt = new RuntimeReceipt('req1', 'chatbox', 'risk');
+    cm.runtimeReceipt.finish('completed', 'final_response');
     cm.addToEvolutionData = vi.fn();
     cm.chatBoxSettingsManager = {
       setSetting: vi.fn((key, value) => {
@@ -130,6 +135,21 @@ describe('activity panel', () => {
   });
 
   describe('completion summary', () => {
+    it.each([
+      ['unknown', null, 'Outcome unverified'],
+      ['blocked', 'approval_required', 'Blocked'],
+      ['cancelled', 'user_cancelled', 'Cancelled'],
+    ])('does not report a %s turn as completed', (status, code, label) => {
+      cm.runtimeReceipt = code ? new RuntimeReceipt('req1', 'chatbox', 'risk') : null;
+      if (code) cm.runtimeReceipt.finish(status, code);
+      cm.addThinkingMessage('');
+      cm.finalizeCurrentThinkingProcess('req1');
+      expect(panel().dataset.runtimeStatus).toBe(status);
+      expect(panel().querySelector('.activity-summary').textContent).toContain(label);
+      expect(panel().querySelector('.activity-status').classList.contains('fa-check-circle')).toBe(false);
+      expect(panel().classList.contains('activity-collapsed')).toBe(false);
+    });
+
     it('reports rounds, tools, and elapsed time, then collapses', () => {
       cm.addThinkingMessage('');
       cm.beginActivityRound(1, 20);
@@ -335,6 +355,8 @@ describe('activity panel', () => {
       expect(settings.activityAutoCollapse).toBeUndefined();
 
       cm.conversationState = { currentRequestId: 'req2', startTime: Date.now() };
+      cm.runtimeReceipt = new RuntimeReceipt('req2', 'chatbox', 'risk');
+      cm.runtimeReceipt.finish('completed', 'final_response');
       cm.addThinkingMessage('');
       cm.finalizeCurrentThinkingProcess('req2');
 

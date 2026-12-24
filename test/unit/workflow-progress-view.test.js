@@ -1,0 +1,144 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../src/renderer/modules/chat/services/WorkflowProgressView.js';
+
+const query = selector => document.querySelector(selector);
+const update = () =>
+  window.dispatchEvent(new CustomEvent('codexomics:runtime-receipt', { detail: { untrusted: true } }));
+let receipt;
+const makeReceipt = overrides => ({
+  version: 1,
+  status: 'running',
+  turnId: 'not-for-display',
+  source: 'chatbox',
+  round: 2,
+  maxRounds: 8,
+  permissionMode: 'risk',
+  scope: { mode: 'active', targetCount: 1 },
+  approval: { status: 'not_requested', count: 0 },
+  coordination: 'disabled',
+  updatedAt: '2026-01-01T08:00:00Z',
+  stopCode: null,
+  records: [],
+  totals: { pending: 0, running: 0, completed: 0, failed: 0, blocked: 0, cancelled: 0, unknown: 0 },
+  ...overrides,
+});
+
+beforeEach(() => {
+  document.body.innerHTML =
+    '<div id="llmChatPanel"><div id="chatMessages"></div><div class="chat-input-container"><button id="abortChatBtn">Stop</button></div></div>';
+  receipt = null;
+  window.chatManager = { getRuntimeReceipt: vi.fn(() => receipt) };
+  delete window.genomeBrowser;
+});
+afterEach(() => {
+  delete window.chatManager;
+  delete window.i18nManager;
+  delete window.genomeBrowser;
+});
+
+describe('Workflow receipt view', () => {
+  it('does not fabricate a panel before an observed turn and displays running metadata independently of transcript', () => {
+    update();
+    expect(query('#workflowProgressPanel')).toBeNull();
+    receipt = makeReceipt();
+    update();
+    const panel = query('#workflowProgressPanel');
+    expect(panel.dataset.status).toBe('running');
+    expect(panel.textContent).toContain('Observed round / limit2 / 8');
+    expect(panel.textContent).toContain('Recorded scope / targetsActive Tab / 1');
+    expect(panel.textContent).toContain('Recorded approval modeAsk by risk');
+    expect(panel.textContent).toContain('No execution records observed yet.');
+    expect(panel.textContent).toContain('Pause and resume are unavailable.');
+    expect(panel.textContent).not.toContain('not-for-display');
+    expect(panel.nextElementSibling.className).toBe('chat-input-container');
+    expect(query('#chatMessages').textContent).toBe('');
+    expect(panel.querySelectorAll('button')).toHaveLength(0);
+    expect(query('#abortChatBtn')).toBeTruthy();
+  });
+
+  it('shows pending confirmation and reported terminal state without inventing success, keeping one panel', () => {
+    receipt = makeReceipt({ status: 'awaiting_approval', approval: { status: 'pending', count: 2 } });
+    update();
+    const first = query('#workflowProgressPanel');
+    expect(first.dataset.status).toBe('awaiting_approval');
+    expect(first.textContent).toContain('ConfirmationPending · 2');
+    expect(first.textContent).toContain('Review the existing confirmation dialog.');
+    first.open = false;
+    receipt = makeReceipt({
+      status: 'blocked',
+      approval: { status: 'declined', count: 2 },
+      stopCode: 'approval_declined',
+      records: [{ name: 'set_panel_layout', domain: 'chatbox', status: 'blocked', round: 2, updatedAt: 0 }],
+      totals: { blocked: 1, completed: 0 },
+    });
+    update();
+    expect(query('#workflowProgressPanel')).toBe(first);
+    expect(first.open).toBe(false);
+    expect(first.dataset.status).toBe('blocked');
+    expect(first.textContent).toContain('Approval not granted');
+    expect(first.textContent).toContain('set_panel_layout · Blocked');
+    expect(first.textContent).toContain('Blocked: 1');
+    expect(first.textContent).not.toContain('Completed (reported):');
+    expect(first.querySelector('.workflow-progress-state').textContent).toBe('Blocked');
+  });
+
+  it('limits evidence metadata, maps untrusted fields to unknown, and does not render payloads', () => {
+    const untrusted = '<img src=x onerror="alert(1)">';
+    receipt = makeReceipt({
+      status: 'failed',
+      stopCode: untrusted,
+      source: untrusted,
+      maxRounds: null,
+      approval: { status: untrusted, count: 'invalid' },
+      records: Array.from({ length: 10 }, () => ({
+        name: untrusted,
+        domain: untrusted,
+        status: untrusted,
+        round: 'secret',
+        result: 'private result',
+        parameters: 'private parameters',
+        reason: 'private error',
+      })),
+      omittedCount: 2,
+    });
+    update();
+    const panel = query('#workflowProgressPanel');
+    expect(panel.textContent).toContain('Stop reasonUnknown');
+    expect(panel.textContent).toContain('Request sourceUnknown');
+    expect(panel.textContent).toContain('Unverified tool');
+    expect(panel.querySelectorAll('li')).toHaveLength(8);
+    expect(panel.textContent).toContain('Earlier records not shown: 4');
+    expect(panel.innerHTML).not.toContain(untrusted);
+    expect(panel.textContent).not.toContain('private result');
+    expect(panel.textContent).not.toContain('private parameters');
+    expect(panel.textContent).not.toContain('private error');
+  });
+
+  it('clears stale state on receipt reset and reads only the current manager rather than event detail', () => {
+    receipt = makeReceipt({ status: 'completed', stopCode: 'final_response' });
+    update();
+    expect(query('#workflowProgressPanel').dataset.status).toBe('completed');
+    expect(query('#workflowProgressPanel').textContent).toContain('not a plan or scientific validation');
+    receipt = null;
+    update();
+    expect(query('#workflowProgressPanel')).toBeNull();
+    window.chatManager = { getRuntimeReceipt: () => ({ version: 2 }) };
+    update();
+    expect(query('#workflowProgressPanel')).toBeNull();
+    delete window.chatManager;
+    window.genomeBrowser = {
+      chatManager: { getRuntimeReceipt: () => makeReceipt({ status: 'cancelled', stopCode: 'user_cancelled' }) },
+    };
+    update();
+    expect(query('#workflowProgressPanel').textContent).toContain('Cancelled by user');
+  });
+
+  it('re-renders live language changes without adding another panel', () => {
+    receipt = makeReceipt();
+    update();
+    window.i18nManager = { copy: value => (value === 'Workflow progress' ? '工作流进度' : value) };
+    window.dispatchEvent(new CustomEvent('app-language-changed'));
+    expect(document.querySelectorAll('#workflowProgressPanel')).toHaveLength(1);
+    expect(query('.workflow-progress-title').textContent).toBe('工作流进度');
+  });
+});

@@ -418,6 +418,12 @@ The tool directory distinguishes registered tools, tools eligible in the current
 
 Internal workbenches (including Project Manager, Knowledge Base, Research, Molecular Actions and other internal views) expose only their type and limited context metadata, not their private notes, filenames, reports, form data or page content. To share reviewed material from Molecular Actions, choose **Review for ChatBox**, check and edit the excerpt, then **Add to ChatBox draft**. The draft is not sent until you submit it. Sending it may share that text with the configured model provider. Supported citation documents and explicitly attached or approved local documents remain readable subject to the existing scope and file-access rules. Unknown internal tab types are also metadata-only.
 
+#### Workflow progress and execution evidence
+
+Workspace AI and ChatBox show the observed request lifecycle separately from the conversational answer. The workflow summary distinguishes requests in progress, pending approval, blocked, cancelled, failed, completed and unknown outcomes. A completed request or successful tool receipt is not a scientific validation or proof that the user's overall objective was achieved. The panel distinguishes tool/skill/plugin and agent-related records using the existing execution ledger, without exposing private inputs, result payloads or model reasoning. It does not change tool availability, permissions, scope, agent configuration or dispatch behavior.
+
+Review requested changes through the existing ChatBox approval dialog; use the existing Stop control to cancel a running request. A stopped request does not establish that previous operations were undone, and the panel does not automatically retry, resume or run tasks. The summary is local to the current conversation and current request; changing conversations clears the in-memory receipt. Historical chat and existing stored activity are unchanged.
+
 #### Panel layout
 
 Ask ChatBox to move the **sidebar** or **ChatBox** to the left or right, or dock the **Sequence Track** to the right or bottom. For example: “Move ChatBox to the left and dock the sequence track at the bottom.” The `set_panel_layout` tool sets one panel at a time and reports its resulting position. Moving a panel does not show or hide it, and moving a popped-out ChatBox docks the same conversation back into the workspace.
