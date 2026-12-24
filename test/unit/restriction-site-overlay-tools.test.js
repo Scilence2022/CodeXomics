@@ -167,7 +167,9 @@ describe('restriction-site overlay tools', () => {
       activeTurnTarget: {
         activeWindowId: 'other',
         mode: 'selected',
-        scope: { windowIds: ['plasmid-tab', 'another-tab'] },
+        scope: { mode: 'selected', windowIds: ['plasmid-tab', 'another-tab'] },
+        targetIds: ['plasmid-tab', 'another-tab'],
+        windows: [{ windowId: 'plasmid-tab' }, { windowId: 'another-tab' }],
       },
       getCurrentWorkingDirectory: () => null,
     });

@@ -430,7 +430,7 @@ class WorkspaceChatHost {
         <select id="workspacePeer" aria-label="Workspace agent"></select>
         <button type="button" id="askWorkspaceAgent" title="Send the text in the composer to this agent">Ask agent</button>
       </div>
-      <div class="workspace-scope-hint" id="workspaceScopeHint"></div>
+      <div class="workspace-scope-hint" id="workspaceScopeHint" role="status" aria-live="polite"></div>
     `;
 
     chatHeader.insertAdjacentElement('afterend', scopeBar);
@@ -441,16 +441,10 @@ class WorkspaceChatHost {
         const mode = btn.dataset.scopeMode;
         const currentScope = this.chatManager.getWorkspaceScope();
         if (mode === currentScope.mode) return;
-        let nextWindowIds = currentScope.windowIds;
-        if (mode === 'selected' && (!nextWindowIds || nextWindowIds.length === 0)) {
-          // Start with the active tab when the inventory includes read-only pages.
-          const allIds = (this._state.windows || []).map(w => w.windowId);
-          nextWindowIds =
-            currentScope.activeWindowId && currentScope.windows.some(tab => tab.documentKind)
-              ? [currentScope.activeWindowId]
-              : allIds.slice(0, 2);
-        }
-        this.chatManager.setWorkspaceScope({ mode, windowIds: nextWindowIds });
+        // Selecting a mode never picks records on the user's behalf. All Open is
+        // explicit; Select starts empty and requires individual choices.
+        if (this.chatManager.activeTurnTarget || this.chatManager.conversationState?.isProcessing) return;
+        this.chatManager.setWorkspaceScope({ mode, windowIds: [] });
         this.renderScopeBar();
         this.configManager.saveChatCheckpoint();
       });
@@ -562,7 +556,16 @@ class WorkspaceChatHost {
 
   triggerExtractContextToKnowledgeBase() {
     const scope = this.chatManager?.getWorkspaceScope?.() || {};
-    const activeWin = (scope.windows || []).find(w => w.windowId === scope.activeWindowId) || scope.windows?.[0] || null;
+    const activeId = this.scopeActiveId(scope);
+    const activeWin = (scope.windows || []).find(w => w.windowId === activeId) || null;
+    if (
+      this._inventoryUnavailable ||
+      (activeWin && !this.scopeIncludes(scope, activeId)) ||
+      (!activeWin && scope.windows?.length)
+    ) {
+      this.showToast(this.scopeText('Current context is unavailable or outside scope.'), 'warning');
+      return;
+    }
     const boundProject = this.conversation?.projects?.[0]?.name || '';
     const projectPhrase = boundProject ? `project "${boundProject}"` : 'the active project';
     let prompt;
@@ -594,17 +597,8 @@ class WorkspaceChatHost {
       }
       if (response?.datasets?.length) {
         await this.refreshWorkspaceState();
-        const scope = this.chatManager.getWorkspaceScope();
-        const addedIds = response.datasets.map(d => d.windowId);
-        if (scope.mode === 'selected') {
-          const next = new Set([...(scope.windowIds || []), ...addedIds]);
-          this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...next] });
-          this.configManager.saveChatCheckpoint();
-        } else if (scope.mode === 'active') {
-          const baseIds = scope.activeWindowId ? [scope.activeWindowId] : [];
-          this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...new Set([...baseIds, ...addedIds])] });
-          this.configManager.saveChatCheckpoint();
-        }
+        // Loading inventory is not a scope change. The user can explicitly
+        // choose Select and include the new record if desired.
         this.renderScopeBar();
       } else if (!response?.success && response?.error) {
         this.showToast(response.error, 'warning');
@@ -625,15 +619,11 @@ class WorkspaceChatHost {
       const scope = this.chatManager.getWorkspaceScope();
       if (scope.mode === 'selected' && scope.windowIds?.includes(id)) {
         const remaining = scope.windowIds.filter(wid => wid !== id);
-        if (remaining.length > 0) {
-          this.chatManager.setWorkspaceScope({
-            mode: 'selected',
-            windowIds: remaining,
-            bindings: scope.bindings?.filter(b => b.windowId !== id),
-          });
-        } else {
-          this.chatManager.setWorkspaceScope({ mode: 'active', windowIds: [] });
-        }
+        this.chatManager.setWorkspaceScope({
+          mode: 'selected',
+          windowIds: remaining,
+          bindings: scope.bindings?.filter(b => b.windowId !== id),
+        });
         this.configManager.saveChatCheckpoint();
       }
       await this.refreshWorkspaceState();
@@ -646,8 +636,9 @@ class WorkspaceChatHost {
     if (this._capturingSummary || !this.canChangeSession()) return;
     const scope = this.chatManager.getWorkspaceScope();
     const active = scope.windows.find(tab => tab.windowId === scope.activeWindowId);
-    if (!active?.genomeId || scope.mode !== 'active' || this.configManager.config.chat.genomeSummaries?.length >= 8)
+    if (!active?.genomeId || scope.mode !== 'active' || this.configManager.config.chat.genomeSummaries?.length >= 8) {
       return;
+    }
     const revision = this._sessionRevision;
     const previousScope = this.chatManager.workspaceScope;
     this._capturingSummary = true;
@@ -660,10 +651,12 @@ class WorkspaceChatHost {
         previousScope !== this.chatManager.workspaceScope ||
         active.windowId !== this.chatManager.workspaceActiveWindowId ||
         !this.canChangeSession()
-      )
+      ) {
         return;
+      }
       const chat = this.configManager.config.chat;
       chat.genomeSummaries = [...(chat.genomeSummaries || []), response.summary];
+      // The explicit Save and use action selects the new read-only summary only.
       this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [response.summary.windowId] });
       this.configManager.saveChatCheckpoint();
       await this.flushSessionSave();
@@ -680,14 +673,64 @@ class WorkspaceChatHost {
     const chat = this.configManager.config.chat;
     chat.genomeSummaries = chat.genomeSummaries.filter(summary => summary.windowId !== id);
     const scope = this.chatManager.getWorkspaceScope();
-    this.chatManager.setWorkspaceScope({
-      mode: 'selected',
-      windowIds: scope.windowIds,
-      bindings: scope.bindings.filter(binding => binding.windowId !== id),
-    });
+    if (scope.mode === 'selected') {
+      this.chatManager.setWorkspaceScope({
+        mode: 'selected',
+        windowIds: (scope.windowIds || []).filter(windowId => windowId !== id),
+        bindings: (scope.bindings || []).filter(binding => binding.windowId !== id),
+      });
+    }
     this.configManager.saveChatCheckpoint();
     this.flushSessionSave().catch(error => this.reportSaveError(error));
     this.renderScopeBar();
+  }
+
+  scopeText(text, values) {
+    return this.projectPicker?.copy?.(text, values) || window.i18nManager?.copy?.(text, values) || text;
+  }
+
+  scopeActiveId(scope) {
+    const context = scope.activeContext || this._state?.activeContext;
+    if (context) return context.kind === 'none' ? null : context.contextId || null;
+    // Older snapshots still have an explicit active ID; never infer it from list order.
+    return scope.activeWindowId || null;
+  }
+
+  scopeIncludes(scope, id) {
+    if (!id) return false;
+    if (scope.mode === 'all') return true;
+    if (scope.mode === 'selected') return (scope.windowIds || []).includes(id);
+    return id === this.scopeActiveId(scope);
+  }
+
+  scopeContextKind(win) {
+    if (win.documentKind || win.contextKind === 'document') return 'document';
+    if (win.savedSummary) return 'summary';
+    if (win.headlessGenome) return 'background';
+    return win.contextKind || 'genome';
+  }
+
+  scopeContextStatus(scope, win, state) {
+    if (this._inventoryUnavailable) return 'unavailable';
+    if (!this.scopeIncludes(scope, win.windowId)) return 'out_of_scope';
+    if (scope.unresolvedCount && scope.mode === 'selected') return 'unavailable';
+    const activeContext = scope.activeContext || this._state?.activeContext;
+    if (
+      win.metadataStatus === 'unavailable' ||
+      (activeContext?.contextId === win.windowId && activeContext.status === 'unavailable')
+    ) {
+      return 'unavailable';
+    }
+    // Inventory metadata never proves that a record's content was queried.
+    // A cached context status belongs only to the exact scoped target.
+    if (
+      this.scopeContextKind(win) !== 'document' &&
+      (state?.genomeContextTargetWindowId === win.windowId || state?.windowId === win.windowId) &&
+      ['verified', 'verified_empty', 'unavailable', 'not_queried', 'out_of_scope'].includes(state?.genomeContextStatus)
+    ) {
+      return state.genomeContextStatus;
+    }
+    return 'not_queried';
   }
 
   renderScopeBar() {
@@ -695,118 +738,134 @@ class WorkspaceChatHost {
     const pillsContainer = document.getElementById('workspaceScopePills');
     const hintEl = document.getElementById('workspaceScopeHint');
     if (!scopeBar || !pillsContainer || !hintEl || !this.chatManager) return;
-
     this.projectPicker?.renderProjectBar?.();
     const scope = this.chatManager.getWorkspaceScope();
     const windows = Array.isArray(scope.windows) ? scope.windows : [];
-    const activeWindowId = scope.activeWindowId || null;
+    const activeWindowId = this.scopeActiveId(scope);
+    let current = null;
+    try {
+      // Read metadata-only status from already cached state, without a new query.
+      current = this.chatManager.getCurrentState?.({ include_tracks: false, include_data_summary: false });
+    } catch (_) {}
+    const statusText = status =>
+      this.scopeText(
+        {
+          not_queried: 'Not queried',
+          out_of_scope: 'Outside scope',
+          unavailable: 'Context unavailable',
+          verified_empty: 'Verified empty',
+          verified: 'Verified context',
+        }[status] || 'Not queried'
+      );
+    const kindText = kind =>
+      this.scopeText(
+        {
+          document: 'Read-only document',
+          summary: 'Read-only summary',
+          background: 'Read-only background',
+          genome: 'Genome tab',
+        }[kind] || 'Tab'
+      );
     const loadHeadless = document.getElementById('loadHeadlessGenomeBtn');
     if (loadHeadless) {
-      const headlessCount = windows.filter(tab => tab.headlessGenome).length;
+      const count = windows.filter(tab => tab.headlessGenome).length;
       loadHeadless.disabled = Boolean(this._loadingHeadless);
-      loadHeadless.textContent =
-        this.projectPicker.copy('+ Load background genome') + (headlessCount ? ` (${headlessCount})` : '');
-      loadHeadless.title = this.projectPicker.copy(
-        'Load FASTA or GenBank files for read-only sequence and annotation queries without opening a tab.'
+      loadHeadless.textContent = this.scopeText('+ Load background genome') + (count ? ` (${count})` : '');
+      loadHeadless.title = this.scopeText(
+        'Load a background record into inventory. This does not change the selected scope.'
       );
     }
     const save = document.getElementById('saveGenomeSummary');
     const count = this.configManager.config.chat.genomeSummaries?.length || 0;
-    save.hidden = scope.mode !== 'active' || !windows.some(tab => tab.windowId === activeWindowId && tab.genomeId);
-    save.disabled = this._capturingSummary || count >= 8;
-    save.textContent = this.projectPicker.copy('Save and use read-only summary') + ` (${count}/8)`;
-    save.title = this.projectPicker.copy('Keep statistics and chromosome lengths in this chat after closing the tab.');
-
-    scopeBar.querySelectorAll('.workspace-scope-mode-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.scopeMode === scope.mode);
-    });
-
-    pillsContainer.innerHTML = '';
-
-    if (windows.length === 0) {
-      const empty = document.createElement('span');
-      empty.className = 'workspace-scope-empty';
-      empty.textContent = 'No open tabs';
-      pillsContainer.appendChild(empty);
-      hintEl.textContent = scope.unresolvedCount ? 'Selection unavailable. Reopen the selected files.' : '';
-      return;
+    if (save) {
+      save.hidden =
+        scope.mode !== 'active' ||
+        !windows.some(
+          tab => tab.windowId === activeWindowId && tab.genomeId && this.scopeContextKind(tab) === 'genome'
+        );
+      save.disabled = this._capturingSummary || count >= 8 || Boolean(this._inventoryUnavailable);
+      save.textContent = this.scopeText('Save and use read-only summary') + ` (${count}/8)`;
+      save.title = this.scopeText('Keep statistics and chromosome lengths in this chat after closing the tab.');
     }
-
+    scopeBar.querySelectorAll('.workspace-scope-mode-btn').forEach(btn => {
+      const active = btn.dataset.scopeMode === scope.mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+      btn.disabled = Boolean(this._inventoryUnavailable);
+    });
+    pillsContainer.replaceChildren();
+    hintEl.setAttribute('role', 'status');
+    hintEl.setAttribute('aria-live', 'polite');
     const labels = window.workspaceTabLabels(windows);
-    const selectedSet = new Set(scope.windowIds || []);
-    let inScopeCount = 0;
-
+    const scoped = [];
     for (const win of windows) {
-      const isActive = win.windowId === activeWindowId || Boolean(win.isActiveInWorkspace);
-      const isInScope = scope.mode === 'all' || (scope.mode === 'selected' ? selectedSet.has(win.windowId) : isActive);
-      if (isInScope) inScopeCount += 1;
-
+      const isActive = win.windowId === activeWindowId;
+      const isInScope = this.scopeIncludes(scope, win.windowId);
+      const kind = this.scopeContextKind(win);
+      const status = this.scopeContextStatus(scope, win, current);
+      if (isInScope) scoped.push({ win, kind, status });
       const pill = document.createElement('button');
       pill.type = 'button';
       pill.className = `workspace-genome-pill${isInScope ? ' in-scope' : ''}${isActive ? ' is-active' : ''}`;
       pill.dataset.windowId = win.windowId;
+      pill.dataset.contextKind = kind;
+      pill.dataset.contextStatus = status;
+      pill.dataset.inScope = String(isInScope);
+      pill.disabled = Boolean(this._inventoryUnavailable);
       const displayName = labels.get(win.windowId);
-      pill.title =
+      const action =
         scope.mode === 'selected'
-          ? `${isInScope ? 'Remove from' : 'Add to'} chat scope: ${displayName}`
-          : `Focus genome tab: ${displayName}`;
-
-      if (scope.mode === 'selected') {
-        const check = document.createElement('i');
-        check.className = isInScope ? 'fas fa-check-square' : 'far fa-square';
-        check.setAttribute('aria-hidden', 'true');
-        pill.appendChild(check);
-      } else {
-        const dot = document.createElement('span');
-        dot.className = 'workspace-genome-pill-dot';
-        pill.appendChild(dot);
-      }
-
+          ? this.scopeText(isInScope ? 'Remove from scope' : 'Add to scope')
+          : kind === 'genome'
+            ? this.scopeText('Focus tab')
+            : this.scopeText('Choose Select to change scope');
+      const contextLabel = `${kindText(kind)} · ${statusText(status)}`;
+      pill.title = `${action}: ${displayName} · ${contextLabel}`;
+      pill.setAttribute('aria-label', pill.title);
+      if (scope.mode === 'selected') pill.setAttribute('aria-pressed', String(isInScope));
+      const icon = document.createElement(scope.mode === 'selected' ? 'i' : 'span');
+      icon.className =
+        scope.mode === 'selected' ? (isInScope ? 'fas fa-check-square' : 'far fa-square') : 'workspace-genome-pill-dot';
+      icon.setAttribute('aria-hidden', 'true');
       const nameSpan = document.createElement('span');
       nameSpan.className = 'workspace-genome-pill-name';
       nameSpan.textContent = displayName;
-      if (win.documentKind) {
-        pill.title = 'Read-only tab text · ' + displayName;
-      } else if (win.savedSummary) {
-        const label = `${this.projectPicker.copy('Summary')} · ${displayName} · ${new Date(win.capturedAt).toLocaleString()}`;
-        nameSpan.textContent = label;
-        pill.title = label;
-        pill.classList.add('saved-summary');
-      } else if (win.headlessGenome) {
-        const label = `${this.projectPicker.copy('Background')} · ${displayName}`;
-        nameSpan.textContent = label;
-        pill.title = `${label} (${win.format || 'genome'}, ${win.chromosomeCount || 0} chr, ${win.totalFeatures || 0} features)`;
-        pill.classList.add('headless-genome');
-      }
-      pill.appendChild(nameSpan);
-
+      const badge = document.createElement('span');
+      badge.className = 'workspace-context-state';
+      badge.textContent = contextLabel;
+      pill.append(icon, nameSpan, badge);
+      if (win.savedSummary) pill.classList.add('saved-summary');
+      if (win.headlessGenome) pill.classList.add('headless-genome');
       pill.addEventListener('click', async () => {
-        if (scope.mode === 'selected') {
-          // An explicit selection change discards unresolved IDs from a restored session.
-          const live = new Set(windows.map(tab => tab.windowId));
-          const next = new Set(this.chatManager.getWorkspaceScope().windowIds.filter(id => live.has(id)));
-          if (next.has(win.windowId)) {
-            if (next.size > 1) next.delete(win.windowId);
-          } else {
-            next.add(win.windowId);
-          }
+        if (
+          this._inventoryUnavailable ||
+          this.chatManager.activeTurnTarget ||
+          this.chatManager.conversationState?.isProcessing
+        ) {
+          return;
+        }
+        const latest = this.chatManager.getWorkspaceScope();
+        if (!latest.windows?.some(tab => tab.windowId === win.windowId)) return;
+        if (latest.mode === 'selected') {
+          const live = new Set(latest.windows.map(tab => tab.windowId));
+          const next = new Set((latest.windowIds || []).filter(id => live.has(id)));
+          if (next.has(win.windowId)) next.delete(win.windowId);
+          else next.add(win.windowId);
           this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...next] });
           this.renderScopeBar();
           this.configManager.saveChatCheckpoint();
-        } else if (win.headlessGenome || win.documentKind) {
-          this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [win.windowId] });
-          this.renderScopeBar();
-          this.configManager.saveChatCheckpoint();
+        } else if (kind !== 'genome') {
+          // A non-live or read-only item is not an implicit scope switch.
+          this.showToast(this.scopeText('Choose Select to change scope'), 'info');
         } else {
           try {
             await this.ipc?.invoke?.('focus-genome-window', win.windowId);
             await this.refreshWorkspaceState();
           } catch (err) {
-            console.warn('[WorkspaceChatHost] Failed to focus genome tab:', err.message);
+            this.showToast(this.scopeText('Context unavailable'), 'warning');
           }
         }
       });
-
       if (win.savedSummary || win.headlessGenome) {
         const group = document.createElement('span');
         group.className = win.savedSummary ? 'workspace-summary-group' : 'workspace-headless-group';
@@ -814,10 +873,9 @@ class WorkspaceChatHost {
         remove.type = 'button';
         remove.textContent = '×';
         remove.title =
-          this.projectPicker.copy(win.savedSummary ? 'Remove saved summary' : 'Unload background genome') +
-          ' · ' +
-          displayName;
+          this.scopeText(win.savedSummary ? 'Remove saved summary' : 'Unload background genome') + ' · ' + displayName;
         remove.setAttribute('aria-label', remove.title);
+        remove.disabled = Boolean(this._inventoryUnavailable);
         remove.addEventListener('click', () =>
           win.savedSummary ? this.removeGenomeSummary(win.windowId) : this.unloadHeadlessGenome(win.windowId)
         );
@@ -825,41 +883,36 @@ class WorkspaceChatHost {
         pillsContainer.appendChild(group);
       } else pillsContainer.appendChild(pill);
     }
-
-    if (scope.mode === 'active') {
-      const activeWin = windows.find(w => w.windowId === activeWindowId) || windows[0];
-      if (activeWin?.documentKind) {
-        hintEl.textContent =
-          this.projectPicker.copy('Read-only context from the active tab') + ' · ' + labels.get(activeWin.windowId);
-        return;
-      }
-      const name = labels.get(activeWin.windowId);
-      hintEl.innerHTML =
-        windows.length >= 2
-          ? `<span>Targeting active tab: <strong>${this.escapeHtml(name)}</strong></span><span>${windows.length} tabs open</span>`
-          : `<span>Targeting: <strong>${this.escapeHtml(name)}</strong></span>`;
-    } else if (scope.mode === 'all') {
-      hintEl.innerHTML = `<span><strong>${windows.length} tabs</strong> in scope</span>`;
-    } else {
-      if (scope.unresolvedCount || !inScopeCount || inScopeCount !== selectedSet.size) {
-        if (!scope.unresolvedCount && selectedSet.size === 0 && this.conversation?.projects?.length > 0) {
-          hintEl.textContent = this.projectPicker.copy(
-            'No project genomes open. Load project genomes above or select tabs.'
-          );
-        } else {
-          hintEl.textContent = scope.unresolvedCount
-            ? `Selection unavailable. ${scope.unresolvedCount} missing, changed or ambiguous. Reselect tabs to continue.`
-            : 'Selection unavailable. Choose open tabs to continue.';
-        }
-        return;
-      }
-      hintEl.innerHTML = `<span><strong>${inScopeCount} of ${windows.length}</strong> tabs selected</span>`;
-      if (windows.some(tab => tab.savedSummary && selectedSet.has(tab.windowId))) {
-        hintEl.append(this.projectPicker.copy('Saved summaries are read-only. No sequence or live view.'));
-      } else if (windows.some(tab => tab.headlessGenome && selectedSet.has(tab.windowId))) {
-        hintEl.append(this.projectPicker.copy('Background genomes are read-only without a live tab.'));
-      }
+    if (!windows.length) {
+      const empty = document.createElement('span');
+      empty.className = 'workspace-scope-empty';
+      empty.textContent = this.scopeText('No open tabs');
+      pillsContainer.appendChild(empty);
     }
+    let hintStatus = 'not_queried';
+    let hint;
+    if (this._inventoryUnavailable) {
+      hintStatus = 'unavailable';
+      hint = this.scopeText('Workspace inventory unavailable. Refresh to verify context.');
+    } else if (scope.unresolvedCount && scope.mode === 'selected') {
+      hintStatus = 'unavailable';
+      hint = `${this.scopeText('Selection unavailable. Reselect tabs to continue.')} (${scope.unresolvedCount})`;
+    } else if (scope.mode === 'active' && !scoped.length) {
+      hintStatus = 'unavailable';
+      hint = this.scopeText('No active context. Other tabs are outside scope.');
+    } else if (scope.mode === 'selected' && !scoped.length) {
+      hintStatus = 'out_of_scope';
+      hint = this.scopeText('No tabs selected. Choose sources explicitly.');
+    } else if (scoped.length === 1) {
+      const { win, kind, status } = scoped[0];
+      hintStatus = status;
+      hint = `${kindText(kind)}: ${labels.get(win.windowId)} · ${statusText(status)}`;
+    } else {
+      const verified = scoped.filter(item => ['verified', 'verified_empty'].includes(item.status)).length;
+      hint = `${scoped.length} / ${windows.length} ${this.scopeText('records in scope')} · ${verified} ${this.scopeText('verified')}`;
+    }
+    hintEl.dataset.contextStatus = hintStatus;
+    hintEl.textContent = hint;
   }
 
   // The chat view never loads renderer-modular.js, so the data-selectable-text
@@ -1225,6 +1278,7 @@ class WorkspaceChatHost {
     // tool rounds and activity added after the original user message.
     this.configManager.onChatCheckpoint = () => this.scheduleSessionSave();
     this.workspaceApp.onChatTurnComplete = () => {
+      this.renderScopeBar();
       this.flushSessionSave().catch(error => this.reportSaveError(error));
     };
     this.workspaceApp.beforeNewChat = (options = {}) => {
@@ -1270,8 +1324,9 @@ class WorkspaceChatHost {
       !this.chatManager.getTranscriptService().currentSessionMessages().length &&
       !this.configManager.config.chat.genomeSummaries?.length &&
       !this.conversation?.revision
-    )
+    ) {
       return;
+    }
     // Allocate before the first IPC call so overlapping saves cannot fork a session.
     this.conversation ??= new WorkspaceConversation();
     this.conversation.markDirty(this.configManager.config.chat, this.chatManager.getWorkspaceScope());
@@ -1323,7 +1378,12 @@ class WorkspaceChatHost {
     this.configManager.saveChatCheckpoint({ restoringSession: true });
   }
 
-  async openSessionsDrawer(projectId = '') {
+  noteProjectDrawerSelection() {
+    this._projectDrawerGesture = (this._projectDrawerGesture || 0) + 1;
+  }
+
+  async openSessionsDrawer(projectId = '', { fromWorkspaceRequest = false } = {}) {
+    if (!fromWorkspaceRequest) this.noteProjectDrawerSelection();
     this.projectPicker.projectId = projectId;
     document.getElementById('clearAllSessionsBtn').hidden = Boolean(projectId);
     const drawer = document.getElementById('workspaceSessionsDrawer');
@@ -1334,6 +1394,7 @@ class WorkspaceChatHost {
   }
 
   closeSessionsDrawer() {
+    this.noteProjectDrawerSelection();
     document.getElementById('workspaceSessionsDrawer')?.classList.remove('open');
   }
 
@@ -1627,11 +1688,14 @@ class WorkspaceChatHost {
     });
 
     this.ipc.on('workspace-chat:projects-updated', () => {
-      this.projectPicker?.refreshProjects().then(() => {
-        if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
-          return this.renderSessionsList();
-        }
-      }).catch(err => console.warn('[WorkspaceChatHost] Failed to refresh projects:', err?.message || err));
+      this.projectPicker
+        ?.refreshProjects()
+        .then(() => {
+          if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
+            return this.renderSessionsList();
+          }
+        })
+        .catch(err => console.warn('[WorkspaceChatHost] Failed to refresh projects:', err?.message || err));
     });
 
     this._configSyncChain = Promise.resolve();
@@ -1697,11 +1761,38 @@ class WorkspaceChatHost {
     }
   }
 
+  async deliverWorkspaceProjectDrawerRequest(state, request, drawerGesture) {
+    // Main consumes the explicit Project Manager drawer command once. A later
+    // inventory poll must not discard that command with its older tab snapshot.
+    if (
+      state?.success === false ||
+      typeof state?.projectId !== 'string' ||
+      !state.projectId ||
+      request <= (this._lastProjectDrawerRequest || 0) ||
+      drawerGesture !== (this._projectDrawerGesture || 0)
+    ) {
+      return false;
+    }
+    this._lastProjectDrawerRequest = request;
+    await this.openSessionsDrawer(state.projectId, { fromWorkspaceRequest: true });
+    return true;
+  }
+
   async refreshWorkspaceState() {
     if (!this.ipc?.invoke || !this.chatManager) return;
+    const request = (this._inventoryRequest = (this._inventoryRequest || 0) + 1);
+    const drawerGesture = this._projectDrawerGesture || 0;
+    let inventoryReceived = false;
     try {
       const state = await this.ipc.invoke('workspace-chat:get-state');
+      if (request !== this._inventoryRequest) {
+        // Do not apply stale inventory or scope, only the explicit drawer event.
+        await this.deliverWorkspaceProjectDrawerRequest(state, request, drawerGesture);
+        return;
+      }
       if (state && state.success !== false) {
+        inventoryReceived = true;
+        this._inventoryUnavailable = false;
         this._state = state;
         const peer = document.getElementById('workspacePeer');
         if (peer) {
@@ -1715,12 +1806,19 @@ class WorkspaceChatHost {
         }
         this.chatManager.updateWorkspaceWindowsSnapshot(state);
         this.renderScopeBar();
-        if (state.projectId) await this.openSessionsDrawer(state.projectId);
-        else if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
+        const delivered = await this.deliverWorkspaceProjectDrawerRequest(state, request, drawerGesture);
+        if (!delivered && document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
           await this.renderSessionsList();
         }
+      } else {
+        this._inventoryUnavailable = true;
+        this.renderScopeBar();
       }
     } catch (err) {
+      if (request === this._inventoryRequest && !inventoryReceived) {
+        this._inventoryUnavailable = true;
+        this.renderScopeBar();
+      }
       console.warn('[WorkspaceChatHost] Failed to refresh workspace state:', err.message);
     }
   }

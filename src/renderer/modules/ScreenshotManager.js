@@ -11,6 +11,31 @@ class ScreenshotManager {
     '.notification-container .notification-toast',
   ].join(', ');
 
+  // Known live workbench/operation surfaces. Do not collect their pixels,
+  // DOM/form values or interactive controls through generic AI observation.
+  static assertNoProtectedInlinePanel() {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+    const panels = document.querySelectorAll(
+      '#actionReferenceModal, #actionListModal, #sequenceSelectionModal, #sequenceInsertModal, #editGeneModal'
+    );
+    for (const panel of panels) {
+      let hidden = false;
+      for (let node = panel; node && node.nodeType === 1; node = node.parentElement) {
+        const style = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(node) : null;
+        if (node.hidden || style?.display === 'none' || style?.visibility === 'hidden' || style?.opacity === '0') {
+          hidden = true;
+          break;
+        }
+      }
+      if (hidden) continue;
+      const rect = panel.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 &&
+          rect.left < window.innerWidth && rect.top < window.innerHeight) {
+        throw new Error('Internal workspace panels expose metadata only. Close the panel or share reviewed content manually.');
+      }
+    }
+  }
+
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
     this.defaultMaxPixels = 64000000;
@@ -64,6 +89,7 @@ class ScreenshotManager {
         parameters.autoOpen || parameters.auto_open || parameters.openAfterCapture || parameters.open_after_capture
       );
       const aiInitiated = Boolean(parameters.aiInitiated || parameters.ai_initiated || parameters.source === 'ai');
+      if (aiInitiated) ScreenshotManager.assertNoProtectedInlinePanel();
       const requestedTrackType = parameters.trackType || parameters.track_type;
       const quality = this.normalizeQuality(parameters.quality);
       const returnImageData = this.shouldReturnImageData(parameters);
@@ -975,10 +1001,12 @@ class ScreenshotManager {
   }
 
   async invokeCapture(options) {
+    if (options.aiInitiated || options.ai_initiated || options.source === 'ai') ScreenshotManager.assertNoProtectedInlinePanel();
     if (!window.electronAPI?.captureScreenshot) {
       throw new Error('electronAPI.captureScreenshot is unavailable');
     }
     const result = await window.electronAPI.captureScreenshot(options);
+    if (options.aiInitiated || options.ai_initiated || options.source === 'ai') ScreenshotManager.assertNoProtectedInlinePanel();
     if (!result?.success) {
       if (result?.canceled) {
         throw new Error('Screenshot capture was canceled');

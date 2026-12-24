@@ -1134,3 +1134,33 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   border: 0;
   background: transparent;
 }
+
+/* Explicit metadata scope states; a visible tab name is not evidence of data access. */
+.workspace-genome-pill {
+  flex-wrap: wrap;
+  border-radius: 8px;
+  text-align: left;
+}
+.workspace-context-state {
+  color: var(--text-secondary, #6b7280);
+  font-size: 10px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.workspace-genome-pill[data-context-status='out_of_scope'] {
+  opacity: 0.8;
+}
+.workspace-genome-pill[data-context-status='unavailable'] .workspace-context-state,
+.workspace-scope-hint[data-context-status='unavailable'] {
+  color: var(--danger-color, #b45309);
+}
+.workspace-genome-pill[data-context-kind='document'] .workspace-context-state {
+  font-style: italic;
+}
+.workspace-scope-hint {
+  overflow-wrap: anywhere;
+}
+.workspace-tool-blocked-matches {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}

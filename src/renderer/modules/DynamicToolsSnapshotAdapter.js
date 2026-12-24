@@ -1212,6 +1212,9 @@ class DynamicToolsSnapshotAdapter {
     if (typeof name === 'string' && name.includes('.') && this.getPluginCatalogDecision(name).collision) {
       return 'Ambiguous tool identity; resolve the plugin catalog name collision before calling this tool.';
     }
+    if (this.toolsByName.get(name)?.category === 'coordination' && !this.isAgentSystemEnabled(context)) {
+      return `Tool "${name}" is unavailable because workspace agent coordination is disabled.`;
+    }
     if (context.applicationTools && !context.applicationTools.includes(name)) {
       return `Tool "${name}" is registered, but is not available in the current document-tab scope (no genome tab in scope).`;
     }
@@ -1253,7 +1256,7 @@ class DynamicToolsSnapshotAdapter {
     if (hasGenome || (hasData && (genomes.length || !context.workspaceWindows?.length))) {
       required.push('get_current_state', 'get_genome_info', 'get_sequence', 'find_gene_by_name', 'get_viewer_layout');
     }
-    if (context.applicationTools || scoped.some(w => w.documentKind)) {
+    if (!context.documentMetadataOnly && (context.applicationTools || scoped.some(w => w.documentKind))) {
       required.push('read_document');
     }
     if (genomes.length >= 2) {
@@ -1289,7 +1292,7 @@ class DynamicToolsSnapshotAdapter {
 
   getToolDiscoveryGuidance(context) {
     const capabilities = [
-      ['read_document', 'document reading'],
+      ...(context.documentMetadataOnly ? [] : [['read_document', 'document reading']]),
       ['manage_project', 'project management'],
       ['recall_memory', 'long-term memory'],
       ['kb_upsert', 'project knowledge base'],
@@ -1464,11 +1467,14 @@ class DynamicToolsSnapshotAdapter {
    * which never matches a real assembly (E. coli K-12 is "U00096").
    */
   formatChromosomeNames(genomeContext = {}, limit = 25) {
+    const status = genomeContext.genomeContextStatus;
+    if (['not_queried', 'out_of_scope', 'unavailable'].includes(status)) return 'Unknown (not verified)';
+    if (status === 'verified_empty') return 'None (verified empty)';
     const names = Array.isArray(genomeContext.availableChromosomes)
       ? genomeContext.availableChromosomes.filter(Boolean)
       : [];
     if (names.length === 0) {
-      return genomeContext.currentChromosome || 'None (no genome loaded)';
+      return genomeContext.currentChromosome || (status ? 'Unknown (names not verified)' : 'None (no genome loaded)');
     }
     const shown = names.slice(0, limit).join(', ');
     return names.length > limit ? `${shown} (+${names.length - limit} more)` : shown;
@@ -1482,8 +1488,12 @@ class DynamicToolsSnapshotAdapter {
       tool => !builtInTools.includes(tool) && tool.source !== 'plugin' && tool.source !== 'mcp'
     );
     const genomeContext = context.genomeBrowser || {};
-    const visibleTracks = Array.isArray(genomeContext.visibleTracks) ? genomeContext.visibleTracks.join(', ') : 'None';
-    const loadedFiles = Array.isArray(genomeContext.loadedFiles) ? genomeContext.loadedFiles.length : 0;
+    const contextStatus = genomeContext.genomeContextStatus;
+    const contextUnknown = ['not_queried', 'out_of_scope', 'unavailable'].includes(contextStatus);
+    const visibleTracks = contextUnknown ? 'Unknown (not verified)' :
+      Array.isArray(genomeContext.visibleTracks) ? genomeContext.visibleTracks.join(', ') : 'None';
+    const loadedFiles = contextStatus ? genomeContext.loadedFileCount ?? 'Unknown' :
+      Array.isArray(genomeContext.loadedFiles) ? genomeContext.loadedFiles.length : 0;
     const overlays = genomeContext.restrictionSiteOverlays || {};
     const formatSequenceSelection = sel => {
       if (!sel || !sel.active) return null;
@@ -1506,7 +1516,7 @@ class DynamicToolsSnapshotAdapter {
           selectedGene.locusTag && selectedGene.locusTag !== 'Unknown' ? ` (${selectedGene.locusTag})` : ''
         }${selectedGene.position ? ` [${selectedGene.position}${selectedGene.strand ? `, ${selectedGene.strand}` : ''}]` : ''}`
       : null;
-    const displayContext = [
+    const displayContext = contextUnknown ? '' : [
       genomeContext.displayMode && `- Display mode: ${genomeContext.displayMode}`,
       genomeContext.plasmidAnalysisPanel && `- Plasmid analysis panel: ${genomeContext.plasmidAnalysisPanel}`,
       genomeContext.activeViewId && `- Active view ID: ${genomeContext.activeViewId}`,
@@ -1548,7 +1558,7 @@ class DynamicToolsSnapshotAdapter {
       );
     }
 
-    const currentPosition = genomeContext.currentPosition
+    const currentPosition = contextUnknown ? 'Unknown (not verified)' : genomeContext.currentPosition
       ? `${genomeContext.currentPosition.start}-${genomeContext.currentPosition.end}`
       : 'None';
     const availableChromosomes = this.formatChromosomeNames(genomeContext);
@@ -1566,6 +1576,11 @@ class DynamicToolsSnapshotAdapter {
 
     const genomeWindows = this.getGenomeWindows(context);
     let workspaceSection = '';
+    if (context.applicationTools && context.isWorkspaceChat) {
+      const activeTab = (context.workspaceWindows || []).find(w => w.windowId === context.activeWindowId);
+      workspaceSection = `\n- Workspace Chat Scope: ${context.workspaceScope?.mode || 'active'}; active tab kind: ${activeTab?.documentKind || 'document/unknown'}.` +
+        `\n- Open data tabs: ${genomeWindows.length}; none in this turn's data scope. Not queried; no claim about their contents.`;
+    }
     if (!context.applicationTools && (genomeWindows.length >= 2 || (context.isWorkspaceChat && genomeWindows.length >= 1))) {
       const scope = context.workspaceScope || { mode: context.isWorkspaceChat ? 'active' : 'all' };
       const scopedSet = new Set(this.getScopedWindows(context).filter(w => !w.documentKind).map(w => w.windowId));
@@ -1610,13 +1625,13 @@ class DynamicToolsSnapshotAdapter {
 ${introLine}
 
 ## Current Context
-- Chromosome at request start: ${genomeContext.currentChromosome || 'None'}
+${contextStatus ? `- Genome context status: ${contextStatus} (unknown is not empty).\n` : ''}- Chromosome at request start: ${contextUnknown ? 'Unknown (not verified)' : genomeContext.currentChromosome || 'None'}
 - Loaded Chromosome/Contig Names: ${availableChromosomes}
 - Position at request start: ${currentPosition}
 - After navigation, use the latest successful navigation result for the current viewport.
 - Visible Tracks: ${visibleTracks}${displayContext ? `\n${displayContext}` : ''}
 - Loaded Files: ${loadedFiles} files
-- Sequence Length: ${genomeContext.sequenceLength || 'Unknown'}
+- Sequence Length: ${contextStatus ? genomeContext.sequenceLength ?? 'Unknown' : genomeContext.sequenceLength || 'Unknown'}
 - Network Status: ${context.hasNetwork ? 'Connected' : 'Offline'}
 - Authentication: ${context.hasAuth ? 'Authenticated' : 'Not authenticated'}
 - Active Tools: ${activeToolsLine}${workspaceSection}
@@ -1724,8 +1739,8 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     return tools.filter(tool => tool.category === categoryName && tool.name);
   }
 
-  async searchTools(keywords, limit = 10, category = null) {
-    return this.rankRelevantTools(keywords)
+  async searchTools(keywords, limit = 10, category = null, context = {}) {
+    return this.rankRelevantTools(keywords, context)
       .ranked.filter(entry => !category || entry.tool.category === category)
       .slice(0, limit)
       .map(entry => entry.tool);

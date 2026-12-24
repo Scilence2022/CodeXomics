@@ -189,6 +189,15 @@ class VisualPerceptionService {
     return Boolean(llm.supportsVision(selection.providerKey, selection.model));
   }
 
+  assertNoProtectedInlinePanel() {
+    const screenshotClass = typeof window !== 'undefined' && window.ScreenshotManager
+      ? window.ScreenshotManager
+      : typeof module !== 'undefined' && module.exports && typeof require === 'function'
+        ? require('../../ScreenshotManager.js')
+        : null;
+    screenshotClass?.assertNoProtectedInlinePanel();
+  }
+
   normalizeTarget(target) {
     const normalized = String(target || 'current_view')
       .trim()
@@ -1156,6 +1165,7 @@ class VisualPerceptionService {
    * `observe_ui(annotateElements=true)` or specified by viewport `(x, y)`.
    */
   async interactUi(parameters = {}) {
+    this.assertNoProtectedInlinePanel();
     const action = String(parameters.action || '')
       .trim()
       .toLowerCase();
@@ -1378,6 +1388,7 @@ class VisualPerceptionService {
    * Capture raw in-memory image bytes for the requested UI target.
    */
   async captureTargetPixels(target, parameters, detail) {
+    this.assertNoProtectedInlinePanel();
     const screenshotManager = this.app?.screenshotManager;
     if (!screenshotManager) {
       throw new Error('Screenshot manager not available');
@@ -1539,6 +1550,7 @@ class VisualPerceptionService {
    * Main entry point for the `observe_ui` AI tool.
    */
   async observeUi(parameters = {}) {
+    this.assertNoProtectedInlinePanel();
     const target = this.normalizeTarget(parameters.target);
     const detail = this.normalizeDetail(parameters.detail);
     const reason = typeof parameters.reason === 'string' ? parameters.reason.trim().slice(0, 240) : '';
@@ -1571,6 +1583,9 @@ class VisualPerceptionService {
       detail
     );
 
+    // The capture may have been queued while the user opened a workbench.
+    // Discard pixels before annotation, compression, metadata or transcript.
+    this.assertNoProtectedInlinePanel();
     let captureRect = null;
     if (targetElement && typeof targetElement.getBoundingClientRect === 'function') {
       const r = targetElement.getBoundingClientRect();
@@ -1594,6 +1609,7 @@ class VisualPerceptionService {
       interactiveElements ? { elements: interactiveElements, captureRect } : null
     );
 
+    this.assertNoProtectedInlinePanel();
     const uiContext = this.collectUiContext(redactedSensitiveFields);
     const observationId = `obs_${++this.observationCounter}`;
     const probeMetrics = this.analyzeProbePixels(compressed.probe);

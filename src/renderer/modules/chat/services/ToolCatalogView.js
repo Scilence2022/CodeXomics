@@ -7,7 +7,8 @@ class ToolCatalogView {
       userQuery = null,
       query = null,
       tool_name: exactName = null,
-      context = null,
+      // Context supplied in a tool argument is not an authorization source.
+      context: _untrustedContext = null,
     } = parameters;
 
     console.log('📋 [ChatManager] Listing available tools', { category, include_details, format, userQuery });
@@ -18,7 +19,10 @@ class ToolCatalogView {
         tool: 'list_available_tools',
         timestamp: new Date().toISOString(),
         total_tools: 0,
-        total_registered: 0,
+        total_registered: null,
+        total_eligible: null,
+        total_selected: null,
+        blocked_matches: [],
         categories: {},
         tools: [],
         filtered_category: category,
@@ -32,42 +36,77 @@ class ToolCatalogView {
           const fullRegistry = await chat.dynamicTools.getAllTools();
           result.total_registered = Array.isArray(fullRegistry) ? fullRegistry.length : 0;
 
-          // When a user query is supplied and the registry can score relevance, narrow
-          // the listing to the same subset that will actually be offered to the LLM for
-          // this request — otherwise the inventory misleadingly shows every registered
-          // tool no matter what the user asked for.
+          // Rank and diagnose using current trusted context, never the
+          // caller-supplied context field. Eligibility does not grant approval.
+          const availability = chat.getToolAvailabilityContext?.();
+          const trustedContext = { ...chat.getCurrentContextForDynamicTools?.(), ...availability };
+          const blockedReasons = new Map();
+          const registry = new Map(fullRegistry.map(tool => [tool.name, tool]));
+          if (availability && typeof chat.dynamicTools.isToolAvailable === 'function') {
+            for (const tool of fullRegistry) {
+              if (chat.dynamicTools.isToolAvailable(tool.name, availability) === false) {
+                blockedReasons.set(tool.name,
+                  chat.dynamicTools.getToolUnavailabilityReason?.(tool.name, availability) ||
+                  'Tool is not available in the current context.');
+              }
+            }
+            result.total_eligible = fullRegistry.length - blockedReasons.size;
+            result.scope_status = availability.scopeStatus || (availability.applicationTools ? 'document_only' : 'local_or_workspace');
+            if (availability.genomeContextStatus) result.genome_context_status = availability.genomeContextStatus;
+          }
+
+          // A selection is the metadata of an actual model prompt, not the
+          // count of search results. Do not infer one from a fresh query.
+          const advertised = selectedTools ??
+            (chat.conversationState?.isProcessing ? chat.lastSystemPromptMetadata?.selectedTools : null);
+          if (Array.isArray(advertised)) {
+            const names = new Set(advertised.map(tool => tool.name).filter(Boolean));
+            result.total_selected = names.size;
+            result.total_selected_eligible = result.total_eligible == null ? null :
+              [...names].filter(name => registry.has(name) && !blockedReasons.has(name)).length;
+          }
+
           let toolsToList = fullRegistry;
+          let limit = null;
           if (exactName) {
             toolsToList = fullRegistry.filter(tool => tool.name === exactName);
             result.filtered_tool = exactName;
             result.query_filtered = true;
           } else if (query) {
-            toolsToList = await chat.dynamicTools.searchTools(query, chat.getDynamicToolsSelectionLimit(), category);
+            // Preserve blocked matching names for diagnostics, and filter
+            // before truncating eligible results to the listing budget.
+            const configuredLimit = chat.getDynamicToolsSelectionLimit();
+            limit = Number.isInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 10;
+            toolsToList = await chat.dynamicTools.searchTools(query, fullRegistry.length, category, trustedContext);
             result.query_filtered = true;
           } else if (selectedTools) {
-            const definitions = new Map(fullRegistry.map(tool => [tool.name, tool]));
-            toolsToList = selectedTools.map(tool => definitions.get(tool.name)).filter(Boolean);
+            toolsToList = selectedTools.map(tool => registry.get(tool.name)).filter(Boolean);
             result.query_filtered = true;
           } else if (userQuery && typeof chat.dynamicTools.selectRelevantTools === 'function') {
             toolsToList = chat.dynamicTools.selectRelevantTools(
-              userQuery,
-              context || {},
-              chat.getDynamicToolsSelectionLimit()
+              userQuery, trustedContext, chat.getDynamicToolsSelectionLimit(), undefined,
+              { eligible: name => !blockedReasons.has(name) }
             );
             result.query_filtered = true;
           }
 
-          // An exact lookup also advertises the tool for the next round. Match prompt eligibility.
-          const availability = chat.getToolAvailabilityContext?.();
-          for (const tool of toolsToList) {
-            if (availability && chat.dynamicTools.isToolAvailable?.(tool.name, availability) === false) {
-              if (exactName && !result.unavailable_reason) {
-                result.unavailable_reason =
-                  chat.dynamicTools.getToolUnavailabilityReason?.(tool.name, availability) ||
-                  `Tool "${tool.name}" is registered, but is not available in the current context.`;
-              }
-              continue;
+          const candidates = [...new Set(toolsToList.map(tool => tool.name))]
+            .map(name => registry.get(name)).filter(tool => tool && (!category || tool.category === category));
+          if (exactName || query || selectedTools) {
+            // Name and reason only. These are not callable results; never
+            // include schemas or pass them to a later advertisement step.
+            const blocked = candidates.filter(tool => blockedReasons.has(tool.name));
+            result.blocked_match_count = blocked.length;
+            result.blocked_matches = blocked.slice(0, 20)
+              .map(tool => ({ name: tool.name, reason: blockedReasons.get(tool.name) }));
+            if (result.blocked_matches.length) {
+              result.unavailable_reason = exactName
+                ? result.blocked_matches[0].reason
+                : 'Some matching tools are registered but unavailable in the current scope or configuration.';
             }
+          }
+          const eligibleMatches = candidates.filter(tool => !blockedReasons.has(tool.name));
+          for (const tool of limit === null ? eligibleMatches : eligibleMatches.slice(0, limit)) {
             const cat = tool.category || 'uncategorized';
 
             // Skip if category filter is set and doesn't match
@@ -109,10 +148,18 @@ class ToolCatalogView {
       // Fallback or supplement with core tools from getCoreToolsByCategory
       if (!registryLoaded) {
         if (exactName || query) throw new Error('Tool registry unavailable for a filtered lookup');
+        // Core fallback is not evidence that the full registry or eligibility
+        // was verified. Preserve document-only restrictions.
+        const availability = chat.getToolAvailabilityContext?.();
         const coreTools = chat.getCoreToolsInfo(category, include_details);
-        result.categories = coreTools.categories;
-        result.tools = coreTools.tools;
-        result.total_tools = coreTools.total;
+        for (const [key, info] of Object.entries(coreTools.categories)) {
+          const tools = info.tools.filter(tool => !availability?.applicationTools || availability.applicationTools.includes(tool.name));
+          if (!tools.length) continue;
+          result.categories[key] = { ...info, tools, count: tools.length };
+          result.tools.push(...tools);
+        }
+        result.total_tools = result.tools.length;
+        result.scope_status = availability?.scopeStatus;
         console.log(`✅ [ChatManager] Listed ${result.total_tools} tools from core tools`);
       }
 
@@ -227,19 +274,20 @@ class ToolCatalogView {
   /**
    * Format tools list as summary
    */
-  static formatToolsSummary(result) {
-    let message = `📋 **Available Tools Summary**\n\n`;
-    if (result.query_filtered && result.total_registered > result.total_tools) {
-      message +=
-        `**Tools selected for this request:** ${result.total_tools} ` +
-        `(of ${result.total_registered} registered)\n\n`;
-    } else {
-      message += `**Total Tools:** ${result.total_tools}\n\n`;
-    }
+  static formatCatalogDiagnostics(result) {
+    if (result.total_registered == null) return `**Returned tools:** ${result.total_tools} (registry/selection not verified)\n\n`;
+    let message = `**Registered:** ${result.total_registered} · **Scope/config eligible:** ${result.total_eligible ?? 'Unknown'} · **Selected in prompt:** ${result.total_selected ?? 'Not verified'}\n`;
+    const matchLabel = result.total_eligible == null ? 'Returned catalog matches' : 'Returned eligible matches';
+    message += `**${matchLabel}:** ${result.total_tools} (eligibility is not execution approval).\n\n`;
+    if (result.scope_status) message += `Scope: ${result.scope_status}\n`;
+    if (result.genome_context_status) message += `Data context: ${result.genome_context_status}\n`;
+    for (const item of result.blocked_matches || []) message += `- Not callable: ${item.name} — ${item.reason}\n`;
+    if (result.unavailable_reason && !result.blocked_matches?.length) message += `${result.unavailable_reason}\n`;
+    return message + '\n';
+  }
 
-    if (result.total_tools === 0 && result.unavailable_reason) {
-      message += `${result.unavailable_reason}\n`;
-    }
+  static formatToolsSummary(result) {
+    let message = `📋 **Available Tools Summary**\n\n` + this.formatCatalogDiagnostics(result);
 
     for (const [catKey, catInfo] of Object.entries(result.categories)) {
       message += `### ${catInfo.name || catKey} (${catInfo.count} tools)\n`;
@@ -254,12 +302,7 @@ class ToolCatalogView {
    * Format tools list with details
    */
   static formatToolsDetailed(result) {
-    let message = `📋 **Available Tools (Detailed)**\n\n`;
-    message += `**Total Tools:** ${result.total_tools}\n\n`;
-
-    if (result.total_tools === 0 && result.unavailable_reason) {
-      message += `${result.unavailable_reason}\n`;
-    }
+    let message = `📋 **Available Tools (Detailed)**\n\n` + this.formatCatalogDiagnostics(result);
 
     for (const [catKey, catInfo] of Object.entries(result.categories)) {
       message += `### ${catInfo.name || catKey}\n`;
@@ -325,44 +368,59 @@ class ToolCatalogView {
       }
 
       const total = toolsResult.total_tools ?? (Array.isArray(toolsResult.tools) ? toolsResult.tools.length : 0);
-      console.log(`🧰 [ChatManager] Rendering ${total} available tool(s) into thinking process`);
-
       const sourceLabel =
         chat.dynamicToolsEnabled && chat.dynamicTools
           ? t('dynamicToolRegistry', 'Dynamic Tool registry')
           : t('coreToolRegistry', 'core registry');
-      const countLabel =
-        toolsResult.query_filtered && toolsResult.total_registered > total
-          ? t('selectedToolCount', '{{count}} selected for this request, of {{registered}} registered', {
-              count: total,
-              registered: toolsResult.total_registered,
-            })
-          : `${total}`;
-
-      if (!total) {
-        chat.updateThinkingMessage(
-          `<br><span style="color: #888;">🧰 ${escape(t('noRegisteredTools', 'No tools registered in the {{registry}}.', { registry: sourceLabel }))}</span>`
-        );
-        return;
-      }
-
-      const contextService = chat.services && chat.services.context;
+      const registered = Number.isInteger(toolsResult.total_registered) ? toolsResult.total_registered : null;
+      const eligible = Number.isInteger(toolsResult.total_eligible) ? toolsResult.total_eligible : null;
+      const selectedCount = Number.isInteger(toolsResult.total_selected) ? toolsResult.total_selected : null;
+      const counts = [
+        registered === null
+          ? t('registeredCountUnknown', 'Registered count unavailable')
+          : t('registeredCount', '{{count}} registered', { count: registered }),
+        eligible === null
+          ? t('eligibleCountUnknown', 'Eligibility not verified')
+          : t('eligibleCount', '{{count}} eligible', { count: eligible }),
+        selectedCount === null
+          ? t('selectedCountUnknown', 'Selection not verified ({{count}} returned matches)', { count: total })
+          : t('selectedCount', '{{count}} selected', { count: selectedCount }),
+      ].join(' · ');
+      const blocked = Array.isArray(toolsResult.blocked_matches) ? toolsResult.blocked_matches : [];
       let inner = '';
-      if (contextService && typeof contextService.renderAvailableToolsVisualization === 'function') {
-        inner = contextService.renderAvailableToolsVisualization(toolsResult, {
-          title: t('selectedToolsTitle', 'Selected Tools'),
-          categoriesOpen: false,
-        });
+      if (total > 0) {
+        const contextService = chat.services && chat.services.context;
+        if (contextService && typeof contextService.renderAvailableToolsVisualization === 'function') {
+          inner = contextService.renderAvailableToolsVisualization(toolsResult, {
+            title:
+              selectedCount === null
+                ? t('returnedToolsTitle', 'Returned eligible matches')
+                : t('selectedToolsTitle', 'Selected Tools'),
+            categoriesOpen: false,
+          });
+        } else {
+          inner = `<div style="color: #555;">${escape(t('returnedToolsTitle', 'Returned eligible matches'))} (${total})</div>`;
+        }
+      } else if (registered === 0) {
+        inner = `<div>${escape(t('noRegisteredTools', 'No tools registered in the {{registry}}.', { registry: sourceLabel }))}</div>`;
       } else {
-        inner = `<div style="color: #555;">${escape(t('selectedToolsTitle', 'Selected Tools'))} (${total})</div>`;
+        inner = `<div>${escape(t('noEligibleMatches', 'No eligible tool matches for this request. Registered tools may still be outside the current scope.'))}</div>`;
       }
-
+      if (blocked.length) {
+        // Metadata-only diagnostic: no callable schema or execution is added.
+        inner += `<div class="workspace-tool-blocked-matches"><strong>${escape(t('blockedMatches', 'Blocked matches (not callable)'))} (${blocked.length})</strong><ul>`;
+        for (const item of blocked.slice(0, 20)) {
+          inner += `<li>${escape(item?.name || '')}: ${escape(item?.reason || t('scopeBlocked', 'Outside current scope'))}</li>`;
+        }
+        if (blocked.length > 20) {
+          inner += `<li>${escape(t('additionalBlockedMatches', '{{count}} more blocked matches', { count: blocked.length - 20 }))}</li>`;
+        }
+        inner += '</ul></div>';
+      }
       const block =
-        `<br><details style="margin: 6px 0;">` +
-        `<summary style="cursor: pointer; color: #1565C0; font-weight: 600;">` +
-        `🧰 ${escape(t('availableToolsDetails', 'Available tools from {{registry}} ({{counts}}) — click to expand', { registry: sourceLabel, counts: countLabel }))}</summary>` +
+        `<br><details class="workspace-tool-diagnostics" style="margin: 6px 0;">` +
+        `<summary style="cursor: pointer; color: #1565C0; font-weight: 600;">🧰 ${escape(sourceLabel)} · ${escape(counts)}</summary>` +
         `${inner}</details>`;
-
       chat.updateThinkingMessage(block);
     } catch (error) {
       console.warn('[ChatManager] Failed to display available tools in thinking process:', error);

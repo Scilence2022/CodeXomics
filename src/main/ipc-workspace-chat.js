@@ -11,11 +11,14 @@ const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const workspaceHostManager = require('./workspace-host-manager');
+const { describeActiveContext, describeDocumentContext, withPinnedMetadata } = require('./workspace-context-identity');
 const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
 const { FILE_CAPABILITIES, rememberApprovedDialogPaths, assertAllowedFileAccess } = require('./security-utils');
 const {
   readWorkspaceDocumentTab,
+  getWorkspaceDocumentMetadata,
+  INTERNAL_DOCUMENT_ERROR,
   extractDocumentFromBuffer,
   extractDocumentFromFile,
   sliceExtractedDocument,
@@ -138,7 +141,7 @@ function registerWorkspaceChatIpcHandlers({
     return matched;
   }
 
-  function resolveWorkspaceForEvent(event) {
+  function resolveWorkspaceForEvent(event, { strict = false } = {}) {
     const sender = event?.sender;
     if (!sender) return null;
 
@@ -155,15 +158,25 @@ function registerWorkspaceChatIpcHandlers({
       }
     }
 
+    // A document's actual WebContents identifies its host, independently
+    // of the original owner, current focus, title or active genome tab.
+    for (const host of workspaceHostManager.workspaces.values()) {
+      for (const doc of host.documents?.values() || []) {
+        if (!doc.isDestroyed() && doc.webContents === sender) return host;
+      }
+    }
+
     const hostWindow = BrowserWindow?.fromWebContents?.(sender);
     if (hostWindow) {
       const byHost = workspaceHostManager.getWorkspaceForHost?.(hostWindow);
-      if (byHost?.activeViewId) return byHost;
+      if (byHost && (!strict || hostWindow.webContents === sender)) return byHost;
+      if (strict) return null;
       const source = hostWindow.__activeDocument?.source;
       if (source && !source.isDestroyed()) return workspaceHostManager.getWorkspaceForWindowId(source.windowId);
       if (byHost?.viewIds?.length) return byHost;
     }
 
+    if (strict) return null;
     const fallbackWin = typeof getCurrentMainWindow === 'function' ? getCurrentMainWindow() : null;
     if (fallbackWin?.windowId) {
       return workspaceHostManager.getWorkspaceForWindowId?.(fallbackWin.windowId) || null;
@@ -176,14 +189,31 @@ function registerWorkspaceChatIpcHandlers({
     return readWorkspaceDocumentTab(doc, { maxChars: limit });
   }
 
-  function findDocumentByContextId(documentId, workspace) {
-    if (documentId) {
+  function findDocumentByContextId(documentId, workspace, turn) {
+    if (turn) {
+      // Only the explicitly selected document handles pinned at begin-turn.
+      // A new focus, replacement tab or guessed ID cannot widen scope.
+      const allowed = turn.documentTargets || new Set();
+      const id = documentId || (allowed.size === 1 ? [...allowed][0] : null);
+      if (!id || !allowed.has(id)) return null;
       for (const host of workspaceHostManager.workspaces.values()) {
         for (const doc of host.documents.values()) {
-          if (!doc.isDestroyed() && doc.contextId === documentId) return doc;
+          if (
+            !doc.isDestroyed() &&
+            doc.contextId === id &&
+            (!turn.documentHandles || turn.documentHandles.get(id) === doc)
+          )
+            return doc;
         }
       }
       return null;
+    }
+    // Outside a model turn, the sender may read only its own workspace.
+    if (documentId) {
+      return (
+        [...(workspace?.documents?.values?.() || [])].find(doc => !doc.isDestroyed() && doc.contextId === documentId) ||
+        null
+      );
     }
     if (workspace?.activeDocumentId) {
       const activeDoc = workspace.documents?.get?.(workspace.activeDocumentId);
@@ -255,6 +285,18 @@ function registerWorkspaceChatIpcHandlers({
         }
       }
 
+      const workspace = resolveWorkspaceForEvent(event, { strict: true });
+      const turn = turns.get(event?.sender);
+      const doc = findDocumentByContextId(trimmedDocId, workspace, turn);
+      if (trimmedDocId) {
+        if (!doc)
+          return { success: false, error: 'Requested document is unavailable or outside the current workspace scope.' };
+        if (getWorkspaceDocumentMetadata(doc).metadataOnly) return { success: false, error: INTERNAL_DOCUMENT_ERROR };
+        if (trimmedFilePath) return { success: false, error: 'Specify either a documentId or a filePath, not both.' };
+        const snapshot = await readWorkspaceDocumentTab(doc, queryOpts);
+        return { success: true, source: 'tab', ...snapshot };
+      }
+
       if (trimmedFilePath) {
         const cachedByPath = findChatAttachmentByPath(event?.sender, trimmedFilePath);
         if (cachedByPath) {
@@ -275,11 +317,13 @@ function registerWorkspaceChatIpcHandlers({
         return { success: true, source: 'file', ...sliced };
       }
 
-      const workspace = resolveWorkspaceForEvent(event);
-      const doc = findDocumentByContextId(trimmedDocId, workspace);
       if (doc) {
+        if (getWorkspaceDocumentMetadata(doc).metadataOnly) return { success: false, error: INTERNAL_DOCUMENT_ERROR };
         const snapshot = await readWorkspaceDocumentTab(doc, queryOpts);
         return { success: true, source: 'tab', ...snapshot };
+      }
+      if (turn?.documentTargets?.size > 1) {
+        return { success: false, error: 'Multiple scoped documents are available. Specify a documentId.' };
       }
 
       if (!trimmedDocId) {
@@ -320,7 +364,8 @@ function registerWorkspaceChatIpcHandlers({
   }
 
   function agentName(host) {
-    const docTitle = host.documents?.get?.(host.activeDocumentId)?.title;
+    const doc = host.documents?.get?.(host.activeDocumentId);
+    const docTitle = doc ? getWorkspaceDocumentMetadata(doc).title : null;
     const activeEntry = host.activeViewId ? windowRegistry?.get?.(host.activeViewId) : null;
     const rawTitle = docTitle || activeEntry?.genomeName || host.window?.getTitle?.() || '';
     const title = cleanAgentTitle(rawTitle);
@@ -427,7 +472,8 @@ function registerWorkspaceChatIpcHandlers({
 
   function listEnrichedWindows(workspace) {
     const workspaceViewSet = new Set(workspace?.viewIds || []);
-    const activeWorkspaceWindowId = workspace?.activeDocumentId ? null : workspace?.activeViewId;
+    const activeContext = activeContextFor(workspace);
+    const activeWorkspaceWindowId = activeContext.kind === 'genome' ? activeContext.contextId : null;
     const windows = [];
 
     for (const [windowId, entry] of windowRegistry.entries()) {
@@ -452,19 +498,35 @@ function registerWorkspaceChatIpcHandlers({
         isActiveInWorkspace: windowId === activeWorkspaceWindowId,
         inCurrentWorkspace: workspaceViewSet.has(windowId),
         workspaceId: winWorkspace?.workspaceId || null,
+        contextKind: 'genome',
+        ownerWindowId: windowId,
+        ownerStatus: workspaceViewSet.has(windowId) ? 'available' : 'out_of_scope',
+        metadataStatus: windowId === activeWorkspaceWindowId ? 'not_queried' : 'out_of_scope',
+        loadId: entry.loadId || null,
+        fileIdentityStatus:
+          entry.genomeId && entry.loadId && /^[a-f0-9]{64}$/i.test(entry.sourceSha256 || '') ? 'bound' : 'unknown',
       });
     }
 
     for (const host of workspaceHostManager.workspaces.values()) {
       for (const doc of host.documents.values()) {
         if (doc.isDestroyed()) continue;
+        const metadata = getWorkspaceDocumentMetadata(doc);
         windows.push({
           windowId: doc.contextId,
-          title: doc.title,
-          documentKind: doc.kind,
+          title: metadata.title,
+          documentKind: metadata.kind,
+          ...(metadata.metadataOnly ? { metadataOnly: true } : {}),
           workspaceId: host.workspaceId,
           inCurrentWorkspace: host === workspace,
-          isActiveInWorkspace: host === workspace && host.activeDocumentId === doc.id,
+          isActiveInWorkspace:
+            host === workspace && activeContext.kind === 'document' && activeContext.contextId === doc.contextId,
+          ...describeDocumentContext(
+            host,
+            doc,
+            workspaceHostManager.getViewHandle,
+            host === workspace && activeContext.contextId === doc.contextId
+          ),
         });
       }
     }
@@ -495,8 +557,12 @@ function registerWorkspaceChatIpcHandlers({
           isFocused: false,
           isVisible: false,
           isActiveInWorkspace: false,
-          inCurrentWorkspace: true,
+          inCurrentWorkspace: false,
           workspaceId: null,
+          contextKind: 'headless',
+          ownerWindowId: null,
+          ownerStatus: 'not_applicable',
+          metadataStatus: 'out_of_scope',
           headlessGenome: true,
           loadedAt: ds.loadedAt,
           format: ds.format,
@@ -510,13 +576,45 @@ function registerWorkspaceChatIpcHandlers({
     return windows;
   }
 
+  function activeContextFor(workspace) {
+    const context = describeActiveContext(workspace, workspaceHostManager.getViewHandle, id => {
+      const entry = windowRegistry?.get(id);
+      return entry?.window || entry || null;
+    });
+    if (context.kind === 'genome' && context.contextId) {
+      const entry = windowRegistry.get(context.contextId);
+      return {
+        ...context,
+        loadId: entry?.loadId || null,
+        fileIdentityStatus:
+          entry?.genomeId && entry?.loadId && /^[a-f0-9]{64}$/i.test(entry.sourceSha256 || '') ? 'bound' : 'unknown',
+      };
+    }
+    return context;
+  }
+
   function buildWorkspaceState(event) {
-    const workspace = resolveWorkspaceForEvent(event);
+    const workspace = resolveWorkspaceForEvent(event, { strict: true });
+    const activeContext = activeContextFor(workspace);
     const state = workspace ? workspaceHostManager.getWorkspaceChatState(workspace) : null;
+    if (!workspace)
+      return {
+        success: false,
+        error: 'Workspace context is unavailable',
+        workspaceId: null,
+        activeWindowId: null,
+        activeContext,
+        agents: [],
+        windows: [],
+        chatVisible: false,
+        chatDetached: false,
+        chatWidth: workspaceHostManager.CHAT_DEFAULT_WIDTH,
+      };
     return {
       success: true,
-      workspaceId: state?.workspaceId || null,
-      activeWindowId: workspace?.documents?.get(workspace.activeDocumentId)?.contextId || state?.activeWindowId || null,
+      workspaceId: workspace.workspaceId || state?.workspaceId || null,
+      activeWindowId: activeContext.contextId,
+      activeContext,
       agents: [...workspaceHostManager.workspaces.values()]
         .filter(host => host !== workspace && host.agentReady && !host.chatView.webContents.isDestroyed())
         .map(host => ({ id: host.workspaceId, name: agentName(host) })),
@@ -691,7 +789,12 @@ function registerWorkspaceChatIpcHandlers({
 
   ipcMain.handle('workspace-chat:capture-summary', async (event, target) => {
     const workspace = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
-    if (!workspace || !target?.windowId || workspace.activeViewId !== target.windowId) {
+    if (
+      !workspace ||
+      !target?.windowId ||
+      workspace.activeDocumentId != null ||
+      activeContextFor(workspace).contextId !== target.windowId
+    ) {
       return { success: false, error: 'Choose an active genome tab first.' };
     }
     try {
@@ -731,13 +834,33 @@ function registerWorkspaceChatIpcHandlers({
     const loads = new Map(
       ids.map(id => [id, windowRegistry.get(id)?.loadId || headlessGenomeService?.get(id)?.loadId || null])
     );
-    const turn = { id: randomUUID(), targets: new Set(genomeIds), loads, summaries };
+    const turn = {
+      id: randomUUID(),
+      targets: new Set(genomeIds),
+      loads,
+      summaries,
+      documentTargets: new Set(docs.map(doc => doc.contextId)),
+      documentHandles: new Map(docs.map(doc => [doc.contextId, doc])),
+    };
     turn.peers = new Set(state.agents.map(agent => agent.id));
     turn.delegations = 0;
     turn.delegated = Boolean(pendingQuestions.get(incoming.get(event.sender))?.turnId);
     turns.set(event.sender, turn);
     const documentContext = await Promise.all(docs.map(doc => readDocument(doc, Math.floor(16000 / docs.length))));
-    return { ...state, turnId: turn.id, targetIds: ids, documentContext };
+    return {
+      ...state,
+      windows: withPinnedMetadata(state.windows, ids),
+      activeContext: {
+        ...state.activeContext,
+        status:
+          state.activeContext.contextId && !ids.includes(state.activeContext.contextId)
+            ? 'out_of_scope'
+            : state.activeContext.status,
+      },
+      turnId: turn.id,
+      targetIds: ids,
+      documentContext,
+    };
   });
 
   ipcMain.handle('workspace-chat:end-turn', (event, turnId) => {
@@ -947,7 +1070,7 @@ function registerWorkspaceChatIpcHandlers({
     }
 
     const workspace = resolveWorkspaceForEvent(event);
-    const activeWindowId = workspace?.activeViewId || null;
+    const activeWindowId = workspace?.activeDocumentId != null ? null : workspace?.activeViewId || null;
     let targetWindowId;
     if (isBenchmarkTool) {
       const isLive = id => Boolean(id && windowRegistry?.has(id));

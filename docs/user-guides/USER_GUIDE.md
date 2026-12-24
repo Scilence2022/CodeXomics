@@ -408,6 +408,16 @@ The ChatBox is your interface to CodeXomics' multi-agent AI system.
 
 _The ChatBox can drive analyses such as AlphaFold structure lookup, opening an interactive 3D protein viewer for the selected gene._
 
+#### Workspace AI context and scope
+
+Workspace AI separates the active tab from the scope used for a request. Choose **Active**, **Selected**, or **All** in the workspace scope bar. Active means the visible tab, not a previously visible genome hidden behind a document. Selected means the explicitly selected tab identities; an empty or missing selection is not silently replaced by another tab. All deliberately includes the eligible open contexts. A request keeps its captured scope; changing focus does not redirect an already submitted request.
+
+The scope bar differentiates an unqueried context, an unavailable context, a tab outside the selected scope, and an actual verified result (including a verified empty result). An unknown count is not zero. Opening a document or internal tool does not imply access to the associated genome; the owner reference is informational, not a permission grant.
+
+The tool directory distinguishes registered tools, tools eligible in the current scope, and tools actually selected for a request. A blocked tool may have a reason shown without being made callable. No listed count guarantees that the tool has executed.
+
+Internal workbenches (including Project Manager, Knowledge Base, Research, Molecular Actions and other internal views) expose only their type and limited context metadata, not their private notes, filenames, reports, form data or page content. To share reviewed material from Molecular Actions, choose **Review for ChatBox**, check and edit the excerpt, then **Add to ChatBox draft**. The draft is not sent until you submit it. Sending it may share that text with the configured model provider. Supported citation documents and explicitly attached or approved local documents remain readable subject to the existing scope and file-access rules. Unknown internal tab types are also metadata-only.
+
 #### Panel layout
 
 Ask ChatBox to move the **sidebar** or **ChatBox** to the left or right, or dock the **Sequence Track** to the right or bottom. For example: “Move ChatBox to the left and dock the sequence track at the bottom.” The `set_panel_layout` tool sets one panel at a time and reports its resulting position. Moving a panel does not show or hide it, and moving a popped-out ChatBox docks the same conversation back into the workspace.
