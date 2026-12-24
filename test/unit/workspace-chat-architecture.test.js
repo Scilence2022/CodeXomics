@@ -1530,6 +1530,7 @@ describe('Workspace Chat local file utility tools without a genome target', () =
   it('keeps kb_* and memory tools available and local in document-tab Workspace Chat scope', async () => {
     const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
     const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter');
+    const ToolExecutionService = require('../../src/renderer/modules/chat/services/ToolExecutionService');
     const upsertLongTermMemory = vi.fn().mockResolvedValue({
       success: true,
       action: 'created',
