@@ -50,7 +50,7 @@ describe('Renderer icons', () => {
     '#actionsDropdown button',
     '#sidebarRail button',
     '#blastBtn, #searchBtn, #advancedSearchBtn, #zoomInBtn, button[data-view="inspect"], #geneDetailSettingsModal h4:first-child',
-    '#openSettingsCenterBtn, #viewSettingsButton, #toolbarTracks, #customizeGenomeToolbar, button[data-view="display"]',
+    '#openSettingsCenterBtn, #toolbarTracks, #customizeGenomeToolbar, button[data-view="display"]',
     '#actionsMenuBtn, #toggleRestrictionSequenceBtn, #addFeaturesBtn, button[data-view="addFeature"], #newViewButton',
   ])('distinguishes neighboring actions in %s', selector => {
     const controls = [...page.querySelectorAll(selector)];
@@ -71,6 +71,6 @@ describe('Renderer icons', () => {
     expect(new Set(panes.values()).size).toBe(panes.size);
     expect(panes.get('general.toolbar')).toBe(icon('#customizeGenomeToolbar'));
     expect(panes.get('view.tracks')).toBe(icon('#toolbarTracks'));
-    expect(panes.get('general.views')).toBe(icon('#viewSettingsButton'));
+    expect(icon('#viewSettingsButton')).toBe(icon('#viewSettingsModal h3'));
   });
 });
