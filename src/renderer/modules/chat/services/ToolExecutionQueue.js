@@ -1,3 +1,8 @@
+const agentExecutionPolicySettings =
+  typeof module !== 'undefined' && module.exports
+    ? require('../AgentExecutionSettings')
+    : window.AgentExecutionSettings;
+
 class ToolExecutionQueue {
   static createToolExecutionState(originalMessage) {
     return {
@@ -225,6 +230,19 @@ class ToolExecutionQueue {
     const policyBlockedTools = [];
     const approvalBlocks = new Set();
     const plannedToolResults = [];
+    const budgetBlocks = [];
+    const limits = toolExecutionState?.executionSettings || agentExecutionPolicySettings.read(chat.configManager);
+    // Reservations are recorded before dispatch, so a batch cannot overshoot a
+    // limit while waiting for its asynchronous results. The ledger is turn-local.
+    const attempted = toolExecutionState?.records
+      ? toolExecutionState.records.map(record => ({
+          tool: record.tool,
+          key: chat.getToolExecutionKey(record.tool, record.parameters || {}),
+          status: record.status,
+        }))
+      : [...successfulToolExecutionCounts].flatMap(([key, count]) =>
+          Array.from({ length: count }, () => ({ tool: key.split(':')[0], key, status: 'success' }))
+        );
 
     for (const tool of executionFilter.suppressedTools) {
       chat.recordToolExecutionState(toolExecutionState, tool, 'suppressed', {
@@ -249,17 +267,20 @@ class ToolExecutionQueue {
       const approvalReason =
         chat.services?.execution?.getApprovalBlockReason?.(tool.tool_name) ||
         (permission === 'block' ? chat.getReadOnlyToolBlockMessage?.() || 'ChatBox is in Read only mode.' : null);
+      const key = chat.getToolExecutionKey(tool.tool_name, tool.parameters || {});
+      const budgetReason = !approvalReason && agentExecutionPolicySettings.budgetReason(limits, attempted, tool.tool_name, key);
       const shouldAllow =
-        !approvalReason && chat.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
+        !approvalReason && !budgetReason && chat.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
       if (!shouldAllow) {
         console.log(`🚫 [Policy] Blocking execution of: ${tool.tool_name}`);
         chat.showThinkingProcess &&
           chat.updateThinkingMessage(`🚫 Policy blocked: ${tool.tool_name} ${approvalReason || ''}`.trim());
         if (approvalReason) approvalBlocks.add(approvalReason);
+        if (budgetReason) budgetBlocks.push(budgetReason);
         policyBlockedTools.push(tool);
         chat.recordToolExecutionState(toolExecutionState, tool, 'blocked', {
           round: currentRound,
-          reason: approvalReason || 'tool execution policy blocked this call',
+          reason: approvalReason || budgetReason || 'tool execution policy blocked this call',
         });
         continue;
       }
@@ -278,6 +299,7 @@ class ToolExecutionQueue {
       }
       if (permission === 'ask') queuedTool.requiresIntentApproval = true;
       pendingTools.push(queuedTool);
+      attempted.push({ tool: queuedTool.tool_name, key, status: 'queued' });
       plannedToolResults.push({
         tool: queuedTool.tool_name,
         parameters: queuedTool.parameters,
@@ -290,6 +312,7 @@ class ToolExecutionQueue {
       pendingTools,
       suppressedTools: executionFilter.suppressedTools,
       policyBlockedTools,
+      budgetBlocks,
       approvalBlocks: [...approvalBlocks],
     };
   }

@@ -707,3 +707,60 @@ test('workspace file tools restore the directory and publish only verified PDFs'
     server.close();
   }
 });
+
+test('Agent Execution Policy saves validated limits, syncs windows and resets after restart', async () => {
+  await withWorkspace(async ({ launch, getApp }) => {
+    let chat = await launch();
+    const openExecution = async () => {
+      let genome;
+      await expect.poll(() => {
+        genome = getApp().windows().find(p => p.url().includes('/renderer/index.html'));
+        return Boolean(genome);
+      }).toBe(true);
+      await genome.waitForFunction(() => Boolean(window.settingsCenter && window.chatManager?.chatBoxSettingsManager));
+      await genome.evaluate(() => window.settingsCenter.open('ai.agents', { tab: 'execution' }));
+      await expect(genome.locator('#execution-tab')).toBeVisible();
+      return genome;
+    };
+    let genome = await openExecution();
+    const rounds = genome.locator('#functionCallRounds');
+    const timeout = genome.locator('#responseTimeout');
+    const totalCalls = genome.locator('#maxTotalToolCalls');
+    const save = genome.locator('#settingsCenterSaveBtn');
+    await expect(genome.locator('#completionThreshold')).toHaveCount(0);
+    await rounds.fill('101');
+    await save.click();
+    await expect(save).toBeEnabled();
+    expect(await rounds.evaluate(input => input.validity.rangeOverflow)).toBe(true);
+    expect(await genome.evaluate(() => window.chatManager.configManager.get('llm.functionCallRounds'))).not.toBe(101);
+    await rounds.fill('50');
+    await timeout.fill('45');
+    await totalCalls.fill('123');
+    await genome.locator('#enableEarlyCompletion').uncheck();
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect.poll(() => chat.evaluate(() => {
+      const m = window.workspaceChatHost.chatManager;
+      return [
+        m.configManager.get('llm.functionCallRounds'),
+        m.llmConfigManager.getRequestTimeoutMs(),
+        m.configManager.get('llm.maxTotalToolCalls'),
+        m.configManager.get('llm.enableEarlyCompletion'),
+      ];
+    })).toEqual([50, 45000, 123, false]);
+    await getApp().close();
+    chat = await launch();
+    genome = await openExecution();
+    await expect(genome.locator('#functionCallRounds')).toHaveValue('50');
+    await expect(genome.locator('#responseTimeout')).toHaveValue('45');
+    await expect(genome.locator('#maxTotalToolCalls')).toHaveValue('123');
+    await expect(genome.locator('#enableEarlyCompletion')).not.toBeChecked();
+    genome.once('dialog', dialog => dialog.accept());
+    await genome.locator('#resetMultiAgentSettingsBtn').click();
+    await expect(genome.locator('#functionCallRounds')).toHaveValue('10');
+    await expect(genome.locator('#responseTimeout')).toHaveValue('180');
+    await expect(genome.locator('#maxTotalToolCalls')).toHaveValue('200');
+    await expect(genome.locator('#enableEarlyCompletion')).toBeChecked();
+    await expect.poll(() => chat.evaluate(() => window.workspaceChatHost.chatManager.configManager.get('llm.functionCallRounds'))).toBe(10);
+  });
+});

@@ -21,7 +21,7 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 // The shipped loop bounds a turn by `llm.functionCallRounds` (default 10) and
 // has no idea how many steps a request needs. Oracle-derived budgets and
 // "you have N steps left" nudges are grading assistance the app cannot give.
-const PRODUCTION_MAX_ROUNDS = 10;
+const PRODUCTION_MAX_ROUNDS = require('../src/renderer/modules/chat/AgentExecutionSettings.js').defaults().functionCallRounds;
 const PRODUCTION_TOOL_GUIDANCE =
   'These steps are done. Calling one of them again with the same parameters will be rejected. ' +
   'If the request has remaining steps, emit the next tool call(s); otherwise reply with the final answer.';

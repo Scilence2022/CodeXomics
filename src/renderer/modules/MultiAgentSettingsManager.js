@@ -301,14 +301,14 @@ class MultiAgentSettingsManager {
     }
   }
 
-  saveSettings() {
+  async saveSettings() {
     try {
-      this.configManager.set('multiAgentSettings', this.currentSettings);
+      await this.configManager.set('multiAgentSettings', this.currentSettings);
 
       // Sync the multiAgentSystemEnabled setting to ChatBox settings for consistency
       if (window.chatManager && window.chatManager.chatBoxSettingsManager) {
         const enabled = this.currentSettings.multiAgentSystemEnabled;
-        window.chatManager.chatBoxSettingsManager.setSetting('agentSystemEnabled', enabled);
+        await window.chatManager.chatBoxSettingsManager.setSetting('agentSystemEnabled', enabled);
 
         // Update ChatManager's internal state and button
         window.chatManager.agentSystemEnabled = enabled;
@@ -329,6 +329,8 @@ class MultiAgentSettingsManager {
         window.chatManager.saveAgentSystemSettings();
       }
 
+      const persisted = await this.configManager.saveConfig?.({ requireMain: true });
+      if (persisted?.success === false) return false;
       console.log('Agent Settings saved and synced:', this.currentSettings);
       return true;
     } catch (error) {
@@ -551,18 +553,20 @@ class MultiAgentSettingsManager {
    */
   async saveChatBoxOwnedControls() {
     const chatBoxSettings = window.chatManager?.chatBoxSettingsManager;
-    if (!chatBoxSettings || typeof chatBoxSettings.saveSettingsFromForm !== 'function') return;
+    if (!chatBoxSettings || typeof chatBoxSettings.saveSettingsFromForm !== 'function') return false;
 
     try {
-      await chatBoxSettings.saveSettingsFromForm(this.modal);
+      return await chatBoxSettings.saveSettingsFromForm(this.modal);
     } catch (error) {
       console.warn('[AgentSettings] Failed to save ChatBox-owned controls:', error);
+      this.showErrorMessage('Could not save execution settings. Please retry.');
+      return false;
     }
   }
 
-  saveCurrentSettings() {
-    // Model / execution / context / memory controls are stored in chatboxSettings.
-    this.saveChatBoxOwnedControls();
+  async saveCurrentSettings() {
+    // Do not report success or save unrelated state until shared controls validate and persist.
+    if (!await this.saveChatBoxOwnedControls()) return false;
 
     // Collect all settings from UI
     const newSettings = {
@@ -578,7 +582,7 @@ class MultiAgentSettingsManager {
     this.currentSettings = { ...this.currentSettings, ...newSettings };
 
     // Save to config
-    if (this.saveSettings()) {
+    if (await this.saveSettings()) {
       this.showSuccessMessage('Agent settings saved successfully!');
 
       // Emit settings changed event
@@ -592,17 +596,27 @@ class MultiAgentSettingsManager {
           detail: this.currentSettings,
         })
       );
-    } else {
-      this.showErrorMessage('Failed to save settings. Please try again.');
+      return true;
     }
+    this.showErrorMessage('Failed to save settings. Please try again.');
+    return false;
   }
 
-  resetToDefaults() {
-    if (confirm('Are you sure you want to reset all multi-agent settings to defaults?')) {
+  async resetToDefaults() {
+    if (!confirm('Reset Agent Settings to their defaults? ChatBox display and provider settings are kept.')) return false;
+    try {
+      const shared = window.chatManager?.chatBoxSettingsManager;
+      if (!shared?.resetAgentControls) throw new Error('Agent settings are not ready');
+      await shared.resetAgentControls(this.modal);
       this.currentSettings = { ...this.defaultSettings };
       this.loadSettingsToUI();
-      this.saveSettings();
+      if (!await this.saveSettings()) throw new Error('Could not persist agent defaults');
+      window.settingsCenter?.markHostClean?.('agents');
       this.showSuccessMessage('Settings reset to defaults successfully!');
+      return true;
+    } catch (error) {
+      this.showErrorMessage('Could not reset settings. Please retry.');
+      return false;
     }
   }
 

@@ -1146,6 +1146,24 @@ class TurnRequirements {
 
   static getRequestedExecutionCountFallback(originalMessage, toolName) {
     const message = String(originalMessage || '').toLowerCase();
+    // Parse explicit Chinese quantities only for the requested object, not
+    // arbitrary numbers in genomic coordinates or magnification factors.
+    if (['open_new_view', 'create_genome_tab'].includes(toolName)) {
+      const noun = toolName === 'open_new_view' ? '(?:视图|views?)' : '(?:标签页|页签|tabs?)';
+      const match = message.match(new RegExp('([0-9]{1,3}|[一二两三四五六七八九十]{1,3})\\s*(?:个|张|项)?\\s*(?:(?:新的?|额外的?|分析|浏览)\\s*)*' + noun, 'i'));
+      if (match) {
+        const digits = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+        const raw = match[1];
+        let value = Number(raw);
+        if (!Number.isFinite(value)) {
+          if (raw.includes('十')) {
+            const [tens, ones] = raw.split('十');
+            value = (tens ? digits[tens] : 1) * 10 + (ones ? digits[ones] : 0);
+          } else value = digits[raw];
+        }
+        if (Number.isFinite(value)) return Math.max(1, Math.min(value, 20));
+      }
+    }
     const numberWords = {
       once: 1,
       one: 1,

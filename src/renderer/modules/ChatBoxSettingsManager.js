@@ -1,3 +1,8 @@
+const chatBoxExecutionSettings =
+  typeof module !== 'undefined' && module.exports
+    ? require('./chat/AgentExecutionSettings')
+    : window.AgentExecutionSettings;
+
 /**
  * ChatBox Settings Manager
  * Handles all ChatBox-related configuration and settings
@@ -30,7 +35,6 @@ class ChatBoxSettingsManager {
       enableHistorySearch: true,
 
       // Performance settings
-      responseTimeout: 30000, // 30 seconds
       typingIndicatorDelay: 500,
 
       // UI settings
@@ -94,14 +98,8 @@ class ChatBoxSettingsManager {
       agentLLMUseSystemPrompt: true,
       agentLLMEnableFunctionCalling: true,
 
-      // Function Call Settings
-      functionCallRounds: 10,
-      enableEarlyCompletion: true,
-      completionThreshold: 0.7,
-      maxSameToolDifferentParams: 3, // Default limit for different parameters
-      maxSameToolIdenticalParams: 2, // Default limit for identical parameters
-      enableRepeatedOpenNewView: true,
-      maxRepeatedOpenNewViewCalls: 20,
+      // Function Call Settings (canonical llm.*; projected for the form).
+      ...chatBoxExecutionSettings.defaults(),
 
       // ChatBox model selection overrides
       chatboxModelType: 'auto',
@@ -141,6 +139,8 @@ class ChatBoxSettingsManager {
       ],
     };
 
+    this.defaultSettings = structuredClone(this.settings);
+
     // Async initialization - store the promise so callers can await it
     this._initPromise = this.loadSettings();
     this.setupEventListeners();
@@ -168,11 +168,7 @@ class ChatBoxSettingsManager {
     if (this.settings.chatboxLLMProvider === 'anthropic' && typeof LLMConfigManager !== 'undefined') {
       this.settings.chatboxLLMModel = LLMConfigManager.normalizeAnthropicModelId(this.settings.chatboxLLMModel);
     }
-    this.settings.enableRepeatedOpenNewView = this.settings.enableRepeatedOpenNewView !== false;
-    const repeatedViewLimit = Number(this.settings.maxRepeatedOpenNewViewCalls);
-    this.settings.maxRepeatedOpenNewViewCalls = Number.isFinite(repeatedViewLimit)
-      ? Math.max(1, Math.min(Math.trunc(repeatedViewLimit), 20))
-      : 20;
+    delete this.settings.completionThreshold; // Retired keyword confidence heuristic.
 
     // Backward compatibility: migrate llm.systemPrompt to chatboxSettings.customSystemPrompt
     if (!this.settings.customSystemPrompt) {
@@ -183,28 +179,8 @@ class ChatBoxSettingsManager {
       }
     }
 
-    // Sync Function Call Settings from the main LLM configuration
-    const llmFunctionCallRounds = this.configManager.get('llm.functionCallRounds');
-    const llmEnableEarlyCompletion = this.configManager.get('llm.enableEarlyCompletion');
-    const llmCompletionThreshold = this.configManager.get('llm.completionThreshold');
-    const llmMaxDiffParams = this.configManager.get('llm.maxSameToolDifferentParams');
-    const llmMaxIdentParams = this.configManager.get('llm.maxSameToolIdenticalParams');
-
-    if (llmFunctionCallRounds !== undefined) {
-      this.settings.functionCallRounds = llmFunctionCallRounds;
-    }
-    if (llmEnableEarlyCompletion !== undefined) {
-      this.settings.enableEarlyCompletion = llmEnableEarlyCompletion;
-    }
-    if (llmCompletionThreshold !== undefined) {
-      this.settings.completionThreshold = llmCompletionThreshold;
-    }
-    if (llmMaxDiffParams !== undefined) {
-      this.settings.maxSameToolDifferentParams = llmMaxDiffParams;
-    }
-    if (llmMaxIdentParams !== undefined) {
-      this.settings.maxSameToolIdenticalParams = llmMaxIdentParams;
-    }
+    // All execution consumers and this form read the same normalized policy.
+    Object.assign(this.settings, chatBoxExecutionSettings.read(this.configManager));
 
     console.log('🔧 ChatBox settings loaded:', this.settings);
     console.log('🔄 Synced Function Call Settings from LLM config');
@@ -213,38 +189,35 @@ class ChatBoxSettingsManager {
   /**
    * Save settings to config manager
    */
-  async saveSettings() {
-    await this.configManager.set('chatboxSettings', this.settings);
-
-    // Sync Function Call Settings to the main LLM configuration
-    if (Object.prototype.hasOwnProperty.call(this.settings, 'functionCallRounds')) {
-      await this.configManager.set('llm.functionCallRounds', this.settings.functionCallRounds);
+  async saveSettings(changedKeys = Object.keys(this.settings)) {
+    const legacy = this.configManager.get('chatboxSettings', {}) || {};
+    const updates = [];
+    const chatbox = { ...legacy };
+    let chatboxChanged = false;
+    for (const key of changedKeys) {
+      const field = chatBoxExecutionSettings.fields[key];
+      if (field) {
+        const path = 'llm.' + field.key;
+        updates.push([path, this.settings[key], this.configManager.get(path)]);
+      } else {
+        chatbox[key] = this.settings[key];
+        chatboxChanged = true;
+        if (key === 'customSystemPrompt') updates.push(['llm.systemPrompt', this.settings[key], this.configManager.get('llm.systemPrompt')]);
+      }
     }
-    if (Object.prototype.hasOwnProperty.call(this.settings, 'enableEarlyCompletion')) {
-      await this.configManager.set('llm.enableEarlyCompletion', this.settings.enableEarlyCompletion);
+    if (chatboxChanged) updates.push(['chatboxSettings', chatbox, legacy]);
+    try {
+      for (const [path, value] of updates) await this.configManager.set(path, value);
+      // A real persistence failure is not a successful save. ConfigManager
+      // serializes its disk writes and retains field-level editedFields.
+      if (typeof this.configManager?.saveConfig === 'function') {
+        const result = await this.configManager.saveConfig({ requireMain: true });
+        if (result?.success === false) throw new Error('Could not persist Agent/ChatBox settings');
+      }
+    } catch (error) {
+      for (const [path, , previous] of updates.reverse()) await this.configManager.set(path, previous);
+      throw error;
     }
-    if (Object.prototype.hasOwnProperty.call(this.settings, 'completionThreshold')) {
-      await this.configManager.set('llm.completionThreshold', this.settings.completionThreshold);
-    }
-    if (Object.prototype.hasOwnProperty.call(this.settings, 'maxSameToolDifferentParams')) {
-      await this.configManager.set('llm.maxSameToolDifferentParams', this.settings.maxSameToolDifferentParams);
-    }
-    if (Object.prototype.hasOwnProperty.call(this.settings, 'maxSameToolIdenticalParams')) {
-      await this.configManager.set('llm.maxSameToolIdenticalParams', this.settings.maxSameToolIdenticalParams);
-    }
-
-    // Flush to disk before broadcasting so other windows (WorkspaceChatHost /
-    // Genome windows) read the updated chatbox-settings.json instead of stale
-    // pre-debounce data.
-    if (typeof this.configManager?.saveConfig === 'function') {
-      await this.configManager.saveConfig();
-    }
-
-    console.log('💾 ChatBox settings saved:', this.settings);
-    console.log('🔄 Synced Function Call Settings to LLM config');
-    console.log('📊 Current LLM functionCallRounds:', this.configManager.get('llm.functionCallRounds'));
-
-    // Emit settings changed event
     this.emit('settingsChanged', this.settings);
   }
 
@@ -259,13 +232,9 @@ class ChatBoxSettingsManager {
    * Set a specific setting
    */
   async setSetting(key, value) {
-    if (Object.prototype.hasOwnProperty.call(this.settings, key)) {
-      this.settings[key] = value;
-      await this.saveSettings();
-      return true;
-    }
-    console.warn('⚠️ Unknown ChatBox setting:', key);
-    return false;
+    if (!Object.prototype.hasOwnProperty.call(this.settings, key)) return false;
+    await this.updateSettings({ [key]: value });
+    return true;
   }
 
   /** Commit only the permission key; don't overwrite parallel model or display settings. */
@@ -290,20 +259,32 @@ class ChatBoxSettingsManager {
    * Update multiple settings at once
    */
   async updateSettings(newSettings) {
-    let hasChanges = false;
+    const previous = { ...this.settings };
+    const changes = Object.keys(newSettings).filter(key =>
+      Object.prototype.hasOwnProperty.call(previous, key) &&
+      JSON.stringify(previous[key]) !== JSON.stringify(newSettings[key]));
+    if (!changes.length) return false;
 
-    for (const [key, value] of Object.entries(newSettings)) {
-      if (Object.prototype.hasOwnProperty.call(this.settings, key) && this.settings[key] !== value) {
-        this.settings[key] = value;
-        hasChanges = true;
+    for (const key of changes) this.settings[key] = newSettings[key];
+    try {
+      if (changes.some(key => chatBoxExecutionSettings.fields[key])) {
+        const errors = chatBoxExecutionSettings.validate(this.settings);
+        if (errors.length) throw new Error(errors.join('\n'));
       }
+      await this.saveSettings(changes);
+    } catch (error) {
+      this.settings = previous;
+      throw error;
     }
+    return true;
+  }
 
-    if (hasChanges) {
-      await this.saveSettings();
-    }
-
-    return hasChanges;
+  async resetAgentControls(modal) {
+    const defaults = Object.fromEntries(Object.entries(this.defaultSettings).filter(([key]) =>
+      this.findSettingControl(modal, key) || key === 'systemPromptSectionOrder' && modal.querySelector('#systemPromptSectionContainer') ||
+      key === 'toolPriority' && modal.querySelector('#toolPriorityContainer')));
+    await this.updateSettings(defaults);
+    this.populateSettingsForm(modal);
   }
 
   /**
@@ -332,7 +313,6 @@ class ChatBoxSettingsManager {
       enableHistorySearch: true,
 
       // Performance settings
-      responseTimeout: 30000,
       typingIndicatorDelay: 500,
 
       // UI settings
@@ -397,13 +377,7 @@ class ChatBoxSettingsManager {
       agentLLMEnableFunctionCalling: true,
 
       // Function Call Settings
-      functionCallRounds: 10,
-      enableEarlyCompletion: true,
-      completionThreshold: 0.7,
-      maxSameToolDifferentParams: 3,
-      maxSameToolIdenticalParams: 2,
-      enableRepeatedOpenNewView: true,
-      maxRepeatedOpenNewViewCalls: 20,
+      ...chatBoxExecutionSettings.defaults(),
 
       // ChatBox model selection overrides
       chatboxModelType: 'auto',
@@ -442,8 +416,12 @@ class ChatBoxSettingsManager {
       ],
     };
 
-    this.settings = { ...defaultSettings };
-    await this.saveSettings();
+    const controls = typeof document !== 'undefined' && document.getElementById('chatboxSettingsModal');
+    const reset = controls
+      ? Object.fromEntries(Object.entries(defaultSettings).filter(([key]) =>
+          this.findSettingControl(controls, key) || key === 'toolPriority' && controls.querySelector('#toolPriorityContainer')))
+      : Object.fromEntries(Object.entries(defaultSettings).filter(([key]) => !chatBoxExecutionSettings.fields[key]));
+    await this.updateSettings(reset);
 
     // Reset Welcome Examples to default too
     if (window.welcomeExamplesManager) {
@@ -471,9 +449,7 @@ class ChatBoxSettingsManager {
       errors.push('maxHistoryMessages must be a positive number');
     }
 
-    if (typeof this.settings.responseTimeout !== 'number' || this.settings.responseTimeout < 1000) {
-      errors.push('responseTimeout must be at least 1000ms');
-    }
+    errors.push(...chatBoxExecutionSettings.validate(this.settings));
 
     if (typeof this.settings.typingIndicatorDelay !== 'number' || this.settings.typingIndicatorDelay < 0) {
       errors.push('typingIndicatorDelay must be a non-negative number');
@@ -486,15 +462,6 @@ class ChatBoxSettingsManager {
       this.settings.dynamicToolsSelectionLimit > 500
     ) {
       errors.push('dynamicToolsSelectionLimit must be between 1 and 500');
-    }
-
-    if (
-      typeof this.settings.maxRepeatedOpenNewViewCalls !== 'number' ||
-      !Number.isInteger(this.settings.maxRepeatedOpenNewViewCalls) ||
-      this.settings.maxRepeatedOpenNewViewCalls < 1 ||
-      this.settings.maxRepeatedOpenNewViewCalls > 20
-    ) {
-      errors.push('maxRepeatedOpenNewViewCalls must be an integer between 1 and 20');
     }
 
     // Validate enum settings
@@ -1609,17 +1576,9 @@ class ChatBoxSettingsManager {
   /**
    * Populate settings form with current values
    */
-  /**
-   * Resolve a settings control by id.
-   *
-   * Settings stored in `chatboxSettings` are no longer all rendered in the ChatBox
-   * Settings modal — the agent-facing ones (model, execution limits, context/prompt,
-   * memory) now live in the Agent Settings modal. Storage did not move, so this falls
-   * back to a document-wide lookup and both panels drive the same keys. Control ids
-   * are unique across the document, so the fallback is unambiguous.
-   */
+  /** Resolve only within the owning panel; other panes may have unsaved drafts. */
   findSettingControl(modal, id) {
-    return modal?.querySelector(`#${id}`) || (typeof document !== 'undefined' ? document.getElementById(id) : null);
+    return modal?.querySelector('#' + id) || null;
   }
 
   populateSettingsForm(modal) {
@@ -1664,9 +1623,7 @@ class ChatBoxSettingsManager {
           // Update range value display
           const valueDisplay = this.findSettingControl(modal, `${key}Value`);
           if (valueDisplay) {
-            if (key === 'completionThreshold') {
-              valueDisplay.textContent = Math.round(value * 100) + '%';
-            } else if (key === 'chatboxLLMTemperature') {
+            if (key === 'chatboxLLMTemperature') {
               valueDisplay.textContent = value;
             } else {
               valueDisplay.textContent = value;
@@ -1718,9 +1675,7 @@ class ChatBoxSettingsManager {
       const valueDisplay = modal.querySelector(`#${slider.id}Value`);
       if (valueDisplay) {
         slider.addEventListener('input', () => {
-          if (slider.id === 'completionThreshold') {
-            valueDisplay.textContent = Math.round(slider.value * 100) + '%';
-          } else if (slider.id === 'chatboxLLMTemperature') {
+          if (slider.id === 'chatboxLLMTemperature') {
             valueDisplay.textContent = slider.value;
           } else {
             valueDisplay.textContent = slider.value;
@@ -1739,13 +1694,13 @@ class ChatBoxSettingsManager {
     for (const key of Object.keys(this.settings)) {
       if (key === 'toolPriority') {
         // Handle tool priority specially
-        newSettings[key] = this.getToolPriorityFromUI(modal);
+        if (modal.querySelector('#toolPriorityContainer')) newSettings[key] = this.getToolPriorityFromUI(modal);
         continue;
       }
 
       if (key === 'systemPromptSectionOrder') {
         // Handle system prompt section order specially
-        newSettings[key] = this.getSystemPromptSectionOrderFromUI(modal);
+        if (modal.querySelector('#systemPromptSectionContainer')) newSettings[key] = this.getSystemPromptSectionOrderFromUI(modal);
         continue;
       }
 
@@ -1765,7 +1720,7 @@ class ChatBoxSettingsManager {
         if (element.type === 'checkbox') {
           newSettings[key] = element.checked;
         } else if (element.type === 'number') {
-          const value = parseInt(element.value);
+          const value = element.value.trim() === '' ? NaN : Number(element.value);
           if (key === 'responseTimeout') {
             newSettings[key] = value * 1000;
           } else if (key === 'memoryCleanupInterval') {
@@ -1781,6 +1736,19 @@ class ChatBoxSettingsManager {
           newSettings[key] = element.value;
         }
       }
+    }
+
+    // Validate before any config write, including controls with HTML bounds.
+    const tempSettings = { ...this.settings, ...newSettings };
+    const settingsManager = { settings: tempSettings };
+    const errors = this.validateSettings.call(settingsManager);
+    if (Object.keys(this.settings).map(key => this.findSettingControl(modal, key)).some(input =>
+        input && !input.disabled && input.validity && !input.validity.valid)) {
+      errors.push('One or more controls have invalid values.');
+    }
+    if (errors.length > 0) {
+      alert('Settings validation failed:\n' + errors.join('\n'));
+      return false;
     }
 
     // Serialize and save Welcome Examples
@@ -1808,21 +1776,6 @@ class ChatBoxSettingsManager {
       window.welcomeExamplesManager.saveAll(data);
     }
 
-    // Sync customSystemPrompt to llm.systemPrompt for backward compatibility
-    if (newSettings.customSystemPrompt !== undefined) {
-      this.configManager.set('llm.systemPrompt', newSettings.customSystemPrompt);
-    }
-
-    // Validate settings
-    const tempSettings = { ...this.settings, ...newSettings };
-    const settingsManager = { settings: tempSettings };
-    const errors = this.validateSettings.call(settingsManager);
-
-    if (errors.length > 0) {
-      alert('Settings validation failed:\n' + errors.join('\n'));
-      return;
-    }
-
     // Check which settings will change BEFORE updating them
     const changedKeys = [];
     for (const [key, value] of Object.entries(newSettings)) {
@@ -1839,16 +1792,21 @@ class ChatBoxSettingsManager {
       this.showSaveSuccessMessage(newSettings, changedKeys);
 
       // Close modal
-      modal.style.display = 'none';
-      modal.classList.remove('show');
+      if (modal.id === 'chatboxSettingsModal') {
+        modal.style.display = 'none';
+        modal.classList.remove('show');
+      }
     } else {
       // Show no changes message
       this.showNotification('No changes detected. Settings are already up to date.', 'info');
 
       // Close modal
-      modal.style.display = 'none';
-      modal.classList.remove('show');
+      if (modal.id === 'chatboxSettingsModal') {
+        modal.style.display = 'none';
+        modal.classList.remove('show');
+      }
     }
+    return true;
   }
 
   /**
@@ -1906,9 +1864,12 @@ class ChatBoxSettingsManager {
       agentLLMRetryAttempts: 'Agent LLM Retry Attempts',
       agentLLMUseSystemPrompt: 'Agent LLM System Prompt',
       agentLLMEnableFunctionCalling: 'Agent LLM Function Calling',
-      functionCallRounds: 'Maximum Function Call Rounds',
+      functionCallRounds: 'Maximum model rounds per request',
+      maxTotalToolCalls: 'Maximum total tool calls per request',
+      maxSameToolDifferentParams: 'Maximum calls per tool (all parameters)',
+      maxSameToolIdenticalParams: 'Maximum calls per tool with identical parameters',
+      maxFailedToolAttempts: 'Maximum failed attempts with identical parameters',
       enableEarlyCompletion: 'Enable Early Task Completion',
-      completionThreshold: 'Task Completion Confidence Threshold',
       enableRepeatedOpenNewView: 'Allow Explicit Multi-View Requests',
       maxRepeatedOpenNewViewCalls: 'Maximum Views per Explicit Request',
       memorySystemEnabled: 'Memory System',

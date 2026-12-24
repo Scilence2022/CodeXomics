@@ -1,3 +1,8 @@
+const lookupExecutionSettings =
+  typeof module !== 'undefined' && module.exports
+    ? require('../AgentExecutionSettings')
+    : window.AgentExecutionSettings;
+
 class ToolExecutionLookup {
   static cloneToolParameters(parameters = {}) {
     if (!parameters || typeof parameters !== 'object') return {};
@@ -65,14 +70,9 @@ class ToolExecutionLookup {
 
     let maximumRequestedExecutions = 20;
     if (tool.tool_name === 'open_new_view') {
-      const chatboxSettings = chat.configManager?.get('chatboxSettings', {}) || {};
-      if (chatboxSettings.enableRepeatedOpenNewView === false) {
-        return 1;
-      }
-      const configuredLimit = Number(chatboxSettings.maxRepeatedOpenNewViewCalls);
-      if (Number.isFinite(configuredLimit)) {
-        maximumRequestedExecutions = Math.max(1, Math.min(Math.trunc(configuredLimit), 20));
-      }
+      const settings = lookupExecutionSettings.read(chat.configManager);
+      if (!settings.enableRepeatedOpenNewView) return 1;
+      maximumRequestedExecutions = settings.maxRepeatedOpenNewViewCalls;
     }
 
     const requestPlan = chat.getSequentialActionRequirements(originalMessage);

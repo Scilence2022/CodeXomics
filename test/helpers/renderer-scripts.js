@@ -10,7 +10,8 @@ function rendererFiles(entry, feature) {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script defer src="([^"]+\.js)"><\/script>/g)]
     .map(match => match[1])
-    .filter(src => src.startsWith(`modules/${feature}/`) || src === entry);
+    .filter(src => src.startsWith(`modules/${feature}/`) || src === entry ||
+      (feature === 'llm' && src === 'modules/chat/AgentExecutionSettings.js'));
   if (scripts.length < 2 || scripts.at(-1) !== entry) {
     throw new Error(`Expected ${feature} scripts before ${entry} in index.html`);
   }

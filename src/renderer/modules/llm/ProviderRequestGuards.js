@@ -3,7 +3,10 @@
  * reasoning model on a long prompt, short enough that a dead connection cannot
  * pin the round loop open indefinitely. Override with `llm.requestTimeoutMs`.
  */
-const DEFAULT_LLM_REQUEST_TIMEOUT_MS = 180000;
+const executionSettingsForProvider =
+  typeof module !== 'undefined' && module.exports
+    ? require('../chat/AgentExecutionSettings')
+    : window.AgentExecutionSettings;
 
 class ProviderRequestGuards {
   /**
@@ -13,13 +16,10 @@ class ProviderRequestGuards {
    * Per-request wall-clock budget. A provider that accepts the connection and
    * then never answers used to block the round loop forever: there was no
    * timeout anywhere in the non-streaming paths.
-   * @returns {number} milliseconds, or 0 to disable
+   * @returns {number} milliseconds
    */
   static getRequestTimeoutMs(manager) {
-    const configured = manager.configManager?.get('llm.requestTimeoutMs', DEFAULT_LLM_REQUEST_TIMEOUT_MS);
-    const parsed = Number(configured);
-    if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_LLM_REQUEST_TIMEOUT_MS;
-    return parsed;
+    return executionSettingsForProvider.read(manager.configManager).responseTimeout;
   }
 
   /**

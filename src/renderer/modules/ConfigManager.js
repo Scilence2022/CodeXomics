@@ -4,6 +4,9 @@
  * ConfigManager - Comprehensive configuration management for the CodeXomics
  * Handles LLM settings, UI preferences, chat history, and app configurations
  */
+const configExecutionSettings = typeof module !== 'undefined' && module.exports
+  ? require('./chat/AgentExecutionSettings') : globalThis.window?.AgentExecutionSettings;
+
 class ConfigManager {
   /**
    * Top-level sections that hold user preferences but have no config file of
@@ -255,11 +258,6 @@ class ConfigManager {
         systemPrompt: '',
         conversationMemory: 10, // Number of messages to remember
         autoSave: true,
-        functionCallRounds: 6, // Maximum number of function call rounds
-        enableEarlyCompletion: true, // Enable early task completion detection
-        completionThreshold: 0.7, // Confidence threshold for task completion (0.0-1.0)
-        maxSameToolDifferentParams: 3, // Default limit for different parameters
-        maxSameToolIdenticalParams: 2, // Default limit for identical parameters
       },
       ui: {
         theme: 'default',
@@ -665,6 +663,9 @@ class ConfigManager {
         this.config.llm.providers = { ...this.config.llm.providers, ...parsed.providers };
         this.config.llm.currentProvider = parsed.currentProvider;
         if (parsed.modelTypes) this.config.llm.modelTypes = parsed.modelTypes;
+        for (const { key } of Object.values(configExecutionSettings?.fields || {})) {
+          if (Object.hasOwn(parsed, key)) this.config.llm[key] = parsed[key];
+        }
         console.log('LLM configuration loaded from localStorage:', {
           currentProvider: this.config.llm.currentProvider,
           providersCount: Object.keys(this.config.llm.providers).length,
@@ -818,12 +819,13 @@ class ConfigManager {
   /**
    * Save configuration
    */
-  async saveConfig() {
+  async saveConfig({ requireMain = false } = {}) {
     try {
       await this.waitForInitialization();
       if (typeof window !== 'undefined' && window.electronAPI?.saveConfigData) {
         const savedToMain = await this.saveToMainConfig();
         if (savedToMain) return savedToMain;
+        if (requireMain) return { success: false, credentialsPersisted: false };
       }
       return this.saveToLocalStorage();
     } catch (error) {
@@ -1202,6 +1204,8 @@ class ConfigManager {
       providers: this.config.llm.providers,
       modelTypes: this.config.llm.modelTypes,
       currentProvider: this.config.llm.currentProvider,
+      ...Object.fromEntries(Object.values(configExecutionSettings?.fields || {}).filter(({ key }) =>
+        Object.hasOwn(this.config.llm, key)).map(({ key }) => [key, this.config.llm[key]])),
     });
     if (this.config.llm.localCustomConfigs) saveSetting('localCustomConfigs', this.config.llm.localCustomConfigs);
     saveSetting('uiPreferences', this.config.ui);

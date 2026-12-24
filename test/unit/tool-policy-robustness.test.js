@@ -17,6 +17,7 @@ function evaluateRendererGlobal(relativePath, globalName) {
 
 function loadPolicySupport() {
   evaluateRendererGlobal('src/renderer/modules/ParameterUtils.js', 'ParameterUtils');
+  new Function(fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/chat/AgentExecutionSettings.js'), 'utf-8'))();
   evaluateRendererGlobal('src/renderer/modules/chat/services/ToolCapabilityPolicy.js', 'ToolCapabilityPolicy');
   evaluateRendererGlobal('src/renderer/modules/chat/services/ToolExecutionPolicy.js', 'ToolExecutionPolicy');
 }

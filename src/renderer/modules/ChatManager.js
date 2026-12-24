@@ -1,6 +1,7 @@
 const chatModules =
   typeof module !== 'undefined' && module.exports
     ? {
+        AgentExecutionSettings: require('./chat/AgentExecutionSettings'),
         GenomeRegistry: require('../../shared/genome-registry'),
         ToolCallReview: require('./chat/services/ToolCallReview'),
         TurnRequirements: require('./chat/services/TurnRequirements'),
@@ -452,7 +453,6 @@ class ChatManager {
       this.autoScrollToBottom = this.chatBoxSettingsManager.getSetting('autoScrollToBottom', true);
       this.showTimestamps = this.chatBoxSettingsManager.getSetting('showTimestamps', false);
       this.maxHistoryMessages = this.chatBoxSettingsManager.getSetting('maxHistoryMessages', 1000);
-      this.responseTimeout = this.chatBoxSettingsManager.getSetting('responseTimeout', 30000);
 
       // Update agent system settings
       const agentSystemEnabled = this.chatBoxSettingsManager.getSetting('agentSystemEnabled', false);
@@ -5335,11 +5335,10 @@ class ChatManager {
       }
 
       // Get maximum function call rounds from configuration
-      const configuredMaxRounds = Number(this.configManager.get('llm.functionCallRounds', 10));
-      const maxRounds = Number.isFinite(configuredMaxRounds)
-        ? Math.max(1, Math.min(Math.trunc(configuredMaxRounds), 20))
-        : 10;
-      const enableEarlyCompletion = this.configManager.get('llm.enableEarlyCompletion', true);
+      const executionSettings = chatModules.AgentExecutionSettings.read(this.configManager);
+      const maxRounds = executionSettings.functionCallRounds;
+      const enableEarlyCompletion = executionSettings.enableEarlyCompletion;
+      executionData.executionSettings = { ...executionSettings };
       console.log('🔧 Maximum function call rounds from config:', maxRounds);
       console.log('🔧 Early completion enabled:', enableEarlyCompletion);
       console.log('🔧 LLM config raw value:', this.configManager.get('llm.functionCallRounds'));
@@ -5347,7 +5346,7 @@ class ChatManager {
       // Show the detailed thinking process
       this.showThinkingProcess &&
         this.addThinkingMessage(
-          `🔄 <strong>Starting request processing</strong> (max rounds: ${maxRounds})<br>` +
+          `🔄 <strong>Starting request processing</strong> (max rounds: ${maxRounds}, max tools: ${executionSettings.maxTotalToolCalls})<br>` +
             `📝 <strong>User Query:</strong> ${message.substring(0, 200)}${message.length > 200 ? '...' : ''}`
         );
 
@@ -5400,6 +5399,7 @@ class ChatManager {
       let taskCompleted = false;
       const successfulToolExecutionCounts = new Map(); // Track successful tool instances within this user request
       const toolExecutionState = this.createToolExecutionState(message);
+      toolExecutionState.executionSettings = executionSettings;
       const modelIntentCache = new Map();
       const toolReferenceResults = [];
       let lastSuccessfulResults = [];
@@ -5727,6 +5727,9 @@ class ChatManager {
           if (policyBlockedToolCount > 0) {
             this.updateThinkingMessage(`🚫 Policy blocked ${policyBlockedToolCount} tool call(s)`);
           }
+          for (const reason of new Set(pendingExecution.budgetBlocks || [])) {
+            this.updateThinkingMessage('Execution limit: ' + this.escapeHtml(reason));
+          }
         }
 
         if (
@@ -5773,10 +5776,14 @@ class ChatManager {
               toolExecutionState,
               lastSuccessfulResults
             );
+            const budgetReason = pendingExecution.budgetBlocks?.[0] || toolExecutionState.records.find(record =>
+              record.status === 'blocked' && String(record.reason || '').startsWith('Maximum '))?.reason;
+            toolExecutionState.terminationReason = verifiedToolOnlyCompletion
+              ? 'verified tool completion' : budgetReason || (policyBlockedToolCount ? 'tool execution policy' : 'duplicate request limit');
             finalResponse = verifiedToolOnlyCompletion
               ? this.generateCompletionResponseFromToolResults(lastSuccessfulResults, lastSuccessfulTools)
               : policyBlockedToolCount > 0
-                ? 'The requested tool call was blocked by the tool execution policy before every requested step completed.'
+                ? (budgetReason ? budgetReason + '. Some requested steps may be incomplete.' : 'The requested tool call was blocked by the tool execution policy before every requested step completed.')
                 : 'The model repeated a tool call beyond the request limit before every requested step completed.';
             break;
           }
@@ -5869,40 +5876,8 @@ class ChatManager {
           }
         }
 
-        // Check for task completion signals if early completion is enabled
-        // BUT ONLY if there are NO tool calls to execute
-        // The prose heuristic is a fallback, not the primary signal: it is only
-        // honored when the provider stop reason is clean (or absent) and the
-        // response does not itself announce a follow-up action ("I will ...").
-        if (
-          enableEarlyCompletion &&
-          toolsToExecute.length === 0 &&
-          this.isCleanCompletionStop(responseAnalysis) &&
-          responseText.trim() !== '' &&
-          !this.isInterimActionResponse(responseText)
-        ) {
-          const completionResult = this.checkTaskCompletion(responseText);
-          if (completionResult.isCompleted) {
-            console.log('=== TASK COMPLETION DETECTED (NO TOOL CALLS) ===');
-            console.log('Completion reason:', completionResult.reason);
-            console.log('Completion confidence:', completionResult.confidence);
-            console.log('================================================');
-
-            taskCompleted = true;
-            finalResponse = completionResult.summary || responseText;
-            toolExecutionState.terminationReason = 'completion heuristic';
-            this.showNotification(
-              `Task completed early (Round ${currentRound}/${maxRounds}): ${completionResult.reason}`,
-              'success'
-            );
-            break;
-          }
-        } else if (toolsToExecute.length > 0) {
-          console.log('=== TOOL CALLS FOUND - SKIPPING EARLY COMPLETION CHECK ===');
-          console.log('Tool calls take priority over completion detection');
-          console.log('=========================================================');
-        }
-
+        // Clean provider stops and verified tool receipts, not prose keywords,
+        // determine completion. Tool calls always take priority.
         if (toolsToExecute.length > 0) {
           console.log(`=== ${toolsToExecute.length} TOOL CALL(S) DETECTED ===`);
           console.log(
@@ -6118,6 +6093,7 @@ class ChatManager {
               // A recording receipt proves submission only. Let the provider
               // inspect its arguments and finish the turn through normal replay.
               const shouldTerminateEarly =
+                enableEarlyCompletion &&
                 (this.benchmarkAutomationActive !== true || !this.callOnlyTools?.size) &&
                 (!needsLocalizedReply || currentRound === maxRounds) &&
                 this.hasSuccessfulExecutionForRequest(toolExecutionState) &&
@@ -6289,6 +6265,13 @@ class ChatManager {
         this.lastExecutionData.finalResponse =
           finalResponse || 'I completed the requested actions. Please let me know if you need anything else.';
         this.lastExecutionData.terminationReason = toolExecutionState.terminationReason;
+        this.lastExecutionData.blockedBudgetReasons = [...new Set(toolExecutionState.records.filter(record =>
+          record.status === 'blocked' && String(record.reason || '').startsWith('Maximum ')).map(record => record.reason))];
+        this.lastExecutionData.toolAttemptCount = toolExecutionState.records.filter(record =>
+          ['queued', 'running', 'success', 'failed'].includes(record.status)).length;
+        if (this.showThinkingProcess && toolExecutionState.terminationReason) {
+          this.updateThinkingMessage('Stop reason: ' + this.escapeHtml(toolExecutionState.terminationReason));
+        }
         console.log('📊 Execution data for benchmark:', this.lastExecutionData);
       }
 
@@ -7261,18 +7244,6 @@ class ChatManager {
 
   processSystemPromptVariables(systemPrompt) {
     return chatModules.PromptSections.processSystemPromptVariables(this, systemPrompt);
-  }
-
-  /**
-   * Check if the LLM response indicates task completion
-   * Returns an object with completion status and details
-   */
-  checkTaskCompletion(response) {
-    if (!this.services || !this.services.context) {
-      console.error('[ChatManager] context not initialized');
-      return;
-    }
-    return this.services.context.checkTaskCompletion(response);
   }
 
   /**
