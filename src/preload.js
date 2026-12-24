@@ -34,6 +34,7 @@ const allowedInvokeChannels = [
   'write-file',
   'read-file',
   'configure-genome-cache',
+  'genome-cache:status',
   'sam-reader:get-region',
   'sam-reader:cancel-region',
   'get-file-info',
@@ -141,6 +142,10 @@ const allowedInvokeChannels = [
   'read-document',
   'parse-chat-attachment',
   'storage:chat-sessions:health',
+  'project-defaults:read',
+  'project-defaults:choose-directory',
+  'project-defaults:update',
+  'project-defaults:open-maintenance',
   'storage:chat-sessions:switch',
   'memory:health',
   'memory:list',
@@ -554,6 +559,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Project Manager APIs
   selectProjectDirectory: () => ipcRenderer.invoke('selectProjectDirectory'),
+  getGenomeCacheStatus: () => ipcRenderer.invoke('genome-cache:status'),
+  getProjectDefaults: () => ipcRenderer.invoke('project-defaults:read'),
+  chooseProjectDefaultDirectory: () => ipcRenderer.invoke('project-defaults:choose-directory'),
+  updateProjectDefaults: patch => ipcRenderer.invoke('project-defaults:update', patch),
+  openProjectStorageMaintenance: () => ipcRenderer.invoke('project-defaults:open-maintenance'),
   selectProjectFile: () => ipcRenderer.invoke('selectProjectFile'),
   selectMultipleFiles: () => ipcRenderer.invoke('selectMultipleFiles'),
   // Resolve the on-disk path of a dropped File object (Electron >= 32 removed File.path)

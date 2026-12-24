@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Add Projects & Storage settings: persistent future-project defaults and interactive import mode; move existing workspace storage diagnostics and cache controls, distinguish configuration export from data backup.
+
 - Simplify the Options menu to Settings and five direct links to the Model Providers, ChatBox, Agents, Skills and MCP Servers pages. General settings remain in the full Settings window; platform-specific Settings shortcuts and existing settings entry points are retained.
 
 - Regenerate every application icon from one source with `npm run icons:build`. The macOS icon now follows the Apple icon grid, so it shows at the same size as other apps in the Dock, and includes the 1024px Retina size it was missing. Windows builds use a real multi-size `build/icon.ico`, the background noise in the artwork is cleaned up, and the documentation site loads a 64px favicon instead of the 1024px logo. Duplicate and unused icon files are removed.

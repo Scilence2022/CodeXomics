@@ -6874,10 +6874,10 @@ Supported formats:
               <div class="settings-section" id="workspaceStorageSettingsSection">
                 <h4 data-i18n-copy><i class="fas fa-database"></i> Workspace SQLite Storage</h4>
                 <p class="help-text" data-i18n-copy>
-                  Manage local SQLite storage backends for projects, chat sessions (FTS5), and persistent long-term
-                  memory. Switching between JSON and SQLite is lossless and reversible.
+                  Inspect local project catalog, chat sessions and shared Memory & Knowledge storage. Project catalog maintenance is in Project Manager. File cache is separate and held in memory.
                 </p>
                 <div id="workspaceStorageStatusList"></div>
+                <p id="workspaceFileCacheStatus" class="help-text" role="status"></p>
                 <div class="form-group" style="margin-top: 8px">
                   <button type="button" id="refreshWorkspaceStorageBtn" class="btn btn-secondary" data-i18n-copy>
                     Refresh Storage Status

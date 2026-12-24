@@ -158,7 +158,8 @@ class StorageMemorySettingsManager {
         !window.confirm?.(
           'Clear all global and project long-term memories (regardless of filters)? Knowledge Base and unclassified legacy records will be kept. This cannot be undone.'
         )
-      ) return;
+      )
+        return;
       this.editingMemoryId = null;
       const result = await window.electronAPI.clearLongTermMemories({ domain: 'memory' });
       if (result?.success === false) this.showMemoryError(result.error || 'Could not clear memories.');
@@ -374,7 +375,7 @@ class StorageMemorySettingsManager {
     }
     container.textContent = 'Loading storage status...';
 
-    const [projHealth, chatHealth, memHealth] = await Promise.all([
+    const [projHealth, chatHealth, memHealth, cacheHealth] = await Promise.all([
       api.getProjectStorageHealth
         ? api.getProjectStorageHealth().catch(e => ({ success: false, error: e.message }))
         : null,
@@ -384,8 +385,14 @@ class StorageMemorySettingsManager {
       api.getLongTermMemoryHealth
         ? api.getLongTermMemoryHealth().catch(e => ({ success: false, error: e.message }))
         : null,
+      api.getGenomeCacheStatus?.().catch(() => null),
     ]);
 
+    const cacheStatus = document.getElementById('workspaceFileCacheStatus');
+    if (cacheStatus)
+      cacheStatus.textContent = cacheHealth
+        ? `File cache (current window RAM): ${cacheHealth.enabled ? 'Enabled' : 'Disabled'} · ${this.formatBytes(cacheHealth.bytes)} of ${this.formatBytes(cacheHealth.limit)} · ${cacheHealth.entries} entries`
+        : 'File cache usage unavailable';
     container.textContent = '';
     const cards = [
       {
@@ -394,11 +401,15 @@ class StorageMemorySettingsManager {
         detail: projHealth?.success
           ? `${String(projHealth.backend || 'json').toUpperCase()} · ${projHealth.ok ? 'Healthy' : projHealth.error || 'Error'} · ${this.formatBytes(projHealth.diskBytes)} · ${projHealth.activeProjects ?? 0} projects / ${projHealth.revisions ?? 0} revisions`
           : projHealth?.error || 'Unavailable',
-        onSwitch: action => api.switchProjectStorageBackend?.(action),
-        onCompact:
-          projHealth?.success && projHealth.backend === 'sqlite' && projHealth.ok
-            ? () => api.compactProjectStorage?.({ keepRevisions: 20, vacuum: true })
-            : null,
+        location:
+          projHealth?.backend === 'sqlite' && projHealth.databaseId
+            ? `Application data / workspace-storage / ${projHealth.databaseId}`
+            : projHealth?.backend === 'json'
+              ? 'Application data / projects.json and recent-projects.json'
+              : 'Location unavailable',
+        maintenance: true,
+        onSwitch: null,
+        onCompact: null,
       },
       {
         title: 'Chat Sessions (FTS5)',
@@ -406,6 +417,12 @@ class StorageMemorySettingsManager {
         detail: chatHealth?.success
           ? `${String(chatHealth.backend || 'json').toUpperCase()} · ${chatHealth.ok ? 'Healthy' : chatHealth.error || 'Error'} · ${this.formatBytes(chatHealth.diskBytes)} · ${chatHealth.sessionCount ?? 0} sessions`
           : chatHealth?.error || 'Unavailable',
+        location:
+          chatHealth?.backend === 'sqlite' && chatHealth.databaseId
+            ? `Application data / workspace-storage / ${chatHealth.databaseId} / chat-sessions.sqlite`
+            : chatHealth?.backend === 'json'
+              ? 'Application data / workspace-chat-sessions.json'
+              : 'Location unavailable',
         onSwitch: action => api.switchChatSessionStorage?.(action),
         onCompact: null,
       },
@@ -419,6 +436,7 @@ class StorageMemorySettingsManager {
                 : `${memHealth.memoryCount ?? 0} records`
             }`
           : memHealth?.error || 'Unavailable',
+        location: 'Application data / workspace-storage / long-term-memory.sqlite (shared database)',
         onSwitch: null,
         onCompact: null,
       },
@@ -444,12 +462,29 @@ class StorageMemorySettingsManager {
       meta.textContent = item.detail;
       info.appendChild(title);
       info.appendChild(meta);
+      if (item.location) {
+        const location = document.createElement('small');
+        location.className = 'help-text';
+        location.textContent = item.location;
+        info.appendChild(location);
+      }
       row.appendChild(info);
 
       const actions = document.createElement('div');
       actions.style.display = 'flex';
       actions.style.gap = '6px';
 
+      if (item.maintenance && api.openProjectStorageMaintenance) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-secondary';
+        button.textContent = 'Project Manager Maintenance…';
+        button.addEventListener('click', async () => {
+          const result = await api.openProjectStorageMaintenance();
+          if (!result?.success) meta.textContent = result?.error || 'Project Manager unavailable';
+        });
+        actions.appendChild(button);
+      }
       if (item.onSwitch && item.health?.success) {
         let action = null;
         let label = '';
@@ -473,6 +508,7 @@ class StorageMemorySettingsManager {
           btn.className = 'btn btn-secondary';
           btn.textContent = label;
           btn.addEventListener('click', async () => {
+            if (!confirm('Switch chat session storage backend? Existing chat sessions will be retained.')) return;
             btn.disabled = true;
             await item.onSwitch(action);
             await this.refreshStorageStatus();

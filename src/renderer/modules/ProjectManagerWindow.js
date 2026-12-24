@@ -215,7 +215,11 @@ class ProjectManagerWindow {
         if (dirResult.success && documentsPath) {
           // `process.env`/`navigator.platform` are unavailable or deprecated in
           // a context-isolated renderer — paths come from the main process.
-          const defaultLocation = ProjectUtils.joinPath(documentsPath, dirResult.directoryName);
+          const preferences = await window.electronAPI.getProjectDefaults?.();
+          const defaultLocation =
+            preferences?.success && preferences.directory
+              ? preferences.directory
+              : ProjectUtils.joinPath(documentsPath, dirResult.directoryName);
           this.defaultProjectsDir = defaultLocation;
           const locationInput = document.getElementById('projectLocation');
           if (locationInput && !locationInput.value) locationInput.value = defaultLocation;
@@ -1026,7 +1030,7 @@ class ProjectManagerWindow {
           this.pendingFilesToAdd = result.filePaths;
           this.pendingAddFolder = targetFolder;
           this.pendingAddProject = project;
-          this.populateAddFilesModal(result.filePaths);
+          await this.populateAddFilesModal(result.filePaths);
           this.showModal('addFilesModal');
         }
       } else {
@@ -1050,7 +1054,15 @@ class ProjectManagerWindow {
   /**
    * Populate the Add Files modal with the staged selection
    */
-  populateAddFilesModal(filePaths) {
+  async populateAddFilesModal(filePaths) {
+    try {
+      const preferences = await window.electronAPI?.getProjectDefaults?.();
+      const mode = preferences?.success && preferences.importMode === 'reference' ? 'reference' : 'copy';
+      const radio = document.querySelector(`input[name="fileHandling"][value="${mode}"]`);
+      if (radio) radio.checked = true;
+    } catch {
+      /* Preserve the existing copy default when unavailable. */
+    }
     const listElement = document.getElementById('selectedFilesList');
     if (!listElement) return;
 
@@ -3937,7 +3949,10 @@ System Information:
   /**
    * Create new project (for menu system)
    */
-  createNewProject() {
+  async createNewProject() {
+    const location = document.getElementById('projectLocation');
+    if (location) location.value = '';
+    await this.setDefaultProjectLocation();
     this.showModal('newProjectModal');
     document.getElementById('projectName')?.focus();
   }
@@ -3993,7 +4008,7 @@ System Information:
       this.pendingFilesToAdd = filePaths;
       this.pendingAddFolder = [...this.currentPath];
       this.pendingAddProject = this.currentProject;
-      this.populateAddFilesModal(filePaths);
+      await this.populateAddFilesModal(filePaths);
       this.showModal('addFilesModal');
     });
   }

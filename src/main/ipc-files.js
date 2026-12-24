@@ -33,6 +33,16 @@ function registerFilesIpcHandlers({
     }
   });
 
+  ipcMain.handle('genome-cache:status', event => {
+    const cache = caches.get(event.sender);
+    return {
+      enabled: Boolean(cache?.limit),
+      bytes: cache?.bytes ?? 0,
+      limit: cache?.limit ?? 0,
+      entries: cache?.entries.size ?? 0,
+    };
+  });
+
   // IPC handlers
   ipcMain.handle('read-file', async (event, filePath) => {
     try {
@@ -216,7 +226,9 @@ function registerFilesIpcHandlers({
       // Diagnostics must never create a directory or grant new permissions.
       if (options.inspectOnly) {
         const physical = assertAllowedFileAccess(app, resolvedPath, {
-          operation: 'inspect working directory', capability: FILE_CAPABILITIES.WRITE, resolvePhysical: true,
+          operation: 'inspect working directory',
+          capability: FILE_CAPABILITIES.WRITE,
+          resolvePhysical: true,
         });
         if (physical === path.parse(physical).root) throw new Error('Filesystem root is not a working directory');
         if (!(await fs.promises.stat(physical)).isDirectory()) throw new Error('Expected a directory');

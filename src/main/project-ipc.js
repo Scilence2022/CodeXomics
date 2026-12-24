@@ -13,6 +13,12 @@
 const { ipcMain, dialog, app, BrowserWindow, shell } = require('electron');
 const { randomUUID } = require('crypto');
 const { TextDecoder } = require('node:util');
+const {
+  readProjectDefaults,
+  writeProjectDefaults,
+  directoryIdentity,
+  isSelectedProjectDirectory,
+} = require('./project-defaults');
 const path = require('path');
 const fs = require('fs');
 const { updateRecentProjectsMenu, updateProjectManagerMenuState } = require('./menu-builder');
@@ -160,6 +166,75 @@ function registerProjectIpcHandlers(deps) {
       deps.currentActiveWindow = win;
     }
   };
+
+  const projectDefaultsSender = event =>
+    isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html')) ||
+    isMainFrameAtFile(event, path.join(__dirname, '..', 'project-manager.html'));
+  const readDefaults = () => {
+    const { directory, importMode } = readProjectDefaults(app.getPath('userData'));
+    return { success: true, directory, importMode };
+  };
+  ipcMain.handle('project-defaults:read', event => {
+    try {
+      if (!projectDefaultsSender(event)) throw new Error('Project settings unavailable in this window');
+      return readDefaults();
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+  ipcMain.handle('project-defaults:choose-directory', async event => {
+    try {
+      if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html'))) {
+        throw new Error('Open Projects settings first');
+      }
+      const { directory } = readProjectDefaults(app.getPath('userData'));
+      const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+        title: 'Default location for new projects',
+        properties: ['openDirectory', 'createDirectory'],
+        defaultPath: directory || app.getPath('documents'),
+      });
+      if (result.canceled || !result.filePaths.length) return { ...readDefaults(), canceled: true };
+      const selection = directoryIdentity(result.filePaths[0]);
+      const userData = fs.realpathSync(app.getPath('userData'));
+      if (selection.directory === userData || selection.directory.startsWith(userData + path.sep)) {
+        throw new Error('Select a project location outside private application storage');
+      }
+      writeProjectDefaults(app.getPath('userData'), selection);
+      return readDefaults();
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+  ipcMain.handle('project-defaults:update', (event, patch) => {
+    try {
+      if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html'))) {
+        throw new Error('Open Projects settings first');
+      }
+      if (patch?.resetDirectory === true) {
+        writeProjectDefaults(app.getPath('userData'), { directory: null, identity: null });
+      } else if (['copy', 'reference'].includes(patch?.importMode)) {
+        writeProjectDefaults(app.getPath('userData'), { importMode: patch.importMode });
+      } else throw new Error('Invalid project preference');
+      return readDefaults();
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+  ipcMain.handle('project-defaults:open-maintenance', async event => {
+    try {
+      if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html'))) {
+        throw new Error('Open Storage settings first');
+      }
+      const target = deps.createProjectManagerWindow();
+      if (!target || target.isDestroyed()) throw new Error('Project Manager unavailable');
+      if (target.webContents.isLoading()) {
+        target.webContents.once('did-finish-load', () => target.webContents.send('menu-storage-health'));
+      } else target.webContents.send('menu-storage-health');
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
 
   // Handler for showing project open dialog
   ipcMain.handle('show-project-open-dialog', async (event, projectName) => {
@@ -1524,7 +1599,11 @@ function registerProjectIpcHandlers(deps) {
   // Handle creating new project structure
   ipcMain.handle('createNewProjectStructure', async (event, location, projectName) => {
     try {
-      const safeLocation = assertAllowedFileAccess(app, location, { operation: 'create new project structure' });
+      const safeLocation =
+        isMainFrameAtFile(event, path.join(__dirname, '..', 'project-manager.html')) &&
+        isSelectedProjectDirectory(app.getPath('userData'), location)
+          ? path.resolve(location)
+          : assertAllowedFileAccess(app, location, { operation: 'create new project structure' });
       const safeProjectName = assertSafeProjectSegment(projectName, 'name');
       console.log(`🏗️ Creating project structure: "${safeProjectName}" at "${safeLocation}"`);
 
@@ -1542,7 +1621,8 @@ function registerProjectIpcHandlers(deps) {
 
       // Create the project directory
       console.log(`📁 Creating project directory: ${projectDir}`);
-      fs.mkdirSync(projectDir, { recursive: true });
+      fs.mkdirSync(safeLocation, { recursive: true });
+      fs.mkdirSync(projectDir);
 
       // Create the subfolder structure
       const subFolders = ['genomes', 'annotations', 'variants', 'reads', 'analysis'];

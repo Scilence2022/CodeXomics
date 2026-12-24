@@ -101,7 +101,7 @@ header, or press <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Li
 - The sidebar groups the sections: **General** (Appearance, Navigation, Features, Tabs),
   **Genome View** (Visualization, Tracks, Gene Details, Search), **AI Assistant** (Model
   Providers, ChatBox, Agents, Skills, Memory, Knowledge Base, MCP Servers, Literature), **Tools** (External Tools,
-  BLAST+, Plugins) and **System** (Caching, Security, Import, Export & Backup, About).
+  BLAST+, Plugins), **Projects & Storage** (Projects, Storage) and **System** (Security, Import & Export Settings, About).
 - The search box at the top of the sidebar finds individual settings across every section,
   in English or by Chinese keywords. Use the arrow keys and <kbd>Enter</kbd> to open a result;
   the setting is highlighted in its section.
@@ -109,15 +109,18 @@ header, or press <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Li
   The **Model Providers…**, **ChatBox…**, **Agents…**, **Skills…** and **MCP Servers…** shortcuts
   in the same menu open those pages directly. A track header's gear, the ChatBox settings
   button and the assistant's `toggle_settings_modal` tool also open their matching sections.
+- **Projects & Storage → Projects** sets the default directory for future projects and the initial Copy/Reference choice in interactive file imports. Existing projects are not moved. Each import dialog can override the default, and assistant calls keep their existing behavior.
+- **Projects & Storage → Storage** shows catalog, chat, and shared Memory/Knowledge database usage and status, alongside the separate in-memory file cache. Project catalog maintenance opens the existing Project Manager dialog.
+- Configuration export is not a project or research-data backup.
 - Configure built-in service URLs and custom menu entries together under **Tools → External Tools**.
   Former Service URLs links open this page, and resetting General settings does not reset these URLs.
 - Sections that have a **Save** button keep the window open after saving. Close the window
   with its close button or <kbd>Esc</kbd>.
 - Settings persist across restarts, including search options, track settings, agents, MCP
   servers, skills and external tools.
-- **System → Import, Export & Backup → Export All Settings** writes every setting to a JSON
+- **System → Import & Export Settings → Export All Settings** writes portable configuration to a JSON
   file you can import on another computer. API keys, tokens and Authorization headers are
-  never included, and importing keeps the keys already stored on the computer.
+  never included, and importing keeps the keys already stored on the computer. Machine-specific project defaults are saved locally and are not included in the configuration export.
 
 ### Quick Start Workflow
 

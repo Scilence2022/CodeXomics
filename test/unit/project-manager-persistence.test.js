@@ -69,6 +69,7 @@ describe('Project Manager file import and persistence', () => {
             },
           };
         }
+        if (name === './project-defaults') return require('../../src/main/project-defaults');
         if (name === './project-catalog') return require('../../src/main/project-catalog');
         if (name === './security-utils') return security;
         if (name === './menu-builder') return { updateRecentProjectsMenu: vi.fn() };
