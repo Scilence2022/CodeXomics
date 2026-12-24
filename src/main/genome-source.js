@@ -108,7 +108,8 @@ async function readGenomeSource(
     }
     // Keep file identity independent of revision and avoid persisting absolute paths in chat.
     const genomeId = genomeSourceId(canonicalPath);
-    const identity = { genomeId, version, sha256: hash.digest('hex'), changedAtMs: Number(stats.ctimeNs) / 1e6 };
+    // Keep the exact source change time for internal companion-file comparisons.
+    const identity = { genomeId, version, sha256: hash.digest('hex'), changedAtNs: stats.ctimeNs };
     fingerprints.delete(key);
     fingerprints.set(key, identity);
     if (fingerprints.size > 32) fingerprints.delete(fingerprints.keys().next().value);

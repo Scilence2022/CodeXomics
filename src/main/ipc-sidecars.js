@@ -115,9 +115,9 @@ function registerSidecarsIpcHandlers({
     const errors = [];
     for (const candidatePath of existingPaths) {
       try {
-        const stats = await fs.promises.lstat(candidatePath);
+        const stats = await fs.promises.lstat(candidatePath, { bigint: true });
         if (!stats.isFile()) throw new Error('sidecar candidate is not a regular file');
-        assertSidecarContentSize(stats.size);
+        assertSidecarContentSize(Number(stats.size));
         const content = await fs.promises.readFile(candidatePath, 'utf8');
         assertSidecarContentSize(content);
         const data = JSON.parse(content);
@@ -163,7 +163,7 @@ function registerSidecarsIpcHandlers({
           storageRevision,
           // File mtime is controlled by the storage layer. Never let a
           // caller-supplied future lastModified value win candidate selection.
-          modifiedAt: stats.mtimeMs || 0,
+          modifiedAtNs: stats.mtimeNs,
         });
       } catch (error) {
         errors.push(`${candidatePath}: ${error.message}`);
@@ -176,7 +176,7 @@ function registerSidecarsIpcHandlers({
     validCandidates.sort(
       (left, right) =>
         right.storageRevision - left.storageRevision ||
-        right.modifiedAt - left.modifiedAt ||
+        (left.modifiedAtNs < right.modifiedAtNs ? 1 : left.modifiedAtNs > right.modifiedAtNs ? -1 : 0) ||
         left.path.localeCompare(right.path)
     );
     return validCandidates[0];
@@ -208,7 +208,9 @@ function registerSidecarsIpcHandlers({
     // An older path-only companion has no proof of the original bytes. Leave
     // it intact when the source changed after its last write or another
     // assembly at this path has already established a content binding.
-    if (legacy.modifiedAt < paths.source.changedAtMs) return { selected: null, legacySkipped: true };
+    // Compare nanoseconds exactly: converting one timestamp from a BigInt
+    // and reading the other as a floating-point millisecond can reverse equality.
+    if (legacy.modifiedAtNs < paths.source.changedAtNs) return { selected: null, legacySkipped: true };
     for (const directory of [adjacent ? paths.sidecarDir : null, paths.fallbackDir].filter(Boolean)) {
       const names = await fs.promises.readdir(directory).catch(error => {
         if (error.code === 'ENOENT') return [];
