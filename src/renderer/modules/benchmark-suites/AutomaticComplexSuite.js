@@ -1365,6 +1365,9 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         },
         expectedResult: {
           verifyResultReferences: true,
+          // A named target may be expressed as coordinates only when an earlier
+          // successful, ID-linked gene lookup proves the exact same region.
+          verifiedGeneRegionAlternativeSteps: [0],
           requireToolOrder: true,
           orderInsensitiveTools: ['calculate_primer_properties', 'find_primer_binding_sites'],
           tool_sequence: ['design_primers', 'calculate_primer_properties', 'find_primer_binding_sites'],

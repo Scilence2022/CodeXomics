@@ -19,7 +19,7 @@
  * to audit whether failures are genuine task failures or oracle strictness.
  */
 class StrictAutomaticEvaluator {
-  static scoringMode = 'strict-automatic-v5';
+  static scoringMode = 'strict-automatic-v6';
 
   constructor(options = {}) {
     this.validateToolCall = options.validateToolCall || (() => ({ valid: true, errors: [] }));
@@ -406,6 +406,74 @@ class StrictAutomaticEvaluator {
     return sizes.every(size => Number.isSafeInteger(size) && size > 0) ? sizes.sort((a, b) => a - b) : undefined;
   }
 
+  // Compact identity/coordinate evidence from a successful lookup. Do not
+  // derive identity from the query alone, a model's prose, or a truncated
+  // result preview. Keep this restricted to explicitly opted-in cases.
+  static getGeneLookupEvidence(result) {
+    if (
+      result?.success !== true ||
+      result.found !== true ||
+      result.genes_found !== 1 ||
+      !Array.isArray(result.genes) ||
+      result.genes.length !== 1
+    )
+      return null;
+    const gene = result.genes[0];
+    if (
+      !gene ||
+      typeof gene.name !== 'string' ||
+      !gene.name.trim() ||
+      typeof gene.chromosome !== 'string' ||
+      !gene.chromosome.trim() ||
+      !Number.isSafeInteger(gene.start) ||
+      !Number.isSafeInteger(gene.end) ||
+      gene.start < 1 ||
+      gene.end < gene.start
+    )
+      return null;
+    if (result.chromosome !== undefined && result.chromosome !== gene.chromosome) return null;
+    if (result.feature?.start !== undefined && result.feature.start !== gene.start) return null;
+    if (result.feature?.end !== undefined && result.feature.end !== gene.end) return null;
+    return { name: gene.name, chromosome: gene.chromosome, start: gene.start, end: gene.end };
+  }
+
+  resolveVerifiedGeneRegion(calls, actualIndex, geneName, parameters, multiGenomeMode) {
+    if (typeof geneName !== 'string' || !geneName.trim()) return null;
+    const actual = this.normalizeParameters(parameters);
+    if (multiGenomeMode && !actual.windowId) return null;
+    const sameGene = name => typeof name === 'string' && name.trim().toLowerCase() === geneName.trim().toLowerCase();
+    const targets = new Map();
+    for (const earlier of calls.slice(0, actualIndex)) {
+      if (
+        this.normalizeToolName(earlier.tool_name) !== 'find_gene_by_name' ||
+        earlier.executionSuccess !== true ||
+        !earlier.resultEvidenceMatchedById ||
+        !earlier.callId ||
+        calls.filter(call => call.callId === earlier.callId).length !== 1
+      )
+        continue;
+      const lookup = this.normalizeParameters(earlier.parameters);
+      const evidence = earlier.resultEvidence?.verifiedGeneLookup;
+      if (
+        !sameGene(lookup.name) ||
+        !sameGene(evidence?.name) ||
+        lookup.windowId !== actual.windowId ||
+        lookup.expectedGenome !== actual.expectedGenome ||
+        typeof evidence.chromosome !== 'string' ||
+        !evidence.chromosome.trim() ||
+        !Number.isSafeInteger(evidence.start) ||
+        !Number.isSafeInteger(evidence.end) ||
+        evidence.start < 1 ||
+        evidence.end < evidence.start
+      )
+        continue;
+      const target = { chromosome: evidence.chromosome, start: evidence.start, end: evidence.end };
+      targets.set(JSON.stringify(target), target);
+    }
+    // Conflicting exact-name lookup results cannot establish a unique target.
+    return targets.size === 1 ? targets.values().next().value : null;
+  }
+
   getResultEvidence(test, execution) {
     if (execution?.success === false || execution?.result?.success === false) return null;
     if (execution?.resultEvidence) return execution.resultEvidence;
@@ -413,6 +481,10 @@ class StrictAutomaticEvaluator {
     const tool = execution?.tool_name ?? execution?.tool ?? execution?.toolName;
     if (!tool || !execution?.result) return null;
 
+    if (tool === 'find_gene_by_name' && expected.verifiedGeneRegionAlternativeSteps?.length) {
+      const lookup = StrictAutomaticEvaluator.getGeneLookupEvidence(execution.result);
+      if (lookup) return { verifiedGeneLookup: lookup };
+    }
     const paths = new Set(tool === 'toggle_track' ? ['visible'] : []);
     if (tool === 'capture_snapshot') paths.add('target');
     if (tool === 'navigate_to_position' && expected.verifyResultReferences) paths.add('chromosome');
@@ -965,7 +1037,11 @@ class StrictAutomaticEvaluator {
         mismatches.push({
           parameter: expectedKey,
           actualParameter: actualCandidate.key,
-          reason: 'different_value',
+          reason: (() => {
+            const reference = resolveReference && this.parseResultReference(expectedValue);
+            if (!reference) return 'different_value';
+            return resolveReference(reference) == null ? 'unresolved_reference' : 'result_reference_mismatch';
+          })(),
           expected: this.isSchemaDefault(expectedValue) ? expectedValue.benchmarkDefaultValue : expectedValue,
           actual: actualCandidate.value,
         });
@@ -1337,7 +1413,16 @@ class StrictAutomaticEvaluator {
         );
       }
       if (executionIndex === -1) continue;
-      const execution = pendingExecutions.splice(executionIndex, 1)[0];
+      const execution = pendingExecutions[executionIndex];
+      const executionId = execution.call_id ?? execution.tool_call_id ?? execution.id;
+      call.resultEvidenceMatchedById = Boolean(
+        call.callId &&
+        executionId === call.callId &&
+        this.normalizeToolName(execution.tool_name ?? execution.tool ?? execution.toolName ?? execution.name) ===
+          this.normalizeToolName(call.tool_name) &&
+        pendingExecutions.filter(item => (item.call_id ?? item.tool_call_id ?? item.id) === call.callId).length === 1
+      );
+      pendingExecutions.splice(executionIndex, 1);
       if (
         execution.resolvedParameters &&
         (execution.call_id ?? execution.tool_call_id ?? execution.id) === call.callId
@@ -1470,7 +1555,9 @@ class StrictAutomaticEvaluator {
     useExecutionEvidence = false,
     verifyViewLifecycle = false,
     verifyResultReferences = false,
-    requireToolOrder = false
+    requireToolOrder = false,
+    verifiedGeneRegionAlternativeSteps = [],
+    multiGenomeMode = false
   ) {
     const priorMatches = [];
     const compare = (call, expectedIndex, actualIndex) => {
@@ -1526,6 +1613,59 @@ class StrictAutomaticEvaluator {
       const resolveReference = verifyResultReferences
         ? this.referenceResolver(calls, priorMatches, actualIndex)
         : undefined;
+      if (
+        this.completionMode &&
+        name === 'design_primers' &&
+        verifiedGeneRegionAlternativeSteps.includes(expectedIndex) &&
+        typeof expected.geneName === 'string'
+      ) {
+        const actual = this.normalizeParameters(parameters);
+        // An explicit sequence takes precedence in the runtime, so neither
+        // a gene label nor coordinates alone prove the effective target.
+        if (actual.targetSequence) {
+          const comparison = this.compareParameters(parameters, expected, call.tool_name, resolveReference);
+          return {
+            ...comparison,
+            match: false,
+            mismatches: [
+              ...comparison.mismatches,
+              {
+                parameter: 'targetSequence',
+                reason: 'target_override',
+                expected: 'verified named or coordinate target',
+              },
+            ],
+          };
+        }
+        if (!actual.geneName) {
+          const target = this.resolveVerifiedGeneRegion(
+            calls,
+            actualIndex,
+            expected.geneName,
+            parameters,
+            multiGenomeMode
+          );
+          if (target && call.resultEvidenceMatchedById && call.executionSuccess === true) {
+            const { geneName: _geneName, ...otherExpected } = expected;
+            return this.compareParameters(
+              parameters,
+              { ...otherExpected, ...target },
+              call.tool_name,
+              resolveReference
+            );
+          }
+          if (actual.chromosome !== undefined || actual.start !== undefined || actual.end !== undefined) {
+            const comparison = this.compareParameters(parameters, expected, call.tool_name, resolveReference);
+            return {
+              ...comparison,
+              match: false,
+              mismatches: comparison.mismatches.map(mismatch =>
+                mismatch.parameter === 'geneName' ? { ...mismatch, reason: 'unverified_gene_region' } : mismatch
+              ),
+            };
+          }
+        }
+      }
       return this.compareParameters(parameters, expected, call.tool_name, resolveReference);
     };
     const used = new Set();
@@ -1687,6 +1827,26 @@ class StrictAutomaticEvaluator {
           errors.push(
             `Argument mismatch for expected call ${expectedPosition} '${tool}' (observed call ${actualPosition}): ` +
               `missing parameter '${mismatch.parameter}' (expected ${this.describeValue(mismatch.expected)})`
+          );
+        } else if (mismatch.reason === 'unverified_gene_region') {
+          errors.push(
+            `Argument mismatch for expected call ${expectedPosition} '${tool}' (observed call ${actualPosition}): ` +
+              `coordinate target not verified for ${this.describeValue(mismatch.expected)}; unique earlier lookup and target execution receipts must match their call IDs and genome context`
+          );
+        } else if (mismatch.reason === 'unresolved_reference') {
+          errors.push(
+            `Unresolved result reference for expected call ${expectedPosition} '${tool}' (observed call ${actualPosition}): ` +
+              `'${mismatch.parameter}' depends on ${this.describeValue(mismatch.expected)}; no prior matching successful source provided that field`
+          );
+        } else if (mismatch.reason === 'result_reference_mismatch') {
+          errors.push(
+            `Argument mismatch for expected call ${expectedPosition} '${tool}' (observed call ${actualPosition}): ` +
+              `parameter '${mismatch.parameter}' differs from verified result reference ${this.describeValue(mismatch.expected)}`
+          );
+        } else if (mismatch.reason === 'target_override') {
+          errors.push(
+            `Argument mismatch for expected call ${expectedPosition} '${tool}' (observed call ${actualPosition}): ` +
+              'explicit targetSequence overrides the named or coordinate target, so its identity is unverified'
           );
         } else if (mismatch.reason === 'no_alternative_matched') {
           errors.push(
@@ -1959,7 +2119,9 @@ class StrictAutomaticEvaluator {
       assessmentMode === 'completion',
       test.expectedResult?.verifyViewLifecycle === true,
       test.expectedResult?.verifyResultReferences === true,
-      requireToolOrder
+      requireToolOrder,
+      test.expectedResult?.verifiedGeneRegionAlternativeSteps || [],
+      this.hasWindowRoutingParams(testResult)
     );
     const parameterMatches = argumentMatches.filter(match => match.parametersMatch).length;
     const includeWindowRoutingParams = this.hasWindowRoutingParams(testResult);

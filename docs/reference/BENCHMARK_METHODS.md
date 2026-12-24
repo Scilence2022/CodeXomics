@@ -50,7 +50,7 @@ A request may contain several function-calling rounds. `ChatManager` records eac
 ## Evaluation Methodology
 
 The in-app benchmark uses the **task-completion-execution** tier. Under
-`strict-automatic-v5`, a passing automatic case must satisfy these checks.
+`strict-automatic-v6`, a passing automatic case must satisfy these checks.
 
 1. Each requested step has its own structured call with valid arguments. The
    scorer accepts documented equivalents and defaults when they produce the
@@ -61,7 +61,13 @@ The in-app benchmark uses the **task-completion-execution** tier. Under
 3. Each required call succeeds. Cases that specify result checks also require
    the recorded fields to match, including their types. Where a later step
    uses an earlier result, the scorer compares the actual input to the field
-   from the matching earlier call. A literal placeholder earns no credit.
+   from the matching earlier call. A literal placeholder earns no credit. An
+   unresolved dependency is reported separately from an actual argument mismatch.
+   In the opted-in primer workflow, a region in place of the gene name requires
+   the exact identity and coordinates from a prior successful, ID-linked gene
+   lookup in the same genome routing context. No arbitrary coordinate fallback
+   or inference from a truncated preview is permitted. Earlier logs without
+   that structured lookup evidence need a new run to certify this alternative.
 4. All calls pass schema validation. Extra read-only checks and a small set of
    explicitly allowed follow-ups are accepted. An unexpected write can fail a
    case even if the requested steps succeeded.
