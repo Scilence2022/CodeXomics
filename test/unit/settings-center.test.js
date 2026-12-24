@@ -65,7 +65,7 @@ describe('SettingsCenter structure', () => {
     center = mount();
     for (const [query, id, paneId] of [
       ['ChatBox model requests', 'enableLLMIntegration', 'ai.access'],
-      ['Deep Gene Research URL', 'deepGeneResearchUrl', 'tools.urls'],
+      ['Deep Gene Research URL', 'extToolDeepGeneUrl', 'tools.external'],
       ['Persistent Long-Term Memory', 'longTermMemoryEnabled', 'ai.memory'],
       ['Knowledge injection scope', 'knowledgeBaseScope', 'ai.knowledge'],
       ['Reverse wheel direction', 'invertWheelZoom', 'general.navigation'],
@@ -73,6 +73,16 @@ describe('SettingsCenter structure', () => {
     ]) {
       expect(center.search(query).find(entry => entry.controlId === id)?.paneId).toBe(paneId);
     }
+  });
+
+  it('redirects legacy service URL routes to the single External Tools pane', () => {
+    center = mount();
+    expect(center.getPane('tools.urls').id).toBe('tools.external');
+    expect(center.getPane('toolUrls').id).toBe('tools.external');
+    expect(SettingsCenter.PANES.some(pane => pane.id === 'tools.urls')).toBe(false);
+    expect(center.search('Service URLs').some(entry => entry.paneId === 'tools.external')).toBe(true);
+    center.open('general.appearance', { tab: 'toolUrls' });
+    expect(center.activePaneId).toBe('tools.external');
   });
 
   it('gives every panel a group and a host, and every host at least one panel', () => {

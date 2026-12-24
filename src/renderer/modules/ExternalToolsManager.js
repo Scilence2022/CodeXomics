@@ -29,6 +29,9 @@ class ExternalToolsManager {
       },
     };
 
+    this.urlKeys = { deepGeneResearch: 'deepGeneResearchUrl', chopchop: 'chopchopUrl', progenfixer: 'progenFixerUrl' };
+    this.defaultUrls = Object.fromEntries(Object.entries(this.builtinTools).map(([key, tool]) => [key, tool.url]));
+
     console.log('✅ ExternalToolsManager created');
   }
 
@@ -63,25 +66,26 @@ class ExternalToolsManager {
   setupEventHandlers() {
     // Add custom tool button
     document.addEventListener('click', e => {
-      if (e.target && e.target.id === 'addCustomToolBtn') {
+      if (e.target?.closest?.('#addCustomToolBtn')) {
         e.preventDefault();
         this.addCustomTool();
       }
     });
 
     // Save external tools button
-    document.addEventListener('click', e => {
-      if (e.target && e.target.id === 'saveExternalTools') {
+    document.addEventListener('click', async e => {
+      if (e.target?.closest?.('#saveExternalTools')) {
         e.preventDefault();
-        this.saveAllSettings();
+        if (await this.saveAllSettings()) window.settingsCenter?.markHostClean('external');
       }
     });
 
     // Remove custom tool buttons (event delegation)
     document.addEventListener('click', e => {
-      if (e.target && e.target.classList.contains('tool-remove-btn')) {
+      const button = e.target?.closest?.('.tool-remove-btn');
+      if (button) {
         e.preventDefault();
-        const toolId = e.target.dataset.toolId;
+        const toolId = button.dataset.toolId;
         this.removeCustomTool(toolId);
       }
     });
@@ -134,10 +138,11 @@ class ExternalToolsManager {
   /**
    * Show external tools configuration modal
    */
-  showConfigurationModal() {
+  async showConfigurationModal() {
     const modal = document.getElementById('externalToolsModal');
     if (modal) {
-      // Load current settings into the form
+      // Reload persisted settings when reopening, including imported settings.
+      await this.loadSettings();
       this.populateModal();
 
       // Reset drag position so modal re-centers on open
@@ -222,6 +227,7 @@ class ExternalToolsManager {
    * Add a new custom tool
    */
   addCustomTool() {
+    this.syncCustomToolDrafts();
     const newTool = {
       name: '',
       url: '',
@@ -245,9 +251,35 @@ class ExternalToolsManager {
   removeCustomTool(toolId) {
     const index = parseInt(toolId);
     if (index >= 0 && index < this.customTools.length) {
+      this.syncCustomToolDrafts();
       this.customTools.splice(index, 1);
       this.renderCustomTools();
     }
+  }
+
+  syncCustomToolDrafts() {
+    this.customTools = this.customTools.map((tool, index) => ({
+      ...tool,
+      name: document.getElementById(`customToolName${index}`)?.value ?? tool.name,
+      url: document.getElementById(`customToolUrl${index}`)?.value ?? tool.url,
+    }));
+  }
+
+  validateFormUrls() {
+    const inputs = document.querySelectorAll('#externalToolsModal input[type="url"]');
+    for (const input of inputs) {
+      const value = input.value.trim();
+      if (!value) continue;
+      try {
+        const url = new URL(value);
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
+      } catch {
+        this.showNotification('External tool URLs must use HTTP or HTTPS without embedded credentials.', 'error');
+        input.focus();
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -299,40 +331,27 @@ class ExternalToolsManager {
    * Save all external tools settings
    */
   async saveAllSettings() {
+    if (!this.validateFormUrls()) return false;
+    const config = this.genomeBrowser.configManager;
+    if (!config) return false;
+    const previous = Object.fromEntries(
+      Object.entries(this.urlKeys).map(([tool, key]) => [
+        key,
+        config.get(`generalSettings.${key}`, this.defaultUrls[tool]),
+      ])
+    );
+    const previousCustom = config.get('externalTools.customTools', []);
+    const draftCustom = this.customTools;
     try {
-      // Collect current form data
       this.collectFormData();
-
-      console.log('💾 [ExternalTools] Saving', this.customTools.length, 'custom tools to storage...');
-      this.customTools.forEach((tool, index) => {
-        console.log(`   ${index + 1}. ${tool.name} - ${tool.url}`);
-      });
-
-      // Save to config manager
-      if (this.genomeBrowser.configManager) {
-        // Save custom tools
-        await this.genomeBrowser.configManager.set('externalTools.customTools', this.customTools);
-
-        // Update GeneralSettingsManager with built-in tools URLs
-        await this.genomeBrowser.configManager.set(
-          'generalSettings.deepGeneResearchUrl',
-          this.builtinTools.deepGeneResearch.url
-        );
-        await this.genomeBrowser.configManager.set('generalSettings.chopchopUrl', this.builtinTools.chopchop.url);
-        await this.genomeBrowser.configManager.set('generalSettings.progenFixerUrl', this.builtinTools.progenfixer.url);
-
-        await this.genomeBrowser.configManager.saveConfig();
-
-        // Update the GeneralSettingsManager instance if available
-        if (this.genomeBrowser.generalSettingsManager) {
-          this.genomeBrowser.generalSettingsManager.updateSetting(
-            'deepGeneResearchUrl',
-            this.builtinTools.deepGeneResearch.url
-          );
-          this.genomeBrowser.generalSettingsManager.updateSetting('chopchopUrl', this.builtinTools.chopchop.url);
-          this.genomeBrowser.generalSettingsManager.updateSetting('progenFixerUrl', this.builtinTools.progenfixer.url);
-        }
+      await config.set('externalTools.customTools', this.customTools);
+      for (const [tool, key] of Object.entries(this.urlKeys)) {
+        await config.set(`generalSettings.${key}`, this.builtinTools[tool].url);
       }
+      const saved = await config.saveConfig({ requireMain: true });
+      if (saved?.success === false) throw new Error('Settings could not be saved');
+
+      this.populateModal();
 
       // Update main menu with new tools
       this.updateMainMenu();
@@ -347,9 +366,16 @@ class ExternalToolsManager {
       this.showNotification('External tools settings saved successfully!', 'success');
 
       console.log('✅ [ExternalTools] Settings saved successfully to local configuration');
+      return true;
     } catch (error) {
+      // Keep the persisted settings authoritative and leave the form available for retry.
+      await config.set('externalTools.customTools', previousCustom);
+      for (const [key, value] of Object.entries(previous)) await config.set(`generalSettings.${key}`, value);
+      this.customTools = draftCustom;
+      for (const [tool, key] of Object.entries(this.urlKeys)) this.builtinTools[tool].url = previous[key];
       console.error('❌ [ExternalTools] Failed to save settings:', error);
       this.showNotification('Failed to save external tools settings. Please try again.', 'error');
+      return false;
     }
   }
 
@@ -360,27 +386,21 @@ class ExternalToolsManager {
     try {
       if (this.genomeBrowser.configManager) {
         await this.genomeBrowser.configManager.waitForInit?.();
-        // Load built-in tools settings from GeneralSettingsManager
-        const generalSettings = await this.genomeBrowser.configManager.get('generalSettings', {});
-        if (generalSettings.deepGeneResearchUrl) {
-          this.builtinTools.deepGeneResearch.url = generalSettings.deepGeneResearchUrl;
-        }
-        if (generalSettings.chopchopUrl) {
-          this.builtinTools.chopchop.url = generalSettings.chopchopUrl;
-        }
-        if (generalSettings.progenFixerUrl) {
-          this.builtinTools.progenfixer.url = generalSettings.progenFixerUrl;
+        const generalSettings = this.genomeBrowser.configManager.get('generalSettings', {}) || {};
+        for (const [tool, key] of Object.entries(this.urlKeys)) {
+          this.builtinTools[tool].url = generalSettings[key] ?? this.getDefaultUrl(tool);
         }
 
         // Load custom tools settings
         const savedCustomTools = await this.genomeBrowser.configManager.get('externalTools.customTools');
         if (savedCustomTools && Array.isArray(savedCustomTools)) {
-          this.customTools = savedCustomTools;
+          this.customTools = savedCustomTools.map(tool => ({ ...tool }));
           console.log('✅ [ExternalTools] Loaded', savedCustomTools.length, 'custom tools from storage');
           savedCustomTools.forEach((tool, index) => {
             console.log(`   ${index + 1}. ${tool.name} - ${tool.url}`);
           });
         } else {
+          this.customTools = [];
           console.log('📊 [ExternalTools] No saved custom tools found');
         }
       }
@@ -394,27 +414,17 @@ class ExternalToolsManager {
   /**
    * Reset to default settings
    */
+  getDefaultUrl(tool) {
+    return (
+      this.genomeBrowser.configManager?.getDefaultConfig?.()?.generalSettings?.[this.urlKeys[tool]] ??
+      this.defaultUrls[tool]
+    );
+  }
+
   resetToDefaults() {
-    this.builtinTools = {
-      deepGeneResearch: {
-        name: 'Deep Gene Research',
-        url: 'http://localhost:3000/',
-        icon: 'fas fa-dna',
-        accelerator: 'CmdOrCtrl+Shift+W',
-      },
-      chopchop: {
-        name: 'CHOPCHOP CRISPR Toolbox',
-        url: 'https://chopchop.cbu.uib.no/',
-        icon: 'fas fa-cut',
-        accelerator: 'CmdOrCtrl+Alt+H',
-      },
-      progenfixer: {
-        name: 'ProGenFixer',
-        url: 'https://progenfixer.biodesign.ac.cn',
-        icon: 'fas fa-wrench',
-        accelerator: 'CmdOrCtrl+Alt+F',
-      },
-    };
+    for (const tool of Object.keys(this.urlKeys)) {
+      this.builtinTools[tool].url = this.getDefaultUrl(tool);
+    }
 
     this.customTools = [];
 

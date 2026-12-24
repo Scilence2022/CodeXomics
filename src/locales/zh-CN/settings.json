@@ -108,8 +108,7 @@
     "exportImport": "导出和导入",
     "about": "关于",
     "save": "保存设置",
-    "assistantAccess": "助手访问",
-    "toolUrls": "服务地址"
+    "assistantAccess": "助手访问"
   },
   "visualization": {
     "tracks": "轨道",
@@ -377,10 +376,6 @@
       "plugins": {
         "title": "插件",
         "description": "已安装的插件、插件来源和插件选项。"
-      },
-      "urls": {
-        "title": "服务地址",
-        "description": "配置内置研究工具的网页地址。"
       }
     },
     "system": {

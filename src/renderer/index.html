@@ -6348,7 +6348,6 @@ Supported formats:
             <button class="tab-button" data-tab="assistantAccess" data-i18n="settings:general.assistantAccess">
               Assistant Access
             </button>
-            <button class="tab-button" data-tab="toolUrls" data-i18n="settings:general.toolUrls">Service URLs</button>
             <button class="tab-button" data-tab="caching" data-i18n="settings:general.caching">
               <i class="fas fa-database"></i> Caching
             </button>
@@ -6847,38 +6846,6 @@ Supported formats:
                 </div>
               </div>
             </div>
-            <div id="toolUrls-tab" class="tab-content">
-              <div class="settings-section">
-                <h4 data-i18n="settings:features.external"><i class="fas fa-external-link-alt"></i> External Tools</h4>
-                <div class="form-group">
-                  <label for="deepGeneResearchUrl" data-i18n="settings:features.dgr">Deep Gene Research URL:</label>
-                  <input type="url" id="deepGeneResearchUrl" value="http://localhost:3000/" class="input-full" />
-                  <small class="help-text" data-i18n="settings:features.dgrHelp"
-                    >URL for the Deep Gene Research web interface</small
-                  >
-                </div>
-                <div class="form-group">
-                  <label for="chopchopUrl" data-i18n="settings:features.chopchop">CHOPCHOP CRISPR Toolbox URL:</label>
-                  <input type="url" id="chopchopUrl" value="https://chopchop.cbu.uib.no/" class="input-full" />
-                  <small class="help-text" data-i18n="settings:features.chopchopHelp"
-                    >URL for the CHOPCHOP CRISPR Toolbox web interface</small
-                  >
-                </div>
-                <div class="form-group">
-                  <label for="progenFixerUrl" data-i18n="settings:features.progenfixer">ProGenFixer URL:</label>
-                  <input
-                    type="url"
-                    id="progenFixerUrl"
-                    value="https://progenfixer.biodesign.ac.cn"
-                    class="input-full"
-                  />
-                  <small class="help-text" data-i18n="settings:features.progenfixerHelp"
-                    >URL for the ProGenFixer web interface</small
-                  >
-                </div>
-              </div>
-            </div>
-
             <!-- Caching Tab -->
             <div id="caching-tab" class="tab-content">
               <div class="settings-section">
@@ -7220,7 +7187,7 @@ Supported formats:
             <h4 data-i18n-copy><i class="fas fa-tools"></i> Built-in External Tools</h4>
             <div class="form-group">
               <label for="extToolDeepGeneUrl" data-i18n-copy>Deep Gene Research URL:</label>
-              <input type="url" id="extToolDeepGeneUrl" value="http://localhost:3000/" class="input-full" />
+              <input type="url" id="extToolDeepGeneUrl" class="input-full" />
               <small class="help-text" data-i18n-copy>URL for the Deep Gene Research web interface</small>
             </div>
             <div class="form-group">
