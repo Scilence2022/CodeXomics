@@ -565,7 +565,11 @@ function createDocument(source, view, title, kind, restoreMenu) {
     close: () => contents.close({ waitForBeforeUnload: true }),
     destroy: () => contents.close({ waitForBeforeUnload: false }),
     reload: () => contents.reload(),
-    loadFile: file => contents.loadFile(file, { query: { workspaceDocument: '1' } }),
+    loadFile: (file, options = {}) =>
+      contents.loadFile(file, {
+        ...options,
+        query: { ...(options?.query || {}), workspaceDocument: '1' },
+      }),
     loadURL: url => contents.loadURL(url),
     setMenu(menu) {
       doc.menu = menu;
@@ -639,7 +643,7 @@ function openCitation(handle, view, title, restoreMenu, options = {}) {
 
 function getToolDocuments() {
   return [...workspaces.values()].flatMap(workspace => [...workspace.documents.values()])
-    .filter(doc => !doc.isDestroyed() && ['project', 'circos'].includes(doc.kind));
+    .filter(doc => !doc.isDestroyed() && ['project', 'circos', 'knowledge'].includes(doc.kind));
 }
 
 

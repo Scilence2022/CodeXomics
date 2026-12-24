@@ -1247,6 +1247,65 @@ function getProjectManagerWindow() {
   );
 }
 
+function getKnowledgeBaseWindow() {
+  return (
+    workspaceHostManager.getToolDocuments?.().find(doc => doc.kind === 'knowledge') ||
+    BrowserWindow.getAllWindows().find(
+      win => win.__codexomicsKnowledgeBase || isWindowAtFile(win, 'knowledge-base.html')
+    )
+  );
+}
+
+function createKnowledgeBaseWindow(options = {}) {
+  try {
+    const existing = getKnowledgeBaseWindow();
+    if (existing && !existing.isDestroyed()) {
+      existing.focus();
+      if (options?.projectId || options?.itemId || options?.tab) {
+        existing.webContents?.send?.('knowledge:focus-filter', options);
+      }
+      return { success: true, reused: true, window: existing };
+    }
+
+    const kbWindow = createToolSurface('knowledge', {
+      ...(process.platform === 'darwin' ? {} : workspaceHostManager.getGenomeWindowTitleBarOptions()),
+      width: 1180,
+      height: 760,
+      minWidth: 860,
+      minHeight: 560,
+      webPreferences: createSecureWebPreferences(),
+      title: 'Knowledge Base Manager - CodeXomics',
+      icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      resizable: true,
+      minimizable: true,
+      maximizable: true,
+      show: false,
+    });
+
+    kbWindow.__codexomicsKnowledgeBase = true;
+    const htmlPath = path.join(__dirname, '..', 'knowledge-base.html');
+    const query = {};
+    if (options?.projectId) query.projectId = String(options.projectId);
+    if (options?.itemId) query.itemId = String(options.itemId);
+    if (options?.tab) query.tab = String(options.tab);
+
+    kbWindow.loadFile(htmlPath, { query }).catch(error => {
+      console.error('Failed to load Knowledge Base Manager:', error);
+      if (!kbWindow.isDestroyed()) kbWindow.destroy();
+    });
+
+    if (kbWindow.kind) {
+      kbWindow.show();
+    } else {
+      kbWindow.once('ready-to-show', () => kbWindow.show());
+    }
+    return { success: true, reused: false, window: kbWindow };
+  } catch (error) {
+    console.error('Failed to open Knowledge Base Manager:', error);
+    return { success: false, error: error.message };
+  }
+}
+
 function createProjectManagerWindow() {
   try {
     // Check if Project Manager window already exists in this process
@@ -1843,6 +1902,8 @@ module.exports = {
   createCustomExternalToolWindow,
   getProjectManagerWindow,
   createProjectManagerWindow,
+  getKnowledgeBaseWindow,
+  createKnowledgeBaseWindow,
   getDisplayWorkArea,
   getMainWindows,
   arrangeWindowsOptimal,

@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { dialog, BrowserWindow: ElectronBrowserWindow, shell } = require('electron');
+const { dialog, BrowserWindow: ElectronBrowserWindow, webContents: ElectronWebContents, shell } = require('electron');
 const { switchChatSessionStorage } = require('./workspace-chat-session-migration');
 const { runLongTermMemoryDatabase } = require('./long-term-memory-sqlite');
 const {
@@ -26,10 +26,19 @@ let knowledgeManagerWindow = null;
 
 function broadcastKnowledgeChanged(payload = {}) {
   try {
+    const sentIds = new Set();
+    const allContents = ElectronWebContents?.getAllWebContents?.() || [];
+    for (const wc of allContents) {
+      if (wc && !wc.isDestroyed?.()) {
+        sentIds.add(wc.id);
+        wc.send?.('knowledge:changed', payload);
+      }
+    }
     const wins = ElectronBrowserWindow?.getAllWindows?.() || [];
     for (const win of wins) {
-      if (win && !win.isDestroyed()) {
-        win.webContents?.send?.('knowledge:changed', payload);
+      const wc = win && !win.isDestroyed?.() ? win.webContents : null;
+      if (wc && !wc.isDestroyed?.() && !sentIds.has(wc.id)) {
+        wc.send?.('knowledge:changed', payload);
       }
     }
   } catch {
@@ -76,6 +85,15 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
   }
 
   function openKnowledgeBaseWindow(options = {}) {
+    try {
+      const wm = require('./window-management');
+      if (typeof wm?.createKnowledgeBaseWindow === 'function') {
+        const res = wm.createKnowledgeBaseWindow(options);
+        return { success: Boolean(res?.success), reused: Boolean(res?.reused), error: res?.error };
+      }
+    } catch {
+      // Fallback to standalone BrowserWindow in isolated environments
+    }
     if (knowledgeManagerWindow && !knowledgeManagerWindow.isDestroyed()) {
       knowledgeManagerWindow.focus();
       if (options?.projectId || options?.itemId || options?.tab) {
