@@ -346,7 +346,9 @@ describe('Composer send button state, attachments, and image paste', () => {
         type: 'application/pdf',
       });
       harness.handleComposerFiles([fakePdf]);
-      await new Promise(r => setTimeout(r, 0));
+      await vi.waitFor(() => {
+        expect(harness.isAttachmentProcessing()).toBe(false);
+      });
 
       expect(parseChatAttachment).toHaveBeenCalledTimes(1);
       expect(getPathForFile).toHaveBeenCalledTimes(1);
