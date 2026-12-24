@@ -143,9 +143,17 @@ class WorkspaceChatHost {
     }
 
     if (this.chatManager.chatSettingsReady) {
-      this.chatManager.chatSettingsReady.catch(err => {
-        console.warn('[WorkspaceChatHost] ChatBox settings init warning:', err?.message || err);
-      });
+      this.chatManager.chatSettingsReady
+        .then(() => {
+          this._permissionSettingsReady = Boolean(
+            this.chatManager.chatBoxSettingsManager &&
+            window.chatBoxSettingsManager === this.chatManager.chatBoxSettingsManager
+          );
+          this.renderScopePermission();
+        })
+        .catch(err => {
+          console.warn('[WorkspaceChatHost] ChatBox settings init warning:', err?.message || err);
+        });
     }
   }
 
@@ -407,10 +415,24 @@ class WorkspaceChatHost {
           <button type="button" id="workspaceLoadProjectGenomesBtn" class="workspace-project-load-btn" hidden></button>
         </div>
       </div>
+      <div class="workspace-context-card" id="workspaceContextCard">
+        <div class="workspace-context-row">
+          <span class="workspace-context-label" id="workspaceCurrentTabLabel"></span>
+          <span class="workspace-context-value" id="workspaceCurrentTab"></span>
+        </div>
+        <div class="workspace-context-row" id="workspaceAssociatedTabRow" hidden>
+          <span class="workspace-context-label" id="workspaceAssociatedTabLabel"></span>
+          <span class="workspace-context-value" id="workspaceAssociatedTab"></span>
+        </div>
+        <div class="workspace-context-row">
+          <span class="workspace-context-label" id="workspacePermissionLabel"></span>
+          <span class="workspace-context-value" id="workspacePermissionStatus"></span>
+        </div>
+      </div>
       <div class="workspace-scope-header">
         <span class="workspace-scope-label">
           <i class="fas fa-dna" aria-hidden="true"></i>
-          <span>Scope</span>
+          <span id="workspaceScopeLabelText">Scope</span>
         </span>
         <div class="workspace-scope-modes" role="tablist" aria-label="Workspace chat scope">
           <button type="button" class="workspace-scope-mode-btn active" data-scope-mode="active" title="Follow active tab">Active Tab</button>
@@ -421,6 +443,7 @@ class WorkspaceChatHost {
           <i class="fas fa-sync-alt" aria-hidden="true"></i>
         </button>
       </div>
+      <div class="workspace-scope-selection-help" id="workspaceScopeSelectionHelp"></div>
       <div class="workspace-scope-pills" id="workspaceScopePills"></div>
       <div class="workspace-scope-actions">
         <button type="button" id="loadHeadlessGenomeBtn"></button>
@@ -435,6 +458,9 @@ class WorkspaceChatHost {
 
     chatHeader.insertAdjacentElement('afterend', scopeBar);
     document.getElementById('askWorkspaceAgent').addEventListener('click', () => this.askAgent());
+    window.addEventListener('chatbox-settingsChanged', () => {
+      if (scopeBar.isConnected) this.renderScopePermission();
+    });
 
     scopeBar.querySelectorAll('.workspace-scope-mode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -733,6 +759,85 @@ class WorkspaceChatHost {
     return 'not_queried';
   }
 
+  renderScopePermission() {
+    const label = document.getElementById('workspacePermissionLabel');
+    const value = document.getElementById('workspacePermissionStatus');
+    if (!label || !value) return;
+    const settings = this.chatManager?.chatBoxSettingsManager;
+    const mode = this._permissionSettingsReady ? settings?.getSetting?.('toolPermissionMode', null) : null;
+    const permissionLabels = {
+      risk: 'Ask by risk',
+      ask: 'Ask before changes',
+      read_only: 'Read only',
+      full: 'Full access (no ChatBox prompts)',
+    };
+    label.textContent = this.scopeText('Chat approval mode');
+    const known = Object.hasOwn(permissionLabels, mode);
+    value.textContent = this.scopeText(known ? permissionLabels[mode] : 'Not loaded');
+    value.title = this.scopeText('Chat approval mode does not change record scope or tool safeguards.');
+    value.dataset.permissionMode = known ? mode : 'unknown';
+  }
+
+  renderWorkspaceContextCard(scope, windows, labels, current, statusText, kindText) {
+    const activeLabel = document.getElementById('workspaceCurrentTabLabel');
+    const activeValue = document.getElementById('workspaceCurrentTab');
+    const associatedRow = document.getElementById('workspaceAssociatedTabRow');
+    const associatedLabel = document.getElementById('workspaceAssociatedTabLabel');
+    const associatedValue = document.getElementById('workspaceAssociatedTab');
+    if (!activeLabel || !activeValue || !associatedRow || !associatedLabel || !associatedValue) return null;
+
+    activeLabel.textContent = this.scopeText('Visible tab');
+    associatedLabel.textContent = this.scopeText('Associated tab');
+    associatedValue.textContent = '';
+    associatedValue.removeAttribute('title');
+    associatedValue.removeAttribute('data-context-status');
+    associatedRow.hidden = true;
+    this.renderScopePermission();
+    const activeId = this.scopeActiveId(scope);
+    const active = !this._inventoryUnavailable && windows.find(win => win.windowId === activeId);
+    if (!active) {
+      activeValue.textContent = this.scopeText('Context unavailable');
+      activeValue.dataset.contextStatus = 'unavailable';
+      activeValue.removeAttribute('title');
+      return null;
+    }
+
+    const kind = this.scopeContextKind(active);
+    const status = this.scopeContextStatus(scope, active, current);
+    activeValue.textContent = `${labels.get(active.windowId)} · ${kindText(kind, active)} · ${statusText(status)}`;
+    activeValue.dataset.contextStatus = status;
+    activeValue.title = activeValue.textContent;
+    if (kind !== 'document') return null;
+
+    // Association comes only from the verified handle metadata for the visible
+    // document. It is not selection, authorization or a new read target.
+    const context = scope.activeContext || this._state?.activeContext;
+    const ownerId = context?.contextId === active.windowId ? context.ownerWindowId : null;
+    const owner =
+      context?.ownerStatus === 'available' &&
+      windows.find(
+        win =>
+          win.windowId === ownerId &&
+          win.windowId !== active.windowId &&
+          this.scopeContextKind(win) === 'genome' &&
+          win.inCurrentWorkspace !== false
+      );
+    // Generic citation documents may have no associated application tab.
+    if (!active.metadataOnly && !ownerId) return null;
+    associatedRow.hidden = false;
+    if (!owner) {
+      associatedValue.dataset.contextStatus = context?.ownerStatus === 'out_of_scope' ? 'out_of_scope' : 'unavailable';
+      associatedValue.textContent = statusText(associatedValue.dataset.contextStatus);
+      return null;
+    }
+    associatedValue.dataset.contextStatus = this.scopeContextStatus(scope, owner, current);
+    associatedValue.textContent = `${labels.get(owner.windowId)} · ${statusText(associatedValue.dataset.contextStatus)}`;
+    associatedValue.title = this.scopeText(
+      'Association is informational; only the chosen scope determines included records.'
+    );
+    return owner.windowId;
+  }
+
   renderScopeBar() {
     const scopeBar = document.getElementById('workspaceScopeBar');
     const pillsContainer = document.getElementById('workspaceScopePills');
@@ -757,14 +862,16 @@ class WorkspaceChatHost {
           verified: 'Verified context',
         }[status] || 'Not queried'
       );
-    const kindText = kind =>
+    const kindText = (kind, win) =>
       this.scopeText(
-        {
-          document: 'Read-only document',
-          summary: 'Read-only summary',
-          background: 'Read-only background',
-          genome: 'Genome tab',
-        }[kind] || 'Tab'
+        kind === 'document' && win?.metadataOnly
+          ? 'Internal workbench (metadata only)'
+          : {
+              document: 'Read-only document',
+              summary: 'Read-only summary',
+              background: 'Read-only background',
+              genome: 'Genome tab',
+            }[kind] || 'Tab'
       );
     const loadHeadless = document.getElementById('loadHeadlessGenomeBtn');
     if (loadHeadless) {
@@ -787,8 +894,20 @@ class WorkspaceChatHost {
       save.textContent = this.scopeText('Save and use read-only summary') + ` (${count}/8)`;
       save.title = this.scopeText('Keep statistics and chromosome lengths in this chat after closing the tab.');
     }
+    const scopeLabel = document.getElementById('workspaceScopeLabelText');
+    if (scopeLabel) scopeLabel.textContent = this.scopeText('Scope');
+    const modeLabels = {
+      active: ['Active Tab', 'Follow the visible tab only'],
+      all: ['All Open', 'Include all open tabs'],
+      selected: ['Select', 'Choose individual tabs without changing focus'],
+    };
     scopeBar.querySelectorAll('.workspace-scope-mode-btn').forEach(btn => {
       const active = btn.dataset.scopeMode === scope.mode;
+      const copy = modeLabels[btn.dataset.scopeMode];
+      if (copy) {
+        btn.textContent = this.scopeText(copy[0]);
+        btn.title = this.scopeText(copy[1]);
+      }
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
       btn.disabled = Boolean(this._inventoryUnavailable);
@@ -797,6 +916,15 @@ class WorkspaceChatHost {
     hintEl.setAttribute('role', 'status');
     hintEl.setAttribute('aria-live', 'polite');
     const labels = window.workspaceTabLabels(windows);
+    const associatedId = this.renderWorkspaceContextCard(scope, windows, labels, current, statusText, kindText);
+    const help = document.getElementById('workspaceScopeSelectionHelp');
+    if (help) {
+      help.textContent = this.scopeText(
+        scope.mode === 'selected'
+          ? 'Choose or remove tabs below without changing the visible tab.'
+          : 'To choose individual tabs without changing focus, use Select.'
+      );
+    }
     const scoped = [];
     for (const win of windows) {
       const isActive = win.windowId === activeWindowId;
@@ -819,8 +947,10 @@ class WorkspaceChatHost {
           : kind === 'genome'
             ? this.scopeText('Focus tab')
             : this.scopeText('Choose Select to change scope');
-      const contextLabel = `${kindText(kind)} · ${statusText(status)}`;
-      pill.title = `${action}: ${displayName} · ${contextLabel}`;
+      const contextLabel = [kindText(kind, win), statusText(status)];
+      if (win.windowId === associatedId) contextLabel.push(this.scopeText('Associated tab'));
+      const details = contextLabel.join(' · ');
+      pill.title = `${action}: ${displayName} · ${details}`;
       pill.setAttribute('aria-label', pill.title);
       if (scope.mode === 'selected') pill.setAttribute('aria-pressed', String(isInScope));
       const icon = document.createElement(scope.mode === 'selected' ? 'i' : 'span');
@@ -832,7 +962,7 @@ class WorkspaceChatHost {
       nameSpan.textContent = displayName;
       const badge = document.createElement('span');
       badge.className = 'workspace-context-state';
-      badge.textContent = contextLabel;
+      badge.textContent = details;
       pill.append(icon, nameSpan, badge);
       if (win.savedSummary) pill.classList.add('saved-summary');
       if (win.headlessGenome) pill.classList.add('headless-genome');
@@ -906,7 +1036,7 @@ class WorkspaceChatHost {
     } else if (scoped.length === 1) {
       const { win, kind, status } = scoped[0];
       hintStatus = status;
-      hint = `${kindText(kind)}: ${labels.get(win.windowId)} · ${statusText(status)}`;
+      hint = `${kindText(kind, win)}: ${labels.get(win.windowId)} · ${statusText(status)}`;
     } else {
       const verified = scoped.filter(item => ['verified', 'verified_empty'].includes(item.status)).length;
       hint = `${scoped.length} / ${windows.length} ${this.scopeText('records in scope')} · ${verified} ${this.scopeText('verified')}`;

@@ -1164,3 +1164,45 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   margin-top: 6px;
   overflow-wrap: anywhere;
 }
+
+/* Keep visible context, association and approval mode distinct from scope. */
+.workspace-context-card {
+  display: grid;
+  gap: 3px;
+  padding: 5px 7px;
+  background: var(--bg-primary, #fff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 6px;
+  min-width: 0;
+}
+.workspace-context-row {
+  display: grid;
+  grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.workspace-context-row[hidden] {
+  display: none;
+}
+.workspace-context-label {
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+}
+.workspace-context-value {
+  color: var(--text-primary, #1f2937);
+  overflow-wrap: anywhere;
+}
+.workspace-context-value[data-context-status='out_of_scope'],
+.workspace-context-value[data-permission-mode='unknown'] {
+  color: var(--text-secondary, #6b7280);
+}
+.workspace-context-value[data-context-status='unavailable'] {
+  color: var(--danger-color, #b45309);
+}
+.workspace-scope-selection-help {
+  color: var(--text-secondary, #6b7280);
+  font-size: 10.5px;
+  line-height: 1.35;
+}

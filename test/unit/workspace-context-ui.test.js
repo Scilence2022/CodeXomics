@@ -48,6 +48,80 @@ describe('Workspace context display describes scope, not inferred data access', 
     expect(host.ipc.invoke).not.toHaveBeenCalled();
   });
 
+  it('separates visible metadata-only page, verified owner association, scope and chat approval mode', () => {
+    scope.windows = [
+      { ...doc, documentKind: 'actions', title: 'Internal workbench', metadataOnly: true },
+      { ...inactive, inCurrentWorkspace: true },
+    ];
+    scope.activeContext = { ...scope.activeContext, ownerWindowId: inactive.windowId, ownerStatus: 'available' };
+    let permissionMode = 'full';
+    host.chatManager.chatBoxSettingsManager = { getSetting: () => permissionMode };
+    host.renderScopeBar();
+    expect(q('#workspaceCurrentTab').textContent).toContain('Internal workbench (metadata only)');
+    expect(q('#workspaceAssociatedTab').textContent).toBe('Inactive fixture · Outside scope');
+    expect(q('#workspaceAssociatedTab').dataset.contextStatus).toBe('out_of_scope');
+    expect(q('#workspacePermissionStatus').dataset.permissionMode).toBe('unknown');
+
+    host._permissionSettingsReady = true;
+    host.renderScopePermission();
+    expect(q('#workspacePermissionStatus').textContent).toBe('Full access (no ChatBox prompts)');
+    expect(q('#workspacePermissionStatus').title).toContain('does not change record scope');
+    expect(q('#workspaceAssociatedTab').dataset.contextStatus).toBe('out_of_scope');
+    expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
+    expect(host.ipc.invoke).not.toHaveBeenCalled();
+
+    permissionMode = 'read_only';
+    window.dispatchEvent(new CustomEvent('chatbox-settingsChanged'));
+    expect(q('#workspacePermissionStatus').dataset.permissionMode).toBe('read_only');
+    expect(q('#workspacePermissionStatus').textContent).toBe('Read only');
+    expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
+
+    q('[data-scope-mode="selected"]').click();
+    expect(scope.windowIds).toEqual([]);
+    expect(q('#workspaceScopeSelectionHelp').textContent).toContain('without changing the visible tab');
+    expect(q('#workspaceAssociatedTab').textContent).toContain('Outside scope');
+    q('[data-window-id="inactive-fixture"]').click();
+    expect(scope.windowIds).toEqual([inactive.windowId]);
+    expect(q('#workspaceCurrentTab').textContent).toContain('Internal workbench (metadata only) · Outside scope');
+    expect(q('#workspaceAssociatedTab').textContent).toBe('Inactive fixture · Not queried');
+    expect(q('#workspaceAssociatedTab').title).toContain('informational');
+    expect(host.ipc.invoke).not.toHaveBeenCalled();
+    expect(q('#workspacePermissionStatus').dataset.permissionMode).toBe('read_only');
+  });
+
+  it('does not infer an association from an ID with missing, stale or cross-workspace owner metadata', () => {
+    scope.windows = [{ ...doc, metadataOnly: true }, inactive];
+    scope.activeContext = { ...scope.activeContext, ownerWindowId: inactive.windowId, ownerStatus: 'unavailable' };
+    host.renderScopeBar();
+    expect(q('#workspaceAssociatedTab').textContent).toBe('Context unavailable');
+    scope.activeContext.ownerStatus = 'out_of_scope';
+    host.renderScopeBar();
+    expect(q('#workspaceAssociatedTab').textContent).toBe('Outside scope');
+    scope.activeContext.ownerStatus = 'available';
+    scope.activeContext.contextId = 'another-document';
+    host.renderScopeBar();
+    expect(q('#workspaceCurrentTab').textContent).toBe('Context unavailable');
+    expect(q('#workspaceAssociatedTabRow').hidden).toBe(true);
+    expect(q('#workspaceAssociatedTab').textContent).toBe('');
+    expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
+  });
+
+  it('keeps arbitrary labels inert and treats invalid permission modes as unknown', () => {
+    scope.windows = [
+      { ...doc, metadataOnly: true },
+      { ...inactive, title: '<img src=x onerror=alert(1)>' },
+    ];
+    scope.activeContext = { ...scope.activeContext, ownerWindowId: inactive.windowId, ownerStatus: 'available' };
+    host.chatManager.chatBoxSettingsManager = { getSetting: () => '__proto__' };
+    host._permissionSettingsReady = true;
+    host.renderScopeBar();
+    expect(q('#workspaceAssociatedTab').textContent).toContain('<img src=x onerror=alert(1)>');
+    expect(q('#workspaceAssociatedTab img')).toBeNull();
+    expect(q('#workspacePermissionStatus').textContent).toBe('Not loaded');
+    expect(q('#workspacePermissionStatus').dataset.permissionMode).toBe('unknown');
+    expect(host.ipc.invoke).not.toHaveBeenCalled();
+  });
+
   it('does not fall back to the first hidden tab when active context is absent', () => {
     scope.activeContext = { kind: 'none', contextId: null, status: 'unavailable' };
     scope.activeWindowId = null;
@@ -142,6 +216,8 @@ describe('Workspace context display describes scope, not inferred data access', 
     await host.refreshWorkspaceState();
     expect(q('#workspaceScopeHint').dataset.contextStatus).toBe('unavailable');
     expect(q('[data-window-id="inactive-fixture"]').disabled).toBe(true);
+    expect(q('#workspaceCurrentTab').textContent).toBe('Context unavailable');
+    expect(q('#workspaceAssociatedTabRow').hidden).toBe(true);
     expect(host.ipc.invoke).toHaveBeenCalledWith('workspace-chat:get-state');
   });
 });

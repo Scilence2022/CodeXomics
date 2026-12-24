@@ -1308,7 +1308,11 @@ class DynamicToolsSnapshotAdapter {
       'Before concluding a capability is missing, search with list_available_tools(query="...").',
       'Once you know the name, use list_available_tools(tool_name="exact_name") to load an available tool',
       'for the next call this turn. Respect scope, authorization and configuration limits.',
-    ].filter(Boolean).join(' ');
+      'A registered but blocked tool is not callable. Report its reason without repeating the same lookup or proposing a bypass. A successful directory lookup is not an executed operation.',
+      'For metadata-only workbenches, distinguish the page type from verified contents, and listed capabilities from actual current eligibility. Do not claim to inspect widgets, read private contents, or perform operations without verified execution evidence.',
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   getRelevantPluginTools(query, maxTools = 10, context = {}) {
