@@ -847,9 +847,11 @@ function registerProjectIpcHandlers(deps) {
       const runStore = new AnalysisRunStore({
         storageFilePath: path.join(userData, 'workspace-analysis-runs.json'),
       });
-      const sessions = await sessionStore.listSessions();
-      await workspaceOverview(userData, null, sessions, runStore);
+      const includeEvidence = filter?.includeEvidence === true;
+      const sessions = await sessionStore.listSessions(includeEvidence ? { projectId } : {});
+      if (!includeEvidence) await workspaceOverview(userData, null, sessions, runStore);
       const history = await projectHistory(userData, projectId, {
+        includeEvidence,
         genomeId: typeof filter?.genomeId === 'string' && filter.genomeId.trim() ? filter.genomeId.trim() : null,
         sha256: typeof filter?.sha256 === 'string' && filter.sha256.trim() ? filter.sha256.trim() : null,
         sessions,

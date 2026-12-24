@@ -80,10 +80,34 @@ async function workspaceOverview(directory, index, sessions, runStore) {
 async function projectHistory(
   directory,
   projectId,
-  { genomeId = null, sha256 = null, sessions = [], runStore = null } = {}
+  { genomeId = null, sha256 = null, sessions = [], runStore = null, includeEvidence = false } = {}
 ) {
   if (typeof projectId !== 'string' || !projectId) throw new Error('Invalid project identity');
   const database = await activeDatabase(directory);
+  if (includeEvidence) {
+    // Explicit user inspector: read only the authoritative project-linked
+    // metadata, without refreshing/writing indexes or reading source files.
+    const project = await getProjectGenomeEntries(directory, projectId);
+    if (!project) throw new Error('Project is unavailable');
+    if (typeof runStore?.listRunProvenance !== 'function') {
+      throw new Error('Recorded analysis provenance is unavailable');
+    }
+    const runs = await runStore.listRunProvenance({
+      projectId,
+      limit: runStore.maxRuns ?? 100,
+      includeRecordEvidence: true,
+    });
+    const { projectLineage } = require('./project-lineage');
+    const evidence = projectLineage(projectId, project.entries, sessions, runs, { genomeId, sha256 });
+    const linked = [
+      ...evidence.sessionIds.map(id => ({ kind: 'session', record_id: id })),
+      ...evidence.runs.map(run => ({ kind: 'run', record_id: run.runId })),
+    ];
+    const matching = evidence.runs
+      .filter(run => run.inputs.some(input => input.comparison === 'matches_reference'))
+      .map(run => run.runId);
+    return { backend: database ? 'sqlite' : 'json', linked, matching, evidence };
+  }
   if (database) {
     const result = await runCatalogDatabase(database, {
       action: 'history',

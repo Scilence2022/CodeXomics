@@ -1867,6 +1867,10 @@ class ProjectManagerWindow {
   }
 
   closeModal(modalId) {
+    if (modalId === 'projectHistoryModal') {
+      this._historyProjectId = null;
+      this._historyRequest = (this._historyRequest || 0) + 1;
+    }
     const modal = document.getElementById(modalId);
     if (modal) {
       modal.style.display = 'none';
@@ -4262,7 +4266,7 @@ System Information:
    */
   async openProjectHistoryModal(projectId = null, filter = null) {
     this.hideContextMenus?.();
-    const targetId = projectId || this.contextProject?.id || this.currentProject?.id;
+    const targetId = projectId || this.currentProject?.id;
     if (!targetId) {
       this.showNotification?.('Select a project to view linked history', 'warning');
       return null;
@@ -4271,7 +4275,14 @@ System Information:
       this.showNotification?.('Project history lookup is unavailable in this environment', 'warning');
       return null;
     }
+    if (this._historyProjectId !== targetId) {
+      const genomeFilter = document.getElementById('projectHistoryGenomeIdInput');
+      const shaFilter = document.getElementById('projectHistoryShaInput');
+      if (genomeFilter) genomeFilter.value = filter?.genomeId || '';
+      if (shaFilter) shaFilter.value = filter?.sha256 || '';
+    }
     this._historyProjectId = targetId;
+    const request = (this._historyRequest = (this._historyRequest || 0) + 1);
     const titleEl = document.getElementById('projectHistoryTitle');
     const body = document.getElementById('projectHistoryBody');
     const project = this.projects.get(targetId);
@@ -4282,8 +4293,15 @@ System Information:
       body.textContent = 'Loading linked sessions and analysis runs...';
     }
     this.showModal('projectHistoryModal');
-    const result = await window.electronAPI.getProjectHistory(targetId, filter || {});
-    this.renderProjectHistory(result, filter || {});
+    let result;
+    try {
+      result = await window.electronAPI.getProjectHistory(targetId, { ...(filter || {}), includeEvidence: true });
+    } catch {
+      result = { success: false };
+    }
+    if (this._historyProjectId === targetId && this._historyRequest === request) {
+      this.renderProjectHistory(result, filter || {});
+    }
     return result;
   }
 
@@ -4300,7 +4318,7 @@ System Information:
     body.textContent = '';
     if (!result || result.success === false) {
       const err = document.createElement('p');
-      err.textContent = `Unable to load project history: ${result?.error || 'Unknown error'}`;
+      err.textContent = 'Unable to load recorded project history. Evidence is unavailable.';
       body.appendChild(err);
       return;
     }
@@ -4311,7 +4329,11 @@ System Information:
 
     const summary = document.createElement('p');
     summary.textContent = `Backend: ${String(result.backend || 'json').toUpperCase()} · ${sessions.length} linked chats · ${runs.length} linked analyses${
-      filter.genomeId && filter.sha256 ? ` · ${matching.size} matched input version` : ''
+      filter.genomeId &&
+      filter.sha256 &&
+      (!result.evidence || result.evidence.comparisonStatus === 'reference_supplied')
+        ? ` · ${matching.size} matched input version`
+        : ''
     }`;
     body.appendChild(summary);
 
@@ -4340,6 +4362,127 @@ System Information:
 
     renderGroup('Linked Workspace Chats', sessions);
     renderGroup('Linked Comparative Analysis Runs', runs);
+    this.renderProjectEvidence(body, result.evidence);
+  }
+
+  /**
+   * Existing project-linked metadata only. No source reads, report previews,
+   * new output, links to external data, or claims of current verification.
+   */
+  renderProjectEvidence(body, evidence) {
+    const section = document.createElement('section');
+    section.id = 'projectEvidenceInspector';
+    section.style.marginTop = '12px';
+    section.style.overflowWrap = 'anywhere';
+    const line = (parent, tag, text) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      parent.appendChild(node);
+      return node;
+    };
+    line(section, 'h4', 'Recorded provenance evidence');
+    if (!evidence || evidence.version !== 1) {
+      line(section, 'p', 'Evidence unavailable. Linked history alone does not verify source versions.');
+      body.appendChild(section);
+      return;
+    }
+    line(
+      section,
+      'p',
+      'Read-only captured metadata. Current file contents, saved report files and scientific results are not verified.'
+    );
+    line(
+      section,
+      'p',
+      'Report references identify stored source runs only; no independent report or catalog revision linkage is recorded.'
+    );
+    if (evidence.comparisonStatus === 'unverified_reference') {
+      line(
+        section,
+        'p',
+        'Reference comparison unavailable: enter a project catalog source ID and a valid 64-character SHA-256.'
+      );
+    } else if (evidence.comparisonStatus === 'reference_supplied') {
+      line(section, 'p', 'Comparison uses your supplied reference hash, not a live file checksum.');
+    }
+
+    const sources = Array.isArray(evidence.catalogSources) ? evidence.catalogSources : [];
+    const catalog = document.createElement('details');
+    line(catalog, 'summary', `Catalog sources: ${evidence.catalogSourceCount ?? 'unknown'} (captured versions)`);
+    const sourceList = document.createElement('ul');
+    for (const source of sources) {
+      const count = source.capturedVersions;
+      line(
+        sourceList,
+        'li',
+        `${source.genomeId} — ${
+          count === 0
+            ? 'Unverified: no valid captured version'
+            : count === 1
+              ? 'One recorded version; current file not checked'
+              : `${count} recorded versions differ; current file not checked`
+        }`
+      );
+    }
+    if (!sources.length) line(sourceList, 'li', 'No project catalog sources recorded.');
+    if (evidence.omittedCatalogSourceCount > 0) {
+      line(sourceList, 'li', `${evidence.omittedCatalogSourceCount} additional catalog sources not shown.`);
+    }
+    catalog.appendChild(sourceList);
+    section.appendChild(catalog);
+
+    const runRows = Array.isArray(evidence.runs) ? evidence.runs : [];
+    line(section, 'h4', 'Analysis record / report references');
+    if (!runRows.length) line(section, 'p', 'No linked analysis evidence recorded.');
+    for (const run of runRows) {
+      const card = document.createElement('details');
+      line(card, 'summary', `${run.runId} · ${run.inputCount ?? 'unknown'} captured inputs`);
+      if (run.recordedAt) line(card, 'p', `Recorded at: ${run.recordedAt}`);
+      line(
+        card,
+        'p',
+        run.reportStatus === 'recorded_run_reference'
+          ? `Recorded source-run SHA-256: ${run.runSha256} (not rechecked)`
+          : 'Unverified report reference: recorded source-run digest missing or invalid.'
+      );
+      line(
+        card,
+        'p',
+        run.conversationStatus === 'linked'
+          ? `Linked chat: ${run.conversationId}`
+          : run.conversationStatus === 'missing_or_outside_project'
+            ? 'Missing or outside-project chat reference (not resolved).'
+            : 'No linked chat recorded.'
+      );
+      const list = document.createElement('ul');
+      for (const input of Array.isArray(run.inputs) ? run.inputs : []) {
+        let description;
+        if (input.status === 'recorded') {
+          const comparison =
+            input.comparison === 'matches_reference'
+              ? 'Matches supplied reference'
+              : input.comparison === 'differs_from_reference'
+                ? 'Differs from supplied reference'
+                : 'Current source unverified';
+          description = `${input.genomeId} · SHA-256 ${input.sourceSha256} · ${comparison}`;
+        } else if (input.status === 'unlinked') {
+          description = 'Missing or outside-project source reference (identity withheld).';
+        } else {
+          description = `Unverified recorded input: missing or invalid identity/digest${
+            input.genomeId ? ` (${input.genomeId})` : ''
+          }.`;
+        }
+        line(list, 'li', `Input ${input.ordinal}: ${description}`);
+      }
+      if (!run.inputCount) line(list, 'li', 'No captured input evidence recorded.');
+      if (run.omittedInputCount > 0) line(list, 'li', `${run.omittedInputCount} additional inputs not shown.`);
+      card.appendChild(list);
+      section.appendChild(card);
+    }
+    if (evidence.omittedRunCount > 0) {
+      line(section, 'p', `${evidence.omittedRunCount} additional or invalid run references not shown.`);
+    }
+    body.appendChild(section);
   }
 
   /**
