@@ -114,7 +114,9 @@ describe('file operation IPC hardening', () => {
 
     expect(candidateSource).toContain('All existing sidecar candidates are corrupt');
     expect(candidateSource).toContain('right.storageRevision - left.storageRevision');
-    expect(candidateSource).toContain('stats.mtimeMs || 0');
+    expect(candidateSource).toContain('modifiedAtNs: stats.mtimeNs');
+    expect(candidateSource).toContain('left.modifiedAtNs < right.modifiedAtNs');
+    expect(candidateSource).toContain('left.modifiedAtNs > right.modifiedAtNs');
     expect(candidateSource).not.toContain('Date.parse(data.lastModified)');
     expect(candidateSource.indexOf('assertSidecarValueSize(data)')).toBeGreaterThan(
       candidateSource.indexOf('JSON.parse(content)')
@@ -148,7 +150,7 @@ describe('file operation IPC hardening', () => {
     expect(source).toContain('await writeFileAtomically(boundFallbackPath, content)');
     expect(source).toContain('_sourceGenomePathSha256: sourcePathHash');
     expect(storageSource).toContain('fallback sidecar has no verifiable genome-path binding');
-    expect(source).toContain('assertSidecarContentSize(stats.size)');
+    expect(source).toContain('assertSidecarContentSize(Number(stats.size))');
     expect(source).toContain('assertSidecarContentSize(content)');
     expect(source).not.toContain('writeFileAtomically(legacyFallbackPath');
   });

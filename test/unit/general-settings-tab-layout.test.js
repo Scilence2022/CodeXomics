@@ -25,7 +25,6 @@ describe('General Settings tab layout', () => {
       'navigation',
       'features',
       'assistantAccess',
-      'toolUrls',
       'caching',
       'security',
       'export',
@@ -69,7 +68,8 @@ describe('General Settings tab layout', () => {
     expect(doc.querySelector('#searchSettingsModal #enableFuzzySearch')).toBeTruthy();
     expect(tabOf('enableGCContent')).toBe('features-tab');
     expect(tabOf('enableLLMIntegration')).toBe('assistantAccess-tab');
-    expect(tabOf('deepGeneResearchUrl')).toBe('toolUrls-tab');
+    expect(doc.querySelector('#deepGeneResearchUrl, #chopchopUrl, #progenFixerUrl')).toBeNull();
+    expect(doc.querySelectorAll('#externalToolsModal .settings-section input[type="url"]')).toHaveLength(3);
     expect(tabOf('enableAnimations')).toBe('appearance-tab');
     expect(tabOf('compactMode')).toBe('appearance-tab');
   });

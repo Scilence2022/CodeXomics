@@ -331,28 +331,6 @@ class GeneralSettingsManager {
       });
     }
 
-    // External tools settings
-    const deepGeneResearchUrlInput = document.getElementById('deepGeneResearchUrl');
-    if (deepGeneResearchUrlInput) {
-      deepGeneResearchUrlInput.addEventListener('change', e => {
-        this.updateSetting('deepGeneResearchUrl', e.target.value);
-      });
-    }
-
-    const chopchopUrlInput = document.getElementById('chopchopUrl');
-    if (chopchopUrlInput) {
-      chopchopUrlInput.addEventListener('change', e => {
-        this.updateSetting('chopchopUrl', e.target.value);
-      });
-    }
-
-    const progenFixerUrlInput = document.getElementById('progenFixerUrl');
-    if (progenFixerUrlInput) {
-      progenFixerUrlInput.addEventListener('change', e => {
-        this.updateSetting('progenFixerUrl', e.target.value);
-      });
-    }
-
     // Security settings
     const securityProfileSelect = document.getElementById('securityProfile');
     if (securityProfileSelect) {
@@ -729,16 +707,6 @@ class GeneralSettingsManager {
     });
     this.syncDragSettingControls(this.settings.dragUpdateGeneFeatures === true);
 
-    // External tools settings
-    const deepGeneResearchUrlInput = document.getElementById('deepGeneResearchUrl');
-    if (deepGeneResearchUrlInput) deepGeneResearchUrlInput.value = this.settings.deepGeneResearchUrl;
-
-    const chopchopUrlInput = document.getElementById('chopchopUrl');
-    if (chopchopUrlInput) chopchopUrlInput.value = this.settings.chopchopUrl;
-
-    const progenFixerUrlInput = document.getElementById('progenFixerUrl');
-    if (progenFixerUrlInput) progenFixerUrlInput.value = this.settings.progenFixerUrl;
-
     // Security settings
     const securityProfileSelect = document.getElementById('securityProfile');
     if (securityProfileSelect) securityProfileSelect.value = this.settings.securityProfile || 'balanced';
@@ -793,7 +761,7 @@ class GeneralSettingsManager {
 
       // Save to config manager
       if (this.configManager) {
-        await this.configManager.set('generalSettings', this.settings);
+        await this.configManager.set('generalSettings', this.getSettings());
         await this.persistSettings();
       }
 
@@ -1234,7 +1202,7 @@ class GeneralSettingsManager {
       }
 
       // Write the panel's current values first so the file matches the screen
-      await this.configManager.set('generalSettings', this.settings);
+      await this.configManager.set('generalSettings', this.getSettings());
       const settingsData = this.configManager.buildSettingsExport();
 
       const blob = new Blob([JSON.stringify(settingsData, null, 2)], {
@@ -1306,6 +1274,17 @@ class GeneralSettingsManager {
       await window.themeManager?.setAppearance(this.settings);
       this.applySettings();
     }
+    if (imported.includes('generalSettings') || imported.includes('externalTools')) {
+      const manager = window.genomeBrowser?.externalToolsManager;
+      if (manager) {
+        await manager.loadSettings();
+        manager.updateMainMenu();
+        if (!window.settingsCenter?.dirtyHosts?.has('external')) {
+          manager.populateModal();
+          if (window.settingsCenter?.visitedHosts?.has('external')) window.settingsCenter.markHostClean('external');
+        }
+      }
+    }
     window.chatBoxSettingsManager?.loadSettings?.();
     window.literatureSettings?.loadSettings?.();
     if (imported.includes('mcpServers')) {
@@ -1341,11 +1320,11 @@ class GeneralSettingsManager {
       if (window.i18nManager && window.i18nManager.getCurrentLanguage() !== 'en') {
         await window.i18nManager.changeLanguage('en');
       }
-      this.settings = { ...this.defaultSettings };
+      this.settings = { ...this.defaultSettings, ...this.getExternalUrlSettings() };
       await window.themeManager?.setAppearance(this.settings);
 
       if (this.configManager) {
-        await this.configManager.set('generalSettings', this.settings);
+        await this.configManager.set('generalSettings', this.getSettings());
         await this.persistSettings();
       }
 
@@ -1364,6 +1343,7 @@ class GeneralSettingsManager {
    */
   validateSettings(settings) {
     const validated = {};
+    const externalUrls = this.getExternalUrlSettings();
 
     for (const [key, defaultValue] of Object.entries(this.defaultSettings)) {
       if (key in settings) {
@@ -1380,7 +1360,7 @@ class GeneralSettingsManager {
           validated[key] = defaultValue;
         }
       } else {
-        validated[key] = defaultValue;
+        validated[key] = Object.hasOwn(externalUrls, key) ? externalUrls[key] : defaultValue;
       }
     }
 
@@ -1472,15 +1452,25 @@ class GeneralSettingsManager {
   /**
    * Get current settings
    */
+  getExternalUrlSettings() {
+    const stored = this.configManager?.get?.('generalSettings', {}) || {};
+    return Object.fromEntries(
+      ['deepGeneResearchUrl', 'chopchopUrl', 'progenFixerUrl'].map(key => [
+        key,
+        stored[key] ?? this.settings?.[key] ?? this.defaultSettings?.[key],
+      ])
+    );
+  }
+
   getSettings() {
-    return { ...(this.settings || this.defaultSettings) };
+    return { ...(this.settings || this.defaultSettings), ...this.getExternalUrlSettings() };
   }
 
   /**
    * Get a specific setting
    */
   getSetting(key, defaultValue = null) {
-    const settings = this.settings || this.defaultSettings || {};
+    const settings = this.getSettings();
     return settings[key] !== undefined ? settings[key] : defaultValue;
   }
 

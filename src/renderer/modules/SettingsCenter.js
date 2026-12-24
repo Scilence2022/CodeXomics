@@ -320,23 +320,21 @@ class SettingsCenter {
       keywords: ['citations', 'papers', 'pubmed', 'page size', '文献', '引用'],
     },
     {
-      id: 'tools.urls',
-      group: 'tools',
-      host: 'general',
-      tab: 'toolUrls',
-      label: 'Service URLs',
-      icon: 'fa-link',
-      description: 'Web addresses for built-in research tools.',
-      keywords: ['服务地址', 'chopchop', 'progenfixer', 'deep gene research url'],
-    },
-    {
       id: 'tools.external',
       group: 'tools',
       host: 'external',
       label: 'External Tools',
       icon: 'fa-toolbox',
       description: 'Built-in web tools and your own tools in the Tools menu.',
-      keywords: ['custom tool', '外部工具'],
+      keywords: [
+        'custom tool',
+        '外部工具',
+        'service urls',
+        '服务地址',
+        'chopchop',
+        'progenfixer',
+        'deep gene research url',
+      ],
     },
     {
       id: 'tools.blast',
@@ -775,7 +773,13 @@ class SettingsCenter {
 
   getPane(paneId) {
     // Restore the nearest existing page for saved selections from older builds.
-    const id = paneId === 'system.memory' ? 'view.visualization' : paneId === 'skills' ? 'ai.skills' : paneId;
+    const aliases = {
+      'system.memory': 'view.visualization',
+      skills: 'ai.skills',
+      'tools.urls': 'tools.external',
+      toolUrls: 'tools.external',
+    };
+    const id = Object.hasOwn(aliases, paneId) ? aliases[paneId] : paneId;
     return SettingsCenter.PANES.find(pane => pane.id === id) || null;
   }
 
@@ -789,6 +793,10 @@ class SettingsCenter {
     if (!this.initialized) this.init();
     if (!this.modal) return false;
 
+    if (['tools.urls', 'toolUrls'].includes(paneId) || options.tab === 'toolUrls') {
+      paneId = 'tools.external';
+      options = { ...options, tab: undefined };
+    }
     if (paneId === 'skills') {
       paneId = 'ai.skills';
       options = { ...options, tab: undefined };
@@ -1279,7 +1287,7 @@ class SettingsCenter {
 
     if (button.matches(host.saveButton)) {
       // Domain settings mark the host clean only after an awaited persistence.
-      if (hostId === 'memory' || hostId === 'knowledge') return;
+      if (hostId === 'memory' || hostId === 'knowledge' || hostId === 'external') return;
       queueMicrotask(() => {
         if (!this.hasInvalidControls(hostId)) this.markHostClean(hostId);
       });
@@ -1334,6 +1342,12 @@ class SettingsCenter {
         } else if (hostId === 'memory' || hostId === 'knowledge') {
           const saved = await window.storageMemorySettingsManager?.saveDomainSettings?.(hostId);
           if (saved !== true) {
+            allSaved = false;
+            continue;
+          }
+        } else if (hostId === 'external') {
+          const manager = window.genomeBrowser?.externalToolsManager || window.externalToolsManager;
+          if ((await manager?.saveAllSettings?.()) !== true) {
             allSaved = false;
             continue;
           }

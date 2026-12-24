@@ -108,8 +108,7 @@
     "exportImport": "Export/Import",
     "about": "About",
     "save": "Save Settings",
-    "assistantAccess": "Assistant Access",
-    "toolUrls": "Service URLs"
+    "assistantAccess": "Assistant Access"
   },
   "visualization": {
     "tracks": "Tracks",
@@ -377,10 +376,6 @@
       "plugins": {
         "title": "Plugins",
         "description": "Installed plugins, plugin sources and plugin options."
-      },
-      "urls": {
-        "title": "Service URLs",
-        "description": "Web addresses for built-in research tools."
       }
     },
     "system": {

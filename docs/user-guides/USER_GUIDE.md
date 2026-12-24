@@ -108,6 +108,8 @@ header, or press <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Li
 - The older entry points still work and open the matching section: the **Options** menu
   items, a track header's gear (opens **Tracks** for that track type), the ChatBox settings
   button, and the assistant's `toggle_settings_modal` tool.
+- Configure built-in service URLs and custom menu entries together under **Tools → External Tools**.
+  Former Service URLs links open this page, and resetting General settings does not reset these URLs.
 - Sections that have a **Save** button keep the window open after saving. Close the window
   with its close button or <kbd>Esc</kbd>.
 - Settings persist across restarts, including search options, track settings, agents, MCP

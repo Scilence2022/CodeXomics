@@ -1451,6 +1451,10 @@ class GenomeBrowser {
    * Returns a promise that settles once the values and tab are in place.
    */
   showGeneralSettingsModal(tab = null) {
+    if (tab === 'toolUrls') {
+      if (window.settingsCenter?.open('tools.external')) return Promise.resolve();
+      return this.showExternalToolsModal();
+    }
     const modal = document.getElementById('generalSettingsModal');
     if (!modal) {
       console.error('❌ [GeneralSettings] General Settings modal not found');
@@ -1491,7 +1495,7 @@ class GenomeBrowser {
   showExternalToolsModal() {
     if (this.externalToolsManager) {
       console.log('🔄 [ExternalTools] Showing external tools configuration modal...');
-      this.externalToolsManager.showConfigurationModal();
+      return this.externalToolsManager.showConfigurationModal();
     } else {
       console.error('❌ [ExternalTools] ExternalToolsManager not available');
       try {
@@ -1501,7 +1505,7 @@ class GenomeBrowser {
           .init()
           .then(() => {
             console.log('✅ [ExternalTools] ExternalToolsManager initialized successfully');
-            this.externalToolsManager.showConfigurationModal();
+            return this.externalToolsManager.showConfigurationModal();
           })
           .catch(error => {
             console.error('❌ [ExternalTools] Error initializing ExternalToolsManager:', error);
