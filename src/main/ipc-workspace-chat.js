@@ -16,6 +16,7 @@ const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
 const { FILE_CAPABILITIES, rememberApprovedDialogPaths, assertAllowedFileAccess } = require('./security-utils');
 const {
   readWorkspaceDocumentTab,
+  extractDocumentFromBuffer,
   extractDocumentFromFile,
   sliceExtractedDocument,
 } = require('./document-reader');
@@ -77,6 +78,65 @@ function registerWorkspaceChatIpcHandlers({
   const activeToolControllers = new Map();
   const benchmarkDisplays = new WeakMap();
   const pendingProjects = new WeakMap();
+  const MAX_CACHED_CHAT_ATTACHMENTS = 20;
+  /** @type {WeakMap<object, Map<string, { documentId: string, parsed: any }>>} */
+  const chatAttachmentDocuments = new WeakMap();
+  /** @type {Map<string, { documentId: string, parsed: any }>} */
+  const fallbackAttachmentDocuments = new Map();
+
+  function getAttachmentCacheForSender(sender) {
+    if (!sender || typeof sender !== 'object') {
+      return fallbackAttachmentDocuments;
+    }
+    let cache = chatAttachmentDocuments.get(sender);
+    if (!cache) {
+      cache = new Map();
+      chatAttachmentDocuments.set(sender, cache);
+      if (typeof sender.once === 'function') {
+        sender.once('destroyed', () => {
+          cache.clear();
+          chatAttachmentDocuments.delete(sender);
+        });
+      }
+    }
+    return cache;
+  }
+
+  function storeChatAttachmentDocument(sender, parsed) {
+    const cache = getAttachmentCacheForSender(sender);
+    const documentId = `attachment-${randomUUID().slice(0, 12)}`;
+    const entry = { documentId, parsed };
+    cache.set(documentId, entry);
+    while (cache.size > MAX_CACHED_CHAT_ATTACHMENTS) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      cache.delete(oldestKey);
+    }
+    return entry;
+  }
+
+  function getLatestChatAttachment(sender) {
+    const cache = getAttachmentCacheForSender(sender);
+    let latest = null;
+    for (const entry of cache.values()) {
+      latest = entry;
+    }
+    return latest;
+  }
+
+  function findChatAttachmentByPath(sender, targetPath) {
+    if (!targetPath) return null;
+    const normalized = path.resolve(targetPath);
+    const cache = getAttachmentCacheForSender(sender);
+    let matched = null;
+    for (const entry of cache.values()) {
+      const candidatePath = entry?.parsed?.filePath;
+      if (typeof candidatePath === 'string' && candidatePath && path.resolve(candidatePath) === normalized) {
+        matched = entry;
+      }
+    }
+    return matched;
+  }
 
   function resolveWorkspaceForEvent(event) {
     const sender = event?.sender;
@@ -132,13 +192,81 @@ function registerWorkspaceChatIpcHandlers({
     return null;
   }
 
+  ipcMain.handle('parse-chat-attachment', async (event, options = {}) => {
+    try {
+      const { data, fileName, mimeType, filePath, maxChars } = options || {};
+      let buffer = null;
+      if (Buffer.isBuffer(data)) {
+        buffer = data;
+      } else if (data instanceof Uint8Array || ArrayBuffer.isView(data)) {
+        buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+      } else if (data instanceof ArrayBuffer) {
+        buffer = Buffer.from(data);
+      }
+      if (!buffer || buffer.byteLength === 0) {
+        return { success: false, error: 'Attachment data is empty or missing.' };
+      }
+
+      const safeName = typeof fileName === 'string' && fileName.trim() ? fileName.trim() : '';
+      const cleanPath = typeof filePath === 'string' && filePath.trim() ? filePath.trim() : '';
+      const parsed = await extractDocumentFromBuffer(buffer, {
+        filePath: safeName || cleanPath,
+        contentType: typeof mimeType === 'string' ? mimeType : '',
+      });
+      const enriched = {
+        ...parsed,
+        title: path.basename(safeName || cleanPath || 'attachment'),
+        ...(cleanPath ? { filePath: cleanPath } : {}),
+        sizeBytes: buffer.byteLength,
+      };
+      const entry = storeChatAttachmentDocument(event?.sender, enriched);
+      const sliced = sliceExtractedDocument(enriched, {
+        maxChars: Number.isFinite(Number(maxChars)) ? Number(maxChars) : 30000,
+      });
+      return {
+        success: true,
+        source: 'attachment',
+        documentId: entry.documentId,
+        ...sliced,
+      };
+    } catch (error) {
+      return { success: false, error: error?.message || String(error) };
+    }
+  });
+
   ipcMain.handle('read-document', async (event, options = {}) => {
     try {
       const { documentId, filePath, startPage, endPage, sheet, search, offset, maxChars } = options || {};
       const queryOpts = { startPage, endPage, sheet, search, offset, maxChars };
+      const trimmedDocId = typeof documentId === 'string' ? documentId.trim() : '';
+      const trimmedFilePath = typeof filePath === 'string' ? filePath.trim() : '';
 
-      if (typeof filePath === 'string' && filePath.trim()) {
-        const safePath = assertAllowedFileAccess(app, filePath.trim(), {
+      if (trimmedDocId) {
+        const attachmentCache = getAttachmentCacheForSender(event?.sender);
+        const cachedAttachment = attachmentCache.get(trimmedDocId);
+        if (cachedAttachment) {
+          const sliced = sliceExtractedDocument(cachedAttachment.parsed, queryOpts);
+          return {
+            success: true,
+            source: 'attachment',
+            documentId: cachedAttachment.documentId,
+            ...sliced,
+          };
+        }
+      }
+
+      if (trimmedFilePath) {
+        const cachedByPath = findChatAttachmentByPath(event?.sender, trimmedFilePath);
+        if (cachedByPath) {
+          const sliced = sliceExtractedDocument(cachedByPath.parsed, queryOpts);
+          return {
+            success: true,
+            source: 'attachment',
+            documentId: cachedByPath.documentId,
+            ...sliced,
+          };
+        }
+        const safePath = assertAllowedFileAccess(app, trimmedFilePath, {
           operation: 'read document',
           mustExist: true,
         });
@@ -148,17 +276,31 @@ function registerWorkspaceChatIpcHandlers({
       }
 
       const workspace = resolveWorkspaceForEvent(event);
-      const doc = findDocumentByContextId(typeof documentId === 'string' ? documentId.trim() : '', workspace);
-      if (!doc) {
-        return {
-          success: false,
-          error: documentId
-            ? `Open document tab '${documentId}' was not found. Provide an active documentId or a local filePath.`
-            : 'No active document tab found and no filePath was provided.',
-        };
+      const doc = findDocumentByContextId(trimmedDocId, workspace);
+      if (doc) {
+        const snapshot = await readWorkspaceDocumentTab(doc, queryOpts);
+        return { success: true, source: 'tab', ...snapshot };
       }
-      const snapshot = await readWorkspaceDocumentTab(doc, queryOpts);
-      return { success: true, source: 'tab', ...snapshot };
+
+      if (!trimmedDocId) {
+        const latestAttachment = getLatestChatAttachment(event?.sender);
+        if (latestAttachment) {
+          const sliced = sliceExtractedDocument(latestAttachment.parsed, queryOpts);
+          return {
+            success: true,
+            source: 'attachment',
+            documentId: latestAttachment.documentId,
+            ...sliced,
+          };
+        }
+      }
+
+      return {
+        success: false,
+        error: trimmedDocId
+          ? `Open document tab '${trimmedDocId}' was not found. Provide an active documentId or a local filePath.`
+          : 'No active document tab found and no filePath was provided.',
+      };
     } catch (error) {
       return { success: false, error: error?.message || String(error) };
     }

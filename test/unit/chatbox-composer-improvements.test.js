@@ -322,6 +322,67 @@ describe('Composer send button state, attachments, and image paste', () => {
     expect(composed.imageAttachments[0].dataUrl).toBe('data:image/png;base64,AAAA');
     expect(composed.llmMessage).toContain('attached image');
   });
+
+  it('parses attached PDF documents via preload IPC, resolves Electron webUtils path, and embeds extracted text', async () => {
+    const harness = createComposerHarness();
+    const parseChatAttachment = vi.fn(async payload => ({
+      success: true,
+      source: 'attachment',
+      documentId: 'attachment-abc123',
+      format: 'pdf',
+      pageCount: 12,
+      totalChars: 45000,
+      returnedChars: 30000,
+      truncated: true,
+      note: 'Excerpt truncated (30000 of 45000 chars across 12 pages).',
+      text: '[Page 1]\nEfficient trace reconstruction in DNA storage systems',
+      receivedName: payload.fileName,
+    }));
+    const getPathForFile = vi.fn(() => '/Users/test/Downloads/Efficient_trace_reconstruction_in_DNA_storage_syst.pdf');
+    window.electronAPI = { parseChatAttachment, getPathForFile };
+
+    try {
+      const fakePdf = new File(['%PDF-1.4 fake bytes'], 'Efficient_trace_reconstruction_in_DNA_storage_syst.pdf', {
+        type: 'application/pdf',
+      });
+      harness.handleComposerFiles([fakePdf]);
+      await vi.waitFor(() => {
+        expect(harness.isAttachmentProcessing()).toBe(false);
+      });
+
+      expect(parseChatAttachment).toHaveBeenCalledTimes(1);
+      expect(getPathForFile).toHaveBeenCalledTimes(1);
+
+      const att = harness.pendingAttachments[0];
+      expect(att.kind).toBe('document');
+      expect(att.status).toBe('ready');
+      expect(att.path).toBe('/Users/test/Downloads/Efficient_trace_reconstruction_in_DNA_storage_syst.pdf');
+      expect(att.documentId).toBe('attachment-abc123');
+      expect(att.pageCount).toBe(12);
+
+      const composed = harness.buildComposedPrompt('总结这篇文献的主要内容', harness.getReadyAttachments());
+      expect(composed.displayMessage).toBe('总结这篇文献的主要内容');
+      expect(composed.llmMessage).toContain('总结这篇文献的主要内容');
+      expect(composed.llmMessage).toContain('documentId="attachment-abc123"');
+      expect(composed.llmMessage).toContain('pages="12"');
+      expect(composed.llmMessage).toContain('Efficient trace reconstruction in DNA storage systems');
+      expect(composed.llmMessage).toContain('read_document(documentId="attachment-abc123", ...)');
+    } finally {
+      delete window.electronAPI;
+    }
+  });
+
+  it('allows automatic recovery retry for read_document failures in TurnRecovery', () => {
+    const TurnRecovery = new Function(
+      `${read('src/renderer/modules/chat/services/TurnRecovery.js')}\nreturn TurnRecovery;`
+    )();
+    const mockChat = { services: {} };
+    expect(
+      TurnRecovery.canAutomaticallyRetryToolFailures(mockChat, [
+        { tool: 'read_document', error: 'No active document tab found and no filePath was provided.' },
+      ])
+    ).toBe(true);
+  });
 });
 
 describe('Multimodal image support in ConversationTranscriptService and ProviderTranscript', () => {

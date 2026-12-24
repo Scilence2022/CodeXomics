@@ -4623,6 +4623,19 @@ class ChatManager {
     if (type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
       return 'image';
     }
+    const documentExts = new Set(['pdf', 'docx', 'xlsx', 'pptx', 'rtf']);
+    const documentMimes = new Set([
+      'application/pdf',
+      'application/x-pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'application/rtf',
+      'text/rtf',
+    ]);
+    if (documentMimes.has(type) || documentExts.has(ext)) {
+      return 'document';
+    }
     const textExts = new Set([
       'txt',
       'md',
@@ -4671,6 +4684,34 @@ class ChatManager {
       return 'text';
     }
     return 'file';
+  }
+
+  resolveAttachmentFilePath(file) {
+    if (!file) return null;
+    try {
+      const electronAPI = typeof window !== 'undefined' ? window.electronAPI : null;
+      if (electronAPI && typeof electronAPI.getPathForFile === 'function') {
+        const resolved = electronAPI.getPathForFile(file);
+        if (typeof resolved === 'string' && resolved.trim()) {
+          return resolved.trim();
+        }
+      }
+    } catch (_) {
+      // Fall back to legacy File.path when webUtils cannot resolve synthetic File objects.
+    }
+    return typeof file.path === 'string' && file.path.trim() ? file.path.trim() : null;
+  }
+
+  readFileAsArrayBuffer(file) {
+    if (typeof file?.arrayBuffer === 'function') {
+      return file.arrayBuffer();
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
+      reader.readAsArrayBuffer(file);
+    });
   }
 
   readFileAsDataURL(file) {
@@ -4762,10 +4803,17 @@ class ChatManager {
         name: file.name || (kind === 'image' ? 'pasted-image.png' : 'attachment'),
         mimeType: file.type || (kind === 'image' ? 'image/png' : 'application/octet-stream'),
         size: Number(file.size || 0),
-        path: typeof file.path === 'string' && file.path ? file.path : null,
+        path: this.resolveAttachmentFilePath(file),
         status: 'processing',
         dataUrl: null,
         textContent: null,
+        documentId: null,
+        documentFormat: null,
+        pageCount: null,
+        sheetNames: null,
+        isScanned: false,
+        totalChars: null,
+        note: null,
         truncated: false,
         error: null,
       };
@@ -4778,7 +4826,9 @@ class ChatManager {
 
   async processAttachmentFile(record, file) {
     const maxImageBytes = 20 * 1024 * 1024;
+    const maxDocumentBytes = 30 * 1024 * 1024;
     const maxTextChars = 120000;
+    const maxDocumentChars = 30000;
     try {
       if (record.kind === 'image') {
         if (record.size > maxImageBytes) {
@@ -4786,6 +4836,38 @@ class ChatManager {
         }
         const dataUrl = await this.readFileAsDataURL(file);
         record.dataUrl = dataUrl;
+        record.status = 'ready';
+      } else if (record.kind === 'document') {
+        if (record.size > maxDocumentBytes) {
+          throw new Error('Document exceeds 30 MB limit');
+        }
+        const win = typeof window !== 'undefined' ? window : null;
+        const parser =
+          win?.electronAPI?.parseChatAttachment ||
+          (win?.ipcRenderer && (options => win.ipcRenderer.invoke('parse-chat-attachment', options)));
+        if (parser) {
+          const arrayBuffer = await this.readFileAsArrayBuffer(file);
+          const bytes = new Uint8Array(arrayBuffer);
+          const parsed = await parser({
+            data: bytes,
+            fileName: record.name,
+            mimeType: record.mimeType,
+            filePath: record.path || undefined,
+            maxChars: maxDocumentChars,
+          });
+          if (!parsed?.success) {
+            throw new Error(parsed?.error || 'Failed to parse document');
+          }
+          record.documentId = parsed.documentId || null;
+          record.documentFormat = parsed.format || null;
+          record.pageCount = parsed.pageCount ?? null;
+          record.sheetNames = Array.isArray(parsed.sheetNames) ? parsed.sheetNames : null;
+          record.isScanned = Boolean(parsed.isScanned);
+          record.totalChars = parsed.totalChars ?? null;
+          record.textContent = typeof parsed.text === 'string' ? parsed.text : '';
+          record.truncated = Boolean(parsed.truncated);
+          record.note = parsed.note || null;
+        }
         record.status = 'ready';
       } else if (record.kind === 'text') {
         const text = await this.readFileAsText(file);
@@ -4936,6 +5018,45 @@ class ChatManager {
           mimeType: att.mimeType || 'image/png',
           dataUrl: att.dataUrl,
         });
+      } else if (att.kind === 'document') {
+        const attrs = [
+          `name="${att.name}"`,
+          att.documentFormat ? `format="${att.documentFormat}"` : '',
+          att.documentId ? `documentId="${att.documentId}"` : '',
+          att.pageCount != null ? `pages="${att.pageCount}"` : '',
+          Array.isArray(att.sheetNames) && att.sheetNames.length > 0 ? `sheets="${att.sheetNames.join(', ')}"` : '',
+          att.path ? `path="${att.path}"` : '',
+          att.truncated ? 'truncated="true"' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        if (typeof att.textContent === 'string' && att.textContent.trim()) {
+          const noteLines = [];
+          if (att.note) {
+            noteLines.push(att.note);
+          }
+          if (att.truncated && att.documentId) {
+            noteLines.push(
+              `To read additional pages or search this attached document, call read_document(documentId="${att.documentId}", ...).`
+            );
+          }
+          const suffix = noteLines.length > 0 ? `\n\n[Note: ${noteLines.join(' ')}]` : '';
+          fileBlocks.push(`<attached_file ${attrs}>\n${att.textContent}${suffix}\n</attached_file>`);
+        } else if (att.isScanned) {
+          const scannedNote =
+            att.note ||
+            'This PDF contains no extractable text layer (it appears to be scanned images). OCR or manual text input is needed.';
+          fileBlocks.push(`<attached_file ${attrs}>\n[Note: ${scannedNote}]\n</attached_file>`);
+        } else {
+          const fallbackAttrs = [
+            attrs,
+            att.size ? `size=${this.formatAttachmentSize(att.size)}` : '',
+            att.mimeType ? `type=${att.mimeType}` : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          fileBlocks.push(`<attached_file ${fallbackAttrs} />`);
+        }
       } else if (att.kind === 'text' && typeof att.textContent === 'string') {
         const truncNote = att.truncated ? ' (truncated)' : '';
         const pathAttr = att.path ? ` path="${att.path}"` : '';
