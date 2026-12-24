@@ -92,6 +92,27 @@ describe('model-facing tool contracts', () => {
     expect(hits.categories.navigation.tools[0].name).toBe('open_new_view');
     expect((await lookup({ tool_name: 'undefined_tool' })).total_tools).toBe(0);
     expect((await lookup({ query: 'qzqzqzqz' })).total_tools).toBe(0);
+
+    // Exact lookup of a registered tool blocked by scope or settings returns an actionable reason.
+    chatManager.getToolAvailabilityContext = () => ({
+      applicationTools: ['read_document', 'list_available_tools'],
+      benchmarkMode: false,
+      allowVisualTools: false,
+      allowMemoryTools: false,
+    });
+    const blockedByScope = await lookup({ tool_name: 'get_sequence' });
+    expect(blockedByScope.total_tools).toBe(0);
+    expect(blockedByScope.unavailable_reason).toContain('document-tab scope');
+
+    chatManager.getToolAvailabilityContext = () => ({
+      applicationTools: null,
+      benchmarkMode: false,
+      allowVisualTools: false,
+      allowMemoryTools: false,
+    });
+    const blockedByMemorySetting = await lookup({ tool_name: 'kb_upsert' });
+    expect(blockedByMemorySetting.total_tools).toBe(0);
+    expect(blockedByMemorySetting.unavailable_reason).toContain('ChatBox Settings -> Memory');
   });
 
   it('retrieves and validates a dotted plugin using its inline contract', async () => {

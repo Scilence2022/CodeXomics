@@ -1526,4 +1526,98 @@ describe('Workspace Chat local file utility tools without a genome target', () =
       tool: 'view_markdown_file',
     });
   });
+
+  it('keeps kb_* and memory tools available and local in document-tab Workspace Chat scope', async () => {
+    const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
+    const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter');
+    const upsertLongTermMemory = vi.fn().mockResolvedValue({
+      success: true,
+      action: 'created',
+      memory: { id: 'kb-1', title: 'Del Campo 2001' },
+    });
+    const addLongTermMemory = vi.fn();
+    globalThis.window = {
+      electronAPI: {
+        addLongTermMemory,
+        upsertLongTermMemory,
+      },
+    };
+
+    const app = { __isWorkspaceChat: true };
+    const chat = Object.create(ChatManager.prototype);
+    chat.app = app;
+    chat.configManager = {
+      config: { chat: { workspaceProjects: [{ id: 'proj-1', name: 'newProject' }] } },
+      get: (key, fallback) => (key === 'chatboxSettings' ? { longTermMemoryEnabled: true } : fallback),
+    };
+    chat.workspaceScope = { mode: 'active', windowIds: ['doc-pdf-1'] };
+    chat.workspaceActiveWindowId = 'doc-pdf-1';
+    chat.workspaceWindows = [{ windowId: 'doc-pdf-1', title: '1603.full.pdf', documentKind: 'citation' }];
+    chat.activeTurnTarget = {
+      mode: 'active',
+      scope: { mode: 'active', windowIds: ['doc-pdf-1'] },
+      activeWindowId: 'doc-pdf-1',
+      targetIds: ['doc-pdf-1'],
+      windows: chat.workspaceWindows,
+      documentContext: [
+        {
+          id: 'doc-pdf-1',
+          active: true,
+          format: 'pdf',
+          title: '1603.full.pdf',
+          url: 'https://rnajournal.cshlp.org/content/rna/7/11/1603.full.pdf',
+        },
+      ],
+    };
+    const service = new ToolExecutionService(app, chat);
+    chat.services = { execution: service };
+
+    const docScopeTools = chat.getDocumentScopeTools();
+    expect(docScopeTools).toEqual(
+      expect.arrayContaining([
+        'kb_search',
+        'kb_get',
+        'kb_upsert',
+        'kb_archive',
+        'remember_memory',
+        'forget_memory',
+        'recall_memory',
+      ])
+    );
+
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, chat);
+    const prompt = await adapter.generateDynamicSystemPrompt(
+      '总结提取这篇文章的主要内容，然后存入本项目的知识库',
+      {
+        ...chat.getToolAvailabilityContext(),
+        isWorkspaceChat: true,
+        workspaceWindows: chat.workspaceWindows,
+        workspaceScope: chat.workspaceScope,
+        activeWindowId: chat.workspaceActiveWindowId,
+      },
+      { nativeFunctionCalling: true, selectionLimit: 12 }
+    );
+    expect(prompt.toolsUsed).toEqual(expect.arrayContaining(['read_document', 'kb_search', 'kb_get', 'kb_upsert']));
+
+    const gatewaySpy = vi.spyOn(chat, 'executeToolViaWorkspaceGateway');
+    const result = await service.execute('kb_upsert', {
+      title: 'Del Campo et al. (2001)',
+      content: 'RluB, RluE, RluF, and TruC are the remaining four E. coli pseudouridine synthases.',
+      entryType: 'literature',
+    });
+
+    expect(gatewaySpy).not.toHaveBeenCalled();
+    expect(upsertLongTermMemory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: 'project',
+        projectId: 'proj-1',
+        entryType: 'literature',
+        provenance: expect.objectContaining({
+          sourceKind: 'pdf',
+          documentTitle: '1603.full.pdf',
+        }),
+      })
+    );
+    expect(result).toMatchObject({ success: true, action: 'created' });
+  });
 });

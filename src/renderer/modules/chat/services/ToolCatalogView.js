@@ -60,7 +60,14 @@ class ToolCatalogView {
           // An exact lookup also advertises the tool for the next round. Match prompt eligibility.
           const availability = chat.getToolAvailabilityContext?.();
           for (const tool of toolsToList) {
-            if (availability && chat.dynamicTools.isToolAvailable?.(tool.name, availability) === false) continue;
+            if (availability && chat.dynamicTools.isToolAvailable?.(tool.name, availability) === false) {
+              if (exactName && !result.unavailable_reason) {
+                result.unavailable_reason =
+                  chat.dynamicTools.getToolUnavailabilityReason?.(tool.name, availability) ||
+                  `Tool "${tool.name}" is registered, but is not available in the current context.`;
+              }
+              continue;
+            }
             const cat = tool.category || 'uncategorized';
 
             // Skip if category filter is set and doesn't match
@@ -230,6 +237,10 @@ class ToolCatalogView {
       message += `**Total Tools:** ${result.total_tools}\n\n`;
     }
 
+    if (result.total_tools === 0 && result.unavailable_reason) {
+      message += `${result.unavailable_reason}\n`;
+    }
+
     for (const [catKey, catInfo] of Object.entries(result.categories)) {
       message += `### ${catInfo.name || catKey} (${catInfo.count} tools)\n`;
       message += catInfo.tools.map(t => `- ${t.name}`).join('\n');
@@ -245,6 +256,10 @@ class ToolCatalogView {
   static formatToolsDetailed(result) {
     let message = `📋 **Available Tools (Detailed)**\n\n`;
     message += `**Total Tools:** ${result.total_tools}\n\n`;
+
+    if (result.total_tools === 0 && result.unavailable_reason) {
+      message += `${result.unavailable_reason}\n`;
+    }
 
     for (const [catKey, catInfo] of Object.entries(result.categories)) {
       message += `### ${catInfo.name || catKey}\n`;
