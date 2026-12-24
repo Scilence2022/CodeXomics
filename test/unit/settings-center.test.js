@@ -436,7 +436,8 @@ describe('SettingsCenter search', () => {
     expect(hit.text).toBe('Include Reverse Complement');
 
     const cache = center.search('cache size');
-    expect(cache[0].paneId).toBe('system.caching');
+    expect(cache[0].paneId).toBe('projects.storage');
+    expect(center.getPane('system.caching').id).toBe('projects.storage');
 
     const apiKeys = center.search('api key').filter(entry => entry.kind === 'setting');
     expect(apiKeys.length).toBeGreaterThan(3);

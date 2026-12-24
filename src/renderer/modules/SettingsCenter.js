@@ -24,6 +24,7 @@ class SettingsCenter {
     { id: 'view', label: 'Genome View', color: '#0284c7' },
     { id: 'ai', label: 'AI Assistant', color: '#7c3aed' },
     { id: 'tools', label: 'Tools', color: '#d97706' },
+    { id: 'projects', label: 'Projects & Storage', color: '#0891b2' },
     { id: 'system', label: 'System', color: '#059669' },
   ]);
 
@@ -45,6 +46,7 @@ class SettingsCenter {
     memory: { modalId: 'memorySettingsModal', saveButton: '#saveMemorySettingsBtn' },
     knowledge: { modalId: 'knowledgeSettingsModal', saveButton: '#saveKnowledgeSettingsBtn' },
     mcp: { modalId: 'mcpSettingsModal', saveButton: '#saveMCPSettingsBtn' },
+    projects: { native: true },
     literature: { native: true, aliasModalId: 'literatureSettingsModal' },
     external: { modalId: 'externalToolsModal', saveButton: '#saveExternalTools' },
     blast: { native: true },
@@ -355,14 +357,23 @@ class SettingsCenter {
       keywords: ['plugin', 'marketplace', 'sandbox', 'extension', '插件'],
     },
     {
-      id: 'system.caching',
-      group: 'system',
+      id: 'projects.general',
+      group: 'projects',
+      host: 'projects',
+      label: 'Projects',
+      icon: 'fa-folder-open',
+      description: 'Defaults for future new projects and interactive file imports.',
+      keywords: ['project directory', 'import files', 'reference', 'copy', '项目', '导入', '目录'],
+    },
+    {
+      id: 'projects.storage',
+      group: 'projects',
       host: 'general',
       tab: 'caching',
-      label: 'Caching',
+      label: 'Storage',
       icon: 'fa-database',
-      description: 'File caching and its size limit.',
-      keywords: ['cache', 'clear cache', '缓存'],
+      description: 'Workspace storage health, file caching and its size limit.',
+      keywords: ['storage', 'cache', 'clear cache', 'sqlite', '缓存', '存储'],
     },
     {
       id: 'system.security',
@@ -379,9 +390,9 @@ class SettingsCenter {
       group: 'system',
       host: 'general',
       tab: 'export',
-      label: 'Import, Export & Backup',
+      label: 'Import & Export Settings',
       icon: 'fa-file-export',
-      description: 'File export defaults, and moving your settings to another computer.',
+      description: 'Configuration import and export and file export defaults; does not back up project data.',
       keywords: ['backup', 'restore', 'import settings', 'export settings', 'reset', '备份', '导入', '导出', '重置'],
     },
     {
@@ -775,6 +786,7 @@ class SettingsCenter {
     // Restore the nearest existing page for saved selections from older builds.
     const aliases = {
       'system.memory': 'view.visualization',
+      'system.caching': 'projects.storage',
       skills: 'ai.skills',
       'tools.urls': 'tools.external',
       toolUrls: 'tools.external',
@@ -943,6 +955,7 @@ class SettingsCenter {
 
     if (selection !== this.selection) return false;
     if (pane.tab || options.tab) this.selectHostTab(hostId, options.tab || pane.tab);
+    if (pane.id === 'projects.storage') window.storageMemorySettingsManager?.refreshStorageStatus?.();
     const body = this.adoptedModals.get(hostId)?.querySelector('.modal-body');
     if (body && previousPane !== pane.id) body.scrollTop = 0;
     return true;
@@ -1003,6 +1016,9 @@ class SettingsCenter {
           await pluginUI?.showPluginModal?.();
           break;
         }
+        case 'projects':
+          await this.renderProjectDefaults();
+          break;
         case 'literature':
           this.renderLiterature();
           break;
@@ -1905,7 +1921,50 @@ class SettingsCenter {
   buildNativeHost(hostId) {
     const body = document.createElement('div');
     body.className = 'settings-center-native-body';
-    if (hostId === 'literature') {
+    if (hostId === 'projects') {
+      body.innerHTML = `
+        <div class="settings-section">
+          <h4 data-i18n="settings:projects.heading">New Project Defaults</h4>
+          <label for="settingsProjectDefaultDirectory" data-i18n="settings:projects.directory">Default location for new projects</label>
+          <input id="settingsProjectDefaultDirectory" class="input-full" readonly>
+          <p class="help-text" data-i18n="settings:projects.directoryHelp">Applies to future projects only. Existing project folders are not moved.</p>
+          <div class="form-group">
+            <button type="button" class="btn btn-secondary" id="settingsChooseProjectDirectory" data-i18n="settings:projects.choose">Choose Folder…</button>
+            <button type="button" class="btn btn-secondary" id="settingsResetProjectDirectory" data-i18n="settings:projects.reset">Use Default</button>
+          </div>
+          <label for="settingsProjectImportMode" data-i18n="settings:projects.importMode">Default Add Files mode</label>
+          <select id="settingsProjectImportMode" class="input-full">
+            <option value="copy" data-i18n="settings:projects.copy">Copy into project folder</option>
+            <option value="reference" data-i18n="settings:projects.reference">Reference original file</option>
+          </select>
+          <p class="help-text" data-i18n="settings:projects.importHelp">Applies to file-picker and drag-and-drop imports in Project Manager. You can override the choice in each Add Files dialog. Assistant tool calls retain their existing defaults.</p>
+          <p class="settings-center-inline-status" role="status"></p>
+        </div>`;
+      const update = async action => {
+        const status = body.querySelector('[role="status"]');
+        try {
+          const result = await action();
+          if (!result?.success) throw new Error(result?.error || 'Project preferences could not be saved');
+          await this.renderProjectDefaults();
+          if (!result.canceled) status.textContent = this.t('projects.saved', 'Project defaults saved.');
+        } catch (error) {
+          await this.renderProjectDefaults();
+          status.textContent = error.message;
+        }
+      };
+      body
+        .querySelector('#settingsChooseProjectDirectory')
+        .addEventListener('click', () => update(() => window.electronAPI?.chooseProjectDefaultDirectory?.()));
+      body
+        .querySelector('#settingsResetProjectDirectory')
+        .addEventListener('click', () =>
+          update(() => window.electronAPI?.updateProjectDefaults?.({ resetDirectory: true }))
+        );
+      body.querySelector('#settingsProjectImportMode').addEventListener('change', e => {
+        const importMode = e.target.value;
+        update(() => window.electronAPI?.updateProjectDefaults?.({ importMode }));
+      });
+    } else if (hostId === 'literature') {
       body.innerHTML = `
         <div class="settings-section">
           <h4 data-i18n="settings:literature.heading"><i class="fas fa-list-ol"></i> Citation List</h4>
@@ -1969,6 +2028,31 @@ class SettingsCenter {
       });
     }
     return body;
+  }
+
+  async renderProjectDefaults() {
+    const host = this.hostElements.get('projects');
+    if (!host) return;
+    const directory = host.querySelector('#settingsProjectDefaultDirectory');
+    const mode = host.querySelector('#settingsProjectImportMode');
+    const result = await window.electronAPI?.getProjectDefaults?.();
+    const available = result?.success === true;
+    for (const control of host.querySelectorAll('button, select')) control.disabled = !available;
+    if (!available) {
+      host.querySelector('[role="status"]').textContent = result?.error || 'Project preferences unavailable';
+      return;
+    }
+    const fallback = this.t('projects.defaultLocation', 'Documents / CodeXomics Projects (or legacy folder)');
+    if (result.directory) directory.value = result.directory;
+    else {
+      const [documents, name] = await Promise.all([
+        window.electronAPI?.getDocumentsPath?.(),
+        window.electronAPI?.getProjectDirectoryName?.(),
+      ]);
+      directory.value =
+        documents && name?.success && window.path?.join ? window.path.join(documents, name.directoryName) : fallback;
+    }
+    mode.value = result.importMode;
   }
 
   renderLiterature() {

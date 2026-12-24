@@ -16,11 +16,11 @@ CodeXomics uses a hybrid storage architecture built on Electron's bundled `node:
 
 ## Managing Storage in Settings
 
-Open **Settings → General → Caching** (`Workspace SQLite Storage`) to:
+Open **Settings → Projects & Storage → Storage** (`Workspace SQLite Storage`) to:
 
-- Inspect live backend status, integrity checks, disk usage, and row counts for **Project Catalog**, **Chat Sessions (FTS5)**, and **Long-Term Memory (SQLite + FTS5)**.
-- Switch **Project Catalog** or **Chat Sessions** between `JSON` and `SQLite` losslessly (`Enable SQLite` / `Switch to JSON` / `Resume Switch`).
-- Compact old project revision snapshots (`Compact`) to reclaim disk space while keeping current heads and pending saves intact.
+- Inspect live backend status, integrity checks, reported disk usage and row counts for **Project Catalog**, **Chat Sessions (FTS5)**, and shared **Memory & Knowledge Base (SQLite + FTS5)**. The current-window RAM file cache is shown separately.
+- Switch **Chat Sessions** between `JSON` and `SQLite` with confirmation.
+- Open **Project Manager Maintenance…** to switch the project catalog backend or compact project revisions using existing controls.
 
 ## Project Manager: Revisions, Timeline & Handoff Bundles
 

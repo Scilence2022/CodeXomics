@@ -275,7 +275,8 @@
     "view": "Genome View",
     "ai": "AI Assistant",
     "tools": "Tools",
-    "system": "System"
+    "system": "System",
+    "projects": "Projects & Storage"
   },
   "panes": {
     "general": {
@@ -388,12 +389,22 @@
         "description": "File and AI safety, downloads and plugin restrictions."
       },
       "backup": {
-        "title": "Import, Export & Backup",
-        "description": "File export defaults, and moving your settings to another computer."
+        "title": "Import & Export Settings",
+        "description": "Configuration import and export and file export defaults; does not back up project data."
       },
       "about": {
         "title": "About",
         "description": "Version, releases, documentation and runtime information."
+      }
+    },
+    "projects": {
+      "general": {
+        "title": "Projects",
+        "description": "Defaults for future new projects and interactive file imports."
+      },
+      "storage": {
+        "title": "Storage",
+        "description": "Workspace storage health, file caching and its size limit."
       }
     }
   },
@@ -430,5 +441,18 @@
     "enabledHelp": "Only enabled providers' models are shown in the ChatBox model list.",
     "enabledModels": "Enabled models",
     "enabledModelsHelp": "Uncheck a model to hide it from the ChatBox model list."
+  },
+  "projects": {
+    "heading": "New Project Defaults",
+    "directory": "Default location for new projects",
+    "directoryHelp": "Applies to future projects only. Existing project folders are not moved.",
+    "choose": "Choose Folder…",
+    "reset": "Use Default",
+    "importMode": "Default Add Files mode",
+    "copy": "Copy into project folder",
+    "reference": "Reference original file",
+    "importHelp": "Applies to file-picker and drag-and-drop imports in Project Manager. You can override the choice in each Add Files dialog. Assistant tool calls retain their existing defaults.",
+    "saved": "Project defaults saved.",
+    "defaultLocation": "Documents / CodeXomics Projects (or legacy folder)"
   }
 }

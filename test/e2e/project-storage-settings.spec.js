@@ -1,0 +1,111 @@
+'use strict';
+
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { test, expect, _electron: electron } = require('@playwright/test');
+
+const ROOT = path.join(__dirname, '..', '..');
+
+test('project defaults persist and apply to new projects; storage retains one maintenance entry', async () => {
+  test.setTimeout(120_000);
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'cx-project-defaults-e2e-')));
+  const profile = path.join(root, 'profile');
+  const documents = path.join(root, 'documents');
+  const destination = path.join(root, 'chosen-projects');
+  const fixture = path.join(root, 'fixture.fa');
+  const bootstrap = path.join(root, 'bootstrap.cjs');
+  let app;
+  let genome;
+  const launch = async () => {
+    app = await electron.launch({
+      args: [bootstrap, '--no-sandbox', '--disable-gpu', fixture],
+      env: { ...process.env, NODE_ENV: 'test', CODEXOMICS_E2E: '1' },
+    });
+    await expect
+      .poll(() => {
+        genome = app.windows().find(p => new URL(p.url()).pathname.endsWith('/renderer/index.html'));
+        return Boolean(genome);
+      })
+      .toBe(true);
+    await genome.waitForFunction(() => Boolean(window.settingsCenter));
+  };
+  const settings = async pane => {
+    await genome.evaluate(id => window.settingsCenter.open(id), pane);
+    await expect(genome.locator('#settingsCenterPaneTitle')).toHaveText(
+      pane === 'projects.general' ? 'Projects' : 'Storage'
+    );
+  };
+  try {
+    await Promise.all([fs.mkdir(profile), fs.mkdir(documents), fs.mkdir(destination)]);
+    await fs.writeFile(fixture, '>fixture\nACGT\n');
+    // Stub only the native picker result; the actual Settings and main-process
+    // validation/persistence code execute unchanged.
+    await fs.writeFile(
+      bootstrap,
+      `
+const { app, dialog } = require('electron');
+app.setPath('userData', ${JSON.stringify(profile)});
+app.setPath('temp', ${JSON.stringify(profile)});
+app.setPath('documents', ${JSON.stringify(documents)});
+app.setAppPath(${JSON.stringify(ROOT)});
+dialog.showOpenDialog = async (_win, options) =>
+  ({ canceled: false, filePaths: [options?.title === 'Default location for new projects'
+    ? ${JSON.stringify(destination)}
+    : ${JSON.stringify(fixture)}] });
+require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
+`
+    );
+    await launch();
+    await settings('projects.general');
+    await expect(genome.locator('#settingsProjectImportMode')).toHaveValue('copy');
+    await genome.locator('#settingsChooseProjectDirectory').click();
+    await expect(genome.locator('#settingsProjectDefaultDirectory')).toHaveValue(destination);
+    await genome.locator('#settingsProjectImportMode').selectOption('reference');
+    await expect
+      .poll(() => genome.evaluate(async () => (await window.electronAPI.getProjectDefaults()).importMode))
+      .toBe('reference');
+    await app.close();
+    app = null;
+    await launch();
+    await settings('projects.general');
+    await expect(genome.locator('#settingsProjectDefaultDirectory')).toHaveValue(destination);
+    await expect(genome.locator('#settingsProjectImportMode')).toHaveValue('reference');
+
+    // Legacy Caching links still open the rehomed storage health/caching page.
+    await settings('system.caching');
+    await expect(genome.locator('#workspaceStorageStatusList')).toContainText('Project Catalog');
+    await expect(genome.locator('#workspaceStorageStatusList')).toContainText('Chat Sessions');
+    await expect(genome.locator('#workspaceStorageStatusList')).toContainText('Memory & Knowledge Base');
+    await expect(genome.locator('#enableFileCache')).toBeVisible();
+    await expect(genome.locator('#workspaceFileCacheStatus')).toContainText('current window RAM');
+    await genome.getByRole('button', { name: 'Project Manager Maintenance…' }).click();
+    let manager;
+    await expect
+      .poll(() => {
+        manager = app.windows().find(p => new URL(p.url()).pathname.endsWith('/project-manager.html'));
+        return Boolean(manager);
+      })
+      .toBe(true);
+    await expect(manager.locator('#storageHealthModal')).toBeVisible();
+    await manager.locator('#storageHealthModal .modal-close').click();
+    await manager.getByRole('button', { name: 'New Project', exact: true }).first().click();
+    await expect(manager.locator('#projectLocation')).toHaveValue(destination);
+    await manager.locator('#projectName').fill('Synthetic project');
+    await manager.locator('#newProjectModal').getByRole('button', { name: 'Create Project' }).click();
+    await expect
+      .poll(async () =>
+        Boolean(await fs.stat(path.join(destination, 'Synthetic project', 'Project.GAI')).catch(() => null))
+      )
+      .toBe(true);
+    // Check the staged Add Files UI default, while retaining the user's explicit
+    // choice for the current import. No external file is actually copied.
+    await manager.getByRole('button', { name: 'Add Files', exact: true }).click();
+    await expect(manager.locator('input[name="fileHandling"][value="reference"]')).toBeChecked();
+    await manager.locator('input[name="fileHandling"][value="copy"]').check();
+    await expect(manager.locator('input[name="fileHandling"][value="copy"]')).toBeChecked();
+  } finally {
+    await app?.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

@@ -275,7 +275,8 @@
     "view": "基因组视图",
     "ai": "AI 助手",
     "tools": "工具",
-    "system": "系统"
+    "system": "系统",
+    "projects": "项目与存储"
   },
   "panes": {
     "general": {
@@ -388,12 +389,22 @@
         "description": "文件与 AI 安全、下载及插件限制。"
       },
       "backup": {
-        "title": "导入、导出与备份",
-        "description": "文件导出的默认设置，以及在电脑之间迁移设置。"
+        "title": "导入与导出设置",
+        "description": "导入导出配置及文件导出默认值；不备份项目数据。"
       },
       "about": {
         "title": "关于",
         "description": "版本、发布、文档与运行环境信息。"
+      }
+    },
+    "projects": {
+      "general": {
+        "title": "项目",
+        "description": "未来新项目和交互式文件导入的默认设置。"
+      },
+      "storage": {
+        "title": "存储",
+        "description": "工作区存储健康、文件缓存及容量限制。"
       }
     }
   },
@@ -430,5 +441,18 @@
     "enabledHelp": "ChatBox 模型列表仅显示已启用供应商的模型。",
     "enabledModels": "已启用的模型",
     "enabledModelsHelp": "取消勾选可在 ChatBox 模型列表中隐藏该模型。"
+  },
+  "projects": {
+    "heading": "新项目默认设置",
+    "directory": "新项目默认位置",
+    "directoryHelp": "仅用于未来新项目，不移动已有项目目录。",
+    "choose": "选择文件夹…",
+    "reset": "使用默认位置",
+    "importMode": "添加文件默认方式",
+    "copy": "复制到项目文件夹",
+    "reference": "引用原文件",
+    "importHelp": "适用于项目管理器文件选择及拖放导入。每次导入可覆盖此选择。助手工具调用保留原默认行为。",
+    "saved": "项目默认设置已保存。",
+    "defaultLocation": "文档 / CodeXomics Projects（或旧目录）"
   }
 }
