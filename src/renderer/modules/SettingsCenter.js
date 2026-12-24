@@ -2118,7 +2118,9 @@ class SettingsCenter {
     const status = body.querySelector('#recoveryStatus');
     const buttons = [...body.querySelectorAll('[data-recovery-action]')];
     if (buttons.some(button => button.disabled)) return;
-    buttons.forEach(button => { button.disabled = true; });
+    buttons.forEach(button => {
+      button.disabled = true;
+    });
     status.textContent = 'Working…';
     try {
       if (action === 'configure') {
@@ -2144,7 +2146,9 @@ class SettingsCenter {
     } catch (error) {
       status.textContent = error.message;
     } finally {
-      buttons.forEach(button => { button.disabled = false; });
+      buttons.forEach(button => {
+        button.disabled = false;
+      });
     }
   }
 
