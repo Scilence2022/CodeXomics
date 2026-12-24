@@ -1,6 +1,11 @@
 const { contextBridge, ipcRenderer, shell, webUtils } = require('electron');
 
 const allowedInvokeChannels = [
+  'backup-recovery:status',
+  'backup-recovery:choose-location',
+  'backup-recovery:configure',
+  'backup-recovery:run',
+  'backup-recovery:restore',
   'project-manager-action',
   'backup-plugin-package',
   'restore-plugin-package',

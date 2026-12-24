@@ -102,6 +102,7 @@ nav:
       - MCP Server Integration: user-guides/MCP_SERVER_GUIDE.md
       - Command-Line Interface: user-guides/CLI.md
       - Workspace Storage & Memory: user-guides/STORAGE_AND_MEMORY.md
+      - Project Backup & Recovery: user-guides/PROJECT_BACKUP_RECOVERY.md
       - Evo 2 DNA Generation: user-guides/EVO2.md
       - FAQ: user-guides/FAQ.md
       - Troubleshooting: user-guides/TROUBLESHOOTING_GUIDE.md

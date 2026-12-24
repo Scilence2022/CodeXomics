@@ -411,6 +411,7 @@ app.whenReady().then(async () => {
   mcp.setMCPDependencies(deps);
   const ipcHandlers = registerIpcHandlers(deps);
   registerProjectIpcHandlers(deps);
+  require('./main/backup-recovery-ipc').registerBackupRecovery({ ipcMain, app, dialog, BrowserWindow, sessionStore: ipcHandlers.workspaceChatSessionStore, analysisRunStore: ipcHandlers.workspaceAnalysisRunStore });
   registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow, deps });
   Promise.allSettled([
     require('./main/project-catalog-migration').ensureDefaultSqliteStorage(app.getPath('userData')),
