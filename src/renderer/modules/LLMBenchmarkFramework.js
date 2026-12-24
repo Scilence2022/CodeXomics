@@ -1367,6 +1367,11 @@ class LLMBenchmarkFramework {
 
     result.endTime = Date.now();
     result.duration = result.endTime - result.startTime;
+    // Reporting only; neither the projection nor the evaluator consumes each other's status.
+    result.benchmarkEvidence = window.BenchmarkEvidence?.projectResult(result) || null;
+    if (result.llmInteractionData && result.benchmarkEvidence) {
+      result.llmInteractionData.benchmarkEvidence = result.benchmarkEvidence;
+    }
     this.currentTest = null;
     if (this._currentExecution === execution) {
       this._currentExecution = null;
@@ -1768,6 +1773,10 @@ class LLMBenchmarkFramework {
         availableTools: [], // Available function tools
         requestId: this.generateRequestId(),
         harnessMode: 'production-parity',
+        configuredPermission: window.BenchmarkEvidence?.choice(
+          this.chatManager.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', null),
+          ['read_only', 'ask', 'risk', 'full']
+        ) || 'unknown',
         providerRequests: [],
       },
 
@@ -1777,13 +1786,8 @@ class LLMBenchmarkFramework {
         processedResponse: null, // Processed/cleaned response
         functionCalls: [], // Detected function calls
         toolExecutions: [], // Tool execution results
-        responseTime: 0, // Time to get response
-        tokenUsage: {
-          // Token consumption
-          promptTokens: 0,
-          completionTokens: 0,
-          totalTokens: 0,
-        },
+        responseTime: null, // No observed final response yet
+        tokenUsage: null, // No provider usage receipt yet
         finishReason: null, // Why LLM stopped generating
         modelVersion: null, // Actual model version used
       },
@@ -1981,6 +1985,8 @@ class LLMBenchmarkFramework {
 
         // ENHANCED: Get actual function call execution data from ChatManager
         const executionData = this.chatManager.getLastExecutionData();
+        interactionData.response.executionEvidence =
+          window.BenchmarkEvidence?.captureExecution(executionData, actualPromptMetadata) || null;
         if (executionData) {
           // CRITICAL FIX: Assign high confidence to actual execution data
           const functionCallsWithConfidence = (executionData.functionCalls || []).map(call => ({
@@ -2125,9 +2131,8 @@ class LLMBenchmarkFramework {
       interactionData.analysis.isError = true;
       interactionData.analysis.errorType = 'communication_error';
       interactionData.analysis.errorMessage = error.message;
-      interactionData.response.responseTime =
-        Date.now() -
-        (interactionData.request.timestamp ? new Date(interactionData.request.timestamp).getTime() : Date.now());
+      interactionData.response.responseTime = null; // Failed communication did not produce a response.
+      interactionData.response.tokenUsage = this.captureTokenUsage(interactionData.request.providerRequests);
 
       // Return error with interaction data
       const wrappedError = new Error(`LLM communication failed: ${error.message}`);
@@ -3341,23 +3346,23 @@ class LLMBenchmarkFramework {
    * Capture token usage information with enhanced tracking
    */
   captureTokenUsage(requests = []) {
-    // Only this test's requests count. A stream may omit usage entirely.
-    const completed = requests.filter(request => request.outcome === 'completed');
-    if (!completed.length) return null;
-    const sum = read => completed.reduce((total, request) => total + read(request), 0);
-    if (completed.every(request => request.tokenUsage)) {
-      return {
-        promptTokens: sum(request => request.tokenUsage.promptTokens),
-        completionTokens: sum(request => request.tokenUsage.completionTokens),
-        totalTokens: sum(request => request.tokenUsage.totalTokens),
-        estimated: false,
-      };
+    // Include all observed attempts when determining coverage; a failed retry is not zero usage.
+    const attempts = Array.isArray(requests) ? requests : [];
+    if (!attempts.length) return null;
+    const valid = value => Number.isSafeInteger(value) && value >= 0;
+    const sum = read => attempts.reduce((total, request) => total + read(request), 0);
+    const fields = ['promptTokens', 'completionTokens', 'totalTokens'];
+    if (attempts.every(request => fields.every(field => valid(request?.tokenUsage?.[field])))) {
+      const totals = Object.fromEntries(fields.map(field => [field, sum(request => request.tokenUsage[field])]));
+      if (Object.values(totals).every(valid)) return { ...totals, estimated: false };
     }
-    if (!completed.every(request => Number.isFinite(request.estimatedInputTokens))) return null;
+    if (!attempts.every(request => valid(request?.estimatedInputTokens))) return null;
+    const inputEstimate = sum(request => request.estimatedInputTokens);
+    if (!valid(inputEstimate)) return null;
     return {
-      promptTokens: sum(request => request.estimatedInputTokens),
+      promptTokens: inputEstimate,
       estimated: true,
-      note: 'Input estimated from request bytes. Provider did not report complete usage.',
+      note: 'Attempted input estimated from request bytes. Provider did not report complete usage.',
     };
   }
 
@@ -5420,6 +5425,7 @@ class LLMBenchmarkFramework {
       errors: result.errors || [],
       warnings: result.warnings || [],
       metrics: result.metrics || {},
+      benchmarkEvidence: result.benchmarkEvidence || window.BenchmarkEvidence?.projectResult(result) || null,
       // Keep actualResult for scoring verification (it's small — just tool_name + params)
       actualResult: result.actualResult
         ? {
@@ -5473,6 +5479,7 @@ class LLMBenchmarkFramework {
         executionRounds: data.response?.executionRounds,
         totalExecutionTime: data.response?.totalExecutionTime,
         tokenUsage: data.response?.tokenUsage,
+        benchmarkEvidence: slim.benchmarkEvidence,
         dynamicToolsAnalysis: data.request?.dynamicToolsAnalysis,
         functionCallCount: data.response?.functionCalls?.length || 0,
         toolExecutionCount: data.response?.toolExecutions?.length || 0,

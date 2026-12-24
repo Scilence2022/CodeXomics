@@ -1065,6 +1065,7 @@ class GenomeBrowser {
    */
   async loadBenchmarkModules() {
     const modules = [
+      'modules/BenchmarkEvidence.js',
       'modules/BenchmarkStatistics.js',
       'modules/BenchmarkReportGenerator.js',
       'modules/benchmark-suites/BenchmarkEvaluatorBase.js',

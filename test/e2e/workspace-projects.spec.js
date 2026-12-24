@@ -684,12 +684,15 @@ test('collaboration benchmark routes synthetic evidence through the real coordin
       const suite = results.testSuiteResults[0];
       return {
         leaks, evidence, stats: suite.stats.collaboration,
+        receipts: suite.testResults.filter(row => row.benchmarkEvidence?.version === 1).length,
+        receiptView: window.benchmarkUI.generateLLMInteractionDisplay(suite.testResults[0]).includes('Benchmark execution evidence'),
         failures: suite.testResults.filter(row => !row.success).map(row => [row.testId, row.errors, row.llmResponse?.slice(0, 150)]),
         cleaned: !chat.benchmarkCollaboration && !chat.activeTurnTarget && !chat.benchmarkAutomationActive,
       };
     });
     expect(outcome, JSON.stringify(outcome)).toMatchObject({
       leaks: [], failures: [], evidence: 'V-1937', cleaned: true,
+      receipts: 28, receiptView: true,
       stats: { evaluated: 28, targetAccuracy: 100, agentSelectionAccuracy: 100, recoveryRate: 100, unnecessaryDelegationRate: 0 },
     });
   });

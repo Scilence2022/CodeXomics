@@ -448,22 +448,43 @@ class BenchmarkReportGenerator {
       'Max Score',
       'Percentage',
       'Duration (ms)',
-      'Response Time (ms)',
-      'Token Count',
+      'Harness elapsed metric (ms)',
+      'Response-text token estimate',
       'Complexity',
       'Function Calls',
       'Errors',
       'Warnings',
       'Suite Version',
+      'Runtime outcome',
+      'Evidence source',
+      'Observed response elapsed (ms)',
+      'Submitted records',
+      'Returned records',
+      'Reported completed results',
+      'Failed results',
+      'Call-only results',
+      'Unknown results',
+      'Configured permission',
+      'Actual approval',
+      'Provider usage coverage',
+      'Provider requests observed',
+      'Provider requests reporting usage',
+      'Provider-reported token subtotal',
+      'Attempted input estimate',
+      'Billing cost',
     ]);
 
     // Data rows
     for (const suiteResult of benchmarkResults.testSuiteResults || []) {
       for (const testResult of suiteResult.testResults || []) {
         const request = testResult.llmInteractionData?.request || testResult.llmInteractionDataSummary || {};
-        const maxScore = Number(testResult.maxScore) || 0;
-        const score = Number(testResult.score) || 0;
-        const percentage = maxScore > 0 ? ((score / maxScore) * 100).toFixed(1) : '0.0';
+        const maxScore = Number.isFinite(testResult.maxScore) ? testResult.maxScore : null;
+        const score = Number.isFinite(testResult.score) ? testResult.score : null;
+        const percentage = maxScore > 0 && score !== null ? ((score / maxScore) * 100).toFixed(1) : '';
+        const evidence = testResult.benchmarkEvidence || testResult.llmInteractionData?.benchmarkEvidence ||
+          testResult.llmInteractionDataSummary?.benchmarkEvidence || {};
+        const count = value => Number.isSafeInteger(value) && value >= 0 ? value : '';
+        const choice = (value, allowed) => allowed.includes(value) ? value : 'unknown';
         csvData.push([
           benchmarkResults.harness?.run_id || '',
           benchmarkResults.harness?.harness_mode || request.harnessMode || 'unknown',
@@ -479,12 +500,29 @@ class BenchmarkReportGenerator {
           percentage,
           testResult.duration ?? '',
           testResult.metrics?.responseTime || '',
-          testResult.metrics?.tokenCount || '',
+          count(testResult.metrics?.tokenCount),
           testResult.metrics?.instructionComplexity || '',
           testResult.metrics?.functionCallsCount || '',
           Array.isArray(testResult.errors) ? testResult.errors.length : 0,
           Array.isArray(testResult.warnings) ? testResult.warnings.length : 0,
           benchmarkResults.harness?.suite_version ?? 'legacy',
+          choice(evidence.outcome, ['completed', 'blocked', 'failed', 'cancelled', 'timed_out', 'skipped']),
+          choice(evidence.source, ['request_ledger', 'recovered_unverified']),
+          Number.isFinite(evidence.responseMs) && evidence.responseMs >= 0 ? evidence.responseMs : '',
+          count(evidence.submitted),
+          count(evidence.returned),
+          count(evidence.results?.completed),
+          count(evidence.results?.failed),
+          count(evidence.results?.callOnly),
+          count(evidence.results?.unknown),
+          choice(evidence.configuredPermission, ['full', 'risk', 'ask', 'read_only']),
+          'unknown',
+          choice(evidence.usage?.status, ['reported', 'partial', 'input_estimate']),
+          count(evidence.usage?.attempts),
+          count(evidence.usage?.reportedRequests),
+          count(evidence.usage?.reportedTotals?.totalTokens),
+          count(evidence.usage?.inputEstimate),
+          'unknown',
         ]);
       }
     }
@@ -1362,7 +1400,7 @@ class BenchmarkReportGenerator {
                 <div class="metric-label">Median Score</div>
             </div>
             <div class="metric-card">
-                <div class="metric-value">${Math.round(Number(duration.mean || 0))} ms</div>
+                <div class="metric-value">${Number.isFinite(duration.mean) ? Math.round(duration.mean) + ' ms' : 'N/A'}</div>
                 <div class="metric-label">Mean Test Duration</div>
             </div>
             <div class="metric-card">
@@ -1383,8 +1421,8 @@ class BenchmarkReportGenerator {
             <td>${stats.interactions || 0}</td>
             <td>${stats.successful || 0}</td>
             <td>${stats.failed || 0}</td>
-            <td>${stats.interactions > 0 ? Math.round((stats.totalResponseTime || 0) / stats.interactions) : 0} ms</td>
-            <td>${stats.totalTokens || 0}</td>
+            <td>${stats.responseTimeCount > 0 ? Math.round(stats.totalResponseTime / stats.responseTimeCount) + ' ms' : 'N/A'}</td>
+            <td>${stats.usageCount > 0 ? stats.totalTokens : 'N/A'} (${stats.usageCount || 0}/${stats.interactions || 0})</td>
         </tr>`
       )
       .join('');
@@ -1397,21 +1435,25 @@ class BenchmarkReportGenerator {
             </div>
             <div class="metric-card">
                 <div class="metric-value">${summary.successfulInteractions || 0}</div>
-                <div class="metric-label">Successful</div>
+                <div class="metric-label">No heuristic error signal</div>
             </div>
             <div class="metric-card">
                 <div class="metric-value">${summary.failedInteractions || 0}</div>
-                <div class="metric-label">Failed</div>
+                <div class="metric-label">Heuristic error signal</div>
             </div>
             <div class="metric-card">
-                <div class="metric-value">${Math.round(Number(summary.averageResponseTime || 0))} ms</div>
-                <div class="metric-label">Avg Response Time</div>
+                <div class="metric-value">${Number.isFinite(summary.averageResponseTime) ? Math.round(summary.averageResponseTime) + ' ms' : 'N/A'}</div>
+                <div class="metric-label">Avg observed response (${summary.responseTimeCount || 0}/${summary.totalInteractions || 0})</div>
             </div>
             <div class="metric-card">
-                <div class="metric-value">${Number(summary.totalTokensUsed || 0).toLocaleString()}</div>
-                <div class="metric-label">Total Tokens</div>
+                <div class="metric-value">${Number.isFinite(summary.totalTokensUsed) ? summary.totalTokensUsed.toLocaleString() : 'N/A'}</div>
+                <div class="metric-label">Reported token subtotal (${summary.usageCount || 0}/${summary.totalInteractions || 0})</div>
             </div>
         </div>
+        <p>Runtime outcomes (not evaluator grades): ${Object.entries(summary.runtimeOutcomes || {})
+          .filter(([key, value]) => ['completed', 'blocked', 'failed', 'cancelled', 'timed_out', 'skipped', 'unknown'].includes(key) && Number.isSafeInteger(value) && value >= 0)
+          .map(([key, value]) => key + ': ' + value).join(' · ') || 'unknown'}.
+          Unassessed response heuristics: ${summary.unassessedInteractions || 0}. Billing cost: unknown.</p>
         ${
           providerRows
             ? `
@@ -1420,10 +1462,10 @@ class BenchmarkReportGenerator {
                 <tr>
                     <th>Provider</th>
                     <th>Interactions</th>
-                    <th>Successful</th>
-                    <th>Failed</th>
-                    <th>Avg Response Time</th>
-                    <th>Total Tokens</th>
+                    <th>No heuristic error</th>
+                    <th>Heuristic error</th>
+                    <th>Avg observed response</th>
+                    <th>Reported token subtotal / coverage</th>
                 </tr>
             </thead>
             <tbody>${providerRows}</tbody>
@@ -1506,8 +1548,12 @@ class BenchmarkReportGenerator {
         totalInteractions: 0,
         successfulInteractions: 0,
         failedInteractions: 0,
-        averageResponseTime: 0,
-        totalTokensUsed: 0,
+        averageResponseTime: null,
+        totalTokensUsed: null,
+        responseTimeCount: 0,
+        usageCount: 0,
+        unassessedInteractions: 0,
+        runtimeOutcomes: { completed: 0, blocked: 0, failed: 0, cancelled: 0, timed_out: 0, skipped: 0, unknown: 0 },
         averageConfidence: 0,
       },
       providerAnalysis: {},
@@ -1543,27 +1589,43 @@ class BenchmarkReportGenerator {
           successful: 0,
           failed: 0,
           totalResponseTime: 0,
+          responseTimeCount: 0,
           totalTokens: 0,
+          usageCount: 0,
+          unassessed: 0,
         };
       }
 
       providerStats[provider].interactions++;
-      if (!interaction.analysis?.isError) {
+      if (interaction.analysis?.isError === false) {
         providerStats[provider].successful++;
         analysis.summary.successfulInteractions++;
-      } else {
+      } else if (interaction.analysis?.isError === true) {
         providerStats[provider].failed++;
         analysis.summary.failedInteractions++;
+      } else {
+        providerStats[provider].unassessed++;
+        analysis.summary.unassessedInteractions++;
       }
-
-      if (interaction.response?.responseTime) {
-        providerStats[provider].totalResponseTime += interaction.response.responseTime;
-        totalResponseTime += interaction.response.responseTime;
+      const evidence = interaction.benchmarkEvidence;
+      const runtime = ['completed', 'blocked', 'cancelled', 'failed', 'timed_out', 'skipped'].includes(evidence?.outcome)
+        ? evidence.outcome : 'unknown';
+      analysis.summary.runtimeOutcomes[runtime]++;
+      // Legacy records don't establish whether timing was captured from a
+      // real returned response or reconstructed after an error.
+      const responseTime = evidence?.version === 1 ? evidence.responseMs : null;
+      if (Number.isFinite(responseTime) && responseTime >= 0) {
+        providerStats[provider].totalResponseTime += responseTime;
+        providerStats[provider].responseTimeCount++;
+        totalResponseTime += responseTime;
+        analysis.summary.responseTimeCount++;
       }
-
-      if (interaction.response?.tokenUsage?.totalTokens) {
-        providerStats[provider].totalTokens += interaction.response.tokenUsage.totalTokens;
-        totalTokens += interaction.response.tokenUsage.totalTokens;
+      const reported = evidence?.version === 1 ? evidence.usage?.reportedTotals?.totalTokens : null;
+      if (Number.isSafeInteger(reported) && reported >= 0) {
+        providerStats[provider].totalTokens += reported;
+        providerStats[provider].usageCount++;
+        totalTokens += reported;
+        analysis.summary.usageCount++;
       }
 
       // Model analysis
@@ -1614,8 +1676,9 @@ class BenchmarkReportGenerator {
     });
 
     // Calculate averages
-    analysis.summary.averageResponseTime = totalResponseTime / allInteractions.length;
-    analysis.summary.totalTokensUsed = totalTokens;
+    analysis.summary.averageResponseTime = analysis.summary.responseTimeCount > 0
+      ? totalResponseTime / analysis.summary.responseTimeCount : null;
+    analysis.summary.totalTokensUsed = analysis.summary.usageCount > 0 ? totalTokens : null;
     analysis.summary.averageConfidence = confidenceCount > 0 ? totalConfidence / confidenceCount : 0;
 
     analysis.providerAnalysis = providerStats;
@@ -1638,6 +1701,7 @@ class BenchmarkReportGenerator {
             if (testResult.llmInteractionData) {
               const interaction = {
                 ...testResult.llmInteractionData,
+                benchmarkEvidence: testResult.benchmarkEvidence || testResult.llmInteractionData.benchmarkEvidence,
                 testInfo: this.buildLLMInteractionTestInfo(suiteResult, testResult),
               };
               if (!options.failedOnly || this.isFailedLLMInteraction(interaction)) {
@@ -1648,6 +1712,7 @@ class BenchmarkReportGenerator {
                 testId: testResult.llmInteractionDataSummary.testId,
                 testNumber: testResult.llmInteractionDataSummary.testNumber,
                 testName: testResult.llmInteractionDataSummary.testName,
+                benchmarkEvidence: testResult.benchmarkEvidence || testResult.llmInteractionDataSummary.benchmarkEvidence,
                 request: {
                   provider: testResult.llmInteractionDataSummary.requestProvider,
                   model: testResult.llmInteractionDataSummary.requestModel,

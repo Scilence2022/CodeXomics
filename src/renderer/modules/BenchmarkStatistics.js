@@ -172,21 +172,31 @@ class BenchmarkStatistics {
    * Calculate performance statistics
    */
   calculatePerformanceStatistics(testResults) {
-    const durations = testResults.map(t => t.duration);
-    const responseTimes = testResults.map(t => t.metrics?.responseTime).filter(rt => rt !== undefined);
-    const tokenCounts = testResults.map(t => t.metrics?.tokenCount).filter(tc => tc !== undefined);
+    const finite = value => Number.isFinite(value) && value >= 0;
+    const durations = testResults.map(t => t.duration).filter(finite);
+    const evidence = testResults.map(t => t.benchmarkEvidence || t.llmInteractionData?.benchmarkEvidence ||
+      t.llmInteractionDataSummary?.benchmarkEvidence);
+    // Final-response elapsed time and provider-reported tokens are different
+    // from harness elapsed time and estimates of response text.
+    const responseTimes = evidence.map(e => e?.responseMs).filter(finite);
+    const tokenCounts = evidence.map(e => e?.usage?.reportedTotals?.totalTokens)
+      .filter(value => Number.isSafeInteger(value) && value >= 0);
 
     return {
       duration: {
-        mean: this.mean(durations),
-        median: this.median(durations),
-        min: Math.min(...durations),
-        max: Math.max(...durations),
-        standardDeviation: this.standardDeviation(durations),
+        observedCount: durations.length,
+        totalTests: testResults.length,
+        mean: durations.length ? this.mean(durations) : null,
+        median: durations.length ? this.median(durations) : null,
+        min: durations.length ? Math.min(...durations) : null,
+        max: durations.length ? Math.max(...durations) : null,
+        standardDeviation: durations.length ? this.standardDeviation(durations) : null,
       },
       responseTime:
         responseTimes.length > 0
           ? {
+              observedCount: responseTimes.length,
+              totalTests: testResults.length,
               mean: this.mean(responseTimes),
               median: this.median(responseTimes),
               min: Math.min(...responseTimes),
@@ -197,6 +207,9 @@ class BenchmarkStatistics {
       tokenUsage:
         tokenCounts.length > 0
           ? {
+              reportedCount: tokenCounts.length,
+              totalTests: testResults.length,
+              source: 'provider_reported_subtotals',
               mean: this.mean(tokenCounts),
               median: this.median(tokenCounts),
               total: tokenCounts.reduce((sum, count) => sum + count, 0),
@@ -205,8 +218,9 @@ class BenchmarkStatistics {
             }
           : null,
       throughput: {
-        testsPerSecond: testResults.length / (this.sum(durations) / 1000),
-        averageTestDuration: this.mean(durations),
+        testsPerSecond: durations.length && this.sum(durations) > 0
+          ? durations.length / (this.sum(durations) / 1000) : null,
+        averageTestDuration: durations.length ? this.mean(durations) : null,
       },
     };
   }
@@ -393,8 +407,8 @@ class BenchmarkStatistics {
     const metrics = testResults.map(t => ({
       score: (t.score / t.maxScore) * 100,
       duration: t.duration,
-      responseTime: t.metrics?.responseTime || 0,
-      tokenCount: t.metrics?.tokenCount || 0,
+      responseTime: (t.benchmarkEvidence || t.llmInteractionData?.benchmarkEvidence || t.llmInteractionDataSummary?.benchmarkEvidence)?.responseMs,
+      tokenCount: (t.benchmarkEvidence || t.llmInteractionData?.benchmarkEvidence || t.llmInteractionDataSummary?.benchmarkEvidence)?.usage?.reportedTotals?.totalTokens,
       complexity: t.metrics?.instructionComplexity || 0,
       functionCallsCount: t.metrics?.functionCallsCount || 0,
     }));
@@ -407,11 +421,12 @@ class BenchmarkStatistics {
         const metric1 = metricNames[i];
         const metric2 = metricNames[j];
 
-        const values1 = metrics.map(m => m[metric1]).filter(v => v > 0);
-        const values2 = metrics.map(m => m[metric2]).filter(v => v > 0);
-
-        if (values1.length > 1 && values2.length > 1 && values1.length === values2.length) {
-          correlations[`${metric1}_vs_${metric2}`] = this.correlation(values1, values2);
+        const paired = metrics.filter(m => Number.isFinite(m[metric1]) && m[metric1] >= 0 &&
+          Number.isFinite(m[metric2]) && m[metric2] >= 0);
+        if (paired.length > 1) {
+          correlations[`${metric1}_vs_${metric2}`] = this.correlation(
+            paired.map(m => m[metric1]), paired.map(m => m[metric2])
+          );
         }
       }
     }
@@ -851,7 +866,8 @@ class BenchmarkStatistics {
   }
 
   calculateResponseTimeDistribution(testResults) {
-    const responseTimes = testResults.map(t => t.metrics?.responseTime).filter(rt => rt !== undefined);
+    const responseTimes = testResults.map(t => (t.benchmarkEvidence || t.llmInteractionData?.benchmarkEvidence ||
+      t.llmInteractionDataSummary?.benchmarkEvidence)?.responseMs).filter(rt => Number.isFinite(rt) && rt >= 0);
 
     if (responseTimes.length === 0) return null;
 
