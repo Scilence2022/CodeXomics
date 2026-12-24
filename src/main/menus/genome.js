@@ -699,38 +699,24 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
         },
         { type: 'separator' },
         {
-          label: 'Configure LLM Providers',
-          click: () => {
-            deps.sendToCurrentMainWindow('configure-llms');
-          },
-        },
-        { type: 'separator' },
-        {
-          label: 'ChatBox Settings',
-          click: () => {
-            deps.sendToCurrentMainWindow('chatbox-settings');
-          },
+          label: 'Model Providers…',
+          click: () => deps.sendToCurrentMainWindow('open-settings', 'ai.providers'),
         },
         {
-          label: 'Agent Settings',
-          click: () => {
-            // Channel name kept for compatibility with existing renderer listeners.
-            deps.sendToCurrentMainWindow('multi-agent-settings');
-          },
+          label: 'ChatBox…',
+          click: () => deps.sendToCurrentMainWindow('open-settings', 'ai.chatbox'),
         },
-        { type: 'separator' },
         {
-          label: 'External MCP Servers',
-          click: () => {
-            deps.sendToCurrentMainWindow('mcp-settings');
-          },
+          label: 'Agents…',
+          click: () => deps.sendToCurrentMainWindow('open-settings', 'ai.agents'),
         },
-        { type: 'separator' },
         {
-          label: 'General Settings',
-          click: () => {
-            deps.sendToCurrentMainWindow('general-settings');
-          },
+          label: 'Skills…',
+          click: () => deps.sendToCurrentMainWindow('open-settings', 'ai.skills'),
+        },
+        {
+          label: 'MCP Servers…',
+          click: () => deps.sendToCurrentMainWindow('open-settings', 'ai.mcp'),
         },
       ],
     },
