@@ -3,6 +3,9 @@
 const ToolRetrievalLanguage =
   typeof module !== 'undefined' && module.exports ? require('./chat/services/RequestLanguage') : RequestLanguage;
 
+const SnapshotPluginCatalog =
+  typeof module !== 'undefined' && module.exports ? require('../../shared/plugin-tool-catalog') : window.PluginToolCatalog;
+
 const DYNAMIC_TOOL_STOP_WORDS = new Set([
   'the',
   'and',
@@ -179,7 +182,8 @@ class DynamicToolsSnapshotAdapter {
     this.retrievalIndex = this.buildRetrievalIndex(this.snapshot.tools);
     this.usageStats = new Map();
     this.pluginManager = null;
-    this.pluginToolsCache = null;
+    this.pluginCatalogDiagnostics = [];
+    this.pluginCollisionNames = new Set();
     this.builtInTools = this.createBuiltInToolsFacade();
     this.integrationStatus = {
       initialized: true,
@@ -298,12 +302,12 @@ class DynamicToolsSnapshotAdapter {
 
   setPluginManager(pluginManager) {
     this.pluginManager = pluginManager;
-    this.pluginToolsCache = null;
-    this.integrationStatus.pluginToolsLoaded = this.collectPluginTools().length;
+    this.collectPluginTools();
   }
 
   invalidatePluginCache() {
-    this.pluginToolsCache = null;
+    this.pluginCatalogDiagnostics = [];
+    this.pluginCollisionNames.clear();
   }
 
   isAgentSystemEnabled(context = {}) {
@@ -313,64 +317,34 @@ class DynamicToolsSnapshotAdapter {
     return !!this.chatManager?.agentSystemEnabled;
   }
 
-  collectPluginTools() {
-    if (this.pluginToolsCache) return this.pluginToolsCache;
-    if (!this.pluginManager || !this.pluginManager.pluginRegistry) {
-      this.pluginToolsCache = [];
-      return this.pluginToolsCache;
-    }
+  collectPluginTools(mcpTools = this.collectMcpTools()) {
+    const registryTools = [
+      ...this.snapshot.tools,
+      ...this.snapshot.builtInTools,
+      ...mcpTools,
+      ...Object.keys(typeof window !== 'undefined' ? window.toolsRegistry || {} : {}).map(name => ({
+        name, source: 'dynamic_registry',
+      })),
+    ];
+    const reserved = SnapshotPluginCatalog.reservePluginToolOrigins(registryTools);
+    const catalog = SnapshotPluginCatalog.collectPluginToolCatalog(this.pluginManager, reserved);
+    this.pluginCatalogDiagnostics = catalog.diagnostics;
+    this.pluginCollisionNames = catalog.collisions;
+    this.integrationStatus.pluginToolsLoaded = catalog.tools.length;
+    this.integrationStatus.diagnostics = [...this.snapshot.diagnostics, ...catalog.diagnostics];
+    return catalog.tools;
+  }
 
-    const pluginTools = [];
-    try {
-      for (const [type, registry] of Object.entries(this.pluginManager.pluginRegistry)) {
-        if (!(registry instanceof Map)) continue;
-        for (const [pluginId, plugin] of registry) {
-          if (!plugin || plugin.enabled === false) continue;
+  getPluginCatalogDecision(name) {
+    const tools = this.collectPluginTools();
+    return { collision: this.pluginCollisionNames.has(name), tool: tools.find(tool => tool.name === name) || null };
+  }
 
-          if ((type === 'function' || type === 'utility') && plugin.functions) {
-            for (const [functionName, functionDefinition] of Object.entries(plugin.functions)) {
-              pluginTools.push({
-                name: `${pluginId}.${functionName}`,
-                description: functionDefinition.description || `${pluginId} ${functionName} plugin function`,
-                category: `plugin_${type}`,
-                source: 'plugin',
-                execution_type: 'plugin',
-                parameters: functionDefinition.parameters || {
-                  type: 'object',
-                  properties: {},
-                  required: [],
-                },
-                priority: type === 'utility' ? 2 : 3,
-              });
-            }
-          }
-
-          if (type === 'visualization' && plugin._commandHandlers instanceof Map) {
-            for (const [commandId] of plugin._commandHandlers) {
-              const commandName = String(commandId).split('.').pop();
-              pluginTools.push({
-                name: `${pluginId}.${commandName}`,
-                description: `${plugin.name || pluginId} command: ${commandName}`,
-                category: 'plugin_visualization',
-                source: 'plugin',
-                execution_type: 'plugin',
-                parameters: { type: 'object', properties: {}, required: [] },
-                priority: 4,
-              });
-            }
-          }
-        }
-      }
-    } catch (error) {
-      this.snapshot.diagnostics.push({
-        severity: 'warning',
-        message: 'Failed to collect plugin tools in renderer adapter',
-        error: error.message,
-      });
-    }
-
-    this.pluginToolsCache = pluginTools;
-    return this.pluginToolsCache;
+  collectEffectiveTools() {
+    const mcpTools = this.collectMcpTools();
+    const pluginTools = this.collectPluginTools(mcpTools);
+    return this.mergeToolsByName([...this.snapshot.tools, ...mcpTools, ...pluginTools])
+      .filter(tool => !this.pluginCollisionNames.has(tool.name));
   }
 
   normalizeToolSchema(tool) {
@@ -733,11 +707,7 @@ class DynamicToolsSnapshotAdapter {
 
   rankRelevantTools(query, context = {}, retrievalEnglish = '') {
     const allowCoordination = this.isAgentSystemEnabled(context);
-    const validTools = this.mergeToolsByName([
-      ...this.snapshot.tools,
-      ...this.collectMcpTools(),
-      ...this.collectPluginTools(),
-    ]).filter(tool => {
+    const validTools = this.collectEffectiveTools().filter(tool => {
       if (!tool || !tool.name) return false;
       if (tool.category === 'coordination' && !allowCoordination) return false;
       return true;
@@ -1209,11 +1179,10 @@ class DynamicToolsSnapshotAdapter {
   }
 
   getToolDefinition(name) {
-    return (
-      this.toolsByName.get(name) ||
-      this.collectMcpTools().find(tool => tool.name === name) ||
-      this.collectPluginTools().find(tool => tool.name === name)
-    );
+    if (!String(name || '').includes('.')) {
+      return this.toolsByName.get(name) || this.collectMcpTools().find(tool => tool.name === name);
+    }
+    return this.collectEffectiveTools().find(tool => tool.name === name);
   }
 
   validateToolCall(toolName, parameters, options = {}) {
@@ -1240,6 +1209,9 @@ class DynamicToolsSnapshotAdapter {
   }
 
   getToolUnavailabilityReason(name, context = {}) {
+    if (typeof name === 'string' && name.includes('.') && this.getPluginCatalogDecision(name).collision) {
+      return 'Ambiguous tool identity; resolve the plugin catalog name collision before calling this tool.';
+    }
     if (context.applicationTools && !context.applicationTools.includes(name)) {
       return `Tool "${name}" is registered, but is not available in the current document-tab scope (no genome tab in scope).`;
     }
@@ -1744,7 +1716,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
   }
 
   async getAllTools() {
-    return this.mergeToolsByName([...this.snapshot.tools, ...this.collectMcpTools(), ...this.collectPluginTools()]);
+    return this.collectEffectiveTools();
   }
 
   async getToolsByCategory(categoryName) {
@@ -1771,7 +1743,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
       mcp_tools: mcpTools.length,
       user_tools: this.snapshot.counts.userTools || 0,
       unique_tools: allTools.length,
-      diagnostics: this.snapshot.diagnostics,
+      diagnostics: [...this.snapshot.diagnostics, ...this.pluginCatalogDiagnostics],
       registry_hash: this.snapshot.registryHash,
       categories: Object.entries(this.snapshot.categories.categories || {}).map(([name, info]) => ({
         name,

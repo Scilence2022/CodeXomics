@@ -1,36 +1,32 @@
 # Plugin Integration & Marketplace
 
-CodeXomics features a robust plugin architecture that allows both the user and the Multi-Agent System to seamlessly discover, install, and execute modular biological analysis tools.
+The marketplace discovers and installs external package metadata. It is separate from CodeXomics' application-owned implementations and tool execution policy.
 
-## 🛍️ The Plugin Marketplace
+## Discover and install
 
-The **Plugin Marketplace** is built directly into CodeXomics and serves as the central hub for extending your application's capabilities.
+Open **Plugins → Plugin Marketplace** in CodeXomics. The catalog requires a configured marketplace source. To start the local development server along with the desktop application, use `npm run start-with-marketplace`.
 
-### How to Access the Marketplace
+Review the selected package's identity, version, declared permissions, compatibility and inspection results before installing. A catalog item is not an installed package. A successful installation does not execute downloaded JavaScript or make its declared functions callable by AI.
 
-1. Open up CodeXomics and locate the **Marketplace** icon in the main sidebar or preferences menu.
-2. Ensure you have the `marketplace-server` successfully running (this usually runs automatically if you started CodeXomics with `npm run start-full`).
+## Understand the states
 
-### Installing Plugins
+- **Installed:** package metadata/files are present. This is not the same as executable.
+- **Enabled or disabled:** the user's preference. Enabling does not bypass the execution boundary.
+- **Metadata-only / execution blocked:** downloaded JavaScript will not run, even if an item is installed and enabled.
+- **Trusted display fallback:** for supported visualization metadata, CodeXomics may offer its own display renderer. This does not run the downloaded implementation.
+- **Built-in implementation:** app-owned functionality, subject to execution and permission checks.
+- **Static inspection:** a check of package bytes and declarations. It is not a guarantee of safety, authentication of the publisher or signing verification.
 
-1. Browse through the available list of extensions (ranging from comparative genomics mapping to metabolic pathway visualization).
-2. Click **Install** on any plugin that fits your workflow.
-3. _Note_: The application handles the registration automatically! The plugin is immediately patched into the **Dynamic Tool Registry**, making it accessible to the AI.
+The package integrity label can also report legacy/unverified, verification failure or persistence failure. A missing or unverifiable package is not ready. “Verified” in this context means local package integrity, not an authenticated publisher. A marketplace listing or author name does not authenticate provenance. A failed inspection or installation is not success. Catalog availability, installed state, and runtime availability should be read separately.
 
-## 🤖 AI Integration with Plugins
+## Plugin settings and diagnostics
 
-The main advantage of CodeXomics plugins is **Zero-Configuration UI/AI Integration**.
+Open Settings → Plugins (or Plugins → Manage Plugins). Installed Plugins lists runtime and package records; Available Plugins supports discovery/import; Plugin Settings includes app-managed directory information and debug settings. The built-in and user package directories have different purposes. Do not copy a downloaded script into either directory to bypass the runtime boundary.
 
-When a plugin is installed:
+Open an item's Details / diagnostics for identity, version, status, source and recorded package evidence. These details describe stored evidence and runtime state, not a fresh disk audit or successful execution. Diagnostic controls cannot switch on a downloaded-code sandbox. When reporting an issue, note the displayed item ID/version, status and a redacted error without including private files or sensitive logs.
 
-1. It registers an executable JSON schema that defines its inputs and capabilities.
-2. The internal **PluginAgent** instantly reads these capabilities.
-3. The next time you ask the AI to perform a task (e.g., _"Generate a protein-protein interaction network for this sequence"_), the AI scans the registry, detects the newly installed plugin, and autonomously executes its tools without you ever pushing a manual button.
+## Updates and recovery
 
-## Managing Your Plugins
+Manage installed packages using the Plugin Management UI. Manually imported packages do not auto-update. Marketplace updates must match the source associated with the installed package. Inspect the currently installed version, update result and any recovery information. If a change fails, do not manually replace package directories or assume an update is complete. Use the application's explicit retry/recovery actions where available, and verify the resulting version. Disable or uninstall unwanted packages through the UI.
 
-You can disable or uninstall plugins at any time:
-
-- Navigate to the **Installed Plugins** tab inside the Marketplace or Settings.
-- Toggle the switch to temporarily disable a plugin (hiding it from the AI's toolkit).
-- Click **Uninstall** to permanently remove the tool from your environment.
+There is no automatic AI integration for arbitrary downloaded code. A function must have a genuine registered implementation and pass the current tool and permission checks. The [Plugin Development Guide](../developer-guides/PLUGIN_DEVELOPMENT_GUIDE.md) describes the package contract and the limitations of static inspection.

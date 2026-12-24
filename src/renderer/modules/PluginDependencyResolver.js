@@ -90,7 +90,7 @@ class PluginDependencyResolver {
           console.log(`${'  '.repeat(depth + 1)}📦 Resolving dependency: ${dep.id} ${dep.version}`);
 
           // Find compatible version of dependency
-          const dependencyPlugin = await this.findCompatiblePlugin(dep);
+          const dependencyPlugin = await this.findCompatiblePlugin(dep, rootPlugin.source);
 
           if (!dependencyPlugin) {
             throw new Error(`Dependency ${dep.id} ${dep.version} not found in marketplace`);
@@ -125,19 +125,24 @@ class PluginDependencyResolver {
   /**
    * Find compatible plugin version for dependency
    */
-  async findCompatiblePlugin(dependency) {
-    console.log(`🔍 Finding compatible version for ${dependency.id} ${dependency.version}`);
-
+  async findCompatiblePlugin(dependency, source) {
     const constraint = this.parseVersionConstraint(dependency.version);
-    const results = await this.marketplace.searchPlugins(dependency.id);
-    const candidates = results.filter(
-      plugin => plugin.id === dependency.id && this.isVersionCompatible(plugin.version, constraint)
-    );
-    candidates.sort((a, b) => this.compareVersions(b.version, a.version));
-    if (!candidates.length) {
-      throw new Error(`No available compatible package for ${dependency.id} ${dependency.version}`);
+    if (!source || typeof source.id !== 'string' || typeof source.url !== 'string') {
+      throw new Error('Dependency source identity is required');
     }
-    return candidates[0];
+    // Resolve only from the selected parent catalog. The current API exposes
+    // one published version; do not fabricate older versions or search another source.
+    const candidate = await this.marketplace.findPluginInSource(source.id, dependency.id);
+    if (
+      !candidate ||
+      candidate.id !== dependency.id ||
+      candidate.source?.id !== source.id ||
+      candidate.source?.url !== source.url ||
+      !this.isVersionCompatible(candidate.version, constraint)
+    ) {
+      throw new Error('No available compatible package for ' + dependency.id + ' in the selected source');
+    }
+    return candidate;
   }
 
   getVersionUtils() {

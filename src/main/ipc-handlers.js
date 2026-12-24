@@ -172,7 +172,10 @@ function resolvePluginPaths() {
     return {
       isDevelopment,
       builtinPluginsPath,
-      userPluginsPath: path.join(builtinPluginsPath, 'UserInstalled'),
+      userPluginsPath:
+        process.env.NODE_ENV === 'test' && process.env.CODEXOMICS_E2E === '1'
+          ? path.join(app.getPath('userData'), 'plugins')
+          : path.join(builtinPluginsPath, 'UserInstalled'),
     };
   }
 

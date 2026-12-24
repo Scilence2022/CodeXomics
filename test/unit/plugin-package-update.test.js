@@ -45,8 +45,9 @@ describe('durable plugin updates', () => {
     temporary.push(root);
     const target = path.join(root, 'sample');
     const backups = path.join(root, 'backups');
-    await installPackage(pkg(target, '1.0.0', 'old source'));
-    await fs.writeFile(path.join(target, 'old-only.txt'), 'old');
+    const initial = pkg(target, '1.0.0', 'old source');
+    initial.data['old-only.txt'] = 'old';
+    await installPackage(initial);
     const snapshot = await backupPackage(target, backups, 'sample', '1.0.0');
     await installPackage(pkg(target, '2.0.0', 'new source'));
     expect(await fs.readFile(path.join(target, 'index.js'), 'utf8')).toBe('new source');
@@ -74,13 +75,14 @@ describe('durable plugin updates', () => {
       installPlugin: vi.fn(async (id, options) => {
         expect(options.requireDisk).toBe(true);
         old.version = '2.0.0';
+        old.verificationStatus = 'verified';
         return { success: true, results: [{ success: true }] };
       }),
     };
     const manager = Object.assign(Object.create(Updates.prototype), {
       marketplace,
       stats: { totalUpdates: 0, manualUpdates: 0 },
-      createRollbackPoint: vi.fn(),
+      createRollbackPoint: vi.fn(async () => ({ snapshotId: 'fixture-snapshot' })),
       recordUpdateHistory: vi.fn(),
       checkPluginUpdate: async () => ({
         hasUpdate: true,
@@ -108,11 +110,11 @@ describe('durable plugin updates', () => {
         },
       },
       stats: { failedUpdates: 0 },
-      createRollbackPoint: vi.fn(),
+      createRollbackPoint: vi.fn(async () => ({ snapshotId: 'fixture-snapshot' })),
       rollbackPlugin: vi.fn(),
       checkPluginUpdate: async () => ({ hasUpdate: true, latestVersion: '2.0.0', plugin: {} }),
     });
     await expect(manager.updatePlugin('sample')).rejects.toThrow('disk failed');
-    expect(manager.rollbackPlugin).toHaveBeenCalledWith('sample');
+    expect(manager.rollbackPlugin).toHaveBeenCalledWith('sample', undefined, 'fixture-snapshot');
   });
 });

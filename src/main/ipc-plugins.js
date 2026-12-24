@@ -1,7 +1,8 @@
 // @ts-check
 const path = require('path');
 const fs = require('fs');
-const { inspectPluginPackage } = require('./plugin-package-inspector');
+const { inspectPluginPackage, parseArchive, MAX_PACKAGE_BYTES } = require('./plugin-package-inspector');
+const AdmZip = require('adm-zip');
 const pluginPackageStore = require('./plugin-package-store');
 const { extractPluginArchive } = require('./plugin-archive');
 const {
@@ -13,11 +14,52 @@ const {
   resolveFileAccessPath,
   assertAllowedFileAccess,
   assertPluginPath,
-  safePluginJoin,
   sanitizePluginId,
 } = require('./security-utils');
 
 function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, isSubPathSafe }) {
+  const isTransactionName = name =>
+    name.startsWith('.package-txn-') || /\.(?:previous|staged|restore)-[A-Za-z0-9-]+$/.test(name);
+  async function recoverAtRoot(root) {
+    if (findUserPluginRoot(app, root) !== root) return;
+    for (const item of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!item.name.startsWith('.package-txn-')) continue;
+      const pluginId = item.name.slice('.package-txn-'.length);
+      try {
+        const target = checkedInstallPath({ pluginId, installPath: path.join(root, pluginId) });
+        await pluginPackageStore.withTarget(target, pluginId, async () => {});
+      } catch (error) {
+        console.warn('[Plugins] Interrupted package transaction retained:', error.message);
+      }
+    }
+  }
+
+  function checkedLegacyDestination(filePath, directory = false) {
+    const safe = assertPluginPath(app, filePath, 'plugin destination');
+    const root = findUserPluginRoot(app, safe);
+    const parts = path.relative(root, safe).split(path.sep);
+    if (!parts[0] || (directory ? parts.length !== 1 : parts.length < 2)) {
+      throw new Error('Plugin destination must be within a direct plugin child');
+    }
+    const target = checkedInstallPath({ pluginId: parts[0], installPath: path.join(root, parts[0]) });
+    if (
+      isTransactionName(parts[0]) ||
+      pluginPackageStore.isBusy(target) ||
+      parts.some(part => part.toLowerCase() === pluginPackageStore.RECEIPT_FILE) ||
+      fs.existsSync(path.join(target, pluginPackageStore.RECEIPT_FILE)) ||
+      fs.existsSync(path.join(root, '.package-txn-' + parts[0]))
+    ) {
+      throw new Error('Use inspected package installation to modify an installed package');
+    }
+    let candidate = root;
+    for (const part of parts) {
+      candidate = path.join(candidate, part);
+      if (fs.existsSync(candidate) && fs.lstatSync(candidate).isSymbolicLink()) {
+        throw new Error('Plugin destination escapes allowed root or is a symbolic link');
+      }
+    }
+    return safe;
+  }
   /**
    * Get plugin paths for both built-in and user-installed plugins
    * Returns different paths based on whether app is packaged
@@ -56,9 +98,10 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
         return { success: true, plugins: [] };
       }
 
+      await recoverAtRoot(safePluginPath);
       const items = fs.readdirSync(safePluginPath, { withFileTypes: true });
       const plugins = items
-        .filter(item => item.isDirectory())
+        .filter(item => item.isDirectory() && !isTransactionName(item.name))
         .map(item => ({
           id: item.name,
           path: path.join(safePluginPath, item.name),
@@ -88,6 +131,75 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
       source: 'user-plugin-file-dialog',
       operation: 'select-plugin-file',
     });
+  });
+
+  // A single native selection, not a renderer-supplied read path. No
+  // temporary extraction or durable filesystem read grant is needed.
+  ipcMain.handle('read-local-plugin-package', async () => {
+    try {
+      const selected = await dialog.showOpenDialog({
+        title: 'Select Plugin Package',
+        properties: ['openFile', 'openDirectory'],
+        filters: [{ name: 'Plugin Packages', extensions: ['zip', 'js'] }],
+      });
+      if (selected.canceled || selected.filePaths.length !== 1) return { success: false, canceled: true };
+      const source = selected.filePaths[0];
+      const info = fs.lstatSync(source);
+      if (info.isSymbolicLink()) throw new Error('Plugin source must not be a symbolic link');
+      let files;
+      let bytes;
+      if (info.isDirectory()) {
+        files = await pluginPackageStore.readDirectory(source);
+      } else if (info.isFile() && source.toLowerCase().endsWith('.zip')) {
+        bytes = await pluginPackageStore.readBounded(source, MAX_PACKAGE_BYTES);
+        files = parseArchive(bytes);
+      } else if (info.isFile() && source.toLowerCase().endsWith('.js')) {
+        const code = await pluginPackageStore.readBounded(source, MAX_PACKAGE_BYTES);
+        const id = path.basename(source).slice(0, -3);
+        const header = code.toString('utf8').split('\n').slice(0, 50).join('\n');
+        const metadata = key => header.match(new RegExp('@' + key + '\\s+([^\\r\\n]+)'))?.[1]?.trim();
+        const manifest = {
+          id,
+          name: metadata('name') || id,
+          version: metadata('version') || '1.0.0',
+          description: metadata('description') || '',
+          author: metadata('author') || 'Unknown',
+          functions: [],
+        };
+        files = new Map([
+          ['plugin.json', Buffer.from(JSON.stringify(manifest))],
+          ['index.js', code],
+        ]);
+      } else throw new Error('Select a ZIP, JavaScript file or plugin directory');
+      const manifests = [...files.keys()].filter(name => path.posix.basename(name) === 'plugin.json');
+      if (manifests.length !== 1) throw new Error('Plugin package must contain one plugin.json root');
+      const rootManifest = manifests[0];
+      const manifest = JSON.parse(files.get(rootManifest).toString('utf8'));
+      sanitizePluginId(manifest?.id);
+      if (rootManifest !== 'plugin.json') {
+        if (!bytes) throw new Error('Plugin folder must contain plugin.json at its root');
+        const prefix = path.posix.dirname(rootManifest) + '/';
+        if ([...files.keys()].some(name => !name.startsWith(prefix))) {
+          throw new Error('Plugin archive contains files outside its plugin root');
+        }
+        files = new Map([...files].map(([name, data]) => [name.slice(prefix.length), data]));
+        bytes = null;
+      }
+      if (!bytes) {
+        const zip = new AdmZip();
+        for (const [name, data] of files) zip.addFile(name, data);
+        bytes = zip.toBuffer();
+      }
+      const evidence = inspectPluginPackage({
+        data: bytes,
+        manifest,
+        pluginId: manifest.id,
+        version: manifest.version,
+      });
+      return { success: true, canceled: false, data: new Uint8Array(bytes), manifest, evidence };
+    } catch (error) {
+      return { success: false, canceled: false, error: error.message };
+    }
   });
 
   /**
@@ -161,9 +273,11 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
           continue;
         }
 
+        if (dirInfo.type === 'user') await recoverAtRoot(directory);
         const items = fs.readdirSync(directory, { withFileTypes: true });
 
         for (const item of items) {
+          if (isTransactionName(item.name)) continue;
           const itemPath = path.join(directory, item.name);
 
           // Check for plugin directories with plugin.json
@@ -171,7 +285,15 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
             try {
               const manifestPath = assertInsideRoot(itemPath, path.join(itemPath, 'plugin.json'), 'plugin manifest');
               if (fs.existsSync(manifestPath)) {
-                const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+                const manifest =
+                  dirInfo.type === 'user'
+                    ? (
+                        await pluginPackageStore.loadPackage(
+                          checkedInstallPath({ pluginId: item.name, installPath: itemPath }),
+                          item.name
+                        )
+                      ).manifest
+                    : JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
                 plugins.push({
                   id: manifest.id || item.name,
                   name: manifest.name || item.name,
@@ -385,31 +507,23 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
         capability: FILE_CAPABILITIES.READ,
         mustExist: true,
       });
-      const safeDestPath = assertPluginPath(app, destPath, 'plugin destination');
+      const safeDestPath = checkedLegacyDestination(destPath, true);
       if (isSubPathSafe(resolveFileAccessPath(safeSourcePath), resolveFileAccessPath(safeDestPath))) {
         throw new Error('Plugin destination must be outside the source directory');
       }
-      // Recursive directory copy
-      const copyRecursive = (src, dest) => {
-        if (!fs.existsSync(dest)) {
-          fs.mkdirSync(dest, { recursive: true });
-        }
-
-        const entries = fs.readdirSync(src, { withFileTypes: true });
-
-        for (const entry of entries) {
-          const srcPath = assertInsideRoot(safeSourcePath, path.join(src, entry.name), 'plugin source');
-          const destPath = assertInsideRoot(safeDestPath, path.join(dest, entry.name), 'plugin destination');
-
-          if (entry.isDirectory()) {
-            copyRecursive(srcPath, destPath);
-          } else {
-            fs.copyFileSync(srcPath, destPath);
-          }
-        }
-      };
-
-      copyRecursive(safeSourcePath, safeDestPath);
+      // Validate and bound every input before any writes, then resolve each
+      // destination against its legacy directory. Verified packages cannot use this API.
+      const files = await pluginPackageStore.readDirectory(safeSourcePath);
+      checkedLegacyDestination(destPath, true);
+      for (const [name] of files) {
+        assertInsideRoot(safeDestPath, path.join(safeDestPath, name), 'plugin destination');
+        checkedLegacyDestination(path.join(safeDestPath, name));
+      }
+      for (const [name, content] of files) {
+        const destination = assertInsideRoot(safeDestPath, path.join(safeDestPath, name), 'plugin destination');
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.writeFileSync(destination, content);
+      }
       return { success: true };
     } catch (error) {
       console.error('Failed to copy plugin directory:', error);
@@ -427,7 +541,9 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
         capability: FILE_CAPABILITIES.READ,
         mustExist: true,
       });
-      const safeDestPath = assertPluginPath(app, destPath, 'plugin destination file');
+      const safeDestPath = checkedLegacyDestination(destPath);
+      if (!fs.lstatSync(safeSourcePath).isFile() || fs.statSync(safeSourcePath).size > 32 * 1024 * 1024)
+        throw new Error('Invalid plugin file size');
       const destDir = path.dirname(safeDestPath);
       if (!fs.existsSync(destDir)) {
         fs.mkdirSync(destDir, { recursive: true });
@@ -444,7 +560,9 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
    */
   ipcMain.handle('write-plugin-file', async (event, filePath, content) => {
     try {
-      const safeFilePath = assertPluginPath(app, filePath, 'plugin file');
+      const safeFilePath = checkedLegacyDestination(filePath);
+      if (typeof content !== 'string' || Buffer.byteLength(content) > 32 * 1024 * 1024)
+        throw new Error('Invalid plugin file size');
       const dir = path.dirname(safeFilePath);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
@@ -469,15 +587,35 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
   });
 
   const checkedInstallPath = options => {
-    const pluginId = sanitizePluginId(options.pluginId);
+    const pluginId = sanitizePluginId(options?.pluginId);
     const installPath = assertPluginPath(app, options.installPath, 'plugin install path');
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pluginId) || path.basename(installPath) !== pluginId) {
-      throw new Error('Plugin install path must match its id');
+    const root = findUserPluginRoot(app, installPath);
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pluginId) ||
+      /[ .]$/.test(pluginId) ||
+      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(pluginId) ||
+      path.dirname(installPath) !== root ||
+      path.basename(installPath) !== pluginId
+    ) {
+      throw new Error('Plugin install path must match its id as a direct child of the plugin root');
+    }
+    if (fs.existsSync(root)) {
+      for (const name of fs.readdirSync(root)) {
+        if (name !== pluginId && name.normalize('NFC').toLowerCase() === pluginId.normalize('NFC').toLowerCase()) {
+          throw new Error('Plugin install path collides with another package identity');
+        }
+      }
+    }
+    if (fs.existsSync(installPath) && !fs.lstatSync(installPath).isDirectory()) {
+      throw new Error('Invalid plugin install directory');
     }
     return installPath;
   };
   ipcMain.handle('write-plugin-files', async (event, options) => {
     try {
+      if (!/^[a-f0-9]{64}$/.test(options?.packageSha256 || '')) {
+        throw new Error('Inspected plugin package digest is required');
+      }
       return await pluginPackageStore.installPackage({ ...options, installPath: checkedInstallPath(options) });
     } catch (error) {
       return { success: false, error: error.message };
@@ -501,7 +639,13 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
         checkedInstallPath(options),
         path.join(app.getPath('userData'), 'plugin-rollbacks'),
         options.pluginId,
-        options.snapshotId
+        options.snapshotId,
+        {
+          expectedVersion: options.expectedVersion,
+          expectedPackageSha256: options.expectedPackageSha256,
+          expectedInstalledSha256: options.expectedInstalledSha256,
+          expectedCurrentInstalledSha256: options.expectedCurrentInstalledSha256,
+        }
       );
     } catch (error) {
       return { success: false, error: error.message };
@@ -512,111 +656,22 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
    * Load plugin from disk for restoration
    */
   ipcMain.handle('load-plugin-from-disk', async (event, options) => {
-    const { pluginId, installPath } = options;
-    const safePluginId = sanitizePluginId(pluginId);
-    const safeInstallPath = assertPluginPath(app, installPath, 'plugin install path');
-
-    console.log(`[Main] Loading plugin ${safePluginId} from ${safeInstallPath}`);
-
     try {
-      // Check if plugin directory exists
-      if (!fs.existsSync(safeInstallPath)) {
-        return {
-          success: false,
-          error: `Plugin directory not found: ${safeInstallPath}`,
-        };
-      }
-
-      // Read manifest
-      const manifestPath = safePluginJoin(app, safeInstallPath, 'plugin.json', 'plugin manifest');
-      if (!fs.existsSync(manifestPath)) {
-        return {
-          success: false,
-          error: `Plugin manifest not found: ${manifestPath}`,
-        };
-      }
-
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-
-      // List all files in plugin directory
-      const files = fs.readdirSync(safeInstallPath);
-
-      // Read index.js if exists
-      let indexContent = null;
-      const indexPath = safePluginJoin(app, safeInstallPath, 'index.js', 'plugin index');
-      if (fs.existsSync(indexPath)) {
-        indexContent = fs.readFileSync(indexPath, 'utf8');
-      }
-
-      console.log(`[Main] Loaded plugin ${safePluginId} with ${files.length} files`);
-
-      return {
-        success: true,
-        pluginId: safePluginId,
-        manifest,
-        files,
-        indexContent,
-        installPath: safeInstallPath,
-      };
+      return await pluginPackageStore.loadPackage(checkedInstallPath(options), options.pluginId);
     } catch (error) {
-      console.error(`[Main] Failed to load plugin ${safePluginId}:`, error);
-      return {
-        success: false,
-        error: error.message,
-      };
+      return { success: false, error: error.message };
     }
   });
 
-  /**
-   * Delete plugin files from disk (for uninstallation)
-   */
   ipcMain.handle('delete-plugin-files', async (event, options) => {
-    const { pluginId, installPath } = options;
-    const safePluginId = sanitizePluginId(pluginId);
-    const safeInstallPath = assertPluginPath(app, installPath, 'plugin install path');
-
-    console.log(`[Main] Deleting plugin ${safePluginId} from ${safeInstallPath}`);
-
     try {
-      // Check if plugin directory exists
-      if (!fs.existsSync(safeInstallPath)) {
-        console.log(`[Main] Plugin directory doesn't exist, nothing to delete: ${safeInstallPath}`);
-        return {
-          success: true,
-          message: 'Plugin directory already deleted',
-        };
-      }
-
-      // Recursively delete the plugin directory
-      const deleteRecursive = dirPath => {
-        if (fs.existsSync(dirPath)) {
-          fs.readdirSync(dirPath).forEach(file => {
-            const curPath = path.join(dirPath, file);
-            if (fs.lstatSync(curPath).isDirectory()) {
-              deleteRecursive(curPath);
-            } else {
-              fs.unlinkSync(curPath);
-            }
-          });
-          fs.rmdirSync(dirPath);
-        }
-      };
-
-      deleteRecursive(safeInstallPath);
-
-      console.log(`[Main] Deleted plugin directory: ${safeInstallPath}`);
-
-      return {
-        success: true,
-        pluginId: safePluginId,
-        deletedPath: safeInstallPath,
-      };
+      return await pluginPackageStore.deletePackage(
+        checkedInstallPath(options),
+        options.pluginId,
+        options.expectedInstalledSha256
+      );
     } catch (error) {
-      console.error(`[Main] Failed to delete plugin ${safePluginId}:`, error);
-      return {
-        success: false,
-        error: error.message,
-      };
+      return { success: false, error: error.message };
     }
   });
 }

@@ -175,7 +175,7 @@ The plugin architecture is centered on:
 - `src/renderer/modules/PluginSecurityValidator.js`
 - `packages/marketplace-server/`
 
-Plugin API version is `2.0.0`.
+Plugin API version is `2.0.0` (an internal application interface). Downloaded JavaScript execution is blocked; metadata and trusted display fallbacks are not executable AI tools. See the [Plugin Development Guide](PLUGIN_DEVELOPMENT_GUIDE.md) for the current package contract.
 
 ## Adding A Tool
 

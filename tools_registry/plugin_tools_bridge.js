@@ -12,6 +12,11 @@
  * 4. Analyze user query relevance for plugin tool selection
  */
 
+const LegacyPluginCatalog =
+  typeof module !== 'undefined' && module.exports
+    ? require('../src/shared/plugin-tool-catalog')
+    : window.PluginToolCatalog;
+
 class PluginToolsBridge {
   constructor() {
     this.pluginManager = null;
@@ -153,8 +158,6 @@ class PluginToolsBridge {
     // Cache the result
     this.pluginKeywordsCache.set(pluginId, result);
 
-    console.log(`📝 Extracted ${result.length} keywords for ${pluginId}:`, result.slice(0, 10));
-
     return result;
   }
 
@@ -218,280 +221,17 @@ class PluginToolsBridge {
    * @returns {Array} Array of tool definitions
    */
   getAllPluginTools() {
-    if (this.isCacheValid()) {
-      return this.cachedPluginTools;
-    }
-
-    if (!this.pluginManager) {
-      console.warn('PluginToolsBridge: No PluginManager available');
-      return [];
-    }
-
-    const pluginTools = [];
-
-    try {
-      // Get all plugin registries
-      const registries = this.pluginManager.pluginRegistry;
-
-      if (!registries) {
-        console.warn('PluginToolsBridge: No plugin registries found');
-        return [];
-      }
-
-      // Process each plugin type
-      for (const [type, registry] of Object.entries(registries)) {
-        if (!registry || !(registry instanceof Map)) continue;
-
-        for (const [pluginId, plugin] of registry) {
-          // 🔒 SECURITY: Only export enabled plugins to tool registry
-          if (plugin.enabled === false) {
-            console.log(`🔒 PluginToolsBridge: Skipping disabled plugin: ${pluginId}`);
-            continue;
-          }
-
-          const tools = this.convertPluginToTools(pluginId, plugin, type);
-          pluginTools.push(...tools);
-        }
-      }
-
-      // Cache the results
-      this.cachedPluginTools = pluginTools;
-      this.cacheTimestamp = Date.now();
-
-      console.log(`PluginToolsBridge: Loaded ${pluginTools.length} plugin tools`);
-    } catch (error) {
-      console.error('PluginToolsBridge: Error loading plugin tools:', error);
-    }
-
-    return pluginTools;
+    // Never cache callability: disable/uninstall and update must be reflected
+    // on the next discovery, even when a legacy listener missed an event.
+    const catalog = LegacyPluginCatalog.collectPluginToolCatalog(this.pluginManager);
+    this.diagnostics = catalog.diagnostics;
+    return catalog.tools;
   }
 
-  /**
-   * Convert a plugin definition to tool format
-   * @param {string} pluginId - Plugin ID
-   * @param {Object} plugin - Plugin definition
-   * @param {string} type - Plugin type
-   * @returns {Array} Array of tool definitions
-   */
-  convertPluginToTools(pluginId, plugin, type) {
-    const tools = [];
-    const category = this.typeToCategory[type] || 'plugin_system';
-    const priority = this.typeToPriority[type] || 4;
-
-    // Handle function/utility plugins with explicit functions
-    if ((type === 'function' || type === 'utility') && plugin.functions) {
-      for (const [funcName, funcDef] of Object.entries(plugin.functions)) {
-        const toolName = `${pluginId}.${funcName}`;
-
-        tools.push({
-          name: toolName,
-          description: funcDef.description || `${pluginId} ${funcName} function`,
-          category: category,
-          priority: priority,
-          source: 'plugin',
-          plugin_type: type,
-          plugin_id: pluginId,
-          plugin_name: plugin.name || pluginId,
-          parameters: funcDef.parameters || {
-            type: 'object',
-            properties: {},
-            required: [],
-          },
-          execution: {
-            method: 'pluginManager.executeFunctionByName',
-            args: [toolName],
-          },
-        });
-      }
-    }
-
-    // Handle visualization plugins
-    if (type === 'visualization') {
-      // IMPORTANT: Check if plugin has command handlers (e.g., STRING, KEGG, EcoCyc)
-      // These plugins should expose their commands as separate tools, not just visualize
-      if (plugin._commandHandlers && plugin._commandHandlers.size > 0) {
-        // Create tools for each registered command
-        for (const [commandId] of plugin._commandHandlers) {
-          const commandName = commandId.split('.').pop(); // e.g., 'search' from 'string-explorer.search'
-          const toolName = `${pluginId}.${commandName}`;
-
-          // Get command metadata from manifest if available
-          const commandMeta = this.getCommandMetadata(plugin, commandId);
-
-          // Define specific parameter schemas for known commands
-          let parameters = {
-            type: 'object',
-            properties: {},
-            required: [],
-          };
-
-          // STRING Network Explorer specific command parameters
-          if (pluginId === 'string-network-explorer') {
-            if (commandName === 'searchProteinInteractions' || commandName === 'search') {
-              parameters = {
-                type: 'object',
-                properties: {
-                  proteins: {
-                    type: 'array',
-                    description: 'Array of protein names or identifiers to search (e.g., ["TP53", "MDM2", "BRCA1"])',
-                    items: { type: 'string' },
-                  },
-                  species: {
-                    type: 'string',
-                    description: 'NCBI Taxonomy ID (default: 9606 for human)',
-                    default: '9606',
-                  },
-                  requiredScore: {
-                    type: 'number',
-                    description: 'Minimum interaction confidence score (0-1000, default: 400)',
-                    default: 400,
-                  },
-                  networkType: {
-                    type: 'string',
-                    description: 'Type of network: physical or functional',
-                    enum: ['physical', 'functional'],
-                    default: 'physical',
-                  },
-                },
-                required: ['proteins'],
-              };
-            } else if (commandName === 'getNetwork') {
-              parameters = {
-                type: 'object',
-                properties: {
-                  proteins: {
-                    type: 'array',
-                    description: 'Array of protein names',
-                    items: { type: 'string' },
-                  },
-                  species: { type: 'string', default: '9606' },
-                  requiredScore: { type: 'number', default: 400 },
-                  limit: { type: 'number', description: 'Max interaction partners', default: 50 },
-                },
-                required: ['proteins'],
-              };
-            } else if (commandName === 'getEnrichment') {
-              parameters = {
-                type: 'object',
-                properties: {
-                  proteins: {
-                    type: 'array',
-                    description: 'Array of protein names',
-                    items: { type: 'string' },
-                  },
-                  species: { type: 'string', default: '9606' },
-                  categories: {
-                    type: 'array',
-                    description: 'GO categories to analyze',
-                    items: { type: 'string' },
-                    default: ['Process', 'Component', 'Function'],
-                  },
-                },
-                required: ['proteins'],
-              };
-            }
-          }
-
-          tools.push({
-            name: toolName,
-            description: commandMeta?.description || `${commandId.split('.')[1]} - ${plugin.name}`,
-            category: 'plugin_commands',
-            priority: 2, // High priority for data fetching commands
-            source: 'plugin',
-            plugin_type: 'command',
-            plugin_id: pluginId,
-            plugin_name: plugin.name || pluginId,
-            parameters: parameters,
-            execution: {
-              method: 'pluginCommand',
-              command_id: commandId,
-              plugin_id: pluginId,
-            },
-          });
-        }
-      }
-
-      // Create the primary visualization tool
-      const visualizeTool = {
-        name: `${pluginId}.visualize`,
-        description: plugin.description || `Visualize data using ${plugin.name || pluginId}`,
-        category: 'plugin_visualizations',
-        priority: priority,
-        source: 'plugin',
-        plugin_type: 'visualization',
-        plugin_id: pluginId,
-        plugin_name: plugin.name || pluginId,
-        supported_data_types: plugin.supportedDataTypes || ['generic'],
-        parameters: {
-          type: 'object',
-          properties: {
-            data: {
-              type: 'object',
-              description:
-                'Network data object containing "nodes" and "edges" arrays. NOTE: This tool DOES NOT fetch data; you must provide the full network object.',
-              properties: {
-                nodes: {
-                  type: 'array',
-                  description: 'Array of nodes (e.g. [{"id": "P1", "name": "Protein 1"}])',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      id: { type: 'string' },
-                      name: { type: 'string' },
-                      type: { type: 'string' },
-                    },
-                    required: ['id'],
-                  },
-                },
-                edges: {
-                  type: 'array',
-                  description: 'Array of edges (e.g. [{"source": "P1", "target": "P2", "confidence": 0.9}])',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      source: { type: 'string' },
-                      target: { type: 'string' },
-                      confidence: { type: 'number' },
-                    },
-                    required: ['source', 'target'],
-                  },
-                },
-              },
-              required: ['nodes'],
-            },
-          },
-          required: ['data'],
-        },
-        execution: {
-          method: 'pluginVisualization',
-          plugin_id: pluginId,
-        },
-      };
-
-      // Add a special warning for pure visualizers like protein-interaction-network
-      if (pluginId === 'protein-interaction-network') {
-        visualizeTool.description +=
-          '. IMPORTANT: This is a PURE VISUALIZER. It requires a full network data object. If you only have protein names, use "string-network-explorer.search" first to fetch the data.';
-      }
-
-      tools.push(visualizeTool);
-
-      // Also add renderNetwork alias for network-type visualizations
-      if (
-        pluginId.includes('network') ||
-        (plugin.supportedDataTypes &&
-          plugin.supportedDataTypes.some(t => t.includes('network') || t.includes('interaction') || t.includes('ppi')))
-      ) {
-        const renderNetworkTool = {
-          ...visualizeTool,
-          name: `${pluginId}.renderNetwork`,
-          description: `Render network visualization using ${plugin.name || pluginId}. Requires full network data object.`,
-        };
-        tools.push(renderNetworkTool);
-      }
-    }
-
-    return tools;
+  convertPluginToTools(pluginId, _plugin, _type) {
+    // The old entry point is metadata-only; never synthesize an alias or
+    // executable contract from a plugin manifest.
+    return this.getAllPluginTools().filter(tool => tool.plugin_id === pluginId);
   }
 
   /**
@@ -546,16 +286,9 @@ class PluginToolsBridge {
       }
 
       // Check plugin-specific keywords (dynamically extracted)
-      if (this.pluginManager) {
-        const plugin = this.pluginManager.getPlugin(tool.plugin_id);
-        if (plugin) {
-          const keywords = this.extractPluginKeywords(tool.plugin_id, plugin);
-          for (const keyword of keywords) {
-            if (queryLower.includes(keyword.toLowerCase())) {
-              score += 20;
-            }
-          }
-        }
+      const keywords = this.parseDescription(tool.description || '');
+      for (const keyword of keywords) {
+        if (queryLower.includes(keyword.toLowerCase())) score += 20;
       }
 
       // Check for visualization-related queries
@@ -651,35 +384,8 @@ class PluginToolsBridge {
       prompt += '\n';
     }
 
-    prompt += 'PLUGIN TOOL EXAMPLES:\n';
-
-    // Add STRING Network Explorer specific workflow example
-    if (pluginGroups.has('string-network-explorer')) {
-      prompt += `\n**STRING Network Explorer Workflow:**\n`;
-      prompt += `1. Search proteins: {"tool_name": "string-network-explorer.search", "parameters": {"proteins": ["TP53", "MDM2"], "species": "9606", "requiredScore": 400}}\n`;
-      prompt += `2. Visualize results: {"tool_name": "string-network-explorer.visualize", "parameters": {"data": <result_from_search>}}\n`;
-      prompt += `\nIMPORTANT: For STRING plugin, always call 'search' or 'getNetwork' first to fetch data, then use 'visualize' to display it.\n`;
-    }
-
-    // Add specific examples
-    if (pluginGroups.has('protein-interaction-network')) {
-      prompt += `\n**Protein Interaction Network Workflow:**\n`;
-      prompt += `IMPORTANT: This plugin is a pure visualizer and does NOT fetch data itself. You must provide a full JSON object with "nodes" and "edges".\n`;
-      prompt += `Example: {"tool_name": "protein-interaction-network.visualize", "parameters": {"data": {"nodes": [{"id": "P1", "name": "Prot1"}, {"id": "P2", "name": "Prot2"}], "edges": [{"source": "P1", "target": "P2"}]}}}\n`;
-      prompt += `If you only have protein names, use "string-network-explorer.search" first, then pass its result to this tool.\n`;
-    }
-
-    // Add generic examples based on available tools
-    for (const tool of tools.slice(0, 3)) {
-      if (tool.plugin_type !== 'visualization' && tool.plugin_type !== 'command') {
-        const exampleParams = this.generateExampleParameters(tool);
-        prompt += `- ${tool.description}: {"tool_name": "${tool.name}", "parameters": ${JSON.stringify(exampleParams)}}\n`;
-      }
-    }
-
-    prompt += '\nNOTE: Plugin tools use the format "plugin-id.function-name" for invocation.\n';
     prompt +=
-      'For database plugins (STRING, KEGG, EcoCyc), call search/fetch commands BEFORE visualization commands.\n';
+      '\nNOTE: Only the currently listed plugin tools are callable. Use their registered parameter contracts.\n';
 
     return prompt;
   }

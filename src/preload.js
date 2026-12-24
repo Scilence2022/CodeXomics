@@ -857,6 +857,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Plugin file loading APIs
   selectPluginFile: () => ipcRenderer.invoke('select-plugin-file'),
+  readLocalPluginPackage: () => ipcRenderer.invoke('read-local-plugin-package'),
   getPluginFileInfo: filePath => ipcRenderer.invoke('get-plugin-file-info', filePath),
   backupPluginPackage: options => ipcRenderer.invoke('backup-plugin-package', options),
   restorePluginPackage: options => ipcRenderer.invoke('restore-plugin-package', options),

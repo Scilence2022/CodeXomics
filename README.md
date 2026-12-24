@@ -11,7 +11,7 @@ _Talk to your genome — AI agents drive the view and run the analysis._
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)](https://github.com/Scilence2022/CodeXomics/releases)
 [![Electron](https://img.shields.io/badge/Electron-43.8.7-47848f.svg)](https://www.electronjs.org/)
 
-CodeXomics is an AI-native genome browser — a cross-platform Electron desktop app where conversational AI agents drive the visualization and run real biological analyses, with built-in tool execution, plugin development, and Model Context Protocol (MCP) integration.
+CodeXomics is an AI-native genome browser — a cross-platform Electron desktop app where conversational AI agents drive the visualization and run real biological analyses, with built-in tool execution, plugin metadata management, and Model Context Protocol (MCP) integration.
 
 Current source release: `0.800.0` (shown as `v0.800` in the app). See the [changelog](CHANGELOG.md#unreleased) for changes in the current source. The source version does not indicate that installers have been published.
 
@@ -35,7 +35,7 @@ CodeXomics combines an interactive genome browser with executable AI analysis. L
 - Browse FASTA and GenBank genomes, overlay annotations, variants, SAM/BAM alignments, WIG, BigWig, and BedGraph tracks and operons, and organize work in `.prj.GAI` projects. [Supported inputs](docs/user-guides/GETTING_STARTED.md#load-data)
 - Run BLAST, primer design, virtual restriction digest, gel simulation, and protein structure lookup from the ChatBox. [User Guide](docs/user-guides/USER_GUIDE.md)
 - Queue sequence edits and export a separate GenBank file. Run Deep Gene Research to create evidence-backed annotation ChangeSets for curator review. [Sequence editing](docs/user-guides/USER_GUIDE.md#sequence-editing) · [Annotation review](docs/developer-guides/AUTONOMOUS_ANNOTATION.md)
-- Choose a cloud or OpenAI-compatible local model, run the in-app benchmark, or extend the app through plugins and MCP. [Benchmark testing](docs/user-guides/USER_GUIDE.md#benchmark-testing) · [MCP Server Guide](docs/user-guides/MCP_SERVER_GUIDE.md)
+- Choose a cloud or OpenAI-compatible local model, run the in-app benchmark, or explore plugin metadata and connect MCP services. Downloaded plugin JavaScript execution remains blocked. [Benchmark testing](docs/user-guides/USER_GUIDE.md#benchmark-testing) · [MCP Server Guide](docs/user-guides/MCP_SERVER_GUIDE.md)
 
 The tool registry and agent runtime are implementation details that evolve with the release; see the [architecture guide](docs/architecture/CodeXomics_Multi_Agent_System_Technical_Specification.md) for current internals.
 

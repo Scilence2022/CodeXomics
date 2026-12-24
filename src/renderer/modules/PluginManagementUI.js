@@ -185,7 +185,6 @@ class PluginManagementUI {
       // Apply system settings to configManager if available
       if (this.configManager) {
         this.configManager.set('pluginDirectory', this.settings.pluginDirectory);
-        this.configManager.set('enablePluginSandbox', this.settings.enablePluginSandbox);
         this.configManager.set('enablePluginDebug', this.settings.enablePluginDebug);
       }
 
@@ -200,52 +199,24 @@ class PluginManagementUI {
   /**
    * Apply plugin enabled/disabled states with detailed logging
    */
-  applyPluginStates() {
-    if (!this.settings.pluginStates) {
-      console.log('📋 No plugin states found in settings');
-      return;
+  async applyPluginStates() {
+    for (const [pluginId, state] of Object.entries(this.settings.pluginStates || {})) {
+      const plugin = this.pluginManager.getPlugin?.(pluginId);
+      const status = this.pluginManager.getPluginStatus?.(pluginId);
+      if (
+        !plugin ||
+        !['ready', 'disabled'].includes(status) ||
+        plugin.codeExecutionBlocked ||
+        typeof state.enabled !== 'boolean'
+      ) {
+        continue;
+      }
+      try {
+        await this.pluginManager.setPluginEnabled(pluginId, state.enabled);
+      } catch (error) {
+        console.warn('Unable to restore plugin preference:', error);
+      }
     }
-
-    console.log('🔧 Applying plugin states from local storage:', this.settings.pluginStates);
-
-    let appliedCount = 0;
-    let skippedCount = 0;
-
-    Object.keys(this.settings.pluginStates).forEach(pluginId => {
-      const state = this.settings.pluginStates[pluginId];
-
-      // Find plugin in registries
-      const functionPlugin = this.pluginManager.pluginRegistry.function.get(pluginId);
-      const visualizationPlugin = this.pluginManager.pluginRegistry.visualization.get(pluginId);
-      const utilityPlugin = this.pluginManager.pluginRegistry.utility?.get(pluginId);
-
-      let targetPlugin = null;
-      let pluginType = 'unknown';
-
-      if (functionPlugin) {
-        targetPlugin = functionPlugin;
-        pluginType = 'function';
-      } else if (visualizationPlugin) {
-        targetPlugin = visualizationPlugin;
-        pluginType = 'visualization';
-      } else if (utilityPlugin) {
-        targetPlugin = utilityPlugin;
-        pluginType = 'utility';
-      }
-
-      if (targetPlugin) {
-        const previousState = targetPlugin.enabled;
-        targetPlugin.enabled = state.enabled;
-        appliedCount++;
-
-        console.log(`✅ Applied state for ${pluginType} plugin "${pluginId}": ${previousState} → ${state.enabled}`);
-      } else {
-        skippedCount++;
-        console.warn(`⚠️ Plugin "${pluginId}" not found in registries, skipping state application`);
-      }
-    });
-
-    console.log(`🎯 Plugin state application complete: ${appliedCount} applied, ${skippedCount} skipped`);
   }
 
   /**
@@ -575,7 +546,7 @@ class PluginManagementUI {
     const refreshPluginsBtn = document.getElementById('refreshPluginsBtn');
     if (refreshPluginsBtn) {
       refreshPluginsBtn.addEventListener('click', () => {
-        this.refreshPluginLists();
+        this.loadAvailablePlugins();
       });
     }
 
@@ -619,53 +590,12 @@ class PluginManagementUI {
    * This syncs marketplace.installed with the plugin registry
    */
   async ensureMarketplacePluginsRestored() {
+    const marketplace = this.getMarketplace();
+    if (!marketplace || marketplace.isInitialized || !marketplace.waitForInitialization) return;
     try {
-      // Check if there's a marketplace instance available
-      const marketplace = window.pluginMarketplace || this.pluginManager?.marketplace;
-
-      if (!marketplace) {
-        console.log('📋 No marketplace instance found, skipping restore check');
-        return;
-      }
-
-      // Wait for marketplace initialization if needed
-      if (!marketplace.isInitialized && marketplace.waitForInitialization) {
-        console.log('⏳ Waiting for marketplace initialization...');
-        await marketplace.waitForInitialization();
-      }
-
-      // Check if there are installed plugins in marketplace that aren't in registry
-      const marketplaceInstalled = marketplace.installedPlugins || new Map();
-      const registryFunctions = this.pluginManager.pluginRegistry.function;
-      const registryVisualizations = this.pluginManager.pluginRegistry.visualization;
-
-      console.log('🔍 Checking plugin sync status:', {
-        marketplaceCount: marketplaceInstalled.size,
-        registryFunctionCount: registryFunctions.size,
-        registryVisualizationCount: registryVisualizations.size,
-      });
-
-      // If marketplace has plugins but registry is empty or missing some, restore them
-      if (marketplaceInstalled.size > 0) {
-        const totalRegistryCount = registryFunctions.size + registryVisualizations.size;
-
-        if (totalRegistryCount < marketplaceInstalled.size) {
-          console.log('🔄 Marketplace has more plugins than registry, restoring...');
-
-          // Trigger marketplace restore
-          if (marketplace.restoreInstalledPlugins) {
-            await marketplace.restoreInstalledPlugins();
-            console.log('✅ Marketplace plugins restored to registry');
-          }
-        } else {
-          console.log('✅ Plugin registry is up to date with marketplace');
-        }
-      } else {
-        console.log('📋 No installed plugins found in marketplace');
-      }
+      await marketplace.waitForInitialization();
     } catch (error) {
-      console.error('❌ Error ensuring marketplace plugins restored:', error);
-      // Continue anyway - don't block UI from showing
+      this.showMessage('Marketplace inventory could not be restored; displaying known records only', 'warning');
     }
   }
 
@@ -703,8 +633,6 @@ class PluginManagementUI {
 
     // Load tab-specific data
     if (tabName === 'installed') {
-      // Validate and fix plugin states before showing installed plugins
-      this.validateAndFixPluginStates();
       this.refreshPluginLists();
     } else if (tabName === 'available') {
       this.loadAvailablePlugins();
@@ -721,61 +649,105 @@ class PluginManagementUI {
    * Refresh plugin lists and reapply saved states
    */
   refreshPluginLists() {
-    // Reapply plugin states from local storage before refreshing UI
-    // This ensures the UI shows the correct state even if there are timing issues
-    this.applyPluginStates();
+    this.refreshPluginCategory('function', 'functionPluginsList');
+    this.refreshPluginCategory('visualization', 'visualizationPluginsList');
+    this.refreshPluginCategory('utility', 'utilityPluginsList');
+  }
 
-    this.refreshFunctionPlugins();
-    this.refreshVisualizationPlugins();
+  getMarketplace() {
+    return this.pluginManager?.marketplace || window.pluginMarketplace;
+  }
 
-    // Debug logging to verify states are applied
-    if (this.settings.pluginStates) {
-      console.log('🔄 Plugin states reapplied during refresh:', this.settings.pluginStates);
+  pluginText(text) {
+    return window.i18nManager?.copy?.(text) || text;
+  }
+
+  getPluginPresentation(pluginId, plugin) {
+    const manager = this.pluginManager;
+    const receipt = this.getMarketplace()?.installedPlugins?.get(pluginId);
+    const registered =
+      manager.getPlugin?.(pluginId) ||
+      Object.values(manager.pluginRegistry || {}).some(registry => registry?.has?.(pluginId));
+    const declared = manager.getPluginStatus?.(pluginId);
+    let status = ['missing', 'metadata-only', 'disabled', 'ready', 'blocked'].includes(declared)
+      ? declared
+      : registered
+        ? 'unverified'
+        : 'missing';
+    if (
+      ['verification-failed', 'persistence-failed', 'removal-pending'].includes(receipt?.verificationStatus) &&
+      status !== 'missing'
+    ) {
+      status = 'blocked';
     }
+    const labels = {
+      ready: 'Ready',
+      disabled: 'Disabled',
+      'metadata-only': 'Metadata only',
+      blocked: 'Blocked',
+      missing: 'Missing / not registered',
+      unverified: 'Unverified',
+    };
+    const packageVerified =
+      receipt?.verificationStatus === 'verified' &&
+      /^[a-f0-9]{64}$/i.test(receipt.packageSha256 || '') &&
+      /^[a-f0-9]{64}$/i.test(receipt.installedSha256 || '');
+    const source = typeof receipt?.source === 'string' ? receipt.source : receipt?.source?.id;
+    const sourceLabel = source || (status === 'ready' || status === 'disabled' ? 'Local runtime' : 'Unknown source');
+    const installation = packageVerified
+      ? 'Package receipt recorded'
+      : receipt
+        ? 'Package receipt unverified'
+        : 'No package receipt';
+    return {
+      status,
+      label: labels[status],
+      source: sourceLabel,
+      receipt,
+      packageVerified,
+      installation,
+      version: receipt?.version || plugin?.version || 'Unknown',
+      registered: !!registered,
+      canToggle: ['ready', 'disabled'].includes(status) && !plugin?.codeExecutionBlocked,
+    };
+  }
+
+  refreshPluginCategory(type, containerId) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    container.replaceChildren();
+    const plugins = new Map(this.pluginManager.pluginRegistry?.[type] || []);
+    for (const [id, receipt] of this.getMarketplace()?.installedPlugins || []) {
+      const receiptType = receipt?.manifest?.type || 'utility';
+      if (
+        (receiptType === type || (type === 'utility' && !['function', 'visualization'].includes(receiptType))) &&
+        !plugins.has(id) &&
+        !this.pluginManager.getPlugin?.(id)
+      ) {
+        plugins.set(id, receipt.manifest || { id, name: id, version: receipt.version });
+      }
+    }
+    if (plugins.size === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'no-plugins';
+      empty.textContent = this.pluginText('No plugin records');
+      container.append(empty);
+    }
+    for (const [id, plugin] of plugins) container.append(this.createPluginCard(id, plugin, type));
   }
 
   /**
    * Refresh function plugins list
    */
   refreshFunctionPlugins() {
-    const container = document.getElementById('functionPluginsList');
-    if (!container) return;
-
-    container.innerHTML = '';
-
-    const functionPlugins = this.pluginManager.pluginRegistry.function;
-
-    if (!functionPlugins || functionPlugins.size === 0) {
-      container.innerHTML = '<div class="no-plugins" data-i18n-copy>No function plugins installed</div>';
-      return;
-    }
-
-    functionPlugins.forEach((plugin, pluginId) => {
-      const pluginCard = this.createPluginCard(pluginId, plugin, 'function');
-      container.appendChild(pluginCard);
-    });
+    this.refreshPluginCategory('function', 'functionPluginsList');
   }
 
   /**
    * Refresh visualization plugins list
    */
   refreshVisualizationPlugins() {
-    const container = document.getElementById('visualizationPluginsList');
-    if (!container) return;
-
-    container.innerHTML = '';
-
-    const visualizationPlugins = this.pluginManager.pluginRegistry.visualization;
-
-    if (!visualizationPlugins || visualizationPlugins.size === 0) {
-      container.innerHTML = '<div class="no-plugins" data-i18n-copy>No visualization plugins installed</div>';
-      return;
-    }
-
-    visualizationPlugins.forEach((plugin, pluginId) => {
-      const pluginCard = this.createPluginCard(pluginId, plugin, 'visualization');
-      container.appendChild(pluginCard);
-    });
+    this.refreshPluginCategory('visualization', 'visualizationPluginsList');
   }
 
   /**
@@ -783,74 +755,40 @@ class PluginManagementUI {
    */
   createPluginCard(pluginId, plugin, type) {
     const card = document.createElement('div');
+    const info = this.getPluginPresentation(pluginId, plugin);
     card.className = 'plugin-card';
     card.dataset.pluginId = pluginId;
     card.dataset.pluginType = type;
-
-    // Calculate function/tool count
-    let toolsLabel = '';
-
-    if (type === 'function') {
-      const functionCount = Object.keys(plugin.functions || {}).length;
-      toolsLabel = `${functionCount} function${functionCount !== 1 ? 's' : ''}`;
-    } else {
-      // For visualization plugins, count commands + data types
-      const commandsCount = plugin.contributes?.commands?.length || 0;
-      const dataTypesCount = plugin.supportedDataTypes?.length || 0;
-      toolsLabel = `${commandsCount} command${commandsCount !== 1 ? 's' : ''}, ${dataTypesCount} data type${dataTypesCount !== 1 ? 's' : ''}`;
+    card.dataset.pluginStatus = info.status;
+    card.innerHTML = `<div class="plugin-header"><div class="plugin-info"><h5 class="plugin-name"></h5>
+      <span class="plugin-version"></span><span class="plugin-status"></span></div><div class="plugin-actions"></div></div>
+      <div class="plugin-description"></div><div class="plugin-evidence"></div>`;
+    card.querySelector('.plugin-name').textContent = plugin.name || pluginId;
+    card.querySelector('.plugin-version').textContent = `v${info.version}`;
+    const status = card.querySelector('.plugin-status');
+    status.classList.add(`status-${info.status}`);
+    status.textContent = this.pluginText(info.label);
+    card.querySelector('.plugin-description').textContent = plugin.description || '';
+    const evidence = card.querySelector('.plugin-evidence');
+    evidence.textContent = `${this.pluginText('Source')}: ${info.source} · ${this.pluginText(info.installation)}`;
+    const actions = card.querySelector('.plugin-actions');
+    const add = (label, css, callback, disabled = false) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `btn btn-sm ${css}`;
+      button.textContent = this.pluginText(label);
+      button.disabled = disabled;
+      button.addEventListener('click', callback);
+      actions.append(button);
+    };
+    add('Details / diagnostics', 'btn-info plugin-diagnostics', () => this.showPluginDetails(pluginId, type));
+    if (info.canToggle) {
+      add(info.status === 'ready' ? 'Disable' : 'Enable', 'btn-secondary', () => this.togglePlugin(pluginId, type));
+      if (info.status === 'ready') add('Test', 'btn-primary', () => this.runPluginTest(pluginId, type));
     }
-
-    const statusClass = plugin.enabled !== false ? 'enabled' : 'disabled';
-    const statusText = plugin.enabled !== false ? 'Enabled' : 'Disabled';
-
-    // Create plugin card HTML with only two metadata fields
-    card.innerHTML = `
-            <div class="plugin-header">
-                <div class="plugin-info">
-                    <h5 class="plugin-name">
-                        <i class="fas ${type === 'function' ? 'fa-code' : 'fa-chart-bar'}"></i>
-                        ${plugin.name}
-                    </h5>
-                    <span class="plugin-version">v${plugin.version}</span>
-                    <span class="plugin-status status-${statusClass}">${statusText}</span>
-                </div>
-                <div class="plugin-actions">
-                    <button class="btn btn-sm btn-info" onclick="pluginManagementUI.showPluginDetails('${pluginId}', '${type}')" data-i18n-copy>
-                        <i class="fas fa-info-circle"></i>
-                        Details
-                    </button>
-                    <button class="btn btn-sm btn-primary" onclick="pluginManagementUI.runPluginTest('${pluginId}', '${type}')" 
-                            ${plugin.enabled === false ? 'disabled' : ''} data-i18n-copy>
-                        <i class="fas fa-vial"></i>
-                        Test
-                    </button>
-                    <button class="btn btn-sm ${statusClass === 'enabled' ? 'btn-warning' : 'btn-success'}" 
-                            onclick="pluginManagementUI.togglePlugin('${pluginId}', '${type}')">
-                        <i class="fas ${statusClass === 'enabled' ? 'fa-pause' : 'fa-play'}"></i>
-                        ${statusClass === 'enabled' ? 'Disable' : 'Enable'}
-                    </button>
-                    <button class="btn btn-sm btn-danger" onclick="pluginManagementUI.uninstallPlugin('${pluginId}', '${type}')" 
-                            title="Uninstall plugin" data-i18n-copy data-i18n-copy-attrs="title">
-                        <i class="fas fa-trash"></i>
-                        Uninstall
-                    </button>
-                </div>
-            </div>
-            <div class="plugin-description">
-                ${plugin.description}
-            </div>
-            <div class="plugin-meta">
-                <span class="plugin-author">
-                    <i class="fas fa-user"></i>
-                    ${plugin.author || '无作者'}
-                </span>
-                <span class="plugin-functions" title="${toolsLabel}">
-                    <i class="fas ${type === 'function' ? 'fa-cogs' : 'fa-toolbox'}"></i>
-                    ${toolsLabel}
-                </span>
-            </div>
-        `;
-
+    if (info.registered && info.receipt) {
+      add('Uninstall', 'btn-danger', () => this.uninstallPlugin(pluginId, type));
+    }
     return card;
   }
 
@@ -861,86 +799,60 @@ class PluginManagementUI {
    * Show enhanced plugin details with comprehensive information
    */
   async showPluginDetails(pluginId, type) {
-    let plugin;
-    let isInstalled = false;
-
-    // Try to get from installed plugins first
-    if (this.pluginManager.pluginRegistry) {
-      // PluginManagerV2
-      if (type === 'function') {
-        plugin = this.pluginManager.pluginRegistry.function.get(pluginId);
-      } else {
-        plugin = this.pluginManager.pluginRegistry.visualization.get(pluginId);
-      }
-      isInstalled = !!plugin;
-    } else {
-      // Legacy PluginManager
-      plugin =
-        type === 'function'
-          ? this.pluginManager.functionPlugins.get(pluginId)
-          : this.pluginManager.visualizationPlugins.get(pluginId);
-      isInstalled = !!plugin;
-    }
-
-    // If not installed, fetch from marketplace
-    if (!plugin && this.pluginManager.marketplace) {
-      try {
-        console.log(`📥 Fetching plugin details from marketplace: ${pluginId}`);
-        const marketplacePlugin = await this.pluginManager.marketplace.findPlugin(pluginId);
-        if (marketplacePlugin) {
-          plugin = marketplacePlugin;
-          isInstalled = false;
-          console.log(`✅ Got plugin details from marketplace`);
-        } else {
-          console.error(`❌ Plugin ${pluginId} not found in marketplace`);
-          this.showMessage(`Plugin "${pluginId}" not found`, 'error');
-          return;
-        }
-      } catch (error) {
-        console.error(`❌ Failed to fetch plugin from marketplace:`, error);
-        this.showMessage(`Failed to load plugin details: ${error.message}`, 'error');
-        return;
-      }
-    }
-
+    const receipt = this.getMarketplace()?.installedPlugins?.get(pluginId);
+    const plugin =
+      this.pluginManager.getPlugin?.(pluginId) ||
+      this.pluginManager.pluginRegistry?.[type]?.get(pluginId) ||
+      receipt?.manifest;
     if (!plugin) {
-      this.showMessage(`Plugin "${pluginId}" not found`, 'error');
+      this.showMessage('Plugin record unavailable', 'warning');
       return;
     }
-
-    // Get plugin metadata and stats (only for installed plugins)
-    const metadata = isInstalled ? this.pluginManager.pluginMetadata?.get(pluginId) || {} : {};
-    const usageStats = isInstalled ? this.pluginManager.metrics?.pluginUsageStats?.get(pluginId) || {} : {};
-    const installPath = isInstalled
-      ? this.pluginManager.pathResolver?.getInstallPath(pluginId) || 'Not installed'
-      : 'Not installed';
-
-    // Build comprehensive details HTML
-    const detailsWindow = window.open('', '_blank', 'width=900,height=700,scrollbars=yes,resizable=yes');
-    detailsWindow.document.write(`
-            <!DOCTYPE html>
-            <html lang="en">
-            <head>
-                <meta charset="UTF-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <title>Plugin Details - ${plugin.name}</title>
-                <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-                <style>
-                    ${this.getPluginDetailsStyles()}
-                </style>
-            </head>
-            <body>
-                <div class="details-container">
-                    ${this.generatePluginDetailsContent(plugin, type, metadata, usageStats, installPath, isInstalled)}
-                </div>
-                <script>
-                    ${this.generatePluginDetailsScript(pluginId, plugin, type, isInstalled)}
-                </script>
-            </body>
-            </html>
-        `);
-    detailsWindow.document.close();
-    detailsWindow.focus();
+    const info = this.getPluginPresentation(pluginId, plugin);
+    document.getElementById('plugin-center-details')?.remove();
+    const dialog = document.createElement('dialog');
+    dialog.id = 'plugin-center-details';
+    dialog.className = 'plugin-center-details';
+    dialog.setAttribute('aria-labelledby', 'plugin-center-details-title');
+    const title = document.createElement('h3');
+    title.id = 'plugin-center-details-title';
+    title.textContent = plugin.name || pluginId;
+    const description = document.createElement('p');
+    description.textContent = plugin.description || '';
+    const evidence = document.createElement('dl');
+    const add = (label, value) => {
+      const dt = document.createElement('dt');
+      dt.textContent = this.pluginText(label);
+      const dd = document.createElement('dd');
+      dd.textContent = String(value ?? this.pluginText('Not recorded'));
+      evidence.append(dt, dd);
+    };
+    add('Plugin ID', pluginId);
+    add('Version', info.version);
+    add('Status', this.pluginText(info.label));
+    add('Source', info.source);
+    add('Installation evidence', this.pluginText(info.installation));
+    add('Last verification outcome', info.receipt?.verificationStatus);
+    add('Package SHA-256 (stored)', info.receipt?.packageSha256);
+    add('Installed SHA-256 (stored)', info.receipt?.installedSha256);
+    add('Author', plugin.author);
+    const note = document.createElement('p');
+    note.textContent = this.pluginText(
+      'Diagnostics show stored evidence and runtime status, not a fresh disk audit or execution test.'
+    );
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'btn btn-secondary';
+    close.textContent = this.pluginText('Close');
+    close.addEventListener('click', () => dialog.close?.());
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.append(title, description, evidence, note, close);
+    document.body.append(dialog);
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else {
+      dialog.setAttribute('open', '');
+      close.onclick = () => dialog.remove();
+    }
   }
 
   /**
@@ -1675,57 +1587,29 @@ class PluginManagementUI {
   /**
    * Toggle plugin enabled/disabled state with local storage persistence
    */
-  togglePlugin(pluginId, type) {
-    let plugin;
-
-    if (type === 'function') {
-      plugin = this.pluginManager.pluginRegistry.function.get(pluginId);
-    } else if (type === 'visualization') {
-      plugin = this.pluginManager.pluginRegistry.visualization.get(pluginId);
-    } else if (type === 'utility') {
-      plugin = this.pluginManager.pluginRegistry.utility?.get(pluginId);
+  async togglePlugin(pluginId, type) {
+    const plugin = this.pluginManager.getPlugin?.(pluginId);
+    const info = this.getPluginPresentation(pluginId, plugin);
+    if (!plugin || !info.canToggle || !this.pluginManager.setPluginEnabled) {
+      this.showMessage('Plugin execution is unavailable', 'warning');
+      return;
     }
-
-    if (!plugin) return;
-
-    // Toggle enabled state
-    plugin.enabled = !plugin.enabled;
-
-    // Update plugin state in local storage immediately
-    if (!this.settings.pluginStates) {
-      this.settings.pluginStates = {};
+    try {
+      const enabled = info.status !== 'ready';
+      const result = await this.pluginManager.setPluginEnabled(pluginId, enabled);
+      if (result?.success === false) throw new Error(result.error || 'Plugin state change failed');
+      this.settings.pluginStates ||= {};
+      this.settings.pluginStates[pluginId] = { type, enabled, lastToggled: new Date().toISOString() };
+      const saved = this.saveSettingsToStorage();
+      this.refreshPluginLists();
+      this.showMessage(
+        saved ? 'Plugin state saved' : 'Plugin state changed but preference was not saved',
+        saved ? 'success' : 'warning'
+      );
+    } catch (error) {
+      this.refreshPluginLists();
+      this.showMessage(`Plugin state change failed: ${error.message}`, 'error');
     }
-
-    this.settings.pluginStates[pluginId] = {
-      type: type,
-      enabled: plugin.enabled,
-      lastUsed: plugin.lastUsed || null,
-      usageCount: plugin.usageCount || 0,
-      lastToggled: new Date().toISOString(),
-    };
-
-    // Save to local storage immediately
-    const saveSuccess = this.saveSettingsToStorage();
-
-    // Update UI
-    this.refreshPluginLists();
-
-    // Show feedback with storage status
-    const action = plugin.enabled ? 'enabled' : 'disabled';
-    const storageStatus = saveSuccess ? ' and saved to storage' : ' (save failed)';
-    this.showMessage(`Plugin "${plugin.name}" has been ${action}${storageStatus}`, saveSuccess ? 'success' : 'warning');
-
-    // Emit event for other components
-    this.pluginManager.emitEvent('plugin-toggled', {
-      pluginId,
-      type,
-      enabled: plugin.enabled,
-      saved: saveSuccess,
-      timestamp: Date.now(),
-    });
-
-    // Debug logging
-    console.log(`🔧 Plugin ${pluginId} toggled: ${action}, saved: ${saveSuccess}`);
   }
 
   /**
@@ -1759,7 +1643,8 @@ class PluginManagementUI {
 
       // Call PluginManagerV2 uninstall method
       // This will also trigger plugin-uninstalled event which marketplace handles
-      await this.pluginManager.uninstallPlugin(pluginId);
+      const removal = await this.pluginManager.uninstallPlugin(pluginId);
+      if (!removal?.success) throw new Error('Uninstallation could not be verified');
 
       // Remove from local storage plugin states
       if (this.settings.pluginStates && this.settings.pluginStates[pluginId]) {
@@ -1774,11 +1659,13 @@ class PluginManagementUI {
       this.refreshPluginLists();
 
       // Show success message
-      this.showMessage(`Plugin "${plugin.name}" has been uninstalled successfully`, 'success');
+      if (removal.warnings?.length) this.showMessage('Plugin removed; transaction cleanup pending', 'warning');
+      else this.showMessage(`Plugin "${plugin.name}" has been uninstalled successfully`, 'success');
 
       console.log(`✅ Plugin ${pluginId} uninstalled successfully`);
     } catch (error) {
       console.error(`❌ Failed to uninstall plugin ${pluginId}:`, error);
+      this.refreshPluginLists();
       this.showMessage(`Failed to uninstall plugin: ${error.message}`, 'error');
     }
   }
@@ -1789,94 +1676,21 @@ class PluginManagementUI {
   async loadAvailablePlugins() {
     const container = document.getElementById('pluginDirectoryList');
     if (!container) return;
-
-    container.innerHTML = '<div class="loading" data-i18n-copy>Scanning plugin directory...</div>';
-
+    const request = (this.directoryRequest = (this.directoryRequest || 0) + 1);
+    container.textContent = this.pluginText('Scanning plugin directory...');
     try {
-      // Scan plugin directories for available plugins
-      const scanResult = await ipcRenderer.invoke('scan-plugin-directory');
-
-      if (!scanResult.success) {
-        throw new Error(scanResult.error || 'Failed to scan plugin directory');
+      const result = await pluginManagementIpcRenderer?.invoke('scan-plugin-directory');
+      if (request !== this.directoryRequest) return;
+      if (!result?.success) throw new Error(result?.error || 'Unable to scan plugin directory');
+      container.replaceChildren();
+      const entries = (result.plugins || []).filter(plugin => !this.pluginManager.getPlugin?.(plugin.id));
+      if (!entries.length) {
+        container.textContent = this.pluginText('No unregistered plugin records detected');
+      } else {
+        for (const plugin of entries) container.append(this.createAvailablePluginCard(plugin));
       }
-
-      const availablePlugins = scanResult.plugins || [];
-
-      console.log(`📂 Found ${availablePlugins.length} plugins in directory`);
-      console.log('Plugin paths:', scanResult.paths);
-
-      // Filter out already installed/registered plugins
-      const installedPluginIds = new Set();
-      if (this.pluginManager && this.pluginManager.getAllPlugins) {
-        const installedPlugins = this.pluginManager.getAllPlugins();
-        installedPlugins.forEach(plugin => {
-          if (plugin.id) installedPluginIds.add(plugin.id);
-        });
-      }
-
-      // Show only plugins that aren't already loaded
-      const unloadedPlugins = availablePlugins.filter(plugin => !installedPluginIds.has(plugin.id));
-
-      container.innerHTML = '';
-
-      if (availablePlugins.length === 0) {
-        container.innerHTML = `
-                    <div class="no-plugins">
-                        <i class="fas fa-folder-open" style="font-size: 48px; opacity: 0.3; margin-bottom: 10px;"></i>
-                        <p data-i18n-copy>No external plugins found in plugin directory</p>
-                        <small data-i18n-copy>Plugin directories:</small>
-                        <small style="display: block; margin-top: 5px; font-family: monospace;">${scanResult.paths?.builtinPluginsPath || 'N/A'}</small>
-                        <small style="display: block; font-family: monospace;">${scanResult.paths?.userPluginsPath || 'N/A'}</small>
-                        <div style="margin-top: 15px;">
-                            <p style="color: #666;" data-i18n-copy>External plugins can be:</p>
-                            <ul style="text-align: left; display: inline-block; margin-top: 10px;">
-                                <li data-i18n-copy>Plugin directories with <code>plugin.json</code> manifest</li>
-                                <li data-i18n-copy>Standalone <code>.js</code> files with JSDoc metadata</li>
-                            </ul>
-                        </div>
-                    </div>
-                `;
-        return;
-      }
-
-      if (unloadedPlugins.length === 0 && availablePlugins.length > 0) {
-        container.innerHTML = `
-                    <div class="info-message">
-                        <i class="fas fa-check-circle" style="font-size: 48px; color: #4CAF50; margin-bottom: 10px;"></i>
-                        <p>All ${availablePlugins.length} plugin(s) found in the directory are already loaded</p>
-                        <small data-i18n-copy>Check the "Installed Plugins" tab to manage them</small>
-                    </div>
-                `;
-        return;
-      }
-
-      // Display plugin statistics
-      const statsDiv = document.createElement('div');
-      statsDiv.className = 'plugin-scan-stats';
-      statsDiv.innerHTML = `
-                <div style="background: #f5f5f5; padding: 10px; border-radius: 5px; margin-bottom: 15px;">
-                    <strong data-i18n-copy>Plugin Scan Results:</strong>
-                    Found ${availablePlugins.length} plugin(s) | 
-                    ${unloadedPlugins.length} available to install | 
-                    ${availablePlugins.length - unloadedPlugins.length} already loaded
-                </div>
-            `;
-      container.appendChild(statsDiv);
-
-      // Display each available plugin
-      unloadedPlugins.forEach(plugin => {
-        const pluginCard = this.createAvailablePluginCard(plugin);
-        container.appendChild(pluginCard);
-      });
     } catch (error) {
-      container.innerHTML = `
-                <div class="error">
-                    <i class="fas fa-exclamation-triangle" style="font-size: 48px; opacity: 0.5; margin-bottom: 10px;"></i>
-                    <p data-i18n-copy>Error loading available plugins</p>
-                    <small>${error.message}</small>
-                </div>
-            `;
-      console.error('Error loading available plugins:', error);
+      if (request === this.directoryRequest) container.textContent = `Directory scan failed: ${error.message}`;
     }
   }
 
@@ -1887,96 +1701,30 @@ class PluginManagementUI {
     const card = document.createElement('div');
     card.className = 'plugin-card available-plugin';
     card.dataset.pluginId = plugin.id;
-
-    // Prepare function list if available
-    let functionsHtml = '';
-    if (plugin.functions && plugin.functions.length > 0) {
-      const functionList = plugin.functions
-        .slice(0, 5)
-        .map(fn => {
-          const funcName = typeof fn === 'string' ? fn : fn.name || 'unknown';
-          return `<li><code>${funcName}</code></li>`;
-        })
-        .join('');
-      const moreCount = plugin.functions.length > 5 ? plugin.functions.length - 5 : 0;
-
-      functionsHtml = `
-                <div class="plugin-functions" style="margin-top: 10px; padding: 10px; background: #f9f9f9; border-radius: 5px;">
-                    <strong style="font-size: 13px; color: #555;"><i class="fas fa-code"></i> Functions (${plugin.functions.length}):</strong>
-                    <ul style="margin: 5px 0 0 20px; font-size: 12px; color: #666;">
-                        ${functionList}
-                        ${moreCount > 0 ? `<li style="color: #999;">... and ${moreCount} more</li>` : ''}
-                    </ul>
-                </div>
-            `;
-    }
-
-    // Prepare plugin type badge
-    const typeBadge =
-      plugin.type === 'builtin'
-        ? '<span class="badge" style="background: #2196F3; color: white; padding: 2px 8px; border-radius: 3px; font-size: 11px;" data-i18n-copy>Built-in Path</span>'
-        : '<span class="badge" style="background: #4CAF50; color: white; padding: 2px 8px; border-radius: 3px; font-size: 11px;" data-i18n-copy>User Plugin</span>';
-
-    // Prepare manifest status
-    const manifestBadge = plugin.hasManifest
-      ? '<span style="color: #4CAF50; font-size: 12px;" data-i18n-copy><i class="fas fa-check-circle"></i> Has manifest</span>'
-      : '<span style="color: #FF9800; font-size: 12px;" data-i18n-copy><i class="fas fa-file-code"></i> Standalone file</span>';
-
-    card.innerHTML = `
-            <div class="plugin-header">
-                <div class="plugin-info">
-                    <h5 class="plugin-name">
-                        <i class="fas fa-puzzle-piece"></i>
-                        ${plugin.name}
-                    </h5>
-                    <span class="plugin-version">v${plugin.version}</span>
-                    <span class="plugin-status status-available" data-i18n-copy>Available</span>
-                    ${typeBadge}
-                </div>
-                <div class="plugin-actions">
-                    <button class="btn btn-sm btn-success" onclick="pluginManagementUI.installPlugin('${plugin.id}', '${plugin.path}')" data-i18n-copy>
-                        <i class="fas fa-download"></i>
-                        Install
-                    </button>
-                </div>
-            </div>
-            <div class="plugin-description">
-                ${plugin.description}
-            </div>
-            <div class="plugin-meta">
-                <span class="plugin-author">
-                    <i class="fas fa-user"></i>
-                    ${plugin.author}
-                </span>
-                <span class="plugin-file">
-                    <i class="fas fa-file-code"></i>
-                    ${plugin.file}
-                </span>
-                ${manifestBadge}
-            </div>
-            ${functionsHtml}
-        `;
-
+    card.dataset.pluginStatus = 'unverified';
+    const name = document.createElement('h5');
+    name.className = 'plugin-name';
+    name.textContent = plugin.name || plugin.id;
+    const version = document.createElement('span');
+    version.className = 'plugin-version';
+    version.textContent = `v${plugin.version || 'Unknown'}`;
+    const status = document.createElement('span');
+    status.className = 'plugin-status status-unverified';
+    status.textContent = this.pluginText('Detected · not verified');
+    const description = document.createElement('p');
+    description.textContent = plugin.description || '';
+    const note = document.createElement('p');
+    note.textContent = this.pluginText('Use Load Plugin from File to inspect a package before installation.');
+    card.append(name, version, status, description, note);
     return card;
   }
 
   /**
    * Install a plugin
    */
-  async installPlugin(pluginId) {
-    try {
-      this.showMessage(`Installing plugin: ${pluginId}...`, 'info');
-
-      // This would typically load and register the plugin
-      // For now, just show a success message
-      setTimeout(() => {
-        this.showMessage(`Plugin "${pluginId}" installed successfully!`, 'success');
-        this.refreshPluginLists();
-      }, 1000);
-    } catch (error) {
-      this.showMessage(`Error installing plugin: ${error.message}`, 'error');
-      console.error('Plugin installation error:', error);
-    }
+  async installPlugin() {
+    // An enumerated directory entry is not an installation receipt.
+    this.showMessage('Use Load Plugin from File to inspect a package before installation.', 'warning');
   }
 
   /**
@@ -1984,255 +1732,63 @@ class PluginManagementUI {
    * Allows users to manually install a plugin from a local file or directory
    */
   async loadPluginFromFile() {
+    if (this.installingLocalPlugin) return;
+    this.installingLocalPlugin = true;
+    const button = document.getElementById('loadPluginBtn');
+    if (button) button.disabled = true;
     try {
-      // Check if we're in Electron environment with file dialog support
-      if (typeof ipcRenderer !== 'undefined') {
-        // Request file selection from main process
-        const result = await ipcRenderer.invoke('select-plugin-file');
-
-        if (!result || result.canceled) {
-          return; // User cancelled
-        }
-
-        const filePath = result.filePaths[0];
-        if (!filePath) {
-          return;
-        }
-
-        this.showMessage('Loading plugin from file...', 'info');
-
-        // Parse plugin file and extract metadata
-        const pluginData = await this._parsePluginFile(filePath);
-
-        if (!pluginData) {
-          throw new Error('Failed to parse plugin file');
-        }
-
-        // Validate plugin structure
-        const validation = this._validatePluginStructure(pluginData);
-        if (!validation.valid) {
-          throw new Error(`Invalid plugin structure: ${validation.errors.join(', ')}`);
-        }
-
-        // Determine installation path
-        const installPath = this.pluginManager.pathResolver
-          ? this.pluginManager.pathResolver.getInstallPath(pluginData.id)
-          : `src/renderer/modules/Plugins/UserInstalled/${pluginData.id}`;
-
-        // Copy plugin files to installation directory
-        await this._installPluginFiles(pluginData.sourcePath, installPath, pluginData);
-
-        // Register plugin with PluginManagerV2
-        await this.pluginManager.registerPlugin(pluginData.id, pluginData.manifest);
-
-        this.showMessage(`Plugin "${pluginData.name}" installed successfully!`, 'success');
-
-        // Refresh plugin list UI
-        await this.refreshPluginListUI();
-      } else {
-        // Fallback for non-Electron environment
-        this.showMessage(
-          'File selection not available in this environment. Please use the Plugin Marketplace instead.',
-          'warning'
-        );
+      const marketplace = this.getMarketplace();
+      if (!window.electronAPI?.readLocalPluginPackage || !marketplace?.installManualPackage) {
+        this.showMessage('Verified local package import is unavailable', 'warning');
+        return;
       }
+      const selected = await window.electronAPI.readLocalPluginPackage();
+      if (selected?.canceled) return;
+      if (!selected?.success || !selected.manifest?.id || !selected.manifest?.version || !selected.evidence?.sha256) {
+        throw new Error(selected?.error || 'Local package inspection failed');
+      }
+      const manifest = selected.manifest;
+      if (
+        !window.confirm(
+          `Install metadata for ${manifest.name || manifest.id} v${manifest.version}?\nSHA-256: ${selected.evidence.sha256}\nDownloaded plugin code is not executed.`
+        )
+      ) {
+        return;
+      }
+      const result = await marketplace.installManualPackage({
+        pluginId: manifest.id,
+        version: manifest.version,
+        data: selected.data,
+        manifest,
+        packageSha256: selected.evidence.sha256,
+      });
+      const receipt = marketplace.installedPlugins?.get(manifest.id);
+      if (
+        !result?.success ||
+        !receipt ||
+        receipt.version !== manifest.version ||
+        receipt.verificationStatus !== 'verified' ||
+        receipt.packageSha256 !== selected.evidence.sha256 ||
+        !/^[a-f0-9]{64}$/i.test(receipt.installedSha256 || '')
+      ) {
+        throw new Error(result?.error || 'Installation receipt was not verified');
+      }
+      const registered = this.pluginManager.getPlugin?.(manifest.id);
+      if (
+        !registered ||
+        registered.version !== manifest.version ||
+        this.pluginManager.getPluginStatus?.(manifest.id) !== 'metadata-only'
+      ) {
+        throw new Error('Metadata registration was not verified');
+      }
+      await this.refreshPluginListUI();
+      this.showMessage('Package installed; code execution remains blocked', 'success');
     } catch (error) {
-      console.error('Error loading plugin from file:', error);
-      this.showMessage(`Error loading plugin: ${error.message}`, 'error');
-    }
-  }
-
-  /**
-   * Parse plugin file and extract metadata
-   * @private
-   * @param {string} filePath - Path to plugin file (can be .js, .zip, or directory)
-   * @returns {Promise<Object|null>}
-   */
-  async _parsePluginFile(filePath) {
-    try {
-      // Check if it's a directory or file
-      const fileInfo = await ipcRenderer.invoke('get-plugin-file-info', filePath);
-
-      if (fileInfo.isDirectory) {
-        // Load plugin.json from directory
-        return await this._loadPluginFromDirectory(filePath);
-      } else if (filePath.endsWith('.zip')) {
-        // Extract and load from zip
-        return await this._loadPluginFromZip(filePath);
-      } else if (filePath.endsWith('.js')) {
-        // Load JavaScript plugin file
-        return await this._loadPluginFromJavaScript(filePath);
-      } else {
-        throw new Error('Unsupported plugin file format. Please use .js, .zip, or a plugin directory.');
-      }
-    } catch (error) {
-      console.error('Error parsing plugin file:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Load plugin from directory
-   * @private
-   */
-  async _loadPluginFromDirectory(dirPath) {
-    const manifestPath = `${dirPath}/plugin.json`;
-    const manifestExists = await ipcRenderer.invoke('check-file-exists', manifestPath);
-
-    if (!manifestExists) {
-      throw new Error('plugin.json not found in directory');
-    }
-
-    const manifestContent = await ipcRenderer.invoke('read-plugin-file', manifestPath);
-    const manifest = JSON.parse(manifestContent);
-
-    return {
-      id: manifest.name || manifest.id,
-      name: manifest.displayName || manifest.name,
-      manifest,
-      sourcePath: dirPath,
-      type: 'directory',
-    };
-  }
-
-  /**
-   * Load plugin from zip file
-   * @private
-   */
-  async _loadPluginFromZip(zipPath) {
-    // Request main process to extract zip
-    const extractResult = await ipcRenderer.invoke('extract-plugin-zip', zipPath);
-
-    if (!extractResult.success) {
-      throw new Error('Failed to extract plugin zip file');
-    }
-
-    // Load from extracted directory
-    return await this._loadPluginFromDirectory(extractResult.extractPath);
-  }
-
-  /**
-   * Load plugin from JavaScript file
-   * @private
-   */
-  async _loadPluginFromJavaScript(jsPath) {
-    // Read JavaScript file
-    const jsContent = await ipcRenderer.invoke('read-plugin-file', jsPath);
-
-    // Try to extract plugin metadata from comments or code
-    const metadata = this._extractMetadataFromJS(jsContent, jsPath);
-
-    return {
-      id: metadata.id,
-      name: metadata.name,
-      manifest: metadata.manifest,
-      sourcePath: jsPath,
-      type: 'javascript',
-    };
-  }
-
-  /**
-   * Extract metadata from JavaScript file
-   * @private
-   */
-  _extractMetadataFromJS(jsContent, filePath) {
-    // Try to find plugin metadata in comments
-    const metadataMatch = jsContent.match(/\/\*\*([\s\S]*?)@plugin\s+([\s\S]*?)\*\//);
-    if (metadataMatch) {
-      const pluginBlock = metadataMatch[2];
-      const id = (pluginBlock.match(/@id\s+(\S+)/) || [])[1];
-      const name = (pluginBlock.match(/@name\s+(.+)/) || [])[1];
-      const version = (pluginBlock.match(/@version\s+(\S+)/) || [])[1] || '1.0.0';
-      const description = (pluginBlock.match(/@description\s+(.+)/) || [])[1] || '';
-
-      if (id && name) {
-        return {
-          id,
-          name,
-          manifest: {
-            name: id,
-            displayName: name,
-            version,
-            description,
-            type: 'function',
-            main: path.basename(filePath),
-          },
-        };
-      }
-    }
-
-    // Fallback: use filename as ID
-    const filename = filePath.split('/').pop().replace('.js', '');
-    return {
-      id: filename,
-      name: filename,
-      manifest: {
-        name: filename,
-        displayName: filename,
-        version: '1.0.0',
-        description: 'Manually loaded plugin',
-        type: 'function',
-        main: path.basename(filePath),
-      },
-    };
-  }
-
-  /**
-   * Validate plugin structure
-   * @private
-   */
-  _validatePluginStructure(pluginData) {
-    const errors = [];
-
-    if (typeof pluginData.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pluginData.id)) {
-      errors.push(
-        'Plugin ID must start with a letter or number and contain only letters, numbers, dots, underscores or hyphens'
-      );
-    }
-
-    if (!pluginData.name) {
-      errors.push('Plugin name is required');
-    }
-
-    if (!pluginData.manifest) {
-      errors.push('Plugin manifest is required');
-    } else {
-      if (!pluginData.manifest.version) {
-        errors.push('Plugin version is required');
-      }
-      if (!pluginData.manifest.type) {
-        errors.push('Plugin type is required');
-      }
-    }
-
-    return {
-      valid: errors.length === 0,
-      errors,
-    };
-  }
-
-  /**
-   * Install plugin files to destination
-   * @private
-   */
-  async _installPluginFiles(sourcePath, installPath, pluginData) {
-    const installStep = async (channel, ...args) => {
-      const result = await ipcRenderer.invoke(channel, ...args);
-      if (!result?.success) throw new Error(result?.error || `Plugin installation step failed: ${channel}`);
-    };
-    await installStep('ensure-directory', installPath);
-
-    // Copy files based on plugin type
-    if (pluginData.type === 'directory') {
-      // Copy entire directory
-      await installStep('copy-plugin-directory', sourcePath, installPath);
-    } else if (pluginData.type === 'javascript') {
-      // Copy JavaScript file and create manifest
-      await installStep('copy-plugin-file', sourcePath, `${installPath}/${pluginData.manifest.main}`);
-
-      // Create plugin.json manifest
-      const manifestPath = `${installPath}/plugin.json`;
-      await installStep('write-plugin-file', manifestPath, JSON.stringify(pluginData.manifest, null, 2));
+      this.showMessage(`Plugin import failed: ${error.message}`, 'error');
+      this.refreshPluginLists();
+    } finally {
+      this.installingLocalPlugin = false;
+      if (button) button.disabled = false;
     }
   }
 
@@ -2241,12 +1797,8 @@ class PluginManagementUI {
    * @private
    */
   async refreshPluginListUI() {
-    // Reload plugin data from PluginManagerV2 if available
-    if (this.pluginManager) {
-      // The plugin is already registered, just need to update UI display
-      // This could trigger a re-render of the plugin list if the UI has such a component
-      console.log('Plugin list refreshed');
-    }
+    this.refreshPluginLists();
+    if (this.currentTab === 'available') await this.loadAvailablePlugins();
   }
 
   /**
@@ -2256,7 +1808,6 @@ class PluginManagementUI {
     // Load current settings from local storage first, then fall back to configManager
     const builtinPluginDirectory = document.getElementById('builtinPluginDirectory');
     const userPluginDirectory = document.getElementById('userPluginDirectory');
-    const enableSandbox = document.getElementById('enablePluginSandbox');
     const enableDebug = document.getElementById('enablePluginDebug');
 
     // Use path resolver if available for production-ready paths
@@ -2288,14 +1839,6 @@ class PluginManagementUI {
       }
     }
 
-    if (enableSandbox) {
-      // Use local storage value if available, otherwise use configManager or default
-      enableSandbox.checked =
-        this.settings.enablePluginSandbox !== undefined
-          ? this.settings.enablePluginSandbox
-          : this.configManager?.get('enablePluginSandbox') !== false;
-    }
-
     if (enableDebug) {
       // Use local storage value if available, otherwise use configManager or default
       enableDebug.checked =
@@ -2313,22 +1856,19 @@ class PluginManagementUI {
    */
   savePluginSettings() {
     try {
-      const enableSandbox = document.getElementById('enablePluginSandbox').checked;
       const enableDebug = document.getElementById('enablePluginDebug').checked;
 
       // Note: Plugin directories are now managed by PluginPathResolver
       // They are read-only and don't need to be saved by users
 
       // Update local settings object
-      this.settings.enablePluginSandbox = enableSandbox;
       this.settings.enablePluginDebug = enableDebug;
 
       // Save to local storage
-      this.saveSettingsToStorage();
+      if (!this.saveSettingsToStorage()) throw new Error('Settings could not be saved');
 
       // Also save to configManager for compatibility
       if (this.configManager) {
-        this.configManager.set('enablePluginSandbox', enableSandbox);
         this.configManager.set('enablePluginDebug', enableDebug);
       }
 
@@ -2622,27 +2162,14 @@ class PluginManagementUI {
    * Show a temporary message
    */
   showMessage(message, type = 'info') {
-    // Create message element
+    const modalBody = document.getElementById('pluginManagementModal')?.querySelector('.modal-body');
+    if (!modalBody) return;
+    modalBody.querySelector('.plugin-message')?.remove();
     const messageEl = document.createElement('div');
     messageEl.className = `plugin-message plugin-message-${type}`;
-    messageEl.innerHTML = `
-            <i class="fas ${
-              type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'
-            }"></i>
-            ${message}
-        `;
-
-    // Add to modal
-    const modal = document.getElementById('pluginManagementModal');
-    const modalBody = modal.querySelector('.modal-body');
-    modalBody.insertBefore(messageEl, modalBody.firstChild);
-
-    // Remove after 3 seconds
-    setTimeout(() => {
-      if (messageEl.parentNode) {
-        messageEl.parentNode.removeChild(messageEl);
-      }
-    }, 3000);
+    messageEl.setAttribute('role', 'status');
+    messageEl.textContent = this.pluginText(message);
+    modalBody.prepend(messageEl);
   }
 
   /**
@@ -2666,6 +2193,11 @@ class PluginManagementUI {
 
     if (plugin.enabled === false) {
       this.showMessage(`Plugin "${plugin.name}" is disabled. Enable it first to run tests.`, 'warning');
+      return;
+    }
+
+    if (this.pluginManager.getPluginStatus?.(pluginId) !== 'ready') {
+      this.showMessage('Plugin execution is unavailable; inspect diagnostics instead', 'warning');
       return;
     }
 
@@ -5008,69 +4540,8 @@ class PluginManagementUI {
    * Validate plugin state consistency and fix any discrepancies
    */
   validateAndFixPluginStates() {
-    if (!this.settings.pluginStates) {
-      console.log('📋 No plugin states to validate');
-      return { fixed: 0, validated: 0 };
-    }
-
-    let fixedCount = 0;
-    let validatedCount = 0;
-
-    console.log('🔍 Validating plugin state consistency...');
-
-    // Check all registered plugins against saved states
-    const allPlugins = new Map();
-
-    // Collect all plugins from registries
-    this.pluginManager.pluginRegistry.function.forEach((plugin, id) => {
-      allPlugins.set(id, { plugin, type: 'function' });
-    });
-
-    this.pluginManager.pluginRegistry.visualization.forEach((plugin, id) => {
-      allPlugins.set(id, { plugin, type: 'visualization' });
-    });
-
-    if (this.pluginManager.pluginRegistry.utility) {
-      this.pluginManager.pluginRegistry.utility.forEach((plugin, id) => {
-        allPlugins.set(id, { plugin, type: 'utility' });
-      });
-    }
-
-    allPlugins.forEach(({ plugin, type }, pluginId) => {
-      const savedState = this.settings.pluginStates[pluginId];
-      validatedCount++;
-
-      if (savedState) {
-        // Check if current state matches saved state
-        if (plugin.enabled !== savedState.enabled) {
-          console.warn(
-            `🔧 Fixing state mismatch for ${type} plugin "${pluginId}": current=${plugin.enabled}, saved=${savedState.enabled}`
-          );
-          plugin.enabled = savedState.enabled;
-          fixedCount++;
-        }
-      } else {
-        // Plugin exists but no saved state - create one
-        console.log(`📝 Creating missing state for ${type} plugin "${pluginId}": enabled=${plugin.enabled !== false}`);
-        this.settings.pluginStates[pluginId] = {
-          type: type,
-          enabled: plugin.enabled !== false,
-          lastUsed: plugin.lastUsed || null,
-          usageCount: plugin.usageCount || 0,
-          createdAt: new Date().toISOString(),
-        };
-        fixedCount++;
-      }
-    });
-
-    // Save fixes if any were made
-    if (fixedCount > 0) {
-      this.saveSettingsToStorage();
-      console.log(`💾 Saved ${fixedCount} plugin state fixes to local storage`);
-    }
-
-    console.log(`✅ Plugin state validation complete: ${validatedCount} checked, ${fixedCount} fixed`);
-    return { fixed: fixedCount, validated: validatedCount };
+    // Runtime state is authoritative. The UI must never bypass manager activation checks.
+    return { fixed: 0, validated: 0 };
   }
 
   /**
@@ -5122,12 +4593,7 @@ class PluginManagementUI {
     console.log('🔧 Applying saved plugin states after system initialization...');
 
     // Force apply plugin states
-    this.applyPluginStates();
-
-    // Refresh UI to show correct states
-    this.refreshPluginLists();
-
-    console.log('✅ Plugin states applied successfully after system initialization');
+    this.applyPluginStates().then(() => this.refreshPluginLists());
   }
 }
 

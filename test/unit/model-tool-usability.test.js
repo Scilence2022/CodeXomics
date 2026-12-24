@@ -122,6 +122,16 @@ describe('model-facing tool contracts', () => {
   it('retrieves and validates a dotted plugin using its inline contract', async () => {
     const a = new Adapter(manifest, {});
     a.setPluginManager({
+      getAvailableFunctions: () => [{
+        name: 'viewer.compare',
+        description: 'Compare two views',
+        parameters: {
+          type: 'object',
+          properties: { title: { type: 'string' } },
+          required: ['title'],
+        },
+        plugin: { id: 'viewer', name: 'Viewer', version: '1.0.0' },
+      }],
       pluginRegistry: {
         function: new Map([
           [
