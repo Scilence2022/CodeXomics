@@ -217,7 +217,9 @@ describe('agent loop', () => {
 
       expect(harness.rounds).toBe(1);
       expect(harness.toolCalls.map(call => call.tool_name)).toEqual(['list_available_tools']);
-      expect(answer).toContain('**Total Tools:** 214');
+      expect(answer).toContain('**Registered:** 214');
+      expect(answer).toContain('**Scope/config eligible:** Unknown');
+      expect(answer).toContain('**Returned catalog matches:** 214');
       expect(answer.match(/^- fixture_tool_\d+$/gm)).toHaveLength(214);
     });
 
