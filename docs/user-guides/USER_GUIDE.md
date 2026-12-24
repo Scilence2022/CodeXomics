@@ -105,9 +105,10 @@ header, or press <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Li
 - The search box at the top of the sidebar finds individual settings across every section,
   in English or by Chinese keywords. Use the arrow keys and <kbd>Enter</kbd> to open a result;
   the setting is highlighted in its section.
-- The older entry points still work and open the matching section: the **Options** menu
-  items, a track header's gear (opens **Tracks** for that track type), the ChatBox settings
-  button, and the assistant's `toggle_settings_modal` tool.
+- **Options → Settings…** opens the full Settings window, including General settings.
+  The **Model Providers…**, **ChatBox…**, **Agents…**, **Skills…** and **MCP Servers…** shortcuts
+  in the same menu open those pages directly. A track header's gear, the ChatBox settings
+  button and the assistant's `toggle_settings_modal` tool also open their matching sections.
 - Configure built-in service URLs and custom menu entries together under **Tools → External Tools**.
   Former Service URLs links open this page, and resetting General settings does not reset these URLs.
 - Sections that have a **Save** button keep the window open after saving. Close the window

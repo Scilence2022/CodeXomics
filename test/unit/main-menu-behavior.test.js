@@ -172,6 +172,44 @@ for (const platform of ['darwin', 'win32', 'linux']) {
       }
     });
 
+    it('opens one canonical Settings window with the expected Options shortcuts', () => {
+      const h = harness(platform);
+      const options = h.find('Options').submenu.items;
+      expect(options.map(item => (item.type === 'separator' ? 'separator' : item.label))).toEqual([
+        'Settings…',
+        'separator',
+        'Model Providers…',
+        'ChatBox…',
+        'Agents…',
+        'Skills…',
+        'MCP Servers…',
+      ]);
+      const routes = [
+        ['Settings…', null],
+        ['Model Providers…', 'ai.providers'],
+        ['ChatBox…', 'ai.chatbox'],
+        ['Agents…', 'ai.agents'],
+        ['Skills…', 'ai.skills'],
+        ['MCP Servers…', 'ai.mcp'],
+      ];
+      for (const [label, pane] of routes) {
+        h.send.mockClear();
+        const item = options.find(item => item.label === label);
+        item.click();
+        expect(h.send).toHaveBeenCalledExactlyOnceWith('open-settings', ...(pane ? [pane] : []));
+      }
+      expect(options[0].accelerator).toBe(platform === 'darwin' ? undefined : 'Ctrl+,');
+      if (platform === 'darwin') {
+        const appSettings = h.find('CodeXomics').submenu.items.find(item => item.label === 'Settings…');
+        expect(appSettings.accelerator).toBe('Cmd+,');
+        h.send.mockClear();
+        appSettings.click();
+        expect(h.send).toHaveBeenCalledExactlyOnceWith('open-settings');
+      }
+      const labels = JSON.parse(source('src/locales/zh-CN/menu.json')).genomeLabels;
+      for (const [label] of routes) expect(labels[label]).toBeTruthy();
+    });
+
     it('dispatches every enabled leaf without missing dependencies or blocked IPC channels', async () => {
       const h = harness(platform);
       const preload = source('src/preload.js');
