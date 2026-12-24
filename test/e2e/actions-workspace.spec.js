@@ -81,7 +81,8 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
       .toBe(true);
     await expect(chat.locator('#workspaceCurrentTab')).toContainText('Molecular Actions');
     await expect(chat.locator('#workspaceCurrentTab')).toContainText('metadata only');
-    await expect(chat.locator('#workspaceAssociatedTab')).toContainText('fixture');
+    // Workspace tab labels use filenames, not the FASTA record identifier.
+    await expect(chat.locator('#workspaceAssociatedTab')).toContainText(path.basename(fixture));
     await expect(chat.locator('#workspaceAssociatedTab')).toHaveAttribute('data-context-status', 'out_of_scope');
     await expect(chat.locator('#workspacePermissionStatus')).toHaveAttribute('data-permission-mode', 'risk');
     await chat.locator('#chatPermissionSelect').selectOption('read_only');
