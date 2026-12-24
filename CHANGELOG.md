@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Benchmark scoring v6: accept the documented region argument alternative in the lacZ workflow only when a prior successful, ID-linked lookup proves the same named target and exact coordinates. Persist compact lookup evidence, distinguish unresolved upstream references from actual downstream mismatches, and keep wrong-target and wrong-result cases failing.
+
 - Separate persistent assistant memory and research knowledge throughout settings, storage, management, and prompt recall. Migrate existing records in place without deleting content; ambiguous legacy entries await explicit classification. Clearing or disabling one domain no longer affects the other. Domain-tagged exports and imports, separate project views and preserved provenance prevent accidental mixing.
 
 - Agent Execution Policy now uses one normalized configuration in both genome and Workspace Chat, with an actual 1–100 model-round limit, the configured per-request provider timeout, turn-local total/per-tool/identical-argument/failed-attempt budgets (queued calls reserve capacity), and explicit multi-view limits in English and Chinese. Fixed invalid-value saves and Agent Settings reset, and replaced the English keyword completion percentage with verified tool receipts and normal provider completion. Existing permissions, capability checks and non-retryable side-effect protection remain independent. Benchmark interactions now retain their effective execution settings and stop reason.

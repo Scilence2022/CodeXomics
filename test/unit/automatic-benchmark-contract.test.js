@@ -871,6 +871,134 @@ describe('benchmark contracts against the current tool registry', () => {
     ).toBe(false);
   });
 
+  it('credits an exact region proved by a prior ID-matched gene lookup, not by coordinates alone', () => {
+    const test = suites.complex.getTests().find(candidate => candidate.id === 'primer_auto_complex_01');
+    const scorer = new StrictAutomaticEvaluator({
+      assessmentMode: 'completion',
+      requireExecutionForCompletion: true,
+      validateToolCall: adapter.validateToolCall.bind(adapter),
+    });
+    const sequence = 'ACGTACGTTGCAACGTACGT';
+    // Synthetic coordinate and sequence receipts; do not use a live provider or
+    // a primer-design implementation to test the scorer.
+    const region = { chromosome: 'fixture-chr', start: 101, end: 250 };
+    const lookup = {
+      tool: 'find_gene_by_name',
+      call_id: 'lookup',
+      success: true,
+      result: {
+        success: true,
+        found: true,
+        genes_found: 1,
+        chromosome: region.chromosome,
+        genes: [{ name: 'lacZ', ...region }],
+      },
+    };
+    const calls = [
+      { call_id: 'lookup', tool_name: 'find_gene_by_name', parameters: { name: 'lacZ', include_annotations: true } },
+      { call_id: 'design', tool_name: 'design_primers', parameters: { ...region } },
+      { call_id: 'properties', tool_name: 'calculate_primer_properties', parameters: { sequence } },
+      { call_id: 'gc', tool_name: 'compute_gc', parameters: { sequence } },
+      { call_id: 'binding', tool_name: 'find_primer_binding_sites', parameters: { sequence, maxMismatches: 2 } },
+    ];
+    const executions = [
+      lookup,
+      { call_id: 'design', tool: 'design_primers', success: true, result: { forward: { sequence } } },
+      { call_id: 'properties', tool: 'calculate_primer_properties', success: true },
+      { call_id: 'gc', tool: 'compute_gc', success: true },
+      { call_id: 'binding', tool: 'find_primer_binding_sites', success: true },
+    ];
+    const evaluate = (observed = calls, receipts = executions, request = {}) =>
+      scorer.evaluate(test, {
+        actualResult: { nativeFunctionCalls: observed },
+        llmInteractionData: { request, response: { toolExecutions: receipts } },
+      });
+    // The full runtime results and the compact persisted receipts must agree.
+    expect(evaluate()).toMatchObject({ success: true, score: 15, errors: [] });
+    const persisted = executions.map(receipt => ({
+      call_id: receipt.call_id,
+      tool: receipt.tool,
+      success: receipt.success,
+      resultEvidence: scorer.getResultEvidence(test, receipt),
+    }));
+    expect(persisted[0].resultEvidence).toEqual({ verifiedGeneLookup: { name: 'lacZ', ...region } });
+    expect(evaluate(calls, persisted)).toMatchObject({ success: true, score: 15, errors: [] });
+
+    const withCall = (index, changes) =>
+      calls.map((call, i) =>
+        i === index
+          ? {
+              ...call,
+              parameters: { ...call.parameters, ...changes },
+            }
+          : call
+      );
+    const withLookup = changes => [{ ...lookup, ...changes }, ...executions.slice(1)];
+    const withGene = changes =>
+      withLookup({ result: { ...lookup.result, genes: [{ name: 'lacZ', ...region, ...changes }] } });
+    // No inferred equivalence from mere presence of coordinates.
+    expect(evaluate(calls.slice(1), executions.slice(1)).success).toBe(false);
+    expect(evaluate(calls, withLookup({ success: false })).success).toBe(false);
+    expect(evaluate(calls, withLookup({ call_id: 'other-turn' })).success).toBe(false);
+    expect(evaluate(calls, withLookup({ call_id: undefined })).success).toBe(false);
+    expect(evaluate(calls, [lookup, { ...executions[1], call_id: undefined }, ...executions.slice(2)]).success).toBe(false);
+    expect(evaluate(calls, [lookup, { ...lookup }, ...executions.slice(1)]).success).toBe(false);
+    expect(evaluate(calls, withLookup({ tool: undefined })).success).toBe(false);
+    expect(evaluate(calls, withLookup({ result: { ...lookup.result, found: false } })).success).toBe(false);
+    expect(
+      evaluate(calls, withLookup({ result: undefined, resultPreview: '{"found":true...[TRUNCATED]' })).success
+    ).toBe(false);
+    expect(evaluate(calls, withGene({ name: 'lacZ-other' })).success).toBe(false);
+    expect(evaluate(calls, withLookup({ result: { ...lookup.result, genes_found: 2 } })).success).toBe(false);
+    expect(evaluate(withCall(0, { name: 'other' })).success).toBe(false);
+    expect(evaluate([calls[1], calls[0], ...calls.slice(2)]).success).toBe(false);
+    for (const changes of [
+      { start: 102 },
+      { end: 251 },
+      { chromosome: 'other-chr' },
+      { geneName: 'other' },
+      { targetSequence: 'ACGTACGT' },
+    ]) {
+      expect(evaluate(withCall(1, changes)).success).toBe(false);
+    }
+    const conflicting = {
+      ...lookup,
+      call_id: 'conflict',
+      result: { ...lookup.result, genes: [{ name: 'lacZ', ...region, end: 251 }] },
+    };
+    expect(
+      evaluate(
+        [calls[0], { ...calls[0], call_id: 'conflict' }, ...calls.slice(1)],
+        [lookup, conflicting, ...executions.slice(1)]
+      ).success
+    ).toBe(false);
+    expect(evaluate(withCall(1, { windowId: 'other-window' })).success).toBe(false);
+    expect(evaluate(calls, executions, { dynamicToolsAnalysis: { multiGenomeMode: true } }).success).toBe(false);
+
+    // Keep the forward-result check, even when the source was accepted via a
+    // verified alternative. A genuine wrong downstream value still fails.
+    const wrong = evaluate(withCall(2, { sequence: 'ACGTACGA' }));
+    expect(wrong.success).toBe(false);
+    expect(wrong.errors).toHaveLength(1);
+    expect(wrong.errors[0]).toContain('Argument mismatch for expected call 2');
+    expect(wrong.errors[0]).toContain('differs from verified result reference');
+    expect(evaluate(withCall(4, { maxMismatches: 3 })).success).toBe(false);
+    const missingSource = evaluate(withCall(1, { start: 102 }));
+    expect(missingSource.errors.filter(error => error.includes('Unresolved result reference'))).toHaveLength(2);
+    expect(evaluate(withCall(1, { geneName: 'lacZ', targetSequence: 'ACGTACGT' })).success).toBe(false);
+    // No relaxation for the exact contract tier.
+    const contract = new StrictAutomaticEvaluator({
+      assessmentMode: 'contract',
+      validateToolCall: adapter.validateToolCall.bind(adapter),
+    });
+    expect(
+      contract.evaluate(test, {
+        actualResult: { nativeFunctionCalls: calls },
+        llmInteractionData: { response: { toolExecutions: executions } },
+      }).success
+    ).toBe(false);
+  });
+
   it('publishes the review status and qualifier operation vocabulary to the model', () => {
     const properties = name =>
       adapter.sanitizeNativeSchema(adapter.normalizeToolSchema(adapter.toolsByName.get(name)), true).properties;
