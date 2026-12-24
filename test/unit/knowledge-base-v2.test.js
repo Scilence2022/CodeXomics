@@ -267,3 +267,42 @@ describe.runIf(isBuiltin('node:sqlite'))('Knowledge Base v2 (Project-Aware SQLit
     expect(prompt).toContain('rpoS regulates katE expression.');
   });
 });
+
+describe('Knowledge Base Manager Workspace Tab & UI Integration', () => {
+  const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+
+  it('registers knowledge document tab in workspace-host-manager, workspace-host.html, and window-management', async () => {
+    const hostManagerSrc = await fs.readFile(path.join(repoRoot, 'src/main/workspace-host-manager.js'), 'utf8');
+    expect(hostManagerSrc).toContain("['project', 'circos', 'knowledge']");
+    expect(hostManagerSrc).toContain('query: { ...(options?.query || {}), workspaceDocument: \'1\' }');
+
+    const hostHtml = await fs.readFile(path.join(repoRoot, 'src/renderer/workspace-host.html'), 'utf8');
+    expect(hostHtml).toContain("knowledge: 'book-open'");
+
+    const windowMgmtSrc = await fs.readFile(path.join(repoRoot, 'src/main/window-management.js'), 'utf8');
+    expect(windowMgmtSrc).toContain("createToolSurface('knowledge'");
+    expect(windowMgmtSrc).toContain('getKnowledgeBaseWindow');
+    expect(windowMgmtSrc).toContain('createKnowledgeBaseWindow');
+
+    const ipcStorageSrc = await fs.readFile(path.join(repoRoot, 'src/main/ipc-storage-memory.js'), 'utf8');
+    expect(ipcStorageSrc).toContain('createKnowledgeBaseWindow');
+    expect(ipcStorageSrc).toContain('getAllWebContents');
+  });
+
+  it('ships redesigned theme-native knowledge-base.html with ToolTitleBar, popover tools, and detail tabs', async () => {
+    const html = await fs.readFile(path.join(repoRoot, 'src/knowledge-base.html'), 'utf8');
+    expect(html).toContain('renderer/css/knowledge-base.css');
+    expect(html).toContain('renderer/modules/ToolTitleBar.js');
+    expect(html).toContain('id="kbSidebarToggleBtn"');
+    expect(html).toContain('id="kbToolsPopover"');
+    expect(html).toContain('id="kbDetailTabs"');
+    expect(html).toContain('id="kbListResizer"');
+    expect(html).toContain('id="kbActiveFilters"');
+    expect(html).toContain('data-i18n-copy');
+
+    const css = await fs.readFile(path.join(repoRoot, 'src/renderer/css/knowledge-base.css'), 'utf8');
+    expect(css).toContain('--primary-color');
+    expect(css).toContain('.kb-workspace.sidebar-collapsed');
+    expect(css).toContain('@media (max-width: 820px)');
+  });
+});

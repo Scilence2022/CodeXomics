@@ -9,349 +9,262 @@
     />
     <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
-    <title>Knowledge Base Manager - CodeXomics</title>
-    <link rel="stylesheet" href="renderer/css/base.css" />
-    <link rel="stylesheet" href="renderer/css/buttons.css" />
-    <link rel="stylesheet" href="renderer/css/forms.css" />
-    <link rel="stylesheet" href="renderer/css/themes/professional.css" />
-    <link rel="stylesheet" href="renderer/css/themes/minimal.css" />
-    <link rel="stylesheet" href="renderer/css/themes/pastel.css" />
-    <link rel="stylesheet" href="renderer/css/themes/elegant.css" />
-    <link rel="stylesheet" href="renderer/css/themes/midnight.css" />
+    <title data-i18n-copy>Knowledge Base Manager - CodeXomics</title>
     <link rel="stylesheet" href="renderer/vendor/fontawesome/css/all.min.css" />
-    <style>
-      body {
-        margin: 0;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-        background: var(--bg-primary, #12141a);
-        color: var(--text-primary, #e6e8ef);
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        overflow: hidden;
-      }
-      .kb-topbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 10px 16px;
-        border-bottom: 1px solid var(--border-color, #2b3040);
-        background: var(--bg-secondary, #181b24);
-      }
-      .kb-topbar h2 {
-        margin: 0;
-        font-size: 16px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .kb-topbar-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-      }
-      .kb-workspace {
-        flex: 1;
-        display: grid;
-        grid-template-columns: 240px 360px 1fr;
-        min-height: 0;
-      }
-      .kb-pane {
-        display: flex;
-        flex-direction: column;
-        min-height: 0;
-        border-right: 1px solid var(--border-color, #2b3040);
-        overflow: hidden;
-      }
-      .kb-pane:last-child {
-        border-right: none;
-      }
-      .kb-scroll {
-        flex: 1;
-        overflow-y: auto;
-        padding: 10px;
-      }
-      .kb-nav-section {
-        margin-bottom: 14px;
-      }
-      .kb-nav-title {
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        opacity: 0.65;
-        margin: 0 0 6px 6px;
-      }
-      .kb-nav-item {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        padding: 6px 8px;
-        border: none;
-        border-radius: 6px;
-        background: transparent;
-        color: inherit;
-        cursor: pointer;
-        text-align: left;
-        font-size: 13px;
-      }
-      .kb-nav-item:hover {
-        background: rgba(127, 127, 127, 0.14);
-      }
-      .kb-nav-item.active {
-        background: var(--accent-color, #3b82f6);
-        color: #fff;
-      }
-      .kb-badge {
-        font-size: 11px;
-        padding: 1px 6px;
-        border-radius: 10px;
-        background: rgba(127, 127, 127, 0.22);
-      }
-      .kb-list-toolbar {
-        padding: 10px;
-        border-bottom: 1px solid var(--border-color, #2b3040);
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-      .kb-row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-      }
-      .kb-card {
-        padding: 9px 10px;
-        border: 1px solid var(--border-color, #2b3040);
-        border-radius: 8px;
-        margin-bottom: 8px;
-        cursor: pointer;
-        background: var(--bg-secondary, #181b24);
-      }
-      .kb-card.selected {
-        border-color: var(--accent-color, #3b82f6);
-        box-shadow: 0 0 0 1px var(--accent-color, #3b82f6);
-      }
-      .kb-card-title {
-        font-weight: 600;
-        font-size: 13px;
-        margin-bottom: 4px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .kb-card-summary {
-        font-size: 12px;
-        opacity: 0.82;
-        line-height: 1.4;
-        margin-bottom: 6px;
-        word-break: break-word;
-      }
-      .kb-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-      }
-      .kb-chip {
-        font-size: 11px;
-        padding: 1px 6px;
-        border-radius: 4px;
-        background: rgba(127, 127, 127, 0.18);
-      }
-      .kb-chip.status-pending_review,
-      .kb-chip.status-ai_extracted {
-        background: rgba(245, 158, 11, 0.22);
-        color: #f59e0b;
-      }
-      .kb-chip.status-verified {
-        background: rgba(16, 185, 129, 0.2);
-        color: #10b981;
-      }
-      .kb-detail-header {
-        padding: 10px 14px;
-        border-bottom: 1px solid var(--border-color, #2b3040);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-      .kb-review-banner {
-        margin: 10px 14px 0;
-        padding: 10px 12px;
-        border-radius: 8px;
-        border: 1px solid rgba(245, 158, 11, 0.5);
-        background: rgba(245, 158, 11, 0.12);
-        font-size: 12px;
-      }
-      .kb-provenance-box {
-        padding: 8px 10px;
-        border-radius: 6px;
-        border: 1px solid var(--border-color, #2b3040);
-        background: rgba(127, 127, 127, 0.08);
-        font-size: 12px;
-        margin-bottom: 10px;
-      }
-      .kb-field {
-        margin-bottom: 10px;
-      }
-      .kb-field label {
-        display: block;
-        font-size: 12px;
-        opacity: 0.8;
-        margin-bottom: 4px;
-      }
-      .kb-bulk-bar {
-        padding: 6px 10px;
-        background: rgba(59, 130, 246, 0.14);
-        border-bottom: 1px solid var(--border-color, #2b3040);
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-        font-size: 12px;
-      }
-      .kb-status-bar {
-        padding: 6px 16px;
-        font-size: 12px;
-        opacity: 0.8;
-        border-top: 1px solid var(--border-color, #2b3040);
-        background: var(--bg-secondary, #181b24);
-        display: flex;
-        justify-content: space-between;
-      }
-    </style>
+    <link rel="stylesheet" href="renderer/css/knowledge-base.css" />
+    <link rel="stylesheet" href="renderer/css/text-selection.css" />
+    <link rel="stylesheet" href="renderer/css/tool-titlebar.css" />
+    <script defer src="renderer/modules/ToolTitleBar.js"></script>
   </head>
   <body>
     <header class="kb-topbar">
-      <h2>
-        <i class="fas fa-book-open" aria-hidden="true"></i>
-        <span>Knowledge Base Manager</span>
-      </h2>
+      <div class="kb-topbar-left">
+        <button
+          type="button"
+          id="kbSidebarToggleBtn"
+          class="kb-icon-btn active"
+          title="Toggle Sidebar"
+          aria-label="Toggle Sidebar"
+          data-i18n-copy-attrs="title aria-label"
+        >
+          <i class="fas fa-columns" aria-hidden="true"></i>
+        </button>
+        <h1 class="kb-brand">
+          <i class="fas fa-book-open" aria-hidden="true"></i>
+          <span data-i18n-copy>Knowledge Base Manager</span>
+        </h1>
+        <span id="kbTopStats" class="kb-top-stats" hidden></span>
+      </div>
+
       <div class="kb-topbar-actions">
-        <button type="button" id="kbNewEntryBtn" class="btn btn-primary btn-sm">
-          <i class="fas fa-plus" aria-hidden="true"></i> New Entry
+        <button type="button" id="kbNewEntryBtn" class="kb-btn kb-btn-primary">
+          <i class="fas fa-plus" aria-hidden="true"></i>
+          <span data-i18n-copy>New Entry</span>
         </button>
-        <button type="button" id="kbFindDuplicatesBtn" class="btn btn-secondary btn-sm">
-          <i class="fas fa-object-group" aria-hidden="true"></i> Find Duplicates
+        <button
+          type="button"
+          id="kbToolsMenuBtn"
+          class="kb-btn"
+          popovertarget="kbToolsPopover"
+          title="Tools, Import & Export"
+          data-i18n-copy-attrs="title"
+        >
+          <i class="fas fa-sliders-h" aria-hidden="true"></i>
+          <span data-i18n-copy>Tools</span>
+          <i class="fas fa-chevron-down" style="font-size: 10px; opacity: 0.7" aria-hidden="true"></i>
         </button>
-        <button type="button" id="kbImportBookmarksBtn" class="btn btn-secondary btn-sm">
-          <i class="fas fa-bookmark" aria-hidden="true"></i> Import Bookmarks
+      </div>
+
+      <div id="kbToolsPopover" class="kb-popover" popover>
+        <div class="kb-popover-title" data-i18n-copy>Maintenance</div>
+        <button type="button" id="kbFindDuplicatesBtn" class="kb-menu-item">
+          <i class="fas fa-object-group" aria-hidden="true"></i>
+          <span data-i18n-copy>Find Duplicates</span>
         </button>
-        <button type="button" id="kbSyncFolderBtn" class="btn btn-secondary btn-sm">
-          <i class="fas fa-folder-open" aria-hidden="true"></i> Sync Project Folder
+        <button type="button" id="kbImportBookmarksBtn" class="kb-menu-item">
+          <i class="fas fa-bookmark" aria-hidden="true"></i>
+          <span data-i18n-copy>Import Bookmarks</span>
         </button>
-        <select id="kbExportFormatSelect" class="input-full" style="width: 125px; height: 28px">
-          <option value="json">Export JSON</option>
-          <option value="markdown">Export Markdown</option>
-          <option value="bibtex">Export BibTeX</option>
-        </select>
-        <button type="button" id="kbExportBtn" class="btn btn-secondary btn-sm">Export</button>
-        <button type="button" id="kbImportBtn" class="btn btn-secondary btn-sm">Import JSON</button>
+        <button type="button" id="kbSyncFolderBtn" class="kb-menu-item">
+          <i class="fas fa-folder-open" aria-hidden="true"></i>
+          <span data-i18n-copy>Sync Project Folder</span>
+        </button>
+        <div class="kb-menu-divider"></div>
+        <div class="kb-popover-title" data-i18n-copy>Import & Export</div>
+        <div class="kb-export-row">
+          <select id="kbExportFormatSelect" class="kb-select" aria-label="Export format">
+            <option value="json">JSON</option>
+            <option value="markdown">Markdown</option>
+            <option value="bibtex">BibTeX</option>
+          </select>
+          <button type="button" id="kbExportBtn" class="kb-btn kb-btn-sm">
+            <i class="fas fa-file-export" aria-hidden="true"></i>
+            <span data-i18n-copy>Export</span>
+          </button>
+        </div>
+        <button type="button" id="kbImportBtn" class="kb-menu-item" style="margin-top: 4px">
+          <i class="fas fa-file-import" aria-hidden="true"></i>
+          <span data-i18n-copy>Import JSON</span>
+        </button>
       </div>
     </header>
 
-    <main class="kb-workspace">
-      <!-- Left: Scope, Projects, Types, Tags -->
-      <aside class="kb-pane">
+    <main id="kbWorkspace" class="kb-workspace">
+      <!-- Left: Views, Projects, Filters, Tags -->
+      <aside class="kb-pane kb-sidebar" aria-label="Knowledge navigation">
         <div class="kb-scroll">
           <div class="kb-nav-section">
-            <div class="kb-nav-title">Views</div>
+            <div class="kb-nav-title" data-i18n-copy>Views</div>
             <button type="button" class="kb-nav-item active" data-kb-view="all">
-              <span>All Active</span><span class="kb-badge" id="kbCountAll">0</span>
+              <span class="kb-nav-item-label">
+                <i class="fas fa-layer-group" aria-hidden="true"></i>
+                <span data-i18n-copy>All Active</span>
+              </span>
+              <span class="kb-badge" id="kbCountAll">0</span>
             </button>
             <button type="button" class="kb-nav-item" data-kb-view="global">
-              <span>Global</span><span class="kb-badge" id="kbCountGlobal">0</span>
+              <span class="kb-nav-item-label">
+                <i class="fas fa-globe" aria-hidden="true"></i>
+                <span data-i18n-copy>Global</span>
+              </span>
+              <span class="kb-badge" id="kbCountGlobal">0</span>
             </button>
             <button type="button" class="kb-nav-item" data-kb-view="pending">
-              <span>Review Inbox</span><span class="kb-badge" id="kbCountPending">0</span>
+              <span class="kb-nav-item-label">
+                <i class="fas fa-inbox" aria-hidden="true"></i>
+                <span data-i18n-copy>Review Inbox</span>
+              </span>
+              <span class="kb-badge" id="kbCountPending">0</span>
             </button>
             <button type="button" class="kb-nav-item" data-kb-view="archived">
-              <span>Archived</span><span class="kb-badge" id="kbCountArchived">0</span>
+              <span class="kb-nav-item-label">
+                <i class="fas fa-archive" aria-hidden="true"></i>
+                <span data-i18n-copy>Archived</span>
+              </span>
+              <span class="kb-badge" id="kbCountArchived">0</span>
             </button>
           </div>
+
           <div class="kb-nav-section">
-            <div class="kb-nav-title">Projects</div>
+            <div class="kb-nav-title" data-i18n-copy>Projects</div>
             <div id="kbProjectsNav"></div>
           </div>
+
           <div class="kb-nav-section">
-            <div class="kb-nav-title">Entry Type</div>
-            <select id="kbFilterType" class="input-full">
-              <option value="all">All Types</option>
-              <option value="genome_fact">Genome Fact</option>
-              <option value="gene_note">Gene Note</option>
-              <option value="literature">Literature (PDF)</option>
-              <option value="webpage">Webpage / DB</option>
-              <option value="protocol">Protocol</option>
-              <option value="finding">Finding</option>
-              <option value="decision">Decision</option>
-              <option value="preference">Preference</option>
-              <option value="workflow">Workflow</option>
-              <option value="fact">Fact</option>
-              <option value="general">General</option>
-            </select>
+            <div class="kb-nav-title" data-i18n-copy>Filters</div>
+            <div class="kb-sidebar-filter">
+              <label for="kbFilterType" data-i18n-copy>Entry Type</label>
+              <select id="kbFilterType" class="kb-select">
+                <option value="all" data-i18n-copy>All Types</option>
+                <option value="genome_fact" data-i18n-copy>Genome Fact</option>
+                <option value="gene_note" data-i18n-copy>Gene Note</option>
+                <option value="literature" data-i18n-copy>Literature (PDF)</option>
+                <option value="webpage" data-i18n-copy>Webpage / DB</option>
+                <option value="protocol" data-i18n-copy>Protocol</option>
+                <option value="finding" data-i18n-copy>Finding</option>
+                <option value="decision" data-i18n-copy>Decision</option>
+                <option value="preference" data-i18n-copy>Preference</option>
+                <option value="workflow" data-i18n-copy>Workflow</option>
+                <option value="fact" data-i18n-copy>Fact</option>
+                <option value="general" data-i18n-copy>General</option>
+              </select>
+            </div>
+            <div class="kb-sidebar-filter">
+              <label for="kbFilterSource" data-i18n-copy>Source</label>
+              <select id="kbFilterSource" class="kb-select">
+                <option value="all" data-i18n-copy>All Sources</option>
+                <option value="genome" data-i18n-copy>Genome</option>
+                <option value="pdf" data-i18n-copy>PDF Literature</option>
+                <option value="webpage" data-i18n-copy>Webpage</option>
+                <option value="chat">ChatBox</option>
+                <option value="manual" data-i18n-copy>Manual</option>
+              </select>
+            </div>
           </div>
+
           <div class="kb-nav-section">
-            <div class="kb-nav-title">Source</div>
-            <select id="kbFilterSource" class="input-full">
-              <option value="all">All Sources</option>
-              <option value="genome">Genome</option>
-              <option value="pdf">PDF Literature</option>
-              <option value="webpage">Webpage</option>
-              <option value="chat">ChatBox</option>
-              <option value="manual">Manual</option>
-            </select>
-          </div>
-          <div class="kb-nav-section">
-            <div class="kb-nav-title">Top Tags</div>
+            <div class="kb-nav-title" data-i18n-copy>Top Tags</div>
             <div id="kbTagsNav" class="kb-chips"></div>
           </div>
         </div>
       </aside>
 
-      <!-- Middle: Search, Bulk Actions, Entry List -->
-      <section class="kb-pane">
+      <!-- Middle: Search, Active Filters, Bulk Actions, Entry List -->
+      <section class="kb-pane kb-list-pane" aria-label="Knowledge entries">
         <div class="kb-list-toolbar">
-          <input type="search" id="kbSearchInput" class="input-full" placeholder="Search title, summary, content, tags, gene, DOI..." />
+          <div class="kb-search-box">
+            <i class="fas fa-search kb-search-icon" aria-hidden="true"></i>
+            <input
+              type="search"
+              id="kbSearchInput"
+              class="kb-input"
+              placeholder="Search title, summary, tags, gene, DOI... (/)"
+              data-i18n-copy-attrs="placeholder"
+            />
+            <button
+              type="button"
+              id="kbSearchClearBtn"
+              class="kb-search-clear"
+              title="Clear search"
+              aria-label="Clear search"
+              hidden
+            >
+              <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+          </div>
           <div class="kb-row">
-            <select id="kbSortSelect" class="input-full" style="flex: 1">
-              <option value="importance">Sort: Importance</option>
-              <option value="updated">Sort: Recently Updated</option>
-              <option value="accessed">Sort: Recently Recalled</option>
-              <option value="title">Sort: Title (A-Z)</option>
+            <select id="kbSortSelect" class="kb-select" style="flex: 1" aria-label="Sort entries">
+              <option value="importance" data-i18n-copy>Sort: Importance</option>
+              <option value="updated" data-i18n-copy>Sort: Recently Updated</option>
+              <option value="accessed" data-i18n-copy>Sort: Recently Recalled</option>
+              <option value="title" data-i18n-copy>Sort: Title (A-Z)</option>
             </select>
-            <button type="button" id="kbRefreshBtn" class="btn btn-secondary btn-sm" title="Refresh">
+            <button
+              type="button"
+              id="kbRefreshBtn"
+              class="kb-icon-btn"
+              title="Refresh"
+              aria-label="Refresh"
+              data-i18n-copy-attrs="title aria-label"
+            >
               <i class="fas fa-sync-alt" aria-hidden="true"></i>
             </button>
           </div>
         </div>
+
+        <div id="kbActiveFilters" class="kb-active-filters" hidden></div>
+
         <div id="kbBulkBar" class="kb-bulk-bar" hidden>
-          <span id="kbBulkCount">0 selected</span>
-          <button type="button" class="btn btn-secondary btn-sm" data-bulk-op="verify">Verify</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-bulk-op="archive">Archive</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-bulk-op="delete">Delete</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="kbBulkClearBtn">Clear</button>
+          <span id="kbBulkCount" class="kb-bulk-count">0 selected</span>
+          <button type="button" class="kb-btn kb-btn-sm" id="kbBulkSelectAllBtn" data-i18n-copy>Select All</button>
+          <button type="button" class="kb-btn kb-btn-sm" data-bulk-op="verify" data-i18n-copy>Verify</button>
+          <button type="button" class="kb-btn kb-btn-sm" data-bulk-op="archive" data-i18n-copy>Archive</button>
+          <button type="button" class="kb-btn kb-btn-sm kb-btn-danger" data-bulk-op="delete" data-i18n-copy>
+            Delete
+          </button>
+          <button type="button" class="kb-btn kb-btn-sm kb-btn-ghost" id="kbBulkClearBtn" data-i18n-copy>Clear</button>
         </div>
+
         <div id="kbListContainer" class="kb-scroll"></div>
       </section>
 
-      <!-- Right: Detail / Editor / Provenance / Revisions / Duplicates -->
-      <section class="kb-pane">
-        <div id="kbDetailPane" style="display: flex; flex-direction: column; flex: 1; min-height: 0">
-          <div class="kb-detail-header">
-            <strong id="kbDetailHeading">Select or create a knowledge entry</strong>
-            <div id="kbDetailActions" class="kb-row"></div>
+      <div id="kbListResizer" class="kb-resizer" role="separator" aria-orientation="vertical" aria-label="Resize list pane"></div>
+
+      <!-- Right: Detail Overview / Editor / Revisions / Duplicates -->
+      <section class="kb-pane kb-detail-pane" aria-label="Knowledge entry details">
+        <div class="kb-detail-header">
+          <div class="kb-detail-title-wrap">
+            <strong id="kbDetailHeading" class="kb-detail-heading" data-i18n-copy>
+              Select or create a knowledge entry
+            </strong>
+            <span id="kbDirtyBadge" class="kb-dirty-badge" hidden data-i18n-copy>Unsaved</span>
           </div>
-          <div id="kbReviewBanner" class="kb-review-banner" hidden></div>
-          <div id="kbDetailBody" class="kb-scroll"></div>
+          <div id="kbDetailActions" class="kb-row"></div>
         </div>
+
+        <div id="kbDetailTabs" class="kb-detail-tabs" role="tablist" hidden>
+          <button type="button" class="kb-detail-tab active" role="tab" data-detail-tab="overview">
+            <i class="fas fa-eye" aria-hidden="true"></i>
+            <span data-i18n-copy>Overview</span>
+          </button>
+          <button type="button" class="kb-detail-tab" role="tab" data-detail-tab="edit">
+            <i class="fas fa-pen" aria-hidden="true"></i>
+            <span data-i18n-copy>Edit</span>
+          </button>
+          <button type="button" class="kb-detail-tab" role="tab" data-detail-tab="revisions">
+            <i class="fas fa-history" aria-hidden="true"></i>
+            <span data-i18n-copy>Revisions</span>
+            <span id="kbRevCountBadge" class="kb-badge" hidden>0</span>
+          </button>
+        </div>
+
+        <div id="kbReviewBanner" class="kb-review-banner" hidden></div>
+        <div id="kbDetailBody" class="kb-detail-body"></div>
       </section>
     </main>
 
     <footer class="kb-status-bar">
-      <span id="kbStatusText">Ready</span>
+      <span id="kbStatusText" data-i18n-copy>Ready</span>
       <span id="kbHealthText"></span>
     </footer>
 
