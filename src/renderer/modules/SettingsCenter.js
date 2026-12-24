@@ -50,6 +50,7 @@ class SettingsCenter {
     literature: { native: true, aliasModalId: 'literatureSettingsModal' },
     external: { modalId: 'externalToolsModal', saveButton: '#saveExternalTools' },
     blast: { native: true },
+    backupRecovery: { native: true },
     plugins: {
       modalId: 'pluginManagementModal',
       saveButton: '#savePluginSettings',
@@ -374,6 +375,15 @@ class SettingsCenter {
       icon: 'fa-database',
       description: 'Workspace storage health, file caching and its size limit.',
       keywords: ['storage', 'cache', 'clear cache', 'sqlite', '缓存', '存储'],
+    },
+    {
+      id: 'projects.backup-recovery',
+      group: 'projects',
+      host: 'backupRecovery',
+      label: 'Backup & Recovery',
+      icon: 'fa-box-archive',
+      description: 'Verify project metadata and context backups, and restore independent copies.',
+      keywords: ['backup', 'recovery', 'retention', 'restore', 'project', '备份', '恢复'],
     },
     {
       id: 'system.security',
@@ -1021,6 +1031,9 @@ class SettingsCenter {
           break;
         case 'literature':
           this.renderLiterature();
+          break;
+        case 'backupRecovery':
+          await this.renderBackupRecovery();
           break;
         case 'blast':
           this.renderBlastStatus();
@@ -1999,6 +2012,30 @@ class SettingsCenter {
           count: input.value,
         });
       });
+    } else if (hostId === 'backupRecovery') {
+      body.innerHTML = `
+        <div class="settings-section">
+          <h4 data-i18n="settings:backupRecovery.heading">Project Metadata &amp; Context Backup</h4>
+          <p class="help-text" data-i18n="settings:backupRecovery.scopeHelp">Back up saved project metadata and optional project-linked chats, analysis summaries, memory and knowledge. Source-file bytes, application settings, credentials, revisions and embeddings are not included. Recovery creates independent catalog copies; files must be relinked manually. Backups are not encrypted. Save preferences before running a backup.</p>
+          <div class="form-group"><label data-i18n="settings:backupRecovery.location">Backup location</label><p id="recoveryLocation">Not selected</p>
+            <button type="button" class="btn btn-secondary" data-recovery-action="choose-location" data-i18n="settings:backupRecovery.choose">Choose folder…</button></div>
+          <div class="form-group"><label for="recoveryScope" data-i18n="settings:backupRecovery.scope">Scope</label><select id="recoveryScope" class="input-full"><option value="all" data-i18n="settings:backupRecovery.all">All projects</option><option value="project" data-i18n="settings:backupRecovery.one">One project</option></select></div>
+          <div class="form-group"><label for="recoveryProject" data-i18n="settings:backupRecovery.project">Project</label><select id="recoveryProject" class="input-full"></select></div>
+          <label><input id="recoveryContext" type="checkbox"> <span data-i18n="settings:backupRecovery.context">Include project chat, analysis summaries, memory and knowledge</span></label>
+          <div class="form-group"><label><input id="recoveryAutomatic" type="checkbox"> <span data-i18n="settings:backupRecovery.automatic">Automatically back up while CodeXomics is running (off by default)</span></label></div>
+          <div class="form-group"><label for="recoveryInterval" data-i18n="settings:backupRecovery.frequency">Frequency</label><select id="recoveryInterval" class="input-full"><option value="1" data-i18n="settings:backupRecovery.daily">Daily</option><option value="7" data-i18n="settings:backupRecovery.weekly">Weekly</option></select></div>
+          <div class="form-group"><label for="recoveryRetention" data-i18n="settings:backupRecovery.retention">Retain automatic backups</label><input class="input-full" id="recoveryRetention" type="number" min="1" max="30" step="1"><small class="help-text" data-i18n="settings:backupRecovery.retentionHelp">Only application-owned, unmodified automatic backups in the selected folder are eligible for pruning. Manual backups are never removed.</small></div>
+          <div class="settings-center-button-row">
+            <button type="button" class="btn btn-primary" data-recovery-action="configure" data-i18n="settings:backupRecovery.save">Save backup preferences</button>
+            <button type="button" class="btn btn-secondary" data-recovery-action="run" data-i18n="settings:backupRecovery.now">Back up now</button>
+            <button type="button" class="btn btn-secondary" data-recovery-action="restore" data-i18n="settings:backupRecovery.restore">Verify / restore backup…</button>
+          </div>
+          <p id="recoveryLast" class="help-text"></p><p role="status" class="settings-center-inline-status" id="recoveryStatus"></p>
+        </div>`;
+      body.addEventListener('click', event => {
+        const action = event.target.closest('[data-recovery-action]')?.dataset.recoveryAction;
+        if (action) void this.runBackupRecoveryAction(body, action);
+      });
     } else if (hostId === 'blast') {
       body.innerHTML = `
         <div class="settings-section">
@@ -2053,6 +2090,62 @@ class SettingsCenter {
         documents && name?.success && window.path?.join ? window.path.join(documents, name.directoryName) : fallback;
     }
     mode.value = result.importMode;
+  }
+
+  async renderBackupRecovery() {
+    const body = this.hostElements.get('backupRecovery');
+    const result = await window.ipcRenderer.invoke('backup-recovery:status');
+    if (!result?.success) throw new Error(result?.error || 'Unable to read backup preferences');
+    body.querySelector('#recoveryLocation').textContent = result.directory || 'Not selected';
+    const projectSelect = body.querySelector('#recoveryProject');
+    projectSelect.replaceChildren();
+    for (const project of result.projects) {
+      const option = document.createElement('option');
+      option.value = project.id;
+      option.textContent = project.name;
+      projectSelect.appendChild(option);
+    }
+    body.querySelector('#recoveryScope').value = result.scope;
+    if (result.projectId) projectSelect.value = result.projectId;
+    body.querySelector('#recoveryContext').checked = result.context;
+    body.querySelector('#recoveryAutomatic').checked = result.automatic;
+    body.querySelector('#recoveryInterval').value = String(result.intervalDays);
+    body.querySelector('#recoveryRetention').value = String(result.retention);
+    body.querySelector('#recoveryLast').textContent = result.lastError ? `Last backup error: ${result.lastError}` : result.lastSuccess ? `Last successful backup: ${new Date(result.lastSuccess).toLocaleString()}` : 'No backup created yet';
+  }
+
+  async runBackupRecoveryAction(body, action) {
+    const status = body.querySelector('#recoveryStatus');
+    const buttons = [...body.querySelectorAll('[data-recovery-action]')];
+    if (buttons.some(button => button.disabled)) return;
+    buttons.forEach(button => { button.disabled = true; });
+    status.textContent = 'Working…';
+    try {
+      if (action === 'configure') {
+        const saved = await window.ipcRenderer.invoke('backup-recovery:configure', {
+          scope: body.querySelector('#recoveryScope').value,
+          projectId: body.querySelector('#recoveryProject').value,
+          context: body.querySelector('#recoveryContext').checked,
+          automatic: body.querySelector('#recoveryAutomatic').checked,
+          intervalDays: Number(body.querySelector('#recoveryInterval').value),
+          retention: Number(body.querySelector('#recoveryRetention').value),
+        });
+        if (!saved?.success) throw new Error(saved?.error || 'Could not save backup preferences');
+      }
+      const result = action === 'configure' ? { success: true } : await window.ipcRenderer.invoke(`backup-recovery:${action}`);
+      if (!result?.success) throw new Error(result?.error || 'Backup operation failed');
+      if (action === 'choose-location') {
+        if (!result.canceled) body.querySelector('#recoveryLocation').textContent = result.directory;
+      } else if (!result.canceled) {
+        await this.renderBackupRecovery();
+      }
+      status.textContent = result.canceled ? 'Canceled; no changes made.' : action === 'run' ? `Verified backup saved: ${result.path}${result.retentionWarning ? ` (Retention warning: ${result.retentionWarning})` : ''}` :
+        action === 'restore' ? `Restored ${result.restored.length} independent project copies.` : 'Preferences saved.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+    }
   }
 
   renderLiterature() {

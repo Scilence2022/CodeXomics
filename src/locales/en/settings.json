@@ -270,6 +270,26 @@
     "actions": "Sequence Edits",
     "fileScope": "These settings apply to one loaded file track only."
   },
+  "backupRecovery": {
+    "heading": "Project Metadata & Context Backup",
+    "scopeHelp": "Back up saved project metadata and optional project-linked chats, analysis summaries, memory and knowledge. Source-file bytes, application settings, credentials, revisions and embeddings are not included. Recovery creates independent catalog copies; files must be relinked manually. Backups are not encrypted. Save preferences before running a backup.",
+    "location": "Backup location",
+    "choose": "Choose folder…",
+    "scope": "Scope",
+    "all": "All projects",
+    "one": "One project",
+    "project": "Project",
+    "context": "Include project chat, analysis summaries, memory and knowledge",
+    "automatic": "Automatically back up while CodeXomics is running (off by default)",
+    "frequency": "Frequency",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "retention": "Retain automatic backups",
+    "retentionHelp": "Only application-owned, unmodified automatic backups in the selected folder are eligible for pruning. Manual backups are never removed.",
+    "save": "Save backup preferences",
+    "now": "Back up now",
+    "restore": "Verify / restore backup…"
+  },
   "groups": {
     "general": "General",
     "view": "Genome View",
@@ -398,6 +418,10 @@
       }
     },
     "projects": {
+      "backup-recovery": {
+        "title": "Backup & Recovery",
+        "description": "Verify project metadata and context backups, and restore independent copies."
+      },
       "general": {
         "title": "Projects",
         "description": "Defaults for future new projects and interactive file imports."

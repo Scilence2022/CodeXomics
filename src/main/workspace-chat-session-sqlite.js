@@ -176,6 +176,7 @@ function execute(db, request) {
       const current = existingRow ? JSON.parse(existingRow.payload_json) : null;
       const conflict = (input.expectedRevision ?? 0) !== (current?.revision ?? 0);
       const existing = conflict ? null : current;
+      if (input.preserveExisting === true && !existing && db.prepare('SELECT COUNT(*) AS count FROM sessions').get().count >= MAX_SESSIONS) throw new Error('Chat capacity reached; existing sessions preserved');
       const messages = normalizeMessages(input.messages);
       const copiedFrom = conflict ? requestedId : existing?.copiedFrom;
       const summaries = [...normalizeSummaries(input.summaries ?? existing?.summaries).values()];

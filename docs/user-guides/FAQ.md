@@ -260,10 +260,9 @@ Yes:
 
 ### How do I backup projects?
 
-- **Manual backup**: File → Export Project
-- **Auto-backup**: Enable in settings for automatic backups
-- **Version control**: Projects maintain change history
-- **Cloud sync**: Use cloud storage for backup
+- **Project metadata and context**: Settings → Projects & Storage → Backup & Recovery creates verified local backups, with optional scheduled backups and explicit recovery as independent project copies.
+- **Source files**: Keep a separate filesystem backup of the data files. Project recovery backups preserve file references and availability counts, not file contents.
+- See [Project backup and recovery](PROJECT_BACKUP_RECOVERY.md) for scope, retention and restore details.
 
 ### Can I work on multiple projects?
 

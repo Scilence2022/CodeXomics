@@ -790,7 +790,7 @@ function registerIpcHandlers(deps) {
     getCurrentMainWindow,
     BrowserWindow,
   });
-  registerWorkspaceChatIpcHandlers({
+  const workspaceChat = registerWorkspaceChatIpcHandlers({
     ipcMain,
     app,
     dialog,
@@ -817,6 +817,8 @@ function registerIpcHandlers(deps) {
   });
 
   return {
+    workspaceChatSessionStore: workspaceChat?.store,
+    workspaceAnalysisRunStore: workspaceChat?.runStore,
     /**
      * Start building the tool registry snapshot while the first genome window
      * is still loading. Parsing ~200 YAML descriptors takes ~150 ms; done here

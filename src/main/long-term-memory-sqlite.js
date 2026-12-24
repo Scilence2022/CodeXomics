@@ -163,6 +163,8 @@ function normalizeProvenance(raw) {
     'analysisRunId',
     'dgrTaskId',
     'capturedAt',
+    'recoverySourceId',
+    'recoveryOriginalInjectionPolicy',
   ];
   const out = {};
   for (const key of allowed) {

@@ -201,6 +201,7 @@ class WorkspaceChatSessionStore {
       // or resurrect a deleted ID. Keep the entire local transcript as a copy.
       const conflict = (input.expectedRevision ?? 0) !== (current?.revision ?? 0);
       const existing = conflict ? null : current;
+      if (input.preserveExisting === true && !existing && sessions.length >= MAX_SESSIONS) throw new Error('Chat capacity reached; existing sessions preserved');
       const messages = normalizeMessages(input.messages);
       const copiedFrom = conflict ? requestedId : existing?.copiedFrom;
       const summaries = [...normalizeSummaries(input.summaries ?? existing?.summaries).values()];
