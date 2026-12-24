@@ -41,6 +41,7 @@ class SettingsCenter {
     llm: { modalId: 'llmConfigModal', saveButton: '#saveLLMConfigBtn' },
     chatbox: { modalId: 'chatboxSettingsModal', saveButton: '#chatboxSaveSettingsBtn' },
     agents: { modalId: 'multiAgentSettingsModal', saveButton: '#saveMultiAgentSettingsBtn' },
+    skills: { modalId: 'skillsSettingsModal' },
     memory: { modalId: 'memorySettingsModal', saveButton: '#saveMemorySettingsBtn' },
     knowledge: { modalId: 'knowledgeSettingsModal', saveButton: '#saveKnowledgeSettingsBtn' },
     mcp: { modalId: 'mcpSettingsModal', saveButton: '#saveMCPSettingsBtn' },
@@ -233,12 +234,11 @@ class SettingsCenter {
       id: 'ai.agents',
       group: 'ai',
       host: 'agents',
-      label: 'Agents & Skills',
+      label: 'Agents',
       icon: 'fa-users-gear',
-      description: 'Agent mode, generation, execution limits, runtime context and skills.',
+      description: 'Agent mode, generation, execution limits and runtime context.',
       keywords: [
         'agent',
-        'skills',
         'temperature',
         'sampling',
         'reasoning',
@@ -246,11 +246,19 @@ class SettingsCenter {
         'runtime cache',
         'rounds',
         '智能体',
-        '技能',
         '温度',
         '采样温度',
         '上下文',
       ],
+    },
+    {
+      id: 'ai.skills',
+      group: 'ai',
+      host: 'skills',
+      label: 'Skills',
+      icon: 'fa-list-check',
+      description: 'Manage installed and user-defined reusable assistant workflows.',
+      keywords: ['skills', 'workflow', 'built-in', 'user skills', 'skill directory', '技能', '工作流', '自定义技能'],
     },
     {
       id: 'ai.memory',
@@ -767,7 +775,7 @@ class SettingsCenter {
 
   getPane(paneId) {
     // Restore the nearest existing page for saved selections from older builds.
-    const id = paneId === 'system.memory' ? 'view.visualization' : paneId;
+    const id = paneId === 'system.memory' ? 'view.visualization' : paneId === 'skills' ? 'ai.skills' : paneId;
     return SettingsCenter.PANES.find(pane => pane.id === id) || null;
   }
 
@@ -782,11 +790,11 @@ class SettingsCenter {
     if (!this.modal) return false;
 
     if (paneId === 'skills') {
-      paneId = 'ai.agents';
-      options = { ...options, tab: 'skills' };
+      paneId = 'ai.skills';
+      options = { ...options, tab: undefined };
     }
     // Older callers requested these as internal tabs of Agents & Skills.
-    if (paneId === 'ai.agents' && ['memory', 'knowledge'].includes(options.tab)) {
+    if (paneId === 'ai.agents' && ['skills', 'memory', 'knowledge'].includes(options.tab)) {
       paneId = 'ai.' + options.tab;
       options = { ...options, tab: undefined };
     }
@@ -915,6 +923,7 @@ class SettingsCenter {
       if (hostId === 'literature') this.renderLiterature();
       if (hostId === 'blast') this.renderBlastStatus();
       if (hostId === 'memory') window.storageMemorySettingsManager?.refreshMemoryList?.();
+      if (hostId === 'skills') await this.loadHost(hostId, pane, options);
       if (hostId === 'views') window.genomeBrowser?.viewManager?.startCacheStatsPolling?.();
       if (hostId === 'tracks' && options.trackType) {
         const modal = this.adoptedModals.get(hostId);
@@ -966,6 +975,10 @@ class SettingsCenter {
             window.multiAgentSettingsManager.currentTab = options.tab;
           }
           window.multiAgentSettingsManager?.showModal?.();
+          break;
+        case 'skills':
+          if (!window.skillsSettingsManager) throw new Error('Skills settings are still starting up');
+          await window.skillsSettingsManager.render();
           break;
         case 'memory':
         case 'knowledge':
@@ -1151,7 +1164,6 @@ class SettingsCenter {
     if (hostId === 'general' && (element.id === 'languageSelect' || element.closest('#toolbar-tab, #about-tab'))) {
       return false;
     }
-    if (hostId === 'agents' && element.closest('#skills-tab')) return false;
     // Record CRUD has its own immediate, domain-scoped controls. Never include
     // search/filter/import/classification drafts in the global preference snapshot.
     if (hostId === 'memory' && element.closest('[data-memory-management]')) return false;

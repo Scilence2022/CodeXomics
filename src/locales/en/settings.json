@@ -337,8 +337,12 @@
         "description": "What the chat shows, how it responds and the welcome examples."
       },
       "agents": {
-        "title": "Agents & Skills",
-        "description": "Agent mode, generation, execution limits, runtime context and skills."
+        "title": "Agents",
+        "description": "Agent mode, generation, execution limits and runtime context."
+      },
+      "skills": {
+        "title": "Skills",
+        "description": "Manage installed and user-defined reusable assistant workflows."
       },
       "memory": {
         "title": "Memory",

@@ -7962,7 +7962,6 @@ Supported formats:
             <button class="tab-button" data-tab="execution" data-i18n-copy>Execution</button>
             <button class="tab-button" data-tab="context" data-i18n-copy>Context</button>
             <button class="tab-button" data-tab="runtime" data-i18n-copy>Runtime Cache</button>
-            <button class="tab-button" data-tab="skills" data-i18n-copy>Skills</button>
           </div>
 
           <div class="multi-agent-content">
@@ -7971,7 +7970,7 @@ Supported formats:
               <div class="form-section">
                 <h4 data-i18n-copy>🤖 Execution Mode</h4>
                 <p class="help-text" data-i18n-copy>
-                  Both modes use the same model, context, memory, and skills settings from the other tabs. The mode only
+                  Both modes use the same model, context, Memory, Knowledge Base, and Skills settings. The mode only
                   changes who executes the tools.
                 </p>
                 <div class="form-group">
@@ -8598,62 +8597,6 @@ Supported formats:
                 </div>
               </div>
             </div>
-
-            <!-- Skills Tab -->
-            <div id="skills-tab" class="tab-content">
-              <div class="form-section">
-                <h4 data-i18n-copy>📚 Agent Skills</h4>
-                <p class="help-text skills-intro" data-i18n-copy>
-                  Skills are expert, multi-step workflows the assistant can load on demand. Only a short index is added
-                  to the prompt; a skill's full workflow is loaded only when it is used.
-                </p>
-                <div class="skills-toolbar">
-                  <input
-                    type="search"
-                    id="skillsSearchInput"
-                    class="input-full skills-search"
-                    placeholder="Filter skills by name, tag, or trigger…"
-                    data-i18n-copy-attrs="placeholder"
-                  />
-                  <button
-                    class="btn btn-secondary"
-                    id="skillsReloadBtn"
-                    title="Rescan skill folders"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                  >
-                    <i class="fas fa-sync"></i> Reload
-                  </button>
-                  <button
-                    class="btn btn-secondary"
-                    id="skillsOpenFolderBtn"
-                    title="Open the user skills folder"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                  >
-                    <i class="fas fa-folder-open"></i> Open Folder
-                  </button>
-                </div>
-                <div id="skillsSummary" class="skills-summary"></div>
-                <div id="skillsDiagnostics" class="skills-diagnostics"></div>
-                <div id="skillsList" class="skills-list">
-                  <div class="skills-empty" data-i18n-copy>Loading skills…</div>
-                </div>
-              </div>
-
-              <div class="form-section">
-                <h4 data-i18n-copy>➕ Adding Your Own Skills</h4>
-                <p class="help-text" data-i18n-copy>
-                  Put a skill in the user skills folder using either layout, then press Reload:
-                </p>
-                <pre class="skills-help-block">
-skills/
-├── my-workflow/
-│   └── SKILL.md        ← name + description frontmatter
-└── my_workflow.md      ← CodeXomics native format</pre
-                >
-              </div>
-            </div>
           </div>
         </div>
 
@@ -8678,6 +8621,70 @@ skills/
         <div class="resize-handle resize-handle-nw"></div>
         <div class="resize-handle resize-handle-se"></div>
         <div class="resize-handle resize-handle-sw"></div>
+      </div>
+    </div>
+
+    <!-- Independent Skills Settings -->
+    <div id="skillsSettingsModal" class="modal">
+      <div class="modal-content multi-agent-settings-modal">
+        <div class="modal-header"><h3 data-i18n-copy>Skills</h3></div>
+        <div class="modal-body multi-agent-content">
+          <div class="form-section" id="skillsSettingsSection">
+            <h4 data-i18n-copy>📚 Agent Skills</h4>
+            <p class="help-text skills-intro" data-i18n-copy>
+              Skills are expert, multi-step workflows the assistant can load on demand. Only a short index is added
+              to the prompt; a skill's full workflow is loaded only when it is used.
+            </p>
+            <p class="help-text" data-i18n-copy>
+              Skill enablement is saved immediately and applies across assistant windows.
+            </p>
+            <div class="skills-toolbar">
+              <input
+                type="search"
+                id="skillsSearchInput"
+                class="input-full skills-search"
+                placeholder="Filter skills by name, tag, or trigger…"
+                data-i18n-copy-attrs="placeholder"
+              />
+              <button
+                class="btn btn-secondary"
+                id="skillsReloadBtn"
+                title="Rescan skill folders"
+                data-i18n-copy
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fas fa-sync"></i> Reload
+              </button>
+              <button
+                class="btn btn-secondary"
+                id="skillsOpenFolderBtn"
+                title="Open the user skills folder"
+                data-i18n-copy
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fas fa-folder-open"></i> Open Folder
+              </button>
+            </div>
+            <div id="skillsSummary" class="skills-summary"></div>
+            <div id="skillsDiagnostics" class="skills-diagnostics"></div>
+            <div id="skillsList" class="skills-list">
+              <div class="skills-empty" data-i18n-copy>Loading skills…</div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <h4 data-i18n-copy>➕ Adding Your Own Skills</h4>
+            <p class="help-text" data-i18n-copy>
+              Put a skill in the user skills folder using either layout, then press Reload:
+            </p>
+            <pre class="skills-help-block">
+skills/
+├── my-workflow/
+│   └── SKILL.md        ← name + description frontmatter
+└── my_workflow.md      ← CodeXomics native format</pre
+            >
+          </div>
+        </div>
       </div>
     </div>
 

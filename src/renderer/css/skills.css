@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Agent Skills - Skills tab of the Multi-Agent Settings modal
+   Agent Skills - independent Settings page
    ========================================================================== */
 
 .skills-intro {
@@ -54,8 +54,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 420px;
-  overflow-y: auto;
+  /* The independent settings page owns scrolling; keep the list in its flow. */
+  min-width: 0;
 }
 
 .skills-empty {

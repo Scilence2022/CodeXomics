@@ -4343,10 +4343,10 @@ class ChatManager {
       }
     });
 
-    // Deep-link to the Skills tab of the Agent Settings modal rather than
+    // Deep-link to the independent Skills settings page rather than
     // duplicating the panel, so there is one place where skills are managed.
     document.getElementById('chatSkillsBtn')?.addEventListener('click', () => {
-      if (!window.settingsCenter?.open('skills')) {
+      if (!window.settingsCenter?.open('ai.skills')) {
         this.showNotification('Skills settings are unavailable in this window', 'warning');
       }
     });
