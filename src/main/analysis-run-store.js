@@ -265,7 +265,7 @@ class AnalysisRunStore {
     return runs.slice(0, capped).map(r => this.toSummary(r));
   }
 
-  async listRunProvenance({ projectId = null, limit = this.maxRuns } = {}) {
+  async listRunProvenance({ projectId = null, limit = this.maxRuns, includeRecordEvidence = false } = {}) {
     await this._writeQueue;
     const capped = Math.trunc(Math.max(1, Math.min(this.maxRuns, Number(limit) || this.maxRuns)));
     let runs = await this._readAll();
@@ -275,6 +275,9 @@ class AnalysisRunStore {
     return runs.slice(0, capped).map(r => ({
       runId: r.runId,
       projectIds: Array.isArray(r.projectIds) ? [...r.projectIds] : [],
+      ...(includeRecordEvidence
+        ? { conversationId: r.conversationId || null, createdAt: r.createdAt || null, sha256: r.sha256 || null }
+        : {}),
       inputs: (Array.isArray(r.inputs) ? r.inputs : []).map(item => ({
         genomeId: typeof item?.genomeId === 'string' ? item.genomeId : null,
         sourceSha256: typeof item?.sourceSha256 === 'string' ? item.sourceSha256 : null,

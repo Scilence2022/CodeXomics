@@ -445,7 +445,11 @@
         <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
         Revision History
       </div>
-      <div class="context-menu-item" onclick="projectManagerWindow.openProjectHistoryModal()" data-i18n-copy>
+      <div
+        class="context-menu-item"
+        onclick="projectManagerWindow.openProjectHistoryModal(projectManagerWindow.currentContextProjectId)"
+        data-i18n-copy
+      >
         <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
         Linked History
       </div>
@@ -637,14 +641,9 @@
               type="text"
               id="projectHistoryGenomeIdInput"
               class="form-control"
-              placeholder="Optional genomeId..."
+              placeholder="Catalog source ID..."
             />
-            <input
-              type="text"
-              id="projectHistoryShaInput"
-              class="form-control"
-              placeholder="Optional source SHA-256..."
-            />
+            <input type="text" id="projectHistoryShaInput" class="form-control" placeholder="Reference SHA-256..." />
             <button
               class="btn btn-secondary"
               onclick="projectManagerWindow.filterProjectHistoryFromModal()"
