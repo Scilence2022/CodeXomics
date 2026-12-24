@@ -799,6 +799,13 @@ class KnowledgeBaseManager {
     }
   }
 
+  clearReviewBanner(banner) {
+    if (!banner) return;
+    banner.hidden = true;
+    // Discard actions bound to the previous entry, not merely their visibility.
+    banner.replaceChildren();
+  }
+
   renderEmptyDetail() {
     const heading = document.getElementById('kbDetailHeading');
     const actions = document.getElementById('kbDetailActions');
@@ -812,7 +819,7 @@ class KnowledgeBaseManager {
     heading.textContent = this.t('Select or create a knowledge entry');
     actions.textContent = '';
     if (tabs) tabs.hidden = true;
-    if (banner) banner.hidden = true;
+    this.clearReviewBanner(banner);
     body.textContent = '';
 
     const empty = document.createElement('div');
@@ -932,9 +939,8 @@ class KnowledgeBaseManager {
     actions.append(pinBtn, archiveBtn, delBtn);
 
     // Review banner
+    this.clearReviewBanner(banner);
     if (entry.pendingUpdate || entry.status === 'pending_review' || entry.status === 'ai_extracted') {
-      banner.hidden = false;
-      banner.textContent = '';
       const msg = document.createElement('div');
       msg.textContent = entry.pendingUpdate
         ? `Proposed AI update (${entry.pendingUpdate.changeNote || 'merge'}): ${entry.pendingUpdate.summary || ''}`
@@ -967,8 +973,7 @@ class KnowledgeBaseManager {
       });
       btnRow.append(approveBtn, rejectBtn);
       banner.append(msg, btnRow);
-    } else {
-      banner.hidden = true;
+      banner.hidden = false;
     }
 
     // Fetch revisions count in background / for revisions tab
@@ -1384,7 +1389,7 @@ class KnowledgeBaseManager {
     heading.textContent = this.t('New Knowledge Entry');
     actions.textContent = '';
     if (tabs) tabs.hidden = true;
-    banner.hidden = true;
+    this.clearReviewBanner(banner);
     body.textContent = '';
 
     if (this.selectedId) {
@@ -1614,7 +1619,7 @@ class KnowledgeBaseManager {
     heading.textContent = this.t('Duplicate Detection & Merge');
     actions.textContent = '';
     if (tabs) tabs.hidden = true;
-    banner.hidden = true;
+    this.clearReviewBanner(banner);
 
     const backBtn = document.createElement('button');
     backBtn.type = 'button';

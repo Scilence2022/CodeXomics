@@ -844,6 +844,11 @@ button:disabled {
   flex-shrink: 0;
 }
 
+/* An author display rule overrides the browser's default hidden styling. */
+.kb-review-banner[hidden] {
+  display: none;
+}
+
 .kb-detail-body {
   flex: 1;
   overflow-y: auto;
