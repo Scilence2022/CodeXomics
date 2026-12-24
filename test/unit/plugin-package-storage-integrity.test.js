@@ -9,7 +9,10 @@ const store = require('../../src/main/plugin-package-store');
 const { inspectPluginPackage } = require('../../src/main/plugin-package-inspector');
 const { registerPluginsIpcHandlers } = require('../../src/main/ipc-plugins');
 const AdmZip = require('adm-zip');
-let root, target, handlers, dialog;
+let root;
+let target;
+let handlers;
+let dialog;
 
 function pkg(version = '1.0.0', data = { 'data.txt': 'inert example' }) {
   return { pluginId: 'sample', installPath: target, manifest: { id: 'sample', version }, data };

@@ -34,7 +34,8 @@ function validateName(name, allowReceipt = false) {
           part === '.' ||
           part === '..' ||
           part.length > 255 ||
-          /[<>:"|?*\u0000-\u001f]/.test(part) ||
+          /[<>:"|?*]/.test(part) ||
+          [...part].some(char => char.charCodeAt(0) < 32) ||
           /[ .]$/.test(part) ||
           /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)
       ) ||
