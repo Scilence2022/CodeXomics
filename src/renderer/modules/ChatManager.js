@@ -1293,7 +1293,7 @@ class ChatManager {
   }
 
   openActionTopic(parameters = {}) {
-    return window.actionReference.open(parameters);
+    return window.actionReference.openForTool(parameters);
   }
 
   /**
@@ -2152,6 +2152,12 @@ class ChatManager {
     }
 
     const multiGenomeScope = scopedWindowIds.length >= 2;
+    const windowLocalActionsTool =
+      ['list_action_reports', 'open_action_topic', 'list_action_test_runs', 'run_action_safety_test'].includes(toolName) ||
+      (toolName === 'list_action_topics' && parameters.include_workspace === true);
+    if (windowLocalActionsTool && multiGenomeScope && !explicitWindowId) {
+      throw new Error('Multiple windows are in scope. Pass an explicit windowId for this Actions workspace request.');
+    }
     let resolvedWindowId = explicitWindowId;
     if (!resolvedWindowId) {
       if (turn.mode === 'selected' && scopedWindowIds.length === 1) {

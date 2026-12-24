@@ -46,13 +46,29 @@ const READ_ONLY_TOOL_NAMES = Object.freeze(
     'blast_get_installation_status',
     'predict_promoter',
     'validate_plugin',
-    'show_action_list',
     'compare_genomes',
   ])
 );
 
+// Molecular Actions is a separate reference/workspace UI, not the legacy queue.
+const EXPLICIT_TOOL_EFFECTS = Object.freeze({
+  list_action_topics: 'read',
+  list_action_reports: 'read',
+  list_action_test_runs: 'read',
+  open_action_topic: 'ui',
+  run_action_safety_test: 'local-audit',
+  show_action_list: 'ui',
+  action_show_action_list: 'ui',
+});
+
+function getExplicitToolEffect(name) {
+  return Object.hasOwn(EXPLICIT_TOOL_EFFECTS, name) ? EXPLICIT_TOOL_EFFECTS[name] : null;
+}
+
 function isReadOnlyToolName(name) {
   if (typeof name !== 'string' || !name) return false;
+  const explicit = getExplicitToolEffect(name);
+  if (explicit) return explicit === 'read';
   if (READ_ONLY_TOOL_NAMES.has(name)) return true;
   if (MUTATING_TOOL_PATTERN.test(name)) return false;
   return READ_ONLY_TOOL_PREFIXES.some(prefix => name.startsWith(prefix));
@@ -67,6 +83,7 @@ function isReadOnlyToolCall(name, parameters) {
 
 const toolSideEffects = {
   isReadOnlyToolName,
+  getExplicitToolEffect,
   isReadOnlyToolCall,
   MUTATING_TOOL_PATTERN,
   READ_ONLY_TOOL_PREFIXES,

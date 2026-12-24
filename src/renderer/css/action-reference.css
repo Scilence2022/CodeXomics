@@ -797,3 +797,37 @@ body.workspace-panel #actionReferenceModal > .modal-content {
     display: none;
   }
 }
+
+/* Keep navigation reachable when the sidebar is manually or responsively hidden. */
+.action-reference .action-reference-layout.sidebar-collapsed .action-workspace > .action-topic {
+  display: block;
+  width: calc(100% - 24px);
+  margin: 10px 12px 0;
+}
+.action-reference .aw-bar > * {
+  min-width: 0;
+}
+.action-reference .aw-inspector {
+  min-width: 0;
+}
+@container actions (min-width: 681px) and (max-width: 940px) {
+  .action-reference .action-reference-layout:has(.aw-inspector:not([hidden])) .aw-sidebar-toggle {
+    display: none;
+  }
+}
+@container actions (max-width: 680px) {
+  .action-reference .aw-status {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 4px 10px;
+    padding: 6px 10px;
+  }
+  .action-reference .aw-genome {
+    flex: 1 1 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .action-reference .aw-name {
+    max-width: 100%;
+  }
+}

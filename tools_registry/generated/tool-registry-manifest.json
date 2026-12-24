@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-24T07:03:01.871Z",
-  "registryHash": "b895482b461ca2e899126ee2c81e711fa48c2d33dd7dbb3b033de8b554edabf9",
+  "generatedAt": "2026-12-24T14:46:22.066Z",
+  "registryHash": "3b12c12870dc0be18498a1d0dfd522c7cc9d0931a574f83a361624ead1e2ef3b",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -27029,7 +27029,7 @@
     {
       "name": "list_action_reports",
       "version": "1.0.0",
-      "description": "List imported Actions reports in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
+      "description": "List imported Actions reports in this window. Returns opaque keys, topic ids, formats, byte sizes, and a window-local report_scope receipt. No contents or filenames.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -27081,7 +27081,8 @@
       },
       "returns": {
         "success": "boolean - Whether the request succeeded",
-        "reports": "array - File metadata for the selected topics"
+        "reports": "array - File metadata for the selected topics",
+        "report_scope": "string - Opaque receipt for opening a report from this inventory"
       },
       "source": "app_registry",
       "sourceFile": "system/list_action_reports.yaml",
@@ -27209,7 +27210,7 @@
         "properties": {
           "include_workspace": {
             "type": "boolean",
-            "description": "Include current Actions workspace pane, topic tabs and last 20 activity events. No filenames, file contents or notes."
+            "description": "Include observed Actions workspace pane, selected report key (if Reports is open), topic tabs and last 20 activity events. No filenames, file contents or notes."
           },
           "query": {
             "type": "string",
@@ -27869,7 +27870,7 @@
     {
       "name": "open_action_topic",
       "version": "1.0.0",
-      "description": "Opens the Actions dialog and changes workspace state. Use only for explicit requests to open a topic, pane or report in the UI. For lookup or current workspace information use list_action_topics. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
+      "description": "Opens the Actions dialog and changes workspace state. Use only for explicit requests to open a topic, pane or report in the UI. For lookup or current workspace information use list_action_topics. Use list_action_reports for report_key and its matching report_scope. Returns verified selected UI state, not report content or foreground focus. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -27923,7 +27924,11 @@
           },
           "report_key": {
             "type": "string",
-            "description": "Optional key returned by list_action_reports for this topic"
+            "description": "Optional key returned by list_action_reports for this topic. Requires the matching report_scope."
+          },
+          "report_scope": {
+            "type": "string",
+            "description": "Opaque receipt from the same list_action_reports result; required when report_key is supplied."
           }
         },
         "required": [
@@ -27933,7 +27938,8 @@
       },
       "returns": {
         "success": "boolean - Whether the request succeeded",
-        "topic": "object - Opened reference topic"
+        "topic": "object - Opened reference topic",
+        "workspace": "object - Verified open, topic id, pane and selected opaque report key"
       },
       "source": "app_registry",
       "sourceFile": "system/open_action_topic.yaml",
@@ -58342,7 +58348,7 @@
     "list_action_reports": {
       "name": "list_action_reports",
       "version": "1.0.0",
-      "description": "List imported Actions reports in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
+      "description": "List imported Actions reports in this window. Returns opaque keys, topic ids, formats, byte sizes, and a window-local report_scope receipt. No contents or filenames.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -58394,7 +58400,8 @@
       },
       "returns": {
         "success": "boolean - Whether the request succeeded",
-        "reports": "array - File metadata for the selected topics"
+        "reports": "array - File metadata for the selected topics",
+        "report_scope": "string - Opaque receipt for opening a report from this inventory"
       },
       "source": "app_registry",
       "sourceFile": "system/list_action_reports.yaml",
@@ -58522,7 +58529,7 @@
         "properties": {
           "include_workspace": {
             "type": "boolean",
-            "description": "Include current Actions workspace pane, topic tabs and last 20 activity events. No filenames, file contents or notes."
+            "description": "Include observed Actions workspace pane, selected report key (if Reports is open), topic tabs and last 20 activity events. No filenames, file contents or notes."
           },
           "query": {
             "type": "string",
@@ -59182,7 +59189,7 @@
     "open_action_topic": {
       "name": "open_action_topic",
       "version": "1.0.0",
-      "description": "Opens the Actions dialog and changes workspace state. Use only for explicit requests to open a topic, pane or report in the UI. For lookup or current workspace information use list_action_topics. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
+      "description": "Opens the Actions dialog and changes workspace state. Use only for explicit requests to open a topic, pane or report in the UI. For lookup or current workspace information use list_action_topics. Use list_action_reports for report_key and its matching report_scope. Returns verified selected UI state, not report content or foreground focus. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -59236,7 +59243,11 @@
           },
           "report_key": {
             "type": "string",
-            "description": "Optional key returned by list_action_reports for this topic"
+            "description": "Optional key returned by list_action_reports for this topic. Requires the matching report_scope."
+          },
+          "report_scope": {
+            "type": "string",
+            "description": "Opaque receipt from the same list_action_reports result; required when report_key is supplied."
           }
         },
         "required": [
@@ -59246,7 +59257,8 @@
       },
       "returns": {
         "success": "boolean - Whether the request succeeded",
-        "topic": "object - Opened reference topic"
+        "topic": "object - Opened reference topic",
+        "workspace": "object - Verified open, topic id, pane and selected opaque report key"
       },
       "source": "app_registry",
       "sourceFile": "system/open_action_topic.yaml",

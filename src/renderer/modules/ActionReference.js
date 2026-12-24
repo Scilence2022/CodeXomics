@@ -673,7 +673,30 @@ function createActionReference() {
   let uiController;
   let lastProduct = null;
   const simulatedProducts = [];
+  let nextRecentResultId = 0;
   let localViewFeatures = [];
+  const SourceContext =
+    typeof module !== 'undefined' && module.exports
+      ? require('./actions/workspace/ActionSourceContext')
+      : window.ActionSourceContext;
+  let localPickerSource = null;
+  let simulationFormSource = null;
+  let productSource = null;
+  function rejectStaleSource(status) {
+    // The caller is inspecting stale UI, not consenting to rebind or retry.
+    resetTransientResults();
+    clearLocalView();
+    localViewFeatures = [];
+    productSource = null;
+    status.textContent = translateCopy('Source context changed. Reopen the topic to refresh its context.');
+    status.classList.add('error');
+  }
+  function productContextCurrent() {
+    if (!lastProduct) return false;
+    if (SourceContext.matches(productSource, window.genomeBrowser) && productSource.status === 'verified') return true;
+    rejectStaleSource(dialog.querySelector('.action-sim-status'));
+    return false;
+  }
 
   function showRun(entry) {
     const output = dialog.querySelector('.test-output');
@@ -766,6 +789,20 @@ function createActionReference() {
 
   const topicButtons = new Map();
   let currentPane = 'overview';
+  // Preserve only presentation state; never save input values or results in topic tabs.
+  const viewScroll = new Map();
+  let viewScrollKey = null;
+
+  function rememberScroll() {
+    if (viewScrollKey !== null && dialog) {
+      viewScroll.set(viewScrollKey, dialog.querySelector('.action-body').scrollTop);
+    }
+  }
+
+  function restoreScroll() {
+    viewScrollKey = ['library', 'history'].includes(currentPane) ? currentPane : `${activeId}:${currentPane}`;
+    dialog.querySelector('.action-body').scrollTop = viewScroll.get(viewScrollKey) || 0;
+  }
 
   function updateHeading() {
     if (!dialog) return;
@@ -802,6 +839,7 @@ function createActionReference() {
   }
 
   function showPane(name) {
+    rememberScroll();
     currentPane = name;
     workspace.pane(name);
     for (const button of dialog.querySelectorAll('[data-pane]')) {
@@ -809,7 +847,7 @@ function createActionReference() {
     }
     for (const panel of dialog.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
     updateHeading();
-    dialog.querySelector('.action-body').scrollTop = 0;
+    restoreScroll();
   }
 
   function updateNotes() {
@@ -914,6 +952,7 @@ function createActionReference() {
 
   function clearLocalView() {
     dialog.querySelector('.action-local-status').textContent = '';
+    dialog.querySelector('.action-local-status').classList.remove('error');
     const output = dialog.querySelector('.action-local-sequence');
     output.textContent = '';
     output.hidden = true;
@@ -935,11 +974,21 @@ function createActionReference() {
         sequence: browser.exportManager.extractFeatureSequence(sequence, validFeature),
       };
     }
-    return { browser, chromosome, sequence, topology, features, feature };
+    return {
+      browser,
+      chromosome,
+      sequence,
+      topology,
+      features,
+      feature,
+      sourceContext: SourceContext.capture(browser),
+    };
   }
 
   function clearSimulationOutput() {
     lastProduct = null;
+    // The other view holds a cloned preview, not the same DOM node.
+    window.genomeBrowser?.plasmidView?.showProductPreview?.(null);
     dialog.querySelector('.action-product-preview')?.remove();
     const status = dialog.querySelector('.action-sim-status');
     status.textContent = '';
@@ -951,6 +1000,28 @@ function createActionReference() {
     seq.textContent = '';
     seq.hidden = true;
     dialog.querySelector('.action-sim-export').hidden = true;
+  }
+
+  function resetTransientResults() {
+    simulatedProducts.length = 0;
+    if (!dialog) return;
+    for (const group of dialog.querySelectorAll('[data-action-recent-results]')) group.remove();
+    clearSimulationOutput();
+  }
+
+  function resetNotebookUI() {
+    resetTransientResults();
+    viewScroll.clear();
+    viewScrollKey = null;
+    // Rebuild defaults, not the old notebook's input values.
+    if (activeId) renderSimulationForm(actionSimulations.get(activeId));
+    dialog.querySelector('.action-body').scrollTop = 0;
+  }
+
+  function inputChanged() {
+    if (!lastProduct) return;
+    clearSimulationOutput();
+    dialog.querySelector('.action-sim-status').textContent = translateCopy('Result cleared because inputs changed.');
   }
 
   function updateConditionalFields() {
@@ -1201,8 +1272,9 @@ function createActionReference() {
     if (simulatedProducts.length) {
       const group = document.createElement('optgroup');
       group.label = translateCopy('Recent simulations');
-      simulatedProducts.forEach((item, index) => {
-        group.append(new Option(`${item.name} (${item.sequence.length.toLocaleString()} bp)`, `sim:${index}`));
+      group.dataset.actionRecentResults = 'true';
+      simulatedProducts.forEach(item => {
+        group.append(new Option(`${item.name} (${item.sequence.length.toLocaleString()} bp)`, `sim:${item.id}`));
       });
       select.append(group);
     }
@@ -1226,10 +1298,16 @@ function createActionReference() {
     select.onchange = () => {
       const token = select.value;
       if (!token) return;
+      if (!SourceContext.matches(ctx.sourceContext, window.genomeBrowser)) {
+        select.value = '';
+        rejectStaleSource(dialog.querySelector('.action-sim-status'));
+        return;
+      }
       let header = '';
       let sequence = '';
       if (token.startsWith('sim:')) {
-        const item = simulatedProducts[Number(token.slice(4))];
+        // A newer result can reorder or evict the bounded cache. Never resolve by list index.
+        const item = simulatedProducts.find(candidate => String(candidate.id) === token.slice(4));
         if (item) {
           header = item.name;
           sequence = item.sequence;
@@ -1285,6 +1363,12 @@ function createActionReference() {
       select.add(new Option(formatFeatureLabel(feat, index), String(index)));
     });
     select.onchange = () => {
+      if (!select.value) return;
+      if (!SourceContext.matches(ctx.sourceContext, window.genomeBrowser)) {
+        select.value = '';
+        rejectStaleSource(dialog.querySelector('.action-sim-status'));
+        return;
+      }
       const feat = ordered[Number(select.value)];
       if (!feat) return;
       const start = Math.max(1, Number(feat.start) || 1);
@@ -1308,8 +1392,10 @@ function createActionReference() {
   function renderSimulationForm(spec) {
     const container = dialog.querySelector('.action-sim-fields');
     container.replaceChildren();
+    simulationFormSource = null;
     if (!spec) return;
     const ctx = readBrowserContext();
+    simulationFormSource = ctx.sourceContext;
     const hasPrimerFields = spec.fields.some(field => field.picker === 'primer');
     const library = hasPrimerFields ? readPrimerLibrary() : null;
     const controlsByField = new Map();
@@ -1405,6 +1491,7 @@ function createActionReference() {
     const title = dialog.querySelector('.topic-heading').textContent;
     caption.textContent = [
       translateCopy('Simulation result'),
+      translateCopy('Read-only preview'),
       title,
       translateCopy(circular ? 'Circular' : 'Linear'),
       `${length.toLocaleString()} bp`,
@@ -1448,15 +1535,19 @@ function createActionReference() {
   function runSimulationUI() {
     clearSimulationOutput();
     const status = dialog.querySelector('.action-sim-status');
-    const map = window.genomeBrowser?.plasmidView;
-    map?.showProductPreview?.(null);
+    if (!SourceContext.matches(simulationFormSource, window.genomeBrowser)) {
+      rejectStaleSource(status);
+      return;
+    }
     try {
       const inputs = collectSimulationInputs();
       const ctx = readBrowserContext();
       const product = Cloning.run(activeId, inputs, ctx);
       lastProduct = product;
-      if (product?.sequence) {
+      productSource = ctx.sourceContext;
+      if (product?.sequence && productSource.status === 'verified') {
         simulatedProducts.unshift({
+          id: ++nextRecentResultId,
           name: product.name || `${activeId}-product`,
           sequence: product.sequence,
           topology: product.topology,
@@ -1466,8 +1557,10 @@ function createActionReference() {
       }
       const preview = buildProductPreview(product);
       status.before(preview);
-      map?.showProductPreview?.(preview);
       status.textContent = (product.summary || []).join('\n');
+      if (productSource.status !== 'verified') {
+        status.textContent += '\n' + translateCopy('Unverified source (preview only)');
+      }
       const detail = dialog.querySelector('.action-sim-detail');
       if (product.detail?.length) {
         for (const line of product.detail) {
@@ -1488,35 +1581,17 @@ function createActionReference() {
             })}`
           : '');
       seqEl.hidden = false;
-      dialog.querySelector('.action-sim-export').hidden = false;
-      const loadBtn = dialog.querySelector('.sim-load-browser');
-      loadBtn.hidden = !ctx.browser?.fileManager?.parseGenBank;
+      dialog.querySelector('.action-sim-export').hidden = productSource.status !== 'verified';
     } catch (error) {
       status.textContent = translateCopy(error.message);
       status.classList.add('error');
     }
   }
 
-  async function loadProductInBrowser() {
-    if (!lastProduct) return;
-    const browser = typeof window !== 'undefined' ? window.genomeBrowser : null;
-    const fileManager = browser?.fileManager;
-    if (!fileManager?.parseGenBank) return;
-    const genbank = Cloning.toGenBank(lastProduct);
-    const filename = `${lastProduct.name || 'product'}.gbk`;
-    fileManager.currentFile = {
-      path: null,
-      name: filename,
-      data: genbank,
-      info: { name: filename, size: genbank.length },
-    };
-    await fileManager.parseGenBank();
-    dialog.close();
-  }
-
   function renderLocalFeaturePicker(id) {
     const select = dialog.querySelector('.action-local-feature');
     localViewFeatures = [];
+    localPickerSource = SourceContext.capture(window.genomeBrowser);
     select.replaceChildren();
     if (!id || id === 'linearize') {
       select.hidden = true;
@@ -1551,6 +1626,10 @@ function createActionReference() {
     const browser = window.genomeBrowser;
     const chromosome = browser?.currentChromosome;
     const sequence = browser?.currentSequence?.[chromosome];
+    if (!SourceContext.matches(localPickerSource, browser)) {
+      rejectStaleSource(status);
+      return;
+    }
     if (!sequence) {
       status.textContent = translateCopy('Load a sequence record in the current genome tab first.');
       return;
@@ -1563,6 +1642,13 @@ function createActionReference() {
       }
       const featureSelect = dialog.querySelector('.action-local-feature');
       const pickedFeature = !featureSelect.hidden ? localViewFeatures[Number(featureSelect.value)] || null : null;
+      if (
+        !featureSelect.hidden &&
+        (!pickedFeature || !browser.currentAnnotations?.[chromosome]?.includes(pickedFeature))
+      ) {
+        rejectStaleSource(status);
+        return;
+      }
       const selected = browser.selectedGene?.gene;
       const source = selected?._genbankSourceFeature || selected;
       const browserFeature = source && browser.currentAnnotations?.[chromosome]?.includes(source) ? source : null;
@@ -1714,8 +1800,11 @@ function createActionReference() {
         workspace.hideShare();
         dialog.classList.remove('show');
         uiController?.abort();
+        rememberScroll();
+        viewScrollKey = null;
         clearLocalView();
-        clearSimulationOutput();
+        resetTransientResults();
+        dialog.querySelector('.action-sim-fields').replaceChildren();
         clearPreview();
       }
     };
@@ -1725,10 +1814,72 @@ function createActionReference() {
     window.addEventListener('app-language-changed', () => applyLanguageUI());
   }
 
+  // An opaque, window-local report inventory receipt binds a tool's report
+  // selection to the very objects it listed. No local paths, notebook names,
+  // report contents or source data are returned in the receipt.
+  let reportScope = null;
+
+  function scopeState() {
+    const browser = window.genomeBrowser;
+    return {
+      browser,
+      windowId: browser?.windowId,
+      loadId: browser?.genomeLoadId,
+      record: browser?.currentChromosome,
+      recordStore: browser?.currentSequence,
+      notebook: workspace?.name,
+      revision: workspace?.revision,
+      entries: Array.from(reports, ([key, report]) => [key, report, report.file]),
+    };
+  }
+
+  function sameScope(left, right) {
+    return (
+      ['browser', 'windowId', 'loadId', 'record', 'recordStore', 'notebook', 'revision'].every(
+        field => left[field] === right[field]
+      ) &&
+      left.entries.length === right.entries.length &&
+      left.entries.every(
+        ([key, report, file], i) =>
+          key === right.entries[i][0] && report === right.entries[i][1] && file === right.entries[i][2]
+      )
+    );
+  }
+
+  function unavailableWorkspace() {
+    if (!workspace?.busy && !window.genomeBrowser?.fileManager?.isLoadingGenome) return null;
+    reportScope = null;
+    return { success: false, code: 'WORKSPACE_BUSY', error: 'Workspace or source is changing. Wait and check again.' };
+  }
+
+  function displayedWorkspace() {
+    const pane = dialog?.querySelector('[data-panel]:not([hidden])')?.dataset.panel || null;
+    const open = Boolean(dialog?.open && dialog?.isConnected && !dialog.hidden);
+    const topic = dialog?.querySelector('.action-topic')?.value || null;
+    const reportKey = open && pane === 'reports' ? dialog.querySelector('.report-list')?.value || null : null;
+    return {
+      open,
+      id: open ? topic : activeId || null,
+      pane: open ? pane : null,
+      report_key: reportKey && reports.get(reportKey)?.id === topic ? reportKey : null,
+    };
+  }
+
   return {
     runSafetyTest,
     listTestRuns: input => simulator.list(input),
     isOpen: () => Boolean(dialog?.open),
+    refreshSourceContext() {
+      if (!dialog?.open) return;
+      const source = simulationFormSource || localPickerSource;
+      if (source && !SourceContext.matches(source, window.genomeBrowser)) {
+        const status = simulationFormSource
+          ? dialog.querySelector('.action-sim-status')
+          : dialog.querySelector('.action-local-status');
+        rejectStaleSource(status);
+      }
+      workspace?.updateGenomeContext(false);
+    },
     close() {
       if (dialog?.open) dialog.close();
     },
@@ -1756,17 +1907,34 @@ function createActionReference() {
       });
       const result = { success: true, count: topics.length, topics };
       if (include_workspace === true) {
+        const unavailable = unavailableWorkspace();
+        if (unavailable) return unavailable;
         result.workspace = {
-          open: Boolean(dialog?.open),
-          id: activeId || null,
-          pane: dialog?.open ? currentPane : null,
+          ...displayedWorkspace(),
           tabs: workspace?.tabs.slice() || [],
-          history: workspace?.history.slice(0, 20).map(({ id, event, time }) => ({ id, event, time })) || [],
+          history:
+            workspace?.history
+              .slice(0, 20)
+              .filter(
+                ({ id, event, time }) =>
+                  actionReferenceTopics.some(topic => topic.id === id) &&
+                  [
+                    'Opened topic',
+                    'Imported reports',
+                    'Saved note version',
+                    'Removed report',
+                    'Restored report',
+                  ].includes(event) &&
+                  Number.isFinite(time)
+              )
+              .map(({ id, event, time }) => ({ id, event, time })) || [],
         };
       }
       return result;
     },
     listReports({ id, format } = {}) {
+      const unavailable = unavailableWorkspace();
+      if (unavailable) return unavailable;
       if (id !== undefined && !actionReferenceTopics.some(topic => topic.id === id)) {
         return { success: false, error: 'Unknown topic. Use list_action_topics for valid ids.' };
       }
@@ -1776,7 +1944,33 @@ function createActionReference() {
           items.push({ key, id: report.id, format: report.format, bytes: report.file.size });
         }
       }
-      return { success: true, count: items.length, reports: items };
+      // A report selection must refer to the matching inventory result, not a
+      // key remembered from another window, notebook or source revision.
+      reportScope = {
+        token: window.crypto.randomUUID(),
+        state: scopeState(),
+        keys: new Set(items.map(item => item.key)),
+      };
+      return { success: true, count: items.length, reports: items, report_scope: reportScope.token };
+    },
+    openForTool(parameters = {}) {
+      const unavailable = unavailableWorkspace();
+      if (unavailable) return unavailable;
+      const { report_scope: token, report_key: key, ...rest } = parameters;
+      if (
+        key !== undefined &&
+        (!reportScope ||
+          token !== reportScope.token ||
+          !sameScope(reportScope.state, scopeState()) ||
+          !reportScope.keys.has(key))
+      ) {
+        return {
+          success: false,
+          code: 'STALE_REPORT_SCOPE',
+          error: 'Report selection is stale or unverified. List the current workspace reports before opening one.',
+        };
+      }
+      return this.open({ ...rest, report_key: key });
     },
     open({ id, report_key: key, pane: target, note_draft: draft } = {}, fromNavigation = false) {
       if (workspace?.busy && !workspace.restoring) return { success: false, error: 'Project is switching.' };
@@ -1842,7 +2036,6 @@ function createActionReference() {
                       <ul class="action-sim-detail" hidden></ul>
                       <pre class="action-sim-sequence" data-selectable-text hidden></pre>
                       <div class="action-sim-export" hidden>
-                        <button type="button" class="btn btn-primary sim-load-browser" data-i18n-copy>Load in Browser</button>
                         <button type="button" class="btn btn-secondary sim-export-gbk" data-i18n-copy>Export GenBank (.gbk)</button>
                         <button type="button" class="btn btn-secondary sim-export-fasta" data-i18n-copy>Export FASTA (.fasta)</button>
                         <button type="button" class="btn btn-secondary sim-copy-seq" data-i18n-copy>Copy sequence</button>
@@ -1923,29 +2116,25 @@ function createActionReference() {
         });
         dialog.querySelector('.action-local-button').onclick = showLocalView;
         dialog.querySelector('.action-sim-run').onclick = runSimulationUI;
-        dialog.querySelector('.sim-load-browser').onclick = () => {
-          loadProductInBrowser().catch(err => {
-            const status = dialog.querySelector('.action-sim-status');
-            status.textContent = translateCopy(err.message);
-            status.classList.add('error');
-          });
-        };
+        const simFields = dialog.querySelector('.action-sim-fields');
+        simFields.addEventListener('input', inputChanged);
+        simFields.addEventListener('change', inputChanged);
         dialog.querySelector('.sim-export-gbk').onclick = () => {
-          if (!lastProduct) return;
+          if (!productContextCurrent()) return;
           download(
             new Blob([Cloning.toGenBank(lastProduct)], { type: 'text/plain;charset=utf-8' }),
             `${lastProduct.name || 'product'}.gbk`
           );
         };
         dialog.querySelector('.sim-export-fasta').onclick = () => {
-          if (!lastProduct) return;
+          if (!productContextCurrent()) return;
           download(
             new Blob([Cloning.toFasta(lastProduct)], { type: 'text/plain;charset=utf-8' }),
             `${lastProduct.name || 'product'}.fasta`
           );
         };
         dialog.querySelector('.sim-copy-seq').onclick = () => {
-          if (!lastProduct) return;
+          if (!productContextCurrent()) return;
           navigator.clipboard?.writeText?.(lastProduct.sequence).catch(() => {});
         };
         const Workspace =
@@ -1964,7 +2153,9 @@ function createActionReference() {
             if (value !== undefined) serial = value;
             return serial;
           },
+          resetSession: resetNotebookUI,
           reset: () => {
+            resetNotebookUI();
             lastReport.clear();
             for (const [itemId, button] of topicButtons) {
               button.classList.toggle('has-note', Boolean(notes.get(itemId)?.trim()));
@@ -2010,12 +2201,31 @@ function createActionReference() {
       }
       workspace.updateGenomeContext();
       topicButtons.get(id).scrollIntoView?.({ block: 'nearest' });
-      return { success: true, topic };
+      const actual = displayedWorkspace();
+      const requestedPane = draft ? 'notes' : key ? 'reports' : pane;
+      // This acknowledges the rendered selection, not foreground OS focus or
+      // asynchronous report-body loading. Never return report/notes content.
+      const verified =
+        actual.open &&
+        actual.id === id &&
+        actual.pane === requestedPane &&
+        (key === undefined || actual.report_key === key);
+      return verified
+        ? { success: true, topic, workspace: actual }
+        : {
+            success: false,
+            code: 'UI_STATE_UNVERIFIED',
+            error: 'Requested workspace selection was not verified.',
+            workspace: actual,
+          };
     },
   };
 
   function renderTopic(topic, key) {
+    rememberScroll();
     const id = topic.id;
+    const sameTopic = activeId === id;
+    viewScrollKey = null;
     activeId = id;
     const localView = actionLocalViews.get(id);
     const simSpec = actionSimulations.get(id);
@@ -2041,6 +2251,7 @@ function createActionReference() {
     updateHeading();
     for (const [topicId, button] of topicButtons) button.setAttribute('aria-current', String(id === topicId));
     updateNotes();
+    if (sameTopic) restoreScroll();
   }
 
   function applyLanguageUI() {

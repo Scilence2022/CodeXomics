@@ -602,6 +602,7 @@ class GenomeViewManager {
     }
 
     this.genomeBrowser.plasmidView?.refresh();
+    window.actionReference?.refreshSourceContext?.();
 
     if (!creating || this.views.size > 1) {
       this.genomeBrowser.activityLog?.record('view', 'success', {

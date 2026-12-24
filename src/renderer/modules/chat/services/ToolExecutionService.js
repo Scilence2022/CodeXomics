@@ -434,6 +434,29 @@ class ToolExecutionService {
   }
 
   async _dispatch(toolName, parameters, options = {}) {
+    // Registry surfaces are a discovery restriction, not authorization. Refuse
+    // direct non-ChatBox requests as well, before any gateway or agent dispatch.
+    if (
+      [
+        'list_action_topics',
+        'list_action_reports',
+        'open_action_topic',
+        'run_action_safety_test',
+        'list_action_test_runs',
+      ].includes(toolName)
+    ) {
+      const source = options.executionContext?.source;
+      const local = !options.executionContext && !options.externalRequest;
+      const interactive = source === 'chatbox' || source === 'workspace-chat';
+      if (!local && !interactive) {
+        return {
+          success: false,
+          code: 'SURFACE_NOT_ALLOWED',
+          error: 'Actions workspace tools are only available in ChatBox.',
+        };
+      }
+    }
+
     const fixture = !options.executionContext && this.chatManager.activeTurnTarget?.collaboration;
     if (fixture && !fixture.allows(toolName, parameters)) {
       return { success: false, error: 'Only workspace questions and agent status are available in this fixture.' };
@@ -489,7 +512,7 @@ class ToolExecutionService {
         // Unwrap these state receipts so the actual position or new tab ID
         // is exposed at the same path for local and gateway-routed calls.
         if (
-          ['create_genome_tab', 'set_panel_layout'].includes(toolName) &&
+          ['create_genome_tab', 'set_panel_layout', 'list_action_topics', 'list_action_reports', 'open_action_topic'].includes(toolName) &&
           response?.executedVia === 'ChatManager' &&
           response.result
         ) {
@@ -521,6 +544,15 @@ class ToolExecutionService {
         const service = this.chatManager.services?.evo2;
         if (!service) throw new Error('Evo 2 service is unavailable.');
         return service[this._toCamelCase(toolName)](parameters);
+      }
+
+      // The three workspace tools are explicitly routed to the window-local
+      // reference service, not the similarly named queued Actions or agents.
+      if (['list_action_topics', 'list_action_reports', 'open_action_topic'].includes(toolName)) {
+        const { __executionContext, ...input } = parameters;
+        if (toolName === 'list_action_topics') return this.chatManager.listActionTopics(input);
+        if (toolName === 'list_action_reports') return this.chatManager.listActionReports(input);
+        return this.chatManager.openActionTopic(input);
       }
 
       // Keep synthetic tests and their audit inside this ChatBox window.

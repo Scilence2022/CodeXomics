@@ -194,6 +194,37 @@ describe('Local action projects', () => {
     expect(api.isOpen()).toBe(true);
   });
 
+  it('refuses a stale inspector selection after a same-name, same-length source change', () => {
+    const navigateToPosition = vi.fn();
+    const browser = {
+      windowId: 'fixture-window',
+      viewManager: { activeViewId: 'fixture-view' },
+      genomeLoadId: 'fixture-load-1',
+      loadedGenomeSourceSha256: 'a'.repeat(64),
+      currentChromosome: 'opaque-record',
+      currentSequence: { 'opaque-record': 'opaque display' },
+      currentAnnotations: { 'opaque-record': [{ name: 'Marker', start: 1, end: 2 }] },
+      currentPosition: { start: 0, end: 10 },
+      navigationManager: { navigateToPosition },
+      fileManager: { currentFile: { name: 'fixture' } },
+    };
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      api.open({ id: 'rna' });
+      if (q('.aw-inspector').hidden) q('.aw-toggle').click();
+      const button = q('.aw-features button');
+      expect(button).not.toBeNull();
+      browser.genomeLoadId = 'fixture-load-2';
+      browser.loadedGenomeSourceSha256 = 'b'.repeat(64);
+      button.click();
+      expect(navigateToPosition).not.toHaveBeenCalled();
+      expect(q('.aw-save').textContent).toContain('Source context changed');
+      q('.aw-toggle').click();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('updates global heading for Library/History, toggles sidebar, shows bound genome, and reorders tabs', () => {
     const browser = {
       currentChromosome: 'pUC19',
