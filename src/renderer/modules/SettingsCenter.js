@@ -256,7 +256,7 @@ class SettingsCenter {
       host: 'agents',
       tab: 'knowledge',
       label: 'Knowledge Base',
-      icon: 'fa-book',
+      icon: 'fa-book-bookmark',
       description: 'AI write policy, retrieval mode, auto-recall budget and the Knowledge Base manager entry.',
       keywords: [
         'knowledge',

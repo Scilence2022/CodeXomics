@@ -426,11 +426,26 @@ async function validateToolRegistryConsistency() {
   const windowExcluded = [...(DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED || [])].sort();
   const localOnly = chatboxLocal.filter(name => !DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED?.has(name));
   const excludedOnly = windowExcluded.filter(name => !ToolExecutionService.chatboxLocalTools?.has(name));
+  const requiredChatboxLocalMemoryTools = [
+    'remember_memory',
+    'forget_memory',
+    'recall_memory',
+    'kb_search',
+    'kb_get',
+    'kb_upsert',
+    'kb_archive',
+  ];
+  const missingChatboxLocalMemoryTools = requiredChatboxLocalMemoryTools.filter(
+    name =>
+      !ToolExecutionService.chatboxLocalTools?.has(name) ||
+      !DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED?.has(name)
+  );
   report.comparisons['chatboxLocalTools <-> WINDOW_ROUTING_EXCLUDED'] = {
     chatboxLocalCount: chatboxLocal.length,
     windowExcludedCount: windowExcluded.length,
     onlyInChatboxLocal: localOnly,
     onlyInWindowExcluded: excludedOnly,
+    missingChatboxLocalMemoryTools,
   };
   if (localOnly.length > 0 || excludedOnly.length > 0) {
     report.errors.push({
@@ -438,6 +453,14 @@ async function validateToolRegistryConsistency() {
       message: 'ToolExecutionService.chatboxLocalTools and DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED are out of sync',
       onlyInChatboxLocal: localOnly,
       onlyInWindowExcluded: excludedOnly,
+    });
+  }
+  if (missingChatboxLocalMemoryTools.length > 0) {
+    report.errors.push({
+      source: 'window_routing_scope',
+      message:
+        'Memory and Knowledge Base tools must be included in both ToolExecutionService.chatboxLocalTools and DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED',
+      missingChatboxLocalMemoryTools,
     });
   }
 

@@ -1039,6 +1039,13 @@ class DynamicToolsSnapshotAdapter {
       'set_working_directory',
       'view_markdown_file',
       'read_document',
+      'remember_memory',
+      'forget_memory',
+      'recall_memory',
+      'kb_search',
+      'kb_get',
+      'kb_upsert',
+      'kb_archive',
       'add_task',
       'update_task',
       'delete_task',
@@ -1232,21 +1239,35 @@ class DynamicToolsSnapshotAdapter {
       .map(tool => tool.name);
   }
 
-  // Apply the same restrictions before ranking fills the budget and on subsequent lookups.
-  isToolAvailable(name, context = {}) {
-    if (context.applicationTools && !context.applicationTools.includes(name)) return false;
+  getToolUnavailabilityReason(name, context = {}) {
+    if (context.applicationTools && !context.applicationTools.includes(name)) {
+      return `Tool "${name}" is registered, but is not available in the current document-tab scope (no genome tab in scope).`;
+    }
     if (name === 'observe_ui' || name === 'interact_ui') {
-      return !context.benchmarkMode && Boolean(context.allowVisualTools);
+      if (context.benchmarkMode) return `Tool "${name}" is disabled during benchmark runs.`;
+      if (!context.allowVisualTools) {
+        return `Tool "${name}" requires a vision-capable model and is unavailable for the current model.`;
+      }
     }
     if (
       ['remember_memory', 'forget_memory', 'recall_memory', 'kb_search', 'kb_get', 'kb_upsert', 'kb_archive'].includes(
         name
       )
     ) {
-      return !context.benchmarkMode && Boolean(context.allowMemoryTools);
+      if (context.benchmarkMode) return `Tool "${name}" is disabled during benchmark runs.`;
+      if (!context.allowMemoryTools) {
+        return `Tool "${name}" is currently unavailable because persistent long-term memory / Knowledge Base is disabled in ChatBox Settings -> Memory or its IPC is unavailable.`;
+      }
     }
-    if (name === 'list_skills' || name === 'get_skill') return !context.benchmarkMode;
-    return true;
+    if ((name === 'list_skills' || name === 'get_skill') && context.benchmarkMode) {
+      return `Tool "${name}" is disabled during benchmark runs.`;
+    }
+    return null;
+  }
+
+  // Apply the same restrictions before ranking fills the budget and on subsequent lookups.
+  isToolAvailable(name, context = {}) {
+    return this.getToolUnavailabilityReason(name, context) === null;
   }
 
   getRequiredToolNames(context = {}, options = {}, query = '') {
