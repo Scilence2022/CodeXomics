@@ -1249,14 +1249,16 @@ class DynamicToolsSnapshotAdapter {
         return `Tool "${name}" requires a vision-capable model and is unavailable for the current model.`;
       }
     }
-    if (
-      ['remember_memory', 'forget_memory', 'recall_memory', 'kb_search', 'kb_get', 'kb_upsert', 'kb_archive'].includes(
-        name
-      )
-    ) {
+    if (['remember_memory', 'forget_memory', 'recall_memory'].includes(name)) {
       if (context.benchmarkMode) return `Tool "${name}" is disabled during benchmark runs.`;
       if (!context.allowMemoryTools) {
-        return `Tool "${name}" is currently unavailable because persistent long-term memory / Knowledge Base is disabled in ChatBox Settings -> Memory or its IPC is unavailable.`;
+        return `Tool "${name}" is currently unavailable because persistent long-term memory is disabled in Settings -> Memory or its IPC is unavailable.`;
+      }
+    }
+    if (['kb_search', 'kb_get', 'kb_upsert', 'kb_archive'].includes(name)) {
+      if (context.benchmarkMode) return `Tool "${name}" is disabled during benchmark runs.`;
+      if (!context.allowKnowledgeTools) {
+        return `Tool "${name}" is currently unavailable because Knowledge Base is disabled in Settings -> Knowledge Base or its IPC is unavailable.`;
       }
     }
     if ((name === 'list_skills' || name === 'get_skill') && context.benchmarkMode) {
@@ -1288,12 +1290,14 @@ class DynamicToolsSnapshotAdapter {
     if (context.allowVisualTools) required.push('observe_ui');
     if (
       context.allowMemoryTools &&
-      /\b(?:recall|what do you remember|(?:saved|previous) preferences?)\b|还记得|回忆|查找记忆|(?:之前|上次|保存的).*?偏好/i.test(query)
+      /\b(?:recall|what do you remember|(?:saved|previous) preferences?)\b|还记得|回忆|查找记忆|(?:之前|上次|保存的).*?偏好/i.test(
+        query
+      )
     ) {
       required.push('recall_memory');
     }
     if (
-      context.allowMemoryTools &&
+      context.allowKnowledgeTools &&
       (/\b(?:knowledge\s*base|kb)\b/i.test(query) ||
         /\b(?:extract|save|store|update|merge|record)\s+.*?\b(?:knowledge|kb|findings?|notes?|literature|paper|pdf|webpage)\b/i.test(
           query

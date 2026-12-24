@@ -5,12 +5,8 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { dialog, BrowserWindow: ElectronBrowserWindow, webContents: ElectronWebContents, shell } = require('electron');
 const { switchChatSessionStorage } = require('./workspace-chat-session-migration');
-const { runLongTermMemoryDatabase } = require('./long-term-memory-sqlite');
-const {
-  syncProjectKnowledgeFolder,
-  formatEntryMarkdown,
-  formatEntriesBibtex,
-} = require('./knowledge-folder-sync');
+const { runLongTermMemoryDatabase, inferDomain } = require('./long-term-memory-sqlite');
+const { syncProjectKnowledgeFolder, formatEntryMarkdown, formatEntriesBibtex } = require('./knowledge-folder-sync');
 const { computeEmbedding } = require('./knowledge-embedding');
 const { listWorkspaceProjects } = require('./workspace-projects');
 const { CitationBookmarkStore, extractCitationEntity } = require('./citation-reader-utils');
@@ -23,6 +19,137 @@ const {
 } = require('./security-utils');
 
 let knowledgeManagerWindow = null;
+
+const MEMORY_DOMAINS = new Set(['memory', 'knowledge', 'unclassified']);
+
+function getDomain(options, { fallback = 'memory', write = false } = {}) {
+  const domain = options && typeof options === 'object' && Object.hasOwn(options, 'domain') ? options.domain : fallback;
+  if (!MEMORY_DOMAINS.has(domain)) throw new Error('Invalid memory/knowledge domain');
+  if (write && domain === 'unclassified') throw new Error('Classify the legacy entry before changing it');
+  return domain;
+}
+
+function getKnowledgeDomain(options) {
+  const domain = getDomain(options, { fallback: 'knowledge' });
+  if (domain !== 'knowledge') throw new Error('This operation is only available for knowledge entries');
+  return domain;
+}
+
+function getEntryOptions(options) {
+  return typeof options === 'string' ? { id: options } : options || {};
+}
+
+const DOMAIN_LABELS = {
+  memory: 'Long-Term Memories',
+  knowledge: 'Knowledge Base',
+  unclassified: 'Unclassified Legacy Entries',
+};
+const DOMAIN_FILE_NAMES = {
+  memory: 'codexomics-long-term-memories',
+  knowledge: 'codexomics-knowledge-base',
+  unclassified: 'codexomics-unclassified-entries',
+};
+
+// Validate the complete file before committing any entries. Previous exports used a
+// shared store with no domain tag; infer only known categories, preserving ambiguity.
+function prepareDomainImport(parsed, domain) {
+  const entries = Array.isArray(parsed) ? parsed : parsed?.memories;
+  if (!Array.isArray(entries)) throw new Error('Invalid memory/knowledge export file');
+  const version = Array.isArray(parsed) ? undefined : parsed?.version;
+  if (version !== undefined && ![1, 2, 3].includes(version)) {
+    throw new Error('Unsupported memory/knowledge export version');
+  }
+  const typed = version === 3;
+  if (typed ? parsed.domain !== domain : Object.hasOwn(parsed, 'domain')) {
+    throw new Error('This export belongs to a different or invalid memory/knowledge domain');
+  }
+  const expectedDomains = { memory: 0, knowledge: 0, unclassified: 0 };
+  const normalized = [];
+  for (const [index, item] of entries.entries()) {
+    const invalid = message => new Error(`Invalid entry ${index + 1}: ${message}`);
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      Array.isArray(item) ||
+      typeof item.content !== 'string' ||
+      !item.content.trim() ||
+      item.content.length > 50000
+    ) {
+      throw invalid('content is empty, invalid, or too long');
+    }
+    if (item.scope !== undefined && !['global', 'project'].includes(item.scope)) throw invalid('scope');
+    if (item.projectId !== undefined && item.projectId !== null && typeof item.projectId !== 'string') {
+      throw invalid('project ID');
+    }
+    if (
+      item.projectIds !== undefined &&
+      (!Array.isArray(item.projectIds) || !item.projectIds.every(id => typeof id === 'string' && id.trim()))
+    ) {
+      throw invalid('project links');
+    }
+    if (item.scope === 'project' && !item.projectId?.trim() && !item.projectIds?.length) {
+      throw invalid('project ID missing');
+    }
+    for (const field of ['title', 'summary', 'category', 'entryType', 'source']) {
+      if (item[field] !== undefined && typeof item[field] !== 'string') throw invalid(field);
+    }
+    for (const field of ['tags', 'entities']) {
+      if (item[field] !== undefined && !Array.isArray(item[field])) throw invalid(field);
+    }
+    if (
+      item.provenance !== undefined &&
+      (!item.provenance || typeof item.provenance !== 'object' || Array.isArray(item.provenance))
+    ) {
+      throw invalid('provenance');
+    }
+    if (
+      item.status !== undefined &&
+      !['verified', 'ai_extracted', 'draft', 'pending_review', 'archived'].includes(item.status)
+    ) {
+      throw invalid('status');
+    }
+    if (item.injectionPolicy !== undefined && !['pinned', 'auto', 'manual'].includes(item.injectionPolicy)) {
+      throw invalid('injection policy');
+    }
+    if (
+      item.importance !== undefined &&
+      (!Number.isSafeInteger(item.importance) || item.importance < 1 || item.importance > 5)
+    ) {
+      throw invalid('importance');
+    }
+    if (typed ? item.domain !== domain : Object.hasOwn(item, 'domain')) {
+      throw invalid('domain tag does not match the export format/domain');
+    }
+    const itemDomain = typed ? item.domain : inferDomain(item.category, item.entryType, item.provenance);
+    if (!MEMORY_DOMAINS.has(itemDomain)) throw invalid('unknown domain');
+    expectedDomains[itemDomain] += 1;
+    if (itemDomain !== domain) continue;
+    normalized.push({
+      domain,
+      scope: item.scope || 'global',
+      projectId: item.scope === 'project' ? item.projectId || item.projectIds?.[0] || null : null,
+      projectIds: item.projectIds,
+      category: item.category || 'general',
+      entryType: item.entryType || item.category || 'general',
+      title: item.title || '',
+      summary: item.summary || '',
+      content: item.content,
+      tags: item.tags || [],
+      provenance: item.provenance || {},
+      entities: item.entities || [],
+      status: item.status || 'verified',
+      injectionPolicy: item.injectionPolicy || 'auto',
+      source: item.source || 'import',
+      importance: item.importance,
+    });
+  }
+  return {
+    entries: normalized,
+    skippedDomain: entries.length - normalized.length,
+    legacyUnclassified: !typed ? expectedDomains.unclassified : 0,
+    countsByDomain: expectedDomains,
+  };
+}
 
 function broadcastKnowledgeChanged(payload = {}) {
   try {
@@ -55,9 +182,10 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     for (const projectId of uniqueIds) {
       try {
         const res = await runLongTermMemoryDatabase(userData(), {
-          action: 'list',
+          action: 'export_entries',
+          domain: 'knowledge',
           projectId,
-          limit: 500,
+          includeArchived: false,
         });
         await syncProjectKnowledgeFolder(userData(), projectId, res.memories || []);
       } catch {
@@ -67,13 +195,14 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
   }
 
   async function maybeIndexEmbedding(memory, embeddingConfig) {
-    if (!memory?.id || !embeddingConfig?.endpoint || !embeddingConfig?.model) return;
+    if (memory?.domain !== 'knowledge' || !memory?.id || !embeddingConfig?.endpoint || !embeddingConfig?.model) return;
     try {
       const text = [memory.title, memory.summary, memory.content].filter(Boolean).join('\n');
       const vector = await computeEmbedding(text, embeddingConfig);
       if (vector) {
         await runLongTermMemoryDatabase(userData(), {
           action: 'set_embedding',
+          domain: 'knowledge',
           id: memory.id,
           model: embeddingConfig.model,
           vector,
@@ -153,9 +282,10 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     }
   });
 
-  ipcMain.handle('memory:health', async () => {
+  ipcMain.handle('memory:health', async (_event, options = {}) => {
     try {
-      const health = await runLongTermMemoryDatabase(userData(), { action: 'health' });
+      const domain = Object.hasOwn(options || {}, 'domain') ? getDomain(options) : undefined;
+      const health = await runLongTermMemoryDatabase(userData(), { action: 'health', ...(domain ? { domain } : {}) });
       return { success: true, ...health };
     } catch (error) {
       return { success: false, error: error.message };
@@ -166,7 +296,9 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'list',
+        domain: getDomain(options),
         scope: options?.scope,
+        scopeMode: options?.scopeMode,
         projectId: options?.projectId,
         category: options?.category,
         entryType: options?.entryType,
@@ -189,7 +321,8 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
 
   ipcMain.handle('memory:get', async (_event, options = {}) => {
     try {
-      const req = typeof options === 'string' ? { action: 'get', id: options } : { action: 'get', ...options };
+      const input = getEntryOptions(options);
+      const req = { action: 'get', id: input.id, ids: input.ids, domain: getDomain(input) };
       const result = await runLongTermMemoryDatabase(userData(), req);
       return { success: true, ...result };
     } catch (error) {
@@ -201,6 +334,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'add',
+        domain: getDomain(entry, { write: true }),
         scope: entry?.scope,
         projectId: entry?.projectId,
         projectIds: entry?.projectIds,
@@ -218,7 +352,10 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
         importance: entry?.importance,
       });
       await maybeIndexEmbedding(result.memory, entry?.embeddingConfig);
-      await maybeSyncProjectFolders(result.memory?.projectIds, Boolean(entry?.projectFolderSync));
+      await maybeSyncProjectFolders(
+        result.memory?.projectIds,
+        result.memory?.domain === 'knowledge' && Boolean(entry?.projectFolderSync)
+      );
       broadcastKnowledgeChanged({ action: 'add', id: result.memory?.id, projectIds: result.memory?.projectIds || [] });
       return { success: true, ...result };
     } catch (error) {
@@ -230,6 +367,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'upsert',
+        domain: getDomain(entry, { write: true }),
         id: entry?.id,
         mode: entry?.mode,
         writeMode: entry?.writeMode,
@@ -256,7 +394,10 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
       });
       if (result.memory && result.action !== 'duplicate_candidates_found') {
         await maybeIndexEmbedding(result.memory, entry?.embeddingConfig);
-        await maybeSyncProjectFolders(result.memory.projectIds, Boolean(entry?.projectFolderSync));
+        await maybeSyncProjectFolders(
+          result.memory.projectIds,
+          result.memory.domain === 'knowledge' && Boolean(entry?.projectFolderSync)
+        );
         broadcastKnowledgeChanged({
           action: result.action || 'upsert',
           id: result.memory.id,
@@ -273,6 +414,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'update',
+        domain: getDomain(entry, { write: true }),
         id: entry?.id,
         scope: entry?.scope,
         projectId: entry?.projectId,
@@ -292,7 +434,10 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
         actor: entry?.actor,
       });
       await maybeIndexEmbedding(result.memory, entry?.embeddingConfig);
-      await maybeSyncProjectFolders(result.memory?.projectIds, Boolean(entry?.projectFolderSync));
+      await maybeSyncProjectFolders(
+        result.memory?.projectIds,
+        result.memory?.domain === 'knowledge' && Boolean(entry?.projectFolderSync)
+      );
       broadcastKnowledgeChanged({ action: 'update', id: entry?.id, projectIds: result.memory?.projectIds || [] });
       return { success: true, ...result };
     } catch (error) {
@@ -304,10 +449,14 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'review',
+        domain: getDomain(options, { write: true }),
         id: options?.id,
         decision: options?.decision,
       });
-      await maybeSyncProjectFolders(result.memory?.projectIds, Boolean(options?.projectFolderSync));
+      await maybeSyncProjectFolders(
+        result.memory?.projectIds,
+        result.memory?.domain === 'knowledge' && Boolean(options?.projectFolderSync)
+      );
       broadcastKnowledgeChanged({ action: 'review', id: options?.id });
       return { success: true, ...result };
     } catch (error) {
@@ -315,9 +464,11 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     }
   });
 
-  ipcMain.handle('memory:archive', async (_event, id) => {
+  ipcMain.handle('memory:archive', async (_event, options) => {
     try {
-      const result = await runLongTermMemoryDatabase(userData(), { action: 'archive', id });
+      const { id } = getEntryOptions(options);
+      const domain = getDomain(options, { write: true });
+      const result = await runLongTermMemoryDatabase(userData(), { action: 'archive', id, domain });
       broadcastKnowledgeChanged({ action: 'archive', id });
       return { success: true, ...result };
     } catch (error) {
@@ -325,9 +476,11 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     }
   });
 
-  ipcMain.handle('memory:restore', async (_event, id) => {
+  ipcMain.handle('memory:restore', async (_event, options) => {
     try {
-      const result = await runLongTermMemoryDatabase(userData(), { action: 'restore', id });
+      const { id } = getEntryOptions(options);
+      const domain = getDomain(options, { write: true });
+      const result = await runLongTermMemoryDatabase(userData(), { action: 'restore', id, domain });
       broadcastKnowledgeChanged({ action: 'restore', id });
       return { success: true, ...result };
     } catch (error) {
@@ -335,9 +488,11 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     }
   });
 
-  ipcMain.handle('memory:delete', async (_event, id) => {
+  ipcMain.handle('memory:delete', async (_event, options) => {
     try {
-      const result = await runLongTermMemoryDatabase(userData(), { action: 'delete', id });
+      const { id } = getEntryOptions(options);
+      const domain = getDomain(options, { write: true });
+      const result = await runLongTermMemoryDatabase(userData(), { action: 'delete', id, domain });
       broadcastKnowledgeChanged({ action: 'delete', id });
       return { success: true, ...result };
     } catch (error) {
@@ -347,12 +502,36 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
 
   ipcMain.handle('memory:clear', async (_event, options = {}) => {
     try {
+      if (options?.scope !== undefined && !['global', 'project'].includes(options.scope)) {
+        throw new Error('Invalid clear scope');
+      }
+      if (options?.scope === 'project' && !options?.projectId?.trim()) throw new Error('Project ID is required');
+      if (options?.projectId && options?.scope !== 'project') {
+        throw new Error('Specify project scope to clear a project');
+      }
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'clear',
+        domain: getDomain(options, { write: true }),
         scope: options?.scope,
         projectId: options?.projectId,
       });
-      broadcastKnowledgeChanged({ action: 'clear' });
+      broadcastKnowledgeChanged({ action: 'clear', domain: getDomain(options) });
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('memory:classify', async (_event, options = {}) => {
+    try {
+      if (!['memory', 'knowledge'].includes(options?.targetDomain)) throw new Error('Choose Memory or Knowledge Base');
+      const result = await runLongTermMemoryDatabase(userData(), {
+        action: 'classify',
+        domain: 'unclassified',
+        targetDomain: options.targetDomain,
+        id: options?.id,
+      });
+      broadcastKnowledgeChanged({ action: 'classify', id: options?.id, domain: options.targetDomain });
       return { success: true, ...result };
     } catch (error) {
       return { success: false, error: error.message };
@@ -364,6 +543,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
       const id = typeof options === 'string' ? options : options?.id;
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'revisions',
+        domain: getDomain(options),
         id,
         limit: options?.limit,
       });
@@ -377,6 +557,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'rollback',
+        domain: getDomain(options, { write: true }),
         id: options?.id,
         version: options?.version,
       });
@@ -387,9 +568,12 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     }
   });
 
-  ipcMain.handle('memory:find-duplicates', async () => {
+  ipcMain.handle('memory:find-duplicates', async (_event, options = {}) => {
     try {
-      const result = await runLongTermMemoryDatabase(userData(), { action: 'find_duplicates' });
+      const result = await runLongTermMemoryDatabase(userData(), {
+        action: 'find_duplicates',
+        domain: getDomain(options),
+      });
       return { success: true, ...result };
     } catch (error) {
       return { success: false, error: error.message, groups: [] };
@@ -400,6 +584,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'merge',
+        domain: getDomain(options, { write: true }),
         targetId: options?.targetId,
         sourceIds: options?.sourceIds,
         summary: options?.summary,
@@ -415,6 +600,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'bulk_update',
+        domain: getDomain(options, { write: true }),
         ids: options?.ids,
         operation: options?.operation,
         tags: options?.tags,
@@ -432,6 +618,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'unlink_project',
+        domain: getDomain(options, { write: true }),
         projectId: options?.projectId,
         strategy: options?.strategy,
       });
@@ -442,18 +629,21 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     }
   });
 
-  ipcMain.handle('memory:project-counts', async () => {
+  ipcMain.handle('memory:project-counts', async (_event, options = {}) => {
     try {
-      const result = await runLongTermMemoryDatabase(userData(), { action: 'project_counts' });
+      const result = await runLongTermMemoryDatabase(userData(), {
+        action: 'project_counts',
+        domain: getDomain(options),
+      });
       return { success: true, ...result };
     } catch (error) {
       return { success: false, error: error.message, counts: {} };
     }
   });
 
-  ipcMain.handle('memory:list-facets', async () => {
+  ipcMain.handle('memory:list-facets', async (_event, options = {}) => {
     try {
-      const result = await runLongTermMemoryDatabase(userData(), { action: 'list_facets' });
+      const result = await runLongTermMemoryDatabase(userData(), { action: 'list_facets', domain: getDomain(options) });
       return { success: true, ...result };
     } catch (error) {
       return {
@@ -477,13 +667,16 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     }
   });
 
-  ipcMain.handle('memory:sync-project-folder', async (_event, projectId) => {
+  ipcMain.handle('memory:sync-project-folder', async (_event, options) => {
     try {
+      const projectId = typeof options === 'string' ? options : options?.projectId;
+      const domain = getKnowledgeDomain(options);
       if (!projectId) throw new Error('projectId is required');
       const res = await runLongTermMemoryDatabase(userData(), {
-        action: 'list',
+        action: 'export_entries',
+        domain,
         projectId,
-        limit: 500,
+        includeArchived: false,
       });
       const synced = await syncProjectKnowledgeFolder(userData(), projectId, res.memories || []);
       return { success: true, ...synced };
@@ -494,8 +687,10 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
 
   ipcMain.handle('memory:search', async (_event, options = {}) => {
     try {
+      const domain = getDomain(options);
       let queryEmbedding = null;
       if (
+        domain === 'knowledge' &&
         options?.searchMode === 'hybrid_embedding' &&
         options?.query &&
         options?.embeddingConfig?.endpoint &&
@@ -505,13 +700,19 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
       }
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'search',
+        domain,
         query: options?.query || '',
         projectId: options?.projectId || null,
         scopeMode: options?.scopeMode || 'global_and_project',
+        scope: options?.scope,
+        category: options?.category,
+        sourceKind: options?.sourceKind,
         entryType: options?.entryType,
         status: options?.status,
         tag: options?.tag,
         includeArchived: options?.includeArchived,
+        pendingOnly: options?.pendingOnly,
+        sortBy: options?.sortBy,
         queryEmbedding,
         limit: options?.limit,
       });
@@ -523,8 +724,11 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
 
   ipcMain.handle('memory:recall', async (_event, options = {}) => {
     try {
+      const domain = getDomain(options);
+      if (domain === 'unclassified') throw new Error('Classify legacy entries before using them as AI context');
       let queryEmbedding = null;
       if (
+        domain === 'knowledge' &&
         options?.searchMode === 'hybrid_embedding' &&
         options?.query &&
         options?.embeddingConfig?.endpoint &&
@@ -534,6 +738,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
       }
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'recall',
+        domain,
         query: options?.query || '',
         projectId: options?.projectId || null,
         scopeMode: options?.scopeMode || 'global_and_project',
@@ -550,24 +755,24 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
 
   ipcMain.handle('memory:export', async (_event, options = {}) => {
     try {
+      const domain = getDomain(options);
       const format = ['markdown', 'bibtex', 'json'].includes(options?.format) ? options.format : 'json';
+      if (format === 'bibtex' && domain !== 'knowledge') throw new Error('BibTeX exports require Knowledge Base');
+      if (options?.scope !== undefined && !['global', 'project'].includes(options.scope)) {
+        throw new Error('Invalid export scope');
+      }
       const { memories } = await runLongTermMemoryDatabase(userData(), {
-        action: 'list',
+        action: 'export_entries',
+        domain,
         projectId: options?.projectId || undefined,
         scope: options?.scope || undefined,
-        limit: 500,
+        includeArchived: true,
       });
       const extMap = { json: 'json', markdown: 'md', bibtex: 'bib' };
       const nameMap = { json: 'JSON Files', markdown: 'Markdown Files', bibtex: 'BibTeX Files' };
-      const defaultFile =
-        format === 'markdown'
-          ? 'codexomics-knowledge-base.md'
-          : format === 'bibtex'
-            ? 'codexomics-knowledge-references.bib'
-            : 'codexomics-long-term-memories.json';
-
+      const defaultFile = `${DOMAIN_FILE_NAMES[domain]}.${extMap[format]}`;
       const picked = await dialog.showSaveDialog({
-        title: 'Export Knowledge Base',
+        title: `Export ${DOMAIN_LABELS[domain]}`,
         defaultPath: defaultFile,
         filters: [{ name: nameMap[format], extensions: [extMap[format]] }],
       });
@@ -578,7 +783,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
         operation: 'memory:export',
       });
       const safePath = assertAllowedFileAccess(app, picked.filePath, {
-        operation: 'export long-term memories',
+        operation: `export ${DOMAIN_LABELS[domain]}`,
         resolvePhysical: true,
       });
       let payload;
@@ -587,21 +792,28 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
       } else if (format === 'bibtex') {
         payload = formatEntriesBibtex(memories);
       } else {
-        payload = JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), memories }, null, 2);
+        payload = JSON.stringify({ version: 3, domain, exportedAt: new Date().toISOString(), memories }, null, 2);
       }
       const tmp = `${safePath}.${randomUUID()}.tmp`;
-      await fs.writeFile(tmp, payload, 'utf8');
-      await fs.rename(tmp, safePath);
-      return { success: true, canceled: false, exported: memories.length, format };
+      try {
+        await fs.writeFile(tmp, payload, 'utf8');
+        await fs.rename(tmp, safePath);
+      } finally {
+        await fs.rm(tmp, { force: true });
+      }
+      return { success: true, canceled: false, exported: memories.length, format, domain };
     } catch (error) {
       return { success: false, error: error.message };
     }
   });
 
-  ipcMain.handle('memory:import', async () => {
+  ipcMain.handle('memory:import', async (_event, options = {}) => {
     try {
+      // The explicit unclassified import is the one exception to its read-only UI:
+      // ambiguous legacy records remain quarantined until the user classifies them.
+      const domain = getDomain(options);
       const picked = await dialog.showOpenDialog({
-        title: 'Import Knowledge Base / Long-Term Memories',
+        title: `Import ${DOMAIN_LABELS[domain]}`,
         properties: ['openFile'],
         filters: [{ name: 'JSON Files', extensions: ['json'] }],
       });
@@ -612,48 +824,26 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
         operation: 'memory:import',
       });
       const safePath = assertAllowedFileAccess(app, picked.filePaths[0], {
-        operation: 'import long-term memories',
+        operation: `import ${DOMAIN_LABELS[domain]}`,
         capability: FILE_CAPABILITIES.READ,
         mustExist: true,
         resolvePhysical: true,
       });
       const parsed = JSON.parse(await fs.readFile(safePath, 'utf8'));
-      const entries = Array.isArray(parsed?.memories) ? parsed.memories : Array.isArray(parsed) ? parsed : null;
-      if (!entries) throw new Error('Invalid memory export file');
-      let imported = 0;
-      let deduplicated = 0;
-      for (const item of entries.slice(0, 1000)) {
-        if (!item || typeof item.content !== 'string' || !item.content.trim()) continue;
-        const res = await runLongTermMemoryDatabase(userData(), {
-          action: 'add',
-          scope: item.scope === 'project' && (item.projectId || item.projectIds?.length) ? 'project' : 'global',
-          projectId: item.scope === 'project' ? item.projectId || item.projectIds?.[0] || null : null,
-          projectIds: Array.isArray(item.projectIds) ? item.projectIds : undefined,
-          category: item.category || 'general',
-          entryType: item.entryType || item.category || 'general',
-          title: item.title || '',
-          summary: item.summary || '',
-          content: item.content,
-          tags: Array.isArray(item.tags) ? item.tags : [],
-          provenance: item.provenance && typeof item.provenance === 'object' ? item.provenance : {},
-          entities: Array.isArray(item.entities) ? item.entities : [],
-          status: item.status || 'verified',
-          injectionPolicy: item.injectionPolicy || 'auto',
-          source: item.source || 'import',
-          importance: item.importance,
-        });
-        if (res.deduplicated) deduplicated += 1;
-        else imported += 1;
-      }
-      broadcastKnowledgeChanged({ action: 'import', imported });
-      return { success: true, canceled: false, imported, deduplicated };
+      const { entries, ...report } = prepareDomainImport(parsed, domain);
+      const result = entries.length
+        ? await runLongTermMemoryDatabase(userData(), { action: 'import_entries', domain, entries })
+        : { imported: 0, deduplicated: 0 };
+      broadcastKnowledgeChanged({ action: 'import', domain, imported: result.imported });
+      return { success: true, canceled: false, domain, ...result, ...report };
     } catch (error) {
       return { success: false, error: error.message };
     }
   });
 
-  ipcMain.handle('memory:import-bookmarks', async () => {
+  ipcMain.handle('memory:import-bookmarks', async (_event, options = {}) => {
     try {
+      const domain = getKnowledgeDomain(options);
       const store = new CitationBookmarkStore(userData());
       const items = await store.list();
       let imported = 0;
@@ -664,10 +854,12 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
         const entity = extractCitationEntity(item.url);
         const res = await runLongTermMemoryDatabase(userData(), {
           action: 'add',
+          domain,
           scope: isProj && projectId ? 'project' : 'global',
           projectId,
           category: 'fact',
-          entryType: entity?.type === 'pmid' || entity?.type === 'doi' || entity?.type === 'pmc' ? 'literature' : 'webpage',
+          entryType:
+            entity?.type === 'pmid' || entity?.type === 'doi' || entity?.type === 'pmc' ? 'literature' : 'webpage',
           title: item.title || item.label || item.url,
           summary: [item.label, item.title, item.url].filter(Boolean).join(' · '),
           content: `Reference: ${item.title || item.url}\nURL: ${item.url}${entity?.label ? `\nIdentifier: ${entity.label}` : ''}`,
@@ -743,4 +935,4 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
   });
 }
 
-module.exports = { registerStorageMemoryIpcHandlers };
+module.exports = { registerStorageMemoryIpcHandlers, prepareDomainImport };

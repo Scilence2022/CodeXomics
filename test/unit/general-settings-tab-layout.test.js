@@ -40,7 +40,10 @@ describe('General Settings tab layout', () => {
   it('keeps Caching and Workspace SQLite Storage while omitting the unused general memory controls', () => {
     expect(sectionsOf('caching-tab')).toEqual(['Caching', 'Workspace SQLite Storage']);
     expect(modal.querySelector('#maxSequenceLength, #renderingMode')).toBeNull();
-    expect(doc.querySelector('#multiAgentSettingsModal .tab-button[data-tab="memory"]')).not.toBeNull();
+    expect(doc.querySelector('#multiAgentSettingsModal #runtime-tab #memoryCacheEnabled')).not.toBeNull();
+    expect(doc.querySelector('#multiAgentSettingsModal #longTermMemorySection')).toBeNull();
+    expect(doc.querySelector('#memorySettingsModal #longTermMemorySection')).not.toBeNull();
+    expect(doc.querySelector('#knowledgeSettingsModal #knowledgeBaseSettingsSection')).not.toBeNull();
     expect(tabOf('enableFileCache')).toBe('caching-tab');
     expect(tabOf('clearCacheBtn')).toBe('caching-tab');
   });

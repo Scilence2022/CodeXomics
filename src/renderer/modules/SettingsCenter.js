@@ -41,6 +41,8 @@ class SettingsCenter {
     llm: { modalId: 'llmConfigModal', saveButton: '#saveLLMConfigBtn' },
     chatbox: { modalId: 'chatboxSettingsModal', saveButton: '#chatboxSaveSettingsBtn' },
     agents: { modalId: 'multiAgentSettingsModal', saveButton: '#saveMultiAgentSettingsBtn' },
+    memory: { modalId: 'memorySettingsModal', saveButton: '#saveMemorySettingsBtn' },
+    knowledge: { modalId: 'knowledgeSettingsModal', saveButton: '#saveKnowledgeSettingsBtn' },
     mcp: { modalId: 'mcpSettingsModal', saveButton: '#saveMCPSettingsBtn' },
     literature: { native: true, aliasModalId: 'literatureSettingsModal' },
     external: { modalId: 'externalToolsModal', saveButton: '#saveExternalTools' },
@@ -233,7 +235,7 @@ class SettingsCenter {
       host: 'agents',
       label: 'Agents & Skills',
       icon: 'fa-users-gear',
-      description: 'Agent mode, generation, execution limits, context, memory and skills.',
+      description: 'Agent mode, generation, execution limits, runtime context and skills.',
       keywords: [
         'agent',
         'skills',
@@ -241,7 +243,7 @@ class SettingsCenter {
         'sampling',
         'reasoning',
         'context',
-        'memory',
+        'runtime cache',
         'rounds',
         '智能体',
         '技能',
@@ -251,17 +253,24 @@ class SettingsCenter {
       ],
     },
     {
+      id: 'ai.memory',
+      group: 'ai',
+      host: 'memory',
+      label: 'Memory',
+      icon: 'fa-note-sticky',
+      description: 'Long-term user preferences, decisions, workflow rules and memory management.',
+      keywords: ['memory', 'long-term memory', 'preferences', 'legacy records', '记忆', '偏好', '长期记忆', '未分类'],
+    },
+    {
       id: 'ai.knowledge',
       group: 'ai',
-      host: 'agents',
-      tab: 'knowledge',
+      host: 'knowledge',
       label: 'Knowledge Base',
       icon: 'fa-book-bookmark',
-      description: 'AI write policy, retrieval mode, auto-recall budget and the Knowledge Base manager entry.',
+      description: 'Knowledge access, AI write policy, retrieval, scope and the Knowledge Base manager entry.',
       keywords: [
         'knowledge',
         'kb',
-        'memory',
         'retrieval',
         'embedding',
         'vector',
@@ -776,6 +785,11 @@ class SettingsCenter {
       paneId = 'ai.agents';
       options = { ...options, tab: 'skills' };
     }
+    // Older callers requested these as internal tabs of Agents & Skills.
+    if (paneId === 'ai.agents' && ['memory', 'knowledge'].includes(options.tab)) {
+      paneId = 'ai.' + options.tab;
+      options = { ...options, tab: undefined };
+    }
     const pane =
       this.getPane(paneId) || this.getPane(this.getLastPaneId()) || this.getPane(SettingsCenter.DEFAULT_PANE);
 
@@ -900,6 +914,7 @@ class SettingsCenter {
       if (!this.hostSnapshots.has(hostId)) this.captureBaseline(hostId);
       if (hostId === 'literature') this.renderLiterature();
       if (hostId === 'blast') this.renderBlastStatus();
+      if (hostId === 'memory') window.storageMemorySettingsManager?.refreshMemoryList?.();
       if (hostId === 'views') window.genomeBrowser?.viewManager?.startCacheStatsPolling?.();
       if (hostId === 'tracks' && options.trackType) {
         const modal = this.adoptedModals.get(hostId);
@@ -951,6 +966,10 @@ class SettingsCenter {
             window.multiAgentSettingsManager.currentTab = options.tab;
           }
           window.multiAgentSettingsManager?.showModal?.();
+          break;
+        case 'memory':
+        case 'knowledge':
+          await window.storageMemorySettingsManager?.showDomainSettings?.(hostId);
           break;
         case 'mcp':
           gb?.showMCPSettingsModal?.();
@@ -1133,6 +1152,9 @@ class SettingsCenter {
       return false;
     }
     if (hostId === 'agents' && element.closest('#skills-tab')) return false;
+    // Record CRUD has its own immediate, domain-scoped controls. Never include
+    // search/filter/import/classification drafts in the global preference snapshot.
+    if (hostId === 'memory' && element.closest('[data-memory-management]')) return false;
     return true;
   }
 
@@ -1244,6 +1266,8 @@ class SettingsCenter {
     if (!host?.saveButton || this.loadingHosts.has(hostId)) return;
 
     if (button.matches(host.saveButton)) {
+      // Domain settings mark the host clean only after an awaited persistence.
+      if (hostId === 'memory' || hostId === 'knowledge') return;
       queueMicrotask(() => {
         if (!this.hasInvalidControls(hostId)) this.markHostClean(hostId);
       });
@@ -1291,6 +1315,12 @@ class SettingsCenter {
         }
         if (hostId === 'agents') {
           const saved = await window.multiAgentSettingsManager?.saveCurrentSettings?.();
+          if (saved !== true) {
+            allSaved = false;
+            continue;
+          }
+        } else if (hostId === 'memory' || hostId === 'knowledge') {
+          const saved = await window.storageMemorySettingsManager?.saveDomainSettings?.(hostId);
           if (saved !== true) {
             allSaved = false;
             continue;

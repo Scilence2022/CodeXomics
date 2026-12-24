@@ -9,7 +9,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const { SqliteWorkerClient } = require('./sqlite-worker-pool');
 const { storageDirectory } = require('./workspace-storage');
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const APPLICATION_ID = 0x43584c4d; // CXLM
 const MAX_MEMORIES_PER_SCOPE = 5000;
 const MAX_CONTENT_CHARS = 50000;
@@ -17,6 +17,35 @@ const MAX_SUMMARY_CHARS = 400;
 const MAX_TITLE_CHARS = 240;
 
 const VALID_SCOPES = new Set(['global', 'project']);
+const VALID_DOMAINS = new Set(['memory', 'knowledge', 'unclassified']);
+const MEMORY_TYPES = new Set(['preference']);
+const KNOWLEDGE_TYPES = new Set(['genome_fact', 'gene_note', 'literature', 'webpage', 'protocol', 'finding']);
+
+// Legacy free-form facts and general notes may be either. Never infer from their text.
+function inferDomain(category, entryType, provenance = {}) {
+  const types = [category, entryType];
+  const memory = types.some(type => MEMORY_TYPES.has(type));
+  const knowledge = types.some(type => KNOWLEDGE_TYPES.has(type));
+  const hasResearchSource =
+    ['pdf', 'genome', 'webpage', 'literature', 'citation', 'analysis', 'bookmark'].includes(provenance?.sourceKind) ||
+    ['genomeId', 'documentId', 'url', 'canonicalUrl', 'analysisRunId', 'fileSha256', 'locusTag'].some(
+      key => typeof provenance?.[key] === 'string' && provenance[key].trim()
+    );
+  if (memory && (knowledge || hasResearchSource)) return 'unclassified';
+  if (memory) return 'memory';
+  if (knowledge || hasResearchSource) return 'knowledge';
+  return 'unclassified';
+}
+
+// Public domain-specific callers specify domain. Unscoped internal reads remain
+// available for whole-store backup and project lifecycle operations.
+function domainPredicate(domain, alias = 'm') {
+  return domain ? `${alias}.domain='${domain}'` : '1=1';
+}
+
+function getScopedRow(db, id, domain) {
+  return db.prepare(`SELECT m.* FROM memories m WHERE m.id=? AND ${domainPredicate(domain)}`).get(id);
+}
 const VALID_CATEGORIES = new Set([
   'preference',
   'fact',
@@ -75,7 +104,9 @@ function normalizeTags(raw) {
   const seen = new Set();
   const out = [];
   for (const tag of raw) {
-    const clean = String(tag || '').trim().slice(0, 64);
+    const clean = String(tag || '')
+      .trim()
+      .slice(0, 64);
     const key = clean.toLowerCase();
     if (clean && !seen.has(key)) {
       seen.add(key);
@@ -152,8 +183,13 @@ function normalizeProvenance(raw) {
 function normalizeEntities(rawEntities, provenance = {}) {
   const map = new Map();
   const add = (type, value) => {
-    const t = String(type || '').trim().toLowerCase().slice(0, 40);
-    const v = String(value || '').trim().slice(0, 256);
+    const t = String(type || '')
+      .trim()
+      .toLowerCase()
+      .slice(0, 40);
+    const v = String(value || '')
+      .trim()
+      .slice(0, 256);
     if (!t || !v) return;
     const norm = v.toLowerCase();
     const key = `${t}:${norm}`;
@@ -232,6 +268,7 @@ async function resolveMemoryDbFile(userDataDir, createDir = true) {
 
 const READ_ONLY_ACTIONS = new Set([
   'list',
+  'export_entries',
   'search',
   'health',
   'get',
@@ -243,6 +280,9 @@ const READ_ONLY_ACTIONS = new Set([
 
 async function runLongTermMemoryDatabase(userDataDir, request) {
   const fs = require('node:fs/promises');
+  if (request.domain !== undefined && !VALID_DOMAINS.has(request.domain)) {
+    throw new Error('Invalid memory domain');
+  }
   const readOnly = READ_ONLY_ACTIONS.has(request.action);
   let root;
   let exists = true;
@@ -271,6 +311,7 @@ async function runLongTermMemoryDatabase(userDataDir, request) {
         foreignKeyViolations: 0,
         schemaVersion: SCHEMA_VERSION,
         memoryCount: 0,
+        domainCounts: { memory: 0, knowledge: 0, unclassified: 0 },
         globalCount: 0,
         projectCount: 0,
         pendingReviewCount: 0,
@@ -362,7 +403,7 @@ function createV2AuxTables(db) {
 }
 
 function ensureSchema(db) {
-  const version = db.prepare('PRAGMA user_version').get().user_version;
+  let version = db.prepare('PRAGMA user_version').get().user_version;
   const owner = db.prepare('PRAGMA application_id').get().application_id;
   if (!version && !owner && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
     db.exec(`CREATE TABLE memories (
@@ -370,6 +411,7 @@ function ensureSchema(db) {
         scope TEXT NOT NULL CHECK(scope IN ('global','project')),
         project_id TEXT,
         category TEXT NOT NULL DEFAULT 'general',
+        domain TEXT NOT NULL DEFAULT 'unclassified' CHECK(domain IN ('memory','knowledge','unclassified')),
         content TEXT NOT NULL,
         source TEXT NOT NULL DEFAULT 'user',
         importance INTEGER NOT NULL DEFAULT 3 CHECK(importance BETWEEN 1 AND 5),
@@ -388,6 +430,7 @@ function ensureSchema(db) {
       );
       CREATE INDEX idx_memories_scope_proj ON memories(scope, project_id, importance DESC, updated_at DESC);
       CREATE INDEX idx_memories_status_type ON memories(status, entry_type, updated_at DESC);
+      CREATE INDEX idx_memories_domain_scope ON memories(domain, scope, project_id, status, updated_at DESC);
       CREATE VIRTUAL TABLE memories_fts USING fts5(memory_id UNINDEXED, category, content, tokenize='unicode61');
       PRAGMA application_id=${APPLICATION_ID};
       PRAGMA user_version=${SCHEMA_VERSION};`);
@@ -401,17 +444,22 @@ function ensureSchema(db) {
 
   if (version === 1) {
     // Lossless in-place upgrade from v1 -> v2
-    const existingCols = new Set(db.prepare('PRAGMA table_info(memories)').all().map(c => c.name));
+    const existingCols = new Set(
+      db
+        .prepare('PRAGMA table_info(memories)')
+        .all()
+        .map(c => c.name)
+    );
     const additions = [
-      ["title", "TEXT NOT NULL DEFAULT ''"],
-      ["summary", "TEXT NOT NULL DEFAULT ''"],
-      ["entry_type", "TEXT NOT NULL DEFAULT 'general'"],
-      ["tags_json", "TEXT NOT NULL DEFAULT '[]'"],
-      ["provenance_json", "TEXT NOT NULL DEFAULT '{}'"],
-      ["status", "TEXT NOT NULL DEFAULT 'verified'"],
-      ["injection_policy", "TEXT NOT NULL DEFAULT 'auto'"],
-      ["version", "INTEGER NOT NULL DEFAULT 1"],
-      ["pending_update_json", "TEXT"],
+      ['title', "TEXT NOT NULL DEFAULT ''"],
+      ['summary', "TEXT NOT NULL DEFAULT ''"],
+      ['entry_type', "TEXT NOT NULL DEFAULT 'general'"],
+      ['tags_json', "TEXT NOT NULL DEFAULT '[]'"],
+      ['provenance_json', "TEXT NOT NULL DEFAULT '{}'"],
+      ['status', "TEXT NOT NULL DEFAULT 'verified'"],
+      ['injection_policy', "TEXT NOT NULL DEFAULT 'auto'"],
+      ['version', 'INTEGER NOT NULL DEFAULT 1'],
+      ['pending_update_json', 'TEXT'],
     ];
     for (const [col, def] of additions) {
       if (!existingCols.has(col)) {
@@ -423,9 +471,7 @@ function ensureSchema(db) {
 
     // Backfill v2 metadata for v1 rows
     const rows = db.prepare('SELECT * FROM memories').all();
-    const upd = db.prepare(
-      'UPDATE memories SET title=?, summary=?, entry_type=?, injection_policy=? WHERE id=?'
-    );
+    const upd = db.prepare('UPDATE memories SET title=?, summary=?, entry_type=?, injection_policy=? WHERE id=?');
     const linkStmt = db.prepare(
       'INSERT OR IGNORE INTO memory_project_links(memory_id, project_id, role, linked_at) VALUES (?,?,?,?)'
     );
@@ -438,6 +484,21 @@ function ensureSchema(db) {
       if (row.scope === 'project' && row.project_id) {
         linkStmt.run(row.id, row.project_id, 'primary', row.created_at || new Date().toISOString());
       }
+    }
+    db.exec('PRAGMA user_version=2');
+    version = 2;
+  }
+
+  if (version === 2) {
+    // Transactional migration: retain IDs, contents, all linked metadata,
+    // revision, embedding and FTS records without modification.
+    db.exec(`ALTER TABLE memories ADD COLUMN domain TEXT NOT NULL DEFAULT 'unclassified'
+      CHECK(domain IN ('memory','knowledge','unclassified'));
+      CREATE INDEX idx_memories_domain_scope ON memories(domain, scope, project_id, status, updated_at DESC);`);
+    const rows = db.prepare('SELECT id, category, entry_type, provenance_json FROM memories').all();
+    const update = db.prepare('UPDATE memories SET domain=? WHERE id=?');
+    for (const row of rows) {
+      update.run(inferDomain(row.category, row.entry_type, safeJsonParse(row.provenance_json, {})), row.id);
     }
     db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
     return;
@@ -470,6 +531,7 @@ function hydrateRow(db, row) {
     projectId: row.project_id || projectIds[0] || null,
     projectIds,
     category: row.category,
+    domain: row.domain,
     entryType: row.entry_type || row.category || 'general',
     title: row.title || '',
     summary: row.summary || '',
@@ -551,6 +613,9 @@ function recordRevision(db, row, changeNote = '', actor = 'user') {
 }
 
 function scopeClause(scopeMode, projectId, includeArchived = false) {
+  if (!['all', 'global_only', 'project_only', 'global_and_project'].includes(scopeMode)) {
+    throw new Error('Invalid memory scope mode');
+  }
   const statusCond = includeArchived ? '1=1' : "m.status != 'archived'";
   if (scopeMode === 'all') {
     return { where: statusCond, params: [] };
@@ -574,7 +639,7 @@ function scopeClause(scopeMode, projectId, includeArchived = false) {
   return { where: `(${statusCond} AND m.scope='global')`, params: [] };
 }
 
-function findMatchingCandidates(db, { scope, projectIds, title, entities }) {
+function findMatchingCandidates(db, { scope, projectIds, title, entities, domain }) {
   const candidateIds = new Set();
   // 1. Exact high-value entity matches (doi, pmid, pmc, url, file_sha256, locus_tag)
   const strongTypes = new Set(['doi', 'pmid', 'pmc', 'url', 'file_sha256', 'locus_tag']);
@@ -589,11 +654,13 @@ function findMatchingCandidates(db, { scope, projectIds, title, entities }) {
   }
 
   // 2. Normalized title match in same scope
-  const cleanTitle = String(title || '').trim().toLowerCase();
+  const cleanTitle = String(title || '')
+    .trim()
+    .toLowerCase();
   if (cleanTitle.length >= 4) {
     const rows = db
-      .prepare("SELECT id FROM memories WHERE lower(trim(title))=? AND status != 'archived' LIMIT 10")
-      .all(cleanTitle);
+      .prepare("SELECT id FROM memories WHERE lower(trim(title))=? AND status != 'archived' AND domain=? LIMIT 10")
+      .all(cleanTitle, domain);
     for (const r of rows) candidateIds.add(r.id);
   }
 
@@ -601,7 +668,7 @@ function findMatchingCandidates(db, { scope, projectIds, title, entities }) {
 
   const results = [];
   for (const cid of candidateIds) {
-    const row = db.prepare("SELECT * FROM memories WHERE id=? AND status != 'archived'").get(cid);
+    const row = db.prepare("SELECT * FROM memories WHERE id=? AND status != 'archived' AND domain=?").get(cid, domain);
     if (!row) continue;
     // Check scope overlap
     if (scope === 'project' && projectIds.length > 0) {
@@ -610,9 +677,7 @@ function findMatchingCandidates(db, { scope, projectIds, title, entities }) {
         .all(cid)
         .map(l => l.project_id);
       const overlaps =
-        row.scope === 'global' ||
-        projectIds.includes(row.project_id) ||
-        links.some(pid => projectIds.includes(pid));
+        row.scope === 'global' || projectIds.includes(row.project_id) || links.some(pid => projectIds.includes(pid));
       if (!overlaps) continue;
     }
     results.push(hydrateRow(db, row));
@@ -638,6 +703,16 @@ function mergeContent(existingContent, incomingContent, mode) {
 }
 
 function execute(db, request) {
+  const { domain } = request;
+  if (domain !== undefined && !VALID_DOMAINS.has(domain)) throw new Error('Invalid memory domain');
+  if (
+    domain === 'unclassified' &&
+    !READ_ONLY_ACTIONS.has(request.action) &&
+    !['classify', 'import_entries', 'recall'].includes(request.action) &&
+    !(request.action === 'add' && request.importing === true)
+  ) {
+    throw new Error('Unclassified records are read-only until classified');
+  }
   switch (request.action) {
     case 'add': {
       const scope = VALID_SCOPES.has(request.scope) ? request.scope : 'global';
@@ -659,6 +734,7 @@ function execute(db, request) {
       const summary = deriveSummary(request.summary, content);
       const tags = normalizeTags(request.tags);
       const provenance = normalizeProvenance(request.provenance);
+      const writeDomain = domain || inferDomain(category, entryType, provenance);
       const entities = normalizeEntities(request.entities, provenance);
       const source =
         typeof request.source === 'string' && request.source.trim() ? request.source.trim().slice(0, 64) : 'user';
@@ -678,11 +754,15 @@ function execute(db, request) {
       // Deduplicate identical memory in the same scope/project.
       const existing = primaryProjectId
         ? db
-            .prepare("SELECT * FROM memories WHERE scope=? AND project_id=? AND content=? AND status != 'archived'")
-            .get(scope, primaryProjectId, content)
+            .prepare(
+              "SELECT * FROM memories WHERE scope=? AND project_id=? AND content=? AND status != 'archived' AND domain=?"
+            )
+            .get(scope, primaryProjectId, content, writeDomain)
         : db
-            .prepare("SELECT * FROM memories WHERE scope=? AND project_id IS NULL AND content=? AND status != 'archived'")
-            .get(scope, content);
+            .prepare(
+              "SELECT * FROM memories WHERE scope=? AND project_id IS NULL AND content=? AND status != 'archived' AND domain=?"
+            )
+            .get(scope, content, writeDomain);
       if (existing) {
         const mergedTags = normalizeTags([...safeJsonParse(existing.tags_json, []), ...tags]);
         const mergedProv = { ...safeJsonParse(existing.provenance_json, {}), ...provenance };
@@ -739,14 +819,15 @@ function execute(db, request) {
       const id = `mem_${randomUUID()}`;
       db.prepare(
         `INSERT INTO memories
-         (id, scope, project_id, category, content, source, importance, created_at, updated_at, last_accessed_at,
+         (id, scope, project_id, category, domain, content, source, importance, created_at, updated_at, last_accessed_at,
           title, summary, entry_type, tags_json, provenance_json, status, injection_policy, version, pending_update_json)
-         VALUES (?,?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,1,NULL)`
+         VALUES (?,?,?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,1,NULL)`
       ).run(
         id,
         scope,
         primaryProjectId,
         category,
+        writeDomain,
         content,
         source,
         importance,
@@ -764,25 +845,22 @@ function execute(db, request) {
       syncEntities(db, id, entities);
       syncFts(db, id, category, { title, summary, content, tags, entities });
 
-      // Enforce per-scope retention bound (never evict verified/pinned entries).
-      const excess = primaryProjectId
-        ? db
-            .prepare(
-              `SELECT id FROM memories
-               WHERE scope=? AND project_id=? AND injection_policy != 'pinned' AND status != 'verified'
-               ORDER BY importance DESC, updated_at DESC LIMIT -1 OFFSET ?`
-            )
-            .all(scope, primaryProjectId, MAX_MEMORIES_PER_SCOPE)
-        : db
-            .prepare(
-              `SELECT id FROM memories
-               WHERE scope=? AND project_id IS NULL AND injection_policy != 'pinned' AND status != 'verified'
-               ORDER BY importance DESC, updated_at DESC LIMIT -1 OFFSET ?`
-            )
-            .all(scope, MAX_MEMORIES_PER_SCOPE);
-      for (const row of excess) {
-        db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(row.id);
-        db.prepare('DELETE FROM memories WHERE id=?').run(row.id);
+      // Never silently evict persisted records. Memory may enforce its own
+      // capacity; research material and unclassified legacy entries are exempt.
+      if (writeDomain === 'memory' && !request.importing) {
+        const count = primaryProjectId
+          ? db
+              .prepare(
+                "SELECT count(*) AS total FROM memories WHERE domain='memory' AND scope=? AND project_id=? AND status != 'archived'"
+              )
+              .get(scope, primaryProjectId).total
+          : db
+              .prepare(
+                "SELECT count(*) AS total FROM memories WHERE domain='memory' AND scope=? AND project_id IS NULL AND status != 'archived'"
+              )
+              .get(scope).total;
+        if (count > MAX_MEMORIES_PER_SCOPE)
+          throw new Error('Memory capacity reached; review or archive older memories first');
       }
       return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), deduplicated: false };
     }
@@ -795,7 +873,7 @@ function execute(db, request) {
 
       // Update existing entry by ID
       if (typeof request.id === 'string' && request.id.trim()) {
-        const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(request.id.trim());
+        const existing = getScopedRow(db, request.id.trim(), domain);
         if (!existing) throw new Error(`Knowledge entry '${request.id}' not found`);
 
         const incomingContent =
@@ -826,7 +904,10 @@ function execute(db, request) {
           .all(existing.id);
         const nextEntities =
           request.entities !== undefined || request.provenance !== undefined
-            ? normalizeEntities([...existingEntities, ...(Array.isArray(request.entities) ? request.entities : [])], nextProv)
+            ? normalizeEntities(
+                [...existingEntities, ...(Array.isArray(request.entities) ? request.entities : [])],
+                nextProv
+              )
             : normalizeEntities(existingEntities, nextProv);
         const nextImportance = Number.isSafeInteger(request.importance)
           ? Math.min(Math.max(request.importance, 1), 5)
@@ -834,7 +915,9 @@ function execute(db, request) {
         const nextPolicy = VALID_INJECTION_POLICIES.has(request.injectionPolicy)
           ? request.injectionPolicy
           : existing.injection_policy;
-        const changeNote = String(request.changeNote || '').trim().slice(0, 400);
+        const changeNote = String(request.changeNote || '')
+          .trim()
+          .slice(0, 400);
 
         // Protect verified entries under semi_auto or ALL entries under strict_preview when actor is assistant
         const requiresConfirmation =
@@ -867,8 +950,7 @@ function execute(db, request) {
             memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(existing.id)),
             action: 'pending_confirmation',
             requiresReview: true,
-            message:
-              'Target entry is protected by current knowledge write policy. Update staged as pending review.',
+            message: 'Target entry is protected by current knowledge write policy. Update staged as pending review.',
           };
         }
 
@@ -948,9 +1030,12 @@ function execute(db, request) {
       const provenance = normalizeProvenance(request.provenance);
       const entities = normalizeEntities(request.entities, provenance);
       const title = deriveTitle(request.title, request.content);
+      const category = VALID_CATEGORIES.has(request.category) ? request.category : 'general';
+      const entryType = VALID_ENTRY_TYPES.has(request.entryType) ? request.entryType : category;
+      const writeDomain = domain || inferDomain(category, entryType, provenance);
 
       if (!request.forceNew) {
-        const candidates = findMatchingCandidates(db, { scope, projectIds, title, entities });
+        const candidates = findMatchingCandidates(db, { scope, projectIds, title, entities, domain: writeDomain });
         if (candidates.length > 0 && request.autoMerge !== true) {
           return {
             action: 'duplicate_candidates_found',
@@ -972,6 +1057,7 @@ function execute(db, request) {
           return execute(db, {
             ...request,
             action: 'upsert',
+            domain: writeDomain,
             id: candidates[0].id,
             mode: mergeMode,
           });
@@ -989,6 +1075,7 @@ function execute(db, request) {
       const added = execute(db, {
         ...request,
         action: 'add',
+        domain: writeDomain,
         scope,
         projectId: primaryProjectId,
         projectIds,
@@ -998,7 +1085,8 @@ function execute(db, request) {
 
       return {
         ...added,
-        action: initialStatus === 'pending_review' ? 'staged_for_review' : added.deduplicated ? 'deduplicated' : 'created',
+        action:
+          initialStatus === 'pending_review' ? 'staged_for_review' : added.deduplicated ? 'deduplicated' : 'created',
         requiresReview: initialStatus === 'pending_review',
       };
     }
@@ -1006,15 +1094,19 @@ function execute(db, request) {
     case 'update': {
       const { id } = request;
       if (typeof id !== 'string' || !id) throw new Error('Invalid memory id');
-      const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(id);
+      const existing = getScopedRow(db, id, domain);
       if (!existing) throw new Error('Memory entry not found');
-      const content = request.content !== undefined ? String(request.content).trim().slice(0, MAX_CONTENT_CHARS) : existing.content;
+      const content =
+        request.content !== undefined ? String(request.content).trim().slice(0, MAX_CONTENT_CHARS) : existing.content;
       if (!content) throw new Error('Memory content cannot be empty');
       const category = VALID_CATEGORIES.has(request.category) ? request.category : existing.category;
       const entryType = VALID_ENTRY_TYPES.has(request.entryType) ? request.entryType : existing.entry_type || category;
-      const title = request.title !== undefined ? deriveTitle(request.title, content) : existing.title || deriveTitle('', content);
+      const title =
+        request.title !== undefined ? deriveTitle(request.title, content) : existing.title || deriveTitle('', content);
       const summary =
-        request.summary !== undefined ? deriveSummary(request.summary, content) : existing.summary || deriveSummary('', content);
+        request.summary !== undefined
+          ? deriveSummary(request.summary, content)
+          : existing.summary || deriveSummary('', content);
       const tags = request.tags !== undefined ? normalizeTags(request.tags) : safeJsonParse(existing.tags_json, []);
       const provenance =
         request.provenance !== undefined
@@ -1092,7 +1184,7 @@ function execute(db, request) {
     case 'review': {
       const { id, decision } = request;
       if (typeof id !== 'string' || !id) throw new Error('Invalid memory id');
-      const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(id);
+      const existing = getScopedRow(db, id, domain);
       if (!existing) throw new Error('Memory entry not found');
       const now = new Date().toISOString();
       const pending = existing.pending_update_json ? safeJsonParse(existing.pending_update_json, null) : null;
@@ -1134,13 +1226,19 @@ function execute(db, request) {
         } else {
           db.prepare("UPDATE memories SET status='verified', updated_at=? WHERE id=?").run(now, id);
         }
-        return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), decision: 'approved' };
+        return {
+          memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)),
+          decision: 'approved',
+        };
       }
 
       if (decision === 'reject') {
         if (pending) {
           db.prepare('UPDATE memories SET pending_update_json=NULL, updated_at=? WHERE id=?').run(now, id);
-          return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), decision: 'rejected_update' };
+          return {
+            memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)),
+            decision: 'rejected_update',
+          };
         }
         if (existing.status === 'pending_review') {
           db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(id);
@@ -1148,7 +1246,10 @@ function execute(db, request) {
           return { deleted: true, id, decision: 'rejected_draft' };
         }
         db.prepare("UPDATE memories SET status='archived', updated_at=? WHERE id=?").run(now, id);
-        return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), decision: 'archived' };
+        return {
+          memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)),
+          decision: 'archived',
+        };
       }
 
       throw new Error('Review decision must be approve or reject');
@@ -1156,7 +1257,7 @@ function execute(db, request) {
 
     case 'archive': {
       const { id } = request;
-      if (typeof id !== 'string' || !id) return { archived: false };
+      if (typeof id !== 'string' || !id || !getScopedRow(db, id, domain)) return { archived: false };
       const res = db
         .prepare("UPDATE memories SET status='archived', updated_at=? WHERE id=?")
         .run(new Date().toISOString(), id);
@@ -1165,7 +1266,7 @@ function execute(db, request) {
 
     case 'restore': {
       const { id } = request;
-      if (typeof id !== 'string' || !id) return { restored: false };
+      if (typeof id !== 'string' || !id || !getScopedRow(db, id, domain)) return { restored: false };
       const res = db
         .prepare("UPDATE memories SET status='verified', updated_at=? WHERE id=?")
         .run(new Date().toISOString(), id);
@@ -1174,24 +1275,58 @@ function execute(db, request) {
 
     case 'delete': {
       const { id } = request;
-      if (typeof id !== 'string' || !id) return { deleted: false };
+      if (typeof id !== 'string' || !id || !getScopedRow(db, id, domain)) return { deleted: false };
       db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(id);
       const result = db.prepare('DELETE FROM memories WHERE id=?').run(id);
       return { deleted: result.changes > 0, id };
     }
 
+    case 'classify': {
+      const { id, targetDomain } = request;
+      if (domain !== 'unclassified' || !['memory', 'knowledge'].includes(targetDomain)) {
+        throw new Error('An unclassified source and valid target domain are required for classification');
+      }
+      const existing = getScopedRow(db, id, domain);
+      if (!existing) throw new Error('Memory entry not found in source domain');
+      db.prepare('UPDATE memories SET domain=? WHERE id=?').run(targetDomain, id);
+      return { memory: hydrateRow(db, getScopedRow(db, id, targetDomain)), classified: true };
+    }
+
+    case 'import_entries': {
+      if (!Array.isArray(request.entries)) throw new Error('Import entries must be an array');
+      let imported = 0;
+      let deduplicated = 0;
+      for (const entry of request.entries) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Invalid import entry');
+        const entryDomain = entry.domain ?? domain;
+        if (!VALID_DOMAINS.has(entryDomain) || (domain && entryDomain !== domain)) {
+          throw new Error('Invalid or mismatched import domain');
+        }
+        const result = execute(db, { ...entry, action: 'add', domain: entryDomain, importing: true });
+        if (result.deduplicated) deduplicated += 1;
+        else imported += 1;
+      }
+      return { imported, deduplicated };
+    }
+
     case 'clear': {
+      if (domain === 'unclassified') throw new Error('Classify unclassified entries individually before clearing');
+      if (request.scope !== undefined && !VALID_SCOPES.has(request.scope)) throw new Error('Invalid memory scope');
+      if (request.projectId && request.scope !== 'project') throw new Error('Project ID requires project scope');
+      if (request.scope === 'project' && !(typeof request.projectId === 'string' && request.projectId.trim())) {
+        throw new Error('A project ID is required to clear project-scoped records');
+      }
       let rows;
       if (request.scope === 'project' && request.projectId) {
         rows = db
           .prepare(
-            "SELECT DISTINCT m.id FROM memories m LEFT JOIN memory_project_links l ON l.memory_id=m.id WHERE m.scope='project' AND (m.project_id=? OR l.project_id=?)"
+            `SELECT DISTINCT m.id FROM memories m LEFT JOIN memory_project_links l ON l.memory_id=m.id WHERE m.scope='project' AND (m.project_id=? OR l.project_id=?) AND ${domainPredicate(domain)}`
           )
           .all(request.projectId, request.projectId);
       } else if (request.scope === 'global') {
-        rows = db.prepare("SELECT id FROM memories WHERE scope='global'").all();
+        rows = db.prepare(`SELECT m.id FROM memories m WHERE m.scope='global' AND ${domainPredicate(domain)}`).all();
       } else {
-        rows = db.prepare('SELECT id FROM memories').all();
+        rows = db.prepare(`SELECT m.id FROM memories m WHERE ${domainPredicate(domain)}`).all();
       }
       const delFts = db.prepare('DELETE FROM memories_fts WHERE memory_id=?');
       const delMem = db.prepare('DELETE FROM memories WHERE id=?');
@@ -1206,19 +1341,20 @@ function execute(db, request) {
       if (Array.isArray(request.ids)) {
         const cleanIds = request.ids.filter(id => typeof id === 'string' && id.trim()).slice(0, 20);
         const memories = cleanIds
-          .map(id => db.prepare('SELECT * FROM memories WHERE id=?').get(id.trim()))
+          .map(id => getScopedRow(db, id.trim(), domain))
           .filter(Boolean)
           .map(row => hydrateRow(db, row));
         return { memories, memory: memories[0] || null };
       }
       if (typeof request.id !== 'string' || !request.id.trim()) return { memory: null, memories: [] };
-      const row = db.prepare('SELECT * FROM memories WHERE id=?').get(request.id.trim());
+      const row = getScopedRow(db, request.id.trim(), domain);
       const memory = row ? hydrateRow(db, row) : null;
       return { memory, memories: memory ? [memory] : [] };
     }
 
     case 'revisions': {
-      if (typeof request.id !== 'string' || !request.id.trim()) return { revisions: [] };
+      if (typeof request.id !== 'string' || !request.id.trim() || !getScopedRow(db, request.id.trim(), domain))
+        return { revisions: [] };
       const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 100) : 30;
       const rows = db
         .prepare('SELECT * FROM memory_revisions WHERE memory_id=? ORDER BY version DESC, id DESC LIMIT ?')
@@ -1248,7 +1384,7 @@ function execute(db, request) {
       if (typeof id !== 'string' || !id || !Number.isSafeInteger(version)) {
         throw new Error('id and integer version are required for rollback');
       }
-      const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(id);
+      const existing = getScopedRow(db, id, domain);
       if (!existing) throw new Error('Memory entry not found');
       const rev = db
         .prepare('SELECT * FROM memory_revisions WHERE memory_id=? AND version=? ORDER BY id DESC LIMIT 1')
@@ -1285,16 +1421,23 @@ function execute(db, request) {
       return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), rolledBackTo: version };
     }
 
+    case 'export_entries':
     case 'list': {
+      const exporting = request.action === 'export_entries';
+      const includeArchived = request.includeArchived ?? exporting;
       const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 500) : 50;
       const offset = Number.isSafeInteger(request.offset) ? Math.max(request.offset, 0) : 0;
-      const conditions = [];
+      const conditions = [domainPredicate(domain)];
       const params = [];
       if (VALID_SCOPES.has(request.scope)) {
         conditions.push('m.scope=?');
         params.push(request.scope);
       }
-      if (typeof request.projectId === 'string' && request.projectId.trim()) {
+      if (request.scopeMode !== undefined) {
+        const scoped = scopeClause(request.scopeMode, request.projectId || null, true);
+        conditions.push(scoped.where);
+        params.push(...scoped.params);
+      } else if (typeof request.projectId === 'string' && request.projectId.trim()) {
         const pid = request.projectId.trim();
         conditions.push(
           '(m.project_id=? OR EXISTS (SELECT 1 FROM memory_project_links l WHERE l.memory_id=m.id AND l.project_id=?))'
@@ -1312,7 +1455,7 @@ function execute(db, request) {
       if (VALID_STATUSES.has(request.status)) {
         conditions.push('m.status=?');
         params.push(request.status);
-      } else if (!request.includeArchived) {
+      } else if (!includeArchived) {
         conditions.push("m.status != 'archived'");
       }
       if (request.pendingOnly) {
@@ -1323,8 +1466,8 @@ function execute(db, request) {
         params.push(`%"${request.tag.trim().toLowerCase()}"%`);
       }
       if (typeof request.sourceKind === 'string' && request.sourceKind.trim()) {
-        conditions.push('m.provenance_json LIKE ?');
-        params.push(`%"sourceKind":"${request.sourceKind.trim()}"%`);
+        conditions.push("COALESCE(json_extract(m.provenance_json, '$.sourceKind'), 'manual')=?");
+        params.push(request.sourceKind.trim());
       }
       if (typeof request.entityValue === 'string' && request.entityValue.trim()) {
         const norm = request.entityValue.trim().toLowerCase();
@@ -1344,9 +1487,10 @@ function execute(db, request) {
       else if (request.sortBy === 'accessed') orderBy = 'COALESCE(m.last_accessed_at, m.updated_at) DESC';
       else if (request.sortBy === 'title') orderBy = 'lower(m.title) ASC, m.updated_at DESC';
 
-      const rows = db
-        .prepare(`SELECT m.* FROM memories m ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`)
-        .all(...params, limit, offset);
+      const sql = `SELECT m.* FROM memories m ${where} ORDER BY ${orderBy}, m.id`;
+      const rows = exporting
+        ? db.prepare(sql).all(...params)
+        : db.prepare(`${sql} LIMIT ? OFFSET ?`).all(...params, limit, offset);
       return { memories: rows.map(row => hydrateRow(db, row)) };
     }
 
@@ -1358,8 +1502,16 @@ function execute(db, request) {
         request.projectId || null,
         Boolean(request.includeArchived)
       );
-      const extraConds = [];
+      const extraConds = [domainPredicate(domain)];
       const extraParams = [];
+      if (VALID_CATEGORIES.has(request.category)) {
+        extraConds.push('m.category=?');
+        extraParams.push(request.category);
+      }
+      if (VALID_SCOPES.has(request.scope)) {
+        extraConds.push('m.scope=?');
+        extraParams.push(request.scope);
+      }
       if (VALID_ENTRY_TYPES.has(request.entryType)) {
         extraConds.push('m.entry_type=?');
         extraParams.push(request.entryType);
@@ -1372,13 +1524,24 @@ function execute(db, request) {
         extraConds.push('lower(m.tags_json) LIKE ?');
         extraParams.push(`%"${request.tag.trim().toLowerCase()}"%`);
       }
+      if (request.pendingOnly) {
+        extraConds.push("(m.pending_update_json IS NOT NULL OR m.status IN ('pending_review', 'ai_extracted'))");
+      }
+      if (typeof request.sourceKind === 'string' && request.sourceKind.trim()) {
+        extraConds.push("COALESCE(json_extract(m.provenance_json, '$.sourceKind'), 'manual')=?");
+        extraParams.push(request.sourceKind.trim());
+      }
+      let orderBy = 'm.importance DESC, m.updated_at DESC';
+      if (request.sortBy === 'updated') orderBy = 'm.updated_at DESC';
+      else if (request.sortBy === 'accessed') orderBy = 'COALESCE(m.last_accessed_at, m.updated_at) DESC';
+      else if (request.sortBy === 'title') orderBy = 'lower(m.title) ASC, m.updated_at DESC';
       const fullWhere = extraConds.length ? `${where} AND ${extraConds.join(' AND ')}` : where;
       const fullParams = [...params, ...extraParams];
 
       let rows = [];
       if (!ftsQuery) {
         rows = db
-          .prepare(`SELECT m.* FROM memories m WHERE ${fullWhere} ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?`)
+          .prepare(`SELECT m.* FROM memories m WHERE ${fullWhere} ORDER BY ${orderBy} LIMIT ?`)
           .all(...fullParams, limit);
       } else {
         rows = db
@@ -1387,7 +1550,7 @@ function execute(db, request) {
              FROM memories_fts
              JOIN memories m ON m.id = memories_fts.memory_id
              WHERE memories_fts MATCH ? AND ${fullWhere}
-             ORDER BY rank, m.importance DESC, m.updated_at DESC
+             ORDER BY ${request.sortBy && request.sortBy !== 'relevance' ? orderBy : `rank, ${orderBy}`}
              LIMIT ?`
           )
           .all(ftsQuery, ...fullParams, limit);
@@ -1410,7 +1573,7 @@ function execute(db, request) {
               .prepare(
                 `SELECT m.* FROM memories m
                  WHERE ${fullWhere} AND (${likeConds.join(' AND ')})
-                 ORDER BY m.importance DESC, m.updated_at DESC
+                 ORDER BY ${orderBy}
                  LIMIT ?`
               )
               .all(...fullParams, ...likeParams, limit);
@@ -1426,7 +1589,12 @@ function execute(db, request) {
 
       // Optional hybrid vector boost if queryEmbedding is supplied
       if (Array.isArray(request.queryEmbedding) && request.queryEmbedding.length > 0) {
-        const embRows = db.prepare('SELECT memory_id, vector_json FROM memory_embeddings').all();
+        const embRows = db
+          .prepare(
+            `SELECT e.memory_id, e.vector_json FROM memory_embeddings e
+          JOIN memories m ON m.id=e.memory_id WHERE ${fullWhere}`
+          )
+          .all(...fullParams);
         const scoreById = new Map();
         for (const r of rows) scoreById.set(r.id, 0.5 + (r.importance || 3) * 0.05);
         for (const er of embRows) {
@@ -1437,9 +1605,7 @@ function execute(db, request) {
           }
         }
         const existingIds = new Set(rows.map(r => r.id));
-        const rankedIds = [...scoreById.entries()]
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, limit);
+        const rankedIds = [...scoreById.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit);
         const byId = new Map(rows.map(r => [r.id, r]));
         const merged = [];
         for (const [mid, score] of rankedIds) {
@@ -1458,8 +1624,13 @@ function execute(db, request) {
     case 'recall': {
       const maxItems = Number.isSafeInteger(request.maxItems) ? Math.min(Math.max(request.maxItems, 1), 25) : 8;
       const maxChars = Number.isSafeInteger(request.maxChars) ? Math.min(Math.max(request.maxChars, 200), 6000) : 1800;
-      const { where, params } = scopeClause(request.scopeMode || 'global_and_project', request.projectId || null, false);
-      const autoWhere = `${where} AND m.injection_policy != 'manual' AND m.status != 'pending_review'`;
+      const { where, params } = scopeClause(
+        request.scopeMode || 'global_and_project',
+        request.projectId || null,
+        false
+      );
+      if (domain === 'unclassified') return { memories: [], promptBlock: '' };
+      const autoWhere = `${where} AND ${domainPredicate(domain)} AND m.domain != 'unclassified' AND m.injection_policy != 'manual' AND m.status != 'pending_review'`;
 
       const selected = [];
       const seen = new Set();
@@ -1516,7 +1687,12 @@ function execute(db, request) {
 
       // 4. Optional vector similarity recall if queryEmbedding is provided
       if (Array.isArray(request.queryEmbedding) && request.queryEmbedding.length > 0 && selected.length < maxItems) {
-        const embRows = db.prepare('SELECT memory_id, vector_json FROM memory_embeddings').all();
+        const embRows = db
+          .prepare(
+            `SELECT e.memory_id, e.vector_json FROM memory_embeddings e
+          JOIN memories m ON m.id=e.memory_id WHERE ${autoWhere}`
+          )
+          .all(...params);
         const scored = [];
         for (const er of embRows) {
           if (seen.has(er.memory_id)) continue;
@@ -1533,7 +1709,9 @@ function execute(db, request) {
       // 5. Fill remaining budget with top-importance recent entries
       if (selected.length < maxItems) {
         const top = db
-          .prepare(`SELECT m.* FROM memories m WHERE ${autoWhere} ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?`)
+          .prepare(
+            `SELECT m.* FROM memories m WHERE ${autoWhere} ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?`
+          )
           .all(...params, maxItems);
         for (const row of top) pushRow(row);
       }
@@ -1555,15 +1733,22 @@ function execute(db, request) {
               ? ` (p.${hydrated.provenance.pageRange})`
               : '';
         const text = hasRichTitle ? `${hydrated.title}: ${brief}` : brief;
-        const line = `- [${hydrated.scope}/${hydrated.entryType}] ${text}${provTag} [id:${hydrated.id}]`;
-        if (usedChars + line.length + 1 > maxChars && bounded.length > 0) break;
+        const prefix = `- [${hydrated.scope}/${hydrated.entryType}] `;
+        const suffix = `${provTag} [id:${hydrated.id}]`;
+        let line = prefix + text + suffix;
+        if (usedChars + line.length + 1 > maxChars) {
+          if (bounded.length > 0) break;
+          const remaining = maxChars - prefix.length - suffix.length - 2;
+          if (remaining <= 0) continue;
+          line = prefix + text.slice(0, remaining) + '…' + suffix;
+        }
         usedChars += line.length + 1;
         bounded.push(hydrated);
         lines.push(line);
         touch.run(now, row.id);
       }
       const promptBlock = bounded.length
-        ? `## Persistent Long-Term Memory\n${lines.join('\n')}`
+        ? `## ${domain === 'knowledge' ? 'Knowledge Base' : 'Persistent Long-Term Memory'}\n${lines.join('\n')}`
         : '';
       return { memories: bounded, promptBlock };
     }
@@ -1574,11 +1759,11 @@ function execute(db, request) {
       // Group by strong entity matches
       const dupEnts = db
         .prepare(
-          `SELECT e.entity_type, e.normalized_value, count(DISTINCT e.memory_id) AS cnt
+          `SELECT m.domain, e.entity_type, e.normalized_value, count(DISTINCT e.memory_id) AS cnt
            FROM memory_entities e
            JOIN memories m ON m.id = e.memory_id
-           WHERE m.status != 'archived' AND e.entity_type IN ('doi','pmid','pmc','url','file_sha256','locus_tag')
-           GROUP BY e.entity_type, e.normalized_value
+           WHERE m.status != 'archived' AND ${domainPredicate(domain)} AND e.entity_type IN ('doi','pmid','pmc','url','file_sha256','locus_tag')
+           GROUP BY m.domain, e.entity_type, e.normalized_value
            HAVING cnt > 1
            LIMIT 50`
         )
@@ -1588,12 +1773,15 @@ function execute(db, request) {
           .prepare(
             `SELECT m.* FROM memories m
              JOIN memory_entities e ON e.memory_id = m.id
-             WHERE m.status != 'archived' AND e.entity_type=? AND e.normalized_value=?
+             WHERE m.status != 'archived' AND e.entity_type=? AND e.normalized_value=? AND m.domain=?
              ORDER BY m.importance DESC, m.updated_at DESC`
           )
-          .all(g.entity_type, g.normalized_value);
+          .all(g.entity_type, g.normalized_value, g.domain);
         if (rows.length > 1) {
-          const sig = rows.map(r => r.id).sort().join(',');
+          const sig = rows
+            .map(r => r.id)
+            .sort()
+            .join(',');
           if (!visitedPairs.has(sig)) {
             visitedPairs.add(sig);
             groups.push({
@@ -1606,20 +1794,25 @@ function execute(db, request) {
       // Group by identical normalized title
       const dupTitles = db
         .prepare(
-          `SELECT lower(trim(title)) AS norm_title, count(*) AS cnt
-           FROM memories
-           WHERE status != 'archived' AND length(trim(title)) >= 4
-           GROUP BY lower(trim(title))
+          `SELECT m.domain, lower(trim(title)) AS norm_title, count(*) AS cnt
+           FROM memories m
+           WHERE m.status != 'archived' AND ${domainPredicate(domain)} AND length(trim(title)) >= 4
+           GROUP BY m.domain, lower(trim(title))
            HAVING cnt > 1
            LIMIT 50`
         )
         .all();
       for (const t of dupTitles) {
         const rows = db
-          .prepare("SELECT * FROM memories WHERE status != 'archived' AND lower(trim(title))=? ORDER BY updated_at DESC")
-          .all(t.norm_title);
+          .prepare(
+            "SELECT * FROM memories WHERE status != 'archived' AND lower(trim(title))=? AND domain=? ORDER BY updated_at DESC"
+          )
+          .all(t.norm_title, t.domain);
         if (rows.length > 1) {
-          const sig = rows.map(r => r.id).sort().join(',');
+          const sig = rows
+            .map(r => r.id)
+            .sort()
+            .join(',');
           if (!visitedPairs.has(sig)) {
             visitedPairs.add(sig);
             groups.push({
@@ -1637,13 +1830,21 @@ function execute(db, request) {
       if (typeof targetId !== 'string' || !Array.isArray(sourceIds) || !sourceIds.length) {
         throw new Error('targetId and non-empty sourceIds are required');
       }
-      const target = db.prepare('SELECT * FROM memories WHERE id=?').get(targetId);
+      const target = getScopedRow(db, targetId, domain);
       if (!target) throw new Error('Target memory not found');
-      const sources = sourceIds
-        .filter(sid => typeof sid === 'string' && sid !== targetId)
-        .map(sid => db.prepare('SELECT * FROM memories WHERE id=?').get(sid))
-        .filter(Boolean);
+      const ids = [...new Set(sourceIds.filter(sid => typeof sid === 'string' && sid !== targetId))];
+      const sources = ids.map(sid => getScopedRow(db, sid, target.domain));
+      if (sources.some(source => !source)) {
+        throw new Error('Cannot merge missing records or records in different domains');
+      }
       if (!sources.length) return { memory: hydrateRow(db, target), mergedCount: 0 };
+      let combined = target.content;
+      for (const source of sources) {
+        if (!combined.includes(source.content)) {
+          combined = combined.trimEnd() + '\n\n---\n\n' + source.content.trim();
+          if (combined.length > MAX_CONTENT_CHARS) throw new Error('Merged record exceeds maximum content length');
+        }
+      }
 
       recordRevision(db, target, `Merged ${sources.length} duplicate item(s)`, 'user');
       let mergedBody = target.content;
@@ -1722,8 +1923,11 @@ function execute(db, request) {
       let updated = 0;
 
       for (const id of ids.slice(0, 200)) {
-        const existing = db.prepare('SELECT * FROM memories WHERE id=?').get(id);
-        if (!existing) continue;
+        const existing = getScopedRow(db, id, domain);
+        if (!existing) {
+          if (domain) throw new Error('Bulk update contains a record not found in domain');
+          continue;
+        }
         if (request.operation === 'delete') {
           db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(id);
           db.prepare('DELETE FROM memories WHERE id=?').run(id);
@@ -1783,7 +1987,7 @@ function execute(db, request) {
       const now = new Date().toISOString();
       const affectedRows = db
         .prepare(
-          'SELECT DISTINCT m.* FROM memories m LEFT JOIN memory_project_links l ON l.memory_id=m.id WHERE m.project_id=? OR l.project_id=?'
+          `SELECT DISTINCT m.* FROM memories m LEFT JOIN memory_project_links l ON l.memory_id=m.id WHERE (m.project_id=? OR l.project_id=?) AND ${domainPredicate(domain)}`
         )
         .all(pid, pid);
 
@@ -1807,10 +2011,9 @@ function execute(db, request) {
           db.prepare('DELETE FROM memories_fts WHERE memory_id=?').run(row.id);
           db.prepare('DELETE FROM memories WHERE id=?').run(row.id);
         } else if (strategy === 'archive') {
-          db.prepare("UPDATE memories SET status='archived', project_id=NULL, scope='global', updated_at=? WHERE id=?").run(
-            now,
-            row.id
-          );
+          db.prepare(
+            "UPDATE memories SET status='archived', project_id=NULL, scope='global', updated_at=? WHERE id=?"
+          ).run(now, row.id);
         } else {
           db.prepare("UPDATE memories SET scope='global', project_id=NULL, updated_at=? WHERE id=?").run(now, row.id);
         }
@@ -1824,10 +2027,10 @@ function execute(db, request) {
         .prepare(
           `SELECT project_id, count(DISTINCT memory_id) AS total
            FROM (
-             SELECT id AS memory_id, project_id FROM memories WHERE project_id IS NOT NULL AND status != 'archived'
+             SELECT m.id AS memory_id, m.project_id FROM memories m WHERE m.project_id IS NOT NULL AND m.status != 'archived' AND ${domainPredicate(domain)}
              UNION
              SELECT l.memory_id, l.project_id FROM memory_project_links l
-             JOIN memories m ON m.id = l.memory_id WHERE m.status != 'archived'
+             JOIN memories m ON m.id = l.memory_id WHERE m.status != 'archived' AND ${domainPredicate(domain)}
            )
            GROUP BY project_id`
         )
@@ -1838,7 +2041,11 @@ function execute(db, request) {
     }
 
     case 'list_facets': {
-      const rows = db.prepare('SELECT tags_json, entry_type, status, provenance_json FROM memories').all();
+      const rows = db
+        .prepare(
+          `SELECT m.tags_json, m.entry_type, m.status, m.provenance_json FROM memories m WHERE ${domainPredicate(domain)}`
+        )
+        .all();
       const tagMap = new Map();
       const entryTypes = {};
       const statuses = {};
@@ -1858,7 +2065,7 @@ function execute(db, request) {
         .sort((a, b) => b[1] - a[1])
         .slice(0, 60)
         .map(([tag, count]) => ({ tag, count }));
-      const { counts: projectCounts } = execute(db, { action: 'project_counts' });
+      const { counts: projectCounts } = execute(db, { action: 'project_counts', domain });
       return { tags, entryTypes, statuses, sourceKinds, projectCounts };
     }
 
@@ -1867,7 +2074,7 @@ function execute(db, request) {
       if (typeof id !== 'string' || !id || !Array.isArray(vector) || !vector.length) {
         throw new Error('Valid id and embedding vector are required');
       }
-      const row = db.prepare('SELECT title, summary, content FROM memories WHERE id=?').get(id);
+      const row = getScopedRow(db, id, domain);
       if (!row) throw new Error('Memory entry not found');
       const hash = contentDigest(row.title, row.summary, row.content);
       db.prepare(
@@ -1880,24 +2087,49 @@ function execute(db, request) {
     case 'health': {
       const integrityCheck = db.prepare('PRAGMA integrity_check').get().integrity_check;
       const foreignKeyViolations = db.prepare('PRAGMA foreign_key_check').all().length;
+      const domainCounts = { memory: 0, knowledge: 0, unclassified: 0 };
+      for (const row of db.prepare('SELECT domain, count(*) AS total FROM memories GROUP BY domain').all()) {
+        domainCounts[row.domain] = row.total;
+      }
       return {
+        domainCounts,
         ok: integrityCheck === 'ok' && foreignKeyViolations === 0,
         integrityCheck,
         foreignKeyViolations,
         schemaVersion: db.prepare('PRAGMA user_version').get().user_version,
-        memoryCount: db.prepare("SELECT count(*) AS total FROM memories WHERE status != 'archived'").get().total,
-        globalCount: db.prepare("SELECT count(*) AS total FROM memories WHERE scope='global' AND status != 'archived'").get()
-          .total,
-        projectCount: db.prepare("SELECT count(*) AS total FROM memories WHERE scope='project' AND status != 'archived'").get()
-          .total,
-        pendingReviewCount: db
+        memoryCount: db
           .prepare(
-            "SELECT count(*) AS total FROM memories WHERE pending_update_json IS NOT NULL OR status IN ('pending_review','ai_extracted')"
+            `SELECT count(*) AS total FROM memories m WHERE m.status != 'archived' AND ${domainPredicate(domain)}`
           )
           .get().total,
-        archivedCount: db.prepare("SELECT count(*) AS total FROM memories WHERE status='archived'").get().total,
-        ftsRowCount: db.prepare('SELECT count(*) AS total FROM memories_fts').get().total,
-        embeddingCount: db.prepare('SELECT count(*) AS total FROM memory_embeddings').get().total,
+        globalCount: db
+          .prepare(
+            `SELECT count(*) AS total FROM memories m WHERE m.scope='global' AND m.status != 'archived' AND ${domainPredicate(domain)}`
+          )
+          .get().total,
+        projectCount: db
+          .prepare(
+            `SELECT count(*) AS total FROM memories m WHERE m.scope='project' AND m.status != 'archived' AND ${domainPredicate(domain)}`
+          )
+          .get().total,
+        pendingReviewCount: db
+          .prepare(
+            `SELECT count(*) AS total FROM memories m WHERE (m.pending_update_json IS NOT NULL OR m.status IN ('pending_review','ai_extracted')) AND ${domainPredicate(domain)}`
+          )
+          .get().total,
+        archivedCount: db
+          .prepare(`SELECT count(*) AS total FROM memories m WHERE m.status='archived' AND ${domainPredicate(domain)}`)
+          .get().total,
+        ftsRowCount: db
+          .prepare(
+            `SELECT count(*) AS total FROM memories_fts f JOIN memories m ON m.id=f.memory_id WHERE ${domainPredicate(domain)}`
+          )
+          .get().total,
+        embeddingCount: db
+          .prepare(
+            `SELECT count(*) AS total FROM memory_embeddings e JOIN memories m ON m.id=e.memory_id WHERE ${domainPredicate(domain)}`
+          )
+          .get().total,
       };
     }
 
@@ -1914,8 +2146,10 @@ function handleWorkerRequest(file, request) {
     db.exec('PRAGMA busy_timeout=3000; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON');
     const version = db.prepare('PRAGMA user_version').get().user_version;
     const owner = db.prepare('PRAGMA application_id').get().application_id;
-    // If a v1 DB is opened by a read-only call, temporarily reopen read-write to migrate seamlessly.
-    if (readOnly && owner === APPLICATION_ID && version === 1) {
+    // If a legacy DB is opened by a read-only call, temporarily reopen read-write to migrate.
+    // An empty DB file may also remain after the first transaction was rejected.
+    const empty = version === 0 && owner === 0 && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
+    if (readOnly && (empty || (owner === APPLICATION_ID && [1, 2].includes(version)))) {
       db.close();
       db = new DatabaseSync(file, { readOnly: false });
       db.exec('PRAGMA busy_timeout=3000; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON');
@@ -1956,6 +2190,7 @@ if (!isMainThread && require.main === module && workerData?.pooled) {
 }
 
 module.exports = {
+  inferDomain,
   runLongTermMemoryDatabase,
   resolveMemoryDbFile,
   buildFtsQuery,

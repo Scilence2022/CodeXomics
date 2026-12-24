@@ -2368,73 +2368,114 @@ Metabolic Pathway Examples:
 
   async prepareLongTermMemoryForTurn(userQuery = '', projectId = null) {
     this._turnMemoryPromptBlock = '';
+    this._turnKnowledgePromptBlock = '';
+    this._turnMemoryScopeMode = null;
+    this._turnKnowledgeScopeMode = null;
     this._lastRecalledMemories = [];
+    this._lastRecalledKnowledgeEntries = [];
     try {
-      if (typeof this.chatManager?.isBenchmarkMode === 'function' && this.chatManager.isBenchmarkMode()) {
-        return '';
-      }
+      if (typeof this.chatManager?.isBenchmarkMode === 'function' && this.chatManager.isBenchmarkMode()) return '';
       const settings =
         this.chatManager?.configManager?.get?.('chatboxSettings') ||
         this.chatManager?.configManager?.get?.('multiAgentSettings') ||
         {};
-      if (settings.longTermMemoryEnabled === false) {
-        return '';
-      }
-      const recallFn = typeof window !== 'undefined' ? window.electronAPI?.recallLongTermMemories : null;
-      if (typeof recallFn !== 'function') {
-        return '';
-      }
-      const scopeMode = settings.longTermMemoryScope || 'global_and_project';
+      const memoryEnabled = settings.longTermMemoryEnabled !== false;
+      const knowledgeEnabled = (settings.knowledgeBaseEnabled ?? settings.longTermMemoryEnabled) !== false;
+      if (!memoryEnabled && !knowledgeEnabled) return '';
+      const api = typeof window !== 'undefined' ? window.electronAPI : null;
+      if (typeof api?.recallLongTermMemories !== 'function') return '';
       const activeProjectId =
         projectId ||
         this.chatManager?.getBoundProjectId?.() ||
         this.chatManager?.activeProjectId ||
         this.chatManager?.currentProjectId ||
         null;
-      const captured =
-        typeof this.chatManager?._captureActiveContextProvenance === 'function'
-          ? this.chatManager._captureActiveContextProvenance()
-          : null;
-      const searchMode = settings.knowledgeSearchMode === 'hybrid_embedding' ? 'hybrid_embedding' : 'fts_entity';
-      const embeddingConfig =
-        searchMode === 'hybrid_embedding' && settings.knowledgeEmbeddingEndpoint && settings.knowledgeEmbeddingModel
-          ? {
-              endpoint: settings.knowledgeEmbeddingEndpoint,
-              model: settings.knowledgeEmbeddingModel,
-              apiKey: settings.knowledgeEmbeddingApiKey || '',
-            }
-          : null;
-      const maxChars = Number.isFinite(Number(settings.knowledgeAutoRecallBudget))
-        ? Math.min(Math.max(Number(settings.knowledgeAutoRecallBudget), 400), 6000)
+      const query = typeof userQuery === 'string' ? userQuery.slice(0, 500) : '';
+      // Preserve the prior total retrieval budget across the two independent domains.
+      const totalChars = Number.isFinite(Number(settings.knowledgeAutoRecallBudget))
+        ? Math.floor(Math.min(Math.max(Number(settings.knowledgeAutoRecallBudget), 400), 6000))
         : 1800;
-
-      const result = await recallFn({
-        query: typeof userQuery === 'string' ? userQuery.slice(0, 500) : '',
-        projectId: activeProjectId,
-        scopeMode,
-        contextEntities: captured?.entities || [],
-        searchMode,
-        embeddingConfig,
-        maxItems: 10,
-        maxChars,
-      });
-      this._lastRecalledMemories = result?.success && Array.isArray(result.memories) ? result.memories : [];
-      this._turnMemoryPromptBlock = result?.success && result.promptBlock ? String(result.promptBlock) : '';
-      return this._turnMemoryPromptBlock;
+      const memoryChars = knowledgeEnabled ? Math.min(Math.floor(totalChars / 3), 600) : totalChars;
+      const readDomain = async (domain, options) => {
+        try {
+          const result = await api.recallLongTermMemories({ domain, query, projectId: activeProjectId, ...options });
+          if (!result?.success) return;
+          const entries = Array.isArray(result.memories) ? result.memories : [];
+          const promptBlock = result.promptBlock ? String(result.promptBlock) : '';
+          if (domain === 'memory') {
+            this._lastRecalledMemories = entries;
+            this._turnMemoryPromptBlock = promptBlock;
+            this._turnMemoryScopeMode = options.scopeMode;
+          } else {
+            this._lastRecalledKnowledgeEntries = entries;
+            this._turnKnowledgeScopeMode = options.scopeMode;
+            this._turnKnowledgePromptBlock = promptBlock.replace(
+              /^## Persistent Long-Term Memory\b/,
+              '## Knowledge Base'
+            );
+          }
+        } catch (error) {
+          // One domain's storage/retrieval failure must not disable the other domain.
+          console.warn(`[LLMContextService] Failed to recall ${domain}:`, error);
+        }
+      };
+      if (memoryEnabled) {
+        await readDomain('memory', {
+          scopeMode: settings.longTermMemoryScope || 'global_and_project',
+          maxItems: knowledgeEnabled ? 4 : 10,
+          maxChars: Math.max(memoryChars, 200),
+        });
+      }
+      if (knowledgeEnabled) {
+        const captured = this.chatManager?._captureActiveContextProvenance?.();
+        const searchMode = settings.knowledgeSearchMode === 'hybrid_embedding' ? 'hybrid_embedding' : 'fts_entity';
+        const embeddingConfig =
+          searchMode === 'hybrid_embedding' && settings.knowledgeEmbeddingEndpoint && settings.knowledgeEmbeddingModel
+            ? {
+                endpoint: settings.knowledgeEmbeddingEndpoint,
+                model: settings.knowledgeEmbeddingModel,
+                apiKey: settings.knowledgeEmbeddingApiKey || '',
+              }
+            : null;
+        await readDomain('knowledge', {
+          scopeMode: settings.knowledgeBaseScope || settings.longTermMemoryScope || 'global_and_project',
+          contextEntities: captured?.entities || [],
+          searchMode,
+          embeddingConfig,
+          maxItems: memoryEnabled ? 6 : 10,
+          maxChars: memoryEnabled ? Math.max(totalChars - Math.max(memoryChars, 200), 200) : totalChars,
+        });
+      }
+      return this.getLongTermMemoryContextString().trimEnd();
     } catch (error) {
-      console.warn('[LLMContextService] Failed to recall long-term memory:', error);
-      this._turnMemoryPromptBlock = '';
-      this._lastRecalledMemories = [];
-      return '';
+      console.warn('[LLMContextService] Failed to prepare persistent context:', error);
+      return this.getLongTermMemoryContextString().trimEnd();
     }
   }
 
   getLongTermMemoryContextString() {
     try {
-      if (typeof this.chatManager?.isBenchmarkMode === 'function' && this.chatManager.isBenchmarkMode()) {
-        return '';
+      if (typeof this.chatManager?.isBenchmarkMode === 'function' && this.chatManager.isBenchmarkMode()) return '';
+      const settings =
+        this.chatManager?.configManager?.get?.('chatboxSettings') ||
+        this.chatManager?.configManager?.get?.('multiAgentSettings') ||
+        {};
+      const blocks = [];
+      if (
+        settings.longTermMemoryEnabled !== false &&
+        this._turnMemoryScopeMode === (settings.longTermMemoryScope || 'global_and_project') &&
+        this._turnMemoryPromptBlock
+      ) {
+        blocks.push(this._turnMemoryPromptBlock);
       }
-      return this._turnMemoryPromptBlock ? `${this._turnMemoryPromptBlock}\n` : '';
+      if (
+        (settings.knowledgeBaseEnabled ?? settings.longTermMemoryEnabled) !== false &&
+        this._turnKnowledgeScopeMode === (settings.knowledgeBaseScope || settings.longTermMemoryScope || 'global_and_project') &&
+        this._turnKnowledgePromptBlock
+      ) {
+        blocks.push(this._turnKnowledgePromptBlock);
+      }
+      return blocks.length ? `${blocks.join('\n\n')}\n` : '';
     } catch {
       return '';
     }

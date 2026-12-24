@@ -1,6 +1,6 @@
 name: forget_memory
 version: 1.0.0
-description: 'Delete a specific persistent long-term memory entry by its memory ID (use recall_memory first to find the ID).'
+description: 'Delete a specific persistent memory entry by ID (use recall_memory first). This never deletes Knowledge Base entries.'
 category: system
 surfaces:
   - chatbox

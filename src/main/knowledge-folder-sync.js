@@ -4,7 +4,7 @@
 // plus Markdown (YAML frontmatter) and BibTeX export formatters.
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 
 const KNOWLEDGE_DIR_NAME = '.codexomics-knowledge';
 
@@ -22,6 +22,7 @@ function formatEntryMarkdown(entry) {
     `id: ${yamlEscape(entry.id)}`,
     `title: ${yamlEscape(entry.title || '')}`,
     `scope: ${yamlEscape(entry.scope || 'project')}`,
+    `domain: ${yamlEscape(entry.domain || 'unclassified')}`,
     `entryType: ${yamlEscape(entry.entryType || entry.category || 'general')}`,
     `status: ${yamlEscape(entry.status || 'verified')}`,
     `importance: ${entry.importance ?? 3}`,
@@ -82,7 +83,9 @@ function formatEntriesBibtex(entries = []) {
 }
 
 function safeFileId(id) {
-  return String(id || '').replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 120);
+  return String(id || '')
+    .replace(/[^A-Za-z0-9_.-]/g, '_')
+    .slice(0, 120);
 }
 
 async function resolveProjectFolder(userDataDir, projectId) {
@@ -93,7 +96,8 @@ async function resolveProjectFolder(userDataDir, projectId) {
     const catalog = await repo.read();
     const project = catalog?.projects?.[projectId];
     if (!project) return null;
-    const rawPath = project.projectFilePath || project.xmlFilePath || project.filePath || project.dataFolderPath || null;
+    const rawPath =
+      project.projectFilePath || project.xmlFilePath || project.filePath || project.dataFolderPath || null;
     if (!rawPath || typeof rawPath !== 'string') return null;
     const stat = await fs.stat(rawPath).catch(() => null);
     if (!stat) return null;
@@ -110,42 +114,109 @@ async function syncProjectKnowledgeFolder(userDataDir, projectId, entries = []) 
   const kbDir = path.join(folder, KNOWLEDGE_DIR_NAME);
   await fs.mkdir(kbDir, { recursive: true });
 
-  const activeFiles = new Set(['index.json']);
-  for (const entry of entries) {
-    if (!entry?.id || entry.status === 'archived') continue;
-    const fileName = `${safeFileId(entry.id)}.md`;
-    activeFiles.add(fileName);
-    const targetPath = path.join(kbDir, fileName);
-    const tmp = `${targetPath}.${randomUUID()}.tmp`;
-    await fs.writeFile(tmp, formatEntryMarkdown(entry), 'utf8');
-    await fs.rename(tmp, targetPath);
+  // The first domain-aware sync must not discard files created by older mixed
+  // mirrors or user-authored markdown. Only a v2 index establishes ownership.
+  const indexPath = path.join(kbDir, 'index.json');
+  const previousBytes = await fs.readFile(indexPath).catch(() => null);
+  let previous;
+  try {
+    previous = previousBytes ? JSON.parse(previousBytes.toString('utf8')) : null;
+  } catch {
+    previous = null;
   }
-
-  // Remove stale markdown files for deleted/archived entries
-  const existing = await fs.readdir(kbDir).catch(() => []);
-  for (const name of existing) {
-    if (name.endsWith('.md') && !activeFiles.has(name)) {
-      await fs.unlink(path.join(kbDir, name)).catch(() => {});
+  const owned = new Map();
+  if (
+    previous?.version === 2 &&
+    previous.domain === 'knowledge' &&
+    previous.projectId === projectId &&
+    Array.isArray(previous.entries)
+  ) {
+    for (const item of previous.entries || []) {
+      if (
+        item.file === `${safeFileId(item.id)}.md` &&
+        item.domain === 'knowledge' &&
+        /^[a-f0-9]{64}$/.test(item.sha256 || '')
+      ) {
+        owned.set(item.file, item.sha256);
+      }
     }
   }
+  const digest = value => createHash('sha256').update(value).digest('hex');
+  const generated = [];
+  let preserved = 0;
+  // Keep unexpected/edited old content in a dedicated directory before replacing
+  // an active filename. This is never included in the managed knowledge index.
+  async function preserveFile(name, bytes) {
+    const archiveDir = path.join(kbDir, 'legacy-preserved');
+    await fs.mkdir(archiveDir, { recursive: true });
+    await fs.writeFile(path.join(archiveDir, `${name}.${randomUUID()}.md`), bytes, { flag: 'wx' });
+    preserved += 1;
+  }
+  if (
+    previousBytes &&
+    (previous?.version !== 2 || previous.domain !== 'knowledge' || previous.projectId !== projectId)
+  ) {
+    await preserveFile('index.json', previousBytes);
+  }
+  const present = new Set();
+  for (const entry of entries) {
+    if (!entry?.id || entry.domain !== 'knowledge' || entry.status === 'archived') continue;
+    const fileName = `${safeFileId(entry.id)}.md`;
+    present.add(fileName);
+    const targetPath = path.join(kbDir, fileName);
+    const before = await fs.lstat(targetPath).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (before && !before.isFile()) throw new Error('Knowledge mirror filename is not a regular file');
+    if (before) {
+      const bytes = await fs.readFile(targetPath);
+      if (owned.get(fileName) !== digest(bytes)) await preserveFile(fileName, bytes);
+    }
+    const markdown = formatEntryMarkdown(entry);
+    const tmp = `${targetPath}.${randomUUID()}.tmp`;
+    await fs.writeFile(tmp, markdown, 'utf8');
+    await fs.rename(tmp, targetPath);
+    generated.push({
+      id: entry.id,
+      file: fileName,
+      domain: 'knowledge',
+      title: entry.title,
+      entryType: entry.entryType,
+      status: entry.status,
+      updatedAt: entry.updatedAt,
+      sha256: digest(markdown),
+    });
+  }
 
-  const indexPath = path.join(kbDir, 'index.json');
+  // Prune only stale, unchanged files explicitly owned by a domain-aware index.
+  // Legacy, unindexed and edited files stay untouched.
+  const existing = await fs.readdir(kbDir).catch(() => []);
+  for (const name of existing) {
+    if (!name.endsWith('.md') || present.has(name)) continue;
+    if (!owned.has(name)) {
+      preserved += 1;
+      continue;
+    }
+    const filePath = path.join(kbDir, name);
+    const stat = await fs.lstat(filePath).catch(() => null);
+    if (!stat?.isFile()) {
+      preserved += 1;
+      continue;
+    }
+    const bytes = await fs.readFile(filePath);
+    if (digest(bytes) === owned.get(name)) await fs.unlink(filePath);
+    else preserved += 1;
+  }
+
   const indexPayload = JSON.stringify(
     {
-      version: 1,
+      version: 2,
+      domain: 'knowledge',
       projectId,
       syncedAt: new Date().toISOString(),
-      count: entries.filter(e => e.status !== 'archived').length,
-      entries: entries
-        .filter(e => e.status !== 'archived')
-        .map(e => ({
-          id: e.id,
-          file: `${safeFileId(e.id)}.md`,
-          title: e.title,
-          entryType: e.entryType,
-          status: e.status,
-          updatedAt: e.updatedAt,
-        })),
+      count: generated.length,
+      entries: generated,
     },
     null,
     2
@@ -154,7 +225,7 @@ async function syncProjectKnowledgeFolder(userDataDir, projectId, entries = []) 
   await fs.writeFile(tmpIdx, indexPayload, 'utf8');
   await fs.rename(tmpIdx, indexPath);
 
-  return { synced: true, directory: kbDir, count: entries.filter(e => e.status !== 'archived').length };
+  return { synced: true, directory: kbDir, count: generated.length, preserved };
 }
 
 module.exports = {

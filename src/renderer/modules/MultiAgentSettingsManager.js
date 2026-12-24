@@ -464,7 +464,7 @@ class MultiAgentSettingsManager {
     if (this.modal) {
       this.loadSettingsToUI();
 
-      // The Model / Execution / Context / Memory tabs render controls whose values are
+      // The Model / Execution / Context / Runtime Cache tabs render controls whose values are
       // stored in `chatboxSettings`. ChatBoxSettingsManager remains their owner, so ask
       // it to fill them in rather than duplicating the load logic here.
       this.populateChatBoxOwnedControls();
@@ -559,14 +559,14 @@ class MultiAgentSettingsManager {
       return await chatBoxSettings.saveSettingsFromForm(this.modal);
     } catch (error) {
       console.warn('[AgentSettings] Failed to save ChatBox-owned controls:', error);
-      this.showErrorMessage('Could not save execution settings. Please retry.');
+      this.showErrorMessage('Could not save agent settings. Please retry.');
       return false;
     }
   }
 
   async saveCurrentSettings() {
     // Do not report success or save unrelated state until shared controls validate and persist.
-    if (!await this.saveChatBoxOwnedControls()) return false;
+    if (!(await this.saveChatBoxOwnedControls())) return false;
 
     // Collect all settings from UI
     const newSettings = {
@@ -603,14 +603,15 @@ class MultiAgentSettingsManager {
   }
 
   async resetToDefaults() {
-    if (!confirm('Reset Agent Settings to their defaults? ChatBox display and provider settings are kept.')) return false;
+    if (!confirm('Reset Agent Settings to their defaults? ChatBox display and provider settings are kept.'))
+      return false;
     try {
       const shared = window.chatManager?.chatBoxSettingsManager;
       if (!shared?.resetAgentControls) throw new Error('Agent settings are not ready');
       await shared.resetAgentControls(this.modal);
       this.currentSettings = { ...this.defaultSettings };
       this.loadSettingsToUI();
-      if (!await this.saveSettings()) throw new Error('Could not persist agent defaults');
+      if (!(await this.saveSettings())) throw new Error('Could not persist agent defaults');
       window.settingsCenter?.markHostClean?.('agents');
       this.showSuccessMessage('Settings reset to defaults successfully!');
       return true;

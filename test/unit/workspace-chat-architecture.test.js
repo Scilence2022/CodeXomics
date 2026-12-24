@@ -1610,6 +1610,7 @@ describe('Workspace Chat local file utility tools without a genome target', () =
     expect(gatewaySpy).not.toHaveBeenCalled();
     expect(upsertLongTermMemory).toHaveBeenCalledWith(
       expect.objectContaining({
+        domain: 'knowledge',
         scope: 'project',
         projectId: 'proj-1',
         entryType: 'literature',
@@ -1620,5 +1621,68 @@ describe('Workspace Chat local file utility tools without a genome target', () =
       })
     );
     expect(result).toMatchObject({ success: true, action: 'created' });
+  });
+
+  it('routes persistent tool operations to independent domains and respects each enable switch', async () => {
+    const mock = () => vi.fn().mockResolvedValue({ success: true, memories: [] });
+    const api = {
+      addLongTermMemory: mock(),
+      searchLongTermMemories: mock(),
+      deleteLongTermMemory: mock(),
+      listLongTermMemories: mock(),
+      getLongTermMemory: mock(),
+      upsertLongTermMemory: mock(),
+      archiveLongTermMemory: mock(),
+      restoreLongTermMemory: mock(),
+    };
+    globalThis.window = { electronAPI: api };
+    const settings = {
+      longTermMemoryEnabled: true,
+      knowledgeBaseEnabled: false,
+      longTermMemoryScope: 'global_only',
+      knowledgeBaseScope: 'project_only',
+      knowledgeProjectFolderSync: true,
+      knowledgeSearchMode: 'hybrid_embedding',
+      knowledgeEmbeddingEndpoint: 'https://example.invalid/embedding',
+      knowledgeEmbeddingModel: 'synthetic-model',
+    };
+    const chat = Object.create(ChatManager.prototype);
+    chat.configManager = { get: () => settings };
+    chat.currentProjectId = 'demo-project';
+    let benchmark = false;
+    chat.isBenchmarkMode = () => benchmark;
+    await chat.rememberMemory({ content: 'Prefer brief summaries', domain: 'knowledge' });
+    expect(api.addLongTermMemory).toHaveBeenCalledWith(expect.objectContaining({ domain: 'memory' }));
+    expect(api.addLongTermMemory.mock.calls[0][0]).not.toHaveProperty('embeddingConfig');
+    expect(api.addLongTermMemory.mock.calls[0][0]).not.toHaveProperty('projectFolderSync');
+    await chat.recallMemory({ query: 'preference' });
+    expect(api.searchLongTermMemories).toHaveBeenCalledWith(expect.objectContaining({ domain: 'memory', scopeMode: 'global_only' }));
+    expect(api.searchLongTermMemories.mock.calls[0][0]).not.toHaveProperty('embeddingConfig');
+    await chat.forgetMemory({ id: 'demo-memory', domain: 'knowledge' });
+    expect(api.deleteLongTermMemory).toHaveBeenCalledWith({ id: 'demo-memory', domain: 'memory' });
+    expect((await chat.kbSearch({ query: 'note' })).success).toBe(false);
+    expect((await chat.kbUpsert({ content: 'note' })).success).toBe(false);
+    expect(api.upsertLongTermMemory).not.toHaveBeenCalled();
+
+    settings.longTermMemoryEnabled = false;
+    settings.knowledgeBaseEnabled = true;
+    expect((await chat.rememberMemory({ content: 'disabled' })).success).toBe(false);
+    expect((await chat.forgetMemory({ id: 'demo-memory' })).success).toBe(false);
+    expect((await chat.recallMemory({ query: 'preference' })).success).toBe(false);
+    await chat.kbSearch({ entityType: 'reference', entityValue: 'example', domain: 'memory' });
+    expect(api.listLongTermMemories).toHaveBeenCalledWith(expect.objectContaining({ domain: 'knowledge', scopeMode: 'project_only', projectId: 'demo-project' }));
+    await chat.kbSearch({ query: 'note' });
+    expect(api.searchLongTermMemories).toHaveBeenLastCalledWith(expect.objectContaining({ domain: 'knowledge', scopeMode: 'project_only' }));
+    await chat.kbGet({ id: 'demo-entry', domain: 'memory' });
+    expect(api.getLongTermMemory).toHaveBeenCalledWith(expect.objectContaining({ domain: 'knowledge', id: 'demo-entry' }));
+    await chat.kbUpsert({ content: 'note', captureActiveContext: false, domain: 'memory' });
+    expect(api.upsertLongTermMemory).toHaveBeenCalledWith(expect.objectContaining({ domain: 'knowledge', projectFolderSync: true }));
+    await chat.kbArchive({ id: 'demo-entry', domain: 'memory' });
+    expect(api.archiveLongTermMemory).toHaveBeenCalledWith({ id: 'demo-entry', domain: 'knowledge' });
+    await chat.kbArchive({ id: 'demo-entry', restore: true });
+    expect(api.restoreLongTermMemory).toHaveBeenCalledWith({ id: 'demo-entry', domain: 'knowledge' });
+    benchmark = true;
+    expect((await chat.kbSearch({ query: 'note' })).success).toBe(false);
+    expect((await chat.kbGet({ id: 'demo-entry' })).success).toBe(false);
   });
 });

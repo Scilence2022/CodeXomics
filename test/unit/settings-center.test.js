@@ -23,6 +23,8 @@ const STATIC_MODALS = [
   'plasmidSettingsModal',
   'llmConfigModal',
   'multiAgentSettingsModal',
+  'memorySettingsModal',
+  'knowledgeSettingsModal',
   'mcpSettingsModal',
   'searchSettingsModal',
   'geneDetailSettingsModal',
@@ -63,6 +65,8 @@ describe('SettingsCenter structure', () => {
     for (const [query, id, paneId] of [
       ['ChatBox model requests', 'enableLLMIntegration', 'ai.access'],
       ['Deep Gene Research URL', 'deepGeneResearchUrl', 'tools.urls'],
+      ['Persistent Long-Term Memory', 'longTermMemoryEnabled', 'ai.memory'],
+      ['Knowledge injection scope', 'knowledgeBaseScope', 'ai.knowledge'],
       ['Reverse wheel direction', 'invertWheelZoom', 'general.navigation'],
       ['recent gene searches', 'enableAutoComplete', 'view.search'],
     ]) {

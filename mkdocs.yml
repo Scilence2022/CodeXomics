@@ -110,6 +110,7 @@ nav:
       - AI Assistant Guidelines: developer-guides/AI_ASSISTANT_GUIDELINES.md
       - Plugin Development: developer-guides/PLUGIN_DEVELOPMENT_GUIDE.md
       - Agent Skills: developer-guides/AGENT_SKILLS.md
+      - Memory and Knowledge Separation: developer-guides/MEMORY_KNOWLEDGE_SEPARATION.md
       - Build Instructions: developer-guides/build-instructions.md
       - Testing And Decomposition: developer-guides/TESTING_AND_DECOMPOSITION.md
       - Autonomous Annotation Workflow: developer-guides/AUTONOMOUS_ANNOTATION.md

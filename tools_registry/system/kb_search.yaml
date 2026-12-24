@@ -85,8 +85,7 @@ relationships:
   enhances:
     - kb_get
     - kb_upsert
-  alternatives:
-    - recall_memory
+  alternatives: []
   prerequisites: []
   follow_up:
     - kb_get

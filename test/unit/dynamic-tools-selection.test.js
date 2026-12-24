@@ -221,6 +221,22 @@ describe('DynamicToolsSnapshotAdapter relevance selection', () => {
       expect(disabled.toolsUsed).not.toContain('recall_memory');
     });
 
+    it('selects memory and knowledge tools independently', async () => {
+      const query = 'recall_memory kb_search kb_get kb_upsert kb_archive';
+      const memory = await adapter.generateDynamicSystemPrompt(query, {
+        allowMemoryTools: true,
+        allowKnowledgeTools: false,
+      });
+      expect(memory.toolsUsed).toContain('recall_memory');
+      expect(memory.toolsUsed.join(' ')).not.toMatch(/kb_(search|get|upsert|archive)/);
+      const knowledge = await adapter.generateDynamicSystemPrompt(query, {
+        allowMemoryTools: false,
+        allowKnowledgeTools: true,
+      });
+      expect(knowledge.toolsUsed).toContain('kb_search');
+      expect(knowledge.toolsUsed.join(' ')).not.toMatch(/remember_memory|forget_memory|recall_memory/);
+    });
+
     it('omits gated tools from benchmark text, native schemas and metadata even on exact matches', async () => {
       const result = await adapter.generateDynamicSystemPrompt(
         'observe_ui interact_ui remember_memory forget_memory recall_memory list_skills get_skill',

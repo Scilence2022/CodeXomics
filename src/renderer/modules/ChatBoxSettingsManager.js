@@ -79,6 +79,8 @@ class ChatBoxSettingsManager {
       memoryMaxEntries: 10000,
       longTermMemoryEnabled: true,
       longTermMemoryScope: 'global_and_project',
+      knowledgeBaseEnabled: true,
+      knowledgeBaseScope: 'global_and_project',
       knowledgeWriteMode: 'semi_auto', // 'semi_auto' | 'strict_preview' | 'full_auto'
       knowledgeSearchMode: 'fts_entity', // 'fts_entity' | 'hybrid_embedding'
       knowledgeProjectFolderSync: false, // Mirror project KB entries to <project>/.codexomics-knowledge/
@@ -157,6 +159,14 @@ class ChatBoxSettingsManager {
 
     const savedSettings = this.configManager.get('chatboxSettings', {});
     this.settings = { ...this.settings, ...savedSettings };
+    // Older releases used the memory switch and scope for both features. Keep
+    // their effective knowledge configuration until the user changes it.
+    if (typeof savedSettings.knowledgeBaseEnabled !== 'boolean') {
+      this.settings.knowledgeBaseEnabled = this.settings.longTermMemoryEnabled !== false;
+    }
+    if (!['global_and_project', 'project_only', 'global_only'].includes(savedSettings.knowledgeBaseScope)) {
+      this.settings.knowledgeBaseScope = this.settings.longTermMemoryScope || 'global_and_project';
+    }
     this.settings.toolIntentMode = this.settings.toolIntentMode === 'keywords' ? 'keywords' : 'model';
     if (!ChatBoxSettingsManager.isToolPermissionMode(this.settings.toolPermissionMode)) {
       this.settings.toolPermissionMode = 'risk';
@@ -202,10 +212,20 @@ class ChatBoxSettingsManager {
       } else {
         chatbox[key] = this.settings[key];
         chatboxChanged = true;
-        if (key === 'customSystemPrompt') updates.push(['llm.systemPrompt', this.settings[key], this.configManager.get('llm.systemPrompt')]);
+        if (key === 'customSystemPrompt')
+          updates.push(['llm.systemPrompt', this.settings[key], this.configManager.get('llm.systemPrompt')]);
       }
     }
-    if (chatboxChanged) updates.push(['chatboxSettings', chatbox, legacy]);
+    // Materialize the legacy-derived knowledge settings before updating either
+    // memory counterpart: otherwise toggling memory would implicitly toggle KB.
+    if (chatboxChanged) {
+      if (typeof chatbox.knowledgeBaseEnabled !== 'boolean')
+        chatbox.knowledgeBaseEnabled = this.settings.knowledgeBaseEnabled;
+      if (!['global_and_project', 'project_only', 'global_only'].includes(chatbox.knowledgeBaseScope)) {
+        chatbox.knowledgeBaseScope = this.settings.knowledgeBaseScope;
+      }
+      updates.push(['chatboxSettings', chatbox, legacy]);
+    }
     try {
       for (const [path, value] of updates) await this.configManager.set(path, value);
       // A real persistence failure is not a successful save. ConfigManager
@@ -357,6 +377,8 @@ class ChatBoxSettingsManager {
       memoryMaxEntries: 10000,
       longTermMemoryEnabled: true,
       longTermMemoryScope: 'global_and_project',
+      knowledgeBaseEnabled: true,
+      knowledgeBaseScope: 'global_and_project',
       knowledgeWriteMode: 'semi_auto', // 'semi_auto' | 'strict_preview' | 'full_auto'
       knowledgeSearchMode: 'fts_entity', // 'fts_entity' | 'hybrid_embedding'
       knowledgeProjectFolderSync: false, // Mirror project KB entries to <project>/.codexomics-knowledge/
@@ -1648,6 +1670,11 @@ class ChatBoxSettingsManager {
     // Setup range slider event listeners
     this.setupRangeSliders(modal);
     this.setupRepeatedOpenNewViewControls(modal);
+    const knowledgeEmbedding = modal.querySelector('#knowledgeEmbeddingConfigGroup');
+    if (knowledgeEmbedding) {
+      knowledgeEmbedding.style.display =
+        modal.querySelector('#knowledgeSearchMode')?.value === 'hybrid_embedding' ? 'block' : 'none';
+    }
   }
 
   setupRepeatedOpenNewViewControls(modal) {

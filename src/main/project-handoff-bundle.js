@@ -6,7 +6,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { ProjectRepository } = require('./project-catalog');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
 const { AnalysisRunStore } = require('./analysis-run-store');
-const { runLongTermMemoryDatabase } = require('./long-term-memory-sqlite');
+const { runLongTermMemoryDatabase, inferDomain } = require('./long-term-memory-sqlite');
 
 const BUNDLE_FORMAT = 'codexomics-project-bundle';
 const BUNDLE_VERSION = 1;
@@ -78,17 +78,15 @@ async function createProjectHandoffBundle(
 
   let memories = [];
   if (includeMemories) {
-    try {
-      const res = await runLongTermMemoryDatabase(userDataDir, {
-        action: 'list',
-        scope: 'project',
-        projectId,
-        limit: 500,
-      });
-      memories = Array.isArray(res?.memories) ? res.memories : [];
-    } catch {
-      memories = [];
-    }
+    // Handoff is a deliberate project-wide snapshot, not a domain-specific export.
+    // Preserve both domains (including quarantined legacy entries and archived records).
+    const res = await runLongTermMemoryDatabase(userDataDir, {
+      action: 'export_entries',
+      scope: 'project',
+      projectId,
+      includeArchived: true,
+    });
+    memories = Array.isArray(res?.memories) ? res.memories : [];
   }
 
   const payload = {
@@ -150,6 +148,38 @@ async function importProjectHandoffBundle(userDataDir, bundlePath, { importChats
   verifyProjectHandoffBundle(bundle);
 
   const newProjectId = `proj_${randomUUID()}`;
+  const memoryEntries =
+    importMemories && Array.isArray(bundle.payload.memories)
+      ? bundle.payload.memories.map(mem => {
+          if (!mem || typeof mem.content !== 'string' || !mem.content.trim() || mem.content.length > 50000) {
+            throw new Error('Invalid memory/knowledge entry in project bundle');
+          }
+          // v1 bundles predate the domain field. Do not assume ambiguous records are memories.
+          const domain = Object.hasOwn(mem, 'domain')
+            ? mem.domain
+            : inferDomain(mem.category, mem.entryType, mem.provenance);
+          if (!['memory', 'knowledge', 'unclassified'].includes(domain)) {
+            throw new Error('Invalid memory/knowledge domain in project bundle');
+          }
+          return {
+            domain,
+            scope: 'project',
+            projectId: newProjectId,
+            category: mem.category || 'fact',
+            entryType: mem.entryType || mem.category || 'fact',
+            title: mem.title || '',
+            summary: mem.summary || '',
+            content: mem.content,
+            tags: Array.isArray(mem.tags) ? mem.tags : [],
+            provenance: mem.provenance && typeof mem.provenance === 'object' ? mem.provenance : {},
+            entities: Array.isArray(mem.entities) ? mem.entities : [],
+            status: mem.status || 'verified',
+            injectionPolicy: mem.injectionPolicy || 'auto',
+            source: 'bundle-import',
+            importance: mem.importance,
+          };
+        })
+      : [];
   const importedProject = {
     ...structuredClone(bundle.payload.project),
     id: newProjectId,
@@ -189,30 +219,10 @@ async function importProjectHandoffBundle(userDataDir, bundlePath, { importChats
     }
   }
 
-  let importedMemories = 0;
-  if (importMemories && Array.isArray(bundle.payload.memories) && bundle.payload.memories.length) {
-    for (const mem of bundle.payload.memories) {
-      if (!mem?.content) continue;
-      await runLongTermMemoryDatabase(userDataDir, {
-        action: 'add',
-        scope: 'project',
-        projectId: newProjectId,
-        category: mem.category || 'fact',
-        entryType: mem.entryType || mem.category || 'fact',
-        title: mem.title || '',
-        summary: mem.summary || '',
-        content: mem.content,
-        tags: Array.isArray(mem.tags) ? mem.tags : [],
-        provenance: mem.provenance && typeof mem.provenance === 'object' ? mem.provenance : {},
-        entities: Array.isArray(mem.entities) ? mem.entities : [],
-        status: mem.status || 'verified',
-        injectionPolicy: mem.injectionPolicy || 'auto',
-        source: 'bundle-import',
-        importance: mem.importance,
-      });
-      importedMemories += 1;
-    }
-  }
+  const memoryImport = memoryEntries.length
+    ? await runLongTermMemoryDatabase(userDataDir, { action: 'import_entries', entries: memoryEntries })
+    : { imported: 0, deduplicated: 0 };
+  const importedMemories = memoryImport.imported + memoryImport.deduplicated;
 
   return {
     projectId: newProjectId,

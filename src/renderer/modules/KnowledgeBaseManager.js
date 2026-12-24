@@ -62,6 +62,7 @@ class KnowledgeBaseManager {
     this.isDirty = false;
     this._activeSaveHandler = null;
     this._searchTimer = null;
+    this._listRequest = 0;
     this._deleteArmedId = null;
     this._deleteArmedTimer = null;
     this._revisionsCache = new Map();
@@ -229,26 +230,26 @@ class KnowledgeBaseManager {
     document.getElementById('kbImportBookmarksBtn')?.addEventListener('click', async () => {
       this._closeToolsPopover();
       if (!this.api?.importCitationBookmarksToKnowledge) return;
-      const res = await this.api.importCitationBookmarksToKnowledge();
-      if (res?.success) {
+      const res = await this.api.importCitationBookmarksToKnowledge({ domain: 'knowledge' });
+      if (res?.success && !res.canceled) {
         this.setStatus(`Imported ${res.imported} bookmark(s) (${res.deduplicated} existing).`);
         await this.refreshAll();
-      }
+      } else if (!res?.canceled) this.setStatus(res?.error || this.t('Import failed'));
     });
 
     document.getElementById('kbSyncFolderBtn')?.addEventListener('click', async () => {
       this._closeToolsPopover();
       if (!this.api?.syncProjectKnowledgeFolder) return;
-      const projectId = this.view.startsWith('project:')
-        ? this.view.slice('project:'.length)
-        : this.projects[0]?.id || null;
+      const projectId = this.view.startsWith('project:') ? this.view.slice('project:'.length) : null;
       if (!projectId) {
         this.setStatus(this.t('Select a project in the left sidebar first to sync its folder.'));
         return;
       }
-      const res = await this.api.syncProjectKnowledgeFolder(projectId);
+      const res = await this.api.syncProjectKnowledgeFolder({ projectId, domain: 'knowledge' });
       if (res?.success && res.synced) {
-        this.setStatus(`Synced ${res.count} entries to ${res.directory}`);
+        this.setStatus(
+          `Synced ${res.count} knowledge entries to ${res.directory}${res.preserved ? `; preserved ${res.preserved} legacy or edited files` : ''}`
+        );
       } else {
         this.setStatus(`Folder sync skipped: ${res?.reason || res?.error || 'project has no folder on disk'}`);
       }
@@ -259,20 +260,33 @@ class KnowledgeBaseManager {
       if (!this.api?.exportLongTermMemories) return;
       const format = document.getElementById('kbExportFormatSelect')?.value || 'json';
       const projectId = this.view.startsWith('project:') ? this.view.slice('project:'.length) : undefined;
-      const res = await this.api.exportLongTermMemories({ format, projectId });
+      const res = await this.api.exportLongTermMemories({
+        format,
+        projectId,
+        scope: this.view === 'global' ? 'global' : undefined,
+        domain: 'knowledge',
+      });
       if (res?.success && !res.canceled) {
         this.setStatus(`Exported ${res.exported} entries as ${format.toUpperCase()}.`);
-      }
+      } else if (!res?.canceled && !res?.success) this.setStatus(res?.error || this.t('Export failed'));
     });
 
     document.getElementById('kbImportBtn')?.addEventListener('click', async () => {
       this._closeToolsPopover();
       if (!this.api?.importLongTermMemories) return;
-      const res = await this.api.importLongTermMemories();
+      const res = await this.api.importLongTermMemories({ domain: 'knowledge' });
       if (res?.success && !res.canceled) {
-        this.setStatus(`Imported ${res.imported} entries (${res.deduplicated} deduplicated).`);
+        const skipped = Number(res.skippedDomain || 0);
+        const unclassified = Number(res.legacyUnclassified || 0);
+        const details = [
+          skipped ? `${skipped} legacy entries belong to a different domain; import them in Memory settings.` : '',
+          unclassified ? `${unclassified} ambiguous legacy entries require review in Memory settings.` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        this.setStatus(`Imported ${res.imported} entries (${res.deduplicated} deduplicated). ${details}`.trim());
         await this.refreshAll();
-      }
+      } else if (!res?.canceled && !res?.success) this.setStatus(res?.error || this.t('Import failed'));
     });
 
     document.getElementById('kbBulkSelectAllBtn')?.addEventListener('click', () => {
@@ -287,7 +301,11 @@ class KnowledgeBaseManager {
         if (!ids.length || !this.api?.bulkUpdateLongTermMemories) return;
         const op = btn.dataset.bulkOp;
         if (op === 'delete' && !window.confirm(`Permanently delete ${ids.length} selected entries?`)) return;
-        await this.api.bulkUpdateLongTermMemories({ ids, operation: op });
+        const res = await this.api.bulkUpdateLongTermMemories({ ids, operation: op, domain: 'knowledge' });
+        if (!res?.success) {
+          this.setStatus(res?.error || this.t('Bulk update failed'));
+          return;
+        }
         this.selectedBulk.clear();
         this.updateBulkBar();
         await this.refreshAll();
@@ -357,9 +375,11 @@ class KnowledgeBaseManager {
   async refreshAll() {
     if (!this.api) return;
     const [projRes, healthRes, facetsRes] = await Promise.all([
-      this.api.listKnowledgeProjects ? this.api.listKnowledgeProjects().catch(() => null) : null,
-      this.api.getLongTermMemoryHealth ? this.api.getLongTermMemoryHealth().catch(() => null) : null,
-      this.api.listMemoryFacets ? this.api.listMemoryFacets().catch(() => null) : null,
+      this.api.listKnowledgeProjects ? this.api.listKnowledgeProjects({ domain: 'knowledge' }).catch(() => null) : null,
+      this.api.getLongTermMemoryHealth
+        ? this.api.getLongTermMemoryHealth({ domain: 'knowledge' }).catch(() => null)
+        : null,
+      this.api.listMemoryFacets ? this.api.listMemoryFacets({ domain: 'knowledge' }).catch(() => null) : null,
     ]);
 
     this.projects = Array.isArray(projRes?.projects) ? projRes.projects : [];
@@ -563,22 +583,29 @@ class KnowledgeBaseManager {
   async refreshEntries() {
     if (!this.api) return;
     this.renderActiveFilters();
+    const requestId = ++this._listRequest;
 
     const isProject = this.view.startsWith('project:');
     const projectId = isProject ? this.view.slice('project:'.length) : undefined;
     let res;
     if (this.query) {
       res = await this.api.searchLongTermMemories({
+        domain: 'knowledge',
         query: this.query,
         projectId,
         scopeMode: isProject ? 'project_only' : this.view === 'global' ? 'global_only' : 'all',
         entryType: this.filterType === 'all' ? undefined : this.filterType,
         tag: this.filterTag || undefined,
+        sourceKind: this.filterSource === 'all' ? undefined : this.filterSource,
+        status: this.view === 'archived' ? 'archived' : undefined,
         includeArchived: this.view === 'archived',
+        pendingOnly: this.view === 'pending',
+        sortBy: this.sortBy,
         limit: 150,
       });
     } else {
       res = await this.api.listLongTermMemories({
+        domain: 'knowledge',
         scope: this.view === 'global' ? 'global' : undefined,
         projectId,
         entryType: this.filterType === 'all' ? undefined : this.filterType,
@@ -591,12 +618,23 @@ class KnowledgeBaseManager {
         limit: 200,
       });
     }
-    this.entries = Array.isArray(res?.memories) ? res.memories : [];
+    if (requestId !== this._listRequest) return;
+    if (!res?.success) this.setStatus(res?.error || this.t('Could not load knowledge entries'));
+    this.entries =
+      res?.success && Array.isArray(res.memories) ? res.memories.filter(entry => entry.domain === 'knowledge') : [];
+    if (this.view === 'archived') this.entries = this.entries.filter(entry => entry.status === 'archived');
+    else this.entries = this.entries.filter(entry => entry.status !== 'archived');
+    if (this.filterSource !== 'all')
+      this.entries = this.entries.filter(entry => (entry.provenance?.sourceKind || 'manual') === this.filterSource);
     if (this.view === 'pending') {
       this.entries = this.entries.filter(
         e => e.pendingUpdate || e.status === 'pending_review' || e.status === 'ai_extracted'
       );
     }
+    // Clear stale selections when navigation, classification, or another window changes the list.
+    const visibleIds = new Set(this.entries.map(entry => entry.id));
+    this.selectedBulk = new Set([...this.selectedBulk].filter(id => visibleIds.has(id)));
+    this.updateBulkBar();
     this.renderEntryList();
 
     if (this.detailMode !== 'entry') return;
@@ -828,11 +866,16 @@ class KnowledgeBaseManager {
     pinIcon.setAttribute('aria-hidden', 'true');
     pinBtn.append(pinIcon, document.createTextNode(isPinned ? this.t('Pinned') : this.t('Pin')));
     pinBtn.addEventListener('click', async () => {
-      await this.api.updateLongTermMemory({
+      const res = await this.api.updateLongTermMemory({
         id: entry.id,
+        domain: 'knowledge',
         injectionPolicy: isPinned ? 'auto' : 'pinned',
         actor: 'user',
       });
+      if (!res?.success) {
+        this.setStatus(res?.error || this.t('Update failed'));
+        return;
+      }
       this.setStatus(isPinned ? this.t('Unpinned entry') : this.t('Pinned entry to ChatBox context'));
       await this.refreshAll();
     });
@@ -842,8 +885,14 @@ class KnowledgeBaseManager {
     archiveBtn.className = 'kb-btn kb-btn-sm';
     archiveBtn.textContent = entry.status === 'archived' ? this.t('Restore') : this.t('Archive');
     archiveBtn.addEventListener('click', async () => {
-      if (entry.status === 'archived') await this.api.restoreLongTermMemory(entry.id);
-      else await this.api.archiveLongTermMemory(entry.id);
+      const res =
+        entry.status === 'archived'
+          ? await this.api.restoreLongTermMemory({ id: entry.id, domain: 'knowledge' })
+          : await this.api.archiveLongTermMemory({ id: entry.id, domain: 'knowledge' });
+      if (!res?.success) {
+        this.setStatus(res?.error || this.t('Update failed'));
+        return;
+      }
       await this.refreshAll();
     });
 
@@ -851,8 +900,7 @@ class KnowledgeBaseManager {
     delBtn.type = 'button';
     delBtn.className = 'kb-btn kb-btn-sm kb-btn-danger';
     const updateDelLabel = () => {
-      delBtn.textContent =
-        this._deleteArmedId === entry.id ? this.t('Confirm Delete') : this.t('Delete');
+      delBtn.textContent = this._deleteArmedId === entry.id ? this.t('Confirm Delete') : this.t('Delete');
     };
     updateDelLabel();
     delBtn.addEventListener('click', async () => {
@@ -870,7 +918,12 @@ class KnowledgeBaseManager {
       }
       this._deleteArmedId = null;
       clearTimeout(this._deleteArmedTimer);
-      await this.api.deleteLongTermMemory(entry.id);
+      const res = await this.api.deleteLongTermMemory({ id: entry.id, domain: 'knowledge' });
+      if (!res?.success || res.deleted === false) {
+        this.setStatus(res?.error || this.t('Delete failed'));
+        updateDelLabel();
+        return;
+      }
       this.selectedId = null;
       this.setStatus(this.t('Entry deleted'));
       await this.refreshAll();
@@ -893,7 +946,11 @@ class KnowledgeBaseManager {
       approveBtn.className = 'kb-btn kb-btn-primary kb-btn-sm';
       approveBtn.textContent = entry.pendingUpdate ? this.t('Approve Update') : this.t('Mark Verified');
       approveBtn.addEventListener('click', async () => {
-        await this.api.reviewLongTermMemory({ id: entry.id, decision: 'approve' });
+        const res = await this.api.reviewLongTermMemory({ id: entry.id, domain: 'knowledge', decision: 'approve' });
+        if (!res?.success) {
+          this.setStatus(res?.error || this.t('Review failed'));
+          return;
+        }
         await this.refreshAll();
       });
       const rejectBtn = document.createElement('button');
@@ -901,7 +958,11 @@ class KnowledgeBaseManager {
       rejectBtn.className = 'kb-btn kb-btn-sm';
       rejectBtn.textContent = entry.pendingUpdate ? this.t('Reject Update') : this.t('Reject');
       rejectBtn.addEventListener('click', async () => {
-        await this.api.reviewLongTermMemory({ id: entry.id, decision: 'reject' });
+        const res = await this.api.reviewLongTermMemory({ id: entry.id, domain: 'knowledge', decision: 'reject' });
+        if (!res?.success) {
+          this.setStatus(res?.error || this.t('Review failed'));
+          return;
+        }
         await this.refreshAll();
       });
       btnRow.append(approveBtn, rejectBtn);
@@ -927,7 +988,7 @@ class KnowledgeBaseManager {
     const badge = document.getElementById('kbRevCountBadge');
     if (!badge || !this.api?.listLongTermMemoryRevisions) return;
     try {
-      const res = await this.api.listLongTermMemoryRevisions({ id: entryId, limit: 25 });
+      const res = await this.api.listLongTermMemoryRevisions({ id: entryId, domain: 'knowledge', limit: 25 });
       const revisions = Array.isArray(res?.revisions) ? res.revisions : [];
       this._revisionsCache.set(entryId, revisions);
       if (this.selectedId === entryId) {
@@ -1092,7 +1153,7 @@ class KnowledgeBaseManager {
     if (provCard) body.appendChild(provCard);
 
     const form = this._buildEntryForm(entry, async payload => {
-      const res = await this.api.updateLongTermMemory({ id: entry.id, ...payload, actor: 'user' });
+      const res = await this.api.updateLongTermMemory({ id: entry.id, ...payload, actor: 'user', domain: 'knowledge' });
       if (res?.success) {
         this.setDirty(false);
         this.setStatus(`Saved "${payload.title}" (v${res.memory?.version || entry.version})`);
@@ -1107,7 +1168,7 @@ class KnowledgeBaseManager {
   async _renderRevisionsTab(body, entry) {
     let revisions = this._revisionsCache.get(entry.id);
     if (!revisions && this.api?.listLongTermMemoryRevisions) {
-      const revRes = await this.api.listLongTermMemoryRevisions({ id: entry.id, limit: 25 });
+      const revRes = await this.api.listLongTermMemoryRevisions({ id: entry.id, domain: 'knowledge', limit: 25 });
       revisions = Array.isArray(revRes?.revisions) ? revRes.revisions : [];
       this._revisionsCache.set(entry.id, revisions);
     }
@@ -1136,7 +1197,9 @@ class KnowledgeBaseManager {
       const info = document.createElement('div');
       const ver = document.createElement('strong');
       ver.textContent = `v${rev.version}`;
-      const metaText = ` · ${rev.actor || 'system'} · ${String(rev.createdAt || '').slice(0, 16).replace('T', ' ')}${rev.changeNote ? ` · ${rev.changeNote}` : ''}`;
+      const metaText = ` · ${rev.actor || 'system'} · ${String(rev.createdAt || '')
+        .slice(0, 16)
+        .replace('T', ' ')}${rev.changeNote ? ` · ${rev.changeNote}` : ''}`;
       info.append(ver, document.createTextNode(metaText));
 
       const btns = document.createElement('div');
@@ -1146,7 +1209,8 @@ class KnowledgeBaseManager {
       preview.className = 'kb-rev-preview';
       preview.hidden = true;
       const snap = rev.snapshot || rev;
-      preview.textContent = [snap.title, snap.summary, snap.content].filter(Boolean).join('\n\n') || '(No snapshot preview available)';
+      preview.textContent =
+        [snap.title, snap.summary, snap.content].filter(Boolean).join('\n\n') || '(No snapshot preview available)';
 
       const previewBtn = document.createElement('button');
       previewBtn.type = 'button';
@@ -1162,7 +1226,11 @@ class KnowledgeBaseManager {
       rbBtn.className = 'kb-btn kb-btn-sm';
       rbBtn.textContent = this.t('Rollback');
       rbBtn.addEventListener('click', async () => {
-        await this.api.rollbackLongTermMemory({ id: entry.id, version: rev.version });
+        const res = await this.api.rollbackLongTermMemory({ id: entry.id, version: rev.version, domain: 'knowledge' });
+        if (!res?.success) {
+          this.setStatus(res?.error || this.t('Rollback failed'));
+          return;
+        }
         this._revisionsCache.delete(entry.id);
         this.setStatus(`Rolled back to v${rev.version}`);
         await this.refreshAll();
@@ -1180,7 +1248,9 @@ class KnowledgeBaseManager {
    */
   _renderMarkdownSafe(container, markdown) {
     container.textContent = '';
-    const lines = String(markdown || '').replace(/\r\n/g, '\n').split('\n');
+    const lines = String(markdown || '')
+      .replace(/\r\n/g, '\n')
+      .split('\n');
     let i = 0;
 
     const appendInline = (parent, text) => {
@@ -1346,7 +1416,7 @@ class KnowledgeBaseManager {
       tags: [],
     };
     const form = this._buildEntryForm(draft, async payload => {
-      const res = await this.api.addLongTermMemory({ ...payload, source: 'user' });
+      const res = await this.api.addLongTermMemory({ ...payload, source: 'user', domain: 'knowledge' });
       if (res?.success && res.memory) {
         this.selectedId = res.memory.id;
         this.detailMode = 'entry';
@@ -1419,7 +1489,9 @@ class KnowledgeBaseManager {
     const typeSel = document.createElement('select');
     typeSel.className = 'kb-select';
     for (const t of Object.keys(ENTRY_TYPE_LABELS)) {
-      typeSel.add(new Option(this.formatTypeLabel(t), t, false, (entry.entryType || entry.category || 'general') === t));
+      typeSel.add(
+        new Option(this.formatTypeLabel(t), t, false, (entry.entryType || entry.category || 'general') === t)
+      );
     }
     typeSel.addEventListener('change', markDirty);
 
@@ -1566,9 +1638,18 @@ class KnowledgeBaseManager {
 
     body.textContent = this.t('Scanning for duplicate entries...');
 
-    const res = await this.api?.findDuplicateMemories?.();
-    const groups = Array.isArray(res?.groups) ? res.groups : [];
+    const res = await this.api?.findDuplicateMemories?.({ domain: 'knowledge' });
+    const groups =
+      res?.success && Array.isArray(res.groups)
+        ? res.groups
+            .map(group => ({ ...group, items: (group.items || []).filter(item => item.domain === 'knowledge') }))
+            .filter(group => group.items.length > 1)
+        : [];
     body.textContent = '';
+    if (!res?.success) {
+      body.textContent = res?.error || this.t('Could not scan knowledge entries');
+      return;
+    }
 
     if (!groups.length) {
       const empty = document.createElement('div');
@@ -1629,7 +1710,11 @@ class KnowledgeBaseManager {
       mergeBtn.textContent = this.t('Merge into Selected Target');
       mergeBtn.addEventListener('click', async () => {
         const sourceIds = group.items.map(i => i.id).filter(id => id !== chosenTargetId);
-        await this.api.mergeLongTermMemories({ targetId: chosenTargetId, sourceIds });
+        const res = await this.api.mergeLongTermMemories({ targetId: chosenTargetId, sourceIds, domain: 'knowledge' });
+        if (!res?.success) {
+          this.setStatus(res?.error || this.t('Merge failed'));
+          return;
+        }
         this.setStatus(`Merged ${sourceIds.length} duplicate(s).`);
         await this.refreshAll();
         await this.showDuplicatesView();
