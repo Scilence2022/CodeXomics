@@ -91,6 +91,7 @@ describe('Project Manager file import and persistence', () => {
             invoke: async (channel, ...args) =>
               ipcHandlers.get(channel)({ senderFrame: frame, sender: { mainFrame: frame } }, ...structuredClone(args)),
             on: vi.fn(),
+            send: vi.fn(),
           },
         }),
       },

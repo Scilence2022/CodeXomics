@@ -97,7 +97,7 @@ class ProjectManagerWindow {
   syncMenuState() {
     const ipc = window.electronAPI?.ipcRenderer;
     if (!ipc || typeof ipc.send !== 'function') return;
-    const sidebar = document.querySelector('.sidebar');
+    const sidebar = typeof document !== 'undefined' ? document.querySelector?.('.sidebar') : null;
     ipc.send('project-manager-menu-state', {
       hasProject: Boolean(this.currentProject),
       hasSelection: (this.selectedFiles?.size || 0) > 0,
@@ -106,7 +106,7 @@ class ProjectManagerWindow {
       sortBy: this.sortBy || 'name',
       showHiddenFiles: Boolean(this.showHiddenFiles),
       showFileExtensions: this.showFileExtensions !== false,
-      sidebarVisible: sidebar ? sidebar.style.display !== 'none' : true,
+      sidebarVisible: sidebar?.style ? sidebar.style.display !== 'none' : true,
       detailsPanelVisible: Boolean(this.detailsOpen),
       statsPanelVisible: Boolean(this.statsVisible),
       compactTreeMode: Boolean(this.compactTreeMode),
