@@ -1,6 +1,6 @@
 name: remember_memory
 version: 1.0.0
-description: 'Save a persistent user preference, research fact, workflow habit, or project decision into local SQLite long-term memory so it is recalled across future sessions.'
+description: 'Save persistent user preferences, workflow habits, decisions, and project task context into long-term memory for future sessions. For source-backed research notes and literature use kb_upsert instead.'
 category: system
 surfaces:
   - chatbox
@@ -80,7 +80,7 @@ metadata:
     - persistence
   complexity: simple
   usage_pattern: occasional
-  recommendation: 'Use when the user asks you to remember a preference, strain/project fact, or recurring workflow rule'
+  recommendation: 'Use when the user asks you to remember a preference, project task context, or recurring workflow rule'
 error_handling:
   - error: 'Long-term memory disabled'
-    resolution: 'Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory'
+    resolution: 'Inform the user that persistent long-term memory is disabled in Settings -> AI Assistant -> Memory'

@@ -5,8 +5,9 @@
  * Drives two unified settings sections:
  * 1. General Settings -> Caching tab: Workspace SQLite Storage health & switching
  *    (Project Catalog, Chat Sessions FTS5, Long-Term Memory FTS5).
- * 2. ChatBox Settings -> Memory tab: Persistent Long-Term Memory (SQLite + FTS5)
+ * 2. Settings -> Memory: Persistent Long-Term Memory (SQLite + FTS5)
  *    enable/scope controls, quick add, search, delete, and clear.
+ * 3. Settings -> Knowledge Base: independent access and retrieval policy.
  */
 class StorageMemorySettingsManager {
   constructor(configManager = null) {
@@ -31,90 +32,44 @@ class StorageMemorySettingsManager {
     const refreshStorageBtn = document.getElementById('refreshWorkspaceStorageBtn');
     refreshStorageBtn?.addEventListener('click', () => this.refreshStorageStatus());
 
-    const enabledCheckbox = document.getElementById('longTermMemoryEnabled');
-    const scopeSelect = document.getElementById('longTermMemoryScope');
-    const writeModeSelect = document.getElementById('knowledgeWriteMode');
     const searchModeSelect = document.getElementById('knowledgeSearchMode');
     const embeddingGroup = document.getElementById('knowledgeEmbeddingConfigGroup');
-    const embEndpointInput = document.getElementById('knowledgeEmbeddingEndpoint');
-    const embModelInput = document.getElementById('knowledgeEmbeddingModel');
-    const embKeyInput = document.getElementById('knowledgeEmbeddingApiKey');
-    const defaultViewSelect = document.getElementById('knowledgeManagerDefaultView');
-    const recallBudgetInput = document.getElementById('knowledgeAutoRecallBudget');
-    const folderSyncCheckbox = document.getElementById('knowledgeProjectFolderSync');
     const openManagerBtn = document.getElementById('openKnowledgeBaseManagerBtn');
-
-    const settings = this.configManager?.get?.('chatboxSettings') || {};
-    if (enabledCheckbox) {
-      enabledCheckbox.checked = settings.longTermMemoryEnabled !== false;
-      enabledCheckbox.addEventListener('change', () => {
-        this._updateChatboxSetting('longTermMemoryEnabled', enabledCheckbox.checked);
-      });
-    }
-    if (scopeSelect) {
-      scopeSelect.value = settings.longTermMemoryScope || 'global_and_project';
-      scopeSelect.addEventListener('change', () => {
-        this._updateChatboxSetting('longTermMemoryScope', scopeSelect.value);
-      });
-    }
-    if (writeModeSelect) {
-      writeModeSelect.value = settings.knowledgeWriteMode || 'semi_auto';
-      writeModeSelect.addEventListener('change', () => {
-        this._updateChatboxSetting('knowledgeWriteMode', writeModeSelect.value);
-      });
-    }
     const syncEmbeddingVis = () => {
-      if (embeddingGroup) {
+      if (embeddingGroup)
         embeddingGroup.style.display = searchModeSelect?.value === 'hybrid_embedding' ? 'block' : 'none';
-      }
     };
-    if (searchModeSelect) {
-      searchModeSelect.value = settings.knowledgeSearchMode || 'fts_entity';
-      syncEmbeddingVis();
-      searchModeSelect.addEventListener('change', () => {
-        this._updateChatboxSetting('knowledgeSearchMode', searchModeSelect.value);
-        syncEmbeddingVis();
+    searchModeSelect?.addEventListener('change', syncEmbeddingVis);
+    syncEmbeddingVis();
+
+    // Preferences are staged by SettingsCenter and saved by the scoped form.
+    // Do not write them immediately on change (which also left stale drafts
+    // in ChatBoxSettingsManager and could overwrite settings from other panes).
+    for (const [domain, label] of [
+      ['memory', 'Memory'],
+      ['knowledge', 'Knowledge'],
+    ]) {
+      document.getElementById(`save${label}SettingsBtn`)?.addEventListener('click', async () => {
+        if (await this.saveDomainSettings(domain)) window.settingsCenter?.markHostClean?.(domain);
       });
+      document
+        .getElementById(`reset${label}SettingsBtn`)
+        ?.addEventListener('click', () => this.resetDomainSettings(domain));
     }
-    if (embEndpointInput) {
-      embEndpointInput.value = settings.knowledgeEmbeddingEndpoint || '';
-      embEndpointInput.addEventListener('change', () => {
-        this._updateChatboxSetting('knowledgeEmbeddingEndpoint', embEndpointInput.value.trim());
-      });
-    }
-    if (embModelInput) {
-      embModelInput.value = settings.knowledgeEmbeddingModel || '';
-      embModelInput.addEventListener('change', () => {
-        this._updateChatboxSetting('knowledgeEmbeddingModel', embModelInput.value.trim());
-      });
-    }
-    if (embKeyInput) {
-      embKeyInput.value = settings.knowledgeEmbeddingApiKey || '';
-      embKeyInput.addEventListener('change', () => {
-        this._updateChatboxSetting('knowledgeEmbeddingApiKey', embKeyInput.value.trim());
-      });
-    }
-    if (defaultViewSelect) {
-      defaultViewSelect.value = settings.knowledgeManagerDefaultView || 'window';
-      defaultViewSelect.addEventListener('change', () => {
-        this._updateChatboxSetting('knowledgeManagerDefaultView', defaultViewSelect.value);
-      });
-    }
-    if (recallBudgetInput) {
-      recallBudgetInput.value = String(settings.knowledgeAutoRecallBudget || 1800);
-      recallBudgetInput.addEventListener('change', () => {
-        const val = Number(recallBudgetInput.value);
-        if (Number.isFinite(val)) {
-          this._updateChatboxSetting('knowledgeAutoRecallBudget', Math.min(Math.max(Math.trunc(val), 400), 6000));
-        }
-      });
-    }
-    if (folderSyncCheckbox) {
-      folderSyncCheckbox.checked = Boolean(settings.knowledgeProjectFolderSync);
-      folderSyncCheckbox.addEventListener('change', () => {
-        this._updateChatboxSetting('knowledgeProjectFolderSync', folderSyncCheckbox.checked);
-      });
-    }
+    document
+      .getElementById('refreshLegacyMemoriesBtn')
+      ?.addEventListener('click', () => this.refreshLegacyMemoryReview());
+    document.getElementById('importLegacyMemoriesBtn')?.addEventListener('click', async () => {
+      const res = await window.electronAPI?.importLongTermMemories?.({ domain: 'unclassified' });
+      await this.handleImportResult(res);
+    });
+    document
+      .getElementById('exportLegacyMemoriesBtn')
+      ?.addEventListener('click', () => this.exportRecords({ domain: 'unclassified', format: 'json' }));
+    window.electronAPI?.onKnowledgeChanged?.(() => {
+      if (window.settingsCenter?.isOpen && window.settingsCenter.activePaneId === 'ai.memory') this.refreshMemoryList();
+    });
+
     openManagerBtn?.addEventListener('click', () => {
       const activeId = window.chatManager?.getBoundProjectId?.() || window.chatManager?.activeProjectId || null;
       window.electronAPI?.openKnowledgeBaseManager?.(activeId ? { projectId: activeId } : {});
@@ -150,6 +105,7 @@ class StorageMemorySettingsManager {
       }
       const importance = Number(addImportanceEl?.value) || 4;
       const res = await window.electronAPI.addLongTermMemory({
+        domain: 'memory',
         scope,
         projectId,
         category: categoryEl?.value || 'preference',
@@ -160,7 +116,7 @@ class StorageMemorySettingsManager {
       if (res?.success) {
         if (inputEl) inputEl.value = '';
         await Promise.all([this.refreshMemoryList(), this.refreshStorageStatus()]);
-      }
+      } else if (res?.success === false) this.showMemoryError(res.error || 'Could not add memory.');
     };
 
     addBtn?.addEventListener('click', submitAdd);
@@ -186,11 +142,10 @@ class StorageMemorySettingsManager {
     filterProjectEl?.addEventListener('change', triggerRefresh);
     filterCategoryEl?.addEventListener('change', triggerRefresh);
 
-    const exportMdBtn = document.getElementById('exportKnowledgeMarkdownBtn');
+    const exportMdBtn = document.getElementById('exportMemoryMarkdownBtn');
     exportMdBtn?.addEventListener('click', async () => {
       if (!window.electronAPI?.exportLongTermMemories) return;
-      const pid = filterProjectEl?.value && filterProjectEl.value !== 'all' ? filterProjectEl.value : undefined;
-      await window.electronAPI.exportLongTermMemories({ format: 'markdown', projectId: pid });
+      await this.exportRecords({ domain: 'memory', format: 'markdown' });
     });
 
     this.projectNames = new Map();
@@ -199,42 +154,179 @@ class StorageMemorySettingsManager {
     const clearBtn = document.getElementById('clearLongTermMemoryBtn');
     clearBtn?.addEventListener('click', async () => {
       if (!window.electronAPI?.clearLongTermMemories) return;
-      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        if (!window.confirm('Clear all stored persistent long-term memories? This cannot be undone.')) return;
-      }
+      if (
+        !window.confirm?.(
+          'Clear all global and project long-term memories (regardless of filters)? Knowledge Base and unclassified legacy records will be kept. This cannot be undone.'
+        )
+      ) return;
       this.editingMemoryId = null;
-      await window.electronAPI.clearLongTermMemories({});
+      const result = await window.electronAPI.clearLongTermMemories({ domain: 'memory' });
+      if (result?.success === false) this.showMemoryError(result.error || 'Could not clear memories.');
       await Promise.all([this.refreshMemoryList(), this.refreshStorageStatus()]);
     });
 
     const exportBtn = document.getElementById('exportLongTermMemoryBtn');
     exportBtn?.addEventListener('click', async () => {
       if (!window.electronAPI?.exportLongTermMemories) return;
-      await window.electronAPI.exportLongTermMemories();
+      await this.exportRecords({ domain: 'memory', format: 'json' });
     });
 
     const importBtn = document.getElementById('importLongTermMemoryBtn');
     importBtn?.addEventListener('click', async () => {
       if (!window.electronAPI?.importLongTermMemories) return;
-      const res = await window.electronAPI.importLongTermMemories();
-      if (res?.success && !res.canceled) {
-        await Promise.all([this.refreshMemoryList(), this.refreshStorageStatus()]);
-      }
+      const res = await window.electronAPI.importLongTermMemories({ domain: 'memory' });
+      await this.handleImportResult(res);
     });
 
-    // Refresh lazily whenever the Caching or Memory tabs are clicked.
+    // Refresh lazily whenever the Caching tab is clicked.
     document.addEventListener('click', event => {
       const tabBtn = event.target?.closest?.('[data-tab]');
       const tab = tabBtn?.dataset?.tab;
       if (tab === 'caching') this.refreshStorageStatus();
-      if (tab === 'memory') this.refreshMemoryList();
     });
   }
 
-  _updateChatboxSetting(key, value) {
-    if (!this.configManager) return;
-    const current = this.configManager.get?.('chatboxSettings') || {};
-    this.configManager.set?.('chatboxSettings', { ...current, [key]: value });
+  _settingsManager() {
+    return window.chatManager?.chatBoxSettingsManager || window.chatBoxSettingsManager;
+  }
+
+  _domainModal(domain) {
+    if (domain !== 'memory' && domain !== 'knowledge') return null;
+    return document.getElementById(`${domain}SettingsModal`);
+  }
+
+  showMemoryError(message) {
+    if (window.alert) window.alert(message);
+  }
+
+  async exportRecords(options) {
+    try {
+      const result = await window.electronAPI?.exportLongTermMemories?.(options);
+      if (!result?.success && !result?.canceled) this.showMemoryError(result?.error || 'Could not export records.');
+    } catch (error) {
+      this.showMemoryError(error.message);
+    }
+  }
+
+  async handleImportResult(result) {
+    if (result?.canceled) return;
+    if (result?.success) {
+      await Promise.all([this.refreshMemoryList(), this.refreshStorageStatus()]);
+      if (result.skippedDomain || result.legacyUnclassified) {
+        window.alert?.(
+          `Some entries belong to a different domain (skipped: ${result.skippedDomain || 0}; unclassified: ${result.legacyUnclassified || 0}). The source file was not changed. Import the corresponding records from Knowledge Base or the legacy review section.`
+        );
+      }
+    } else {
+      this.showMemoryError(result?.error || 'Could not import memories.');
+    }
+  }
+
+  async showDomainSettings(domain) {
+    const modal = this._domainModal(domain);
+    const manager = this._settingsManager();
+    if (!modal || !manager) throw new Error('Settings are not ready');
+    await manager._initPromise;
+    manager.populateSettingsForm(modal);
+    modal.classList.add('show');
+    if (domain === 'memory') {
+      await this._refreshProjectSelectors();
+      await this.refreshMemoryList();
+    }
+  }
+
+  async saveDomainSettings(domain) {
+    try {
+      const modal = this._domainModal(domain);
+      const manager = this._settingsManager();
+      if (!modal || !manager) throw new Error('Settings are not ready');
+      return await manager.saveSettingsFromForm(modal);
+    } catch (error) {
+      this.showMemoryError(error.message || 'Could not save settings.');
+      return false;
+    }
+  }
+
+  async resetDomainSettings(domain) {
+    const label = domain === 'memory' ? 'Memory' : 'Knowledge Base';
+    if (!window.confirm?.(`Reset ${label} settings to defaults? Other settings and stored records will be kept.`))
+      return false;
+    try {
+      const modal = this._domainModal(domain);
+      const manager = this._settingsManager();
+      if (!modal || !manager) throw new Error('Settings are not ready');
+      await manager.resetAgentControls(modal);
+      window.settingsCenter?.markHostClean?.(domain);
+      return true;
+    } catch (error) {
+      this.showMemoryError(error.message || 'Could not reset settings.');
+      return false;
+    }
+  }
+
+  async refreshLegacyMemoryReview() {
+    const list = document.getElementById('legacyMemoryReviewList');
+    const summary = document.getElementById('legacyMemoryReviewSummary');
+    if (!list || !summary) return;
+    const api = window.electronAPI;
+    const refreshToken = (this.legacyRefreshToken || 0) + 1;
+    this.legacyRefreshToken = refreshToken;
+    const result = await api?.listLongTermMemories?.({ domain: 'unclassified', includeArchived: true, limit: 100 });
+    if (this.legacyRefreshToken !== refreshToken) return;
+    list.replaceChildren();
+    if (!result?.success) {
+      summary.textContent = 'Legacy records could not be loaded.';
+      return;
+    }
+    const rows = (result.memories || []).filter(row => row.domain === 'unclassified');
+    summary.textContent = rows.length
+      ? `Showing ${rows.length} unclassified record(s). Assign a destination to continue reviewing.`
+      : 'No unclassified legacy records.';
+    for (const row of rows) {
+      const card = document.createElement('div');
+      card.className = 'legacy-memory-card';
+      const title = document.createElement('strong');
+      title.textContent = row.title || row.summary || row.category || 'Legacy record';
+      const metadata = document.createElement('div');
+      metadata.className = 'help-text';
+      const project =
+        row.scope === 'project' ? this.projectNames?.get(row.projectId) || row.projectId || '?' : 'Global';
+      metadata.textContent = [project, row.category, row.source, row.status, row.updatedAt, row.provenance?.sourceKind]
+        .filter(Boolean)
+        .join(' · ');
+      const content = document.createElement('pre');
+      content.className = 'legacy-memory-preview';
+      content.textContent = row.content || '';
+      const actions = document.createElement('div');
+      actions.className = 'legacy-memory-actions';
+      for (const [targetDomain, label] of [
+        ['memory', 'Assign to Memory'],
+        ['knowledge', 'Assign to Knowledge Base'],
+      ]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-secondary';
+        button.textContent = label;
+        button.setAttribute('data-i18n-copy', '');
+        button.disabled = !api.classifyLongTermMemory;
+        button.addEventListener('click', async () => {
+          if (!window.confirm?.(`${label}? The original record and metadata will be preserved.`)) return;
+          for (const action of actions.querySelectorAll('button')) action.disabled = true;
+          try {
+            const classified = await api.classifyLongTermMemory({ id: row.id, targetDomain });
+            if (!classified?.success) throw new Error(classified?.error || 'Could not classify legacy record.');
+            await Promise.all([this.refreshMemoryList(), this.refreshStorageStatus()]);
+          } catch (error) {
+            this.showMemoryError(error.message);
+            for (const action of actions.querySelectorAll('button')) action.disabled = false;
+          }
+        });
+        actions.appendChild(button);
+      }
+      card.append(title, metadata, content, actions);
+      list.appendChild(card);
+    }
+    window.i18nManager?.updateDOM(list);
   }
 
   async _refreshProjectSelectors() {
@@ -318,10 +410,14 @@ class StorageMemorySettingsManager {
         onCompact: null,
       },
       {
-        title: 'Long-Term Memory (SQLite + FTS5)',
+        title: 'Memory & Knowledge Base (SQLite + FTS5)',
         health: memHealth,
         detail: memHealth?.success
-          ? `SQLITE · ${memHealth.ok ? 'Healthy' : memHealth.error || 'Error'} · ${this.formatBytes(memHealth.diskBytes)} · ${memHealth.memoryCount ?? 0} memories (${memHealth.globalCount ?? 0} global / ${memHealth.projectCount ?? 0} project)`
+          ? `SQLITE · ${memHealth.ok ? 'Healthy' : memHealth.error || 'Error'} · ${this.formatBytes(memHealth.diskBytes)} · ${
+              memHealth.domainCounts
+                ? `${memHealth.domainCounts.memory ?? 0} memories / ${memHealth.domainCounts.knowledge ?? 0} knowledge entries / ${memHealth.domainCounts.unclassified ?? 0} unclassified`
+                : `${memHealth.memoryCount ?? 0} records`
+            }`
           : memHealth?.error || 'Unavailable',
         onSwitch: null,
         onCompact: null,
@@ -418,21 +514,32 @@ class StorageMemorySettingsManager {
     const filterProject = document.getElementById('longTermMemoryFilterProject')?.value || 'all';
     const filterCategory = document.getElementById('longTermMemoryFilterCategory')?.value || 'all';
 
+    const refreshToken = (this.memoryRefreshToken || 0) + 1;
+    this.memoryRefreshToken = refreshToken;
     const result = effectiveQuery
       ? await api.searchLongTermMemories({
+          domain: 'memory',
           query: effectiveQuery,
           projectId: filterProject !== 'all' ? filterProject : null,
-          scopeMode: filterProject !== 'all' ? 'project_only' : 'global_and_project',
+          scopeMode: filterProject !== 'all' ? 'project_only' : filterScope === 'global' ? 'global_only' : 'all',
           limit: 100,
         })
       : await api.listLongTermMemories({
+          domain: 'memory',
           scope: filterScope === 'all' ? undefined : filterScope,
           projectId: filterProject === 'all' ? undefined : filterProject,
           category: filterCategory === 'all' ? undefined : filterCategory,
           limit: 100,
         });
 
-    let memories = Array.isArray(result?.memories) ? result.memories : [];
+    await this.refreshLegacyMemoryReview();
+    if (this.memoryRefreshToken !== refreshToken) return;
+    if (result?.success === false) {
+      listEl.textContent = result.error || 'Could not load memories.';
+      if (summaryEl) summaryEl.textContent = '';
+      return;
+    }
+    let memories = Array.isArray(result?.memories) ? result.memories.filter(m => m.domain === 'memory') : [];
     if (effectiveQuery) {
       if (filterScope !== 'all') memories = memories.filter(m => m.scope === filterScope);
       if (filterCategory !== 'all') memories = memories.filter(m => m.category === filterCategory);
@@ -501,7 +608,9 @@ class StorageMemorySettingsManager {
         const catSelect = document.createElement('select');
         catSelect.className = 'input-full';
         catSelect.style.width = '120px';
-        for (const cat of categories) {
+        // Preserve an explicitly classified legacy category if it is not one
+        // of the preferred memory categories.
+        for (const cat of new Set([...categories, mem.category].filter(Boolean))) {
           const opt = document.createElement('option');
           opt.value = cat;
           opt.textContent = cat.charAt(0).toUpperCase() + cat.slice(1);
@@ -548,6 +657,7 @@ class StorageMemorySettingsManager {
           const nextContent = textarea.value.trim();
           if (!nextContent || !api.updateLongTermMemory) return;
           const res = await api.updateLongTermMemory({
+            domain: 'memory',
             id: mem.id,
             content: nextContent,
             category: catSelect.value,
@@ -556,7 +666,7 @@ class StorageMemorySettingsManager {
           if (res?.success) {
             this.editingMemoryId = null;
             await this.refreshMemoryList(effectiveQuery);
-          }
+          } else if (res?.success === false) this.showMemoryError(res.error || 'Could not update memory.');
         });
 
         const cancelBtn = document.createElement('button');
@@ -578,10 +688,12 @@ class StorageMemorySettingsManager {
           pinBtn.className = 'btn btn-secondary';
           pinBtn.textContent = mem.importance >= 5 ? 'Unpin' : 'Pin';
           pinBtn.addEventListener('click', async () => {
-            await api.updateLongTermMemory({
+            const res = await api.updateLongTermMemory({
+              domain: 'memory',
               id: mem.id,
               importance: mem.importance >= 5 ? 3 : 5,
             });
+            if (res?.success === false) this.showMemoryError(res.error || 'Could not pin memory.');
             await this.refreshMemoryList(effectiveQuery);
           });
           actions.appendChild(pinBtn);
@@ -602,7 +714,9 @@ class StorageMemorySettingsManager {
         delBtn.className = 'btn btn-secondary';
         delBtn.textContent = 'Delete';
         delBtn.addEventListener('click', async () => {
-          await api.deleteLongTermMemory(mem.id);
+          if (!window.confirm?.('Delete this long-term memory? This cannot be undone.')) return;
+          const res = await api.deleteLongTermMemory({ id: mem.id, domain: 'memory' });
+          if (res?.success === false) this.showMemoryError(res.error || 'Could not delete memory.');
           await Promise.all([this.refreshMemoryList(effectiveQuery), this.refreshStorageStatus()]);
         });
         actions.appendChild(delBtn);

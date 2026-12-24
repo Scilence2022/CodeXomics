@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T16:51:57.473Z",
-  "registryHash": "c8e7e58547dba7cfad216352ea3009731f603511ecb31f55e505773e73af0578",
+  "generatedAt": "2026-12-24T07:03:01.871Z",
+  "registryHash": "b895482b461ca2e899126ee2c81e711fa48c2d33dd7dbb3b033de8b554edabf9",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -25872,7 +25872,7 @@
     {
       "name": "forget_memory",
       "version": "1.0.0",
-      "description": "Delete a specific persistent long-term memory entry by its memory ID (use recall_memory first to find the ID).",
+      "description": "Delete a specific persistent memory entry by ID (use recall_memory first). This never deletes Knowledge Base entries.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -26634,7 +26634,7 @@
         ],
         "complexity": "simple",
         "usage_pattern": "occasional",
-        "recommendation": "Use when you need the full body or provenance of a knowledge entry found via recall or kb_search"
+        "recommendation": "Use when you need the full body or provenance of a knowledge entry found via kb_search"
       },
       "source": "app_registry",
       "sourceFile": "system/kb_get.yaml",
@@ -26763,9 +26763,7 @@
           "kb_get",
           "kb_upsert"
         ],
-        "alternatives": [
-          "recall_memory"
-        ],
+        "alternatives": [],
         "prerequisites": [],
         "follow_up": [
           "kb_get",
@@ -27961,7 +27959,7 @@
     {
       "name": "recall_memory",
       "version": "1.0.0",
-      "description": "Search persistent SQLite long-term memory (FTS5) for previously saved user preferences, project facts, workflows, or decisions.",
+      "description": "Search long-term memory for previously saved user preferences, project task context, workflows, or decisions. For research notes and source-backed findings use kb_search instead.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -28052,7 +28050,7 @@
       "error_handling": [
         {
           "error": "Long-term memory disabled",
-          "resolution": "Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory"
+          "resolution": "Inform the user that persistent long-term memory is disabled in Settings -> AI Assistant -> Memory"
         }
       ],
       "source": "app_registry",
@@ -28078,7 +28076,7 @@
     {
       "name": "remember_memory",
       "version": "1.0.0",
-      "description": "Save a persistent user preference, research fact, workflow habit, or project decision into local SQLite long-term memory so it is recalled across future sessions.",
+      "description": "Save persistent user preferences, workflow habits, decisions, and project task context into long-term memory for future sessions. For source-backed research notes and literature use kb_upsert instead.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -28178,12 +28176,12 @@
         ],
         "complexity": "simple",
         "usage_pattern": "occasional",
-        "recommendation": "Use when the user asks you to remember a preference, strain/project fact, or recurring workflow rule"
+        "recommendation": "Use when the user asks you to remember a preference, project task context, or recurring workflow rule"
       },
       "error_handling": [
         {
           "error": "Long-term memory disabled",
-          "resolution": "Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory"
+          "resolution": "Inform the user that persistent long-term memory is disabled in Settings -> AI Assistant -> Memory"
         }
       ],
       "source": "app_registry",
@@ -57187,7 +57185,7 @@
     "forget_memory": {
       "name": "forget_memory",
       "version": "1.0.0",
-      "description": "Delete a specific persistent long-term memory entry by its memory ID (use recall_memory first to find the ID).",
+      "description": "Delete a specific persistent memory entry by ID (use recall_memory first). This never deletes Knowledge Base entries.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -57949,7 +57947,7 @@
         ],
         "complexity": "simple",
         "usage_pattern": "occasional",
-        "recommendation": "Use when you need the full body or provenance of a knowledge entry found via recall or kb_search"
+        "recommendation": "Use when you need the full body or provenance of a knowledge entry found via kb_search"
       },
       "source": "app_registry",
       "sourceFile": "system/kb_get.yaml",
@@ -58078,9 +58076,7 @@
           "kb_get",
           "kb_upsert"
         ],
-        "alternatives": [
-          "recall_memory"
-        ],
+        "alternatives": [],
         "prerequisites": [],
         "follow_up": [
           "kb_get",
@@ -59276,7 +59272,7 @@
     "recall_memory": {
       "name": "recall_memory",
       "version": "1.0.0",
-      "description": "Search persistent SQLite long-term memory (FTS5) for previously saved user preferences, project facts, workflows, or decisions.",
+      "description": "Search long-term memory for previously saved user preferences, project task context, workflows, or decisions. For research notes and source-backed findings use kb_search instead.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -59367,7 +59363,7 @@
       "error_handling": [
         {
           "error": "Long-term memory disabled",
-          "resolution": "Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory"
+          "resolution": "Inform the user that persistent long-term memory is disabled in Settings -> AI Assistant -> Memory"
         }
       ],
       "source": "app_registry",
@@ -59393,7 +59389,7 @@
     "remember_memory": {
       "name": "remember_memory",
       "version": "1.0.0",
-      "description": "Save a persistent user preference, research fact, workflow habit, or project decision into local SQLite long-term memory so it is recalled across future sessions.",
+      "description": "Save persistent user preferences, workflow habits, decisions, and project task context into long-term memory for future sessions. For source-backed research notes and literature use kb_upsert instead.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -59493,12 +59489,12 @@
         ],
         "complexity": "simple",
         "usage_pattern": "occasional",
-        "recommendation": "Use when the user asks you to remember a preference, strain/project fact, or recurring workflow rule"
+        "recommendation": "Use when the user asks you to remember a preference, project task context, or recurring workflow rule"
       },
       "error_handling": [
         {
           "error": "Long-term memory disabled",
-          "resolution": "Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory"
+          "resolution": "Inform the user that persistent long-term memory is disabled in Settings -> AI Assistant -> Memory"
         }
       ],
       "source": "app_registry",

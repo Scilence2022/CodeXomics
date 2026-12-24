@@ -1436,3 +1436,25 @@ body.hide-chat-examples #welcomeCardsGrid {
   white-space: normal;
   color: var(--text-secondary);
 }
+
+/* Legacy migration review is intentionally separate from Memory CRUD. */
+#memorySettingsModal .legacy-memory-card {
+  padding: 10px;
+  margin: 10px 0;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+#memorySettingsModal .legacy-memory-preview {
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+}
+
+#memorySettingsModal .legacy-memory-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}

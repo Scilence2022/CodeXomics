@@ -338,7 +338,15 @@
       },
       "agents": {
         "title": "智能体与技能",
-        "description": "智能体模式、生成、执行限制、上下文、记忆与技能。"
+        "description": "智能体模式、生成、执行限制、运行时上下文与技能。"
+      },
+      "memory": {
+        "title": "记忆",
+        "description": "长期用户偏好、决策、工作流规则及记忆管理。"
+      },
+      "knowledge": {
+        "title": "知识库",
+        "description": "知识库访问、AI 写入策略、检索范围及知识库管理入口。"
       },
       "mcp": {
         "title": "MCP 服务器",

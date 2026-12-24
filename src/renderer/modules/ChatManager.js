@@ -1234,6 +1234,7 @@ class ChatManager {
       benchmarkMode,
       allowVisualTools: !benchmarkMode && this.isCurrentModelVisionCapable(),
       allowMemoryTools: !benchmarkMode && this._checkLongTermMemoryAvailable().ok,
+      allowKnowledgeTools: !benchmarkMode && this._checkKnowledgeBaseAvailable().ok,
     };
   }
 
@@ -1321,15 +1322,35 @@ class ChatManager {
   }
 
   _checkLongTermMemoryAvailable() {
+    return this._checkPersistentDomainAvailable('memory');
+  }
+
+  _checkKnowledgeBaseAvailable() {
+    return this._checkPersistentDomainAvailable('knowledge');
+  }
+
+  _checkPersistentDomainAvailable(domain) {
+    const knowledge = domain === 'knowledge';
+    const label = knowledge ? 'Knowledge Base' : 'Persistent long-term memory';
     if (typeof this.isBenchmarkMode === 'function' && this.isBenchmarkMode()) {
-      return { ok: false, error: 'Persistent long-term memory is disabled during benchmark runs' };
+      return { ok: false, error: `${label} is disabled during benchmark runs` };
     }
-    const settings = this.configManager?.get?.('chatboxSettings') || {};
-    if (settings.longTermMemoryEnabled === false) {
-      return { ok: false, error: 'Persistent long-term memory is disabled in ChatBox Settings -> Memory' };
+    const settings =
+      this.configManager?.get?.('chatboxSettings') || this.configManager?.get?.('multiAgentSettings') || {};
+    const enabled = knowledge
+      ? (settings.knowledgeBaseEnabled ?? settings.longTermMemoryEnabled)
+      : settings.longTermMemoryEnabled;
+    if (enabled === false) {
+      return {
+        ok: false,
+        error: `${label} is disabled in Settings -> AI Assistant -> ${knowledge ? 'Knowledge Base' : 'Memory'}`,
+      };
     }
-    if (typeof window === 'undefined' || !window.electronAPI?.addLongTermMemory) {
-      return { ok: false, error: 'Persistent long-term memory IPC is unavailable in this environment' };
+    if (
+      typeof window === 'undefined' ||
+      !window.electronAPI?.[knowledge ? 'upsertLongTermMemory' : 'addLongTermMemory']
+    ) {
+      return { ok: false, error: `${label} IPC is unavailable in this environment` };
     }
     return { ok: true, settings };
   }
@@ -1448,8 +1469,8 @@ class ChatManager {
     if (scope === 'project' && !projectId) {
       return { success: false, error: 'No active project ID available for project-scoped memory' };
     }
-    const opts = this._getKnowledgeRuntimeOptions(guard.settings);
     const result = await window.electronAPI.addLongTermMemory({
+      domain: 'memory',
       scope,
       projectId,
       category,
@@ -1460,8 +1481,6 @@ class ChatManager {
       tags: parameters?.tags,
       source: 'assistant',
       importance: Number.isSafeInteger(parameters?.importance) ? parameters.importance : 4,
-      projectFolderSync: opts.projectFolderSync,
-      embeddingConfig: opts.embeddingConfig,
     });
     if (result?.success) {
       window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
@@ -1474,13 +1493,11 @@ class ChatManager {
     if (!guard.ok) return { success: false, error: guard.error, memories: [] };
     const scopeMode = parameters?.scopeMode || guard.settings.longTermMemoryScope || 'global_and_project';
     const projectId = parameters?.projectId || this.getBoundProjectId();
-    const opts = this._getKnowledgeRuntimeOptions(guard.settings);
     return window.electronAPI.searchLongTermMemories({
+      domain: 'memory',
       query: typeof parameters?.query === 'string' ? parameters.query : '',
       projectId,
       scopeMode,
-      searchMode: opts.searchMode,
-      embeddingConfig: opts.embeddingConfig,
       limit: Number.isSafeInteger(parameters?.limit) ? parameters.limit : 10,
     });
   }
@@ -1490,7 +1507,7 @@ class ChatManager {
     if (!guard.ok) return { success: false, error: guard.error };
     const id = typeof parameters?.id === 'string' ? parameters.id.trim() : '';
     if (!id) return { success: false, error: 'Memory id is required' };
-    const result = await window.electronAPI.deleteLongTermMemory(id);
+    const result = await window.electronAPI.deleteLongTermMemory({ id, domain: 'memory' });
     if (result?.success) {
       window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
     }
@@ -1498,18 +1515,23 @@ class ChatManager {
   }
 
   async kbSearch(parameters = {}) {
-    const guard = this._checkLongTermMemoryAvailable();
+    const guard = this._checkKnowledgeBaseAvailable();
     if (!guard.ok) return { success: false, error: guard.error, memories: [] };
     const opts = this._getKnowledgeRuntimeOptions(guard.settings);
-    const scopeMode = parameters?.scopeMode || guard.settings.longTermMemoryScope || 'global_and_project';
+    const scopeMode =
+      parameters?.scopeMode ||
+      guard.settings.knowledgeBaseScope ||
+      guard.settings.longTermMemoryScope ||
+      'global_and_project';
     const projectId = parameters?.projectId || this.getBoundProjectId();
     const limit = Number.isSafeInteger(parameters?.limit) ? parameters.limit : 10;
 
     let res;
     if (parameters?.entityValue && typeof window.electronAPI.listLongTermMemories === 'function') {
       res = await window.electronAPI.listLongTermMemories({
-        projectId: scopeMode === 'project_only' ? projectId : undefined,
-        scope: scopeMode === 'global_only' ? 'global' : undefined,
+        domain: 'knowledge',
+        projectId,
+        scopeMode,
         entryType: parameters?.entryType,
         tag: parameters?.tag,
         entityType: parameters?.entityType,
@@ -1518,6 +1540,7 @@ class ChatManager {
       });
     } else {
       res = await window.electronAPI.searchLongTermMemories({
+        domain: 'knowledge',
         query: typeof parameters?.query === 'string' ? parameters.query : '',
         projectId,
         scopeMode,
@@ -1549,19 +1572,20 @@ class ChatManager {
   }
 
   async kbGet(parameters = {}) {
-    const guard = this._checkLongTermMemoryAvailable();
+    const guard = this._checkKnowledgeBaseAvailable();
     if (!guard.ok) return { success: false, error: guard.error };
     if (typeof window.electronAPI?.getLongTermMemory !== 'function') {
       return { success: false, error: 'Knowledge base get IPC is unavailable' };
     }
     return window.electronAPI.getLongTermMemory({
+      domain: 'knowledge',
       id: typeof parameters?.id === 'string' ? parameters.id.trim() : undefined,
       ids: Array.isArray(parameters?.ids) ? parameters.ids : undefined,
     });
   }
 
   async kbUpsert(parameters = {}) {
-    const guard = this._checkLongTermMemoryAvailable();
+    const guard = this._checkKnowledgeBaseAvailable();
     if (!guard.ok) return { success: false, error: guard.error };
     if (typeof window.electronAPI?.upsertLongTermMemory !== 'function') {
       return { success: false, error: 'Knowledge base upsert IPC is unavailable' };
@@ -1587,6 +1611,7 @@ class ChatManager {
     ];
 
     const result = await window.electronAPI.upsertLongTermMemory({
+      domain: 'knowledge',
       id: parameters?.id,
       mode: parameters?.mode || 'merge',
       writeMode: opts.writeMode,
@@ -1617,13 +1642,15 @@ class ChatManager {
   }
 
   async kbArchive(parameters = {}) {
-    const guard = this._checkLongTermMemoryAvailable();
+    const guard = this._checkKnowledgeBaseAvailable();
     if (!guard.ok) return { success: false, error: guard.error };
     const id = typeof parameters?.id === 'string' ? parameters.id.trim() : '';
     if (!id) return { success: false, error: 'Knowledge entry id is required' };
-    const fn = parameters?.restore ? window.electronAPI?.restoreLongTermMemory : window.electronAPI?.archiveLongTermMemory;
+    const fn = parameters?.restore
+      ? window.electronAPI?.restoreLongTermMemory
+      : window.electronAPI?.archiveLongTermMemory;
     if (typeof fn !== 'function') return { success: false, error: 'Knowledge base archive IPC is unavailable' };
-    const result = await fn(id);
+    const result = await fn({ id, domain: 'knowledge' });
     if (result?.success) {
       window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
     }

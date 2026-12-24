@@ -4328,7 +4328,7 @@ System Information:
   }
 
   /**
-   * Render unified Research Timeline (revisions + linked chats/analyses + project memories)
+   * Render unified Research Timeline (revisions + linked chats/analyses + separate memory and knowledge records)
    * inside the Details Panel.
    */
   async renderProjectTimeline(projectId = null) {
@@ -4343,14 +4343,20 @@ System Information:
     if (!api) return;
     container.textContent = 'Loading timeline...';
 
-    const [revsRes, histRes, memRes] = await Promise.all([
+    const [revsRes, histRes, memRes, knowledgeRes] = await Promise.all([
       api.listProjectRevisions ? api.listProjectRevisions(targetId, 5).catch(() => null) : null,
       api.getProjectHistory ? api.getProjectHistory(targetId, {}).catch(() => null) : null,
       api.listLongTermMemories
-        ? api.listLongTermMemories({ scope: 'project', projectId: targetId, limit: 10 }).catch(() => null)
+        ? api
+            .listLongTermMemories({ domain: 'memory', scope: 'project', projectId: targetId, limit: 10 })
+            .catch(() => null)
+        : null,
+      api.listLongTermMemories
+        ? api.listLongTermMemories({ domain: 'knowledge', projectId: targetId, limit: 10 }).catch(() => null)
         : null,
     ]);
 
+    if (this.currentProject?.id && this.currentProject.id !== targetId) return;
     const items = [];
     for (const rev of revsRes?.revisions || []) {
       items.push({
@@ -4374,6 +4380,15 @@ System Information:
       });
     }
 
+    for (const entry of knowledgeRes?.memories || []) {
+      items.push({
+        kind: `Knowledge (${entry.entryType || entry.category})`,
+        label: entry.title || entry.summary || entry.content,
+        time: entry.updatedAt || '',
+      });
+    }
+
+    this.renderProjectKnowledgeList(targetId).catch(() => {});
     container.textContent = '';
     if (!items.length) {
       const empty = document.createElement('p');
@@ -4399,7 +4414,6 @@ System Information:
       ul.appendChild(li);
     }
     container.appendChild(ul);
-    this.renderProjectKnowledgeList(targetId).catch(() => {});
   }
 
   async renderProjectKnowledgeList(projectId = null, query = null) {
@@ -4424,12 +4438,14 @@ System Information:
     const effectiveQuery = query !== null ? query : searchInput?.value?.trim() || '';
     const res = effectiveQuery
       ? await api.searchLongTermMemories({
+          domain: 'knowledge',
           query: effectiveQuery,
           projectId: targetId,
           scopeMode: 'project_only',
           limit: 30,
         })
-      : await api.listLongTermMemories({ projectId: targetId, limit: 30 });
+      : await api.listLongTermMemories({ domain: 'knowledge', projectId: targetId, limit: 30 });
+    if (this.currentProject?.id && this.currentProject.id !== targetId) return;
     const entries = Array.isArray(res?.memories) ? res.memories : [];
     container.textContent = '';
     if (!entries.length) {

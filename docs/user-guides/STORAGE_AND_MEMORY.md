@@ -1,4 +1,4 @@
-# Workspace Storage & Long-Term Memory
+# Workspace Storage, Memory & Knowledge Base
 
 CodeXomics uses a hybrid storage architecture built on Electron's bundled `node:sqlite` (zero native database addons required) combined with portable project files on disk.
 
@@ -8,7 +8,8 @@ CodeXomics uses a hybrid storage architecture built on Electron's bundled `node:
 |---|---|---|
 | Project catalog, revisions, drafts, recent visits | SQLite (`workspace-storage/<id>/workspace.sqlite`) or JSON | Fresh profiles default to SQLite; lossless reversible switching to JSON is supported |
 | Workspace chat sessions & full-text search | SQLite + FTS5 (`workspace-storage/<id>/chat-sessions.sqlite`) or JSON | Fresh profiles default to SQLite with `unicode61` FTS5 search and conflict-copy recovery |
-| Persistent AI long-term memory | SQLite + FTS5 (`workspace-storage/long-term-memory.sqlite`) | Global preferences + project-scoped research facts; disabled during benchmarks |
+| Persistent AI long-term memory | SQLite + FTS5 (`workspace-storage/long-term-memory.sqlite`) | User preferences, workflow rules and project conversation context; independent memory domain |
+| Knowledge Base | Same local SQLite database, separate knowledge domain | Research notes, sources, evidence and reviewed entries; independent settings and lifecycle |
 | Portable project descriptors | `Project.GAI` in project folder | Keeps project folders independently movable and shareable |
 | Genome, alignment, and sequence files | Local filesystem | Managed via CodeXomics file permission broker |
 | API keys & credentials | Electron `safeStorage` | Never stored in SQLite or exported bundles |
@@ -26,22 +27,27 @@ Open **Settings → General → Caching** (`Workspace SQLite Storage`) to:
 - **Storage Health**: Click **Storage** in the Project Manager toolbar to inspect health, switch backends, or compact revision history.
 - **Revision History**: Right-click any project and choose **Revision History** to view saved versions and restore an earlier revision as an unsaved draft (explicit **Save** is required before updating `.GAI` on disk).
 - **Linked History & Provenance**: Right-click a project and choose **Linked History** to view linked workspace chats and comparative analysis runs, and filter runs by `(genomeId, sourceSha256)` input provenance.
-- **Research Timeline**: Open the **Details Panel** (`F9`) to view a unified timeline of recent revisions, linked chats/analyses, and project-scoped memories.
-- **Portable Handoff Bundles**: Right-click a project → **Export Handoff Bundle** to create a SHA-256 verified `.codexomics-bundle.json` containing the portable project record, linked chats, analysis summaries with provenance, and project-scoped memories. Use **Import Bundle** in the toolbar to import into a new project ID without overwriting existing projects.
+- **Research Timeline**: Open the **Details Panel** (`F9`) to view a unified timeline of recent revisions, linked chats/analyses, and project-scoped memory and knowledge records.
+- **Portable Handoff Bundles**: Right-click a project → **Export Handoff Bundle** to create a SHA-256 verified `.codexomics-bundle.json` containing the portable project record, linked chats, analysis summaries with provenance, and project-scoped memory and knowledge records. Use **Import Bundle** in the toolbar to import into a new project ID without overwriting existing projects.
 
 ## Workspace Chat FTS5 Search
 
 Open the **Workspace Sessions** drawer in Workspace Chat and type in **Search chats...** to search across session titles and messages (including CJK and Unicode terms), optionally narrowed by the active project filter.
 
-## Persistent AI Long-Term Memory
+## Memory and Knowledge Base
 
-Open **Settings → AI Assistant → Memory** (`Persistent Long-Term Memory (SQLite)`) to:
+**Memory** helps the assistant maintain continuity across conversations; **Knowledge Base** is a curated research reference collection. They have separate Settings pages under AI Assistant, alongside Agents & Skills.
 
-- Toggle persistent long-term memory on or off.
-- Choose the injection scope: **Global + Current Project**, **Current Project Only**, or **Global Preferences Only**.
-- Manually add, search, delete, clear, export, or import memories as JSON.
+- **Memory**: enable/disable persistent assistant memory, select its global/current-project recall scope, add or manage preference and workflow notes, and export/import or clear memory records. The built-in tools `remember_memory`, `recall_memory` and `forget_memory` operate within the memory domain only.
+- **Knowledge Base**: independently control knowledge recall, its scope and existing retrieval/write policies. Open the Knowledge Base Manager to inspect, search, review, revise and export research notes and references with provenance. Use knowledge operations to manage these records, not the memory tools.
+- **Agents & Skills**: execution, runtime context and transient memory controls; not the persistent records manager.
+- Disabling either domain stops its use by the assistant, not the user's ability to manage saved records. Benchmark runs continue to suppress persistent recall. The two domains cannot clear or overwrite one another.
 
-During normal conversations (automatically suppressed in benchmark runs), the assistant can also use built-in ChatBox tools (`remember_memory`, `recall_memory`, `forget_memory`) when asked to remember preferences, project facts, or forget outdated notes.
+### Upgrading existing records
+
+The existing SQLite database is upgraded in place, keeping record IDs, content, project links, revisions and provenance. Clearly identifiable preference and research entries receive their appropriate domain. Generic facts, workflows and decisions without clear attribution may be ambiguous because the old knowledge editor used those labels too. Ambiguous legacy records stay available for explicit classification; they are not automatically injected into chat. Review them in Memory settings and assign Memory or Knowledge Base as appropriate. No migration requires deleting old records.
+
+For JSON backups, use the corresponding domain's import/export controls. Old mixed or unclassified records must be explicitly reviewed; the importer reports skipped types rather than silently converting research knowledge into assistant memory. Domain JSON exports and project handoff bundles retain record classifications, but are record-level exports, not a complete database backup (for example, the full revision history and embedding index are not included). Back up the original research files and closed-app profile separately. The optional project knowledge folder mirror indexes only knowledge records. Older mixed or manually modified Markdown files are retained, not automatically deleted.
 
 ## Offline Maintenance CLI
 

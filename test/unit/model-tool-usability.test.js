@@ -109,10 +109,14 @@ describe('model-facing tool contracts', () => {
       benchmarkMode: false,
       allowVisualTools: false,
       allowMemoryTools: false,
+      allowKnowledgeTools: false,
     });
-    const blockedByMemorySetting = await lookup({ tool_name: 'kb_upsert' });
+    const blockedByKnowledgeSetting = await lookup({ tool_name: 'kb_upsert' });
+    expect(blockedByKnowledgeSetting.total_tools).toBe(0);
+    expect(blockedByKnowledgeSetting.unavailable_reason).toContain('Settings -> Knowledge Base');
+    const blockedByMemorySetting = await lookup({ tool_name: 'remember_memory' });
     expect(blockedByMemorySetting.total_tools).toBe(0);
-    expect(blockedByMemorySetting.unavailable_reason).toContain('ChatBox Settings -> Memory');
+    expect(blockedByMemorySetting.unavailable_reason).toContain('Settings -> Memory');
   });
 
   it('retrieves and validates a dotted plugin using its inline contract', async () => {

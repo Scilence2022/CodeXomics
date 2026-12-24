@@ -57,4 +57,4 @@ metadata:
     - retrieval
   complexity: simple
   usage_pattern: occasional
-  recommendation: 'Use when you need the full body or provenance of a knowledge entry found via recall or kb_search'
+  recommendation: 'Use when you need the full body or provenance of a knowledge entry found via kb_search'

@@ -1,6 +1,6 @@
 name: recall_memory
 version: 1.0.0
-description: 'Search persistent SQLite long-term memory (FTS5) for previously saved user preferences, project facts, workflows, or decisions.'
+description: 'Search long-term memory for previously saved user preferences, project task context, workflows, or decisions. For research notes and source-backed findings use kb_search instead.'
 category: system
 surfaces:
   - chatbox
@@ -73,4 +73,4 @@ metadata:
   recommendation: 'Use when checking previously saved user preferences or project-specific facts'
 error_handling:
   - error: 'Long-term memory disabled'
-    resolution: 'Inform the user that persistent long-term memory is disabled in ChatBox Settings -> Memory'
+    resolution: 'Inform the user that persistent long-term memory is disabled in Settings -> AI Assistant -> Memory'

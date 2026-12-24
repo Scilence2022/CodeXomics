@@ -522,16 +522,18 @@ class WorkspaceChatHost {
     const projectId = this.chatManager?.getBoundProjectId?.() || null;
     const res = query
       ? await api.searchLongTermMemories({
+          domain: 'knowledge',
           query,
           projectId,
           scopeMode: projectId ? 'global_and_project' : 'all',
           limit: 40,
         })
       : await api.listLongTermMemories({
+          domain: 'knowledge',
           projectId: projectId || undefined,
           limit: 40,
         });
-    const items = Array.isArray(res?.memories) ? res.memories : [];
+    const items = Array.isArray(res?.memories) ? res.memories.filter(item => item.domain === 'knowledge') : [];
     listEl.textContent = '';
     if (!items.length) {
       const empty = document.createElement('p');

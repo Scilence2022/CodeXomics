@@ -338,7 +338,15 @@
       },
       "agents": {
         "title": "Agents & Skills",
-        "description": "Agent mode, generation, execution limits, context, memory and skills."
+        "description": "Agent mode, generation, execution limits, runtime context and skills."
+      },
+      "memory": {
+        "title": "Memory",
+        "description": "Long-term user preferences, decisions, workflow rules and memory management."
+      },
+      "knowledge": {
+        "title": "Knowledge Base",
+        "description": "Knowledge access, AI write policy, retrieval, scope and the Knowledge Base manager entry."
       },
       "mcp": {
         "title": "MCP Servers",

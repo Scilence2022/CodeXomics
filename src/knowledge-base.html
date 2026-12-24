@@ -77,12 +77,25 @@
             <option value="markdown">Markdown</option>
             <option value="bibtex">BibTeX</option>
           </select>
-          <button type="button" id="kbExportBtn" class="kb-btn kb-btn-sm">
+          <button
+            type="button"
+            id="kbExportBtn"
+            class="kb-btn kb-btn-sm"
+            title="Export all knowledge entries in the selected project or scope, including archived entries. Long-term memories are excluded."
+            data-i18n-copy-attrs="title"
+          >
             <i class="fas fa-file-export" aria-hidden="true"></i>
             <span data-i18n-copy>Export</span>
           </button>
         </div>
-        <button type="button" id="kbImportBtn" class="kb-menu-item" style="margin-top: 4px">
+        <button
+          type="button"
+          id="kbImportBtn"
+          class="kb-menu-item"
+          style="margin-top: 4px"
+          title="Import knowledge entries only. Long-term memories and ambiguous legacy entries are managed in Memory settings."
+          data-i18n-copy-attrs="title"
+        >
           <i class="fas fa-file-import" aria-hidden="true"></i>
           <span data-i18n-copy>Import JSON</span>
         </button>
@@ -228,7 +241,13 @@
         <div id="kbListContainer" class="kb-scroll"></div>
       </section>
 
-      <div id="kbListResizer" class="kb-resizer" role="separator" aria-orientation="vertical" aria-label="Resize list pane"></div>
+      <div
+        id="kbListResizer"
+        class="kb-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize list pane"
+      ></div>
 
       <!-- Right: Detail Overview / Editor / Revisions / Duplicates -->
       <section class="kb-pane kb-detail-pane" aria-label="Knowledge entry details">

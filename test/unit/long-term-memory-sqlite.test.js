@@ -27,6 +27,7 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
 
     const g1 = await runLongTermMemoryDatabase(directory, {
       action: 'add',
+      domain: 'memory',
       scope: 'global',
       category: 'preference',
       content: 'Prefer GenBank format and concise Chinese summaries',
@@ -37,6 +38,7 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
     // Exact duplicate in same scope is deduplicated.
     const dup = await runLongTermMemoryDatabase(directory, {
       action: 'add',
+      domain: 'memory',
       scope: 'global',
       category: 'preference',
       content: 'Prefer GenBank format and concise Chinese summaries',
@@ -48,6 +50,7 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
 
     const p1 = await runLongTermMemoryDatabase(directory, {
       action: 'add',
+      domain: 'memory',
       scope: 'project',
       projectId: 'proj-alpha',
       category: 'fact',
@@ -56,6 +59,7 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
     });
     const p2 = await runLongTermMemoryDatabase(directory, {
       action: 'add',
+      domain: 'memory',
       scope: 'project',
       projectId: 'proj-beta',
       category: 'decision',
@@ -66,6 +70,7 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
     // Project isolation: proj-alpha sees global + proj-alpha, never proj-beta.
     const alphaSearch = await runLongTermMemoryDatabase(directory, {
       action: 'search',
+      domain: 'memory',
       query: 'lacZ 质粒抗性基因',
       projectId: 'proj-alpha',
       scopeMode: 'global_and_project',
@@ -74,6 +79,7 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
 
     const betaRecall = await runLongTermMemoryDatabase(directory, {
       action: 'recall',
+      domain: 'memory',
       query: 'coordinate',
       projectId: 'proj-beta',
       scopeMode: 'global_and_project',
@@ -88,6 +94,7 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
     // project_only omits global memories.
     const projOnly = await runLongTermMemoryDatabase(directory, {
       action: 'recall',
+      domain: 'memory',
       query: '',
       projectId: 'proj-alpha',
       scopeMode: 'project_only',
@@ -97,6 +104,7 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
     // Update, delete, and health checks.
     const updated = await runLongTermMemoryDatabase(directory, {
       action: 'update',
+      domain: 'memory',
       id: p1.memory.id,
       content: 'Alpha strain verified lacZ knockout',
       importance: 5,
@@ -116,11 +124,12 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
     });
     expect(health.diskBytes).toBeGreaterThan(0);
 
-    await runLongTermMemoryDatabase(directory, { action: 'delete', id: p2.memory.id });
+    await runLongTermMemoryDatabase(directory, { action: 'delete', domain: 'memory', id: p2.memory.id });
     expect((await runLongTermMemoryDatabase(directory, { action: 'health' })).memoryCount).toBe(2);
 
     const cleared = await runLongTermMemoryDatabase(directory, {
       action: 'clear',
+      domain: 'memory',
       scope: 'project',
       projectId: 'proj-alpha',
     });
@@ -135,9 +144,12 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
       path.resolve(__dirname, '../../src/renderer/modules/chat/services/LLMContextService.js'),
       'utf8'
     );
-    const recallMock = vi.fn(async () => ({
+    const recallMock = vi.fn(async ({ domain }) => ({
       success: true,
-      promptBlock: '## Persistent Long-Term Memory\n- [global/preference] Prefer concise output',
+      promptBlock:
+        domain === 'memory'
+          ? '## Persistent Long-Term Memory\n- [global/preference] Prefer concise output'
+          : '## Knowledge Base\n- [project/literature] Literature citation',
     }));
     const ctx = vm.createContext({
       console,
@@ -147,31 +159,76 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
 
     let benchmarkMode = false;
     let enabled = true;
+    let knowledgeEnabled;
+    let memoryScope = 'global_only';
     const chatManager = {
       isBenchmarkMode: () => benchmarkMode,
       configManager: {
-        get: () => ({ longTermMemoryEnabled: enabled, longTermMemoryScope: 'global_and_project' }),
+        get: () => ({
+          longTermMemoryEnabled: enabled,
+          longTermMemoryScope: memoryScope,
+          knowledgeBaseEnabled: knowledgeEnabled,
+          knowledgeBaseScope: 'project_only',
+        }),
       },
       activeProjectId: 'proj-1',
     };
     const svc = new ctx.LLMContextService({}, chatManager);
 
     await svc.prepareLongTermMemoryForTurn('summarize genome');
-    expect(recallMock).toHaveBeenCalledTimes(1);
+    expect(recallMock).toHaveBeenCalledTimes(2);
+    expect(recallMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ domain: 'memory', scopeMode: 'global_only' })
+    );
+    expect(recallMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ domain: 'knowledge', scopeMode: 'project_only' })
+    );
     expect(svc.getLongTermMemoryContextString()).toContain('Prefer concise output');
+    expect(svc.getLongTermMemoryContextString()).toContain(
+      '## Knowledge Base\n- [project/literature] Literature citation'
+    );
 
     // Benchmark mode MUST suppress memory recall and injection.
     benchmarkMode = true;
     expect(svc.getLongTermMemoryContextString()).toBe('');
     await svc.prepareLongTermMemoryForTurn('summarize genome');
-    expect(recallMock).toHaveBeenCalledTimes(1);
+    expect(recallMock).toHaveBeenCalledTimes(2);
 
     // Disabled in settings suppresses recall.
     benchmarkMode = false;
     enabled = false;
     await svc.prepareLongTermMemoryForTurn('summarize genome');
-    expect(recallMock).toHaveBeenCalledTimes(1);
+    expect(recallMock).toHaveBeenCalledTimes(2);
     expect(svc.getLongTermMemoryContextString()).toBe('');
+
+    // Explicit independent enablement overrides the legacy shared option.
+    knowledgeEnabled = true;
+    await svc.prepareLongTermMemoryForTurn('summarize document');
+    expect(recallMock).toHaveBeenCalledTimes(3);
+    expect(recallMock).toHaveBeenLastCalledWith(expect.objectContaining({ domain: 'knowledge' }));
+    expect(svc.getLongTermMemoryContextString()).not.toContain('Prefer concise output');
+    expect(svc.getLongTermMemoryContextString()).toContain('Literature citation');
+
+    enabled = true;
+    knowledgeEnabled = false;
+    await svc.prepareLongTermMemoryForTurn('format output');
+    expect(recallMock).toHaveBeenCalledTimes(4);
+    expect(recallMock).toHaveBeenLastCalledWith(expect.objectContaining({ domain: 'memory' }));
+    expect(svc.getLongTermMemoryContextString()).toContain('Prefer concise output');
+    expect(svc.getLongTermMemoryContextString()).not.toContain('Literature citation');
+
+    // A narrowed scope must not reuse the previously prepared memory block.
+    memoryScope = 'project_only';
+    expect(svc.getLongTermMemoryContextString()).toBe('');
+
+    // An unavailable memory backend must not suppress valid knowledge.
+    knowledgeEnabled = true;
+    recallMock.mockRejectedValueOnce(new Error('memory unavailable'));
+    await svc.prepareLongTermMemoryForTurn('summarize document');
+    expect(svc.getLongTermMemoryContextString()).not.toContain('Prefer concise output');
+    expect(svc.getLongTermMemoryContextString()).toContain('Literature citation');
   });
 
   it('injects recalled long-term memory into ChatManager dynamic and custom system prompts using the active user query', async () => {
@@ -268,6 +325,7 @@ describe('StorageMemorySettingsManager UI', () => {
     const memories = [
       {
         id: 'mem_1',
+        domain: 'memory',
         scope: 'global',
         category: 'preference',
         content: 'Prefer GenBank',
@@ -357,7 +415,7 @@ describe('StorageMemorySettingsManager UI', () => {
     const statusText = dom.window.document.getElementById('workspaceStorageStatusList').textContent;
     expect(statusText).toContain('Project Catalog');
     expect(statusText).toContain('Chat Sessions (FTS5)');
-    expect(statusText).toContain('Long-Term Memory (SQLite + FTS5)');
+    expect(statusText).toContain('Memory & Knowledge Base (SQLite + FTS5)');
 
     await mgr.refreshMemoryList();
     const listEl = dom.window.document.getElementById('longTermMemoryList');
@@ -368,7 +426,7 @@ describe('StorageMemorySettingsManager UI', () => {
     const pinBtn = [...listEl.querySelectorAll('button')].find(b => b.textContent === 'Pin');
     pinBtn.click();
     await new Promise(r => setTimeout(r, 10));
-    expect(electronAPI.updateLongTermMemory).toHaveBeenCalledWith({ id: 'mem_1', importance: 5 });
+    expect(electronAPI.updateLongTermMemory).toHaveBeenCalledWith({ id: 'mem_1', domain: 'memory', importance: 5 });
 
     // Edit -> modify textarea & category -> Save.
     const editBtn = [...listEl.querySelectorAll('button')].find(b => b.textContent === 'Edit');
@@ -382,6 +440,7 @@ describe('StorageMemorySettingsManager UI', () => {
     await new Promise(r => setTimeout(r, 10));
     expect(electronAPI.updateLongTermMemory).toHaveBeenCalledWith({
       id: 'mem_1',
+      domain: 'memory',
       content: 'Prefer GenBank with annotations',
       category: 'preference',
       importance: 5,
