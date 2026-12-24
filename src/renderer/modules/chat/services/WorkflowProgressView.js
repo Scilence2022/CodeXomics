@@ -1,0 +1,264 @@
+/**
+ * Read-only presentation of the current ChatManager runtime receipt.
+ * No queue, execution, permission, transcript, or persistence state is kept here.
+ * A completed receipt is execution evidence, not verification of a scientific
+ * conclusion or of a model-written plan.
+ */
+class WorkflowProgressView {
+  static text(label) {
+    return window.i18nManager?.copy?.(label) || label;
+  }
+
+  static choice(keys, key) {
+    return this.text(Object.hasOwn(keys, key) ? keys[key] : 'Unknown');
+  }
+
+  static number(value) {
+    return Number.isSafeInteger(value) && value >= 0 ? String(value) : this.text('Unknown');
+  }
+
+  static timestamp(value) {
+    if (typeof value !== 'string' && typeof value !== 'number') return this.text('Unknown');
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return this.text('Unknown');
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  static make(tag, className, value) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (value != null) element.textContent = String(value);
+    return element;
+  }
+
+  static currentChat() {
+    return window.chatManager || window.genomeBrowser?.chatManager || null;
+  }
+
+  static renderCurrent() {
+    const chat = this.currentChat();
+    this.render(chat?.getRuntimeReceipt?.());
+  }
+
+  static ensurePanel(container) {
+    const existing = container.querySelector('#workflowProgressPanel');
+    if (existing) return existing;
+
+    const panel = this.make('details', 'workflow-progress-panel');
+    panel.id = 'workflowProgressPanel';
+    panel.open = true;
+    const summary = this.make('summary', 'workflow-progress-summary');
+    summary.append(this.make('span', 'workflow-progress-title', this.text('Workflow progress')));
+    const state = this.make('span', 'workflow-progress-state');
+    state.setAttribute('role', 'status');
+    state.setAttribute('aria-live', 'polite');
+    summary.append(state);
+    panel.append(summary, this.make('div', 'workflow-progress-details'));
+    // A dock above the existing composer, separate from transcript scrolling.
+    container.insertBefore(panel, container.querySelector('.chat-input-container'));
+    return panel;
+  }
+
+  static render(receipt) {
+    const container = document.getElementById('llmChatPanel');
+    if (!container) return;
+    const existing = container.querySelector('#workflowProgressPanel');
+    // On session reset or unsupported state, show no old receipt.
+    if (!receipt || receipt.version !== 1) {
+      existing?.remove();
+      return;
+    }
+
+    const labels = {
+      pending: 'Pending',
+      running: 'Running',
+      awaiting_approval: 'Awaiting approval',
+      blocked: 'Blocked',
+      completed: 'Completed (reported)',
+      failed: 'Failed',
+      cancelled: 'Cancelled',
+      unknown: 'Unknown',
+    };
+    const approvalLabels = {
+      not_requested: 'Not requested',
+      pending: 'Pending',
+      approved: 'Approved',
+      declined: 'Not approved',
+      unavailable: 'Unavailable',
+      unknown: 'Unknown',
+    };
+    const sourceLabels = {
+      chatbox: 'ChatBox',
+      programmatic: 'Programmatic request',
+      mcp_agent: 'MCP agent',
+      unknown: 'Unknown',
+    };
+    const modeLabels = {
+      read_only: 'Read only',
+      ask: 'Ask before changes',
+      risk: 'Ask by risk',
+      full: 'Full access (ChatBox prompts off)',
+      unknown: 'Unknown',
+    };
+    const scopeLabels = {
+      active: 'Active Tab',
+      selected: 'Select',
+      all: 'All Open',
+      local: 'Local context',
+      unknown: 'Unknown',
+    };
+    const coordinationLabels = { enabled: 'Enabled', disabled: 'Disabled', unknown: 'Unknown' };
+    const domains = {
+      chatbox: 'ChatBox',
+      multi_agent: 'Multi-Agent',
+      skill: 'Skill',
+      plugin: 'Plugin',
+    };
+    const panel = this.ensurePanel(container);
+    const status = Object.hasOwn(labels, receipt.status) ? receipt.status : 'unknown';
+    panel.dataset.status = status;
+    panel.querySelector('.workflow-progress-title').textContent = this.text('Workflow progress');
+    const statusEl = panel.querySelector('.workflow-progress-state');
+    const statusText = this.choice(labels, status);
+    // Avoid repeatedly announcing an unchanged status when only counters move.
+    if (statusEl.textContent !== statusText) statusEl.textContent = statusText;
+    const body = panel.querySelector('.workflow-progress-details');
+    const fragments = [];
+    const metadata = this.make('dl', 'workflow-progress-meta');
+    const row = (label, value) =>
+      metadata.append(this.make('dt', null, this.text(label)), this.make('dd', null, value));
+
+    row('Request source', this.choice(sourceLabels, receipt.source));
+    row('Observed round / limit', `${this.number(receipt.round)} / ${this.number(receipt.maxRounds)}`);
+    row('Recorded approval mode', this.choice(modeLabels, receipt.permissionMode));
+    row(
+      'Recorded scope / targets',
+      `${this.choice(scopeLabels, receipt.scope?.mode)} / ${this.number(receipt.scope?.targetCount)}`
+    );
+    row('Coordination setting', this.choice(coordinationLabels, receipt.coordination));
+    row(
+      'Confirmation',
+      `${this.choice(approvalLabels, receipt.approval?.status)} · ${this.number(receipt.approval?.count)}`
+    );
+    row('Last observed', this.timestamp(receipt.updatedAt));
+    // Additional outcome diagnostics are fixed labels, never exception strings.
+    const reason = this.stopReason(receipt.stopCode);
+    if (reason) row('Stop reason', reason);
+    fragments.push(metadata);
+
+    const counters = this.make('div', 'workflow-progress-counts');
+    counters.setAttribute('aria-label', this.text('Observed execution records'));
+    for (const key of ['pending', 'running', 'blocked', 'completed', 'failed', 'cancelled', 'unknown']) {
+      const count = receipt.totals?.[key];
+      if (!Number.isSafeInteger(count) || count <= 0) continue;
+      counters.append(
+        this.make('span', 'workflow-progress-count', `${this.choice(labels, key)}: ${this.number(count)}`)
+      );
+    }
+    if (counters.childElementCount) fragments.push(counters);
+    else fragments.push(this.make('p', 'workflow-progress-note', this.text('No execution records observed yet.')));
+
+    // Only aggregate facts and safe category labels are shown. Runtime
+    // receipt producers permit names only from the verified catalog.
+    const records = Array.isArray(receipt.records) ? receipt.records.slice(-8) : [];
+    if (records.length) {
+      const list = this.make('ul', 'workflow-progress-records');
+      list.setAttribute('aria-label', this.text('Latest observed records'));
+      for (const record of records) {
+        const knownName =
+          typeof record?.name === 'string' && /^[a-zA-Z0-9_.:-]{1,96}$/.test(record.name)
+            ? record.name
+            : this.text('Unverified tool');
+        const label = [
+          this.choice(domains, record?.domain),
+          knownName,
+          this.choice(labels, record?.status),
+          `${this.text('Round')} ${this.number(record?.round)}`,
+          this.timestamp(record?.updatedAt),
+        ];
+        list.append(this.make('li', null, label.join(' · ')));
+      }
+      fragments.push(list);
+      const omitted = Number.isSafeInteger(receipt.omittedCount) && receipt.omittedCount > 0 ? receipt.omittedCount : 0;
+      const earlier = Math.max(0, receipt.records.length - records.length) + omitted;
+      if (earlier > 0) {
+        fragments.push(
+          this.make('p', 'workflow-progress-note', `${this.text('Earlier records not shown')}: ${earlier}`)
+        );
+      }
+    }
+
+    if (status === 'awaiting_approval') {
+      fragments.push(
+        this.make(
+          'p',
+          'workflow-progress-note',
+          this.text('Review the existing confirmation dialog. This panel cannot approve an action.')
+        )
+      );
+    }
+    if (status === 'pending' || status === 'running' || status === 'awaiting_approval') {
+      fragments.push(
+        this.make(
+          'p',
+          'workflow-progress-note',
+          this.text('Use the existing ChatBox Stop control to cancel. Pause and resume are unavailable.')
+        )
+      );
+    }
+    fragments.push(
+      this.make(
+        'p',
+        'workflow-progress-note',
+        this.text(
+          'Observed runtime metadata only; not a plan or scientific validation. Review results in the conversation.'
+        )
+      )
+    );
+    fragments.push(
+      this.make(
+        'p',
+        'workflow-progress-note',
+        this.text('Use the existing Tasks panel to view tasks; no plan is inferred from this receipt.')
+      )
+    );
+    body.replaceChildren(...fragments);
+  }
+
+  static stopReason(code) {
+    // Runtime receipt producers provide a bounded enum, not free text.
+    // Unknown codes never leak raw diagnostic strings.
+    if (code == null) return null;
+    return this.choice(
+      {
+        final_response: 'Final response reported',
+        verified_completion: 'Completion evidence reported',
+        summary_complete: 'Summary reported after execution',
+        incomplete_summary: 'Incomplete summary',
+        approval_required: 'Approval required',
+        approval_declined: 'Approval not granted',
+        approval_target_unresolved: 'Approval target unresolved',
+        round_limit: 'Round limit reached',
+        empty_response: 'Empty provider response',
+        budget_limit: 'Execution budget reached',
+        provider_stop: 'Provider stopped',
+        termination_unclassified: 'Unclassified termination',
+        tool_policy: 'Tool policy stopped execution',
+        duplicate_limit: 'Duplicate request limit reached',
+        execution_failure: 'Execution failed',
+        provider_unconfigured: 'Provider not configured',
+        request_failed: 'Request failed',
+        user_cancelled: 'Cancelled by user',
+        no_terminal_evidence: 'No terminal evidence observed',
+      },
+      code
+    );
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.WorkflowProgressView = WorkflowProgressView;
+  window.addEventListener('codexomics:runtime-receipt', () => WorkflowProgressView.renderCurrent());
+  window.addEventListener('app-language-changed', () => WorkflowProgressView.renderCurrent());
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowProgressView;

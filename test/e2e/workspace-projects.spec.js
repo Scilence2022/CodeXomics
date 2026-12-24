@@ -459,6 +459,10 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await start('Save my current view as consent example.', 'save_view_state', { name: 'consent example' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('consent example');
+    const workflow = chat.locator('#workflowProgressPanel');
+    await expect(workflow).toHaveAttribute('data-status', 'awaiting_approval');
+    await expect(workflow).toContainText('Review the existing confirmation dialog');
+    await expect(workflow).not.toContainText('consent example');
     await expect(permission).toBeDisabled();
     expect(await stored()).toEqual([]);
     // A synthetic click (for example from generated code) is not consent.
@@ -466,6 +470,8 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await finish();
+    await expect(workflow).toHaveAttribute('data-status', 'cancelled');
+    await expect(workflow).toContainText('Approval not granted');
     expect(await stored()).toEqual([]);
 
     await start('Save my current view as approved example.', 'save_view_state', { name: 'approved example' });

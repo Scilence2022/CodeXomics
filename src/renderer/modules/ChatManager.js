@@ -7,6 +7,7 @@ const chatModules =
         TurnRequirements: require('./chat/services/TurnRequirements'),
         TurnRecovery: require('./chat/services/TurnRecovery'),
         ToolExecutionQueue: require('./chat/services/ToolExecutionQueue'),
+        RuntimeReceipt: require('./chat/services/RuntimeReceipt'),
         ToolResultReferences: require('./chat/services/ToolResultReferences'),
         ToolExecutionLookup: require('./chat/services/ToolExecutionLookup'),
         WorkspaceFileService: require('./chat/services/WorkspaceFileService'),
@@ -926,7 +927,7 @@ class ChatManager {
       if (Number.isFinite(requestDeadline) && requestDeadline <= Date.now()) {
         throw new Error('The MCP request expired before the ChatBox turn could start');
       }
-      this.startConversation();
+      this.startConversation('mcp_agent');
       const agentRequestId = this.conversationState.currentRequestId;
       this.agentPromptRequestId = agentRequestId;
       const cancelAgentRequest = () => {
@@ -963,6 +964,10 @@ class ChatManager {
           mode: activateMultiAgent ? 'multi-agent' : 'single-agent',
         };
       } catch (llmError) {
+        const aborted = llmError.name === 'AbortError';
+        this.observeRuntimeReceipt?.(agentRequestId, receipt =>
+          receipt.finish(aborted ? 'cancelled' : 'failed', aborted ? 'user_cancelled' : 'request_failed')
+        );
         this.removeTypingIndicator();
         if (llmError.name === 'AbortError') {
           this.addMessageToChat('MCP Agent request aborted by user.', 'assistant', false, 'warning');
@@ -5224,7 +5229,7 @@ class ChatManager {
     );
 
     // Initialize the conversation state
-    this.startConversation();
+    this.startConversation('chatbox');
     const requestId = this.conversationState.currentRequestId;
 
     // Clear composer input and pending attachments
@@ -5247,6 +5252,10 @@ class ChatManager {
       this.removeTypingIndicator();
       this.addMessageToChat(response, 'assistant');
     } catch (error) {
+      const aborted = error.name === 'AbortError';
+      this.observeRuntimeReceipt?.(requestId, receipt =>
+        receipt.finish(aborted ? 'cancelled' : 'failed', aborted ? 'user_cancelled' : 'request_failed')
+      );
       this.removeTypingIndicator();
       if (error.name === 'AbortError') {
         this.addMessageToChat('Conversation aborted by user.', 'assistant', false, 'warning');
@@ -5280,7 +5289,7 @@ class ChatManager {
     }
 
     // Initialize the conversation state
-    this.startConversation();
+    this.startConversation('programmatic');
     const requestId = this.conversationState.currentRequestId;
     if (peerRequest) peerRequest.localId = requestId;
 
@@ -5298,6 +5307,10 @@ class ChatManager {
       this.addMessageToChat(response, 'assistant');
       return response;
     } catch (error) {
+      const aborted = error.name === 'AbortError';
+      this.observeRuntimeReceipt?.(requestId, receipt =>
+        receipt.finish(aborted ? 'cancelled' : 'failed', aborted ? 'user_cancelled' : 'request_failed')
+      );
       this.removeTypingIndicator();
       if (error.name === 'AbortError') {
         this.addMessageToChat('Conversation aborted by user.', 'assistant', false, 'warning');
@@ -5343,6 +5356,9 @@ class ChatManager {
   }
 
   async sendToLLM(message, options = {}) {
+    // Capture the ID before any await; an aborted turn may unwind after a
+    // newer one has started. Direct benchmark invocations have no receipt.
+    const receiptTurnId = this.conversationState?.isProcessing ? this.conversationState.currentRequestId : null;
     if (window.generalSettingsManager?.settings?.enableLLMIntegration === false) {
       throw new Error(
         window.i18nManager?.t('settings:navigation.disabled') ||
@@ -5375,6 +5391,7 @@ class ChatManager {
 
     // Check if LLM is configured
     if (!this.llmConfigManager.isConfigured()) {
+      this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.finish('blocked', 'provider_unconfigured'));
       activity?.record('chat', 'warning', turn);
       return 'I need to be configured first. Please go to Settings → Model Providers to set up your preferred AI provider (OpenAI, Anthropic, Google, or Custom Endpoint).';
     }
@@ -5449,6 +5466,14 @@ class ChatManager {
       const maxRounds = executionSettings.functionCallRounds;
       const enableEarlyCompletion = executionSettings.enableEarlyCompletion;
       executionData.executionSettings = { ...executionSettings };
+      this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
+        receipt.begin(
+          this.isWorkspaceChatMode() ? turnTarget?.mode : 'local',
+          Array.isArray(turnTarget?.targetIds) ? turnTarget.targetIds.length : null,
+          multiAgentEnabled ? 'enabled' : 'disabled',
+          maxRounds
+        )
+      );
       console.log('🔧 Maximum function call rounds from config:', maxRounds);
       console.log('🔧 Early completion enabled:', enableEarlyCompletion);
       console.log('🔧 LLM config raw value:', this.configManager.get('llm.functionCallRounds'));
@@ -5508,7 +5533,7 @@ class ChatManager {
       let finalResponse = null;
       let taskCompleted = false;
       const successfulToolExecutionCounts = new Map(); // Track successful tool instances within this user request
-      const toolExecutionState = this.createToolExecutionState(message);
+      const toolExecutionState = this.createToolExecutionState(message, receiptTurnId);
       toolExecutionState.executionSettings = executionSettings;
       const modelIntentCache = new Map();
       const toolReferenceResults = [];
@@ -5524,6 +5549,7 @@ class ChatManager {
         this.throwIfConversationAborted(requestAbortController);
 
         currentRound++;
+        this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.round(currentRound));
         executionData.rounds = currentRound;
         if (this.benchmarkCollaboration) this.benchmarkCollaboration.round = currentRound;
         console.log(`=== FUNCTION CALL ROUND ${currentRound}/${maxRounds} ===`);
@@ -5751,6 +5777,7 @@ class ChatManager {
               approvalTargetsResolved = false;
             }
           }
+          const reviewCount = pendingToolExecutionQueue.filter(item => item.requiresIntentApproval).length;
           if (
             approvalTargetsResolved &&
             this.isUnattendedTurn() &&
@@ -5763,15 +5790,22 @@ class ChatManager {
                 completedRound: currentRound,
               });
             }
+            this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('unavailable', reviewCount));
             taskCompleted = true;
             toolExecutionState.terminationReason = 'interactive_approval_required';
             finalResponse = 'Interactive approval is required. No pending actions ran. Review them in ChatBox.';
             break;
           }
-          const approved =
-            approvalTargetsResolved &&
-            (await this.reviewChatToolApproval(pendingToolExecutionQueue, requestAbortController.signal));
-          this.throwIfConversationAborted(requestAbortController);
+          let approved = false;
+          if (approvalTargetsResolved) {
+            this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('pending', reviewCount));
+            approved = await this.reviewChatToolApproval(pendingToolExecutionQueue, requestAbortController.signal);
+            this.throwIfConversationAborted(requestAbortController);
+            this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval(approved ? 'approved' : 'declined', reviewCount));
+          } else {
+            this.throwIfConversationAborted(requestAbortController);
+            this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('unavailable', reviewCount));
+          }
           if (!approved) {
             for (const tool of pendingToolExecutionQueue) {
               this.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
@@ -5860,6 +5894,7 @@ class ChatManager {
           console.log('=======================================');
 
           if (pendingExecution.approvalBlocks?.length) {
+            this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('unavailable', null));
             taskCompleted = true;
             toolExecutionState.terminationReason = 'interactive_approval_required';
             finalResponse = pendingExecution.approvalBlocks.join(' ');
@@ -6373,7 +6408,7 @@ class ChatManager {
         this.lastExecutionData.endTime = Date.now();
         this.lastExecutionData.totalExecutionTime = this.lastExecutionData.endTime - this.lastExecutionData.startTime;
         this.lastExecutionData.finalResponse =
-          finalResponse || 'I completed the requested actions. Please let me know if you need anything else.';
+          finalResponse || 'No final response was provided. Check the observed tool results and request status.';
         this.lastExecutionData.terminationReason = toolExecutionState.terminationReason;
         this.lastExecutionData.blockedBudgetReasons = [...new Set(toolExecutionState.records.filter(record =>
           record.status === 'blocked' && String(record.reason || '').startsWith('Maximum ')).map(record => record.reason))];
@@ -6385,11 +6420,19 @@ class ChatManager {
         console.log('📊 Execution data for benchmark:', this.lastExecutionData);
       }
 
-      console.log('=== ChatManager.sendToLLM DEBUG END (SUCCESS) ===');
-      activity?.record('chat', 'success', turn);
-      return finalResponse || 'I completed the requested actions. Please let me know if you need anything else.';
+      const outcome = chatModules.RuntimeReceipt?.turnOutcome(toolExecutionState.terminationReason) ||
+        ['unknown', 'termination_unclassified'];
+      this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.finish(...outcome));
+      console.log('=== ChatManager.sendToLLM DEBUG END (RESPONSE RETURNED) ===');
+      const activityStatus = { completed: 'success', failed: 'failed', cancelled: 'cancelled' }[outcome[0]] || 'warning';
+      activity?.record('chat', activityStatus, turn);
+      return finalResponse || 'No final response was provided. Check the observed tool results and request status.';
     } catch (error) {
-      activity?.record('chat', this.isAbortError(error) ? 'cancelled' : 'failed', turn);
+      const aborted = this.isAbortError(error);
+      this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
+        receipt.finish(aborted ? 'cancelled' : 'failed', aborted ? 'user_cancelled' : 'request_failed')
+      );
+      activity?.record('chat', aborted ? 'cancelled' : 'failed', turn);
       // A user-requested stop is not a failure to report as one. Every caller
       // (sendMessage, sendMessageProgrammatically, processAgentPrompt) already
       // branches on error.name === 'AbortError'; swallowing it here is what made
@@ -7683,16 +7726,54 @@ class ChatManager {
     return this.getTranscriptService().appendToolRoundToHistory(conversationHistory, options);
   }
 
-  createToolExecutionState(originalMessage) {
-    return chatModules.ToolExecutionQueue.createToolExecutionState(originalMessage);
+  createToolExecutionState(originalMessage, receiptTurnId = null) {
+    const state = chatModules.ToolExecutionQueue.createToolExecutionState(originalMessage);
+    if (receiptTurnId) {
+      this.runtimeReceiptLedgers ||= new WeakMap();
+      this.runtimeReceiptLedgers.set(state, receiptTurnId);
+    }
+    return state;
   }
 
   recordToolExecutionState(toolExecutionState, tool, status, details) {
-    return chatModules.ToolExecutionQueue.recordToolExecutionState(this, toolExecutionState, tool, status, details);
+    const record = chatModules.ToolExecutionQueue.recordToolExecutionState(this, toolExecutionState, tool, status, details);
+    if (record) this.observeRuntimeLedger?.(toolExecutionState);
+    return record;
   }
 
   updateToolExecutionStateRecord(toolExecutionState, executionId, updates) {
-    return chatModules.ToolExecutionQueue.updateToolExecutionStateRecord(toolExecutionState, executionId, updates);
+    const record = chatModules.ToolExecutionQueue.updateToolExecutionStateRecord(toolExecutionState, executionId, updates);
+    if (record) this.observeRuntimeLedger?.(toolExecutionState);
+    return record;
+  }
+
+  observeRuntimeLedger(state) {
+    const turnId = this.runtimeReceiptLedgers?.get(state);
+    this.observeRuntimeReceipt?.(turnId, receipt => receipt.ledger(state.records, this));
+  }
+
+  getRuntimeReceipt() {
+    return this.runtimeReceipt?.snapshot() || null;
+  }
+
+  notifyRuntimeReceipt() {
+    // A receipt is available only through the manager's local getter. No
+    // data or authority rides the event, and observers cannot alter routing.
+    if (typeof window !== 'undefined' && typeof window.Event === 'function') {
+      window.dispatchEvent(new window.Event('codexomics:runtime-receipt'));
+    }
+  }
+
+  observeRuntimeReceipt(turnId, update) {
+    if (!turnId || !this.runtimeReceipt?.live(turnId) || this.conversationState?.currentRequestId !== turnId) {
+      return;
+    }
+    try {
+      update(this.runtimeReceipt);
+      this.notifyRuntimeReceipt();
+    } catch {
+      // Optional display telemetry must never change execution behavior.
+    }
   }
 
   createToolResultSummary(result) {
@@ -10686,6 +10767,9 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   }
 
   resetChatDisplay() {
+    this.runtimeReceipt = null;
+    this.runtimeReceiptLedgers = new WeakMap();
+    this.notifyRuntimeReceipt?.();
     const messagesContainer = document.getElementById('chatMessages');
     if (messagesContainer) {
       const welcomeMessage = messagesContainer.querySelector('.welcome-message');
@@ -13285,7 +13369,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   /**
    * Start conversation state management
    */
-  startConversation() {
+  startConversation(source = 'unknown') {
     this.conversationState.isProcessing = true;
     this.conversationState.aborted = false;
     this.conversationState.abortController = new AbortController();
@@ -13297,6 +13381,17 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     this.conversationState.startTime = Date.now();
     this.conversationState.processSteps = [];
     this.conversationState.currentStep = 0;
+
+    try {
+      this.runtimeReceipt = new chatModules.RuntimeReceipt(
+        this.conversationState.currentRequestId,
+        source,
+        this.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', null)
+      );
+      this.notifyRuntimeReceipt();
+    } catch {
+      this.runtimeReceipt = null;
+    }
 
     // Drop any round group left dangling by a previous run so the first step
     // of this request cannot be appended into the last request's panel.
@@ -13322,6 +13417,12 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       return;
     }
 
+    // If no actual termination evidence was observed, report that explicitly.
+    // Cancellation comes from the existing sticky abort flag, not the model.
+    const aborted = this.conversationState.aborted === true;
+    this.observeRuntimeReceipt?.(currentRequestId, receipt =>
+      receipt.finish(aborted ? 'cancelled' : 'unknown', aborted ? 'user_cancelled' : 'no_terminal_evidence')
+    );
     // Convert the current thinking process into a history record
     this.finalizeCurrentThinkingProcess(currentRequestId);
     this.saveChatTurn();
@@ -13354,6 +13455,12 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     if (thinkingElement) {
       const totals = this.activityTotals || { rounds: 0, tools: 0, failures: 0 };
       const failed = totals.failures > 0;
+      const receipt = this.getRuntimeReceipt();
+      const status = receipt?.turnId === requestId ? receipt.status : 'unknown';
+      const statusLabel = {
+        completed: 'Processing ended', failed: 'Failed', blocked: 'Blocked',
+        cancelled: 'Cancelled', unknown: 'Outcome unverified',
+      }[status] || 'Outcome unverified';
 
       // Remove animations and interactive elements, converting to a static history record
       // Swap the header's spinner for the terminal state icon
@@ -13361,14 +13468,16 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       if (statusIcon) {
         statusIcon.classList.remove('fa-spin');
         statusIcon.classList.remove('fa-cog');
-        statusIcon.classList.add(failed ? 'fa-exclamation-circle' : 'fa-check-circle');
+        statusIcon.classList.add(status === 'completed' && !failed ? 'fa-check-circle' :
+          status === 'cancelled' ? 'fa-stop-circle' : 'fa-exclamation-circle');
+        statusIcon.title = statusLabel;
       }
 
       // The checkmark already says "done", so the header carries what the run
       // actually did instead: rounds, tools, failures, elapsed time.
       const summarySlot = thinkingElement.querySelector('.activity-summary');
       if (summarySlot) {
-        const parts = [];
+        const parts = [statusLabel];
         if (totals.rounds) parts.push(`${totals.rounds} round${totals.rounds === 1 ? '' : 's'}`);
         if (totals.tools) parts.push(`${totals.tools} tool${totals.tools === 1 ? '' : 's'}`);
         if (failed) parts.push(`${totals.failures} failed`);
@@ -13380,17 +13489,18 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       } else {
         // Panels built before this markup existed (e.g. restored history).
         const headerText = thinkingElement.querySelector('.thinking-header span');
-        if (headerText) headerText.textContent = 'Agent Activity (Completed)';
+        if (headerText) headerText.textContent = 'Agent Activity (' + statusLabel + ')';
       }
 
       // Change the style to indicate completion
       thinkingElement.classList.add('thinking-completed');
-      thinkingElement.classList.toggle('activity-failed', failed);
+      thinkingElement.classList.toggle('activity-failed', failed || status !== 'completed');
+      thinkingElement.dataset.runtimeStatus = status;
 
       // Collapse to the summary line now the run is over. A run with a failing
       // tool stays open — that is exactly when the detail is worth reading.
       this.bindActivityHeaderToggle(thinkingElement);
-      this.setActivityPanelCollapsed(thinkingElement, this.activityAutoCollapse && !failed);
+      this.setActivityPanelCollapsed(thinkingElement, this.activityAutoCollapse && !failed && status === 'completed');
 
       // Remove the ID to avoid conflicts with a new thinking process
       thinkingElement.removeAttribute('id');
@@ -13400,7 +13510,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         const timestamp = new Date().toLocaleTimeString();
         const timestampDiv = document.createElement('div');
         timestampDiv.className = 'thinking-timestamp';
-        timestampDiv.textContent = `Completed at ${timestamp}`;
+        timestampDiv.textContent = `Ended at ${timestamp}`;
         thinkingElement.querySelector('.message-content').appendChild(timestampDiv);
       }
 

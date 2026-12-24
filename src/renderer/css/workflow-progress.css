@@ -1,0 +1,77 @@
+/* Read-only receipt dock. Keep it compact even when the ChatBox is narrow. */
+.workflow-progress-panel {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 3px 8px;
+  border: 1px solid var(--border-color, #d5dce4);
+  border-radius: 6px;
+  background: var(--bg-secondary, #f5f7fa);
+  color: var(--text-primary, #1f2937);
+  font-size: 11px;
+}
+.workflow-progress-summary {
+  padding: 6px 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.workflow-progress-title {
+  font-weight: 600;
+}
+.workflow-progress-state {
+  margin-inline-start: 6px;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+}
+.workflow-progress-panel[data-status='awaiting_approval'] .workflow-progress-state,
+.workflow-progress-panel[data-status='blocked'] .workflow-progress-state {
+  color: var(--warning-color, #9a6115);
+}
+.workflow-progress-panel[data-status='failed'] .workflow-progress-state {
+  color: var(--danger-color, #b91c1c);
+}
+.workflow-progress-panel[data-status='running'] .workflow-progress-state {
+  color: var(--primary-color, #1565c0);
+}
+.workflow-progress-details {
+  max-height: 170px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 0 8px 6px;
+  overscroll-behavior: contain;
+}
+.workflow-progress-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2px 6px;
+  margin: 0 0 6px;
+}
+.workflow-progress-meta dt {
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+  min-width: 0;
+}
+.workflow-progress-meta dd {
+  margin: 0;
+  min-width: 0;
+}
+.workflow-progress-counts {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.workflow-progress-count {
+  border: 1px solid var(--border-color, #d5dce4);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.workflow-progress-records {
+  padding-inline-start: 14px;
+  margin: 4px 0;
+}
+.workflow-progress-note {
+  margin: 3px 0;
+  color: var(--text-secondary, #6b7280);
+}
+#llmChatPanel[data-workspace-view='benchmark'] .workflow-progress-panel {
+  display: none;
+}

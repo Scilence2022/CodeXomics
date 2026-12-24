@@ -54,8 +54,8 @@ class AgentActivityView {
                             <div class="agent-action">Selected for: <strong>${toolName}</strong></div>
                         </div>
                         <div class="agent-status">
-                            <span class="status-dot processing"></span>
-                            <span class="status-text">Processing</span>
+                            <span class="status-dot"></span>
+                            <span class="status-text">Selected (execution unverified)</span>
                         </div>
                     </div>
                     <div class="agent-reasoning">
@@ -103,15 +103,8 @@ class AgentActivityView {
       },
     });
 
-    // Update status after a short delay to show completion
-    setTimeout(() => {
-      const statusDot = decisionDiv.querySelector('.status-dot');
-      const statusText = decisionDiv.querySelector('.status-text');
-      if (statusDot && statusText) {
-        statusDot.className = 'status-dot completed';
-        statusText.textContent = 'Completed';
-      }
-    }, 2000);
+    // Selection is not execution evidence. Leave this historical card as a
+    // selection receipt; the actual result has its own card and status.
 
     if (chat.autoScrollToBottom) {
       messagesContainer.scrollTop = messagesContainer.scrollHeight;
@@ -126,6 +119,11 @@ class AgentActivityView {
     if (!messagesContainer) return;
     const resultDiv = document.createElement('div');
     resultDiv.className = 'message assistant-message agent-result';
+    // A returned payload is not proof of success unless the actual receipt
+    // reports an outcome. Even a reported success is not task completion.
+    const reported = result && typeof result === 'object' ? result.success : undefined;
+    const statusLabel = reported === true ? 'Reported success' : reported === false ? 'Reported failure' : 'Outcome not verified';
+    const statusClass = reported === true ? ' completed' : '';
     const resultHtml = `
             <div class="message-content">
                 <div class="agent-result-content">
@@ -133,12 +131,12 @@ class AgentActivityView {
                         <div class="agent-icon">${chat.getAgentIcon(agentName)}</div>
                         <div class="agent-info">
                             <div class="agent-name">${agentName}</div>
-                            <div class="agent-action">Executed: <strong>${toolName}</strong></div>
+                            <div class="agent-action">Result for: <strong>${toolName}</strong></div>
                             <div class="execution-time">⏱️ ${executionTime}ms</div>
                         </div>
                         <div class="agent-status">
-                            <span class="status-dot completed"></span>
-                            <span class="status-text">Success</span>
+                            <span class="status-dot${statusClass}"></span>
+                            <span class="status-text">${statusLabel}</span>
                         </div>
                     </div>
                     <div class="agent-result-data">
