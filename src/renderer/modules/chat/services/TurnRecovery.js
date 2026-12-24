@@ -36,6 +36,7 @@ class TurnRecovery {
       'get_genome_info',
       'get_file_info',
       'get_working_directory',
+      'read_document',
       'list_available_tools',
       'list_genome_tabs',
       'run_on_tabs',

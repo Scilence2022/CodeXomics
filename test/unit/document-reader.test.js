@@ -609,4 +609,90 @@ describe('document-reader', () => {
     expect(recovered.format).toBe('pdf');
     expect(recovered.text).toContain('Actual PDF body after reload');
   });
+
+  it('parses chat PDF attachments over IPC and serves follow-up read_document calls by documentId, filePath, or default fallback', async () => {
+    const handlers = new Map();
+    const ipcMain = {
+      handle: (channel, fn) => handlers.set(channel, fn),
+    };
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'codexomics-chat-att-'));
+    try {
+      const app = { getPath: () => tempDir };
+      registerWorkspaceChatIpcHandlers({
+        ipcMain,
+        app,
+        BrowserWindow: { fromWebContents: () => null },
+        windowRegistry: new Map(),
+        toolGateway: null,
+        getCurrentMainWindow: () => null,
+      });
+
+      const parseAttachment = handlers.get('parse-chat-attachment');
+      const readDocument = handlers.get('read-document');
+      expect(typeof parseAttachment).toBe('function');
+      expect(typeof readDocument).toBe('function');
+
+      const pdfBuffer = await buildSamplePdf([
+        ['Efficient trace reconstruction in DNA storage systems', 'Abstract: We study nanopore trace reconstruction.'],
+        ['Methods', 'Dynamic programming alignment with deletion and insertion channels.'],
+        ['Conclusion', 'Our algorithm reduces decoding error rate by 40 percent.'],
+      ]);
+
+      const sender = new EventEmitter();
+      const event = { sender };
+      const unapprovedPath = '/Users/example/Downloads/Efficient_trace_reconstruction_in_DNA_storage_syst.pdf';
+
+      const parsed = await parseAttachment(event, {
+        data: new Uint8Array(pdfBuffer),
+        fileName: 'Efficient_trace_reconstruction_in_DNA_storage_syst.pdf',
+        mimeType: 'application/pdf',
+        filePath: unapprovedPath,
+        maxChars: 30000,
+      });
+
+      expect(parsed.success).toBe(true);
+      expect(parsed.source).toBe('attachment');
+      expect(parsed.documentId).toMatch(/^attachment-/);
+      expect(parsed.format).toBe('pdf');
+      expect(parsed.pageCount).toBe(3);
+      expect(parsed.text).toContain('Efficient trace reconstruction in DNA storage systems');
+      expect(parsed.text).toContain('reduces decoding error rate by 40 percent');
+
+      // Follow-up read_document with explicit documentId and page range
+      const page2 = await readDocument(event, {
+        documentId: parsed.documentId,
+        startPage: 2,
+        endPage: 2,
+      });
+      expect(page2.success).toBe(true);
+      expect(page2.source).toBe('attachment');
+      expect(page2.text).toContain('Dynamic programming alignment');
+      expect(page2.text).not.toContain('Abstract:');
+
+      // Follow-up read_document with the attached filePath (even outside approved dialog dirs)
+      const byPath = await readDocument(event, {
+        filePath: unapprovedPath,
+        search: '40 percent',
+      });
+      expect(byPath.success).toBe(true);
+      expect(byPath.source).toBe('attachment');
+      expect(byPath.matchCount).toBe(1);
+      expect(byPath.matches[0].page).toBe(3);
+
+      // Follow-up read_document with neither documentId nor filePath falls back to latest attachment when no doc tab is active
+      const fallback = await readDocument(event, { maxChars: 30000 });
+      expect(fallback.success).toBe(true);
+      expect(fallback.source).toBe('attachment');
+      expect(fallback.documentId).toBe(parsed.documentId);
+      expect(fallback.text).toContain('Efficient trace reconstruction in DNA storage systems');
+
+      // Destroying sender clears cached attachments
+      sender.emit('destroyed');
+      const afterDestroy = await readDocument(event, { maxChars: 30000 });
+      expect(afterDestroy.success).toBe(false);
+      expect(afterDestroy.error).toContain('No active document tab found');
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true });
+    }
+  });
 });
