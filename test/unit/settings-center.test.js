@@ -23,6 +23,7 @@ const STATIC_MODALS = [
   'plasmidSettingsModal',
   'llmConfigModal',
   'multiAgentSettingsModal',
+  'skillsSettingsModal',
   'memorySettingsModal',
   'knowledgeSettingsModal',
   'mcpSettingsModal',
@@ -541,8 +542,15 @@ it('opens Skills directly, loads previews on demand and updates the enabled coun
   try {
     center.open('skills');
     await flush();
-    expect(center.activePaneId).toBe('ai.agents');
-    expect(document.querySelector('#skills-tab.active')).toBeTruthy();
+    expect(center.activePaneId).toBe('ai.skills');
+    expect(document.querySelector('#skillsSettingsModal [id="skillsList"]')).toBeTruthy();
+    expect(document.querySelector('#multiAgentSettingsModal [data-tab="skills"]')).toBeNull();
+    expect(document.querySelector('#multiAgentSettingsModal #skillsList')).toBeNull();
+    expect(center.getPane('ai.agents').label).toBe('Agents');
+    expect(center.getPane('ai.skills').host).toBe('skills');
+    expect(center.search('Skills').find(entry => entry.paneId === 'ai.skills')).toBeTruthy();
+    expect(center.getTrackableControls('skills')).toEqual([]);
+    expect(document.getElementById('settingsCenterSaveBtn').disabled).toBe(true);
     expect(service.getSkill).not.toHaveBeenCalled();
     const details = document.querySelector('.skill-preview');
     details.open = true;
@@ -555,6 +563,14 @@ it('opens Skills directly, loads previews on demand and updates the enabled coun
     await flush();
     expect(document.getElementById('skillsSummary').textContent).toContain('0 enabled');
     expect(document.querySelector('.skill-preview')).toBeNull();
+    expect(document.getElementById('settingsCenterSaveBtn').disabled).toBe(true);
+    center.open('ai.agents', { tab: 'skills' });
+    await flush();
+    expect(center.activePaneId).toBe('ai.skills');
+    center.open('ai.agents');
+    await flush();
+    expect(center.activePaneId).toBe('ai.agents');
+    expect(document.querySelector('#multiAgentSettingsModal #system-tab.active')).toBeTruthy();
   } finally {
     window.removeEventListener('codexomics:skills-updated', panel.handleSkillsUpdated);
     delete window.skillsSettingsManager;

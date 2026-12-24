@@ -36,11 +36,11 @@ Open the **Workspace Sessions** drawer in Workspace Chat and type in **Search ch
 
 ## Memory and Knowledge Base
 
-**Memory** helps the assistant maintain continuity across conversations; **Knowledge Base** is a curated research reference collection. They have separate Settings pages under AI Assistant, alongside Agents & Skills.
+**Memory** helps the assistant maintain continuity across conversations; **Knowledge Base** is a curated research reference collection. They have separate Settings pages under AI Assistant, alongside Agents and Skills.
 
 - **Memory**: enable/disable persistent assistant memory, select its global/current-project recall scope, add or manage preference and workflow notes, and export/import or clear memory records. The built-in tools `remember_memory`, `recall_memory` and `forget_memory` operate within the memory domain only.
 - **Knowledge Base**: independently control knowledge recall, its scope and existing retrieval/write policies. Open the Knowledge Base Manager to inspect, search, review, revise and export research notes and references with provenance. Use knowledge operations to manage these records, not the memory tools.
-- **Agents & Skills**: execution, runtime context and transient memory controls; not the persistent records manager.
+- **Agents**: execution, runtime context and transient memory controls; not the persistent records manager.
 - Disabling either domain stops its use by the assistant, not the user's ability to manage saved records. Benchmark runs continue to suppress persistent recall. The two domains cannot clear or overwrite one another.
 
 ### Upgrading existing records

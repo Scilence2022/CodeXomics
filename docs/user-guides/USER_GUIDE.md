@@ -100,7 +100,7 @@ header, or press <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Li
 
 - The sidebar groups the sections: **General** (Appearance, Navigation, Features, Tabs),
   **Genome View** (Visualization, Tracks, Gene Details, Search), **AI Assistant** (Model
-  Providers, ChatBox, Agents & Skills, MCP Servers, Literature), **Tools** (External Tools,
+  Providers, ChatBox, Agents, Skills, Memory, Knowledge Base, MCP Servers, Literature), **Tools** (External Tools,
   BLAST+, Plugins) and **System** (Caching, Security, Import, Export & Backup, About).
 - The search box at the top of the sidebar finds individual settings across every section,
   in English or by Chinese keywords. Use the arrow keys and <kbd>Enter</kbd> to open a result;

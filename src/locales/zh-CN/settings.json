@@ -337,8 +337,12 @@
         "description": "聊天显示、回复方式和欢迎示例。"
       },
       "agents": {
-        "title": "智能体与技能",
-        "description": "智能体模式、生成、执行限制、运行时上下文与技能。"
+        "title": "智能体",
+        "description": "智能体模式、生成、执行限制与运行时上下文。"
+      },
+      "skills": {
+        "title": "技能",
+        "description": "管理已安装和自定义的可复用助手工作流。"
       },
       "memory": {
         "title": "记忆",

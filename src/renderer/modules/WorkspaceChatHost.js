@@ -1109,7 +1109,7 @@ class WorkspaceChatHost {
 
     forwardSettings('chatBoxSettingsBtn', 'chatbox-settings');
     forwardSettings('mcpServerMgmtBtn', 'mcp-settings');
-    forwardSettings('chatSkillsBtn', { channel: 'open-settings', pane: 'skills' });
+    forwardSettings('chatSkillsBtn', { channel: 'open-settings', pane: 'ai.skills' });
 
     // Enhance New Chat button with a split dropdown for autonomous project selection
     this.mountNewChatProjectMenu();

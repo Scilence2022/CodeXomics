@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Separate the Skills inventory from Agents settings: a peer Skills page keeps existing immediate enablement, reload, folder access and on-demand workflow previews. Agents retains the execution, generation, context and runtime cache tabs; legacy Skills links still work.
+
 - Benchmark scoring v6: accept the documented region argument alternative in the lacZ workflow only when a prior successful, ID-linked lookup proves the same named target and exact coordinates. Persist compact lookup evidence, distinguish unresolved upstream references from actual downstream mismatches, and keep wrong-target and wrong-result cases failing.
 
 - Separate persistent assistant memory and research knowledge throughout settings, storage, management, and prompt recall. Migrate existing records in place without deleting content; ambiguous legacy entries await explicit classification. Clearing or disabling one domain no longer affects the other. Domain-tagged exports and imports, separate project views and preserved provenance prevent accidental mixing.

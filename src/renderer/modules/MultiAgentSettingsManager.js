@@ -478,7 +478,7 @@ class MultiAgentSettingsManager {
       }
 
       this.modal.classList.add('show');
-      this.switchTab(this.currentTab);
+      this.switchTab(this.currentTab === 'skills' ? 'system' : this.currentTab);
 
       // Initialize drag and resize functionality
       this.initializeDragAndResize();
@@ -507,18 +507,20 @@ class MultiAgentSettingsManager {
   }
 
   switchTab(tabName) {
-    // Update tab buttons
-    document.querySelectorAll('.multi-agent-tabs .tab-button').forEach(button => {
-      button.classList.toggle('active', button.dataset.tab === tabName);
+    if (tabName === 'skills') {
+      // Compatibility with the former internal Skills tab.
+      window.settingsCenter?.open('ai.skills');
+      return;
+    }
+    const modal = document.getElementById('multiAgentSettingsModal');
+    if (!modal) return;
+    const tabs = [...modal.querySelectorAll('.multi-agent-tabs .tab-button')];
+    const selected = tabs.some(button => button.dataset.tab === tabName) ? tabName : 'system';
+    tabs.forEach(button => button.classList.toggle('active', button.dataset.tab === selected));
+    modal.querySelectorAll('.multi-agent-content .tab-content').forEach(content => {
+      content.classList.toggle('active', content.id === `${selected}-tab`);
     });
-
-    // Update tab content
-    document.querySelectorAll('.multi-agent-content .tab-content').forEach(content => {
-      content.classList.toggle('active', content.id === `${tabName}-tab`);
-    });
-
-    this.currentTab = tabName;
-    if (tabName === 'skills') window.skillsSettingsManager?.render();
+    this.currentTab = selected;
   }
 
   loadSettingsToUI() {
