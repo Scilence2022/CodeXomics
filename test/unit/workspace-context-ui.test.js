@@ -73,6 +73,70 @@ describe('Workspace context display describes scope, not inferred data access', 
     expect(scope.mode).toBe('selected');
   });
 
+  it('delivers a one-shot explicit project drawer request even when its inventory result is stale', async () => {
+    let resolveOlder;
+    host.chatManager.updateWorkspaceWindowsSnapshot = vi.fn();
+    host.openSessionsDrawer = vi.fn().mockResolvedValue(undefined);
+    host.ipc.invoke.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveOlder = resolve;
+        })
+    );
+    host.ipc.invoke.mockResolvedValueOnce({ success: true, windows: [doc], activeWindowId: doc.windowId });
+    const older = host.refreshWorkspaceState();
+    await host.refreshWorkspaceState();
+    resolveOlder({ success: true, projectId: 'alpha', windows: [inactive], activeWindowId: inactive.windowId });
+    await older;
+    expect(host.openSessionsDrawer).toHaveBeenCalledOnce();
+    expect(host.openSessionsDrawer).toHaveBeenCalledWith('alpha', { fromWorkspaceRequest: true });
+    expect(host.chatManager.updateWorkspaceWindowsSnapshot).toHaveBeenCalledOnce();
+    expect(host.chatManager.updateWorkspaceWindowsSnapshot).toHaveBeenCalledWith(
+      expect.objectContaining({ activeWindowId: doc.windowId })
+    );
+    expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
+  });
+
+  it('does not let an older drawer request override a newer explicit project', async () => {
+    let resolveOlder;
+    host.chatManager.updateWorkspaceWindowsSnapshot = vi.fn();
+    host.openSessionsDrawer = vi.fn().mockResolvedValue(undefined);
+    host.ipc.invoke.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveOlder = resolve;
+        })
+    );
+    host.ipc.invoke.mockResolvedValueOnce({ success: true, projectId: 'beta', windows: [doc] });
+    const older = host.refreshWorkspaceState();
+    await host.refreshWorkspaceState();
+    resolveOlder({ success: true, projectId: 'alpha', windows: [inactive] });
+    await older;
+    expect(host.openSessionsDrawer).toHaveBeenCalledOnce();
+    expect(host.openSessionsDrawer).toHaveBeenCalledWith('beta', { fromWorkspaceRequest: true });
+    expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
+  });
+
+  it('does not displace a newer local project selection when an earlier drawer response arrives late', async () => {
+    let resolveEarlier;
+    host.chatManager.updateWorkspaceWindowsSnapshot = vi.fn();
+    host.openSessionsDrawer = vi.fn().mockResolvedValue(undefined);
+    host.ipc.invoke.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveEarlier = resolve;
+        })
+    );
+    const earlier = host.refreshWorkspaceState();
+    host.noteProjectDrawerSelection();
+    host.projectPicker.projectId = 'beta';
+    resolveEarlier({ success: true, projectId: 'alpha', windows: [inactive] });
+    await earlier;
+    expect(host.openSessionsDrawer).not.toHaveBeenCalled();
+    expect(host.projectPicker.projectId).toBe('beta');
+    expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
+  });
+
   it('marks a failed inventory refresh as unavailable rather than reusing stale truth', async () => {
     host.ipc.invoke.mockResolvedValue({ success: false });
     await host.refreshWorkspaceState();

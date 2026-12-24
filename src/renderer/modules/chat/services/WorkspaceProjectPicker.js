@@ -27,6 +27,7 @@ class WorkspaceProjectPicker {
     });
 
     this.filter?.addEventListener('change', () => {
+      host.noteProjectDrawerSelection?.();
       this.projectId = this.filter.value;
       this.host.renderSessionsList().catch(error => this.host.reportSaveError(error));
     });
@@ -37,6 +38,7 @@ class WorkspaceProjectPicker {
       }).catch(error => this.host.showToast(error.message, 'warning'))
     );
     this.activeSelect?.addEventListener('change', () => {
+      host.noteProjectDrawerSelection?.();
       const selectedId = this.activeSelect.value;
       this.selectProjectForCurrentChat(selectedId).catch(error => this.host.reportSaveError(error));
     });

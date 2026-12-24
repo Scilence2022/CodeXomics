@@ -187,7 +187,16 @@ test('headless background genomes support sequence, annotation, and mixed fan-ou
     }, bgPath);
 
     await chat.locator('#loadHeadlessGenomeBtn').evaluate(button => button.click());
+    await expect(chat.locator('.headless-genome[data-in-scope="false"]')).toHaveCount(1);
+    await expect(chat.locator('.headless-genome.in-scope')).toHaveCount(0);
+    // Loading inventory alone is not consent to use it. Explicitly opt in to
+    // both already-loaded fixtures for the existing mixed-scope assertions.
+    await chat.locator('[data-scope-mode="selected"]').evaluate(button => button.click());
+    await expect(chat.locator('.workspace-genome-pill.in-scope')).toHaveCount(0);
+    await chat.locator('.workspace-genome-pill.is-active').evaluate(button => button.click());
+    await chat.locator('.headless-genome').evaluate(button => button.click());
     await expect(chat.locator('.headless-genome.in-scope')).toHaveCount(1);
+    await expect(chat.locator('.workspace-genome-pill.in-scope')).toHaveCount(2);
 
     const outcome = await chat.evaluate(async () => {
       const cm = window.workspaceChatHost.chatManager;

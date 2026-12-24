@@ -1378,7 +1378,12 @@ class WorkspaceChatHost {
     this.configManager.saveChatCheckpoint({ restoringSession: true });
   }
 
-  async openSessionsDrawer(projectId = '') {
+  noteProjectDrawerSelection() {
+    this._projectDrawerGesture = (this._projectDrawerGesture || 0) + 1;
+  }
+
+  async openSessionsDrawer(projectId = '', { fromWorkspaceRequest = false } = {}) {
+    if (!fromWorkspaceRequest) this.noteProjectDrawerSelection();
     this.projectPicker.projectId = projectId;
     document.getElementById('clearAllSessionsBtn').hidden = Boolean(projectId);
     const drawer = document.getElementById('workspaceSessionsDrawer');
@@ -1389,6 +1394,7 @@ class WorkspaceChatHost {
   }
 
   closeSessionsDrawer() {
+    this.noteProjectDrawerSelection();
     document.getElementById('workspaceSessionsDrawer')?.classList.remove('open');
   }
 
@@ -1755,13 +1761,35 @@ class WorkspaceChatHost {
     }
   }
 
+  async deliverWorkspaceProjectDrawerRequest(state, request, drawerGesture) {
+    // Main consumes the explicit Project Manager drawer command once. A later
+    // inventory poll must not discard that command with its older tab snapshot.
+    if (
+      state?.success === false ||
+      typeof state?.projectId !== 'string' ||
+      !state.projectId ||
+      request <= (this._lastProjectDrawerRequest || 0) ||
+      drawerGesture !== (this._projectDrawerGesture || 0)
+    ) {
+      return false;
+    }
+    this._lastProjectDrawerRequest = request;
+    await this.openSessionsDrawer(state.projectId, { fromWorkspaceRequest: true });
+    return true;
+  }
+
   async refreshWorkspaceState() {
     if (!this.ipc?.invoke || !this.chatManager) return;
     const request = (this._inventoryRequest = (this._inventoryRequest || 0) + 1);
+    const drawerGesture = this._projectDrawerGesture || 0;
     let inventoryReceived = false;
     try {
       const state = await this.ipc.invoke('workspace-chat:get-state');
-      if (request !== this._inventoryRequest) return;
+      if (request !== this._inventoryRequest) {
+        // Do not apply stale inventory or scope, only the explicit drawer event.
+        await this.deliverWorkspaceProjectDrawerRequest(state, request, drawerGesture);
+        return;
+      }
       if (state && state.success !== false) {
         inventoryReceived = true;
         this._inventoryUnavailable = false;
@@ -1778,8 +1806,8 @@ class WorkspaceChatHost {
         }
         this.chatManager.updateWorkspaceWindowsSnapshot(state);
         this.renderScopeBar();
-        if (state.projectId) await this.openSessionsDrawer(state.projectId);
-        else if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
+        const delivered = await this.deliverWorkspaceProjectDrawerRequest(state, request, drawerGesture);
+        if (!delivered && document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
           await this.renderSessionsList();
         }
       } else {
