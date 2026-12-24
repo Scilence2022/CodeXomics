@@ -1175,6 +1175,36 @@ function shouldFetchBinaryDocument(probe, fallbackUrl) {
   return detected === 'pdf' || detected === 'docx' || detected === 'xlsx' || detected === 'pptx';
 }
 
+// Internal workbench content is not a document. Deny by default for new
+// surfaces rather than inferring access from titles, URLs or DOM structure.
+const INTERNAL_DOCUMENT_LABELS = Object.freeze({
+  actions: 'Molecular Actions',
+  protein: 'Protein viewer',
+  gel: 'Gel viewer',
+  markers: 'Marker panel',
+  enzymes: 'Enzyme panel',
+  research: 'Research workbench',
+  knowledge: 'Knowledge Base',
+  project: 'Project Manager',
+  circos: 'Circos viewer',
+});
+
+function getWorkspaceDocumentMetadata(doc) {
+  if (doc?.kind === 'citation') {
+    return { id: doc.contextId, title: String(doc.title || '').slice(0, 200), kind: 'citation' };
+  }
+  const kind = Object.hasOwn(INTERNAL_DOCUMENT_LABELS, doc?.kind) ? doc.kind : 'internal';
+  return {
+    id: doc?.contextId,
+    kind,
+    title: INTERNAL_DOCUMENT_LABELS[kind] || 'Internal workspace tab',
+    metadataOnly: true,
+  };
+}
+
+const INTERNAL_DOCUMENT_ERROR =
+  'Internal workspace tabs expose metadata only. Share reviewed content manually if needed.';
+
 /**
  * Read a workspace document tab (HTML page, Chromium PDF viewer tab, or direct document URL).
  * Caches parsed binary documents per (webContents, url) so follow-up turns and paginated reads are instant.
@@ -1184,11 +1214,10 @@ function shouldFetchBinaryDocument(probe, fallbackUrl) {
  */
 async function readWorkspaceDocumentTab(doc, options = {}) {
   const maxChars = Number.isFinite(Number(options.maxChars)) ? Number(options.maxChars) : DEFAULT_EXCERPT_CHARS;
-  const baseSnapshot = {
-    id: doc.contextId,
-    title: String(doc.title || '').slice(0, 200),
-    kind: doc.kind,
-  };
+  const baseSnapshot = getWorkspaceDocumentMetadata(doc);
+  // Do not even obtain a URL, probe DOM, look in a cache or attempt a fetch
+  // for internal surfaces. The explicit reviewed sharing UI is separate.
+  if (baseSnapshot.metadataOnly) return baseSnapshot;
 
   const webContents = doc?.webContents;
   if (!webContents || webContents.isDestroyed?.()) {
@@ -1196,6 +1225,9 @@ async function readWorkspaceDocumentTab(doc, options = {}) {
   }
 
   const fallbackUrl = typeof webContents.getURL === 'function' ? webContents.getURL() : '';
+  if (!parseExternalToolURL(fallbackUrl)) {
+    return { ...baseSnapshot, note: 'Citation reader has no readable external document.' };
+  }
   const probe = await probeWebContents(webContents);
   const tabUrl = probe?.pdfEmbedSrc || probe?.url || fallbackUrl || '';
   const capturedPdf = getCapturedPdfBuffer(webContents, [tabUrl, fallbackUrl, probe?.pdfEmbedSrc]);
@@ -1324,6 +1356,8 @@ module.exports = {
   extractDocumentFromFile,
   sliceExtractedDocument,
   readWorkspaceDocumentTab,
+  getWorkspaceDocumentMetadata,
+  INTERNAL_DOCUMENT_ERROR,
   attachPdfResponseCapture,
   recordCapturedPdfBuffer,
   getCapturedPdfBuffer,

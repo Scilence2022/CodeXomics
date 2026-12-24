@@ -304,10 +304,13 @@ describe('Selection state and ChatBox context synchronization', () => {
     const chat = createChatManager(
       {
         __isWorkspaceChat: true,
-        _cachedGenomeState: cachedState,
+        _cachedGenomeState: { ...cachedState, windowId: 'plasmid-tab' },
+        _workspaceGenomeContext: { status: 'verified', targetWindowId: 'plasmid-tab', turnId: null },
       },
       {
         workspaceActiveWindowId: 'plasmid-tab',
+        workspaceWindows: [{ windowId: 'plasmid-tab' }],
+        workspaceScope: { mode: 'active' },
       }
     );
 

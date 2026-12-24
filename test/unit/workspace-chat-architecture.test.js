@@ -508,7 +508,7 @@ describe('ipc-workspace-chat handlers', () => {
     const b = makeHost(2);
     const doc = {
       contextId: 'document-paper', title: 'Paper', kind: 'citation', isDestroyed: () => false,
-      webContents: { executeJavaScript: vi.fn().mockResolvedValue('Selected paper text') },
+      webContents: { getURL: () => 'https://example.invalid/paper', executeJavaScript: vi.fn().mockResolvedValue('Selected paper text') },
     };
     b.documents.set(42, doc);
     b.activeDocumentId = 42;
@@ -617,7 +617,7 @@ describe('ipc-workspace-chat handlers', () => {
     const longDocHost = makeHost(6, 'CodeXomics');
     genomeHost.activeViewId = 'win_2';
     genomeHost.viewIds.push('win_2');
-    docHost.documents.set(1, { contextId: 'doc-1', title: 'Molecular Actions', kind: 'tool', isDestroyed: () => false });
+    docHost.documents.set(1, { contextId: 'doc-1', title: 'Molecular Actions', kind: 'actions', isDestroyed: () => false });
     docHost.activeDocumentId = 1;
     longDocHost.documents.set(2, {
       contextId: 'doc-2',

@@ -147,6 +147,19 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     expect(getScope()).toMatchObject({ mode: 'active', windowIds: [] });
   });
 
+  it('does not replace an explicit empty selection when linking a project to an empty chat', async () => {
+    const projects = [{ id: 'p1', name: 'Fixture project', genomeIds: ['g1'] }];
+    const windows = [{ windowId: 'opaque-1', genomeId: 'g1', sourceSha256: 'fixture' }];
+    const { host, getScope } = createHost({ projects, windows });
+    host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [] });
+    const picker = new WorkspaceProjectPicker(host);
+    host.projectPicker = picker;
+    await picker.refreshProjects();
+    await picker.selectProjectForCurrentChat('p1');
+    expect(host.conversation.projects[0].id).toBe('p1');
+    expect(getScope()).toMatchObject({ mode: 'selected', windowIds: [] });
+  });
+
   it('links project on an active chat without mutating its existing tool scope', async () => {
     const projects = [{ id: 'p1', name: 'E. coli Study', genomeIds: ['g1'] }];
     const windows = [
@@ -228,6 +241,21 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
 
     expect(host.ipc.invoke).toHaveBeenCalledWith('workspace-chat:load-project-headless-genomes', 'p1');
     expect(getScope().windowIds).toEqual(['win_1', 'headless_1']);
+  });
+
+  it('does not merge simulated load results into a scope changed while waiting', async () => {
+    const projects = [{ id: 'p1', name: 'Fixture', genomeIds: ['g1', 'g2'] }];
+    const windows = [{ windowId: 'fixture-a', genomeId: 'g1', sourceSha256: 'fixture' }];
+    const { host, getScope } = createHost({ projects, windows });
+    const picker = new WorkspaceProjectPicker(host);
+    host.projectPicker = picker;
+    await picker.refreshProjects();
+    await picker.selectProjectForCurrentChat('p1');
+    host.refreshWorkspaceState.mockImplementationOnce(async () => {
+      host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [] });
+    });
+    await picker.loadProjectGenomesInBackground('p1', { selectInScope: true });
+    expect(getScope()).toMatchObject({ mode: 'selected', windowIds: [] });
   });
 
   it('syncs Project Manager selection silently when a project is chosen in ChatBox', async () => {

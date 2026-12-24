@@ -1229,8 +1229,16 @@ class ChatManager {
 
   getToolAvailabilityContext() {
     const benchmarkMode = this.isBenchmarkMode();
+    const applicationTools = this.getDocumentScopeTools();
+    const workspaceMode = this.isWorkspaceChatMode();
+    const docs = this.activeTurnTarget?.documentContext || [];
+    const documentMetadataOnly = Boolean(applicationTools && docs.length && docs.every(doc => doc.metadataOnly === true));
     return {
-      applicationTools: this.getDocumentScopeTools(),
+      applicationTools,
+      scopeStatus: workspaceMode ? (applicationTools ? 'document_only' : 'workspace_scope') : 'local',
+      documentMetadataOnly,
+      agentSystemEnabled: this.agentSystemEnabled,
+      ...(workspaceMode && { genomeContextStatus: this.getWorkspaceGenomeContextReceipt().status }),
       benchmarkMode,
       allowVisualTools: !benchmarkMode && this.isCurrentModelVisionCapable(),
       allowMemoryTools: !benchmarkMode && this._checkLongTermMemoryAvailable().ok,
@@ -1386,7 +1394,9 @@ class ChatManager {
     let suggestedEntryType = 'finding';
 
     const docs = Array.isArray(this.activeTurnTarget?.documentContext) ? this.activeTurnTarget.documentContext : [];
-    const activeDoc = docs.find(d => d?.active) || docs[0] || null;
+    const candidateDoc = docs.find(d => d?.active) || docs[0] || null;
+    // Internal workspace panels provide metadata, not publication/source text.
+    const activeDoc = candidateDoc?.metadataOnly === true ? null : candidateDoc;
     if (activeDoc) {
       const isPdf =
         activeDoc.format === 'pdf' ||
@@ -1408,12 +1418,16 @@ class ChatManager {
       }
     }
 
-    const gb = this.genomeBrowser;
+    const workspaceMode = this.isWorkspaceChatMode?.();
+    const receipt = workspaceMode ? this.getWorkspaceGenomeContextReceipt() : null;
+    const verifiedSource = !workspaceMode || receipt?.status === 'verified';
+    const gb = verifiedSource ? this.genomeBrowser : null;
     const scope = typeof this.getWorkspaceScope === 'function' ? this.getWorkspaceScope() : null;
-    const activeGenomeWin =
-      scope?.windows?.find(w => !w.documentKind && (w.windowId === scope.activeWindowId || w.isActiveInWorkspace)) ||
-      scope?.windows?.find(w => !w.documentKind) ||
-      null;
+    const activeGenomeWin = workspaceMode
+      ? verifiedSource && (this.activeTurnTarget?.windows || scope?.windows || []).find(
+          w => !w.documentKind && w.windowId === receipt?.targetWindowId)
+      : scope?.windows?.find(w => !w.documentKind && (w.windowId === scope.activeWindowId || w.isActiveInWorkspace)) ||
+        scope?.windows?.find(w => !w.documentKind) || null;
 
     if (activeGenomeWin || gb?.currentChromosome || gb?.currentGenomeName) {
       if (!provenance.sourceKind) {
@@ -1792,7 +1806,7 @@ class ChatManager {
     const genomeState = context.genomeBrowser.currentState;
     const externalCurrentPosition = this.toExternalGenomePosition(genomeState.currentPosition);
     // For navigation tools, consider data available if there's a current chromosome
-    const hasData = genomeState.loadedFiles.length > 0 || genomeState.currentChromosome;
+    const hasData = Boolean(genomeState.loadedFiles?.length || genomeState.currentChromosome);
 
     return {
       hasData: hasData,
@@ -1804,6 +1818,9 @@ class ChatManager {
 
       // Detailed genome browser state
       genomeBrowser: {
+        genomeContextStatus: genomeState.genomeContextStatus,
+        loadedFileCount: genomeState.loadedFileCount,
+        availableChromosomeCount: genomeState.availableChromosomeCount,
         currentChromosome: genomeState.currentChromosome,
         // The exact names loaded, so the prompt can constrain chromosome
         // parameters to real sequences instead of inviting a guess.
@@ -2042,30 +2059,75 @@ class ChatManager {
    * In Workspace Chat Mode, pull the live genome state from the primary target
    * window before building the prompt so Current Context reflects the real genome.
    */
+  classifyWorkspaceGenomeState(state) {
+    if (!state || typeof state !== 'object' || state.success === false) return 'unavailable';
+    if (typeof state.currentChromosome === 'string' && state.currentChromosome ||
+        Array.isArray(state.availableChromosomes) && state.availableChromosomes.length ||
+        Array.isArray(state.loadedFiles) && state.loadedFiles.length) return 'verified';
+    if (Array.isArray(state.availableChromosomes) && !state.availableChromosomes.length &&
+        Array.isArray(state.loadedFiles) && !state.loadedFiles.length &&
+        !(state.availableChromosomeCount > 0) && !(state.sequenceLength > 0)) return 'verified_empty';
+    return 'unavailable';
+  }
+
+  getWorkspaceGenomeContextReceipt() {
+    const receipt = this.app?._workspaceGenomeContext;
+    if (receipt) {
+      const activeTurnId = this.activeTurnTarget?.turnId;
+      if (activeTurnId && receipt.turnId !== activeTurnId) return { status: 'not_queried', targetWindowId: null };
+      const allowed = this.resolveScopedWindowIds();
+      if (receipt.targetWindowId && !allowed.includes(receipt.targetWindowId)) {
+        return { status: 'out_of_scope', targetWindowId: null };
+      }
+      const currentWindow = (this.activeTurnTarget?.windows || this.workspaceWindows || [])
+        .find(w => w.windowId === receipt.targetWindowId);
+      if (receipt.sourceLoadId && currentWindow?.loadId && currentWindow.loadId !== receipt.sourceLoadId) {
+        return { status: 'not_queried', targetWindowId: null };
+      }
+      if (receipt.status === 'out_of_scope' && allowed.length) return { status: 'not_queried', targetWindowId: null };
+      return receipt;
+    }
+    const windows = this.activeTurnTarget?.windows || this.workspaceWindows || [];
+    const hasScope = this.resolveScopedWindowIds().length > 0;
+    return { status: !hasScope && windows.length ? 'out_of_scope' : 'not_queried', targetWindowId: null };
+  }
+
   async refreshWorkspaceGenomeContext(signal = null) {
     if (!this.isWorkspaceChatMode()) return null;
-    const ipc =
-      (typeof window !== 'undefined' && window.ipcRenderer) ||
-      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
-    if (!ipc?.invoke) return null;
-
     const target = this.activeTurnTarget || {
       mode: this.workspaceScope?.mode || 'active',
       scope: this.workspaceScope,
       activeWindowId: this.workspaceActiveWindowId,
       windows: this.workspaceWindows,
     };
-
-    let primaryWindowId = target.activeWindowId;
-    if (target.mode === 'selected' && target.scope?.windowIds?.length) {
-      const selected = target.scope.windowIds;
-      if (!selected.includes(primaryWindowId)) primaryWindowId = selected[0];
-    }
+    const allowed = this.resolveScopedWindowIds();
+    const requestReceipt = { status: 'not_queried', targetWindowId: null, turnId: target.turnId || null };
     this.app._cachedGenomeState = null;
-    if (target.windows?.some(tab => tab.windowId === primaryWindowId && tab.documentKind)) {
-      primaryWindowId = this.resolveScopedWindowIds()[0];
+    this.app._workspaceGenomeContext = requestReceipt;
+    const receipt = (status, targetWindowId = null) => {
+      if (this.app._workspaceGenomeContext === requestReceipt) {
+        const targetMeta = target.windows?.find(w => w.windowId === targetWindowId);
+        Object.assign(requestReceipt, { status, targetWindowId,
+          sourceLoadId: targetMeta?.loadId || null,
+          capturedAt: ['verified', 'verified_empty'].includes(status) ? new Date().toISOString() : null,
+        });
+      }
+    };
+    if (!allowed.length) {
+      if (target.windows?.length) receipt('out_of_scope');
+      return null;
     }
-    if (!primaryWindowId) return null;
+
+    // Do not use a document id or a merely open tab as a data target.
+    let primaryWindowId = target.activeWindowId;
+    if (!allowed.includes(primaryWindowId)) primaryWindowId = allowed[0];
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) {
+      receipt('unavailable', primaryWindowId);
+      return null;
+    }
 
     try {
       const response = await ipc.invoke('workspace-chat:execute-tool', {
@@ -2080,25 +2142,28 @@ class ChatManager {
       // The gateway wraps the renderer reply, which can itself wrap the tool result.
       const reply = response?.result;
       const state = reply?.result ?? reply;
-      if (
-        response?.success &&
-        reply?.success !== false &&
-        state &&
-        typeof state === 'object' &&
-        state.success !== false
-      ) {
+      const verified = this.classifyWorkspaceGenomeState(state);
+      if (response?.success && reply?.success !== false &&
+          (verified === 'verified' || verified === 'verified_empty') &&
+          (!reply?._meta?.windowId || reply._meta.windowId === primaryWindowId) &&
+          (!state?.windowId || state.windowId === primaryWindowId) &&
+          this.app._workspaceGenomeContext === requestReceipt &&
+          this.resolveScopedWindowIds().includes(primaryWindowId) &&
+          (!this.activeTurnTarget?.turnId || this.activeTurnTarget.turnId === target.turnId)) {
         const winMeta = (target.windows || []).find(w => w.windowId === primaryWindowId);
         this.app._cachedGenomeState = {
           ...state,
           windowId: primaryWindowId,
           genomeName: reply._meta?.genomeName || state.genomeName || winMeta?.genomeName || null,
         };
+        receipt(verified, primaryWindowId);
         return this.app._cachedGenomeState;
       }
     } catch (error) {
       if (error?.name === 'AbortError') throw error;
       console.warn('[ChatManager] Failed to refresh workspace genome context:', error.message);
     }
+    receipt('unavailable', primaryWindowId);
     return null;
   }
 
@@ -3168,9 +3233,11 @@ class ChatManager {
    * can carry thousands of contigs, so the list is capped — get_chromosome_list
    * remains the complete, paginated source.
    */
-  formatAvailableChromosomesForPrompt(names, limit = 25) {
+  formatAvailableChromosomesForPrompt(names, limit = 25, status = null) {
+    if (['not_queried', 'out_of_scope', 'unavailable'].includes(status)) return 'Unknown (not verified)';
+    if (status === 'verified_empty') return 'None (verified empty)';
     const list = Array.isArray(names) ? names.filter(Boolean) : [];
-    if (list.length === 0) return 'None loaded';
+    if (list.length === 0) return status ? 'Unknown (names not verified)' : 'None loaded';
     const shown = list.slice(0, limit).join(', ');
     return list.length > limit
       ? `${shown} (+${list.length - limit} more, use get_chromosome_list for the full list)`
@@ -3269,9 +3336,15 @@ class ChatManager {
 
   getCurrentState({ include_tracks = true, include_data_summary = true } = {}) {
     if (this.isWorkspaceChatMode()) {
-      const cached = this.app?._cachedGenomeState || {};
+      const receipt = this.getWorkspaceGenomeContextReceipt();
+      const verified = ['verified', 'verified_empty'].includes(receipt.status);
+      const cached = verified ? this.app?._cachedGenomeState || {} : {};
+      const knownCount = (value, fallback = null) => Number.isFinite(value) && value >= 0 ? value : fallback;
       const state = {
-        windowId: cached.windowId || this.workspaceActiveWindowId || null,
+        genomeContextStatus: receipt.status,
+        genomeContextTargetWindowId: receipt.targetWindowId || null,
+        genomeContextCapturedAt: receipt.capturedAt || null,
+        windowId: cached.windowId || null,
         displayMode: cached.displayMode || null,
         activeViewId: cached.activeViewId || null,
         plasmidAnalysisPanel: cached.plasmidAnalysisPanel ?? null,
@@ -3280,13 +3353,17 @@ class ChatManager {
         ...(cached.savedSummary && { savedSummary: true, capturedAt: cached.capturedAt }),
         currentChromosome: cached.currentChromosome || null,
         availableChromosomes: Array.isArray(cached.availableChromosomes) ? cached.availableChromosomes : [],
-        availableChromosomeCount: Number(cached.availableChromosomeCount || cached.availableChromosomes?.length || 0),
+        availableChromosomeCount: knownCount(cached.availableChromosomeCount,
+          Array.isArray(cached.availableChromosomes) ? cached.availableChromosomes.length : null),
         currentPosition: cached.currentPosition || null,
         ...(include_tracks && { visibleTracks: Array.isArray(cached.visibleTracks) ? cached.visibleTracks : [] }),
-        ...(include_data_summary && { loadedFiles: Array.isArray(cached.loadedFiles) ? cached.loadedFiles : [] }),
-        sequenceLength: Number(cached.sequenceLength || 0),
-        annotationsCount: Number(cached.annotationsCount || 0),
-        userDefinedFeaturesCount: Number(cached.userDefinedFeaturesCount || 0),
+        ...(include_data_summary && {
+          loadedFiles: Array.isArray(cached.loadedFiles) ? cached.loadedFiles : [],
+          loadedFileCount: Array.isArray(cached.loadedFiles) ? cached.loadedFiles.length : null,
+        }),
+        sequenceLength: knownCount(cached.sequenceLength),
+        annotationsCount: knownCount(cached.annotationsCount),
+        userDefinedFeaturesCount: knownCount(cached.userDefinedFeaturesCount),
         workingDirectory: cached.workingDirectory || {
           current: this.getCurrentWorkingDirectory(),
           timestamp: new Date().toISOString(),
@@ -9454,6 +9531,8 @@ TOOL AVAILABILITY:
    */
   getOptimizedToolContext() {
     const context = this.getCurrentContext();
+    const state = context.genomeBrowser.currentState;
+    const contextUnknown = ['not_queried', 'out_of_scope', 'unavailable'].includes(state.genomeContextStatus);
 
     // Get MCP server information (simplified)
     const mcpServers = this.mcpServerManager.getServerStatus();
@@ -9467,9 +9546,10 @@ TOOL AVAILABILITY:
 
     return `
 CURRENT GENOME STATE:
-- Chromosome: ${context.genomeBrowser.currentState.currentChromosome || 'None loaded'}
-- Loaded chromosome/contig names (the only valid "chromosome" values): ${this.formatAvailableChromosomesForPrompt(
-      context.genomeBrowser.currentState.availableChromosomes
+- Genome context status: ${state.genomeContextStatus || 'local'}
+- Chromosome: ${contextUnknown ? 'Unknown (not verified)' : state.currentChromosome || 'None loaded'}
+- Loaded chromosome/contig names (the only valid "chromosome" values): ${contextUnknown ? 'Unknown (not verified)' : this.formatAvailableChromosomesForPrompt(
+      state.availableChromosomes, 25, state.genomeContextStatus
     )}
 - Position: ${JSON.stringify(context.genomeBrowser.currentState.currentPosition) || 'None'}
 - Display Mode: ${context.genomeBrowser.currentState.displayMode || 'genome'}${
@@ -9484,8 +9564,8 @@ CURRENT GENOME STATE:
     }
 - Sequence Selection: ${this.formatSequenceSelectionForPrompt(context.genomeBrowser.currentState.sequenceSelection)}
 - Visible Tracks: ${context.genomeBrowser.currentState.visibleTracks.join(', ') || 'None'}
-- Loaded Files: ${context.genomeBrowser.currentState.loadedFiles.length} files
-- Sequence Length: ${context.genomeBrowser.currentState.sequenceLength?.toLocaleString() || 'Unknown'}
+- Loaded Files: ${state.genomeContextStatus ? state.loadedFileCount ?? 'Unknown' : state.loadedFiles.length} files
+- Sequence Length: ${state.sequenceLength?.toLocaleString() ?? 'Unknown'}
 ${genomeInfo ? `- Genome: ${genomeInfo}` : ''}
 
 COORDINATE & NAMING RULES:

@@ -2159,9 +2159,9 @@ ${examples
 
     return `
 Current CodeXomics State:
-- Current chromosome: ${context.genomeBrowser.currentState.currentChromosome || 'None'}
+- Current chromosome: ${context.genomeBrowser.currentState.currentChromosome || (['not_queried', 'out_of_scope', 'unavailable'].includes(context.genomeBrowser.currentState.genomeContextStatus) ? 'Unknown (not verified)' : 'None')}
 - Loaded chromosome/contig names (the only valid "chromosome" values): ${this.chatManager.formatAvailableChromosomesForPrompt(
-      context.genomeBrowser.currentState.availableChromosomes
+      context.genomeBrowser.currentState.availableChromosomes, 25, context.genomeBrowser.currentState.genomeContextStatus
     )}
 - Current position: ${JSON.stringify(context.genomeBrowser.currentState.currentPosition) || 'None'}
 - Display mode: ${context.genomeBrowser.currentState.displayMode || 'genome'}
@@ -2172,10 +2172,11 @@ Current CodeXomics State:
     }
 - Sequence selection: ${this.chatManager.formatSequenceSelectionForPrompt(context.genomeBrowser.currentState.sequenceSelection)}
 - Visible tracks: ${context.genomeBrowser.currentState.visibleTracks.join(', ') || 'None'}
-- Loaded files: ${context.genomeBrowser.currentState.loadedFiles.length} files
-- Sequence length: ${context.genomeBrowser.currentState.sequenceLength}
-- Annotations count: ${context.genomeBrowser.currentState.annotationsCount}
-- User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount}
+- Data context status: ${context.genomeBrowser.currentState.genomeContextStatus || 'local'}
+- Loaded files: ${context.genomeBrowser.currentState.genomeContextStatus ? context.genomeBrowser.currentState.loadedFileCount ?? 'Unknown' : context.genomeBrowser.currentState.loadedFiles.length} files
+- Sequence length: ${context.genomeBrowser.currentState.sequenceLength ?? 'Unknown'}
+- Annotations count: ${context.genomeBrowser.currentState.annotationsCount ?? 'Unknown'}
+- User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount ?? 'Unknown'}
 
 ${mcpServersInfo}
 ${this.getSkillsContextString()}${this.getLongTermMemoryContextString()}
@@ -2552,9 +2553,9 @@ IMPORTANT: Task Completion Instructions
 When you believe you have completed the user's task or fully answered their question, you can end the conversation early by providing a summary response WITHOUT any tool calls. Use clear completion indicators like "Task completed", "Analysis finished", "In summary", or "The results show" to signal completion. This allows for efficient task execution without using unnecessary function call rounds.
 
 Current CodeXomics State:
-- Current chromosome: ${context.genomeBrowser.currentState.currentChromosome || 'None'}
+- Current chromosome: ${context.genomeBrowser.currentState.currentChromosome || (['not_queried', 'out_of_scope', 'unavailable'].includes(context.genomeBrowser.currentState.genomeContextStatus) ? 'Unknown (not verified)' : 'None')}
 - Loaded chromosome/contig names (the only valid "chromosome" values): ${this.chatManager.formatAvailableChromosomesForPrompt(
-      context.genomeBrowser.currentState.availableChromosomes
+      context.genomeBrowser.currentState.availableChromosomes, 25, context.genomeBrowser.currentState.genomeContextStatus
     )}
 - Current position: ${JSON.stringify(context.genomeBrowser.currentState.currentPosition) || 'None'}
 - Display mode: ${context.genomeBrowser.currentState.displayMode || 'genome'}
@@ -2565,10 +2566,11 @@ Current CodeXomics State:
     }
 - Sequence selection: ${this.chatManager.formatSequenceSelectionForPrompt(context.genomeBrowser.currentState.sequenceSelection)}
 - Visible tracks: ${context.genomeBrowser.currentState.visibleTracks.join(', ') || 'None'}
-- Loaded files: ${context.genomeBrowser.currentState.loadedFiles.length} files
-- Sequence length: ${context.genomeBrowser.currentState.sequenceLength}
-- Annotations count: ${context.genomeBrowser.currentState.annotationsCount}
-- User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount}
+- Data context status: ${context.genomeBrowser.currentState.genomeContextStatus || 'local'}
+- Loaded files: ${context.genomeBrowser.currentState.genomeContextStatus ? context.genomeBrowser.currentState.loadedFileCount ?? 'Unknown' : context.genomeBrowser.currentState.loadedFiles.length} files
+- Sequence length: ${context.genomeBrowser.currentState.sequenceLength ?? 'Unknown'}
+- Annotations count: ${context.genomeBrowser.currentState.annotationsCount ?? 'Unknown'}
+- User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount ?? 'Unknown'}
 
 ${mcpServersInfo}
 ${this.getSkillsContextString()}${this.getLongTermMemoryContextString()}

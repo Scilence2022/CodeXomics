@@ -33,7 +33,7 @@ class WorkspaceProjectPicker {
     this.link?.addEventListener('click', () => this.toggleLink().catch(error => this.host.reportSaveError(error)));
     this.loadHeadless?.addEventListener('click', () =>
       this.loadProjectGenomesInBackground(this.projectId, {
-        selectInScope: this.isProjectLinkedToCurrentChat(this.projectId),
+        selectInScope: false,
       }).catch(error => this.host.showToast(error.message, 'warning'))
     );
     this.activeSelect?.addEventListener('change', () => {
@@ -105,7 +105,12 @@ class WorkspaceProjectPicker {
       for (const { id, kind, total } of counts) {
         if (kind !== 'run') continue;
         if (!this.projects.has(id)) {
-          this.projects.set(id, { id, name: this.copy('Unknown project') + ' (' + id + ')', genomeIds: [], missing: true });
+          this.projects.set(id, {
+            id,
+            name: this.copy('Unknown project') + ' (' + id + ')',
+            genomeIds: [],
+            missing: true,
+          });
         }
         this.projects.get(id).runCount = total;
       }
@@ -175,8 +180,7 @@ class WorkspaceProjectPicker {
       for (const project of this.projects.values()) {
         if (project.missing && !refs.some(ref => ref.id === project.id)) continue;
         const genomeCount = Array.isArray(project.genomeIds) ? project.genomeIds.length : 0;
-        const optionText =
-          !project.missing && genomeCount > 0 ? `${project.label} (${genomeCount})` : project.label;
+        const optionText = !project.missing && genomeCount > 0 ? `${project.label} (${genomeCount})` : project.label;
         this.activeSelect.add(new Option(optionText, project.id));
       }
       this.activeSelect.value = primaryId;
@@ -221,13 +225,13 @@ class WorkspaceProjectPicker {
 
     if (this.loadProjectGenomesBtn) {
       const openCount = primaryProject && !primaryProject.missing ? this.openTabs(primaryProject).length : 0;
-      const totalCount = primaryProject && !primaryProject.missing ? (primaryProject.genomeIds?.length || 0) : 0;
+      const totalCount = primaryProject && !primaryProject.missing ? primaryProject.genomeIds?.length || 0 : 0;
       const missingCount = Math.max(0, totalCount - openCount);
       this.loadProjectGenomesBtn.hidden = !primaryProject || primaryProject.missing || missingCount === 0;
       this.loadProjectGenomesBtn.disabled = this._loadingProjectHeadless;
       this.loadProjectGenomesBtn.textContent =
-        this.copy('+ Load project genomes') + (missingCount > 0 ? ` (${missingCount})` : '');
-      this.loadProjectGenomesBtn.title = this.copy('Load project genomes in background');
+        this.copy('+ Load and include project records') + (missingCount > 0 ? ` (${missingCount})` : '');
+      this.loadProjectGenomesBtn.title = this.copy('Load and include project records in scope');
     }
 
     if (this.projectHistoryBtn) {
@@ -259,11 +263,11 @@ class WorkspaceProjectPicker {
       this.link.textContent = linked ? this.copy('Unlink current chat') : this.copy('Link current chat');
     }
     const openCount = project && !project.missing ? this.openTabs(project).length : 0;
-    const totalCount = project && !project.missing ? (project.genomeIds?.length || 0) : 0;
+    const totalCount = project && !project.missing ? project.genomeIds?.length || 0 : 0;
     if (this.loadHeadless) {
       this.loadHeadless.hidden = !project || project.missing || totalCount <= openCount;
       this.loadHeadless.disabled = this._loadingProjectHeadless;
-      this.loadHeadless.textContent = this.copy('Load project genomes in background');
+      this.loadHeadless.textContent = this.copy('Load project records without changing scope');
     }
     const clearBtn = document.getElementById('clearAllSessionsBtn');
     if (clearBtn) clearBtn.hidden = Boolean(project);
@@ -335,10 +339,19 @@ class WorkspaceProjectPicker {
     }
 
     if (isEmpty) {
+      const prior = host.chatManager.getWorkspaceScope();
+      const previousProject = this.projects.get(this.getPrimaryLinkedProjectId());
+      const defaultIds = previousProject ? this.openTabs(previousProject) : null;
+      const priorIds = prior.windowIds || [];
+      const matchesPriorDefault =
+        defaultIds && defaultIds.length === priorIds.length && defaultIds.every(id => priorIds.includes(id));
       host.conversation = new window.WorkspaceConversation(undefined, 0, [{ id: project.id, name: project.name }]);
       host.configManager.config.chat.workspaceProjects = host.conversation.projects;
-      const openIds = this.openTabs(project);
-      host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: openIds });
+      // Preserve an explicit existing selection (including an empty one).
+      // A project link alone cannot expand a custom scope.
+      if (prior.mode !== 'selected' || matchesPriorDefault) {
+        host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: this.openTabs(project) });
+      }
       host.configManager.saveChatCheckpoint();
       host.renderScopeBar();
       this.syncProjectManagerSelection(project.id);
@@ -412,6 +425,10 @@ class WorkspaceProjectPicker {
     const project = this.projects.get(targetProjectId);
     if (!project || project.missing || this._loadingProjectHeadless || !host.ipc?.invoke) return;
     this._loadingProjectHeadless = true;
+    const priorConversation = host.conversation;
+    const priorScope = host.chatManager.getWorkspaceScope();
+    const scopeKey = scope => JSON.stringify([scope.mode, scope.windowIds || [], scope.activeWindowId || null]);
+    const priorScopeKey = scopeKey(priorScope);
     if (this.loadHeadless) this.loadHeadless.disabled = true;
     if (this.loadProjectGenomesBtn) this.loadProjectGenomesBtn.disabled = true;
     try {
@@ -421,16 +438,26 @@ class WorkspaceProjectPicker {
         return;
       }
       await host.refreshWorkspaceState();
-      if (selectInScope && this.isProjectLinkedToCurrentChat(project.id)) {
-        const scope = host.chatManager.getWorkspaceScope();
+      const scope = host.chatManager.getWorkspaceScope();
+      if (
+        selectInScope &&
+        this.isProjectLinkedToCurrentChat(project.id) &&
+        host.conversation === priorConversation &&
+        priorScopeKey === scopeKey(scope) &&
+        host.canChangeSession()
+      ) {
         const projectTabIds = this.openTabs(project);
         const loadedIds = (result.loaded || []).map(ds => ds.windowId).filter(Boolean);
-        const merged = [...new Set([...(scope.mode === 'selected' ? scope.windowIds || [] : []), ...projectTabIds, ...loadedIds])];
+        const merged = [
+          ...new Set([...(scope.mode === 'selected' ? scope.windowIds || [] : []), ...projectTabIds, ...loadedIds]),
+        ];
         if (merged.length > 0) {
           host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: merged });
           host.configManager.saveChatCheckpoint();
           host.renderScopeBar();
         }
+      } else if (selectInScope && result.loaded?.length) {
+        host.showToast(this.copy('Selection changed while loading. Choose records explicitly.'), 'info');
       }
       if (result.loaded?.length) {
         host.showToast(

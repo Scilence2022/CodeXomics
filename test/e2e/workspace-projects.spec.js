@@ -552,7 +552,9 @@ test('detached Project Manager has a peer agent and rejoins the shared ChatBox o
     await detached.locator('#workspaceChatToggleButton').evaluate(button => button.click());
     await expect.poll(() => !!findOther('/workspace-chat.html', first)).toBe(true);
     const second = findOther('/workspace-chat.html', first);
-    await expect(second.locator('.workspace-genome-pill.is-active')).toHaveText('Project Manager');
+    await expect(second.locator('.workspace-genome-pill.is-active .workspace-genome-pill-name')).toHaveText(
+      'Project Manager'
+    );
     await expect(first.locator('#workspacePeer option')).toHaveCount(1);
     const context = await first.evaluate(async () => {
       const chat = window.chatManager;
@@ -562,7 +564,8 @@ test('detached Project Manager has a peer agent and rejoins the shared ChatBox o
       try {
         chat.activeTurnTarget = turn;
         return {
-          text: turn.documentContext[0].text,
+          metadata: turn.documentContext[0],
+          read: await window.ipcRenderer.invoke('read-document', { documentId: project.windowId }),
           prompt: chat.getTranscriptService().createTurnStartMessage('Describe this tab').content,
           targets: chat.resolveScopedWindowIds(),
         };
@@ -572,8 +575,12 @@ test('detached Project Manager has a peer agent and rejoins the shared ChatBox o
         chat.setWorkspaceScope({ mode: 'active' });
       }
     });
-    expect(context.text.trim().length).toBeGreaterThan(0);
-    expect(context.prompt).toContain(JSON.stringify(context.text));
+    expect(context.metadata).toMatchObject({ metadataOnly: true, title: 'Project Manager', kind: 'project' });
+    expect(context.metadata).not.toHaveProperty('text');
+    expect(context.metadata).not.toHaveProperty('url');
+    expect(context.read).toMatchObject({ success: false, error: expect.stringMatching(/metadata only/i) });
+    expect(context.prompt).toContain('Project Manager');
+    expect(context.prompt).toContain('metadataOnly');
     expect(context.targets).toEqual([]);
     await second.evaluate(() => {
       window.chatManager.sendToLLM = async message => 'Peer received ' + message;

@@ -25,7 +25,7 @@ it('keeps localized scope names distinct and routes clicks with the original IDs
     scope.mode = 'selected';
     host.renderScopeBar();
     const pills = [...document.querySelectorAll('.workspace-genome-pill')];
-    expect(pills.map(pill => pill.textContent)).toEqual([
+    expect(pills.map(pill => pill.querySelector('.workspace-genome-pill-name').textContent)).toEqual([
       '项目管理器',
       '新标签页',
       '2 · 新标签页',

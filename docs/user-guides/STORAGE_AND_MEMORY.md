@@ -34,6 +34,12 @@ Open **Settings → Projects & Storage → Storage** (`Workspace SQLite Storage`
 
 Open the **Workspace Sessions** drawer in Workspace Chat and type in **Search chats...** to search across session titles and messages (including CJK and Unicode terms), optionally narrowed by the active project filter.
 
+## Workspace AI context privacy
+
+Local storage, visible tabs, AI context and provider transmission are distinct. A window title, owner reference, project link or tool directory entry is not permission to read its contents. The workspace scope captures a target at the start of a turn and cannot silently switch to a different tab. Missing, unqueried, out-of-scope and verified-empty context are reported separately.
+
+Private internal workbench content is not automatically read from a visible panel or copied into the AI transcript. Use the reviewed excerpt workflow in [Actions Workspace](ACTIONS_WORKSPACE.md) when you deliberately want to discuss a note or report. Check the draft before submitting to the configured provider. Project/knowledge linking and record storage do not automatically authorize such sharing.
+
 ## Memory and Knowledge Base
 
 **Memory** helps the assistant maintain continuity across conversations; **Knowledge Base** is a curated research reference collection. They have separate Settings pages under AI Assistant, alongside Agents and Skills.

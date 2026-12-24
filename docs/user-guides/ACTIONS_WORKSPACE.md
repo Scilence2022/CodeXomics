@@ -29,4 +29,6 @@ Each topic has a private note of up to 8,000 characters. **Save version** keeps 
 
 Ask ChatBox to show the Actions workspace history, open a topic's notes, find an imported report by format or suggest a note. Suggestions require **Append to notes**. The workspace tools expose topic identifiers, pane names, recent activity metadata, report IDs, formats and sizes. They do not return private notes, filenames or report contents.
 
+Opening Molecular Actions as a workspace tab does not provide its private contents to Workspace AI. The internal workbench is represented by limited, non-executable context metadata; it is not a genome target. The general document reader cannot bypass this privacy boundary.
+
 To discuss content, choose **Review for ChatBox** on a note or text report. Edit the excerpt and select **Add to ChatBox draft**. Check the draft before sending. Sending may share it with the configured model provider.

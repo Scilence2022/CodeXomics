@@ -4,6 +4,7 @@ const { app, BrowserWindow, Menu, View, WebContentsView, webContents: electronWe
 const { randomUUID } = require('crypto');
 const { EventEmitter } = require('events');
 const path = require('path');
+const { describeActiveContext } = require(path.join(__dirname, 'workspace-context-identity'));
 const { createSecureWebPreferences } = require('./security-utils');
 const { matchWorkspaceShortcut } = require(path.join(__dirname, '..', 'shared', 'workspace-shortcuts'));
 
@@ -835,9 +836,11 @@ function notifyWorkspaceChatViewsChanged(workspace) {
 function notifyChatInventory(workspace) {
   if (!workspace || !workspace.chatView || workspace.chatView.webContents.isDestroyed()) return;
   try {
+    const activeContext = describeActiveContext(workspace, getViewHandle);
     workspace.chatView.webContents.send('workspace-chat:windows-updated', {
       workspaceId: workspace.workspaceId,
-      activeWindowId: workspace.activeViewId || null,
+      activeWindowId: activeContext.contextId,
+      activeContext,
       viewIds: [...workspace.viewIds],
       chatVisible: !!workspace.chatVisible,
       chatDetached: !!workspace.chatDetached,
@@ -1435,9 +1438,11 @@ function getWorkspaceChatState(target) {
   if (!workspace || !isUsableWindow(workspace.window)) {
     return null;
   }
+  const activeContext = describeActiveContext(workspace, getViewHandle);
   return {
     workspaceId: workspace.workspaceId,
-    activeWindowId: workspace.activeViewId || null,
+    activeWindowId: activeContext.contextId,
+    activeContext,
     viewIds: [...workspace.viewIds],
     chatVisible: !!workspace.chatVisible,
     chatDetached: !!workspace.chatDetached,

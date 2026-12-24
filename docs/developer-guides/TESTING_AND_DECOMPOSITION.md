@@ -118,3 +118,25 @@ that need window state. Helpers that only transform arguments can run directly.
   separate commits.
 - Because the renderer cannot be fully unit-tested, run the Playwright smoke test
   after structural changes.
+
+
+## Workspace AI context and privacy regression matrix
+
+Use two temporary workspace hosts (A/B), opaque tab identities, synthetic display names, a plain-text citation document, and a private internal workbench with inert sentinel strings for its title, report, note and form fields. Never use real researcher files, API credentials, a real model provider, or scientific operation execution for these tests. Preserve existing behavior of legitimate documents and established tool permissions. The following checks are a verification plan; distinguish mock IPC, renderer and actual Electron coverage in release notes.
+
+| Scenario | Expected result |
+| --- | --- |
+| A/B open with identical display names | Identity and owning host remain distinguishable; no name-based target substitution. |
+| Active document above a genome | Active context is the visible document; its live owner is metadata and not an implicit genome execution target. |
+| Selected explicit A, then focus B | Current request retains A's captured identity; no silent focus fallback. |
+| Selected empty, target closed, or unresolved binding | Selection remains unavailable; no implicit All/Active fallback and no execution on B. |
+| Document detach/reparent, original owner closes | Document identity remains stable; owner relationship reflects exact live handles or unavailable; no guessed owner. |
+| Unknown sender or stale turn | Return explicit failure, never borrow a different workspace's target. |
+| Context query succeeds with no results | Verified-empty differs from verified nonempty; an unqueried, out-of-scope or unavailable count is unknown, not zero. |
+| Private internal workbench selected, All, or active | Only opaque context identity, allowed kind and fixed label; no DOM scrape or private title, URL, form, note/report contents. Cannot dispatch through the genome gateway. |
+| Explicit general document read of private workbench | Refusal without DOM access; normal allowed document-reading tests remain separate. |
+| Malformed internal metadata into transcript builder | Re-sanitize at transcript boundary: no sentinel content even if renderer supplied extra fields. |
+| Human-reviewed excerpt | Adding reviewed content only edits composer draft; no automatic send, storage migration or provider transmission. User submission remains explicit. |
+| Tool directory | Registered/eligible/selected counts remain distinct; selected is unknown outside a verified request selection; blocked matches show only status/reason and are not callable. |
+
+Suggested evidence includes scoped state DTOs, IPC responses, the list of invoked gateway methods (empty for metadata-only paths), transcript content and unchanged original records. Test with `npm run lint` and the relevant Vitest suites; run the real Electron workspace specs under a display-capable environment (Linux CI uses Xvfb). Do not use a passing state mock as proof of native-window lifecycle, and do not weaken a test if an environment fails before the app initializes.

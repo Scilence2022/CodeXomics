@@ -90,7 +90,9 @@ describe('Available Tools Display - displayAvailableToolsInThinking gating', () 
     const { mock, captured } = baseMock();
     await ChatManager.prototype.displayAvailableToolsInThinking.call(mock);
     expect(captured.length).toBe(1);
-    expect(captured[0]).toContain('Available tools from Dynamic Tool registry (7)');
+    expect(captured[0]).toContain('Dynamic Tool registry');
+    expect(captured[0]).toContain('Registered count unavailable');
+    expect(captured[0]).toContain('Selection not verified (7 returned matches)');
     expect(captured[0]).toContain('<<RENDERED');
   });
 
@@ -106,11 +108,20 @@ describe('Available Tools Display - displayAvailableToolsInThinking gating', () 
       async listAvailableTools(params, advertised) {
         expect(params.userQuery).toBe(userQuery);
         expect(advertised).toEqual(selectedTools);
-        return { success: true, total_tools: 1, total_registered: 218, query_filtered: true };
+        return {
+          success: true,
+          total_tools: 1,
+          total_registered: 218,
+          total_eligible: 6,
+          total_selected: 1,
+          query_filtered: true,
+        };
       },
     });
     await localized.prototype.displayAvailableToolsInThinking.call(mock);
-    expect(captured[0]).toContain('动态工具注册表中的候选工具（本次选中 1 个，共注册 218 个）');
+    expect(captured[0]).toContain('218 个已注册');
+    expect(captured[0]).toContain('6 个可用');
+    expect(captured[0]).toContain('1 个已选');
   });
 
   it('does NOT render when the showAvailableTools setting is disabled', async () => {
@@ -132,9 +143,39 @@ describe('Available Tools Display - displayAvailableToolsInThinking gating', () 
     expect(captured[0]).toContain('Tool registry unavailable');
   });
 
+  it('keeps blocked matches separate from an empty selected set and escapes their diagnostic reasons', async () => {
+    const { mock, captured } = baseMock({
+      listAvailableTools: async () => ({
+        success: true,
+        total_tools: 0,
+        total_registered: 9,
+        total_eligible: 2,
+        total_selected: 0,
+        blocked_matches: [{ name: '<tool>', reason: '<reason>' }],
+      }),
+      escapeHtml: text => String(text).replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    });
+    await ChatManager.prototype.displayAvailableToolsInThinking.call(mock);
+    expect(captured[0]).toContain('9 registered');
+    expect(captured[0]).toContain('2 eligible');
+    expect(captured[0]).toContain('0 selected');
+    expect(captured[0]).toContain('No eligible tool matches');
+    expect(captured[0]).toContain('&lt;reason&gt;');
+    expect(captured[0]).not.toContain('<reason>');
+    expect(captured[0]).not.toContain('No tools registered');
+  });
+
   it('emits a visible note when the registry is empty', async () => {
     const { mock, captured } = baseMock({
-      listAvailableTools: async () => ({ success: true, total_tools: 0, categories: {}, tools: [] }),
+      listAvailableTools: async () => ({
+        success: true,
+        total_tools: 0,
+        total_registered: 0,
+        total_eligible: 0,
+        total_selected: null,
+        categories: {},
+        tools: [],
+      }),
     });
     await ChatManager.prototype.displayAvailableToolsInThinking.call(mock);
     expect(captured.length).toBe(1);
