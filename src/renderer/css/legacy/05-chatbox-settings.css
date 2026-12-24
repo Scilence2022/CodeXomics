@@ -178,11 +178,13 @@
 }
 
 /* Slider styling for ChatBox Settings */
-#chatboxSettingsModal .slider-container {
+#chatboxSettingsModal .slider-container,
+#multiAgentSettingsModal .slider-container {
   margin: 8px 0;
 }
 
-#chatboxSettingsModal .range-slider {
+#chatboxSettingsModal .range-slider,
+#multiAgentSettingsModal .range-slider {
   width: 100%;
   height: 6px;
   border-radius: 3px;

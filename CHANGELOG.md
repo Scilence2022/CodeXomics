@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+### Fixed
+
+- Agent Execution Policy now uses one normalized configuration in both genome and Workspace Chat, with an actual 1–100 model-round limit, the configured per-request provider timeout, turn-local total/per-tool/identical-argument/failed-attempt budgets (queued calls reserve capacity), and explicit multi-view limits in English and Chinese. Fixed invalid-value saves and Agent Settings reset, and replaced the English keyword completion percentage with verified tool receipts and normal provider completion. Existing permissions, capability checks and non-retryable side-effect protection remain independent. Benchmark interactions now retain their effective execution settings and stop reason.
+
 ### Added
 
 - **SQLite Hybrid Storage Layer**: Built on Electron's bundled `node:sqlite` (zero native addons) with reusable idle-timeout worker pools (`SqliteWorkerClient`), cross-process locking, crash-safe two-phase switching (`enable` / `disable` / `resume`), and automatic SQLite initialization for fresh user profiles.

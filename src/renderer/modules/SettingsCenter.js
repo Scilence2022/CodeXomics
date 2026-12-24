@@ -1285,8 +1285,20 @@ class SettingsCenter {
         const modal = this.adoptedModals.get(hostId);
         const saveBtn = host?.saveButton && modal?.querySelector(host.saveButton);
         if (!saveBtn) continue;
-        saveBtn.click();
-        await Promise.resolve();
+        if (this.hasInvalidControls(hostId)) {
+          allSaved = false;
+          continue;
+        }
+        if (hostId === 'agents') {
+          const saved = await window.multiAgentSettingsManager?.saveCurrentSettings?.();
+          if (saved !== true) {
+            allSaved = false;
+            continue;
+          }
+        } else {
+          saveBtn.click();
+          await Promise.resolve();
+        }
         if (this.hasInvalidControls(hostId)) {
           allSaved = false;
         } else {

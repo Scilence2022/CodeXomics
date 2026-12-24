@@ -1,4 +1,8 @@
 // @ts-check
+const repeatExecutionSettings =
+  typeof module !== 'undefined' && module.exports
+    ? require('../AgentExecutionSettings')
+    : window.AgentExecutionSettings;
 /**
  * ToolExecutionPolicy applies hardcoded AI tool execution rules.
  */
@@ -198,10 +202,6 @@ class ToolExecutionPolicy {
       console.log(`[Policy] Applied ${applicablePolicyName} policy to ${toolName}`);
     }
 
-    if (!this.shouldAllowWithinGlobalLimits(toolName, toolKey, applicablePolicyName, conversationHistory)) {
-      return false;
-    }
-
     if (!applicablePolicy) {
       console.log(`[Policy] Unknown tool, applying default once-per-round policy: ${toolName}`);
       const alreadyExecuted = this.chatManager.wasToolExecutedSuccessfully(toolKey, conversationHistory);
@@ -234,72 +234,6 @@ class ToolExecutionPolicy {
     return generalSettings.disableAiSecurityRestrictions === true;
   }
 
-  shouldAllowWithinGlobalLimits(toolName, toolKey, applicablePolicyName, conversationHistory) {
-    const exemptedPolicies = [
-      'scroll_operations',
-      'zoom_operations',
-      'system_utility',
-      'repeatable_ui_operations',
-      'screenshot_operations',
-      'visual_observation',
-      'visual_interaction',
-      'research_task_polling',
-      'evo2_job_control',
-    ];
-    if (exemptedPolicies.includes(applicablePolicyName)) {
-      return true;
-    }
-
-    const chatboxSettings = this.chatManager.configManager.get('chatboxSettings') || {};
-    const maxSameToolIdenticalParams =
-      chatboxSettings.maxSameToolIdenticalParams ||
-      this.chatManager.configManager.get('llm.maxSameToolIdenticalParams', 2);
-
-    const identicalExecutionCount = this.chatManager.getToolExecutionCount(toolKey, conversationHistory);
-    if (identicalExecutionCount >= maxSameToolIdenticalParams) {
-      if (this.hasViewStateChangedSinceLastExecution(toolName, conversationHistory)) {
-        console.log(
-          `[Policy] View state has changed since last successful run. Bypassing identical execution limit for ${toolName}`
-        );
-      } else {
-        console.log(
-          `[Policy] Maximum identical tool execution limit reached (${maxSameToolIdenticalParams}): ${toolName}`
-        );
-        return false;
-      }
-    }
-
-    const exemptedFromTotalLimit = [
-      'scroll_operations',
-      'zoom_operations',
-      'search',
-      'analysis',
-      'state',
-      'external_api',
-      'primer_design',
-      'feature_navigation',
-      'position_navigation',
-      'track_operations',
-      'system_utility',
-      'screenshot_operations',
-      'research_task_polling',
-      'evo2_job_control',
-    ];
-
-    if (!exemptedFromTotalLimit.includes(applicablePolicyName)) {
-      const maxSameToolDifferentParams =
-        chatboxSettings.maxSameToolDifferentParams ||
-        this.chatManager.configManager.get('llm.maxSameToolDifferentParams', 3);
-      const totalExecutionCount = this.chatManager.getToolExecutionCountByName(toolName, conversationHistory);
-      if (totalExecutionCount >= maxSameToolDifferentParams) {
-        console.log(`[Policy] Maximum total tool execution limit reached (${maxSameToolDifferentParams}): ${toolName}`);
-        return false;
-      }
-    }
-
-    return true;
-  }
-
   evaluatePolicyCondition(policyName, policyType, tool, toolKey, conversationHistory, toolResults, currentRound) {
     const toolName = tool.tool_name;
 
@@ -308,16 +242,13 @@ class ToolExecutionPolicy {
     }
 
     if (policyType === 'bounded_repeat') {
-      const chatboxSettings = this.chatManager.configManager?.get('chatboxSettings', {}) || {};
-      if (toolName === 'open_new_view' && chatboxSettings.enableRepeatedOpenNewView === false) {
+      const settings = repeatExecutionSettings.read(this.chatManager.configManager);
+      if (toolName === 'open_new_view' && settings.enableRepeatedOpenNewView === false) {
         const alreadyPlanned = toolResults.some(r => r.tool === toolName);
         return !alreadyPlanned;
       }
 
-      const configuredLimit = Number(chatboxSettings.maxRepeatedOpenNewViewCalls);
-      const maxCallsPerRound = Number.isFinite(configuredLimit)
-        ? Math.max(1, Math.min(Math.trunc(configuredLimit), 20))
-        : 20;
+      const maxCallsPerRound = settings.maxRepeatedOpenNewViewCalls;
       const plannedCalls = toolResults.filter(r => r.tool === toolName).length;
       if (plannedCalls >= maxCallsPerRound) {
         console.log(`[Policy] Maximum repeatable calls per round reached (${maxCallsPerRound}): ${toolName}`);

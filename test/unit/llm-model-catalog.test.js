@@ -285,6 +285,7 @@ describe('ChatModelSelector', () => {
   });
 
   it('flushes configManager.saveConfig before broadcasting chatbox-settingsChanged', async () => {
+    new Function(read('src/renderer/modules/chat/AgentExecutionSettings.js'))();
     const ChatBoxSettingsManagerSrc = read('src/renderer/modules/ChatBoxSettingsManager.js');
     const ChatBoxSettingsManager = new Function(`${ChatBoxSettingsManagerSrc}\nreturn ChatBoxSettingsManager;`)();
 

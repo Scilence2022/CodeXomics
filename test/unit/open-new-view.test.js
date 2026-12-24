@@ -11,9 +11,8 @@ import yaml from 'js-yaml';
 
 const require = createRequire(import.meta.url);
 const originalGenomeBrowser = window.genomeBrowser;
-const settingsPath = path.join(process.cwd(), 'src/renderer/modules/ChatBoxSettingsManager.js');
 // The multi-view controls are rendered in the Agent Settings modal (Execution view); their
-// defaults and normalisation still live in ChatBoxSettingsManager, which owns the storage.
+// defaults and normalization live in the shared execution policy.
 const agentSettingsMarkupPath = path.join(process.cwd(), 'src/renderer/index.html');
 
 function loadGenomeViewManagerClass() {
@@ -28,13 +27,11 @@ afterEach(() => {
 
 describe('open_new_view tool', () => {
   it('exposes enabled-by-default ChatBox controls with a maximum of twenty', () => {
-    const settingsSource = fs.readFileSync(settingsPath, 'utf-8');
-    const enabledDefaults = settingsSource.match(/enableRepeatedOpenNewView:\s*true/g) || [];
-    const limitDefaults = settingsSource.match(/maxRepeatedOpenNewViewCalls:\s*20/g) || [];
-
-    expect(enabledDefaults.length).toBeGreaterThanOrEqual(2);
-    expect(limitDefaults.length).toBeGreaterThanOrEqual(2);
-
+    const Policy = require('../../src/renderer/modules/chat/AgentExecutionSettings.js');
+    expect(Policy.defaults()).toMatchObject({
+      enableRepeatedOpenNewView: true,
+      maxRepeatedOpenNewViewCalls: 20,
+    });
     const markupSource = fs.readFileSync(agentSettingsMarkupPath, 'utf-8');
     expect(markupSource).toContain('id="enableRepeatedOpenNewView"');
     expect(markupSource).toContain('id="maxRepeatedOpenNewViewCalls"');

@@ -3725,6 +3725,24 @@
     "AI Extracted": "AI 提取",
     "Update Pending": "待更新审核",
     "Pinned": "已置顶",
-    "Pin": "置顶"
+    "Pin": "置顶",
+    "Model request timeout (seconds):": "模型请求超时（秒）：",
+    "Wall-clock limit per model request, including streaming. Tool deadlines and the user stop button are separate.": "每次模型请求（含流式传输）的实际时间上限；工具超时和用户停止操作另行控制。",
+    "Agent Execution Policy": "智能体执行策略",
+    "Maximum model rounds per request:": "每次请求最大模型轮数：",
+    "A round may contain multiple tool calls or a final answer. Recovery rounds count too.": "一轮可包含多个工具调用或最终回复，恢复轮次也计入。",
+    "Maximum total tool calls per request:": "每次请求最大工具调用总数：",
+    "Includes queued calls, successful calls and failed attempts across all rounds.": "统计所有轮次中已排队、成功和失败的调用。",
+    "Maximum calls per tool (all parameters):": "同一工具最大调用次数（所有参数）：",
+    "Counts all attempts using the same tool name; explicit view creation has its own limit below.": "统计同一工具的所有尝试；显式创建视图使用下方独立限制。",
+    "Maximum calls per tool with identical parameters:": "同一工具相同参数最大调用次数：",
+    "Additional ceiling for identical normalized arguments. Duplicate and capability policies may stop calls sooner; explicit view creation uses its own limit.": "相同归一化参数的额外上限。去重和工具策略可提前阻止调用；显式创建视图使用独立限制。",
+    "Maximum failed attempts with identical parameters:": "相同参数最大失败尝试次数：",
+    "Failed calls count against the same request budget. Operations with side effects are not automatically retried.": "失败调用计入同一请求预算；有副作用的操作不会自动重试。",
+    "Finish early on verified tool completion": "已核实工具完成时提前结束",
+    "Finish when every recognized requested action has a matching success receipt. Disable to let the model provide a final answer. A normal final response always ends the request.": "当所有已识别请求操作均有对应成功凭据时提前结束。关闭后由模型提供最终回复；正常最终回复始终结束请求。",
+    "Allow open_new_view to run multiple times when the user explicitly requests multiple views. Disable to permit only one attempt per request.": "仅在用户明确要求多个视图时允许多次调用 open_new_view；关闭后每次请求最多尝试一次。",
+    "Maximum open_new_view attempts per request (1-20), also subject to the total tool-call ceiling.": "每次请求最多尝试 open_new_view 1–20 次，也受工具调用总数限制。",
+    "Execution limits do not grant access or override tool permissions. The first applicable limit stops the call, and the reason is recorded in ChatBox.": "执行限制不授予访问权限，也不覆盖工具授权。触及任何适用限制时停止调用，并在 ChatBox 记录原因。"
   }
 }

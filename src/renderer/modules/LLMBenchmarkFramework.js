@@ -2032,6 +2032,10 @@ class LLMBenchmarkFramework {
             };
           });
           interactionData.response.executionRounds = executionData.rounds || 0;
+          interactionData.response.executionSettings = executionData.executionSettings || null;
+          interactionData.response.toolAttemptCount = executionData.toolAttemptCount ?? null;
+          interactionData.response.terminationReason = executionData.terminationReason || null;
+          interactionData.response.blockedBudgetReasons = executionData.blockedBudgetReasons || [];
           interactionData.response.totalExecutionTime = executionData.totalExecutionTime || 0;
           // Removed: interactionData.response.actualExecutionData = executionData;
           // This was storing the entire execution object (including full tool output) per test.
