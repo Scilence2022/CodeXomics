@@ -107,6 +107,58 @@ describe('Knowledge workbench domain separation', () => {
     expect(manager.entries.map(entry => entry.id)).toEqual([knowledge.id]);
   });
 
+  it('removes stale review actions on verification and other detail views, but reviews pending updates', async () => {
+    const extracted = { ...knowledge, status: 'ai_extracted', provenance: { sourceKind: 'chat' } };
+    const pending = { ...knowledge, id: 'pending-note', title: 'Pending note', status: 'pending_review' };
+    const { manager, api } = setup([extracted, pending]);
+    const banner = document.getElementById('kbReviewBanner');
+    const expectCleared = () => {
+      expect(banner.hidden).toBe(true);
+      expect(banner.childElementCount).toBe(0);
+      expect(banner.textContent).toBe('');
+    };
+    await vi.waitFor(() => expect(banner.hidden).toBe(false));
+    expect(banner.textContent).toContain('AI Extracted');
+    api.reviewLongTermMemory.mockImplementation(async ({ id, decision }) => {
+      if (id === extracted.id && decision === 'approve') {
+        extracted.status = 'verified';
+        extracted.pendingUpdate = null;
+      } else if (id === extracted.id && decision === 'reject') {
+        extracted.pendingUpdate = null;
+      }
+      return { success: true };
+    });
+    byText('#kbReviewBanner button', 'Mark Verified').click();
+    await vi.waitFor(expectCleared);
+    expect(document.querySelector('#kbDetailBody .kb-meta-strip').textContent).toContain('Verified');
+    expect(document.querySelector('#kbDetailBody .kb-provenance-box').textContent).toContain('ChatBox');
+
+    await manager.renderDetail(pending);
+    expect(banner.hidden).toBe(false);
+    expect(banner.textContent).toContain('Pending Review');
+    await manager.renderDetail(extracted);
+    expectCleared();
+
+    extracted.pendingUpdate = { changeNote: 'example', summary: 'Proposed note' };
+    await manager.renderDetail(extracted);
+    expect(banner.hidden).toBe(false);
+    expect(banner.textContent).toContain('Proposed note');
+    byText('#kbReviewBanner button', 'Reject Update').click();
+    await vi.waitFor(expectCleared);
+    expect(extracted.status).toBe('verified');
+    expect(extracted.content).toBe(knowledge.content);
+
+    await manager.renderDetail(pending);
+    manager.renderNewEntryEditor();
+    expectCleared();
+    await manager.renderDetail(pending);
+    manager.renderEmptyDetail();
+    expectCleared();
+    await manager.renderDetail(pending);
+    await manager.showDuplicatesView();
+    expectCleared();
+  });
+
   it('scopes export, import, bookmark import, project-folder sync and duplicate merge', async () => {
     const { manager, api } = setup();
     await vi.waitFor(() => expect(manager.entries).toHaveLength(1));
