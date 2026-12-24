@@ -127,10 +127,17 @@ describe('tool registry consistency validation', () => {
       'blast_get_installation_status',
       'predict_promoter',
       'validate_plugin',
-      'show_action_list',
       'compare_genomes',
     ]) {
       expect(isReadOnlyToolName(name), `${name} should be read-only`).toBe(true);
+    }
+  });
+
+  it('classifies action-list commands as UI changes rather than pure inspection', () => {
+    const { isReadOnlyToolName, getExplicitToolEffect } = require('../../src/shared/tool-side-effects');
+    for (const name of ['show_action_list', 'action_show_action_list', 'open_action_topic']) {
+      expect(getExplicitToolEffect(name)).toBe('ui');
+      expect(isReadOnlyToolName(name)).toBe(false);
     }
   });
 

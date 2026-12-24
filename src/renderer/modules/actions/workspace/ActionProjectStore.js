@@ -42,6 +42,10 @@ class ActionProjectStore {
   }
 
   write(name, revision, snapshot) {
+    if (typeof name !== 'string' || !name.trim() || name.length > 80 || [...name].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
+        !Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER) {
+      return Promise.reject(new Error('Invalid notebook identity or revision'));
+    }
     return this.transact('readwrite', (store, done, conflict) => {
       const request = store.get(name);
       request.onsuccess = () => {

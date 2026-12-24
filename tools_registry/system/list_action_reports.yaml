@@ -1,6 +1,6 @@
 name: list_action_reports
 version: 1.0.0
-description: 'List imported Actions reports in this window. Only returns opaque keys, topic ids, formats and byte sizes.'
+description: 'List imported Actions reports in this window. Returns opaque keys, topic ids, formats, byte sizes, and a window-local report_scope receipt. No contents or filenames.'
 category: system
 surfaces: [chatbox]
 keywords: [action reports, 查看报告, actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]
@@ -27,3 +27,4 @@ parameters:
 returns:
   success: boolean - Whether the request succeeded
   reports: array - File metadata for the selected topics
+  report_scope: string - Opaque receipt for opening a report from this inventory

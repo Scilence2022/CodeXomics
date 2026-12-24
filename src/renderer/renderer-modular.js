@@ -2565,6 +2565,7 @@ class GenomeBrowser {
 
   // Core genome display method
   async displayGenomeView(chromosome, sequence) {
+    window.actionReference?.refreshSourceContext?.();
     this.plasmidView?.refresh();
     this.uiManager.updateSequencePanelLayout();
     this.genomeViewRenderController?.abort();

@@ -11,6 +11,8 @@ class ActionWorkspace {
     this.viewer = new Viewer(this.t);
     this.name = '';
     this.revision = 0;
+    this.catalogProjectId = null;
+    this.catalogRefresh = 0;
     this.tabs = [];
     this.pins = [];
     this.history = [];
@@ -54,19 +56,22 @@ class ActionWorkspace {
         <p data-i18n-copy>Save a local copy of notes, reports, history and tabs on this device.</p>
         <div class="aw-controls"><input class="aw-new" maxlength="80" placeholder="Project name" aria-label="Project name" data-i18n-copy-attrs="placeholder aria-label"><button class="aw-create" data-i18n-copy>Save as project</button></div>
         <div class="aw-controls"><select class="aw-projects" aria-label="Local projects" data-i18n-copy-attrs="aria-label"></select><button class="aw-open" data-i18n-copy>Open</button><button class="aw-remove" data-i18n-copy>Delete project</button></div>
-        <small data-i18n-copy>Archives include private notes, versions, tabs, favorites and text reports (20 MB total). They exclude trash and history.</small>
+        <div class="aw-controls"><label for="aw-catalog-project" data-i18n-copy>Catalog project (optional)</label><select id="aw-catalog-project" class="aw-catalog-project" aria-label="Catalog project (optional)" data-i18n-copy-attrs="aria-label"></select><button class="aw-catalog-link" type="button" data-i18n-copy>Set association</button><button class="aw-catalog-clear" type="button" data-i18n-copy>Clear association</button></div>
+        <small class="aw-catalog-status" role="status"></small>
+        <small data-i18n-copy>Notebook association is metadata only. It does not move or copy data, bind the active record, or include the notebook in project backups.</small>
+        <small data-i18n-copy>Archives include private notes, versions, tabs, favorites and text reports (20 MB total). They exclude trash, history and catalog association.</small>
         <div class="aw-controls"><button class="aw-export" data-i18n-copy>Export archive</button><button class="aw-import" data-i18n-copy>Import archive</button><button class="aw-summary" data-i18n-copy>Export index</button><input hidden type="file" accept=".json" class="aw-archive"></div>
         <h4 data-i18n-copy>Project reports</h4>
         <input type="search" class="aw-find" placeholder="Filter by topic, file or format" aria-label="Filter by topic, file or format" data-i18n-copy-attrs="placeholder aria-label">
         <div class="aw-files"></div>
         <h4 data-i18n-copy>Recently removed</h4><div class="aw-trash"></div>
       </section>
-      <section data-panel="history" hidden><h4 data-i18n-copy>Recent activity</h4><div class="aw-events"></div></section>`
+      <section data-panel="history" hidden><h4 data-i18n-copy>Recent activity</h4><small data-i18n-copy>Notebook activity only. This is not an execution audit.</small><div class="aw-events"></div></section>`
     );
     q('.action-reference-layout').insertAdjacentHTML(
       'beforeend',
       `<aside class="aw-inspector" hidden>
-      <div class="aw-controls"><strong data-i18n-copy>Current record</strong><button class="aw-refresh" data-i18n-copy>Refresh</button></div>
+      <div class="aw-controls"><strong data-i18n-copy>Current record · Read-only</strong><button class="aw-refresh" data-i18n-copy>Refresh</button></div>
       <p class="aw-record"></p>
       <div class="aw-controls"><button class="aw-zoom-out" aria-label="Zoom out" data-i18n-copy-attrs="aria-label">−</button><button class="aw-zoom-reset" data-i18n-copy>Fit</button><button class="aw-zoom-in" aria-label="Zoom in" data-i18n-copy-attrs="aria-label">+</button></div><div class="aw-map"></div><div class="aw-features"></div>
       <button class="aw-figure" data-i18n-copy>Export SVG</button></aside>`
@@ -155,6 +160,8 @@ class ActionWorkspace {
     q('.aw-create').onclick = () => this.switchProject('create');
     q('.aw-open').onclick = () => this.switchProject('open');
     q('.aw-remove').onclick = () => this.switchProject('delete');
+    q('.aw-catalog-link').onclick = () => this.setCatalogAssociation(q('.aw-catalog-project').value || null);
+    q('.aw-catalog-clear').onclick = () => this.setCatalogAssociation(null);
     q('.aw-summary').onclick = () => {
       const lines = ['# ' + this.t('Project reports'), ''];
       for (const [key, item] of this.reports) {
@@ -222,15 +229,22 @@ class ActionWorkspace {
     this.q('.aw-proposal pre').textContent = text;
   }
 
-  updateGenomeContext() {
+  updateGenomeContext(validate = true) {
     const el = this.q('.aw-genome');
     if (!el) return;
     const browser = typeof window !== 'undefined' ? window.genomeBrowser : null;
+    const SourceContext =
+      typeof module !== 'undefined' && module.exports ? require('./ActionSourceContext') : window.ActionSourceContext;
+    const source = SourceContext.capture(browser);
+    el.dataset.sourceStatus = source.status;
+    if (validate) window.actionReference?.refreshSourceContext?.();
     const chr = browser?.currentChromosome;
     const length = chr ? browser?.currentSequence?.[chr]?.length : 0;
     const fileName = browser?.fileManager?.currentFile?.name;
     if (length) {
-      const label = [fileName, chr, length.toLocaleString() + ' bp'].filter(Boolean).join(' · ');
+      const provenance =
+        source.status === 'verified' ? this.t('Verified file source') : this.t('Unverified source (preview only)');
+      const label = [fileName, chr, length.toLocaleString() + ' bp', provenance].filter(Boolean).join(' · ');
       el.textContent = label;
       el.title = label;
       el.dataset.bound = 'true';
@@ -430,8 +444,114 @@ class ActionWorkspace {
       const list = this.q('.aw-projects');
       list.replaceChildren(...names.map(name => new Option(name, name)));
       if (this.name) list.value = this.name;
+      await this.refreshCatalogAssociation();
     } catch {
       this.status('Local storage unavailable');
+    }
+  }
+
+  static validCatalogId(id) {
+    return typeof id === 'string' && id.length > 0 && id.length <= 256 && ![...id].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127);
+  }
+
+  async catalogProjects() {
+    // Reuse the existing metadata-only catalog summary IPC. Never open manifests,
+    // project files, or mutate the main project catalog from a notebook.
+    const response = await window.electronAPI?.listKnowledgeProjects?.();
+    if (!response?.success || !Array.isArray(response.projects)) throw new Error('Catalog unavailable');
+    const projects = new Map();
+    for (const project of response.projects) {
+      if (ActionWorkspace.validCatalogId(project?.id) && typeof project.name === 'string') {
+        projects.set(project.id, project.name);
+      }
+    }
+    return projects;
+  }
+
+  async refreshCatalogAssociation() {
+    const select = this.q('.aw-catalog-project');
+    const button = this.q('.aw-catalog-link');
+    const status = this.q('.aw-catalog-status');
+    const clear = this.q('.aw-catalog-clear');
+    if (!select || !button || !status || !clear) return;
+    const refresh = ++this.catalogRefresh;
+    select.replaceChildren(new Option(this.t('No catalog association'), ''));
+    select.disabled = true;
+    button.disabled = true;
+    clear.disabled = !this.name || !this.catalogProjectId || this.failed;
+    if (!this.name) {
+      status.textContent = this.t('Save a local notebook before associating a catalog project.');
+      return;
+    }
+    try {
+      const projects = await this.catalogProjects();
+      if (refresh !== this.catalogRefresh) return;
+      for (const [id, name] of projects) select.add(new Option(name, id));
+      if (this.catalogProjectId && !projects.has(this.catalogProjectId)) {
+        select.add(new Option(this.t('Associated catalog project unavailable'), this.catalogProjectId));
+        status.textContent = this.t('Associated catalog project unavailable');
+      } else {
+        status.textContent = this.catalogProjectId
+          ? this.t('Associated catalog project') + ': ' + projects.get(this.catalogProjectId)
+          : this.t('No catalog association');
+      }
+      select.value = this.catalogProjectId || '';
+      select.disabled = this.failed;
+      button.disabled = this.failed;
+    } catch {
+      if (refresh !== this.catalogRefresh) return;
+      status.textContent = this.t('Catalog unavailable. Association unchanged.');
+    }
+  }
+
+  async setCatalogAssociation(id) {
+    if (!this.name || this.busy || this.failed || (id !== null && !ActionWorkspace.validCatalogId(id))) return;
+    const name = this.name;
+    const q = this.q;
+    this.busy = true;
+    q('.action-reference-layout').inert = true;
+    try {
+      await this.queue;
+      if (this.failed || this.name !== name) throw new Error();
+      if (id !== null && !(await this.catalogProjects()).has(id)) throw new Error();
+      const snapshot = await this.snapshot();
+      this.revision = await this.store.write(name, this.revision, { ...snapshot, catalogProjectId: id });
+      this.catalogProjectId = id;
+      this.status('Saved');
+    } catch {
+      q('.aw-catalog-status').textContent = this.t('Association not saved. Local notebook unchanged.');
+      this.status('Association not saved. Local notebook unchanged.');
+    } finally {
+      this.busy = false;
+      q('.action-reference-layout').inert = false;
+      await this.refreshCatalogAssociation();
+    }
+  }
+
+  validateStoredNotebook(data) {
+    const validTopic = id => id === 'pcr_overview' || this.topics.some(topic => topic.id === id);
+    const validNote = text => typeof text === 'string' && text.length <= 8000;
+    if (!data || !validTopic(data.id) || !Array.isArray(data.tabs) || !data.tabs.includes(data.id) ||
+        !Array.isArray(data.pins) || !data.tabs.every(validTopic) || !data.pins.every(validTopic) ||
+        !(data.notes instanceof Map) || !(data.reports instanceof Map) || !(data.trash instanceof Map) ||
+        !(data.panes instanceof Map) || !Array.isArray(data.history) || !Array.isArray(data.versions) ||
+        !Number.isSafeInteger(data.serial) || data.serial < 0 || data.reports.size > 100 || data.trash.size > 10 ||
+        data.history.length > 100 || data.versions.length > 50 ||
+        (data.catalogProjectId != null && !ActionWorkspace.validCatalogId(data.catalogProjectId))) throw new Error();
+    for (const [id, text] of data.notes) if (!validTopic(id) || !validNote(text)) throw new Error();
+    for (const [id, pane] of data.panes) {
+      if (!validTopic(id) || !['overview', 'reports', 'notes', 'history', 'library'].includes(pane)) throw new Error();
+    }
+    if (!data.versions.every(item => validTopic(item?.id) && validNote(item.text) && Number.isFinite(item.time))) throw new Error();
+    if (!data.history.every(item => validTopic(item?.id) && typeof item.event === 'string' && Number.isFinite(item.time))) throw new Error();
+    const keys = new Set();
+    for (const map of [data.reports, data.trash]) {
+      for (const [key, item] of map) {
+        if (typeof key !== 'string' || !/^R[1-9]\d{0,8}$/.test(key) || keys.has(key) || !validTopic(item?.id) ||
+            !['txt', 'csv', 'tsv', 'md', 'json'].includes(item?.format) || typeof item?.file?.name !== 'string' ||
+            !Number.isSafeInteger(item.file.size) || item.file.size <= 0 || item.file.size > 2097152) throw new Error();
+        keys.add(key);
+      }
     }
   }
 
@@ -439,6 +559,7 @@ class ActionWorkspace {
     const sources = new Map([...this.reports, ...this.trash]);
     const data = structuredClone({
       id: this.id,
+      catalogProjectId: this.catalogProjectId || null,
       notes: this.notes,
       reports: this.reports,
       trash: this.trash,
@@ -507,8 +628,11 @@ class ActionWorkspace {
     try {
       await this.queue;
       if (mode === 'create') {
-        this.revision = await this.store.write(name, 0, await this.snapshot());
+        const previousName = this.name;
+        this.revision = await this.store.write(name, 0, { ...(await this.snapshot()), catalogProjectId: null });
         this.name = name;
+        this.catalogProjectId = null;
+        if (previousName && previousName !== name) this.resetSession?.();
         this.failed = false;
         q('.aw-new').value = '';
         this.status('Saved');
@@ -518,6 +642,8 @@ class ActionWorkspace {
         if (this.name === name) {
           this.name = '';
           this.revision = 0;
+          this.catalogProjectId = null;
+          this.resetSession?.();
           this.failed = false;
         }
         this.status('Deleted');
@@ -525,8 +651,12 @@ class ActionWorkspace {
         if (this.failed) return this.status('Not saved. Save as a new project.');
         const data = archive || (await this.store.read(name));
         if (!data) throw new Error();
+        this.validateStoredNotebook(data);
         if (!archive) ActionWorkspace.migrateTutorial(data);
+        if (data.catalogProjectId != null && !ActionWorkspace.validCatalogId(data.catalogProjectId)) throw new Error();
+        this.resetSession?.();
         this.name = archive ? '' : name;
+        this.catalogProjectId = archive ? null : data.catalogProjectId || null;
         this.revision = data.revision || 0;
         for (const key of ['tabs', 'pins', 'history', 'versions', 'panes']) this[key] = data[key];
         for (const key of ['notes', 'reports', 'trash']) {
@@ -621,7 +751,9 @@ class ActionWorkspace {
     ) {
       throw new Error();
     }
+    if (!Array.isArray(data.notes) || data.notes.some(entry => !Array.isArray(entry) || entry.length !== 2)) throw new Error();
     const notes = new Map(data.notes);
+    if (notes.size !== data.notes.length) throw new Error();
     for (const [id, text] of notes) if (!valid(id) || !note(text)) throw new Error();
     if (
       !Array.isArray(data.versions) ||
@@ -642,13 +774,15 @@ class ActionWorkspace {
         !/^R[1-9]\d{0,8}$/.test(key) ||
         reports.has(key) ||
         typeof name !== 'string' ||
-        /[\\/]/.test(name) ||
+        (/[\\/]/.test(name) || [...name].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) ||
+        content.length > 4 * Math.ceil(2097152 / 3) ||
         !['txt', 'csv', 'tsv', 'md', 'json'].includes(format) ||
         !name.toLowerCase().endsWith('.' + format)
       ) {
         throw new Error();
       }
       const bytes = atob(content);
+      if (btoa(bytes) !== content) throw new Error();
       total += bytes.length;
       if (total > 20000000 || !bytes.length || bytes.length > 2097152) throw new Error();
       const file = new File([Uint8Array.from(bytes, c => c.charCodeAt(0))], name);
@@ -657,6 +791,7 @@ class ActionWorkspace {
     }
     return ActionWorkspace.migrateTutorial({
       id: data.id,
+      catalogProjectId: null,
       tabs: data.tabs,
       pins: data.pins,
       versions: data.versions.map(version => ({ ...version })),
@@ -702,6 +837,9 @@ class ActionWorkspace {
     this.updateGenomeContext();
     const q = this.q;
     const browser = window.genomeBrowser;
+    const SourceContext =
+      typeof module !== 'undefined' && module.exports ? require('./ActionSourceContext') : window.ActionSourceContext;
+    const snapshot = SourceContext.capture(browser);
     const chr = browser?.currentChromosome;
     const length = browser?.currentSequence?.[chr]?.length;
     const map = q('.aw-map');
@@ -755,10 +893,21 @@ class ActionWorkspace {
             fill: color,
           });
       const label = (f.gene || f.name || f.type || '') + ' · ' + f.start + '–' + f.end;
+      const shownStart = f.start;
+      const shownEnd = f.end;
       const button = this.button(list, label, () => {
-        if (browser.currentChromosome === chr && browser.currentSequence?.[chr]?.length === length) {
-          browser.navigationManager?.navigateToPosition(chr, f.start, f.end);
+        if (
+          snapshot.status !== 'verified' ||
+          !SourceContext.matches(snapshot, window.genomeBrowser) ||
+          !browser.currentAnnotations?.[chr]?.includes(f) ||
+          f.start !== shownStart ||
+          f.end !== shownEnd
+        ) {
+          this.inspect();
+          this.status('Source context changed. Reopen the topic to refresh its context.');
+          return;
         }
+        browser.navigationManager?.navigateToPosition(chr, shownStart, shownEnd);
         this.inspect();
       });
       node.onclick = () => button.click();
@@ -780,6 +929,11 @@ class ActionWorkspace {
     q('.aw-zoom-out').onclick = () => zoom(0.5);
     q('.aw-zoom-reset').onclick = () => zoom(0);
     q('.aw-figure').onclick = () => {
+      if (snapshot.status !== 'verified' || !SourceContext.matches(snapshot, window.genomeBrowser)) {
+        this.inspect();
+        this.status('Source context changed. Reopen the topic to refresh its context.');
+        return;
+      }
       const figure = svg.cloneNode(true);
       figure.removeAttribute('style');
       figure.setAttribute('width', '960');

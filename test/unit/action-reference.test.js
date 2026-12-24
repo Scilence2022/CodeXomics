@@ -281,43 +281,32 @@ describe('Actions discovery and navigation', () => {
 });
 
 describe('Actions in-silico cloning simulations UI', () => {
-  it('runs PCR in the dialog, previews the amplicon, and loads it into the browser', async () => {
-    const template = 'ACGTTGCATGCAATGCTAGCTAGCTAGGCTAATGCTAGCTAGGCTAATGCTAGCTAGCTAGGCTAATGCTAGCTAGGCTA';
-    const parseGenBank = vi.fn(async () => {});
+  it('rejects stale result context and never directly replaces the browser file', () => {
+    const parseGenBank = vi.fn();
+    const originalFile = { name: 'original' };
     const browser = {
-      currentChromosome: 'plasmid',
-      currentSequence: { plasmid: template },
-      currentAnnotations: { plasmid: [] },
-      sourceFeatures: { plasmid: { topology: 'linear' } },
-      fileManager: { currentFile: null, parseGenBank },
+      currentChromosome: 'record',
+      currentSequence: { record: 'opaque-original-display' },
+      currentAnnotations: { record: [] },
+      windowId: 'window-a',
+      genomeLoadId: 'load-a',
+      loadedGenomeSourceSha256: 'a'.repeat(64),
+      fileManager: { currentFile: originalFile, parseGenBank },
     };
     vi.stubGlobal('genomeBrowser', browser);
     try {
       const ref = window.actionReference;
       ref.open({ id: 'pcr' });
       const dialog = document.querySelector('.action-reference');
-      dialog.querySelector('[data-field="forward"]').value = 'GGGG' + template.slice(5, 21);
-      dialog.querySelector('[data-field="reverse"]').value =
-        'AAAA' +
-        template
-          .slice(55, 71)
-          .split('')
-          .reverse()
-          .map(b => ({ A: 'T', T: 'A', G: 'C', C: 'G' })[b])
-          .join('');
+      expect(dialog.querySelector('.sim-load-browser')).toBeNull();
+      browser.genomeLoadId = 'load-b';
+      browser.currentSequence = { record: 'opaque-new-display' };
       dialog.querySelector('.action-sim-run').click();
-      expect(dialog.querySelector('.action-sim-status').classList.contains('error')).toBe(false);
-      expect(dialog.querySelector('.action-sim-status').textContent).toContain('Amplicon');
-      expect(dialog.querySelector('.action-product-preview svg path')).toBeTruthy();
-      expect(dialog.querySelector('.action-product-preview').textContent).toContain('Linear');
-      expect(dialog.querySelector('.action-sim-sequence').hidden).toBe(false);
-      expect(dialog.querySelector('.action-sim-export').hidden).toBe(false);
-      dialog.querySelector('.sim-load-browser').click();
-      await Promise.resolve();
-      expect(parseGenBank).toHaveBeenCalledTimes(1);
-      expect(browser.fileManager.currentFile.path).toBeNull();
-      expect(browser.fileManager.currentFile.data).toContain('LOCUS       pcr-product');
-      expect(dialog.open).toBe(false);
+      expect(dialog.querySelector('.action-sim-status').textContent).toContain('Source context changed');
+      expect(dialog.querySelector('.action-sim-export').hidden).toBe(true);
+      expect(parseGenBank).not.toHaveBeenCalled();
+      expect(browser.fileManager.currentFile).toBe(originalFile);
+      ref.close();
     } finally {
       vi.unstubAllGlobals();
     }

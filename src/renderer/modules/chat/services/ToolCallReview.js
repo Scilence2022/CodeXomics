@@ -528,6 +528,11 @@ class ToolCallReview {
     ) {
       return false;
     }
+    const protocol =
+      (typeof window !== 'undefined' && window.ToolSideEffects) ||
+      (typeof require === 'function' && require('../../../../shared/tool-side-effects'));
+    const explicit = protocol?.getExplicitToolEffect?.(toolName);
+    if (explicit) return explicit === 'read';
     if (toolName === 'manage_project') {
       return new Set([
         'describe_actions',

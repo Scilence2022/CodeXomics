@@ -661,6 +661,7 @@ class FileManager {
       return { success: false, status: 'busy', error: 'Another file import is in progress', filePath };
     }
     this.isLoadingFile = true;
+    if (typeof window !== 'undefined') window.actionReference?.refreshSourceContext?.();
     const previousFile = this.currentFile;
     const previousWorkingDirectory = this.autoWorkingDirectory;
     const browser = this.genomeBrowser;
@@ -844,6 +845,7 @@ class FileManager {
     } finally {
       this.isLoadingFile = false;
       this.isLoadingGenome = false;
+      if (typeof window !== 'undefined') window.actionReference?.refreshSourceContext?.();
       browser.showLoading(false);
     }
   }
