@@ -40,7 +40,12 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     );
     await fs.writeFile(fixture, '>fixture\nACGT\n');
     let view = await launch();
-    await view.waitForFunction(() => Boolean(window.genomeBrowser?.currentChromosome && window.genomeBrowser?.currentSequence?.[window.genomeBrowser.currentChromosome]));
+    await view.waitForFunction(() =>
+      Boolean(
+        window.genomeBrowser?.currentChromosome &&
+        window.genomeBrowser?.currentSequence?.[window.genomeBrowser.currentChromosome]
+      )
+    );
     const waitForActionsPanel = async () => {
       let panelPage;
       await expect
@@ -65,6 +70,35 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     const host = app.windows().find(page => page.url().includes('/workspace-host.html'));
     const actionsTab = host.locator('[data-document-id]').filter({ hasText: 'Molecular Actions' });
     await expect(actionsTab).toBeVisible();
+    // The visible workbench remains metadata-only. Selecting a tab for scope
+    // through the existing controls does not focus that tab or run an action.
+    let chat;
+    await expect
+      .poll(() => {
+        chat = app.windows().find(page => page.url().includes('/workspace-chat.html'));
+        return Boolean(chat);
+      })
+      .toBe(true);
+    await expect(chat.locator('#workspaceCurrentTab')).toContainText('Molecular Actions');
+    await expect(chat.locator('#workspaceCurrentTab')).toContainText('metadata only');
+    // Workspace tab labels use filenames, not the FASTA record identifier.
+    await expect(chat.locator('#workspaceAssociatedTab')).toContainText(path.basename(fixture));
+    await expect(chat.locator('#workspaceAssociatedTab')).toHaveAttribute('data-context-status', 'out_of_scope');
+    await expect(chat.locator('#workspacePermissionStatus')).toHaveAttribute('data-permission-mode', 'risk');
+    await chat.locator('#chatPermissionSelect').selectOption('read_only');
+    await expect(chat.locator('#workspacePermissionStatus')).toHaveAttribute('data-permission-mode', 'read_only');
+    await expect(chat.locator('#workspaceAssociatedTab')).toHaveAttribute('data-context-status', 'out_of_scope');
+    await chat.locator('[data-scope-mode="selected"]').evaluate(button => button.click());
+    await expect(chat.locator('.workspace-genome-pill.in-scope')).toHaveCount(0);
+    await chat.locator('.workspace-genome-pill[data-context-kind="genome"]').evaluate(button => button.click());
+    await expect(chat.locator('#workspaceAssociatedTab')).toHaveAttribute('data-context-status', 'not_queried');
+    await expect(chat.locator('#workspaceCurrentTab')).toContainText('Molecular Actions');
+    await expect(chat.locator('#workspaceCurrentTab')).toHaveAttribute('data-context-status', 'out_of_scope');
+    await expect(chat.locator('.workspace-genome-pill.is-active[data-context-kind="document"]')).toHaveCount(1);
+    await chat.locator('[data-scope-mode="active"]').evaluate(button => button.click());
+    await expect(chat.locator('#workspaceAssociatedTab')).toHaveAttribute('data-context-status', 'out_of_scope');
+    await chat.locator('#chatPermissionSelect').selectOption('risk');
+    await expect(chat.locator('#workspacePermissionStatus')).toHaveAttribute('data-permission-mode', 'risk');
     expect(await panel.evaluate(() => document.compatMode)).toBe('CSS1Compat');
     await expect(panel.locator('.aw-genome')).toContainText('fixture');
     await panel.locator('.action-notes').fill('Private draft');

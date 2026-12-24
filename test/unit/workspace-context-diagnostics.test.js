@@ -4,6 +4,7 @@ const require = createRequire(import.meta.url);
 const ChatManager = require('../../src/renderer/modules/ChatManager');
 const Adapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter');
 const ToolCatalogView = require('../../src/renderer/modules/chat/services/ToolCatalogView');
+const LLMContextService = require('../../src/renderer/modules/chat/services/LLMContextService');
 
 const tabs = [
   { windowId: 'panel-1', documentKind: 'actions', metadataOnly: true, title: 'Internal panel' },
@@ -222,10 +223,67 @@ describe('Workspace AI catalog diagnostics', () => {
       total_eligible: 1,
       total_selected: 1,
       total_tools: 0,
+      lookup_status: 'blocked_matches',
       unavailable_reason: expect.stringContaining('document-tab scope'),
       tools: [],
       blocked_matches: [{ name: 'blocked_marker', reason: expect.any(String) }],
     });
     expect(JSON.stringify(result)).not.toContain('secretPlaceholder');
+    expect(result.lookup_note).toContain('do not repeat the lookup');
+    const visualization = new LLMContextService({}, {}).renderAvailableToolsVisualization(result);
+    expect(visualization).toContain('Registered but not callable');
+    expect(visualization).toContain('blocked_marker');
+    expect(visualization).toContain('document-tab scope');
+    expect(visualization).toContain('Data context: out_of_scope');
+    expect(visualization).not.toContain('No tools available.');
+    expect(visualization).not.toContain('secretPlaceholder');
+    const updateThinkingMessage = vi.fn();
+    const service = new LLMContextService(
+      {},
+      {
+        addToEvolutionData: vi.fn(),
+        showToolCalls: true,
+        conversationState: { currentRequestId: 'neutral-receipt' },
+        updateThinkingMessage,
+      }
+    );
+    service.addToolResultMessage([{ tool: 'list_available_tools', success: true, result }]);
+    const output = updateThinkingMessage.mock.calls.map(([message]) => message).join(' ');
+    expect(output).toContain('Lookup completed (not execution approval)');
+    expect(output).toContain('Registered but not callable');
+    expect(output).not.toContain('No tools available.');
+  });
+
+  it('distinguishes an unknown exact name and an eligible match from a blocked lookup', async () => {
+    const { chat } = catalogChat();
+    const unknown = await ToolCatalogView.listAvailableTools(chat, { tool_name: 'unknown_marker' });
+    expect(unknown).toMatchObject({ lookup_status: 'no_match', total_tools: 0, blocked_matches: [] });
+    const service = new LLMContextService({}, {});
+    expect(service.renderAvailableToolsVisualization(unknown)).toContain('No matching registered tools');
+    const eligible = await ToolCatalogView.listAvailableTools(chat, { tool_name: 'allowed_marker' });
+    expect(eligible).toMatchObject({ lookup_status: 'eligible_matches', total_tools: 1 });
+    expect(service.renderAvailableToolsVisualization(eligible)).toContain('not execution approval');
+  });
+
+  it('escapes blocked diagnostic text, reports the real hidden count, and supports duplicate suppression', () => {
+    const service = new LLMContextService({}, {});
+    const data = {
+      total_registered: 24,
+      total_eligible: 1,
+      total_selected: 1,
+      total_tools: 0,
+      lookup_status: 'blocked_matches',
+      lookup_note: '<script>note</script>',
+      blocked_match_count: 23,
+      blocked_matches: [{ name: '<tool>', reason: '<reason>' }],
+      categories: {},
+    };
+    const html = service.renderAvailableToolsVisualization(data);
+    expect(html).toContain('&lt;tool&gt;');
+    expect(html).toContain('&lt;reason&gt;');
+    expect(html).toContain('&lt;script&gt;note&lt;/script&gt;');
+    expect(html).toContain('3 more blocked matches');
+    const compact = service.renderAvailableToolsVisualization(data, { includeDiagnostics: false });
+    expect(compact).not.toContain('Registered but not callable');
   });
 });

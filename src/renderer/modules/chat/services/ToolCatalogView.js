@@ -106,6 +106,32 @@ class ToolCatalogView {
             }
           }
           const eligibleMatches = candidates.filter(tool => !blockedReasons.has(tool.name));
+          // A successful directory lookup is not proof that the requested
+          // operation exists, is eligible, or has been approved. Keep a
+          // machine-readable outcome even when the returned list is empty.
+          if (exactName || query) {
+            result.lookup_status =
+              result.total_eligible == null
+                ? 'eligibility_unverified'
+                : eligibleMatches.length
+                  ? 'eligible_matches'
+                  : result.blocked_match_count
+                    ? 'blocked_matches'
+                    : 'no_match';
+            if (result.lookup_status === 'blocked_matches') {
+              result.lookup_note =
+                'Matching names are registered but not callable in this context. Report the reason; do not repeat the lookup or suggest a workaround unless the user has explicitly changed the scope or configuration.';
+            } else if (result.lookup_status === 'no_match') {
+              result.lookup_note =
+                'No matching registered tool in this lookup. Do not claim that the requested feature is callable.';
+            } else if (result.lookup_status === 'eligibility_unverified') {
+              result.lookup_note =
+                'Tool eligibility was not verified. Do not infer execution access from this directory result.';
+            } else {
+              result.lookup_note =
+                'Returned matches passed scope/configuration filtering; this is not execution approval or evidence of a successful operation.';
+            }
+          }
           for (const tool of limit === null ? eligibleMatches : eligibleMatches.slice(0, limit)) {
             const cat = tool.category || 'uncategorized';
 
@@ -283,6 +309,7 @@ class ToolCatalogView {
     if (result.genome_context_status) message += `Data context: ${result.genome_context_status}\n`;
     for (const item of result.blocked_matches || []) message += `- Not callable: ${item.name} — ${item.reason}\n`;
     if (result.unavailable_reason && !result.blocked_matches?.length) message += `${result.unavailable_reason}\n`;
+    if (result.lookup_note) message += `${result.lookup_note}\n`;
     return message + '\n';
   }
 
@@ -397,6 +424,7 @@ class ToolCatalogView {
                 ? t('returnedToolsTitle', 'Returned eligible matches')
                 : t('selectedToolsTitle', 'Selected Tools'),
             categoriesOpen: false,
+            includeDiagnostics: false,
           });
         } else {
           inner = `<div style="color: #555;">${escape(t('returnedToolsTitle', 'Returned eligible matches'))} (${total})</div>`;

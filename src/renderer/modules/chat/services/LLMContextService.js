@@ -2731,7 +2731,7 @@ ${this.chatManager.getPluginSystemInfo()}`;
    * ChatManager helper is unavailable (e.g. in unit tests).
    *
    * @param {{ total_tools?: number, categories?: object, tools?: Array }} data
-   * @param {{ title?: string, categoriesOpen?: boolean }} [options]
+   * @param {{ title?: string, categoriesOpen?: boolean, includeDiagnostics?: boolean }} [options]
    *   - title: heading text (default "Available Tools")
    *   - categoriesOpen: whether each category starts expanded (default true). Pass
    *     false for dense, list-everything contexts (e.g. the pre-request thinking
@@ -2772,8 +2772,37 @@ ${this.chatManager.getPluginSystemInfo()}`;
     let html = `<div style="margin-top: 8px; padding: 12px; background: #f3f8ff; border-radius: 8px; border-left: 4px solid #2196F3;">`;
     html += `<h3 style="margin: 0 0 8px 0; color: #1565C0; font-size: 1.05em;"><i class="fas fa-toolbox"></i> ${escape(title)} (${totalTools})</h3>`;
 
+    if (options.includeDiagnostics !== false && data?.total_registered != null) {
+      const countLabel = value => (Number.isInteger(value) && value >= 0 ? String(value) : 'Not verified');
+      html += '<div class="workspace-tool-result-diagnostics" style="font-size: 0.88em; margin-bottom: 8px;">';
+      html += `Registered: ${countLabel(data.total_registered)} · Scope/config eligible: ${countLabel(data.total_eligible)} · Selected in prompt: ${countLabel(data.total_selected)}<br>`;
+      if (data.scope_status) html += `Scope: ${escape(data.scope_status)}<br>`;
+      if (data.genome_context_status) html += `Data context: ${escape(data.genome_context_status)}<br>`;
+      const blocked = Array.isArray(data.blocked_matches) ? data.blocked_matches : [];
+      if (blocked.length) {
+        html += '<strong>Registered but not callable</strong><ul>';
+        for (const match of blocked.slice(0, 20)) {
+          html += `<li>${escape(match?.name)}: ${escape(match?.reason || 'Unavailable in current context')}</li>`;
+        }
+        const blockedCount = Number.isInteger(data.blocked_match_count) ? data.blocked_match_count : blocked.length;
+        if (blockedCount > 20) html += `<li>${blockedCount - 20} more blocked matches</li>`;
+        html += '</ul>';
+      } else if (data.unavailable_reason) {
+        html += `<div>${escape(data.unavailable_reason)}</div>`;
+      }
+      if (data.lookup_note) html += `<div>${escape(data.lookup_note)}</div>`;
+      html += '</div>';
+    }
     if (categoryEntries.length === 0) {
-      html += `<div style="color: #777;">No tools available.</div></div>`;
+      const emptyLabel =
+        data?.lookup_status === 'blocked_matches'
+          ? 'No eligible matches in this context.'
+          : data?.lookup_status === 'no_match'
+            ? 'No matching registered tools.'
+            : data?.lookup_status === 'eligibility_unverified'
+              ? 'No verified eligible matches.'
+              : 'No tools available.';
+      html += `<div style="color: #777;">${emptyLabel}</div></div>`;
       return html;
     }
 
@@ -3030,7 +3059,7 @@ ${this.chatManager.getPluginSystemInfo()}`;
         ) {
           // Dynamic Tool registration system: render the available-tools listing as a
           // readable, categorized visualization instead of a raw key-value/JSON dump.
-          resultDisplay += `<span style="color: #4CAF50;">Status: Success</span>`;
+          resultDisplay += `<span style="color: #4CAF50;">Status: Lookup completed (not execution approval)</span>`;
           resultDisplay += this.renderAvailableToolsVisualization(resultData);
         } else {
           // Standard display for other tools
