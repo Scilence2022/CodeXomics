@@ -7,6 +7,10 @@
 class ChatDebugReport {
   static MAX_ENTRIES = 250;
   static MAX_ENTRY_CHARS = 24000;
+  // The receipt has independently capped structured arrays, so retain their
+  // full bounded metadata rather than discarding late observations under the
+  // smaller conversation-bubble limit. The overall clipboard cap still applies.
+  static MAX_RECEIPT_CHARS = 100000;
   static MAX_REPORT_CHARS = 240000;
   static boundButtons = new WeakSet();
 
@@ -62,11 +66,9 @@ class ChatDebugReport {
       .trim();
   }
 
-  static trimEntry(value) {
+  static trimEntry(value, limit = ChatDebugReport.MAX_ENTRY_CHARS) {
     const safe = ChatDebugReport.redact(value);
-    return safe.length > ChatDebugReport.MAX_ENTRY_CHARS
-      ? safe.slice(0, ChatDebugReport.MAX_ENTRY_CHARS) + '\n[Entry truncated for clipboard size.]'
-      : safe;
+    return safe.length > limit ? safe.slice(0, limit) + '\n[Entry truncated for clipboard size.]' : safe;
   }
 
   static summarizePanel(panel, registered) {
@@ -146,16 +148,25 @@ class ChatDebugReport {
       'duplicate_limit',
       'execution_failure',
       'provider_stop',
+      'provider_truncated',
+      'provider_refusal',
+      'provider_protocol',
       'termination_unclassified',
       'user_cancelled',
       'no_terminal_evidence',
       'provider_unconfigured',
       'request_failed',
     ];
+    const startedAt = timestamp(receipt.startedAt);
+    const updatedAt = timestamp(receipt.updatedAt);
+    const endedAt = timestamp(receipt.endedAt);
+    const lastTime = endedAt === 'unknown' ? updatedAt : endedAt;
+    const elapsed = count(Date.parse(lastTime) - Date.parse(startedAt));
     const lines = [
       'Latest observed runtime receipt (metadata only; not a scientific result)',
       'Status: ' + pick(receipt.status, statuses),
-      'Started: ' + timestamp(receipt.startedAt) + '; updated: ' + timestamp(receipt.updatedAt),
+      'Started: ' + startedAt + '; updated: ' + updatedAt + '; ended: ' + endedAt,
+      'Elapsed to ' + (endedAt === 'unknown' ? 'last observation' : 'end') + ': ' + elapsed + ' ms',
       'Round / limit: ' + count(receipt.round) + ' / ' + count(receipt.maxRounds),
       'Configured permission: ' + pick(receipt.permissionMode, ['read_only', 'ask', 'risk', 'full']),
       'Approval: ' +
@@ -176,9 +187,161 @@ class ChatDebugReport {
     ];
     for (const record of Array.isArray(receipt.records) ? receipt.records.slice(-100) : []) {
       const name = /^[A-Za-z0-9_.:-]{1,96}$/.test(record?.name || '') ? record.name : 'Unverified tool';
-      lines.push('  ' + name + ' · ' + pick(record.status, statuses) + ' · round ' + count(record.round));
+      lines.push(
+        '  ' +
+          name +
+          ' · ' +
+          pick(record?.status, statuses) +
+          ' · round ' +
+          count(record?.round) +
+          ' · domain ' +
+          pick(record?.domain, ['chatbox', 'skill', 'plugin', 'multi_agent']) +
+          ' · updated ' +
+          timestamp(record?.updatedAt)
+      );
     }
     if (receipt.omittedCount > 0) lines.push('[Earlier records not retained: ' + count(receipt.omittedCount) + ']');
+
+    const responseStops = [
+      'stop',
+      'end_turn',
+      'end-turn',
+      'stop_sequence',
+      'stopsequence',
+      'eos',
+      'complete',
+      'completed',
+      'done',
+      'finish',
+      'finished',
+      'length',
+      'max_tokens',
+      'max_output_tokens',
+      'model_context_window_exceeded',
+      'incomplete',
+      'pause_turn',
+      'malformed_function_call',
+      'unexpected_tool_call',
+      'tool_error',
+      'tool_use_error',
+      'tool_calls',
+      'tool_call',
+      'tool_use',
+      'function_call',
+      'safety',
+      'content_filter',
+      'blocked',
+      'prohibited',
+      'recitation',
+      'blocklist',
+      'spii',
+      'refusal',
+    ];
+    lines.push('', 'Round response observations (accepted call candidates are parsed, not executed receipts)');
+    const rounds = Array.isArray(receipt.rounds) ? receipt.rounds.slice(-100) : [];
+    if (rounds.length === 0) lines.push('No round metadata observed; response details unknown.');
+    for (const round of rounds) {
+      if (round?.responseObserved !== true) {
+        lines.push('  Round ' + count(round?.round) + ' · response not observed');
+        continue;
+      }
+      lines.push(
+        '  Round ' +
+          count(round.round) +
+          ' · response observed · wait ' +
+          count(round.responseWaitMs) +
+          ' ms' +
+          ' · stop ' +
+          pick(round.stopReason, responseStops) +
+          ' · accepted candidates ' +
+          count(round.acceptedCalls) +
+          ', invalid ' +
+          count(round.invalidCalls) +
+          ', suppressed ' +
+          count(round.suppressedCalls)
+      );
+    }
+    const omittedRounds =
+      Number.isSafeInteger(receipt.omittedRounds) && receipt.omittedRounds > 0 ? receipt.omittedRounds : 0;
+    const extraRounds = (Array.isArray(receipt.rounds) ? receipt.rounds.length : 0) - rounds.length + omittedRounds;
+    if (extraRounds > 0) lines.push('[Earlier round observations omitted: ' + extraRounds + ']');
+
+    // Defensive identifier validation, even if a malformed receipt is supplied.
+    // The runtime projection contains only actual transport metadata, never
+    // configuration values guessed before a request.
+    const identifier = value =>
+      typeof value === 'string' &&
+      value.length <= 96 &&
+      /^[A-Za-z0-9][A-Za-z0-9_.:-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.:-]*)?$/.test(value) &&
+      !/(?:sk-|gh[pousr]_|github_pat_|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/i.test(value)
+        ? value
+        : 'unknown';
+    lines.push('', 'Provider request observations (transport only; not task completion)');
+    const attempts = Array.isArray(receipt.providerAttempts) ? receipt.providerAttempts.slice(-100) : [];
+    lines.push(
+      'Recorded provider attempts: ' +
+        count(receipt.providerAttemptCount) +
+        ' observed; ' +
+        attempts.length +
+        ' retained.'
+    );
+    if (attempts.length === 0) {
+      lines.push('No provider request metadata observed; provider/model and token usage unknown.');
+    } else {
+      lines.push('Token usage is from provider request metadata; total may be calculated from reported counts.');
+    }
+    for (const attempt of attempts) {
+      if (!attempt || typeof attempt !== 'object') continue;
+      const purpose = pick(attempt.purpose, ['round-response', 'tool-retrieval-translation']);
+      const transport = pick(attempt.transport, [
+        'completed',
+        'stream-unavailable',
+        'model-unavailable',
+        'timeout',
+        'cancelled',
+        'failed',
+      ]);
+      const failure = pick(attempt.failureKind, ['network', 'http', 'request', 'timeout', 'cancelled']);
+      const status =
+        Number.isInteger(attempt.httpStatus) && attempt.httpStatus >= 100 && attempt.httpStatus <= 599
+          ? ' HTTP ' + attempt.httpStatus
+          : '';
+      lines.push(
+        '  Attempt ' +
+          count(attempt.attempt) +
+          ' · round ' +
+          count(attempt.round) +
+          ' · ' +
+          purpose +
+          ' · observed provider ' +
+          identifier(attempt.provider) +
+          ' / model ' +
+          identifier(attempt.model) +
+          ' · transport ' +
+          transport +
+          (failure !== 'unknown' ? ' (' + failure + status + ')' : '') +
+          ' · ' +
+          count(attempt.durationMs) +
+          ' ms' +
+          ' · streaming ' +
+          (typeof attempt.streaming === 'boolean' ? String(attempt.streaming) : 'unknown'),
+        '    Provider-reported tokens: prompt ' +
+          count(attempt.usage?.promptTokens) +
+          ', completion ' +
+          count(attempt.usage?.completionTokens) +
+          ', total ' +
+          count(attempt.usage?.totalTokens)
+      );
+    }
+    const omittedAttempts =
+      Number.isSafeInteger(receipt.omittedProviderAttempts) && receipt.omittedProviderAttempts > 0
+        ? receipt.omittedProviderAttempts
+        : 0;
+    const extraAttempts =
+      (Array.isArray(receipt.providerAttempts) ? receipt.providerAttempts.length : 0) -
+      attempts.length +
+      omittedAttempts;
+    if (extraAttempts > 0) lines.push('[Earlier provider attempts omitted: ' + extraAttempts + ']');
     return lines.join('\n');
   }
 
@@ -187,7 +350,7 @@ class ChatDebugReport {
     const nodes = [...container.children];
     const header =
       'CodeXomics ChatBox debug report\n' +
-      'Current displayed conversation and Agent Activity summaries. Common credential and path patterns masked. ' +
+      'Current displayed conversation, Agent Activity summaries and observed runtime diagnostics. Common credential and path patterns masked. ' +
       'Raw activity payloads, attachments, hidden reasoning and other sessions are excluded. ' +
       'Review before sharing; conversation prose may still be confidential.\n';
     let remaining = ChatDebugReport.MAX_REPORT_CHARS - header.length - 100;
@@ -223,7 +386,7 @@ class ChatDebugReport {
         hasEntry = true;
         const receipt = ChatDebugReport.receiptText(chat.getRuntimeReceipt?.());
         if (receipt) {
-          const text = ChatDebugReport.trimEntry(receipt);
+          const text = ChatDebugReport.trimEntry(receipt, ChatDebugReport.MAX_RECEIPT_CHARS);
           included.unshift(text);
           remaining -= text.length + 2;
         }

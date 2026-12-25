@@ -5,6 +5,62 @@
  */
 class RuntimeReceipt {
   static MAX_RECORDS = 100;
+  static MAX_ROUNDS = 100;
+  static MAX_PROVIDER_ATTEMPTS = 100;
+
+  static responseStops = [
+    'stop',
+    'end_turn',
+    'end-turn',
+    'stop_sequence',
+    'stopsequence',
+    'eos',
+    'complete',
+    'completed',
+    'done',
+    'finish',
+    'finished',
+    'length',
+    'max_tokens',
+    'max_output_tokens',
+    'model_context_window_exceeded',
+    'incomplete',
+    'pause_turn',
+    'malformed_function_call',
+    'unexpected_tool_call',
+    'tool_error',
+    'tool_use_error',
+    'tool_calls',
+    'tool_call',
+    'tool_use',
+    'function_call',
+    'safety',
+    'content_filter',
+    'blocked',
+    'prohibited',
+    'recitation',
+    'blocklist',
+    'spii',
+    'refusal',
+  ];
+
+  static stopReason(value) {
+    return typeof value === 'string'
+      ? RuntimeReceipt.pick(value.toLowerCase().trim(), RuntimeReceipt.responseStops)
+      : 'unknown';
+  }
+
+  static safeIdentifier(value) {
+    if (
+      typeof value !== 'string' ||
+      value.length > 96 ||
+      !/^[A-Za-z0-9][A-Za-z0-9_.:-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.:-]*)?$/.test(value) ||
+      /(?:sk-|gh[pousr]_|github_pat_|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/i.test(value)
+    ) {
+      return null;
+    }
+    return value;
+  }
 
   static states = ['pending', 'running', 'awaiting_approval', 'blocked', 'completed', 'failed', 'cancelled', 'unknown'];
   static recordStates = {
@@ -47,6 +103,10 @@ class RuntimeReceipt {
         return ['blocked', 'round_limit'];
       case 'repeated empty model responses':
         return ['failed', 'empty_response'];
+      case 'provider refusal or safety stop':
+        return ['blocked', 'provider_refusal'];
+      case 'malformed or unsupported tool call':
+        return ['failed', 'provider_protocol'];
       case 'tool execution policy':
         return ['blocked', 'tool_policy'];
       case 'duplicate request limit':
@@ -57,9 +117,26 @@ class RuntimeReceipt {
       case 'non-retryable tool execution exception':
         return ['failed', 'execution_failure'];
       default:
+        if (
+          typeof reason === 'string' &&
+          /^truncated model response \((?:length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete)\)$/.test(
+            reason
+          )
+        ) {
+          return ['failed', 'provider_truncated'];
+        }
+        if (
+          typeof reason === 'string' &&
+          /^(?:provider rejected the tool protocol \((?:malformed_function_call|unexpected_tool_call|tool_error|tool_use_error)\)|provider stopped for tool execution \((?:tool_call|tool_calls|tool_use|function_call)\) without returning an executable tool call)$/.test(
+            reason
+          )
+        ) {
+          return ['failed', 'provider_protocol'];
+        }
         if (typeof reason === 'string' && reason.startsWith('Maximum ')) return ['blocked', 'budget_limit'];
-        if (typeof reason === 'string' && reason.startsWith('abnormal provider stop ('))
-          {return ['failed', 'provider_stop'];}
+        if (typeof reason === 'string' && reason.startsWith('abnormal provider stop (')) {
+          return ['failed', 'provider_stop'];
+        }
         return ['unknown', 'termination_unclassified'];
     }
   }
@@ -82,8 +159,9 @@ class RuntimeReceipt {
         'uninstall_plugin',
         'validate_plugin',
       ].includes(name)
-    )
-      {return 'plugin';}
+    ) {
+      return 'plugin';
+    }
     // Read the exact existing catalog entry; do not resolve aliases, discover
     // unavailable plugins, invoke a tool, or inspect parameters.
     const registered = chat.dynamicTools?.toolsByName?.get(name);
@@ -97,8 +175,12 @@ class RuntimeReceipt {
       : 'unknown';
     // A successful call-only/submission receipt is not executed-operation
     // evidence. Observe only the explicit marker, never include the result.
-    if (status === 'completed' && (record.resultSummary?.callOnly === true || record.resultSummary?.executed === false))
-      {return 'unknown';}
+    if (
+      status === 'completed' &&
+      (record.resultSummary?.callOnly === true || record.resultSummary?.executed === false)
+    ) {
+      return 'unknown';
+    }
     return status;
   }
 
@@ -126,6 +208,11 @@ class RuntimeReceipt {
       totals: RuntimeReceipt.emptyTotals(),
       records: [],
       omittedCount: 0,
+      rounds: [],
+      omittedRounds: 0,
+      providerAttempts: [],
+      omittedProviderAttempts: 0,
+      providerAttemptCount: 0,
     };
   }
 
@@ -152,6 +239,89 @@ class RuntimeReceipt {
 
   round(number) {
     this.receipt.round = RuntimeReceipt.count(number);
+    if (
+      this.receipt.round !== null &&
+      this.receipt.round > 0 &&
+      !this.receipt.rounds.some(record => record.round === number)
+    ) {
+      this.receipt.rounds.push({
+        round: number,
+        responseObserved: false,
+        responseWaitMs: null,
+        stopReason: 'unknown',
+        acceptedCalls: null,
+        invalidCalls: null,
+        suppressedCalls: null,
+      });
+      if (this.receipt.rounds.length > RuntimeReceipt.MAX_ROUNDS) {
+        this.receipt.rounds.shift();
+        this.receipt.omittedRounds++;
+      }
+    }
+    this.touch();
+  }
+
+  response(number, analysis, waitMs) {
+    const round = this.receipt.rounds.find(item => item.round === number);
+    if (!round || round.responseObserved || !analysis || typeof analysis !== 'object') return;
+    // Only counts and an allowlisted stop reason; never retain text, intent,
+    // reasoning, tool arguments, invalid-call payloads or suppression reasons.
+    const countCalls = value => (Array.isArray(value) ? value.length : null);
+    round.responseObserved = true;
+    round.responseWaitMs = RuntimeReceipt.count(waitMs);
+    round.stopReason = RuntimeReceipt.stopReason(analysis.stopReason);
+    round.acceptedCalls = countCalls(analysis.toolCalls);
+    round.invalidCalls = countCalls(analysis.invalidToolCalls);
+    round.suppressedCalls = countCalls(analysis.suppressedToolCalls);
+    this.touch();
+  }
+
+  providerRequest(number, purpose, request) {
+    const round = RuntimeReceipt.count(number);
+    if (round === null || !request || typeof request !== 'object') return;
+    const usage = request.tokenUsage;
+    const count = RuntimeReceipt.count;
+    const failureKind = RuntimeReceipt.pick(request.failure?.kind, [
+      'network',
+      'http',
+      'request',
+      'timeout',
+      'cancelled',
+    ]);
+    this.receipt.providerAttempts.push({
+      attempt: ++this.receipt.providerAttemptCount,
+      round,
+      purpose: purpose === 'tool-retrieval-translation' ? 'tool-retrieval-translation' : 'round-response',
+      provider: RuntimeReceipt.safeIdentifier(request.provider),
+      model: RuntimeReceipt.safeIdentifier(request.model),
+      transport: RuntimeReceipt.pick(request.outcome, [
+        'completed',
+        'stream-unavailable',
+        'model-unavailable',
+        'timeout',
+        'cancelled',
+        'failed',
+      ]),
+      durationMs: count(request.durationMs),
+      streaming: typeof request.streaming === 'boolean' ? request.streaming : null,
+      failureKind,
+      httpStatus:
+        failureKind === 'http' &&
+        Number.isInteger(request.failure?.status) &&
+        request.failure.status >= 100 &&
+        request.failure.status <= 599
+          ? request.failure.status
+          : null,
+      usage: {
+        promptTokens: count(usage?.promptTokens),
+        completionTokens: count(usage?.completionTokens),
+        totalTokens: count(usage?.totalTokens),
+      },
+    });
+    if (this.receipt.providerAttempts.length > RuntimeReceipt.MAX_PROVIDER_ATTEMPTS) {
+      this.receipt.providerAttempts.shift();
+      this.receipt.omittedProviderAttempts++;
+    }
     this.touch();
   }
 
@@ -219,6 +389,9 @@ class RuntimeReceipt {
       'empty_response',
       'budget_limit',
       'provider_stop',
+      'provider_truncated',
+      'provider_refusal',
+      'provider_protocol',
       'termination_unclassified',
       'tool_policy',
       'duplicate_limit',
