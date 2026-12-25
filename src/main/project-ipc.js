@@ -24,6 +24,7 @@ const fs = require('fs');
 const { DEFAULT_PROJECT_FOLDERS } = require('../renderer/modules/ProjectUtils');
 const { updateRecentProjectsMenu, updateProjectManagerMenuState } = require('./menu-builder');
 const { dispatchProjectManagerAction, dispatchProjectTool } = require('./project-manager-dispatch');
+const { ProjectDirectoryWatcher } = require('./project-directory-watcher');
 const {
   FILE_CAPABILITIES,
   rememberApprovedPath,
@@ -1104,7 +1105,92 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
-  // Handle scanning project folder for new files and folders
+  const projectDirectoryWatchers = new Map();
+  const projectDirectoryWatchGenerations = new Map();
+  const projectDirectoryWatchCleanups = new Map();
+
+  const stopProjectDirectoryWatcher = sender => {
+    const active = projectDirectoryWatchers.get(sender.id);
+    if (!active) return;
+    active.watcher.stop();
+    projectDirectoryWatchers.delete(sender.id);
+  };
+
+  const ensureProjectDirectoryWatchCleanup = sender => {
+    if (projectDirectoryWatchCleanups.has(sender.id)) return;
+    const cleanup = () => {
+      stopProjectDirectoryWatcher(sender);
+      projectDirectoryWatchGenerations.delete(sender.id);
+      projectDirectoryWatchCleanups.delete(sender.id);
+    };
+    sender.once('destroyed', cleanup);
+    projectDirectoryWatchCleanups.set(sender.id, cleanup);
+  };
+
+  ipcMain.handle('project-directory-watch:start', async (event, options = {}) => {
+    try {
+      if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'project-manager.html'))) {
+        throw new Error('Only Project Manager can watch a project directory');
+      }
+      const { projectId, projectPath } = options;
+      if (typeof projectId !== 'string' || !projectId.trim()) throw new Error('Invalid project identity');
+      const safeProjectPath = assertAllowedFileAccess(app, projectPath, {
+        operation: 'watch project directory',
+        capability: FILE_CAPABILITIES.LIST,
+        mustExist: true,
+        resolvePhysical: true,
+      });
+      if (!fs.statSync(safeProjectPath).isDirectory()) throw new Error('Project path is not a directory');
+
+      const sender = event.sender;
+      const generation = (projectDirectoryWatchGenerations.get(sender.id) || 0) + 1;
+      projectDirectoryWatchGenerations.set(sender.id, generation);
+      stopProjectDirectoryWatcher(sender);
+
+      const entry = { sender, projectId, watcher: null };
+      const send = payload => {
+        if (projectDirectoryWatchers.get(sender.id) !== entry || sender.isDestroyed()) return;
+        try {
+          sender.send('project-directory-changed', { projectId, ...payload });
+        } catch (error) {
+          console.warn('Could not deliver a project directory change:', error.message);
+          stopProjectDirectoryWatcher(sender);
+        }
+      };
+      entry.watcher = new ProjectDirectoryWatcher({
+        root: safeProjectPath,
+        onChange: () => send({ type: 'changed' }),
+        onError: error => send({ type: 'error', error: error.message }),
+      });
+      const mode = await entry.watcher.start();
+      if (projectDirectoryWatchGenerations.get(sender.id) !== generation || sender.isDestroyed()) {
+        entry.watcher.stop();
+        return { success: true, active: false };
+      }
+
+      projectDirectoryWatchers.set(sender.id, entry);
+      ensureProjectDirectoryWatchCleanup(sender);
+      return { success: true, active: true, projectId, mode };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('project-directory-watch:stop', event => {
+    try {
+      if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'project-manager.html'))) {
+        throw new Error('Only Project Manager can stop a project directory watch');
+      }
+      const sender = event.sender;
+      projectDirectoryWatchGenerations.set(sender.id, (projectDirectoryWatchGenerations.get(sender.id) || 0) + 1);
+      stopProjectDirectoryWatcher(sender);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Scan the project folder for new entries and current file metadata
   ipcMain.handle('scanProjectFolder', async (event, projectPath, existingFileIds, existingFolderStructure = []) => {
     try {
       const safeProjectPath = assertAllowedFileAccess(app, projectPath, {
@@ -1117,6 +1203,7 @@ function registerProjectIpcHandlers(deps) {
 
       const newFiles = [];
       const newFolders = [];
+      const scannedFiles = [];
       // Compare whole paths. A suffix match would hide a.fa when data/a.fa exists.
       const existingPaths = new Set(
         existingFileIds
@@ -1178,6 +1265,11 @@ function registerProjectIpcHandlers(deps) {
               // Recursively scan subdirectories
               await scanDirectory(itemPath, newFolderPath);
             } else if (stats.isFile()) {
+              scannedFiles.push({
+                absolutePath: itemPath,
+                size: stats.size,
+                modified: stats.mtime.toISOString(),
+              });
               // Process file
               const tempId = `scan_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
               const projectRelativePath = relativeFilePath;
@@ -1227,6 +1319,7 @@ function registerProjectIpcHandlers(deps) {
         success: true,
         newFiles: newFiles,
         newFolders: newFolders,
+        scannedFiles,
         scannedPath: safeProjectPath,
         totalNewFiles: newFiles.length,
         totalNewFolders: newFolders.length,

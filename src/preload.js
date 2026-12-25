@@ -7,6 +7,8 @@ const allowedInvokeChannels = [
   'backup-recovery:run',
   'backup-recovery:restore',
   'project-manager-action',
+  'project-directory-watch:start',
+  'project-directory-watch:stop',
   'backup-plugin-package',
   'restore-plugin-package',
   'evo2:settings',
@@ -198,6 +200,7 @@ const allowedInvokeChannels = [
 ];
 
 const allowedListenChannels = [
+  'project-directory-changed',
   'checkpoints:changed',
   'knowledge:changed',
   'knowledge:focus-filter',
@@ -584,6 +587,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('renameFileInProject', currentPath, newFileName),
   scanProjectFolder: (projectPath, existingFileIds, existingFolderStructure) =>
     ipcRenderer.invoke('scanProjectFolder', projectPath, existingFileIds, existingFolderStructure),
+  watchProjectDirectory: (projectId, projectPath) =>
+    ipcRenderer.invoke('project-directory-watch:start', { projectId, projectPath }),
+  unwatchProjectDirectory: () => ipcRenderer.invoke('project-directory-watch:stop'),
+  onProjectDirectoryChanged: listener => {
+    const wrapped = (_event, payload) => listener(payload);
+    ipcRenderer.on('project-directory-changed', wrapped);
+    return () => ipcRenderer.removeListener('project-directory-changed', wrapped);
+  },
 
   // Project file locking APIs
   lockProjectFile: filePath => ipcRenderer.invoke('lockProjectFile', filePath),
