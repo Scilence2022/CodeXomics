@@ -42,6 +42,8 @@ Open the **Workspace Sessions** drawer in Workspace Chat and type in **Search ch
 
 ## Workspace AI context privacy
 
+New Chat (including a chat linked to one or more projects) starts in **Active Tab** mode. Project association does not preselect other open tabs or change an explicitly chosen scope. Use **Select** or **All Open** deliberately; saved conversations restore their own saved scope.
+
 Local storage, visible tabs, AI context and provider transmission are distinct. A window title, owner reference, project link or tool directory entry is not permission to read its contents. The workspace scope captures a target at the start of a turn and cannot silently switch to a different tab. Missing, unqueried, out-of-scope and verified-empty context are reported separately.
 
 Private internal workbench content is not automatically read from a visible panel or copied into the AI transcript. Use the reviewed excerpt workflow in [Actions Workspace](ACTIONS_WORKSPACE.md) when you deliberately want to discuss a note or report. Check the draft before submitting to the configured provider. Project/knowledge linking and record storage do not automatically authorize such sharing.

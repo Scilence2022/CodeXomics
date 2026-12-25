@@ -287,7 +287,7 @@ class WorkspaceProjectPicker {
           ? this.copy('Project unavailable. Reopen it in Project Manager to start a project chat.')
           : project
             ? this.copy(
-                '{{count}} chats · New chats select {{open}} of {{total}} project genomes. Only unique open tabs are selected.',
+                '{{count}} chats · {{open}} of {{total}} project genomes open. New chats start with Active Tab; use Select to choose tabs.',
                 {
                   count: filtered.length,
                   open: openCount,
@@ -318,7 +318,7 @@ class WorkspaceProjectPicker {
           host.conversation.projects = [];
         }
         delete host.configManager.config.chat.workspaceProjects;
-        host.chatManager.setWorkspaceScope({ mode: 'active', windowIds: [] });
+        // Removing a project link is not a request to reset a chosen scope.
         host.configManager.saveChatCheckpoint();
         host.renderScopeBar();
         return;
@@ -341,19 +341,10 @@ class WorkspaceProjectPicker {
     }
 
     if (isEmpty) {
-      const prior = host.chatManager.getWorkspaceScope();
-      const previousProject = this.projects.get(this.getPrimaryLinkedProjectId());
-      const defaultIds = previousProject ? this.openTabs(previousProject) : null;
-      const priorIds = prior.windowIds || [];
-      const matchesPriorDefault =
-        defaultIds && defaultIds.length === priorIds.length && defaultIds.every(id => priorIds.includes(id));
       host.conversation = new window.WorkspaceConversation(undefined, 0, [{ id: project.id, name: project.name }]);
       host.configManager.config.chat.workspaceProjects = host.conversation.projects;
-      // Preserve an explicit existing selection (including an empty one).
-      // A project link alone cannot expand a custom scope.
-      if (prior.mode !== 'selected' || matchesPriorDefault) {
-        host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: this.openTabs(project) });
-      }
+      // Linking a project is metadata only; keep Active / All Open / Select
+      // exactly as the user chose it, including an explicit empty selection.
       host.configManager.saveChatCheckpoint();
       host.renderScopeBar();
       this.syncProjectManagerSelection(project.id);
@@ -391,9 +382,6 @@ class WorkspaceProjectPicker {
     const isEmpty = this.isConversationEmpty();
     host.conversation.projects = nextRefs;
     host.configManager.config.chat.workspaceProjects = nextRefs;
-    if (isEmpty && nextRefs.length === 0) {
-      host.chatManager.setWorkspaceScope({ mode: 'active', windowIds: [] });
-    }
     host.renderScopeBar();
     host.configManager.saveChatCheckpoint();
     if (!isEmpty) {
@@ -493,7 +481,9 @@ class WorkspaceProjectPicker {
     if (project) {
       host.conversation = new window.WorkspaceConversation(undefined, 0, [{ id: project.id, name: project.name }]);
       host.configManager.config.chat.workspaceProjects = host.conversation.projects;
-      host.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: this.openTabs(project) });
+      // A genuinely new conversation starts in Active Tab mode; linking
+      // a project does not grant or preselect any additional records.
+      host.chatManager.setWorkspaceScope({ mode: 'active', windowIds: [] });
       host.configManager.saveChatCheckpoint();
       host.renderScopeBar();
       this.syncProjectManagerSelection(project.id);

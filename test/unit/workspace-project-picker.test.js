@@ -122,7 +122,7 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     expect(select.options[2].value).toBe('p2');
   });
 
-  it('binds project and sets genome scope when selecting a project on an empty chat', async () => {
+  it('binds project without changing Active Tab when selecting a project on an empty chat', async () => {
     const projects = [{ id: 'p1', name: 'E. coli Study', genomeIds: ['g1', 'g2'] }];
     const windows = [{ windowId: 'win_1', genomeId: 'g1', sourceSha256: 'sha1' }];
     const { host, getScope } = createHost({ projects, windows });
@@ -133,7 +133,7 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     await picker.selectProjectForCurrentChat('p1');
 
     expect(host.conversation.projects).toEqual([{ id: 'p1', name: 'E. coli Study' }]);
-    expect(getScope()).toMatchObject({ mode: 'selected', windowIds: ['win_1'] });
+    expect(getScope()).toMatchObject({ mode: 'active', windowIds: [] });
     expect(document.getElementById('workspaceChatProjects').hidden).toBe(false);
     expect(document.getElementById('workspaceChatProjects').textContent).toContain('E. coli Study');
     // 1 of 2 genomes is open, so the inline load button should be visible
@@ -141,7 +141,7 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     expect(loadBtn.hidden).toBe(false);
     expect(loadBtn.textContent).toContain('(1)');
 
-    // Resetting to general chat on an empty conversation restores Active Tab scope
+    // Removing the project link leaves the default Active Tab scope unchanged
     await picker.selectProjectForCurrentChat('');
     expect(host.conversation.projects).toEqual([]);
     expect(getScope()).toMatchObject({ mode: 'active', windowIds: [] });
@@ -158,6 +158,20 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     await picker.selectProjectForCurrentChat('p1');
     expect(host.conversation.projects[0].id).toBe('p1');
     expect(getScope()).toMatchObject({ mode: 'selected', windowIds: [] });
+    await picker.selectProjectForCurrentChat('');
+    expect(getScope()).toMatchObject({ mode: 'selected', windowIds: [] });
+  });
+
+  it('preserves an explicit All Open scope when linking and unlinking a project', async () => {
+    const { host, getScope } = createHost({ projects: [{ id: 'p', name: 'Neutral project', genomeIds: [] }] });
+    host.chatManager.setWorkspaceScope({ mode: 'all', windowIds: [] });
+    const picker = new WorkspaceProjectPicker(host);
+    host.projectPicker = picker;
+    await picker.refreshProjects();
+    await picker.selectProjectForCurrentChat('p');
+    expect(getScope()).toMatchObject({ mode: 'all', windowIds: [] });
+    await picker.unlinkProject('p');
+    expect(getScope()).toMatchObject({ mode: 'all', windowIds: [] });
   });
 
   it('links project on an active chat without mutating its existing tool scope', async () => {
@@ -198,6 +212,9 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     const menu = document.getElementById('newChatProjectMenu');
     picker.renderNewChatProjectMenu(menu);
 
+    // Even if the previous chat explicitly used All Open, a new project chat
+    // starts fresh in Active Tab rather than inheriting or expanding it.
+    host.chatManager.setWorkspaceScope({ mode: 'all', windowIds: [] });
     const alphaBtn = menu.querySelector('button[data-project-id="p1"]');
     expect(alphaBtn).not.toBeNull();
     expect(alphaBtn.textContent).toContain('Alpha Project');
@@ -207,7 +224,7 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
 
     expect(host.chatManager.startNewChat).toHaveBeenCalledTimes(1);
     expect(host.conversation.projects).toEqual([{ id: 'p1', name: 'Alpha Project' }]);
-    expect(getScope()).toMatchObject({ mode: 'selected', windowIds: ['win_1'] });
+    expect(getScope()).toMatchObject({ mode: 'active', windowIds: [] });
     expect(host.closeNewChatProjectMenu).toHaveBeenCalledTimes(1);
   });
 
@@ -420,7 +437,7 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
       { id: 'p1', name: 'E. coli Study' },
       { id: 'p2', name: 'Phage Screen' },
     ]);
-    expect(scope).toMatchObject({ mode: 'selected', windowIds: ['win_1', 'win_2'] });
+    expect(scope).toMatchObject({ mode: 'active', windowIds: [] });
     // Inherited array is cloned so mutating the new conversation does not mutate the previous one
     expect(host.conversation.projects).not.toBe(oldConversation.projects);
 

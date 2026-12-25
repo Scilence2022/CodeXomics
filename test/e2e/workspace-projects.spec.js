@@ -77,6 +77,12 @@ test('Project Manager opens linked conversations and project scope survives rest
     await expect(chat.locator('#workspaceProjectSummary')).toContainText('1 of 1');
     await chat.locator('#newSessionFromDrawerBtn').evaluate(button => button.click());
     await expect(chat.locator('#workspaceChatProjects')).toContainText('Sample');
+    await expect(chat.locator('[data-scope-mode="active"]')).toHaveAttribute('aria-selected', 'true');
+    // A user's explicit scope choice must still be saved and restored.
+    await chat.locator('[data-scope-mode="selected"]').evaluate(button => button.click());
+    await chat.locator('.workspace-genome-pill[data-context-kind="genome"]').first().evaluate(button => button.click());
+    await expect(chat.locator('[data-scope-mode="selected"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(chat.locator('.workspace-genome-pill.in-scope')).toHaveCount(1);
     await chat.evaluate(async () => {
       const host = window.workspaceChatHost;
       host.configManager.addChatMessage('Project note', 'user');
@@ -102,6 +108,11 @@ test('Project Manager opens linked conversations and project scope survives rest
     await chat.locator('#workspaceProjectLink').evaluate(button => button.click());
     await expect(chat.locator('.workspace-session-card')).toHaveCount(0);
     await chat.locator('#newSessionFromDrawerBtn').evaluate(button => button.click());
+    await expect(chat.locator('[data-scope-mode="active"]')).toHaveAttribute('aria-selected', 'true');
+    // Explicit Select with no chosen tabs remains fail-closed; the new-chat
+    // default does not change the authorization rules for that mode.
+    await chat.locator('[data-scope-mode="selected"]').evaluate(button => button.click());
+    await expect(chat.locator('.workspace-genome-pill.in-scope')).toHaveCount(0);
     await expect(
       chat.evaluate(() => window.workspaceChatHost.chatManager.captureTurnWorkspaceTarget())
     ).rejects.toThrow(/scope unavailable/);
