@@ -96,6 +96,8 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     const debugCopy = await chat.evaluate(() => window.chatDebugCopy);
     expect(debugCopy).toContain('Hello; say hello without tools.');
     expect(debugCopy).toContain('Latest observed runtime receipt');
+    expect(debugCopy).toContain('Preference observed at turn start:');
+    expect(debugCopy).toContain('No confirmation observations recorded.');
     expect(debugCopy).toContain('Stop code: final_response');
     expect(debugCopy).toContain('Request outcome: Final response reported');
     expect(debugCopy).toContain(

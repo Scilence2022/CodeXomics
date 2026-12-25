@@ -13439,7 +13439,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       this.runtimeReceipt = new chatModules.RuntimeReceipt(
         this.conversationState.currentRequestId,
         source,
-        this.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', null)
+        this.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', null),
+        this.chatBoxSettingsManager?.getPermissionPreferenceObservation?.()
       );
       this.notifyRuntimeReceipt();
     } catch {

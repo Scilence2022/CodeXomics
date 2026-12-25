@@ -105,6 +105,26 @@ describe('Workflow receipt view', () => {
     expect(panel.textContent).toContain('This does not establish that earlier calls did not run.');
   });
 
+  it('renders the captured preference observation and recent confirmation summaries separately', () => {
+    receipt = makeReceipt({
+      preferenceObservation: { state: 'loaded', notification: 'not_observed', observedAt: '2026-12-25T00:00:00.000Z' },
+      confirmationObservations: [
+        { status: 'pending', count: 1 },
+        { status: 'declined', count: 1 },
+      ],
+      omittedConfirmationObservations: 3,
+    });
+    update();
+    const panel = query('#workflowProgressPanel');
+    expect(panel.textContent).toContain('Preference observed at turn startConfiguration loaded');
+    expect(panel.textContent).toContain('Preference notification observationNot observed');
+    expect(panel.querySelector('[aria-label="Recent confirmation observations"]').textContent).toContain(
+      'Not approved · 1'
+    );
+    expect(panel.textContent).toContain('Earlier confirmation observations not shown: 3');
+    expect(panel.textContent).toContain('Confirmation observations are local summaries, not authorization records.');
+  });
+
   it('distinguishes reported tool success from an unverified requested action and labels only known errors', () => {
     receipt = makeReceipt({
       status: 'unknown',

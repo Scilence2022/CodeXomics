@@ -189,6 +189,11 @@ class ChatDebugReport {
       'Elapsed to ' + (endedAt === 'unknown' ? 'last observation' : 'end') + ': ' + elapsed + ' ms',
       'Round / limit: ' + count(receipt.round) + ' / ' + count(receipt.maxRounds),
       'Configured permission: ' + pick(receipt.permissionMode, ['read_only', 'ask', 'risk', 'full']),
+      'Preference observed at turn start: ' +
+        presentation.label('preferenceObservation', receipt.preferenceObservation?.state),
+      'Preference observation time: ' + timestamp(receipt.preferenceObservation?.observedAt),
+      'Preference notification observation: ' +
+        presentation.label('preferenceNotification', receipt.preferenceObservation?.notification),
       'Approval: ' +
         pick(receipt.approval?.status, ['not_requested', 'pending', 'approved', 'declined', 'unavailable']) +
         '; count: ' +
@@ -242,6 +247,31 @@ class ChatDebugReport {
       );
     }
     if (receipt.omittedCount > 0) lines.push('[Earlier records not retained: ' + count(receipt.omittedCount) + ']');
+
+    const confirmationEntries = Array.isArray(receipt.confirmationObservations)
+      ? receipt.confirmationObservations.slice(-24)
+      : [];
+    lines.push('', 'Confirmation observations (local summaries; not authorization records)');
+    if (!confirmationEntries.length) lines.push('No confirmation observations recorded.');
+    for (const entry of confirmationEntries) {
+      lines.push(
+        '  ' +
+          pick(entry?.status, ['not_requested', 'pending', 'approved', 'declined', 'unavailable']) +
+          ' · count ' +
+          count(entry?.count) +
+          ' · observed ' +
+          timestamp(entry?.observedAt)
+      );
+    }
+    const earlierConfirmations = Array.isArray(receipt.confirmationObservations)
+      ? receipt.confirmationObservations.length - confirmationEntries.length
+      : 0;
+    const omittedConfirmations =
+      Number.isSafeInteger(receipt.omittedConfirmationObservations) && receipt.omittedConfirmationObservations > 0
+        ? receipt.omittedConfirmationObservations
+        : 0;
+    if (earlierConfirmations || omittedConfirmations)
+      {lines.push('[Earlier confirmation observations omitted: ' + (earlierConfirmations + omittedConfirmations) + ']');}
 
     const responseStops = [
       'stop',

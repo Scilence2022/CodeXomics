@@ -27,6 +27,20 @@ class StatusPresentation {
       cancelled: 'Cancelled',
       unknown: 'Unknown',
     }),
+    preferenceObservation: Object.freeze({
+      loaded: 'Configuration loaded',
+      default_displayed: 'Default preference displayed',
+      saved: 'Local save confirmed',
+      save_failed: 'Save failed; previous preference retained',
+      unknown: 'Unknown',
+    }),
+    preferenceNotification: Object.freeze({
+      not_observed: 'Not observed',
+      pending: 'Notification pending',
+      sent_unverified: 'Notification sent; receivers unverified',
+      unconfirmed: 'Notification not confirmed',
+      unknown: 'Unknown',
+    }),
     toolError: Object.freeze({
       unsupported_document_format: 'Unsupported document format',
       scope_target_missing: 'Scope target rejected',
