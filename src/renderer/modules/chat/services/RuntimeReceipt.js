@@ -7,6 +7,7 @@ class RuntimeReceipt {
   static MAX_RECORDS = 100;
   static MAX_ROUNDS = 100;
   static MAX_PROVIDER_ATTEMPTS = 100;
+  static MAX_ACTIVITY_EVENTS_PER_ROUND = 3;
 
   static responseStops = [
     'stop',
@@ -102,7 +103,24 @@ class RuntimeReceipt {
       case 'maximum rounds reached':
         return ['blocked', 'round_limit'];
       case 'repeated empty model responses':
+      case 'empty model response':
         return ['failed', 'empty_response'];
+      // These are fixed existing terminal reasons emitted by TurnRecovery.
+      // The receipt classifies the observation only; it does not change the
+      // recovery decision or infer the outcome of actions already attempted.
+      case 'an actionable request ended without a verified successful tool execution':
+        return ['unknown', 'requested_action_unverified'];
+      case 'the response announced an action without issuing a valid tool call':
+        return ['unknown', 'action_announced_without_call'];
+      case 'missing final answer after tool execution':
+        return ['unknown', 'final_answer_missing'];
+      case 'provider requested continuation':
+        return ['unknown', 'provider_continuation_unfinished'];
+      case 'the proposed action did not match a clear request to execute it':
+      case 'a state-changing tool call was not authorized for this informational request':
+        return ['blocked', 'action_not_authorized'];
+      case 'a tool call did not match the requested panel and position':
+        return ['blocked', 'action_target_mismatch'];
       case 'provider refusal or safety stop':
         return ['blocked', 'provider_refusal'];
       case 'malformed or unsupported tool call':
@@ -182,6 +200,20 @@ class RuntimeReceipt {
       return 'unknown';
     }
     return status;
+  }
+
+  static recordErrorCategory(record, name) {
+    if (record.status !== 'failed') return null;
+    // Only an exact, fixed reader error is classified. Never copy or pattern
+    // match arbitrary exception contents into a receipt; unknown stays unknown.
+    if (
+      name === 'read_document' &&
+      record.error ===
+        'Unsupported document format. Supported formats: PDF (.pdf), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), Markdown (.md), Text (.txt), CSV/TSV, HTML, XML, JSON, YAML, RTF.'
+    ) {
+      return 'unsupported_document_format';
+    }
+    return 'unknown';
   }
 
   static emptyTotals() {
@@ -276,6 +308,47 @@ class RuntimeReceipt {
     this.touch();
   }
 
+  activityEvent(number, kind, details) {
+    const round = this.receipt.rounds.find(item => item.round === number);
+    if (!round || !details || typeof details !== 'object') return;
+    const count = RuntimeReceipt.count;
+    // Exact UI event types, recorded from the existing display call sites.
+    // No HTML, message text, tool names, reasons, args or result values.
+    let event;
+    switch (kind) {
+      case 'catalog_retry':
+        event = { kind, addedCount: count(details.addedCount) };
+        break;
+      case 'queue':
+        event = {
+          kind,
+          detectedCount: count(details.detectedCount),
+          queuedCount: count(details.queuedCount),
+          duplicateSuppressedCount: count(details.duplicateSuppressedCount),
+          policyBlockedCount: count(details.policyBlockedCount),
+        };
+        break;
+      case 'execution_outcome':
+        event = {
+          kind,
+          reportedSuccessCount: count(details.reportedSuccessCount),
+          reportedFailureCount: count(details.reportedFailureCount),
+        };
+        break;
+      default:
+        return;
+    }
+    round.activityEvents ??= [];
+    if (
+      round.activityEvents.length >= RuntimeReceipt.MAX_ACTIVITY_EVENTS_PER_ROUND ||
+      round.activityEvents.some(item => item.kind === kind)
+    ) {
+      return;
+    }
+    round.activityEvents.push(event);
+    this.touch();
+  }
+
   providerRequest(number, purpose, request) {
     const round = RuntimeReceipt.count(number);
     if (round === null || !request || typeof request !== 'object') return;
@@ -361,6 +434,7 @@ class RuntimeReceipt {
         name,
         domain: RuntimeReceipt.toolDomain(chat, name, advertised),
         status: RuntimeReceipt.recordStatus(record),
+        errorCategory: RuntimeReceipt.recordErrorCategory(record, name),
         round: RuntimeReceipt.count(record.completedRound ?? record.queuedRound ?? record.round),
         updatedAt:
           typeof record.updatedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(record.updatedAt)
@@ -392,6 +466,12 @@ class RuntimeReceipt {
       'provider_truncated',
       'provider_refusal',
       'provider_protocol',
+      'requested_action_unverified',
+      'action_announced_without_call',
+      'final_answer_missing',
+      'provider_continuation_unfinished',
+      'action_not_authorized',
+      'action_target_mismatch',
       'termination_unclassified',
       'tool_policy',
       'duplicate_limit',

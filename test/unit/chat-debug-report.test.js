@@ -103,6 +103,39 @@ describe('current ChatBox debug copy', () => {
     expect(container.innerHTML).toBe(original);
   });
 
+  it('reports per-tool success separately from unverified requested action and only a bounded error category', () => {
+    const c = chat();
+    c.getRuntimeReceipt.mockReturnValue({
+      ...c.getRuntimeReceipt(),
+      status: 'unknown',
+      stopCode: 'requested_action_unverified',
+      totals: { completed: 2, failed: 2 },
+      records: [
+        { name: 'neutral_tool', status: 'completed', round: 1 },
+        {
+          name: 'read_document',
+          status: 'failed',
+          errorCategory: 'unsupported_document_format',
+          error: 'private-error-marker',
+          round: 2,
+        },
+        { name: 'neutral_tool', status: 'failed', errorCategory: 'private-untrusted-category', round: 2 },
+      ],
+    });
+    const result = ChatDebugReport.build(c, render(bubble('user', 'Check status.')));
+    expect(result).toContain('Status: unknown (incomplete; requested action completion not verified)');
+    expect(result).toContain('Stop code: requested_action_unverified');
+    expect(result).toContain('Requested action completion: not verified.');
+    expect(result).toContain('reported tool success: 2');
+    expect(result).toContain('neutral_tool · reported tool success · round 1');
+    expect(result).toContain('error category unsupported_document_format');
+    expect(result).toContain('error category unknown');
+    expect(result).toContain(
+      'Tool-reported success is not requested action completion. Termination does not establish rollback.'
+    );
+    expect(result).not.toMatch(/private-error-marker|private-untrusted-category/);
+  });
+
   it('includes bounded actual round and transport metadata with unknown usage, excluding arbitrary payloads', () => {
     const c = chat();
     const receipt = c.getRuntimeReceipt();
@@ -123,6 +156,23 @@ describe('current ChatBox debug copy', () => {
           invalidCalls: 1,
           suppressedCalls: 0,
           text: 'private-round-text',
+          activityEvents: [
+            { kind: 'catalog_retry', addedCount: 2, names: ['private-advertised-name'] },
+            {
+              kind: 'queue',
+              detectedCount: 3,
+              queuedCount: 1,
+              duplicateSuppressedCount: 1,
+              policyBlockedCount: 1,
+              text: 'private-event-text',
+            },
+            {
+              kind: 'execution_outcome',
+              reportedSuccessCount: 0,
+              reportedFailureCount: 1,
+              result: 'private-event-result',
+            },
+          ],
         },
         { round: 2, responseObserved: false, stopReason: 'private-unverified-stop' },
       ],
@@ -166,6 +216,10 @@ describe('current ChatBox debug copy', () => {
     );
     expect(result).toContain('Round 2 · response not observed');
     expect(result).toContain('Earlier round observations omitted: 3');
+    expect(result).toContain('Activity: Now advertising 2 tool addition(s); retry event observed.');
+    expect(result).toContain('Activity: Detected 3 tool call(s), queued 1; duplicate suppressed 1, policy blocked 1.');
+    expect(result).toContain('Activity: Execution completed (reported tool outcomes): 0 successful, 1 failed.');
+    expect(result).not.toMatch(/private-advertised-name|private-event-text|private-event-result/);
     expect(result).toContain('observed provider neutral-provider / model neutral-model · transport completed');
     expect(result).toContain('Provider-reported tokens: prompt 8, completion 2, total 10');
     expect(result).toContain('observed provider unknown / model unknown · transport failed (http HTTP 503)');
@@ -188,6 +242,11 @@ describe('current ChatBox debug copy', () => {
         acceptedCalls: 0,
         invalidCalls: 1,
         suppressedCalls: 2,
+        activityEvents: [
+          { kind: 'catalog_retry', addedCount: 1 },
+          { kind: 'queue', detectedCount: 10, queuedCount: 5, duplicateSuppressedCount: 2, policyBlockedCount: 3 },
+          { kind: 'execution_outcome', reportedSuccessCount: 2, reportedFailureCount: 3 },
+        ],
       })),
       providerAttempts: Array.from({ length: 100 }, (_, index) => ({
         attempt: index + 1,

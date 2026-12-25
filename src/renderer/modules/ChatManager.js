@@ -5747,6 +5747,9 @@ class ChatManager {
           consecutiveEmptyResponseRounds = 0;
           if (this.showThinkingProcess) {
             this.updateThinkingMessage(`🧰 Now advertising ${toolExpansion.addedTools.join(', ')} and retrying`);
+            this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
+              receipt.activityEvent(currentRound, 'catalog_retry', { addedCount: toolExpansion.addedTools.length })
+            );
           }
           if (responseText.trim()) conversationHistory.push({ role: 'assistant', content: responseText });
           conversationHistory.push(
@@ -5863,6 +5866,14 @@ class ChatManager {
 
         // Display tool detection information
         if (this.showThinkingProcess) {
+          this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
+            receipt.activityEvent(currentRound, 'queue', {
+              detectedCount: detectedToolCount,
+              queuedCount: toolsToExecute.length,
+              duplicateSuppressedCount: duplicateSuppressedToolCount,
+              policyBlockedCount: policyBlockedToolCount,
+            })
+          );
           if (toolsToExecute.length > 0) {
             this.updateThinkingMessage(
               `🔍 Detected ${detectedToolCount} tool call(s), queued ${toolsToExecute.length}: ${toolsToExecute.map(t => t.tool_name).join(', ')}`
@@ -6180,6 +6191,12 @@ class ChatManager {
               const failCount = toolResults.filter(r => !r.success).length;
               this.noteActivityRoundOutcome(successCount, failCount);
               this.updateThinkingMessage(`✅ Execution completed: ${successCount} successful, ${failCount} failed`);
+              this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
+                receipt.activityEvent(currentRound, 'execution_outcome', {
+                  reportedSuccessCount: successCount,
+                  reportedFailureCount: failCount,
+                })
+              );
 
               // Show details for each tool
               toolResults.forEach(result => {

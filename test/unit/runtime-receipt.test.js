@@ -130,6 +130,66 @@ describe('local runtime receipt contract', () => {
     });
   });
 
+  it('retains only allowlisted activity event counts once per observed round', () => {
+    const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
+    receipt.round(1);
+    receipt.activityEvent(1, 'catalog_retry', { addedCount: 2, names: ['private-catalog-name'] });
+    receipt.activityEvent(1, 'catalog_retry', { addedCount: 3 });
+    receipt.activityEvent(1, 'queue', {
+      detectedCount: 2,
+      queuedCount: 1,
+      duplicateSuppressedCount: NaN,
+      policyBlockedCount: 0,
+      raw: 'private-queue-parameters',
+    });
+    receipt.activityEvent(1, 'execution_outcome', {
+      reportedSuccessCount: 1,
+      reportedFailureCount: 0,
+      result: 'private-result',
+    });
+    receipt.activityEvent(1, 'private-event-kind', { message: 'private-event-message' });
+    receipt.activityEvent(2, 'queue', { detectedCount: 100 });
+    const events = receipt.snapshot().rounds[0].activityEvents;
+    expect(events).toEqual([
+      { kind: 'catalog_retry', addedCount: 2 },
+      { kind: 'queue', detectedCount: 2, queuedCount: 1, duplicateSuppressedCount: null, policyBlockedCount: 0 },
+      { kind: 'execution_outcome', reportedSuccessCount: 1, reportedFailureCount: 0 },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('private-');
+  });
+
+  it('classifies only the exact known document reader error and retains no exception payload', () => {
+    const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
+    const source = {
+      dynamicTools: {
+        toolsByName: new Map([
+          ['read_document', {}],
+          ['neutral_tool', {}],
+        ]),
+      },
+    };
+    const known =
+      'Unsupported document format. Supported formats: PDF (.pdf), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), Markdown (.md), Text (.txt), CSV/TSV, HTML, XML, JSON, YAML, RTF.';
+    receipt.ledger(
+      [
+        { tool: 'read_document', status: 'failed', error: known },
+        { tool: 'read_document', status: 'failed', error: known + 'private-error-marker' },
+        { tool: 'neutral_tool', status: 'failed', error: known },
+        { tool: 'read_document', status: 'success', error: known },
+      ],
+      source
+    );
+    const records = receipt.snapshot().records;
+    expect(records.map(record => record.errorCategory)).toEqual([
+      'unsupported_document_format',
+      'unknown',
+      'unknown',
+      null,
+    ]);
+    expect(JSON.stringify(records)).not.toContain(known);
+    expect(JSON.stringify(records)).not.toContain('private-error-marker');
+  });
+
   it('classifies exact stop evidence without retaining arbitrary reasons', () => {
     expect(RuntimeReceipt.turnOutcome('action approval declined')).toEqual(['cancelled', 'approval_declined']);
     expect(RuntimeReceipt.turnOutcome('non-retryable tool execution exception')).toEqual([
@@ -139,6 +199,32 @@ describe('local runtime receipt contract', () => {
     expect(RuntimeReceipt.turnOutcome('tool execution policy')).toEqual(['blocked', 'tool_policy']);
     expect(RuntimeReceipt.turnOutcome('final conversational response')).toEqual(['completed', 'final_response']);
     expect(RuntimeReceipt.turnOutcome('arbitrary private error')).toEqual(['unknown', 'termination_unclassified']);
+    expect(
+      RuntimeReceipt.turnOutcome('an actionable request ended without a verified successful tool execution')
+    ).toEqual(['unknown', 'requested_action_unverified']);
+    expect(RuntimeReceipt.turnOutcome('the response announced an action without issuing a valid tool call')).toEqual([
+      'unknown',
+      'action_announced_without_call',
+    ]);
+    expect(RuntimeReceipt.turnOutcome('missing final answer after tool execution')).toEqual([
+      'unknown',
+      'final_answer_missing',
+    ]);
+    expect(RuntimeReceipt.turnOutcome('provider requested continuation')).toEqual([
+      'unknown',
+      'provider_continuation_unfinished',
+    ]);
+    expect(RuntimeReceipt.turnOutcome('the proposed action did not match a clear request to execute it')).toEqual([
+      'blocked',
+      'action_not_authorized',
+    ]);
+    expect(RuntimeReceipt.turnOutcome('a tool call did not match the requested panel and position')).toEqual([
+      'blocked',
+      'action_target_mismatch',
+    ]);
+    expect(
+      RuntimeReceipt.turnOutcome('an actionable request ended without a verified successful tool execution: secret')
+    ).toEqual(['unknown', 'termination_unclassified']);
     expect(RuntimeReceipt.turnOutcome('truncated model response (length)')).toEqual(['failed', 'provider_truncated']);
     expect(RuntimeReceipt.turnOutcome('provider refusal or safety stop')).toEqual(['blocked', 'provider_refusal']);
     expect(RuntimeReceipt.turnOutcome('provider rejected the tool protocol (malformed_function_call)')).toEqual([
@@ -184,6 +270,68 @@ describe('real request loop observation (neutral scripted provider)', () => {
       approval: { status: 'declined', count: 1 },
       totals: { cancelled: 1, pending: 0, completed: 0 },
     });
+  });
+
+  it('does not treat an unrelated successful tool as completion of the requested action', async () => {
+    const harness = createAgentLoopHarness({
+      advertisedTools: ['get_working_directory', 'open_settings_modal'],
+      responses: [
+        openAiToolCall('get_working_directory', {}),
+        'The requested operation has completed.',
+        'The requested operation has completed.',
+        'The requested operation has completed.',
+      ],
+      tools: { get_working_directory: () => ({ success: true, directory: 'private-path-marker' }) },
+    });
+    harness.chatManager.showThinkingProcess = true;
+    await harness.send('Open the settings modal.');
+    const receipt = harness.chatManager.getRuntimeReceipt();
+    expect(receipt).toMatchObject({
+      status: 'unknown',
+      stopCode: 'requested_action_unverified',
+      totals: { completed: 1 },
+      records: [{ name: 'get_working_directory', status: 'completed' }],
+    });
+    expect(harness.toolCalls.map(call => call.tool_name)).toEqual(['get_working_directory']);
+    expect(JSON.stringify(receipt)).not.toContain('private-path-marker');
+    expect(receipt.rounds[0].activityEvents).toEqual([
+      { kind: 'queue', detectedCount: 1, queuedCount: 1, duplicateSuppressedCount: 0, policyBlockedCount: 0 },
+      { kind: 'execution_outcome', reportedSuccessCount: 1, reportedFailureCount: 0 },
+    ]);
+  });
+
+  it('observes an existing neutral catalog retry event without retaining the advertised tool names', async () => {
+    const name = 'get_working_directory';
+    const harness = createAgentLoopHarness({
+      advertisedTools: ['list_available_tools'],
+      registryTools: ['list_available_tools', name],
+      responses: [openAiToolCall(name, {}), openAiToolCall(name, {}), 'Directory lookup ended.'],
+      tools: { [name]: () => ({ success: true, directory: 'private-path-marker' }) },
+    });
+    harness.chatManager.showThinkingProcess = true;
+    await harness.send('What is my working directory?');
+    const receipt = harness.chatManager.getRuntimeReceipt();
+    expect(receipt.rounds[0].activityEvents).toEqual([{ kind: 'catalog_retry', addedCount: 1 }]);
+    expect(JSON.stringify(receipt.rounds[0].activityEvents)).not.toContain(name);
+    expect(harness.toolCalls.map(call => call.tool_name)).toEqual([name]);
+  });
+
+  it('reports the known announcement-without-call termination without inventing execution', async () => {
+    const harness = createAgentLoopHarness({
+      advertisedTools: ['open_settings_modal'],
+      responses: [
+        'I will open the settings modal.',
+        'I will open the settings modal.',
+        'I will open the settings modal.',
+      ],
+    });
+    await harness.send('Open the settings modal.');
+    expect(harness.chatManager.getRuntimeReceipt()).toMatchObject({
+      status: 'unknown',
+      stopCode: 'action_announced_without_call',
+      records: [],
+    });
+    expect(harness.toolCalls).toEqual([]);
   });
 
   it('observes actual response and lookup receipts without sending private data through the DTO', async () => {
