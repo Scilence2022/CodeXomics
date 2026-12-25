@@ -27,6 +27,8 @@ describe('Project Manager file import and persistence', () => {
   let writeFailure;
   let handling;
   let frame;
+  let mainSender;
+  let directoryWatchers;
 
   beforeEach(() => {
     workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'codexomics-project-'));
@@ -44,6 +46,25 @@ describe('Project Manager file import and persistence', () => {
     const ipcHandlers = new Map();
     const testConsole = { ...console, log: vi.fn(), error: vi.fn() };
     frame = { url: pathToFileURL(path.resolve('src/project-manager.html')).href };
+    mainSender = {
+      id: 1,
+      mainFrame: frame,
+      once: vi.fn(),
+      send: vi.fn(),
+      isDestroyed: vi.fn(() => false),
+    };
+    directoryWatchers = [];
+    class FakeProjectDirectoryWatcher {
+      constructor(options) {
+        Object.assign(this, options);
+        this.stop = vi.fn();
+        directoryWatchers.push(this);
+      }
+
+      async start() {
+        return 'recursive';
+      }
+    }
     const mainContext = {
       __dirname: path.resolve('src/main'),
       Buffer,
@@ -75,6 +96,9 @@ describe('Project Manager file import and persistence', () => {
         if (name === './security-utils') return security;
         if (name === './menu-builder') return { updateRecentProjectsMenu: vi.fn() };
         if (name === './project-manager-dispatch') return {};
+        if (name === './project-directory-watcher') {
+          return { ProjectDirectoryWatcher: FakeProjectDirectoryWatcher };
+        }
         return require(name);
       },
     };
@@ -91,7 +115,7 @@ describe('Project Manager file import and persistence', () => {
           contextBridge: { exposeInMainWorld: (key, value) => (window[key] = value) },
           ipcRenderer: {
             invoke: async (channel, ...args) =>
-              ipcHandlers.get(channel)({ senderFrame: frame, sender: { mainFrame: frame } }, ...structuredClone(args)),
+              ipcHandlers.get(channel)({ senderFrame: frame, sender: mainSender }, ...structuredClone(args)),
             on: vi.fn(),
             send: vi.fn(),
           },
@@ -107,6 +131,8 @@ describe('Project Manager file import and persistence', () => {
         window,
         ProjectUtils,
         console: testConsole,
+        setTimeout,
+        clearTimeout,
         document: {
           getElementById: id => (id === 'saveStateIndicator' ? indicator : null),
           querySelector: () => ({ value: handling }),
@@ -223,7 +249,36 @@ describe('Project Manager file import and persistence', () => {
     );
     expect(result.success).toBe(true);
     expect(result.newFiles.map(file => file.path)).toEqual(['sample.fa']);
+    expect(result.scannedFiles.map(file => path.relative(root, file.absolutePath)).sort()).toEqual([
+      'reads/other.fa',
+      'reads/sample.fa',
+      'sample.fa',
+    ]);
+    expect(
+      result.scannedFiles.every(file => Number.isInteger(file.size) && !Number.isNaN(Date.parse(file.modified)))
+    ).toBe(true);
     expect(result.newFolders.some(folder => folder.name === 'alias')).toBe(false);
+  });
+
+  it('watches only an approved project directory through IPC and releases it on stop', async () => {
+    const project = await createExternalProject();
+    const started = await window.electronAPI.watchProjectDirectory(project.id, project.dataFolderPath);
+    expect(started).toMatchObject({ success: true, active: true, projectId: project.id });
+    try {
+      expect(directoryWatchers).toHaveLength(1);
+      expect(directoryWatchers[0].root).toBe(fs.realpathSync(project.dataFolderPath));
+      directoryWatchers[0].onChange();
+      expect(mainSender.send).toHaveBeenCalledWith('project-directory-changed', {
+        projectId: project.id,
+        type: 'changed',
+      });
+      const outside = path.join(workspace, 'outside');
+      fs.mkdirSync(outside);
+      expect(await window.electronAPI.watchProjectDirectory(project.id, outside)).toMatchObject({ success: false });
+    } finally {
+      expect(await window.electronAPI.unwatchProjectDirectory()).toMatchObject({ success: true });
+      expect(directoryWatchers[0].stop).toHaveBeenCalledOnce();
+    }
   });
 
   it('publishes only one new project copy for concurrent exclusive writes and rejects unapproved paths', async () => {

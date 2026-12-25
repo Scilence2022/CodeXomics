@@ -36,6 +36,14 @@ class ProjectManagerWindow {
     this.clipboard = null;
     this.catalogFileDrag = null;
     this.catalogDropHighlight = null;
+    this.projectWatchGeneration = 0;
+    this.projectWatchProjectId = null;
+    this.projectWatchUnsubscribe = null;
+    this.projectWatchFocusHandler = null;
+    this.projectRefreshTimer = null;
+    this.projectRefreshPromise = null;
+    this.projectRefreshQueued = false;
+    this.projectWatchErrorShown = false;
 
     this.ready = this.initialize();
   }
@@ -48,6 +56,7 @@ class ProjectManagerWindow {
 
     // Initialize the UI
     this.setupEventListeners();
+    this.initializeProjectDirectoryAutoRefresh();
     this.renderProjectTree();
     this.updateStatusBar('Ready');
     this.updateSaveButtonState();
@@ -203,6 +212,144 @@ class ProjectManagerWindow {
         }
       });
     });
+  }
+
+  initializeProjectDirectoryAutoRefresh() {
+    const api = window.electronAPI;
+    if (!this.projectWatchUnsubscribe && typeof api?.onProjectDirectoryChanged === 'function') {
+      this.projectWatchUnsubscribe = api.onProjectDirectoryChanged(payload => {
+        this.handleProjectDirectoryChange(payload);
+      });
+    }
+    if (!this.projectWatchFocusHandler) {
+      this.projectWatchFocusHandler = () => {
+        if (this.currentProject && this.projectWatchProjectId === this.currentProject.id) {
+          this.scheduleAutomaticProjectRefresh();
+        }
+      };
+      window.addEventListener('focus', this.projectWatchFocusHandler);
+    }
+  }
+
+  handleProjectDirectoryChange(payload) {
+    if (!payload || payload.projectId !== this.currentProject?.id) return;
+    if (payload.type === 'error') {
+      console.warn('Project directory watch error:', payload.error);
+      if (!this.projectWatchErrorShown) {
+        this.projectWatchErrorShown = true;
+        this.showNotification('Some project changes may require manual refresh', 'warning');
+      }
+      return;
+    }
+    if (payload.type !== 'changed') return;
+    this.projectWatchErrorShown = false;
+    this.scheduleAutomaticProjectRefresh();
+  }
+
+  async watchProjectDirectory(project) {
+    const api = window.electronAPI;
+    if (!project || typeof api?.watchProjectDirectory !== 'function') return false;
+    this.initializeProjectDirectoryAutoRefresh();
+    const projectPath =
+      project.dataFolderPath ||
+      (project.location && project.name ? ProjectUtils.joinPath(project.location, project.name) : null);
+    if (!projectPath) return false;
+
+    const generation = ++this.projectWatchGeneration;
+    try {
+      const result = await api.watchProjectDirectory(project.id, projectPath);
+      if (generation !== this.projectWatchGeneration || this.currentProject !== project) return false;
+      if (!result?.success) throw new Error(result?.error || 'Could not watch the project directory');
+      if (result.active === false) return false;
+      this.projectWatchProjectId = project.id;
+      this.projectWatchErrorShown = false;
+      this.scheduleAutomaticProjectRefresh(0);
+      return true;
+    } catch (error) {
+      if (generation !== this.projectWatchGeneration) return false;
+      this.projectWatchProjectId = null;
+      console.warn('Automatic project refresh is unavailable:', error);
+      if (!this.projectWatchErrorShown) {
+        this.projectWatchErrorShown = true;
+        this.showNotification('Automatic project refresh is unavailable; use manual refresh', 'warning');
+      }
+      return false;
+    }
+  }
+
+  stopProjectDirectoryWatch() {
+    this.projectWatchGeneration++;
+    this.projectWatchProjectId = null;
+    this.clearScheduledProjectRefresh();
+    this.projectRefreshQueued = false;
+    const api = window.electronAPI;
+    if (typeof api?.unwatchProjectDirectory !== 'function') return Promise.resolve();
+    return api.unwatchProjectDirectory().catch(error => {
+      console.warn('Could not stop the project directory watch:', error);
+    });
+  }
+
+  disposeProjectDirectoryAutoRefresh() {
+    this.projectWatchUnsubscribe?.();
+    this.projectWatchUnsubscribe = null;
+    if (this.projectWatchFocusHandler) {
+      window.removeEventListener('focus', this.projectWatchFocusHandler);
+      this.projectWatchFocusHandler = null;
+    }
+    return this.stopProjectDirectoryWatch();
+  }
+
+  clearScheduledProjectRefresh() {
+    clearTimeout(this.projectRefreshTimer);
+    this.projectRefreshTimer = null;
+  }
+
+  scheduleAutomaticProjectRefresh(delay = 450) {
+    if (!this.currentProject || this.projectWatchProjectId !== this.currentProject.id) return;
+    this.clearScheduledProjectRefresh();
+    this.projectRefreshTimer = setTimeout(() => {
+      this.projectRefreshTimer = null;
+      this.flushAutomaticProjectRefresh().catch(error => {
+        console.warn('Automatic project refresh failed:', error);
+      });
+    }, delay);
+  }
+
+  async flushAutomaticProjectRefresh() {
+    if (!this.currentProject || this.projectWatchProjectId !== this.currentProject.id) return false;
+    if (this.projectRefreshPromise) {
+      this.projectRefreshQueued = true;
+      return this.projectRefreshPromise;
+    }
+
+    const project = this.currentProject;
+    const task = (async () => {
+      await this.checkFilesExistence(false, { silent: true });
+      if (this.currentProject !== project) return false;
+      const refreshed = await this.scanAndAddNewFiles({ silent: true });
+      if (!refreshed || this.currentProject !== project) return false;
+      this.renderProjectTree();
+      this.renderProjectContent();
+      this.updateStatusBar(`Opened: ${project.name}`);
+      return true;
+    })();
+    this.projectRefreshPromise = task;
+    try {
+      return await task;
+    } catch (error) {
+      console.warn('Automatic project refresh failed:', error);
+      if (!this.projectWatchErrorShown) {
+        this.projectWatchErrorShown = true;
+        this.showNotification('Automatic project refresh failed; use manual refresh', 'warning');
+      }
+      return false;
+    } finally {
+      if (this.projectRefreshPromise === task) this.projectRefreshPromise = null;
+      if (this.projectRefreshQueued) {
+        this.projectRefreshQueued = false;
+        this.scheduleAutomaticProjectRefresh(50);
+      }
+    }
   }
 
   // ====== Project management features ======
@@ -634,13 +781,14 @@ class ProjectManagerWindow {
       this.addToRecentProjects(projectId);
     }
     const notified = this.notifyProjectChange(project);
+    const watched = this.watchProjectDirectory(project);
     this.expandedProjects.add(projectId);
     this.renderProjectTree();
     this.renderProjectContent();
     this.updateStatusBar();
     const saved = saveRecent ? this.persistence.saveProjects(null, true) : true;
     this.updateSaveButtonState();
-    return Promise.all([notified, saved]).then(([, ok]) => ok);
+    return Promise.all([notified, saved, watched]).then(([, ok]) => ok);
   }
 
   /**
@@ -1856,7 +2004,7 @@ class ProjectManagerWindow {
   }
 
   async refreshProjects() {
-    // If there's a current project, scan its directory and add new files/folders
+    // If there's a current project, scan its directory for new and updated files/folders
     if (this.currentProject && this.currentProject.location) {
       if (!(await this.scanAndAddNewFiles())) return;
       this.renderProjectTree();
@@ -2004,6 +2152,9 @@ class ProjectManagerWindow {
    * Manual refresh-button feature
    */
   async manualRefreshProjects() {
+    this.clearScheduledProjectRefresh();
+    this.projectRefreshQueued = false;
+    if (this.projectRefreshPromise) await this.projectRefreshPromise;
     if (!(await this.loadProjects())) return;
 
     // If a project is currently open, scan its folder for new files
@@ -2013,7 +2164,7 @@ class ProjectManagerWindow {
       await this.checkFilesExistence();
       if (this.currentProject !== project) return;
 
-      // Then scan for new files
+      // Then scan for new files and updated metadata
       if (!(await this.scanAndAddNewFiles())) return;
     }
 
@@ -2024,7 +2175,7 @@ class ProjectManagerWindow {
   /**
    * Check if files exist on disk and mark missing ones
    */
-  async checkFilesExistence(strict = false) {
+  async checkFilesExistence(strict = false, { silent = false } = {}) {
     if (!this.currentProject || !this.currentProject.files) {
       return;
     }
@@ -2098,15 +2249,15 @@ class ProjectManagerWindow {
       }
     }
 
-    if (missingCount > 0) {
+    if (missingCount > 0 && !silent) {
       this.showNotification(`Warning: ${missingCount} file(s) not found on disk (marked in red)`, 'warning');
     }
   }
 
   /**
-   * Scan the project folder and add new files and folders
+   * Scan the project folder for new files/folders and synchronize file metadata
    */
-  async scanAndAddNewFiles() {
+  async scanAndAddNewFiles({ silent = false } = {}) {
     if (!this.currentProject || !window.electronAPI || !window.electronAPI.scanProjectFolder) {
       console.warn('Cannot scan project folder: missing project or API');
       return;
@@ -2151,10 +2302,27 @@ class ProjectManagerWindow {
         const folders = new Set(project.folders.map(folder => JSON.stringify(folder.path)));
         const newFiles = (scanResult.newFiles || []).filter(file => !paths.has(this.getFileAbsolutePath(file)));
         const newFolders = (scanResult.newFolders || []).filter(folder => !folders.has(JSON.stringify(folder.path)));
+        const scannedFileStats = new Map((scanResult.scannedFiles || []).map(file => [file.absolutePath, file]));
+        let updatedFiles = 0;
+        for (const file of project.files) {
+          const stats = scannedFileStats.get(this.getFileAbsolutePath(file));
+          if (!stats || (file.size === stats.size && file.modified === stats.modified)) continue;
+          file.size = stats.size;
+          file.modified = stats.modified;
+          file.fileExists = true;
+          if (file.metadata?.fileSystem) {
+            file.metadata.fileSystem.size = stats.size;
+            file.metadata.fileSystem.modified = stats.modified;
+          }
+          updatedFiles++;
+        }
         const totalNewItems = newFiles.length + newFolders.length;
+        const totalChanges = totalNewItems + updatedFiles;
 
-        if (totalNewItems > 0) {
-          console.log(`🆕 Found ${newFiles.length} new files and ${newFolders.length} new folders`);
+        if (totalChanges > 0) {
+          console.log(
+            `🆕 Found ${newFiles.length} new files, ${newFolders.length} new folders and ${updatedFiles} updated files`
+          );
 
           // Add new files to the project
           newFiles.forEach(file => {
@@ -2214,21 +2382,22 @@ class ProjectManagerWindow {
           console.log(`📊 Scan Summary:`, {
             newFiles: newFiles.length,
             newFolders: newFolders.length,
+            updatedFiles,
             totalAdded: totalNewItems,
             projectPath: projectPath,
           });
         } else {
           console.log('✅ No new files or folders found during scan');
-          this.showNotification('No new files or folders found in project directory', 'info');
+          if (!silent) this.showNotification('No new files or folders found in project directory', 'info');
         }
         return true;
       } else {
         console.error('Failed to scan project folder:', scanResult.error);
-        this.showNotification(`Failed to scan project folder: ${scanResult.error}`, 'error');
+        if (!silent) this.showNotification(`Failed to scan project folder: ${scanResult.error}`, 'error');
       }
     } catch (error) {
       console.error('Error during enhanced project folder scan:', error);
-      this.showNotification(`Error scanning project folder: ${error.message}`, 'error');
+      if (!silent) this.showNotification(`Error scanning project folder: ${error.message}`, 'error');
     }
     return false;
   }
@@ -3134,6 +3303,7 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
     }
 
     const projectName = this.currentProject.name;
+    const unwatch = this.stopProjectDirectoryWatch();
     this.currentProject.isCurrentlyOpen = false;
     this.currentProject = null;
     this.resetProjectSelection();
@@ -3149,7 +3319,7 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
     this.updateSaveButtonState();
     this.updateStatusBar('Ready');
     if (showMessage) this.showNotification(`Project "${projectName}" closed`, 'info');
-    return cleared;
+    return Promise.all([cleared, unwatch]);
   }
 
   resetProjectSelection() {

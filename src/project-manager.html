@@ -868,6 +868,7 @@
       // Clean up resources when the window closes
       window.addEventListener('beforeunload', async () => {
         if (projectManagerWindow) {
+          projectManagerWindow.disposeProjectDirectoryAutoRefresh();
           console.log('🔓 Releasing all file locks before window close...');
           await projectManagerWindow.unlockAllProjectFiles();
         }
