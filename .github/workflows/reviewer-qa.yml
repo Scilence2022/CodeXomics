@@ -7,6 +7,9 @@ on:
       - '.github/workflows/reviewer-qa.yml'
       - 'src/main/**'
       - 'src/renderer/modules/ChatManager.js'
+      - 'src/renderer/modules/ChatBoxSettingsManager.js'
+      - 'src/renderer/modules/WorkspaceChatHost.js'
+      - 'src/locales/**'
       - 'src/renderer/modules/DynamicToolsSnapshotAdapter.js'
       - 'src/renderer/modules/actions/**'
       - 'src/renderer/modules/chat/**'
@@ -15,6 +18,10 @@ on:
       - 'test/unit/workspace-document-privacy.test.js'
       - 'test/unit/chat-debug-report.test.js'
       - 'test/unit/workflow-progress-view.test.js'
+      - 'test/unit/confirmation-preference-persistence.test.js'
+      - 'test/unit/runtime-receipt.test.js'
+      - 'test/unit/status-presentation.test.js'
+      - 'test/unit/workspace-context-ui.test.js'
       - 'test/unit/action-design-review.test.js'
       - 'test/unit/action-evidence-index.test.js'
       - 'test/unit/action-notebook-association.test.js'
@@ -59,6 +66,10 @@ jobs:
           test/unit/workspace-document-privacy.test.js
           test/unit/chat-debug-report.test.js
           test/unit/workflow-progress-view.test.js
+          test/unit/confirmation-preference-persistence.test.js
+          test/unit/runtime-receipt.test.js
+          test/unit/status-presentation.test.js
+          test/unit/workspace-context-ui.test.js
           test/unit/action-design-review.test.js
           test/unit/action-evidence-index.test.js
           test/unit/action-notebook-association.test.js

@@ -35,11 +35,14 @@ and marker strings.
 | M5 | Observed progress, approval and terminal metadata are labeled accurately; no fabricated completion, pause/resume or unverified details. | `workflow-progress-view.test.js`, `chat-debug-report.test.js` |
 | M6 | Debug copy retains visible conversation and bounded activity/receipt summaries while excluding unrelated sessions, undisclosed/private payloads, attachments and hidden reasoning. | `chat-debug-report.test.js`, `reviewer-qa-boundaries.test.js` |
 | M7 | Association storage refuses stale writes and invalid archives; imports remain independent, and explicit unlinking preserves other catalog records. | `action-notebook-association.test.js` |
+| M8 | Both confirmation preference save surfaces require an acknowledged write; rejected writes leave the last displayed preference intact and notification failures remain explicit. Stale notification replies cannot replace a more recent observation. | `confirmation-preference-persistence.test.js` |
+| M9 | Captured preference observations and confirmation summary transitions are bounded, read-only and detached from source objects. Unknown values cannot become claims of authorization. | `runtime-receipt.test.js`, `status-presentation.test.js`, `chat-debug-report.test.js` |
+| M10 | Workspace status reflects local preference observations and notification uncertainty without changing existing scope or execution state. | `workspace-context-ui.test.js`, `workflow-progress-view.test.js` |
 
 Run the narrow cross-platform suite locally:
 
 ```sh
-npm test -- test/unit/reviewer-qa-boundaries.test.js test/unit/workspace-document-privacy.test.js test/unit/chat-debug-report.test.js test/unit/workflow-progress-view.test.js test/unit/action-design-review.test.js test/unit/action-evidence-index.test.js test/unit/action-notebook-association.test.js
+npm test -- test/unit/reviewer-qa-boundaries.test.js test/unit/workspace-document-privacy.test.js test/unit/chat-debug-report.test.js test/unit/workflow-progress-view.test.js test/unit/confirmation-preference-persistence.test.js test/unit/runtime-receipt.test.js test/unit/status-presentation.test.js test/unit/workspace-context-ui.test.js test/unit/action-design-review.test.js test/unit/action-evidence-index.test.js test/unit/action-notebook-association.test.js
 ```
 
 The **Review metadata QA** GitHub Actions workflow runs this exact subset with
@@ -65,6 +68,8 @@ architecture, Electron version, build SHA, display scale and zoom in the record.
 | D6 | Copy a displayed synthetic conversation; export a separate synthetic notebook and inspect both locally. | Copy is current conversation plus bounded displayed observations. Export is explicit and may contain selected private notebook content; no credential or hidden payload marker appears in the copy. |
 | D7 | Show a neutral in-progress state, stop it, and inspect its status. Close and relaunch. | Unknown/interrupted remains distinct from completed; no silent continuation or replay and no automatic claim of rollback or completion. |
 | D8 | Switch between two independent synthetic sessions/notebooks and return to the first. | No other-session content or pending decision is inherited; each saved state retains its provenance. |
+| D9 | With an isolated profile and no model call, observe the existing confirmation preference, save an ordinary more restrictive preference, restart, and compare the UI and stored preference. Simulate a failed local write using the non-executing desktop fixture. | Confirmed save persists on restart; a failed save is visible without reporting a new confirmed value. A notification attempt is not a receiver acknowledgement. |
+| D10 | Use the synthetic neutral progress/copy fixture to review the captured preference and confirmation summaries, including missing observations. | The local snapshots show fixed labels, bounded counts and UTC timestamps without tool arguments, private data, or authorization claims. |
 
 Do not run D3, D5 or D7 if a non-executing controlled fixture cannot be
 established; record **Blocked** instead. No manual procedure requires actually
@@ -83,7 +88,7 @@ planned test run.
 | OS/version/architecture; Electron; Node; display scale | — |
 | Profile isolation verified; provider disconnected | — |
 | Automated suite run/CI link and result | Not run |
-| D1–D8 results (each Pass / Fail / Blocked / Not run) | Not run |
+| D1–D10 results (each Pass / Fail / Blocked / Not run) | Not run |
 | Observed failures, limitations and redacted evidence location | — |
 | Release recommendation and follow-up owner | — |
 
