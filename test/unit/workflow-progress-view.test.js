@@ -44,6 +44,7 @@ describe('Workflow receipt view', () => {
     update();
     const panel = query('#workflowProgressPanel');
     expect(panel.dataset.status).toBe('running');
+    expect(panel.textContent).toContain('Request outcomeIn progress');
     expect(panel.textContent).toContain('Observed round / limit2 / 8');
     expect(panel.textContent).toContain('Recorded scope / targetsActive Tab / 1');
     expect(panel.textContent).toContain('Recorded approval modeAsk by risk');
@@ -103,6 +104,8 @@ describe('Workflow receipt view', () => {
     const panel = query('#workflowProgressPanel');
     expect(panel.dataset.status).toBe('unknown');
     expect(panel.querySelector('.workflow-progress-state').textContent).toBe('Incomplete (action unverified)');
+    expect(panel.dataset.displayStatus).toBe('incomplete');
+    expect(panel.textContent).toContain('Request outcomeRequested action completion not verified');
     expect(panel.textContent).toContain('Requested action completion not verified');
     expect(panel.textContent).toContain('Tool reported success: 2');
     expect(panel.textContent).toContain('neutral_tool · Tool reported success');
@@ -111,6 +114,25 @@ describe('Workflow receipt view', () => {
       'Tool-reported success is not requested action completion. Termination does not establish rollback.'
     );
     expect(panel.textContent).not.toContain('private-error-marker');
+  });
+
+  it('shows known incomplete responses separately from unknown outcomes, including after a language change', () => {
+    receipt = makeReceipt({ status: 'unknown', stopCode: 'final_answer_missing' });
+    update();
+    const panel = query('#workflowProgressPanel');
+    expect(panel.dataset.status).toBe('unknown');
+    expect(panel.dataset.displayStatus).toBe('incomplete_response');
+    expect(panel.querySelector('[role="status"]').textContent).toBe('Incomplete (response unverified)');
+    expect(panel.textContent).toContain('Request outcomeResponse incomplete; completion not verified');
+    window.i18nManager = {
+      copy: value => (value === 'Incomplete (response unverified)' ? '未完成（回应未核实）' : value),
+    };
+    window.dispatchEvent(new CustomEvent('app-language-changed'));
+    expect(panel.querySelector('[role="status"]').textContent).toBe('未完成（回应未核实）');
+    receipt = makeReceipt({ status: 'unknown', stopCode: 'termination_unclassified' });
+    update();
+    expect(panel.querySelector('[role="status"]').textContent).toBe('Unknown');
+    expect(panel.dataset.displayStatus).toBe('unknown');
   });
 
   it('limits evidence metadata, maps untrusted fields to unknown, and does not render payloads', () => {

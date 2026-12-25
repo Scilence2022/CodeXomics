@@ -1,5 +1,18 @@
 {
   "messages": {
+    "In progress": "进行中",
+    "Loading source": "正在加载来源",
+    "Incomplete (response unverified)": "未完成（回应未核实）",
+    "Request outcome": "请求结果状态",
+    "Response incomplete; completion not verified": "回应不完整；完成状态未核实",
+    "Matches supplied reference": "与提供的参考一致",
+    "Differs from supplied reference": "与提供的参考不一致",
+    "Current source unverified": "当前来源未核实",
+    "Recorded source-run reference (not rechecked)": "已记录运行引用（未重新核查）",
+    "Unverified report reference": "未核实报告引用",
+    "Linked chat": "已关联对话",
+    "Missing or outside-project chat reference (not resolved).": "缺失或项目外对话引用（未解析）。",
+    "No linked chat recorded.": "未记录关联对话。",
     "Tool policy stopped execution": "工具策略已停止执行",
     "Duplicate request limit reached": "达到重复请求上限",
     "Execution failed": "执行失败",

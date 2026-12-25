@@ -126,6 +126,7 @@ describe('current ChatBox debug copy', () => {
     expect(result).toContain('Status: unknown (incomplete; requested action completion not verified)');
     expect(result).toContain('Stop code: requested_action_unverified');
     expect(result).toContain('Requested action completion: not verified.');
+    expect(result).toContain('Request outcome: Requested action completion not verified');
     expect(result).toContain('reported tool success: 2');
     expect(result).toContain('neutral_tool · reported tool success · round 1');
     expect(result).toContain('error category unsupported_document_format');

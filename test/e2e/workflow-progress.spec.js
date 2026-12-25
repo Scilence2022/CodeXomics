@@ -67,6 +67,8 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     const panel = chat.locator('#workflowProgressPanel');
     await expect(panel).toHaveAttribute('data-status', 'running');
     await expect(panel).toContainText('Observed round / limit');
+    await expect(panel).toContainText('Request outcome');
+    await expect(panel).toContainText('In progress');
     await expect(panel).toContainText('Pause and resume are unavailable');
     await expect(panel.locator('button')).toHaveCount(0);
     await chat.evaluate(async () => {
@@ -95,6 +97,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     expect(debugCopy).toContain('Hello; say hello without tools.');
     expect(debugCopy).toContain('Latest observed runtime receipt');
     expect(debugCopy).toContain('Stop code: final_response');
+    expect(debugCopy).toContain('Request outcome: Final response reported');
     expect(debugCopy).toContain(
       'Tool-reported success is not requested action completion. Termination does not establish rollback.'
     );

@@ -82,3 +82,35 @@ describe('read-only source identity for action previews', () => {
     expect(Source.capture(browser).status).toBe('unavailable');
   });
 });
+
+describe('recorded display references', () => {
+  it('cannot match two absent or loading identities', () => {
+    const absent = Source.capture(null);
+    expect(Source.matches(absent, null)).toBe(false);
+    expect(Source.referenceStatus(absent, absent)).toBe('unverified_reference');
+    const browser = fixture();
+    browser.fileManager.isLoadingFile = true;
+    const loading = Source.capture(browser);
+    expect(Source.matches(loading, browser)).toBe(false);
+  });
+
+  it('labels reference comparisons without inferring a report origin', () => {
+    const referenced = {
+      contextId: 'context-a',
+      recordId: 'record-a',
+      status: 'verified',
+      windowId: 'window-a',
+      viewId: 'view-a',
+      projectId: null,
+      loadId: 'load-a',
+    };
+    expect(Source.referenceStatus(undefined, referenced)).toBe('not_recorded');
+    expect(Source.referenceStatus(referenced, { ...referenced })).toBe('current_reference');
+    expect(Source.referenceStatus(referenced, { ...referenced, status: 'loading' })).toBe('source_loading');
+    expect(Source.referenceStatus(referenced, null)).toBe('source_unavailable');
+    expect(Source.referenceStatus(referenced, { ...referenced, contextId: 'context-b' })).toBe('expired_reference');
+    expect(Source.referenceStatus(referenced, { ...referenced, loadId: 'load-b' })).toBe('expired_reference');
+    expect(Source.referenceStatus(referenced, { ...referenced, status: 'unverified' })).toBe('unverified_reference');
+    expect(Source.referenceStatus({ status: 'verified' }, referenced)).toBe('unverified_reference');
+  });
+});
