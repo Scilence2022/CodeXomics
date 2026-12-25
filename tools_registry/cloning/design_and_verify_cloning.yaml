@@ -58,9 +58,16 @@ parameters:
         - type: object
     method:
       type: string
-      enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate', 'mutagenesis']
+      enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate', 'mutagenesis', 'oligo_annealing']
       default: 'auto'
-      description: 'Preferred cloning method, "mutagenesis" for closed-loop site-directed mutagenesis, or "auto" to select the highest-scoring feasible strategy.'
+      description: 'Preferred cloning method ("oligo_annealing" for CRISPR sgRNA/linker duplexes, "mutagenesis" for SDM, or "auto" to select the highest-scoring feasible strategy).'
+    spacerSequence:
+      type: string
+      description: 'Short 12-120 bp spacer/guide/linker DNA sequence for oligo_annealing mode (e.g. 20-nt CRISPR sgRNA spacer).'
+    prependGForU6:
+      type: boolean
+      default: false
+      description: 'For oligo_annealing (CRISPR sgRNA): automatically prepend a 5-prime G if the spacer does not start with G for U6/H1 Pol III transcription.'
     parts:
       type: array
       description: 'Optional array of 2..8 ordered insert SequenceRefs for multi-part Golden Gate or NEBuilder/Gibson assembly into vector.'
@@ -138,5 +145,6 @@ relationships:
     - verify_cloning_construct
   follow_up:
     - open_construct_in_tab
+    - export_cloning_protocol
     - simulate_gel_electrophoresis
     - save_primer

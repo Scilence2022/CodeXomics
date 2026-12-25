@@ -43,6 +43,7 @@ const READ_ONLY_TOOL_NAMES = Object.freeze(
     'verify_cloning_construct',
     'design_and_verify_cloning',
     'domesticate_sequence',
+    'export_cloning_protocol',
     'read_document',
     'observe_ui',
     'kb_search',

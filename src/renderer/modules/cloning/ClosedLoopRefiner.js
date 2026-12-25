@@ -1317,6 +1317,222 @@ class ClosedLoopRefiner {
       verification: final.verification,
     };
   }
+
+  /**
+   * Closed-loop annealed oligo duplex cloning (CRISPR sgRNA, shRNA, short tags/linkers)
+   * into a Type IIS (e.g., BbsI, BsmBI, BsaI) or dual-enzyme linearized vector.
+   *
+   * 1. Digests the circular vector to determine exact left/right sticky overhangs.
+   * 2. Optionally prepends a 5'-G for U6/H1 Pol III transcription if missing (prependGForU6).
+   * 3. Designs top & bottom oligos carrying exact complementary sticky-end overhangs.
+   * 4. Independently simulates oligo annealing (`CloningOperations.annealOligos`) and
+   *    verifies end compatibility (`CloningOperations.compatibleEnds`) + circular ligation.
+   * 5. Runs 6-gate verification (including residual Type IIS site removal & hairpin checks).
+   */
+  static runOligoAnnealing({
+    vector,
+    spacerSequence,
+    insertName = 'oligo_insert',
+    enzymes = ['BbsI'],
+    prependGForU6 = false,
+    database = null,
+  } = {}) {
+    const { Cloning, Designer, Verifier } = this._getDeps();
+    const db = database || Cloning.enzymeDatabase();
+
+    const vecSeq = Cloning.cleanSequence(vector?.sequence || vector, 'Vector');
+    const vecTopology = vector?.topology || 'circular';
+    const vecFeatures = Array.isArray(vector?.features) ? vector.features.map(f => ({ ...f })) : [];
+    const vecName = vector?.name || 'vector';
+
+    let core = Cloning.cleanSequence(spacerSequence, 'Spacer / oligo insert');
+    if (core.length < 12 || core.length > 120) {
+      throw new Error(`Oligo annealing insert must be 12–120 bp (got ${core.length} bp).`);
+    }
+
+    const enzymeList = Array.isArray(enzymes) ? enzymes.filter(Boolean) : [enzymes || 'BbsI'];
+    const actionsTaken = [];
+
+    let prependedG = false;
+    if (prependGForU6 && !core.startsWith('G')) {
+      core = `G${core}`;
+      prependedG = true;
+      actionsTaken.push('Prepended 5′-G to spacer for efficient U6/H1 Pol III transcription initiation.');
+    }
+
+    const digest = Cloning.digest(vecSeq, enzymeList, {
+      topology: vecTopology,
+      database: db,
+      features: vecFeatures,
+    });
+    if (digest.fragments.length < 1) {
+      throw new Error(`Vector digestion with ${enzymeList.join(' + ')} yielded no fragments.`);
+    }
+
+    // Select the vector backbone (marker-bearing or largest fragment)
+    const backbone =
+      digest.fragments.length === 1
+        ? digest.fragments[0]
+        : Cloning._selectBackboneFragment(digest.fragments, 'marker');
+    const vecRight = backbone.rightEnd; // meets duplex leftEnd
+    const vecLeft = backbone.leftEnd; // meets duplex rightEnd
+
+    // Build top & bottom oligos with exact complementary sticky ends
+    let topOligo = core;
+    let bottomOligo = Cloning.reverseComplement(core);
+    let leftOverhangTop = '';
+    let rightOverhangBottom = '';
+
+    // Left junction (vecRight <-> duplex.leftEnd)
+    if (vecRight.len > 0) {
+      if (vecRight.strand === 'bottom') {
+        // Vector has 5' bottom overhang -> duplex needs 5' top overhang = RC(vecRight.seq)
+        leftOverhangTop = Cloning.reverseComplement(vecRight.seq);
+        topOligo = leftOverhangTop + topOligo;
+      } else if (vecRight.strand === 'top') {
+        // Vector has 3' top overhang -> duplex needs 3' bottom overhang = RC(vecRight.seq)
+        bottomOligo = bottomOligo + Cloning.reverseComplement(vecRight.seq);
+      }
+    }
+
+    // Right junction (duplex.rightEnd <-> vecLeft)
+    if (vecLeft.len > 0) {
+      if (vecLeft.strand === 'top') {
+        // Vector has 5' top overhang -> duplex needs 5' bottom overhang = RC(vecLeft.seq)
+        rightOverhangBottom = Cloning.reverseComplement(vecLeft.seq);
+        bottomOligo = rightOverhangBottom + bottomOligo;
+      } else if (vecLeft.strand === 'bottom') {
+        // Vector has 3' bottom overhang -> duplex needs 3' top overhang = RC(vecLeft.seq)
+        topOligo = topOligo + Cloning.reverseComplement(vecLeft.seq);
+      }
+    }
+
+    // Independent Step 1: Simulate oligo annealing
+    const duplex = Cloning.annealOligos({ oligo1: topOligo, oligo2: bottomOligo }, {});
+    const leftCompatible = Cloning.endsPair(vecRight, duplex.leftEnd).compatible;
+    const rightCompatible = Cloning.endsPair(duplex.rightEnd, vecLeft).compatible;
+    if (!leftCompatible || !rightCompatible) {
+      throw new Error(
+        `Designed oligo duplex overhangs (L:${duplex.leftEnd.seq || 'blunt'}, R:${duplex.rightEnd.seq || 'blunt'}) ` +
+          `are incompatible with digested vector ends.`
+      );
+    }
+
+    // Independent Step 2: Simulate circular ligation (backbone.top already includes vecLeft 5' top bases & excludes vecRight 5' bottom bases)
+    const insertStart1 = backbone.top.length + leftOverhangTop.length + 1;
+    const constructSeq = backbone.top + topOligo;
+    const insertEnd1 = insertStart1 + core.length - 1;
+
+    const features = [
+      ...(backbone.features || []),
+      {
+        type: 'misc_feature',
+        name: insertName,
+        start: insertStart1,
+        end: insertEnd1,
+        strand: 1,
+        qualifiers: {
+          note: `Annealed oligo insert (${enzymeList.join('+')}${prependedG ? ', +5′-G' : ''})`,
+        },
+      },
+    ];
+
+    const residualCuts = Cloning.findCuts(constructSeq, enzymeList, db, { topology: 'circular' });
+    const nonDirectional = vecLeft.len === vecRight.len && vecLeft.seq === vecRight.seq && vecLeft.strand !== vecRight.strand;
+    const warnings = [];
+    if (nonDirectional) {
+      warnings.push('Vector ends are symmetric; oligo duplex can insert in either orientation unless asymmetric overhangs are used.');
+    }
+    if (residualCuts.length > 0 && enzymeList.some(e => db[e]?.typeIIs)) {
+      warnings.push(
+        `Construct retains ${residualCuts.length} ${enzymeList.join('/')} site(s) — verify spacer does not introduce an internal Type IIS site.`
+      );
+    }
+
+    const construct = {
+      name: `${vecName}_${insertName}_oligo`,
+      sequence: constructSeq,
+      topology: 'circular',
+      features,
+      insertInterval: { start: insertStart1, end: insertEnd1, length: core.length },
+      nonDirectional,
+      vectorSelfLigationRisk: nonDirectional,
+      residualSiteCount: residualCuts.length,
+      summary: [
+        `Circular construct ${constructSeq.length.toLocaleString()} bp (${vecName} + ${insertName} annealed duplex)`,
+        `Top oligo (${topOligo.length} nt): 5′-${topOligo}-3′ | Bottom oligo (${bottomOligo.length} nt): 5′-${bottomOligo}-3′`,
+        `Duplex core Tm: ${duplex.tm ?? '?'}°C · Overhangs L:${duplex.leftEnd.seq || 'blunt'} / R:${duplex.rightEnd.seq || 'blunt'}`,
+      ],
+      detail: [
+        `Vector digested with ${enzymeList.join(' + ')} → backbone ${backbone.top.length} bp`,
+        `Annealed duplex verified compatible at both left and right ends`,
+      ],
+      warnings,
+    };
+
+    const topTm = Number(Designer.calculateTm(core).toFixed(2));
+    const oligoPair = {
+      forward: {
+        role: 'top_oligo',
+        sequence: topOligo,
+        fivePrimeTail: leftOverhangTop,
+        annealingSequence: core,
+        length: topOligo.length,
+        tm: topTm,
+        gcContent: Number((((topOligo.match(/[GC]/g) || []).length / topOligo.length) * 100).toFixed(1)),
+      },
+      reverse: {
+        role: 'bottom_oligo',
+        sequence: bottomOligo,
+        fivePrimeTail: rightOverhangBottom,
+        annealingSequence: Cloning.reverseComplement(core),
+        length: bottomOligo.length,
+        tm: topTm,
+        gcContent: Number((((bottomOligo.match(/[GC]/g) || []).length / bottomOligo.length) * 100).toFixed(1)),
+      },
+      tmDifference: 0,
+      duplexTm: duplex.tm,
+    };
+
+    const verification = Verifier.verify({
+      construct,
+      method: 'oligo_annealing',
+      vector: { sequence: vecSeq, topology: vecTopology },
+      insert: { sequence: core },
+      expectedTopology: 'circular',
+      enzymes: enzymeList,
+      database: db,
+    });
+
+    actionsTaken.push(
+      `Designed ${topOligo.length}-nt / ${bottomOligo.length}-nt complementary oligos matching ${enzymeList.join('+')} sticky ends and verified duplex ligation.`
+    );
+
+    return {
+      success: Boolean(verification.passed),
+      status: verification.status,
+      method: 'oligo_annealing',
+      enzymes: enzymeList,
+      prependedG,
+      repaired: prependedG,
+      totalIterations: 1,
+      iterations: [
+        {
+          iteration: 1,
+          method: 'oligo_annealing',
+          status: verification.status,
+          failCount: verification.failCount,
+          warnCount: verification.warnCount,
+          diagnostics: verification.diagnostics.map(d => d.code),
+          actionsTaken,
+        },
+      ],
+      construct,
+      primers: oligoPair,
+      duplex,
+      verification,
+    };
+  }
 }
 
 if (typeof window !== 'undefined') window.ClosedLoopRefiner = ClosedLoopRefiner;

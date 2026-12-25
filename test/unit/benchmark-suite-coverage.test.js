@@ -100,6 +100,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
     'Autonomous closed-loop design-simulate-verify-refine tool covered by cloning-closed-loop fault-injection tests.',
   domesticate_sequence:
     'Synonymous restriction-site domestication tool covered by cloning-closed-loop unit tests.',
+  export_cloning_protocol:
+    'Wet-lab bench protocol and CSV oligo order sheet exporter covered by cloning-closed-loop unit tests.',
   list_cloning_constructs:
     'Session cloning construct inventory tool covered by cloning-closed-loop unit tests.',
   get_cloning_construct:

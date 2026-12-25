@@ -56,6 +56,7 @@ const TOOL_NAMES = {
     DESIGN_CLONING_PRIMERS: 'design_cloning_primers',
     DESIGN_VERIFICATION_PRIMERS: 'design_verification_primers',
     DOMESTICATE_SEQUENCE: 'domesticate_sequence',
+    EXPORT_CLONING_PROTOCOL: 'export_cloning_protocol',
     GET_CLONING_CONSTRUCT: 'get_cloning_construct',
     LIST_CLONING_CONSTRUCTS: 'list_cloning_constructs',
     OPEN_CONSTRUCT_IN_TAB: 'open_construct_in_tab',

@@ -42,7 +42,7 @@ inputs:
     default: ''
   method:
     type: string
-    description: Cloning method (auto, restriction_insertion, nebuilder, gibson, golden_gate, in_fusion, mutagenesis)
+    description: Cloning method (auto, restriction_insertion, nebuilder, gibson, golden_gate, in_fusion, mutagenesis, oligo_annealing)
     default: auto
   parts:
     type: array
@@ -165,6 +165,8 @@ agent_notes: |
     homology arm adjustment, or strategy escalation to NEBuilder HiFi).
   - For multi-part cloning (2-8 fragments), pass `parts` to `design_and_verify_cloning` with `method: 'golden_gate'` or `'nebuilder'`; internal Type IIS sites are domesticated automatically.
   - For site-directed mutagenesis (point mutations, codon substitutions like `K42A`, insertions, or deletions), pass `method: 'mutagenesis'` and `mutationSpec` (or `aaMutation`) to `design_and_verify_cloning`.
+  - For CRISPR sgRNA / shRNA / short linker oligo duplex cloning into BbsI/BsmBI/dual-enzyme vectors, pass `method: 'oligo_annealing'`, `spacerSequence`, and optionally `prependGForU6: true`.
+  - Call `export_cloning_protocol` with the returned `constructId` to produce a bench-ready wet-lab Markdown protocol and CSV oligo ordering sheet.
   - Use `design_verification_primers` when the user asks specifically for colony PCR or Sanger sequencing primers for an existing recombinant construct.
   - If design_and_verify_cloning reports strategyEscalated=true or remaining warnings (such as
     NON_DIRECTIONAL_RISK or VECTOR_SELF_LIGATION_RISK), clearly communicate the wet-lab mitigation

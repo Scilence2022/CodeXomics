@@ -327,7 +327,7 @@ class ToolCapabilityPolicy {
       },
 
       cloning_artifacts: {
-        tools: ['list_cloning_constructs', 'get_cloning_construct'],
+        tools: ['list_cloning_constructs', 'get_cloning_construct', 'export_cloning_protocol'],
         policy: 'always_allowed',
       },
 

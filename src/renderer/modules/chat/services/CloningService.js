@@ -36,6 +36,10 @@ class CloningService {
       typeof window !== 'undefined' && window.ClosedLoopRefiner
         ? window.ClosedLoopRefiner
         : require('../../cloning/ClosedLoopRefiner');
+    const CloningProtocolGenerator =
+      typeof window !== 'undefined' && window.CloningProtocolGenerator
+        ? window.CloningProtocolGenerator
+        : require('../../cloning/CloningProtocolGenerator');
     return {
       CloningOperations,
       PrimerDesigner,
@@ -43,6 +47,7 @@ class CloningService {
       CloningStrategyPlanner,
       CloningVerificationEngine,
       ClosedLoopRefiner,
+      CloningProtocolGenerator,
     };
   }
 
@@ -354,9 +359,99 @@ class CloningService {
   // --- design_and_verify_cloning (Autonomous Closed-Loop Tool: Single-Insert, Multi-Part, or SDM) ---
 
   async designAndVerifyCloning(params = {}) {
-    const { ClosedLoopRefiner } = this._getModules();
+    const { ClosedLoopRefiner, CloningProtocolGenerator } = this._getModules();
     const vectorRef = params.vector || (params.vectorChromosome ? { chromosome: params.vectorChromosome } : null);
     const vector = this._resolveRef(vectorRef, 'vector');
+
+    // Mode 0: Closed-loop Oligo Annealing (CRISPR sgRNA / shRNA / short linker duplex cloning)
+    if (params.method === 'oligo_annealing' || params.spacerSequence) {
+      const spacer = params.spacerSequence || params.insertSequence || params.insert?.sequence;
+      if (!spacer) throw new Error('spacerSequence (or insertSequence) is required for oligo_annealing.');
+      const oligoRes = ClosedLoopRefiner.runOligoAnnealing({
+        vector,
+        spacerSequence: spacer,
+        insertName: params.insertName || params.name || 'sgRNA_insert',
+        enzymes: params.enzymes || (params.ggEnzyme ? [params.ggEnzyme] : ['BbsI']),
+        prependGForU6: Boolean(params.prependGForU6),
+      });
+
+      let artifact = null;
+      if (oligoRes.construct?.sequence) {
+        const label = params.insertName || 'oligo';
+        const primerEntries = [
+          {
+            role: 'top_oligo',
+            name: `${label}_top`,
+            sequence: oligoRes.primers.forward.sequence,
+            fivePrimeTail: oligoRes.primers.forward.fivePrimeTail,
+            tm: oligoRes.primers.forward.tm,
+          },
+          {
+            role: 'bottom_oligo',
+            name: `${label}_bottom`,
+            sequence: oligoRes.primers.reverse.sequence,
+            fivePrimeTail: oligoRes.primers.reverse.fivePrimeTail,
+            tm: oligoRes.primers.reverse.tm,
+          },
+        ];
+        artifact = this.store.save({
+          name: params.name || `${vector.name}_${label}_oligo`,
+          sequence: oligoRes.construct.sequence,
+          topology: oligoRes.construct.topology,
+          operation: 'oligo_annealing',
+          features: oligoRes.construct.features || [],
+          primers: primerEntries,
+          parentIds: vector.sourceId && this.store.get(vector.sourceId) ? [vector.sourceId] : [],
+          summary: oligoRes.construct.summary || [],
+          detail: oligoRes.construct.detail || [],
+          warnings: oligoRes.construct.warnings || [],
+          metadata: {
+            insertInterval: oligoRes.construct.insertInterval || null,
+            enzymes: oligoRes.enzymes,
+            vectorLengthBp: vector.sequence.length,
+          },
+          verificationReport: oligoRes.verification,
+          iterations: oligoRes.iterations,
+        });
+      }
+
+      const protocol = artifact
+        ? CloningProtocolGenerator.generate({
+            construct: artifact,
+            method: 'oligo_annealing',
+            vectorLengthBp: vector.sequence.length,
+            insertLengthBp: oligoRes.construct.insertInterval?.length,
+            primers: artifact.primers,
+            verificationReport: oligoRes.verification,
+            enzymes: oligoRes.enzymes,
+          })
+        : null;
+
+      return {
+        success: oligoRes.success,
+        status: oligoRes.status,
+        constructId: artifact?.constructId || null,
+        sha256: artifact?.sha256 || null,
+        constructName: artifact?.name || null,
+        constructLength: artifact?.length || null,
+        constructTopology: artifact?.topology || null,
+        method: 'oligo_annealing',
+        enzymes: oligoRes.enzymes,
+        prependedG: oligoRes.prependedG,
+        repaired: oligoRes.repaired,
+        totalIterations: oligoRes.totalIterations,
+        iterations: oligoRes.iterations,
+        primers: oligoRes.primers,
+        verification: oligoRes.verification,
+        wetLabProtocol: protocol
+          ? {
+              recommendedTaC: protocol.recommendedTaC,
+              oligoCount: protocol.oligoCount,
+              stepCount: protocol.steps.length,
+            }
+          : null,
+      };
+    }
 
     // Mode A: Closed-loop Site-Directed Mutagenesis (SDM)
     if (params.method === 'mutagenesis' || params.mutationSpec || params.aaMutation) {
@@ -395,6 +490,10 @@ class CloningService {
           primers: primerEntries,
           parentIds: vector.sourceId && this.store.get(vector.sourceId) ? [vector.sourceId] : [],
           summary: sdm.construct.summary || [],
+          metadata: {
+            vectorLengthBp: vector.sequence.length,
+            mutation: sdm.mutation,
+          },
           verificationReport: sdm.verification,
           iterations: sdm.iterations,
         });
@@ -477,6 +576,11 @@ class CloningService {
           summary: multi.construct.summary || [],
           detail: multi.construct.detail || [],
           warnings: multi.construct.warnings || [],
+          metadata: {
+            vectorLengthBp: vector.sequence.length,
+            partCount: multi.partCount,
+            enzymes: multi.method === 'golden_gate' ? [params.ggEnzyme || 'BsaI'] : [],
+          },
           verificationReport: multi.verification,
           iterations: multi.iterations,
         });
@@ -582,6 +686,11 @@ class CloningService {
         metadata: {
           insertInterval:
             loopResult.construct.insertInterval || loopResult.verificationPrimers?.insertInterval || null,
+          vectorLengthBp: vector.sequence.length,
+          insertLengthBp: insert.sequence.length,
+          ampliconLengthBp: loopResult.pcrAmplicon?.length || insert.sequence.length,
+          enzymes: params.enzymes || (params.ggEnzyme ? [params.ggEnzyme] : []),
+          verificationPrimers: loopResult.verificationPrimers || null,
         },
         verificationReport: loopResult.verification,
         iterations: loopResult.iterations,
@@ -659,6 +768,54 @@ class CloningService {
         readLength: params.readLength || 600,
       }),
     };
+  }
+
+  // --- export_cloning_protocol ---
+
+  async exportCloningProtocol(params = {}) {
+    const { CloningProtocolGenerator } = this._getModules();
+    if (!params.constructId) {
+      throw new Error('constructId is required to export a wet-lab cloning protocol.');
+    }
+    const record = this.store.get(params.constructId);
+    if (!record) {
+      return { success: false, error: `Construct "${params.constructId}" not found.` };
+    }
+    const protocol = CloningProtocolGenerator.generate({
+      construct: record,
+      method: params.method || record.operation,
+      vectorLengthBp: params.vectorLengthBp || record.metadata?.vectorLengthBp || null,
+      insertLengthBp: params.insertLengthBp || record.metadata?.insertLengthBp || record.metadata?.insertInterval?.length || null,
+      ampliconLengthBp: params.ampliconLengthBp || record.metadata?.ampliconLengthBp || null,
+      primers: record.primers || [],
+      verificationPrimers: record.metadata?.verificationPrimers || null,
+      verificationReport: record.verificationReport || null,
+      enzymes: params.enzymes || record.metadata?.enzymes || [],
+      mutation: record.metadata?.mutation || null,
+      vectorMassNg: Number(params.vectorMassNg) || 50,
+      partCount: Number(params.partCount) || record.metadata?.partCount || Math.max(1, Math.floor((record.primers?.length || 2) / 2)),
+    });
+
+    const format = String(params.format || 'all').toLowerCase();
+    if (format === 'markdown') {
+      return {
+        success: true,
+        constructId: record.constructId,
+        constructName: record.name,
+        method: protocol.method,
+        markdown: protocol.markdown,
+      };
+    }
+    if (format === 'csv') {
+      return {
+        success: true,
+        constructId: record.constructId,
+        constructName: record.name,
+        oligoCount: protocol.oligoCount,
+        csvOligoSheet: protocol.csvOligoSheet,
+      };
+    }
+    return protocol;
   }
 
   // --- domesticate_sequence ---

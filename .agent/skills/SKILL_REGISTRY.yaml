@@ -60,6 +60,7 @@ skills:
       - plan_cloning_strategy
       - design_and_verify_cloning
       - design_verification_primers
+      - export_cloning_protocol
       - simulate_cloning
       - verify_cloning_construct
       - open_construct_in_tab

@@ -96,6 +96,7 @@ nav:
   - Getting Started:
       - Quick Start: user-guides/GETTING_STARTED.md
       - User Guide: user-guides/USER_GUIDE.md
+      - Autonomous Molecular Cloning: user-guides/MOLECULAR_CLONING.md
       - Actions Workspace: user-guides/ACTIONS_WORKSPACE.md
       - Independent Evidence Review: user-guides/INDEPENDENT_EVIDENCE_REVIEW.md
       - Confirmation Preferences: user-guides/CONFIRMATION_PREFERENCES.md

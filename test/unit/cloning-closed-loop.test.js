@@ -490,4 +490,110 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(loadedCount).toBeGreaterThanOrEqual(1);
     expect(freshStore.get(res.constructId)?.sha256).toBe(res.sha256);
   });
+
+  it('Case 10 (Closed-Loop CRISPR sgRNA Oligo Annealing): designs pX330 BbsI overhangs + 5-prime G, simulates duplex annealing & circular ligation, and eliminates BbsI sites', async () => {
+    // Construct a realistic pX330-like BbsI cassette:
+    //   [U6 promoter] + CACC + [2nt] + GTCTTC (BbsI rc, cuts 2/6 nt upstream into CACC!) + stuffer + GAAGAC (BbsI fwd, cuts 2/6 nt downstream into GTTT!) + [2nt] + GTTT + [gRNA scaffold]
+    const bbsForbidden = ['GAAGAC', 'GTCTTC'];
+    const u6Flank = scrubSites(makeDna(600, 161), bbsForbidden);
+    const stuffer = scrubSites(makeDna(120, 162), bbsForbidden);
+    const scaffoldFlank = scrubSites(makeDna(600, 163), bbsForbidden);
+    const pX330Mock = u6Flank + 'CACC' + 'GG' + 'GTCTTC' + stuffer + 'GAAGAC' + 'TT' + 'GTTT' + scaffoldFlank;
+
+    // 20-nt spacer starting with T (so prependGForU6 should prepend 'G')
+    const spacer = 'TCAGTGCTACGATCGTACGA';
+
+    const mockApp = {
+      currentChromosome: 'pX330_mock',
+      currentSequence: { pX330_mock: pX330Mock },
+      currentAnnotations: { pX330_mock: [{ type: 'rep_origin', name: 'ColE1', start: 40, end: 380, strand: 1 }] },
+      sourceFeatures: { pX330_mock: { topology: 'circular' } },
+    };
+    const service = new CloningService(mockApp, null);
+
+    const res = await service.designAndVerifyCloning({
+      method: 'oligo_annealing',
+      spacerSequence: spacer,
+      insertName: 'sgTP53',
+      enzymes: ['BbsI'],
+      prependGForU6: true,
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.method).toBe('oligo_annealing');
+    expect(res.prependedG).toBe(true);
+    expect(res.primers.forward.sequence).toBe(`CACCG${spacer}`);
+    expect(res.primers.reverse.sequence).toBe(`AAAC${CloningOperations.reverseComplement(`G${spacer}`)}`);
+    expect(res.verification.passed).toBe(true);
+
+    // Independently check the circular construct has exact seamless U6 -> CACC + G + spacer + GTTT junction and 0 BbsI sites!
+    const saved = service.store.get(res.constructId);
+    const doubled = saved.sequence + saved.sequence;
+    expect(doubled).toContain(`${u6Flank.slice(-16)}CACCG${spacer}GTTT${scaffoldFlank.slice(0, 16)}`);
+    expect(CloningOperations.findCuts(saved.sequence, ['BbsI'], CloningOperations.enzymeDatabase(), { topology: 'circular' })).toHaveLength(0);
+
+    // Export bench protocol for oligo_annealing
+    const proto = await service.exportCloningProtocol({ constructId: res.constructId, format: 'all' });
+    expect(proto.success).toBe(true);
+    expect(proto.markdown).toContain('T4 Polynucleotide Kinase');
+    expect(proto.csvOligoSheet).toContain(`CACCG${spacer}`);
+  });
+
+  it('Case 11 (Wet-Lab Protocol & Oligo Order Sheet Export): calculates exact ng/pmol stoichiometries, PCR cycling, KLD/rSAP mitigations, and CSV order sheet', async () => {
+    const mockApp = {
+      currentChromosome: 'pVecProto',
+      currentSequence: { pVecProto: baseVec },
+      currentAnnotations: { pVecProto: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }] },
+      sourceFeatures: { pVecProto: { topology: 'circular' } },
+    };
+    const service = new CloningService(mockApp, null);
+    const insertSeq = makeCds(200, 171, mcsEnzymes); // 600 bp
+
+    const res = await service.designAndVerifyCloning({
+      insertSequence: insertSeq,
+      insertName: 'mCherry',
+      method: 'nebuilder',
+    });
+    expect(res.success).toBe(true);
+
+    const proto = await service.exportCloningProtocol({
+      constructId: res.constructId,
+      format: 'all',
+      vectorMassNg: 50,
+    });
+    expect(proto.success).toBe(true);
+    expect(proto.stoichiometry.vectorMassNg).toBe(50);
+    // Expected insert ng at 1:2 molar ratio = 50 * 2 * (600 / baseVec.length)
+    const expectedNg = Number((50 * 2 * (insertSeq.length / baseVec.length)).toFixed(1));
+    expect(proto.stoichiometry.insertMassNg).toBeCloseTo(expectedNg, 1);
+    expect(proto.steps.length).toBe(3);
+    expect(proto.markdown).toContain('NEBuilder HiFi');
+    expect(proto.markdown).toContain('Oligo Order Sheet');
+    expect(proto.csvOligoSheet).toContain('Name,Sequence_5_to_3,Length_nt');
+    expect(proto.oligoCount).toBeGreaterThanOrEqual(4); // 2 cloning primers + verification primers
+
+    const csvOnly = await service.exportCloningProtocol({ constructId: res.constructId, format: 'csv' });
+    expect(csvOnly.csvOligoSheet).toBe(proto.csvOligoSheet);
+  });
+
+  it('Case 12 (Multi-Agent Routing): routes all cloning & primer-dimer tools cleanly to AnalysisAgent', () => {
+    const MultiAgentSystem = require('../../src/renderer/modules/MultiAgentSystem');
+    const cloningTools = [
+      'check_primer_dimer',
+      'plan_cloning_strategy',
+      'design_cloning_primers',
+      'design_verification_primers',
+      'simulate_cloning',
+      'verify_cloning_construct',
+      'design_and_verify_cloning',
+      'domesticate_sequence',
+      'export_cloning_protocol',
+      'list_cloning_constructs',
+      'get_cloning_construct',
+      'open_construct_in_tab',
+    ];
+    for (const tool of cloningTools) {
+      expect(MultiAgentSystem.prototype.isSpecializedAgent.call({}, 'AnalysisAgent', tool)).toBe(true);
+    }
+  });
 });

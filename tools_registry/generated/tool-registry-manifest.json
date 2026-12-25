@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-25T13:54:24.053Z",
-  "registryHash": "074c29ae14e6337780f514bc66621038106c629ed6d09a8b9d643fb69611635f",
+  "generatedAt": "2026-12-25T14:05:00.381Z",
+  "registryHash": "3a209b9808021e5c2b1b84b6ae507cbf29e96578b213f3503de1841d21a1b2ea",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 267,
-    "appTools": 267,
+    "tools": 268,
+    "appTools": 268,
     "userTools": 0,
-    "uniqueTools": 267,
+    "uniqueTools": 268,
     "categories": 19,
-    "builtInTools": 232,
+    "builtInTools": 233,
     "diagnostics": 0
   },
   "categories": {
@@ -190,7 +190,7 @@
           "engineering",
           "artifacts"
         ],
-        "tools_count": 10
+        "tools_count": 11
       },
       "system": {
         "name": "System Management",
@@ -4406,10 +4406,20 @@
               "gibson",
               "in_fusion",
               "golden_gate",
-              "mutagenesis"
+              "mutagenesis",
+              "oligo_annealing"
             ],
             "default": "auto",
-            "description": "Preferred cloning method, \"mutagenesis\" for closed-loop site-directed mutagenesis, or \"auto\" to select the highest-scoring feasible strategy."
+            "description": "Preferred cloning method (\"oligo_annealing\" for CRISPR sgRNA/linker duplexes, \"mutagenesis\" for SDM, or \"auto\" to select the highest-scoring feasible strategy)."
+          },
+          "spacerSequence": {
+            "type": "string",
+            "description": "Short 12-120 bp spacer/guide/linker DNA sequence for oligo_annealing mode (e.g. 20-nt CRISPR sgRNA spacer)."
+          },
+          "prependGForU6": {
+            "type": "boolean",
+            "default": false,
+            "description": "For oligo_annealing (CRISPR sgRNA): automatically prepend a 5-prime G if the spacer does not start with G for U6/H1 Pol III transcription."
           },
           "parts": {
             "type": "array",
@@ -4516,6 +4526,7 @@
         ],
         "follow_up": [
           "open_construct_in_tab",
+          "export_cloning_protocol",
           "simulate_gel_electrophoresis",
           "save_primer"
         ]
@@ -4885,6 +4896,103 @@
       "builtin": {
         "name": "domesticate_sequence",
         "method": "domesticateSequence",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "export_cloning_protocol",
+      "version": "1.0.0",
+      "description": "Generate a bench-ready wet-lab molecular cloning protocol (Markdown + structured steps) and oligo ordering sheet (CSV) from a verified cloning constructId. Calculates exact PCR annealing temperature and extension time, vector:insert molar stoichiometries in ng/pmol, assembly or KLD cycling conditions, phosphatase mitigations for self-ligation risks, and Colony PCR / diagnostic digest / Sanger verification checklists.",
+      "category": "cloning",
+      "subcategory": "artifacts",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "protocol",
+        "wet_lab",
+        "bench_sheet",
+        "oligo_order"
+      ],
+      "keywords": [
+        "cloning protocol",
+        "wet lab protocol",
+        "bench protocol",
+        "oligo order sheet",
+        "primer order csv",
+        "reaction mix",
+        "molar ratio",
+        "stoichiometry",
+        "实验方案",
+        "克隆步骤",
+        "引物合成单",
+        "反应体系"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Construct ID returned by design_and_verify_cloning or simulate_cloning."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "all",
+              "markdown",
+              "csv"
+            ],
+            "default": "all",
+            "description": "Output format: \"all\" (structured JSON + markdown + CSV), \"markdown\" (bench sheet only), or \"csv\" (oligo ordering CSV only)."
+          },
+          "vectorMassNg": {
+            "type": "number",
+            "default": 50,
+            "description": "Vector backbone input mass in ng for molar stoichiometry calculation (default 50 ng)."
+          },
+          "method": {
+            "type": "string",
+            "description": "Optional override for cloning method (restriction_insertion, nebuilder, gibson, golden_gate, mutagenesis, oligo_annealing)."
+          }
+        },
+        "required": [
+          "constructId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Export the wet-lab cloning protocol and primer ordering sheet for construct cst_123",
+          "tool_call": "export_cloning_protocol(constructId='cst_123', format='all')",
+          "expected_result": "Complete Markdown bench sheet, stoichiometry table, and CSV oligo order sheet"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "design_and_verify_cloning"
+        ],
+        "enhances": [
+          "get_cloning_construct",
+          "design_verification_primers"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/export_cloning_protocol.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "exportCloningProtocol"
+      },
+      "builtin": {
+        "name": "export_cloning_protocol",
+        "method": "exportCloningProtocol",
         "category": "cloning",
         "type": "built-in",
         "priority": 1,
@@ -37081,10 +37189,20 @@
               "gibson",
               "in_fusion",
               "golden_gate",
-              "mutagenesis"
+              "mutagenesis",
+              "oligo_annealing"
             ],
             "default": "auto",
-            "description": "Preferred cloning method, \"mutagenesis\" for closed-loop site-directed mutagenesis, or \"auto\" to select the highest-scoring feasible strategy."
+            "description": "Preferred cloning method (\"oligo_annealing\" for CRISPR sgRNA/linker duplexes, \"mutagenesis\" for SDM, or \"auto\" to select the highest-scoring feasible strategy)."
+          },
+          "spacerSequence": {
+            "type": "string",
+            "description": "Short 12-120 bp spacer/guide/linker DNA sequence for oligo_annealing mode (e.g. 20-nt CRISPR sgRNA spacer)."
+          },
+          "prependGForU6": {
+            "type": "boolean",
+            "default": false,
+            "description": "For oligo_annealing (CRISPR sgRNA): automatically prepend a 5-prime G if the spacer does not start with G for U6/H1 Pol III transcription."
           },
           "parts": {
             "type": "array",
@@ -37191,6 +37309,7 @@
         ],
         "follow_up": [
           "open_construct_in_tab",
+          "export_cloning_protocol",
           "simulate_gel_electrophoresis",
           "save_primer"
         ]
@@ -37560,6 +37679,103 @@
       "builtin": {
         "name": "domesticate_sequence",
         "method": "domesticateSequence",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "export_cloning_protocol": {
+      "name": "export_cloning_protocol",
+      "version": "1.0.0",
+      "description": "Generate a bench-ready wet-lab molecular cloning protocol (Markdown + structured steps) and oligo ordering sheet (CSV) from a verified cloning constructId. Calculates exact PCR annealing temperature and extension time, vector:insert molar stoichiometries in ng/pmol, assembly or KLD cycling conditions, phosphatase mitigations for self-ligation risks, and Colony PCR / diagnostic digest / Sanger verification checklists.",
+      "category": "cloning",
+      "subcategory": "artifacts",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "protocol",
+        "wet_lab",
+        "bench_sheet",
+        "oligo_order"
+      ],
+      "keywords": [
+        "cloning protocol",
+        "wet lab protocol",
+        "bench protocol",
+        "oligo order sheet",
+        "primer order csv",
+        "reaction mix",
+        "molar ratio",
+        "stoichiometry",
+        "实验方案",
+        "克隆步骤",
+        "引物合成单",
+        "反应体系"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Construct ID returned by design_and_verify_cloning or simulate_cloning."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "all",
+              "markdown",
+              "csv"
+            ],
+            "default": "all",
+            "description": "Output format: \"all\" (structured JSON + markdown + CSV), \"markdown\" (bench sheet only), or \"csv\" (oligo ordering CSV only)."
+          },
+          "vectorMassNg": {
+            "type": "number",
+            "default": 50,
+            "description": "Vector backbone input mass in ng for molar stoichiometry calculation (default 50 ng)."
+          },
+          "method": {
+            "type": "string",
+            "description": "Optional override for cloning method (restriction_insertion, nebuilder, gibson, golden_gate, mutagenesis, oligo_annealing)."
+          }
+        },
+        "required": [
+          "constructId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Export the wet-lab cloning protocol and primer ordering sheet for construct cst_123",
+          "tool_call": "export_cloning_protocol(constructId='cst_123', format='all')",
+          "expected_result": "Complete Markdown bench sheet, stoichiometry table, and CSV oligo order sheet"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "design_and_verify_cloning"
+        ],
+        "enhances": [
+          "get_cloning_construct",
+          "design_verification_primers"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/export_cloning_protocol.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "exportCloningProtocol"
+      },
+      "builtin": {
+        "name": "export_cloning_protocol",
+        "method": "exportCloningProtocol",
         "category": "cloning",
         "type": "built-in",
         "priority": 1,
@@ -67454,6 +67670,16 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "export_cloning_protocol",
+      "method": "exportCloningProtocol",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "search_pattern",
       "method": "searchPattern",
       "category": "sequence",
@@ -69769,6 +69995,16 @@
     "design_verification_primers": {
       "name": "design_verification_primers",
       "method": "designVerificationPrimers",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "export_cloning_protocol": {
+      "name": "export_cloning_protocol",
+      "method": "exportCloningProtocol",
       "category": "cloning",
       "type": "built-in",
       "priority": 1,
