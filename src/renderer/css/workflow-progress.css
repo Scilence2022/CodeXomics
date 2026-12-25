@@ -23,7 +23,9 @@
   color: var(--text-secondary, #6b7280);
 }
 .workflow-progress-panel[data-status='awaiting_approval'] .workflow-progress-state,
-.workflow-progress-panel[data-status='blocked'] .workflow-progress-state {
+.workflow-progress-panel[data-status='blocked'] .workflow-progress-state,
+.workflow-progress-panel[data-display-status='incomplete'] .workflow-progress-state,
+.workflow-progress-panel[data-display-status='incomplete_response'] .workflow-progress-state {
   color: var(--warning-color, #9a6115);
 }
 .workflow-progress-panel[data-status='failed'] .workflow-progress-state {

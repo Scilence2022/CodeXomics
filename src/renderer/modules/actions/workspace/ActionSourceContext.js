@@ -102,11 +102,20 @@ class ActionSourceContext {
     return state.descriptor;
   }
 
-  static matches(snapshot, browser) {
-    if (!snapshot || snapshot.status === 'loading') return false;
-    const current = this.capture(browser);
+  static hasIdentity(source) {
     return (
-      current.status !== 'loading' &&
+      ['verified', 'unverified'].includes(source?.status) &&
+      typeof source.contextId === 'string' &&
+      source.contextId.length > 0 &&
+      typeof source.recordId === 'string' &&
+      source.recordId.length > 0
+    );
+  }
+
+  static sameIdentity(snapshot, current) {
+    return (
+      this.hasIdentity(snapshot) &&
+      this.hasIdentity(current) &&
       current.contextId === snapshot.contextId &&
       current.recordId === snapshot.recordId &&
       current.windowId === snapshot.windowId &&
@@ -114,6 +123,27 @@ class ActionSourceContext {
       current.projectId === snapshot.projectId &&
       current.loadId === snapshot.loadId
     );
+  }
+
+  /**
+   * Compare already recorded display descriptors only. This is not evidence
+   * of report origin, scientific validity, file availability, or persistence.
+   * Session identities deliberately expire across new/reloaded contexts.
+   */
+  static referenceStatus(snapshot, current) {
+    if (!snapshot) return 'not_recorded';
+    if (!this.hasIdentity(snapshot)) return 'unverified_reference';
+    if (current?.status === 'loading') return 'source_loading';
+    if (!this.hasIdentity(current)) return 'source_unavailable';
+    if (!this.sameIdentity(snapshot, current)) return 'expired_reference';
+    return snapshot.status === 'verified' && current.status === 'verified'
+      ? 'current_reference'
+      : 'unverified_reference';
+  }
+
+  static matches(snapshot, browser) {
+    if (!this.hasIdentity(snapshot)) return false;
+    return this.sameIdentity(snapshot, this.capture(browser));
   }
 }
 

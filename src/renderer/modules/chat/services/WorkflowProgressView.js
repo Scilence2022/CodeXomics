@@ -5,6 +5,12 @@
  * conclusion or of a model-written plan.
  */
 class WorkflowProgressView {
+  static statuses() {
+    return typeof module !== 'undefined' && module.exports
+      ? require('../../../../shared/status-presentation')
+      : window.StatusPresentation;
+  }
+
   static text(label) {
     return window.i18nManager?.copy?.(label) || label;
   }
@@ -69,25 +75,8 @@ class WorkflowProgressView {
       return;
     }
 
-    const labels = {
-      pending: 'Pending',
-      running: 'Running',
-      awaiting_approval: 'Awaiting approval',
-      blocked: 'Blocked',
-      completed: 'Turn ended (reported)',
-      failed: 'Failed',
-      cancelled: 'Cancelled',
-      unknown: 'Unknown',
-    };
-    const recordLabels = { ...labels, completed: 'Tool reported success' };
-    const approvalLabels = {
-      not_requested: 'Not requested',
-      pending: 'Pending',
-      approved: 'Approved',
-      declined: 'Not approved',
-      unavailable: 'Unavailable',
-      unknown: 'Unknown',
-    };
+    const statuses = this.statuses();
+    const labelFor = (domain, code) => statuses.label(domain, code, label => this.text(label));
     const sourceLabels = {
       chatbox: 'ChatBox',
       programmatic: 'Programmatic request',
@@ -116,15 +105,12 @@ class WorkflowProgressView {
       plugin: 'Plugin',
     };
     const panel = this.ensurePanel(container);
-    const status = Object.hasOwn(labels, receipt.status) ? receipt.status : 'unknown';
-    panel.dataset.status = status;
+    const status = statuses.turnStatus(receipt.status, receipt.stopCode);
+    panel.dataset.status = status === 'incomplete' || status === 'incomplete_response' ? 'unknown' : status;
+    panel.dataset.displayStatus = status;
     panel.querySelector('.workflow-progress-title').textContent = this.text('Workflow progress');
     const statusEl = panel.querySelector('.workflow-progress-state');
-    const statusText =
-      status === 'unknown' &&
-      ['requested_action_unverified', 'action_announced_without_call'].includes(receipt.stopCode)
-        ? this.text('Incomplete (action unverified)')
-        : this.choice(labels, status);
+    const statusText = labelFor('turn', status);
     // Avoid repeatedly announcing an unchanged status when only counters move.
     if (statusEl.textContent !== statusText) statusEl.textContent = statusText;
     const body = panel.querySelector('.workflow-progress-details');
@@ -133,6 +119,7 @@ class WorkflowProgressView {
     const row = (label, value) =>
       metadata.append(this.make('dt', null, this.text(label)), this.make('dd', null, value));
 
+    row('Request outcome', labelFor('requestOutcome', statuses.requestOutcome(receipt.status, receipt.stopCode)));
     row('Request source', this.choice(sourceLabels, receipt.source));
     row('Observed round / limit', `${this.number(receipt.round)} / ${this.number(receipt.maxRounds)}`);
     row('Recorded approval mode', this.choice(modeLabels, receipt.permissionMode));
@@ -141,10 +128,7 @@ class WorkflowProgressView {
       `${this.choice(scopeLabels, receipt.scope?.mode)} / ${this.number(receipt.scope?.targetCount)}`
     );
     row('Coordination setting', this.choice(coordinationLabels, receipt.coordination));
-    row(
-      'Confirmation',
-      `${this.choice(approvalLabels, receipt.approval?.status)} · ${this.number(receipt.approval?.count)}`
-    );
+    row('Confirmation', `${labelFor('approval', receipt.approval?.status)} · ${this.number(receipt.approval?.count)}`);
     row('Last observed', this.timestamp(receipt.updatedAt));
     // Additional outcome diagnostics are fixed labels, never exception strings.
     const reason = this.stopReason(receipt.stopCode);
@@ -156,9 +140,7 @@ class WorkflowProgressView {
     for (const key of ['pending', 'running', 'blocked', 'completed', 'failed', 'cancelled', 'unknown']) {
       const count = receipt.totals?.[key];
       if (!Number.isSafeInteger(count) || count <= 0) continue;
-      counters.append(
-        this.make('span', 'workflow-progress-count', `${this.choice(recordLabels, key)}: ${this.number(count)}`)
-      );
+      counters.append(this.make('span', 'workflow-progress-count', `${labelFor('tool', key)}: ${this.number(count)}`));
     }
     if (counters.childElementCount) fragments.push(counters);
     else fragments.push(this.make('p', 'workflow-progress-note', this.text('No execution records observed yet.')));
@@ -177,7 +159,7 @@ class WorkflowProgressView {
         const label = [
           this.choice(domains, record?.domain),
           knownName,
-          this.choice(recordLabels, record?.status),
+          labelFor('tool', record?.status),
           `${this.text('Round')} ${this.number(record?.round)}`,
           this.timestamp(record?.updatedAt),
         ];

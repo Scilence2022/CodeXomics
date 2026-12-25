@@ -163,6 +163,11 @@ class ChatDebugReport {
       'provider_unconfigured',
       'request_failed',
     ];
+    const presentation =
+      typeof module !== 'undefined' && module.exports
+        ? require('../../../../shared/status-presentation')
+        : window.StatusPresentation;
+    const displayStatus = presentation.turnStatus(receipt.status, receipt.stopCode);
     const startedAt = timestamp(receipt.startedAt);
     const updatedAt = timestamp(receipt.updatedAt);
     const endedAt = timestamp(receipt.endedAt);
@@ -172,9 +177,13 @@ class ChatDebugReport {
       'Latest observed runtime receipt (metadata only; not a scientific result)',
       'Status: ' +
         pick(receipt.status, statuses) +
-        (['requested_action_unverified', 'action_announced_without_call'].includes(receipt.stopCode)
+        (displayStatus === 'incomplete'
           ? ' (incomplete; requested action completion not verified)'
-          : ''),
+          : displayStatus === 'incomplete_response'
+            ? ' (incomplete; response completion not verified)'
+            : ''),
+      'Request outcome: ' +
+        presentation.label('requestOutcome', presentation.requestOutcome(receipt.status, receipt.stopCode)),
       'Started: ' + startedAt + '; updated: ' + updatedAt + '; ended: ' + endedAt,
       'Elapsed to ' + (endedAt === 'unknown' ? 'last observation' : 'end') + ': ' + elapsed + ' ms',
       'Round / limit: ' + count(receipt.round) + ' / ' + count(receipt.maxRounds),
@@ -190,9 +199,7 @@ class ChatDebugReport {
       'Coordination: ' + pick(receipt.coordination, ['enabled', 'disabled']),
       'Stop code: ' + pick(receipt.stopCode, stopCodes),
       'Tool-reported success is not requested action completion. Termination does not establish rollback.',
-      ...(['requested_action_unverified', 'action_announced_without_call'].includes(receipt.stopCode)
-        ? ['Requested action completion: not verified.']
-        : []),
+      ...(displayStatus === 'incomplete' ? ['Requested action completion: not verified.'] : []),
       'Observed tools (per-tool outcomes): ' +
         statuses
           .filter(state => state !== 'awaiting_approval')

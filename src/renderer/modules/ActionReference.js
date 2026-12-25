@@ -1628,6 +1628,9 @@ function createActionReference() {
     const sequence = browser?.currentSequence?.[chromosome];
     if (!SourceContext.matches(localPickerSource, browser)) {
       rejectStaleSource(status);
+      // Missing identity is fail-closed, but absent source is not a stale
+      // source. Keep the existing unavailable-record message without rebinding.
+      if (!sequence) status.textContent = translateCopy('Load a sequence record in the current genome tab first.');
       return;
     }
     if (!sequence) {
