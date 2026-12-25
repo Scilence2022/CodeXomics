@@ -266,7 +266,13 @@ class CloningArtifactStore {
     if (ref.constructId) {
       const artifact = this.get(ref.constructId);
       if (!artifact) {
-        throw new Error(`Unknown constructId "${ref.constructId}". Use list_cloning_constructs to inspect available constructs.`);
+        const available = [...this.artifacts.values()]
+          .slice(-5)
+          .map(a => `${a.constructId} (${a.name})`);
+        const hint = available.length
+          ? ` Live constructId(s) in this session: ${available.join(', ')}. Never reuse constructId values from Knowledge Base or earlier sessions.`
+          : ' No constructs exist in this session yet; run design_and_verify_cloning or simulate_cloning first.';
+        throw new Error(`Unknown constructId "${ref.constructId}".${hint}`);
       }
       return {
         sequence: artifact.sequence,

@@ -165,6 +165,11 @@ agent_notes: |
     geneName: "lysC" }`) for fast in-silico computation, and then call `open_construct_in_tab` with
     `openSourceFiles: true, newTab: true, openPlasmidView: true` so the source genome, source plasmid,
     and newly built recombinant plasmid are all opened in dedicated workspace tabs.
+  - design_and_verify_cloning ALREADY performs complete 6-gate verification; do not call
+    verify_cloning_construct redundantly afterward unless you modify the construct.
+  - Session constructIds (cst_*) are ephemeral to the current run. Always use the exact constructId
+    returned by design_and_verify_cloning in the current turn — NEVER reuse a constructId recalled
+    from Knowledge Base or an earlier session.
   - Prefer passing constructId, filePath, or chromosome/geneName references rather than raw multi-kb DNA strings.
   - Inspect cloning_result.iterations and cloning_result.verification.diagnostics: explain any
     automatic repairs performed (such as enzyme switching, synonymous domestication, frame padding,

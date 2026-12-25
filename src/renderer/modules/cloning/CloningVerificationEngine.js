@@ -313,9 +313,33 @@ class CloningVerificationEngine {
         }
       }
 
+      const compactQc = q =>
+        q
+          ? {
+              length: q.length,
+              tm: q.tm,
+              gcContent: q.gcContent,
+              hairpinDeltaG: q.hairpin?.deltaG ?? null,
+              hairpin3p: Boolean(q.hairpin?.involves3Prime),
+              selfDimerDeltaG: q.selfDimer?.deltaG ?? null,
+              selfDimer3p: Boolean(q.selfDimer?.involves3Prime),
+              longestHomopolymer: q.repeats?.longestRun?.length ?? 0,
+            }
+          : null;
       g3Summary = `Fwd Tm ${qF?.tm}°C (${fSeq.length} nt) · Rev Tm ${qR?.tm}°C (${rSeq.length} nt)` +
         (hetero ? ` · Hetero-dimer ΔG ${hetero.deltaG}` : '');
-      g3Metrics = { forward: qF, reverse: qR, heteroDimer: hetero };
+      g3Metrics = {
+        forward: compactQc(qF),
+        reverse: compactQc(qR),
+        heteroDimer: hetero
+          ? {
+              deltaG: hetero.deltaG,
+              length: hetero.length,
+              involves3Prime: Boolean(hetero.involves3Prime),
+              flagged: Boolean(hetero.flagged),
+            }
+          : null,
+      };
     }
     checks.push({
       gate: 'G3_primer_thermodynamics',

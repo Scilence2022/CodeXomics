@@ -787,11 +787,35 @@ class CloningService {
             },
             tmDifference: loopResult.primers.tmDifference,
             recommendedTa: loopResult.primers.recommendedTa,
-            heteroDimer: loopResult.primers.heteroDimer,
+            heteroDimer: loopResult.primers.heteroDimer
+              ? {
+                  deltaG: loopResult.primers.heteroDimer.deltaG,
+                  length: loopResult.primers.heteroDimer.length,
+                  involves3Prime: Boolean(loopResult.primers.heteroDimer.involves3Prime),
+                  flagged: Boolean(loopResult.primers.heteroDimer.flagged),
+                }
+              : null,
           }
         : null,
       verificationPrimers: loopResult.verificationPrimers || null,
-      pcrAmplicon: loopResult.pcrAmplicon,
+      pcrAmplicon: loopResult.pcrAmplicon
+        ? {
+            length: loopResult.pcrAmplicon.length,
+            ampliconCount: loopResult.pcrAmplicon.ampliconCount,
+            offTargetAmplicons: loopResult.pcrAmplicon.offTargetAmplicons,
+            thermodynamics: loopResult.pcrAmplicon.thermodynamics
+              ? {
+                  forwardAnnealTm: loopResult.pcrAmplicon.thermodynamics.forwardAnnealTm,
+                  reverseAnnealTm: loopResult.pcrAmplicon.thermodynamics.reverseAnnealTm,
+                  tmDifference: loopResult.pcrAmplicon.thermodynamics.tmDifference,
+                  recommendedTa: loopResult.pcrAmplicon.thermodynamics.recommendedTa,
+                  forwardHairpinDeltaG: loopResult.pcrAmplicon.thermodynamics.forwardHairpin?.deltaG ?? null,
+                  reverseHairpinDeltaG: loopResult.pcrAmplicon.thermodynamics.reverseHairpin?.deltaG ?? null,
+                  heteroDimerDeltaG: loopResult.pcrAmplicon.thermodynamics.heteroDimer?.deltaG ?? null,
+                }
+              : null,
+          }
+        : null,
       domestication: loopResult.domestication,
       verification: loopResult.verification,
     };
