@@ -11,7 +11,7 @@ test('Actions notebook links are explicit metadata, persist, and do not modify t
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cx-action-link-'));
   const bootstrap = path.join(profile, 'bootstrap.cjs');
   const catalog = path.join(profile, 'projects.json');
-  const original = { projects: { 'catalog-a': { id: 'catalog-a', name: 'Catalog A', files: [] } } };
+  const original = { projects: { 'catalog-a': { id: 'catalog-a', name: 'Catalog A', files: [] }, 'catalog-b': { id: 'catalog-b', name: 'Catalog B', files: [] } } };
   let app;
   const launch = async () => {
     app = await electron.launch({
@@ -57,6 +57,35 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`);
     const toolState = await view.evaluate(() => window.actionReference.list({ include_workspace: true }));
     expect(JSON.stringify(toolState)).not.toContain('catalog-a');
     expect(JSON.parse(await fs.readFile(catalog, 'utf8')).projects).toEqual(original.projects);
+    await view.evaluate(() => window.ipcRenderer.send('open-project-manager'));
+    let manager;
+    await expect.poll(() => {
+      manager = app.windows().find(page => page.url().includes('/project-manager.html'));
+      return Boolean(manager);
+    }).toBe(true);
+    const body = manager.locator('#projectNotebookAssociationsBody');
+    const showAssociations = async id => {
+      await manager.locator(`[data-project-id="${id}"] .tree-label`).click();
+      await manager.locator(`[data-project-id="${id}"] .tree-action-btn`).click();
+      await manager.locator('#projectContextMenu').getByText('Local Notebook Associations', { exact: true }).click();
+    };
+    await showAssociations('catalog-a');
+    await expect(body).toContainText('Indexed local association');
+    const metadata = await body.textContent();
+    expect(metadata).not.toContain('Independent notebook');
+    const opaque = metadata.match(/notebook_[0-9a-f-]{36}/)[0];
+    const closeAssociations = () => manager.locator('#projectNotebookAssociationsModal .modal-footer').getByRole('button', { name: 'Close', exact: true }).click();
+    await closeAssociations();
+    await showAssociations('catalog-b');
+    await expect(body).toContainText('No indexed associations for this project');
+    await expect(body).not.toContainText(opaque);
+    await closeAssociations();
+    await showAssociations('catalog-a');
+    await expect(body).toContainText(opaque);
+    await closeAssociations();
+
+    const catalogAfterSelection = JSON.parse(await fs.readFile(catalog, 'utf8')).projects;
+    for (const [id, record] of Object.entries(original.projects)) expect(catalogAfterSelection[id]).toMatchObject(record);
     await app.close();
     app = null;
     ({ view, panel } = await launch());
@@ -70,7 +99,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`);
     await panel.locator('.aw-catalog-clear').click();
     await expect(panel.locator('.aw-catalog-status')).toHaveText('No catalog association');
     expect((await view.evaluate(async () => new window.ActionProjectStore().read('Independent notebook'))).catalogProjectId).toBeNull();
-    expect(JSON.parse(await fs.readFile(catalog, 'utf8')).projects).toEqual(original.projects);
+    expect(JSON.parse(await fs.readFile(catalog, 'utf8')).projects).toEqual(catalogAfterSelection);
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

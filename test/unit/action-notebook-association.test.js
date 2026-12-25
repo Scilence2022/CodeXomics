@@ -92,3 +92,63 @@ describe('optional notebook catalog metadata', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe('read-only local association index', () => {
+  const Index = require('../../src/renderer/modules/actions/workspace/ActionNotebookAssociationIndex');
+  it('queries only the exact project key and returns validated opaque revision and availability fields', async () => {
+    const a = 'notebook_00000000-0000-0000-0000-000000000001';
+    const b = 'notebook_00000000-0000-0000-0000-000000000002';
+    const rows = [
+      { key: 'private notebook one', value: { id: a, projectId: 'project-a', revision: 3, notes: 'SECRET' } },
+      { key: 'private notebook two', value: { id: b, projectId: 'project-a', revision: 4 } },
+      { key: 'foreign notebook', value: { id: a, projectId: 'foreign', revision: 11 } },
+    ];
+    let offset = 0;
+    const tx = { objectStore: vi.fn() };
+    const request = {};
+    const advance = () => queueMicrotask(() => {
+      const row = rows[offset++];
+      if (!row) { request.result = null; request.onsuccess(); tx.oncomplete(); return; }
+      request.result = { primaryKey: row.key, value: row.value, continue: advance };
+      request.onsuccess();
+    });
+    const openCursor = vi.fn(() => { advance(); return request; });
+    const metadata = { index: vi.fn(() => ({ openCursor })) };
+    const projects = { get: vi.fn(), getKey: vi.fn(key => {
+      const check = { result: key === rows[0].key ? key : undefined };
+      queueMicrotask(() => check.onsuccess());
+      return check;
+    }) };
+    tx.objectStore.mockImplementation(name => name === 'projects' ? projects : metadata);
+    const db = { objectStoreNames: { contains: () => true }, transaction: vi.fn(() => tx), close: vi.fn() };
+    const factory = { open: vi.fn(() => {
+      const open = { result: db };
+      queueMicrotask(() => open.onsuccess());
+      return open;
+    }) };
+    const result = await new Index(factory).readProject('project-a');
+    expect(openCursor).toHaveBeenCalledWith('project-a');
+    expect(db.transaction).toHaveBeenCalledWith(['associationIndex', 'projects'], 'readonly');
+    expect(projects.get).not.toHaveBeenCalled();
+    expect(projects.getKey).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ status: 'indexed', entries: [
+      { id: a, revision: 3, availability: 'indexed' }, { id: b, revision: 4, availability: 'missing' },
+    ], omitted: true });
+  });
+
+  it('refuses invalid identity and never upgrades or reads legacy notebook contents', async () => {
+    const db = { objectStoreNames: { contains: vi.fn(() => false) }, transaction: vi.fn(), close: vi.fn() };
+    const factory = { open: vi.fn(() => {
+      const request = { result: db };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    }) };
+    const index = new Index(factory);
+    await expect(index.readProject('')).rejects.toThrow('Invalid catalog project');
+    expect(factory.open).not.toHaveBeenCalled();
+    await expect(index.readProject('project-a')).resolves.toEqual({ status: 'unindexed', entries: [], omitted: false });
+    expect(factory.open).toHaveBeenCalledWith('codexomics-actions');
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(db.close).toHaveBeenCalledOnce();
+  });
+});

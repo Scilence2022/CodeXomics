@@ -23,6 +23,11 @@ function sanitizePortableProject(project) {
   delete clone.filePath;
   delete clone.dataFolderPath;
   delete clone.location;
+  // Copies must never retain save/open flags or a source manifest filename.
+  delete clone.xmlFileName;
+  delete clone.loadedFromFile;
+  delete clone.justLoaded;
+  delete clone.isCurrentlyOpen;
   if (Array.isArray(clone.files)) {
     clone.files = clone.files.map(file => {
       if (!file || typeof file !== 'object') return file;
@@ -52,10 +57,14 @@ async function createProjectHandoffBundle(
   if (typeof projectId !== 'string' || !projectId.trim()) throw new Error('Invalid project identity');
   const repo = new ProjectRepository(userDataDir);
   const catalog = await repo.read();
-  const project = catalog.projects?.[projectId];
-  if (!project) throw new Error('Project not found in catalog');
-
+  if (!catalog.projects || !Object.hasOwn(catalog.projects, projectId))
+    throw new Error('Project not found in catalog');
+  const project = catalog.projects[projectId];
+  if (!project || typeof project !== 'object' || (project.id != null && project.id !== projectId))
+    throw new Error('Invalid project ownership');
   const portableProject = sanitizePortableProject(project);
+  // The catalog key is authoritative for older entries without an id field.
+  portableProject.id = projectId;
   const chats = [];
   if (includeChats) {
     const sessionStore =
@@ -65,18 +74,15 @@ async function createProjectHandoffBundle(
       });
     const summaries = await sessionStore.listSessions({ projectId });
     for (const summary of summaries) {
-      const full = await sessionStore.getSession(summary.id);
-      if (
-        strictBackup &&
-        (!full ||
-          full.revision !== summary.revision ||
-          !Array.isArray(full.projects) ||
-          full.projects.length !== 1 ||
-          full.projects[0].id !== projectId)
-      ) {
+      if (!Array.isArray(summary.projects) || summary.projects.length !== 1 || summary.projects[0]?.id !== projectId) {
         throw new Error('Missing or cross-project chat session; use metadata-only backup or resolve its project scope');
       }
-      if (full) chats.push(full);
+      const full = await sessionStore.getSession(summary.id);
+      if (!full || full.revision !== summary.revision || !Array.isArray(full.projects) ||
+          full.projects.length !== 1 || full.projects[0]?.id !== projectId) {
+        throw new Error('Missing or cross-project chat session; use metadata-only backup or resolve its project scope');
+      }
+      chats.push(full);
     }
     if (strictBackup && JSON.stringify(summaries) !== JSON.stringify(await sessionStore.listSessions({ projectId })))
       throw new Error('Chat sessions changed during backup; retry');
@@ -161,6 +167,9 @@ async function createProjectHandoffBundle(
     payload,
   };
 
+  // Integrity checks alone do not establish project ownership. Shared or
+  // unverified records are not portable as one project's private handoff.
+  validateHandoffOwnership(bundle);
   if (destinationPath) {
     const temp = `${destinationPath}.${randomUUID()}.tmp`;
     await fs.writeFile(temp, JSON.stringify(bundle, null, 2), 'utf8');
@@ -184,6 +193,27 @@ function verifyProjectHandoffBundle(bundle) {
   if (sha256(payload.memories || []) !== manifest.checksums.memories) throw new Error('Memories checksum mismatch');
   if (sha256(payload) !== manifest.checksums.payload) throw new Error('Bundle payload checksum mismatch');
   return true;
+}
+
+function validateHandoffOwnership(bundle) {
+  const { sourceProjectId: pid, payload } = bundle;
+  const project = payload?.project;
+  if (
+    typeof pid !== 'string' || !pid.trim() || !project || Array.isArray(project) ||
+    project.id !== pid
+  ) throw new Error('Invalid project ownership in handoff');
+  const chats = payload.chats ?? [];
+  const analyses = payload.analyses ?? [];
+  const memories = payload.memories ?? [];
+  if (!Array.isArray(chats) || !Array.isArray(analyses) || !Array.isArray(memories))
+    throw new Error('Invalid handoff context');
+  if (chats.some(chat => !Array.isArray(chat?.projects) || chat.projects.length !== 1 || chat.projects[0]?.id !== pid))
+    throw new Error('Missing or cross-project handoff conversation; choose metadata-only backup or resolve scope');
+  if (analyses.some(run => !Array.isArray(run?.projectIds) || run.projectIds.length !== 1 || run.projectIds[0] !== pid))
+    throw new Error('Missing or cross-project handoff analysis summary; choose metadata-only backup or resolve scope');
+  if (memories.some(memory => memory?.scope !== 'project' || memory.projectId !== pid ||
+      (memory.projectIds != null && (!Array.isArray(memory.projectIds) || memory.projectIds.some(id => id !== pid)))))
+    throw new Error('Missing or cross-project handoff memory/knowledge; choose metadata-only backup or resolve scope');
 }
 
 function validateRecoveryBundle(bundle, includeContext = true) {
@@ -260,7 +290,10 @@ async function importProjectHandoffBundle(
 ) {
   const bundle = typeof bundlePath === 'string' ? JSON.parse(await fs.readFile(bundlePath, 'utf8')) : bundlePath;
   if (recoveryCopy) validateRecoveryBundle(bundle);
-  else verifyProjectHandoffBundle(bundle);
+  else {
+    verifyProjectHandoffBundle(bundle);
+    validateHandoffOwnership(bundle);
+  }
 
   const newProjectId = `proj_${randomUUID()}`;
   const memoryEntries =
@@ -301,7 +334,9 @@ async function importProjectHandoffBundle(
         })
       : [];
   const importedProject = {
-    ...(recoveryCopy ? sanitizePortableProject(bundle.payload.project) : structuredClone(bundle.payload.project)),
+    // A checksummed bundle is still untrusted input. Strip source manifest
+    // paths/flags again on import even for handoff packages crafted elsewhere.
+    ...sanitizePortableProject(bundle.payload.project),
     id: newProjectId,
     hasUnsavedChanges: true,
     metadata: {

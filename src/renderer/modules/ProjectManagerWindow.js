@@ -1882,6 +1882,11 @@ class ProjectManagerWindow {
   }
 
   closeModal(modalId) {
+    if (modalId === 'projectNotebookAssociationsModal') {
+      this._notebookAssociationRequest = (this._notebookAssociationRequest || 0) + 1;
+      const body = document.getElementById('projectNotebookAssociationsBody');
+      if (body) body.textContent = '';
+    }
     if (modalId === 'projectHistoryModal') {
       this._historyProjectId = null;
       this._historyRequest = (this._historyRequest || 0) + 1;
@@ -3174,7 +3179,7 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
     document.getElementById('filePreviewModal')?.remove();
     this.fileRelationships.clear();
     this.searchIndex.clear();
-    for (const id of ['createSubfolderModal', 'renameFileModal', 'addFilesModal']) this.closeModal(id);
+    for (const id of ['createSubfolderModal', 'renameFileModal', 'addFilesModal', 'projectNotebookAssociationsModal']) this.closeModal(id);
   }
 
   removeProject(project) {
@@ -4505,6 +4510,66 @@ System Information:
     return res;
   }
 
+  async openNotebookAssociationsModal(projectId = null) {
+    this.hideContextMenus?.();
+    const project = this.currentProject;
+    const targetId = projectId ?? project?.id;
+    // A catalog association query is always scoped to the current, still-live
+    // project. A context menu on another project cannot expose its index here.
+    if (!project || targetId !== project.id || this.projects.get(targetId) !== project) {
+      this.closeModal('projectNotebookAssociationsModal');
+      this.showNotification('Select the project before viewing its notebook associations.', 'warning');
+      return;
+    }
+    const modal = document.getElementById('projectNotebookAssociationsModal');
+    const title = document.getElementById('projectNotebookAssociationsProject');
+    const body = document.getElementById('projectNotebookAssociationsBody');
+    if (!modal || !title || !body) return;
+    const request = (this._notebookAssociationRequest = (this._notebookAssociationRequest || 0) + 1);
+    title.textContent = project.name;
+    const text = source => window.i18nManager?.copy?.(source) ?? source;
+    body.textContent = text('Loading local association metadata...');
+    this.showModal('projectNotebookAssociationsModal');
+    let result;
+    try {
+      result = await new window.ActionNotebookAssociationIndex().readProject(targetId);
+    } catch {
+      result = null;
+    }
+    // Never reuse results after a project switch, close, deletion or a newer
+    // explicit refresh. The local index does not select or resolve anything.
+    if (request !== this._notebookAssociationRequest || this.currentProject !== project ||
+        this.projects.get(targetId) !== project || modal.style.display === 'none') return;
+    body.replaceChildren();
+    if (!result || !['indexed', 'unindexed'].includes(result.status)) {
+      body.textContent = text('Local notebook association index unavailable.');
+      return;
+    }
+    if (result.status === 'unindexed') {
+      body.textContent = text('No association index is available yet.');
+      return;
+    }
+    const entries = (Array.isArray(result.entries) ? result.entries : []).slice(0, 100);
+    const list = document.createElement('ul');
+    for (const entry of entries) {
+      if (typeof entry?.id !== 'string' || !/^notebook_[0-9a-f-]{36}$/.test(entry.id) ||
+          !Number.isSafeInteger(entry.revision) || entry.revision < 1 ||
+          !['indexed', 'missing'].includes(entry.availability)) continue;
+      const item = document.createElement('li');
+      item.textContent = `${entry.id} · ${text('Revision')} ${entry.revision} · ${text(
+        entry.availability === 'missing' ? 'Notebook unavailable' : 'Indexed local association'
+      )}`;
+      list.appendChild(item);
+    }
+    if (!list.children.length) body.textContent = text('No indexed associations for this project.');
+    else body.appendChild(list);
+    if (result.omitted) {
+      const note = document.createElement('p');
+      note.textContent = text('Some invalid or additional index entries are not shown.');
+      body.appendChild(note);
+    }
+  }
+
   /**
    * Open the Project Linked History & Input Provenance modal
    */
@@ -4914,7 +4979,7 @@ System Information:
     }
     const m = res.manifest || {};
     this.showNotification?.(
-      `Exported handoff bundle (${m.fileCount ?? 0} files, ${m.chatCount ?? 0} chats, ${m.analysisCount ?? 0} analyses, ${m.memoryCount ?? 0} memories).`,
+      `Exported handoff bundle (${m.fileCount ?? 0} file references, ${m.chatCount ?? 0} chats, ${m.analysisCount ?? 0} analyses, ${m.memoryCount ?? 0} memories). Local notebooks and source-file bytes are not included.`,
       'success'
     );
     return res;
@@ -4936,7 +5001,7 @@ System Information:
       await this.selectProject(res.projectId);
     }
     this.showNotification?.(
-      `Imported "${res.projectName}" (${res.importedChats ?? 0} chats, ${res.importedMemories ?? 0} memories).`,
+      `Imported "${res.projectName}" (${res.importedChats ?? 0} chats, ${res.importedMemories ?? 0} memories) as a new catalog copy. Local notebook associations are not transferred.`,
       'success'
     );
     return res;

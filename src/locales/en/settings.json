@@ -272,7 +272,7 @@
   },
   "backupRecovery": {
     "heading": "Project Metadata & Context Backup",
-    "scopeHelp": "Back up saved project metadata and optional project-linked chats, analysis summaries, memory and knowledge. Source-file bytes, application settings, credentials, revisions and embeddings are not included. Recovery creates independent catalog copies; files must be relinked manually. Backups are not encrypted. Save preferences before running a backup.",
+    "scopeHelp": "Back up saved project metadata and optional project-linked chats, analysis summaries, memory and knowledge. Source-file bytes, local Actions notebooks and their associations, application settings, credentials, revisions and embeddings are not included. Recovery creates independent catalog copies; files must be relinked manually. Backups are not encrypted. Save preferences before running a backup.",
     "location": "Backup location",
     "choose": "Choose folder…",
     "scope": "Scope",
