@@ -2783,7 +2783,7 @@ class BenchmarkUI {
   generateLLMInteractionDisplay(testResult) {
     // Case 1: Full interaction data available in memory (pre-slim or restored)
     if (testResult.llmInteractionData) {
-      return this._renderFullInteractionDisplay(testResult.llmInteractionData);
+      return this._renderFullInteractionDisplay(testResult.llmInteractionData, testResult.benchmarkEvidence);
     }
 
     // Case 2: Summary available (slim result) — show summary + disk load button
@@ -2803,7 +2803,7 @@ class BenchmarkUI {
   /**
    * Render full LLM interaction display from complete interaction data object
    */
-  _renderFullInteractionDisplay(interaction) {
+  _renderFullInteractionDisplay(interaction, evidence = interaction.benchmarkEvidence) {
     const requestData = interaction.request || {};
     const responseData = interaction.response || {};
     const analysisData = interaction.analysis || {};
@@ -2860,13 +2860,18 @@ class BenchmarkUI {
                         </h5>
                         <div class="response-details" style="background: var(--bg-primary, white); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; border-left: 4px solid #27ae60;">
                             <div style="margin-bottom: 8px;">
-                                <strong>Response Time:</strong> ${responseData.responseTime || 0}ms |
-                                <strong>Response Length:</strong> ${responseData.rawResponse ? responseData.rawResponse.length : 0} chars |
-                                <strong>Function Calls:</strong> ${responseData.functionCalls ? responseData.functionCalls.length : 0}
+                                <strong>Response Time:</strong> ${this.formatSummaryResponseTime({
+                                  responseTime: responseData.responseTime,
+                                  analysisErrorType: analysisData.errorType,
+                                  totalExecutionTime: responseData.totalExecutionTime
+                                })} |
+                                <strong>Response Length:</strong> ${responseData.rawResponse ? responseData.rawResponse.length : 'N/A'} |
+                                <strong>Recorded Calls:</strong> ${Array.isArray(responseData.functionCalls) ? responseData.functionCalls.length : 'N/A'}
                             </div>
                             <div style="margin-bottom: 8px;">
                                 ${this.formatTokenUsage(responseData.tokenUsage)}
                             </div>
+                            ${this.renderBenchmarkEvidence(evidence)}
                             <details style="margin-top: 10px;">
                                 <summary style="cursor: pointer; font-weight: bold; color: #27ae60;">🗨️ Raw Response (Click to expand)</summary>
                                 <pre style="background: var(--bg-secondary, #ecf0f1); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${this.escapeHtml(responseData.rawResponse || responseData.content || 'Not available')}</pre>
@@ -2956,10 +2961,45 @@ class BenchmarkUI {
   }
 
   formatTokenUsage(usage) {
-    const count = value => Number.isFinite(value) ? value : 'N/A';
-    const label = usage?.estimated ? 'Token Usage (estimated)' : 'Token Usage';
+    const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 'N/A';
+    const label = usage?.estimated ? 'Token Usage (estimated)' : usage?.estimated === false ? 'Token Usage (provider-reported)' : 'Token Usage (source unverified)';
     if (!usage || (usage.note && !usage.estimated && !usage.totalTokens)) return 'Token Usage: N/A';
     return `<strong>${label}:</strong> Prompt: ${count(usage.promptTokens)}, Completion: ${count(usage.completionTokens)}, Total: ${count(usage.totalTokens)}`;
+  }
+
+  renderBenchmarkEvidence(evidence) {
+    if (evidence?.version !== 1) {
+      return '<div class="benchmark-evidence">Execution and billing evidence: unknown (legacy or unavailable observation).</div>';
+    }
+    const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 'N/A';
+    const time = value => Number.isFinite(value) && value >= 0 ? `${Math.round(value)}ms` : 'N/A';
+    const label = (value, options) => Object.hasOwn(options, value) ? options[value] : 'Unknown';
+    const outcome = label(evidence.outcome, {
+      completed: 'Completed (reported)', blocked: 'Blocked', failed: 'Failed',
+      cancelled: 'Cancelled', timed_out: 'Timed out', skipped: 'Skipped'
+    });
+    const grade = label(evidence.evaluatorStatus, {
+      passed: 'Passed', failed: 'Failed', error: 'Error', cancelled: 'Cancelled', skipped: 'Skipped', running: 'Running'
+    });
+    const usage = evidence.usage;
+    const usageLabel = label(usage?.status, {
+      reported: 'Provider-reported', partial: 'Partially reported', input_estimate: 'Attempted input estimate only'
+    });
+    const reported = usage?.reportedTotals;
+    const source = label(evidence.source, { request_ledger: 'Request ledger', recovered_unverified: 'Recovered, unverified' });
+    const permission = label(evidence.configuredPermission, {
+      full: 'Full access', risk: 'Risk-based', ask: 'Ask before changes', read_only: 'Read only',
+    });
+    return `<section class="benchmark-evidence" style="background:var(--bg-primary, white); color:var(--text-primary, #1f2937); padding:8px; border-radius:4px; margin:8px 0; font-size:12px; overflow-wrap:anywhere;">
+      <strong>Benchmark execution evidence (independent of evaluator score)</strong>
+      <div>Evaluator: ${grade} · Runtime: ${outcome} · Source: ${source}</div>
+      <div>Actual test elapsed: ${time(evidence.elapsedMs)} · Final response elapsed: ${time(evidence.responseMs)}</div>
+      <div>Submitted records: ${count(evidence.submitted)} · Returned records: ${count(evidence.returned)} (counts, not matched pairs)</div>
+      <div>Reported completed: ${count(evidence.results?.completed)} · Failed: ${count(evidence.results?.failed)} · Call-only: ${count(evidence.results?.callOnly)} · Unknown: ${count(evidence.results?.unknown)}</div>
+      <div>Prompt-selected tools: ${count(evidence.selectedTools)} · Configured permission: ${permission} · Actual approval: Unknown</div>
+      <div>Usage: ${usageLabel} · Requests with usage: ${count(usage?.reportedRequests)} / ${count(usage?.attempts)} · Reported total: ${count(reported?.totalTokens)} · Attempted input estimate: ${count(usage?.inputEstimate)}</div>
+      <div>Billing cost: Unknown (no billing receipt). A completed call is not proof of task success.</div>
+    </section>`;
   }
 
   _renderSummaryInteractionDisplay(testResult) {
@@ -2994,18 +3034,20 @@ class BenchmarkUI {
                             <div style="font-size: 11px; color: #7f8c8d;">Response Time</div>
                         </div>
                         <div style="text-align: center; padding: 8px; background: white; border-radius: 4px; border-left: 3px solid #9b59b6;">
-                            <div style="font-size: 14px; font-weight: bold;">${s.functionCallCount || 0}</div>
-                            <div style="font-size: 11px; color: #7f8c8d;">Function Calls</div>
+                            <div style="font-size: 14px; font-weight: bold;">${Number.isSafeInteger(s.functionCallCount) && s.functionCallCount >= 0 ? s.functionCallCount : 'N/A'}</div>
+                            <div style="font-size: 11px; color: #7f8c8d;">Recorded Calls</div>
                         </div>
                         <div style="text-align: center; padding: 8px; background: white; border-radius: 4px; border-left: 3px solid #1abc9c;">
-                            <div style="font-size: 14px; font-weight: bold;">${s.executionRounds || 0}</div>
+                            <div style="font-size: 14px; font-weight: bold;">${Number.isSafeInteger(s.executionRounds) && s.executionRounds >= 0 ? s.executionRounds : 'N/A'}</div>
                             <div style="font-size: 11px; color: #7f8c8d;">Execution Rounds</div>
                         </div>
-                        <div style="text-align: center; padding: 8px; background: white; border-radius: 4px; border-left: 3px solid ${s.analysisIsError ? '#e74c3c' : '#27ae60'};">
-                            <div style="font-size: 14px; font-weight: bold;">${s.analysisIsError ? 'Error detected' : 'No error detected'}</div>
+                        <div style="text-align: center; padding: 8px; background: white; border-radius: 4px; border-left: 3px solid ${s.analysisIsError === true ? '#e74c3c' : '#95a5a6'};">
+                            <div style="font-size: 14px; font-weight: bold;">${s.analysisIsError === true ? 'Error signal detected' : s.analysisIsError === false ? 'No heuristic error signal' : 'Not assessed'}</div>
                             <div style="font-size: 11px; color: #7f8c8d;">Response analysis</div>
                         </div>
                     </div>
+
+                    ${this.renderBenchmarkEvidence(testResult.benchmarkEvidence || s.benchmarkEvidence)}
 
                     <!-- Token Usage -->
                     ${

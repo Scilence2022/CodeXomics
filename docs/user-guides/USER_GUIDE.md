@@ -737,7 +737,7 @@ For **Workspace and Display Management**, choose the directory containing the bu
 - HTML reports
 - LLM conversation logs
 
-Automatic tests award partial credit per step. A passing case requires schema-valid calls with the intended arguments, plus successful execution and the checked outcomes when the case runs real tools. Workflows can require the exact sequence, identifier, or fragment sizes returned by an earlier step. Call-only cases score the submitted calls. Compare reports from the same harness mode, suite version and scoring version. [Benchmark Methods](../reference/BENCHMARK_METHODS.md)
+Automatic tests award partial credit per step. A passing case requires schema-valid calls with the intended arguments, plus successful execution and the checked outcomes when the case runs real tools. Workflows can require the exact sequence, identifier, or fragment sizes returned by an earlier step. Call-only cases score the submitted calls. Compare reports from the same harness mode, suite version and scoring version. Benchmark execution evidence reports the observed runtime outcome separately from evaluator status. Submitted and returned record counts are not matched pairs; call-only receipts do not establish execution. Actual test elapsed time and final-response timing are separate. Provider-reported token subtotals include coverage counts; partial telemetry or attempted-input estimates are not billing totals. Unknown permission/approval evidence stays unknown: a configured mode alone cannot prove approval. No additional tool calls or task scoring changes are made by this report. [Benchmark Methods](../reference/BENCHMARK_METHODS.md)
 
 ---
 
