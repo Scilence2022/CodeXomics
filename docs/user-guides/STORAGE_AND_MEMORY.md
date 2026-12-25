@@ -75,3 +75,9 @@ node scripts/migrate-project-catalog.cjs compact "/path/to/userData" 20
 node scripts/migrate-chat-sessions.cjs health "/path/to/userData"
 node scripts/migrate-chat-sessions.cjs search "/path/to/userData" "lacZ"
 ```
+
+### Local notebook association metadata
+
+In Project Manager, select a project and choose **Local Notebook Associations**. This read-only index shows only opaque local notebook IDs, their recorded saved revision, and whether the indexed notebook key still exists. It does not read notebook content, notes, reports, names, source files or paths, and does not open a notebook or grant access to it. Index entries are written on ordinary notebook saves; legacy notebooks are not scanned or automatically indexed. Empty or unavailable index results are not evidence that no other notebook exists. The list is limited to 100 validated index entries for the exact selected project; invalid or additional rows are marked as omitted.
+
+Portable project handoff and Backup & Recovery do not include local notebooks, their association index, or source file bytes. A handoff import is an independent catalog record with a new project ID, detached from the source manifest and its save/open flags. Existing handoff file references remain references, not verified files or copied bytes. Recovery copies retain historical references as documented in the recovery guide. Neither kind of copy automatically associates a local notebook. Checksummed project-context records that do not belong to the declared source project are rejected; checksums verify package integrity, not trust or completeness.

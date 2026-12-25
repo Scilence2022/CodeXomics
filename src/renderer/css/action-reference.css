@@ -831,3 +831,83 @@ body.workspace-panel #actionReferenceModal > .modal-content {
     max-width: 100%;
   }
 }
+
+/* Local report inventory; evidence states are textual, not color-only. */
+.action-reference .aw-evidence {
+  margin: 16px 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-color);
+}
+.action-reference .aw-evidence > small,
+.action-reference .aw-evidence-row > small {
+  display: block;
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+.action-reference .aw-evidence-list {
+  margin-top: 12px;
+}
+.action-reference .aw-evidence-row {
+  padding: 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+.action-reference .aw-evidence-row button {
+  color: inherit;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  font: inherit;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+  margin-top: 6px;
+}
+.action-reference .aw-evidence-row button:hover {
+  background: var(--action-tint);
+}
+
+.action-reference .aw-design-review {
+  border-top: 1px solid var(--border-color);
+  margin-top: 24px;
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+.action-reference .aw-design-review .aw-controls label {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.action-reference .aw-design-review .aw-controls label:has(input[type='checkbox']) {
+  align-items: center;
+  flex-direction: row;
+}
+.action-reference .aw-design-review .aw-controls :is(input:not([type='checkbox']), select) {
+  flex: initial;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  color: inherit;
+  background: var(--bg-primary);
+  font: inherit;
+}
+.action-reference .aw-design-review .aw-controls input[type='checkbox'] {
+  flex: none;
+}
+.action-reference .aw-design-review :disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.action-reference .aw-dr-history {
+  padding-inline-start: 22px;
+  max-height: 16rem;
+  overflow: auto;
+}
+.action-reference .aw-dr-history li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border-color);
+}

@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -47,6 +48,53 @@ describe.runIf(isBuiltin('node:sqlite'))('Portable Project Handoff Bundle & Defa
     await fs.writeFile(path.join(targetDir, 'projects.json'), JSON.stringify({ projects: {} }));
     const existingRes = await ensureDefaultSqliteStorage(targetDir);
     expect(existingRes).toEqual({ backend: 'json', skipped: true });
+  });
+
+  it('detaches a checksummed copy from its source manifest and rejects foreign project ownership', async () => {
+    const repo = new ProjectRepository(sourceDir);
+    const sourceManifest = path.join(sourceDir, 'original.gai');
+    await fs.writeFile(sourceManifest, 'original manifest');
+    const record = { id: 'source', name: 'Neutral project', projectFilePath: sourceManifest,
+      files: [{ id: 'item', path: 'notes/item.txt', locationKind: 'internal' }] };
+    await repo.patch({ changes: [{ id: 'source', expected: null, project: record }] }, fs.writeFile, fs.writeFile);
+    const bundle = await createProjectHandoffBundle(sourceDir, 'source', undefined, {
+      includeChats: false, includeAnalyses: false, includeMemories: false,
+    });
+    const seal = value => {
+      for (const section of ['project', 'chats', 'analyses', 'memories']) {
+        value.manifest.checksums[section] = createHash('sha256').update(JSON.stringify(value.payload[section])).digest('hex');
+      }
+      value.manifest.checksums.payload = createHash('sha256').update(JSON.stringify(value.payload)).digest('hex');
+      return value;
+    };
+    const bundlePath = path.join(sourceDir, 'copy.json');
+    const forged = structuredClone(bundle);
+    Object.assign(forged.payload.project, { projectFilePath: sourceManifest, xmlFilePath: sourceManifest,
+      filePath: sourceManifest, dataFolderPath: sourceDir, location: sourceDir, xmlFileName: 'original.gai',
+      loadedFromFile: true, justLoaded: true, isCurrentlyOpen: true });
+    await fs.writeFile(bundlePath, JSON.stringify(seal(forged)));
+    const imported = await importProjectHandoffBundle(sourceDir, bundlePath);
+    expect(imported.projectId).not.toBe('source');
+    const after = await repo.read();
+    expect(after.projects.source).toMatchObject(record);
+    const copy = after.projects[imported.projectId];
+    expect(copy.files).toEqual(record.files);
+    for (const key of ['projectFilePath', 'xmlFilePath', 'filePath', 'dataFolderPath', 'location', 'xmlFileName', 'loadedFromFile', 'justLoaded', 'isCurrentlyOpen']) {
+      expect(copy).not.toHaveProperty(key);
+    }
+    expect(await fs.readFile(sourceManifest, 'utf8')).toBe('original manifest');
+    for (const alter of [
+      p => {p.project.id = 'foreign';},
+      p => {p.chats = [{ projects: [{ id: 'source' }, { id: 'foreign' }] }];},
+      p => {p.analyses = [{ projectIds: ['foreign'] }];},
+      p => {p.memories = [{ scope: 'project', projectId: 'foreign' }];},
+    ]) {
+      const invalid = structuredClone(bundle);
+      alter(invalid.payload);
+      await fs.writeFile(bundlePath, JSON.stringify(seal(invalid)));
+      await expect(importProjectHandoffBundle(sourceDir, bundlePath)).rejects.toThrow(/ownership|cross-project/);
+      expect(Object.keys((await repo.read()).projects).sort()).toEqual(Object.keys(after.projects).sort());
+    }
   });
 
   it('exports, verifies, rejects tampering, and imports a full project handoff bundle into a new project ID', async () => {

@@ -2016,7 +2016,7 @@ class SettingsCenter {
       body.innerHTML = `
         <div class="settings-section">
           <h4 data-i18n="settings:backupRecovery.heading">Project Metadata &amp; Context Backup</h4>
-          <p class="help-text" data-i18n="settings:backupRecovery.scopeHelp">Back up saved project metadata and optional project-linked chats, analysis summaries, memory and knowledge. Source-file bytes, application settings, credentials, revisions and embeddings are not included. Recovery creates independent catalog copies; files must be relinked manually. Backups are not encrypted. Save preferences before running a backup.</p>
+          <p class="help-text" data-i18n="settings:backupRecovery.scopeHelp">Back up saved project metadata and optional project-linked chats, analysis summaries, memory and knowledge. Source-file bytes, local Actions notebooks and their associations, application settings, credentials, revisions and embeddings are not included. Recovery creates independent catalog copies; files must be relinked manually. Backups are not encrypted. Save preferences before running a backup.</p>
           <div class="form-group"><label data-i18n="settings:backupRecovery.location">Backup location</label><p id="recoveryLocation">Not selected</p>
             <button type="button" class="btn btn-secondary" data-recovery-action="choose-location" data-i18n="settings:backupRecovery.choose">Choose folder…</button></div>
           <div class="form-group"><label for="recoveryScope" data-i18n="settings:backupRecovery.scope">Scope</label><select id="recoveryScope" class="input-full"><option value="all" data-i18n="settings:backupRecovery.all">All projects</option><option value="project" data-i18n="settings:backupRecovery.one">One project</option></select></div>

@@ -327,6 +327,9 @@
                   <button class="btn" onclick="projectManagerWindow.openProjectHistoryModal()" data-i18n-copy>
                     Linked History
                   </button>
+                  <button class="btn" onclick="projectManagerWindow.openNotebookAssociationsModal()" data-i18n-copy>
+                    Local Notebook Associations
+                  </button>
                   <button class="btn" onclick="projectManagerWindow.exportHandoffBundleFromUI()" data-i18n-copy>
                     Export Handoff Bundle
                   </button>
@@ -456,6 +459,10 @@
       >
         <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
         Linked History
+      </div>
+      <div class="context-menu-item" onclick="projectManagerWindow.openNotebookAssociationsModal(projectManagerWindow.currentContextProjectId)" data-i18n-copy>
+        <i class="fa-regular fa-note-sticky" aria-hidden="true"></i>
+        Local Notebook Associations
       </div>
       <div class="context-menu-item" onclick="projectManagerWindow.exportHandoffBundleFromUI()" data-i18n-copy>
         <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
@@ -666,6 +673,28 @@
           >
             Close
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Explicit local, read-only notebook association metadata -->
+    <div id="projectNotebookAssociationsModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 data-i18n-copy>Local Notebook Associations</h3>
+          <button class="modal-close" title="Close" data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('projectNotebookAssociationsModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p id="projectNotebookAssociationsProject"></p>
+          <p data-i18n-copy>Read-only local association metadata. No notebook contents, file paths, or report data are opened.</p>
+          <p data-i18n-copy>Only notebook saves made with the association index are shown. Older notebooks remain unindexed until an ordinary save.</p>
+          <p data-i18n-copy>Association does not grant access, select a record, or include notebooks in project handoff bundles or backups.</p>
+          <div id="projectNotebookAssociationsBody" role="status" aria-live="polite" style="overflow-wrap: anywhere"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" onclick="projectManagerWindow.openNotebookAssociationsModal()" data-i18n-copy>Refresh</button>
+          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('projectNotebookAssociationsModal')" data-i18n-copy>Close</button>
         </div>
       </div>
     </div>
@@ -1228,6 +1257,7 @@
     <script src="renderer/modules/ProjectPersistenceService.js"></script>
     <script src="renderer/modules/core/NotificationService.js"></script>
     <script src="shared/status-presentation.js"></script>
+    <script src="renderer/modules/actions/workspace/ActionNotebookAssociationIndex.js"></script>
     <script src="renderer/modules/ProjectManagerWindow.js"></script>
     <script src="renderer/modules/ProjectManagerTool.js"></script>
   </body>

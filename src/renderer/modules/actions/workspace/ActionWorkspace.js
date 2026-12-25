@@ -13,6 +13,7 @@ class ActionWorkspace {
     this.revision = 0;
     this.catalogProjectId = null;
     this.catalogRefresh = 0;
+    this.designReview = [];
     this.tabs = [];
     this.pins = [];
     this.history = [];
@@ -23,6 +24,9 @@ class ActionWorkspace {
     this.suggestions = new Map();
     this.q = selector => this.dialog.querySelector(selector);
     this.mount();
+    const Review = typeof module !== 'undefined' && module.exports
+      ? require('./ActionDesignReview') : window.ActionDesignReview;
+    this.designReviewUI = new Review(this);
   }
 
   button(host, label, handler, title = label) {
@@ -189,6 +193,9 @@ class ActionWorkspace {
       }
     };
     q('.aw-find').oninput = () => this.files();
+    const EvidenceIndex =
+      typeof module !== 'undefined' && module.exports ? require('./ActionEvidenceIndex') : window.ActionEvidenceIndex;
+    this.evidenceIndex = new EvidenceIndex(this);
     this.dialog.addEventListener('keydown', event => {
       if (event.isComposing || !(event.metaKey || event.ctrlKey)) return;
       if (event.key.toLowerCase() === 'k') {
@@ -212,6 +219,7 @@ class ActionWorkspace {
   status(label) {
     this.lastStatus = label;
     this.q('.aw-save').textContent = this.t(this.failed ? 'Not saved. Save as a new project.' : label);
+    this.evidenceIndex?.renderStatus();
   }
   hideShare() {
     this.q('.aw-share').hidden = true;
@@ -237,6 +245,7 @@ class ActionWorkspace {
       typeof module !== 'undefined' && module.exports ? require('./ActionSourceContext') : window.ActionSourceContext;
     const source = SourceContext.capture(browser);
     el.dataset.sourceStatus = source.status;
+    this.evidenceIndex?.setSource(source);
     if (validate) window.actionReference?.refreshSourceContext?.();
     const chr = browser?.currentChromosome;
     const length = chr ? browser?.currentSequence?.[chr]?.length : 0;
@@ -277,6 +286,7 @@ class ActionWorkspace {
     if (name === 'library') {
       this.files();
       this.projects();
+      this.designReviewUI?.render();
     }
     if (name === 'history') this.events();
   }
@@ -424,6 +434,8 @@ class ActionWorkspace {
       });
     }
     if (!host.childElementCount) host.textContent = this.t('No matching reports');
+    this.evidenceIndex?.renderReports();
+    this.evidenceIndex?.renderStatus();
     const trash = q('.aw-trash');
     trash.replaceChildren();
     for (const [key, item] of this.trash) {
@@ -529,6 +541,9 @@ class ActionWorkspace {
   }
 
   validateStoredNotebook(data) {
+    const Review = typeof module !== 'undefined' && module.exports
+      ? require('./ActionDesignReview') : window.ActionDesignReview;
+    Review.validate(data?.designReview === undefined ? [] : data.designReview);
     const validTopic = id => id === 'pcr_overview' || this.topics.some(topic => topic.id === id);
     const validNote = text => typeof text === 'string' && text.length <= 8000;
     if (!data || !validTopic(data.id) || !Array.isArray(data.tabs) || !data.tabs.includes(data.id) ||
@@ -569,6 +584,7 @@ class ActionWorkspace {
       versions: this.versions,
       panes: this.panes,
       serial: this.serial(),
+      designReview: this.designReview || [],
     });
     // A picked File may refer to a mutable path. Persist an independent byte copy.
     for (const map of [data.reports, data.trash]) {
@@ -629,8 +645,9 @@ class ActionWorkspace {
       await this.queue;
       if (mode === 'create') {
         const previousName = this.name;
-        this.revision = await this.store.write(name, 0, { ...(await this.snapshot()), catalogProjectId: null });
+        this.revision = await this.store.write(name, 0, { ...(await this.snapshot()), catalogProjectId: null, designReview: [] });
         this.name = name;
+        this.designReview = [];
         this.catalogProjectId = null;
         if (previousName && previousName !== name) this.resetSession?.();
         this.failed = false;
@@ -641,6 +658,7 @@ class ActionWorkspace {
         await this.store.write(name, this.name === name ? this.revision : stored.revision, null);
         if (this.name === name) {
           this.name = '';
+          this.designReview = [];
           this.revision = 0;
           this.catalogProjectId = null;
           this.resetSession?.();
@@ -656,6 +674,7 @@ class ActionWorkspace {
         if (data.catalogProjectId != null && !ActionWorkspace.validCatalogId(data.catalogProjectId)) throw new Error();
         this.resetSession?.();
         this.name = archive ? '' : name;
+        this.designReview = archive ? [] : structuredClone(data.designReview || []);
         this.catalogProjectId = archive ? null : data.catalogProjectId || null;
         this.revision = data.revision || 0;
         for (const key of ['tabs', 'pins', 'history', 'versions', 'panes']) this[key] = data[key];
@@ -678,12 +697,14 @@ class ActionWorkspace {
       this.q('.aw-name').textContent = this.name || this.t('Session only');
       this.q('.aw-total').textContent = this.t('Reports') + ' · ' + this.reports.size;
       await this.projects();
+      this.designReviewUI?.render(true);
     } catch {
       this.status('Project unavailable or name already taken');
     } finally {
       this.restoring = false;
       this.busy = false;
       q('.action-reference-layout').inert = false;
+      this.designReviewUI?.render();
     }
   }
 
