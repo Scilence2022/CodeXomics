@@ -63,6 +63,7 @@ class ToolCapabilityPolicy {
           'reorder_genome_tabs',
           'open_plasmid_analysis',
           'export_plasmid_map',
+          'open_construct_in_tab',
           'set_display_mode',
           'create_genome_tab',
           'switch_to_view',
@@ -300,6 +301,7 @@ class ToolCapabilityPolicy {
         tools: [
           'design_primers',
           'calculate_primer_properties',
+          'check_primer_dimer',
           'find_primer_binding_sites',
           'save_primer',
           'list_primers',
@@ -309,6 +311,23 @@ class ToolCapabilityPolicy {
           'clear_primer_annotations',
         ],
         policy: 'parameter_based',
+      },
+
+      cloning_design: {
+        tools: [
+          'plan_cloning_strategy',
+          'design_cloning_primers',
+          'simulate_cloning',
+          'verify_cloning_construct',
+          'design_and_verify_cloning',
+          'domesticate_sequence',
+        ],
+        policy: 'parameter_based',
+      },
+
+      cloning_artifacts: {
+        tools: ['list_cloning_constructs', 'get_cloning_construct'],
+        policy: 'always_allowed',
       },
 
       display_operations: {

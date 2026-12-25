@@ -261,6 +261,12 @@ class SequenceTools {
               description:
                 'DNA sequence to digest directly (optional). Use only if chromosome position info is not available.',
             },
+            topology: {
+              type: 'string',
+              enum: ['circular', 'linear'],
+              description:
+                'Optional DNA topology. Omit to auto-detect circular plasmids from loaded record metadata when digesting the full sequence.',
+            },
             clientId: { type: 'string', description: 'Browser client ID' },
           },
           required: ['enzymes'],
@@ -309,6 +315,27 @@ class SequenceTools {
               },
               description:
                 'For a new gel supply positive integer sizes in bp or fragment objects with a length field. Copy all virtual_digest.fragmentSizesBp entries when available, including duplicates. Check the count against totalFragments.',
+            },
+            lanes: {
+              type: 'array',
+              description:
+                'Optional multi-lane comparison (e.g., Empty Vector vs Recombinant Construct vs Colony PCR). Each entry specifies { label, fragments, topology }.',
+              items: {
+                type: 'object',
+                properties: {
+                  label: { type: 'string' },
+                  fragments: { type: 'array', items: { type: 'integer', minimum: 1 } },
+                  topology: { type: 'string', enum: ['linear', 'supercoiled', 'nicked'] },
+                },
+                required: ['fragments'],
+              },
+            },
+            topology: {
+              type: 'string',
+              enum: ['linear', 'supercoiled', 'nicked'],
+              default: 'linear',
+              description:
+                'DNA conformation for single-lane migration (supercoiled migrates ~0.7x apparent size; nicked ~1.3x).',
             },
             gelPercentage: {
               type: 'number',

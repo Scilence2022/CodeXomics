@@ -1,0 +1,80 @@
+name: design_cloning_primers
+version: '1.0.0'
+description: 'Design ranked cloning primer pairs with 5-prime tails (restriction sites + protective clamp, Gibson/NEBuilder/In-Fusion homology arms, Golden Gate Type IIS adapters + 4-bp overhangs, or Gateway attB1/attB2 adapters). Evaluates Tm on the annealing core and hairpin/self-dimer/hetero-dimer on the full oligo.'
+category: cloning
+subcategory: primers
+execution_type: client
+priority: 1
+complexity: moderate
+mcp_auto_expose: true
+tags:
+  - cloning
+  - primers
+  - overhangs
+  - tails
+keywords:
+  - cloning primers
+  - gibson primers
+  - golden gate primers
+  - restriction primers
+  - homology arms
+  - attB primers
+  - 克隆引物
+  - 同源臂引物
+  - 酶切引物
+parameters:
+  type: object
+  properties:
+    insert:
+      description: 'Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).'
+      oneOf:
+        - type: string
+        - type: object
+    geneName:
+      type: string
+      description: 'Convenience alias for target gene name.'
+    insertSequence:
+      type: string
+      description: 'Direct DNA sequence of the insert.'
+    method:
+      type: string
+      enum: ['restriction', 'gibson', 'nebuilder', 'in_fusion', 'overlap_pcr', 'golden_gate', 'gateway']
+      default: 'restriction'
+    leftEnzyme:
+      type: string
+      description: '5-prime restriction enzyme name (e.g., EcoRI).'
+    rightEnzyme:
+      type: string
+      description: '3-prime restriction enzyme name (e.g., XhoI).'
+    typeIIsEnzyme:
+      type: string
+      description: 'Type IIS enzyme for Golden Gate (e.g., BsaI).'
+    leftOverhang:
+      type: string
+      description: '4-bp left overhang for Golden Gate.'
+    rightOverhang:
+      type: string
+      description: '4-bp right overhang for Golden Gate.'
+    vectorLeftFlank:
+      type: string
+      description: 'Vector sequence immediately upstream of insertion site (for Gibson/NEBuilder).'
+    vectorRightFlank:
+      type: string
+      description: 'Vector sequence immediately downstream of insertion site (for Gibson/NEBuilder).'
+    framePad5p:
+      type: string
+      description: 'Optional 1-2 bp reading-frame pad inserted between 5-prime tail and annealing region.'
+    targetTm:
+      type: number
+      default: 60.0
+    topN:
+      type: integer
+      default: 5
+  required: []
+sample_usages:
+  - user_query: 'Design EcoRI/XhoI cloning primers for gene gfp'
+    tool_call: "design_cloning_primers(geneName='gfp', method='restriction', leftEnzyme='EcoRI', rightEnzyme='XhoI')"
+relationships:
+  follow_up:
+    - simulate_cloning
+    - save_primer

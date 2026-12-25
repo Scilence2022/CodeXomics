@@ -1,0 +1,39 @@
+name: open_construct_in_tab
+version: '1.0.0'
+description: 'Display a verified in-silico cloning construct (by constructId) in the genome browser as a new record and show Plasmid View for circular constructs, without modifying source files on disk.'
+category: cloning
+subcategory: artifacts
+execution_type: client
+priority: 1
+complexity: simple
+mcp_auto_expose: true
+tags:
+  - cloning
+  - plasmid
+  - visualization
+keywords:
+  - construct
+  - recombinant plasmid
+  - plasmid map
+  - cloning construct
+  - 构建体视图
+  - 质粒图谱查看
+  - 重组质粒视图
+parameters:
+  type: object
+  properties:
+    constructId:
+      type: string
+      description: 'Construct ID to display in the genome browser.'
+    openPlasmidView:
+      type: boolean
+      default: true
+      description: 'Automatically show PlasmidView when the construct is circular.'
+  required: ['constructId']
+sample_usages:
+  - user_query: 'Show the verified cloning construct in the plasmid viewer'
+    tool_call: "open_construct_in_tab(constructId='cst_123', openPlasmidView=true)"
+relationships:
+  prerequisites:
+    - simulate_cloning
+    - design_and_verify_cloning

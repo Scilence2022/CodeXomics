@@ -1,0 +1,75 @@
+name: verify_cloning_construct
+version: '1.0.0'
+description: 'Run the 6-gate independent verification suite on a simulated cloning construct (structure/reading-frame translation, PCR specificity, primer thermodynamics/dimers, digest/ligation/Golden Gate fidelity, overlap junction Tm/hairpin, and diagnostic gel resolvability). Returns structured diagnostic codes and repair hints.'
+category: cloning
+subcategory: verification
+execution_type: client
+priority: 1
+complexity: moderate
+mcp_auto_expose: true
+tags:
+  - cloning
+  - verification
+  - qc
+  - validation
+keywords:
+  - verify construct
+  - validate cloning
+  - check reading frame
+  - cloning qc
+  - diagnostic digest
+  - 克隆验证
+  - 构建体验证
+  - 阅读框检查
+parameters:
+  type: object
+  properties:
+    constructId:
+      type: string
+      description: 'Persistent constructId returned by simulate_cloning or design_and_verify_cloning.'
+    construct:
+      description: 'Alternative direct SequenceRef if not verifying a stored constructId.'
+      oneOf:
+        - type: string
+        - type: object
+    method:
+      type: string
+      description: 'Cloning method used (restriction_insertion, golden_gate, gibson, nebuilder, etc.).'
+    vector:
+      description: 'Original empty vector SequenceRef for diagnostic gel comparison.'
+      oneOf:
+        - type: string
+        - type: object
+    insert:
+      description: 'Original insert SequenceRef for internal enzyme site checking.'
+      oneOf:
+        - type: string
+        - type: object
+    expectedTopology:
+      type: string
+      enum: ['circular', 'linear']
+    expectedProtein:
+      type: string
+      description: 'Expected amino acid sequence to verify exact in-frame translation.'
+    fusionCdsStart:
+      type: integer
+    fusionCdsEnd:
+      type: integer
+    enzymes:
+      type: array
+      items:
+        type: string
+    diagnosticEnzymes:
+      type: array
+      items:
+        type: string
+  required: []
+sample_usages:
+  - user_query: 'Verify construct cst_123 for reading frame and diagnostic digest'
+    tool_call: "verify_cloning_construct(constructId='cst_123', expectedProtein='MSKGEEL...')"
+relationships:
+  prerequisites:
+    - simulate_cloning
+  follow_up:
+    - design_and_verify_cloning
+    - open_construct_in_tab

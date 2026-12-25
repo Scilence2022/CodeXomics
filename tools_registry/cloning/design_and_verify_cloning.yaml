@@ -1,0 +1,133 @@
+name: design_and_verify_cloning
+version: '1.0.0'
+description: 'Autonomous closed-loop molecular cloning design, independent in-silico simulation (PCR + assembly/ligation), 6-gate verification, and automatic feedback-driven refinement. Automatically fixes internal enzyme site conflicts (enzyme switch or synonymous domestication), junction frameshifts, stop codons, off-target PCR amplicons, low-Tm/hairpin overlaps, palindromic Golden Gate overhangs, and escalates strategy (e.g., to NEBuilder HiFi) if needed. Returns a persistent constructId, primers, iteration history, and verification report.'
+category: cloning
+subcategory: closed_loop_design
+execution_type: client
+priority: 1
+complexity: complex
+mcp_auto_expose: true
+tags:
+  - cloning
+  - molecular_cloning
+  - design
+  - simulation
+  - verification
+  - closed_loop
+keywords:
+  - cloning
+  - molecular cloning
+  - design cloning
+  - clone gene
+  - insert into vector
+  - recombinant plasmid
+  - gibson assembly
+  - nebuilder
+  - golden gate
+  - restriction cloning
+  - verify cloning
+  - 分子克隆
+  - 克隆设计
+  - 克隆仿真
+  - 闭环验证
+  - 质粒构建
+  - 重组质粒
+parameters:
+  type: object
+  properties:
+    vector:
+      description: 'Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use the currently active record.'
+      oneOf:
+        - type: string
+        - type: object
+    insert:
+      description: 'Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).'
+      oneOf:
+        - type: string
+        - type: object
+    insertGeneName:
+      type: string
+      description: 'Convenience alias for insert gene name in loaded annotations.'
+    insertSequence:
+      type: string
+      description: 'Convenience alias for direct insert DNA sequence.'
+    pcrTemplate:
+      description: 'Optional full template (e.g. chromosome) for genome-wide in-silico PCR specificity validation.'
+      oneOf:
+        - type: string
+        - type: object
+    method:
+      type: string
+      enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate']
+      default: 'auto'
+      description: 'Preferred cloning method, or "auto" to select the highest-scoring feasible strategy.'
+    enzymes:
+      type: array
+      items:
+        type: string
+      description: 'Preferred restriction enzyme pair for restriction_insertion (e.g., ["EcoRI", "XhoI"]).'
+    ggEnzyme:
+      type: string
+      description: 'Preferred Type IIS enzyme for golden_gate (e.g., BsaI, BsmBI, BbsI, SapI, PaqCI).'
+    ggOverhangs:
+      type: array
+      items:
+        type: string
+      description: 'Two 4-bp overhangs for Golden Gate junctions.'
+    insertionPosition:
+      type: integer
+      description: '1-based insertion coordinate in the vector for seamless/Golden Gate cloning.'
+    overlapLength:
+      type: integer
+      default: 24
+      description: 'Initial homology arm length in bp for Gibson/NEBuilder/In-Fusion (default 24).'
+    goal:
+      type: string
+      default: 'expression'
+      description: 'Biological goal (expression, fusion_n_term, fusion_c_term, knockout, multi_part_assembly).'
+    expectedProtein:
+      type: string
+      description: 'Expected translated protein sequence for strict reading-frame & fusion verification.'
+    fusionLeadingSeq:
+      type: string
+      description: 'Optional upstream vector coding sequence (e.g. N-terminal tag) immediately preceding the insertion junction.'
+    stripStopCodon:
+      type: boolean
+      default: false
+      description: 'Remove terminal stop codon from insert for C-terminal fusion.'
+    allowDomestication:
+      type: boolean
+      default: true
+      description: 'Allow automatic synonymous codon domestication to remove internal restriction sites.'
+    allowStrategyFallback:
+      type: boolean
+      default: true
+      description: 'Allow automatic fallback to NEBuilder HiFi seamless assembly if restriction/Golden Gate is infeasible.'
+    host:
+      type: string
+      enum: ['ecoli', 'human']
+      default: 'ecoli'
+      description: 'Host organism codon table for synonymous domestication.'
+    maxIterations:
+      type: integer
+      default: 6
+      minimum: 1
+      maximum: 12
+      description: 'Maximum closed-loop refinement iterations.'
+    name:
+      type: string
+      description: 'Optional name for the generated recombinant construct.'
+  required: []
+sample_usages:
+  - user_query: 'Design and verify a cloning plan to insert gene lacZ into the loaded plasmid vector'
+    tool_call: "design_and_verify_cloning(insertGeneName='lacZ', method='auto')"
+    expected_result: 'Verified constructId with primers, 6-gate verification report, diagnostic digest, and refinement history'
+relationships:
+  enhances:
+    - plan_cloning_strategy
+    - simulate_cloning
+    - verify_cloning_construct
+  follow_up:
+    - open_construct_in_tab
+    - simulate_gel_electrophoresis
+    - save_primer

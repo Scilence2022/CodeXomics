@@ -1,0 +1,166 @@
+---
+name: molecular_cloning
+version: 1.0.0
+description: |
+  Autonomously design a molecular cloning experiment (restriction, NEBuilder/Gibson, Golden Gate,
+  or site-directed mutagenesis), validate accuracy through independent in-silico PCR and assembly
+  simulation across 6 verification gates, automatically refine the design from simulation feedback,
+  and visualize the verified recombinant construct and diagnostic gel.
+
+category: cloning
+tags:
+  - cloning
+  - molecular_cloning
+  - gibson
+  - nebuilder
+  - golden_gate
+  - restriction
+  - mutagenesis
+  - verification
+
+triggers:
+  - 'clone [gene] into [vector]'
+  - 'design a molecular cloning experiment for [gene]'
+  - 'insert [gene] into plasmid'
+  - 'build recombinant plasmid with [gene]'
+  - 'Gibson / Golden Gate / restriction cloning for [gene]'
+
+preconditions:
+  - condition: genome_loaded
+    description: A vector plasmid and/or target gene record should be loaded in CodeXomics
+    check_tool: get_current_state
+    required: true
+
+inputs:
+  insert_gene_or_sequence:
+    type: string
+    description: Target gene name (from loaded annotations) or DNA sequence to clone
+    required: true
+  vector_record:
+    type: string
+    description: Optional vector chromosome/record name or constructId (omit to use active record)
+    default: ''
+  method:
+    type: string
+    description: Cloning method (auto, restriction_insertion, nebuilder, gibson, golden_gate, in_fusion)
+    default: auto
+  goal:
+    type: string
+    description: Biological goal (expression, fusion_n_term, fusion_c_term, knockout)
+    default: expression
+  expected_protein:
+    type: string
+    description: Optional expected amino acid sequence for strict in-frame translation verification
+    default: ''
+  open_construct:
+    type: boolean
+    description: Load the verified construct into a new browser record / Plasmid View
+    default: true
+
+steps:
+  - id: check_state
+    description: 'Inspect loaded records/chromosomes so vector and insert references are exact'
+    tool: get_current_state
+    on_error: abort
+    store_result_as: state
+
+  - id: plan_strategy
+    description: 'Profile the vector (unique cutters, MCS, essential markers) and rank cloning methods'
+    tool: plan_cloning_strategy
+    parameters:
+      insertGeneName: '{{input.insert_gene_or_sequence}}'
+      goal: '{{input.goal}}'
+    depends_on: [check_state]
+    on_error: skip
+    store_result_as: plan
+
+  - id: design_and_verify
+    description: >-
+      Run the closed-loop design, independent in-silico PCR + assembly simulation, 6-gate
+      verification, and automatic feedback refinement loop.
+    tool: design_and_verify_cloning
+    parameters:
+      insertGeneName: '{{input.insert_gene_or_sequence}}'
+      method: '{{input.method}}'
+      goal: '{{input.goal}}'
+      expectedProtein: '{{input.expected_protein}}'
+      allowDomestication: true
+      allowStrategyFallback: true
+    depends_on: [check_state]
+    on_error: abort
+    store_result_as: cloning_result
+
+  - id: open_construct
+    description: 'Load the verified recombinant construct into the browser and open Plasmid View'
+    tool: open_construct_in_tab
+    condition: '{{input.open_construct}} == true'
+    parameters:
+      constructId: '{{steps.cloning_result.constructId}}'
+      openPlasmidView: true
+    depends_on: [design_and_verify]
+    on_error: skip
+
+  - id: simulate_diagnostic_gel
+    description: 'Render a multi-lane diagnostic agarose gel comparing the empty vector and recombinant construct'
+    tool: simulate_gel_electrophoresis
+    parameters:
+      gelPercentage: '{{steps.cloning_result.verification.recommendedDiagnosticDigest.gelPercentage}}'
+      lanes:
+        - label: 'Construct Digest'
+          fragments: '{{steps.cloning_result.verification.recommendedDiagnosticDigest.constructBandsBp}}'
+          topology: 'linear'
+        - label: 'Empty Vector Digest'
+          fragments: '{{steps.cloning_result.verification.recommendedDiagnosticDigest.emptyVectorBandsBp}}'
+          topology: 'linear'
+    depends_on: [design_and_verify]
+    on_error: skip
+
+parallel_groups:
+  - group_id: post_verification_views
+    steps: [open_construct, simulate_diagnostic_gel]
+
+outputs:
+  summary_template: |
+    ## 🧪 Verified Molecular Cloning Design
+
+    - **Construct ID:** `{{steps.cloning_result.constructId}}` (`{{steps.cloning_result.constructLength}} bp`, {{steps.cloning_result.constructTopology}})
+    - **Method:** `{{steps.cloning_result.method}}` (Initial: `{{steps.cloning_result.initialMethod}}`, Iterations: {{steps.cloning_result.totalIterations}})
+    - **Verification Status:** `{{steps.cloning_result.status}}` (Pass: {{steps.cloning_result.verification.passCount}}, Warn: {{steps.cloning_result.verification.warnCount}}, Fail: {{steps.cloning_result.verification.failCount}})
+
+    ### Primers to Order (5′ → 3′)
+    | Primer | Sequence | 5′ Tail | Annealing Tm | GC |
+    | --- | --- | --- | --- | --- |
+    | Forward | `{{steps.cloning_result.primers.forward.sequence}}` | `{{steps.cloning_result.primers.forward.fivePrimeTail}}` | {{steps.cloning_result.primers.forward.tm}}°C | {{steps.cloning_result.primers.forward.gcContent}}% |
+    | Reverse | `{{steps.cloning_result.primers.reverse.sequence}}` | `{{steps.cloning_result.primers.reverse.fivePrimeTail}}` | {{steps.cloning_result.primers.reverse.tm}}°C | {{steps.cloning_result.primers.reverse.gcContent}}% |
+
+    Report every refinement action in `iterations`, any domestication mutations, and the recommended
+    diagnostic restriction digest bands.
+
+  actions_on_success:
+    - navigate_to_result: true
+
+expected_duration:
+  min_seconds: 5
+  max_seconds: 30
+  note: 'Runs entirely locally using deterministic thermodynamics, in-silico simulation, and 6-gate verification.'
+
+agent_notes: |
+  - Never hand-edit or concatenate DNA sequences in prose. Always use design_and_verify_cloning
+    (or simulate_cloning + verify_cloning_construct) so sequence algebra, reading frames, primer
+    dimers, and off-target amplicons are computed and verified deterministically.
+  - Prefer passing constructId or chromosome/geneName references rather than raw multi-kb DNA strings.
+  - Inspect cloning_result.iterations and cloning_result.verification.diagnostics: explain any
+    automatic repairs performed (such as enzyme switching, synonymous domestication, frame padding,
+    homology arm adjustment, or strategy escalation to NEBuilder HiFi).
+  - If design_and_verify_cloning reports strategyEscalated=true or remaining warnings (such as
+    NON_DIRECTIONAL_RISK or VECTOR_SELF_LIGATION_RISK), clearly communicate the wet-lab mitigation
+    (e.g. rSAP/CIP phosphatase treatment or colony PCR orientation screening).
+---
+
+## Overview
+
+End-to-end autonomous molecular cloning workflow:
+
+1. Profiles the vector and insert (`plan_cloning_strategy`).
+2. Runs the closed-loop design, independent in-silico PCR + assembly simulation, 6-gate verification, and automatic refinement engine (`design_and_verify_cloning`).
+3. Opens the verified recombinant construct in Plasmid View (`open_construct_in_tab`) and renders a multi-lane diagnostic agarose gel comparing the empty vector against the recombinant construct (`simulate_gel_electrophoresis`).

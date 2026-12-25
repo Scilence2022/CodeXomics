@@ -1,0 +1,57 @@
+name: check_primer_dimer
+version: '1.0.0'
+description: 'Evaluate hetero-dimer (or self-dimer) formation between two primer sequences using SantaLucia nearest-neighbor thermodynamics, flagging 3-prime extendable dimers, plus full primer quality QC with optional 5-prime tail separation.'
+category: primer_design
+subcategory: analysis
+execution_type: hybrid
+priority: 1
+complexity: simple
+mcp_auto_expose: true
+tags:
+  - primer
+  - dimer
+  - thermodynamics
+  - qc
+keywords:
+  - primer dimer
+  - hetero dimer
+  - self dimer
+  - check dimer
+  - 引物二聚体
+  - 互二聚体
+  - 自二聚体
+parameters:
+  type: object
+  properties:
+    primerA:
+      type: string
+      description: 'First primer sequence (5->3).'
+    primerB:
+      type: string
+      description: 'Second primer sequence (5->3). Omit to check self-dimer of primerA.'
+    fivePrimeTailA:
+      type: string
+      description: 'Optional 5-prime tail prefix of primerA.'
+    fivePrimeTailB:
+      type: string
+      description: 'Optional 5-prime tail prefix of primerB.'
+    naConcentration:
+      type: number
+      description: 'Monovalent Na+ concentration in M (default 0.05).'
+    mgConcentration:
+      type: number
+      description: 'Divalent Mg2+ concentration in M (default 0.0015).'
+    dntpConcentration:
+      type: number
+      description: 'Total dNTP concentration in M (default 0.0006).'
+    primerConcentration:
+      type: number
+      description: 'Oligo concentration in M (default 2.5e-7).'
+  required: ['primerA']
+sample_usages:
+  - user_query: 'Check whether these forward and reverse primers form a primer dimer'
+    tool_call: "check_primer_dimer(primerA='ATGC...', primerB='GCTA...')"
+relationships:
+  enhances:
+    - design_primers
+    - calculate_primer_properties

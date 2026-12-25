@@ -142,6 +142,19 @@ class ToolExecutionService {
         toMethod
       )
       .registerService(
+        'cloning',
+        () => {
+          if (this.chatManager.services?.cloning) return this.chatManager.services.cloning;
+          if (typeof window !== 'undefined' && typeof window.CloningService === 'function') {
+            const svc = new window.CloningService(this.app, this.chatManager);
+            if (this.chatManager.services) this.chatManager.services.cloning = svc;
+            return svc;
+          }
+          return null;
+        },
+        toMethod
+      )
+      .registerService(
         'primer',
         async toolName => {
           if (this._isPrimerTool(toolName)) {
@@ -843,6 +856,7 @@ class ToolExecutionService {
     return [
       'calculate_primer_properties',
       'design_primers',
+      'check_primer_dimer',
       'find_primer_binding_sites',
       // Canonical library tool names
       'save_primer',

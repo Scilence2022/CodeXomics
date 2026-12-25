@@ -1,0 +1,529 @@
+'use strict';
+
+/**
+ * CloningStrategyPlanner - Automated molecular cloning strategy analysis,
+ * vector/MCS profiling, codon-aware synonymous domestication, and fusion
+ * reading-frame verification.
+ */
+class CloningStrategyPlanner {
+  // Standard / Bacterial (NCBI Table 1 / 11) codon -> amino acid table
+  static CODON_TABLE = Object.freeze({
+    TTT: 'F', TTC: 'F', TTA: 'L', TTG: 'L',
+    CTT: 'L', CTC: 'L', CTA: 'L', CTG: 'L',
+    ATT: 'I', ATC: 'I', ATA: 'I', ATG: 'M',
+    GTT: 'V', GTC: 'V', GTA: 'V', GTG: 'V',
+    TCT: 'S', TCC: 'S', TCA: 'S', TCG: 'S',
+    CCT: 'P', CCC: 'P', CCA: 'P', CCG: 'P',
+    ACT: 'T', ACC: 'T', ACA: 'T', ACG: 'T',
+    GCT: 'A', GCC: 'A', GCA: 'A', GCG: 'A',
+    TAT: 'Y', TAC: 'Y', TAA: '*', TAG: '*',
+    CAT: 'H', CAC: 'H', CAA: 'Q', CAG: 'Q',
+    AAT: 'N', AAC: 'N', AAA: 'K', AAG: 'K',
+    GAT: 'D', GAC: 'D', GAA: 'E', GAG: 'E',
+    TGT: 'C', TGC: 'C', TGA: '*', TGG: 'W',
+    CGT: 'R', CGC: 'R', CGA: 'R', CGG: 'R',
+    AGT: 'S', AGC: 'S', AGA: 'R', AGG: 'R',
+    GGT: 'G', GGC: 'G', GGA: 'G', GGG: 'G',
+  });
+
+  // Preferred synonymous codon order per host (most preferred first)
+  static HOST_CODON_PREFERENCE = Object.freeze({
+    ecoli: {
+      F: ['TTT', 'TTC'],
+      L: ['CTG', 'TTA', 'TTG', 'CTT', 'CTC', 'CTA'],
+      I: ['ATT', 'ATC', 'ATA'],
+      M: ['ATG'],
+      V: ['GTG', 'GTT', 'GTC', 'GTA'],
+      S: ['AGC', 'TCT', 'TCC', 'AGT', 'TCG', 'TCA'],
+      P: ['CCG', 'CCA', 'CCT', 'CCC'],
+      T: ['ACC', 'ACG', 'ACT', 'ACA'],
+      A: ['GCG', 'GCC', 'GCA', 'GCT'],
+      Y: ['TAT', 'TAC'],
+      '*': ['TAA', 'TGA', 'TAG'],
+      H: ['CAT', 'CAC'],
+      Q: ['CAG', 'CAA'],
+      N: ['AAC', 'AAT'],
+      K: ['AAA', 'AAG'],
+      D: ['GAT', 'GAC'],
+      E: ['GAA', 'GAG'],
+      C: ['TGC', 'TGT'],
+      W: ['TGG'],
+      R: ['CGT', 'CGC', 'CGG', 'CGA', 'AGA', 'AGG'],
+      G: ['GGC', 'GGT', 'GGG', 'GGA'],
+    },
+    human: {
+      F: ['TTC', 'TTT'],
+      L: ['CTG', 'CTC', 'TTG', 'CTT', 'TTA', 'CTA'],
+      I: ['ATC', 'ATT', 'ATA'],
+      M: ['ATG'],
+      V: ['GTG', 'GTC', 'GTT', 'GTA'],
+      S: ['AGC', 'TCC', 'TCT', 'AGT', 'TCA', 'TCG'],
+      P: ['CCC', 'CCT', 'CCA', 'CCG'],
+      T: ['ACC', 'ACA', 'ACT', 'ACG'],
+      A: ['GCC', 'GCT', 'GCA', 'GCG'],
+      Y: ['TAC', 'TAT'],
+      '*': ['TGA', 'TAA', 'TAG'],
+      H: ['CAC', 'CAT'],
+      Q: ['CAG', 'CAA'],
+      N: ['AAC', 'AAT'],
+      K: ['AAG', 'AAA'],
+      D: ['GAC', 'GAT'],
+      E: ['GAG', 'GAA'],
+      C: ['TGC', 'TGT'],
+      W: ['TGG'],
+      R: ['CGG', 'CGC', 'AGA', 'AGG', 'CGT', 'CGA'],
+      G: ['GGC', 'GGG', 'GGA', 'GGT'],
+    },
+  });
+
+  static COMMON_CLONING_ENZYMES = Object.freeze([
+    'EcoRI', 'BamHI', 'HindIII', 'XhoI', 'NdeI', 'NcoI', 'NheI', 'XbaI',
+    'SalI', 'SpeI', 'NotI', 'KpnI', 'SacI', 'PstI', 'AgeI', 'BglII',
+    'ClaI', 'MluI', 'SphI', 'AvrII', 'PacI', 'SbfI', 'AscI', 'EcoRV', 'SmaI',
+  ]);
+
+  static GOLDEN_GATE_ENZYMES = Object.freeze(['BsaI', 'BsmBI', 'BbsI', 'SapI', 'PaqCI']);
+
+  static _getCloning() {
+    if (typeof window !== 'undefined' && window.CloningOperations) return window.CloningOperations;
+    if (typeof require === 'function') return require('../CloningOperations');
+    throw new Error('CloningOperations is not loaded.');
+  }
+
+  static translateDNA(sequence, frame = 0) {
+    const seq = String(sequence || '').toUpperCase().replace(/[^ACGT]/g, '');
+    let protein = '';
+    for (let i = frame; i + 2 < seq.length; i += 3) {
+      const codon = seq.slice(i, i + 3);
+      protein += CloningStrategyPlanner.CODON_TABLE[codon] || 'X';
+    }
+    return protein;
+  }
+
+  /**
+   * Profile a vector sequence: find unique/dual cutters, Type IIS sites,
+   * essential backbone features (ori/marker), and MCS cluster region.
+   */
+  static analyzeVector(vectorSeq, { topology = 'circular', features = [], database = null } = {}) {
+    const Cloning = this._getCloning();
+    const db = database || Cloning.enzymeDatabase();
+    const seq = Cloning.cleanSequence(vectorSeq, 'Vector');
+
+    const essentialPattern = /\b(ori|rep_origin|colE1|p15A|pMB1|ampR|kanR|cmR|specR|bla|neo|cat|resistance)\b/i;
+    const essentialIntervals = (features || [])
+      .filter(f => essentialPattern.test(`${f.type || ''} ${f.name || ''} ${f.qualifiers?.product || ''}`))
+      .map(f => ({ name: f.name || f.type, start: Number(f.start) || 1, end: Number(f.end) || 1 }));
+
+    const overlapsEssential = pos1Based =>
+      essentialIntervals.some(iv => pos1Based >= iv.start && pos1Based <= iv.end);
+
+    const uniqueCutters = [];
+    const nonCutters = [];
+    const multiCutters = [];
+
+    for (const name of this.COMMON_CLONING_ENZYMES) {
+      const enzyme = db.get(name);
+      if (!enzyme || enzyme.nicking) continue;
+      const cuts = Cloning.findCuts(seq, [enzyme.name], db, { topology });
+      if (cuts.length === 1) {
+        const pos = cuts[0].t + 1;
+        uniqueCutters.push({
+          name: enzyme.name,
+          recognition: enzyme.recognition,
+          overhangType: enzyme.overhangType,
+          overhangLength: enzyme.overhangLength,
+          cutPosition: pos,
+          inEssentialFeature: overlapsEssential(pos),
+        });
+      } else if (cuts.length === 0) {
+        nonCutters.push(enzyme.name);
+      } else {
+        multiCutters.push({ name: enzyme.name, count: cuts.length });
+      }
+    }
+
+    const typeIIsProfile = [];
+    for (const name of this.GOLDEN_GATE_ENZYMES) {
+      const enzyme = db.get(name);
+      if (!enzyme) continue;
+      const cuts = Cloning.findCuts(seq, [enzyme.name], db, { topology });
+      typeIIsProfile.push({
+        name: enzyme.name,
+        recognition: enzyme.recognition,
+        cutCount: cuts.length,
+        positions: cuts.map(c => c.t + 1),
+      });
+    }
+
+    // Identify MCS candidate cluster: window of <= 250 bp containing the most non-essential unique cutters
+    const usableUnique = uniqueCutters
+      .filter(e => !e.inEssentialFeature)
+      .sort((a, b) => a.cutPosition - b.cutPosition);
+
+    let bestCluster = [];
+    for (let i = 0; i < usableUnique.length; i++) {
+      const cluster = [usableUnique[i]];
+      for (let j = i + 1; j < usableUnique.length; j++) {
+        if (usableUnique[j].cutPosition - usableUnique[i].cutPosition <= 250) {
+          cluster.push(usableUnique[j]);
+        }
+      }
+      if (cluster.length > bestCluster.length) bestCluster = cluster;
+    }
+
+    const mcsRegion =
+      bestCluster.length >= 2
+        ? {
+            start: bestCluster[0].cutPosition,
+            end: bestCluster[bestCluster.length - 1].cutPosition,
+            enzymes: bestCluster.map(e => e.name),
+          }
+        : null;
+
+    return {
+      length: seq.length,
+      topology,
+      essentialFeatures: essentialIntervals,
+      uniqueCutters,
+      usableUniqueCutters: usableUnique,
+      nonCutters,
+      multiCutters,
+      typeIIsProfile,
+      mcsRegion,
+    };
+  }
+
+  /**
+   * Plan and rank cloning strategies for inserting `insert` into `vector`.
+   */
+  static planStrategy({
+    vector,
+    insert,
+    goal = 'expression',
+    preferredMethods = null,
+    insertionSite = null,
+    database = null,
+  } = {}) {
+    const Cloning = this._getCloning();
+    const db = database || Cloning.enzymeDatabase();
+    const vecSeq = Cloning.cleanSequence(vector?.sequence || vector, 'Vector');
+    const insSeq = Cloning.cleanSequence(insert?.sequence || insert, 'Insert');
+    const vecTopology = vector?.topology || 'circular';
+    const vecFeatures = vector?.features || [];
+
+    const vectorProfile = this.analyzeVector(vecSeq, {
+      topology: vecTopology,
+      features: vecFeatures,
+      database: db,
+    });
+
+    const allow = method => !Array.isArray(preferredMethods) || preferredMethods.length === 0 || preferredMethods.includes(method);
+    const strategies = [];
+
+    // 1. Classic directional double-enzyme restriction cloning
+    if (allow('restriction_insertion')) {
+      const insertSafeUnique = vectorProfile.usableUniqueCutters.filter(e => {
+        const cuts = Cloning.findCuts(insSeq, [e.name], db, { topology: 'linear' });
+        return cuts.length === 0;
+      });
+
+      const pairs = [];
+      for (let i = 0; i < insertSafeUnique.length; i++) {
+        for (let j = i + 1; j < insertSafeUnique.length; j++) {
+          const e1 = insertSafeUnique[i];
+          const e2 = insertSafeUnique[j];
+          const dist = Math.abs(e2.cutPosition - e1.cutPosition);
+          // Avoid sites too close (< 6 bp) or cutting out huge backbone (> 50% of vector)
+          const minArc = Math.min(dist, vecSeq.length - dist);
+          if (minArc < 6 || minArc > vecSeq.length * 0.45) continue;
+          const bothSticky = e1.overhangType !== 'blunt' && e2.overhangType !== 'blunt';
+          // Check directional safety (overhangs not mutually compatible)
+          const d1 = Cloning.digest(vecSeq, [e1.name, e2.name], { topology: vecTopology, database: db });
+          const backbone = Cloning._selectBackboneFragment(d1.fragments, 'marker');
+          const selfCompat = Cloning.endsPair(backbone.rightEnd, backbone.leftEnd).compatible;
+          if (selfCompat) continue;
+
+          let score = 85;
+          if (bothSticky) score += 10;
+          if (minArc <= 250) score += 5; // inside compact MCS
+          pairs.push({
+            enzymes: [e1.name, e2.name],
+            positions: [e1.cutPosition, e2.cutPosition],
+            stufferLength: minArc,
+            directional: true,
+            bothSticky,
+            score,
+          });
+        }
+      }
+      pairs.sort((a, b) => b.score - a.score || a.stufferLength - b.stufferLength);
+
+      if (pairs.length > 0) {
+        const top = pairs[0];
+        strategies.push({
+          method: 'restriction_insertion',
+          feasible: true,
+          score: top.score,
+          enzymes: top.enzymes,
+          alternateEnzymePairs: pairs.slice(1, 5).map(p => p.enzymes),
+          directional: true,
+          scarless: false,
+          requiresDomestication: false,
+          rationale: `Directional sticky-end cloning using unique vector cutters ${top.enzymes.join(' + ')} (0 internal sites in insert; ${top.stufferLength} bp excised).`,
+        });
+      } else {
+        strategies.push({
+          method: 'restriction_insertion',
+          feasible: false,
+          score: 0,
+          enzymes: [],
+          rationale:
+            'No directional pair of unique vector cutters is free of internal sites in the insert; consider NEBuilder/Gibson seamless assembly or Golden Gate with domestication.',
+        });
+      }
+    }
+
+    // 2. NEBuilder HiFi / Gibson seamless assembly (almost always feasible & scarless!)
+    if (allow('nebuilder') || allow('gibson')) {
+      const method = allow('nebuilder') ? 'nebuilder' : 'gibson';
+      const anchorPos =
+        Number.isFinite(Number(insertionSite))
+          ? Number(insertionSite)
+          : vectorProfile.mcsRegion
+            ? Math.round((vectorProfile.mcsRegion.start + vectorProfile.mcsRegion.end) / 2)
+            : vectorProfile.usableUniqueCutters[0]?.cutPosition || 1;
+      const linearizeEnzyme =
+        vectorProfile.usableUniqueCutters.find(
+          e => Math.abs(e.cutPosition - anchorPos) <= 150
+        )?.name || null;
+      const shortInsertPenalty = insSeq.length < 200 ? 15 : 0;
+      const score = 92 - shortInsertPenalty;
+      strategies.push({
+        method,
+        feasible: true,
+        score,
+        insertionPosition: anchorPos,
+        linearizationEnzyme: linearizeEnzyme,
+        linearizationMode: linearizeEnzyme ? 'single_digest' : 'inverse_pcr',
+        overlapLength: 24,
+        directional: true,
+        scarless: true,
+        requiresDomestication: false,
+        rationale:
+          `Scarless directional ${method === 'nebuilder' ? 'NEBuilder HiFi' : 'Gibson'} assembly at vector position ${anchorPos}` +
+          (linearizeEnzyme
+            ? ` (linearize vector with unique cutter ${linearizeEnzyme}).`
+            : ' (linearize vector by inverse PCR).'),
+      });
+    }
+
+    // 3. Golden Gate / Type IIS scarless assembly
+    if (allow('golden_gate')) {
+      const ggCandidates = [];
+      for (const item of vectorProfile.typeIIsProfile) {
+        const insertCuts = Cloning.findCuts(insSeq, [item.name], db, { topology: 'linear' });
+        const vecCuts = item.cutCount;
+        const needsDomestication = insertCuts.length > 0;
+        const feasible = vecCuts === 2 || vecCuts === 0;
+        if (!feasible && insertCuts.length > 3) continue;
+        let score = 88;
+        if (vecCuts === 2) score += 6; // ready-made Golden Gate acceptor
+        else if (vecCuts > 2) score -= 25;
+        if (needsDomestication) score -= Math.min(18, insertCuts.length * 6);
+        ggCandidates.push({
+          enzyme: item.name,
+          vectorSites: vecCuts,
+          insertInternalSites: insertCuts.length,
+          needsDomestication,
+          overhangs: Cloning.HIGH_FIDELITY_4BP_OVERHANGS.slice(0, 2),
+          score,
+        });
+      }
+      ggCandidates.sort((a, b) => b.score - a.score);
+      if (ggCandidates.length > 0) {
+        const bestGG = ggCandidates[0];
+        strategies.push({
+          method: 'golden_gate',
+          feasible: bestGG.vectorSites <= 2,
+          score: bestGG.score,
+          enzyme: bestGG.enzyme,
+          overhangs: bestGG.overhangs,
+          requiresDomestication: bestGG.needsDomestication,
+          insertInternalSites: bestGG.insertInternalSites,
+          directional: true,
+          scarless: true,
+          rationale:
+            `Golden Gate (${bestGG.enzyme}) using high-fidelity overhangs ${bestGG.overhangs.join('/')}` +
+            (bestGG.needsDomestication
+              ? ` (requires synonymous domestication of ${bestGG.insertInternalSites} internal ${bestGG.enzyme} site(s) in insert).`
+              : ' (0 internal sites in insert).'),
+        });
+      }
+    }
+
+    strategies.sort((a, b) => (b.feasible === a.feasible ? b.score - a.score : b.feasible ? 1 : -1));
+    const recommended = strategies.find(s => s.feasible) || strategies[0] || null;
+
+    return {
+      success: Boolean(recommended?.feasible),
+      goal,
+      recommended,
+      strategies,
+      vectorProfile: {
+        length: vectorProfile.length,
+        topology: vectorProfile.topology,
+        uniqueCutterCount: vectorProfile.uniqueCutters.length,
+        usableUniqueCutters: vectorProfile.usableUniqueCutters.map(e => e.name),
+        mcsRegion: vectorProfile.mcsRegion,
+        essentialFeatures: vectorProfile.essentialFeatures,
+      },
+      insertProfile: {
+        length: insSeq.length,
+        gcContent: Number((((insSeq.match(/[GC]/g) || []).length / Math.max(1, insSeq.length)) * 100).toFixed(1)),
+      },
+    };
+  }
+
+  /**
+   * Eliminate unwanted internal restriction sites from a coding sequence via
+   * minimal synonymous codon substitutions (preserving 100% identical protein).
+   */
+  static domesticateSequence(sequence, enzymeNames, { host = 'ecoli', frame = 0, database = null } = {}) {
+    const Cloning = this._getCloning();
+    const db = database || Cloning.enzymeDatabase();
+    const enzymes = (Array.isArray(enzymeNames) ? enzymeNames : [enzymeNames]).filter(Boolean);
+    if (!enzymes.length) throw new Error('At least one enzyme name is required for domestication.');
+
+    const original = Cloning.cleanSequence(sequence, 'Coding sequence');
+    const originalProtein = this.translateDNA(original, frame);
+    const prefs = this.HOST_CODON_PREFERENCE[String(host || 'ecoli').toLowerCase()] || this.HOST_CODON_PREFERENCE.ecoli;
+
+    let current = original;
+    const mutations = [];
+    const maxPasses = 50;
+
+    for (let pass = 0; pass < maxPasses; pass++) {
+      const cuts = Cloning.findCuts(current, enzymes, db, { topology: 'linear' });
+      if (cuts.length === 0) break;
+
+      const targetCut = cuts[0];
+      const enzymeObj = Cloning.resolveEnzyme(targetCut.enzyme, db);
+      const siteStart = targetCut.siteIndex;
+      const siteEnd = siteStart + enzymeObj.recognition.length; // exclusive
+
+      // Enumerate all codons overlapping [siteStart, siteEnd)
+      const firstCodonIndex = Math.max(0, Math.floor((siteStart - frame) / 3));
+      const lastCodonIndex = Math.floor((siteEnd - 1 - frame) / 3);
+      let applied = false;
+
+      for (let codonIdx = firstCodonIndex; codonIdx <= lastCodonIndex && !applied; codonIdx++) {
+        const ntStart = frame + codonIdx * 3;
+        if (ntStart < 0 || ntStart + 3 > current.length) continue;
+        const oldCodon = current.slice(ntStart, ntStart + 3);
+        const aa = this.CODON_TABLE[oldCodon];
+        if (!aa) continue;
+        const synonyms = (prefs[aa] || []).filter(c => c !== oldCodon);
+
+        for (const newCodon of synonyms) {
+          const candidate = current.slice(0, ntStart) + newCodon + current.slice(ntStart + 3);
+          const nextCuts = Cloning.findCuts(candidate, enzymes, db, { topology: 'linear' });
+          // Accept only if total forbidden site count strictly decreases (never introduces a new site!)
+          if (nextCuts.length < cuts.length) {
+            current = candidate;
+            mutations.push({
+              enzyme: enzymeObj.name,
+              codonIndex: codonIdx + 1,
+              position: ntStart + 1,
+              oldCodon,
+              newCodon,
+              aminoAcid: aa,
+            });
+            applied = true;
+            break;
+          }
+        }
+      }
+
+      if (!applied) break;
+    }
+
+    const remainingCuts = Cloning.findCuts(current, enzymes, db, { topology: 'linear' });
+    const finalProtein = this.translateDNA(current, frame);
+
+    return {
+      success: remainingCuts.length === 0 && finalProtein === originalProtein,
+      originalSequence: original,
+      domesticatedSequence: current,
+      enzymes,
+      host,
+      frame,
+      mutations,
+      mutationCount: mutations.length,
+      remainingSiteCount: remainingCuts.length,
+      proteinPreserved: finalProtein === originalProtein,
+      proteinLength: finalProtein.length,
+    };
+  }
+
+  /**
+   * Verify ORF translation continuity & exact protein match inside a construct.
+   * Detects premature stop codons and frame shifts (returning exact 1-bp / 2-bp
+   * pad recommendations when a fusion reading frame is offset).
+   */
+  static verifyTranslationFrame(constructSeq, options = {}) {
+    const seq = String(constructSeq || '').toUpperCase().replace(/[^ACGT]/g, '');
+    const expectedProtein = options.expectedProtein
+      ? String(options.expectedProtein).toUpperCase().replace(/\*+$/, '')
+      : null;
+    const strand = options.strand === -1 || options.strand === '-' ? -1 : 1;
+    const Cloning = this._getCloning();
+
+    const start1 = Number.isFinite(Number(options.cdsStart)) ? Number(options.cdsStart) : 1;
+    const end1 = Number.isFinite(Number(options.cdsEnd)) ? Number(options.cdsEnd) : seq.length;
+    const circular = options.circular === true || end1 > seq.length;
+    let region = circular
+      ? Cloning._sliceSequence(seq, Math.max(0, start1 - 1), end1, true)
+      : seq.slice(Math.max(0, start1 - 1), Math.min(seq.length, end1));
+    if (strand === -1) region = Cloning.reverseComplement(region);
+
+    const frame0 = this.translateDNA(region, 0);
+    const trimmed0 = frame0.replace(/\*$/, '');
+    const internalStopIdx = trimmed0.indexOf('*');
+    const hasPrematureStop = internalStopIdx !== -1;
+
+    const matchesExpected = expectedProtein ? trimmed0.includes(expectedProtein) : !hasPrematureStop;
+    let detectedFrameOffset = 0;
+    let suggestedPadBp = 0;
+
+    if (expectedProtein && !matchesExpected) {
+      // Check if expectedProtein appears in frame +1 or +2 (classic junction frameshift!)
+      for (const offset of [1, 2]) {
+        const alt = this.translateDNA(region, offset).replace(/\*$/, '');
+        if (alt.includes(expectedProtein)) {
+          detectedFrameOffset = offset;
+          // To bring frame +1 into frame 0, insert 2 bp (1+2=3); for frame +2, insert 1 bp (2+1=3)
+          suggestedPadBp = (3 - offset) % 3;
+          break;
+        }
+      }
+    }
+
+    return {
+      valid: !hasPrematureStop && matchesExpected,
+      cdsLength: region.length,
+      lengthMod3: region.length % 3,
+      translatedLength: frame0.length,
+      translatedPreview: frame0.slice(0, 80),
+      startsWithMet: frame0.startsWith('M'),
+      endsWithStop: frame0.endsWith('*'),
+      hasPrematureStop,
+      prematureStopCodonIndex: hasPrematureStop ? internalStopIdx + 1 : null,
+      matchesExpectedProtein: expectedProtein ? matchesExpected : null,
+      detectedFrameOffset,
+      suggestedPadBp,
+    };
+  }
+}
+
+if (typeof window !== 'undefined') window.CloningStrategyPlanner = CloningStrategyPlanner;
+if (typeof module !== 'undefined' && module.exports) module.exports = CloningStrategyPlanner;

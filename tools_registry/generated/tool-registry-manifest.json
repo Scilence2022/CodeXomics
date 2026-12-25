@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-24T14:46:22.066Z",
-  "registryHash": "3b12c12870dc0be18498a1d0dfd522c7cc9d0931a574f83a361624ead1e2ef3b",
+  "generatedAt": "2026-12-25T13:46:16.292Z",
+  "registryHash": "e18e5b5a1108632164b38f9b58232ee741084a5957006dfd38d52021bc9ec426",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 256,
-    "appTools": 256,
+    "tools": 266,
+    "appTools": 266,
     "userTools": 0,
-    "uniqueTools": 256,
-    "categories": 18,
-    "builtInTools": 221,
+    "uniqueTools": 266,
+    "categories": 19,
+    "builtInTools": 231,
     "diagnostics": 0
   },
   "categories": {
@@ -173,7 +173,24 @@
           "analysis",
           "mapping"
         ],
-        "tools_count": 6
+        "tools_count": 7
+      },
+      "cloning": {
+        "name": "Molecular Cloning & Simulation",
+        "description": "Autonomous molecular cloning strategy planning, 5-prime-tailed primer design, in-silico reaction simulation, 6-gate verification, and closed-loop refinement.",
+        "icon": "🧪",
+        "priority": 1,
+        "color": "#0D9488",
+        "subcategories": [
+          "planning",
+          "primers",
+          "simulation",
+          "verification",
+          "closed_loop_design",
+          "engineering",
+          "artifacts"
+        ],
+        "tools_count": 9
       },
       "system": {
         "name": "System Management",
@@ -4292,6 +4309,1070 @@
         "name": "stop_benchmark",
         "method": "stopBenchmark",
         "category": "benchmark",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "design_and_verify_cloning",
+      "version": "1.0.0",
+      "description": "Autonomous closed-loop molecular cloning design, independent in-silico simulation (PCR + assembly/ligation), 6-gate verification, and automatic feedback-driven refinement. Automatically fixes internal enzyme site conflicts (enzyme switch or synonymous domestication), junction frameshifts, stop codons, off-target PCR amplicons, low-Tm/hairpin overlaps, palindromic Golden Gate overhangs, and escalates strategy (e.g., to NEBuilder HiFi) if needed. Returns a persistent constructId, primers, iteration history, and verification report.",
+      "category": "cloning",
+      "subcategory": "closed_loop_design",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "complex",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "molecular_cloning",
+        "design",
+        "simulation",
+        "verification",
+        "closed_loop"
+      ],
+      "keywords": [
+        "cloning",
+        "molecular cloning",
+        "design cloning",
+        "clone gene",
+        "insert into vector",
+        "recombinant plasmid",
+        "gibson assembly",
+        "nebuilder",
+        "golden gate",
+        "restriction cloning",
+        "verify cloning",
+        "分子克隆",
+        "克隆设计",
+        "克隆仿真",
+        "闭环验证",
+        "质粒构建",
+        "重组质粒"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "vector": {
+            "description": "Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use the currently active record.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insert": {
+            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insertGeneName": {
+            "type": "string",
+            "description": "Convenience alias for insert gene name in loaded annotations."
+          },
+          "insertSequence": {
+            "type": "string",
+            "description": "Convenience alias for direct insert DNA sequence."
+          },
+          "pcrTemplate": {
+            "description": "Optional full template (e.g. chromosome) for genome-wide in-silico PCR specificity validation.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "restriction_insertion",
+              "nebuilder",
+              "gibson",
+              "in_fusion",
+              "golden_gate"
+            ],
+            "default": "auto",
+            "description": "Preferred cloning method, or \"auto\" to select the highest-scoring feasible strategy."
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Preferred restriction enzyme pair for restriction_insertion (e.g., [\"EcoRI\", \"XhoI\"])."
+          },
+          "ggEnzyme": {
+            "type": "string",
+            "description": "Preferred Type IIS enzyme for golden_gate (e.g., BsaI, BsmBI, BbsI, SapI, PaqCI)."
+          },
+          "ggOverhangs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Two 4-bp overhangs for Golden Gate junctions."
+          },
+          "insertionPosition": {
+            "type": "integer",
+            "description": "1-based insertion coordinate in the vector for seamless/Golden Gate cloning."
+          },
+          "overlapLength": {
+            "type": "integer",
+            "default": 24,
+            "description": "Initial homology arm length in bp for Gibson/NEBuilder/In-Fusion (default 24)."
+          },
+          "goal": {
+            "type": "string",
+            "default": "expression",
+            "description": "Biological goal (expression, fusion_n_term, fusion_c_term, knockout, multi_part_assembly)."
+          },
+          "expectedProtein": {
+            "type": "string",
+            "description": "Expected translated protein sequence for strict reading-frame & fusion verification."
+          },
+          "fusionLeadingSeq": {
+            "type": "string",
+            "description": "Optional upstream vector coding sequence (e.g. N-terminal tag) immediately preceding the insertion junction."
+          },
+          "stripStopCodon": {
+            "type": "boolean",
+            "default": false,
+            "description": "Remove terminal stop codon from insert for C-terminal fusion."
+          },
+          "allowDomestication": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow automatic synonymous codon domestication to remove internal restriction sites."
+          },
+          "allowStrategyFallback": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow automatic fallback to NEBuilder HiFi seamless assembly if restriction/Golden Gate is infeasible."
+          },
+          "host": {
+            "type": "string",
+            "enum": [
+              "ecoli",
+              "human"
+            ],
+            "default": "ecoli",
+            "description": "Host organism codon table for synonymous domestication."
+          },
+          "maxIterations": {
+            "type": "integer",
+            "default": 6,
+            "minimum": 1,
+            "maximum": 12,
+            "description": "Maximum closed-loop refinement iterations."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional name for the generated recombinant construct."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Design and verify a cloning plan to insert gene lacZ into the loaded plasmid vector",
+          "tool_call": "design_and_verify_cloning(insertGeneName='lacZ', method='auto')",
+          "expected_result": "Verified constructId with primers, 6-gate verification report, diagnostic digest, and refinement history"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "plan_cloning_strategy",
+          "simulate_cloning",
+          "verify_cloning_construct"
+        ],
+        "follow_up": [
+          "open_construct_in_tab",
+          "simulate_gel_electrophoresis",
+          "save_primer"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/design_and_verify_cloning.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "designAndVerifyCloning"
+      },
+      "builtin": {
+        "name": "design_and_verify_cloning",
+        "method": "designAndVerifyCloning",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "design_cloning_primers",
+      "version": "1.0.0",
+      "description": "Design ranked cloning primer pairs with 5-prime tails (restriction sites + protective clamp, Gibson/NEBuilder/In-Fusion homology arms, Golden Gate Type IIS adapters + 4-bp overhangs, or Gateway attB1/attB2 adapters). Evaluates Tm on the annealing core and hairpin/self-dimer/hetero-dimer on the full oligo.",
+      "category": "cloning",
+      "subcategory": "primers",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "primers",
+        "overhangs",
+        "tails"
+      ],
+      "keywords": [
+        "cloning primers",
+        "gibson primers",
+        "golden gate primers",
+        "restriction primers",
+        "homology arms",
+        "attB primers",
+        "克隆引物",
+        "同源臂引物",
+        "酶切引物"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "insert": {
+            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "geneName": {
+            "type": "string",
+            "description": "Convenience alias for target gene name."
+          },
+          "insertSequence": {
+            "type": "string",
+            "description": "Direct DNA sequence of the insert."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "restriction",
+              "gibson",
+              "nebuilder",
+              "in_fusion",
+              "overlap_pcr",
+              "golden_gate",
+              "gateway"
+            ],
+            "default": "restriction"
+          },
+          "leftEnzyme": {
+            "type": "string",
+            "description": "5-prime restriction enzyme name (e.g., EcoRI)."
+          },
+          "rightEnzyme": {
+            "type": "string",
+            "description": "3-prime restriction enzyme name (e.g., XhoI)."
+          },
+          "typeIIsEnzyme": {
+            "type": "string",
+            "description": "Type IIS enzyme for Golden Gate (e.g., BsaI)."
+          },
+          "leftOverhang": {
+            "type": "string",
+            "description": "4-bp left overhang for Golden Gate."
+          },
+          "rightOverhang": {
+            "type": "string",
+            "description": "4-bp right overhang for Golden Gate."
+          },
+          "vectorLeftFlank": {
+            "type": "string",
+            "description": "Vector sequence immediately upstream of insertion site (for Gibson/NEBuilder)."
+          },
+          "vectorRightFlank": {
+            "type": "string",
+            "description": "Vector sequence immediately downstream of insertion site (for Gibson/NEBuilder)."
+          },
+          "framePad5p": {
+            "type": "string",
+            "description": "Optional 1-2 bp reading-frame pad inserted between 5-prime tail and annealing region."
+          },
+          "targetTm": {
+            "type": "number",
+            "default": 60
+          },
+          "topN": {
+            "type": "integer",
+            "default": 5
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Design EcoRI/XhoI cloning primers for gene gfp",
+          "tool_call": "design_cloning_primers(geneName='gfp', method='restriction', leftEnzyme='EcoRI', rightEnzyme='XhoI')"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "simulate_cloning",
+          "save_primer"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/design_cloning_primers.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "designCloningPrimers"
+      },
+      "builtin": {
+        "name": "design_cloning_primers",
+        "method": "designCloningPrimers",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "domesticate_sequence",
+      "version": "1.0.0",
+      "description": "Remove unwanted internal restriction enzyme sites (e.g. BsaI, BsmBI, BbsI, EcoRI) from a coding sequence using minimal synonymous codon substitutions while preserving 100% identical protein translation.",
+      "category": "cloning",
+      "subcategory": "engineering",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "domestication",
+        "codon",
+        "golden_gate"
+      ],
+      "keywords": [
+        "domesticate sequence",
+        "remove restriction site",
+        "synonymous mutation",
+        "silent mutation",
+        "序列驯化",
+        "去除内部酶切位点",
+        "同义突变"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "type": "string",
+            "description": "DNA coding sequence to domesticate."
+          },
+          "geneName": {
+            "type": "string",
+            "description": "Gene name in loaded annotations to domesticate."
+          },
+          "chromosome": {
+            "type": "string"
+          },
+          "constructId": {
+            "type": "string"
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Restriction enzymes whose internal sites must be eliminated (e.g., [\"BsaI\", \"BsmBI\"])."
+          },
+          "host": {
+            "type": "string",
+            "enum": [
+              "ecoli",
+              "human"
+            ],
+            "default": "ecoli"
+          },
+          "frame": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2
+            ],
+            "default": 0
+          }
+        },
+        "required": [
+          "enzymes"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Remove internal BsaI sites from gene lacZ with silent mutations",
+          "tool_call": "domesticate_sequence(geneName='lacZ', enzymes=['BsaI'])"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "design_and_verify_cloning",
+          "simulate_cloning"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/domesticate_sequence.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "domesticateSequence"
+      },
+      "builtin": {
+        "name": "domesticate_sequence",
+        "method": "domesticateSequence",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "get_cloning_construct",
+      "version": "1.0.0",
+      "description": "Retrieve detailed metadata, annotations, primers, verification report, refinement iterations, and optional sequence or GenBank/FASTA export for a stored constructId.",
+      "category": "cloning",
+      "subcategory": "artifacts",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "artifacts",
+        "genbank"
+      ],
+      "keywords": [
+        "get construct",
+        "construct details",
+        "export construct genbank",
+        "查看构建体",
+        "导出质粒"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Construct ID returned by simulate_cloning or design_and_verify_cloning."
+          },
+          "includeSequence": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include full DNA sequence in the response (keep false unless needed to save context)."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "genbank",
+              "fasta"
+            ],
+            "default": "summary"
+          }
+        },
+        "required": [
+          "constructId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Inspect the verification report and primers for construct cst_123",
+          "tool_call": "get_cloning_construct(constructId='cst_123')"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "open_construct_in_tab",
+          "verify_cloning_construct"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/get_cloning_construct.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "getCloningConstruct"
+      },
+      "builtin": {
+        "name": "get_cloning_construct",
+        "method": "getCloningConstruct",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "list_cloning_constructs",
+      "version": "1.0.0",
+      "description": "List persistent in-silico cloning constructs generated in the current session, including constructId, SHA-256 hash, topology, length, provenance parentIds, and verification status.",
+      "category": "cloning",
+      "subcategory": "artifacts",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "artifacts",
+        "constructs"
+      ],
+      "keywords": [
+        "list constructs",
+        "cloning constructs",
+        "simulated plasmids",
+        "克隆产物列表",
+        "构建体列表"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 25,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "operation": {
+            "type": "string",
+            "description": "Optional filter by cloning operation type."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "List all simulated cloning constructs",
+          "tool_call": "list_cloning_constructs()"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "get_cloning_construct",
+          "open_construct_in_tab"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/list_cloning_constructs.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "listCloningConstructs"
+      },
+      "builtin": {
+        "name": "list_cloning_constructs",
+        "method": "listCloningConstructs",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "open_construct_in_tab",
+      "version": "1.0.0",
+      "description": "Display a verified in-silico cloning construct (by constructId) in the genome browser as a new record and show Plasmid View for circular constructs, without modifying source files on disk.",
+      "category": "cloning",
+      "subcategory": "artifacts",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "plasmid",
+        "visualization"
+      ],
+      "keywords": [
+        "construct",
+        "recombinant plasmid",
+        "plasmid map",
+        "cloning construct",
+        "构建体视图",
+        "质粒图谱查看",
+        "重组质粒视图"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Construct ID to display in the genome browser."
+          },
+          "openPlasmidView": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically show PlasmidView when the construct is circular."
+          }
+        },
+        "required": [
+          "constructId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Show the verified cloning construct in the plasmid viewer",
+          "tool_call": "open_construct_in_tab(constructId='cst_123', openPlasmidView=true)"
+        }
+      ],
+      "relationships": {
+        "prerequisites": [
+          "simulate_cloning",
+          "design_and_verify_cloning"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/open_construct_in_tab.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "openConstructInTab"
+      },
+      "builtin": {
+        "name": "open_construct_in_tab",
+        "method": "openConstructInTab",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "plan_cloning_strategy",
+      "version": "1.0.0",
+      "description": "Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, NEBuilder HiFi / Gibson seamless assembly, and Golden Gate Type IIS assembly). Profiles unique vector cutters, MCS cluster, essential backbone markers, and internal insert cut sites.",
+      "category": "cloning",
+      "subcategory": "planning",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "strategy",
+        "planning",
+        "vector"
+      ],
+      "keywords": [
+        "cloning strategy",
+        "plan cloning",
+        "MCS",
+        "vector analysis",
+        "choose enzyme",
+        "gibson vs restriction",
+        "克隆策略",
+        "载体分析",
+        "方案规划"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "vector": {
+            "description": "Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use active record.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insert": {
+            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insertGeneName": {
+            "type": "string",
+            "description": "Convenience alias for insert gene name."
+          },
+          "insertSequence": {
+            "type": "string",
+            "description": "Convenience alias for direct insert DNA sequence."
+          },
+          "goal": {
+            "type": "string",
+            "default": "expression",
+            "description": "Cloning goal (expression, fusion_n_term, fusion_c_term, knockout)."
+          },
+          "preferredMethods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional subset of methods to evaluate."
+          },
+          "insertionSite": {
+            "type": "integer",
+            "description": "Optional 1-based insertion site coordinate in the vector."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Recommend the best cloning strategy to insert gfp into the loaded plasmid",
+          "tool_call": "plan_cloning_strategy(insertGeneName='gfp')"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "design_and_verify_cloning",
+          "design_cloning_primers"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/plan_cloning_strategy.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "planCloningStrategy"
+      },
+      "builtin": {
+        "name": "plan_cloning_strategy",
+        "method": "planCloningStrategy",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "simulate_cloning",
+      "version": "1.0.0",
+      "description": "Execute an independent in-silico molecular cloning simulation (pcr, restriction_insertion, golden_gate, gibson, nebuilder, in_fusion, overlap_pcr, mutagenesis, gateway, linear_ligation, ta_gc, topo, anneal) using sequences from loaded tabs, previous constructIds, or direct DNA. Stores the resulting construct as a persistent artifact with constructId, SHA-256 hash, preserved annotations, and risk warnings.",
+      "category": "cloning",
+      "subcategory": "simulation",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "simulation",
+        "pcr",
+        "gibson",
+        "golden_gate",
+        "mutagenesis"
+      ],
+      "keywords": [
+        "simulate cloning",
+        "in silico pcr",
+        "simulate pcr",
+        "simulate gibson",
+        "simulate golden gate",
+        "simulate ligation",
+        "simulate mutagenesis",
+        "simulate gateway",
+        "克隆仿真",
+        "PCR仿真",
+        "酶切连接仿真",
+        "金门组装",
+        "诱变仿真"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "restriction_insertion",
+              "golden_gate",
+              "pcr",
+              "gibson",
+              "nebuilder",
+              "in_fusion",
+              "overlap_pcr",
+              "mutagenesis",
+              "gateway",
+              "linear_ligation",
+              "ta_gc",
+              "topo",
+              "anneal"
+            ],
+            "description": "Molecular cloning operation to simulate."
+          },
+          "template": {
+            "description": "Template/vector SequenceRef ({ constructId, chromosome, or sequence + topology }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insert": {
+            "description": "Insert SequenceRef ({ constructId, geneName, chromosome, or sequence }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "description": "Array of SequenceRefs for multi-part assembly (golden_gate, gibson, nebuilder, in_fusion, overlap_pcr, linear_ligation)."
+          },
+          "enzymes": {
+            "type": "string",
+            "description": "Comma-separated restriction enzymes for restriction_insertion (e.g., \"EcoRI, XhoI\")."
+          },
+          "enzyme": {
+            "type": "string",
+            "description": "Type IIS enzyme name for golden_gate (e.g., \"BsaI\")."
+          },
+          "forward": {
+            "type": "string",
+            "description": "Forward primer sequence (5->3) for pcr or primer-based mutagenesis."
+          },
+          "reverse": {
+            "type": "string",
+            "description": "Reverse primer sequence (5->3) for pcr or primer-based mutagenesis."
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ],
+            "description": "Target topology for assemblies or ligations."
+          },
+          "inputs": {
+            "type": "object",
+            "description": "Additional operation-specific parameters (mode, position, length, replacement, reaction, oligo1, oligo2, minOverlap, maxAmpliconLength, etc.)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional name for the derived construct."
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Simulate PCR amplification with forward and reverse primers on the loaded plasmid",
+          "tool_call": "simulate_cloning(operation='pcr', forward='ATGC...', reverse='TTAA...')"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "verify_cloning_construct",
+          "open_construct_in_tab",
+          "simulate_gel_electrophoresis"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/simulate_cloning.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "simulateCloning"
+      },
+      "builtin": {
+        "name": "simulate_cloning",
+        "method": "simulateCloning",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "verify_cloning_construct",
+      "version": "1.0.0",
+      "description": "Run the 6-gate independent verification suite on a simulated cloning construct (structure/reading-frame translation, PCR specificity, primer thermodynamics/dimers, digest/ligation/Golden Gate fidelity, overlap junction Tm/hairpin, and diagnostic gel resolvability). Returns structured diagnostic codes and repair hints.",
+      "category": "cloning",
+      "subcategory": "verification",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "verification",
+        "qc",
+        "validation"
+      ],
+      "keywords": [
+        "verify construct",
+        "validate cloning",
+        "check reading frame",
+        "cloning qc",
+        "diagnostic digest",
+        "克隆验证",
+        "构建体验证",
+        "阅读框检查"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Persistent constructId returned by simulate_cloning or design_and_verify_cloning."
+          },
+          "construct": {
+            "description": "Alternative direct SequenceRef if not verifying a stored constructId.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "description": "Cloning method used (restriction_insertion, golden_gate, gibson, nebuilder, etc.)."
+          },
+          "vector": {
+            "description": "Original empty vector SequenceRef for diagnostic gel comparison.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insert": {
+            "description": "Original insert SequenceRef for internal enzyme site checking.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "expectedTopology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ]
+          },
+          "expectedProtein": {
+            "type": "string",
+            "description": "Expected amino acid sequence to verify exact in-frame translation."
+          },
+          "fusionCdsStart": {
+            "type": "integer"
+          },
+          "fusionCdsEnd": {
+            "type": "integer"
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diagnosticEnzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Verify construct cst_123 for reading frame and diagnostic digest",
+          "tool_call": "verify_cloning_construct(constructId='cst_123', expectedProtein='MSKGEEL...')"
+        }
+      ],
+      "relationships": {
+        "prerequisites": [
+          "simulate_cloning"
+        ],
+        "follow_up": [
+          "design_and_verify_cloning",
+          "open_construct_in_tab"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/verify_cloning_construct.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "verifyCloningConstruct"
+      },
+      "builtin": {
+        "name": "verify_cloning_construct",
+        "method": "verifyCloningConstruct",
+        "category": "cloning",
         "type": "built-in",
         "priority": 1,
         "isBuiltIn": true,
@@ -20825,6 +21906,102 @@
       }
     },
     {
+      "name": "check_primer_dimer",
+      "version": "1.0.0",
+      "description": "Evaluate hetero-dimer (or self-dimer) formation between two primer sequences using SantaLucia nearest-neighbor thermodynamics, flagging 3-prime extendable dimers, plus full primer quality QC with optional 5-prime tail separation.",
+      "category": "primer_design",
+      "subcategory": "analysis",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "primer",
+        "dimer",
+        "thermodynamics",
+        "qc"
+      ],
+      "keywords": [
+        "primer dimer",
+        "hetero dimer",
+        "self dimer",
+        "check dimer",
+        "引物二聚体",
+        "互二聚体",
+        "自二聚体"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "primerA": {
+            "type": "string",
+            "description": "First primer sequence (5->3)."
+          },
+          "primerB": {
+            "type": "string",
+            "description": "Second primer sequence (5->3). Omit to check self-dimer of primerA."
+          },
+          "fivePrimeTailA": {
+            "type": "string",
+            "description": "Optional 5-prime tail prefix of primerA."
+          },
+          "fivePrimeTailB": {
+            "type": "string",
+            "description": "Optional 5-prime tail prefix of primerB."
+          },
+          "naConcentration": {
+            "type": "number",
+            "description": "Monovalent Na+ concentration in M (default 0.05)."
+          },
+          "mgConcentration": {
+            "type": "number",
+            "description": "Divalent Mg2+ concentration in M (default 0.0015)."
+          },
+          "dntpConcentration": {
+            "type": "number",
+            "description": "Total dNTP concentration in M (default 0.0006)."
+          },
+          "primerConcentration": {
+            "type": "number",
+            "description": "Oligo concentration in M (default 2.5e-7)."
+          }
+        },
+        "required": [
+          "primerA"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Check whether these forward and reverse primers form a primer dimer",
+          "tool_call": "check_primer_dimer(primerA='ATGC...', primerB='GCTA...')"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "design_primers",
+          "calculate_primer_properties"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "primer_design/check_primer_dimer.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "checkPrimerDimer"
+      },
+      "builtin": {
+        "name": "check_primer_dimer",
+        "method": "checkPrimerDimer",
+        "category": "primer_design",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "delete_primers",
       "aliases": [
         "clear_primer_annotations"
@@ -21454,6 +22631,25 @@
           "primerSequence": {
             "type": "string",
             "description": "Alias for sequence."
+          },
+          "fivePrimeTail": {
+            "type": "string",
+            "description": "Optional 5-prime non-annealing cloning overhang (restriction site, homology arm, Type IIS adapter, etc.)."
+          },
+          "fivePrimePhosphate": {
+            "type": "boolean",
+            "description": "Whether the 5-prime end is phosphorylated (e.g., for Q5 SDM or blunt ligation)."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional tags for organizing primers (e.g., [\"cloning\", \"gibson\"])."
+          },
+          "pairWith": {
+            "type": "string",
+            "description": "Optional ID or name of a saved partner primer to automatically register a primer pair in PrimerManager."
           }
         },
         "required": [
@@ -24005,6 +25201,46 @@
             },
             "description": "For a new gel supply positive integer sizes in bp or fragment objects with a length field. Copy all virtual_digest.fragmentSizesBp entries when available, including duplicates. Check the count against totalFragments."
           },
+          "lanes": {
+            "type": "array",
+            "description": "Optional multi-lane comparison (e.g., Empty Vector vs Recombinant Construct vs Colony PCR). Each entry specifies { label, fragments, topology }.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "fragments": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "topology": {
+                  "type": "string",
+                  "enum": [
+                    "linear",
+                    "supercoiled",
+                    "nicked"
+                  ]
+                }
+              },
+              "required": [
+                "fragments"
+              ]
+            }
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "supercoiled",
+              "nicked"
+            ],
+            "default": "linear",
+            "description": "DNA conformation for single-lane migration (supercoiled migrates ~0.7x apparent size; nicked ~1.3x)."
+          },
           "gelPercentage": {
             "type": "number",
             "description": "Agarose gel percentage (0.5-3.0). Lower % for large fragments, higher % for small fragments. Default 1.0.",
@@ -24402,6 +25638,14 @@
           "sequence": {
             "type": "string",
             "description": "DNA sequence to digest directly (optional). Use only if chromosome position information is not available, as direct sequence input consumes significant LLM context."
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ],
+            "description": "Optional DNA topology. Omit to auto-detect circular plasmids from loaded record metadata when digesting the full sequence."
           }
         },
         "required": [
@@ -35611,6 +36855,1070 @@
         "name": "stop_benchmark",
         "method": "stopBenchmark",
         "category": "benchmark",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "design_and_verify_cloning": {
+      "name": "design_and_verify_cloning",
+      "version": "1.0.0",
+      "description": "Autonomous closed-loop molecular cloning design, independent in-silico simulation (PCR + assembly/ligation), 6-gate verification, and automatic feedback-driven refinement. Automatically fixes internal enzyme site conflicts (enzyme switch or synonymous domestication), junction frameshifts, stop codons, off-target PCR amplicons, low-Tm/hairpin overlaps, palindromic Golden Gate overhangs, and escalates strategy (e.g., to NEBuilder HiFi) if needed. Returns a persistent constructId, primers, iteration history, and verification report.",
+      "category": "cloning",
+      "subcategory": "closed_loop_design",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "complex",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "molecular_cloning",
+        "design",
+        "simulation",
+        "verification",
+        "closed_loop"
+      ],
+      "keywords": [
+        "cloning",
+        "molecular cloning",
+        "design cloning",
+        "clone gene",
+        "insert into vector",
+        "recombinant plasmid",
+        "gibson assembly",
+        "nebuilder",
+        "golden gate",
+        "restriction cloning",
+        "verify cloning",
+        "分子克隆",
+        "克隆设计",
+        "克隆仿真",
+        "闭环验证",
+        "质粒构建",
+        "重组质粒"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "vector": {
+            "description": "Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use the currently active record.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insert": {
+            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insertGeneName": {
+            "type": "string",
+            "description": "Convenience alias for insert gene name in loaded annotations."
+          },
+          "insertSequence": {
+            "type": "string",
+            "description": "Convenience alias for direct insert DNA sequence."
+          },
+          "pcrTemplate": {
+            "description": "Optional full template (e.g. chromosome) for genome-wide in-silico PCR specificity validation.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "restriction_insertion",
+              "nebuilder",
+              "gibson",
+              "in_fusion",
+              "golden_gate"
+            ],
+            "default": "auto",
+            "description": "Preferred cloning method, or \"auto\" to select the highest-scoring feasible strategy."
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Preferred restriction enzyme pair for restriction_insertion (e.g., [\"EcoRI\", \"XhoI\"])."
+          },
+          "ggEnzyme": {
+            "type": "string",
+            "description": "Preferred Type IIS enzyme for golden_gate (e.g., BsaI, BsmBI, BbsI, SapI, PaqCI)."
+          },
+          "ggOverhangs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Two 4-bp overhangs for Golden Gate junctions."
+          },
+          "insertionPosition": {
+            "type": "integer",
+            "description": "1-based insertion coordinate in the vector for seamless/Golden Gate cloning."
+          },
+          "overlapLength": {
+            "type": "integer",
+            "default": 24,
+            "description": "Initial homology arm length in bp for Gibson/NEBuilder/In-Fusion (default 24)."
+          },
+          "goal": {
+            "type": "string",
+            "default": "expression",
+            "description": "Biological goal (expression, fusion_n_term, fusion_c_term, knockout, multi_part_assembly)."
+          },
+          "expectedProtein": {
+            "type": "string",
+            "description": "Expected translated protein sequence for strict reading-frame & fusion verification."
+          },
+          "fusionLeadingSeq": {
+            "type": "string",
+            "description": "Optional upstream vector coding sequence (e.g. N-terminal tag) immediately preceding the insertion junction."
+          },
+          "stripStopCodon": {
+            "type": "boolean",
+            "default": false,
+            "description": "Remove terminal stop codon from insert for C-terminal fusion."
+          },
+          "allowDomestication": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow automatic synonymous codon domestication to remove internal restriction sites."
+          },
+          "allowStrategyFallback": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow automatic fallback to NEBuilder HiFi seamless assembly if restriction/Golden Gate is infeasible."
+          },
+          "host": {
+            "type": "string",
+            "enum": [
+              "ecoli",
+              "human"
+            ],
+            "default": "ecoli",
+            "description": "Host organism codon table for synonymous domestication."
+          },
+          "maxIterations": {
+            "type": "integer",
+            "default": 6,
+            "minimum": 1,
+            "maximum": 12,
+            "description": "Maximum closed-loop refinement iterations."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional name for the generated recombinant construct."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Design and verify a cloning plan to insert gene lacZ into the loaded plasmid vector",
+          "tool_call": "design_and_verify_cloning(insertGeneName='lacZ', method='auto')",
+          "expected_result": "Verified constructId with primers, 6-gate verification report, diagnostic digest, and refinement history"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "plan_cloning_strategy",
+          "simulate_cloning",
+          "verify_cloning_construct"
+        ],
+        "follow_up": [
+          "open_construct_in_tab",
+          "simulate_gel_electrophoresis",
+          "save_primer"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/design_and_verify_cloning.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "designAndVerifyCloning"
+      },
+      "builtin": {
+        "name": "design_and_verify_cloning",
+        "method": "designAndVerifyCloning",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "design_cloning_primers": {
+      "name": "design_cloning_primers",
+      "version": "1.0.0",
+      "description": "Design ranked cloning primer pairs with 5-prime tails (restriction sites + protective clamp, Gibson/NEBuilder/In-Fusion homology arms, Golden Gate Type IIS adapters + 4-bp overhangs, or Gateway attB1/attB2 adapters). Evaluates Tm on the annealing core and hairpin/self-dimer/hetero-dimer on the full oligo.",
+      "category": "cloning",
+      "subcategory": "primers",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "primers",
+        "overhangs",
+        "tails"
+      ],
+      "keywords": [
+        "cloning primers",
+        "gibson primers",
+        "golden gate primers",
+        "restriction primers",
+        "homology arms",
+        "attB primers",
+        "克隆引物",
+        "同源臂引物",
+        "酶切引物"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "insert": {
+            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "geneName": {
+            "type": "string",
+            "description": "Convenience alias for target gene name."
+          },
+          "insertSequence": {
+            "type": "string",
+            "description": "Direct DNA sequence of the insert."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "restriction",
+              "gibson",
+              "nebuilder",
+              "in_fusion",
+              "overlap_pcr",
+              "golden_gate",
+              "gateway"
+            ],
+            "default": "restriction"
+          },
+          "leftEnzyme": {
+            "type": "string",
+            "description": "5-prime restriction enzyme name (e.g., EcoRI)."
+          },
+          "rightEnzyme": {
+            "type": "string",
+            "description": "3-prime restriction enzyme name (e.g., XhoI)."
+          },
+          "typeIIsEnzyme": {
+            "type": "string",
+            "description": "Type IIS enzyme for Golden Gate (e.g., BsaI)."
+          },
+          "leftOverhang": {
+            "type": "string",
+            "description": "4-bp left overhang for Golden Gate."
+          },
+          "rightOverhang": {
+            "type": "string",
+            "description": "4-bp right overhang for Golden Gate."
+          },
+          "vectorLeftFlank": {
+            "type": "string",
+            "description": "Vector sequence immediately upstream of insertion site (for Gibson/NEBuilder)."
+          },
+          "vectorRightFlank": {
+            "type": "string",
+            "description": "Vector sequence immediately downstream of insertion site (for Gibson/NEBuilder)."
+          },
+          "framePad5p": {
+            "type": "string",
+            "description": "Optional 1-2 bp reading-frame pad inserted between 5-prime tail and annealing region."
+          },
+          "targetTm": {
+            "type": "number",
+            "default": 60
+          },
+          "topN": {
+            "type": "integer",
+            "default": 5
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Design EcoRI/XhoI cloning primers for gene gfp",
+          "tool_call": "design_cloning_primers(geneName='gfp', method='restriction', leftEnzyme='EcoRI', rightEnzyme='XhoI')"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "simulate_cloning",
+          "save_primer"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/design_cloning_primers.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "designCloningPrimers"
+      },
+      "builtin": {
+        "name": "design_cloning_primers",
+        "method": "designCloningPrimers",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "domesticate_sequence": {
+      "name": "domesticate_sequence",
+      "version": "1.0.0",
+      "description": "Remove unwanted internal restriction enzyme sites (e.g. BsaI, BsmBI, BbsI, EcoRI) from a coding sequence using minimal synonymous codon substitutions while preserving 100% identical protein translation.",
+      "category": "cloning",
+      "subcategory": "engineering",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "domestication",
+        "codon",
+        "golden_gate"
+      ],
+      "keywords": [
+        "domesticate sequence",
+        "remove restriction site",
+        "synonymous mutation",
+        "silent mutation",
+        "序列驯化",
+        "去除内部酶切位点",
+        "同义突变"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "type": "string",
+            "description": "DNA coding sequence to domesticate."
+          },
+          "geneName": {
+            "type": "string",
+            "description": "Gene name in loaded annotations to domesticate."
+          },
+          "chromosome": {
+            "type": "string"
+          },
+          "constructId": {
+            "type": "string"
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Restriction enzymes whose internal sites must be eliminated (e.g., [\"BsaI\", \"BsmBI\"])."
+          },
+          "host": {
+            "type": "string",
+            "enum": [
+              "ecoli",
+              "human"
+            ],
+            "default": "ecoli"
+          },
+          "frame": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2
+            ],
+            "default": 0
+          }
+        },
+        "required": [
+          "enzymes"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Remove internal BsaI sites from gene lacZ with silent mutations",
+          "tool_call": "domesticate_sequence(geneName='lacZ', enzymes=['BsaI'])"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "design_and_verify_cloning",
+          "simulate_cloning"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/domesticate_sequence.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "domesticateSequence"
+      },
+      "builtin": {
+        "name": "domesticate_sequence",
+        "method": "domesticateSequence",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "get_cloning_construct": {
+      "name": "get_cloning_construct",
+      "version": "1.0.0",
+      "description": "Retrieve detailed metadata, annotations, primers, verification report, refinement iterations, and optional sequence or GenBank/FASTA export for a stored constructId.",
+      "category": "cloning",
+      "subcategory": "artifacts",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "artifacts",
+        "genbank"
+      ],
+      "keywords": [
+        "get construct",
+        "construct details",
+        "export construct genbank",
+        "查看构建体",
+        "导出质粒"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Construct ID returned by simulate_cloning or design_and_verify_cloning."
+          },
+          "includeSequence": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include full DNA sequence in the response (keep false unless needed to save context)."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "genbank",
+              "fasta"
+            ],
+            "default": "summary"
+          }
+        },
+        "required": [
+          "constructId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Inspect the verification report and primers for construct cst_123",
+          "tool_call": "get_cloning_construct(constructId='cst_123')"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "open_construct_in_tab",
+          "verify_cloning_construct"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/get_cloning_construct.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "getCloningConstruct"
+      },
+      "builtin": {
+        "name": "get_cloning_construct",
+        "method": "getCloningConstruct",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "list_cloning_constructs": {
+      "name": "list_cloning_constructs",
+      "version": "1.0.0",
+      "description": "List persistent in-silico cloning constructs generated in the current session, including constructId, SHA-256 hash, topology, length, provenance parentIds, and verification status.",
+      "category": "cloning",
+      "subcategory": "artifacts",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "artifacts",
+        "constructs"
+      ],
+      "keywords": [
+        "list constructs",
+        "cloning constructs",
+        "simulated plasmids",
+        "克隆产物列表",
+        "构建体列表"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 25,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "operation": {
+            "type": "string",
+            "description": "Optional filter by cloning operation type."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "List all simulated cloning constructs",
+          "tool_call": "list_cloning_constructs()"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "get_cloning_construct",
+          "open_construct_in_tab"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/list_cloning_constructs.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "listCloningConstructs"
+      },
+      "builtin": {
+        "name": "list_cloning_constructs",
+        "method": "listCloningConstructs",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "open_construct_in_tab": {
+      "name": "open_construct_in_tab",
+      "version": "1.0.0",
+      "description": "Display a verified in-silico cloning construct (by constructId) in the genome browser as a new record and show Plasmid View for circular constructs, without modifying source files on disk.",
+      "category": "cloning",
+      "subcategory": "artifacts",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "plasmid",
+        "visualization"
+      ],
+      "keywords": [
+        "construct",
+        "recombinant plasmid",
+        "plasmid map",
+        "cloning construct",
+        "构建体视图",
+        "质粒图谱查看",
+        "重组质粒视图"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Construct ID to display in the genome browser."
+          },
+          "openPlasmidView": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically show PlasmidView when the construct is circular."
+          }
+        },
+        "required": [
+          "constructId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Show the verified cloning construct in the plasmid viewer",
+          "tool_call": "open_construct_in_tab(constructId='cst_123', openPlasmidView=true)"
+        }
+      ],
+      "relationships": {
+        "prerequisites": [
+          "simulate_cloning",
+          "design_and_verify_cloning"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/open_construct_in_tab.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "openConstructInTab"
+      },
+      "builtin": {
+        "name": "open_construct_in_tab",
+        "method": "openConstructInTab",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "plan_cloning_strategy": {
+      "name": "plan_cloning_strategy",
+      "version": "1.0.0",
+      "description": "Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, NEBuilder HiFi / Gibson seamless assembly, and Golden Gate Type IIS assembly). Profiles unique vector cutters, MCS cluster, essential backbone markers, and internal insert cut sites.",
+      "category": "cloning",
+      "subcategory": "planning",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "strategy",
+        "planning",
+        "vector"
+      ],
+      "keywords": [
+        "cloning strategy",
+        "plan cloning",
+        "MCS",
+        "vector analysis",
+        "choose enzyme",
+        "gibson vs restriction",
+        "克隆策略",
+        "载体分析",
+        "方案规划"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "vector": {
+            "description": "Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use active record.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insert": {
+            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insertGeneName": {
+            "type": "string",
+            "description": "Convenience alias for insert gene name."
+          },
+          "insertSequence": {
+            "type": "string",
+            "description": "Convenience alias for direct insert DNA sequence."
+          },
+          "goal": {
+            "type": "string",
+            "default": "expression",
+            "description": "Cloning goal (expression, fusion_n_term, fusion_c_term, knockout)."
+          },
+          "preferredMethods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional subset of methods to evaluate."
+          },
+          "insertionSite": {
+            "type": "integer",
+            "description": "Optional 1-based insertion site coordinate in the vector."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Recommend the best cloning strategy to insert gfp into the loaded plasmid",
+          "tool_call": "plan_cloning_strategy(insertGeneName='gfp')"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "design_and_verify_cloning",
+          "design_cloning_primers"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/plan_cloning_strategy.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "planCloningStrategy"
+      },
+      "builtin": {
+        "name": "plan_cloning_strategy",
+        "method": "planCloningStrategy",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "simulate_cloning": {
+      "name": "simulate_cloning",
+      "version": "1.0.0",
+      "description": "Execute an independent in-silico molecular cloning simulation (pcr, restriction_insertion, golden_gate, gibson, nebuilder, in_fusion, overlap_pcr, mutagenesis, gateway, linear_ligation, ta_gc, topo, anneal) using sequences from loaded tabs, previous constructIds, or direct DNA. Stores the resulting construct as a persistent artifact with constructId, SHA-256 hash, preserved annotations, and risk warnings.",
+      "category": "cloning",
+      "subcategory": "simulation",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "simulation",
+        "pcr",
+        "gibson",
+        "golden_gate",
+        "mutagenesis"
+      ],
+      "keywords": [
+        "simulate cloning",
+        "in silico pcr",
+        "simulate pcr",
+        "simulate gibson",
+        "simulate golden gate",
+        "simulate ligation",
+        "simulate mutagenesis",
+        "simulate gateway",
+        "克隆仿真",
+        "PCR仿真",
+        "酶切连接仿真",
+        "金门组装",
+        "诱变仿真"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "restriction_insertion",
+              "golden_gate",
+              "pcr",
+              "gibson",
+              "nebuilder",
+              "in_fusion",
+              "overlap_pcr",
+              "mutagenesis",
+              "gateway",
+              "linear_ligation",
+              "ta_gc",
+              "topo",
+              "anneal"
+            ],
+            "description": "Molecular cloning operation to simulate."
+          },
+          "template": {
+            "description": "Template/vector SequenceRef ({ constructId, chromosome, or sequence + topology }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insert": {
+            "description": "Insert SequenceRef ({ constructId, geneName, chromosome, or sequence }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "description": "Array of SequenceRefs for multi-part assembly (golden_gate, gibson, nebuilder, in_fusion, overlap_pcr, linear_ligation)."
+          },
+          "enzymes": {
+            "type": "string",
+            "description": "Comma-separated restriction enzymes for restriction_insertion (e.g., \"EcoRI, XhoI\")."
+          },
+          "enzyme": {
+            "type": "string",
+            "description": "Type IIS enzyme name for golden_gate (e.g., \"BsaI\")."
+          },
+          "forward": {
+            "type": "string",
+            "description": "Forward primer sequence (5->3) for pcr or primer-based mutagenesis."
+          },
+          "reverse": {
+            "type": "string",
+            "description": "Reverse primer sequence (5->3) for pcr or primer-based mutagenesis."
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ],
+            "description": "Target topology for assemblies or ligations."
+          },
+          "inputs": {
+            "type": "object",
+            "description": "Additional operation-specific parameters (mode, position, length, replacement, reaction, oligo1, oligo2, minOverlap, maxAmpliconLength, etc.)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional name for the derived construct."
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Simulate PCR amplification with forward and reverse primers on the loaded plasmid",
+          "tool_call": "simulate_cloning(operation='pcr', forward='ATGC...', reverse='TTAA...')"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "verify_cloning_construct",
+          "open_construct_in_tab",
+          "simulate_gel_electrophoresis"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/simulate_cloning.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "simulateCloning"
+      },
+      "builtin": {
+        "name": "simulate_cloning",
+        "method": "simulateCloning",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "verify_cloning_construct": {
+      "name": "verify_cloning_construct",
+      "version": "1.0.0",
+      "description": "Run the 6-gate independent verification suite on a simulated cloning construct (structure/reading-frame translation, PCR specificity, primer thermodynamics/dimers, digest/ligation/Golden Gate fidelity, overlap junction Tm/hairpin, and diagnostic gel resolvability). Returns structured diagnostic codes and repair hints.",
+      "category": "cloning",
+      "subcategory": "verification",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "verification",
+        "qc",
+        "validation"
+      ],
+      "keywords": [
+        "verify construct",
+        "validate cloning",
+        "check reading frame",
+        "cloning qc",
+        "diagnostic digest",
+        "克隆验证",
+        "构建体验证",
+        "阅读框检查"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Persistent constructId returned by simulate_cloning or design_and_verify_cloning."
+          },
+          "construct": {
+            "description": "Alternative direct SequenceRef if not verifying a stored constructId.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "description": "Cloning method used (restriction_insertion, golden_gate, gibson, nebuilder, etc.)."
+          },
+          "vector": {
+            "description": "Original empty vector SequenceRef for diagnostic gel comparison.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insert": {
+            "description": "Original insert SequenceRef for internal enzyme site checking.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "expectedTopology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ]
+          },
+          "expectedProtein": {
+            "type": "string",
+            "description": "Expected amino acid sequence to verify exact in-frame translation."
+          },
+          "fusionCdsStart": {
+            "type": "integer"
+          },
+          "fusionCdsEnd": {
+            "type": "integer"
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diagnosticEnzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Verify construct cst_123 for reading frame and diagnostic digest",
+          "tool_call": "verify_cloning_construct(constructId='cst_123', expectedProtein='MSKGEEL...')"
+        }
+      ],
+      "relationships": {
+        "prerequisites": [
+          "simulate_cloning"
+        ],
+        "follow_up": [
+          "design_and_verify_cloning",
+          "open_construct_in_tab"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/verify_cloning_construct.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "verifyCloningConstruct"
+      },
+      "builtin": {
+        "name": "verify_cloning_construct",
+        "method": "verifyCloningConstruct",
+        "category": "cloning",
         "type": "built-in",
         "priority": 1,
         "isBuiltIn": true,
@@ -52143,6 +54451,102 @@
         "source": "builtin_tools_map"
       }
     },
+    "check_primer_dimer": {
+      "name": "check_primer_dimer",
+      "version": "1.0.0",
+      "description": "Evaluate hetero-dimer (or self-dimer) formation between two primer sequences using SantaLucia nearest-neighbor thermodynamics, flagging 3-prime extendable dimers, plus full primer quality QC with optional 5-prime tail separation.",
+      "category": "primer_design",
+      "subcategory": "analysis",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "primer",
+        "dimer",
+        "thermodynamics",
+        "qc"
+      ],
+      "keywords": [
+        "primer dimer",
+        "hetero dimer",
+        "self dimer",
+        "check dimer",
+        "引物二聚体",
+        "互二聚体",
+        "自二聚体"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "primerA": {
+            "type": "string",
+            "description": "First primer sequence (5->3)."
+          },
+          "primerB": {
+            "type": "string",
+            "description": "Second primer sequence (5->3). Omit to check self-dimer of primerA."
+          },
+          "fivePrimeTailA": {
+            "type": "string",
+            "description": "Optional 5-prime tail prefix of primerA."
+          },
+          "fivePrimeTailB": {
+            "type": "string",
+            "description": "Optional 5-prime tail prefix of primerB."
+          },
+          "naConcentration": {
+            "type": "number",
+            "description": "Monovalent Na+ concentration in M (default 0.05)."
+          },
+          "mgConcentration": {
+            "type": "number",
+            "description": "Divalent Mg2+ concentration in M (default 0.0015)."
+          },
+          "dntpConcentration": {
+            "type": "number",
+            "description": "Total dNTP concentration in M (default 0.0006)."
+          },
+          "primerConcentration": {
+            "type": "number",
+            "description": "Oligo concentration in M (default 2.5e-7)."
+          }
+        },
+        "required": [
+          "primerA"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Check whether these forward and reverse primers form a primer dimer",
+          "tool_call": "check_primer_dimer(primerA='ATGC...', primerB='GCTA...')"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "design_primers",
+          "calculate_primer_properties"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "primer_design/check_primer_dimer.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "checkPrimerDimer"
+      },
+      "builtin": {
+        "name": "check_primer_dimer",
+        "method": "checkPrimerDimer",
+        "category": "primer_design",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "delete_primers": {
       "name": "delete_primers",
       "aliases": [
@@ -52773,6 +55177,25 @@
           "primerSequence": {
             "type": "string",
             "description": "Alias for sequence."
+          },
+          "fivePrimeTail": {
+            "type": "string",
+            "description": "Optional 5-prime non-annealing cloning overhang (restriction site, homology arm, Type IIS adapter, etc.)."
+          },
+          "fivePrimePhosphate": {
+            "type": "boolean",
+            "description": "Whether the 5-prime end is phosphorylated (e.g., for Q5 SDM or blunt ligation)."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional tags for organizing primers (e.g., [\"cloning\", \"gibson\"])."
+          },
+          "pairWith": {
+            "type": "string",
+            "description": "Optional ID or name of a saved partner primer to automatically register a primer pair in PrimerManager."
           }
         },
         "required": [
@@ -55324,6 +57747,46 @@
             },
             "description": "For a new gel supply positive integer sizes in bp or fragment objects with a length field. Copy all virtual_digest.fragmentSizesBp entries when available, including duplicates. Check the count against totalFragments."
           },
+          "lanes": {
+            "type": "array",
+            "description": "Optional multi-lane comparison (e.g., Empty Vector vs Recombinant Construct vs Colony PCR). Each entry specifies { label, fragments, topology }.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "fragments": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "topology": {
+                  "type": "string",
+                  "enum": [
+                    "linear",
+                    "supercoiled",
+                    "nicked"
+                  ]
+                }
+              },
+              "required": [
+                "fragments"
+              ]
+            }
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "supercoiled",
+              "nicked"
+            ],
+            "default": "linear",
+            "description": "DNA conformation for single-lane migration (supercoiled migrates ~0.7x apparent size; nicked ~1.3x)."
+          },
           "gelPercentage": {
             "type": "number",
             "description": "Agarose gel percentage (0.5-3.0). Lower % for large fragments, higher % for small fragments. Default 1.0.",
@@ -55721,6 +58184,14 @@
           "sequence": {
             "type": "string",
             "description": "DNA sequence to digest directly (optional). Use only if chromosome position information is not available, as direct sequence input consumes significant LLM context."
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ],
+            "description": "Optional DNA topology. Omit to auto-detect circular plasmids from loaded record metadata when digesting the full sequence."
           }
         },
         "required": [
@@ -64615,6 +67086,106 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "check_primer_dimer",
+      "method": "checkPrimerDimer",
+      "category": "primer_design",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "plan_cloning_strategy",
+      "method": "planCloningStrategy",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "design_cloning_primers",
+      "method": "designCloningPrimers",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "simulate_cloning",
+      "method": "simulateCloning",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "verify_cloning_construct",
+      "method": "verifyCloningConstruct",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "design_and_verify_cloning",
+      "method": "designAndVerifyCloning",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "domesticate_sequence",
+      "method": "domesticateSequence",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "list_cloning_constructs",
+      "method": "listCloningConstructs",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "get_cloning_construct",
+      "method": "getCloningConstruct",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "open_construct_in_tab",
+      "method": "openConstructInTab",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "search_pattern",
       "method": "searchPattern",
       "category": "sequence",
@@ -66821,6 +69392,106 @@
       "name": "delete_primers",
       "method": "clearPrimerAnnotations",
       "category": "primer_design",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "check_primer_dimer": {
+      "name": "check_primer_dimer",
+      "method": "checkPrimerDimer",
+      "category": "primer_design",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "plan_cloning_strategy": {
+      "name": "plan_cloning_strategy",
+      "method": "planCloningStrategy",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "design_cloning_primers": {
+      "name": "design_cloning_primers",
+      "method": "designCloningPrimers",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "simulate_cloning": {
+      "name": "simulate_cloning",
+      "method": "simulateCloning",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "verify_cloning_construct": {
+      "name": "verify_cloning_construct",
+      "method": "verifyCloningConstruct",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "design_and_verify_cloning": {
+      "name": "design_and_verify_cloning",
+      "method": "designAndVerifyCloning",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "domesticate_sequence": {
+      "name": "domesticate_sequence",
+      "method": "domesticateSequence",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_cloning_constructs": {
+      "name": "list_cloning_constructs",
+      "method": "listCloningConstructs",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "get_cloning_construct": {
+      "name": "get_cloning_construct",
+      "method": "getCloningConstruct",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "open_construct_in_tab": {
+      "name": "open_construct_in_tab",
+      "method": "openConstructInTab",
+      "category": "cloning",
       "type": "built-in",
       "priority": 1,
       "isBuiltIn": true,

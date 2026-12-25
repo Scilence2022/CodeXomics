@@ -20,7 +20,57 @@ class PrimerService {
 
   async calculatePrimerProperties(params) {
     const Designer = this._getDesigner();
+    if (params.fivePrimeTail || params.profile || params.naConcentration !== undefined || params.mgConcentration !== undefined) {
+      return Designer.assessPrimerQuality(params.sequence, {
+        fivePrimeTail: params.fivePrimeTail || '',
+        conditions: {
+          naConcentration: params.naConcentration,
+          mgConcentration: params.mgConcentration,
+          dntpConcentration: params.dntpConcentration,
+          primerConcentration: params.primerConcentration,
+        },
+      });
+    }
     return Designer.calculateProperties(params.sequence);
+  }
+
+  // --- check_primer_dimer ---
+
+  async checkPrimerDimer(params) {
+    const Designer = this._getDesigner();
+    const primerA = params.primerA || params.forward || params.sequenceA;
+    const primerB = params.primerB || params.reverse || params.sequenceB || primerA;
+    if (!primerA) {
+      throw new Error('primerA (or forward) sequence is required');
+    }
+    const conditions = Designer.resolveConditions({
+      naConcentration: params.naConcentration,
+      mgConcentration: params.mgConcentration,
+      dntpConcentration: params.dntpConcentration,
+      primerConcentration: params.primerConcentration,
+    });
+    const heteroDimer = Designer.calculateDimer(primerA, primerB, conditions);
+    const qualityA = Designer.assessPrimerQuality(primerA, {
+      fivePrimeTail: params.fivePrimeTailA || params.forwardTail || '',
+      conditions,
+    });
+    const qualityB =
+      primerB !== primerA
+        ? Designer.assessPrimerQuality(primerB, {
+            fivePrimeTail: params.fivePrimeTailB || params.reverseTail || '',
+            conditions,
+          })
+        : qualityA;
+    return {
+      success: true,
+      isSelfDimer: primerA === primerB,
+      heteroDimer,
+      flagged: Boolean(heteroDimer?.flagged),
+      involves3Prime: Boolean(heteroDimer?.involves3Prime),
+      primerA: qualityA,
+      primerB: qualityB,
+      conditions,
+    };
   }
 
   // --- design_primers ---
@@ -30,6 +80,20 @@ class PrimerService {
     const Designer = this._getDesigner();
     const options = this._getDesignOptions(params);
     options.preserveCoordinates = Boolean(params.targetMetadata);
+    const topN = this._getPositiveInteger(params.topN, 1);
+    if (topN > 1 && typeof Designer.designPrimerCandidates === 'function') {
+      const candidates = Designer.designPrimerCandidates(params.targetSequence, { ...options, topN });
+      if (!candidates.length) {
+        return { error: 'Could not find a valid primer pair meeting the criteria in the given sequence' };
+      }
+      const decorated = candidates.map(pair =>
+        params.targetMetadata ? this._decoratePrimerPair(pair, params.targetMetadata) : pair
+      );
+      return {
+        ...decorated[0],
+        candidates: decorated,
+      };
+    }
     const pair = Designer.designPrimerPair(params.targetSequence, options);
     if (!pair) {
       return { error: 'Could not find a valid primer pair meeting the criteria in the given sequence' };
@@ -112,6 +176,9 @@ class PrimerService {
     const primer = await manager.addPrimer({
       name: params.name,
       sequence: primerSequence,
+      fivePrimeTail: params.fivePrimeTail || '',
+      fivePrimePhosphate: params.fivePrimePhosphate === true || params.fivePrimePhosphate === 'true',
+      tags: Array.isArray(params.tags) ? params.tags : [],
       description: params.description || `Tm: ${params.tm || '?'}, GC: ${params.gcContent || '?'}%`,
       source: 'chatbox',
       bindingSites: [
@@ -127,10 +194,26 @@ class PrimerService {
       ],
     });
 
+    let pairRecord = null;
+    if (params.pairWith && typeof manager.addPair === 'function') {
+      const partner = manager
+        .listPrimers()
+        .find(item => item.id === params.pairWith || item.name === params.pairWith);
+      if (partner) {
+        const isReverse = strand === -1;
+        pairRecord = await manager.addPair({
+          name: params.pairName || `${isReverse ? partner.name : primer.name} / ${isReverse ? primer.name : partner.name}`,
+          forwardId: isReverse ? partner.id : primer.id,
+          reverseId: isReverse ? primer.id : partner.id,
+        });
+      }
+    }
+
     this._showPrimerTrack(params.chromosome);
     return {
       success: true,
       primer,
+      ...(pairRecord ? { pair: pairRecord } : {}),
       track: 'primers',
       message: `Added primer "${params.name}" to the Primers track`,
     };
@@ -622,6 +705,9 @@ class PrimerService {
       avoidHairpin: typeof params.avoidHairpin === 'boolean' ? params.avoidHairpin : undefined,
       requiredAmpliconStart: params.requiredAmpliconStart,
       requiredAmpliconEnd: params.requiredAmpliconEnd,
+      excludeIntervals: Array.isArray(params.excludeIntervals) ? params.excludeIntervals : undefined,
+      excludeSequences: Array.isArray(params.excludeSequences) ? params.excludeSequences : undefined,
+      searchWindow: this._getPositiveInteger(params.searchWindow, undefined),
     };
   }
 

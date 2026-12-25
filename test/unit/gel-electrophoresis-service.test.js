@@ -259,3 +259,37 @@ describe('GelElectrophoresisService - getMarkerInfo', () => {
     expect(info.error).toBeDefined();
   });
 });
+
+describe('GelElectrophoresisService - Multi-lane diagnostics & topology', () => {
+  let service;
+  beforeAll(() => {
+    const DNAMarkerDatabase = loadDNAMarkerDatabase();
+    global.window = { DNAMarkerDatabase };
+    global.document = {
+      querySelector: () => null,
+      getElementById: () => null,
+      querySelectorAll: () => [],
+    };
+    service = createService();
+  });
+
+  it('compares multiple diagnostic digest lanes and models supercoiled vs linear migration', async () => {
+    const res = await service.simulateGelElectrophoresis({
+      gelPercentage: 1.0,
+      lanes: [
+        { label: 'Construct Digest', fragments: [3200, 1200], topology: 'linear' },
+        { label: 'Empty Vector Digest', fragments: [3200], topology: 'linear' },
+        { label: 'Uncut Supercoiled', fragments: [4400], topology: 'supercoiled' },
+      ],
+    });
+    expect(res.lanes).toHaveLength(3);
+    expect(res.diagnostics.primaryLane.resolvable).toBe(true);
+    expect(res.diagnostics.laneComparisons[0]).toMatchObject({
+      laneA: 'Construct Digest',
+      laneB: 'Empty Vector Digest',
+      distinguishable: true,
+    });
+    // Supercoiled migrates faster than linear of the same length (apparent size ~0.7x)
+    expect(res.lanes[2].bands[0].apparentSize).toBeLessThan(4400);
+  });
+});

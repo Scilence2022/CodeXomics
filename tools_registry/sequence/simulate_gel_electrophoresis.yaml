@@ -22,6 +22,28 @@ parameters:
                 minimum: 1
             required: ['length']
       description: 'For a new gel supply positive integer sizes in bp or fragment objects with a length field. Copy all virtual_digest.fragmentSizesBp entries when available, including duplicates. Check the count against totalFragments.'
+    lanes:
+      type: array
+      description: 'Optional multi-lane comparison (e.g., Empty Vector vs Recombinant Construct vs Colony PCR). Each entry specifies { label, fragments, topology }.'
+      items:
+        type: object
+        properties:
+          label:
+            type: string
+          fragments:
+            type: array
+            items:
+              type: integer
+              minimum: 1
+          topology:
+            type: string
+            enum: ['linear', 'supercoiled', 'nicked']
+        required: ['fragments']
+    topology:
+      type: string
+      enum: ['linear', 'supercoiled', 'nicked']
+      default: 'linear'
+      description: 'DNA conformation for single-lane migration (supercoiled migrates ~0.7x apparent size; nicked ~1.3x).'
     gelPercentage:
       type: 'number'
       description: 'Agarose gel percentage (0.5-3.0). Lower % for large fragments, higher % for small fragments. Default 1.0.'

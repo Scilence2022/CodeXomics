@@ -1,0 +1,56 @@
+name: domesticate_sequence
+version: '1.0.0'
+description: 'Remove unwanted internal restriction enzyme sites (e.g. BsaI, BsmBI, BbsI, EcoRI) from a coding sequence using minimal synonymous codon substitutions while preserving 100% identical protein translation.'
+category: cloning
+subcategory: engineering
+execution_type: client
+priority: 1
+complexity: moderate
+mcp_auto_expose: true
+tags:
+  - cloning
+  - domestication
+  - codon
+  - golden_gate
+keywords:
+  - domesticate sequence
+  - remove restriction site
+  - synonymous mutation
+  - silent mutation
+  - 序列驯化
+  - 去除内部酶切位点
+  - 同义突变
+parameters:
+  type: object
+  properties:
+    sequence:
+      type: string
+      description: 'DNA coding sequence to domesticate.'
+    geneName:
+      type: string
+      description: 'Gene name in loaded annotations to domesticate.'
+    chromosome:
+      type: string
+    constructId:
+      type: string
+    enzymes:
+      type: array
+      items:
+        type: string
+      description: 'Restriction enzymes whose internal sites must be eliminated (e.g., ["BsaI", "BsmBI"]).'
+    host:
+      type: string
+      enum: ['ecoli', 'human']
+      default: 'ecoli'
+    frame:
+      type: integer
+      enum: [0, 1, 2]
+      default: 0
+  required: ['enzymes']
+sample_usages:
+  - user_query: 'Remove internal BsaI sites from gene lacZ with silent mutations'
+    tool_call: "domesticate_sequence(geneName='lacZ', enzymes=['BsaI'])"
+relationships:
+  follow_up:
+    - design_and_verify_cloning
+    - simulate_cloning

@@ -292,6 +292,24 @@ const PRIMER_TOOL_SCHEMAS = {
           type: 'string',
           description: 'Alias for sequence.',
         },
+        fivePrimeTail: {
+          type: 'string',
+          description:
+            'Optional 5-prime non-annealing cloning overhang (restriction site, homology arm, Type IIS adapter, etc.).',
+        },
+        fivePrimePhosphate: {
+          type: 'boolean',
+          description: 'Whether the 5-prime end is phosphorylated (e.g., for Q5 SDM or blunt ligation).',
+        },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional tags for organizing primers (e.g., ["cloning", "gibson"]).',
+        },
+        pairWith: {
+          type: 'string',
+          description: 'Optional ID or name of a saved partner primer to automatically register a primer pair in PrimerManager.',
+        },
       },
       required: ['name', 'chromosome', 'start', 'end'],
     },

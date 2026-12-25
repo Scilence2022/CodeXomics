@@ -83,7 +83,33 @@ describe('restriction digest and cloning', () => {
     expect(product.topology).toBe('circular');
     expect(product.features[0].start).toBe(50);
     expect(product.features[0].end).toBe(70);
+    // Verify feature coordinates actually point to the exact original geneA sequence!
+    expect(product.sequence.slice(product.features[0].start - 1, product.features[0].end)).toBe(vector.slice(4, 25));
     expect(product.summary.join(' ')).toMatch(/EcoRI\/XhoI/);
+  });
+
+  it('keeps exact feature coordinates on both sides of linear restriction cloning', () => {
+    const linear = 'TTTT' + 'GAATTC' + random(20, 4) + 'CTCGAG' + 'GGGGAAAACCCC';
+    const rightFeat = { type: 'CDS', name: 'rightGene', start: 38, end: 46, strand: 1 };
+    const product = CloningOperations.restrictionCloning(
+      { enzymes: 'EcoRI, XhoI', insertSequence: 'GAATTC' + 'ACGT'.repeat(4) + 'CTCGAG' },
+      { sequence: linear, topology: 'linear', chromosome: 'frag', features: [rightFeat] }
+    );
+    const mapped = product.features.find(f => f.name === 'rightGene');
+    expect(product.sequence.slice(mapped.start - 1, mapped.end)).toBe(linear.slice(37, 46));
+  });
+
+  it('supports single-enzyme circular cloning and flags non-directional & self-ligation risks', () => {
+    const singleCutVec = random(40, 71) + 'GAATTC' + random(40, 72);
+    const ins = 'GAATTC' + random(24, 73) + 'GAATTC';
+    const product = CloningOperations.restrictionCloning(
+      { enzymes: 'EcoRI', insertSequence: ins },
+      { sequence: singleCutVec, topology: 'circular', chromosome: 'vec', features: [] }
+    );
+    expect(product.topology).toBe('circular');
+    expect(product.nonDirectional).toBe(true);
+    expect(product.vectorSelfLigationRisk).toBe(true);
+    expect(product.warnings.length).toBeGreaterThanOrEqual(2);
   });
 
   it('rejects incompatible ends and wrong cut counts', () => {
@@ -252,21 +278,75 @@ describe('mutagenesis', () => {
     expect(product.summary.join(' ')).toMatch(/1 dropped/);
   });
 
-  it('circularizes whole-plasmid amplicons from opposing primers', () => {
+  it('circularizes whole-plasmid amplicons from opposing primers preserving both primer tails and annealing regions', () => {
     const left = 'CCCC' + CloningOperations.reverseComplement(plasmid.slice(45, 60));
     const right = 'GGGG' + plasmid.slice(60, 75);
     const product = CloningOperations.mutagenesisPrimers(
       { mode: 'primers', forward: left, reverse: right, circularize: true },
       { sequence: plasmid, topology: 'circular', features: [] }
     );
-    expect(product.sequence).toBe('GGGG' + plasmid.slice(60) + plasmid.slice(0, 45));
+    // Top strand = right primer (tail GGGG + 60..75) + template (75..end + 0..45) + rc(left primer: 45..60 + GGGG)
+    expect(product.sequence).toBe('GGGG' + plasmid.slice(60) + plasmid.slice(0, 60) + 'GGGG');
     expect(product.topology).toBe('circular');
     expect(() =>
       CloningOperations.mutagenesisPrimers(
         { mode: 'primers', forward: left, reverse: 'GGGG' + plasmid.slice(120, 135), circularize: true },
         { sequence: plasmid, topology: 'circular', features: [] }
       )
-    ).toThrow(/abut at the mutation site|primers must/);
+    ).toThrow(/abut \(Q5 SDM\) or overlap \(QuikChange\)|primers must/);
+  });
+
+  it('rejects same-strand primers in PCR and reports off-target amplicons', () => {
+    const core = random(40, 81);
+    const dupTemplate = random(20, 82) + core + random(30, 83) + core + random(20, 84);
+    const fwd = core.slice(0, 18);
+    const rev = CloningOperations.reverseComplement(core.slice(22, 40));
+    const res = CloningOperations.pcr(
+      { forward: fwd, reverse: rev },
+      { sequence: dupTemplate, topology: 'linear', chromosome: 'dup', features: [{ type: 'CDS', name: 'f1', start: 25, end: 50, strand: 1 }] }
+    );
+    expect(res.ampliconCount).toBeGreaterThan(1);
+    expect(res.offTargetAmplicons.length).toBeGreaterThanOrEqual(1);
+    // Verify feature coordinate accuracy (no off-by-one shift!)
+    expect(res.sequence.slice(res.features[0].start - 1, res.features[0].end)).toBe(dupTemplate.slice(24, 50));
+
+    // Same-strand primers must NOT amplify
+    expect(() =>
+      CloningOperations.pcr(
+        { forward: dupTemplate.slice(5, 23), reverse: dupTemplate.slice(60, 78) },
+        { sequence: dupTemplate, topology: 'linear' }
+      )
+    ).toThrow(/convergent/);
+  });
+
+  it('simulates Golden Gate BsaI multi-part scarless assembly with auto-ordering and fidelity checks', () => {
+    const partA = 'GCATGGTCTCA' + 'GGAG' + random(40, 91) + 'TACT' + 'TGAGACCATGC';
+    const partB = 'GCATGGTCTCA' + 'TACT' + random(40, 92) + 'CGCT' + 'TGAGACCATGC';
+    const partC = 'GCATGGTCTCA' + 'CGCT' + random(40, 93) + 'GGAG' + 'TGAGACCATGC';
+    // Deliberately pass parts out of order (A, C, B) to verify topological auto-ordering!
+    const product = CloningOperations.goldenGate({
+      enzyme: 'BsaI',
+      topology: 'circular',
+      parts: [
+        { name: 'partA', sequence: partA, topology: 'linear' },
+        { name: 'partC', sequence: partC, topology: 'linear' },
+        { name: 'partB', sequence: partB, topology: 'linear' },
+      ],
+    });
+    expect(product.topology).toBe('circular');
+    expect(product.residualSiteCount).toBe(0);
+    expect(product.palindromicOverhangs).toHaveLength(0);
+    expect(product.fidelityScore).toBe(100);
+    expect(product.sequence.length).toBe(44 * 3);
+  });
+
+  it('produces sticky-end duplex metadata from oligo annealing for CRISPR sgRNA cloning', () => {
+    const guide = 'GCTAGCTAGCTAGCTAGCTA';
+    const oligo1 = 'CACC' + guide;
+    const oligo2 = 'AAAC' + CloningOperations.reverseComplement(guide);
+    const duplex = CloningOperations.annealOligos({ oligo1, oligo2 });
+    expect(duplex.leftEnd).toEqual({ len: 4, strand: 'top', polarity: "5'_overhang", seq: 'CACC', enzyme: null });
+    expect(duplex.rightEnd).toEqual({ len: 4, strand: 'bottom', polarity: "5'_overhang", seq: 'AAAC', enzyme: null });
   });
 });
 

@@ -1,0 +1,41 @@
+name: get_cloning_construct
+version: '1.0.0'
+description: 'Retrieve detailed metadata, annotations, primers, verification report, refinement iterations, and optional sequence or GenBank/FASTA export for a stored constructId.'
+category: cloning
+subcategory: artifacts
+execution_type: client
+priority: 1
+complexity: simple
+mcp_auto_expose: true
+tags:
+  - cloning
+  - artifacts
+  - genbank
+keywords:
+  - get construct
+  - construct details
+  - export construct genbank
+  - 查看构建体
+  - 导出质粒
+parameters:
+  type: object
+  properties:
+    constructId:
+      type: string
+      description: 'Construct ID returned by simulate_cloning or design_and_verify_cloning.'
+    includeSequence:
+      type: boolean
+      default: false
+      description: 'Include full DNA sequence in the response (keep false unless needed to save context).'
+    format:
+      type: string
+      enum: ['summary', 'genbank', 'fasta']
+      default: 'summary'
+  required: ['constructId']
+sample_usages:
+  - user_query: 'Inspect the verification report and primers for construct cst_123'
+    tool_call: "get_cloning_construct(constructId='cst_123')"
+relationships:
+  follow_up:
+    - open_construct_in_tab
+    - verify_cloning_construct
