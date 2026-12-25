@@ -15,6 +15,7 @@ const chatModules =
         ChatViewService: require('./chat/services/ChatViewService'),
         FeatureSearchService: require('./chat/services/FeatureSearchService'),
         ChatExportService: require('./chat/services/ChatExportService'),
+        ChatDebugReport: require('./chat/services/ChatDebugReport'),
         ChatPanelLayout: require('./chat/services/ChatPanelLayout'),
         PromptSections: require('./chat/services/PromptSections'),
         ChatWindowCommands: require('./chat/services/ChatWindowCommands'),
@@ -4184,6 +4185,12 @@ class ChatManager {
                             <i class="fas fa-history"></i>
                             History
                         </button>
+                        <button type="button" id="copyChatDebugBtn" class="btn btn-sm btn-secondary"
+                                title="Copy current conversation and Agent Activity summary. Review before sharing."
+                                data-i18n-title="chat.copyDebugHelp" aria-label="Copy debug report" data-i18n-aria-label="chat.copyDebug">
+                            <i class="fas fa-clipboard-list" aria-hidden="true"></i>
+                            <span data-i18n="chat.copyDebug">Copy debug report</span>
+                        </button>
                         <div class="mcp-tools-menu-container" id="mcpToolsMenuContainer">
                             <button type="button" id="mcpToggleBtn" class="btn btn-sm btn-secondary mcp-tools-btn" title="Toggle MCP Tools" data-i18n-copy-attrs="title" data-connected="false" aria-haspopup="menu" aria-expanded="false" aria-controls="mcpToolsMenu">
                                 <i class="fas fa-microchip" aria-hidden="true"></i>
@@ -4423,6 +4430,8 @@ class ChatManager {
     document.getElementById('closeChatBtn')?.addEventListener('click', () => {
       this.toggleChatVisibility();
     });
+
+    chatModules.ChatDebugReport?.bind(this, document.getElementById('copyChatDebugBtn'));
 
     document.getElementById('exportChatBtn')?.addEventListener('click', () => {
       this.exportChatHistory();

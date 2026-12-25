@@ -1233,6 +1233,12 @@
   position: relative;
 }
 
+#llmChatPanel .chat-actions #copyChatDebugBtn {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+}
+
 #llmChatPanel .chat-actions #chatMoreBtn {
   min-width: 0;
 }
