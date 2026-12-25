@@ -1,4 +1,5 @@
 'use strict';
+/* global projectManagerWindow */
 
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -97,6 +98,33 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
       .poll(async () =>
         Boolean(await fs.stat(path.join(destination, 'Synthetic project', 'Project.GAI')).catch(() => null))
       )
+      .toBe(true);
+    const extraFolders = ['plasmids', 'alignments', 'metadata', 'documents'];
+    for (const folder of extraFolders) {
+      const folderPath = path.join(destination, 'Synthetic project', folder);
+      expect((await fs.stat(folderPath)).isDirectory()).toBe(true);
+      await expect(manager.locator(`[data-folder-path='["${folder}"]']`)).toBeVisible();
+    }
+    // Simulate an older catalog without the new default folders on the isolated
+    // project, then use the actual Project Manager context menu to complete it.
+    await manager.evaluate(async extra => {
+      const pm = projectManagerWindow;
+      pm.currentProject.folders = pm.currentProject.folders.filter(folder => !extra.includes(folder.path[0]));
+      await pm.persistProjectEdit('Synthetic legacy project');
+    }, extraFolders);
+    for (const folder of extraFolders) {
+      await expect(manager.locator(`[data-folder-path='["${folder}"]']`)).toHaveCount(0);
+    }
+    await manager.locator('.tree-item.project.active > .tree-item-content .tree-action-btn').click();
+    await manager.locator('#addStandardProjectFolders').click();
+    for (const folder of extraFolders) {
+      await expect(manager.locator(`[data-folder-path='["${folder}"]']`)).toBeVisible();
+    }
+    await expect
+      .poll(async () => {
+        const xml = await fs.readFile(path.join(destination, 'Synthetic project', 'Project.GAI'), 'utf8');
+        return extraFolders.every(folder => xml.includes(folder));
+      })
       .toBe(true);
     // Check the staged Add Files UI default, while retaining the user's explicit
     // choice for the current import. No external file is actually copied.

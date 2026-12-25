@@ -298,7 +298,7 @@ class ProjectManagerWindow {
           created: new Date().toISOString(),
           modified: new Date().toISOString(),
           files: [],
-          folders: ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(f => ({ ...f, path: [...f.path], files: [] })),
+          folders: ProjectUtils.createStandardFolders(),
           metadata: {
             totalFiles: 0,
             totalSize: 0,
@@ -1592,18 +1592,20 @@ class ProjectManagerWindow {
    * @returns {Object} the classification result
    */
   smartFileClassification(files) {
-    const classification = {
-      genomes: [],
-      annotations: [],
-      variants: [],
-      reads: [],
-      analysis: [],
-      others: [],
-    };
+    const classification = Object.fromEntries(
+      [...ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => folder.path[0]), 'others'].map(key => [key, []])
+    );
 
     files.forEach(file => {
       const fileName = file.name.toLowerCase();
       const fileType = file.type;
+      const assigned = Array.isArray(file.folder) ? String(file.folder[0] || '').toLowerCase() : '';
+      // Report the current explicit catalog organization, not a new biological
+      // inference. Unassigned files continue through the existing fallback.
+      if (assigned && Object.hasOwn(classification, assigned)) {
+        classification[assigned].push(file);
+        return;
+      }
 
       // Genome files
       if (
@@ -1631,12 +1633,14 @@ class ProjectManagerWindow {
         fileName.includes('indel')
       ) {
         classification.variants.push(file);
+      } else if (fileType === 'bam' || fileType === 'sam') {
+        classification.alignments.push(file);
+      } else if (fileType === 'pdf') {
+        classification.documents.push(file);
       }
       // Sequencing data
       else if (
         fileType === 'fastq' ||
-        fileType === 'bam' ||
-        fileType === 'sam' ||
         fileName.includes('read') ||
         fileName.includes('seq')
       ) {
@@ -2746,6 +2750,32 @@ ${Object.entries(stats.fileTypes)
     alert(statsText);
   }
 
+  async addMissingStandardFoldersFromUI(projectId = this.currentContextProjectId || this.currentProject?.id) {
+    this.hideContextMenus();
+    const project = this.projects.get(projectId);
+    if (!project) {
+      this.showNotification('No project selected', 'warning');
+      return false;
+    }
+    ProjectUtils.normalizeProject(project);
+    const missing = ProjectUtils.missingStandardFolders(project.folders);
+    if (!missing.length) {
+      this.showNotification('All standard folders are already present', 'info');
+      return false;
+    }
+    // Catalog entries only. Existing physical paths, file references, folder
+    // names and selections are never moved or relabeled by this action.
+    project.folders.push(...missing);
+    project.history.unshift({
+      timestamp: new Date().toISOString(),
+      action: 'standard-folders-added',
+      description: 'Added standard folders: ' + missing.map(folder => folder.name).join(', '),
+    });
+    const saved = await this.persistProjectEdit('Standard folders added (existing files unchanged)', project);
+    if (project !== this.currentProject) this.renderProjectTree();
+    return saved;
+  }
+
   autoOrganizeFiles() {
     if (!this.currentProject) {
       this.showNotification('No project selected', 'warning');
@@ -2754,6 +2784,7 @@ ${Object.entries(stats.fileTypes)
 
     let movedCount = 0;
     this.currentProject.files.forEach(file => {
+      if (ProjectUtils.isExplicitCategoryFolder(file.folder)) return;
       const fileType = this.detectFileType(file.name);
       let targetFolder = null;
 
@@ -2774,8 +2805,13 @@ ${Object.entries(stats.fileTypes)
           break;
         case 'bam':
         case 'sam':
+          targetFolder = ['alignments'];
+          break;
         case 'fastq':
           targetFolder = ['reads'];
+          break;
+        case 'pdf':
+          targetFolder = ['documents'];
           break;
         case 'unknown':
           return; // leave unrecognized files where they are
@@ -2783,6 +2819,12 @@ ${Object.entries(stats.fileTypes)
           targetFolder = ['analysis'];
       }
 
+      if (targetFolder) {
+        const existing = this.currentProject.folders.find(folder =>
+          folder.path?.length === 1 && String(folder.path[0]).toLowerCase() === targetFolder[0]
+        );
+        if (existing) targetFolder = existing.path;
+      }
       if (targetFolder && !this.arraysEqual(file.folder || [], targetFolder)) {
         if (!this.currentProject.folders.some(item => this.arraysEqual(item.path, targetFolder))) {
           const template = ProjectUtils.DEFAULT_PROJECT_FOLDERS.find(item => this.arraysEqual(item.path, targetFolder));
@@ -3054,11 +3096,7 @@ ${Object.entries(stats.fileTypes)
 • Folders: ${stats.folderCount}
 
 🧬 Content Classification:
-• Genomes: ${classification.genomes.length}
-• Annotations: ${classification.annotations.length}
-• Variants: ${classification.variants.length}
-• Reads: ${classification.reads.length}
-• Analysis Results: ${classification.analysis.length}
+${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${classification[folder.path[0]].length}`).join('\n')}
 • Others: ${classification.others.length}
 
 📂 Organization:

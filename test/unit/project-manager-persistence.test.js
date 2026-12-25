@@ -69,6 +69,7 @@ describe('Project Manager file import and persistence', () => {
             },
           };
         }
+        if (name === '../renderer/modules/ProjectUtils') return ProjectUtils;
         if (name === './project-defaults') return require('../../src/main/project-defaults');
         if (name === './project-catalog') return require('../../src/main/project-catalog');
         if (name === './security-utils') return security;
@@ -140,6 +141,9 @@ describe('Project Manager file import and persistence', () => {
     expect(selection.success).toBe(true);
     const structure = await window.electronAPI.createNewProjectStructure(selection.filePath, 'Original Name');
     expect(structure.success).toBe(true);
+    expect(fs.readdirSync(structure.dataFolderPath).sort()).toEqual(
+      ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => folder.path[0]).sort()
+    );
 
     const project = {
       id: 'project-a',
@@ -160,6 +164,15 @@ describe('Project Manager file import and persistence', () => {
     choosePaths.mockResolvedValueOnce({ canceled: false, filePaths: [sourcePath] });
     return sourcePath;
   }
+
+  it('uses the same physical standard directories through the legacy creation endpoint', async () => {
+    const parent = appPaths.documents;
+    const result = await window.electronAPI.createProjectDirectory(parent, 'Legacy creation');
+    expect(result.success).toBe(true);
+    expect(fs.readdirSync(result.projectPath).sort()).toEqual(
+      ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => folder.path[0]).sort()
+    );
+  });
 
   it('bounds text previews on UTF-8 boundaries and leaves binary data out', async () => {
     const target = path.join(appPaths.documents, 'sample.txt');

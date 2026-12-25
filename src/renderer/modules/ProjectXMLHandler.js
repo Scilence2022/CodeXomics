@@ -521,16 +521,8 @@ class ProjectXMLHandler {
    * Generate a project XML template
    */
   generateProjectTemplate(name, description = '') {
-    const defaultFolders =
-      typeof ProjectUtils !== 'undefined'
-        ? ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(f => ({ ...f, path: [...f.path] }))
-        : [
-            { name: 'Genomes', icon: '🧬', path: ['genomes'] },
-            { name: 'Annotations', icon: '📋', path: ['annotations'] },
-            { name: 'Variants', icon: '🔄', path: ['variants'] },
-            { name: 'Reads', icon: '📊', path: ['reads'] },
-            { name: 'Analysis', icon: '📈', path: ['analysis'] },
-          ];
+    const folderUtils = typeof ProjectUtils !== 'undefined' ? ProjectUtils : require('./ProjectUtils');
+    const defaultFolders = folderUtils.createStandardFolders();
 
     const project = {
       id: `project_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
