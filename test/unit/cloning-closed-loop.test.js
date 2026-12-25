@@ -596,4 +596,134 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
       expect(MultiAgentSystem.prototype.isSpecializedAgent.call({}, 'AnalysisAgent', tool)).toBe(true);
     }
   });
+
+  it('Case 13 (Off-Target PCR Auto-Repair): detects OFF_TARGET_AMPLICON on a paralogous template and automatically extends primer length to achieve single-amplicon specificity', () => {
+    const insertSeq = makeCds(110, 181, mcsEnzymes);
+    // Construct a template containing BOTH the true gene AND a paralog sharing the exact first 21 nt and last 21 nt!
+    // At minPrimerLength=18..20, primers amplify BOTH loci (OFF_TARGET_AMPLICON); extending past 21 nt escapes the repeat!
+    const paralogInner = makeDna(240, 182);
+    const paralog = insertSeq.slice(0, 21) + paralogInner + insertSeq.slice(-21);
+    const genomeTemplate = makeDna(300, 183) + insertSeq + makeDna(400, 184) + paralog + makeDna(300, 185);
+    const expectedProtein = CloningStrategyPlanner.translateDNA(insertSeq, 0).replace(/\*$/, '');
+
+    const result = ClosedLoopRefiner.run({
+      vector: {
+        name: 'pVecOffTarget',
+        sequence: baseVec,
+        topology: 'circular',
+        features: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }],
+      },
+      insert: { name: 'targetCopy', sequence: insertSeq },
+      pcrTemplate: { name: 'chrWithParalog', sequence: genomeTemplate, topology: 'linear' },
+      method: 'nebuilder',
+      expectedProtein,
+      minPrimerLength: 18,
+      maxPrimerLength: 28,
+      maxIterations: 8,
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.repaired).toBe(true);
+    expect(result.iterations[0].diagnostics).toContain('OFF_TARGET_AMPLICON');
+    expect(result.pcrAmplicon.offTargetAmplicons).toHaveLength(0);
+    expect(result.pcrAmplicon.ampliconCount).toBe(1);
+    expect(result.verification.passed).toBe(true);
+  });
+
+  it('Case 14 (Closed-Loop Gateway BP -> LR): designs attB1/attB2 primers, simulates BP into pDONR Entry Clone, LR into pDEST Expression Clone, and exports Gateway protocols', async () => {
+    // Build realistic pDONR (attP1...ccdB...attP2) and pDEST (attR1...ccdB...attR2) plasmids matching CloningOperations cores
+    const p1Arm = makeDna(CloningOperations.P1L_ARM + 20, 191);
+    const p2Arm = makeDna(CloningOperations.P2L_ARM + 20, 192);
+    const ccdB = makeDna(300, 193);
+    const pDonrBackbone = makeDna(800, 194);
+    const pDonrSeq =
+      p1Arm +
+      CloningOperations.CORE1 +
+      ccdB +
+      CloningOperations.reverseComplement(CloningOperations.CORE2) +
+      p2Arm +
+      pDonrBackbone;
+
+    const r1Arm = makeDna(110, 195);
+    const r2Arm = makeDna(110, 196);
+    const pDestBackbone = makeDna(900, 197);
+    const pDestSeq =
+      r1Arm +
+      CloningOperations.CORE1 +
+      ccdB +
+      CloningOperations.reverseComplement(CloningOperations.CORE2) +
+      r2Arm +
+      pDestBackbone;
+
+    const insertSeq = makeCds(90, 198, mcsEnzymes);
+    const expectedProtein = CloningStrategyPlanner.translateDNA(insertSeq, 0).replace(/\*$/, '');
+
+    const mockApp = {
+      currentChromosome: 'pDONR221',
+      currentSequence: { pDONR221: pDonrSeq, pDEST17: pDestSeq },
+      currentAnnotations: {
+        pDONR221: [{ type: 'rep_origin', name: 'ColE1', start: pDonrSeq.length - 500, end: pDonrSeq.length - 100, strand: 1 }],
+        pDEST17: [{ type: 'rep_origin', name: 'ColE1', start: pDestSeq.length - 500, end: pDestSeq.length - 100, strand: 1 }],
+      },
+      sourceFeatures: { pDONR221: { topology: 'circular' }, pDEST17: { topology: 'circular' } },
+    };
+    const service = new CloningService(mockApp, null);
+
+    // Step 1: Gateway BP (insert -> Entry Clone in pDONR221)
+    const bp = await service.designAndVerifyCloning({
+      vector: { chromosome: 'pDONR221' },
+      insert: { name: 'egfp', sequence: insertSeq },
+      method: 'gateway_bp',
+      expectedProtein,
+    });
+    expect(bp.success).toBe(true);
+    expect(bp.method).toBe('gateway_bp');
+    expect(bp.primers.forward.fivePrimeTail).toContain('ACAAGTTTGTACAAAAAAGCAGGCT');
+    expect(bp.primers.reverse.fivePrimeTail).toContain('ACCACTTTGTACAAGAAAGCTGGGT');
+    expect(bp.verification.passed).toBe(true);
+
+    const bpProto = await service.exportCloningProtocol({ constructId: bp.constructId, format: 'all' });
+    expect(bpProto.markdown).toContain('BP Clonase II');
+    expect(bpProto.markdown).toContain('PEG');
+
+    // Step 2: Gateway LR (Entry Clone constructId -> Expression Clone in pDEST17)
+    const lr = await service.designAndVerifyCloning({
+      vector: { chromosome: 'pDEST17' },
+      insert: { constructId: bp.constructId },
+      method: 'gateway_lr',
+      expectedProtein,
+    });
+    expect(lr.success).toBe(true);
+    expect(lr.method).toBe('gateway_lr');
+    expect(lr.verification.passed).toBe(true);
+
+    const lrProto = await service.exportCloningProtocol({ constructId: lr.constructId, format: 'markdown' });
+    expect(lrProto.markdown).toContain('LR Clonase II');
+  });
+
+  it('Case 15 (Cross-Surface MCP, CLI, and Side-Effect Parity): exposes all 12 cloning/dimer tools on MCP tools mode, keeps agent mode minimal, and classifies side effects accurately', () => {
+    const ToolsIntegrator = require('../../src/mcp-tools/ToolsIntegrator');
+    const { isReadOnlyToolName } = require('../../src/shared/tool-side-effects');
+    const integrator = new ToolsIntegrator({});
+
+    const expectedReadOnly = [
+      'check_primer_dimer',
+      'plan_cloning_strategy',
+      'design_cloning_primers',
+      'design_verification_primers',
+      'simulate_cloning',
+      'verify_cloning_construct',
+      'design_and_verify_cloning',
+      'domesticate_sequence',
+      'export_cloning_protocol',
+      'list_cloning_constructs',
+      'get_cloning_construct',
+    ];
+    for (const name of expectedReadOnly) {
+      expect(Boolean(integrator.getToolByName(name)), `Expected MCP tools mode to expose ${name}`).toBe(true);
+      expect(isReadOnlyToolName(name), `Expected ${name} to be read-only for CLI`).toBe(true);
+    }
+    expect(Boolean(integrator.getToolByName('open_construct_in_tab'))).toBe(true);
+    expect(isReadOnlyToolName('open_construct_in_tab')).toBe(false); // Mutates active browser view/primers
+  });
 });

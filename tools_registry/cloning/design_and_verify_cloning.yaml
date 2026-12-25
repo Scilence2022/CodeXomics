@@ -58,9 +58,9 @@ parameters:
         - type: object
     method:
       type: string
-      enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate', 'mutagenesis', 'oligo_annealing']
+      enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate', 'gateway_bp', 'gateway_lr', 'mutagenesis', 'oligo_annealing']
       default: 'auto'
-      description: 'Preferred cloning method ("oligo_annealing" for CRISPR sgRNA/linker duplexes, "mutagenesis" for SDM, or "auto" to select the highest-scoring feasible strategy).'
+      description: 'Preferred cloning method ("gateway_bp"/"gateway_lr" for Gateway, "oligo_annealing" for CRISPR sgRNA/linkers, "mutagenesis" for SDM, or "auto" to select the highest-scoring feasible strategy).'
     spacerSequence:
       type: string
       description: 'Short 12-120 bp spacer/guide/linker DNA sequence for oligo_annealing mode (e.g. 20-nt CRISPR sgRNA spacer).'

@@ -42,7 +42,7 @@ inputs:
     default: ''
   method:
     type: string
-    description: Cloning method (auto, restriction_insertion, nebuilder, gibson, golden_gate, in_fusion, mutagenesis, oligo_annealing)
+    description: Cloning method (auto, restriction_insertion, nebuilder, gibson, golden_gate, in_fusion, gateway_bp, gateway_lr, mutagenesis, oligo_annealing)
     default: auto
   parts:
     type: array

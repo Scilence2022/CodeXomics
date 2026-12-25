@@ -547,6 +547,62 @@ class ClosedLoopRefiner {
         fusionStart = insPos + 1 - framePad5p.length;
         fusionEnd = insPos + insSeq.length;
       }
+    } else if (method === 'gateway_bp' || method === 'gateway') {
+      const primerDesign = Designer.designCloningPrimers(insSeq, {
+        method: 'gateway',
+        framePad5p,
+        framePad3p,
+        targetTm: state.targetTm,
+        minPrimerLength: state.minPrimerLength,
+        maxPrimerLength: state.maxPrimerLength,
+        excludePairKeys: state.excludePrimerPairs,
+      });
+      designedPair = primerDesign.best;
+      if (!designedPair) throw new Error('Could not design Gateway attB1/attB2 cloning primers.');
+
+      // Independent Step 1: In-silico PCR with attB1/attB2 tails
+      pcrResult = Cloning.pcr(
+        {
+          forward: designedPair.forward.sequence,
+          reverse: designedPair.reverse.sequence,
+          forwardTail: designedPair.forward.fivePrimeTail,
+          reverseTail: designedPair.reverse.fivePrimeTail,
+        },
+        {
+          sequence: templateSeq,
+          topology: templateTopology,
+          chromosome: pcrTemplate?.name || insName,
+          features: templateFeatures,
+        }
+      );
+
+      // Independent Step 2: Gateway BP recombination into pDONR vector
+      construct = Cloning.gatewayBP(
+        { sequence: pcrResult.sequence, label: insName },
+        { sequence: vecSeq, label: vecName, features: vecFeatures }
+      );
+      const insPos = construct.sequence.indexOf(insSeq);
+      if (insPos !== -1) {
+        construct.insertInterval = { start: insPos + 1, end: insPos + insSeq.length, length: insSeq.length };
+        fusionStart = insPos + 1 - framePad5p.length;
+        fusionEnd = insPos + insSeq.length;
+      }
+    } else if (method === 'gateway_lr') {
+      // Independent Gateway LR recombination: Entry Clone (insert) × Destination Vector (vector)
+      construct = Cloning.gatewayLR(
+        { sequence: insSeq, label: insName, features: insFeatures },
+        { sequence: vecSeq, label: vecName, features: vecFeatures }
+      );
+      const cargoFeat = (construct.features || []).find(f => f.name === 'cargo');
+      if (cargoFeat) {
+        construct.insertInterval = {
+          start: cargoFeat.start,
+          end: cargoFeat.end,
+          length: cargoFeat.end - cargoFeat.start + 1,
+        };
+        fusionStart = cargoFeat.start;
+        fusionEnd = cargoFeat.end;
+      }
     } else {
       // Seamless overlap assembly: nebuilder / gibson / in_fusion / overlap_pcr
       const pos0 = ((state.insertionPosition - 1 + state.overlapShift) % vecSeq.length + vecSeq.length) % vecSeq.length;
@@ -854,9 +910,9 @@ class ClosedLoopRefiner {
           changed = true;
         }
       }
-      if (codes.has('OFF_TARGET_AMPLICON') && state.minPrimerLength < 24) {
-        state.minPrimerLength += 2;
-        state.maxPrimerLength = Math.max(state.maxPrimerLength, state.minPrimerLength + 6);
+      if (codes.has('OFF_TARGET_AMPLICON') && state.minPrimerLength < 30) {
+        state.minPrimerLength = Math.min(30, state.minPrimerLength + 2);
+        state.maxPrimerLength = Math.max(state.maxPrimerLength, Math.min(34, state.minPrimerLength + 6));
         actionsTaken.push(`Excluded off-target primer pair and raised min annealing length to ${state.minPrimerLength} nt.`);
         changed = true;
       } else if (changed) {

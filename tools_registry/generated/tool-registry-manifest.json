@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-25T14:05:00.381Z",
-  "registryHash": "3a209b9808021e5c2b1b84b6ae507cbf29e96578b213f3503de1841d21a1b2ea",
+  "generatedAt": "2026-12-25T14:10:32.622Z",
+  "registryHash": "81f427a65d6fd62a67e4fc0b4f8d3a7d019ad20df3f55430b756648babf3526b",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4406,11 +4406,13 @@
               "gibson",
               "in_fusion",
               "golden_gate",
+              "gateway_bp",
+              "gateway_lr",
               "mutagenesis",
               "oligo_annealing"
             ],
             "default": "auto",
-            "description": "Preferred cloning method (\"oligo_annealing\" for CRISPR sgRNA/linker duplexes, \"mutagenesis\" for SDM, or \"auto\" to select the highest-scoring feasible strategy)."
+            "description": "Preferred cloning method (\"gateway_bp\"/\"gateway_lr\" for Gateway, \"oligo_annealing\" for CRISPR sgRNA/linkers, \"mutagenesis\" for SDM, or \"auto\" to select the highest-scoring feasible strategy)."
           },
           "spacerSequence": {
             "type": "string",
@@ -37189,11 +37191,13 @@
               "gibson",
               "in_fusion",
               "golden_gate",
+              "gateway_bp",
+              "gateway_lr",
               "mutagenesis",
               "oligo_annealing"
             ],
             "default": "auto",
-            "description": "Preferred cloning method (\"oligo_annealing\" for CRISPR sgRNA/linker duplexes, \"mutagenesis\" for SDM, or \"auto\" to select the highest-scoring feasible strategy)."
+            "description": "Preferred cloning method (\"gateway_bp\"/\"gateway_lr\" for Gateway, \"oligo_annealing\" for CRISPR sgRNA/linkers, \"mutagenesis\" for SDM, or \"auto\" to select the highest-scoring feasible strategy)."
           },
           "spacerSequence": {
             "type": "string",

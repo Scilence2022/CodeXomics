@@ -212,6 +212,15 @@ class CloningProtocolGenerator {
           'Final extension: 72°C for 2 min; hold at 4°C',
         ],
       });
+    } else if (op === 'gateway_lr') {
+      steps.push({
+        stepNumber: 1,
+        title: 'Entry Clone & Destination Vector Preparation (No PCR Required)',
+        reagents: [
+          'Verify Entry Clone (attL1–cargo–attL2) concentration (50–150 ng/µL) and Destination Vector (pDEST, 150 ng/µL)',
+          'Use ccdB-sensitive E. coli (e.g., DH5α / OmniMAX 2) for post-LR selection against unreacted pDEST',
+        ],
+      });
     } else {
       const extSec = this._extensionSeconds(effAmpliconBp, 30, 20);
       steps.push({
@@ -310,6 +319,37 @@ class CloningProtocolGenerator {
           'Nuclease-free water: 3.0 µL (Total: 10.0 µL)',
         ],
         thermocycler: ['Incubate at room temperature (22°C) for 5–15 min (phosphorylates ends, circularizes mutant, degrades methylated parental plasmid)'],
+      });
+    } else if (op === 'gateway_bp' || op === 'gateway') {
+      steps.push({
+        stepNumber: 2,
+        title: 'PEG Purification & Gateway BP Clonase II Recombination',
+        reagents: [
+          'CRITICAL: Remove attB primer-dimers from PCR product via PEG 8000 / MgCl2 precipitation or gel extraction (primer-dimers recombine efficiently with pDONR)',
+          'attB-flanked PCR product: 15–150 ng (20–50 fmol)',
+          'pDONR Donor Vector (150 ng/µL): 1.0 µL (150 ng)',
+          'TE Buffer (pH 8.0) to 8.0 µL + BP Clonase II Enzyme Mix: 2.0 µL (Total: 10.0 µL)',
+        ],
+        thermocycler: [
+          'Incubate at 25°C for 1 hour (up to overnight for >4 kb inserts)',
+          'Add 1.0 µL Proteinase K solution; incubate at 37°C for 10 min to terminate recombination',
+          'Transform into ccdB-sensitive E. coli and select Entry Clones on Kanamycin (pDONR221)',
+        ],
+      });
+    } else if (op === 'gateway_lr') {
+      steps.push({
+        stepNumber: 2,
+        title: 'Gateway LR Clonase II Recombination (Entry → Expression Clone)',
+        reagents: [
+          'Entry Clone (attL1–cargo–attL2): 50–150 ng',
+          'Destination Vector (pDEST, 150 ng/µL): 1.0 µL (150 ng)',
+          'TE Buffer (pH 8.0) to 8.0 µL + LR Clonase II Enzyme Mix: 2.0 µL (Total: 10.0 µL)',
+        ],
+        thermocycler: [
+          'Incubate at 25°C for 1 hour',
+          'Add 1.0 µL Proteinase K solution; incubate at 37°C for 10 min to terminate recombination',
+          'Transform into ccdB-sensitive E. coli and select Expression Clones on the pDEST antibiotic marker',
+        ],
       });
     } else if (op === 'oligo_annealing') {
       const enzLabel = enzymes.length ? enzymes.join(' / ') : 'BbsI / BsmBI';

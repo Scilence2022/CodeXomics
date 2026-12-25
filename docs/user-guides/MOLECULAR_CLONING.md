@@ -25,6 +25,7 @@ Every construct produced by `design_and_verify_cloning` or `simulate_cloning` is
 | **Golden Gate (Type IIS)** | `golden_gate` | 2-part or 2–8 part multi-fragment `BsaI`/`BsmBI`/`BbsI`/`SapI`/`PaqCI` assembly, automatic part ordering, orthogonal 4-bp overhang fidelity scoring, automatic synonymous domestication of internal sites |
 | **Site-Directed Mutagenesis** | `mutagenesis` | Q5 exponential PCR mutagenesis from nucleotide coordinates or amino-acid shorthand (e.g. `K42A`), exact circular mutant sequence equivalence check |
 | **Oligo Duplex Annealing (CRISPR sgRNA / Linker)** | `oligo_annealing` | Vector digestion (`BbsI`/`BsmBI` or dual-enzyme), optional `5′-G` prepending for U6/H1 Pol III promoters, duplex annealing + sticky-end compatibility + circular ligation |
+| **Gateway Recombination** | `gateway_bp`, `gateway_lr` | `attB1`/`attB2`-tailed PCR + BP recombination into pDONR Entry Clones, and LR recombination into pDEST Expression Clones with Proteinase K & PEG-purification wet-lab protocols |
 | **Automatic Selection** | `auto` | Profiles the vector and insert, selects the highest-scoring feasible method, and escalates to NEBuilder HiFi if restriction cloning cannot satisfy all constraints |
 
 ## Six Deterministic Verification Gates
