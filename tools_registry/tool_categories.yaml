@@ -146,7 +146,23 @@ categories:
       - 'design'
       - 'analysis'
       - 'mapping'
-    tools_count: 6
+    tools_count: 7
+
+  cloning:
+    name: 'Molecular Cloning & Simulation'
+    description: 'Autonomous molecular cloning strategy planning, 5-prime-tailed primer design, in-silico reaction simulation, 6-gate verification, and closed-loop refinement.'
+    icon: '🧪'
+    priority: 1
+    color: '#0D9488'
+    subcategories:
+      - 'planning'
+      - 'primers'
+      - 'simulation'
+      - 'verification'
+      - 'closed_loop_design'
+      - 'engineering'
+      - 'artifacts'
+    tools_count: 11
 
   system:
     name: 'System Management'

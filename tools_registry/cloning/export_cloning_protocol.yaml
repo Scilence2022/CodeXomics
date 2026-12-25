@@ -1,0 +1,58 @@
+name: export_cloning_protocol
+version: '1.0.0'
+description: 'Generate a bench-ready wet-lab molecular cloning protocol (Markdown + structured steps) and oligo ordering sheet (CSV) from a verified cloning constructId. Calculates exact PCR annealing temperature and extension time, vector:insert molar stoichiometries in ng/pmol, assembly or KLD cycling conditions, phosphatase mitigations for self-ligation risks, and Colony PCR / diagnostic digest / Sanger verification checklists.'
+category: cloning
+subcategory: artifacts
+execution_type: client
+priority: 1
+complexity: moderate
+mcp_auto_expose: true
+tags:
+  - cloning
+  - protocol
+  - wet_lab
+  - bench_sheet
+  - oligo_order
+keywords:
+  - cloning protocol
+  - wet lab protocol
+  - bench protocol
+  - oligo order sheet
+  - primer order csv
+  - reaction mix
+  - molar ratio
+  - stoichiometry
+  - 实验方案
+  - 克隆步骤
+  - 引物合成单
+  - 反应体系
+parameters:
+  type: object
+  properties:
+    constructId:
+      type: string
+      description: 'Construct ID returned by design_and_verify_cloning or simulate_cloning.'
+    format:
+      type: string
+      enum: ['all', 'markdown', 'csv']
+      default: 'all'
+      description: 'Output format: "all" (structured JSON + markdown + CSV), "markdown" (bench sheet only), or "csv" (oligo ordering CSV only).'
+    vectorMassNg:
+      type: number
+      default: 50
+      description: 'Vector backbone input mass in ng for molar stoichiometry calculation (default 50 ng).'
+    method:
+      type: string
+      description: 'Optional override for cloning method (restriction_insertion, nebuilder, gibson, golden_gate, mutagenesis, oligo_annealing).'
+  required:
+    - constructId
+sample_usages:
+  - user_query: 'Export the wet-lab cloning protocol and primer ordering sheet for construct cst_123'
+    tool_call: "export_cloning_protocol(constructId='cst_123', format='all')"
+    expected_result: 'Complete Markdown bench sheet, stoichiometry table, and CSV oligo order sheet'
+relationships:
+  depends_on:
+    - design_and_verify_cloning
+  enhances:
+    - get_cloning_construct
+    - design_verification_primers

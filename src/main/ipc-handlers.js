@@ -52,6 +52,13 @@ const FILE_LOAD_TOOLS = new Set([
   'load_reads_file',
   'load_wig_tracks',
   'load_operon_file',
+  'plan_cloning_strategy',
+  'design_cloning_primers',
+  'design_verification_primers',
+  'simulate_cloning',
+  'verify_cloning_construct',
+  'design_and_verify_cloning',
+  'domesticate_sequence',
 ]);
 const LOCALE_NAMESPACES = new Set(['common', 'menu', 'dialogs', 'notifications', 'tracks', 'settings', 'ui']);
 const LOCALE_CODE_PATTERN = /^[A-Za-z]{2}(?:-[A-Za-z0-9]+)?$/;

@@ -51,6 +51,20 @@ const TOOL_NAMES = {
     STOP_BENCHMARK: 'stop_benchmark',
   },
 
+  CLONING: {
+    DESIGN_AND_VERIFY_CLONING: 'design_and_verify_cloning',
+    DESIGN_CLONING_PRIMERS: 'design_cloning_primers',
+    DESIGN_VERIFICATION_PRIMERS: 'design_verification_primers',
+    DOMESTICATE_SEQUENCE: 'domesticate_sequence',
+    EXPORT_CLONING_PROTOCOL: 'export_cloning_protocol',
+    GET_CLONING_CONSTRUCT: 'get_cloning_construct',
+    LIST_CLONING_CONSTRUCTS: 'list_cloning_constructs',
+    OPEN_CONSTRUCT_IN_TAB: 'open_construct_in_tab',
+    PLAN_CLONING_STRATEGY: 'plan_cloning_strategy',
+    SIMULATE_CLONING: 'simulate_cloning',
+    VERIFY_CLONING_CONSTRUCT: 'verify_cloning_construct',
+  },
+
   COORDINATION: {
     ASSIGN_TASK_TO_AGENT: 'assign_task_to_agent',
     BALANCE_LOAD: 'balance_load',
@@ -210,6 +224,7 @@ const TOOL_NAMES = {
 
   PRIMER_DESIGN: {
     CALCULATE_PRIMER_PROPERTIES: 'calculate_primer_properties',
+    CHECK_PRIMER_DIMER: 'check_primer_dimer',
     DELETE_PRIMERS: 'delete_primers',
     DESIGN_PRIMERS: 'design_primers',
     FIND_PRIMER_BINDING_SITES: 'find_primer_binding_sites',

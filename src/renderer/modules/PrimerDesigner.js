@@ -215,21 +215,16 @@ class PrimerDesigner {
   }
 
   /**
-   * Design a primer pair for a given target sequence
-   * @param {string} targetSequence - The DNA sequence to amplify
-   * @param {Object} options - Design parameters (targetTm, minLen, maxLen)
-   * @param {number} [options.requiredAmpliconStart] - 0-based offset the product must start at or before.
-   * @param {number} [options.requiredAmpliconEnd] - 0-based exclusive offset the product must end at or after.
-   * @returns {Object} Best primer pair found, or null if none match criteria
+   * Design ranked candidate primer pairs for a target sequence.
+   * Integrates self-dimer, hetero-dimer, 3' stability, homopolymer repeats,
+   * and optional exclusion regions/sequences directly into candidate scoring.
    */
-  static designPrimerPair(targetSequence, options = {}) {
+  static designPrimerCandidates(targetSequence, options = {}) {
     if (!targetSequence || targetSequence.length < 150) {
       throw new Error('Target sequence must be at least 150bp to design primers');
     }
 
-    // Keep ambiguous bases in genomic templates so binding offsets still map to the genome.
     const seq = targetSequence.toUpperCase().replace(/[^ATCG]/g, options.preserveCoordinates ? 'N' : '');
-
     if (seq.length < 150) {
       throw new Error(`After removing non-ATCG characters, only ${seq.length}bp remain. Need at least 150bp.`);
     }
@@ -254,6 +249,14 @@ class PrimerDesigner {
     const requiredAmpliconEnd = Number.isFinite(options.requiredAmpliconEnd)
       ? Math.min(seq.length, Math.ceil(options.requiredAmpliconEnd))
       : null;
+    const topN = Number.isFinite(options.topN) ? Math.max(1, Math.min(50, Math.floor(options.topN))) : 5;
+    const excludeSequences = new Set(
+      (Array.isArray(options.excludeSequences) ? options.excludeSequences : [])
+        .map(s => String(s || '').toUpperCase().replace(/[^ATCG]/g, ''))
+        .filter(Boolean)
+    );
+    const excludeIntervals = Array.isArray(options.excludeIntervals) ? options.excludeIntervals : [];
+    const searchWindow = Number.isFinite(options.searchWindow) ? Math.max(100, Math.floor(options.searchWindow)) : 350;
 
     if (minLen < 1 || maxLen < minLen) {
       throw new Error(`Invalid primer length range: minLen=${minLen}, maxLen=${maxLen}`);
@@ -291,21 +294,38 @@ class PrimerDesigner {
         minPropSize,
         maxPropSize,
         strictness,
-        { requiredAmpliconStart, requiredAmpliconEnd, conditions }
+        {
+          requiredAmpliconStart,
+          requiredAmpliconEnd,
+          conditions,
+          excludeSequences,
+          excludeIntervals,
+          searchWindow,
+        }
       );
       if (pairs && pairs.length > 0) {
         pairs.sort((a, b) => a.designScore - b.designScore);
-        const best = pairs[0];
-        // Candidates were already filtered on the canonical nearest-neighbor Tm,
-        // so the reported Tm is the one the target was matched against.
-        const heteroDimer = this.calculateDimer(best.forward.sequence, best.reverse.sequence, conditions);
-        if (heteroDimer) best.heteroDimer = heteroDimer;
-        best.conditions = conditions;
-        return best;
+        return pairs.slice(0, topN).map(pair => {
+          pair.conditions = conditions;
+          return pair;
+        });
       }
     }
 
-    return null;
+    return [];
+  }
+
+  /**
+   * Design a primer pair for a given target sequence
+   * @param {string} targetSequence - The DNA sequence to amplify
+   * @param {Object} options - Design parameters (targetTm, minLen, maxLen)
+   * @param {number} [options.requiredAmpliconStart] - 0-based offset the product must start at or before.
+   * @param {number} [options.requiredAmpliconEnd] - 0-based exclusive offset the product must end at or after.
+   * @returns {Object} Best primer pair found, or null if none match criteria
+   */
+  static designPrimerPair(targetSequence, options = {}) {
+    const candidates = this.designPrimerCandidates(targetSequence, { ...options, topN: 1 });
+    return candidates.length > 0 ? candidates[0] : null;
   }
 
   static _buildStrictnessLevels(options) {
@@ -352,12 +372,18 @@ class PrimerDesigner {
     constraints = {}
   ) {
     const pairs = [];
-    const { requiredAmpliconStart, requiredAmpliconEnd } = constraints;
+    const {
+      requiredAmpliconStart,
+      requiredAmpliconEnd,
+      excludeSequences = new Set(),
+      excludeIntervals = [],
+      searchWindow = 350,
+    } = constraints;
     const conditions = constraints.conditions || this.resolveConditions();
     const hasRequiredStart = Number.isFinite(requiredAmpliconStart);
     const hasRequiredEnd = Number.isFinite(requiredAmpliconEnd);
 
-    const searchRegionSize = Math.min(200, Math.floor(seq.length / 2));
+    const searchRegionSize = Math.min(searchWindow, Math.floor(seq.length / 2));
     const forwardRegion = seq.substring(0, searchRegionSize);
     const forwardPrimers = this._findCandidatePrimersEfficient(
       forwardRegion,
@@ -365,7 +391,8 @@ class PrimerDesigner {
       maxLen,
       targetTm,
       strictness,
-      conditions
+      conditions,
+      { excludeSequences, excludeIntervals, offsetBase: 0 }
     );
 
     const defaultReverseStart = Math.max(0, seq.length - searchRegionSize);
@@ -382,19 +409,23 @@ class PrimerDesigner {
       maxLen,
       targetTm,
       strictness,
-      conditions
+      conditions,
+      { excludeSequences: null, excludeIntervals, offsetBase: reverseRegionStart }
     );
 
-    const reversePrimers = reverseCandidatesRaw.map(cand => ({
-      sequence: this.reverseComplement(cand.sequence),
-      startPos: reverseRegionStart + cand.startPos,
-      endPos: reverseRegionStart + cand.endPos,
-      length: cand.length,
-      tm: cand.tm,
-      gcContent: cand.gcContent,
-    }));
+    const reversePrimers = reverseCandidatesRaw
+      .map(cand => ({
+        sequence: this.reverseComplement(cand.sequence),
+        startPos: reverseRegionStart + cand.startPos,
+        endPos: reverseRegionStart + cand.endPos,
+        length: cand.length,
+        tm: cand.tm,
+        gcContent: cand.gcContent,
+        qualityPenalty: cand.qualityPenalty || 0,
+      }))
+      .filter(rp => !excludeSequences || !excludeSequences.has(rp.sequence));
 
-    const MAX_PAIRS = 50;
+    const MAX_PAIRS = 80;
     for (const fp of forwardPrimers) {
       if (pairs.length >= MAX_PAIRS) break;
       for (const rp of reversePrimers) {
@@ -410,10 +441,21 @@ class PrimerDesigner {
 
           const tmDiff = Math.abs(fp.tm - rp.tm);
           if (tmDiff <= strictness.tmTol) {
+            const heteroDimer = this.calculateDimer(fp.sequence, rp.sequence, conditions);
+            // Reject severe 3'-anchored hetero-dimers in strict tiers
+            if (strictness.avoidHairpin && heteroDimer?.flagged && heteroDimer.involves3Prime) {
+              continue;
+            }
+            const dimerPenalty = heteroDimer?.flagged ? (heteroDimer.involves3Prime ? 12 : 5) : 0;
             const extraUpstream = hasRequiredStart ? Math.max(0, requiredAmpliconStart - fp.startPos) : 0;
             const extraDownstream = hasRequiredEnd ? Math.max(0, rp.endPos - requiredAmpliconEnd) : 0;
-            const designScore = tmDiff + (extraUpstream + extraDownstream) / 1000;
-            pairs.push({
+            const designScore =
+              tmDiff +
+              (fp.qualityPenalty || 0) +
+              (rp.qualityPenalty || 0) +
+              dimerPenalty +
+              (extraUpstream + extraDownstream) / 1000;
+            const entry = {
               forward: {
                 sequence: fp.sequence,
                 tm: fp.tm,
@@ -433,7 +475,9 @@ class PrimerDesigner {
               productSize: productSize,
               tmDifference: Number(tmDiff.toFixed(2)),
               designScore: Number(designScore.toFixed(4)),
-            });
+            };
+            if (heteroDimer) entry.heteroDimer = heteroDimer;
+            pairs.push(entry);
             if (pairs.length >= MAX_PAIRS) break;
           }
         }
@@ -445,15 +489,22 @@ class PrimerDesigner {
 
   /**
    * Efficient candidate primer finder using sliding window for GC calculation.
-   * Avoids calling calculateProperties() for every subsequence. Tm is the
-   * canonical nearest-neighbor Tm: the target is an absolute temperature, so a
-   * cheaper approximation here would silently shift every designed primer.
+   * Incorporates nearest-neighbor Tm, GC clamp, hairpin, self-dimer, 3' stability,
+   * homopolymer/dinucleotide repeats, and optional exclusion constraints.
    */
-  static _findCandidatePrimersEfficient(seq, minLen, maxLen, targetTm, strictness, conditions = null) {
+  static _findCandidatePrimersEfficient(seq, minLen, maxLen, targetTm, strictness, conditions = null, filterOpts = {}) {
     const reaction = conditions || this.resolveConditions();
     const { tmTol, gcMin, gcMax, requireGcClamp, avoidHairpin } = strictness;
+    const { excludeSequences = null, excludeIntervals = [], offsetBase = 0 } = filterOpts;
     const MAX_CANDIDATES = 200;
     const candidates = [];
+
+    const overlapsExcluded = (start, end) =>
+      excludeIntervals.some(interval => {
+        const s = Number(interval?.start);
+        const e = Number(interval?.end);
+        return Number.isFinite(s) && Number.isFinite(e) && start < e && end > s;
+      });
 
     for (let i = 0; i <= seq.length - minLen && candidates.length < MAX_CANDIDATES; i++) {
       let gcInWindow = 0;
@@ -472,10 +523,15 @@ class PrimerDesigner {
 
         if (gcContent < gcMin || gcContent > gcMax) continue;
 
+        const absStart = offsetBase + i;
+        const absEnd = absStart + len;
+        if (excludeIntervals.length && overlapsExcluded(absStart, absEnd)) continue;
+
         const subSeq = seq.substring(i, i + len);
         if (subSeq.includes('N')) continue;
-        const tm = this.calculateTm(subSeq, reaction);
+        if (excludeSequences && excludeSequences.has(subSeq)) continue;
 
+        const tm = this.calculateTm(subSeq, reaction);
         if (Math.abs(tm - targetTm) > tmTol) continue;
 
         if (requireGcClamp) {
@@ -483,7 +539,21 @@ class PrimerDesigner {
           if (lastChar !== 'G' && lastChar !== 'C') continue;
         }
 
-        if (avoidHairpin && this.calculateHairpin(subSeq, reaction)?.flagged) continue;
+        const hairpin = this.calculateHairpin(subSeq, reaction);
+        if (avoidHairpin && hairpin?.flagged) continue;
+
+        const selfDimer = this.calculateDimer(subSeq, subSeq, reaction);
+        if (avoidHairpin && selfDimer?.flagged && selfDimer.involves3Prime) continue;
+
+        const repeats = this.findRepeats(subSeq);
+        if (avoidHairpin && (repeats.longestRun.length > 5 || repeats.longestDinucleotide.repeats > 4)) continue;
+
+        let qualityPenalty = Math.abs(tm - targetTm) * 0.25;
+        if (hairpin?.flagged) qualityPenalty += hairpin.involves3Prime ? 6 : 3;
+        if (selfDimer?.flagged) qualityPenalty += selfDimer.involves3Prime ? 6 : 2.5;
+        if (repeats.longestRun.length > 4) qualityPenalty += 2;
+        const threePrimeGc = this._threePrimeGcCount(subSeq);
+        if (threePrimeGc >= 4) qualityPenalty += 1.5;
 
         candidates.push({
           startPos: i,
@@ -492,11 +562,12 @@ class PrimerDesigner {
           sequence: subSeq,
           tm: Number(tm.toFixed(2)),
           gcContent: Number(gcContent.toFixed(2)),
+          qualityPenalty: Number(qualityPenalty.toFixed(3)),
         });
       }
     }
 
-    return candidates;
+    return candidates.sort((a, b) => a.qualityPenalty - b.qualityPenalty);
   }
 
   // ---------------------------------------------------------------------------
@@ -2367,6 +2438,139 @@ class PrimerDesigner {
       conditionsLabel: this.describeConditions(conditions),
       checks,
       overall,
+    };
+  }
+
+  /**
+   * Design cloning primers with 5' tails (restriction sites + protective bases,
+   * Gibson/NEBuilder/In-Fusion homology arms, Golden Gate Type IIS adapters,
+   * Gateway attB1/attB2 adapters, or site-directed mutagenesis primers).
+   *
+   * Evaluates Tm on the annealing region and hairpin/dimer/secondary structure on
+   * the FULL oligo (5' tail + annealing core), returning ranked topN candidates.
+   */
+  static designCloningPrimers(insertSequence, options = {}) {
+    const seq = this._cleanSequence(insertSequence);
+    if (seq.length < 36) {
+      throw new Error('Insert sequence must be at least 36 bp to design cloning primers.');
+    }
+
+    const method = String(options.method || 'restriction').toLowerCase();
+    const conditions = this.resolveConditions(options.conditions || options);
+    const targetTm = Number.isFinite(options.targetTm) ? options.targetTm : 60.0;
+    const minAnnealLen = Number.isFinite(options.minPrimerLength) ? Math.floor(options.minPrimerLength) : 18;
+    const maxAnnealLen = Number.isFinite(options.maxPrimerLength) ? Math.floor(options.maxPrimerLength) : 28;
+    const topN = Number.isFinite(options.topN) ? Math.max(1, Math.min(20, Math.floor(options.topN))) : 5;
+    const excludePairs = new Set(Array.isArray(options.excludePairKeys) ? options.excludePairKeys : []);
+    const protectiveBases = options.protectiveBases || 'GCTAGC'.slice(0, options.clampLength || 4); // neutral 4-bp 5' clamp
+
+    let fwdTail = this._cleanSequence(options.forwardTail || '');
+    let revTail = this._cleanSequence(options.reverseTail || '');
+    const framePad5p = this._cleanSequence(options.framePad5p || '');
+    const framePad3p = this._cleanSequence(options.framePad3p || '');
+
+    if (method === 'restriction' && !fwdTail && !revTail) {
+      const clamp = this._cleanSequence(options.clampBases || 'GCAT');
+      const leftRec = this._cleanSequence(options.leftRecognition || '');
+      const rightRec = this._cleanSequence(options.rightRecognition || '');
+      if (leftRec) fwdTail = clamp + leftRec + framePad5p;
+      if (rightRec) revTail = clamp + this.reverseComplement(rightRec) + framePad3p;
+    } else if (method === 'golden_gate' && !fwdTail && !revTail) {
+      const clamp = this._cleanSequence(options.clampBases || 'GCAT');
+      const rec = this._cleanSequence(options.typeIIsRecognition || 'GGTCTC');
+      const spacer = this._cleanSequence(options.spacer || 'A');
+      const leftOh = this._cleanSequence(options.leftOverhang || 'GGAG');
+      const rightOh = this._cleanSequence(options.rightOverhang || 'CGCT');
+      fwdTail = clamp + rec + spacer + leftOh + framePad5p;
+      revTail = clamp + rec + spacer + this.reverseComplement(rightOh) + framePad3p;
+    } else if (method === 'gateway' && !fwdTail && !revTail) {
+      fwdTail = 'GGGGACAAGTTTGTACAAAAAAGCAGGCT' + framePad5p;
+      revTail = 'GGGGACCACTTTGTACAAGAAAGCTGGGT' + framePad3p;
+    } else if (['gibson', 'nebuilder', 'in_fusion', 'overlap_pcr'].includes(method)) {
+      if (!fwdTail && options.vectorLeftFlank) {
+        fwdTail = this._cleanSequence(options.vectorLeftFlank) + framePad5p;
+      }
+      if (!revTail && options.vectorRightFlank) {
+        revTail = this.reverseComplement(this._cleanSequence(options.vectorRightFlank)) + framePad3p;
+      }
+    }
+
+    // Generate terminal annealing candidates at exact 5' and 3' ends of insert
+    const buildEndCandidates = (isForward, tail) => {
+      const cands = [];
+      for (let len = minAnnealLen; len <= Math.min(maxAnnealLen, seq.length); len++) {
+        const anneal = isForward ? seq.slice(0, len) : this.reverseComplement(seq.slice(seq.length - len));
+        const full = tail + anneal;
+        const tm = this.calculateTm(anneal, conditions);
+        const fullTm = tail ? this.calculateTm(full, conditions) : tm;
+        const gcContent = Number((((anneal.match(/[GC]/g) || []).length / anneal.length) * 100).toFixed(2));
+        const hairpin = this.calculateHairpin(full, conditions);
+        const selfDimer = this.calculateDimer(full, full, conditions);
+        const threePrimeStability = this.calculateThreePrimeStability(anneal);
+        const repeats = this.findRepeats(anneal);
+        const gcClamp = this._threePrimeGcCount(anneal);
+
+        let penalty = Math.abs(tm - targetTm);
+        if (gcContent < 40 || gcContent > 60) penalty += Math.min(Math.abs(gcContent - 40), Math.abs(gcContent - 60)) * 0.25;
+        if (gcClamp === 0) penalty += 1.5;
+        if (gcClamp >= 4) penalty += 2.0;
+        if (hairpin?.flagged) penalty += hairpin.involves3Prime ? 10 : 4;
+        if (selfDimer?.flagged) penalty += selfDimer.involves3Prime ? 10 : 3.5;
+        if (repeats.longestRun.length > 4) penalty += 2.5;
+        if (full.length > 60) penalty += (full.length - 60) * 0.2;
+
+        cands.push({
+          sequence: full,
+          annealingSequence: anneal,
+          fivePrimeTail: tail,
+          length: full.length,
+          annealingLength: anneal.length,
+          tm: Number(tm.toFixed(2)),
+          fullTm: Number(fullTm.toFixed(2)),
+          gcContent,
+          hairpin,
+          selfDimer,
+          threePrimeStability,
+          gcClampCount: gcClamp,
+          repeats,
+          penalty: Number(penalty.toFixed(3)),
+        });
+      }
+      return cands.sort((a, b) => a.penalty - b.penalty);
+    };
+
+    const fwdCands = buildEndCandidates(true, fwdTail);
+    const revCands = buildEndCandidates(false, revTail);
+    const pairs = [];
+
+    for (const f of fwdCands) {
+      for (const r of revCands) {
+        const key = `${f.sequence}|${r.sequence}`;
+        if (excludePairs.has(key)) continue;
+        const tmDiff = Number(Math.abs(f.tm - r.tm).toFixed(2));
+        const heteroDimer = this.calculateDimer(f.sequence, r.sequence, conditions);
+        let pairPenalty = f.penalty + r.penalty + tmDiff * 1.2;
+        if (heteroDimer?.flagged) pairPenalty += heteroDimer.involves3Prime ? 14 : 5;
+        pairs.push({
+          method,
+          forward: f,
+          reverse: r,
+          tmDifference: tmDiff,
+          recommendedTa: Number((Math.min(f.tm, r.tm) - 3).toFixed(1)),
+          expectedAmpliconLength: fwdTail.length + seq.length + revTail.length,
+          heteroDimer,
+          designScore: Number(pairPenalty.toFixed(3)),
+          conditions,
+        });
+      }
+    }
+
+    pairs.sort((a, b) => a.designScore - b.designScore);
+    return {
+      method,
+      best: pairs[0] || null,
+      candidates: pairs.slice(0, topN),
+      protectiveBasesUsed: protectiveBases,
     };
   }
 

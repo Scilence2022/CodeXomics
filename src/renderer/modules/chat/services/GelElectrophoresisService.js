@@ -35,16 +35,19 @@ class GelElectrophoresisService {
 
     const {
       fragments,
+      lanes,
       gelPercentage = 1.0,
       ladderType = '1kb',
       laneLabel = 'Digest',
+      topology = 'linear',
       voltage = 100,
       runTime = 45,
       showLadder = true,
       bandColorScheme = 'ethidium_bromide',
     } = { ...existing?.parameters, ...changes };
 
-    if (!fragments || !Array.isArray(fragments) || fragments.length === 0) {
+    const hasLanes = Array.isArray(lanes) && lanes.length > 0;
+    if (!hasLanes && (!fragments || !Array.isArray(fragments) || fragments.length === 0)) {
       return {
         success: false,
         error: 'No fragment data provided. Run virtual_digest first and pass its fragmentDetails to this tool.',
@@ -53,18 +56,19 @@ class GelElectrophoresisService {
       };
     }
 
-    const fragmentSizes = [];
-    for (const [index, fragment] of fragments.entries()) {
-      const size = typeof fragment === 'number' ? fragment : fragment?.length;
-      if (!Number.isSafeInteger(size) || size <= 0 || typeof fragment === 'string' || Array.isArray(fragment)) {
-        return {
-          success: false,
-          error: `Fragment ${index + 1} must have a positive integer size in bp.`,
-          requiredParam: 'fragments',
-        };
+    const parseFragmentArray = (list, labelPrefix = '') => {
+      const sizes = [];
+      for (const [index, fragment] of list.entries()) {
+        const size = typeof fragment === 'number' ? fragment : fragment?.length;
+        if (!Number.isSafeInteger(size) || size <= 0 || typeof fragment === 'string' || Array.isArray(fragment)) {
+          return {
+            error: `${labelPrefix}Fragment ${index + 1} must have a positive integer size in bp.`,
+          };
+        }
+        sizes.push(size);
       }
-      fragmentSizes.push(size);
-    }
+      return { sizes };
+    };
 
     if (!Number.isFinite(gelPercentage) || gelPercentage < 0.5 || gelPercentage > 3) {
       return { success: false, error: 'Agarose percentage must be between 0.5 and 3.' };
@@ -72,16 +76,69 @@ class GelElectrophoresisService {
 
     const gelConfig = this._getGelConfig(gelPercentage);
     const ladderData = this._getLadderData(ladderType);
+    const ladderBands = this._calculateBands(ladderData.sizes, gelConfig, { topology: 'linear', voltage, runTime });
 
-    const bands = this._calculateBands(fragmentSizes, gelConfig);
+    let primarySizes;
+    let simulatedLanes = [];
+    if (hasLanes) {
+      for (const [laneIdx, lane] of lanes.entries()) {
+        if (!lane || !Array.isArray(lane.fragments) || lane.fragments.length === 0) {
+          return {
+            success: false,
+            error: `Lane ${laneIdx + 1} must include a non-empty fragments array.`,
+            requiredParam: 'lanes',
+          };
+        }
+        const parsed = parseFragmentArray(lane.fragments, `Lane ${laneIdx + 1} `);
+        if (parsed.error) return { success: false, error: parsed.error, requiredParam: 'lanes' };
+        const laneTopology = lane.topology || 'linear';
+        const laneBands = this._calculateBands(parsed.sizes, gelConfig, {
+          topology: laneTopology,
+          voltage,
+          runTime,
+        });
+        simulatedLanes.push({
+          laneIndex: laneIdx + 1,
+          label: lane.label || `Lane ${laneIdx + 1}`,
+          topology: laneTopology,
+          fragmentSizes: parsed.sizes.slice().sort((a, b) => b - a),
+          bands: laneBands,
+          diagnostics: this._analyzeLaneResolution(laneBands, gelConfig),
+        });
+      }
+      primarySizes = simulatedLanes[0].fragmentSizes;
+    } else {
+      const parsed = parseFragmentArray(fragments);
+      if (parsed.error) return { success: false, error: parsed.error, requiredParam: 'fragments' };
+      primarySizes = parsed.sizes;
+      const singleBands = this._calculateBands(primarySizes, gelConfig, { topology, voltage, runTime });
+      simulatedLanes = [
+        {
+          laneIndex: 1,
+          label: laneLabel,
+          topology,
+          fragmentSizes: primarySizes.slice().sort((a, b) => b - a),
+          bands: singleBands,
+          diagnostics: this._analyzeLaneResolution(singleBands, gelConfig),
+        },
+      ];
+    }
 
-    const ladderBands = this._calculateBands(ladderData.sizes, gelConfig);
+    const bands = hasLanes
+      ? simulatedLanes[0].bands
+      : this._calculateBands(primarySizes, gelConfig, { topology, voltage, runTime });
+    const diagnostics = {
+      primaryLane: simulatedLanes[0].diagnostics,
+      lanes: simulatedLanes.map(l => ({ label: l.label, ...l.diagnostics })),
+      laneComparisons: this._compareLanes(simulatedLanes),
+    };
 
     const result = {
-      laneLabel,
+      laneLabel: simulatedLanes[0].label,
       gelPercentage,
       ladderType: ladderData.id,
       ladderName: ladderData.name,
+      topology,
       voltage,
       runTime,
       showLadder,
@@ -92,22 +149,26 @@ class GelElectrophoresisService {
         wellToBottomDistance: gelConfig.wellToBottom,
         effectiveRange: gelConfig.effectiveRange,
       },
-      totalFragments: fragmentSizes.length,
-      fragmentSizes: fragmentSizes.slice().sort((a, b) => b - a),
+      totalFragments: primarySizes.length,
+      fragmentSizes: primarySizes.slice().sort((a, b) => b - a),
       bands,
+      lanes: simulatedLanes,
+      diagnostics,
       ladderBands: showLadder ? ladderBands : [],
       ladderSizes: showLadder ? ladderData.sizes : [],
-      estimatedRunTime: this._estimateRunTime(fragmentSizes, gelPercentage, voltage),
+      estimatedRunTime: this._estimateRunTime(primarySizes, gelPercentage, voltage),
     };
 
     const entry = existing || this._createResultWindow();
     if (!entry) return { ...result, gelWindow: 'unavailable' };
 
     const parameters = {
-      fragments: fragmentSizes,
+      fragments: primarySizes,
+      lanes: hasLanes ? lanes : undefined,
       gelPercentage,
       ladderType: ladderData.id,
-      laneLabel,
+      laneLabel: simulatedLanes[0].label,
+      topology,
       voltage,
       runTime,
       showLadder,
@@ -257,16 +318,24 @@ class GelElectrophoresisService {
     };
   }
 
-  _calculateBands(sizes, gelConfig) {
+  _calculateBands(sizes, gelConfig, options = {}) {
     const { a, b, wellToBottom, diffusionFactor } = gelConfig;
+    const topology = options.topology || 'linear';
+    // Supercoiled plasmids migrate faster (~0.7x apparent size); nicked/open-circular migrate slower (~1.3x).
+    const conformationFactor = topology === 'supercoiled' ? 0.7 : topology === 'nicked' ? 1.3 : 1.0;
+    const voltage = Number.isFinite(options.voltage) && options.voltage > 0 ? options.voltage : 100;
+    const runTime = Number.isFinite(options.runTime) && options.runTime > 0 ? options.runTime : 45;
+    // Standard reference run is 100V for 45 min (scale = 1.0, preserving exact baseline migration values).
+    const runScale = Math.max(0.25, Math.min(2.5, (voltage * runTime) / (100 * 45)));
 
     return sizes.map((size, i) => {
-      const logMW = Math.log10(size);
-      const migration = a - b * logMW;
+      const apparentSize = Math.max(1, size * conformationFactor);
+      const logMW = Math.log10(apparentSize);
+      const migration = (a - b * logMW) * runScale;
 
       const clampedMigration = Math.max(0, Math.min(wellToBottom, migration));
 
-      const isSmear = size > gelConfig.effectiveRange[1];
+      const isSmear = apparentSize > gelConfig.effectiveRange[1];
       const isInWell = clampedMigration <= 0.1;
 
       const normalizedIntensity = isSmear ? 0.3 : 1.0;
@@ -277,6 +346,8 @@ class GelElectrophoresisService {
       return {
         index: i,
         size,
+        apparentSize: Math.round(apparentSize),
+        topology,
         migrationDistance: clampedMigration,
         normalizedPosition: clampedMigration / wellToBottom,
         isSmear,
@@ -285,6 +356,66 @@ class GelElectrophoresisService {
         bandWidth,
       };
     });
+  }
+
+  /** Assess whether distinct bands in a lane can be cleanly resolved on this gel. */
+  _analyzeLaneResolution(bands, gelConfig) {
+    const minSeparation = 0.03; // 3% of gel length between distinct non-identical bands
+    const uniqueSorted = [...bands]
+      .sort((x, y) => x.normalizedPosition - y.normalizedPosition)
+      .filter((b, i, arr) => i === 0 || b.size !== arr[i - 1].size);
+    const unresolvedPairs = [];
+    for (let i = 0; i < uniqueSorted.length - 1; i++) {
+      const sep = Math.abs(uniqueSorted[i + 1].normalizedPosition - uniqueSorted[i].normalizedPosition);
+      if (sep < minSeparation) {
+        unresolvedPairs.push({
+          sizeA: uniqueSorted[i].size,
+          sizeB: uniqueSorted[i + 1].size,
+          normalizedSeparation: Number(sep.toFixed(4)),
+        });
+      }
+    }
+    const outOfRange = bands
+      .filter(b => b.size < gelConfig.effectiveRange[0] || b.size > gelConfig.effectiveRange[1])
+      .map(b => b.size);
+    return {
+      resolvable: unresolvedPairs.length === 0,
+      inEffectiveRange: outOfRange.length === 0,
+      unresolvedPairs,
+      outOfRangeSizes: outOfRange,
+    };
+  }
+
+  /** Compare pairs of lanes to verify whether diagnostic digests distinguish constructs. */
+  _compareLanes(lanes) {
+    const comparisons = [];
+    const minDistinctShift = 0.04;
+    for (let i = 0; i < lanes.length; i++) {
+      for (let j = i + 1; j < lanes.length; j++) {
+        const a = lanes[i];
+        const b = lanes[j];
+        const posA = a.bands.map(band => band.normalizedPosition);
+        const posB = b.bands.map(band => band.normalizedPosition);
+        let maxMinDiff = 0;
+        for (const p of posA) {
+          const nearest = Math.min(...posB.map(q => Math.abs(p - q)));
+          if (nearest > maxMinDiff) maxMinDiff = nearest;
+        }
+        for (const q of posB) {
+          const nearest = Math.min(...posA.map(p => Math.abs(p - q)));
+          if (nearest > maxMinDiff) maxMinDiff = nearest;
+        }
+        const bandCountDiff = Math.abs(a.bands.length - b.bands.length);
+        comparisons.push({
+          laneA: a.label,
+          laneB: b.label,
+          distinguishable: bandCountDiff > 0 || maxMinDiff >= minDistinctShift,
+          bandCountDifference: bandCountDiff,
+          maxBandShift: Number(maxMinDiff.toFixed(4)),
+        });
+      }
+    }
+    return comparisons;
   }
 
   _estimateRunTime(fragmentSizes, gelPercentage, voltage) {

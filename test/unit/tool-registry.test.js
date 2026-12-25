@@ -150,6 +150,7 @@ describe('Tool Registry YAML Definitions', () => {
       'blast',
       'pathway',
       'primer_design',
+      'cloning',
       'track_settings',
       'benchmark',
       'actions',

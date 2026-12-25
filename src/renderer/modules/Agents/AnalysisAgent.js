@@ -82,6 +82,7 @@ class AnalysisAgent extends AgentBase {
     this.toolMapping.set('calculate_primer_properties', this.calculatePrimerProperties.bind(this));
     this.toolMapping.set('design_primers', this.designPrimers.bind(this));
     this.toolMapping.set('find_primer_binding_sites', this.findPrimerBindingSites.bind(this));
+    this.toolMapping.set('check_primer_dimer', this.checkPrimerDimer.bind(this));
     this.toolMapping.set('save_primer', this.addPrimerAnnotation.bind(this));
     this.toolMapping.set('list_primers', this.listPrimerAnnotations.bind(this));
     this.toolMapping.set('delete_primers', this.clearPrimerAnnotations.bind(this));
@@ -89,6 +90,19 @@ class AnalysisAgent extends AgentBase {
     this.toolMapping.set('add_primer_annotation', this.addPrimerAnnotation.bind(this));
     this.toolMapping.set('list_primer_annotations', this.listPrimerAnnotations.bind(this));
     this.toolMapping.set('clear_primer_annotations', this.clearPrimerAnnotations.bind(this));
+
+    // Molecular cloning closed-loop tools
+    this.toolMapping.set('plan_cloning_strategy', p => this._delegateCloning('planCloningStrategy', p));
+    this.toolMapping.set('design_cloning_primers', p => this._delegateCloning('designCloningPrimers', p));
+    this.toolMapping.set('design_verification_primers', p => this._delegateCloning('designVerificationPrimers', p));
+    this.toolMapping.set('simulate_cloning', p => this._delegateCloning('simulateCloning', p));
+    this.toolMapping.set('verify_cloning_construct', p => this._delegateCloning('verifyCloningConstruct', p));
+    this.toolMapping.set('design_and_verify_cloning', p => this._delegateCloning('designAndVerifyCloning', p));
+    this.toolMapping.set('domesticate_sequence', p => this._delegateCloning('domesticateSequence', p));
+    this.toolMapping.set('export_cloning_protocol', p => this._delegateCloning('exportCloningProtocol', p));
+    this.toolMapping.set('list_cloning_constructs', p => this._delegateCloning('listCloningConstructs', p));
+    this.toolMapping.set('get_cloning_construct', p => this._delegateCloning('getCloningConstruct', p));
+    this.toolMapping.set('open_construct_in_tab', p => this._delegateCloning('openConstructInTab', p));
 
     // CDS
     this.toolMapping.set('get_coding_sequence', this.getCodingSequence.bind(this));
@@ -924,6 +938,41 @@ class AnalysisAgent extends AgentBase {
         return await this.chatManager.services.toolExecution.execute('clear_primer_annotations', parameters);
       }
       return { success: false, error: 'Primer annotation clearing requires ChatBox tool execution' };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  async checkPrimerDimer(parameters) {
+    try {
+      const primerService = this.chatManager?.services?.primer || this.multiAgentSystem?.chatManager?.services?.primer;
+      if (primerService && typeof primerService.checkPrimerDimer === 'function') {
+        return await primerService.checkPrimerDimer(parameters);
+      }
+      const PrimerDesigner =
+        typeof window !== 'undefined' && window.PrimerDesigner
+          ? window.PrimerDesigner
+          : require('../PrimerDesigner');
+      const a = parameters.primer1 || parameters.primer || parameters.sequence;
+      const b = parameters.primer2 || a;
+      if (!a) throw new Error('primer1 (or sequence) is required');
+      const dimer = PrimerDesigner.calculateDimer(a, b);
+      const hairpin1 = PrimerDesigner.calculateHairpin(a);
+      const hairpin2 = b !== a ? PrimerDesigner.calculateHairpin(b) : null;
+      return { success: true, dimer, hairpin1, hairpin2 };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  async _delegateCloning(methodName, parameters) {
+    try {
+      const cloningService =
+        this.chatManager?.services?.cloning || this.multiAgentSystem?.chatManager?.services?.cloning;
+      if (cloningService && typeof cloningService[methodName] === 'function') {
+        return await cloningService[methodName](parameters || {});
+      }
+      throw new Error(`CloningService.${methodName} is unavailable`);
     } catch (error) {
       return { success: false, error: error.message };
     }

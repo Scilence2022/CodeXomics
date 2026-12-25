@@ -315,6 +315,7 @@ class ChatManager {
       ['history', 'ChatHistoryService'],
       ['restriction', 'RestrictionDigestService'],
       ['gel', 'GelElectrophoresisService'],
+      ['cloning', 'CloningService'],
       ['task', 'TaskService'],
       ['researchProgress', 'ResearchProgressService'],
       ['skill', 'SkillService'],

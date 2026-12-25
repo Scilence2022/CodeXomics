@@ -1,0 +1,81 @@
+name: simulate_cloning
+version: '1.0.0'
+description: 'Execute an independent in-silico molecular cloning simulation (pcr, restriction_insertion, golden_gate, gibson, nebuilder, in_fusion, overlap_pcr, mutagenesis, gateway, linear_ligation, ta_gc, topo, anneal) using sequences from loaded tabs, previous constructIds, or direct DNA. Stores the resulting construct as a persistent artifact with constructId, SHA-256 hash, preserved annotations, and risk warnings.'
+category: cloning
+subcategory: simulation
+execution_type: client
+priority: 1
+complexity: moderate
+mcp_auto_expose: true
+tags:
+  - cloning
+  - simulation
+  - pcr
+  - gibson
+  - golden_gate
+  - mutagenesis
+keywords:
+  - simulate cloning
+  - in silico pcr
+  - simulate pcr
+  - simulate gibson
+  - simulate golden gate
+  - simulate ligation
+  - simulate mutagenesis
+  - simulate gateway
+  - 克隆仿真
+  - PCR仿真
+  - 酶切连接仿真
+  - 金门组装
+  - 诱变仿真
+parameters:
+  type: object
+  properties:
+    operation:
+      type: string
+      enum: ['restriction_insertion', 'golden_gate', 'pcr', 'gibson', 'nebuilder', 'in_fusion', 'overlap_pcr', 'mutagenesis', 'gateway', 'linear_ligation', 'ta_gc', 'topo', 'anneal']
+      description: 'Molecular cloning operation to simulate.'
+    template:
+      description: 'Template/vector SequenceRef ({ constructId, chromosome, or sequence + topology }).'
+      oneOf:
+        - type: string
+        - type: object
+    insert:
+      description: 'Insert SequenceRef ({ constructId, geneName, chromosome, or sequence }).'
+      oneOf:
+        - type: string
+        - type: object
+    parts:
+      type: array
+      description: 'Array of SequenceRefs for multi-part assembly (golden_gate, gibson, nebuilder, in_fusion, overlap_pcr, linear_ligation).'
+    enzymes:
+      type: string
+      description: 'Comma-separated restriction enzymes for restriction_insertion (e.g., "EcoRI, XhoI").'
+    enzyme:
+      type: string
+      description: 'Type IIS enzyme name for golden_gate (e.g., "BsaI").'
+    forward:
+      type: string
+      description: 'Forward primer sequence (5->3) for pcr or primer-based mutagenesis.'
+    reverse:
+      type: string
+      description: 'Reverse primer sequence (5->3) for pcr or primer-based mutagenesis.'
+    topology:
+      type: string
+      enum: ['circular', 'linear']
+      description: 'Target topology for assemblies or ligations.'
+    inputs:
+      type: object
+      description: 'Additional operation-specific parameters (mode, position, length, replacement, reaction, oligo1, oligo2, minOverlap, maxAmpliconLength, etc.).'
+    name:
+      type: string
+      description: 'Optional name for the derived construct.'
+  required: ['operation']
+sample_usages:
+  - user_query: 'Simulate PCR amplification with forward and reverse primers on the loaded plasmid'
+    tool_call: "simulate_cloning(operation='pcr', forward='ATGC...', reverse='TTAA...')"
+relationships:
+  follow_up:
+    - verify_cloning_construct
+    - open_construct_in_tab
+    - simulate_gel_electrophoresis

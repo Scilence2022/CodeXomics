@@ -1156,6 +1156,91 @@ class BuiltInToolsIntegration {
       type: 'built-in',
       priority: 1,
     });
+
+    this.builtInToolsMap.set('check_primer_dimer', {
+      method: 'checkPrimerDimer',
+      category: 'primer_design',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    // Molecular Cloning & Closed-Loop Simulation Tools
+    this.builtInToolsMap.set('plan_cloning_strategy', {
+      method: 'planCloningStrategy',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('design_cloning_primers', {
+      method: 'designCloningPrimers',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('simulate_cloning', {
+      method: 'simulateCloning',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('verify_cloning_construct', {
+      method: 'verifyCloningConstruct',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('design_and_verify_cloning', {
+      method: 'designAndVerifyCloning',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('domesticate_sequence', {
+      method: 'domesticateSequence',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('list_cloning_constructs', {
+      method: 'listCloningConstructs',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('get_cloning_construct', {
+      method: 'getCloningConstruct',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('open_construct_in_tab', {
+      method: 'openConstructInTab',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('design_verification_primers', {
+      method: 'designVerificationPrimers',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('export_cloning_protocol', {
+      method: 'exportCloningProtocol',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
     // Deprecated tool names (add_primer_annotation/list_primer_annotations/
     // clear_primer_annotations) are normalized to the canonical names by
     // ToolExecutionService.legacyAliases, so they are not mapped here.

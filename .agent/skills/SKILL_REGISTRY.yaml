@@ -34,9 +34,44 @@ skills:
       - find_primer_binding_sites
       - save_primer
 
+  - id: molecular_cloning
+    file: molecular_cloning.md
+    version: 1.0.0
+    category: cloning
+    complexity: complex
+    typical_duration_seconds: 15
+    requires_genome: true
+    requires_network: false
+    tags: [cloning, molecular_cloning, gibson, nebuilder, golden_gate, restriction, mutagenesis, verification]
+    triggers:
+      - 'clone gene'
+      - 'molecular cloning'
+      - 'recombinant plasmid'
+      - 'Gibson assembly'
+      - 'Golden Gate'
+      - 'NEBuilder'
+      - 'site-directed mutagenesis'
+      - 'colony PCR'
+      - '分子克隆'
+      - '克隆设计'
+      - '定点突变'
+    mcp_tools_used:
+      - get_current_state
+      - plan_cloning_strategy
+      - design_and_verify_cloning
+      - design_verification_primers
+      - export_cloning_protocol
+      - simulate_cloning
+      - verify_cloning_construct
+      - open_construct_in_tab
+      - simulate_gel_electrophoresis
+
 # ─── Skill Selection Logic ────────────────────────────────────────────────────
 # Guidance for AI agents on when to choose a skill over ad-hoc tool calls:
 selection_guidance:
+  - scenario: 'User wants to clone a gene/insert into a vector with simulation verification'
+    prefer: molecular_cloning
+    reason: 'Runs closed-loop design, independent PCR + assembly simulation, 6-gate verification, automatic repair, and diagnostic gel'
   - scenario: 'User wants to amplify a gene or region in the lab'
     prefer: primer_design
     reason: 'Adds hairpin screening, genome-wide off-target checking, and saves the pair to the Primers track'

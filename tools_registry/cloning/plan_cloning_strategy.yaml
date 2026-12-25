@@ -1,0 +1,69 @@
+name: plan_cloning_strategy
+version: '1.0.0'
+description: 'Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, NEBuilder HiFi / Gibson seamless assembly, and Golden Gate Type IIS assembly). Profiles unique vector cutters, MCS cluster, essential backbone markers, and internal insert cut sites.'
+category: cloning
+subcategory: planning
+execution_type: client
+priority: 1
+complexity: moderate
+mcp_auto_expose: true
+tags:
+  - cloning
+  - strategy
+  - planning
+  - vector
+keywords:
+  - cloning strategy
+  - plan cloning
+  - MCS
+  - vector analysis
+  - choose enzyme
+  - gibson vs restriction
+  - 克隆策略
+  - 载体分析
+  - 方案规划
+parameters:
+  type: object
+  properties:
+    vector:
+      description: 'Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }). Supports passing a plasmid GenBank/FASTA filePath directly. Omit to use active record.'
+      oneOf:
+        - type: string
+        - type: object
+    vectorFilePath:
+      type: string
+      description: 'Convenience alias: absolute path to a plasmid GenBank (.gb/.gbk) or FASTA file.'
+    insert:
+      description: 'Insert SequenceRef ({ filePath + geneName, geneName, chromosome, constructId, or sequence }).'
+      oneOf:
+        - type: string
+        - type: object
+    insertFilePath:
+      type: string
+      description: 'Convenience alias: absolute path to a genome/sequence GenBank (.gb/.gbk) or FASTA file (combine with insertGeneName).'
+    insertGeneName:
+      type: string
+      description: 'Convenience alias for insert gene name.'
+    insertSequence:
+      type: string
+      description: 'Convenience alias for direct insert DNA sequence.'
+    goal:
+      type: string
+      default: 'expression'
+      description: 'Cloning goal (expression, fusion_n_term, fusion_c_term, knockout).'
+    preferredMethods:
+      type: array
+      items:
+        type: string
+      description: 'Optional subset of methods to evaluate.'
+    insertionSite:
+      type: integer
+      description: 'Optional 1-based insertion site coordinate in the vector.'
+  required: []
+sample_usages:
+  - user_query: 'Recommend the best cloning strategy to insert gfp into the loaded plasmid'
+    tool_call: "plan_cloning_strategy(insertGeneName='gfp')"
+relationships:
+  follow_up:
+    - design_and_verify_cloning
+    - design_cloning_primers

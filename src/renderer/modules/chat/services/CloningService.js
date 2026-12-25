@@ -1,0 +1,1210 @@
+// @ts-check
+/**
+ * CloningService - Unified ChatBox / MCP / CLI service for autonomous molecular
+ * cloning design, in-silico simulation, 6-gate verification, closed-loop
+ * automatic refinement, and persistent construct artifact management.
+ */
+class CloningService {
+  constructor(app, chatManager) {
+    this.app = app;
+    this.chatManager = chatManager;
+    this._store = null;
+  }
+
+  _getModules() {
+    const CloningOperations =
+      typeof window !== 'undefined' && window.CloningOperations
+        ? window.CloningOperations
+        : require('../../CloningOperations');
+    const PrimerDesigner =
+      typeof window !== 'undefined' && window.PrimerDesigner
+        ? window.PrimerDesigner
+        : require('../../PrimerDesigner');
+    const CloningArtifactStore =
+      typeof window !== 'undefined' && window.CloningArtifactStore
+        ? window.CloningArtifactStore
+        : require('../../cloning/CloningArtifactStore');
+    const CloningStrategyPlanner =
+      typeof window !== 'undefined' && window.CloningStrategyPlanner
+        ? window.CloningStrategyPlanner
+        : require('../../cloning/CloningStrategyPlanner');
+    const CloningVerificationEngine =
+      typeof window !== 'undefined' && window.CloningVerificationEngine
+        ? window.CloningVerificationEngine
+        : require('../../cloning/CloningVerificationEngine');
+    const ClosedLoopRefiner =
+      typeof window !== 'undefined' && window.ClosedLoopRefiner
+        ? window.ClosedLoopRefiner
+        : require('../../cloning/ClosedLoopRefiner');
+    const CloningProtocolGenerator =
+      typeof window !== 'undefined' && window.CloningProtocolGenerator
+        ? window.CloningProtocolGenerator
+        : require('../../cloning/CloningProtocolGenerator');
+    return {
+      CloningOperations,
+      PrimerDesigner,
+      CloningArtifactStore,
+      CloningStrategyPlanner,
+      CloningVerificationEngine,
+      ClosedLoopRefiner,
+      CloningProtocolGenerator,
+    };
+  }
+
+  get store() {
+    if (!this._store) {
+      const { CloningArtifactStore } = this._getModules();
+      if (this.app?.cloningArtifactStore) {
+        this._store = this.app.cloningArtifactStore;
+      } else {
+        this._store = new CloningArtifactStore({ sidecarManager: this.app?.sidecarManager || null });
+        if (this.app) this.app.cloningArtifactStore = this._store;
+      }
+    }
+    return this._store;
+  }
+
+  async _resolveRef(ref, fallbackFieldName = 'record', toolName = 'design_and_verify_cloning') {
+    try {
+      return await this.store.resolveSequenceRefAsync(ref, this.app, { toolName });
+    } catch (error) {
+      throw new Error(`Failed to resolve ${fallbackFieldName}: ${error.message}`);
+    }
+  }
+
+  // --- plan_cloning_strategy ---
+
+  async planCloningStrategy(params = {}) {
+    const { CloningStrategyPlanner } = this._getModules();
+    const vectorRef =
+      params.vector ||
+      (params.vectorFilePath
+        ? { filePath: params.vectorFilePath }
+        : params.vectorChromosome
+          ? { chromosome: params.vectorChromosome }
+          : null);
+    const insertRef =
+      params.insert ||
+      (params.insertFilePath && params.insertGeneName
+        ? { filePath: params.insertFilePath, geneName: params.insertGeneName }
+        : params.insertFilePath
+          ? { filePath: params.insertFilePath }
+          : params.insertGeneName
+            ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
+            : params.insertSequence
+              ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
+              : null);
+
+    if (!insertRef) {
+      throw new Error('insert (or insertGeneName / insertSequence / insertFilePath) is required.');
+    }
+
+    const vector = await this._resolveRef(vectorRef, 'vector', 'plan_cloning_strategy');
+    const insert = await this._resolveRef(insertRef, 'insert', 'plan_cloning_strategy');
+
+    return CloningStrategyPlanner.planStrategy({
+      vector,
+      insert,
+      goal: params.goal || 'expression',
+      preferredMethods: params.preferredMethods,
+      insertionSite: params.insertionSite,
+    });
+  }
+
+  // --- design_cloning_primers ---
+
+  async designCloningPrimers(params = {}) {
+    const { PrimerDesigner, CloningOperations } = this._getModules();
+    const insertRef =
+      params.insert ||
+      (params.geneName
+        ? { geneName: params.geneName, chromosome: params.chromosome }
+        : params.insertSequence
+          ? { sequence: params.insertSequence }
+          : null);
+    if (!insertRef) {
+      throw new Error('insert (or geneName / insertSequence) is required.');
+    }
+    const insert = await this._resolveRef(insertRef, 'insert', 'design_cloning_primers');
+    const db = CloningOperations.enzymeDatabase();
+
+    let leftRecognition = params.leftRecognition;
+    let rightRecognition = params.rightRecognition;
+    if (params.leftEnzyme && !leftRecognition) {
+      leftRecognition = CloningOperations.resolveEnzyme(params.leftEnzyme, db).recognition;
+    }
+    if (params.rightEnzyme && !rightRecognition) {
+      rightRecognition = CloningOperations.resolveEnzyme(params.rightEnzyme, db).recognition;
+    }
+    let typeIIsRecognition = params.typeIIsRecognition;
+    if (params.typeIIsEnzyme && !typeIIsRecognition) {
+      typeIIsRecognition = CloningOperations.resolveEnzyme(params.typeIIsEnzyme, db).recognition;
+    }
+
+    const result = PrimerDesigner.designCloningPrimers(insert.sequence, {
+      method: params.method || 'restriction',
+      leftRecognition,
+      rightRecognition,
+      typeIIsRecognition,
+      leftOverhang: params.leftOverhang,
+      rightOverhang: params.rightOverhang,
+      vectorLeftFlank: params.vectorLeftFlank,
+      vectorRightFlank: params.vectorRightFlank,
+      forwardTail: params.forwardTail,
+      reverseTail: params.reverseTail,
+      framePad5p: params.framePad5p,
+      framePad3p: params.framePad3p,
+      targetTm: params.targetTm,
+      minPrimerLength: params.minPrimerLength,
+      maxPrimerLength: params.maxPrimerLength,
+      topN: params.topN || 5,
+    });
+
+    return {
+      success: Boolean(result.best),
+      insertName: insert.name,
+      insertLength: insert.sequence.length,
+      ...result,
+    };
+  }
+
+  // --- simulate_cloning ---
+
+  async simulateCloning(params = {}) {
+    const { CloningOperations } = this._getModules();
+    const operation = String(params.operation || params.method || '').trim();
+    if (!operation) {
+      throw new Error(
+        'operation is required (restriction_insertion, golden_gate, pcr, gibson, nebuilder, in_fusion, overlap_pcr, mutagenesis, gateway, linear_ligation, ta_gc, topo, anneal).'
+      );
+    }
+
+    const inputs = { ...(params.inputs || {}) };
+    const parentIds = [];
+    let ctx = { browser: this.app };
+
+    // Resolve template / vector context cleanly from constructId, chromosome, filePath, or direct sequence
+    if (params.template || params.vector || params.chromosome || params.constructId) {
+      const ref = params.template || params.vector || { constructId: params.constructId, chromosome: params.chromosome };
+      const resolved = await this._resolveRef(ref, 'template/vector', 'simulate_cloning');
+      ctx = {
+        ...ctx,
+        sequence: resolved.sequence,
+        topology: params.topology || resolved.topology,
+        chromosome: resolved.name,
+        features: resolved.features,
+      };
+      if (resolved.sourceType === 'artifact' && resolved.sourceId) parentIds.push(resolved.sourceId);
+    } else if (this.app?.currentChromosome && this.app?.currentSequence?.[this.app.currentChromosome]) {
+      const resolved = await this._resolveRef(null, 'active record', 'simulate_cloning');
+      ctx = {
+        ...ctx,
+        sequence: resolved.sequence,
+        topology: params.topology || resolved.topology,
+        chromosome: resolved.name,
+        features: resolved.features,
+      };
+    }
+
+    // Resolve insert if supplied as SequenceRef
+    if (params.insert) {
+      const resolvedIns = await this._resolveRef(params.insert, 'insert', 'simulate_cloning');
+      inputs.insertSequence = resolvedIns.sequence;
+      inputs.insertFeatures = resolvedIns.features;
+      if (resolvedIns.topology === 'circular') inputs.insertTopology = 'circular';
+      if (resolvedIns.sourceType === 'artifact' && resolvedIns.sourceId) parentIds.push(resolvedIns.sourceId);
+    }
+
+    // Resolve parts / fragments array of SequenceRefs for Golden Gate / Gibson / NEBuilder / In-Fusion / Ligation
+    const rawParts = params.parts || params.fragments || inputs.parts || inputs.fragments;
+    if (Array.isArray(rawParts)) {
+      const resolvedParts = await Promise.all(
+        rawParts.map(async (part, idx) => {
+          if (
+            typeof part === 'string' &&
+            !this.store.get(part) &&
+            !this.app?.currentSequence?.[part] &&
+            !/\.(?:gb|gbk|genbank|fa|fasta|fna)(?:\.gz)?$/i.test(part.trim())
+          ) {
+            return part;
+          }
+          const resolved = await this._resolveRef(part, `part ${idx + 1}`, 'simulate_cloning');
+          if (resolved.sourceType === 'artifact' && resolved.sourceId) parentIds.push(resolved.sourceId);
+          return {
+            name: (typeof part === 'object' && part?.name) || resolved.name,
+            sequence: resolved.sequence,
+            topology: (typeof part === 'object' && part?.topology) || resolved.topology,
+            features: resolved.features,
+          };
+        })
+      );
+      if (operation === 'golden_gate') inputs.parts = resolvedParts;
+      else inputs.fragments = resolvedParts;
+    }
+
+    // Copy flat convenience fields into inputs when callers pass them top-level
+    for (const key of [
+      'enzymes',
+      'enzyme',
+      'insertEnzymes',
+      'forward',
+      'reverse',
+      'forwardTail',
+      'reverseTail',
+      'maxAmpliconLength',
+      'minOverlap',
+      'topology',
+      'mode',
+      'position',
+      'length',
+      'replacement',
+      'circularize',
+      'reaction',
+      'vector',
+      'vectorEnd',
+      'insertEnd',
+      'oligo1',
+      'oligo2',
+      'maxMismatches',
+      'orientation',
+      'backboneStrategy',
+    ]) {
+      if (params[key] !== undefined && inputs[key] === undefined) {
+        inputs[key] = params[key];
+      }
+    }
+
+    const product = CloningOperations.run(operation, inputs, ctx);
+    const artifact = this.store.save({
+      name: params.name || product.name || `${operation}_product`,
+      sequence: product.sequence,
+      topology: product.topology,
+      operation,
+      features: product.features || [],
+      parentIds: [...new Set(parentIds)],
+      summary: product.summary || [],
+      detail: product.detail || [],
+      warnings: product.warnings || [],
+      metadata: {
+        location: product.location,
+        ampliconCount: product.ampliconCount,
+        offTargetAmplicons: product.offTargetAmplicons,
+        selfPrimingAmplicons: product.selfPrimingAmplicons,
+        thermodynamics: product.thermodynamics,
+        overhangs: product.overhangs,
+        junctions: product.junctions,
+        fidelityScore: product.fidelityScore,
+        nonDirectional: product.nonDirectional,
+        vectorSelfLigationRisk: product.vectorSelfLigationRisk,
+        insertInterval: product.insertInterval,
+        leftEnd: product.leftEnd,
+        rightEnd: product.rightEnd,
+        residualSiteCount: product.residualSiteCount,
+      },
+    });
+
+    return {
+      success: true,
+      constructId: artifact.constructId,
+      sha256: artifact.sha256,
+      name: artifact.name,
+      length: artifact.length,
+      topology: artifact.topology,
+      operation,
+      parentIds: artifact.parentIds,
+      featureCount: artifact.features.length,
+      summary: artifact.summary,
+      detail: artifact.detail,
+      warnings: artifact.warnings,
+      metadata: artifact.metadata,
+      sequencePreview:
+        artifact.sequence.length > 180
+          ? `${artifact.sequence.slice(0, 90)}...${artifact.sequence.slice(-90)}`
+          : artifact.sequence,
+    };
+  }
+
+  // --- verify_cloning_construct ---
+
+  async verifyCloningConstruct(params = {}) {
+    const { CloningVerificationEngine } = this._getModules();
+    const constructRef = params.constructId ? { constructId: params.constructId } : params.construct;
+    if (!constructRef) {
+      throw new Error('constructId (or construct sequence reference) is required.');
+    }
+    const resolved = await this._resolveRef(constructRef, 'construct', 'verify_cloning_construct');
+    const artifact = params.constructId ? this.store.get(params.constructId) : null;
+
+    const vector = params.vector ? await this._resolveRef(params.vector, 'vector', 'verify_cloning_construct') : null;
+    const insert = params.insert ? await this._resolveRef(params.insert, 'insert', 'verify_cloning_construct') : null;
+
+    const constructPayload = {
+      sequence: resolved.sequence,
+      length: resolved.sequence.length,
+      topology: resolved.topology,
+      features: resolved.features,
+      ...(artifact?.metadata || {}),
+    };
+
+    const report = CloningVerificationEngine.verify({
+      construct: constructPayload,
+      method: params.method || artifact?.operation || null,
+      vector,
+      insert,
+      primers: params.primers || null,
+      pcrResult: params.pcrResult || null,
+      expectedTopology: params.expectedTopology || resolved.topology,
+      expectedProtein: params.expectedProtein || null,
+      fusionCdsStart: params.fusionCdsStart,
+      fusionCdsEnd: params.fusionCdsEnd,
+      fusionStrand: params.fusionStrand,
+      enzymes: params.enzymes,
+      diagnosticEnzymes: params.diagnosticEnzymes,
+    });
+
+    if (artifact) {
+      this.store.updateVerification(artifact.constructId, report);
+    }
+
+    return {
+      success: true,
+      constructId: artifact?.constructId || null,
+      ...report,
+    };
+  }
+
+  // --- design_and_verify_cloning (Autonomous Closed-Loop Tool: Single-Insert, Multi-Part, or SDM) ---
+
+  async designAndVerifyCloning(params = {}) {
+    const { ClosedLoopRefiner, CloningProtocolGenerator } = this._getModules();
+    const vectorRef =
+      params.vector ||
+      (params.vectorFilePath
+        ? { filePath: params.vectorFilePath }
+        : params.vectorChromosome
+          ? { chromosome: params.vectorChromosome }
+          : null);
+    const vector = await this._resolveRef(vectorRef, 'vector', 'design_and_verify_cloning');
+
+    // Mode 0: Closed-loop Oligo Annealing (CRISPR sgRNA / shRNA / short linker duplex cloning)
+    if (params.method === 'oligo_annealing' || params.spacerSequence) {
+      const spacer = params.spacerSequence || params.insertSequence || params.insert?.sequence;
+      if (!spacer) throw new Error('spacerSequence (or insertSequence) is required for oligo_annealing.');
+      const oligoRes = ClosedLoopRefiner.runOligoAnnealing({
+        vector,
+        spacerSequence: spacer,
+        insertName: params.insertName || params.name || 'sgRNA_insert',
+        enzymes: params.enzymes || (params.ggEnzyme ? [params.ggEnzyme] : ['BbsI']),
+        prependGForU6: Boolean(params.prependGForU6),
+      });
+
+      let artifact = null;
+      if (oligoRes.construct?.sequence) {
+        const label = params.insertName || 'oligo';
+        const primerEntries = [
+          {
+            role: 'top_oligo',
+            name: `${label}_top`,
+            sequence: oligoRes.primers.forward.sequence,
+            fivePrimeTail: oligoRes.primers.forward.fivePrimeTail,
+            tm: oligoRes.primers.forward.tm,
+          },
+          {
+            role: 'bottom_oligo',
+            name: `${label}_bottom`,
+            sequence: oligoRes.primers.reverse.sequence,
+            fivePrimeTail: oligoRes.primers.reverse.fivePrimeTail,
+            tm: oligoRes.primers.reverse.tm,
+          },
+        ];
+        artifact = this.store.save({
+          name: params.name || `${vector.name}_${label}_oligo`,
+          sequence: oligoRes.construct.sequence,
+          topology: oligoRes.construct.topology,
+          operation: 'oligo_annealing',
+          features: oligoRes.construct.features || [],
+          primers: primerEntries,
+          parentIds: vector.sourceId && this.store.get(vector.sourceId) ? [vector.sourceId] : [],
+          summary: oligoRes.construct.summary || [],
+          detail: oligoRes.construct.detail || [],
+          warnings: oligoRes.construct.warnings || [],
+          metadata: {
+            insertInterval: oligoRes.construct.insertInterval || null,
+            enzymes: oligoRes.enzymes,
+            vectorLengthBp: vector.sequence.length,
+            sourceFiles: {
+              vectorFilePath: vector.sourceFilePath || null,
+              insertFilePath: null,
+            },
+          },
+          verificationReport: oligoRes.verification,
+          iterations: oligoRes.iterations,
+        });
+      }
+
+      const protocol = artifact
+        ? CloningProtocolGenerator.generate({
+            construct: artifact,
+            method: 'oligo_annealing',
+            vectorLengthBp: vector.sequence.length,
+            insertLengthBp: oligoRes.construct.insertInterval?.length,
+            primers: artifact.primers,
+            verificationReport: oligoRes.verification,
+            enzymes: oligoRes.enzymes,
+          })
+        : null;
+
+      return {
+        success: oligoRes.success,
+        status: oligoRes.status,
+        constructId: artifact?.constructId || null,
+        sha256: artifact?.sha256 || null,
+        constructName: artifact?.name || null,
+        constructLength: artifact?.length || null,
+        constructTopology: artifact?.topology || null,
+        method: 'oligo_annealing',
+        enzymes: oligoRes.enzymes,
+        prependedG: oligoRes.prependedG,
+        repaired: oligoRes.repaired,
+        totalIterations: oligoRes.totalIterations,
+        iterations: oligoRes.iterations,
+        primers: oligoRes.primers,
+        verification: oligoRes.verification,
+        wetLabProtocol: protocol
+          ? {
+              recommendedTaC: protocol.recommendedTaC,
+              oligoCount: protocol.oligoCount,
+              stepCount: protocol.steps.length,
+            }
+          : null,
+      };
+    }
+
+    // Mode A: Closed-loop Site-Directed Mutagenesis (SDM)
+    if (params.method === 'mutagenesis' || params.mutationSpec || params.aaMutation) {
+      const mutationSpec = params.mutationSpec || {
+        aaMutation: params.aaMutation,
+        cdsStart: params.cdsStart,
+        cdsEnd: params.cdsEnd,
+        strand: params.strand,
+        position: params.position,
+        length: params.length,
+        replacement: params.replacement,
+      };
+      const sdm = ClosedLoopRefiner.runMutagenesis({
+        template: vector,
+        mutationSpec,
+        host: params.host || 'ecoli',
+        targetTm: params.targetTm || 62.0,
+        maxIterations: params.maxIterations || 5,
+      });
+
+      let artifact = null;
+      if (sdm.construct?.sequence) {
+        const mutLabel = sdm.mutation?.aaMutation || `pos${sdm.mutation?.position || 1}`;
+        const primerEntries = sdm.primers
+          ? [
+              { role: 'forward', name: `${vector.name}_${mutLabel}_F`, sequence: sdm.primers.forward.sequence, fivePrimeTail: sdm.primers.forward.fivePrimeTail || '', tm: sdm.primers.forward.tm },
+              { role: 'reverse', name: `${vector.name}_${mutLabel}_R`, sequence: sdm.primers.reverse.sequence, fivePrimeTail: sdm.primers.reverse.fivePrimeTail || '', tm: sdm.primers.reverse.tm },
+            ]
+          : [];
+        artifact = this.store.save({
+          name: params.name || `${vector.name}_${mutLabel}`,
+          sequence: sdm.construct.sequence,
+          topology: sdm.construct.topology,
+          operation: 'mutagenesis',
+          features: sdm.construct.features || [],
+          primers: primerEntries,
+          parentIds: vector.sourceId && this.store.get(vector.sourceId) ? [vector.sourceId] : [],
+          summary: sdm.construct.summary || [],
+          metadata: {
+            vectorLengthBp: vector.sequence.length,
+            mutation: sdm.mutation,
+            sourceFiles: {
+              vectorFilePath: vector.sourceFilePath || null,
+              insertFilePath: null,
+            },
+          },
+          verificationReport: sdm.verification,
+          iterations: sdm.iterations,
+        });
+      }
+
+      return {
+        success: sdm.success,
+        status: sdm.status,
+        constructId: artifact?.constructId || null,
+        sha256: artifact?.sha256 || null,
+        constructName: artifact?.name || null,
+        constructLength: artifact?.length || null,
+        constructTopology: artifact?.topology || null,
+        method: 'mutagenesis',
+        mutation: sdm.mutation,
+        exactMutantMatch: sdm.exactMutantMatch,
+        repaired: sdm.repaired,
+        totalIterations: sdm.totalIterations,
+        iterations: sdm.iterations,
+        primers: sdm.primers,
+        verification: sdm.verification,
+      };
+    }
+
+    // Mode B: Closed-loop Multi-Part Assembly (2..8 parts into vector)
+    if (Array.isArray(params.parts) && params.parts.length >= 2) {
+      const resolvedParts = await Promise.all(
+        params.parts.map(async (part, idx) => {
+          const resolved = await this._resolveRef(part, `part ${idx + 1}`, 'design_and_verify_cloning');
+          return {
+            name: (typeof part === 'object' && part?.name) || resolved.name || `part_${idx + 1}`,
+            sequence: resolved.sequence,
+            features: resolved.features,
+          };
+        })
+      );
+      const multi = ClosedLoopRefiner.runMultiPart({
+        vector,
+        parts: resolvedParts,
+        method: params.method || 'golden_gate',
+        ggEnzyme: params.ggEnzyme || 'BsaI',
+        insertionPosition: params.insertionPosition,
+        overlapLength: params.overlapLength || 24,
+        allowDomestication: params.allowDomestication !== false,
+        allowStrategyFallback: params.allowStrategyFallback !== false,
+        host: params.host || 'ecoli',
+        maxIterations: params.maxIterations || 6,
+        targetTm: params.targetTm || 60.0,
+      });
+
+      let artifact = null;
+      if (multi.construct?.sequence) {
+        const primerEntries = [];
+        for (const pp of multi.partPrimers || []) {
+          if (pp.forward?.sequence) {
+            primerEntries.push({
+              role: 'forward',
+              name: `${pp.part}_F`,
+              sequence: pp.forward.sequence,
+              fivePrimeTail: pp.forward.fivePrimeTail || '',
+              tm: pp.forward.tm,
+            });
+          }
+          if (pp.reverse?.sequence) {
+            primerEntries.push({
+              role: 'reverse',
+              name: `${pp.part}_R`,
+              sequence: pp.reverse.sequence,
+              fivePrimeTail: pp.reverse.fivePrimeTail || '',
+              tm: pp.reverse.tm,
+            });
+          }
+        }
+        artifact = this.store.save({
+          name: params.name || `${vector.name}_${resolvedParts.length}part_${multi.method}`,
+          sequence: multi.construct.sequence,
+          topology: multi.construct.topology,
+          operation: multi.method,
+          features: multi.construct.features || [],
+          primers: primerEntries,
+          parentIds: vector.sourceId && this.store.get(vector.sourceId) ? [vector.sourceId] : [],
+          summary: multi.construct.summary || [],
+          detail: multi.construct.detail || [],
+          warnings: multi.construct.warnings || [],
+          metadata: {
+            vectorLengthBp: vector.sequence.length,
+            partCount: multi.partCount,
+            enzymes: multi.method === 'golden_gate' ? [params.ggEnzyme || 'BsaI'] : [],
+            sourceFiles: {
+              vectorFilePath: vector.sourceFilePath || null,
+              insertFilePath: resolvedParts.find(p => p.sourceFilePath)?.sourceFilePath || null,
+            },
+          },
+          verificationReport: multi.verification,
+          iterations: multi.iterations,
+        });
+      }
+
+      return {
+        success: multi.success,
+        status: multi.status,
+        constructId: artifact?.constructId || null,
+        sha256: artifact?.sha256 || null,
+        constructName: artifact?.name || null,
+        constructLength: artifact?.length || null,
+        constructTopology: artifact?.topology || null,
+        method: multi.method,
+        partCount: multi.partCount,
+        repaired: multi.repaired,
+        strategyEscalated: multi.strategyEscalated,
+        escalationReason: multi.escalationReason,
+        totalIterations: multi.totalIterations,
+        iterations: multi.iterations,
+        partPrimers: multi.partPrimers,
+        domestication: multi.domestication,
+        verification: multi.verification,
+      };
+    }
+
+    // Mode C: Standard Single-Insert Closed-Loop Cloning
+    const insertRef =
+      params.insert ||
+      (params.insertFilePath && params.insertGeneName
+        ? { filePath: params.insertFilePath, geneName: params.insertGeneName }
+        : params.insertFilePath
+          ? { filePath: params.insertFilePath }
+          : params.insertGeneName
+            ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
+            : params.insertSequence
+              ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
+              : null);
+
+    if (!insertRef) {
+      throw new Error('insert (or insertGeneName / insertSequence / insertFilePath), parts[], or mutationSpec is required.');
+    }
+
+    const insert = await this._resolveRef(insertRef, 'insert', 'design_and_verify_cloning');
+    const pcrTemplate = params.pcrTemplate
+      ? await this._resolveRef(params.pcrTemplate, 'pcrTemplate', 'design_and_verify_cloning')
+      : null;
+
+    const loopResult = ClosedLoopRefiner.run({
+      vector,
+      insert,
+      pcrTemplate,
+      method: params.method || 'auto',
+      enzymes: params.enzymes,
+      ggEnzyme: params.ggEnzyme,
+      ggOverhangs: params.ggOverhangs,
+      insertionPosition: params.insertionPosition,
+      overlapLength: params.overlapLength,
+      goal: params.goal || 'expression',
+      expectedProtein: params.expectedProtein || null,
+      fusionLeadingSeq: params.fusionLeadingSeq || '',
+      fusionTrailingSeq: params.fusionTrailingSeq || '',
+      stripStopCodon: Boolean(params.stripStopCodon),
+      allowDomestication: params.allowDomestication !== false,
+      allowStrategyFallback: params.allowStrategyFallback !== false,
+      host: params.host || 'ecoli',
+      maxIterations: params.maxIterations || 6,
+      targetTm: params.targetTm || 60.0,
+      minPrimerLength: params.minPrimerLength || 18,
+      maxPrimerLength: params.maxPrimerLength || 28,
+    });
+
+    let artifact = null;
+    if (loopResult.construct?.sequence) {
+      const parentIds = [vector.sourceId, insert.sourceId].filter(id => id && this.store.get(id));
+      const primerEntries = [];
+      if (loopResult.primers?.forward) {
+        primerEntries.push({
+          role: 'forward',
+          name: `${insert.name}_clone_F`,
+          sequence: loopResult.primers.forward.sequence,
+          fivePrimeTail: loopResult.primers.forward.fivePrimeTail || '',
+          tm: loopResult.primers.forward.tm,
+          gcContent: loopResult.primers.forward.gcContent,
+        });
+      }
+      if (loopResult.primers?.reverse) {
+        primerEntries.push({
+          role: 'reverse',
+          name: `${insert.name}_clone_R`,
+          sequence: loopResult.primers.reverse.sequence,
+          fivePrimeTail: loopResult.primers.reverse.fivePrimeTail || '',
+          tm: loopResult.primers.reverse.tm,
+          gcContent: loopResult.primers.reverse.gcContent,
+        });
+      }
+
+      artifact = this.store.save({
+        name: params.name || `${vector.name}_${insert.name}_${loopResult.method}`,
+        sequence: loopResult.construct.sequence,
+        topology: loopResult.construct.topology,
+        operation: loopResult.method,
+        features: loopResult.construct.features || [],
+        primers: primerEntries,
+        parentIds,
+        summary: loopResult.construct.summary || [],
+        detail: loopResult.construct.detail || [],
+        warnings: loopResult.construct.warnings || [],
+        metadata: {
+          insertInterval:
+            loopResult.construct.insertInterval || loopResult.verificationPrimers?.insertInterval || null,
+          vectorLengthBp: vector.sequence.length,
+          insertLengthBp: insert.sequence.length,
+          ampliconLengthBp: loopResult.pcrAmplicon?.length || insert.sequence.length,
+          enzymes: params.enzymes || (params.ggEnzyme ? [params.ggEnzyme] : []),
+          verificationPrimers: loopResult.verificationPrimers || null,
+          sourceFiles: {
+            vectorFilePath: vector.sourceFilePath || null,
+            insertFilePath: insert.sourceFilePath || pcrTemplate?.sourceFilePath || null,
+          },
+        },
+        verificationReport: loopResult.verification,
+        iterations: loopResult.iterations,
+      });
+    }
+
+    const failureSummary = !loopResult.success
+      ? (loopResult.verification?.diagnostics || [])
+          .filter(d => d.severity === 'fail')
+          .map(d => `${d.code}: ${d.message}`)
+          .join('; ') || `Verification did not pass (${loopResult.status}).`
+      : null;
+
+    return {
+      success: loopResult.success,
+      ...(failureSummary ? { error: failureSummary } : {}),
+      status: loopResult.status,
+      constructId: artifact?.constructId || null,
+      sha256: artifact?.sha256 || null,
+      constructName: artifact?.name || null,
+      constructLength: artifact?.length || null,
+      constructTopology: artifact?.topology || null,
+      method: loopResult.method,
+      initialMethod: loopResult.initialMethod,
+      repaired: loopResult.repaired,
+      strategyEscalated: loopResult.strategyEscalated,
+      escalationReason: loopResult.escalationReason,
+      totalIterations: loopResult.totalIterations,
+      iterations: loopResult.iterations,
+      primers: loopResult.primers
+        ? {
+            forward: {
+              sequence: loopResult.primers.forward.sequence,
+              fivePrimeTail: loopResult.primers.forward.fivePrimeTail,
+              annealingSequence: loopResult.primers.forward.annealingSequence,
+              length: loopResult.primers.forward.length,
+              tm: loopResult.primers.forward.tm,
+              gcContent: loopResult.primers.forward.gcContent,
+            },
+            reverse: {
+              sequence: loopResult.primers.reverse.sequence,
+              fivePrimeTail: loopResult.primers.reverse.fivePrimeTail,
+              annealingSequence: loopResult.primers.reverse.annealingSequence,
+              length: loopResult.primers.reverse.length,
+              tm: loopResult.primers.reverse.tm,
+              gcContent: loopResult.primers.reverse.gcContent,
+            },
+            tmDifference: loopResult.primers.tmDifference,
+            recommendedTa: loopResult.primers.recommendedTa,
+            heteroDimer: loopResult.primers.heteroDimer
+              ? {
+                  deltaG: loopResult.primers.heteroDimer.deltaG,
+                  length: loopResult.primers.heteroDimer.length,
+                  involves3Prime: Boolean(loopResult.primers.heteroDimer.involves3Prime),
+                  flagged: Boolean(loopResult.primers.heteroDimer.flagged),
+                }
+              : null,
+          }
+        : null,
+      verificationPrimers: loopResult.verificationPrimers || null,
+      pcrAmplicon: loopResult.pcrAmplicon
+        ? {
+            length: loopResult.pcrAmplicon.length,
+            ampliconCount: loopResult.pcrAmplicon.ampliconCount,
+            offTargetAmplicons: loopResult.pcrAmplicon.offTargetAmplicons,
+            thermodynamics: loopResult.pcrAmplicon.thermodynamics
+              ? {
+                  forwardAnnealTm: loopResult.pcrAmplicon.thermodynamics.forwardAnnealTm,
+                  reverseAnnealTm: loopResult.pcrAmplicon.thermodynamics.reverseAnnealTm,
+                  tmDifference: loopResult.pcrAmplicon.thermodynamics.tmDifference,
+                  recommendedTa: loopResult.pcrAmplicon.thermodynamics.recommendedTa,
+                  forwardHairpinDeltaG: loopResult.pcrAmplicon.thermodynamics.forwardHairpin?.deltaG ?? null,
+                  reverseHairpinDeltaG: loopResult.pcrAmplicon.thermodynamics.reverseHairpin?.deltaG ?? null,
+                  heteroDimerDeltaG: loopResult.pcrAmplicon.thermodynamics.heteroDimer?.deltaG ?? null,
+                }
+              : null,
+          }
+        : null,
+      domestication: loopResult.domestication,
+      verification: loopResult.verification,
+    };
+  }
+
+  // --- design_verification_primers ---
+
+  async designVerificationPrimers(params = {}) {
+    const { CloningStrategyPlanner } = this._getModules();
+    const constructRef = params.constructId ? { constructId: params.constructId } : params.construct || null;
+    const resolved = await this._resolveRef(constructRef, 'construct', 'design_verification_primers');
+    const artifact = params.constructId ? this.store.get(params.constructId) : null;
+    const emptyVector = params.emptyVector
+      ? await this._resolveRef(params.emptyVector, 'emptyVector', 'design_verification_primers')
+      : null;
+
+    const insertStart = params.insertStart ?? artifact?.metadata?.insertInterval?.start ?? 1;
+    const insertEnd =
+      params.insertEnd ??
+      artifact?.metadata?.insertInterval?.end ??
+      Math.min(resolved.sequence.length, insertStart + 600);
+
+    return {
+      constructId: artifact?.constructId || null,
+      ...CloningStrategyPlanner.designVerificationPrimers(resolved.sequence, {
+        insertStart,
+        insertEnd,
+        topology: params.topology || resolved.topology,
+        emptyVectorSeq: emptyVector?.sequence || null,
+        targetTm: params.targetTm || 60.0,
+        readLength: params.readLength || 600,
+      }),
+    };
+  }
+
+  // --- export_cloning_protocol ---
+
+  async exportCloningProtocol(params = {}) {
+    const { CloningProtocolGenerator } = this._getModules();
+    if (!params.constructId) {
+      throw new Error('constructId is required to export a wet-lab cloning protocol.');
+    }
+    const record = this.store.get(params.constructId);
+    if (!record) {
+      return { success: false, error: `Construct "${params.constructId}" not found.` };
+    }
+    const protocol = CloningProtocolGenerator.generate({
+      construct: record,
+      method: params.method || record.operation,
+      vectorLengthBp: params.vectorLengthBp || record.metadata?.vectorLengthBp || null,
+      insertLengthBp: params.insertLengthBp || record.metadata?.insertLengthBp || record.metadata?.insertInterval?.length || null,
+      ampliconLengthBp: params.ampliconLengthBp || record.metadata?.ampliconLengthBp || null,
+      primers: record.primers || [],
+      verificationPrimers: record.metadata?.verificationPrimers || null,
+      verificationReport: record.verificationReport || null,
+      enzymes: params.enzymes || record.metadata?.enzymes || [],
+      mutation: record.metadata?.mutation || null,
+      vectorMassNg: Number(params.vectorMassNg) || 50,
+      partCount: Number(params.partCount) || record.metadata?.partCount || Math.max(1, Math.floor((record.primers?.length || 2) / 2)),
+    });
+
+    const format = String(params.format || 'all').toLowerCase();
+    if (format === 'markdown') {
+      return {
+        success: true,
+        constructId: record.constructId,
+        constructName: record.name,
+        method: protocol.method,
+        markdown: protocol.markdown,
+      };
+    }
+    if (format === 'csv') {
+      return {
+        success: true,
+        constructId: record.constructId,
+        constructName: record.name,
+        oligoCount: protocol.oligoCount,
+        csvOligoSheet: protocol.csvOligoSheet,
+      };
+    }
+    return protocol;
+  }
+
+  // --- domesticate_sequence ---
+
+  async domesticateSequence(params = {}) {
+    const { CloningStrategyPlanner } = this._getModules();
+    const seqRef = params.sequence
+      ? { sequence: params.sequence }
+      : params.geneName
+        ? { geneName: params.geneName, chromosome: params.chromosome }
+        : params.constructId
+          ? { constructId: params.constructId }
+          : null;
+    if (!seqRef) throw new Error('sequence, geneName, or constructId is required.');
+    const resolved = await this._resolveRef(seqRef, 'coding sequence', 'domesticate_sequence');
+    const enzymes = Array.isArray(params.enzymes)
+      ? params.enzymes
+      : String(params.enzymes || '')
+          .split(/[,\s]+/)
+          .filter(Boolean);
+    if (!enzymes.length) throw new Error('enzymes list is required.');
+
+    return CloningStrategyPlanner.domesticateSequence(resolved.sequence, enzymes, {
+      host: params.host || 'ecoli',
+      frame: Number(params.frame) || 0,
+    });
+  }
+
+  // --- list_cloning_constructs ---
+
+  async listCloningConstructs(params = {}) {
+    return {
+      success: true,
+      ...this.store.list({ limit: params.limit || 25, operation: params.operation }),
+    };
+  }
+
+  // --- get_cloning_construct ---
+
+  async getCloningConstruct(params = {}) {
+    if (!params.constructId) throw new Error('constructId is required.');
+    const record = this.store.get(params.constructId);
+    if (!record) {
+      return { success: false, error: `Construct "${params.constructId}" not found.` };
+    }
+    const { CloningOperations } = this._getModules();
+    const response = {
+      success: true,
+      ...this.store.summarize(record),
+      features: record.features,
+      primers: record.primers,
+      warnings: record.warnings,
+      detail: record.detail,
+      verificationReport: record.verificationReport,
+      iterations: record.iterations,
+    };
+    if (params.includeSequence === true) {
+      response.sequence = record.sequence;
+    }
+    if (params.format === 'genbank') {
+      response.genbank = CloningOperations.toGenBank(record);
+    } else if (params.format === 'fasta') {
+      response.fasta = CloningOperations.toFasta(record);
+    }
+    return response;
+  }
+
+  // --- open_construct_in_tab ---
+
+  async _persistConstructGenBankForTab(record) {
+    const { CloningOperations } = this._getModules();
+    const gbkText = CloningOperations.toGenBank(record);
+    const safeBase = String(record.name || record.constructId || 'construct')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'construct';
+    const fileName = /\.gbk?$/i.test(safeBase) ? safeBase : `${safeBase}.gbk`;
+
+    if (typeof window === 'undefined' || !window.electronAPI) {
+      return null;
+    }
+
+    // Prefer saving into the project's plasmids/ directory (sibling of genomes/) or the vector's directory
+    // so the constructed plasmid persists as a real project file rather than expiring after 5 minutes.
+    const refPath = record.metadata?.sourceFiles?.vectorFilePath || record.metadata?.sourceFiles?.insertFilePath || null;
+    if (refPath && typeof window.electronAPI.writeFile === 'function') {
+      const normalized = String(refPath).replace(/\\/g, '/');
+      const lastSlash = normalized.lastIndexOf('/');
+      if (lastSlash > 0) {
+        const dir = normalized.slice(0, lastSlash);
+        const candidates = [];
+        if (/\/genomes$/i.test(dir)) {
+          candidates.push(`${dir.slice(0, -'/genomes'.length)}/plasmids/${fileName}`);
+        }
+        candidates.push(`${dir}/${fileName}`);
+        for (const destPath of candidates) {
+          try {
+            const written = await window.electronAPI.writeFile(destPath, gbkText);
+            if (written?.success) {
+              return written.filePath || destPath;
+            }
+          } catch {
+            // Try next candidate or fall back to temp file
+          }
+        }
+      }
+    }
+
+    if (typeof window.electronAPI.createTempFile === 'function') {
+      try {
+        const temp = await window.electronAPI.createTempFile(fileName, gbkText);
+        if (temp?.success && temp.filePath) {
+          return temp.filePath;
+        }
+      } catch {
+        // Fall through to in-tab rendering
+      }
+    }
+    return null;
+  }
+
+  async openConstructInTab(params = {}) {
+    if (!params.constructId) throw new Error('constructId is required.');
+    const record = this.store.get(params.constructId);
+    if (!record) {
+      throw new Error(`Construct "${params.constructId}" not found.`);
+    }
+
+    const openPlasmidView = params.openPlasmidView !== false;
+    const openSourceFiles = params.openSourceFiles !== false;
+    const useNewTab = params.newTab !== false;
+    const openedSourceTabs = [];
+
+    // Collect any source genome/plasmid files (e.g., ECOLI.gbk + PBR322.gb) that the user expects to see open
+    const explicitSourcePaths = Array.isArray(params.sourceFilePaths) ? params.sourceFilePaths : [];
+    const recordedSources = [
+      record.metadata?.sourceFiles?.insertFilePath,
+      record.metadata?.sourceFiles?.vectorFilePath,
+      ...explicitSourcePaths,
+    ].filter((p, i, arr) => typeof p === 'string' && p.trim() && arr.indexOf(p) === i);
+
+    const canManageTabs = Boolean(
+      this.chatManager &&
+        typeof this.chatManager.createGenomeTab === 'function' &&
+        typeof window !== 'undefined' &&
+        typeof window.ipcRenderer?.invoke === 'function'
+    );
+
+    if (canManageTabs && openSourceFiles && recordedSources.length > 0) {
+      const openPaths = new Set();
+      if (this.app?.loadedGenomePath) openPaths.add(this.app.loadedGenomePath);
+      try {
+        const existingTabs = await window.ipcRenderer.invoke('window-tabs:list');
+        for (const t of existingTabs?.tabs || existingTabs || []) {
+          if (t?.filePath) openPaths.add(t.filePath);
+          if (t?.loadedGenomePath) openPaths.add(t.loadedGenomePath);
+        }
+      } catch {
+        /* Best-effort deduplication of already-open tabs. */
+      }
+
+      let activeTabIsBlank = !this.app?.fileManager?.hasLoadedGenome?.();
+      const vectorFilePath = record.metadata?.sourceFiles?.vectorFilePath || null;
+      const vectorIsCircularPlasmid = Boolean(
+        vectorFilePath &&
+          (record.metadata?.vectorLengthBp ? record.metadata.vectorLengthBp <= 50000 : true)
+      );
+      for (const filePath of recordedSources) {
+        if (openPaths.has(filePath)) continue;
+        const shouldOpenPlasmid = openPlasmidView && vectorIsCircularPlasmid && filePath === vectorFilePath;
+        try {
+          if (activeTabIsBlank && typeof this.chatManager.services?.fileOperations?.loadGenomeFile === 'function') {
+            const loaded = await this.chatManager.services.fileOperations.loadGenomeFile({ filePath });
+            if (loaded?.success) {
+              activeTabIsBlank = false;
+              openPaths.add(filePath);
+              let plasmidViewOpened = false;
+              if (shouldOpenPlasmid && typeof this.app?.plasmidView?.setOpen === 'function') {
+                try {
+                  plasmidViewOpened = Boolean(this.app.plasmidView.setOpen(true, { revealControls: true }));
+                } catch {
+                  plasmidViewOpened = false;
+                }
+              }
+              openedSourceTabs.push({
+                filePath,
+                target: 'active_tab',
+                genomeName: loaded.genomeName || null,
+                plasmidViewOpened,
+              });
+              continue;
+            }
+          }
+          const created = await this.chatManager.createGenomeTab({ filePath });
+          if (created?.success) {
+            openPaths.add(filePath);
+            let plasmidViewOpened = false;
+            if (
+              shouldOpenPlasmid &&
+              created.windowId &&
+              typeof this.chatManager.executeToolViaWorkspaceGateway === 'function'
+            ) {
+              try {
+                const modeRes = await this.chatManager.executeToolViaWorkspaceGateway('set_display_mode', {
+                  windowId: created.windowId,
+                  mode: 'plasmid',
+                });
+                plasmidViewOpened = Boolean((modeRes?.result ?? modeRes)?.success);
+              } catch {
+                plasmidViewOpened = false;
+              }
+            }
+            openedSourceTabs.push({
+              filePath,
+              target: 'new_tab',
+              windowId: created.windowId,
+              genomeName: created.genomeName || null,
+              plasmidViewOpened,
+            });
+          }
+        } catch {
+          /* Non-fatal: continue opening construct even if one source tab fails. */
+        }
+      }
+    }
+
+    // Open the verified recombinant construct in its own dedicated tab when multi-tab IPC is available
+    if (canManageTabs && useNewTab) {
+      const constructFilePath = await this._persistConstructGenBankForTab(record);
+      if (constructFilePath) {
+        try {
+          const constructTab = await this.chatManager.createGenomeTab({ filePath: constructFilePath });
+          if (constructTab?.success && constructTab.windowId) {
+            let plasmidViewOpened = false;
+            if (
+              openPlasmidView &&
+              record.topology === 'circular' &&
+              typeof this.chatManager.executeToolViaWorkspaceGateway === 'function'
+            ) {
+              try {
+                const modeRes = await this.chatManager.executeToolViaWorkspaceGateway('set_display_mode', {
+                  windowId: constructTab.windowId,
+                  mode: 'plasmid',
+                });
+                const unwrapped = modeRes?.result ?? modeRes;
+                plasmidViewOpened = Boolean(unwrapped?.success);
+              } catch {
+                plasmidViewOpened = false;
+              }
+            }
+
+            let savedPrimerCount = 0;
+            if (
+              record.primers?.length &&
+              typeof this.chatManager.executeToolViaWorkspaceGateway === 'function'
+            ) {
+              for (const p of record.primers) {
+                if (!p?.sequence) continue;
+                try {
+                  const pr = await this.chatManager.executeToolViaWorkspaceGateway('save_primer', {
+                    windowId: constructTab.windowId,
+                    name: p.name || `${record.name}_${p.role || 'primer'}`,
+                    sequence: p.sequence,
+                    fivePrimeTail: p.fivePrimeTail || '',
+                    tags: ['cloning', record.operation || 'construct'],
+                    notes: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
+                  });
+                  if ((pr?.result ?? pr)?.success !== false) savedPrimerCount++;
+                } catch {
+                  /* Non-fatal if primer annotation cannot be attached remotely. */
+                }
+              }
+            }
+
+            // Focus the newly constructed plasmid tab so it is immediately visible to the user
+            try {
+              await window.ipcRenderer.invoke('window-tabs:switch', constructTab.windowId);
+            } catch {
+              /* Non-fatal if tab switch channel is unavailable. */
+            }
+
+            return {
+              success: true,
+              constructId: record.constructId,
+              recordKey: record.name,
+              filePath: constructFilePath,
+              windowId: constructTab.windowId,
+              topology: record.topology,
+              length: record.length,
+              savedPrimerCount,
+              plasmidViewOpened,
+              openedSourceTabs,
+            };
+          }
+        } catch {
+          /* Fall through to direct in-tab browser rendering below. */
+        }
+      }
+    }
+
+    const inTab = await this.store.openInBrowser(params.constructId, this.app, {
+      openPlasmidView,
+    });
+    return {
+      ...inTab,
+      openedSourceTabs,
+    };
+  }
+}
+
+if (typeof window !== 'undefined') window.CloningService = CloningService;
+if (typeof module !== 'undefined' && module.exports) module.exports = CloningService;

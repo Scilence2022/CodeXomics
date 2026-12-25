@@ -414,6 +414,26 @@ describe('RestrictionDigestService Integration', () => {
     expect(result.sitesFound).toBe(2);
     expect(result.sites[0].position).toBe(2);
   });
+
+  it('conserves exact total sequence length across staggered cuts and supports circular plasmids', async () => {
+    const seq = 'A'.repeat(100) + 'GAATTC' + 'C'.repeat(200) + 'GGATCC' + 'T'.repeat(150);
+    const linear = await service.virtualDigest({ enzymes: ['EcoRI', 'BamHI'], sequence: seq, topology: 'linear' });
+    expect(linear.topology).toBe('linear');
+    expect(linear.totalFragments).toBe(3);
+    expect(linear.fragmentSizesBp.reduce((a, b) => a + b, 0)).toBe(seq.length);
+    expect(linear.fragmentDetails[1].leftOverhangSeq).toBe('AATT');
+
+    const circular = await service.virtualDigest({ enzymes: ['EcoRI', 'BamHI'], sequence: seq, topology: 'circular' });
+    expect(circular.topology).toBe('circular');
+    expect(circular.totalFragments).toBe(2);
+    expect(circular.fragmentSizesBp.reduce((a, b) => a + b, 0)).toBe(seq.length);
+    expect(circular.fragmentDetails.some(f => f.wrapsOrigin)).toBe(true);
+
+    // Single cut on circular plasmid produces 1 full-length linearized fragment
+    const singleCut = await service.virtualDigest({ enzymes: ['EcoRI'], sequence: seq, topology: 'circular' });
+    expect(singleCut.totalFragments).toBe(1);
+    expect(singleCut.fragmentSizesBp).toEqual([seq.length]);
+  });
 });
 
 describe('Restriction Digest Tool Registry Integration', () => {

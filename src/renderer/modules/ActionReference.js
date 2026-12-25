@@ -1554,6 +1554,24 @@ function createActionReference() {
           topicId: activeId,
         });
         if (simulatedProducts.length > 20) simulatedProducts.length = 20;
+        const artifactStore = window.genomeBrowser?.cloningArtifactStore;
+        if (artifactStore && typeof artifactStore.save === 'function') {
+          try {
+            const saved = artifactStore.save({
+              name: product.name || `${activeId}-product`,
+              sequence: product.sequence,
+              topology: product.topology,
+              operation: activeId,
+              features: product.features || [],
+              summary: product.summary || [],
+              detail: product.detail || [],
+              warnings: product.warnings || [],
+            });
+            lastProduct.constructId = saved.constructId;
+          } catch {
+            /* Non-fatal: UI preview remains usable even if store rejects. */
+          }
+        }
       }
       const preview = buildProductPreview(product);
       status.before(preview);
@@ -1562,8 +1580,29 @@ function createActionReference() {
         status.textContent += '\n' + translateCopy('Unverified source (preview only)');
       }
       const detail = dialog.querySelector('.action-sim-detail');
-      if (product.detail?.length) {
-        for (const line of product.detail) {
+      const detailLines = [...(product.detail || [])];
+      const Verifier = typeof window !== 'undefined' ? window.CloningVerificationEngine : null;
+      if (Verifier && typeof Verifier.verify === 'function' && product?.sequence) {
+        try {
+          const report = Verifier.verify({
+            construct: product,
+            method: activeId,
+            vector: ctx.sequence ? { sequence: ctx.sequence, topology: ctx.topology } : null,
+            expectedTopology: product.topology,
+          });
+          lastProduct.verificationReport = report;
+          detailLines.unshift(
+            `Verification: ${report.status.toUpperCase()} (${report.passCount} pass, ${report.warnCount} warn, ${report.failCount} fail)`
+          );
+          for (const d of report.diagnostics.slice(0, 4)) {
+            detailLines.push(`[${d.severity.toUpperCase()} ${d.code}] ${d.message}`);
+          }
+        } catch {
+          /* Verification preview is non-blocking in UI mode. */
+        }
+      }
+      if (detailLines.length) {
+        for (const line of detailLines) {
           const li = document.createElement('li');
           li.textContent = line;
           detail.append(li);
@@ -2039,6 +2078,7 @@ function createActionReference() {
                       <ul class="action-sim-detail" hidden></ul>
                       <pre class="action-sim-sequence" data-selectable-text hidden></pre>
                       <div class="action-sim-export" hidden>
+                        <button type="button" class="btn btn-primary sim-open-tab" data-i18n-copy>Open in Plasmid/Genome View</button>
                         <button type="button" class="btn btn-secondary sim-export-gbk" data-i18n-copy>Export GenBank (.gbk)</button>
                         <button type="button" class="btn btn-secondary sim-export-fasta" data-i18n-copy>Export FASTA (.fasta)</button>
                         <button type="button" class="btn btn-secondary sim-copy-seq" data-i18n-copy>Copy sequence</button>
@@ -2122,6 +2162,28 @@ function createActionReference() {
         const simFields = dialog.querySelector('.action-sim-fields');
         simFields.addEventListener('input', inputChanged);
         simFields.addEventListener('change', inputChanged);
+        dialog.querySelector('.sim-open-tab').onclick = () => {
+          if (!productContextCurrent()) return;
+          const browser = window.genomeBrowser;
+          const store = browser?.cloningArtifactStore;
+          if (store && lastProduct?.constructId) {
+            store.openInBrowser(lastProduct.constructId, browser, { openPlasmidView: true }).catch(() => {});
+          } else if (browser && lastProduct?.sequence) {
+            const StoreClass =
+              typeof window !== 'undefined' && window.CloningArtifactStore ? window.CloningArtifactStore : null;
+            if (StoreClass) {
+              const fallbackStore = new StoreClass();
+              const saved = fallbackStore.save({
+                name: lastProduct.name || `${activeId}-product`,
+                sequence: lastProduct.sequence,
+                topology: lastProduct.topology,
+                operation: activeId,
+                features: lastProduct.features || [],
+              });
+              fallbackStore.openInBrowser(saved.constructId, browser, { openPlasmidView: true }).catch(() => {});
+            }
+          }
+        };
         dialog.querySelector('.sim-export-gbk').onclick = () => {
           if (!productContextCurrent()) return;
           download(

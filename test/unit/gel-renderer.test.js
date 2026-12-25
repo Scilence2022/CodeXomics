@@ -199,6 +199,44 @@ describe('GelRenderer - fragment inspector', () => {
     }
   });
 
+  it('renders multiple sample lanes side-by-side when lanes[] is supplied', async () => {
+    const fillTextCalls = [];
+    const mockCtx = {
+      fillStyle: '',
+      strokeStyle: '',
+      font: '',
+      textAlign: '',
+      textBaseline: '',
+      lineWidth: 1,
+      shadowColor: '',
+      shadowBlur: 0,
+      setTransform: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      measureText: vi.fn(text => ({ width: String(text).length * 7.2 })),
+      fillText: vi.fn((text, x, y) => fillTextCalls.push({ text, x, y })),
+      createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      save: vi.fn(),
+      restore: vi.fn(),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockCtx);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA==');
+
+    const res = await service.simulateGelElectrophoresis({
+      lanes: [
+        { label: 'Construct Digest', fragments: [3200, 1400], topology: 'linear' },
+        { label: 'Empty Vector', fragments: [2800], topology: 'linear' },
+        { label: 'Uncut Plasmid', fragments: [4600], topology: 'supercoiled' },
+      ],
+    });
+
+    expect(res.lanes).toHaveLength(3);
+    const renderedJoined = fillTextCalls.map(c => c.text).join(' ');
+    expect(renderedJoined).toContain('Construct');
+    expect(renderedJoined).toContain('Empty');
+    expect(renderedJoined).toContain('Uncut');
+  });
+
   it('adapts canvas dimensions to the standalone workspace-panel container and wraps long multi-lane headers without overlap', async () => {
     const fillTextCalls = [];
     const mockCtx = {

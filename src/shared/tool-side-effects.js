@@ -35,6 +35,15 @@ const READ_ONLY_TOOL_PREFIXES = Object.freeze([
 const READ_ONLY_TOOL_NAMES = Object.freeze(
   new Set([
     'design_primers',
+    'check_primer_dimer',
+    'plan_cloning_strategy',
+    'design_cloning_primers',
+    'design_verification_primers',
+    'simulate_cloning',
+    'verify_cloning_construct',
+    'design_and_verify_cloning',
+    'domesticate_sequence',
+    'export_cloning_protocol',
     'read_document',
     'observe_ui',
     'kb_search',

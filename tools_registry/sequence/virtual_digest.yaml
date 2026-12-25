@@ -20,6 +20,10 @@ parameters:
     sequence:
       type: 'string'
       description: 'DNA sequence to digest directly (optional). Use only if chromosome position information is not available, as direct sequence input consumes significant LLM context.'
+    topology:
+      type: 'string'
+      enum: ['circular', 'linear']
+      description: 'Optional DNA topology. Omit to auto-detect circular plasmids from loaded record metadata when digesting the full sequence.'
   required:
     - 'enzymes'
 keywords:

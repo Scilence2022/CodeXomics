@@ -83,6 +83,31 @@ const BUILTIN_TOOL_EXEMPTIONS = {
     'Controlled visual-assisted UI interaction tool for plugins and custom widgets; suppressed during benchmark runs by design and covered by visual-perception unit tests.',
   read_document:
     'Requires a real multi-format document (PDF/DOCX/XLSX/PPTX) on disk; parsing is covered by document-reader unit tests.',
+  // Autonomous molecular cloning closed-loop tools covered by cloning-closed-loop & cloning-operations suites.
+  check_primer_dimer:
+    'Primer dimer thermodynamic QC tool covered by primer-thermodynamics and cloning-closed-loop unit tests.',
+  plan_cloning_strategy:
+    'Cloning strategy planner covered by dedicated cloning-closed-loop unit tests.',
+  design_cloning_primers:
+    '5-prime-tailed cloning primer designer covered by dedicated cloning-closed-loop unit tests.',
+  design_verification_primers:
+    'Colony PCR and Sanger sequencing verification primer designer covered by cloning-closed-loop unit tests.',
+  simulate_cloning:
+    'Independent in-silico cloning reaction simulator covered by cloning-operations and cloning-closed-loop unit tests.',
+  verify_cloning_construct:
+    '6-gate cloning verification engine covered by dedicated cloning-closed-loop unit tests.',
+  design_and_verify_cloning:
+    'Autonomous closed-loop design-simulate-verify-refine tool covered by cloning-closed-loop fault-injection tests.',
+  domesticate_sequence:
+    'Synonymous restriction-site domestication tool covered by cloning-closed-loop unit tests.',
+  export_cloning_protocol:
+    'Wet-lab bench protocol and CSV oligo order sheet exporter covered by cloning-closed-loop unit tests.',
+  list_cloning_constructs:
+    'Session cloning construct inventory tool covered by cloning-closed-loop unit tests.',
+  get_cloning_construct:
+    'Session cloning construct detail/GenBank export tool covered by cloning-closed-loop unit tests.',
+  open_construct_in_tab:
+    'Loads a verified construct into the browser/PlasmidView; covered by cloning-closed-loop unit tests.',
 };
 
 function loadSuites() {

@@ -1,0 +1,38 @@
+name: list_cloning_constructs
+version: '1.0.0'
+description: 'List persistent in-silico cloning constructs generated in the current session, including constructId, SHA-256 hash, topology, length, provenance parentIds, and verification status.'
+category: cloning
+subcategory: artifacts
+execution_type: client
+priority: 1
+complexity: simple
+mcp_auto_expose: true
+tags:
+  - cloning
+  - artifacts
+  - constructs
+keywords:
+  - list constructs
+  - cloning constructs
+  - simulated plasmids
+  - 克隆产物列表
+  - 构建体列表
+parameters:
+  type: object
+  properties:
+    limit:
+      type: integer
+      default: 25
+      minimum: 1
+      maximum: 100
+    operation:
+      type: string
+      description: 'Optional filter by cloning operation type.'
+  required: []
+sample_usages:
+  - user_query: 'List all simulated cloning constructs'
+    tool_call: 'list_cloning_constructs()'
+relationships:
+  follow_up:
+    - get_cloning_construct
+    - open_construct_in_tab

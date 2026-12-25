@@ -1,0 +1,673 @@
+'use strict';
+
+/**
+ * CloningVerificationEngine - Independent 6-gate in-silico verification suite
+ * for molecular cloning designs and simulated constructs.
+ *
+ * Emits structured pass/warn/fail gate reports and machine-readable diagnostic
+ * codes that drive ClosedLoopRefiner for autonomous design improvement.
+ */
+class CloningVerificationEngine {
+  static _getDeps() {
+    const Cloning =
+      typeof window !== 'undefined' && window.CloningOperations
+        ? window.CloningOperations
+        : require('../CloningOperations');
+    const Designer =
+      typeof window !== 'undefined' && window.PrimerDesigner
+        ? window.PrimerDesigner
+        : require('../PrimerDesigner');
+    const Planner =
+      typeof window !== 'undefined' && window.CloningStrategyPlanner
+        ? window.CloningStrategyPlanner
+        : require('./CloningStrategyPlanner');
+    const GelService =
+      typeof window !== 'undefined' && window.GelElectrophoresisService
+        ? window.GelElectrophoresisService
+        : require('../chat/services/GelElectrophoresisService');
+    return { Cloning, Designer, Planner, GelService };
+  }
+
+  /**
+   * Run all 6 verification gates against a simulated construct and its design context.
+   */
+  static verify({
+    construct,
+    method = null,
+    vector = null,
+    insert = null,
+    primers = null,
+    pcrResult = null,
+    expectedTopology = 'circular',
+    expectedProtein = null,
+    fusionCdsStart = null,
+    fusionCdsEnd = null,
+    fusionStrand = 1,
+    enzymes = null,
+    diagnosticEnzymes = null,
+    database = null,
+  } = {}) {
+    if (!construct?.sequence) {
+      throw new Error('Verification requires a construct with a DNA sequence.');
+    }
+
+    const constructLength = construct.sequence.length;
+    const { Cloning, Designer, Planner, GelService } = this._getDeps();
+    const db = database || Cloning.enzymeDatabase();
+    const checks = [];
+    const diagnostics = [];
+
+    const addDiag = (code, gate, severity, message, repairHint, data = {}) => {
+      diagnostics.push({ code, gate, severity, message, repairHint, data });
+    };
+
+    // -------------------------------------------------------------------------
+    // Gate 1: Molecular structure, orientation & reading frame / translation
+    // -------------------------------------------------------------------------
+    const g1Issues = [];
+    if (expectedTopology && construct.topology !== expectedTopology) {
+      g1Issues.push('wrong_topology');
+      addDiag(
+        'WRONG_TOPOLOGY',
+        'G1_structure_and_frame',
+        'fail',
+        `Construct topology is "${construct.topology}", expected "${expectedTopology}".`,
+        'Ensure circular closure or compatible vector/insert ends.'
+      );
+    }
+    if (construct.reversed === true) {
+      g1Issues.push('inverted_insert');
+      addDiag(
+        'INVERTED_INSERT',
+        'G1_structure_and_frame',
+        'fail',
+        'Insert ligated in reverse orientation relative to design intent.',
+        'Swap enzyme sites or use directional cloning/seamless homology arms.'
+      );
+    }
+
+    let frameCheck = null;
+    if (expectedProtein || (Number.isFinite(fusionCdsStart) && Number.isFinite(fusionCdsEnd))) {
+      const targetStart = Number.isFinite(fusionCdsStart)
+        ? fusionCdsStart
+        : construct.insertInterval?.start || 1;
+      const targetEnd = Number.isFinite(fusionCdsEnd)
+        ? fusionCdsEnd
+        : construct.insertInterval?.end || construct.sequence.length;
+      frameCheck = Planner.verifyTranslationFrame(construct.sequence, {
+        expectedProtein,
+        cdsStart: targetStart,
+        cdsEnd: targetEnd,
+        strand: fusionStrand,
+      });
+
+      if (!frameCheck.valid) {
+        g1Issues.push('translation_invalid');
+        if (frameCheck.detectedFrameOffset > 0) {
+          addDiag(
+            'FRAMESHIFT_AT_JUNCTION',
+            'G1_structure_and_frame',
+            'fail',
+            `Target protein is out of frame (+${frameCheck.detectedFrameOffset} nt shift); insert ${frameCheck.suggestedPadBp} bp at the 5′ junction to restore reading frame.`,
+            `Add ${frameCheck.suggestedPadBp} bp frame pad at 5′ junction.`,
+            {
+              detectedFrameOffset: frameCheck.detectedFrameOffset,
+              suggestedPadBp: frameCheck.suggestedPadBp,
+            }
+          );
+        } else if (frameCheck.hasPrematureStop) {
+          addDiag(
+            'PREMATURE_STOP_CODON',
+            'G1_structure_and_frame',
+            'fail',
+            `Premature internal stop codon at amino acid #${frameCheck.prematureStopCodonIndex}.`,
+            'Strip native stop codon before C-terminal fusion tag or fix junction codon.',
+            { prematureStopCodonIndex: frameCheck.prematureStopCodonIndex }
+          );
+        } else {
+          addDiag(
+            'PROTEIN_MISMATCH',
+            'G1_structure_and_frame',
+            'fail',
+            'Translated construct sequence does not match the expected protein.',
+            'Inspect junction bases, orientation, and coding sequence boundaries.',
+            { translatedPreview: frameCheck.translatedPreview }
+          );
+        }
+      }
+    }
+
+    checks.push({
+      gate: 'G1_structure_and_frame',
+      name: 'Structure & Reading Frame',
+      status: g1Issues.length === 0 ? 'pass' : 'fail',
+      summary:
+        g1Issues.length === 0
+          ? `${constructLength.toLocaleString()} bp ${construct.topology}` +
+            (frameCheck ? ` · ORF verified (${frameCheck.translatedLength} aa)` : '')
+          : `Failed: ${g1Issues.join(', ')}`,
+      metrics: { length: constructLength, topology: construct.topology, frameCheck },
+    });
+
+    // -------------------------------------------------------------------------
+    // Gate 2: PCR specificity & multi-amplicon check
+    // -------------------------------------------------------------------------
+    let g2Status = 'pass';
+    let g2Summary = 'No PCR amplification step required.';
+    let g2Metrics = null;
+    if (pcrResult) {
+      const offTargets = pcrResult.offTargetAmplicons || [];
+      const selfPrimes = pcrResult.selfPrimingAmplicons || [];
+      const tmDiff = pcrResult.thermodynamics?.tmDifference;
+      if (offTargets.length > 0) {
+        g2Status = 'fail';
+        addDiag(
+          'OFF_TARGET_AMPLICON',
+          'G2_pcr_specificity',
+          'fail',
+          `In-silico PCR produced ${offTargets.length} competing off-target amplicon(s) (${offTargets.map(a => `${a.length} bp`).join(', ')}).`,
+          'Redesign primers with longer annealing cores or shifted binding positions.',
+          { offTargetAmplicons: offTargets }
+        );
+      }
+      if (selfPrimes.length > 0) {
+        g2Status = 'fail';
+        addDiag(
+          'SELF_PRIMING_AMPLICON',
+          'G2_pcr_specificity',
+          'fail',
+          `Single-primer self-priming detected (${selfPrimes.map(a => `${a.pairLabel}:${a.length} bp`).join(', ')}).`,
+          'Exclude self-priming oligo and pick next ranked primer candidate.',
+          { selfPrimingAmplicons: selfPrimes }
+        );
+      }
+      if (Number.isFinite(tmDiff) && tmDiff > 6) {
+        g2Status = 'fail';
+        addDiag(
+          'TM_MISMATCH_HIGH',
+          'G2_pcr_specificity',
+          'fail',
+          `Forward/reverse annealing Tm difference is ${tmDiff}°C (> 6°C).`,
+          'Re-balance primer annealing lengths to achieve ΔTm <= 3°C.',
+          { tmDifference: tmDiff }
+        );
+      } else if (Number.isFinite(tmDiff) && tmDiff > 3) {
+        if (g2Status === 'pass') g2Status = 'warn';
+        addDiag(
+          'TM_MISMATCH_HIGH',
+          'G2_pcr_specificity',
+          'warn',
+          `Forward/reverse annealing Tm difference is ${tmDiff}°C (> 3°C).`,
+          'Fine-tune primer length to bring ΔTm <= 3°C.',
+          { tmDifference: tmDiff }
+        );
+      }
+      g2Summary =
+        g2Status === 'pass'
+          ? `Unique ${pcrResult.sequence.length} bp amplicon (0 off-targets` +
+            (Number.isFinite(tmDiff) ? `, ΔTm ${tmDiff}°C)` : ')')
+          : `${offTargets.length} off-target, ${selfPrimes.length} self-priming`;
+      g2Metrics = {
+        ampliconLength: pcrResult.sequence.length,
+        offTargetCount: offTargets.length,
+        selfPrimingCount: selfPrimes.length,
+        tmDifference: tmDiff,
+      };
+    }
+    checks.push({
+      gate: 'G2_pcr_specificity',
+      name: 'PCR Specificity & Amplicon Uniqueness',
+      status: g2Status,
+      summary: g2Summary,
+      metrics: g2Metrics,
+    });
+
+    // -------------------------------------------------------------------------
+    // Gate 3: Full-length primer thermodynamics & dimer QC
+    // -------------------------------------------------------------------------
+    let g3Status = 'pass';
+    let g3Summary = 'No primers evaluated.';
+    let g3Metrics = null;
+    if (primers?.forward?.sequence && primers?.reverse?.sequence) {
+      const fSeq = primers.forward.sequence;
+      const rSeq = primers.reverse.sequence;
+      const fTail = primers.forward.fivePrimeTail || '';
+      const rTail = primers.reverse.fivePrimeTail || '';
+      const qF = Designer.assessPrimerQuality(fSeq, { fivePrimeTail: fTail });
+      const qR = Designer.assessPrimerQuality(rSeq, { fivePrimeTail: rTail });
+      const hetero = Designer.calculateDimer(fSeq, rSeq);
+
+      const checkHairpin = (label, hp) => {
+        if (!hp?.flagged) return;
+        const critical = hp.involves3Prime && hp.deltaG < -3.5;
+        if (critical) g3Status = 'fail';
+        else if (g3Status === 'pass') g3Status = 'warn';
+        addDiag(
+          'HAIRPIN_3P_CRITICAL',
+          'G3_primer_thermodynamics',
+          critical ? 'fail' : 'warn',
+          `${label} primer hairpin ΔG = ${hp.deltaG} kcal/mol${hp.involves3Prime ? ' (3′ end)' : ''}.`,
+          'Select alternative primer length or adjust 5′ clamp/overlap.',
+          { primer: label, hairpin: hp }
+        );
+      };
+      checkHairpin('Forward', qF?.hairpin);
+      checkHairpin('Reverse', qR?.hairpin);
+
+      if (hetero?.flagged) {
+        const critical = hetero.involves3Prime && hetero.deltaG < -6.5;
+        if (critical) g3Status = 'fail';
+        else if (g3Status === 'pass') g3Status = 'warn';
+        addDiag(
+          'HETERODIMER_3P_CRITICAL',
+          'G3_primer_thermodynamics',
+          critical ? 'fail' : 'warn',
+          `Primer pair hetero-dimer ΔG = ${hetero.deltaG} kcal/mol${hetero.involves3Prime ? ' (3′ extendable)' : ''}.`,
+          'Pick next ranked primer pair without 3′-end complementarity.',
+          { heteroDimer: hetero }
+        );
+      }
+
+      for (const [label, q] of [
+        ['Forward', qF],
+        ['Reverse', qR],
+      ]) {
+        if (q?.selfDimer?.flagged) {
+          const critical = q.selfDimer.involves3Prime && q.selfDimer.deltaG < -6.5;
+          // Palindromic 6-bp restriction sites in a 5' tail (e.g., EcoRI GAATTC, BamHI GGATCC)
+          // naturally self-pair at ~-5 to -8 kcal/mol without affecting 3'-end extension.
+          // Only flag non-3'-end self-dimers when severe (< -9.5 kcal/mol).
+          const moderateNon3p = !critical && q.selfDimer.deltaG < -9.5;
+          if (critical) {
+            g3Status = 'fail';
+            addDiag(
+              'SELFDIMER_CRITICAL',
+              'G3_primer_thermodynamics',
+              'fail',
+              `${label} primer 3′-extendable self-dimer ΔG = ${q.selfDimer.deltaG} kcal/mol.`,
+              'Adjust primer annealing length to eliminate 3′-end self-complementarity.',
+              { primer: label, selfDimer: q.selfDimer }
+            );
+          } else if (moderateNon3p) {
+            if (g3Status === 'pass') g3Status = 'warn';
+            addDiag(
+              'SELFDIMER_MODERATE',
+              'G3_primer_thermodynamics',
+              'warn',
+              `${label} primer internal/5′ self-dimer ΔG = ${q.selfDimer.deltaG} kcal/mol.`,
+              'Adjust 5′ protective bases or annealing length if PCR efficiency is low.',
+              { primer: label, selfDimer: q.selfDimer }
+            );
+          }
+        }
+        if (q?.repeats?.longestRun?.length > 5) {
+          if (g3Status === 'pass') g3Status = 'warn';
+          addDiag(
+            'HOMOPOLYMER_RUN',
+            'G3_primer_thermodynamics',
+            'warn',
+            `${label} primer contains a ${q.repeats.longestRun.length}-nt ${q.repeats.longestRun.base} homopolymer run.`,
+            'Shift primer annealing boundary away from homopolymer.',
+            { primer: label, repeat: q.repeats.longestRun }
+          );
+        }
+      }
+
+      const compactQc = q =>
+        q
+          ? {
+              length: q.length,
+              tm: q.tm,
+              gcContent: q.gcContent,
+              hairpinDeltaG: q.hairpin?.deltaG ?? null,
+              hairpin3p: Boolean(q.hairpin?.involves3Prime),
+              selfDimerDeltaG: q.selfDimer?.deltaG ?? null,
+              selfDimer3p: Boolean(q.selfDimer?.involves3Prime),
+              longestHomopolymer: q.repeats?.longestRun?.length ?? 0,
+            }
+          : null;
+      g3Summary = `Fwd Tm ${qF?.tm}°C (${fSeq.length} nt) · Rev Tm ${qR?.tm}°C (${rSeq.length} nt)` +
+        (hetero ? ` · Hetero-dimer ΔG ${hetero.deltaG}` : '');
+      g3Metrics = {
+        forward: compactQc(qF),
+        reverse: compactQc(qR),
+        heteroDimer: hetero
+          ? {
+              deltaG: hetero.deltaG,
+              length: hetero.length,
+              involves3Prime: Boolean(hetero.involves3Prime),
+              flagged: Boolean(hetero.flagged),
+            }
+          : null,
+      };
+    }
+    checks.push({
+      gate: 'G3_primer_thermodynamics',
+      name: 'Primer Thermodynamics & Dimer QC',
+      status: g3Status,
+      summary: g3Summary,
+      metrics: g3Metrics,
+    });
+
+    // -------------------------------------------------------------------------
+    // Gate 4: Digest, ligation & Golden Gate fidelity
+    // -------------------------------------------------------------------------
+    let g4Status = 'pass';
+    let g4Summary = 'Enzyme & ligation checks passed.';
+    const g4Metrics = {};
+
+    if (method === 'golden_gate' || construct.fidelityScore !== undefined) {
+      g4Metrics.fidelityScore = construct.fidelityScore;
+      g4Metrics.overhangs = construct.overhangs;
+      g4Metrics.residualSiteCount = construct.residualSiteCount;
+      if ((construct.internalSites || []).length > 0) {
+        g4Status = 'fail';
+        addDiag(
+          'INTERNAL_TYPE_IIS_SITE',
+          'G4_digest_ligation_fidelity',
+          'fail',
+          `Internal ${construct.enzyme} site(s) detected in ${construct.internalSites.map(s => s.part).join(', ')}.`,
+          'Run synonymous domestication on internal Type IIS sites or switch Type IIS enzyme.',
+          { internalSites: construct.internalSites, enzyme: construct.enzyme }
+        );
+      }
+      if ((construct.residualSiteCount || 0) > 0) {
+        g4Status = 'fail';
+        addDiag(
+          'RESIDUAL_TYPE_IIS_SITE',
+          'G4_digest_ligation_fidelity',
+          'fail',
+          `Final Golden Gate construct retains ${construct.residualSiteCount} ${construct.enzyme} recognition site(s).`,
+          'Domesticate residual internal site or verify site orientation.',
+          { residualSiteCount: construct.residualSiteCount, enzyme: construct.enzyme }
+        );
+      }
+      if ((construct.palindromicOverhangs || []).length > 0) {
+        g4Status = 'fail';
+        addDiag(
+          'PALINDROMIC_OVERHANG',
+          'G4_digest_ligation_fidelity',
+          'fail',
+          `Palindromic Golden Gate overhang(s): ${construct.palindromicOverhangs.join(', ')}.`,
+          'Replace palindromic overhangs with non-palindromic high-fidelity 4-bp overhangs.',
+          { palindromicOverhangs: construct.palindromicOverhangs }
+        );
+      }
+      if ((construct.duplicateOverhangs || []).length > 0) {
+        g4Status = 'fail';
+        addDiag(
+          'DUPLICATE_OVERHANG',
+          'G4_digest_ligation_fidelity',
+          'fail',
+          `Duplicate Golden Gate overhang(s): ${construct.duplicateOverhangs.join(', ')}.`,
+          'Assign distinct orthogonal 4-bp overhangs to every junction.',
+          { duplicateOverhangs: construct.duplicateOverhangs }
+        );
+      }
+      if (Number.isFinite(construct.fidelityScore) && construct.fidelityScore < 85) {
+        g4Status = 'fail';
+        addDiag(
+          'LOW_GG_FIDELITY',
+          'G4_digest_ligation_fidelity',
+          'fail',
+          `Predicted Golden Gate ligation fidelity is ${construct.fidelityScore}% (< 85%).`,
+          'Replace overhangs with orthogonal NEB high-fidelity overhang set.',
+          { fidelityScore: construct.fidelityScore }
+        );
+      }
+      g4Summary = `Golden Gate (${construct.enzyme}): fidelity ${construct.fidelityScore}%, residual sites ${construct.residualSiteCount || 0}`;
+    } else if (method === 'restriction_insertion' || construct.ligationKind) {
+      if (insert?.sequence && Array.isArray(enzymes) && enzymes.length > 0) {
+        const internalCuts = Cloning.findCuts(insert.sequence, enzymes, db, { topology: 'linear' });
+        if (internalCuts.length > 0) {
+          g4Status = 'fail';
+          addDiag(
+            'INTERNAL_ENZYME_SITE',
+            'G4_digest_ligation_fidelity',
+            'fail',
+            `Insert contains ${internalCuts.length} internal ${[...new Set(internalCuts.map(c => c.enzyme))].join('/')} cut site(s).`,
+            'Switch to insert-safe MCS enzymes, domesticate insert, or switch to NEBuilder/Gibson assembly.',
+            { internalCuts }
+          );
+        }
+      }
+      if (construct.nonDirectional) {
+        if (g4Status === 'pass') g4Status = 'warn';
+        addDiag(
+          'NON_DIRECTIONAL_RISK',
+          'G4_digest_ligation_fidelity',
+          'warn',
+          'Cloning ends are non-directional (~50% reverse insertion risk).',
+          'Prefer two non-compatible sticky-end enzymes or seamless assembly.'
+        );
+      }
+      if (construct.vectorSelfLigationRisk) {
+        if (g4Status === 'pass') g4Status = 'warn';
+        addDiag(
+          'VECTOR_SELF_LIGATION_RISK',
+          'G4_digest_ligation_fidelity',
+          'warn',
+          'Linearized vector ends are mutually compatible (self-ligation risk).',
+          'Dephosphorylate linearized vector with rSAP/CIP or use two non-compatible enzymes.'
+        );
+      }
+      g4Summary = `Restriction ligation (${construct.ligationKind || 'sticky'})` +
+        (construct.nonDirectional ? ' · non-directional warning' : ' · directional');
+    }
+    checks.push({
+      gate: 'G4_digest_ligation_fidelity',
+      name: 'Digest & Ligation Fidelity',
+      status: g4Status,
+      summary: g4Summary,
+      metrics: g4Metrics,
+    });
+
+    // -------------------------------------------------------------------------
+    // Gate 5: Homology overlap junction quality (Gibson / NEBuilder / In-Fusion)
+    // -------------------------------------------------------------------------
+    let g5Status = 'pass';
+    let g5Summary = 'Not an overlap assembly.';
+    const g5Metrics = {};
+    if (Array.isArray(construct.junctions) && construct.junctions.length > 0 && construct.junctions[0].tm !== undefined) {
+      g5Metrics.junctions = construct.junctions;
+      for (const j of construct.junctions) {
+        if (Number.isFinite(j.tm) && j.tm < 45) {
+          g5Status = 'fail';
+          addDiag(
+            'OVERLAP_TM_LOW',
+            'G5_overlap_junctions',
+            'fail',
+            `Overlap ${j.from} → ${j.to} Tm is ${j.tm}°C (< 45°C).`,
+            'Extend homology arm length by 4–8 bp.',
+            { junction: j }
+          );
+        } else if (Number.isFinite(j.tm) && j.tm < 48) {
+          if (g5Status === 'pass') g5Status = 'warn';
+          addDiag(
+            'OVERLAP_TM_LOW',
+            'G5_overlap_junctions',
+            'warn',
+            `Overlap ${j.from} → ${j.to} Tm is ${j.tm}°C (< 48°C).`,
+            'Extend homology arm by 2–4 bp for stronger isothermal annealing.',
+            { junction: j }
+          );
+        } else if (Number.isFinite(j.tm) && j.tm > 72) {
+          if (g5Status === 'pass') g5Status = 'warn';
+          addDiag(
+            'OVERLAP_TM_HIGH',
+            'G5_overlap_junctions',
+            'warn',
+            `Overlap ${j.from} → ${j.to} Tm is ${j.tm}°C (> 72°C).`,
+            'Shorten homology arm slightly to avoid secondary structure.',
+            { junction: j }
+          );
+        }
+        if (j.hairpin?.flagged) {
+          const critical = j.hairpin.deltaG < -4.0;
+          if (critical) g5Status = 'fail';
+          else if (g5Status === 'pass') g5Status = 'warn';
+          addDiag(
+            'OVERLAP_HAIRPIN_CRITICAL',
+            'G5_overlap_junctions',
+            critical ? 'fail' : 'warn',
+            `Overlap ${j.from} → ${j.to} forms a hairpin (ΔG = ${j.hairpin.deltaG} kcal/mol).`,
+            'Slide homology overlap window or adjust arm length to disrupt hairpin.',
+            { junction: j }
+          );
+        }
+      }
+      g5Summary = `${construct.junctions.length} overlap junction(s): Tm ${construct.junctions.map(j => `${j.tm}°C`).join(', ')}`;
+    }
+    checks.push({
+      gate: 'G5_overlap_junctions',
+      name: 'Overlap Junction Thermodynamics',
+      status: g5Status,
+      summary: g5Summary,
+      metrics: g5Metrics,
+    });
+
+    // -------------------------------------------------------------------------
+    // Gate 6: Diagnostic digest & agarose gel distinguishability
+    // -------------------------------------------------------------------------
+    const gelService = new GelService(null, null);
+    const diagResult = this._findDiagnosticDigest(construct, vector, diagnosticEnzymes, db, Cloning, gelService);
+    let g6Status = 'pass';
+    let g6Summary = 'Diagnostic digest verified.';
+    if (diagResult) {
+      if (!diagResult.resolvable) {
+        g6Status = 'warn';
+        addDiag(
+          'DIAGNOSTIC_BANDS_UNRESOLVABLE',
+          'G6_diagnostic_gel',
+          'warn',
+          `Diagnostic digest (${diagResult.enzymes.join('+')}) produces closely spaced bands on ${diagResult.gelPercentage}% agarose.`,
+          'Adjust agarose gel percentage or choose an alternative diagnostic cutter.',
+          { diagnosticDigest: diagResult }
+        );
+      }
+      if (vector?.sequence && !diagResult.distinguishesFromEmptyVector) {
+        g6Status = 'warn';
+        addDiag(
+          'CANNOT_DISTINGUISH_EMPTY_VECTOR',
+          'G6_diagnostic_gel',
+          'warn',
+          `Diagnostic digest (${diagResult.enzymes.join('+')}) does not clearly distinguish construct from empty vector.`,
+          'Use an enzyme cutting inside both insert and vector backbone.'
+        );
+      }
+      g6Summary =
+        `${diagResult.enzymes.join('+')} on ${diagResult.gelPercentage}% gel: construct [${diagResult.constructBandsBp.join(', ')} bp]` +
+        (diagResult.emptyVectorBandsBp ? ` vs vector [${diagResult.emptyVectorBandsBp.join(', ')} bp]` : '');
+    } else {
+      g6Status = 'warn';
+      g6Summary = 'No suitable diagnostic restriction enzyme found among common cutters.';
+    }
+    checks.push({
+      gate: 'G6_diagnostic_gel',
+      name: 'Diagnostic Digest & Gel Resolvability',
+      status: g6Status,
+      summary: g6Summary,
+      metrics: diagResult,
+    });
+
+    const failCount = diagnostics.filter(d => d.severity === 'fail').length;
+    const warnCount = diagnostics.filter(d => d.severity === 'warn').length;
+    const passCount = checks.filter(c => c.status === 'pass').length;
+    const status = failCount > 0 ? 'fail' : warnCount > 0 ? 'warn' : 'pass';
+    const penaltyScore = failCount * 100 + warnCount * 10;
+
+    return {
+      status,
+      passed: failCount === 0,
+      failCount,
+      warnCount,
+      passCount,
+      penaltyScore,
+      checks,
+      diagnostics,
+      recommendedDiagnosticDigest: diagResult,
+      verifiedAt: new Date().toISOString(),
+    };
+  }
+
+  static _findDiagnosticDigest(construct, vector, explicitEnzymes, db, Cloning, gelService) {
+    const candidateSets =
+      Array.isArray(explicitEnzymes) && explicitEnzymes.length > 0
+        ? [explicitEnzymes]
+        : [
+            ['EcoRI'], ['BamHI'], ['HindIII'], ['XhoI'], ['PstI'], ['KpnI'],
+            ['SacI'], ['SalI'], ['EcoRV'], ['PvuII'], ['NcoI'], ['XbaI'],
+            ['EcoRI', 'HindIII'], ['BamHI', 'XhoI'],
+          ];
+
+    let best = null;
+    for (const enzymes of candidateSets) {
+      let cDigest;
+      try {
+        cDigest = Cloning.digest(construct.sequence, enzymes, {
+          topology: construct.topology,
+          database: db,
+          allowNoCuts: true,
+        });
+      } catch {
+        continue;
+      }
+      if (cDigest.events.length === 0 || cDigest.events.length > 6) continue;
+      const cSizes = cDigest.fragments.map(f => f.top.length).sort((a, b) => b - a);
+
+      let vSizes = null;
+      if (vector?.sequence) {
+        const vDigest = Cloning.digest(vector.sequence, enzymes, {
+          topology: vector.topology || 'circular',
+          database: db,
+          allowNoCuts: true,
+        });
+        vSizes = vDigest.fragments.map(f => f.top.length).sort((a, b) => b - a);
+      }
+
+      const maxFrag = Math.max(...cSizes, ...(vSizes || [0]));
+      const gelPercentage = maxFrag > 8000 ? 0.8 : maxFrag < 1500 ? 1.5 : 1.0;
+      const lanes = [{ label: 'Construct', fragments: cSizes, topology: 'linear' }];
+      if (vSizes) lanes.push({ label: 'Empty Vector', fragments: vSizes, topology: 'linear' });
+
+      const gelConfig = gelService._getGelConfig(gelPercentage);
+      const cBands = gelService._calculateBands(cSizes, gelConfig, { topology: 'linear' });
+      const res = gelService._analyzeLaneResolution(cBands, gelConfig);
+
+      let distinguishes = true;
+      if (vSizes) {
+        const vBands = gelService._calculateBands(vSizes, gelConfig, { topology: 'linear' });
+        const comp = gelService._compareLanes([
+          { label: 'Construct', bands: cBands },
+          { label: 'Empty Vector', bands: vBands },
+        ]);
+        distinguishes = Boolean(comp[0]?.distinguishable);
+      }
+
+      const score =
+        (res.resolvable ? 50 : 0) +
+        (res.inEffectiveRange ? 20 : 0) +
+        (distinguishes ? 40 : 0) +
+        (cSizes.length >= 2 && cSizes.length <= 4 ? 15 : 5) -
+        enzymes.length * 3;
+
+      if (!best || score > best.score) {
+        best = {
+          enzymes,
+          gelPercentage,
+          constructBandsBp: cSizes,
+          emptyVectorBandsBp: vSizes,
+          resolvable: res.resolvable,
+          inEffectiveRange: res.inEffectiveRange,
+          distinguishesFromEmptyVector: distinguishes,
+          score,
+        };
+      }
+      if (score >= 120) break;
+    }
+    return best;
+  }
+}
+
+if (typeof window !== 'undefined') window.CloningVerificationEngine = CloningVerificationEngine;
+if (typeof module !== 'undefined' && module.exports) module.exports = CloningVerificationEngine;

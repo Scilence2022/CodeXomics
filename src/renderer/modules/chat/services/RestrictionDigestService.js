@@ -97,7 +97,7 @@ class RestrictionDigestService {
   }
 
   async virtualDigest(params) {
-    const { enzymes, chromosome, start, end, sequence } = params;
+    const { enzymes, chromosome, start, end, sequence, topology: requestedTopology } = params;
 
     let seq = sequence;
     let chr = chromosome;
@@ -110,14 +110,16 @@ class RestrictionDigestService {
       (start !== undefined || end !== undefined)
     );
     const useCoords = hasExplicitCoords || sequence === undefined || sequence === null;
+    let fullRecordLength = 0;
 
     if (useCoords) {
       chr = chromosome || this.app.currentChromosome;
       if (!chr) {
         throw new Error('No chromosome specified and none currently selected');
       }
-      regionEnd = end || this.app.currentSequence?.[chr]?.length || 0;
-      seq = undefined;
+      fullRecordLength = this.app.currentSequence?.[chr]?.length || 0;
+      regionEnd = end || fullRecordLength || 0;
+      seq = await this.app.getSequenceForRegion(chr, regionStart, regionEnd);
     } else {
       seq = seq.replace(/\s/g, '').toUpperCase();
       if (!chr) {
@@ -126,35 +128,48 @@ class RestrictionDigestService {
       if (!regionEnd) {
         regionEnd = regionStart + seq.length;
       }
+      fullRecordLength = seq.length;
     }
 
     const sequenceLength = regionEnd - regionStart;
 
-    if (sequenceLength <= 0) {
+    if (sequenceLength <= 0 || !seq) {
       throw new Error(`Invalid region: ${chr}:${regionStart}-${regionEnd}`);
     }
+
+    // Resolve topology: explicit 'circular'/'linear', or auto-detect from loaded circular plasmid
+    // when digesting the full record.
+    const isFullRecord = regionStart === 0 && regionEnd === fullRecordLength;
+    const recordCircular = this.app?.sourceFeatures?.[chr]?.topology === 'circular';
+    const topology =
+      requestedTopology === 'circular' || requestedTopology === 'linear'
+        ? requestedTopology
+        : useCoords && isFullRecord && recordCircular
+          ? 'circular'
+          : 'linear';
+    const circular = topology === 'circular';
 
     const allCutEvents = [];
     const enzymeDetails = {};
 
     for (const enzymeName of enzymes) {
       const enzymeData = this._resolveEnzyme(enzymeName);
+      if (enzymeData.nicking) {
+        throw new Error(
+          `${enzymeData.name} is a catalog-only nicking enzyme. This analysis requires double-strand cuts.`
+        );
+      }
       enzymeDetails[enzymeName] = enzymeData;
 
-      const result = await this.findRestrictionSites({
-        enzyme: enzymeName,
-        chromosome: chr,
-        start: regionStart,
-        end: regionEnd,
-        sequence: seq,
-      });
+      const sites = this._findSitesInSequence(seq, enzymeData, regionStart, { circular });
 
-      for (const site of result.sites) {
+      for (const site of sites) {
         if (
-          site.topStrandCut < regionStart ||
-          site.bottomStrandCut < regionStart ||
-          site.topStrandCut > regionEnd ||
-          site.bottomStrandCut > regionEnd
+          !circular &&
+          (site.topStrandCut < regionStart ||
+            site.bottomStrandCut < regionStart ||
+            site.topStrandCut > regionEnd ||
+            site.bottomStrandCut > regionEnd)
         ) {
           continue;
         }
@@ -162,25 +177,31 @@ class RestrictionDigestService {
           position: site.position,
           topStrandCut: site.topStrandCut,
           bottomStrandCut: site.bottomStrandCut,
+          overhangSigned: site.overhangSigned ?? site.bottomStrandCut - site.topStrandCut,
           enzyme: enzymeName,
           strand: site.strand,
           recognitionSite: site.site,
           overhangType: enzymeData.overhangType,
           overhangLength: enzymeData.overhangLength,
+          spansOrigin: Boolean(site.spansOrigin),
         });
       }
     }
 
-    allCutEvents.sort((a, b) => a.topStrandCut - b.topStrandCut);
+    allCutEvents.sort((a, b) => a.topStrandCut - b.topStrandCut || a.bottomStrandCut - b.bottomStrandCut);
 
     const deduplicatedCuts = this._deduplicateCutSites(allCutEvents);
 
-    const fragments = this._calculateFragments(deduplicatedCuts, regionStart, regionEnd);
+    const fragments = this._calculateFragments(deduplicatedCuts, regionStart, regionEnd, {
+      circular,
+      sequence: seq,
+    });
 
     const stats = this._calculateDigestStats(fragments, sequenceLength);
 
     return {
       enzymes,
+      topology,
       enzymeDetails: Object.fromEntries(
         Object.entries(enzymeDetails).map(([name, data]) => [
           name,
@@ -288,34 +309,46 @@ class RestrictionDigestService {
     };
   }
 
-  _findSitesInSequence(sequence, enzymeData, offset) {
+  _findSitesInSequence(sequence, enzymeData, offset, { circular = false } = {}) {
     const sites = [];
     const { recognition, topCut, bottomCut } = enzymeData;
     const sequenceUpper = sequence.toUpperCase();
+    const n = sequenceUpper.length;
+    const recLen = recognition.length;
+    const searchSeq = circular && n >= recLen ? sequenceUpper + sequenceUpper.slice(0, recLen - 1) : sequenceUpper;
     const database = this.enzymeDb;
     const reverse = database?.reverseComplementIUPAC(recognition) ?? this._reverseComplement(recognition);
+    const mod = v => ((v % n) + n) % n;
 
     const collectSites = (motif, strand, topOffset, bottomOffset) => {
       const append = (index, site) => {
+        if (index >= n) return;
         const position = offset + index;
-        sites.push({
+        const rawTop = index + topOffset;
+        const rawBottom = index + bottomOffset;
+        const entry = {
           position,
           site,
           strand,
-          topStrandCut: position + topOffset,
-          bottomStrandCut: position + bottomOffset,
-        });
+          topStrandCut: circular ? offset + mod(rawTop) : offset + rawTop,
+          bottomStrandCut: circular ? offset + mod(rawBottom) : offset + rawBottom,
+        };
+        if (circular) {
+          entry.overhangSigned = rawBottom - rawTop;
+          entry.spansOrigin = index + recLen > n;
+        }
+        sites.push(entry);
       };
       if (database && /[^ACGT]/.test(motif)) {
         const regex = database.getIUPACRegex(motif);
         let match;
-        while ((match = regex.exec(sequenceUpper)) !== null) {
+        while ((match = regex.exec(searchSeq)) !== null) {
           append(match.index, match[0]);
           regex.lastIndex = match.index + 1;
         }
         return;
       }
-      for (let index = sequenceUpper.indexOf(motif); index !== -1; index = sequenceUpper.indexOf(motif, index + 1)) {
+      for (let index = searchSeq.indexOf(motif); index !== -1; index = searchSeq.indexOf(motif, index + 1)) {
         append(index, motif);
       }
     };
@@ -356,30 +389,114 @@ class RestrictionDigestService {
     return deduped;
   }
 
-  _calculateFragments(cutEvents, regionStart, regionEnd) {
+  _extractOverhangSeq(sequence, regionStart, cut, side, circular = false) {
+    if (!sequence || !cut) return '';
+    const diff = Number.isFinite(cut.overhangSigned) ? cut.overhangSigned : cut.bottomStrandCut - cut.topStrandCut;
+    if (diff === 0) return '';
+    const absLen = Math.abs(diff);
+    const n = sequence.length;
+    const relTop = cut.topStrandCut - regionStart;
+    const sliceSeq = (s, e) => {
+      if (!circular) return sequence.slice(Math.max(0, s), Math.min(n, e));
+      let out = '';
+      let pos = ((s % n) + n) % n;
+      let rem = e - s;
+      while (rem > 0) {
+        const take = Math.min(rem, n - pos);
+        out += sequence.slice(pos, pos + take);
+        rem -= take;
+        pos = 0;
+      }
+      return out;
+    };
+    const bases = diff > 0 ? sliceSeq(relTop, relTop + absLen) : sliceSeq(relTop - absLen, relTop);
+    if (side === 'left') {
+      return diff > 0 ? bases : this._reverseComplement(bases);
+    }
+    return diff > 0 ? this._reverseComplement(bases) : bases;
+  }
+
+  _calculateFragments(cutEvents, regionStart, regionEnd, { circular = false, sequence = '' } = {}) {
+    const seqLen = regionEnd - regionStart;
     const fragments = [];
+
+    if (circular) {
+      if (cutEvents.length === 0) {
+        return [
+          {
+            index: 1,
+            start: regionStart,
+            end: regionEnd,
+            length: seqLen,
+            circular: true,
+            wrapsOrigin: false,
+            leftEndType: 'circular',
+            rightEndType: 'circular',
+            leftOverhangSeq: '',
+            rightOverhangSeq: '',
+            rightOverhangLength: 0,
+            cutByLeft: 'uncut',
+            cutByRight: 'uncut',
+          },
+        ];
+      }
+      for (let i = 0; i < cutEvents.length; i++) {
+        const leftCut = cutEvents[i];
+        const rightCut = cutEvents[(i + 1) % cutEvents.length];
+        const singleCut = cutEvents.length === 1;
+        const wrapsOrigin = singleCut || rightCut.topStrandCut <= leftCut.topStrandCut;
+        const length = singleCut
+          ? seqLen
+          : wrapsOrigin
+            ? regionEnd - leftCut.topStrandCut + (rightCut.topStrandCut - regionStart)
+            : rightCut.topStrandCut - leftCut.topStrandCut;
+        if (length <= 0) continue;
+        fragments.push({
+          index: fragments.length + 1,
+          start: leftCut.topStrandCut,
+          end: rightCut.topStrandCut,
+          length,
+          circular: false,
+          wrapsOrigin,
+          leftEndType: leftCut.overhangType,
+          rightEndType: rightCut.overhangType,
+          leftOverhangLength: leftCut.overhangLength,
+          rightOverhangLength: rightCut.overhangLength,
+          leftOverhangSeq: this._extractOverhangSeq(sequence, regionStart, leftCut, 'left', true),
+          rightOverhangSeq: this._extractOverhangSeq(sequence, regionStart, rightCut, 'right', true),
+          cutByLeft: leftCut.enzymes || leftCut.enzyme,
+          cutByRight: rightCut.enzymes || rightCut.enzyme,
+        });
+      }
+      return fragments;
+    }
+
+    // Linear DNA: partition strictly along topStrandCut so fragment lengths sum exactly to sequenceLength.
     let lastEnd = regionStart;
+    let lastCut = null;
 
     for (const cut of cutEvents) {
-      const minCut = Math.min(cut.topStrandCut, cut.bottomStrandCut);
-      if (minCut > lastEnd) {
-        const fragmentLength = minCut - lastEnd;
+      const cutPos = cut.topStrandCut;
+      if (cutPos > lastEnd) {
         fragments.push({
           index: fragments.length + 1,
           start: lastEnd,
-          end: minCut,
-          length: fragmentLength,
-          leftEndType:
-            lastEnd === regionStart
-              ? 'origin'
-              : cutEvents.find(c => c.topStrandCut === lastEnd || c.bottomStrandCut === lastEnd)?.overhangType ||
-                'blunt',
+          end: cutPos,
+          length: cutPos - lastEnd,
+          circular: false,
+          wrapsOrigin: false,
+          leftEndType: lastCut ? lastCut.overhangType : 'origin',
           rightEndType: cut.overhangType,
+          leftOverhangLength: lastCut ? lastCut.overhangLength : 0,
           rightOverhangLength: cut.overhangLength,
+          leftOverhangSeq: lastCut ? this._extractOverhangSeq(sequence, regionStart, lastCut, 'left', false) : '',
+          rightOverhangSeq: this._extractOverhangSeq(sequence, regionStart, cut, 'right', false),
+          cutByLeft: lastCut ? lastCut.enzymes || lastCut.enzyme : 'origin',
           cutByRight: cut.enzymes || cut.enzyme,
         });
       }
-      lastEnd = Math.max(cut.topStrandCut, cut.bottomStrandCut);
+      lastEnd = cutPos;
+      lastCut = cut;
     }
 
     if (lastEnd < regionEnd) {
@@ -388,9 +505,15 @@ class RestrictionDigestService {
         start: lastEnd,
         end: regionEnd,
         length: regionEnd - lastEnd,
-        leftEndType: cutEvents.length > 0 ? cutEvents[cutEvents.length - 1].overhangType : 'origin',
+        circular: false,
+        wrapsOrigin: false,
+        leftEndType: lastCut ? lastCut.overhangType : 'origin',
         rightEndType: 'terminal',
+        leftOverhangLength: lastCut ? lastCut.overhangLength : 0,
         rightOverhangLength: 0,
+        leftOverhangSeq: lastCut ? this._extractOverhangSeq(sequence, regionStart, lastCut, 'left', false) : '',
+        rightOverhangSeq: '',
+        cutByLeft: lastCut ? lastCut.enzymes || lastCut.enzyme : 'origin',
         cutByRight: 'terminal',
       });
     }

@@ -368,6 +368,18 @@ Recent regression tests added:
 - Delegated tool routing was unified on `executeToolByName()` and `ToolExecutionService.execute()`.
 - Formatting updates across the codebase led to unit test failures in string-match assertions in `blast-tools-consistency.test.js`. The test was refactored to use robust regular expressions (`new RegExp(...)`) instead of rigid string containment checks (`toContain`), making tests resilient to line wrapping.
 
+## 14a. Autonomous Molecular Cloning & Closed-Loop Simulation
+
+- Core cloning engine modules live under `src/renderer/modules/cloning/`:
+  - `CloningArtifactStore.js` — session artifact store (`constructId` `cst_*` + SHA-256) with sidecar persistence (`persistToSidecar`/`loadFromSidecar`) and `openInBrowser()` (loads into genome browser, opens PlasmidView, auto-registers cloning primers into `PrimerManager`).
+  - `CloningStrategyPlanner.js` — vector MCS/unique-cutter profiling, strategy ranking, synonymous codon domestication (`domesticateSequence`), amino-acid mutation resolution (`resolveAminoAcidMutation`, e.g., `K42A`), and PCR-simulated Colony PCR + Sanger verification primer design (`designVerificationPrimers`).
+  - `CloningVerificationEngine.js` — deterministic 6-gate verifier (structure & reading frame, PCR off-target/self-priming specificity, primer/junction thermodynamics, digest/ligation/Golden Gate fidelity, essential backbone marker preservation, and diagnostic digest gel distinguishability).
+  - `ClosedLoopRefiner.js` — autonomous design → independent simulation → 6-gate verification → feedback-driven auto-repair loop supporting single-insert (`restriction_insertion`, `nebuilder`, `gibson`, `in_fusion`, `golden_gate`, `gateway_bp`, `gateway_lr`), multi-part 2–8 fragment assembly (`runMultiPart`), site-directed mutagenesis (`runMutagenesis`), and CRISPR sgRNA/linker oligo duplex cloning (`runOligoAnnealing`).
+  - `CloningProtocolGenerator.js` — deterministic wet-lab bench protocol (ng/pmol stoichiometries, PCR cycling, KLD/rSAP/PEG mitigations) and CSV oligo order sheet exporter.
+- `CloningService.js` (`src/renderer/modules/chat/services/CloningService.js`) exposes 11 tools in `tools_registry/cloning/` (`mcp_auto_expose: true`) plus `check_primer_dimer` in `tools_registry/primer_design/`, routed through `ToolExecutionService`, `AnalysisAgent` / `MultiAgentSystem`, MCP `ToolsIntegrator`, and CLI.
+- Multi-lane diagnostic gel simulation (`GelElectrophoresisService.js` + `GelRenderer.js`) renders all `lanes[]` side-by-side with conformation factors (`supercoiled`/`nicked`/`linear`).
+- Built-in Agent Skill: `.agent/skills/molecular_cloning.md` (registered in `.agent/skills/SKILL_REGISTRY.yaml`). User documentation: `docs/user-guides/MOLECULAR_CLONING.md`.
+
 ## 15. Common Commands
 
 ```bash
