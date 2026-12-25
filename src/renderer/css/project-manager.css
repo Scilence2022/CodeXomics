@@ -370,8 +370,46 @@ kbd {
   visibility: hidden;
 }
 .tree-icon .fa-folder,
-.tree-icon .fa-folder-open {
+.tree-icon .fa-folder-open,
+.folder-type-icon {
+  width: 15px;
+  text-align: center;
   color: var(--pm-accent);
+}
+.folder-custom-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  font-size: 13px;
+  line-height: 1;
+}
+.folder-type-genomes {
+  color: light-dark(#0f766e, #2dd4bf);
+}
+.folder-type-plasmids {
+  color: light-dark(#4f46e5, #818cf8);
+}
+.folder-type-annotations {
+  color: light-dark(#2563eb, #60a5fa);
+}
+.folder-type-variants {
+  color: light-dark(#7c3aed, #a78bfa);
+}
+.folder-type-reads {
+  color: light-dark(#0891b2, #22d3ee);
+}
+.folder-type-alignments {
+  color: light-dark(#db2777, #f472b6);
+}
+.folder-type-metadata {
+  color: light-dark(#d97706, #fbbf24);
+}
+.folder-type-analysis {
+  color: light-dark(#ea580c, #fb923c);
+}
+.folder-type-documents {
+  color: light-dark(#475569, #94a3b8);
 }
 .tree-label,
 .file-name,
@@ -1179,11 +1217,11 @@ dialog::backdrop {
   }
 }
 
-/* Internal project-catalog drag/drop (never a physical file move). */
-[data-file-id][draggable="true"] {
+/* Internal project drag/drop (moves project-owned files on disk). */
+[data-file-id][draggable='true'] {
   cursor: grab;
 }
-[data-file-id][draggable="true"]:active {
+[data-file-id][draggable='true']:active {
   cursor: grabbing;
 }
 .catalog-drop-target {

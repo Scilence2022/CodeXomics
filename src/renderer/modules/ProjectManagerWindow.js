@@ -487,10 +487,7 @@ class ProjectManagerWindow {
 
       const hasChildren = folderFiles.length > 0 || subFolders.length > 0;
 
-      const icon =
-        folder.custom && folder.icon && folder.icon !== '📁'
-          ? ProjectUtils.escapeHtml(folder.icon)
-          : `<i class="fa-${isExpanded ? 'solid fa-folder-open' : 'regular fa-folder'}"></i>`;
+      const icon = this.renderFolderIcon(folder, isExpanded);
 
       // Folder paths/names and file ids/names are user-controlled strings.
       // JSON payloads embedded in attributes are HTML-escaped; ids embedded
@@ -541,6 +538,14 @@ class ProjectManagerWindow {
       for (const file of index.files.get(parent) || []) html += this.renderTreeFileRow(file);
     }
     return html;
+  }
+
+  renderFolderIcon(folder, isExpanded = false) {
+    if (folder?.custom && folder.icon && folder.icon !== '📁') {
+      return `<span class="folder-custom-icon" aria-hidden="true">${ProjectUtils.escapeHtml(folder.icon)}</span>`;
+    }
+    const meta = ProjectUtils.getFolderIconMeta(folder, isExpanded);
+    return `<i class="${meta.iconClass}" aria-hidden="true"></i>`;
   }
 
   renderTreeFileRow(file) {
@@ -753,7 +758,7 @@ class ProjectManagerWindow {
       if (!folder.path?.length || !this.arraysEqual(folder.path.slice(0, -1), this.currentPath)) continue;
       const button = document.createElement('button');
       button.className = 'btn';
-      button.innerHTML = '<i class="fa-regular fa-folder" aria-hidden="true"></i><span class="file-name"></span>';
+      button.innerHTML = `${this.renderFolderIcon(folder, false)}<span class="file-name"></span>`;
       button.querySelector('span').textContent = folder.name;
       button.title = folder.name;
       button.dataset.projectFolderDrop = JSON.stringify(folder.path);
@@ -1649,11 +1654,7 @@ class ProjectManagerWindow {
         classification.documents.push(file);
       }
       // Sequencing data
-      else if (
-        fileType === 'fastq' ||
-        fileName.includes('read') ||
-        fileName.includes('seq')
-      ) {
+      else if (fileType === 'fastq' || fileName.includes('read') || fileName.includes('seq')) {
         classification.reads.push(file);
       }
       // Analysis results
@@ -2836,8 +2837,8 @@ ${Object.entries(stats.fileTypes)
       }
 
       if (targetFolder) {
-        const existing = this.currentProject.folders.find(folder =>
-          folder.path?.length === 1 && String(folder.path[0]).toLowerCase() === targetFolder[0]
+        const existing = this.currentProject.folders.find(
+          folder => folder.path?.length === 1 && String(folder.path[0]).toLowerCase() === targetFolder[0]
         );
         if (existing) targetFolder = existing.path;
       }
@@ -3179,7 +3180,8 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
     document.getElementById('filePreviewModal')?.remove();
     this.fileRelationships.clear();
     this.searchIndex.clear();
-    for (const id of ['createSubfolderModal', 'renameFileModal', 'addFilesModal', 'projectNotebookAssociationsModal']) this.closeModal(id);
+    for (const id of ['createSubfolderModal', 'renameFileModal', 'addFilesModal', 'projectNotebookAssociationsModal'])
+      this.closeModal(id);
   }
 
   removeProject(project) {
@@ -4088,7 +4090,8 @@ System Information:
       !session ||
       session.project !== this.currentProject ||
       this.projects.get(session.project.id) !== session.project
-    ) return null;
+    )
+      return null;
     const target = event.target;
     if (!target || !zone.contains(target)) return null;
     let row = target.closest?.('.tree-item-content');
@@ -4130,6 +4133,34 @@ System Information:
       this.catalogDropHighlight = destination.row;
       destination.row.classList.add('catalog-drop-target');
     }
+  }
+
+  isPathInsideProjectDir(filePath, project = this.currentProject) {
+    if (!filePath || !project?.dataFolderPath) return false;
+    const normalize = value => String(value).replace(/\\/g, '/').replace(/\/+$/, '');
+    const root = normalize(project.dataFolderPath);
+    const target = normalize(filePath);
+    if (!root || !target) return false;
+    const isWin = /^[A-Za-z]:/.test(root) || /^[A-Za-z]:/.test(target);
+    const a = isWin ? target.toLowerCase() : target;
+    const b = isWin ? root.toLowerCase() : root;
+    return a.startsWith(`${b}/`);
+  }
+
+  isFilePathSharedOutsideSet(filePath, excludedFiles, project = this.currentProject) {
+    if (!filePath) return false;
+    for (const other of this.projects.values()) {
+      if ([other.projectFilePath, other.xmlFilePath, other.filePath].includes(filePath)) return true;
+      if (
+        other.files?.some(
+          entry =>
+            !(other === project && excludedFiles.has(entry)) && this.getFileAbsolutePath(entry, other) === filePath
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   async finishCatalogFileDrag(event, zone) {
@@ -4175,21 +4206,103 @@ System Information:
       this.showNotification('Files are already in this folder.', 'info');
       return false;
     }
+
+    const changedFileSet = new Set(changed.map(({ file }) => file));
+    const targetFolderPath = destination.path.join('/');
     const modified = new Date().toISOString();
+    let movedCount = 0;
+    let movedOnDiskCount = 0;
+    let catalogOnlyCount = 0;
+    const failures = [];
+
     for (const { file } of changed) {
-      file.folder = destination.path.slice();
-      file.modified = modified;
+      const currentAbsPath = this.getFileAbsolutePath(file, session.project);
+      const shouldMoveOnDisk =
+        file.locationKind !== 'external' &&
+        Boolean(currentAbsPath) &&
+        this.isPathInsideProjectDir(currentAbsPath, session.project) &&
+        !this.isFilePathSharedOutsideSet(currentAbsPath, changedFileSet, session.project) &&
+        typeof window.electronAPI?.moveFileInProject === 'function';
+
+      if (shouldMoveOnDisk) {
+        let moveResult;
+        try {
+          moveResult = await window.electronAPI.moveFileInProject(currentAbsPath, session.project.id, targetFolderPath);
+        } catch (error) {
+          failures.push({ file, error: error.message });
+          continue;
+        }
+        if (!moveResult?.success || !moveResult.newPath) {
+          failures.push({ file, error: moveResult?.error || 'Could not move file on disk' });
+          continue;
+        }
+
+        const wasAbsolute =
+          typeof file.path === 'string' && (file.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(file.path));
+        if (wasAbsolute) {
+          file.path = moveResult.newPath;
+        } else if (moveResult.relativePath) {
+          file.path = moveResult.relativePath;
+        } else {
+          file.path = moveResult.newPath;
+        }
+        if (file.absolutePath) {
+          file.absolutePath = moveResult.newPath;
+        }
+        if (moveResult.fileName && moveResult.fileName !== file.name) {
+          file.name = moveResult.fileName;
+        }
+        file.folder = destination.path.slice();
+        file.modified = modified;
+        movedCount++;
+        if (moveResult.moved !== false) {
+          movedOnDiskCount++;
+        } else {
+          catalogOnlyCount++;
+        }
+      } else {
+        file.folder = destination.path.slice();
+        file.modified = modified;
+        movedCount++;
+        catalogOnlyCount++;
+      }
     }
-    // Catalog-only edit. Neither physical paths nor file references are changed.
+
+    if (!movedCount) {
+      const reason = failures[0]?.error ? ` ${failures[0].error}` : '';
+      this.showNotification(`Failed to move file(s).${reason}`, 'error');
+      return false;
+    }
+
     if (destination.path.length) this.expandedFolders.add(destination.path.join('/'));
-    const message = window.i18nManager?.copy?.('Moved {{count}} file(s) in the project (disk paths unchanged)', {
-      count: changed.length,
-    }) ?? `Moved ${changed.length} file(s) in the project (disk paths unchanged)`;
+
+    let message;
+    if (movedOnDiskCount > 0 && catalogOnlyCount === 0) {
+      message =
+        window.i18nManager?.copy?.('Moved {{count}} file(s) to the target folder', {
+          count: movedOnDiskCount,
+        }) ?? `Moved ${movedOnDiskCount} file(s) to the target folder`;
+    } else if (movedOnDiskCount > 0 && catalogOnlyCount > 0) {
+      message =
+        window.i18nManager?.copy?.('Moved {{moved}} file(s) on disk and updated {{catalog}} reference(s)', {
+          moved: movedOnDiskCount,
+          catalog: catalogOnlyCount,
+        }) ?? `Moved ${movedOnDiskCount} file(s) on disk and updated ${catalogOnlyCount} reference(s)`;
+    } else {
+      message =
+        window.i18nManager?.copy?.('Moved {{count}} file(s) in the project (disk paths unchanged)', {
+          count: movedCount,
+        }) ?? `Moved ${movedCount} file(s) in the project (disk paths unchanged)`;
+    }
+
     let saved = false;
     try {
       saved = await this.persistProjectEdit(message, session.project);
     } catch {
       // The local edits stay available, as with other unsaved catalog edits.
+    }
+    if (failures.length > 0) {
+      this.showNotification(`Failed to move ${failures.length} file(s): ${failures[0].error}`, 'warning');
     }
     if (!saved) this.showNotification('Move is unsaved. Use Save to retry.', 'warning');
     return saved;
@@ -4538,8 +4651,13 @@ System Information:
     }
     // Never reuse results after a project switch, close, deletion or a newer
     // explicit refresh. The local index does not select or resolve anything.
-    if (request !== this._notebookAssociationRequest || this.currentProject !== project ||
-        this.projects.get(targetId) !== project || modal.style.display === 'none') return;
+    if (
+      request !== this._notebookAssociationRequest ||
+      this.currentProject !== project ||
+      this.projects.get(targetId) !== project ||
+      modal.style.display === 'none'
+    )
+      return;
     body.replaceChildren();
     if (!result || !['indexed', 'unindexed'].includes(result.status)) {
       body.textContent = text('Local notebook association index unavailable.');
@@ -4552,9 +4670,14 @@ System Information:
     const entries = (Array.isArray(result.entries) ? result.entries : []).slice(0, 100);
     const list = document.createElement('ul');
     for (const entry of entries) {
-      if (typeof entry?.id !== 'string' || !/^notebook_[0-9a-f-]{36}$/.test(entry.id) ||
-          !Number.isSafeInteger(entry.revision) || entry.revision < 1 ||
-          !['indexed', 'missing'].includes(entry.availability)) continue;
+      if (
+        typeof entry?.id !== 'string' ||
+        !/^notebook_[0-9a-f-]{36}$/.test(entry.id) ||
+        !Number.isSafeInteger(entry.revision) ||
+        entry.revision < 1 ||
+        !['indexed', 'missing'].includes(entry.availability)
+      )
+        continue;
       const item = document.createElement('li');
       item.textContent = `${entry.id} · ${text('Revision')} ${entry.revision} · ${text(
         entry.availability === 'missing' ? 'Notebook unavailable' : 'Indexed local association'

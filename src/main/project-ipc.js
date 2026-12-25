@@ -513,36 +513,60 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
-  // Handle moving file within project
-  ipcMain.handle('moveFileInProject', async (event, currentPath, projectName, targetFolderPath) => {
+  // Handle moving file within project (physical filesystem move)
+  ipcMain.handle('moveFileInProject', async (event, currentPath, projectIdOrName, targetFolderPath) => {
     try {
       const safeCurrentPath = assertAllowedFileAccess(app, currentPath, {
         operation: 'move project file',
+        capability: FILE_CAPABILITIES.WRITE,
         mustExist: true,
+        resolvePhysical: true,
       });
-      const safeProjectName = assertSafeProjectSegment(projectName, 'name');
+      if (!fs.statSync(safeCurrentPath).isFile()) {
+        throw new Error('Select a regular file to move');
+      }
+
+      const activeProject = getCurrentProjectInfo();
+      let projectDir;
+      if (activeProject && projectIdOrName && activeProject.id === projectIdOrName) {
+        projectDir = getActiveProjectDirectory(projectIdOrName);
+      } else {
+        const safeProjectName = assertSafeProjectSegment(projectIdOrName, 'name');
+        const documentsPath = app.getPath('documents');
+        const projectsDir = path.join(documentsPath, 'GenomeExplorer Projects');
+        projectDir = assertAllowedFileAccess(app, path.join(projectsDir, safeProjectName), {
+          operation: 'move project file destination',
+          capability: FILE_CAPABILITIES.WRITE,
+          resolvePhysical: true,
+        });
+      }
+
+      // Only physically move files that live inside the project directory.
+      assertInsideRoot(projectDir, safeCurrentPath, 'source project file');
+
       const safeTargetFolderPath = assertSafeProjectRelativePath(targetFolderPath, 'target folder');
-
-      if (!fs.existsSync(safeCurrentPath)) {
-        return { success: false, error: 'Source file does not exist' };
-      }
-
-      // Fix: build the target path without an extra data directory
-      const documentsPath = app.getPath('documents');
-      const projectsDir = path.join(documentsPath, 'GenomeExplorer Projects');
-      const targetDir = assertAllowedFileAccess(app, path.join(projectsDir, safeProjectName, safeTargetFolderPath), {
-        operation: 'move project file destination',
-      });
-
-      // Ensure the target directory exists
-      if (!fs.existsSync(targetDir)) {
-        fs.mkdirSync(targetDir, { recursive: true });
-      }
+      const targetDir = assertProjectDestination(projectDir, safeTargetFolderPath);
 
       const fileName = path.basename(safeCurrentPath);
+      const currentDir = path.dirname(safeCurrentPath);
+      if (path.resolve(currentDir) === path.resolve(targetDir)) {
+        const relativePath = path.relative(projectDir, safeCurrentPath).split(path.sep).join('/');
+        return {
+          success: true,
+          newPath: safeCurrentPath,
+          relativePath,
+          fileName,
+          moved: false,
+          message: 'File is already in target folder',
+        };
+      }
+
+      // Ensure the target directory exists
+      fs.mkdirSync(targetDir, { recursive: true });
+
       const targetPath = path.join(targetDir, fileName);
 
-      // If the target file already exists, generate a new file name
+      // If the target file already exists, generate a unique file name
       let finalTargetPath = targetPath;
       let counter = 1;
       while (fs.existsSync(finalTargetPath)) {
@@ -552,11 +576,32 @@ function registerProjectIpcHandlers(deps) {
         counter++;
       }
 
-      // Move the file
-      fs.renameSync(safeCurrentPath, finalTargetPath);
+      assertProjectDestination(projectDir, path.relative(projectDir, finalTargetPath));
+
+      // Move the file on disk (with cross-device fallback)
+      try {
+        fs.renameSync(safeCurrentPath, finalTargetPath);
+      } catch (renameError) {
+        if (renameError?.code === 'EXDEV') {
+          fs.copyFileSync(safeCurrentPath, finalTargetPath, fs.constants.COPYFILE_EXCL);
+          fs.unlinkSync(safeCurrentPath);
+        } else {
+          throw renameError;
+        }
+      }
+
+      const finalFileName = path.basename(finalTargetPath);
+      const relativePath = path.relative(projectDir, finalTargetPath).split(path.sep).join('/');
 
       console.log(`✅ File moved from ${safeCurrentPath} to ${finalTargetPath}`);
-      return { success: true, newPath: finalTargetPath, message: 'File moved successfully' };
+      return {
+        success: true,
+        newPath: finalTargetPath,
+        relativePath,
+        fileName: finalFileName,
+        moved: true,
+        message: 'File moved successfully',
+      };
     } catch (error) {
       console.error('Error moving file:', error);
       return { success: false, error: error.message };

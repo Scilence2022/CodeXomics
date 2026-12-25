@@ -3877,6 +3877,8 @@
     "Standard folders added (existing files unchanged)": "已补齐标准文件夹（原有文件不变）",
     "Files changed while dragging; no files moved.": "拖拽期间文件记录发生变化，未移动任何文件。",
     "Files are already in this folder.": "文件已位于该文件夹。",
+    "Moved {{count}} file(s) to the target folder": "已将 {{count}} 个文件移动到目标文件夹",
+    "Moved {{moved}} file(s) on disk and updated {{catalog}} reference(s)": "已在磁盘移动 {{moved}} 个文件，并更新 {{catalog}} 个外部引用记录",
     "Moved {{count}} file(s) in the project (disk paths unchanged)": "已在项目中移动 {{count}} 个文件记录（磁盘路径不变）",
     "Move is unsaved. Use Save to retry.": "移动尚未保存，请点击保存重试。",
     "Local Notebook Associations": "本地笔记本关联",
