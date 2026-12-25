@@ -247,7 +247,10 @@ class ChatManager {
     if (!this.services.transcript) {
       const ServiceClass =
         (typeof window !== 'undefined' && window.ConversationTranscriptService) ||
-        (typeof globalThis !== 'undefined' && globalThis.ConversationTranscriptService);
+        (typeof globalThis !== 'undefined' && globalThis.ConversationTranscriptService) ||
+        (typeof module !== 'undefined' && module.exports
+          ? require('./chat/services/ConversationTranscriptService.js')
+          : null);
       if (!ServiceClass) throw new Error('ConversationTranscriptService is required before ChatManager');
       this.services.transcript = new ServiceClass(this.app, this);
     }
