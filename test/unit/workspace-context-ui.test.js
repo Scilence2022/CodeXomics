@@ -42,10 +42,30 @@ describe('Workspace context display describes scope, not inferred data access', 
     expect(q('[data-window-id="document-fixture"]').dataset.contextStatus).toBe('not_queried');
     expect(q('[data-window-id="inactive-fixture"]').dataset.contextStatus).toBe('out_of_scope');
     expect(q('#workspaceScopeHint').textContent).toContain('Read-only document');
-    expect(q('#workspaceScopeHint').textContent).not.toContain('Verified empty');
+    expect(q('#workspaceScopeHint').textContent).not.toContain('Cached context: empty result');
     q('[data-window-id="document-fixture"]').click();
     expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
     expect(host.ipc.invoke).not.toHaveBeenCalled();
+  });
+
+  it('labels cached context separately from the visible tab without querying or changing scope', () => {
+    scope.activeWindowId = inactive.windowId;
+    scope.activeContext = { kind: 'genome', contextId: inactive.windowId };
+    host.renderScopeBar();
+    expect(q('#workspaceCurrentTab').textContent).toContain('Cached context: empty result');
+    expect(q('#workspaceCurrentTab').title).toContain('not proof of a running request');
+    expect(q('#workspaceScopeSelectionHelp').textContent).toContain('recorded scope of a running request');
+    expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
+    expect(host.ipc.invoke).not.toHaveBeenCalled();
+  });
+
+  it('explains an existing ignored scope-mode click without changing the running request', () => {
+    host.chatManager.conversationState = { isProcessing: true };
+    q('[data-scope-mode="all"]').click();
+    expect(host.showToast).toHaveBeenCalledWith('Scope unchanged: a request is in progress.', 'info');
+    expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
+    expect(host.ipc.invoke).not.toHaveBeenCalled();
+    expect(scope.mode).toBe('active');
   });
 
   it('shows preference sync uncertainty without changing scope or the selected mode', () => {
