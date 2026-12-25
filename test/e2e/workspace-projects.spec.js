@@ -457,7 +457,7 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     const finish = () => chat.evaluate(() => window.testIntentTurn);
     const stored = () => genome.evaluate(() => window.genomeBrowser.configManager.get('viewStates', []));
     const dialog = chat.getByRole('dialog', { name: 'Approve proposed tool actions?' });
-    const permission = chat.getByRole('combobox', { name: 'Tool permissions' });
+    const permission = chat.getByRole('combobox', { name: 'Confirmation preference' });
     await expect(permission).toBeVisible();
     await expect(permission).toBeEnabled();
     await expect(permission).toHaveValue('risk');
@@ -554,7 +554,7 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
 
     await app.close();
     const reopened = await launch(false);
-    await expect(reopened.getByRole('combobox', { name: 'Tool permissions' })).toHaveValue('full');
+    await expect(reopened.getByRole('combobox', { name: 'Confirmation preference' })).toHaveValue('full');
   });
 });
 

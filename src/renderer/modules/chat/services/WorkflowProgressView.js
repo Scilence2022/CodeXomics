@@ -87,7 +87,7 @@ class WorkflowProgressView {
       read_only: 'Read only',
       ask: 'Ask before changes',
       risk: 'Ask by risk',
-      full: 'Full access (ChatBox prompts off)',
+      full: 'No confirmation prompts',
       unknown: 'Unknown',
     };
     const scopeLabels = {
@@ -122,7 +122,7 @@ class WorkflowProgressView {
     row('Request outcome', labelFor('requestOutcome', statuses.requestOutcome(receipt.status, receipt.stopCode)));
     row('Request source', this.choice(sourceLabels, receipt.source));
     row('Observed round / limit', `${this.number(receipt.round)} / ${this.number(receipt.maxRounds)}`);
-    row('Recorded approval mode', this.choice(modeLabels, receipt.permissionMode));
+    row('Recorded confirmation preference', this.choice(modeLabels, receipt.permissionMode));
     row(
       'Recorded scope / targets',
       `${this.choice(scopeLabels, receipt.scope?.mode)} / ${this.number(receipt.scope?.targetCount)}`
