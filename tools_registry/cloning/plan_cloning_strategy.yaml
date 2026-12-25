@@ -26,15 +26,21 @@ parameters:
   type: object
   properties:
     vector:
-      description: 'Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use active record.'
+      description: 'Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }). Supports passing a plasmid GenBank/FASTA filePath directly. Omit to use active record.'
       oneOf:
         - type: string
         - type: object
+    vectorFilePath:
+      type: string
+      description: 'Convenience alias: absolute path to a plasmid GenBank (.gb/.gbk) or FASTA file.'
     insert:
-      description: 'Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).'
+      description: 'Insert SequenceRef ({ filePath + geneName, geneName, chromosome, constructId, or sequence }).'
       oneOf:
         - type: string
         - type: object
+    insertFilePath:
+      type: string
+      description: 'Convenience alias: absolute path to a genome/sequence GenBank (.gb/.gbk) or FASTA file (combine with insertGeneName).'
     insertGeneName:
       type: string
       description: 'Convenience alias for insert gene name.'

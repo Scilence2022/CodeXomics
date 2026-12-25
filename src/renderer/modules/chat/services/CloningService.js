@@ -64,9 +64,9 @@ class CloningService {
     return this._store;
   }
 
-  _resolveRef(ref, fallbackFieldName = 'record') {
+  async _resolveRef(ref, fallbackFieldName = 'record', toolName = 'design_and_verify_cloning') {
     try {
-      return this.store.resolveSequenceRef(ref, this.app);
+      return await this.store.resolveSequenceRefAsync(ref, this.app, { toolName });
     } catch (error) {
       throw new Error(`Failed to resolve ${fallbackFieldName}: ${error.message}`);
     }
@@ -76,21 +76,31 @@ class CloningService {
 
   async planCloningStrategy(params = {}) {
     const { CloningStrategyPlanner } = this._getModules();
-    const vectorRef = params.vector || (params.vectorChromosome ? { chromosome: params.vectorChromosome } : null);
+    const vectorRef =
+      params.vector ||
+      (params.vectorFilePath
+        ? { filePath: params.vectorFilePath }
+        : params.vectorChromosome
+          ? { chromosome: params.vectorChromosome }
+          : null);
     const insertRef =
       params.insert ||
-      (params.insertGeneName
-        ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
-        : params.insertSequence
-          ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
-          : null);
+      (params.insertFilePath && params.insertGeneName
+        ? { filePath: params.insertFilePath, geneName: params.insertGeneName }
+        : params.insertFilePath
+          ? { filePath: params.insertFilePath }
+          : params.insertGeneName
+            ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
+            : params.insertSequence
+              ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
+              : null);
 
     if (!insertRef) {
-      throw new Error('insert (or insertGeneName / insertSequence) is required.');
+      throw new Error('insert (or insertGeneName / insertSequence / insertFilePath) is required.');
     }
 
-    const vector = this._resolveRef(vectorRef, 'vector');
-    const insert = this._resolveRef(insertRef, 'insert');
+    const vector = await this._resolveRef(vectorRef, 'vector', 'plan_cloning_strategy');
+    const insert = await this._resolveRef(insertRef, 'insert', 'plan_cloning_strategy');
 
     return CloningStrategyPlanner.planStrategy({
       vector,
@@ -115,7 +125,7 @@ class CloningService {
     if (!insertRef) {
       throw new Error('insert (or geneName / insertSequence) is required.');
     }
-    const insert = this._resolveRef(insertRef, 'insert');
+    const insert = await this._resolveRef(insertRef, 'insert', 'design_cloning_primers');
     const db = CloningOperations.enzymeDatabase();
 
     let leftRecognition = params.leftRecognition;
@@ -173,10 +183,10 @@ class CloningService {
     const parentIds = [];
     let ctx = { browser: this.app };
 
-    // Resolve template / vector context cleanly from constructId, chromosome, or direct sequence
+    // Resolve template / vector context cleanly from constructId, chromosome, filePath, or direct sequence
     if (params.template || params.vector || params.chromosome || params.constructId) {
       const ref = params.template || params.vector || { constructId: params.constructId, chromosome: params.chromosome };
-      const resolved = this._resolveRef(ref, 'template/vector');
+      const resolved = await this._resolveRef(ref, 'template/vector', 'simulate_cloning');
       ctx = {
         ...ctx,
         sequence: resolved.sequence,
@@ -186,7 +196,7 @@ class CloningService {
       };
       if (resolved.sourceType === 'artifact' && resolved.sourceId) parentIds.push(resolved.sourceId);
     } else if (this.app?.currentChromosome && this.app?.currentSequence?.[this.app.currentChromosome]) {
-      const resolved = this._resolveRef(null, 'active record');
+      const resolved = await this._resolveRef(null, 'active record', 'simulate_cloning');
       ctx = {
         ...ctx,
         sequence: resolved.sequence,
@@ -198,7 +208,7 @@ class CloningService {
 
     // Resolve insert if supplied as SequenceRef
     if (params.insert) {
-      const resolvedIns = this._resolveRef(params.insert, 'insert');
+      const resolvedIns = await this._resolveRef(params.insert, 'insert', 'simulate_cloning');
       inputs.insertSequence = resolvedIns.sequence;
       inputs.insertFeatures = resolvedIns.features;
       if (resolvedIns.topology === 'circular') inputs.insertTopology = 'circular';
@@ -208,19 +218,26 @@ class CloningService {
     // Resolve parts / fragments array of SequenceRefs for Golden Gate / Gibson / NEBuilder / In-Fusion / Ligation
     const rawParts = params.parts || params.fragments || inputs.parts || inputs.fragments;
     if (Array.isArray(rawParts)) {
-      const resolvedParts = rawParts.map((part, idx) => {
-        if (typeof part === 'string' && !this.store.get(part) && !this.app?.currentSequence?.[part]) {
-          return part;
-        }
-        const resolved = this._resolveRef(part, `part ${idx + 1}`);
-        if (resolved.sourceType === 'artifact' && resolved.sourceId) parentIds.push(resolved.sourceId);
-        return {
-          name: (typeof part === 'object' && part?.name) || resolved.name,
-          sequence: resolved.sequence,
-          topology: (typeof part === 'object' && part?.topology) || resolved.topology,
-          features: resolved.features,
-        };
-      });
+      const resolvedParts = await Promise.all(
+        rawParts.map(async (part, idx) => {
+          if (
+            typeof part === 'string' &&
+            !this.store.get(part) &&
+            !this.app?.currentSequence?.[part] &&
+            !/\.(?:gb|gbk|genbank|fa|fasta|fna)(?:\.gz)?$/i.test(part.trim())
+          ) {
+            return part;
+          }
+          const resolved = await this._resolveRef(part, `part ${idx + 1}`, 'simulate_cloning');
+          if (resolved.sourceType === 'artifact' && resolved.sourceId) parentIds.push(resolved.sourceId);
+          return {
+            name: (typeof part === 'object' && part?.name) || resolved.name,
+            sequence: resolved.sequence,
+            topology: (typeof part === 'object' && part?.topology) || resolved.topology,
+            features: resolved.features,
+          };
+        })
+      );
       if (operation === 'golden_gate') inputs.parts = resolvedParts;
       else inputs.fragments = resolvedParts;
     }
@@ -315,11 +332,11 @@ class CloningService {
     if (!constructRef) {
       throw new Error('constructId (or construct sequence reference) is required.');
     }
-    const resolved = this._resolveRef(constructRef, 'construct');
+    const resolved = await this._resolveRef(constructRef, 'construct', 'verify_cloning_construct');
     const artifact = params.constructId ? this.store.get(params.constructId) : null;
 
-    const vector = params.vector ? this._resolveRef(params.vector, 'vector') : null;
-    const insert = params.insert ? this._resolveRef(params.insert, 'insert') : null;
+    const vector = params.vector ? await this._resolveRef(params.vector, 'vector', 'verify_cloning_construct') : null;
+    const insert = params.insert ? await this._resolveRef(params.insert, 'insert', 'verify_cloning_construct') : null;
 
     const constructPayload = {
       sequence: resolved.sequence,
@@ -360,8 +377,14 @@ class CloningService {
 
   async designAndVerifyCloning(params = {}) {
     const { ClosedLoopRefiner, CloningProtocolGenerator } = this._getModules();
-    const vectorRef = params.vector || (params.vectorChromosome ? { chromosome: params.vectorChromosome } : null);
-    const vector = this._resolveRef(vectorRef, 'vector');
+    const vectorRef =
+      params.vector ||
+      (params.vectorFilePath
+        ? { filePath: params.vectorFilePath }
+        : params.vectorChromosome
+          ? { chromosome: params.vectorChromosome }
+          : null);
+    const vector = await this._resolveRef(vectorRef, 'vector', 'design_and_verify_cloning');
 
     // Mode 0: Closed-loop Oligo Annealing (CRISPR sgRNA / shRNA / short linker duplex cloning)
     if (params.method === 'oligo_annealing' || params.spacerSequence) {
@@ -520,14 +543,16 @@ class CloningService {
 
     // Mode B: Closed-loop Multi-Part Assembly (2..8 parts into vector)
     if (Array.isArray(params.parts) && params.parts.length >= 2) {
-      const resolvedParts = params.parts.map((part, idx) => {
-        const resolved = this._resolveRef(part, `part ${idx + 1}`);
-        return {
-          name: (typeof part === 'object' && part?.name) || resolved.name || `part_${idx + 1}`,
-          sequence: resolved.sequence,
-          features: resolved.features,
-        };
-      });
+      const resolvedParts = await Promise.all(
+        params.parts.map(async (part, idx) => {
+          const resolved = await this._resolveRef(part, `part ${idx + 1}`, 'design_and_verify_cloning');
+          return {
+            name: (typeof part === 'object' && part?.name) || resolved.name || `part_${idx + 1}`,
+            sequence: resolved.sequence,
+            features: resolved.features,
+          };
+        })
+      );
       const multi = ClosedLoopRefiner.runMultiPart({
         vector,
         parts: resolvedParts,
@@ -610,18 +635,24 @@ class CloningService {
     // Mode C: Standard Single-Insert Closed-Loop Cloning
     const insertRef =
       params.insert ||
-      (params.insertGeneName
-        ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
-        : params.insertSequence
-          ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
-          : null);
+      (params.insertFilePath && params.insertGeneName
+        ? { filePath: params.insertFilePath, geneName: params.insertGeneName }
+        : params.insertFilePath
+          ? { filePath: params.insertFilePath }
+          : params.insertGeneName
+            ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
+            : params.insertSequence
+              ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
+              : null);
 
     if (!insertRef) {
-      throw new Error('insert (or insertGeneName / insertSequence), parts[], or mutationSpec is required.');
+      throw new Error('insert (or insertGeneName / insertSequence / insertFilePath), parts[], or mutationSpec is required.');
     }
 
-    const insert = this._resolveRef(insertRef, 'insert');
-    const pcrTemplate = params.pcrTemplate ? this._resolveRef(params.pcrTemplate, 'pcrTemplate') : null;
+    const insert = await this._resolveRef(insertRef, 'insert', 'design_and_verify_cloning');
+    const pcrTemplate = params.pcrTemplate
+      ? await this._resolveRef(params.pcrTemplate, 'pcrTemplate', 'design_and_verify_cloning')
+      : null;
 
     const loopResult = ClosedLoopRefiner.run({
       vector,
@@ -747,9 +778,11 @@ class CloningService {
   async designVerificationPrimers(params = {}) {
     const { CloningStrategyPlanner } = this._getModules();
     const constructRef = params.constructId ? { constructId: params.constructId } : params.construct || null;
-    const resolved = this._resolveRef(constructRef, 'construct');
+    const resolved = await this._resolveRef(constructRef, 'construct', 'design_verification_primers');
     const artifact = params.constructId ? this.store.get(params.constructId) : null;
-    const emptyVector = params.emptyVector ? this._resolveRef(params.emptyVector, 'emptyVector') : null;
+    const emptyVector = params.emptyVector
+      ? await this._resolveRef(params.emptyVector, 'emptyVector', 'design_verification_primers')
+      : null;
 
     const insertStart = params.insertStart ?? artifact?.metadata?.insertInterval?.start ?? 1;
     const insertEnd =
@@ -830,7 +863,7 @@ class CloningService {
           ? { constructId: params.constructId }
           : null;
     if (!seqRef) throw new Error('sequence, geneName, or constructId is required.');
-    const resolved = this._resolveRef(seqRef, 'coding sequence');
+    const resolved = await this._resolveRef(seqRef, 'coding sequence', 'domesticate_sequence');
     const enzymes = Array.isArray(params.enzymes)
       ? params.enzymes
       : String(params.enzymes || '')

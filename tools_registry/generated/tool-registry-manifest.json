@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-25T14:10:32.622Z",
-  "registryHash": "81f427a65d6fd62a67e4fc0b4f8d3a7d019ad20df3f55430b756648babf3526b",
+  "generatedAt": "2026-12-25T14:26:12.246Z",
+  "registryHash": "567f62e831433468845a7bf08636c7ef5adb6d7b777cb6b6bb6766292cce76ad",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4357,7 +4357,7 @@
         "type": "object",
         "properties": {
           "vector": {
-            "description": "Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use the currently active record.",
+            "description": "Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }). Supports passing a project plasmid GenBank/FASTA filePath directly without opening extra tabs. Omit to use the currently active record.",
             "oneOf": [
               {
                 "type": "string"
@@ -4367,8 +4367,12 @@
               }
             ]
           },
+          "vectorFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project plasmid GenBank (.gb/.gbk) or FASTA file."
+          },
           "insert": {
-            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "description": "Insert SequenceRef ({ filePath + geneName, geneName, chromosome, constructId, or sequence }). Supports { filePath: \"/path/to/genome.gbk\", geneName: \"lysC\" } directly.",
             "oneOf": [
               {
                 "type": "string"
@@ -4377,6 +4381,10 @@
                 "type": "object"
               }
             ]
+          },
+          "insertFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project GenBank (.gb/.gbk) or FASTA file containing the insert (combine with insertGeneName to extract a specific gene)."
           },
           "insertGeneName": {
             "type": "string",
@@ -5254,7 +5262,7 @@
         "type": "object",
         "properties": {
           "vector": {
-            "description": "Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use active record.",
+            "description": "Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }). Supports passing a plasmid GenBank/FASTA filePath directly. Omit to use active record.",
             "oneOf": [
               {
                 "type": "string"
@@ -5264,8 +5272,12 @@
               }
             ]
           },
+          "vectorFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a plasmid GenBank (.gb/.gbk) or FASTA file."
+          },
           "insert": {
-            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "description": "Insert SequenceRef ({ filePath + geneName, geneName, chromosome, constructId, or sequence }).",
             "oneOf": [
               {
                 "type": "string"
@@ -5274,6 +5286,10 @@
                 "type": "object"
               }
             ]
+          },
+          "insertFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a genome/sequence GenBank (.gb/.gbk) or FASTA file (combine with insertGeneName)."
           },
           "insertGeneName": {
             "type": "string",
@@ -37142,7 +37158,7 @@
         "type": "object",
         "properties": {
           "vector": {
-            "description": "Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use the currently active record.",
+            "description": "Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }). Supports passing a project plasmid GenBank/FASTA filePath directly without opening extra tabs. Omit to use the currently active record.",
             "oneOf": [
               {
                 "type": "string"
@@ -37152,8 +37168,12 @@
               }
             ]
           },
+          "vectorFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project plasmid GenBank (.gb/.gbk) or FASTA file."
+          },
           "insert": {
-            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "description": "Insert SequenceRef ({ filePath + geneName, geneName, chromosome, constructId, or sequence }). Supports { filePath: \"/path/to/genome.gbk\", geneName: \"lysC\" } directly.",
             "oneOf": [
               {
                 "type": "string"
@@ -37162,6 +37182,10 @@
                 "type": "object"
               }
             ]
+          },
+          "insertFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project GenBank (.gb/.gbk) or FASTA file containing the insert (combine with insertGeneName to extract a specific gene)."
           },
           "insertGeneName": {
             "type": "string",
@@ -38039,7 +38063,7 @@
         "type": "object",
         "properties": {
           "vector": {
-            "description": "Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use active record.",
+            "description": "Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }). Supports passing a plasmid GenBank/FASTA filePath directly. Omit to use active record.",
             "oneOf": [
               {
                 "type": "string"
@@ -38049,8 +38073,12 @@
               }
             ]
           },
+          "vectorFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a plasmid GenBank (.gb/.gbk) or FASTA file."
+          },
           "insert": {
-            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "description": "Insert SequenceRef ({ filePath + geneName, geneName, chromosome, constructId, or sequence }).",
             "oneOf": [
               {
                 "type": "string"
@@ -38059,6 +38087,10 @@
                 "type": "object"
               }
             ]
+          },
+          "insertFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a genome/sequence GenBank (.gb/.gbk) or FASTA file (combine with insertGeneName)."
           },
           "insertGeneName": {
             "type": "string",

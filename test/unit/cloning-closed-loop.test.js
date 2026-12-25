@@ -726,4 +726,67 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(Boolean(integrator.getToolByName('open_construct_in_tab'))).toBe(true);
     expect(isReadOnlyToolName('open_construct_in_tab')).toBe(false); // Mutates active browser view/primers
   });
+
+  it('Case 16 (Direct filePath GenBank Resolution): resolves circular plasmid and complement-strand gene directly from two separate GenBank files without opening extra tabs', async () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexomics-cloning-'));
+    try {
+      // Build a circular GenBank vector file and a linear bacterial genome GenBank file with a minus-strand CDS
+      const vecPath = path.join(tmpDir, 'mock_pBR322.gb');
+      const genomePath = path.join(tmpDir, 'mock_ecoli.gbk');
+      const targetCds = makeCds(110, 211, mcsEnzymes);
+      const rcCds = CloningOperations.reverseComplement(targetCds);
+      const flankL = makeDna(300, 212);
+      const flankR = makeDna(300, 213);
+      const genomeSeq = flankL + rcCds + flankR;
+      const geneStart = flankL.length + 1;
+      const geneEnd = flankL.length + rcCds.length;
+
+      const vecGb = CloningOperations.toGenBank({
+        name: 'pMock322',
+        topology: 'circular',
+        sequence: baseVec,
+        features: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }],
+      });
+      const genomeGb = [
+        `LOCUS       MOCK_ECOLI              ${genomeSeq.length} bp    DNA     linear   BCT 01-JAN-2026`,
+        'FEATURES             Location/Qualifiers',
+        `     CDS             complement(${geneStart}..${geneEnd})`,
+        '                     /gene="lysC"',
+        '                     /product="aspartate kinase III"',
+        'ORIGIN',
+        `        1 ${genomeSeq.toLowerCase()}`,
+        '//',
+      ].join('\n');
+
+      fs.writeFileSync(vecPath, vecGb, 'utf8');
+      fs.writeFileSync(genomePath, genomeGb, 'utf8');
+
+      // Empty browser (0 loaded files!) — CloningService resolves both directly from filePath!
+      const emptyApp = { currentChromosome: null, currentSequence: {}, currentAnnotations: {}, sourceFeatures: {} };
+      const service = new CloningService(emptyApp, null);
+
+      const plan = await service.planCloningStrategy({
+        vector: { filePath: vecPath },
+        insert: { filePath: genomePath, geneName: 'lysC' },
+      });
+      expect(plan.success).toBe(true);
+      expect(plan.vectorProfile.topology).toBe('circular');
+
+      const expectedProt = CloningStrategyPlanner.translateDNA(targetCds, 0).replace(/\*$/, '');
+      const res = await service.designAndVerifyCloning({
+        vector: { filePath: vecPath },
+        insert: { filePath: genomePath, geneName: 'lysC' },
+        method: 'auto',
+        expectedProtein: expectedProt,
+      });
+      expect(res.success).toBe(true);
+      expect(res.verification.passed).toBe(true);
+      expect(res.constructTopology).toBe('circular');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

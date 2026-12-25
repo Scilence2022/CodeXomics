@@ -159,7 +159,11 @@ agent_notes: |
   - Never hand-edit or concatenate DNA sequences in prose. Always use design_and_verify_cloning
     (or simulate_cloning + verify_cloning_construct) so sequence algebra, reading frames, primer
     dimers, and off-target amplicons are computed and verified deterministically.
-  - Prefer passing constructId or chromosome/geneName references rather than raw multi-kb DNA strings.
+  - When vector and insert live in two separate project files (e.g. a bacterial genome .gbk and a
+    plasmid .gb), DO NOT call create_genome_tab or repeatedly overwrite the active tab. Pass both
+    files directly to plan_cloning_strategy / design_and_verify_cloning via SequenceRefs:
+    vector: { filePath: "/path/to/PBR322.gb" }, insert: { filePath: "/path/to/ECOLI.gbk", geneName: "lysC" }.
+  - Prefer passing constructId, filePath, or chromosome/geneName references rather than raw multi-kb DNA strings.
   - Inspect cloning_result.iterations and cloning_result.verification.diagnostics: explain any
     automatic repairs performed (such as enzyme switching, synonymous domestication, frame padding,
     homology arm adjustment, or strategy escalation to NEBuilder HiFi).

@@ -36,15 +36,21 @@ parameters:
   type: object
   properties:
     vector:
-      description: 'Vector SequenceRef ({ chromosome, constructId, or sequence + topology }). Omit to use the currently active record.'
+      description: 'Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }). Supports passing a project plasmid GenBank/FASTA filePath directly without opening extra tabs. Omit to use the currently active record.'
       oneOf:
         - type: string
         - type: object
+    vectorFilePath:
+      type: string
+      description: 'Convenience alias: absolute path to a local/project plasmid GenBank (.gb/.gbk) or FASTA file.'
     insert:
-      description: 'Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).'
+      description: 'Insert SequenceRef ({ filePath + geneName, geneName, chromosome, constructId, or sequence }). Supports { filePath: "/path/to/genome.gbk", geneName: "lysC" } directly.'
       oneOf:
         - type: string
         - type: object
+    insertFilePath:
+      type: string
+      description: 'Convenience alias: absolute path to a local/project GenBank (.gb/.gbk) or FASTA file containing the insert (combine with insertGeneName to extract a specific gene).'
     insertGeneName:
       type: string
       description: 'Convenience alias for insert gene name in loaded annotations.'

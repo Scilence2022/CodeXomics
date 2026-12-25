@@ -16,6 +16,7 @@ class CloningArtifactStore {
     this.sidecarManager = options.sidecarManager || null;
     this.storageKey = 'cloningConstructs';
     this.artifacts = new Map();
+    this._parsedFileCache = new Map();
     this._serial = 0;
   }
 
@@ -305,6 +306,256 @@ class CloningArtifactStore {
     }
 
     return this._resolveActiveBrowserRecord(app);
+  }
+
+  /**
+   * Async SequenceRef resolver that additionally supports reading GenBank (.gb/.gbk/.genbank)
+   * and FASTA (.fa/.fasta/.fna) files directly from `ref.filePath` (or a file-path string)
+   * without overwriting or needing to open another browser tab.
+   *
+   * Supports:
+   *   - `{ filePath: '/path/to/PBR322.gb' }`
+   *   - `{ filePath: '/path/to/ECOLI.gbk', geneName: 'lysC', upstreamBp: 0, downstreamBp: 0 }`
+   *   - `{ filePath: '/path/to/ECOLI.gbk', start: 1, end: 1500 }`
+   *   - All synchronous SequenceRef forms (`constructId`, `chromosome`, `geneName`, `sequence`)
+   */
+  async resolveSequenceRefAsync(ref, app = null, { toolName = 'design_and_verify_cloning' } = {}) {
+    const looksLikeFilePath = str =>
+      typeof str === 'string' &&
+      /\.(?:gb|gbk|genbank|fa|fasta|fna)(?:\.gz)?$/i.test(str.trim()) &&
+      !this.get(str.trim()) &&
+      !app?.currentSequence?.[str.trim()];
+
+    if (typeof ref === 'string' && looksLikeFilePath(ref)) {
+      return await this._resolveFromFilePath({ filePath: ref.trim() }, toolName);
+    }
+    if (ref && typeof ref === 'object' && ref.filePath) {
+      return await this._resolveFromFilePath(ref, toolName);
+    }
+    return this.resolveSequenceRef(ref, app);
+  }
+
+  async _readSequenceFileText(filePath, toolName = 'design_and_verify_cloning') {
+    const cleanPath = String(filePath || '').trim();
+    if (!cleanPath) throw new Error('filePath is empty.');
+
+    // Hardened Electron renderer path: authorize read-only access via IPC, then read via readFile IPC
+    if (typeof window !== 'undefined' && window.electronAPI?.readFile) {
+      if (typeof window.electronAPI.authorizeFileLoad === 'function') {
+        const auth = await window.electronAPI.authorizeFileLoad(cleanPath, toolName);
+        if (auth && auth.success === false) {
+          throw new Error(auth.error || `File could not be authorized for read-only cloning access: ${cleanPath}`);
+        }
+      }
+      const res = await window.electronAPI.readFile(cleanPath);
+      if (!res?.success || typeof res.data !== 'string') {
+        throw new Error(res?.error || `Failed to read sequence file: ${cleanPath}`);
+      }
+      return res.data;
+    }
+
+    // Node / unit-test path
+    if (typeof require === 'function') {
+      const fs = require('fs');
+      return await fs.promises.readFile(cleanPath, 'utf8');
+    }
+    throw new Error(`No file reader available to load "${cleanPath}".`);
+  }
+
+  async _resolveFromFilePath(ref, toolName) {
+    const filePath = String(ref.filePath || '').trim();
+    let parsed = this._parsedFileCache.get(filePath);
+    if (!parsed) {
+      const text = await this._readSequenceFileText(filePath, toolName);
+      parsed = CloningArtifactStore.parseSequenceFileText(text, filePath);
+      if (this._parsedFileCache.size >= 12) {
+        const oldest = this._parsedFileCache.keys().next().value;
+        this._parsedFileCache.delete(oldest);
+      }
+      this._parsedFileCache.set(filePath, parsed);
+    }
+
+    // Build a lightweight virtual browser view so geneName / start-end extraction reuses exact logic
+    const virtualApp = {
+      currentChromosome: parsed.name,
+      currentSequence: { [parsed.name]: parsed.sequence },
+      currentAnnotations: { [parsed.name]: parsed.features },
+      sourceFeatures: { [parsed.name]: { topology: parsed.topology } },
+    };
+
+    if (ref.geneName || ref.featureName) {
+      const resolvedGene = this._resolveGeneFeature(virtualApp, ref.geneName || ref.featureName, parsed.name, {
+        upstreamBp: Number(ref.upstreamBp) || 0,
+        downstreamBp: Number(ref.downstreamBp) || 0,
+      });
+      return {
+        ...resolvedGene,
+        sourceFilePath: filePath,
+      };
+    }
+
+    if (ref.start !== undefined && ref.end !== undefined) {
+      const slice = this._resolveChromosomeRecord(virtualApp, parsed.name, ref.start, ref.end);
+      return { ...slice, sourceFilePath: filePath };
+    }
+
+    return {
+      sequence: parsed.sequence,
+      topology: ref.topology || parsed.topology,
+      name: ref.name || parsed.name,
+      features: parsed.features.map(f => ({ ...f })),
+      sourceType: 'file',
+      sourceId: filePath,
+      sourceFilePath: filePath,
+    };
+  }
+
+  /**
+   * Fast, deterministic GenBank & FASTA parser supporting multi-MB bacterial genomes
+   * (e.g., 25 MB E. coli GenBank) and circular plasmids (e.g., pBR322).
+   */
+  static parseSequenceFileText(text, filePath = 'sequence') {
+    const raw = String(text || '');
+    const trimmed = raw.trimStart();
+    const baseName =
+      String(filePath || 'sequence')
+        .split(/[\\/]/)
+        .pop()
+        .replace(/\.[^.]+$/, '') || 'sequence';
+
+    if (trimmed.startsWith('>')) {
+      const lines = raw.split(/\r?\n/);
+      const header = lines[0].slice(1).trim();
+      const name = header.split(/\s+/)[0] || baseName;
+      const topology = /circular/i.test(header) ? 'circular' : 'linear';
+      const chunks = [];
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.startsWith('>')) break; // first record
+        chunks.push(line.replace(/[^ACGTNacgtn]/g, ''));
+      }
+      const sequence = chunks.join('').toUpperCase();
+      if (!sequence) throw new Error(`FASTA file "${filePath}" contained no DNA bases.`);
+      return { name, sequence, topology, features: [] };
+    }
+
+    if (!/^LOCUS\s+/m.test(trimmed.slice(0, 512))) {
+      const cleaned = raw.replace(/[^ACGTNacgtn]/g, '').toUpperCase();
+      if (cleaned.length >= 12) {
+        return { name: baseName, sequence: cleaned, topology: 'linear', features: [] };
+      }
+      throw new Error(`Unrecognized sequence file format for "${filePath}". Expected GenBank or FASTA.`);
+    }
+
+    // Parse LOCUS line
+    const locusEnd = raw.indexOf('\n');
+    const locusLine = locusEnd === -1 ? raw : raw.slice(0, locusEnd);
+    const locusTokens = locusLine.trim().split(/\s+/);
+    const name = locusTokens[1] || baseName;
+    const topology = /\bcircular\b/i.test(locusLine) ? 'circular' : 'linear';
+
+    // Locate ORIGIN section cleanly without catastrophic regexes
+    const originMatch = /\r?\nORIGIN[^\r\n]*\r?\n/.exec(raw);
+    if (!originMatch) {
+      throw new Error(`GenBank file "${filePath}" is missing an ORIGIN sequence block.`);
+    }
+    const seqStart = originMatch.index + originMatch[0].length;
+    const endMarkerIdx = raw.indexOf('\n//', seqStart);
+    const seqBlock = endMarkerIdx === -1 ? raw.slice(seqStart) : raw.slice(seqStart, endMarkerIdx);
+    const sequence = seqBlock.replace(/[^ACGTNacgtn]/g, '').toUpperCase();
+    if (!sequence) {
+      throw new Error(`GenBank file "${filePath}" ORIGIN block contained no DNA bases.`);
+    }
+
+    // Parse FEATURES table (fast single-pass line scan)
+    const features = [];
+    const featHeaderMatch = /\r?\nFEATURES\s+Location\/Qualifiers[^\r\n]*\r?\n/.exec(raw.slice(0, originMatch.index));
+    if (featHeaderMatch) {
+      const featBlock = raw.slice(featHeaderMatch.index + featHeaderMatch[0].length, originMatch.index);
+      const lines = featBlock.split(/\r?\n/);
+      let current = null;
+      let lastQualKey = null;
+
+      const flushFeature = () => {
+        if (!current) return;
+        const loc = current.rawLocation.replace(/\s+/g, '');
+        const strand = loc.startsWith('complement(') ? -1 : 1;
+        const coords = [...loc.matchAll(/(\d+)\.\.>?(\d+)/g)];
+        let start = null;
+        let end = null;
+        if (coords.length > 0) {
+          start = Number(coords[0][1]);
+          end = Number(coords[coords.length - 1][2]);
+        } else {
+          const single = loc.match(/(\d+)/);
+          if (single) {
+            start = Number(single[1]);
+            end = start;
+          }
+        }
+        if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+          const quals = current.qualifiers;
+          const featName =
+            quals.gene || quals.locus_tag || quals.label || quals.product || quals.note || current.type;
+          features.push({
+            type: current.type,
+            name: String(featName),
+            start,
+            end,
+            strand,
+            qualifiers: quals,
+          });
+        }
+        current = null;
+        lastQualKey = null;
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line) continue;
+        // New feature key starts at col 5 (5 spaces + non-space key + spaces + location)
+        if (line.length > 21 && line.startsWith('     ') && line[5] !== ' ') {
+          flushFeature();
+          const type = line.slice(5, 21).trim();
+          const locPart = line.slice(21).trim();
+          // Skip 'source' mega-feature to keep feature array lean
+          if (type === 'source') {
+            current = null;
+            continue;
+          }
+          current = { type, rawLocation: locPart, qualifiers: {} };
+          lastQualKey = null;
+        } else if (current && line.startsWith('                     ')) {
+          const content = line.slice(21);
+          if (content.startsWith('/')) {
+            const eq = content.indexOf('=');
+            if (eq !== -1) {
+              const key = content.slice(1, eq).trim();
+              let val = content.slice(eq + 1).trim();
+              if (val.startsWith('"')) val = val.slice(1);
+              if (val.endsWith('"')) val = val.slice(0, -1);
+              if (key !== 'translation') {
+                current.qualifiers[key] = val;
+              }
+              lastQualKey = key;
+            } else {
+              const key = content.slice(1).trim();
+              current.qualifiers[key] = true;
+              lastQualKey = null;
+            }
+          } else if (lastQualKey === null) {
+            current.rawLocation += content.trim();
+          } else if (lastQualKey !== 'translation' && typeof current.qualifiers[lastQualKey] === 'string') {
+            let cont = content.trim();
+            if (cont.endsWith('"')) cont = cont.slice(0, -1);
+            current.qualifiers[lastQualKey] = `${current.qualifiers[lastQualKey]} ${cont}`.trim();
+          }
+        }
+      }
+      flushFeature();
+    }
+
+    return { name, sequence, topology, features };
   }
 
   _resolveActiveBrowserRecord(app) {
