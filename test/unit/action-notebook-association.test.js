@@ -108,11 +108,11 @@ describe('read-only local association index', () => {
     const request = {};
     const advance = () => queueMicrotask(() => {
       const row = rows[offset++];
-      if (!row) { request.result = null; request.onsuccess(); tx.oncomplete(); return; }
+      if (!row) {request.result = null; request.onsuccess(); tx.oncomplete(); return;}
       request.result = { primaryKey: row.key, value: row.value, continue: advance };
       request.onsuccess();
     });
-    const openCursor = vi.fn(() => { advance(); return request; });
+    const openCursor = vi.fn(() => {advance(); return request;});
     const metadata = { index: vi.fn(() => ({ openCursor })) };
     const projects = { get: vi.fn(), getKey: vi.fn(key => {
       const check = { result: key === rows[0].key ? key : undefined };

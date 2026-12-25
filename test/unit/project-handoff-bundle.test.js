@@ -84,10 +84,10 @@ describe.runIf(isBuiltin('node:sqlite'))('Portable Project Handoff Bundle & Defa
     }
     expect(await fs.readFile(sourceManifest, 'utf8')).toBe('original manifest');
     for (const alter of [
-      p => { p.project.id = 'foreign'; },
-      p => { p.chats = [{ projects: [{ id: 'source' }, { id: 'foreign' }] }]; },
-      p => { p.analyses = [{ projectIds: ['foreign'] }]; },
-      p => { p.memories = [{ scope: 'project', projectId: 'foreign' }]; },
+      p => {p.project.id = 'foreign';},
+      p => {p.chats = [{ projects: [{ id: 'source' }, { id: 'foreign' }] }];},
+      p => {p.analyses = [{ projectIds: ['foreign'] }];},
+      p => {p.memories = [{ scope: 'project', projectId: 'foreign' }];},
     ]) {
       const invalid = structuredClone(bundle);
       alter(invalid.payload);
