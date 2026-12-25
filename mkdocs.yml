@@ -97,6 +97,7 @@ nav:
       - Quick Start: user-guides/GETTING_STARTED.md
       - User Guide: user-guides/USER_GUIDE.md
       - Actions Workspace: user-guides/ACTIONS_WORKSPACE.md
+      - Independent Evidence Review: user-guides/INDEPENDENT_EVIDENCE_REVIEW.md
       - Agents & Smart Execution: user-guides/AGENTS_COLLABORATION_GUIDE.md
       - Plugin Marketplace: user-guides/PLUGIN_MARKETPLACE_GUIDE.md
       - MCP Server Integration: user-guides/MCP_SERVER_GUIDE.md
@@ -114,6 +115,7 @@ nav:
       - Memory and Knowledge Separation: developer-guides/MEMORY_KNOWLEDGE_SEPARATION.md
       - Build Instructions: developer-guides/build-instructions.md
       - Testing And Decomposition: developer-guides/TESTING_AND_DECOMPOSITION.md
+      - Review Metadata QA: developer-guides/REVIEW_METADATA_QA.md
       - Autonomous Annotation Workflow: developer-guides/AUTONOMOUS_ANNOTATION.md
       - Actions System:
           - Documentation: developer-guides/ACTIONS_SYSTEM_DOCUMENTATION.md

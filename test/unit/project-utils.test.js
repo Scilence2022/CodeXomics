@@ -257,5 +257,25 @@ describe('ProjectUtils', () => {
         expect(folder.path[0]).toBe(folder.path[0].toLowerCase());
       });
     });
+
+    it('maps every standard folder to a distinct semantic icon and falls back for custom folders', () => {
+      const icons = new Set();
+      for (const folder of ProjectUtils.DEFAULT_PROJECT_FOLDERS) {
+        const meta = ProjectUtils.getFolderIconMeta(folder, false);
+        expect(meta.isTyped).toBe(true);
+        expect(meta.category).toBe(folder.path[0]);
+        expect(meta.iconClass).toContain(`folder-type-${folder.path[0]}`);
+        icons.add(meta.iconClass);
+      }
+      expect(icons.size).toBe(ProjectUtils.DEFAULT_PROJECT_FOLDERS.length);
+
+      const collapsed = ProjectUtils.getFolderIconMeta({ name: 'Custom', path: ['custom'] }, false);
+      expect(collapsed.isTyped).toBe(false);
+      expect(collapsed.iconClass).toContain('fa-folder');
+
+      const expanded = ProjectUtils.getFolderIconMeta({ name: 'Custom', path: ['custom'] }, true);
+      expect(expanded.isTyped).toBe(false);
+      expect(expanded.iconClass).toContain('fa-folder-open');
+    });
   });
 });
