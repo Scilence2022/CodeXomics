@@ -123,6 +123,14 @@ class WorkflowProgressView {
     row('Request source', this.choice(sourceLabels, receipt.source));
     row('Observed round / limit', `${this.number(receipt.round)} / ${this.number(receipt.maxRounds)}`);
     row('Recorded confirmation preference', this.choice(modeLabels, receipt.permissionMode));
+    row('Preference observed at turn start', labelFor('preferenceObservation', receipt.preferenceObservation?.state));
+    if (receipt.preferenceObservation?.observedAt) {
+      row('Preference observation time', this.timestamp(receipt.preferenceObservation.observedAt));
+    }
+    row(
+      'Preference notification observation',
+      labelFor('preferenceNotification', receipt.preferenceObservation?.notification)
+    );
     row(
       'Recorded scope / targets',
       `${this.choice(scopeLabels, receipt.scope?.mode)} / ${this.number(receipt.scope?.targetCount)}`
@@ -139,6 +147,47 @@ class WorkflowProgressView {
     const reason = this.stopReason(receipt.stopCode);
     if (reason) row('Stop reason', reason);
     fragments.push(metadata);
+    const confirmations = Array.isArray(receipt.confirmationObservations)
+      ? receipt.confirmationObservations.slice(-5)
+      : [];
+    if (confirmations.length) {
+      const history = this.make('ul', 'workflow-progress-records');
+      history.setAttribute('aria-label', this.text('Recent confirmation observations'));
+      for (const entry of confirmations) {
+        history.append(
+          this.make(
+            'li',
+            null,
+            [labelFor('approval', entry?.status), this.number(entry?.count), this.timestamp(entry?.observedAt)].join(
+              ' · '
+            )
+          )
+        );
+      }
+      fragments.push(history);
+      const omitted =
+        Number.isSafeInteger(receipt.omittedConfirmationObservations) && receipt.omittedConfirmationObservations > 0
+          ? receipt.omittedConfirmationObservations
+          : 0;
+      const earlier = receipt.confirmationObservations.length - confirmations.length + omitted;
+      if (earlier > 0)
+        {fragments.push(
+          this.make(
+            'p',
+            'workflow-progress-note',
+            `${this.text('Earlier confirmation observations not shown')}: ${earlier}`
+          )
+        );}
+    } else {
+      fragments.push(this.make('p', 'workflow-progress-note', this.text('No confirmation observations recorded.')));
+    }
+    fragments.push(
+      this.make(
+        'p',
+        'workflow-progress-note',
+        this.text('Confirmation observations are local summaries, not authorization records.')
+      )
+    );
 
     const counters = this.make('div', 'workflow-progress-counts');
     counters.setAttribute('aria-label', this.text('Observed execution records'));

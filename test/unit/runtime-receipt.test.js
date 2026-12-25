@@ -61,6 +61,39 @@ describe('local runtime receipt contract', () => {
     expect(receipt.snapshot().records.every(record => record.status !== 'pending')).toBe(true);
   });
 
+  it('copies only neutral preference observation and bounded confirmation summaries', () => {
+    const preference = {
+      state: 'saved',
+      notification: 'sent_unverified',
+      observedAt: '2026-12-25T00:00:00.000Z',
+      privateValue: 'secret-marker',
+    };
+    const receipt = new RuntimeReceipt('neutral', 'chatbox', 'ask', preference);
+    preference.state = 'save_failed';
+    receipt.approval('pending', 1);
+    receipt.approval('pending', 1);
+    receipt.approval('declined', 1);
+    const first = receipt.snapshot();
+    expect(first.preferenceObservation).toEqual({
+      state: 'saved',
+      notification: 'sent_unverified',
+      observedAt: '2026-12-25T00:00:00.000Z',
+    });
+    expect(first.confirmationObservations.map(({ status, count }) => [status, count])).toEqual([
+      ['pending', 1],
+      ['declined', 1],
+    ]);
+    expect(JSON.stringify(first)).not.toContain('secret-marker');
+    for (let i = 0; i < 30; i++) receipt.approval('pending', i + 2);
+    const snapshot = receipt.snapshot();
+    expect(snapshot.confirmationObservations).toHaveLength(24);
+    expect(snapshot.omittedConfirmationObservations).toBe(8);
+    expect(snapshot.approval).toEqual({ status: 'pending', count: 31 });
+    expect(
+      RuntimeReceipt.preferenceObservation({ state: 'private', observedAt: 'private', notification: 'private' })
+    ).toEqual({ state: 'unknown', observedAt: null, notification: 'unknown' });
+  });
+
   it('bounds provider and round metadata, records only observed counts, and discards private details', () => {
     const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
     for (let i = 1; i <= 103; i++) {

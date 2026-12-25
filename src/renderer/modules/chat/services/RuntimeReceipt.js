@@ -8,6 +8,7 @@ class RuntimeReceipt {
   static MAX_ROUNDS = 100;
   static MAX_PROVIDER_ATTEMPTS = 100;
   static MAX_ACTIVITY_EVENTS_PER_ROUND = 3;
+  static MAX_CONFIRMATION_OBSERVATIONS = 24;
 
   static responseStops = [
     'stop',
@@ -226,7 +227,24 @@ class RuntimeReceipt {
     return { pending: 0, running: 0, blocked: 0, completed: 0, failed: 0, cancelled: 0, unknown: 0 };
   }
 
-  constructor(turnId, source, permissionMode) {
+  static preferenceObservation(value) {
+    const observedAt = value?.observedAt;
+    return {
+      state: RuntimeReceipt.pick(value?.state, ['loaded', 'default_displayed', 'saved', 'save_failed']),
+      observedAt:
+        typeof observedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(observedAt)
+          ? observedAt
+          : null,
+      notification: RuntimeReceipt.pick(value?.notification, [
+        'not_observed',
+        'pending',
+        'sent_unverified',
+        'unconfirmed',
+      ]),
+    };
+  }
+
+  constructor(turnId, source, permissionMode, preferenceObservation = null) {
     const now = new Date().toISOString();
     this.receipt = {
       version: 1,
@@ -239,7 +257,10 @@ class RuntimeReceipt {
       round: null,
       maxRounds: null,
       permissionMode: RuntimeReceipt.pick(permissionMode, ['read_only', 'ask', 'risk', 'full']),
+      preferenceObservation: RuntimeReceipt.preferenceObservation(preferenceObservation),
       approval: { status: 'not_requested', count: 0 },
+      confirmationObservations: [],
+      omittedConfirmationObservations: 0,
       scope: { mode: 'unknown', targetCount: null },
       coordination: 'unknown',
       stopCode: null,
@@ -413,6 +434,17 @@ class RuntimeReceipt {
       'unavailable',
     ]);
     this.receipt.approval = { status: approvedStatus, count: RuntimeReceipt.count(count) };
+    // Observe the existing confirmation summary updates only. No proposed tool identity,
+    // arguments, authorization rules, or confirmation contents belong in this projection.
+    const observations = this.receipt.confirmationObservations;
+    const last = observations.at(-1);
+    if (!last || last.status !== approvedStatus || last.count !== this.receipt.approval.count) {
+      observations.push({ ...this.receipt.approval, observedAt: new Date().toISOString() });
+      if (observations.length > RuntimeReceipt.MAX_CONFIRMATION_OBSERVATIONS) {
+        observations.shift();
+        this.receipt.omittedConfirmationObservations++;
+      }
+    }
     this.receipt.status = approvedStatus === 'pending' ? 'awaiting_approval' : 'running';
     this.touch();
   }

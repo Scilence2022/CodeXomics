@@ -170,6 +170,31 @@ describe('current ChatBox debug copy', () => {
     expect(result).not.toContain('private-error');
   });
 
+  it('exports a fixed preference observation and previous confirmation summaries without private values', () => {
+    const c = chat();
+    c.getRuntimeReceipt.mockReturnValue({
+      ...c.getRuntimeReceipt(),
+      preferenceObservation: {
+        state: 'saved',
+        observedAt: '2026-12-25T00:00:00.000Z',
+        notification: 'sent_unverified',
+        data: 'private-marker',
+      },
+      confirmationObservations: [
+        { status: 'pending', count: 1, observedAt: '2026-12-25T00:00:01.000Z' },
+        { status: 'declined', count: 1, observedAt: '2026-12-25T00:00:02.000Z', private: 'private-marker' },
+      ],
+      omittedConfirmationObservations: 4,
+    });
+    const result = ChatDebugReport.build(c, render(bubble('user', 'Inspect displayed status.')));
+    expect(result).toContain('Preference observed at turn start: Local save confirmed');
+    expect(result).toContain('Preference notification observation: Notification sent; receivers unverified');
+    expect(result).toContain('Confirmation observations (local summaries; not authorization records)');
+    expect(result).toContain('declined · count 1 · observed 2026-12-25T00:00:02.000Z');
+    expect(result).toContain('[Earlier confirmation observations omitted: 4]');
+    expect(result).not.toContain('private-marker');
+  });
+
   it('includes bounded actual round and transport metadata with unknown usage, excluding arbitrary payloads', () => {
     const c = chat();
     const receipt = c.getRuntimeReceipt();
