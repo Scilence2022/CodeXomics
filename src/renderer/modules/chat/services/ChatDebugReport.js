@@ -242,7 +242,11 @@ class ChatDebugReport {
           timestamp(record?.updatedAt) +
           (record?.status === 'failed'
             ? ' · error category ' +
-              pick(record?.errorCategory, ['unsupported_document_format', 'scope_target_missing'])
+              pick(record?.errorCategory, [
+                'unsupported_document_format',
+                'scope_target_missing',
+                'context_consistency_failed',
+              ])
             : '')
       );
     }
@@ -270,8 +274,9 @@ class ChatDebugReport {
       Number.isSafeInteger(receipt.omittedConfirmationObservations) && receipt.omittedConfirmationObservations > 0
         ? receipt.omittedConfirmationObservations
         : 0;
-    if (earlierConfirmations || omittedConfirmations)
-      {lines.push('[Earlier confirmation observations omitted: ' + (earlierConfirmations + omittedConfirmations) + ']');}
+    if (earlierConfirmations || omittedConfirmations) {
+      lines.push('[Earlier confirmation observations omitted: ' + (earlierConfirmations + omittedConfirmations) + ']');
+    }
 
     const responseStops = [
       'stop',

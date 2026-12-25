@@ -77,6 +77,7 @@
     "Proposed action not authorized": "拟议操作未获授权",
     "Proposed action target did not match": "拟议操作目标不匹配",
     "Scope target rejected": "范围目标不匹配",
+    "Data context consistency check failed": "数据上下文一致性检查失败",
     "Suppressed call candidates (retained rounds)": "被抑制的候选调用（保留轮次）",
     "Round counts observed / retained": "计数已观测轮次 / 保留轮次",
     "Configured permission is not an approval receipt.": "配置权限不等于授权凭据。",
