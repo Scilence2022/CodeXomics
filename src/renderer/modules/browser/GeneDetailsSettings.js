@@ -120,26 +120,28 @@ class GeneDetailsSettings {
   }
 
   // Save Gene Details Settings
-  static saveGeneDetailSettings(browser) {
+  static async saveGeneDetailSettings(browser) {
     const promptTextarea = document.getElementById('deepGeneResearchPrompt');
-    if (promptTextarea) {
-      browser.geneDetailSettings.deepGeneResearchPrompt = promptTextarea.value.trim();
-    }
+    const config = browser.configManager;
+    if (!promptTextarea || !config) return false;
 
-    // Save to configManager for persistence
-    if (browser.configManager) {
-      browser.configManager.set('geneDetailSettings', browser.geneDetailSettings);
+    const previous = config.get('geneDetailSettings', browser.geneDetailSettings);
+    const next = { ...browser.geneDetailSettings, deepGeneResearchPrompt: promptTextarea.value.trim() };
+    try {
+      await config.set('geneDetailSettings', next);
+      const result = await config.saveConfig({ requireMain: true });
+      if (result?.success !== true) throw new Error('Settings could not be saved');
+    } catch {
+      await config.set('geneDetailSettings', previous);
+      browser.showNotification('Could not save prompt template settings. Please try again.', 'error');
+      return false;
     }
-
-    // Close the modal
+    browser.geneDetailSettings = next;
     const modal = document.getElementById('geneDetailSettingsModal');
-    if (modal) {
-      modal.classList.remove('show');
-    }
-
-    // Show confirmation
-    browser.showNotification('Gene Details settings saved', 'success');
-    console.log('Gene Details settings saved:', browser.geneDetailSettings);
+    modal?.classList.remove('show');
+    window.settingsCenter?.markHostClean('geneDetails');
+    browser.showNotification('Prompt template settings saved', 'success');
+    return true;
   }
 
   // Reset Deep Gene Research prompt to default
@@ -150,6 +152,7 @@ class GeneDetailsSettings {
     const promptTextarea = document.getElementById('deepGeneResearchPrompt');
     if (promptTextarea) {
       promptTextarea.value = defaultPrompt;
+      promptTextarea.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
     browser.showNotification('Prompt reset to default', 'info');

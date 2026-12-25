@@ -362,6 +362,45 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
   color: var(--text-secondary);
 }
 
+.settings-center-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px var(--settings-inset);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.settings-center-subnav[hidden] {
+  display: none;
+}
+
+.settings-center-subnav button {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--settings-secondary-size);
+  cursor: pointer;
+}
+
+.settings-center-subnav button:hover,
+.settings-center-subnav button[aria-pressed='true'] {
+  border-color: var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.settings-center-subnav button[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+.settings-center-subnav button:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
 .settings-center-hosts {
   flex: 1 1 auto;
   min-height: 0;

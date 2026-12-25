@@ -234,6 +234,16 @@ class SettingsCenter {
       keywords: ['chat', 'streaming', 'thinking', 'tool calls', 'timeout', 'examples', '聊天', '对话'],
     },
     {
+      id: 'ai.promptTemplates',
+      parent: 'ai.chatbox',
+      group: 'ai',
+      host: 'geneDetails',
+      label: 'Prompt Templates',
+      icon: 'fa-file-lines',
+      description: 'Advanced settings for existing prompt templates.',
+      keywords: ['deep gene research', 'gene details', 'prompt', 'gene panel', '基因详情', '提示词', '模板'],
+    },
+    {
       id: 'ai.agents',
       group: 'ai',
       host: 'agents',
@@ -294,15 +304,6 @@ class SettingsCenter {
         '溯源',
         '写入策略',
       ],
-    },
-    {
-      id: 'view.geneDetails',
-      group: 'ai',
-      host: 'geneDetails',
-      label: 'Gene Details',
-      icon: 'fa-dna',
-      description: 'The prompt Deep Gene Research uses from the gene details panel.',
-      keywords: ['deep gene research', 'prompt', 'gene panel', '基因详情', '提示词'],
     },
     {
       id: 'ai.mcp',
@@ -492,6 +493,7 @@ class SettingsCenter {
     this.clearSearchButton = this.modal.querySelector('.settings-center-clear-search');
     this.sectionSelect = this.modal.querySelector('#settingsCenterSection');
     this.hostsContainer = this.modal.querySelector('#settingsCenterHosts');
+    this.subnav = this.modal.querySelector('#settingsCenterSubnav');
     this.paneTitle = this.modal.querySelector('#settingsCenterPaneTitle');
     this.paneDescription = this.modal.querySelector('#settingsCenterPaneDescription');
     this.paneIcon = this.modal.querySelector('#settingsCenterPaneIcon');
@@ -515,7 +517,7 @@ class SettingsCenter {
     const fragment = document.createDocumentFragment();
     this.sectionSelect.replaceChildren();
     for (const group of SettingsCenter.GROUPS) {
-      const panes = SettingsCenter.PANES.filter(pane => pane.group === group.id);
+      const panes = SettingsCenter.PANES.filter(pane => pane.group === group.id && !pane.parent);
       if (panes.length === 0) continue;
 
       const section = document.createElement('div');
@@ -566,7 +568,7 @@ class SettingsCenter {
       section.setAttribute('aria-label', label);
       section.querySelector('.settings-center-nav-heading').textContent = label;
     }
-    for (const pane of SettingsCenter.PANES) {
+    for (const pane of SettingsCenter.PANES.filter(pane => !pane.parent)) {
       const label = this.paneLabel(pane);
       this.nav.querySelector(`[data-pane="${pane.id}"] .settings-center-nav-label`).textContent = label;
       this.sectionSelect.querySelector(`option[value="${pane.id}"]`).textContent = label;
@@ -725,6 +727,10 @@ class SettingsCenter {
     });
     this.nav.addEventListener('keydown', event => this.onNavKeydown(event));
     this.sectionSelect.addEventListener('change', () => this.open(this.sectionSelect.value));
+    this.subnav.addEventListener('click', event => {
+      const button = event.target.closest('button[data-subpane]');
+      if (button) this.open(button.dataset.subpane);
+    });
 
     this.modal
       .querySelectorAll('.settings-center-close')
@@ -800,6 +806,8 @@ class SettingsCenter {
       skills: 'ai.skills',
       'tools.urls': 'tools.external',
       toolUrls: 'tools.external',
+      'view.geneDetails': 'ai.promptTemplates',
+      geneDetails: 'ai.promptTemplates',
     };
     const id = Object.hasOwn(aliases, paneId) ? aliases[paneId] : paneId;
     return SettingsCenter.PANES.find(pane => pane.id === id) || null;
@@ -879,7 +887,7 @@ class SettingsCenter {
   }
 
   isPaneOpen(paneId) {
-    return this.isOpen && this.activePaneId === paneId;
+    return this.isOpen && this.activePaneId === this.getPane(paneId)?.id;
   }
 
   /** Whether the window manages the modal with this id (for toggle_settings_modal). */
@@ -916,8 +924,9 @@ class SettingsCenter {
     this.activePaneId = pane.id;
     this.activeHost = hostId;
     this.renderPaneHeader(pane);
+    const navPaneId = pane.parent || pane.id;
     this.nav.querySelectorAll('.settings-center-nav-item').forEach(item => {
-      const isActive = item.dataset.pane === pane.id;
+      const isActive = item.dataset.pane === navPaneId;
       item.classList.toggle('active', isActive);
       item.tabIndex = isActive ? 0 : -1;
       if (isActive) item.setAttribute('aria-current', 'page');
@@ -927,7 +936,7 @@ class SettingsCenter {
       this.nav.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
     }
     for (const [id, element] of this.hostElements) element.hidden = id !== hostId;
-    this.sectionSelect.value = pane.id;
+    this.sectionSelect.value = navPaneId;
     const hostElement = this.hostElements.get(hostId);
     hostElement.dataset.pane = pane.id;
     this.rememberPane(pane.id);
@@ -1125,10 +1134,34 @@ class SettingsCenter {
 
   renderPaneHeader(pane) {
     const group = SettingsCenter.GROUPS.find(entry => entry.id === pane.group);
-    this.paneTitle.textContent = this.paneLabel(pane);
+    const parent = pane.parent ? this.getPane(pane.parent) : pane;
+    this.paneTitle.textContent = this.paneLabel(parent);
     this.paneDescription.textContent = this.t(`panes.${pane.id}.description`, pane.description || '');
     this.paneIcon.style.setProperty('--settings-center-icon-bg', group?.color || '#64748b');
-    this.paneIcon.innerHTML = `<i class="fas ${pane.icon}" aria-hidden="true"></i>`;
+    this.paneIcon.innerHTML = `<i class="fas ${parent.icon}" aria-hidden="true"></i>`;
+    this.renderSubnav(parent, pane);
+  }
+
+  renderSubnav(parent, activePane) {
+    const children = SettingsCenter.PANES.filter(pane => pane.parent === parent.id);
+    this.subnav.hidden = !children.length;
+    if (!children.length) {
+      this.subnav.replaceChildren();
+      return;
+    }
+    this.subnav.setAttribute('aria-label', this.t('subnav.label', 'Settings sections'));
+    const focusedId = this.subnav.contains(document.activeElement) ? document.activeElement.dataset.subpane : null;
+    const fragment = document.createDocumentFragment();
+    for (const pane of [parent, ...children]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.subpane = pane.id;
+      button.textContent = pane === parent ? this.t('subnav.general', 'General') : this.paneLabel(pane);
+      button.setAttribute('aria-pressed', String(pane.id === activePane.id));
+      fragment.appendChild(button);
+    }
+    this.subnav.replaceChildren(fragment);
+    if (focusedId) this.subnav.querySelector(`[data-subpane="${focusedId}"]`)?.focus({ preventScroll: true });
   }
 
   /** Shown when a panel's manager has not been created yet. */
@@ -1316,7 +1349,7 @@ class SettingsCenter {
 
     if (button.matches(host.saveButton)) {
       // Domain settings mark the host clean only after an awaited persistence.
-      if (hostId === 'memory' || hostId === 'knowledge' || hostId === 'external') return;
+      if (['memory', 'knowledge', 'external', 'geneDetails'].includes(hostId)) return;
       queueMicrotask(() => {
         if (!this.hasInvalidControls(hostId)) this.markHostClean(hostId);
       });
@@ -1377,6 +1410,11 @@ class SettingsCenter {
         } else if (hostId === 'external') {
           const manager = window.genomeBrowser?.externalToolsManager || window.externalToolsManager;
           if ((await manager?.saveAllSettings?.()) !== true) {
+            allSaved = false;
+            continue;
+          }
+        } else if (hostId === 'geneDetails') {
+          if ((await window.genomeBrowser?.saveGeneDetailSettings?.()) !== true) {
             allSaved = false;
             continue;
           }
@@ -1769,10 +1807,11 @@ class SettingsCenter {
       button.style.setProperty('--settings-center-icon-bg', group?.color || '#64748b');
       button.innerHTML = `<span class="settings-center-icon"><i class="fas ${pane.icon}" aria-hidden="true"></i></span><span class="settings-center-result-text"><span class="settings-center-result-title"></span><span class="settings-center-result-crumb"></span></span>`;
       button.querySelector('.settings-center-result-title').textContent = entry.text;
+      const parentLabel = pane.parent ? this.paneLabel(this.getPane(pane.parent)) : '';
       button.querySelector('.settings-center-result-crumb').textContent =
         entry.kind === 'pane'
-          ? this.t(`groups.${group?.id}`, group?.label || '')
-          : [this.paneLabel(pane), entry.context].filter(Boolean).join(' › ');
+          ? [this.t(`groups.${group?.id}`, group?.label || ''), parentLabel].filter(Boolean).join(' › ')
+          : [parentLabel, this.paneLabel(pane), entry.context].filter(Boolean).join(' › ');
       fragment.appendChild(button);
     });
     this.results.replaceChildren(fragment);

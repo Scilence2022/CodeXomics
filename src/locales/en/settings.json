@@ -298,6 +298,10 @@
     "system": "System",
     "projects": "Projects & Storage"
   },
+  "subnav": {
+    "label": "Settings sections",
+    "general": "General"
+  },
   "panes": {
     "general": {
       "toolbar": {
@@ -338,10 +342,6 @@
         "title": "Tracks",
         "description": "Per-track display options. A track header gear opens the same settings."
       },
-      "geneDetails": {
-        "title": "Gene Details",
-        "description": "The prompt Deep Gene Research uses from the gene details panel."
-      },
       "search": {
         "title": "Search",
         "description": "Search scope, matching rules, result display and history."
@@ -355,6 +355,10 @@
       "chatbox": {
         "title": "ChatBox",
         "description": "What the chat shows, how it responds and the welcome examples."
+      },
+      "promptTemplates": {
+        "title": "Prompt Templates",
+        "description": "Advanced settings for existing prompt templates."
       },
       "agents": {
         "title": "Agents",
