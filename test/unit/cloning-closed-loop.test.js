@@ -920,7 +920,10 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
         '/proj/genomes/PBR322.gb',
         '/proj/plasmids/pBR322-lysC.gbk',
       ]);
-      expect(gatewayCalls.some(c => c.toolName === 'set_display_mode' && c.params.mode === 'plasmid')).toBe(true);
+      const plasmidModeCalls = gatewayCalls.filter(
+        c => c.toolName === 'set_display_mode' && c.params.mode === 'plasmid'
+      );
+      expect(plasmidModeCalls).toHaveLength(2); // Both source PBR322.gb AND new pBR322-lysC.gbk open in Plasmid View!
       expect(gatewayCalls.some(c => c.toolName === 'save_primer')).toBe(true);
       expect(switchedTabs).toEqual([multiRes.windowId]);
     } finally {

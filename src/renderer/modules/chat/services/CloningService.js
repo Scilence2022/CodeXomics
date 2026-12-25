@@ -1058,26 +1058,62 @@ class CloningService {
       }
 
       let activeTabIsBlank = !this.app?.fileManager?.hasLoadedGenome?.();
+      const vectorFilePath = record.metadata?.sourceFiles?.vectorFilePath || null;
+      const vectorIsCircularPlasmid = Boolean(
+        vectorFilePath &&
+          (record.metadata?.vectorLengthBp ? record.metadata.vectorLengthBp <= 50000 : true)
+      );
       for (const filePath of recordedSources) {
         if (openPaths.has(filePath)) continue;
+        const shouldOpenPlasmid = openPlasmidView && vectorIsCircularPlasmid && filePath === vectorFilePath;
         try {
           if (activeTabIsBlank && typeof this.chatManager.services?.fileOperations?.loadGenomeFile === 'function') {
             const loaded = await this.chatManager.services.fileOperations.loadGenomeFile({ filePath });
             if (loaded?.success) {
               activeTabIsBlank = false;
               openPaths.add(filePath);
-              openedSourceTabs.push({ filePath, target: 'active_tab', genomeName: loaded.genomeName || null });
+              let plasmidViewOpened = false;
+              if (shouldOpenPlasmid && typeof this.app?.plasmidView?.setOpen === 'function') {
+                try {
+                  plasmidViewOpened = Boolean(this.app.plasmidView.setOpen(true, { revealControls: true }));
+                } catch {
+                  plasmidViewOpened = false;
+                }
+              }
+              openedSourceTabs.push({
+                filePath,
+                target: 'active_tab',
+                genomeName: loaded.genomeName || null,
+                plasmidViewOpened,
+              });
               continue;
             }
           }
           const created = await this.chatManager.createGenomeTab({ filePath });
           if (created?.success) {
             openPaths.add(filePath);
+            let plasmidViewOpened = false;
+            if (
+              shouldOpenPlasmid &&
+              created.windowId &&
+              typeof this.chatManager.executeToolViaWorkspaceGateway === 'function'
+            ) {
+              try {
+                const modeRes = await this.chatManager.executeToolViaWorkspaceGateway('set_display_mode', {
+                  windowId: created.windowId,
+                  mode: 'plasmid',
+                });
+                plasmidViewOpened = Boolean((modeRes?.result ?? modeRes)?.success);
+              } catch {
+                plasmidViewOpened = false;
+              }
+            }
             openedSourceTabs.push({
               filePath,
               target: 'new_tab',
               windowId: created.windowId,
               genomeName: created.genomeName || null,
+              plasmidViewOpened,
             });
           }
         } catch {
