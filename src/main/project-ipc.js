@@ -468,22 +468,44 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
-  // Handle opening file in main window
-  ipcMain.handle('openFileInMainWindow', async (event, filePath) => {
+  const openFileInNewGenomeTab = (safeFilePath, options = {}) => {
+    const sourceWindow =
+      (typeof deps.getCurrentMainWindow === 'function' && deps.getCurrentMainWindow()) ||
+      (typeof deps.getCurrentActiveWindow === 'function' && deps.getCurrentActiveWindow()) ||
+      null;
+    const newMainWindow = deps.createWindow({
+      workspaceSourceWindow: sourceWindow,
+      preferCurrentWorkspace: true,
+    });
+
+    const sendFileToNewView = () => {
+      if (options && Object.keys(options).length > 0) {
+        newMainWindow.webContents.send('load-file', safeFilePath, options);
+      } else {
+        newMainWindow.webContents.send('load-file', safeFilePath);
+      }
+      newMainWindow.focus();
+      setActiveMainWindow(newMainWindow);
+      deps.createMenu();
+    };
+
+    if (newMainWindow.webContents.isLoading()) {
+      newMainWindow.webContents.once('did-finish-load', sendFileToNewView);
+    } else {
+      sendFileToNewView();
+    }
+
+    return { success: true, message: 'New genome tab created with file', windowId: newMainWindow.windowId };
+  };
+
+  // Handle opening file in main window (always opens in a new genome tab)
+  ipcMain.handle('openFileInMainWindow', async (event, filePath, options = {}) => {
     try {
       const safeFilePath = assertAllowedFileAccess(app, filePath, {
         operation: 'open file in main window',
         mustExist: true,
       });
-      const targetWindow =
-        (typeof deps.getCurrentMainWindow === 'function' && deps.getCurrentMainWindow()) || deps.mainWindow;
-      if (targetWindow && !targetWindow.isDestroyed()) {
-        targetWindow.webContents.send('load-file', safeFilePath);
-        targetWindow.focus();
-        return { success: true, message: 'File opened in main window' };
-      } else {
-        return { success: false, error: 'Main window not available' };
-      }
+      return openFileInNewGenomeTab(safeFilePath, options);
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -1024,35 +1046,13 @@ function registerProjectIpcHandlers(deps) {
   });
 
   // Handle creating new main window with file
-  ipcMain.handle('createNewMainWindow', async (event, filePath) => {
+  ipcMain.handle('createNewMainWindow', async (event, filePath, options = {}) => {
     try {
       const safeFilePath = assertAllowedFileAccess(app, filePath, {
         operation: 'open file in new main window',
         mustExist: true,
       });
-
-      const sourceWindow =
-        (typeof deps.getCurrentMainWindow === 'function' && deps.getCurrentMainWindow()) ||
-        (typeof deps.getCurrentActiveWindow === 'function' && deps.getCurrentActiveWindow()) ||
-        null;
-      const newMainWindow = deps.createWindow({
-        workspaceSourceWindow: sourceWindow,
-      });
-
-      const sendFileToNewView = () => {
-        newMainWindow.webContents.send('load-file', safeFilePath);
-        newMainWindow.focus();
-        setActiveMainWindow(newMainWindow);
-        deps.createMenu();
-      };
-
-      if (newMainWindow.webContents.isLoading()) {
-        newMainWindow.webContents.once('did-finish-load', sendFileToNewView);
-      } else {
-        sendFileToNewView();
-      }
-
-      return { success: true, message: 'New genome tab created with file', windowId: newMainWindow.windowId };
+      return openFileInNewGenomeTab(safeFilePath, options);
     } catch (error) {
       console.error(`📋 [createNewMainWindow] Error creating genome view: ${error.message}`);
       return { success: false, error: error.message };

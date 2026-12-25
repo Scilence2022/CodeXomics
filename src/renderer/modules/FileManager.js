@@ -191,7 +191,13 @@ class FileManager {
       } else if (fileType === 'blast') {
         await this.loadBlastResultsFile(filePaths[0]);
       } else if (fileType === 'plasmid') {
+        if (await this.tryOpenInNewTab(filePaths[0], { openPlasmidView: true })) return;
         await this.loadPlasmidFile(filePaths[0], options);
+      } else if (
+        (fileType === 'genome' || (fileType === 'any' && fileManagerGenomeFormats.getGenomeFileFormat(filePaths[0]))) &&
+        (await this.tryOpenInNewTab(filePaths[0]))
+      ) {
+        return;
       } else {
         await this.loadFile(filePaths[0], options);
       }
@@ -199,6 +205,35 @@ class FileManager {
       console.error('Error selecting file:', error);
       this.genomeBrowser.updateStatus(`Failed to select file: ${error.message}`, 'error');
     }
+  }
+
+  hasLoadedGenome() {
+    if (this.currentFile || this.genomeBrowser?.loadedGenomePath) return true;
+    const seq = this.genomeBrowser?.currentSequence;
+    return Boolean(seq && typeof seq === 'object' && Object.keys(seq).length > 0);
+  }
+
+  async tryOpenInNewTab(filePath, tabOptions = {}) {
+    if (!this.hasLoadedGenome()) return false;
+    const hasOptions = tabOptions && Object.keys(tabOptions).length > 0;
+    const createNewTab =
+      typeof window !== 'undefined' && typeof window.electronAPI?.createNewMainWindow === 'function'
+        ? window.electronAPI.createNewMainWindow
+        : null;
+    if (createNewTab) {
+      const result = hasOptions ? await createNewTab(filePath, tabOptions) : await createNewTab(filePath);
+      if (result?.success) return true;
+      throw new Error(result?.error || 'Failed to open file in new tab');
+    }
+    const rendererIpc = typeof window !== 'undefined' ? window.ipcRenderer : null;
+    if (rendererIpc && typeof rendererIpc.invoke === 'function') {
+      const result = hasOptions
+        ? await rendererIpc.invoke('createNewMainWindow', filePath, tabOptions)
+        : await rendererIpc.invoke('createNewMainWindow', filePath);
+      if (result?.success) return true;
+      throw new Error(result?.error || 'Failed to open file in new tab');
+    }
+    return false;
   }
 
   async loadPlasmidFile(filePath, options = {}) {

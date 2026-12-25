@@ -1003,7 +1003,7 @@ class ProjectManagerWindow {
             <div class="file-card ${isSelected ? 'selected' : ''} ${isDeleted ? 'file-deleted' : ''}" 
                  data-file-id="${safeFileId}" draggable="true"
                  onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
-                 ondblclick="projectManagerWindow.showFilePreview('${safeFileIdJs}')"
+                 ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')"
                  oncontextmenu="projectManagerWindow.showFileContextMenu(event, '${safeFileIdJs}')">
                 ${this.fileBadge(file)}
                 <div class="file-info">
@@ -1398,32 +1398,20 @@ class ProjectManagerWindow {
         // Get the absolute path for file operations
         const filePath = this.getFileAbsolutePath(file);
 
-        // First check if main window exists and its status
-        const mainWindowStatus = await window.electronAPI.checkMainWindowStatus();
-
-        if (mainWindowStatus.error && mainWindowStatus.error === 'Main window not available') {
-          // No main window exists, create a new one
-          console.log('No main window available, creating new window...');
+        if (window.electronAPI.createNewMainWindow) {
+          // Always open files in a new genome tab
           const result = await window.electronAPI.createNewMainWindow(filePath);
           if (result.success) {
-            this.showNotification(`Opened "${file.name}" in new GenomeExplorer window`, 'success');
+            this.showNotification(`Opened "${file.name}" in new GenomeExplorer tab`, 'success');
           } else {
             throw new Error(result.error);
           }
         } else if (window.electronAPI.openFileInMainWindow) {
-          // Main window exists, try to open file in it
           const result = await window.electronAPI.openFileInMainWindow(filePath);
           if (result.success) {
             this.showNotification(`Opened "${file.name}" in GenomeExplorer`, 'success');
           } else {
-            // If opening in existing window fails, try creating new window
-            console.log('Failed to open in existing window, creating new window...');
-            const newWindowResult = await window.electronAPI.createNewMainWindow(filePath);
-            if (newWindowResult.success) {
-              this.showNotification(`Opened "${file.name}" in new GenomeExplorer window`, 'success');
-            } else {
-              throw new Error(newWindowResult.error);
-            }
+            throw new Error(result.error);
           }
         } else {
           this.showNotification(`Would open "${file.name}" in main window`, 'info');
