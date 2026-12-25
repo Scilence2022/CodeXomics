@@ -1,0 +1,64 @@
+name: Review metadata QA
+
+on:
+  pull_request:
+    branches: [main, master, develop]
+    paths:
+      - '.github/workflows/reviewer-qa.yml'
+      - 'src/main/**'
+      - 'src/renderer/modules/ChatManager.js'
+      - 'src/renderer/modules/DynamicToolsSnapshotAdapter.js'
+      - 'src/renderer/modules/actions/**'
+      - 'src/renderer/modules/chat/**'
+      - 'src/shared/**'
+      - 'test/unit/reviewer-qa-boundaries.test.js'
+      - 'test/unit/workspace-document-privacy.test.js'
+      - 'test/unit/chat-debug-report.test.js'
+      - 'test/unit/workflow-progress-view.test.js'
+      - 'test/unit/action-design-review.test.js'
+      - 'test/unit/action-evidence-index.test.js'
+      - 'test/unit/action-notebook-association.test.js'
+      - 'test/helpers/agent-loop-harness.js'
+      - 'test/setup.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vitest.config.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metadata-qa:
+    name: Metadata unit/integration (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      # Node/JSDOM assertions only; no live provider or workbench execution.
+      # The result is not native Electron desktop or scientific validation.
+      - name: Exercise review metadata and privacy boundaries
+        run: >
+          npm test --
+          test/unit/reviewer-qa-boundaries.test.js
+          test/unit/workspace-document-privacy.test.js
+          test/unit/chat-debug-report.test.js
+          test/unit/workflow-progress-view.test.js
+          test/unit/action-design-review.test.js
+          test/unit/action-evidence-index.test.js
+          test/unit/action-notebook-association.test.js
