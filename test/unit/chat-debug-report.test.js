@@ -170,6 +170,28 @@ describe('current ChatBox debug copy', () => {
     expect(result).not.toContain('private-error');
   });
 
+  it('exports a context consistency failure as fixed metadata, not an approval refusal', () => {
+    const c = chat();
+    c.getRuntimeReceipt.mockReturnValue({
+      ...c.getRuntimeReceipt(),
+      permissionMode: 'full',
+      status: 'failed',
+      totals: { failed: 1 },
+      records: [
+        {
+          name: 'neutral_tool',
+          status: 'failed',
+          errorCategory: 'context_consistency_failed',
+          error: 'private-marker',
+        },
+      ],
+    });
+    const result = ChatDebugReport.build(c, render(bubble('user', 'Inspect displayed status.')));
+    expect(result).toContain('Configured permission: full');
+    expect(result).toContain('error category context_consistency_failed');
+    expect(result).not.toContain('private-marker');
+  });
+
   it('exports a fixed preference observation and previous confirmation summaries without private values', () => {
     const c = chat();
     c.getRuntimeReceipt.mockReturnValue({

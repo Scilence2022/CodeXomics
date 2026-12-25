@@ -242,6 +242,31 @@ describe('local runtime receipt contract', () => {
     expect(JSON.stringify(records)).not.toContain('private-marker');
   });
 
+  it('classifies a context consistency failure without exposing the error or changing outcomes', () => {
+    const receipt = new RuntimeReceipt('neutral', 'chatbox', 'full');
+    const known = 'Genome changed during this turn. Check the selection and submit again.';
+    const source = { dynamicTools: { toolsByName: new Map([['neutral_tool', {}]]) } };
+    receipt.ledger(
+      [
+        { tool: 'neutral_tool', status: 'failed', error: known },
+        { tool: 'neutral_tool', status: 'failed', error: known + 'private-marker' },
+        { tool: 'unverified-marker', status: 'failed', error: known },
+        { tool: 'neutral_tool', status: 'success', error: known },
+      ],
+      source
+    );
+    const records = receipt.snapshot().records;
+    expect(records.map(record => record.errorCategory)).toEqual([
+      'context_consistency_failed',
+      'unknown',
+      'unknown',
+      null,
+    ]);
+    expect(records[0].status).toBe('failed');
+    expect(JSON.stringify(records)).not.toContain(known);
+    expect(JSON.stringify(records)).not.toContain('private-marker');
+  });
+
   it('classifies exact stop evidence without retaining arbitrary reasons', () => {
     expect(RuntimeReceipt.turnOutcome('action approval declined')).toEqual(['cancelled', 'approval_declined']);
     expect(RuntimeReceipt.turnOutcome('non-retryable tool execution exception')).toEqual([

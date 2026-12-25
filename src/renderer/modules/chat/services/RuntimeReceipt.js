@@ -214,6 +214,12 @@ class RuntimeReceipt {
       return 'scope_target_missing';
     }
     if (
+      name !== 'Unverified tool' &&
+      record.error === 'Genome changed during this turn. Check the selection and submit again.'
+    ) {
+      return 'context_consistency_failed';
+    }
+    if (
       name === 'read_document' &&
       record.error ===
         'Unsupported document format. Supported formats: PDF (.pdf), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), Markdown (.md), Text (.txt), CSV/TSV, HTML, XML, JSON, YAML, RTF.'

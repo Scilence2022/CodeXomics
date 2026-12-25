@@ -26,8 +26,11 @@ The recorded confirmation preference describes the beginning of the current
 turn. Preference observations and recent confirmation summaries are bounded,
 read-only local metadata. The timestamps and counts describe observations, not
 authorization receipts. Candidate suppression counts may differ from blocked
-execution records. Earlier calls may have reported success even if a later
-request ends blocked, failed or incomplete.
+execution records. A **Data context consistency check failed** category reports
+an existing data consistency rejection; it does not establish that the data
+contents changed or that permission was refused. The check remains independent
+of the confirmation preference. Earlier calls may have reported success even
+if a later request ends blocked, failed or incomplete.
 
 The debug report copies the currently displayed conversation and the latest
 bounded runtime receipt. It does not copy raw tool arguments, undisclosed tool

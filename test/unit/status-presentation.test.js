@@ -45,6 +45,9 @@ describe('shared read-only status vocabulary', () => {
       )
     ).toEqual({ count: 100, observedRounds: 100, retainedRounds: 100 });
     expect(StatusPresentation.label('toolError', 'scope_target_missing')).toBe('Scope target rejected');
+    expect(StatusPresentation.label('toolError', 'context_consistency_failed')).toBe(
+      'Data context consistency check failed'
+    );
     expect(StatusPresentation.label('toolError', 'private-error')).toBe('Unknown');
   });
 

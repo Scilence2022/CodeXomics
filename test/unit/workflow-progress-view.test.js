@@ -105,6 +105,20 @@ describe('Workflow receipt view', () => {
     expect(panel.textContent).toContain('This does not establish that earlier calls did not run.');
   });
 
+  it('presents a context-consistency failure independently of confirmation preference', () => {
+    receipt = makeReceipt({
+      status: 'failed',
+      permissionMode: 'full',
+      totals: { failed: 1 },
+      records: [{ name: 'neutral_tool', status: 'failed', errorCategory: 'context_consistency_failed' }],
+    });
+    update();
+    const panel = query('#workflowProgressPanel');
+    expect(panel.textContent).toContain('Error category: Data context consistency check failed');
+    expect(panel.textContent).toContain('No confirmation prompts');
+    expect(panel.dataset.status).toBe('failed');
+  });
+
   it('renders the captured preference observation and recent confirmation summaries separately', () => {
     receipt = makeReceipt({
       preferenceObservation: { state: 'loaded', notification: 'not_observed', observedAt: '2026-12-25T00:00:00.000Z' },
