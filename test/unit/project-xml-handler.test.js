@@ -240,7 +240,17 @@ describe('ProjectXMLHandler', () => {
       const parsed = handler.xmlToProject(xml);
       expect(parsed.name).toBe('My Project');
       expect(parsed.description).toBe('demo');
-      expect(parsed.folders.map(f => f.path[0])).toEqual(['genomes', 'annotations', 'variants', 'reads', 'analysis']);
+      expect(parsed.folders.map(f => f.path[0])).toEqual([
+        'genomes',
+        'plasmids',
+        'annotations',
+        'variants',
+        'reads',
+        'alignments',
+        'metadata',
+        'analysis',
+        'documents',
+      ]);
     });
   });
 

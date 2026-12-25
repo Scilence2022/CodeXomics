@@ -23,11 +23,47 @@
    */
   const DEFAULT_PROJECT_FOLDERS = [
     { name: 'Genomes', icon: '🧬', path: ['genomes'] },
+    { name: 'Plasmids', icon: '⭕', path: ['plasmids'] },
     { name: 'Annotations', icon: '📋', path: ['annotations'] },
     { name: 'Variants', icon: '🔄', path: ['variants'] },
     { name: 'Reads', icon: '📊', path: ['reads'] },
+    { name: 'Alignments', icon: '🔗', path: ['alignments'] },
+    { name: 'Metadata', icon: '🗂️', path: ['metadata'] },
     { name: 'Analysis', icon: '📈', path: ['analysis'] },
+    { name: 'Documents', icon: '📄', path: ['documents'] },
   ];
+
+  function createStandardFolders() {
+    return DEFAULT_PROJECT_FOLDERS.map(folder => ({ ...folder, path: [...folder.path], files: [] }));
+  }
+
+  /** Additive catalog operation only. Case variants and existing user labels
+   * are preserved, even on filesystems with case-insensitive directory names. */
+  function missingStandardFolders(folders) {
+    const existing = Array.isArray(folders) ? folders : [];
+    const rootKeys = new Set(
+      existing
+        .filter(folder => Array.isArray(folder?.path) && folder.path.length === 1)
+        .map(folder => String(folder.path[0]).toLowerCase())
+    );
+    const rootNames = new Set(
+      existing
+        .filter(folder => Array.isArray(folder?.path) && folder.path.length === 1)
+        .map(folder => String(folder.name || '').toLowerCase())
+    );
+    return createStandardFolders().filter(
+      folder => !rootKeys.has(folder.path[0]) && !rootNames.has(folder.name.toLowerCase())
+    );
+  }
+
+  /** A manually chosen category cannot be inferred reliably from file suffixes.
+   * Never dissolve these placements when the user runs type-based sorting. */
+  function isExplicitCategoryFolder(folderPath) {
+    return (
+      Array.isArray(folderPath) &&
+      ['plasmids', 'alignments', 'metadata', 'documents'].includes(String(folderPath[0] || '').toLowerCase())
+    );
+  }
 
   /**
    * File type registry: display icon/color plus the recognized extensions
@@ -302,6 +338,9 @@
 
   return {
     DEFAULT_PROJECT_FOLDERS,
+    createStandardFolders,
+    missingStandardFolders,
+    isExplicitCategoryFolder,
     FILE_TYPES,
     PAIRED_READ_TOKENS,
     getExtension,

@@ -21,6 +21,7 @@ const {
 } = require('./project-defaults');
 const path = require('path');
 const fs = require('fs');
+const { DEFAULT_PROJECT_FOLDERS } = require('../renderer/modules/ProjectUtils');
 const { updateRecentProjectsMenu, updateProjectManagerMenuState } = require('./menu-builder');
 const { dispatchProjectManagerAction, dispatchProjectTool } = require('./project-manager-dispatch');
 const {
@@ -437,7 +438,7 @@ function registerProjectIpcHandlers(deps) {
       }
 
       // Create project subdirectories
-      const subdirs = ['genomes', 'annotations', 'variants', 'reads', 'analysis'];
+      const subdirs = DEFAULT_PROJECT_FOLDERS.map(folder => folder.path[0]);
       subdirs.forEach(subdir => {
         const subdirPath = path.join(projectPath, subdir);
         if (!fs.existsSync(subdirPath)) {
@@ -1199,6 +1200,8 @@ function registerProjectIpcHandlers(deps) {
   // Helper function to determine appropriate folder icon based on name
   function getFolderIcon(folderName) {
     const name = folderName.toLowerCase();
+    const standardFolder = DEFAULT_PROJECT_FOLDERS.find(folder => folder.path[0] === name);
+    if (standardFolder) return standardFolder.icon;
     const iconMap = {
       genomes: '🧬',
       genome: '🧬',
@@ -1627,7 +1630,7 @@ function registerProjectIpcHandlers(deps) {
       fs.mkdirSync(projectDir);
 
       // Create the subfolder structure
-      const subFolders = ['genomes', 'annotations', 'variants', 'reads', 'analysis'];
+      const subFolders = DEFAULT_PROJECT_FOLDERS.map(folder => folder.path[0]);
       console.log(`📂 Creating subdirectories: ${subFolders.join(', ')}`);
 
       subFolders.forEach(folderName => {

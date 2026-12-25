@@ -22,6 +22,12 @@ Open **Settings → Projects & Storage → Storage** (`Workspace SQLite Storage`
 - Switch **Chat Sessions** between `JSON` and `SQLite` with confirmation.
 - Open **Project Manager Maintenance…** to switch the project catalog backend or compact project revisions using existing controls.
 
+## Project Manager: standard project folders
+
+New projects use one shared folder catalog: **Genomes**, **Plasmids**, **Annotations**, **Variants**, **Reads**, **Alignments**, **Metadata**, **Analysis**, and **Documents**. Plasmids is a separate user-chosen category, because a file extension alone does not establish whether a record is a plasmid. Alignments separates SAM/BAM/CRAM files from raw reads; Metadata is for sample records and manifests; Documents is for notes, papers and reports.
+
+Existing projects keep their current folder layout and file references. To add missing standard categories, open the project's **More options → Add missing standard folders**. This adds catalog folders only, preserves any existing case variants/custom labels, and never relocates or changes files. The existing, explicitly invoked Auto-organize command may categorize alignment and PDF references; it preserves files already assigned to the four new categories. No file content is inspected to infer a new category.
+
 ## Project Manager: Revisions, Timeline & Handoff Bundles
 
 - **Storage Health**: Click **Storage** in the Project Manager toolbar to inspect health, switch backends, or compact revision history.

@@ -241,7 +241,17 @@ describe('ProjectUtils', () => {
 
   describe('DEFAULT_PROJECT_FOLDERS', () => {
     it('uses canonical lowercase paths (auto-organize depends on this)', () => {
-      expect(ProjectUtils.DEFAULT_PROJECT_FOLDERS.length).toBe(5);
+      expect(ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => folder.path[0])).toEqual([
+        'genomes',
+        'plasmids',
+        'annotations',
+        'variants',
+        'reads',
+        'alignments',
+        'metadata',
+        'analysis',
+        'documents',
+      ]);
       ProjectUtils.DEFAULT_PROJECT_FOLDERS.forEach(folder => {
         expect(folder.path.length).toBe(1);
         expect(folder.path[0]).toBe(folder.path[0].toLowerCase());

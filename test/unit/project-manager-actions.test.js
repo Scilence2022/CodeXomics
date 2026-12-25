@@ -50,6 +50,49 @@ describe('Project Manager actions', () => {
     vi.unstubAllGlobals();
   });
 
+  it('adds missing standard folders to only the explicitly targeted existing project without relocating files', async () => {
+    const oldFolders = project.folders.map(folder => ({ ...folder }));
+    const oldFiles = structuredClone(project.files);
+    const other = ProjectUtils.normalizeProject({ id: 'b', name: 'Beta', files: [], folders: [] });
+    manager.projects.set('b', other);
+    project.folders.push({ name: 'My Plasmids', path: ['Plasmids'], custom: true });
+    manager.currentContextProjectId = 'a';
+    const oldTimestamp = project.modified;
+    expect(await manager.addMissingStandardFoldersFromUI()).toBe(true);
+    expect(project.folders.slice(0, oldFolders.length)).toEqual(oldFolders);
+    expect(project.folders.filter(folder => folder.path[0].toLowerCase() === 'plasmids')).toHaveLength(1);
+    for (const name of ['alignments', 'metadata', 'documents']) {
+      expect(project.folders.some(folder => folder.path[0] === name)).toBe(true);
+    }
+    expect(project.files).toEqual(oldFiles);
+    expect(other.folders).toEqual([]);
+    expect(project.history[0].action).toBe('standard-folders-added');
+    expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledTimes(1);
+    expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledWith(project);
+    expect(project.modified).not.toBe(oldTimestamp);
+    expect(await manager.addMissingStandardFoldersFromUI()).toBe(false);
+    expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves explicit semantic folders during existing organize-by-type action', async () => {
+    project.folders = ProjectUtils.createStandardFolders();
+    project.files = [
+      { id: 'p', name: 'opaque.txt', folder: ['plasmids', 'notes'], size: 1 },
+      { id: 'm', name: 'sample.csv', folder: ['metadata'], size: 3 },
+      { id: 'd', name: 'note.txt', folder: ['documents'], size: 2 },
+      { id: 'r', name: 'alignment.bam', path: 'existing/alignment.bam', folder: [], size: 5 },
+    ];
+    const before = structuredClone(project.files.slice(0, 3));
+    await manager.autoOrganizeFiles();
+    expect(project.files.slice(0, 3)).toEqual(before);
+    expect(project.files[3].folder).toEqual(['alignments']);
+    expect(project.files[3].path).toBe('existing/alignment.bam');
+    expect(manager.smartFileClassification(project.files).plasmids.map(file => file.id)).toEqual(['p']);
+    expect(manager.smartFileClassification(project.files).metadata.map(file => file.id)).toEqual(['m']);
+    expect(manager.smartFileClassification(project.files).documents.map(file => file.id)).toEqual(['d']);
+    expect(manager.smartFileClassification(project.files).alignments.map(file => file.id)).toEqual(['r']);
+  });
+
   describe('Project Manager window', () => {
     beforeEach(() => {
       const html = fs.readFileSync('src/project-manager.html', 'utf8');
