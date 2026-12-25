@@ -28,6 +28,8 @@ New projects use one shared folder catalog: **Genomes**, **Plasmids**, **Annotat
 
 Existing projects keep their current folder layout and file references. To add missing standard categories, open the project's **More options → Add missing standard folders**. This adds catalog folders only, preserves any existing case variants/custom labels, and never relocates or changes files. The existing, explicitly invoked Auto-organize command may categorize alignment and PDF references; it preserves files already assigned to the four new categories. No file content is inspected to infer a new category.
 
+Drag a file from the project tree or grid/list/details view onto a folder row, a folder link, or a breadcrumb in the same project. Drop onto the project's root row to move it back to the root. Dragging a selected file moves the selected records together. The drop target is highlighted; the move changes only the catalog's folder assignment, preserving actual disk paths and file contents. Dropping from the operating system continues to use the existing import dialog. The existing batch-move command remains available.
+
 ## Project Manager: Revisions, Timeline & Handoff Bundles
 
 - **Storage Health**: Click **Storage** in the Project Manager toolbar to inspect health, switch backends, or compact revision history.

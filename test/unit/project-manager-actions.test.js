@@ -112,6 +112,155 @@ describe('Project Manager actions', () => {
       localStorage.removeItem('projectManager_sidebarHidden');
     });
 
+    const drag = (target, transfer = null, trusted = true) => ({
+      target,
+      isTrusted: trusted,
+      dataTransfer: transfer || {
+        types: [],
+        files: [],
+        values: new Map(),
+        setData(type, value) {
+          this.types.push(type);
+          this.values.set(type, value);
+        },
+        getData(type) {
+          return this.values.get(type);
+        },
+      },
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    });
+
+    it('moves selected catalog records together with one save, highlights the target and preserves file references', async () => {
+      project.files[0].absolutePath = '/alpha/data/sample.fa';
+      project.files[0].locationKind = 'internal';
+      project.files[1].absolutePath = '/external/other';
+      project.files[1].locationKind = 'external';
+      manager.selectedFiles.add('2');
+      manager.renderProjectTree();
+      manager.renderProjectContent();
+      const zone = document.querySelector('.main-container');
+      const from = document.querySelector('#projectTree [data-file-id="1"]');
+      const to = document.querySelector(`#projectTree [data-folder-path='["data"]'] > .tree-item-content`);
+      expect(from.draggable).toBe(true);
+      const before = structuredClone(project.files);
+      const start = drag(from);
+      manager.startCatalogFileDrag(start, zone);
+      expect(start.dataTransfer.effectAllowed).toBe('move');
+      expect(start.dataTransfer.types).toEqual(['application/x-codexomics-project-catalog-drag']);
+      expect(start.dataTransfer.getData(start.dataTransfer.types[0])).not.toContain('sample.fa');
+      const over = drag(to, start.dataTransfer);
+      manager.updateCatalogDropHighlight(over, zone);
+      expect(to.classList.contains('catalog-drop-target')).toBe(true);
+      expect(start.dataTransfer.dropEffect).toBe('move');
+      expect(await manager.finishCatalogFileDrag(over, zone)).toBe(true);
+      expect(manager.catalogFileDrag).toBeNull();
+      expect(to.classList.contains('catalog-drop-target')).toBe(false);
+      expect(project.files.map(file => file.folder)).toEqual([['data'], ['data']]);
+      project.files.forEach((file, index) => {
+        expect({ ...file, folder: before[index].folder, modified: before[index].modified }).toEqual(before[index]);
+      });
+      expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledTimes(1);
+      expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledWith(project);
+      expect(api.deletePhysicalFile).not.toHaveBeenCalled();
+      expect(manager.showNotification).toHaveBeenCalledWith(expect.stringContaining('disk paths unchanged'), 'success');
+    });
+
+    it('drags only the unselected source record and supports dropping to the root breadcrumb', async () => {
+      const zone = document.querySelector('.main-container');
+      manager.navigateToFolder(['database']);
+      manager.selectedFiles.add('1');
+      const from = document.querySelector('#fileGrid [data-file-id="2"]');
+      const root = document.querySelector('#contentTitle [data-project-folder-drop="[]"]');
+      expect(from.draggable).toBe(true);
+      const start = drag(from);
+      manager.startCatalogFileDrag(start, zone);
+      expect(await manager.finishCatalogFileDrag(drag(root, start.dataTransfer), zone)).toBe(true);
+      expect(project.files[0].folder).toEqual(['data', 'child', 'deep']);
+      expect(project.files[1].folder).toEqual([]);
+      expect(project.files[1].path).toBe('other');
+      expect(
+        document.querySelector('#projectTree .tree-item.project > .tree-children > [data-file-id="2"]').draggable
+      ).toBe(true);
+      expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects forged, stale, cross-project and no-op drops without partial changes', async () => {
+      const otherProject = ProjectUtils.normalizeProject({ id: 'b', name: 'Beta', files: [], folders: [] });
+      manager.projects.set('b', otherProject);
+      manager.renderProjectTree();
+      const zone = document.querySelector('.main-container');
+      const source = () => document.querySelector('#projectTree [data-file-id="1"]');
+      const target = () => document.querySelector(`#projectTree [data-folder-path='["data"]'] > .tree-item-content`);
+      const old = structuredClone(project.files);
+      let start = drag(source(), null, false);
+      manager.startCatalogFileDrag(start, zone);
+      expect(manager.catalogFileDrag).toBeNull();
+
+      start = drag(source());
+      manager.startCatalogFileDrag(start, zone);
+      start.dataTransfer.setData('application/x-codexomics-project-catalog-drag', 'forged');
+      expect(await manager.finishCatalogFileDrag(drag(target(), start.dataTransfer), zone)).toBe(false);
+      expect(project.files).toEqual(old);
+
+      start = drag(source());
+      manager.startCatalogFileDrag(start, zone);
+      const otherRow = document.querySelector('[data-project-id="b"] > .tree-item-content');
+      expect(await manager.finishCatalogFileDrag(drag(otherRow, start.dataTransfer), zone)).toBe(false);
+      expect(project.files).toEqual(old);
+
+      start = drag(source());
+      manager.startCatalogFileDrag(start, zone);
+      const noOp = document.querySelector(
+        `#projectTree [data-folder-path='["data","child","deep"]'] > .tree-item-content`
+      );
+      expect(await manager.finishCatalogFileDrag(drag(noOp, start.dataTransfer), zone)).toBe(false);
+      expect(project.files).toEqual(old);
+
+      manager.selectedFiles.add('2');
+      start = drag(source());
+      manager.startCatalogFileDrag(start, zone);
+      project.files[1] = { ...project.files[1] };
+      expect(await manager.finishCatalogFileDrag(drag(target(), start.dataTransfer), zone)).toBe(false);
+      expect(project.files).toEqual(old);
+      expect(otherProject.files).toEqual([]);
+      expect(manager.saveProjectAndAutoUpdateFile).not.toHaveBeenCalled();
+    });
+
+    it('keeps external operating-system drop import separate from internal catalog drag data', async () => {
+      const zone = document.querySelector('.main-container');
+      api.getPathForFile = vi.fn(() => '/external/neutral.txt');
+      manager.populateAddFilesModal = vi.fn().mockResolvedValue();
+      manager.showModal = vi.fn();
+      manager.setupDragAndDrop();
+      const fakeDrop = ({ types, files }) => {
+        const event = new Event('drop', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'dataTransfer', { value: { types, files, getData: () => 'forged' } });
+        zone.dispatchEvent(event);
+      };
+      const file = new File(['neutral'], 'neutral.txt');
+      fakeDrop({ types: ['application/x-codexomics-project-catalog-drag', 'Files'], files: [file] });
+      expect(api.getPathForFile).not.toHaveBeenCalled();
+      fakeDrop({ types: ['Files'], files: [file] });
+      await vi.waitFor(() => expect(manager.showModal).toHaveBeenCalledWith('addFilesModal'));
+      expect(manager.pendingFilesToAdd).toEqual(['/external/neutral.txt']);
+      expect(manager.pendingAddProject).toBe(project);
+      expect(manager.pendingAddFolder).toEqual(['data', 'child', 'deep']);
+      expect(manager.saveProjectAndAutoUpdateFile).not.toHaveBeenCalled();
+    });
+
+    it('retains an unsaved move on persistence failure without reporting success', async () => {
+      manager.saveProjectAndAutoUpdateFile.mockResolvedValueOnce(false);
+      const zone = document.querySelector('.main-container');
+      const start = drag(document.querySelector('#projectTree [data-file-id="1"]'));
+      manager.startCatalogFileDrag(start, zone);
+      const to = document.querySelector(`#projectTree [data-folder-path='["data"]'] > .tree-item-content`);
+      expect(await manager.finishCatalogFileDrag(drag(to, start.dataTransfer), zone)).toBe(false);
+      expect(project.files[0].folder).toEqual(['data']);
+      expect(manager.showNotification).toHaveBeenCalledWith('Move is unsaved. Use Save to retry.', 'warning');
+      expect(manager.showNotification.mock.calls.some(([, type]) => type === 'success')).toBe(false);
+    });
+
     it('opens a recent project and navigates through subfolders and breadcrumbs using the display names', () => {
       project.name = 'Alpha <b>Beta</b>';
       manager.closeCurrentProject(false);
