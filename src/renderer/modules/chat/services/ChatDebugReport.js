@@ -10,7 +10,7 @@ class ChatDebugReport {
   // The receipt has independently capped structured arrays, so retain their
   // full bounded metadata rather than discarding late observations under the
   // smaller conversation-bubble limit. The overall clipboard cap still applies.
-  static MAX_RECEIPT_CHARS = 100000;
+  static MAX_RECEIPT_CHARS = 150000;
   static MAX_REPORT_CHARS = 240000;
   static boundButtons = new WeakSet();
 
@@ -151,6 +151,12 @@ class ChatDebugReport {
       'provider_truncated',
       'provider_refusal',
       'provider_protocol',
+      'requested_action_unverified',
+      'action_announced_without_call',
+      'final_answer_missing',
+      'provider_continuation_unfinished',
+      'action_not_authorized',
+      'action_target_mismatch',
       'termination_unclassified',
       'user_cancelled',
       'no_terminal_evidence',
@@ -164,7 +170,11 @@ class ChatDebugReport {
     const elapsed = count(Date.parse(lastTime) - Date.parse(startedAt));
     const lines = [
       'Latest observed runtime receipt (metadata only; not a scientific result)',
-      'Status: ' + pick(receipt.status, statuses),
+      'Status: ' +
+        pick(receipt.status, statuses) +
+        (['requested_action_unverified', 'action_announced_without_call'].includes(receipt.stopCode)
+          ? ' (incomplete; requested action completion not verified)'
+          : ''),
       'Started: ' + startedAt + '; updated: ' + updatedAt + '; ended: ' + endedAt,
       'Elapsed to ' + (endedAt === 'unknown' ? 'last observation' : 'end') + ': ' + elapsed + ' ms',
       'Round / limit: ' + count(receipt.round) + ' / ' + count(receipt.maxRounds),
@@ -179,10 +189,16 @@ class ChatDebugReport {
         count(receipt.scope?.targetCount),
       'Coordination: ' + pick(receipt.coordination, ['enabled', 'disabled']),
       'Stop code: ' + pick(receipt.stopCode, stopCodes),
-      'Observed tools: ' +
+      'Tool-reported success is not requested action completion. Termination does not establish rollback.',
+      ...(['requested_action_unverified', 'action_announced_without_call'].includes(receipt.stopCode)
+        ? ['Requested action completion: not verified.']
+        : []),
+      'Observed tools (per-tool outcomes): ' +
         statuses
           .filter(state => state !== 'awaiting_approval')
-          .map(state => state + ': ' + count(receipt.totals?.[state]))
+          .map(
+            state => (state === 'completed' ? 'reported tool success' : state) + ': ' + count(receipt.totals?.[state])
+          )
           .join('; '),
     ];
     for (const record of Array.isArray(receipt.records) ? receipt.records.slice(-100) : []) {
@@ -191,13 +207,16 @@ class ChatDebugReport {
         '  ' +
           name +
           ' · ' +
-          pick(record?.status, statuses) +
+          (record?.status === 'completed' ? 'reported tool success' : pick(record?.status, statuses)) +
           ' · round ' +
           count(record?.round) +
           ' · domain ' +
           pick(record?.domain, ['chatbox', 'skill', 'plugin', 'multi_agent']) +
           ' · updated ' +
-          timestamp(record?.updatedAt)
+          timestamp(record?.updatedAt) +
+          (record?.status === 'failed'
+            ? ' · error category ' + pick(record?.errorCategory, ['unsupported_document_format'])
+            : '')
       );
     }
     if (receipt.omittedCount > 0) lines.push('[Earlier records not retained: ' + count(receipt.omittedCount) + ']');
@@ -238,6 +257,9 @@ class ChatDebugReport {
       'refusal',
     ];
     lines.push('', 'Round response observations (accepted call candidates are parsed, not executed receipts)');
+    lines.push(
+      'Activity events below are bounded counts from the latest turn’s existing displayed activity. Missing event metadata does not prove an event did not occur.'
+    );
     const rounds = Array.isArray(receipt.rounds) ? receipt.rounds.slice(-100) : [];
     if (rounds.length === 0) lines.push('No round metadata observed; response details unknown.');
     for (const round of rounds) {
@@ -260,6 +282,45 @@ class ChatDebugReport {
           ', suppressed ' +
           count(round.suppressedCalls)
       );
+      const activityEvents = Array.isArray(round.activityEvents) ? round.activityEvents.slice(-3) : [];
+      for (const event of activityEvents) {
+        switch (event?.kind) {
+          case 'catalog_retry':
+            lines.push(
+              '    Activity: Now advertising ' + count(event.addedCount) + ' tool addition(s); retry event observed.'
+            );
+            break;
+          case 'queue':
+            lines.push(
+              '    Activity: Detected ' +
+                count(event.detectedCount) +
+                ' tool call(s), queued ' +
+                count(event.queuedCount) +
+                '; duplicate suppressed ' +
+                count(event.duplicateSuppressedCount) +
+                ', policy blocked ' +
+                count(event.policyBlockedCount) +
+                '.'
+            );
+            break;
+          case 'execution_outcome':
+            lines.push(
+              '    Activity: Execution completed (reported tool outcomes): ' +
+                count(event.reportedSuccessCount) +
+                ' successful, ' +
+                count(event.reportedFailureCount) +
+                ' failed.'
+            );
+            break;
+          default:
+            break;
+        }
+      }
+      if (Array.isArray(round.activityEvents) && round.activityEvents.length > activityEvents.length) {
+        lines.push(
+          '    [Earlier activity events omitted: ' + (round.activityEvents.length - activityEvents.length) + ']'
+        );
+      }
     }
     const omittedRounds =
       Number.isSafeInteger(receipt.omittedRounds) && receipt.omittedRounds > 0 ? receipt.omittedRounds : 0;

@@ -82,6 +82,37 @@ describe('Workflow receipt view', () => {
     expect(first.querySelector('.workflow-progress-state').textContent).toBe('Blocked');
   });
 
+  it('distinguishes reported tool success from an unverified requested action and labels only known errors', () => {
+    receipt = makeReceipt({
+      status: 'unknown',
+      stopCode: 'requested_action_unverified',
+      totals: { completed: 2, failed: 1 },
+      records: [
+        { name: 'neutral_tool', domain: 'chatbox', status: 'completed', round: 1 },
+        {
+          name: 'read_document',
+          domain: 'chatbox',
+          status: 'failed',
+          errorCategory: 'unsupported_document_format',
+          error: 'private-error-marker',
+          round: 2,
+        },
+      ],
+    });
+    update();
+    const panel = query('#workflowProgressPanel');
+    expect(panel.dataset.status).toBe('unknown');
+    expect(panel.querySelector('.workflow-progress-state').textContent).toBe('Incomplete (action unverified)');
+    expect(panel.textContent).toContain('Requested action completion not verified');
+    expect(panel.textContent).toContain('Tool reported success: 2');
+    expect(panel.textContent).toContain('neutral_tool · Tool reported success');
+    expect(panel.textContent).toContain('Error category: Unsupported document format');
+    expect(panel.textContent).toContain(
+      'Tool-reported success is not requested action completion. Termination does not establish rollback.'
+    );
+    expect(panel.textContent).not.toContain('private-error-marker');
+  });
+
   it('limits evidence metadata, maps untrusted fields to unknown, and does not render payloads', () => {
     const untrusted = '<img src=x onerror="alert(1)">';
     receipt = makeReceipt({

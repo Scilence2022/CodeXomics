@@ -74,11 +74,12 @@ class WorkflowProgressView {
       running: 'Running',
       awaiting_approval: 'Awaiting approval',
       blocked: 'Blocked',
-      completed: 'Completed (reported)',
+      completed: 'Turn ended (reported)',
       failed: 'Failed',
       cancelled: 'Cancelled',
       unknown: 'Unknown',
     };
+    const recordLabels = { ...labels, completed: 'Tool reported success' };
     const approvalLabels = {
       not_requested: 'Not requested',
       pending: 'Pending',
@@ -119,7 +120,11 @@ class WorkflowProgressView {
     panel.dataset.status = status;
     panel.querySelector('.workflow-progress-title').textContent = this.text('Workflow progress');
     const statusEl = panel.querySelector('.workflow-progress-state');
-    const statusText = this.choice(labels, status);
+    const statusText =
+      status === 'unknown' &&
+      ['requested_action_unverified', 'action_announced_without_call'].includes(receipt.stopCode)
+        ? this.text('Incomplete (action unverified)')
+        : this.choice(labels, status);
     // Avoid repeatedly announcing an unchanged status when only counters move.
     if (statusEl.textContent !== statusText) statusEl.textContent = statusText;
     const body = panel.querySelector('.workflow-progress-details');
@@ -152,7 +157,7 @@ class WorkflowProgressView {
       const count = receipt.totals?.[key];
       if (!Number.isSafeInteger(count) || count <= 0) continue;
       counters.append(
-        this.make('span', 'workflow-progress-count', `${this.choice(labels, key)}: ${this.number(count)}`)
+        this.make('span', 'workflow-progress-count', `${this.choice(recordLabels, key)}: ${this.number(count)}`)
       );
     }
     if (counters.childElementCount) fragments.push(counters);
@@ -172,10 +177,17 @@ class WorkflowProgressView {
         const label = [
           this.choice(domains, record?.domain),
           knownName,
-          this.choice(labels, record?.status),
+          this.choice(recordLabels, record?.status),
           `${this.text('Round')} ${this.number(record?.round)}`,
           this.timestamp(record?.updatedAt),
         ];
+        if (record?.status === 'failed') {
+          label.push(
+            this.text('Error category') +
+              ': ' +
+              this.choice({ unsupported_document_format: 'Unsupported document format' }, record?.errorCategory)
+          );
+        }
         list.append(this.make('li', null, label.join(' · ')));
       }
       fragments.push(list);
@@ -219,6 +231,13 @@ class WorkflowProgressView {
       this.make(
         'p',
         'workflow-progress-note',
+        this.text('Tool-reported success is not requested action completion. Termination does not establish rollback.')
+      )
+    );
+    fragments.push(
+      this.make(
+        'p',
+        'workflow-progress-note',
         this.text('Use the existing Tasks panel to view tasks; no plan is inferred from this receipt.')
       )
     );
@@ -245,6 +264,12 @@ class WorkflowProgressView {
         provider_truncated: 'Provider response incomplete',
         provider_refusal: 'Provider declined or safety stop',
         provider_protocol: 'Provider tool protocol incomplete',
+        requested_action_unverified: 'Requested action completion not verified',
+        action_announced_without_call: 'Action announced without a valid tool call',
+        final_answer_missing: 'Final answer missing after tool execution',
+        provider_continuation_unfinished: 'Provider requested continuation; turn ended',
+        action_not_authorized: 'Proposed action not authorized',
+        action_target_mismatch: 'Proposed action target did not match',
         termination_unclassified: 'Unclassified termination',
         tool_policy: 'Tool policy stopped execution',
         duplicate_limit: 'Duplicate request limit reached',

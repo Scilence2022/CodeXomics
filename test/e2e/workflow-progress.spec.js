@@ -41,6 +41,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
       // The existing lifecycle, scope guard and renderer are real. A deterministic
       // provider reply prevents network or research/tool operations in this test.
       cm.llmConfigManager.isConfigured = () => true;
+      cm.showThinkingProcess = true;
       cm.getChatboxModelSelection = () => ({ providerKey: 'local', model: 'stub' });
       cm.llmConfigManager.sendMessageWithHistory = async (_history, _context, _memory, options) =>
         new Promise(resolve => {
@@ -94,7 +95,16 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     expect(debugCopy).toContain('Hello; say hello without tools.');
     expect(debugCopy).toContain('Latest observed runtime receipt');
     expect(debugCopy).toContain('Stop code: final_response');
+    expect(debugCopy).toContain(
+      'Tool-reported success is not requested action completion. Termination does not establish rollback.'
+    );
+    await expect(panel).toContainText(
+      'Tool-reported success is not requested action completion. Termination does not establish rollback.'
+    );
     expect(debugCopy).toContain('Round 1 · response observed');
+    expect(debugCopy).toContain(
+      'Activity: Detected 0 tool call(s), queued 0; duplicate suppressed 0, policy blocked 0.'
+    );
     expect(debugCopy).toContain('observed provider neutral-fixture / model local-stub · transport completed');
     expect(debugCopy).toContain('Provider-reported tokens: prompt 5, completion 3, total 8');
     expect(debugCopy).not.toContain('hidden-fixture-reasoning');
