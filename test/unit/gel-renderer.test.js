@@ -198,4 +198,85 @@ describe('GelRenderer - fragment inspector', () => {
       window.i18nManager = previous;
     }
   });
+
+  it('adapts canvas dimensions to the standalone workspace-panel container and wraps long multi-lane headers without overlap', async () => {
+    const fillTextCalls = [];
+    const mockCtx = {
+      setTransform: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      measureText: vi.fn(text => ({ width: String(text).length * 7.2 })),
+      fillText: vi.fn((text, x, y, maxWidth) => {
+        fillTextCalls.push({ text, x, y, maxWidth });
+      }),
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      textAlign: '',
+      textBaseline: '',
+      shadowColor: '',
+      shadowBlur: 0,
+      lineWidth: 1,
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockCtx);
+
+    document.body.classList.add('workspace-panel');
+    try {
+      const result = await service.simulateGelElectrophoresis({
+        fragments: [3582, 1255, 869, 5],
+        laneLabel: 'pBR322-lysC (PstI+EcoRI+HindIII+ClaI)',
+      });
+      const entry = service.gelWindows.get(result.gelWindowId);
+      const imageBox = entry.modal.querySelector('.gel-image');
+      vi.spyOn(imageBox, 'getBoundingClientRect').mockReturnValue({
+        width: 720,
+        height: 620,
+        top: 0,
+        left: 0,
+        right: 720,
+        bottom: 620,
+      });
+
+      entry.renderer.render(
+        {
+          ...result,
+          ladderName: '1 kb DNA Ladder (GeneRuler)',
+          lanes: [
+            { label: 'pBR322-lysC (PstI+EcoRI+HindIII+ClaI)', bands: result.bands },
+            { label: 'pBR322 empty vector (PstI+EcoRI+HindIII+ClaI)', bands: result.bands.slice(0, 2) },
+          ],
+        },
+        result.ladderBands
+      );
+      entry.renderer.syncViewport();
+
+      expect(entry.renderer.layout.width).toBe(720);
+      expect(entry.renderer.layout.height).toBe(620);
+      expect(entry.renderer.renderedSampleLanes).toHaveLength(2);
+      expect(entry.renderer.laneHeaderHits).toHaveLength(3);
+
+      // Lane header hitboxes must never overlap horizontally.
+      for (let i = 1; i < entry.renderer.laneHeaderHits.length; i++) {
+        expect(entry.renderer.laneHeaderHits[i].left).toBeGreaterThan(entry.renderer.laneHeaderHits[i - 1].right);
+      }
+
+      // Lane labels must not pass a squishing maxWidth argument to ctx.fillText.
+      const labelCalls = fillTextCalls.filter(call => call.text.includes('pBR322') || call.text.includes('Ladder'));
+      expect(labelCalls.length).toBeGreaterThanOrEqual(3);
+      for (const call of labelCalls) {
+        expect(call.maxWidth).toBeUndefined();
+      }
+      expect(labelCalls.some(call => call.text === 'pBR322-lysC')).toBe(true);
+      expect(labelCalls.some(call => call.text === '1 kb DNA Ladder')).toBe(true);
+
+      // Escape inside a standalone workspace tab should not close the panel.
+      entry.modal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(entry.modal.classList.contains('show')).toBe(true);
+    } finally {
+      document.body.classList.remove('workspace-panel');
+    }
+  });
 });
