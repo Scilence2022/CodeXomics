@@ -378,6 +378,10 @@ Tools → Export → GFF/BED
 - Network analysis data
 - Pathway visualizations
 
+### Copy an existing file on disk
+
+Use **File → Save As → Existing File Copy…** to choose an existing file, then choose a new destination. The copy preserves the saved file bytes without rewriting the original or an existing destination. It does not include unsaved viewer changes or alter the current tab. Project saving and format-specific exports retain their separate existing commands.
+
 ### Sequence Editing
 
 To open a plasmid directly in its circular map, choose **File → Load File → Plasmid File** (or **Plasmid File** in the workspace **Load File** dropdown). It loads the GenBank or FASTA record and switches to the plasmid view; a FASTA record, which declares no topology, is marked as circular. For a record that is already open, use the **Genome / Plasmid** switch in the sequence toolbar, choose **View → Toggle Plasmid Map**, or enable **Show Circular Map** in the existing **Display → Plasmid Map** panel. For a FASTA record opened another way, open the map and explicitly mark the record as circular in the same panel. The circular map draws directional feature arrows across collision-free concentric lanes, coordinate scale ticks, radial callout labels, restriction enzyme cut sites, bound primers, and an optional inner GC% ring. Display also contains the layer, color, rotation, zoom, and annotation-navigation controls. Click any feature, enzyme cut site, primer, or backbone coordinate—or drag along the backbone ring—to navigate and select bases in the linear view.

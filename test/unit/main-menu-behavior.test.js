@@ -47,6 +47,7 @@ function harness(platform = 'darwin', savedProjects = {}) {
   const shell = { openExternal: vi.fn() };
   const send = vi.fn();
   const dispatch = vi.fn(async () => ({ success: true }));
+  const saveExistingFileCopy = vi.fn(async () => ({ status: 'canceled' }));
   const dependencies = {
     APP_NAME: 'CodeXomics',
     VERSION_INFO: { appTitle: 'CodeXomics v0.722' },
@@ -109,6 +110,7 @@ function harness(platform = 'darwin', savedProjects = {}) {
       if (name === './security-utils' || name === '../security-utils') return { rememberApprovedDialogPaths: vi.fn() };
       if (name === '../shared/genome-file-formats') return require('../../src/shared/genome-file-formats');
       if (name === './project-manager-dispatch') return { dispatchProjectManagerAction: dispatch };
+      if (name === './manual-file-copy') return { saveExistingFileCopy };
       if (name === './updater' || name === '../updater') return { checkForUpdates: vi.fn() };
       if (name === './workspace-host-manager') {
         return {
@@ -130,6 +132,7 @@ function harness(platform = 'darwin', savedProjects = {}) {
     menus,
     send,
     dispatch,
+    saveExistingFileCopy,
     dialog,
     shell,
     contents,
@@ -155,6 +158,21 @@ for (const platform of ['darwin', 'win32', 'linux']) {
       item.click();
       expect(createWindow).toHaveBeenCalledOnce();
       expect(h.dependencies.createWindow).not.toHaveBeenCalled();
+    });
+
+    it('offers a separate native disk-copy action without duplicate project save shortcuts or renderer IPC', async () => {
+      const h = harness(platform);
+      const fileItems = h.find('File').submenu.items;
+      const saveAs = fileItems.find(item => item.label === 'Save As');
+      const copy = saveAs.submenu.items.find(item => item.label === 'Existing File Copy…');
+      expect(copy.accelerator).toBeUndefined();
+      expect(fileItems.some(item => item.label === 'Export As')).toBe(true);
+      expect(h.find('Save Project As...').accelerator).toBe('CmdOrCtrl+Shift+S');
+      await copy.click();
+      expect(h.saveExistingFileCopy).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ dialog: h.dialog, parentWindow: h.host })
+      );
+      expect(h.send).not.toHaveBeenCalled();
     });
 
     it('has unique accelerators, including native role shortcuts', () => {

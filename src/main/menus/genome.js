@@ -27,6 +27,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
     showAbout,
     runProjectMenuAction,
     openGenomeFileFromMenu,
+    saveExistingFileCopyFromMenu,
     executeCurrentGenomeEditCommand,
     executeFocusedWorkspaceChatEditCommand,
     executeGenomeViewCommand,
@@ -234,6 +235,15 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
               click: () => {
                 deps.sendToCurrentMainWindow('menu-load-any');
               },
+            },
+          ],
+        },
+        {
+          label: 'Save As',
+          submenu: [
+            {
+              label: 'Existing File Copy…',
+              click: () => saveExistingFileCopyFromMenu(),
             },
           ],
         },
