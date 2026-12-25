@@ -779,12 +779,15 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
       const res = await service.designAndVerifyCloning({
         vector: { filePath: vecPath },
         insert: { filePath: genomePath, geneName: 'lysC' },
+        pcrTemplate: { filePath: genomePath },
         method: 'auto',
         expectedProtein: expectedProt,
       });
       expect(res.success).toBe(true);
       expect(res.verification.passed).toBe(true);
       expect(res.constructTopology).toBe('circular');
+      expect(res.pcrAmplicon.ampliconCount).toBe(1);
+      expect(res.pcrAmplicon.offTargetAmplicons).toHaveLength(0);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

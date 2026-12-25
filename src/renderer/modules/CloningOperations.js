@@ -1245,11 +1245,11 @@ class CloningOperations {
       const { f, r, fwdSeq, revSeq, wrapsOrigin, bodyLen } = item;
       const bodyEnd = f.start + bodyLen;
       const body = CloningOperations._sliceSequence(template, f.start, bodyEnd, circular);
-      const sequence =
+      const rawSequence =
         body.length >= f.anneal + r.anneal
           ? fwdSeq + body.slice(f.anneal, body.length - r.anneal) + CloningOperations.reverseComplement(revSeq)
           : f.tail + body + CloningOperations.reverseComplement(r.tail);
-      const { mapped: features } = CloningOperations._mapFeaturesToFragment(
+      const { mapped: rawFeatures } = CloningOperations._mapFeaturesToFragment(
         ctx.features || [],
         template.length,
         f.start,
@@ -1257,6 +1257,20 @@ class CloningOperations {
         circular,
         f.tail.length
       );
+      // Orient every PCR amplicon canonically 5'-[forward primer] -> ... -> [RC(reverse primer)]-3'.
+      // When the forward primer binds the bottom/minus strand (pairLabel === 'R+F'), reverse-complement
+      // the slice and invert feature coordinates so minus-strand genes amplify in sense orientation.
+      const orientForward = item.pairLabel === 'R+F';
+      const sequence = orientForward ? CloningOperations.reverseComplement(rawSequence) : rawSequence;
+      const seqLen = sequence.length;
+      const features = orientForward
+        ? rawFeatures.map(feat => ({
+            ...feat,
+            start: seqLen - feat.end + 1,
+            end: seqLen - feat.start + 1,
+            strand: -(feat.strand || 1),
+          }))
+        : rawFeatures;
       const wrappedEnd = bodyEnd > template.length ? bodyEnd - template.length : bodyEnd;
       const location =
         circular && (wrapsOrigin || bodyEnd > template.length)

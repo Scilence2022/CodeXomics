@@ -274,16 +274,31 @@ class CloningVerificationEngine {
       ]) {
         if (q?.selfDimer?.flagged) {
           const critical = q.selfDimer.involves3Prime && q.selfDimer.deltaG < -6.5;
-          if (critical) g3Status = 'fail';
-          else if (g3Status === 'pass') g3Status = 'warn';
-          addDiag(
-            'SELFDIMER_CRITICAL',
-            'G3_primer_thermodynamics',
-            critical ? 'fail' : 'warn',
-            `${label} primer self-dimer ΔG = ${q.selfDimer.deltaG} kcal/mol.`,
-            'Adjust primer length or 5′ protective bases.',
-            { primer: label, selfDimer: q.selfDimer }
-          );
+          // Palindromic 6-bp restriction sites in a 5' tail (e.g., EcoRI GAATTC, BamHI GGATCC)
+          // naturally self-pair at ~-5 to -8 kcal/mol without affecting 3'-end extension.
+          // Only flag non-3'-end self-dimers when severe (< -9.5 kcal/mol).
+          const moderateNon3p = !critical && q.selfDimer.deltaG < -9.5;
+          if (critical) {
+            g3Status = 'fail';
+            addDiag(
+              'SELFDIMER_CRITICAL',
+              'G3_primer_thermodynamics',
+              'fail',
+              `${label} primer 3′-extendable self-dimer ΔG = ${q.selfDimer.deltaG} kcal/mol.`,
+              'Adjust primer annealing length to eliminate 3′-end self-complementarity.',
+              { primer: label, selfDimer: q.selfDimer }
+            );
+          } else if (moderateNon3p) {
+            if (g3Status === 'pass') g3Status = 'warn';
+            addDiag(
+              'SELFDIMER_MODERATE',
+              'G3_primer_thermodynamics',
+              'warn',
+              `${label} primer internal/5′ self-dimer ΔG = ${q.selfDimer.deltaG} kcal/mol.`,
+              'Adjust 5′ protective bases or annealing length if PCR efficiency is low.',
+              { primer: label, selfDimer: q.selfDimer }
+            );
+          }
         }
         if (q?.repeats?.longestRun?.length > 5) {
           if (g3Status === 'pass') g3Status = 'warn';

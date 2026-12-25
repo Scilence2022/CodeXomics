@@ -728,8 +728,16 @@ class CloningService {
       });
     }
 
+    const failureSummary = !loopResult.success
+      ? (loopResult.verification?.diagnostics || [])
+          .filter(d => d.severity === 'fail')
+          .map(d => `${d.code}: ${d.message}`)
+          .join('; ') || `Verification did not pass (${loopResult.status}).`
+      : null;
+
     return {
       success: loopResult.success,
+      ...(failureSummary ? { error: failureSummary } : {}),
       status: loopResult.status,
       constructId: artifact?.constructId || null,
       sha256: artifact?.sha256 || null,
