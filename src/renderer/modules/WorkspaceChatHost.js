@@ -475,7 +475,10 @@ class WorkspaceChatHost {
         if (mode === currentScope.mode) return;
         // Selecting a mode never picks records on the user's behalf. All Open is
         // explicit; Select starts empty and requires individual choices.
-        if (this.chatManager.activeTurnTarget || this.chatManager.conversationState?.isProcessing) return;
+        if (this.chatManager.activeTurnTarget || this.chatManager.conversationState?.isProcessing) {
+          this.showToast(this.scopeText('Scope unchanged: a request is in progress.'), 'info');
+          return;
+        }
         this.chatManager.setWorkspaceScope({ mode, windowIds: [] });
         this.renderScopeBar();
         this.configManager.saveChatCheckpoint();
@@ -836,7 +839,10 @@ class WorkspaceChatHost {
     const status = this.scopeContextStatus(scope, active, current);
     activeValue.textContent = `${labels.get(active.windowId)} · ${kindText(kind, active)} · ${statusText(status)}`;
     activeValue.dataset.contextStatus = status;
-    activeValue.title = activeValue.textContent;
+    activeValue.title = [
+      activeValue.textContent,
+      this.scopeText('Visible tab and cached context status are not proof of a running request’s data consistency.'),
+    ].join(' · ');
     if (kind !== 'document') return null;
 
     // Association comes only from the verified handle metadata for the visible
@@ -888,8 +894,8 @@ class WorkspaceChatHost {
           not_queried: 'Not queried',
           out_of_scope: 'Outside scope',
           unavailable: 'Context unavailable',
-          verified_empty: 'Verified empty',
-          verified: 'Verified context',
+          verified_empty: 'Cached context: empty result',
+          verified: 'Cached context: verified result',
         }[status] || 'Not queried'
       );
     const kindText = (kind, win) =>
@@ -949,11 +955,14 @@ class WorkspaceChatHost {
     const associatedId = this.renderWorkspaceContextCard(scope, windows, labels, current, statusText, kindText);
     const help = document.getElementById('workspaceScopeSelectionHelp');
     if (help) {
-      help.textContent = this.scopeText(
-        scope.mode === 'selected'
-          ? 'Choose or remove tabs below without changing the visible tab.'
-          : 'To choose individual tabs without changing focus, use Select.'
-      );
+      help.textContent = [
+        this.scopeText(
+          scope.mode === 'selected'
+            ? 'Choose or remove tabs below without changing the visible tab.'
+            : 'To choose individual tabs without changing focus, use Select.'
+        ),
+        this.scopeText('The visible tab and the recorded scope of a running request are separate.'),
+      ].join(' ');
     }
     const scoped = [];
     for (const win of windows) {
