@@ -10,7 +10,22 @@ describe('Project Manager actions', () => {
   let api;
   beforeEach(() => {
     vi.stubGlobal('ProjectUtils', ProjectUtils);
-    api = { saveFile: vi.fn(), setActiveProject: vi.fn().mockResolvedValue(true), deletePhysicalFile: vi.fn() };
+    api = {
+      saveFile: vi.fn(),
+      setActiveProject: vi.fn().mockResolvedValue(true),
+      deletePhysicalFile: vi.fn(),
+      moveFileInProject: vi.fn().mockImplementation(async (currentPath, _projectId, targetFolder) => {
+        const fileName = currentPath.split('/').pop();
+        const relativePath = targetFolder ? `${targetFolder}/${fileName}` : fileName;
+        return {
+          success: true,
+          newPath: `/alpha/${relativePath}`,
+          relativePath,
+          fileName,
+          moved: true,
+        };
+      }),
+    };
     vi.stubGlobal('electronAPI', api);
     vi.stubGlobal('NotificationService', { confirmAction: vi.fn().mockResolvedValue(true) });
     vi.spyOn(window.ProjectManagerWindow.prototype, 'initialize').mockResolvedValue();
@@ -131,8 +146,9 @@ describe('Project Manager actions', () => {
       stopPropagation: vi.fn(),
     });
 
-    it('moves selected catalog records together with one save, highlights the target and preserves file references', async () => {
-      project.files[0].absolutePath = '/alpha/data/sample.fa';
+    it('physically moves internal project files while updating external references in-place with one save', async () => {
+      project.files[0].absolutePath = '/alpha/data/child/deep/sample.fa';
+      project.files[0].path = 'data/child/deep/sample.fa';
       project.files[0].locationKind = 'internal';
       project.files[1].absolutePath = '/external/other';
       project.files[1].locationKind = 'external';
@@ -143,7 +159,7 @@ describe('Project Manager actions', () => {
       const from = document.querySelector('#projectTree [data-file-id="1"]');
       const to = document.querySelector(`#projectTree [data-folder-path='["data"]'] > .tree-item-content`);
       expect(from.draggable).toBe(true);
-      const before = structuredClone(project.files);
+      const beforeExternal = structuredClone(project.files[1]);
       const start = drag(from);
       manager.startCatalogFileDrag(start, zone);
       expect(start.dataTransfer.effectAllowed).toBe('move');
@@ -156,14 +172,84 @@ describe('Project Manager actions', () => {
       expect(await manager.finishCatalogFileDrag(over, zone)).toBe(true);
       expect(manager.catalogFileDrag).toBeNull();
       expect(to.classList.contains('catalog-drop-target')).toBe(false);
+      // Record count stays identical (updated in-place, never duplicated).
+      expect(project.files).toHaveLength(2);
       expect(project.files.map(file => file.folder)).toEqual([['data'], ['data']]);
-      project.files.forEach((file, index) => {
-        expect({ ...file, folder: before[index].folder, modified: before[index].modified }).toEqual(before[index]);
-      });
+      // Internal file was physically moved on disk and its paths were updated.
+      expect(api.moveFileInProject).toHaveBeenCalledTimes(1);
+      expect(api.moveFileInProject).toHaveBeenCalledWith('/alpha/data/child/deep/sample.fa', 'a', 'data');
+      expect(project.files[0].path).toBe('data/sample.fa');
+      expect(project.files[0].absolutePath).toBe('/alpha/data/sample.fa');
+      // External reference kept its original disk path.
+      expect({
+        ...project.files[1],
+        folder: beforeExternal.folder,
+        modified: beforeExternal.modified,
+      }).toEqual(beforeExternal);
       expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledTimes(1);
       expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledWith(project);
       expect(api.deletePhysicalFile).not.toHaveBeenCalled();
-      expect(manager.showNotification).toHaveBeenCalledWith(expect.stringContaining('disk paths unchanged'), 'success');
+      expect(manager.showNotification).toHaveBeenCalledWith(
+        expect.stringContaining('Moved 1 file(s) on disk and updated 1 reference(s)'),
+        'success'
+      );
+    });
+
+    it('leaves catalog unchanged and reports an error when physical move fails', async () => {
+      project.files[0].absolutePath = '/alpha/data/child/deep/sample.fa';
+      project.files[0].path = 'data/child/deep/sample.fa';
+      project.files[0].locationKind = 'internal';
+      api.moveFileInProject.mockResolvedValueOnce({ success: false, error: 'Permission denied' });
+      const before = structuredClone(project.files);
+      const zone = document.querySelector('.main-container');
+      const start = drag(document.querySelector('#projectTree [data-file-id="1"]'));
+      manager.startCatalogFileDrag(start, zone);
+      const to = document.querySelector(`#projectTree [data-folder-path='["data"]'] > .tree-item-content`);
+      expect(await manager.finishCatalogFileDrag(drag(to, start.dataTransfer), zone)).toBe(false);
+      expect(project.files).toEqual(before);
+      expect(manager.saveProjectAndAutoUpdateFile).not.toHaveBeenCalled();
+      expect(manager.showNotification).toHaveBeenCalledWith(expect.stringContaining('Permission denied'), 'error');
+    });
+
+    it('renders distinctive semantic icons for standard folder types in tree and empty-folder links', () => {
+      project.folders = ProjectUtils.createStandardFolders();
+      project.folders.push({ name: 'Custom Misc', path: ['custom_misc'], custom: true });
+      project.files = [];
+      manager.currentPath = [];
+      manager.renderProjectTree();
+      manager.renderProjectContent();
+
+      const expected = {
+        genomes: 'fa-dna',
+        plasmids: 'fa-circle-notch',
+        annotations: 'fa-tags',
+        variants: 'fa-code-branch',
+        reads: 'fa-wave-square',
+        alignments: 'fa-bars-staggered',
+        metadata: 'fa-table-list',
+        analysis: 'fa-chart-line',
+        documents: 'fa-file-lines',
+      };
+      for (const [folderKey, iconClass] of Object.entries(expected)) {
+        const treeIcon = document.querySelector(
+          `#projectTree [data-folder-path='["${folderKey}"]'] .tree-icon .folder-type-icon`
+        );
+        expect(treeIcon, `Missing tree icon for ${folderKey}`).not.toBeNull();
+        expect(treeIcon.classList.contains(iconClass)).toBe(true);
+        expect(treeIcon.classList.contains(`folder-type-${folderKey}`)).toBe(true);
+
+        const linkIcon = document.querySelector(
+          `#fileGrid .folder-links [data-project-folder-drop='["${folderKey}"]'] .folder-type-icon`
+        );
+        expect(linkIcon, `Missing folder-link icon for ${folderKey}`).not.toBeNull();
+        expect(linkIcon.classList.contains(iconClass)).toBe(true);
+      }
+
+      const customIcon = document.querySelector(
+        `#projectTree [data-folder-path='["custom_misc"]'] .tree-icon .folder-type-icon`
+      );
+      expect(customIcon).not.toBeNull();
+      expect(customIcon.classList.contains('fa-folder')).toBe(true);
     });
 
     it('drags only the unselected source record and supports dropping to the root breadcrumb', async () => {

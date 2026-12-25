@@ -126,10 +126,11 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
         return extraFolders.every(folder => xml.includes(folder));
       })
       .toBe(true);
-    // Move a neutral local catalog record through actual pointer drag/drop,
-    // using grid → folder row, then tree row → project root. No file bytes or
-    // references should be relocated by either catalog edit.
+    // Move a neutral local project file through actual pointer drag/drop,
+    // using grid → folder row, then tree row → project root. The physical file
+    // on disk should actually move between directories without duplicating records.
     const notePath = path.join(destination, 'Synthetic project', 'neutral-note.txt');
+    const movedNotePath = path.join(destination, 'Synthetic project', 'documents', 'neutral-note.txt');
     await fs.writeFile(notePath, 'neutral catalog fixture');
     const fileId = await manager.evaluate(async filePath => {
       const pm = projectManagerWindow;
@@ -139,6 +140,7 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
       if (!result.saved) throw new Error('Could not seed neutral catalog record');
       return result.added[0];
     }, notePath);
+    const initialFileCount = await manager.evaluate(() => projectManagerWindow.currentProject.files.length);
     const gridFile = manager.locator(`#fileGrid [data-file-id="${fileId}"]`);
     const targetFolder = manager.locator(`#projectTree [data-folder-path='["documents"]'] > .tree-item-content`);
     await gridFile.dragTo(targetFolder);
@@ -151,11 +153,10 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
         return /<FolderPath>\s*<Segment>documents<\/Segment>\s*<\/FolderPath>/.test(xml);
       })
       .toBe(true);
-    expect(await fs.readFile(notePath, 'utf8')).toBe('neutral catalog fixture');
-    expect(
-      await fs.stat(path.join(destination, 'Synthetic project', 'documents', 'neutral-note.txt')).catch(() => null)
-    ).toBeNull();
-    expect(await manager.evaluate(id => projectManagerWindow.findFileById(id).path, fileId)).toBe(notePath);
+    expect(await manager.evaluate(() => projectManagerWindow.currentProject.files.length)).toBe(initialFileCount);
+    expect(await fs.readFile(movedNotePath, 'utf8')).toBe('neutral catalog fixture');
+    expect(await fs.stat(notePath).catch(() => null)).toBeNull();
+    expect(await manager.evaluate(id => projectManagerWindow.findFileById(id).path, fileId)).toBe(movedNotePath);
     const treeFile = manager.locator(`#projectTree [data-file-id="${fileId}"]`);
     const rootRow = manager.locator('.tree-item.project.active > .tree-item-content');
     await treeFile.dragTo(rootRow);
@@ -166,11 +167,14 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
         return !/<FolderPath>\s*<Segment>documents<\/Segment>\s*<\/FolderPath>/.test(xml);
       })
       .toBe(true);
+    expect(await manager.evaluate(() => projectManagerWindow.currentProject.files.length)).toBe(initialFileCount);
     await expect(gridFile).toBeVisible();
     await expect(
       manager.locator(`.tree-item.project.active > .tree-children > [data-file-id="${fileId}"]`)
     ).toBeVisible();
     expect(await fs.readFile(notePath, 'utf8')).toBe('neutral catalog fixture');
+    expect(await fs.stat(movedNotePath).catch(() => null)).toBeNull();
+    expect(await manager.evaluate(id => projectManagerWindow.findFileById(id).path, fileId)).toBe(notePath);
 
     // Check the staged Add Files UI default, while retaining the user's explicit
     // choice for the current import. No external file is actually copied.

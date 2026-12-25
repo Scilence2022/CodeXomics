@@ -33,6 +33,50 @@
     { name: 'Documents', icon: '📄', path: ['documents'] },
   ];
 
+  const FOLDER_ICON_META = {
+    genomes: { iconClass: 'fa-solid fa-dna', category: 'genomes' },
+    genome: { iconClass: 'fa-solid fa-dna', category: 'genomes' },
+    plasmids: { iconClass: 'fa-solid fa-circle-notch', category: 'plasmids' },
+    plasmid: { iconClass: 'fa-solid fa-circle-notch', category: 'plasmids' },
+    annotations: { iconClass: 'fa-solid fa-tags', category: 'annotations' },
+    annotation: { iconClass: 'fa-solid fa-tags', category: 'annotations' },
+    variants: { iconClass: 'fa-solid fa-code-branch', category: 'variants' },
+    variant: { iconClass: 'fa-solid fa-code-branch', category: 'variants' },
+    reads: { iconClass: 'fa-solid fa-wave-square', category: 'reads' },
+    read: { iconClass: 'fa-solid fa-wave-square', category: 'reads' },
+    alignments: { iconClass: 'fa-solid fa-bars-staggered', category: 'alignments' },
+    alignment: { iconClass: 'fa-solid fa-bars-staggered', category: 'alignments' },
+    metadata: { iconClass: 'fa-solid fa-table-list', category: 'metadata' },
+    meta: { iconClass: 'fa-solid fa-table-list', category: 'metadata' },
+    analysis: { iconClass: 'fa-solid fa-chart-line', category: 'analysis' },
+    analyses: { iconClass: 'fa-solid fa-chart-line', category: 'analysis' },
+    results: { iconClass: 'fa-solid fa-chart-line', category: 'analysis' },
+    documents: { iconClass: 'fa-regular fa-file-lines', category: 'documents' },
+    document: { iconClass: 'fa-regular fa-file-lines', category: 'documents' },
+    docs: { iconClass: 'fa-regular fa-file-lines', category: 'documents' },
+  };
+
+  function getFolderIconMeta(folder, isExpanded = false) {
+    const pathLeaf =
+      Array.isArray(folder?.path) && folder.path.length > 0
+        ? String(folder.path[folder.path.length - 1] || '').toLowerCase()
+        : '';
+    const nameKey = typeof folder?.name === 'string' ? folder.name.trim().toLowerCase() : '';
+    const matched = FOLDER_ICON_META[pathLeaf] || FOLDER_ICON_META[nameKey];
+    if (matched) {
+      return {
+        iconClass: `${matched.iconClass} folder-type-icon folder-type-${matched.category}`,
+        category: matched.category,
+        isTyped: true,
+      };
+    }
+    return {
+      iconClass: `${isExpanded ? 'fa-solid fa-folder-open' : 'fa-regular fa-folder'} folder-type-icon folder-type-default`,
+      category: 'default',
+      isTyped: false,
+    };
+  }
+
   function createStandardFolders() {
     return DEFAULT_PROJECT_FOLDERS.map(folder => ({ ...folder, path: [...folder.path], files: [] }));
   }
@@ -338,6 +382,8 @@
 
   return {
     DEFAULT_PROJECT_FOLDERS,
+    FOLDER_ICON_META,
+    getFolderIconMeta,
     createStandardFolders,
     missingStandardFolders,
     isExplicitCategoryFolder,
