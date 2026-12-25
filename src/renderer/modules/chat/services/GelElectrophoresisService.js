@@ -527,13 +527,18 @@ class GelElectrophoresisService {
     return modal;
   }
 
-  _openGelModal(modal) {
+  _openGelModal(modal, entry = null) {
     this._setGelModalCollapsed(modal, false);
     modal.classList.add('show');
     this._ensureDraggableResizable(modal);
-    if (window.openWorkspacePanel?.(modal, 'gel')) return;
+    const targetEntry = entry || (modal.dataset.gelWindowId ? this.gelWindows.get(modal.dataset.gelWindowId) : null);
+    if (window.openWorkspacePanel?.(modal, 'gel')) {
+      targetEntry?.renderer?.syncViewport?.();
+      return;
+    }
     window.modalDragManager?.raiseFloatingWindow(modal);
     this._fitGelWindow(modal);
+    targetEntry?.renderer?.syncViewport?.();
   }
 
   _hideGelModal(modal) {
@@ -559,7 +564,7 @@ class GelElectrophoresisService {
     }
     const isNew = !this.gelWindows.has(entry.gelWindowId);
     if (this._emptyModal) this._hideGelModal(this._emptyModal);
-    this._openGelModal(modal);
+    this._openGelModal(modal, entry);
 
     // Offset newly opened windows so the preceding window's title stays reachable.
     if (modal.ownerDocument !== document) return;
@@ -607,6 +612,7 @@ class GelElectrophoresisService {
 
     modal.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
+        if (modal.ownerDocument?.body?.classList.contains('workspace-panel')) return;
         event.stopPropagation();
         this._hideGelModal(modal);
       }

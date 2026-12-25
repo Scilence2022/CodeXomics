@@ -17,10 +17,60 @@ class GelRenderer {
       in_well: 'In well',
       at_front: 'At front',
     };
-    this.layout = { width: 560, height: 432, left: 70, right: 532, well: 56, start: 74, front: 398 };
+    this.defaultLayout = { width: 560, height: 440 };
+    this.layout = this._computeLayout(this.defaultLayout.width, this.defaultLayout.height);
+    this.canvasScale = 0;
+    this.renderedSampleLanes = [];
+    this.laneHeaderHits = [];
+    this._observedWindow = null;
+    this._resizeObserver = null;
+    this._boundViewportResize = () => this._handleViewportResize();
     this.pageSize = 40;
     this.number = new Intl.NumberFormat();
     this._bindControls(container);
+  }
+
+  _computeLayout(width, height) {
+    const safeWidth = Math.max(200, Math.round(width || this.defaultLayout.width));
+    const safeHeight = Math.max(200, Math.round(height || this.defaultLayout.height));
+    const maxSlabHeight = 860;
+    const topOffset = safeHeight > maxSlabHeight ? Math.floor((safeHeight - maxSlabHeight) / 2) : 0;
+    const effectiveHeight = Math.min(safeHeight, maxSlabHeight);
+    const well = topOffset + 60;
+    const start = well + 18;
+    const front = topOffset + effectiveHeight - 34;
+    return {
+      width: safeWidth,
+      height: safeHeight,
+      left: 72,
+      right: safeWidth - 24,
+      topOffset,
+      well,
+      start,
+      front,
+      footerY: topOffset + effectiveHeight - 15,
+    };
+  }
+
+  _getGelBounds(totalLanes) {
+    const { width } = this.layout;
+    const rulerWidth = 72;
+    const rightMargin = 24;
+    const availPlotWidth = Math.max(220, width - rulerWidth - rightMargin);
+    const idealMaxPlotWidth = Math.max(520, totalLanes * 220);
+    const plotWidth = Math.min(availPlotWidth, idealMaxPlotWidth);
+    const unitWidth = rulerWidth + plotWidth + rightMargin;
+    const offsetX = Math.max(0, Math.floor((width - unitWidth) / 2));
+    const gelLeft = offsetX + rulerWidth;
+    const gelRight = gelLeft + plotWidth;
+    return { gelLeft, gelRight, plotWidth };
+  }
+
+  _getSampleLanes() {
+    if (Array.isArray(this.result?.lanes) && this.result.lanes.length > 0) {
+      return this.result.lanes;
+    }
+    return [{ label: this.result?.laneLabel || this._copy('Digest'), bands: this.result?.bands || [] }];
   }
 
   render(result, ladderBands = result.ladderBands) {
@@ -31,10 +81,12 @@ class GelRenderer {
     this.descending = true;
     this.sizes = this._groupFragments(result.bands);
     this.sortedSizes = [...this.sizes.values()].sort((a, b) => b.band.size - a.band.size);
+    this._applyCanvasSize();
     this.plottedBands = this._getPlottedBands();
     this.sampleName = result.laneLabel || 'Digest';
     this.ladderName = result.ladderName || result.ladderType;
     this.fields.sample.textContent = this.sampleName;
+    this.fields.sample.title = this.sampleName;
     this.fields.sample.toggleAttribute('data-i18n-copy', !result.laneLabel);
     this.fields.agarose.textContent = `${result.gelPercentage}%`;
     this.fields.total.textContent = this.number.format(result.totalFragments);
@@ -52,18 +104,79 @@ class GelRenderer {
     this._updateImage();
   }
 
+  syncViewport() {
+    const doc = this.container?.ownerDocument;
+    const win = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (win && this._observedWindow !== win) {
+      this._detachViewportObserver();
+      this._observedWindow = win;
+      if (typeof win.ResizeObserver === 'function' && this.imageBox) {
+        this._resizeObserver = new win.ResizeObserver(() => this._handleViewportResize());
+        this._resizeObserver.observe(this.imageBox);
+      }
+      win.addEventListener?.('resize', this._boundViewportResize);
+      win.addEventListener?.('pagehide', () => this._detachViewportObserver(), { once: true });
+    }
+    this._handleViewportResize();
+    win?.requestAnimationFrame?.(() => this._handleViewportResize());
+  }
+
+  _detachViewportObserver() {
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
+    this._observedWindow?.removeEventListener?.('resize', this._boundViewportResize);
+    this._observedWindow = null;
+  }
+
+  _measureTargetCanvasSize() {
+    const doc = this.container?.ownerDocument;
+    const isWorkspacePanel = Boolean(doc?.body?.classList?.contains('workspace-panel'));
+    const rect = this.imageBox?.getBoundingClientRect?.();
+    if (isWorkspacePanel && rect && rect.width >= 200 && rect.height >= 200) {
+      return { width: Math.round(rect.width), height: Math.round(rect.height) };
+    }
+    if (!isWorkspacePanel && rect && rect.width >= 280) {
+      const width = Math.min(Math.round(rect.width), 640);
+      const height = Math.round((width * this.defaultLayout.height) / this.defaultLayout.width);
+      return { width, height };
+    }
+    return { ...this.defaultLayout };
+  }
+
+  _applyCanvasSize() {
+    if (!this.canvas) return false;
+    const win = this.container?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const { width, height } = this._measureTargetCanvasSize();
+    const scale = Math.max(2, Math.min(win?.devicePixelRatio || 1, 3));
+    if (this.layout.width === width && this.layout.height === height && this.canvasScale === scale) {
+      return false;
+    }
+    this.layout = this._computeLayout(width, height);
+    this.canvasScale = scale;
+    this.canvas.width = Math.round(this.layout.width * scale);
+    this.canvas.height = Math.round(this.layout.height * scale);
+    this.ctx?.setTransform(this.canvas.width / this.layout.width, 0, 0, this.canvas.height / this.layout.height, 0, 0);
+    return true;
+  }
+
+  _handleViewportResize() {
+    if (!this.ctx || !this.container?.isConnected) return;
+    if (!this._applyCanvasSize()) return;
+    if (this.result) {
+      this.plottedBands = this._getPlottedBands();
+      this._updateImage();
+    }
+  }
+
   _bindControls(container) {
     this.container = container;
+    this.imageBox = container.querySelector('.gel-image');
     this.fields = Object.fromEntries(
       [...container.querySelectorAll('[data-gel]')].map(node => [node.dataset.gel, node])
     );
     this.canvas = container.querySelector('.gel-canvas');
     this.ctx = this.canvas.getContext('2d');
-    const { width, height } = this.layout;
-    const scale = Math.max(2, Math.min(window.devicePixelRatio || 1, 3));
-    this.canvas.width = width * scale;
-    this.canvas.height = height * scale;
-    this.ctx?.setTransform(this.canvas.width / width, 0, 0, this.canvas.height / height, 0, 0);
+    this._applyCanvasSize();
     this.canvas.hidden = !this.ctx;
     this.fields['image-controls'].hidden = !this.ctx;
 
@@ -117,6 +230,11 @@ class GelRenderer {
 
     this.canvas.addEventListener('pointermove', event => {
       this.canvas.style.cursor = this._bandAtPointer(event) ? 'pointer' : '';
+      const header = this._laneHeaderAtPointer(event);
+      this.canvas.title = header ? header.label : '';
+    });
+    this.canvas.addEventListener('pointerleave', () => {
+      this.canvas.title = '';
     });
     this.canvas.addEventListener('click', event => this._selectFromImage(event));
 
@@ -226,10 +344,31 @@ class GelRenderer {
     button?.scrollIntoView({ block: 'nearest' });
   }
 
-  _bandAtPointer(event) {
+  _pointerCoords(event) {
     const rect = this.canvas.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) * this.layout.width) / rect.width;
-    const y = ((event.clientY - rect.top) * this.layout.height) / rect.height;
+    if (!rect.width || !rect.height) return null;
+    return {
+      x: ((event.clientX - rect.left) * this.layout.width) / rect.width,
+      y: ((event.clientY - rect.top) * this.layout.height) / rect.height,
+      rect,
+    };
+  }
+
+  _laneHeaderAtPointer(event) {
+    const coords = this._pointerCoords(event);
+    if (!coords) return null;
+    return (
+      this.laneHeaderHits.find(
+        hit => coords.x >= hit.left && coords.x <= hit.right && coords.y >= hit.top && coords.y <= hit.bottom
+      ) || null
+    );
+  }
+
+  _bandAtPointer(event) {
+    if (!this.sampleLane) return null;
+    const coords = this._pointerCoords(event);
+    if (!coords) return null;
+    const { x, y, rect } = coords;
     if (Math.abs(x - this.sampleLane.x) > this.sampleLane.width / 2 + 8) return null;
 
     let nearest = null;
@@ -277,47 +416,134 @@ class GelRenderer {
     return start + band.normalizedPosition * (front - start);
   }
 
+  _measureTextWidth(text) {
+    if (!text) return 0;
+    return this.ctx?.measureText ? this.ctx.measureText(text).width : text.length * 7;
+  }
+
+  _truncateText(text, maxWidth) {
+    const ellipsis = '…';
+    if (!text) return '';
+    if (this._measureTextWidth(text) <= maxWidth) return text;
+    if (this._measureTextWidth(ellipsis) > maxWidth) return ellipsis;
+    let lo = 0;
+    let hi = text.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (this._measureTextWidth(`${text.slice(0, mid).trimEnd()}${ellipsis}`) <= maxWidth) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return `${text.slice(0, lo).trimEnd()}${ellipsis}`;
+  }
+
+  _wrapLaneLabel(label, maxWidth) {
+    const text = String(label ?? '')
+      .trim()
+      .replace(/\s+/g, ' ');
+    if (!text) return { lines: [''], truncated: false };
+    if (this._measureTextWidth(text) <= maxWidth) {
+      return { lines: [text], truncated: false };
+    }
+
+    const parenIndex = text.indexOf(' (');
+    if (parenIndex > 0) {
+      const primary = text.slice(0, parenIndex).trimEnd();
+      const secondary = text.slice(parenIndex + 1).trimStart();
+      if (this._measureTextWidth(primary) <= maxWidth) {
+        if (this._measureTextWidth(secondary) <= maxWidth) {
+          return { lines: [primary, secondary], truncated: false };
+        }
+        return { lines: [primary, this._truncateText(secondary, maxWidth)], truncated: true };
+      }
+    }
+
+    const tokens = text.split(/(?<=\s)|(?=\()|(?<=[+/_-])/).filter(Boolean);
+    let line1 = '';
+    let idx = 0;
+    while (idx < tokens.length) {
+      const next = `${line1}${tokens[idx]}`;
+      if (this._measureTextWidth(next.trimEnd()) <= maxWidth) {
+        line1 = next;
+        idx += 1;
+      } else {
+        break;
+      }
+    }
+
+    line1 = line1.trimEnd();
+    let remainder = tokens.slice(idx).join('').trimStart();
+
+    if (!line1) {
+      let lo = 1;
+      let hi = text.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (this._measureTextWidth(text.slice(0, mid)) <= maxWidth) {
+          lo = mid;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      line1 = text.slice(0, lo).trimEnd();
+      remainder = text.slice(lo).trimStart();
+    }
+
+    if (!remainder) return { lines: [line1], truncated: false };
+    if (this._measureTextWidth(remainder) <= maxWidth) {
+      return { lines: [line1, remainder], truncated: false };
+    }
+    return { lines: [line1, this._truncateText(remainder, maxWidth)], truncated: true };
+  }
+
   _drawGel(selected) {
     const { ctx, layout } = this;
-    const { width, height, left, right, well, start, front } = layout;
+    const { width, height, well, start, front, footerY } = layout;
     const showLadder = this.fields.ladder.checked;
     const { rgb } = this.colorSchemes[this.scheme.value];
+    const sampleLanes = this._getSampleLanes();
+    const totalLanes = (showLadder ? 1 : 0) + sampleLanes.length;
+    const { gelLeft, gelRight, plotWidth } = this._getGelBounds(totalLanes);
 
     ctx.fillStyle = '#0d131e';
     ctx.fillRect(0, 0, width, height);
-    const gel = ctx.createLinearGradient(left, well, right, front);
+    const gel = ctx.createLinearGradient(gelLeft, well, gelRight, front);
     gel.addColorStop(0, '#171f2f');
     gel.addColorStop(1, '#101725');
     ctx.fillStyle = gel;
-    ctx.fillRect(left, well - 8, right - left, front - well + 8);
+    ctx.fillRect(gelLeft, well - 8, plotWidth, front - well + 8);
     ctx.strokeStyle = '#364155';
-    ctx.strokeRect(left, well - 8, right - left, front - well + 8);
+    ctx.strokeRect(gelLeft, well - 8, plotWidth, front - well + 8);
 
-    const sampleLanes =
-      Array.isArray(this.result.lanes) && this.result.lanes.length > 1
-        ? this.result.lanes
-        : [{ label: this.result.laneLabel || this._copy('Digest'), bands: this.result.bands }];
-
-    const totalLanes = (showLadder ? 1 : 0) + sampleLanes.length;
-    const plotWidth = right - left;
-    const laneSpacing = plotWidth / (totalLanes + 0.4);
+    const innerPad = Math.min(28, Math.max(12, plotWidth * 0.05));
+    const usableWidth = Math.max(80, plotWidth - innerPad * 2);
+    const slotWidth = usableWidth / totalLanes;
     const laneWidth =
-      sampleLanes.length === 1 ? (showLadder ? 126 : 182) : Math.max(42, Math.min(110, Math.floor(laneSpacing * 0.72)));
+      totalLanes === 1
+        ? Math.min(182, Math.max(80, Math.round(slotWidth * 0.48)))
+        : totalLanes === 2
+          ? Math.min(148, Math.max(76, Math.round(slotWidth * 0.58)))
+          : Math.min(126, Math.max(40, Math.round(slotWidth * 0.68)));
+
+    const laneSpec = index => {
+      const x = gelLeft + innerPad + slotWidth * (index + 0.5);
+      const maxLabelWidth = Math.max(36, Math.min(slotWidth - 12, (x - gelLeft - 4) * 2, (gelRight - x - 4) * 2));
+      return { x, width: laneWidth, maxLabelWidth };
+    };
+
+    this.laneHeaderHits = [];
+    this.renderedSampleLanes = [];
 
     let slot = 0;
     if (showLadder) {
-      const ladderX = sampleLanes.length === 1 ? left + plotWidth * 0.27 : left + laneSpacing * (slot + 0.7);
-      this._drawLadder({ x: ladderX, width: laneWidth }, rgb);
+      this._drawLadder(laneSpec(slot), rgb, gelLeft);
       slot += 1;
     }
 
-    this.renderedSampleLanes = [];
     for (let i = 0; i < sampleLanes.length; i++) {
-      const x =
-        sampleLanes.length === 1
-          ? left + plotWidth * (showLadder ? 0.72 : 0.5)
-          : left + laneSpacing * (slot + i + 0.7);
-      const laneBox = { x, width: laneWidth };
+      const laneBox = laneSpec(slot + i);
       this.renderedSampleLanes.push({ box: laneBox, lane: sampleLanes[i] });
       if (i === 0) this.sampleLane = laneBox;
       this._drawLane(laneBox, sampleLanes[i].label || this._copy('Digest'));
@@ -333,27 +559,48 @@ class GelRenderer {
     ctx.fillStyle = '#a8b7cd';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    if (!showLadder) ctx.fillText(this._copy('Well'), left - 10, start - 11);
-    ctx.fillText(this._copy('Front'), left - 10, front);
+    if (!showLadder) ctx.fillText(this._copy('Well'), gelLeft - 10, start - 11);
+    ctx.fillText(this._copy('Front'), gelLeft - 10, front);
     const concentration = this.result.gelPercentage;
-    ctx.fillText(this._copy('{{percent}}% agarose', { percent: concentration }), right, height - 15);
+    ctx.fillText(this._copy('{{percent}}% agarose', { percent: concentration }), gelRight, footerY);
   }
 
-  _drawLane({ x, width }, label) {
+  _drawLane({ x, width, maxLabelWidth }, label) {
     const { ctx, layout } = this;
     ctx.fillStyle = '#0a101a';
     ctx.fillRect(x - width / 2, layout.well, width, 10);
     ctx.strokeStyle = '#404d63';
     ctx.strokeRect(x - width / 2, layout.well, width, 10);
 
+    const fontSize = maxLabelWidth < 130 ? 12 : 13;
     ctx.fillStyle = '#e2eaf5';
-    ctx.font = '600 15px system-ui';
+    ctx.font = `600 ${fontSize}px system-ui`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.fillText(label, x, 26, width + 55);
+
+    const { lines } = this._wrapLaneLabel(label, maxLabelWidth);
+    const headerTop = layout.topOffset + 6;
+    const headerBottom = layout.well - 10;
+    const centerY = (headerTop + headerBottom) / 2;
+
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], x, centerY);
+    } else {
+      const lineGap = fontSize + 3;
+      ctx.fillText(lines[0], x, centerY - lineGap / 2);
+      ctx.fillText(lines[1], x, centerY + lineGap / 2);
+    }
+
+    this.laneHeaderHits.push({
+      left: x - maxLabelWidth / 2,
+      right: x + maxLabelWidth / 2,
+      top: headerTop,
+      bottom: layout.well,
+      label: String(label ?? ''),
+    });
   }
 
-  _drawLadder(lane, rgb) {
+  _drawLadder(lane, rgb, gelLeft = this.layout.left) {
     const { ctx, layout } = this;
     this._drawLane(lane, this.ladderName);
     const visible = this.ladderBands
@@ -368,12 +615,14 @@ class GelRenderer {
       ctx.fillStyle = '#a8b7cd';
       ctx.textAlign = 'right';
       ctx.font = '12px system-ui';
-      ctx.fillText(this.number.format(band.size), layout.left - 10, y);
+      ctx.fillText(this.number.format(band.size), gelLeft - 10, y);
       ctx.fillStyle = '#404d63';
-      ctx.fillRect(layout.left, Math.round(y), 12, 1);
+      ctx.fillRect(gelLeft, Math.round(y), 12, 1);
     }
     ctx.fillStyle = '#a8b7cd';
-    ctx.fillText('bp', layout.left - 10, 26);
+    ctx.textAlign = 'right';
+    ctx.font = '12px system-ui';
+    ctx.fillText('bp', gelLeft - 10, (layout.topOffset + 6 + layout.well - 10) / 2);
   }
 
   _getPlottedBands() {
