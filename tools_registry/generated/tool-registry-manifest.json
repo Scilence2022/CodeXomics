@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-25T14:26:12.246Z",
-  "registryHash": "567f62e831433468845a7bf08636c7ef5adb6d7b777cb6b6bb6766292cce76ad",
+  "generatedAt": "2026-12-25T15:09:12.238Z",
+  "registryHash": "3fcae319edc6d12d25dd3eda8b3390ba39360f260bdfe525d9992ae5d75f5927",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -5162,7 +5162,7 @@
     {
       "name": "open_construct_in_tab",
       "version": "1.0.0",
-      "description": "Display a verified in-silico cloning construct (by constructId) in the genome browser as a new record and show Plasmid View for circular constructs, without modifying source files on disk.",
+      "description": "Display a verified in-silico cloning construct (by constructId) in its own genome tab with Plasmid View enabled for circular constructs, and optionally open its source genome/plasmid files in companion tabs.",
       "category": "cloning",
       "subcategory": "artifacts",
       "execution_type": "built-in",
@@ -5194,6 +5194,23 @@
             "type": "boolean",
             "default": true,
             "description": "Automatically show PlasmidView when the construct is circular."
+          },
+          "newTab": {
+            "type": "boolean",
+            "default": true,
+            "description": "Save the construct as a GenBank file and display it in a dedicated new genome tab (falls back to active tab if multi-tab IPC is unavailable)."
+          },
+          "openSourceFiles": {
+            "type": "boolean",
+            "default": true,
+            "description": "Also open the source genome and vector plasmid files referenced during cloning in companion tabs if they are not already visible."
+          },
+          "sourceFilePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional extra source genome/plasmid file paths to display alongside the construct."
           }
         },
         "required": [
@@ -5202,8 +5219,8 @@
       },
       "sample_usages": [
         {
-          "user_query": "Show the verified cloning construct in the plasmid viewer",
-          "tool_call": "open_construct_in_tab(constructId='cst_123', openPlasmidView=true)"
+          "user_query": "Show the verified cloning construct and source files in tabs",
+          "tool_call": "open_construct_in_tab(constructId='cst_123', openPlasmidView=true, openSourceFiles=true)"
         }
       ],
       "relationships": {
@@ -37963,7 +37980,7 @@
     "open_construct_in_tab": {
       "name": "open_construct_in_tab",
       "version": "1.0.0",
-      "description": "Display a verified in-silico cloning construct (by constructId) in the genome browser as a new record and show Plasmid View for circular constructs, without modifying source files on disk.",
+      "description": "Display a verified in-silico cloning construct (by constructId) in its own genome tab with Plasmid View enabled for circular constructs, and optionally open its source genome/plasmid files in companion tabs.",
       "category": "cloning",
       "subcategory": "artifacts",
       "execution_type": "built-in",
@@ -37995,6 +38012,23 @@
             "type": "boolean",
             "default": true,
             "description": "Automatically show PlasmidView when the construct is circular."
+          },
+          "newTab": {
+            "type": "boolean",
+            "default": true,
+            "description": "Save the construct as a GenBank file and display it in a dedicated new genome tab (falls back to active tab if multi-tab IPC is unavailable)."
+          },
+          "openSourceFiles": {
+            "type": "boolean",
+            "default": true,
+            "description": "Also open the source genome and vector plasmid files referenced during cloning in companion tabs if they are not already visible."
+          },
+          "sourceFilePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional extra source genome/plasmid file paths to display alongside the construct."
           }
         },
         "required": [
@@ -38003,8 +38037,8 @@
       },
       "sample_usages": [
         {
-          "user_query": "Show the verified cloning construct in the plasmid viewer",
-          "tool_call": "open_construct_in_tab(constructId='cst_123', openPlasmidView=true)"
+          "user_query": "Show the verified cloning construct and source files in tabs",
+          "tool_call": "open_construct_in_tab(constructId='cst_123', openPlasmidView=true, openSourceFiles=true)"
         }
       ],
       "relationships": {

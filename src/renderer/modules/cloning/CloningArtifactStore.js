@@ -722,10 +722,46 @@ class CloningArtifactStore {
     if (typeof app.populateChromosomeSelect === 'function') {
       app.populateChromosomeSelect(Object.keys(app.currentSequence));
     }
+    if (typeof app.exportManager?.updateExportMenuState === 'function') {
+      app.exportManager.updateExportMenuState();
+    }
+    if (typeof app.viewManager?.onGenomeLoaded === 'function') {
+      app.viewManager.onGenomeLoaded(app.currentSequence, app.loadedGenomePath || null);
+    }
     if (typeof app.selectChromosome === 'function') {
       app.selectChromosome(recordKey);
     } else {
       app.currentChromosome = recordKey;
+    }
+
+    // Dismiss the empty-tab welcome screen, enable GenBank tracks, and update the tab title
+    app.currentGenomeName = recordKey;
+    if (typeof app.updateFileInfo === 'function') {
+      app.updateFileInfo();
+    }
+    if (typeof app.hideWelcomeScreen === 'function') {
+      app.hideWelcomeScreen();
+    }
+    if (typeof app.fileManager?.autoEnableTracksForFileType === 'function') {
+      app.fileManager.autoEnableTracksForFileType('.gbk');
+    }
+    if (typeof app.fileManager?.updateLoadedFilesList === 'function') {
+      app.fileManager.updateLoadedFilesList();
+    }
+    if (typeof app.updateAppTitle === 'function') {
+      app.updateAppTitle();
+    }
+    if (typeof window !== 'undefined' && typeof window.ipcRenderer?.send === 'function') {
+      try {
+        window.ipcRenderer.send('update-window-genome-name', {
+          genomeName: recordKey,
+          genomeId: record.constructId,
+          sourceSha256: record.sha256,
+          loadId: record.constructId,
+        });
+      } catch {
+        /* Non-fatal outside Electron multi-tab host. */
+      }
     }
 
     if (openPlasmidView && record.topology === 'circular' && typeof app.plasmidView?.setOpen === 'function') {

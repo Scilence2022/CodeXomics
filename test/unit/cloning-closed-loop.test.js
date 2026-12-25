@@ -792,4 +792,140 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('Case 17 (Workspace Tab Opening): openInBrowser dismisses welcome screen & updates tab title, and openConstructInTab opens source genome, source plasmid, and new construct Plasmid View tabs', async () => {
+    const events = [];
+    const mockApp = {
+      currentChromosome: null,
+      currentSequence: {},
+      currentAnnotations: {},
+      sourceFeatures: {},
+      fileManager: {
+        hasLoadedGenome: () => false,
+        autoEnableTracksForFileType: ext => events.push(['tracks', ext]),
+        updateLoadedFilesList: () => events.push(['loadedList']),
+      },
+      viewManager: {
+        onGenomeLoaded: () => events.push(['viewLoaded']),
+      },
+      hideWelcomeScreen: () => events.push(['hideWelcome']),
+      updateFileInfo: () => events.push(['updateFileInfo']),
+      updateAppTitle: () => events.push(['updateAppTitle']),
+      plasmidView: {
+        active: false,
+        setOpen(open) {
+          this.active = Boolean(open);
+          return this.active;
+        },
+      },
+      selectChromosome(chr) {
+        this.currentChromosome = chr;
+      },
+    };
+
+    // 1. Test in-tab fallback UI hooks (when multi-tab IPC is not active)
+    const service = new CloningService(mockApp, null);
+    const saved = service.store.save({
+      name: 'pBR322-lysC',
+      sequence: baseVec,
+      topology: 'circular',
+      operation: 'nebuilder',
+      primers: [{ role: 'forward', name: 'lysC_F', sequence: 'ATGCGTACGTACGTACGTAC', tm: 60 }],
+      metadata: {
+        sourceFiles: {
+          insertFilePath: '/proj/genomes/ECOLI.gbk',
+          vectorFilePath: '/proj/genomes/PBR322.gb',
+        },
+      },
+    });
+    const inTabRes = await service.openConstructInTab({ constructId: saved.constructId, newTab: false });
+    expect(inTabRes.success).toBe(true);
+    expect(inTabRes.plasmidViewOpened).toBe(true);
+    expect(mockApp.currentGenomeName).toBe('pBR322-lysC');
+    expect(events).toEqual(
+      expect.arrayContaining([
+        ['viewLoaded'],
+        ['updateFileInfo'],
+        ['hideWelcome'],
+        ['tracks', '.gbk'],
+        ['loadedList'],
+        ['updateAppTitle'],
+      ])
+    );
+
+    // 2. Test full multi-tab Electron orchestration (source genome + source plasmid + new construct Plasmid View tab)
+    const createdTabs = [];
+    const gatewayCalls = [];
+    const switchedTabs = [];
+    const writtenFiles = [];
+    let blankActive = true;
+    const multiTabChat = {
+      services: {
+        fileOperations: {
+          async loadGenomeFile({ filePath }) {
+            blankActive = false;
+            createdTabs.push({ target: 'active_tab', filePath });
+            return { success: true, filePath, genomeName: filePath.split('/').pop() };
+          },
+        },
+      },
+      async createGenomeTab({ filePath }) {
+        const windowId = `win_${createdTabs.length + 2}`;
+        createdTabs.push({ target: 'new_tab', windowId, filePath });
+        return { success: true, windowId, filePath, genomeName: filePath.split('/').pop() };
+      },
+      async executeToolViaWorkspaceGateway(toolName, params) {
+        gatewayCalls.push({ toolName, params });
+        return { result: { success: true } };
+      },
+    };
+    const multiTabApp = {
+      fileManager: { hasLoadedGenome: () => !blankActive },
+      cloningArtifactStore: service.store,
+    };
+    const prevIpc = globalThis.window?.ipcRenderer;
+    const prevApi = globalThis.window?.electronAPI;
+    globalThis.window = globalThis.window || {};
+    globalThis.window.ipcRenderer = {
+      invoke: async (channel, arg) => {
+        if (channel === 'window-tabs:list') return { tabs: [] };
+        if (channel === 'window-tabs:switch') {
+          switchedTabs.push(arg);
+          return { success: true };
+        }
+        return { success: true };
+      },
+      send: () => {},
+    };
+    globalThis.window.electronAPI = {
+      writeFile: async (filePath, content) => {
+        writtenFiles.push({ filePath, length: content.length });
+        return { success: true, filePath };
+      },
+    };
+    try {
+      const multiSvc = new CloningService(multiTabApp, multiTabChat);
+      const multiRes = await multiSvc.openConstructInTab({
+        constructId: saved.constructId,
+        openPlasmidView: true,
+        openSourceFiles: true,
+        newTab: true,
+      });
+      expect(multiRes.success).toBe(true);
+      expect(multiRes.plasmidViewOpened).toBe(true);
+      expect(multiRes.filePath).toBe('/proj/plasmids/pBR322-lysC.gbk');
+      expect(writtenFiles[0].filePath).toBe('/proj/plasmids/pBR322-lysC.gbk');
+      expect(createdTabs.map(t => t.filePath)).toEqual([
+        '/proj/genomes/ECOLI.gbk',
+        '/proj/genomes/PBR322.gb',
+        '/proj/plasmids/pBR322-lysC.gbk',
+      ]);
+      expect(gatewayCalls.some(c => c.toolName === 'set_display_mode' && c.params.mode === 'plasmid')).toBe(true);
+      expect(gatewayCalls.some(c => c.toolName === 'save_primer')).toBe(true);
+      expect(switchedTabs).toEqual([multiRes.windowId]);
+    } finally {
+      globalThis.window.ipcRenderer = prevIpc;
+      globalThis.window.electronAPI = prevApi;
+    }
+  });
 });

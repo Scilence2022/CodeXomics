@@ -98,16 +98,6 @@ steps:
     on_error: abort
     store_result_as: cloning_result
 
-  - id: open_construct
-    description: 'Load the verified recombinant construct into the browser and open Plasmid View'
-    tool: open_construct_in_tab
-    condition: '{{input.open_construct}} == true'
-    parameters:
-      constructId: '{{steps.cloning_result.constructId}}'
-      openPlasmidView: true
-    depends_on: [design_and_verify]
-    on_error: skip
-
   - id: simulate_diagnostic_gel
     description: 'Render a multi-lane diagnostic agarose gel comparing the empty vector and recombinant construct'
     tool: simulate_gel_electrophoresis
@@ -123,9 +113,19 @@ steps:
     depends_on: [design_and_verify]
     on_error: skip
 
-parallel_groups:
-  - group_id: post_verification_views
-    steps: [open_construct, simulate_diagnostic_gel]
+  - id: open_construct
+    description: 'Open source genome/plasmid tabs and display the verified recombinant construct in a dedicated Plasmid View tab'
+    tool: open_construct_in_tab
+    condition: '{{input.open_construct}} == true'
+    parameters:
+      constructId: '{{steps.cloning_result.constructId}}'
+      openPlasmidView: true
+      newTab: true
+      openSourceFiles: true
+    depends_on: [simulate_diagnostic_gel]
+    on_error: skip
+
+parallel_groups: []
 
 outputs:
   summary_template: |
@@ -160,9 +160,11 @@ agent_notes: |
     (or simulate_cloning + verify_cloning_construct) so sequence algebra, reading frames, primer
     dimers, and off-target amplicons are computed and verified deterministically.
   - When vector and insert live in two separate project files (e.g. a bacterial genome .gbk and a
-    plasmid .gb), DO NOT call create_genome_tab or repeatedly overwrite the active tab. Pass both
-    files directly to plan_cloning_strategy / design_and_verify_cloning via SequenceRefs:
-    vector: { filePath: "/path/to/PBR322.gb" }, insert: { filePath: "/path/to/ECOLI.gbk", geneName: "lysC" }.
+    plasmid .gb), pass both files directly to plan_cloning_strategy / design_and_verify_cloning via
+    SequenceRefs (`vector: { filePath: "/path/to/PBR322.gb" }`, `insert: { filePath: "/path/to/ECOLI.gbk",
+    geneName: "lysC" }`) for fast in-silico computation, and then call `open_construct_in_tab` with
+    `openSourceFiles: true, newTab: true, openPlasmidView: true` so the source genome, source plasmid,
+    and newly built recombinant plasmid are all opened in dedicated workspace tabs.
   - Prefer passing constructId, filePath, or chromosome/geneName references rather than raw multi-kb DNA strings.
   - Inspect cloning_result.iterations and cloning_result.verification.diagnostics: explain any
     automatic repairs performed (such as enzyme switching, synonymous domestication, frame padding,

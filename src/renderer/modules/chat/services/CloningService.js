@@ -432,6 +432,10 @@ class CloningService {
             insertInterval: oligoRes.construct.insertInterval || null,
             enzymes: oligoRes.enzymes,
             vectorLengthBp: vector.sequence.length,
+            sourceFiles: {
+              vectorFilePath: vector.sourceFilePath || null,
+              insertFilePath: null,
+            },
           },
           verificationReport: oligoRes.verification,
           iterations: oligoRes.iterations,
@@ -516,6 +520,10 @@ class CloningService {
           metadata: {
             vectorLengthBp: vector.sequence.length,
             mutation: sdm.mutation,
+            sourceFiles: {
+              vectorFilePath: vector.sourceFilePath || null,
+              insertFilePath: null,
+            },
           },
           verificationReport: sdm.verification,
           iterations: sdm.iterations,
@@ -605,6 +613,10 @@ class CloningService {
             vectorLengthBp: vector.sequence.length,
             partCount: multi.partCount,
             enzymes: multi.method === 'golden_gate' ? [params.ggEnzyme || 'BsaI'] : [],
+            sourceFiles: {
+              vectorFilePath: vector.sourceFilePath || null,
+              insertFilePath: resolvedParts.find(p => p.sourceFilePath)?.sourceFilePath || null,
+            },
           },
           verificationReport: multi.verification,
           iterations: multi.iterations,
@@ -722,6 +734,10 @@ class CloningService {
           ampliconLengthBp: loopResult.pcrAmplicon?.length || insert.sequence.length,
           enzymes: params.enzymes || (params.ggEnzyme ? [params.ggEnzyme] : []),
           verificationPrimers: loopResult.verificationPrimers || null,
+          sourceFiles: {
+            vectorFilePath: vector.sourceFilePath || null,
+            insertFilePath: insert.sourceFilePath || pcrTemplate?.sourceFilePath || null,
+          },
         },
         verificationReport: loopResult.verification,
         iterations: loopResult.iterations,
@@ -926,11 +942,207 @@ class CloningService {
 
   // --- open_construct_in_tab ---
 
+  async _persistConstructGenBankForTab(record) {
+    const { CloningOperations } = this._getModules();
+    const gbkText = CloningOperations.toGenBank(record);
+    const safeBase = String(record.name || record.constructId || 'construct')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'construct';
+    const fileName = /\.gbk?$/i.test(safeBase) ? safeBase : `${safeBase}.gbk`;
+
+    if (typeof window === 'undefined' || !window.electronAPI) {
+      return null;
+    }
+
+    // Prefer saving into the project's plasmids/ directory (sibling of genomes/) or the vector's directory
+    // so the constructed plasmid persists as a real project file rather than expiring after 5 minutes.
+    const refPath = record.metadata?.sourceFiles?.vectorFilePath || record.metadata?.sourceFiles?.insertFilePath || null;
+    if (refPath && typeof window.electronAPI.writeFile === 'function') {
+      const normalized = String(refPath).replace(/\\/g, '/');
+      const lastSlash = normalized.lastIndexOf('/');
+      if (lastSlash > 0) {
+        const dir = normalized.slice(0, lastSlash);
+        const candidates = [];
+        if (/\/genomes$/i.test(dir)) {
+          candidates.push(`${dir.slice(0, -'/genomes'.length)}/plasmids/${fileName}`);
+        }
+        candidates.push(`${dir}/${fileName}`);
+        for (const destPath of candidates) {
+          try {
+            const written = await window.electronAPI.writeFile(destPath, gbkText);
+            if (written?.success) {
+              return written.filePath || destPath;
+            }
+          } catch {
+            // Try next candidate or fall back to temp file
+          }
+        }
+      }
+    }
+
+    if (typeof window.electronAPI.createTempFile === 'function') {
+      try {
+        const temp = await window.electronAPI.createTempFile(fileName, gbkText);
+        if (temp?.success && temp.filePath) {
+          return temp.filePath;
+        }
+      } catch {
+        // Fall through to in-tab rendering
+      }
+    }
+    return null;
+  }
+
   async openConstructInTab(params = {}) {
     if (!params.constructId) throw new Error('constructId is required.');
-    return await this.store.openInBrowser(params.constructId, this.app, {
-      openPlasmidView: params.openPlasmidView !== false,
+    const record = this.store.get(params.constructId);
+    if (!record) {
+      throw new Error(`Construct "${params.constructId}" not found.`);
+    }
+
+    const openPlasmidView = params.openPlasmidView !== false;
+    const openSourceFiles = params.openSourceFiles !== false;
+    const useNewTab = params.newTab !== false;
+    const openedSourceTabs = [];
+
+    // Collect any source genome/plasmid files (e.g., ECOLI.gbk + PBR322.gb) that the user expects to see open
+    const explicitSourcePaths = Array.isArray(params.sourceFilePaths) ? params.sourceFilePaths : [];
+    const recordedSources = [
+      record.metadata?.sourceFiles?.insertFilePath,
+      record.metadata?.sourceFiles?.vectorFilePath,
+      ...explicitSourcePaths,
+    ].filter((p, i, arr) => typeof p === 'string' && p.trim() && arr.indexOf(p) === i);
+
+    const canManageTabs = Boolean(
+      this.chatManager &&
+        typeof this.chatManager.createGenomeTab === 'function' &&
+        typeof window !== 'undefined' &&
+        typeof window.ipcRenderer?.invoke === 'function'
+    );
+
+    if (canManageTabs && openSourceFiles && recordedSources.length > 0) {
+      const openPaths = new Set();
+      if (this.app?.loadedGenomePath) openPaths.add(this.app.loadedGenomePath);
+      try {
+        const existingTabs = await window.ipcRenderer.invoke('window-tabs:list');
+        for (const t of existingTabs?.tabs || existingTabs || []) {
+          if (t?.filePath) openPaths.add(t.filePath);
+          if (t?.loadedGenomePath) openPaths.add(t.loadedGenomePath);
+        }
+      } catch {
+        /* Best-effort deduplication of already-open tabs. */
+      }
+
+      let activeTabIsBlank = !this.app?.fileManager?.hasLoadedGenome?.();
+      for (const filePath of recordedSources) {
+        if (openPaths.has(filePath)) continue;
+        try {
+          if (activeTabIsBlank && typeof this.chatManager.services?.fileOperations?.loadGenomeFile === 'function') {
+            const loaded = await this.chatManager.services.fileOperations.loadGenomeFile({ filePath });
+            if (loaded?.success) {
+              activeTabIsBlank = false;
+              openPaths.add(filePath);
+              openedSourceTabs.push({ filePath, target: 'active_tab', genomeName: loaded.genomeName || null });
+              continue;
+            }
+          }
+          const created = await this.chatManager.createGenomeTab({ filePath });
+          if (created?.success) {
+            openPaths.add(filePath);
+            openedSourceTabs.push({
+              filePath,
+              target: 'new_tab',
+              windowId: created.windowId,
+              genomeName: created.genomeName || null,
+            });
+          }
+        } catch {
+          /* Non-fatal: continue opening construct even if one source tab fails. */
+        }
+      }
+    }
+
+    // Open the verified recombinant construct in its own dedicated tab when multi-tab IPC is available
+    if (canManageTabs && useNewTab) {
+      const constructFilePath = await this._persistConstructGenBankForTab(record);
+      if (constructFilePath) {
+        try {
+          const constructTab = await this.chatManager.createGenomeTab({ filePath: constructFilePath });
+          if (constructTab?.success && constructTab.windowId) {
+            let plasmidViewOpened = false;
+            if (
+              openPlasmidView &&
+              record.topology === 'circular' &&
+              typeof this.chatManager.executeToolViaWorkspaceGateway === 'function'
+            ) {
+              try {
+                const modeRes = await this.chatManager.executeToolViaWorkspaceGateway('set_display_mode', {
+                  windowId: constructTab.windowId,
+                  mode: 'plasmid',
+                });
+                const unwrapped = modeRes?.result ?? modeRes;
+                plasmidViewOpened = Boolean(unwrapped?.success);
+              } catch {
+                plasmidViewOpened = false;
+              }
+            }
+
+            let savedPrimerCount = 0;
+            if (
+              record.primers?.length &&
+              typeof this.chatManager.executeToolViaWorkspaceGateway === 'function'
+            ) {
+              for (const p of record.primers) {
+                if (!p?.sequence) continue;
+                try {
+                  const pr = await this.chatManager.executeToolViaWorkspaceGateway('save_primer', {
+                    windowId: constructTab.windowId,
+                    name: p.name || `${record.name}_${p.role || 'primer'}`,
+                    sequence: p.sequence,
+                    fivePrimeTail: p.fivePrimeTail || '',
+                    tags: ['cloning', record.operation || 'construct'],
+                    notes: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
+                  });
+                  if ((pr?.result ?? pr)?.success !== false) savedPrimerCount++;
+                } catch {
+                  /* Non-fatal if primer annotation cannot be attached remotely. */
+                }
+              }
+            }
+
+            // Focus the newly constructed plasmid tab so it is immediately visible to the user
+            try {
+              await window.ipcRenderer.invoke('window-tabs:switch', constructTab.windowId);
+            } catch {
+              /* Non-fatal if tab switch channel is unavailable. */
+            }
+
+            return {
+              success: true,
+              constructId: record.constructId,
+              recordKey: record.name,
+              filePath: constructFilePath,
+              windowId: constructTab.windowId,
+              topology: record.topology,
+              length: record.length,
+              savedPrimerCount,
+              plasmidViewOpened,
+              openedSourceTabs,
+            };
+          }
+        } catch {
+          /* Fall through to direct in-tab browser rendering below. */
+        }
+      }
+    }
+
+    const inTab = await this.store.openInBrowser(params.constructId, this.app, {
+      openPlasmidView,
     });
+    return {
+      ...inTab,
+      openedSourceTabs,
+    };
   }
 }
 
