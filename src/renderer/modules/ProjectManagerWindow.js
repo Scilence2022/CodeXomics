@@ -34,6 +34,8 @@ class ProjectManagerWindow {
     this.expandedFolders = new Set();
     this.currentContextFolderPath = null;
     this.clipboard = null;
+    this.catalogFileDrag = null;
+    this.catalogDropHighlight = null;
 
     this.ready = this.initialize();
   }
@@ -81,7 +83,7 @@ class ProjectManagerWindow {
     // Re-apply the persisted sidebar visibility
     this.loadSidebarPreference();
 
-    // Enable drag & drop file import
+    // Enable internal catalog moves and external file import
     this.setupDragAndDrop();
 
     // Sync initial menu checked/enabled states with main process
@@ -396,7 +398,7 @@ class ProjectManagerWindow {
       this.projects.forEach((project, projectId) => {
         const isActive = this.currentProject?.id === projectId;
         const isExpanded = this.expandedProjects && this.expandedProjects.has(projectId);
-        const hasChildren = project.folders && project.folders.length > 0;
+        const hasChildren = Boolean(project.folders?.length || project.files?.length);
 
         // Project names/descriptions/ids are user- or file-controlled —
         // escape them before interpolating into markup. Ids embedded in
@@ -470,7 +472,7 @@ class ProjectManagerWindow {
         const key = JSON.stringify(folder.path.slice(0, -1));
         append(index.children, paths.has(key) ? key : '[]', folder);
       }
-      for (const file of files) append(index.files, JSON.stringify(file.folder), file);
+      for (const file of files) append(index.files, JSON.stringify(file.folder || []), file);
     }
     let html = '';
     // Render folders first
@@ -524,27 +526,7 @@ class ProjectManagerWindow {
 
         // Show files
         folderFiles.forEach(file => {
-          const isSelected = this.selectedFiles && this.selectedFiles.has(file.id);
-          const safeFileId = ProjectUtils.escapeHtml(file.id);
-          const safeFileIdJs = ProjectUtils.escapeHtml(ProjectUtils.escapeJsString(file.id));
-          const safeFileName = ProjectUtils.escapeHtml(file.name);
-          const displayName = ProjectUtils.escapeHtml(this.getDisplayFileName(file));
-
-          html += `
-                        <div class="tree-item file ${isSelected ? 'selected' : ''}" 
-                             data-file-id="${safeFileId}">
-                            <div class="tree-item-content" 
-                                 onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
-                                 ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')">
-                                ${this.fileBadge(file)}
-                                <span class="tree-label" title="${safeFileName}">${displayName}</span>
-                                <div class="tree-file-size">${this.formatFileSize(file.size || 0)}</div>
-                                <div class="tree-actions">
-                                    <button class="tree-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showFilePreview('${safeFileIdJs}')" title="Preview" data-i18n-copy-attrs="title"><i class="fa-regular fa-eye"></i></button>
-                                </div>
-                            </div>
-                        </div>
-                    `;
+          html += this.renderTreeFileRow(file);
         });
 
         html += '</div>';
@@ -553,7 +535,34 @@ class ProjectManagerWindow {
       html += '</div>';
     });
 
+    // Root-level files must be visible in the tree too, especially in the
+    // compact layout where there is no separate file grid.
+    if (parent === '[]') {
+      for (const file of index.files.get(parent) || []) html += this.renderTreeFileRow(file);
+    }
     return html;
+  }
+
+  renderTreeFileRow(file) {
+    const isSelected = this.selectedFiles.has(file.id);
+    const safeFileId = ProjectUtils.escapeHtml(file.id);
+    const safeFileIdJs = ProjectUtils.escapeHtml(ProjectUtils.escapeJsString(file.id));
+    const safeFileName = ProjectUtils.escapeHtml(file.name);
+    const displayName = ProjectUtils.escapeHtml(this.getDisplayFileName(file));
+    return `
+      <div class="tree-item file ${isSelected ? 'selected' : ''}" data-file-id="${safeFileId}" draggable="true">
+        <div class="tree-item-content"
+             onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
+             ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')">
+          ${this.fileBadge(file)}
+          <span class="tree-label" title="${safeFileName}">${displayName}</span>
+          <div class="tree-file-size">${this.formatFileSize(file.size || 0)}</div>
+          <div class="tree-actions">
+            <button class="tree-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showFilePreview('${safeFileIdJs}')" title="Preview" data-i18n-copy-attrs="title"><i class="fa-regular fa-eye"></i></button>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   /**
@@ -747,6 +756,7 @@ class ProjectManagerWindow {
       button.innerHTML = '<i class="fa-regular fa-folder" aria-hidden="true"></i><span class="file-name"></span>';
       button.querySelector('span').textContent = folder.name;
       button.title = folder.name;
+      button.dataset.projectFolderDrop = JSON.stringify(folder.path);
       button.onclick = () => this.navigateToFolder(folder.path);
       links.append(button);
     }
@@ -991,7 +1001,7 @@ class ProjectManagerWindow {
 
     return `
             <div class="file-card ${isSelected ? 'selected' : ''} ${isDeleted ? 'file-deleted' : ''}" 
-                 data-file-id="${safeFileId}"
+                 data-file-id="${safeFileId}" draggable="true"
                  onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
                  ondblclick="projectManagerWindow.showFilePreview('${safeFileIdJs}')"
                  oncontextmenu="projectManagerWindow.showFileContextMenu(event, '${safeFileIdJs}')">
@@ -1819,6 +1829,7 @@ class ProjectManagerWindow {
       const item = document.createElement(current ? 'span' : 'button');
       item.textContent = name;
       item.title = name;
+      item.dataset.projectFolderDrop = JSON.stringify(this.currentPath.slice(0, index));
       if (!current) item.onclick = () => this.navigateToFolder(this.currentPath.slice(0, index));
       titleElement.append(item);
     });
@@ -3148,6 +3159,7 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
   }
 
   resetProjectSelection() {
+    this.clearCatalogFileDrag();
     this.currentPath = [];
     this.searchTerm = '';
     const searchBox = document.getElementById('searchBox');
@@ -3999,6 +4011,185 @@ System Information:
     document.getElementById('projectName')?.focus();
   }
 
+  static CATALOG_DRAG_TYPE = 'application/x-codexomics-project-catalog-drag';
+
+  clearCatalogDropHighlight() {
+    this.catalogDropHighlight?.classList.remove('catalog-drop-target');
+    this.catalogDropHighlight = null;
+  }
+
+  clearCatalogFileDrag() {
+    this.clearCatalogDropHighlight();
+    this.catalogFileDrag = null;
+  }
+
+  isCatalogFileDrag(transfer) {
+    return Array.from(transfer?.types || []).includes(ProjectManagerWindow.CATALOG_DRAG_TYPE);
+  }
+
+  startCatalogFileDrag(event, zone) {
+    this.clearCatalogFileDrag();
+    const source = event.target?.closest?.('[data-file-id][draggable="true"]');
+    const project = this.currentProject;
+    if (!event.isTrusted || !source || !zone.contains(source) || !project || !event.dataTransfer) return;
+    // Only a rendered row from the currently selected project's tree or views.
+    if (source.closest('#projectTree')) {
+      if (source.closest('.tree-item.project')?.dataset.projectId !== project.id) return;
+    } else if (!source.closest('#fileViewContainer')) return;
+    if (this.projects.get(project.id) !== project) return;
+
+    const fileId = source.dataset.fileId;
+    const ids = this.selectedFiles.has(fileId) ? Array.from(this.selectedFiles) : [fileId];
+    const files = [];
+    const byId = new Map();
+    for (const file of project.files) {
+      if (!file || typeof file.id !== 'string') continue;
+      byId.set(file.id, byId.has(file.id) ? null : file);
+    }
+    for (const id of ids) {
+      const file = byId.get(id);
+      if (!file || (file.folder != null && !Array.isArray(file.folder))) {
+        event.preventDefault();
+        return;
+      }
+      files.push({
+        file,
+        id,
+        folder: [...(file.folder || [])],
+        name: file.name,
+        path: file.path,
+        absolutePath: file.absolutePath,
+        locationKind: file.locationKind,
+        modified: file.modified,
+      });
+    }
+    if (!files.length) return;
+    try {
+      // No file IDs, paths or payloads enter the native drag data. Only a
+      // transient nonce referencing a locally captured drag session.
+      const nonce = crypto.randomUUID();
+      event.dataTransfer.setData(ProjectManagerWindow.CATALOG_DRAG_TYPE, nonce);
+      event.dataTransfer.effectAllowed = 'move';
+      this.catalogFileDrag = { project, nonce, files };
+    } catch {
+      event.preventDefault();
+      this.clearCatalogFileDrag();
+    }
+  }
+
+  catalogDropDestination(event, zone) {
+    const session = this.catalogFileDrag;
+    if (
+      !session ||
+      session.project !== this.currentProject ||
+      this.projects.get(session.project.id) !== session.project
+    ) return null;
+    const target = event.target;
+    if (!target || !zone.contains(target)) return null;
+    let row = target.closest?.('.tree-item-content');
+    let encodedPath;
+    if (row && row.closest('#projectTree')) {
+      const item = row.parentElement;
+      if (item?.closest('.tree-item.project')?.dataset.projectId !== session.project.id) return null;
+      if (item.classList.contains('project')) encodedPath = '[]';
+      else if (item.classList.contains('folder')) encodedPath = item.dataset.folderPath;
+      else return null; // Never implicitly target the parent of a file.
+    } else {
+      row = target.closest?.('[data-project-folder-drop]');
+      if (!row || !row.closest('#projectContent')) return null;
+      encodedPath = row.dataset.projectFolderDrop;
+    }
+
+    let path;
+    try {
+      path = JSON.parse(encodedPath);
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(path) || !path.every(segment => typeof segment === 'string')) return null;
+    if (path.length === 0) return { path, row };
+    // Match the actual live catalog, not a new or guessed filesystem path.
+    const folders = session.project.folders.filter(
+      folder => Array.isArray(folder?.path) && this.arraysEqual(folder.path, path)
+    );
+    return folders.length === 1 ? { path: folders[0].path.slice(), row } : null;
+  }
+
+  updateCatalogDropHighlight(event, zone) {
+    event.preventDefault();
+    event.stopPropagation();
+    const destination = event.isTrusted ? this.catalogDropDestination(event, zone) : null;
+    this.clearCatalogDropHighlight();
+    event.dataTransfer.dropEffect = destination ? 'move' : 'none';
+    if (destination) {
+      this.catalogDropHighlight = destination.row;
+      destination.row.classList.add('catalog-drop-target');
+    }
+  }
+
+  async finishCatalogFileDrag(event, zone) {
+    event.preventDefault();
+    event.stopPropagation();
+    const session = this.catalogFileDrag;
+    const destination = event.isTrusted ? this.catalogDropDestination(event, zone) : null;
+    let nonce = null;
+    try {
+      nonce = event.dataTransfer?.getData(ProjectManagerWindow.CATALOG_DRAG_TYPE);
+    } catch {
+      // Unreadable transfer data cannot authorize a move.
+    }
+    this.clearCatalogFileDrag();
+    if (!session || !destination || nonce !== session.nonce || event.dataTransfer?.files?.length) return false;
+
+    // All captured records must still refer to the same live objects in
+    // the same source folders. Do not partially move a stale multiselection.
+    const byId = new Map();
+    for (const file of session.project.files) {
+      if (!file || typeof file.id !== 'string') continue;
+      byId.set(file.id, byId.has(file.id) ? null : file);
+    }
+    if (
+      session.files.some(
+        ({ file, id, folder, name, path, absolutePath, locationKind, modified }) =>
+          byId.get(id) !== file ||
+          (file.folder != null && !Array.isArray(file.folder)) ||
+          !this.arraysEqual(file.folder || [], folder) ||
+          file.name !== name ||
+          file.path !== path ||
+          file.absolutePath !== absolutePath ||
+          file.locationKind !== locationKind ||
+          file.modified !== modified
+      )
+    ) {
+      this.showNotification('Files changed while dragging; no files moved.', 'warning');
+      return false;
+    }
+
+    const changed = session.files.filter(({ folder }) => !this.arraysEqual(folder, destination.path));
+    if (!changed.length) {
+      this.showNotification('Files are already in this folder.', 'info');
+      return false;
+    }
+    const modified = new Date().toISOString();
+    for (const { file } of changed) {
+      file.folder = destination.path.slice();
+      file.modified = modified;
+    }
+    // Catalog-only edit. Neither physical paths nor file references are changed.
+    if (destination.path.length) this.expandedFolders.add(destination.path.join('/'));
+    const message = window.i18nManager?.copy?.('Moved {{count}} file(s) in the project (disk paths unchanged)', {
+      count: changed.length,
+    }) ?? `Moved ${changed.length} file(s) in the project (disk paths unchanged)`;
+    let saved = false;
+    try {
+      saved = await this.persistProjectEdit(message, session.project);
+    } catch {
+      // The local edits stay available, as with other unsaved catalog edits.
+    }
+    if (!saved) this.showNotification('Move is unsaved. Use Save to retry.', 'warning');
+    return saved;
+  }
+
   /**
    * Drag & drop file import. Dropped File objects no longer carry a path
    * (Electron >= 32), so paths are resolved through webUtils in the preload.
@@ -4008,12 +4199,27 @@ System Information:
   setupDragAndDrop() {
     const dropZone = document.querySelector('.main-container') || document.body;
 
+    dropZone.addEventListener('dragstart', e => this.startCatalogFileDrag(e, dropZone));
+    dropZone.addEventListener('dragend', () => this.clearCatalogFileDrag());
+    dropZone.addEventListener('dragleave', e => {
+      if (!this.catalogDropHighlight?.contains(e.relatedTarget)) this.clearCatalogDropHighlight();
+    });
     dropZone.addEventListener('dragover', e => {
+      if (this.isCatalogFileDrag(e.dataTransfer)) {
+        this.updateCatalogDropHighlight(e, dropZone);
+        return;
+      }
+      this.clearCatalogDropHighlight();
       e.preventDefault();
       e.stopPropagation();
     });
 
     dropZone.addEventListener('drop', async e => {
+      if (this.isCatalogFileDrag(e.dataTransfer)) {
+        await this.finishCatalogFileDrag(e, dropZone);
+        return;
+      }
+      this.clearCatalogFileDrag();
       e.preventDefault();
       e.stopPropagation();
 

@@ -126,6 +126,52 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
         return extraFolders.every(folder => xml.includes(folder));
       })
       .toBe(true);
+    // Move a neutral local catalog record through actual pointer drag/drop,
+    // using grid → folder row, then tree row → project root. No file bytes or
+    // references should be relocated by either catalog edit.
+    const notePath = path.join(destination, 'Synthetic project', 'neutral-note.txt');
+    await fs.writeFile(notePath, 'neutral catalog fixture');
+    const fileId = await manager.evaluate(async filePath => {
+      const pm = projectManagerWindow;
+      if (pm.isCompactMode) pm.toggleCompactMode();
+      pm.setViewMode('grid');
+      const result = await pm.processSelectedFiles([filePath], [], pm.currentProject, 'internal');
+      if (!result.saved) throw new Error('Could not seed neutral catalog record');
+      return result.added[0];
+    }, notePath);
+    const gridFile = manager.locator(`#fileGrid [data-file-id="${fileId}"]`);
+    const targetFolder = manager.locator(`#projectTree [data-folder-path='["documents"]'] > .tree-item-content`);
+    await gridFile.dragTo(targetFolder);
+    await expect
+      .poll(() => manager.evaluate(id => projectManagerWindow.findFileById(id).folder, fileId))
+      .toEqual(['documents']);
+    await expect
+      .poll(async () => {
+        const xml = await fs.readFile(path.join(destination, 'Synthetic project', 'Project.GAI'), 'utf8');
+        return /<FolderPath>\s*<Segment>documents<\/Segment>\s*<\/FolderPath>/.test(xml);
+      })
+      .toBe(true);
+    expect(await fs.readFile(notePath, 'utf8')).toBe('neutral catalog fixture');
+    expect(
+      await fs.stat(path.join(destination, 'Synthetic project', 'documents', 'neutral-note.txt')).catch(() => null)
+    ).toBeNull();
+    expect(await manager.evaluate(id => projectManagerWindow.findFileById(id).path, fileId)).toBe(notePath);
+    const treeFile = manager.locator(`#projectTree [data-file-id="${fileId}"]`);
+    const rootRow = manager.locator('.tree-item.project.active > .tree-item-content');
+    await treeFile.dragTo(rootRow);
+    await expect.poll(() => manager.evaluate(id => projectManagerWindow.findFileById(id).folder, fileId)).toEqual([]);
+    await expect
+      .poll(async () => {
+        const xml = await fs.readFile(path.join(destination, 'Synthetic project', 'Project.GAI'), 'utf8');
+        return !/<FolderPath>\s*<Segment>documents<\/Segment>\s*<\/FolderPath>/.test(xml);
+      })
+      .toBe(true);
+    await expect(gridFile).toBeVisible();
+    await expect(
+      manager.locator(`.tree-item.project.active > .tree-children > [data-file-id="${fileId}"]`)
+    ).toBeVisible();
+    expect(await fs.readFile(notePath, 'utf8')).toBe('neutral catalog fixture');
+
     // Check the staged Add Files UI default, while retaining the user's explicit
     // choice for the current import. No external file is actually copied.
     await manager.getByRole('button', { name: 'Add Files', exact: true }).click();

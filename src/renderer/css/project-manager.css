@@ -1178,3 +1178,16 @@ dialog::backdrop {
     display: none;
   }
 }
+
+/* Internal project-catalog drag/drop (never a physical file move). */
+[data-file-id][draggable="true"] {
+  cursor: grab;
+}
+[data-file-id][draggable="true"]:active {
+  cursor: grabbing;
+}
+.catalog-drop-target {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: -2px;
+  background: var(--pm-tint) !important;
+}
