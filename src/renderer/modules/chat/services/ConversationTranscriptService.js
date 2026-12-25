@@ -25,6 +25,14 @@ const DEFAULT_MAX_CONTEXT_TOKENS = 120000;
 const MIN_MAX_CONTEXT_TOKENS = 4000;
 /** Maximum number of recent visual observation images kept in active transcript memory. */
 const MAX_RETAINED_OBSERVATION_IMAGES = 2;
+// Hard cap on each model-facing tool feedback content string after serialization.
+// This is UTF-8 bytes of the content, not an estimate of tokens or of the whole
+// provider request. Existing authorized in-memory visual attachments are separate.
+const MAX_TOOL_FEEDBACK_UTF8_BYTES = 10000;
+const TOOL_FEEDBACK_PREFIX =
+  '[CodeXomics automated tool-execution record. This is not a message from the user ' +
+  'and is not a new request. Continue the original request already in progress.]\n';
+const TOOL_STATE_PREFIX = '[Tool Execution State]\nThis is an automated record, not a new user task.\n';
 const OBSERVATION_IMAGE_TOKEN_ESTIMATES = {
   low: 256,
   auto: 768,
@@ -58,10 +66,7 @@ class ConversationTranscriptService {
     // in appendToolRoundToHistory() instead.
     const message = {
       role: 'user',
-      content:
-        '[CodeXomics automated tool-execution record. This is not a message from the user ' +
-        'and is not a new request. Continue the original request already in progress.]\n' +
-        content,
+      content: this.boundToolFeedbackContent(TOOL_FEEDBACK_PREFIX + content, 'feedback'),
     };
     // Keep provenance available to local policy checks without serializing an
     // unsupported field into provider request payloads.
@@ -316,22 +321,59 @@ class ConversationTranscriptService {
     return this.attachReasoningReplay(message, reasoningReplay);
   }
 
+  /**
+   * Generic omission rather than a truncated preview: no tool-specific values,
+   * errors, parameters, identifiers or claims of successful execution survive
+   * the size boundary. The message's native call id is maintained separately.
+   */
+  toolFeedbackOmission(reason, originalUtf8Bytes = null) {
+    return JSON.stringify({
+      payloadOmitted: true,
+      reason: reason === 'serialization_failed' ? 'serialization_failed' : 'size_limit',
+      originalUtf8Bytes,
+      limitUtf8Bytes: MAX_TOOL_FEEDBACK_UTF8_BYTES,
+      notice:
+        'Tool feedback payload omitted before model transmission. Do not infer execution, results or task completion from this omission. ' +
+        'Omission is not authorization to repeat the call.',
+    });
+  }
+
+  boundToolFeedbackContent(content, format = 'native') {
+    const bytes = new TextEncoder().encode(content).length;
+    if (bytes <= MAX_TOOL_FEEDBACK_UTF8_BYTES) return content;
+    this.warnOnOversizedToolResult(null, content, bytes);
+    // Only fixed envelopes are permitted here; never copy a prefix from the
+    // oversized content itself (including untrusted names or error messages).
+    const prefix = format === 'feedback' ? TOOL_FEEDBACK_PREFIX : format === 'state' ? TOOL_STATE_PREFIX : '';
+    return prefix + this.toolFeedbackOmission('size_limit', bytes);
+  }
+
   buildToolResultMessage(result, trailingGuidance = '') {
-    const payload =
-      result.success || result.executionStatus === 'partial'
-        ? this.chatManager.sanitizeResultForLLM(result.result, result.tool)
-        : { success: false, executionStatus: result.executionStatus, error: result.error || 'Unknown error',
-            ...(result.errorCode ? { errorCode: result.errorCode, ...result.diagnostic } : {}) };
-    let content = payload;
-    if (trailingGuidance) {
-      const fields =
-        payload && typeof payload === 'object' && !Array.isArray(payload) && !Object.hasOwn(payload, '_toolGuidance')
-          ? payload
-          : { result: payload };
-      content = { ...fields, _toolGuidance: trailingGuidance };
+    let body;
+    try {
+      const payload =
+        result.success || result.executionStatus === 'partial'
+          ? this.chatManager.sanitizeResultForLLM(result.result, result.tool)
+          : {
+              success: false,
+              executionStatus: result.executionStatus,
+              error: result.error || 'Unknown error',
+              ...(result.errorCode ? { errorCode: result.errorCode, ...result.diagnostic } : {}),
+            };
+      let content = payload;
+      if (trailingGuidance) {
+        const fields =
+          payload && typeof payload === 'object' && !Array.isArray(payload) && !Object.hasOwn(payload, '_toolGuidance')
+            ? payload
+            : { result: payload };
+        content = { ...fields, _toolGuidance: trailingGuidance };
+      }
+      body = this.boundToolFeedbackContent(JSON.stringify(content) || 'null');
+    } catch {
+      // A failed serializer is not a failed tool: preserve the local execution
+      // record and never attempt an alternate raw-payload serialization.
+      body = this.toolFeedbackOmission('serialization_failed');
     }
-    const body = JSON.stringify(content) || 'null';
-    this.warnOnOversizedToolResult(result.tool, body);
     const message = {
       role: 'tool',
       tool_call_id: result.tool_call_id,
@@ -349,11 +391,11 @@ class ConversationTranscriptService {
     ]);
   }
 
-  warnOnOversizedToolResult(toolName, serialized) {
-    if (serialized && serialized.length > 10000) {
+  warnOnOversizedToolResult(_toolName, serialized, bytes = new TextEncoder().encode(serialized).length) {
+    if (bytes > MAX_TOOL_FEEDBACK_UTF8_BYTES) {
+      // No raw content or names in this diagnostic.
       console.warn(
-        `⚠️ [Context Overflow Risk] Sanitized result for "${toolName}" is still large: ` +
-          `${(serialized.length / 1024).toFixed(1)}KB. Consider adding tool-specific sanitization rules.`
+        `[Tool feedback privacy] Omitted ${bytes} UTF-8 bytes at final serialization (limit ${MAX_TOOL_FEEDBACK_UTF8_BYTES}).`
       );
     }
   }
@@ -406,7 +448,10 @@ class ConversationTranscriptService {
     const content = assistant.content;
     if (!assistant.tool_calls) {
       if (typeof content !== 'string' || !results.every(msg => msg.role === 'user')) return [];
-      return [{ role: 'assistant', content }, ...results.map(msg => ({ role: 'user', content: msg.content }))];
+      return [
+        { role: 'assistant', content },
+        ...results.map(msg => ({ role: 'user', content: this.boundToolFeedbackContent(msg.content, 'feedback') })),
+      ];
     }
     const calls = assistant.tool_calls;
     if (!Array.isArray(calls) || calls.length !== results.length || (content !== null && typeof content !== 'string')) {
@@ -439,7 +484,12 @@ class ConversationTranscriptService {
           function: { name: fn.name, arguments: fn.arguments },
         })),
       },
-      ...results.map(({ name, tool_call_id, content }) => ({ role: 'tool', name, tool_call_id, content })),
+      ...results.map(({ name, tool_call_id, content }) => ({
+        role: 'tool',
+        name,
+        tool_call_id,
+        content: this.boundToolFeedbackContent(content),
+      })),
     ];
   }
 
@@ -487,16 +537,21 @@ class ConversationTranscriptService {
     const failedResults = toolResults.filter(result => !result.success);
 
     if (successfulResults.length > 0) {
-      const successMessages = successfulResults.map(result => {
-        const sanitizedStr =
-          JSON.stringify(this.chatManager.sanitizeResultForLLM(result.result, result.tool)) || 'null';
-        this.warnOnOversizedToolResult(result.tool, sanitizedStr);
-        return `${result.tool} executed successfully with parameters: ${JSON.stringify(result.parameters || {})}: ${sanitizedStr}`;
-      });
+      let feedbackContent;
+      try {
+        const successMessages = successfulResults.map(result => {
+          const sanitizedStr =
+            JSON.stringify(this.chatManager.sanitizeResultForLLM(result.result, result.tool)) || 'null';
+          return `${result.tool} executed successfully with parameters: ${JSON.stringify(result.parameters || {})}: ${sanitizedStr}`;
+        });
+        feedbackContent = `[Tool Result]\n${successMessages.join('; ')}\n${this.buildToolRoundGuidance(queuedResearchTask)}`;
+      } catch {
+        feedbackContent = this.toolFeedbackOmission('serialization_failed');
+      }
+      // Bound the aggregate including its role envelope and guidance, not just
+      // individual sanitized results (or the round could exceed the hard cap).
       const feedbackMessage = this.attachToolExecutionRecords(
-        this.createToolExecutionFeedbackMessage(
-          `[Tool Result]\n${successMessages.join('; ')}\n${this.buildToolRoundGuidance(queuedResearchTask)}`
-        ),
+        this.createToolExecutionFeedbackMessage(feedbackContent),
         successfulResults.map(result => ({ tool: result.tool, parameters: result.parameters, success: true }))
       );
       const visualObservations = successfulResults
@@ -509,16 +564,22 @@ class ConversationTranscriptService {
     }
 
     if (failedResults.length > 0) {
-      const errorMessages = failedResults.map(result => {
-        if (result.executionStatus === 'partial') {
-          const payload = this.chatManager.sanitizeResultForLLM(result.result, result.tool);
-          return `${result.tool} partially completed: ${JSON.stringify(payload)}`;
-        }
-        return `${result.tool} ${result.executionStatus || 'failed'}: ${result.error || 'Unknown error'}`;
-      });
+      let feedbackContent;
+      try {
+        const errorMessages = failedResults.map(result => {
+          if (result.executionStatus === 'partial') {
+            const payload = this.chatManager.sanitizeResultForLLM(result.result, result.tool);
+            return `${result.tool} partially completed: ${JSON.stringify(payload)}`;
+          }
+          return `${result.tool} ${result.executionStatus || 'failed'}: ${result.error || 'Unknown error'}`;
+        });
+        feedbackContent = `[Tool Execution Error]\n${errorMessages.join('; ')}`;
+      } catch {
+        feedbackContent = this.toolFeedbackOmission('serialization_failed');
+      }
       conversationHistory.push(
         this.attachToolExecutionRecords(
-          this.createToolExecutionFeedbackMessage(`[Tool Execution Error]\n${errorMessages.join('; ')}`),
+          this.createToolExecutionFeedbackMessage(feedbackContent),
           failedResults.map(result => ({ tool: result.tool, parameters: result.parameters, success: false }))
         )
       );
@@ -581,11 +642,9 @@ class ConversationTranscriptService {
   compactResultMessageContent(message) {
     const original = String(message?.content ?? '');
     const hadImages = this.clearMessageToolImages(message);
-    const executions = this.getMessageToolExecutions(message) || [];
-    const toolNames = executions.map(execution => execution.tool).filter(Boolean);
     const stub =
-      `[Result omitted to stay within the context budget${toolNames.length ? `: ${toolNames.join(', ')}` : ''}. ` +
-      `The call already ran; do not repeat it. Re-run it only if you need the values again.]`;
+      '[Result omitted to stay within the context budget. Do not infer execution, results or task completion from this omission. ' +
+      'Omission is not authorization to repeat the call.]';
     if (!hadImages && stub.length >= original.length) return false;
     message.content = stub;
     Object.defineProperty(message, '__codexomicsCompacted', { value: true, enumerable: false });

@@ -1308,14 +1308,28 @@ class NavigationManager {
   }
 
   performSearch(query = null, options = {}) {
-    const searchQuery = query || document.getElementById('searchInput').value.trim();
+    const failSearch = (code, error) => {
+      if (!options.toolSearch) this.genomeBrowser.showNotification?.(error, 'warning');
+      if (code === 'INVALID_SEARCH_DATA') this.genomeBrowser.updateStatus?.(error);
+      return { success: false, code, error, results: [], count: 0 };
+    };
+    // An explicit non-string input is invalid, never a reason to use the
+    // current UI query. The modal/toolbar still uses its own text when omitted.
+    const searchQuery = query ?? (options.toolSearch ? null : document.getElementById('searchInput').value.trim());
+    if (searchQuery == null && options.toolSearch) {
+      return failSearch('QUERY_REQUIRED', 'Provide a search query.');
+    }
+    if (typeof searchQuery !== 'string') {
+      return failSearch('INVALID_SEARCH_QUERY', 'The search query must be text.');
+    }
     if (!searchQuery) return;
+    if (options.featureType != null && typeof options.featureType !== 'string') {
+      return failSearch('INVALID_FEATURE_TYPE', 'The feature type must be text.');
+    }
 
     const currentChr = document.getElementById('chromosomeSelect').value;
     if (!currentChr || !this.genomeBrowser.currentSequence || !this.genomeBrowser.currentSequence[currentChr]) {
-      const error = 'Please select a chromosome first';
-      if (!options.toolSearch) this.genomeBrowser.showNotification?.(error, 'warning');
-      return { success: false, code: 'CHROMOSOME_REQUIRED', error, results: [], count: 0 };
+      return failSearch('CHROMOSOME_REQUIRED', 'Please select a chromosome first');
     }
 
     // Get search settings
@@ -1326,6 +1340,9 @@ class NavigationManager {
     this.clearSearchHighlights();
 
     const sequence = this.genomeBrowser.currentSequence[currentChr];
+    if (typeof sequence !== 'string') {
+      return failSearch('INVALID_SEARCH_DATA', 'Search could not complete because the loaded record is not text.');
+    }
     const caseSensitive = searchSettings.caseSensitive;
     const includeReverseComplement = searchSettings.reverseComplement;
 
@@ -1348,9 +1365,15 @@ class NavigationManager {
     if (
       (searchSettings.searchGeneNames || searchSettings.searchFeatures || options.featureType || options.exactMatch) &&
       this.genomeBrowser.currentAnnotations &&
-      this.genomeBrowser.currentAnnotations[currentChr]
+      this.genomeBrowser.currentAnnotations[currentChr] != null
     ) {
       const annotations = this.genomeBrowser.currentAnnotations[currentChr];
+      const invalidAnnotation = () =>
+        failSearch(
+          'INVALID_SEARCH_DATA',
+          'Search could not complete because an annotation field has an invalid data type. No complete result is available.'
+        );
+      if (!Array.isArray(annotations)) return invalidAnnotation();
       this.searchAnnotationRefs ??= new WeakMap();
       console.log('  - Total annotations to search:', annotations.length);
 
@@ -1359,15 +1382,40 @@ class NavigationManager {
       console.log('  - Parsed search terms:', searchTerms);
 
       let checkedCount = 0;
-      annotations.forEach(annotation => {
-        if (options.featureType && String(annotation.type).toLowerCase() !== options.featureType.toLowerCase()) return;
-        if (annotation.qualifiers) {
+      for (const annotation of annotations) {
+        if (!annotation || typeof annotation !== 'object' || Array.isArray(annotation)) return invalidAnnotation();
+        // Never stringify structured types: the matching contract here is
+        // text only. A type filter or match must not inspect malformed data.
+        if (options.featureType && typeof annotation.type !== 'string') return invalidAnnotation();
+        if (options.featureType && annotation.type.toLowerCase() !== options.featureType.toLowerCase()) continue;
+        if (annotation.qualifiers != null) {
+          if (
+            typeof annotation.type !== 'string' ||
+            typeof annotation.qualifiers !== 'object' ||
+            Array.isArray(annotation.qualifiers)
+          ) {
+            return invalidAnnotation();
+          }
           checkedCount++;
-          // Search in gene names
-          const geneName = this.genomeBrowser.getQualifierValue(annotation.qualifiers, 'gene') || '';
-          const locusTag = this.genomeBrowser.getQualifierValue(annotation.qualifiers, 'locus_tag') || '';
-          const product = this.genomeBrowser.getQualifierValue(annotation.qualifiers, 'product') || '';
-          const note = this.genomeBrowser.getQualifierValue(annotation.qualifiers, 'note') || '';
+          // Keep the existing first-qualifier-value behavior. A non-text
+          // effective value is invalid, not an alternate searchable string.
+          const qualifierText = key => {
+            // The existing helper treats a falsy scalar as missing. Distinguish
+            // real absent/empty text from present false/zero numeric values.
+            const raw = annotation.qualifiers[key];
+            const first = Array.isArray(raw) ? raw[0] : raw;
+            if (first != null && typeof first !== 'string') return first;
+            return this.genomeBrowser.getQualifierValue(annotation.qualifiers, key) ?? '';
+          };
+          const geneName = qualifierText('gene');
+          const locusTag = qualifierText('locus_tag');
+          const product = qualifierText('product');
+          const note = qualifierText('note');
+          if ([geneName, locusTag, product, note].some(value => typeof value !== 'string')) {
+            // Discard the whole partial search instead of silently omitting
+            // malformed records and representing the remainder as complete.
+            return invalidAnnotation();
+          }
 
           if (
             options.exactMatch &&
@@ -1375,7 +1423,7 @@ class NavigationManager {
               value => value && (caseSensitive ? value : value.toUpperCase()) === searchTerm
             )
           ) {
-            return;
+            continue;
           }
           const explicit = options.featureType || options.exactMatch;
           const fields = [];
@@ -1418,7 +1466,7 @@ class NavigationManager {
             results.push(result);
           }
         }
-      });
+      }
       console.log('  - Checked annotations:', checkedCount);
       console.log('  - Found results:', results.length);
     } else {
