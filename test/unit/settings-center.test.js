@@ -85,6 +85,70 @@ describe('SettingsCenter structure', () => {
     expect(center.activePaneId).toBe('tools.external');
   });
 
+  it('keeps the existing template host under the ChatBox page and preserves legacy routes', async () => {
+    center = mount();
+    const modal = document.getElementById('geneDetailSettingsModal');
+    const control = document.getElementById('deepGeneResearchPrompt');
+    expect(center.getPane('view.geneDetails').id).toBe('ai.promptTemplates');
+    expect(center.paneForModal('geneDetailSettingsModal')).toBe('ai.promptTemplates');
+    expect(center.nav.querySelector('[data-pane="ai.promptTemplates"]')).toBeNull();
+    expect(center.sectionSelect.querySelector('option[value="ai.promptTemplates"]')).toBeNull();
+    window.genomeBrowser = {
+      showGeneDetailSettings: vi.fn(() => {
+        control.value = 'Existing local preference';
+        modal.classList.add('show');
+      }),
+    };
+
+    center.open('view.geneDetails');
+    await flush();
+    expect(center.activePaneId).toBe('ai.promptTemplates');
+    expect(center.paneTitle.textContent).toBe('ChatBox');
+    expect(center.nav.querySelector('[data-pane="ai.chatbox"]').getAttribute('aria-current')).toBe('page');
+    expect(center.sectionSelect.value).toBe('ai.chatbox');
+    expect(center.subnav.hidden).toBe(false);
+    expect(center.subnav.querySelector('[data-subpane="ai.promptTemplates"]').getAttribute('aria-pressed')).toBe(
+      'true'
+    );
+    expect(center.search('Prompt Template').find(entry => entry.controlId === 'deepGeneResearchPrompt')?.paneId).toBe(
+      'ai.promptTemplates'
+    );
+    control.value = 'Unsaved neutral preference';
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+    center.subnav.querySelector('[data-subpane="ai.chatbox"]').click();
+    await flush();
+    center.subnav.querySelector('[data-subpane="ai.promptTemplates"]').click();
+    await flush();
+    expect(control.value).toBe('Unsaved neutral preference');
+    expect(center.hasUnsavedChanges()).toBe(true);
+    expect(window.genomeBrowser.showGeneDetailSettings).toHaveBeenCalledTimes(1);
+    center.open('ai.memory');
+    await flush();
+    expect(center.subnav.hidden).toBe(true);
+    // The old feature-panel gear still opens the same adopted host.
+    center.close();
+    window.genomeBrowser.showGeneDetailSettings();
+    await flush();
+    expect(center.activePaneId).toBe('ai.promptTemplates');
+    expect(center.isModalShown('geneDetailSettingsModal')).toBe(true);
+  });
+
+  it('keeps unsaved template changes dirty unless persistence succeeds', async () => {
+    center = mount();
+    window.genomeBrowser = { saveGeneDetailSettings: vi.fn(async () => false) };
+    center.open('ai.promptTemplates');
+    await flush();
+    const control = document.getElementById('deepGeneResearchPrompt');
+    control.value = 'Neutral preference';
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(await center.saveAllDirtyHosts()).toBe(false);
+    expect(center.hasUnsavedChanges()).toBe(true);
+    expect(control.value).toBe('Neutral preference');
+    window.genomeBrowser.saveGeneDetailSettings.mockResolvedValue(true);
+    expect(await center.saveAllDirtyHosts()).toBe(true);
+    expect(center.hasUnsavedChanges()).toBe(false);
+  });
+
   it('gives every panel a group and a host, and every host at least one panel', () => {
     const groups = SettingsCenter.GROUPS.map(group => group.id);
     const ids = new Set();
@@ -233,7 +297,9 @@ describe('SettingsCenter adoption and navigation', () => {
       expect(modal.closest('#settingsCenterModal')).not.toBeNull();
       expect(modal.classList.contains('settings-center-embedded')).toBe(true);
     }
-    expect(center.nav.querySelectorAll('.settings-center-nav-item')).toHaveLength(SettingsCenter.PANES.length);
+    expect(center.nav.querySelectorAll('.settings-center-nav-item')).toHaveLength(
+      SettingsCenter.PANES.filter(pane => !pane.parent).length
+    );
   });
 
   it('hides Cancel/Close and redundant per-panel Save buttons, which the window replaces', () => {

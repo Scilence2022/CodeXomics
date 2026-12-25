@@ -298,6 +298,10 @@
     "system": "系统",
     "projects": "项目与存储"
   },
+  "subnav": {
+    "label": "设置子页面",
+    "general": "常规"
+  },
   "panes": {
     "general": {
       "toolbar": {
@@ -338,10 +342,6 @@
         "title": "轨道",
         "description": "各轨道的显示选项。也可以点击轨道标题旁的齿轮打开。"
       },
-      "geneDetails": {
-        "title": "基因详情",
-        "description": "从基因详情面板启动 Deep Gene Research 时使用的提示词。"
-      },
       "search": {
         "title": "搜索",
         "description": "搜索范围、匹配规则、结果显示与历史记录。"
@@ -355,6 +355,10 @@
       "chatbox": {
         "title": "ChatBox",
         "description": "聊天显示、回复方式和欢迎示例。"
+      },
+      "promptTemplates": {
+        "title": "提示词模板",
+        "description": "现有提示词模板的高级设置。"
       },
       "agents": {
         "title": "智能体",
