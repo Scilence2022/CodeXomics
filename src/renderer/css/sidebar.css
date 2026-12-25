@@ -153,8 +153,10 @@ body:has(#tracksSection[hidden]) .toolbar-section[data-control='tracks'] {
   background: var(--bg-tertiary);
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  word-break: break-all;
-  margin-top: 8px;
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
 }
 
 .navigation-item {

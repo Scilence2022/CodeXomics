@@ -3,6 +3,7 @@
 
 const { Menu, MenuItem, dialog, app, BrowserWindow, webContents } = require('electron');
 const { rememberApprovedDialogPaths } = require('./security-utils');
+const { saveExistingFileCopy } = require('./manual-file-copy');
 const { getGenomeFileFormat } = require('../shared/genome-file-formats');
 const workspaceHostManager = require('./workspace-host-manager');
 const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
@@ -31,6 +32,7 @@ const genomeCommands = {
   showAbout,
   runProjectMenuAction,
   openGenomeFileFromMenu,
+  saveExistingFileCopyFromMenu,
   executeCurrentGenomeEditCommand,
   executeFocusedWorkspaceChatEditCommand,
   executeGenomeViewCommand,
@@ -428,6 +430,20 @@ function openFileInNewMainWindow(filePath, windowOptions = {}) {
   } else {
     sendFileToNewWindow();
   }
+}
+
+async function saveExistingFileCopyFromMenu() {
+  const currentWindow =
+    (typeof menuDependencies.getCurrentMainWindow === 'function' && menuDependencies.getCurrentMainWindow()) ||
+    menuDependencies.mainWindow;
+  const parentWindow = workspaceHostManager.getNativeWindow(currentWindow);
+  const translate = text => {
+    const i18n = menuDependencies.i18n;
+    if (!i18n?.isReady() || i18n.getCurrentLanguage() === i18n.DEFAULT_LANGUAGE) return text;
+    const labels = i18n.t('menu:genomeLabels', { returnObjects: true });
+    return Object.hasOwn(labels, text) ? labels[text] : text;
+  };
+  return saveExistingFileCopy({ app, dialog, parentWindow, translate });
 }
 
 async function openGenomeFileFromMenu(inNewWindow = false) {

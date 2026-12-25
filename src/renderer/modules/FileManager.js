@@ -2547,6 +2547,23 @@ Original error: ${error.message}`;
           return row;
         })
       );
+      // Prefer the absolute path returned with the loaded file's metadata.
+      // Do not guess a location from the filename or query the filesystem.
+      const filePath = [info.path, this.currentFile.path].find(
+        candidate =>
+          typeof candidate === 'string' && /^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/.test(candidate)
+      );
+      const pathRow = document.createElement('div');
+      pathRow.className = 'file-detail';
+      const pathLabel = document.createElement('strong');
+      pathLabel.textContent = 'File Path:';
+      window.i18nManager?.bindMessage(pathLabel, 'File Path:');
+      const pathValue = document.createElement('span');
+      pathValue.className = 'file-path';
+      pathValue.textContent = filePath || 'Not available';
+      if (!filePath) window.i18nManager?.bindMessage(pathValue, 'Not available');
+      pathRow.append(pathLabel, pathValue);
+      fileInfo.append(pathRow);
     } else {
       fileInfo.innerHTML = '<p class="no-file" data-i18n="workspace.noFile">No file loaded</p>';
       window.i18nManager?.updateDOM(fileInfo);
