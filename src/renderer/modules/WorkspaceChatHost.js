@@ -1359,29 +1359,14 @@ class WorkspaceChatHost {
     this.conversation = new WorkspaceConversation(undefined, 0, refs);
     this.configManager.config.chat.workspaceProjects = this.conversation.projects;
 
-    const openIds = [];
-    const seen = new Set();
-    let hasAvailableProject = false;
-    let primaryAvailableId = null;
-    for (const ref of refs) {
+    // Project membership and tab scope are independent. The new turn starts
+    // in Active Tab mode (set by detachConversation); never collect project
+    // tabs or preselect background records merely because a project is linked.
+    const primaryAvailableId = refs.find(ref => {
       const project = this.projectPicker?.projects?.get(ref.id);
-      if (project && !project.missing) {
-        hasAvailableProject = true;
-        if (!primaryAvailableId) primaryAvailableId = project.id;
-        for (const windowId of this.projectPicker.openTabs(project)) {
-          if (!seen.has(windowId)) {
-            seen.add(windowId);
-            openIds.push(windowId);
-          }
-        }
-      }
-    }
-    if (hasAvailableProject) {
-      this.chatManager?.setWorkspaceScope({ mode: 'selected', windowIds: openIds });
-      if (primaryAvailableId) {
-        this.projectPicker?.syncProjectManagerSelection?.(primaryAvailableId);
-      }
-    }
+      return project && !project.missing;
+    })?.id;
+    if (primaryAvailableId) this.projectPicker?.syncProjectManagerSelection?.(primaryAvailableId);
 
     this.configManager.saveChatCheckpoint();
     if (this.chatManager) this.renderScopeBar();
