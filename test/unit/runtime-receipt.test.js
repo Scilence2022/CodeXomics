@@ -61,6 +61,75 @@ describe('local runtime receipt contract', () => {
     expect(receipt.snapshot().records.every(record => record.status !== 'pending')).toBe(true);
   });
 
+  it('bounds provider and round metadata, records only observed counts, and discards private details', () => {
+    const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
+    for (let i = 1; i <= 103; i++) {
+      receipt.round(i);
+      receipt.response(
+        i,
+        {
+          stopReason: i === 103 ? 'length' : 'unrecognized-private-stop',
+          toolCalls: [{ parameters: 'private-parameter' }],
+          invalidToolCalls: [{ raw: 'private-invalid' }],
+          suppressedToolCalls: [{ reason: 'private-suppression' }],
+          text: 'private-text',
+          reasoningText: 'private-reasoning',
+        },
+        i
+      );
+      receipt.providerRequest(i, null, {
+        provider: 'neutral-provider',
+        model: i === 103 ? 'https://example.test/private-model' : 'neutral-model',
+        streaming: true,
+        outcome: 'completed',
+        durationMs: i,
+        tokenUsage: { promptTokens: 5, completionTokens: 0, totalTokens: 5 },
+        request: 'private-payload',
+        toolNames: ['private-tool-name'],
+        result: 'private-result',
+      });
+    }
+    const snap = receipt.snapshot();
+    expect(snap.rounds).toHaveLength(100);
+    expect(snap.omittedRounds).toBe(3);
+    expect(snap.providerAttempts).toHaveLength(100);
+    expect(snap.providerAttemptCount).toBe(103);
+    expect(snap.omittedProviderAttempts).toBe(3);
+    expect(snap.rounds[0].stopReason).toBe('unknown');
+    expect(snap.rounds.at(-1)).toEqual({
+      round: 103,
+      responseObserved: true,
+      responseWaitMs: 103,
+      stopReason: 'length',
+      acceptedCalls: 1,
+      invalidCalls: 1,
+      suppressedCalls: 1,
+    });
+    expect(snap.providerAttempts.at(-1)).toMatchObject({
+      round: 103,
+      provider: 'neutral-provider',
+      model: null,
+      transport: 'completed',
+      durationMs: 103,
+      usage: { promptTokens: 5, completionTokens: 0, totalTokens: 5 },
+    });
+    expect(JSON.stringify(snap)).not.toMatch(/private-/);
+    receipt.round(104);
+    receipt.providerRequest(104, null, {
+      provider: 'sk-private123456',
+      outcome: 'failed',
+      failure: { kind: 'http', status: 503, message: 'private-error' },
+    });
+    expect(receipt.snapshot().rounds.at(-1)).toMatchObject({ responseObserved: false, responseWaitMs: null });
+    expect(receipt.snapshot().providerAttempts.at(-1)).toMatchObject({
+      provider: null,
+      model: null,
+      transport: 'failed',
+      httpStatus: 503,
+      usage: { promptTokens: null, completionTokens: null, totalTokens: null },
+    });
+  });
+
   it('classifies exact stop evidence without retaining arbitrary reasons', () => {
     expect(RuntimeReceipt.turnOutcome('action approval declined')).toEqual(['cancelled', 'approval_declined']);
     expect(RuntimeReceipt.turnOutcome('non-retryable tool execution exception')).toEqual([
@@ -70,6 +139,16 @@ describe('local runtime receipt contract', () => {
     expect(RuntimeReceipt.turnOutcome('tool execution policy')).toEqual(['blocked', 'tool_policy']);
     expect(RuntimeReceipt.turnOutcome('final conversational response')).toEqual(['completed', 'final_response']);
     expect(RuntimeReceipt.turnOutcome('arbitrary private error')).toEqual(['unknown', 'termination_unclassified']);
+    expect(RuntimeReceipt.turnOutcome('truncated model response (length)')).toEqual(['failed', 'provider_truncated']);
+    expect(RuntimeReceipt.turnOutcome('provider refusal or safety stop')).toEqual(['blocked', 'provider_refusal']);
+    expect(RuntimeReceipt.turnOutcome('provider rejected the tool protocol (malformed_function_call)')).toEqual([
+      'failed',
+      'provider_protocol',
+    ]);
+    expect(RuntimeReceipt.turnOutcome('truncated model response (private detail)')).toEqual([
+      'unknown',
+      'termination_unclassified',
+    ]);
     const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
     receipt.approval('pending', 1);
     receipt.finish('cancelled', 'user_cancelled');
@@ -130,6 +209,84 @@ describe('real request loop observation (neutral scripted provider)', () => {
     } finally {
       window.removeEventListener('codexomics:runtime-receipt', event);
     }
+  });
+
+  it('observes transport through the actual request loop without replacing external provider observers', async () => {
+    const providerRequest = {
+      provider: 'neutral-provider',
+      model: 'neutral-model',
+      streaming: false,
+      outcome: 'completed',
+      durationMs: 7,
+      tokenUsage: { promptTokens: 3, completionTokens: 1, totalTokens: 4 },
+    };
+    const callback = vi.fn();
+    const harness = createAgentLoopHarness({
+      responses: [
+        ({ options }) => {
+          options.onProviderRequest(providerRequest);
+          return { role: 'assistant', content: 'Neutral response.', finish_reason: 'stop', provider: 'openai' };
+        },
+      ],
+    });
+    await harness.send('Check status.', { onProviderRequest: callback });
+    expect(callback).toHaveBeenCalledWith({ round: 1, ...providerRequest });
+    const receipt = harness.chatManager.getRuntimeReceipt();
+    expect(receipt.providerAttempts).toEqual([
+      {
+        attempt: 1,
+        round: 1,
+        purpose: 'round-response',
+        provider: 'neutral-provider',
+        model: 'neutral-model',
+        transport: 'completed',
+        durationMs: 7,
+        streaming: false,
+        failureKind: 'unknown',
+        httpStatus: null,
+        usage: { promptTokens: 3, completionTokens: 1, totalTokens: 4 },
+      },
+    ]);
+    expect(receipt.rounds).toEqual([
+      expect.objectContaining({
+        round: 1,
+        responseObserved: true,
+        responseWaitMs: expect.any(Number),
+        stopReason: 'stop',
+        acceptedCalls: 0,
+      }),
+    ]);
+    expect(JSON.stringify(receipt)).not.toContain('Neutral response.');
+    expect(harness.requests).toHaveLength(1);
+    expect(harness.toolCalls).toHaveLength(0);
+  });
+
+  it('observes normal provider callbacks even if no external observer is configured', async () => {
+    const harness = createAgentLoopHarness({
+      responses: [
+        ({ options }) => {
+          options.onProviderRequest({
+            provider: 'neutral-provider',
+            model: 'neutral-model',
+            outcome: 'completed',
+            durationMs: 1,
+          });
+          return 'Neutral response.';
+        },
+      ],
+    });
+    await harness.send('Check status.');
+    expect(harness.chatManager.getRuntimeReceipt()).toMatchObject({
+      providerAttempts: [
+        {
+          provider: 'neutral-provider',
+          model: 'neutral-model',
+          usage: { promptTokens: null, completionTokens: null, totalTokens: null },
+        },
+      ],
+      rounds: [{ round: 1, responseObserved: true, stopReason: 'unknown' }],
+    });
+    expect(harness.rounds).toBe(1);
   });
 
   it('does not confuse an unconfigured provider or an unobserved direct send with completion', async () => {

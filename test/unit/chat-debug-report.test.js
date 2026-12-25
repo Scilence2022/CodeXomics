@@ -103,6 +103,112 @@ describe('current ChatBox debug copy', () => {
     expect(container.innerHTML).toBe(original);
   });
 
+  it('includes bounded actual round and transport metadata with unknown usage, excluding arbitrary payloads', () => {
+    const c = chat();
+    const receipt = c.getRuntimeReceipt();
+    c.getRuntimeReceipt.mockReturnValue({
+      ...receipt,
+      stopCode: 'provider_truncated',
+      startedAt: '2026-12-25T00:00:00.000Z',
+      updatedAt: '2026-12-25T00:00:02.000Z',
+      endedAt: '2026-12-25T00:00:02.000Z',
+      providerAttemptCount: 6,
+      rounds: [
+        {
+          round: 1,
+          responseObserved: true,
+          responseWaitMs: 12,
+          stopReason: 'length',
+          acceptedCalls: 0,
+          invalidCalls: 1,
+          suppressedCalls: 0,
+          text: 'private-round-text',
+        },
+        { round: 2, responseObserved: false, stopReason: 'private-unverified-stop' },
+      ],
+      omittedRounds: 3,
+      providerAttempts: [
+        {
+          attempt: 1,
+          round: 1,
+          purpose: 'round-response',
+          provider: 'neutral-provider',
+          model: 'neutral-model',
+          transport: 'completed',
+          durationMs: 10,
+          streaming: true,
+          usage: { promptTokens: 8, completionTokens: 2, totalTokens: 10 },
+          request: 'private-transport-payload',
+        },
+        {
+          attempt: 2,
+          round: 2,
+          purpose: 'round-response',
+          provider: 'https://example.test/private-endpoint',
+          model: 'sk-secret1234567890',
+          transport: 'failed',
+          failureKind: 'http',
+          httpStatus: 503,
+        },
+      ],
+      omittedProviderAttempts: 4,
+    });
+    const result = ChatDebugReport.build(
+      c,
+      render(bubble('user', 'Check status.') + bubble('assistant', 'Incomplete.'))
+    );
+    expect(result).toContain('Stop code: provider_truncated');
+    expect(result).toContain('Elapsed to end: 2000 ms');
+    expect(result).toContain('ended: 2026-12-25T00:00:02.000Z');
+    expect(result).toContain('Recorded provider attempts: 6 observed; 2 retained.');
+    expect(result).toContain(
+      'Round 1 · response observed · wait 12 ms · stop length · accepted candidates 0, invalid 1, suppressed 0'
+    );
+    expect(result).toContain('Round 2 · response not observed');
+    expect(result).toContain('Earlier round observations omitted: 3');
+    expect(result).toContain('observed provider neutral-provider / model neutral-model · transport completed');
+    expect(result).toContain('Provider-reported tokens: prompt 8, completion 2, total 10');
+    expect(result).toContain('observed provider unknown / model unknown · transport failed (http HTTP 503)');
+    expect(result).toContain('Provider-reported tokens: prompt unknown, completion unknown, total unknown');
+    expect(result).toContain('Earlier provider attempts omitted: 4');
+    expect(result).not.toMatch(
+      /private-round-text|private-unverified-stop|private-endpoint|private-transport-payload|sk-secret/
+    );
+  });
+
+  it('retains the latest bounded receipt even when it exceeds the normal message entry cap', () => {
+    const c = chat();
+    c.getRuntimeReceipt.mockReturnValue({
+      ...c.getRuntimeReceipt(),
+      rounds: Array.from({ length: 100 }, (_, index) => ({
+        round: index + 1,
+        responseObserved: true,
+        responseWaitMs: 123,
+        stopReason: 'length',
+        acceptedCalls: 0,
+        invalidCalls: 1,
+        suppressedCalls: 2,
+      })),
+      providerAttempts: Array.from({ length: 100 }, (_, index) => ({
+        attempt: index + 1,
+        round: index + 1,
+        purpose: 'round-response',
+        provider: 'provider-' + 'x'.repeat(80),
+        model: 'model-' + 'y'.repeat(80),
+        transport: 'completed',
+        durationMs: 15,
+        usage: { promptTokens: 10, completionTokens: 0, totalTokens: 10 },
+      })),
+      providerAttemptCount: 100,
+    });
+    const result = ChatDebugReport.build(c, render(bubble('user', 'Check status.')));
+    expect(result.length).toBeGreaterThan(ChatDebugReport.MAX_ENTRY_CHARS);
+    expect(result.length).toBeLessThan(ChatDebugReport.MAX_REPORT_CHARS);
+    expect(result).toContain('Round 100 · response observed');
+    expect(result).toContain('Attempt 100 · round 100');
+    expect(result).not.toContain('Entry truncated for clipboard size.');
+  });
+
   it('masks common credentials and local paths without claiming arbitrary prose is safe', () => {
     const result = ChatDebugReport.build(
       chat(),

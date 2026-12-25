@@ -5371,6 +5371,16 @@ class ChatManager {
     // Capture the ID before any await; an aborted turn may unwind after a
     // newer one has started. Direct benchmark invocations have no receipt.
     const receiptTurnId = this.conversationState?.isProcessing ? this.conversationState.currentRequestId : null;
+    // Observe only the provider's existing request metadata. Keep external
+    // observers (including Benchmark) independent and preserve their payload.
+    const observeProvider = receiptTurnId || typeof options.onProviderRequest === 'function'
+      ? request => {
+          this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
+            receipt.providerRequest(request?.round, request?.purpose, request)
+          );
+          options.onProviderRequest?.(request);
+        }
+      : undefined;
     if (window.generalSettingsManager?.settings?.enableLLMIntegration === false) {
       throw new Error(
         window.i18nManager?.t('settings:navigation.disabled') ||
@@ -5534,7 +5544,7 @@ class ChatManager {
       // Build initial conversation history including the new message
       const conversationHistory = await this.buildConversationHistory(message, {
         signal: requestAbortController.signal,
-        onProviderRequest: options.onProviderRequest,
+        onProviderRequest: observeProvider,
         attachments: options.attachments,
       });
       this.throwIfConversationAborted(requestAbortController);
@@ -5617,6 +5627,8 @@ class ChatManager {
         const ownsStream = () =>
           this.conversationState.abortController === requestAbortController && !requestAbortController.signal.aborted;
         let response;
+        const responseClock = () => globalThis.performance?.now?.() ?? Date.now();
+        const responseStartedAt = responseClock();
         try {
           response = await this.llmConfigManager.sendMessageWithHistory(conversationHistory, context, memoryContext, {
             onToken: token => {
@@ -5631,8 +5643,8 @@ class ChatManager {
             signal: requestAbortController.signal,
             contextTokenBudget,
             resolveContextBudget: selection => this.getConversationTokenBudget(selection),
-            onProviderRequest: options.onProviderRequest
-              ? request => options.onProviderRequest({ round: currentRound, ...request })
+            onProviderRequest: observeProvider
+              ? request => observeProvider({ round: currentRound, ...request })
               : undefined,
             modelType: this.chatBoxSettingsManager?.getSetting('chatboxModelType', 'auto'),
             providerOverride: this.chatBoxSettingsManager?.getSetting('chatboxLLMProvider', 'auto'),
@@ -5653,6 +5665,7 @@ class ChatManager {
           if (ownsStream()) this.endStreamingResponse();
         }
         this.throwIfConversationAborted(requestAbortController);
+        const responseWaitMs = Math.round(responseClock() - responseStartedAt);
         const review = chatModules.ToolCallReview;
         const analyzed = review.analyzeProviderResponse(this, response, message);
         const modelIntent = analyzed
@@ -5664,6 +5677,9 @@ class ChatManager {
           : null;
         this.throwIfConversationAborted(requestAbortController);
         const responseAnalysis = this.analyzeLLMResponse(response, message, { analyzed, modelIntent });
+        this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
+          receipt.response(currentRound, responseAnalysis, responseWaitMs)
+        );
         const responseText = responseAnalysis.text;
         // A final evidence summary is still a counted, parsed round. Reject
         // textual tool requests too, even if the provider ignored the empty list.

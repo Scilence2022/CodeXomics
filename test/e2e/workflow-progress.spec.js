@@ -42,9 +42,19 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
       // provider reply prevents network or research/tool operations in this test.
       cm.llmConfigManager.isConfigured = () => true;
       cm.getChatboxModelSelection = () => ({ providerKey: 'local', model: 'stub' });
-      cm.llmConfigManager.sendMessageWithHistory = async () =>
+      cm.llmConfigManager.sendMessageWithHistory = async (_history, _context, _memory, options) =>
         new Promise(resolve => {
-          window.workflowFinishProvider = resolve;
+          window.workflowFinishProvider = value => {
+            options.onProviderRequest?.({
+              provider: 'neutral-fixture',
+              model: 'local-stub',
+              outcome: 'completed',
+              durationMs: 17,
+              streaming: false,
+              tokenUsage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
+            });
+            resolve(value);
+          };
         });
       window.startWorkflowFixture = message => {
         window.workflowFinishProvider = null;
@@ -84,6 +94,9 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     expect(debugCopy).toContain('Hello; say hello without tools.');
     expect(debugCopy).toContain('Latest observed runtime receipt');
     expect(debugCopy).toContain('Stop code: final_response');
+    expect(debugCopy).toContain('Round 1 · response observed');
+    expect(debugCopy).toContain('observed provider neutral-fixture / model local-stub · transport completed');
+    expect(debugCopy).toContain('Provider-reported tokens: prompt 5, completion 3, total 8');
     expect(debugCopy).not.toContain('hidden-fixture-reasoning');
     expect(debugCopy).toContain('Review before sharing');
 
