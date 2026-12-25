@@ -26,27 +26,49 @@ class NotificationService {
     dialog.className = 'tool-confirmation';
     dialog.setAttribute('aria-label', 'Confirm action');
     Object.assign(dialog.style, {
+      position: 'fixed',
+      inset: '0',
+      margin: 'auto',
+      width: 'fit-content',
+      minWidth: 'min(22rem, 90vw)',
       maxWidth: 'min(34rem, 90vw)',
+      height: 'fit-content',
       maxHeight: '85vh',
       overflow: 'auto',
+      padding: '20px 24px',
       background: 'var(--bg-primary, white)',
       color: 'var(--text-primary, #182230)',
       border: '1px solid var(--border-color, #d0d5dd)',
-      borderRadius: '10px',
+      borderRadius: '12px',
+      boxShadow: 'var(--pm-shadow, 0 12px 32px rgba(9, 23, 42, 0.24))',
     });
     const detail = document.createElement('p');
-    detail.style.whiteSpace = 'pre-wrap';
-    detail.style.overflowWrap = 'anywhere';
+    Object.assign(detail.style, {
+      margin: '0 0 20px 0',
+      lineHeight: '1.5',
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+    });
     detail.textContent = message;
+    const actions = document.createElement('div');
+    actions.className = 'tool-confirmation-actions';
+    Object.assign(actions.style, {
+      display: 'flex',
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+      gap: '8px',
+    });
     const cancel = document.createElement('button');
+    cancel.type = 'button';
     cancel.textContent = window.i18nManager?.copy?.('Cancel') ?? 'Cancel';
     cancel.className = 'btn btn-secondary';
     cancel.autofocus = true;
     const approve = document.createElement('button');
+    approve.type = 'button';
     approve.textContent = window.i18nManager?.copy?.('Confirm') ?? 'Confirm';
     approve.className = 'btn btn-primary';
-    approve.style.marginInlineStart = '0.75rem';
-    dialog.append(detail, cancel, approve);
+    actions.append(cancel, approve);
+    dialog.append(detail, actions);
     return new Promise(resolve => {
       const finish = allowed => {
         clearTimeout(timer);
