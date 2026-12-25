@@ -25,6 +25,29 @@ describe('shared read-only status vocabulary', () => {
     expect(StatusPresentation.requestOutcome('running', 'requested_action_unverified')).toBe('in_progress');
   });
 
+  it('counts only explicitly observed and bounded suppressed candidates, not ledger block records', () => {
+    expect(StatusPresentation.observedSuppression()).toEqual({ count: null, observedRounds: 0, retainedRounds: 0 });
+    expect(
+      StatusPresentation.observedSuppression([
+        { responseObserved: true, suppressedCalls: 0 },
+        { responseObserved: true, suppressedCalls: 2 },
+        { responseObserved: false, suppressedCalls: 99 },
+        { responseObserved: true, suppressedCalls: -1 },
+        { responseObserved: true, suppressedCalls: 'private-count' },
+      ])
+    ).toEqual({ count: 2, observedRounds: 2, retainedRounds: 5 });
+    expect(
+      StatusPresentation.observedSuppression(
+        Array.from({ length: 110 }, () => ({
+          responseObserved: true,
+          suppressedCalls: 1,
+        }))
+      )
+    ).toEqual({ count: 100, observedRounds: 100, retainedRounds: 100 });
+    expect(StatusPresentation.label('toolError', 'scope_target_missing')).toBe('Scope target rejected');
+    expect(StatusPresentation.label('toolError', 'private-error')).toBe('Unknown');
+  });
+
   it('supports bilingual source and evidence presentations without reflecting arbitrary codes or accessing data', () => {
     const translate = value => chinese.messages[value];
     expect(StatusPresentation.label('source', 'unverified', translate)).toBe('未验证来源（仅预览）');

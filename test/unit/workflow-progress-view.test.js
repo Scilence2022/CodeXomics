@@ -83,6 +83,28 @@ describe('Workflow receipt view', () => {
     expect(first.querySelector('.workflow-progress-state').textContent).toBe('Blocked');
   });
 
+  it('presents candidate suppression independently from execution records and approval', () => {
+    receipt = makeReceipt({
+      status: 'blocked',
+      stopCode: 'action_not_authorized',
+      permissionMode: 'full',
+      totals: { completed: 1, failed: 1, blocked: 0 },
+      rounds: [
+        { responseObserved: true, suppressedCalls: 2 },
+        { responseObserved: false, suppressedCalls: 99 },
+      ],
+      records: [{ name: 'neutral_tool', status: 'failed', domain: 'chatbox', errorCategory: 'scope_target_missing' }],
+    });
+    update();
+    const panel = query('#workflowProgressPanel');
+    expect(panel.textContent).toContain('Suppressed call candidates (retained rounds)2');
+    expect(panel.textContent).toContain('Round counts observed / retained1 / 2');
+    expect(panel.textContent).toContain('Tool reported success: 1');
+    expect(panel.textContent).toContain('Error category: Scope target rejected');
+    expect(panel.textContent).toContain('Configured permission is not an approval receipt.');
+    expect(panel.textContent).toContain('This does not establish that earlier calls did not run.');
+  });
+
   it('distinguishes reported tool success from an unverified requested action and labels only known errors', () => {
     receipt = makeReceipt({
       status: 'unknown',

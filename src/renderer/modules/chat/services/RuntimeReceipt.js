@@ -204,8 +204,14 @@ class RuntimeReceipt {
 
   static recordErrorCategory(record, name) {
     if (record.status !== 'failed') return null;
-    // Only an exact, fixed reader error is classified. Never copy or pattern
-    // match arbitrary exception contents into a receipt; unknown stays unknown.
+    // Classify only exact, fixed application errors from identified tools.
+    // No error payload, scope repair, or execution action is performed here.
+    if (
+      name !== 'Unverified tool' &&
+      record.error === 'This scope has no genome target. Select a genome tab to use genome tools.'
+    ) {
+      return 'scope_target_missing';
+    }
     if (
       name === 'read_document' &&
       record.error ===

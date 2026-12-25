@@ -105,6 +105,9 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
       'Tool-reported success is not requested action completion. Termination does not establish rollback.'
     );
     expect(debugCopy).toContain('Round 1 · response observed');
+    expect(debugCopy).toContain('Suppressed call candidates (retained rounds): 0; observed round counts: 1 / 1');
+    await expect(panel).toContainText('Suppressed call candidates (retained rounds)');
+    expect(debugCopy).toContain('Configured permission is not an approval receipt.');
     expect(debugCopy).toContain(
       'Activity: Detected 0 tool call(s), queued 0; duplicate suppressed 0, policy blocked 0.'
     );

@@ -27,6 +27,11 @@ class StatusPresentation {
       cancelled: 'Cancelled',
       unknown: 'Unknown',
     }),
+    toolError: Object.freeze({
+      unsupported_document_format: 'Unsupported document format',
+      scope_target_missing: 'Scope target rejected',
+      unknown: 'Unknown',
+    }),
     approval: Object.freeze({
       not_requested: 'Not requested',
       pending: 'Pending',
@@ -74,6 +79,26 @@ class StatusPresentation {
     const labels = typeof domain === 'string' && Object.hasOwn(this.#labels, domain) ? this.#labels[domain] : null;
     const label = labels && typeof code === 'string' && Object.hasOwn(labels, code) ? labels[code] : 'Unknown';
     return typeof translate === 'function' ? translate(label) || label : label;
+  }
+
+  static observedSuppression(rounds) {
+    // Candidate counts are a separate observation stream, not execution records.
+    const retained = Array.isArray(rounds) ? rounds.slice(-100) : [];
+    let observedRounds = 0;
+    let count = 0;
+    for (const round of retained) {
+      if (
+        round?.responseObserved !== true ||
+        !Number.isSafeInteger(round.suppressedCalls) ||
+        round.suppressedCalls < 0 ||
+        !Number.isSafeInteger(count + round.suppressedCalls)
+      ) {
+        continue;
+      }
+      observedRounds++;
+      count += round.suppressedCalls;
+    }
+    return { count: observedRounds > 0 ? count : null, observedRounds, retainedRounds: retained.length };
   }
 
   // Normalize only preexisting display fields; never overwrite receipt state.

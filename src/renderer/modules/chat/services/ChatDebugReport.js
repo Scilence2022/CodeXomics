@@ -168,6 +168,7 @@ class ChatDebugReport {
         ? require('../../../../shared/status-presentation')
         : window.StatusPresentation;
     const displayStatus = presentation.turnStatus(receipt.status, receipt.stopCode);
+    const suppression = presentation.observedSuppression(receipt.rounds);
     const startedAt = timestamp(receipt.startedAt);
     const updatedAt = timestamp(receipt.updatedAt);
     const endedAt = timestamp(receipt.endedAt);
@@ -199,6 +200,19 @@ class ChatDebugReport {
       'Coordination: ' + pick(receipt.coordination, ['enabled', 'disabled']),
       'Stop code: ' + pick(receipt.stopCode, stopCodes),
       'Tool-reported success is not requested action completion. Termination does not establish rollback.',
+      'Configured permission is not an approval receipt.',
+      'Suppressed call candidates (retained rounds): ' +
+        count(suppression.count) +
+        '; observed round counts: ' +
+        suppression.observedRounds +
+        ' / ' +
+        suppression.retainedRounds,
+      'Suppressed candidates and blocked execution records are separate observations; counts may differ.',
+      ...(receipt.stopCode === 'action_not_authorized'
+        ? [
+            'The application reported withholding proposed calls. This does not establish that earlier calls did not run.',
+          ]
+        : []),
       ...(displayStatus === 'incomplete' ? ['Requested action completion: not verified.'] : []),
       'Observed tools (per-tool outcomes): ' +
         statuses
@@ -222,7 +236,8 @@ class ChatDebugReport {
           ' · updated ' +
           timestamp(record?.updatedAt) +
           (record?.status === 'failed'
-            ? ' · error category ' + pick(record?.errorCategory, ['unsupported_document_format'])
+            ? ' · error category ' +
+              pick(record?.errorCategory, ['unsupported_document_format', 'scope_target_missing'])
             : '')
       );
     }
@@ -420,7 +435,8 @@ class ChatDebugReport {
       'CodeXomics ChatBox debug report\n' +
       'Current displayed conversation, Agent Activity summaries and observed runtime diagnostics. Common credential and path patterns masked. ' +
       'Raw activity payloads, attachments, hidden reasoning and other sessions are excluded. ' +
-      'Review before sharing; conversation prose may still be confidential.\n';
+      'Review before sharing; conversation prose may still be confidential.\n' +
+      'Conversation entries are in displayed order; bubble times are displayed local labels, while only the latest runtime receipt uses UTC timestamps.\n';
     let remaining = ChatDebugReport.MAX_REPORT_CHARS - header.length - 100;
     const included = [];
     let omitted = nodes.length > ChatDebugReport.MAX_ENTRIES;
