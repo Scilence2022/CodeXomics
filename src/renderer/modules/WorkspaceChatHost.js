@@ -428,6 +428,10 @@ class WorkspaceChatHost {
           <span class="workspace-context-label" id="workspacePermissionLabel"></span>
           <span class="workspace-context-value" id="workspacePermissionStatus"></span>
         </div>
+        <div class="workspace-context-row" id="workspacePermissionObservationRow" hidden>
+          <span class="workspace-context-label" id="workspacePermissionObservationLabel"></span>
+          <span class="workspace-context-value" id="workspacePermissionObservationStatus" role="status"></span>
+        </div>
       </div>
       <div class="workspace-scope-header">
         <span class="workspace-scope-label">
@@ -458,9 +462,11 @@ class WorkspaceChatHost {
 
     chatHeader.insertAdjacentElement('afterend', scopeBar);
     document.getElementById('askWorkspaceAgent').addEventListener('click', () => this.askAgent());
-    window.addEventListener('chatbox-settingsChanged', () => {
+    const refreshPermissionDisplay = () => {
       if (scopeBar.isConnected) this.renderScopePermission();
-    });
+    };
+    window.addEventListener('chatbox-settingsChanged', refreshPermissionDisplay);
+    window.addEventListener('chatbox-permission-observation-changed', refreshPermissionDisplay);
 
     scopeBar.querySelectorAll('.workspace-scope-mode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -769,13 +775,37 @@ class WorkspaceChatHost {
       risk: 'Ask by risk',
       ask: 'Ask before changes',
       read_only: 'Read only',
-      full: 'Full access (no ChatBox prompts)',
+      full: 'No confirmation prompts',
     };
-    label.textContent = this.scopeText('Chat approval mode');
+    label.textContent = this.scopeText('Confirmation preference');
     const known = Object.hasOwn(permissionLabels, mode);
     value.textContent = this.scopeText(known ? permissionLabels[mode] : 'Not loaded');
-    value.title = this.scopeText('Chat approval mode does not change record scope or tool safeguards.');
+    value.title = this.scopeText('Confirmation preference does not change record scope or tool safeguards.');
     value.dataset.permissionMode = known ? mode : 'unknown';
+    const row = document.getElementById('workspacePermissionObservationRow');
+    const observation = settings?.getPermissionPreferenceObservation?.();
+    if (!row) return;
+    row.hidden = !this._permissionSettingsReady || !observation;
+    if (row.hidden) return;
+    document.getElementById('workspacePermissionObservationLabel').textContent = this.scopeText('Preference observation');
+    const output = document.getElementById('workspacePermissionObservationStatus');
+    const labels = {
+      loaded: 'Configuration loaded',
+      default_displayed: 'Default preference displayed',
+      saved: 'Local save confirmed',
+      save_failed: 'Save failed; previous preference retained',
+    };
+    const notificationLabels = {
+      pending: 'Notification pending',
+      sent_unverified: 'Notification sent; receivers unverified',
+      unconfirmed: 'Notification not confirmed',
+    };
+    const messages = [this.scopeText(Object.hasOwn(labels, observation.state) ? labels[observation.state] : 'Unknown')];
+    if (this._permissionReloadUnconfirmed) messages.push(this.scopeText('Configuration reload not confirmed'));
+    else if (Object.hasOwn(notificationLabels, observation.notification)) messages.push(this.scopeText(notificationLabels[observation.notification]));
+    output.textContent = messages.join(' · ');
+    const observedDate = new Date(observation.observedAt || NaN);
+    output.title = Number.isFinite(observedDate.getTime()) ? observedDate.toLocaleString() : '';
   }
 
   renderWorkspaceContextCard(scope, windows, labels, current, statusText, kindText) {
@@ -1829,11 +1859,14 @@ class WorkspaceChatHost {
             await this.chatManager.chatBoxSettingsManager.loadSettings();
             this.chatManager.updateSettingsFromManager?.();
           }
+          this._permissionReloadUnconfirmed = false;
           window.dispatchEvent(new CustomEvent('llmConfigurationChanged', { detail: payload.detail || {} }));
           window.dispatchEvent(new CustomEvent('chatbox-settingsChanged', { detail: payload.detail || {} }));
           this.chatModelSelector?.refresh?.();
         })
         .catch(err => {
+          this._permissionReloadUnconfirmed = true;
+          this.renderScopePermission();
           console.warn('[WorkspaceChatHost] Failed to sync config update:', err.message);
         });
     });

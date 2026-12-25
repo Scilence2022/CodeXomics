@@ -142,6 +142,7 @@ class ChatBoxSettingsManager {
     };
 
     this.defaultSettings = structuredClone(this.settings);
+    this.permissionPreferenceObservation = Object.freeze({ state: 'unknown', observedAt: null, notification: 'not_observed' });
 
     // Async initialization - store the promise so callers can await it
     this._initPromise = this.loadSettings();
@@ -194,6 +195,9 @@ class ChatBoxSettingsManager {
 
     console.log('🔧 ChatBox settings loaded:', this.settings);
     console.log('🔄 Synced Function Call Settings from LLM config');
+    this.notePermissionPreference(
+      ChatBoxSettingsManager.isToolPermissionMode(savedSettings.toolPermissionMode) ? 'loaded' : 'default_displayed'
+    );
   }
 
   /**
@@ -201,6 +205,7 @@ class ChatBoxSettingsManager {
    */
   async saveSettings(changedKeys = Object.keys(this.settings)) {
     const legacy = this.configManager.get('chatboxSettings', {}) || {};
+    const permissionChanged = changedKeys.includes('toolPermissionMode') && legacy.toolPermissionMode !== this.settings.toolPermissionMode;
     const updates = [];
     const chatbox = { ...legacy };
     let chatboxChanged = false;
@@ -232,13 +237,18 @@ class ChatBoxSettingsManager {
       // serializes its disk writes and retains field-level editedFields.
       if (typeof this.configManager?.saveConfig === 'function') {
         const result = await this.configManager.saveConfig({ requireMain: true });
-        if (result?.success === false) throw new Error('Could not persist Agent/ChatBox settings');
+        if (result?.success === false || (permissionChanged && result?.success !== true)) {
+          throw new Error('Could not persist Agent/ChatBox settings');
+        }
+      } else if (permissionChanged) {
+        throw new Error('Could not persist confirmation preference');
       }
     } catch (error) {
       for (const [path, , previous] of updates.reverse()) await this.configManager.set(path, previous);
       throw error;
     }
-    this.emit('settingsChanged', this.settings);
+    if (permissionChanged) this.notePermissionPreference('saved', 'pending');
+    this.emit('settingsChanged', this.settings, { observePermission: permissionChanged });
   }
 
   /**
@@ -265,14 +275,16 @@ class ChatBoxSettingsManager {
     if (previous === mode) return;
     try {
       await this.configManager.set(key, mode);
-      const result = await this.configManager.saveConfig();
+      const result = await this.configManager.saveConfig({ requireMain: true });
       if (result?.success !== true) throw new Error('Could not persist the tool permission mode');
     } catch (error) {
       await this.configManager.set(key, previous);
+      this.notePermissionPreference('save_failed');
       throw error;
     }
     this.settings.toolPermissionMode = mode;
-    this.emit('settingsChanged', this.settings);
+    this.notePermissionPreference('saved', 'pending');
+    this.emit('settingsChanged', this.settings, { observePermission: true });
   }
 
   /**
@@ -294,6 +306,7 @@ class ChatBoxSettingsManager {
       await this.saveSettings(changes);
     } catch (error) {
       this.settings = previous;
+      if (changes.includes('toolPermissionMode')) this.notePermissionPreference('save_failed');
       throw error;
     }
     return true;
@@ -558,13 +571,41 @@ class ChatBoxSettingsManager {
   /**
    * Simple event emitter functionality
    */
-  emit(eventName, data) {
+  // These observations are local presentation metadata only, not an execution or authorization input.
+  notePermissionPreference(state, notification = 'not_observed') {
+    this.permissionPreferenceObservation = Object.freeze({ state, observedAt: new Date().toISOString(), notification });
+    this.notifyPermissionObservation();
+  }
+
+  getPermissionPreferenceObservation() {
+    return { ...this.permissionPreferenceObservation };
+  }
+
+  notifyPermissionObservation() {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('chatbox-permission-observation-changed'));
+  }
+
+  emit(eventName, data, { observePermission = false } = {}) {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(`chatbox-${eventName}`, { detail: data }));
       if (eventName === 'settingsChanged') {
-        window.ipcRenderer
-          ?.invoke?.('workspace-chat:broadcast-config-changed', { type: 'chatbox-settingsChanged', detail: data })
-          ?.catch?.(() => {});
+        const snapshot = this.permissionPreferenceObservation;
+        const observe = result => {
+          if (!observePermission || this.permissionPreferenceObservation !== snapshot) return;
+          // Main acknowledges the notification attempt, not any receiver's applied configuration.
+          this.permissionPreferenceObservation = Object.freeze({
+            ...snapshot, notification: result?.success === true ? 'sent_unverified' : 'unconfirmed',
+          });
+          this.notifyPermissionObservation();
+        };
+        try {
+          const request = window.ipcRenderer?.invoke?.('workspace-chat:broadcast-config-changed', {
+            type: 'chatbox-settingsChanged', detail: data,
+          });
+          Promise.resolve(request).then(observe, () => observe(null));
+        } catch {
+          observe(null);
+        }
       }
     }
   }
@@ -780,14 +821,14 @@ class ChatBoxSettingsManager {
                                     <small id="toolIntentModeHelp" class="help-text" data-i18n-copy>Use the selected ChatBox model to interpret requests for changes, or use local keyword rules. Operations that need approval still ask before running.</small>
                                 </div>
                                 <div class="form-group">
-                                    <label for="toolPermissionMode" data-i18n-copy>Tool permissions</label>
+                                    <label for="toolPermissionMode" data-i18n-copy>Confirmation preference</label>
                                     <select id="toolPermissionMode" class="input-full" aria-describedby="toolPermissionModeHelp">
-                                        <option value="risk" data-i18n-copy>Ask based on risk (default)</option>
+                                        <option value="risk" data-i18n-copy>Ask by risk (default)</option>
                                         <option value="ask" data-i18n-copy>Ask before changes</option>
                                         <option value="read_only" data-i18n-copy>Read only</option>
-                                        <option value="full" data-i18n-copy>Full access (no ChatBox prompts)</option>
+                                        <option value="full" data-i18n-copy>No confirmation prompts</option>
                                     </select>
-                                    <small id="toolPermissionModeHelp" class="help-text" data-i18n-copy>Full access skips ChatBox approval prompts. Existing tool safeguards and system permissions still apply.</small>
+                                    <small id="toolPermissionModeHelp" class="help-text" data-i18n-copy>Confirmation preferences control ChatBox prompts. Existing tool safeguards, scope and system permissions still apply.</small>
                                 </div>
                             </div>
                             <div class="form-section">
@@ -1928,7 +1969,7 @@ class ChatBoxSettingsManager {
       enableNativeFunctionCalling: 'Enable Native Function Calling',
       enableConstrainedToolOutput: 'Enable Constrained Tool Output',
       toolIntentMode: 'Tool intent detection',
-      toolPermissionMode: 'Tool permissions',
+      toolPermissionMode: 'Confirmation preference',
       debugMode: 'Debug Mode',
       logToolCalls: 'Log Tool Calls',
       chatboxModelType: 'Primary Model Type',

@@ -47,7 +47,7 @@ describe('Workflow receipt view', () => {
     expect(panel.textContent).toContain('Request outcomeIn progress');
     expect(panel.textContent).toContain('Observed round / limit2 / 8');
     expect(panel.textContent).toContain('Recorded scope / targetsActive Tab / 1');
-    expect(panel.textContent).toContain('Recorded approval modeAsk by risk');
+    expect(panel.textContent).toContain('Recorded confirmation preferenceAsk by risk');
     expect(panel.textContent).toContain('No execution records observed yet.');
     expect(panel.textContent).toContain('Pause and resume are unavailable.');
     expect(panel.textContent).not.toContain('not-for-display');

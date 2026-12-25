@@ -48,6 +48,22 @@ describe('Workspace context display describes scope, not inferred data access', 
     expect(host.ipc.invoke).not.toHaveBeenCalled();
   });
 
+  it('shows preference sync uncertainty without changing scope or the selected mode', () => {
+    host._permissionSettingsReady = true;
+    host.chatManager.chatBoxSettingsManager = {
+      getSetting: () => 'ask',
+      getPermissionPreferenceObservation: () => ({
+        state: 'saved', notification: 'unconfirmed', observedAt: '2026-12-25T00:00:00.000Z',
+      }),
+    };
+    host.renderScopePermission();
+    expect(q('#workspacePermissionStatus').textContent).toBe('Ask before changes');
+    expect(q('#workspacePermissionObservationStatus').textContent).toContain('Notification not confirmed');
+    expect(q('#workspacePermissionObservationRow').hidden).toBe(false);
+    expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
+    expect(host.ipc.invoke).not.toHaveBeenCalled();
+  });
+
   it('separates visible metadata-only page, verified owner association, scope and chat approval mode', () => {
     scope.windows = [
       { ...doc, documentKind: 'actions', title: 'Internal workbench', metadataOnly: true },
@@ -64,7 +80,7 @@ describe('Workspace context display describes scope, not inferred data access', 
 
     host._permissionSettingsReady = true;
     host.renderScopePermission();
-    expect(q('#workspacePermissionStatus').textContent).toBe('Full access (no ChatBox prompts)');
+    expect(q('#workspacePermissionStatus').textContent).toBe('No confirmation prompts');
     expect(q('#workspacePermissionStatus').title).toContain('does not change record scope');
     expect(q('#workspaceAssociatedTab').dataset.contextStatus).toBe('out_of_scope');
     expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();

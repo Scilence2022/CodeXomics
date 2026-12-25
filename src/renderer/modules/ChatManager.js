@@ -4144,14 +4144,14 @@ class ChatManager {
                         </div>
                         <div class="chat-input-options-right">
                             <div class="chat-model-picker chat-permission-picker" id="chatPermissionPicker"
-                                 title="Tool permissions" data-i18n-title="chat.toolPermissionPicker">
+                                 title="Confirmation preference" data-i18n-title="chat.toolPermissionPicker">
                                 <i class="fas fa-shield-alt" aria-hidden="true"></i>
                                 <select id="chatPermissionSelect" class="chat-model-select"
-                                        aria-label="Tool permissions" data-i18n-aria-label="chat.toolPermissionPicker" disabled>
+                                        aria-label="Confirmation preference" data-i18n-aria-label="chat.toolPermissionPicker" disabled>
                                     <option value="risk" data-i18n="chat.toolPermissionRisk">Ask by risk</option>
                                     <option value="ask" data-i18n="chat.toolPermissionAsk">Ask before changes</option>
                                     <option value="read_only" data-i18n="chat.toolPermissionRead">Read only</option>
-                                    <option value="full" data-i18n="chat.toolPermissionFull">Full access</option>
+                                    <option value="full" data-i18n="chat.toolPermissionFull">No confirmation prompts</option>
                                 </select>
                             </div>
                             <div class="chat-model-menu" id="chatModelMenu">
@@ -13633,7 +13633,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       !window.confirm(
         chatToolStatus(
           'toolPermissionConfirmFull',
-          'Enable Full access? ChatBox will skip its approval prompts. Tool safeguards and system permissions still apply.'
+          'Disable ChatBox confirmation prompts? Existing safeguards, scope and system permissions still apply.'
         )
       )
     ) {
@@ -13647,7 +13647,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       await settings.setToolPermissionMode(mode);
     } catch (error) {
       console.warn('[ChatBox] Tool permissions were not saved:', error.message);
-      this.showNotification(chatToolStatus('toolPermissionSaveFailed', 'Could not save tool permissions.'), 'error');
+      this.showNotification(chatToolStatus('toolPermissionSaveFailed', 'Could not save confirmation preference.'), 'error');
     } finally {
       this.chatPermissionSaving = false;
       this.updateUIState();

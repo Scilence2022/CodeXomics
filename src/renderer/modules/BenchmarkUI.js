@@ -2988,7 +2988,7 @@ class BenchmarkUI {
     const reported = usage?.reportedTotals;
     const source = label(evidence.source, { request_ledger: 'Request ledger', recovered_unverified: 'Recovered, unverified' });
     const permission = label(evidence.configuredPermission, {
-      full: 'Full access', risk: 'Risk-based', ask: 'Ask before changes', read_only: 'Read only',
+      full: 'No confirmation prompts', risk: 'Risk-based', ask: 'Ask before changes', read_only: 'Read only',
     });
     return `<section class="benchmark-evidence" style="background:var(--bg-primary, white); color:var(--text-primary, #1f2937); padding:8px; border-radius:4px; margin:8px 0; font-size:12px; overflow-wrap:anywhere;">
       <strong>Benchmark execution evidence (independent of evaluator score)</strong>
