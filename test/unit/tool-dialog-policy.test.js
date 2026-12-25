@@ -131,6 +131,10 @@ describe('tool interaction boundaries', () => {
     HTMLDialogElement.prototype.showModal = vi.fn();
     try {
       const pending = Notifications.confirmAction('Review');
+      const dialog = document.querySelector('dialog.tool-confirmation');
+      expect(dialog.style.margin).toBe('auto');
+      expect(dialog.style.padding).toBe('20px 24px');
+      expect(dialog.querySelector('.tool-confirmation-actions').style.justifyContent).toBe('flex-end');
       document.querySelector('.tool-confirmation .btn-primary').click();
       await vi.advanceTimersByTimeAsync(30000);
       expect(await pending).toBe(false);
