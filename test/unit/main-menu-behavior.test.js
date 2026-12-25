@@ -107,6 +107,7 @@ function harness(platform = 'darwin', savedProjects = {}) {
       if (name === './project-catalog') return { readCatalog: async () => savedProjects };
       if (name === 'fs') return { promises: { readFile: async () => JSON.stringify(savedProjects) } };
       if (name === './security-utils' || name === '../security-utils') return { rememberApprovedDialogPaths: vi.fn() };
+      if (name === '../shared/genome-file-formats') return require('../../src/shared/genome-file-formats');
       if (name === './project-manager-dispatch') return { dispatchProjectManagerAction: dispatch };
       if (name === './updater' || name === '../updater') return { checkForUpdates: vi.fn() };
       if (name === './workspace-host-manager') {
@@ -350,6 +351,32 @@ for (const platform of ['darwin', 'win32', 'linux']) {
       webContents.emit('did-finish-load');
       expect(webContents.send).toHaveBeenCalledExactlyOnceWith('file-opened', '/tmp/genome.fasta');
       expect(newWindow.focus).toHaveBeenCalledOnce();
+    });
+
+    it('opens genome files from Open File in a new tab in the current workspace and overlays in the current tab', async () => {
+      const h = harness(platform);
+      const tabWebContents = Object.assign(new EventEmitter(), {
+        isLoading: () => false,
+        send: vi.fn(),
+      });
+      const newTab = { webContents: tabWebContents, isDestroyed: () => false, focus: vi.fn() };
+      h.dependencies.createWindow.mockReturnValueOnce(newTab);
+      h.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: ['/tmp/ECOLI.gbk'] });
+
+      await h.find('Open File').click();
+      expect(h.dependencies.createWindow).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workspaceSourceWindow: h.dependencies.mainWindow,
+          preferCurrentWorkspace: true,
+        })
+      );
+      expect(tabWebContents.send).toHaveBeenCalledExactlyOnceWith('file-opened', '/tmp/ECOLI.gbk');
+      expect(newTab.focus).toHaveBeenCalledOnce();
+      expect(h.send).not.toHaveBeenCalled();
+
+      h.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: ['/tmp/annotations.gff3'] });
+      await h.find('Open File').click();
+      expect(h.send).toHaveBeenCalledWith('file-opened', '/tmp/annotations.gff3');
     });
 
     it('offers supported genome formats consistently in both Open menus', async () => {

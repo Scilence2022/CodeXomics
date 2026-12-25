@@ -2115,12 +2115,17 @@ class GenomeBrowser {
       ipcRenderer.send('main-window-status-response', hasOpenFile);
     });
 
-    // Handle file loading from Project Manager
-    ipcRenderer.on('load-file', (event, filePath) => {
+    // Handle file loading from Project Manager / new genome tab
+    ipcRenderer.on('load-file', async (event, filePath, options = {}) => {
       console.log('🎯 Main window received load-file event with path:', filePath);
       if (this.fileManager) {
+        await this.configManager?.waitForInit?.();
         console.log('📂 Calling fileManager.loadFile with path:', filePath);
-        this.fileManager.loadFile(filePath);
+        if (options?.openPlasmidView) {
+          await this.fileManager.loadPlasmidFile(filePath);
+        } else {
+          await this.fileManager.loadFile(filePath);
+        }
       } else {
         console.error('❌ FileManager not available in main window');
       }

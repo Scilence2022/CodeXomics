@@ -3,6 +3,7 @@
 
 const { Menu, MenuItem, dialog, app, BrowserWindow, webContents } = require('electron');
 const { rememberApprovedDialogPaths } = require('./security-utils');
+const { getGenomeFileFormat } = require('../shared/genome-file-formats');
 const workspaceHostManager = require('./workspace-host-manager');
 const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
 let recentProjects = [];
@@ -412,8 +413,8 @@ const genomeFileDialogFilters = [
   { name: 'All Files', extensions: ['*'] },
 ];
 
-function openFileInNewMainWindow(filePath) {
-  const newWindow = menuDependencies.createWindow();
+function openFileInNewMainWindow(filePath, windowOptions = {}) {
+  const newWindow = menuDependencies.createWindow(windowOptions);
 
   const sendFileToNewWindow = () => {
     if (newWindow && !newWindow.isDestroyed()) {
@@ -440,8 +441,17 @@ async function openGenomeFileFromMenu(inNewWindow = false) {
     });
     rememberApprovedDialogPaths(result);
     if (result.canceled || !result.filePaths.length) return;
-    if (inNewWindow) openFileInNewMainWindow(result.filePaths[0]);
-    else menuDependencies.sendToCurrentMainWindow('file-opened', result.filePaths[0]);
+    const filePath = result.filePaths[0];
+    if (inNewWindow) {
+      openFileInNewMainWindow(filePath);
+    } else if (getGenomeFileFormat(filePath)) {
+      openFileInNewMainWindow(filePath, {
+        workspaceSourceWindow: currentWindow,
+        preferCurrentWorkspace: true,
+      });
+    } else {
+      menuDependencies.sendToCurrentMainWindow('file-opened', filePath);
+    }
   } catch (error) {
     console.error('Unable to open genome file:', error);
     await dialog.showMessageBox({ type: 'error', title: 'Open File', message: error.message });

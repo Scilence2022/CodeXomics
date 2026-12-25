@@ -167,12 +167,26 @@ function openGenomeFile(filePath) {
   }
   rememberApprovedPath(filePath);
 
-  // If main window exists and is ready, send file directly
-  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isLoading()) {
-    mainWindow.webContents.send('file-opened', filePath);
-    mainWindow.show();
-    mainWindow.focus();
-    console.log('[Main] Sent file to main window:', filePath);
+  // If main window exists and is ready, open the genome file in a new tab in the current workspace
+  const targetWindow = wm.getCurrentMainWindow() || mainWindow;
+  if (targetWindow && !targetWindow.isDestroyed() && targetWindow.webContents && !targetWindow.webContents.isLoading()) {
+    const newTab = wm.createWindow({
+      workspaceSourceWindow: targetWindow,
+      preferCurrentWorkspace: true,
+    });
+    const sendFileToNewTab = () => {
+      if (newTab && !newTab.isDestroyed()) {
+        newTab.webContents.send('file-opened', filePath);
+        newTab.show();
+        newTab.focus();
+      }
+    };
+    if (newTab.webContents.isLoading()) {
+      newTab.webContents.once('did-finish-load', sendFileToNewTab);
+    } else {
+      sendFileToNewTab();
+    }
+    console.log('[Main] Opened genome file in new tab:', filePath);
   } else {
     // Queue the file to be opened when window is ready
     console.log('[Main] Queuing file for later:', filePath);

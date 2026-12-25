@@ -84,6 +84,7 @@ function createMenuHarness({ platform = 'darwin', chatFocused = true, jsResult =
         };
       }
       if (name === './security-utils' || name === '../security-utils') return { rememberApprovedDialogPaths: vi.fn() };
+      if (name === '../shared/genome-file-formats') return require('../../src/shared/genome-file-formats');
       if (name === './project-manager-dispatch') return { dispatchProjectManagerAction: vi.fn() };
       if (name === './workspace-host-manager') {
         return {

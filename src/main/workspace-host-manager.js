@@ -2342,10 +2342,10 @@ function addHandleToWorkspace(handle, workspace, { activate = true, replacementW
   }
 }
 
-function createGenomeView({ windowId, sourceHandle = null, activate = true, filePath = null } = {}) {
+function createGenomeView({ windowId, sourceHandle = null, workspaceId = null, activate = true, filePath = null } = {}) {
   if (!windowId) throw new Error('windowId is required to create a genome view');
 
-  const workspace = resolveWorkspaceForNewView({ sourceHandle });
+  const workspace = resolveWorkspaceForNewView({ sourceHandle, workspaceId });
   const view = new WebContentsView({
     webPreferences: createSecureWebPreferences(),
   });

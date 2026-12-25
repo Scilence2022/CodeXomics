@@ -327,7 +327,12 @@ function handleGenomePopup(handle, { url, frameName }) {
 }
 
 function createWindow(options = {}) {
-  const { workspaceTabGroupId = null, workspaceSourceWindow = null } = options || {};
+  const {
+    workspaceTabGroupId = null,
+    workspaceSourceWindow = null,
+    workspaceId = null,
+    preferCurrentWorkspace = false,
+  } = options || {};
 
   // Generate a unique window ID for multi-window support
   const windowId = generateWindowId();
@@ -339,9 +344,19 @@ function createWindow(options = {}) {
         ? workspaceHostManager.getViewHandle(workspaceSourceWindow.windowId)
         : null;
 
+  let resolvedWorkspaceId = workspaceId;
+  if (!sourceHandle && !resolvedWorkspaceId && preferCurrentWorkspace) {
+    const focusedHost = BrowserWindow.getFocusedWindow?.();
+    const focusedWorkspace = workspaceHostManager.getWorkspaceForHost?.(focusedHost);
+    if (focusedWorkspace?.workspaceId) {
+      resolvedWorkspaceId = focusedWorkspace.workspaceId;
+    }
+  }
+
   const newWindow = workspaceHostManager.createGenomeView({
     windowId,
     sourceHandle,
+    workspaceId: resolvedWorkspaceId,
     activate: false,
   });
   newWindow.webContents.setWindowOpenHandler(details => handleGenomePopup(newWindow, details));

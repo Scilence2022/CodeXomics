@@ -651,7 +651,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Enhanced File Opening APIs
   checkMainWindowStatus: () => ipcRenderer.invoke('checkMainWindowStatus'),
-  createNewMainWindow: filePath => ipcRenderer.invoke('createNewMainWindow', filePath),
+  createNewMainWindow: (filePath, options) => ipcRenderer.invoke('createNewMainWindow', filePath, options),
 
   // File Save APIs
   saveFile: (fileName, content) => ipcRenderer.invoke('saveFile', fileName, content),
