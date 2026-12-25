@@ -190,6 +190,25 @@ describe('local runtime receipt contract', () => {
     expect(JSON.stringify(records)).not.toContain('private-error-marker');
   });
 
+  it('classifies the fixed scope rejection only for catalog-identified failed calls', () => {
+    const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
+    const known = 'This scope has no genome target. Select a genome tab to use genome tools.';
+    const source = { dynamicTools: { toolsByName: new Map([['neutral_tool', {}]]) } };
+    receipt.ledger(
+      [
+        { tool: 'neutral_tool', status: 'failed', error: known },
+        { tool: 'neutral_tool', status: 'failed', error: known + 'private-marker' },
+        { tool: 'unverified-marker', status: 'failed', error: known },
+        { tool: 'neutral_tool', status: 'success', error: known },
+      ],
+      source
+    );
+    const records = receipt.snapshot().records;
+    expect(records.map(record => record.errorCategory)).toEqual(['scope_target_missing', 'unknown', 'unknown', null]);
+    expect(JSON.stringify(records)).not.toContain(known);
+    expect(JSON.stringify(records)).not.toContain('private-marker');
+  });
+
   it('classifies exact stop evidence without retaining arbitrary reasons', () => {
     expect(RuntimeReceipt.turnOutcome('action approval declined')).toEqual(['cancelled', 'approval_declined']);
     expect(RuntimeReceipt.turnOutcome('non-retryable tool execution exception')).toEqual([

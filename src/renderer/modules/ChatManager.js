@@ -6354,13 +6354,13 @@ class ChatManager {
                       `Please try loading a genome file first or check if the genome browser is properly initialized.`;
                   } else {
                     const retryDescription = automaticRetryAllowed
-                      ? 'after a recovery attempt'
-                      : 'without an automatic retry because the operation may have side effects';
+                      ? 'The application ended recovery for this turn.'
+                      : 'The application did not automatically retry the failed calls.';
                     finalResponse =
                       `❌ **Tool Execution Failed**\n\n` +
-                      `The following tool(s) could not be executed ${retryDescription}:\n` +
+                      `The following tool calls reported failure:\n` +
                       failedResults.map(r => `- **${r.tool}**: ${r.error || 'Unknown error'}`).join('\n') +
-                      `\n\nPlease check your system configuration or try a different approach.`;
+                      `\n\n${retryDescription} Earlier tool outcomes and rollback are not established by this failure.`;
                   }
                   break;
                 }
@@ -6405,7 +6405,7 @@ class ChatManager {
                 : 'non-retryable tool execution exception';
               finalResponse = automaticRetryAllowed
                 ? `❌ Tool execution failed repeatedly: ${error.message}`
-                : `❌ Tool execution failed and was not retried because the operation may have side effects: ${error.message}`;
+                : `❌ Tool execution failed and was not automatically retried: ${error.message}`;
               break;
             }
           }

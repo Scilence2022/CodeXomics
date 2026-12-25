@@ -137,6 +137,39 @@ describe('current ChatBox debug copy', () => {
     expect(result).not.toMatch(/private-error-marker|private-untrusted-category/);
   });
 
+  it('separates candidate suppression, ledger failure, configured permission and previous success', () => {
+    const c = chat();
+    c.getRuntimeReceipt.mockReturnValue({
+      ...c.getRuntimeReceipt(),
+      status: 'blocked',
+      stopCode: 'action_not_authorized',
+      permissionMode: 'full',
+      totals: { completed: 1, blocked: 0, failed: 1 },
+      rounds: [
+        { round: 1, responseObserved: true, suppressedCalls: 0 },
+        { round: 2, responseObserved: true, suppressedCalls: 2 },
+        { round: 3, responseObserved: false, suppressedCalls: 9 },
+      ],
+      records: [
+        {
+          name: 'neutral_tool',
+          status: 'failed',
+          errorCategory: 'scope_target_missing',
+          error: 'private-error',
+        },
+      ],
+    });
+    const result = ChatDebugReport.build(c, render(bubble('user', 'Check status.')));
+    expect(result).toContain('Configured permission: full');
+    expect(result).toContain('Approval: not_requested; count: 0');
+    expect(result).toContain('Suppressed call candidates (retained rounds): 2; observed round counts: 2 / 3');
+    expect(result).toContain('blocked: 0; reported tool success: 1; failed: 1');
+    expect(result).toContain('error category scope_target_missing');
+    expect(result).toContain('This does not establish that earlier calls did not run.');
+    expect(result).toContain('Conversation entries are in displayed order');
+    expect(result).not.toContain('private-error');
+  });
+
   it('includes bounded actual round and transport metadata with unknown usage, excluding arbitrary payloads', () => {
     const c = chat();
     const receipt = c.getRuntimeReceipt();

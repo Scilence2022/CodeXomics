@@ -130,6 +130,11 @@ class WorkflowProgressView {
     row('Coordination setting', this.choice(coordinationLabels, receipt.coordination));
     row('Confirmation', `${labelFor('approval', receipt.approval?.status)} · ${this.number(receipt.approval?.count)}`);
     row('Last observed', this.timestamp(receipt.updatedAt));
+    const suppression = statuses.observedSuppression(receipt.rounds);
+    if (suppression.observedRounds > 0 || receipt.stopCode === 'action_not_authorized') {
+      row('Suppressed call candidates (retained rounds)', this.number(suppression.count));
+      row('Round counts observed / retained', `${suppression.observedRounds} / ${suppression.retainedRounds}`);
+    }
     // Additional outcome diagnostics are fixed labels, never exception strings.
     const reason = this.stopReason(receipt.stopCode);
     if (reason) row('Stop reason', reason);
@@ -164,11 +169,7 @@ class WorkflowProgressView {
           this.timestamp(record?.updatedAt),
         ];
         if (record?.status === 'failed') {
-          label.push(
-            this.text('Error category') +
-              ': ' +
-              this.choice({ unsupported_document_format: 'Unsupported document format' }, record?.errorCategory)
-          );
+          label.push(this.text('Error category') + ': ' + labelFor('toolError', record?.errorCategory));
         }
         list.append(this.make('li', null, label.join(' · ')));
       }
@@ -182,6 +183,15 @@ class WorkflowProgressView {
       }
     }
 
+    if (receipt.stopCode === 'action_not_authorized' || suppression.count > 0) {
+      for (const note of [
+        'Configured permission is not an approval receipt.',
+        'Suppressed candidates and blocked execution records are separate observations; counts may differ.',
+        'The application reported withholding proposed calls. This does not establish that earlier calls did not run.',
+      ]) {
+        fragments.push(this.make('p', 'workflow-progress-note', this.text(note)));
+      }
+    }
     if (status === 'awaiting_approval') {
       fragments.push(
         this.make(

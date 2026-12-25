@@ -260,7 +260,10 @@ class TurnRecovery {
       // Blaming the model ("repeatedly returned ... instead of a valid tool
       // call") pointed the reader at the wrong component.
       const finalResponse = suppressedByIntentModel
-        ? `I did not run the proposed changes because the request to execute them was not clear.${unfinished}`
+        ? 'The application withheld one or more proposed tool calls. Earlier calls may have run; requested completion is not verified.' +
+          (outstandingSteps.length > 0
+            ? ` Unverified requested step(s): ${outstandingSteps.map(step => step.capability).join(', ')}.`
+            : '')
         : suppressedPlacementMismatch
           ? `I did not run the tool calls that did not match the requested panel and position.${unfinished}`
           : suppressedNames.length > 0 && invalidToolCalls.length === 0
