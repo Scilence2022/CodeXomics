@@ -162,7 +162,7 @@ categories:
       - 'closed_loop_design'
       - 'engineering'
       - 'artifacts'
-    tools_count: 9
+    tools_count: 10
 
   system:
     name: 'System Management'

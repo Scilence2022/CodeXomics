@@ -142,7 +142,38 @@ class CloningArtifactStore {
       const oldestKey = this.artifacts.keys().next().value;
       this.artifacts.delete(oldestKey);
     }
+    this._persistSidecarAsync();
     return record;
+  }
+
+  async persistToSidecar(filePath = null) {
+    if (!this.sidecarManager || typeof this.sidecarManager.set !== 'function') return false;
+    const targetPath = filePath || this.currentFilePath;
+    if (!targetPath) return false;
+    const serialized = [...this.artifacts.values()];
+    await this.sidecarManager.set(targetPath, this.storageKey, serialized);
+    return true;
+  }
+
+  async loadFromSidecar(filePath) {
+    if (!this.sidecarManager || typeof this.sidecarManager.get !== 'function' || !filePath) return 0;
+    this.currentFilePath = filePath;
+    const stored = (await this.sidecarManager.get(filePath, this.storageKey)) || [];
+    if (!Array.isArray(stored)) return 0;
+    let loaded = 0;
+    for (const item of stored) {
+      if (item?.constructId && item?.sequence) {
+        this.artifacts.set(item.constructId, item);
+        loaded++;
+      }
+    }
+    return loaded;
+  }
+
+  _persistSidecarAsync() {
+    if (this.sidecarManager && this.currentFilePath) {
+      this.persistToSidecar(this.currentFilePath).catch(() => {});
+    }
   }
 
   get(constructId) {
@@ -450,12 +481,34 @@ class CloningArtifactStore {
       app.plasmidView.setOpen(true, { revealControls: true });
     }
 
+    // Automatically register designed cloning primers into PrimerManager when available
+    let savedPrimerCount = 0;
+    if (record.primers?.length && typeof app.primerManager?.addPrimer === 'function') {
+      for (const p of record.primers) {
+        if (!p?.sequence) continue;
+        try {
+          await app.primerManager.addPrimer({
+            name: p.name || `${recordKey}_${p.role || 'primer'}`,
+            sequence: p.sequence,
+            fivePrimeTail: p.fivePrimeTail || '',
+            tags: ['cloning', record.operation || 'construct'],
+            description: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
+            source: 'cloning',
+          });
+          savedPrimerCount++;
+        } catch {
+          /* Non-fatal if PrimerManager rejects a duplicate or uninitialized store. */
+        }
+      }
+    }
+
     return {
       success: true,
       constructId: record.constructId,
       recordKey,
       topology: record.topology,
       length: record.length,
+      savedPrimerCount,
       plasmidViewOpened: Boolean(openPlasmidView && record.topology === 'circular' && app.plasmidView?.active),
     };
   }

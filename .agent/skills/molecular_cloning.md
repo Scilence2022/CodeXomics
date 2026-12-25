@@ -42,8 +42,16 @@ inputs:
     default: ''
   method:
     type: string
-    description: Cloning method (auto, restriction_insertion, nebuilder, gibson, golden_gate, in_fusion)
+    description: Cloning method (auto, restriction_insertion, nebuilder, gibson, golden_gate, in_fusion, mutagenesis)
     default: auto
+  parts:
+    type: array
+    description: Optional ordered list of 2-8 DNA parts for multi-part Golden Gate or NEBuilder/Gibson assembly
+    default: []
+  mutation_spec:
+    type: object
+    description: "Optional site-directed mutagenesis spec (e.g. { aaMutation: 'K42A', cdsStart, cdsEnd } or { position, length, replacement })"
+    default: null
   goal:
     type: string
     description: Biological goal (expression, fusion_n_term, fusion_c_term, knockout)
@@ -133,6 +141,9 @@ outputs:
     | Forward | `{{steps.cloning_result.primers.forward.sequence}}` | `{{steps.cloning_result.primers.forward.fivePrimeTail}}` | {{steps.cloning_result.primers.forward.tm}}°C | {{steps.cloning_result.primers.forward.gcContent}}% |
     | Reverse | `{{steps.cloning_result.primers.reverse.sequence}}` | `{{steps.cloning_result.primers.reverse.fivePrimeTail}}` | {{steps.cloning_result.primers.reverse.tm}}°C | {{steps.cloning_result.primers.reverse.gcContent}}% |
 
+    ### Verification Primers
+    Report the automatically designed **Colony PCR** screening pairs (directional junction and flanking, with simulated positive vs empty-vector band sizes) and **Sanger sequencing** walk primers from `cloning_result.verificationPrimers` (or call `design_verification_primers` for existing constructs).
+
     Report every refinement action in `iterations`, any domestication mutations, and the recommended
     diagnostic restriction digest bands.
 
@@ -152,6 +163,9 @@ agent_notes: |
   - Inspect cloning_result.iterations and cloning_result.verification.diagnostics: explain any
     automatic repairs performed (such as enzyme switching, synonymous domestication, frame padding,
     homology arm adjustment, or strategy escalation to NEBuilder HiFi).
+  - For multi-part cloning (2-8 fragments), pass `parts` to `design_and_verify_cloning` with `method: 'golden_gate'` or `'nebuilder'`; internal Type IIS sites are domesticated automatically.
+  - For site-directed mutagenesis (point mutations, codon substitutions like `K42A`, insertions, or deletions), pass `method: 'mutagenesis'` and `mutationSpec` (or `aaMutation`) to `design_and_verify_cloning`.
+  - Use `design_verification_primers` when the user asks specifically for colony PCR or Sanger sequencing primers for an existing recombinant construct.
   - If design_and_verify_cloning reports strategyEscalated=true or remaining warnings (such as
     NON_DIRECTIONAL_RISK or VECTOR_SELF_LIGATION_RISK), clearly communicate the wet-lab mitigation
     (e.g. rSAP/CIP phosphatase treatment or colony PCR orientation screening).

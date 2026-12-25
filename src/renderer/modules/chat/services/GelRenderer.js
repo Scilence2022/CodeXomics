@@ -293,12 +293,40 @@ class GelRenderer {
     ctx.strokeStyle = '#364155';
     ctx.strokeRect(left, well - 8, right - left, front - well + 8);
 
-    const laneWidth = showLadder ? 126 : 182;
-    const ladderLane = { x: left + (right - left) * 0.27, width: laneWidth };
-    this.sampleLane = { x: left + (right - left) * (showLadder ? 0.72 : 0.5), width: laneWidth };
-    if (showLadder) this._drawLadder(ladderLane, rgb);
-    this._drawLane(this.sampleLane, this.result.laneLabel || this._copy('Digest'));
-    this._drawSample(rgb);
+    const sampleLanes =
+      Array.isArray(this.result.lanes) && this.result.lanes.length > 1
+        ? this.result.lanes
+        : [{ label: this.result.laneLabel || this._copy('Digest'), bands: this.result.bands }];
+
+    const totalLanes = (showLadder ? 1 : 0) + sampleLanes.length;
+    const plotWidth = right - left;
+    const laneSpacing = plotWidth / (totalLanes + 0.4);
+    const laneWidth =
+      sampleLanes.length === 1 ? (showLadder ? 126 : 182) : Math.max(42, Math.min(110, Math.floor(laneSpacing * 0.72)));
+
+    let slot = 0;
+    if (showLadder) {
+      const ladderX = sampleLanes.length === 1 ? left + plotWidth * 0.27 : left + laneSpacing * (slot + 0.7);
+      this._drawLadder({ x: ladderX, width: laneWidth }, rgb);
+      slot += 1;
+    }
+
+    this.renderedSampleLanes = [];
+    for (let i = 0; i < sampleLanes.length; i++) {
+      const x =
+        sampleLanes.length === 1
+          ? left + plotWidth * (showLadder ? 0.72 : 0.5)
+          : left + laneSpacing * (slot + i + 0.7);
+      const laneBox = { x, width: laneWidth };
+      this.renderedSampleLanes.push({ box: laneBox, lane: sampleLanes[i] });
+      if (i === 0) this.sampleLane = laneBox;
+      this._drawLane(laneBox, sampleLanes[i].label || this._copy('Digest'));
+      if (i === 0) {
+        this._drawSample(rgb);
+      } else {
+        this._drawLaneBands(laneBox, sampleLanes[i].bands || [], rgb);
+      }
+    }
     if (selected) this._drawSelection(selected);
 
     ctx.font = '12px system-ui';
@@ -367,6 +395,16 @@ class GelRenderer {
       const intensity = Math.min(1, band.intensity * (0.72 + Math.log2(count) * 0.18));
       const height = Math.max(2, band.bandWidth * 10) * (band.isSmear ? 3 : 1);
       this._drawBand(this.sampleLane, this._bandY(band), rgb, intensity, height);
+    }
+  }
+
+  _drawLaneBands(laneBox, bands, rgb) {
+    const grouped = this._groupFragments(bands);
+    for (const { band, count, status } of grouped.values()) {
+      if (status === 'in_well' || status === 'at_front') continue;
+      const intensity = Math.min(1, band.intensity * (0.72 + Math.log2(count) * 0.18));
+      const height = Math.max(2, band.bandWidth * 10) * (band.isSmear ? 3 : 1);
+      this._drawBand(laneBox, this._bandY(band), rgb, intensity, height);
     }
   }
 

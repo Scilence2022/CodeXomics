@@ -90,6 +90,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
     'Cloning strategy planner covered by dedicated cloning-closed-loop unit tests.',
   design_cloning_primers:
     '5-prime-tailed cloning primer designer covered by dedicated cloning-closed-loop unit tests.',
+  design_verification_primers:
+    'Colony PCR and Sanger sequencing verification primer designer covered by cloning-closed-loop unit tests.',
   simulate_cloning:
     'Independent in-silico cloning reaction simulator covered by cloning-operations and cloning-closed-loop unit tests.',
   verify_cloning_construct:

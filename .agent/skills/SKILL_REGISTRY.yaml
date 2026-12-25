@@ -50,12 +50,16 @@ skills:
       - 'Gibson assembly'
       - 'Golden Gate'
       - 'NEBuilder'
+      - 'site-directed mutagenesis'
+      - 'colony PCR'
       - '分子克隆'
       - '克隆设计'
+      - '定点突变'
     mcp_tools_used:
       - get_current_state
       - plan_cloning_strategy
       - design_and_verify_cloning
+      - design_verification_primers
       - simulate_cloning
       - verify_cloning_construct
       - open_construct_in_tab

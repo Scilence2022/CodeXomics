@@ -1227,6 +1227,13 @@ class BuiltInToolsIntegration {
       type: 'built-in',
       priority: 1,
     });
+
+    this.builtInToolsMap.set('design_verification_primers', {
+      method: 'designVerificationPrimers',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
     // Deprecated tool names (add_primer_annotation/list_primer_annotations/
     // clear_primer_annotations) are normalized to the canonical names by
     // ToolExecutionService.legacyAliases, so they are not mapped here.

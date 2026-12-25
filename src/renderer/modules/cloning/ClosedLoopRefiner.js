@@ -309,6 +309,26 @@ class ClosedLoopRefiner {
       },
     };
 
+    // Design colony PCR & Sanger sequencing verification primers for the final construct
+    let verificationPrimers = null;
+    if (final.construct?.sequence) {
+      try {
+        const insIdx = final.construct.sequence.indexOf(state.workingInsertSeq.slice(0, 30));
+        const insStart = final.construct.insertInterval?.start || (insIdx >= 0 ? insIdx + 1 : 1);
+        const insEnd =
+          final.construct.insertInterval?.end ||
+          Math.min(final.construct.sequence.length, insStart + state.workingInsertSeq.length - 1);
+        verificationPrimers = Planner.designVerificationPrimers(final.construct.sequence, {
+          insertStart: insStart,
+          insertEnd: insEnd,
+          topology: final.construct.topology,
+          emptyVectorSeq: vecSeq,
+        });
+      } catch {
+        verificationPrimers = null;
+      }
+    }
+
     return {
       success: Boolean(final.construct && final.verification.passed),
       status: final.verification.status,
@@ -321,6 +341,7 @@ class ClosedLoopRefiner {
       iterations,
       construct: final.construct,
       primers: final.primers,
+      verificationPrimers,
       pcrAmplicon: final.pcrResult
         ? {
             length: final.pcrResult.sequence.length,
@@ -844,6 +865,457 @@ class ClosedLoopRefiner {
     }
 
     return changed;
+  }
+
+  /**
+   * Closed-loop multi-part assembly (2..8 parts into a vector) using Golden Gate
+   * or NEBuilder/Gibson seamless assembly. Designs PCR primers for every part,
+   * independently simulates PCR for every part + multi-part assembly, runs 6-gate
+   * verification, and automatically domesticates internal Type IIS sites or tunes
+   * overlap arms until all gates pass.
+   */
+  static runMultiPart({
+    vector,
+    parts = [],
+    method = 'golden_gate',
+    ggEnzyme = 'BsaI',
+    insertionPosition = null,
+    overlapLength = 24,
+    allowDomestication = true,
+    allowStrategyFallback = true,
+    host = 'ecoli',
+    maxIterations = 6,
+    targetTm = 60.0,
+    database = null,
+  } = {}) {
+    if (!Array.isArray(parts) || parts.length < 2) {
+      throw new Error('runMultiPart requires at least 2 parts in addition to the vector.');
+    }
+    const { Cloning, Designer, Planner, Verifier } = this._getDeps();
+    const db = database || Cloning.enzymeDatabase();
+
+    const vecSeq = Cloning.cleanSequence(vector?.sequence || vector, 'Vector');
+    const vecTopology = vector?.topology || 'circular';
+    const vecFeatures = Array.isArray(vector?.features) ? vector.features.map(f => ({ ...f })) : [];
+    const vecName = vector?.name || 'vector';
+
+    const workingParts = parts.map((p, idx) => ({
+      name: p?.name || `part_${idx + 1}`,
+      sequence: Cloning.cleanSequence(p?.sequence || p, `Part ${idx + 1}`),
+      features: Array.isArray(p?.features) ? p.features.map(f => ({ ...f })) : [],
+    }));
+
+    const state = {
+      method: method === 'auto' ? 'golden_gate' : method,
+      ggEnzyme,
+      insertionPosition: Number.isFinite(Number(insertionPosition))
+        ? Number(insertionPosition)
+        : Math.floor(vecSeq.length / 2),
+      overlapLength: Math.max(18, Math.min(40, Number(overlapLength) || 24)),
+      domesticationLog: [],
+      strategyEscalated: false,
+      escalationReason: null,
+    };
+
+    const iterations = [];
+    let best = null;
+    const cap = Math.max(1, Math.min(10, Number(maxIterations) || 6));
+
+    for (let iter = 1; iter <= cap; iter++) {
+      const actionsTaken = [];
+      let attempt;
+
+      try {
+        if (state.method === 'golden_gate') {
+          const enzyme = Cloning.resolveEnzyme(state.ggEnzyme, db);
+          const junctionCount = workingParts.length + 1;
+          const overhangs = Cloning.HIGH_FIDELITY_4BP_OVERHANGS.slice(0, junctionCount);
+          const partPrimers = [];
+          const simulatedParts = [];
+
+          const pos0 = Math.max(0, Math.min(vecSeq.length - 1, state.insertionPosition - 1));
+          const linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+          const vecLeftAdapter = `GCAT${enzyme.recognition}A${overhangs[junctionCount - 1]}`;
+          const vecRightAdapter = `${overhangs[0]}T${Cloning.reverseComplement(enzyme.recognition)}ATGC`;
+          simulatedParts.push({
+            name: `${vecName}_acceptor`,
+            sequence: vecLeftAdapter + linVec + vecRightAdapter,
+            topology: 'linear',
+            features: Cloning._mapFeaturesToFragment(
+              vecFeatures,
+              vecSeq.length,
+              pos0,
+              vecSeq.length,
+              true,
+              vecLeftAdapter.length
+            ).mapped,
+          });
+
+          for (let i = 0; i < workingParts.length; i++) {
+            const p = workingParts[i];
+            const designed = Designer.designCloningPrimers(p.sequence, {
+              method: 'golden_gate',
+              typeIIsRecognition: enzyme.recognition,
+              leftOverhang: overhangs[i],
+              rightOverhang: overhangs[i + 1],
+              targetTm,
+            });
+            if (!designed.best) throw new Error(`Could not design Golden Gate primers for part "${p.name}".`);
+            const pcr = Cloning.pcr(
+              {
+                forward: designed.best.forward.sequence,
+                reverse: designed.best.reverse.sequence,
+                forwardTail: designed.best.forward.fivePrimeTail,
+                reverseTail: designed.best.reverse.fivePrimeTail,
+              },
+              { sequence: p.sequence, topology: 'linear', chromosome: p.name, features: p.features }
+            );
+            partPrimers.push({ part: p.name, ...designed.best });
+            simulatedParts.push({
+              name: p.name,
+              sequence: pcr.sequence,
+              topology: 'linear',
+              features: pcr.features.length
+                ? pcr.features
+                : [{ type: 'misc_feature', name: p.name, start: 1, end: pcr.sequence.length, strand: 1 }],
+            });
+          }
+
+          const construct = Cloning.goldenGate({ enzyme: enzyme.name, topology: 'circular', parts: simulatedParts });
+          const verification = Verifier.verify({
+            construct,
+            method: 'golden_gate',
+            vector: { sequence: vecSeq, topology: vecTopology },
+            expectedTopology: 'circular',
+            enzymes: [enzyme.name],
+            database: db,
+          });
+          attempt = { construct, partPrimers, verification };
+        } else {
+          const pos0 = Math.max(0, Math.min(vecSeq.length - 1, state.insertionPosition - 1));
+          const linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+          const arm = state.overlapLength;
+          const half = Math.ceil(arm / 2);
+          const partPrimers = [];
+          const simulatedParts = [
+            {
+              name: vecName,
+              sequence: linVec,
+              topology: 'linear',
+              features: Cloning._mapFeaturesToFragment(vecFeatures, vecSeq.length, pos0, vecSeq.length, true, 0).mapped,
+            },
+          ];
+
+          for (let i = 0; i < workingParts.length; i++) {
+            const p = workingParts[i];
+            const leftFlank =
+              i === 0 ? linVec.slice(linVec.length - arm) : workingParts[i - 1].sequence.slice(-half);
+            const rightFlank =
+              i === workingParts.length - 1 ? linVec.slice(0, arm) : workingParts[i + 1].sequence.slice(0, half);
+            const designed = Designer.designCloningPrimers(p.sequence, {
+              method: state.method,
+              vectorLeftFlank: leftFlank,
+              vectorRightFlank: rightFlank,
+              targetTm,
+            });
+            if (!designed.best) throw new Error(`Could not design ${state.method} primers for part "${p.name}".`);
+            const pcr = Cloning.pcr(
+              {
+                forward: designed.best.forward.sequence,
+                reverse: designed.best.reverse.sequence,
+                forwardTail: designed.best.forward.fivePrimeTail,
+                reverseTail: designed.best.reverse.fivePrimeTail,
+              },
+              { sequence: p.sequence, topology: 'linear', chromosome: p.name, features: p.features }
+            );
+            partPrimers.push({ part: p.name, ...designed.best });
+            simulatedParts.push({
+              name: p.name,
+              sequence: pcr.sequence,
+              topology: 'linear',
+              features: pcr.features.length
+                ? pcr.features
+                : [{ type: 'misc_feature', name: p.name, start: 1, end: pcr.sequence.length, strand: 1 }],
+            });
+          }
+
+          const construct = Cloning.overlapAssembly(simulatedParts, {
+            minOverlap: Math.min(18, arm),
+            topology: 'circular',
+            method: state.method,
+          });
+          const verification = Verifier.verify({
+            construct,
+            method: state.method,
+            vector: { sequence: vecSeq, topology: vecTopology },
+            expectedTopology: 'circular',
+            database: db,
+          });
+          attempt = { construct, partPrimers, verification };
+        }
+      } catch (err) {
+        const dirtyParts =
+          state.method === 'golden_gate'
+            ? workingParts.filter(
+                p => Cloning.findCuts(p.sequence, [state.ggEnzyme], db, { topology: 'linear' }).length > 0
+              )
+            : [];
+        const code = dirtyParts.length > 0 ? 'INTERNAL_TYPE_IIS_SITE' : 'SIMULATION_ERROR';
+        attempt = {
+          construct: null,
+          partPrimers: [],
+          verification: {
+            status: 'fail',
+            passed: false,
+            failCount: 1,
+            warnCount: 0,
+            passCount: 0,
+            penaltyScore: 200,
+            checks: [],
+            diagnostics: [{ code, severity: 'fail', message: err.message, data: { dirtyParts: dirtyParts.map(p => p.name) } }],
+          },
+        };
+      }
+
+      if (attempt.construct && (!best || attempt.verification.penaltyScore < best.verification.penaltyScore)) {
+        best = { ...attempt, method: state.method };
+      }
+
+      const codes = new Set(attempt.verification.diagnostics.map(d => d.code));
+      if (attempt.verification.passed && attempt.verification.warnCount === 0) {
+        iterations.push({ iteration: iter, method: state.method, status: 'pass', diagnostics: [], actionsTaken: ['Converged.'] });
+        break;
+      }
+
+      let repaired = false;
+      if ((codes.has('INTERNAL_TYPE_IIS_SITE') || codes.has('RESIDUAL_TYPE_IIS_SITE')) && state.method === 'golden_gate') {
+        if (allowDomestication) {
+          for (const p of workingParts) {
+            if (Cloning.findCuts(p.sequence, [state.ggEnzyme], db, { topology: 'linear' }).length > 0) {
+              const dom = Planner.domesticateSequence(p.sequence, [state.ggEnzyme], { host, database: db });
+              if (dom.success && dom.mutationCount > 0) {
+                p.sequence = dom.domesticatedSequence;
+                state.domesticationLog.push(...dom.mutations.map(m => ({ part: p.name, ...m })));
+                actionsTaken.push(`Domesticated part "${p.name}" (${dom.mutationCount} silent mutation(s) for ${state.ggEnzyme}).`);
+                repaired = true;
+              }
+            }
+          }
+        }
+        if (!repaired && allowStrategyFallback) {
+          state.method = 'nebuilder';
+          state.strategyEscalated = true;
+          state.escalationReason = 'Escalated multi-part assembly from Golden Gate to NEBuilder HiFi.';
+          actionsTaken.push(state.escalationReason);
+          repaired = true;
+        }
+      }
+
+      if (codes.has('OVERLAP_TM_LOW') && state.overlapLength < 40) {
+        state.overlapLength = Math.min(40, state.overlapLength + 6);
+        actionsTaken.push(`Extended multi-part overlap arms to ${state.overlapLength} bp.`);
+        repaired = true;
+      }
+
+      iterations.push({
+        iteration: iter,
+        method: state.method,
+        status: attempt.verification.status,
+        diagnostics: [...codes],
+        actionsTaken,
+      });
+
+      if (!repaired) break;
+    }
+
+    const final = best || {
+      construct: null,
+      partPrimers: [],
+      verification: { status: 'fail', passed: false, checks: [], diagnostics: [] },
+      method: state.method,
+    };
+    return {
+      success: Boolean(final.construct && final.verification.passed),
+      status: final.verification.status,
+      method: final.method,
+      partCount: workingParts.length,
+      repaired: iterations.length > 1 && Boolean(final.verification.passed),
+      strategyEscalated: state.strategyEscalated,
+      escalationReason: state.escalationReason,
+      totalIterations: iterations.length,
+      iterations,
+      construct: final.construct,
+      partPrimers: final.partPrimers,
+      domestication: state.domesticationLog,
+      verification: final.verification,
+    };
+  }
+
+  /**
+   * Closed-loop Site-Directed Mutagenesis (Q5 back-to-back whole-plasmid PCR):
+   * resolves nucleotide or amino-acid mutation (e.g. "K42A"), designs mutagenic primers,
+   * independently simulates circular mutagenesis via CloningOperations.mutagenesisPrimers,
+   * verifies exact circular mutant sequence equivalence + primer QC, and refines automatically.
+   */
+  static runMutagenesis({
+    template,
+    mutationSpec = {},
+    host = 'ecoli',
+    targetTm = 62.0,
+    maxIterations = 5,
+    database = null,
+  } = {}) {
+    const { Cloning, Designer, Planner, Verifier } = this._getDeps();
+    const db = database || Cloning.enzymeDatabase();
+    const seq = Cloning.cleanSequence(template?.sequence || template, 'Template');
+    const topology = template?.topology || 'circular';
+    if (topology !== 'circular') {
+      throw new Error('Closed-loop primer mutagenesis requires a circular plasmid template.');
+    }
+    const features = Array.isArray(template?.features) ? template.features.map(f => ({ ...f })) : [];
+
+    let resolvedMut;
+    if (mutationSpec.aaMutation) {
+      resolvedMut = Planner.resolveAminoAcidMutation(seq, {
+        aaMutation: mutationSpec.aaMutation,
+        cdsStart: mutationSpec.cdsStart || 1,
+        cdsEnd: mutationSpec.cdsEnd || seq.length,
+        strand: mutationSpec.strand || 1,
+        host,
+      });
+    } else {
+      const position = Number(mutationSpec.position);
+      const length = Number(mutationSpec.length) || 1;
+      const replacement = mutationSpec.replacement ? Cloning.cleanSequence(mutationSpec.replacement, 'Replacement') : '';
+      resolvedMut = { position, length, replacement };
+    }
+
+    const pos0 = resolvedMut.position - 1;
+    const delLen = resolvedMut.length;
+    const rep = resolvedMut.replacement || '';
+    const expectedMutantSeq = seq.slice(0, pos0) + rep + seq.slice(pos0 + delLen);
+
+    const buildSdmPair = (fwdAnnealLen, revAnnealLen) => {
+      const rightAnneal = Cloning._sliceSequence(seq, pos0 + delLen, pos0 + delLen + fwdAnnealLen, true);
+      const leftAnnealTop = Cloning._sliceSequence(seq, pos0 - revAnnealLen, pos0, true);
+      const fwdSeq = rep + rightAnneal;
+      const revSeq = Cloning.reverseComplement(leftAnnealTop);
+      const fwdTm = Number(Designer.calculateTm(rightAnneal).toFixed(2));
+      const revTm = Number(Designer.calculateTm(revSeq).toFixed(2));
+      const hetero = Designer.calculateDimer(fwdSeq, revSeq);
+      return {
+        forward: {
+          sequence: fwdSeq,
+          annealingSequence: rightAnneal,
+          fivePrimeTail: rep,
+          length: fwdSeq.length,
+          tm: fwdTm,
+          gcContent: Number((((rightAnneal.match(/[GC]/g) || []).length / rightAnneal.length) * 100).toFixed(1)),
+        },
+        reverse: {
+          sequence: revSeq,
+          annealingSequence: revSeq,
+          fivePrimeTail: '',
+          length: revSeq.length,
+          tm: revTm,
+          gcContent: Number((((revSeq.match(/[GC]/g) || []).length / revSeq.length) * 100).toFixed(1)),
+        },
+        tmDifference: Number(Math.abs(fwdTm - revTm).toFixed(2)),
+        recommendedTa: Number((Math.min(fwdTm, revTm) - 2).toFixed(1)),
+        heteroDimer: hetero,
+      };
+    };
+
+    const candidates = [];
+    for (let fl = 18; fl <= 28; fl++) {
+      for (let rl = 18; rl <= 28; rl++) {
+        const pair = buildSdmPair(fl, rl);
+        const pen =
+          Math.abs(pair.forward.tm - targetTm) +
+          Math.abs(pair.reverse.tm - targetTm) +
+          pair.tmDifference * 1.5 +
+          (pair.heteroDimer?.flagged ? (pair.heteroDimer.involves3Prime ? 15 : 5) : 0);
+        candidates.push({ pair, pen });
+      }
+    }
+    candidates.sort((a, b) => a.pen - b.pen);
+
+    const iterations = [];
+    let best = null;
+    const excludeKeys = new Set();
+    const cap = Math.max(1, Math.min(8, Number(maxIterations) || 5));
+
+    for (let iter = 1; iter <= cap; iter++) {
+      const nextCand = candidates.find(c => !excludeKeys.has(`${c.pair.forward.sequence}|${c.pair.reverse.sequence}`));
+      if (!nextCand) break;
+      const pair = nextCand.pair;
+      excludeKeys.add(`${pair.forward.sequence}|${pair.reverse.sequence}`);
+
+      const construct = Cloning.mutagenesisPrimers(
+        { mode: 'primers', forward: pair.forward.sequence, reverse: pair.reverse.sequence, circularize: true },
+        { sequence: seq, topology: 'circular', features }
+      );
+
+      const doubled = construct.sequence + construct.sequence;
+      const exactMutantMatch =
+        construct.sequence.length === expectedMutantSeq.length && doubled.includes(expectedMutantSeq);
+
+      const verification = Verifier.verify({
+        construct,
+        method: 'mutagenesis',
+        vector: { sequence: seq, topology: 'circular' },
+        primers: pair,
+        expectedTopology: 'circular',
+        database: db,
+      });
+
+      if (!exactMutantMatch) {
+        verification.passed = false;
+        verification.status = 'fail';
+        verification.failCount += 1;
+        verification.diagnostics.unshift({
+          code: 'MUTATION_NOT_APPLIED',
+          gate: 'G1_structure_and_frame',
+          severity: 'fail',
+          message: 'Simulated mutagenesis product does not match expected circular mutant sequence.',
+          repairHint: 'Adjust mutagenic primer boundaries and re-simulate.',
+        });
+      }
+
+      const outcome = { construct, primers: pair, verification, exactMutantMatch };
+      if (!best || outcome.verification.penaltyScore < best.verification.penaltyScore) best = outcome;
+
+      const codes = verification.diagnostics.map(d => d.code);
+      iterations.push({
+        iteration: iter,
+        method: 'mutagenesis',
+        status: verification.status,
+        exactMutantMatch,
+        diagnostics: codes,
+        actionsTaken: verification.status === 'pass' ? ['Converged.'] : ['Trying next thermodynamic SDM primer pair.'],
+      });
+      if (verification.status === 'pass') break;
+    }
+
+    const final = best || {
+      construct: null,
+      primers: null,
+      verification: { status: 'fail', passed: false, checks: [], diagnostics: [] },
+      exactMutantMatch: false,
+    };
+    return {
+      success: Boolean(final.construct && final.verification.passed && final.exactMutantMatch),
+      status: final.verification.status,
+      method: 'mutagenesis',
+      mutation: resolvedMut,
+      exactMutantMatch: final.exactMutantMatch,
+      repaired: iterations.length > 1 && Boolean(final.verification.passed),
+      totalIterations: iterations.length,
+      iterations,
+      construct: final.construct,
+      primers: final.primers,
+      verification: final.verification,
+    };
   }
 }
 

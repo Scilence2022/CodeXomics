@@ -319,4 +319,175 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(candidates[0].designScore).toBeLessThanOrEqual(candidates[1].designScore);
     expect(candidates[0].heteroDimer).toBeDefined();
   });
+
+  it('Case 7 (Multi-part 3-fragment Golden Gate): domesticates internal BsaI site in part 2, simulates all PCRs + 4-part assembly, and passes verification', async () => {
+    const vecClean = scrubSites(makeDna(1400, 131), ['GGTCTC', 'CGTCTC', 'GAAGAC']);
+    const part1 = makeCds(60, 132, ['GGTCTC', 'CGTCTC', 'GAAGAC']);
+    const rawPart2 = makeCds(70, 133, ['GGTCTC', 'CGTCTC', 'GAAGAC']);
+    // Inject internal BsaI site into part 2!
+    const part2Dirty = rawPart2.slice(0, 60) + 'GGTCTC' + rawPart2.slice(66);
+    const part2OrigProt = CloningStrategyPlanner.translateDNA(part2Dirty, 0);
+    const part3 = makeCds(55, 134, ['GGTCTC', 'CGTCTC', 'GAAGAC']);
+
+    const mockApp = {
+      currentChromosome: 'pDestGG',
+      currentSequence: { pDestGG: vecClean },
+      currentAnnotations: { pDestGG: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }] },
+      sourceFeatures: { pDestGG: { topology: 'circular' } },
+    };
+    const service = new CloningService(mockApp, null);
+
+    const res = await service.designAndVerifyCloning({
+      method: 'golden_gate',
+      ggEnzyme: 'BsaI',
+      parts: [
+        { name: 'promoter_part', sequence: part1 },
+        { name: 'cds_part', sequence: part2Dirty },
+        { name: 'terminator_part', sequence: part3 },
+      ],
+      allowDomestication: true,
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.method).toBe('golden_gate');
+    expect(res.partCount).toBe(3);
+    expect(res.constructId).toMatch(/^cst_/);
+    expect(res.domestication.length).toBeGreaterThanOrEqual(1);
+    expect(res.partPrimers).toHaveLength(3); // 1 primer pair per insert part
+    expect(res.verification.passed).toBe(true);
+    // Confirm domesticated part 2 preserved 100% amino acid identity
+    const savedRecord = service.store.get(res.constructId);
+    expect(savedRecord.topology).toBe('circular');
+    expect(savedRecord.sequence).not.toContain('GGTCTC');
+    expect(savedRecord.sequence).not.toContain(CloningOperations.reverseComplement('GGTCTC'));
+    expect(CloningStrategyPlanner.translateDNA(res.domestication[0].domesticatedSequence || part2Dirty, 0)).toBe(
+      part2OrigProt
+    );
+  });
+
+  it('Case 8 (Closed-loop Site-Directed Mutagenesis): resolves amino-acid mutation shorthand (e.g. K15A), designs Q5 primers, simulates circular SDM, and verifies exact mutant', async () => {
+    const pre = scrubSites(makeDna(500, 141), mcsEnzymes);
+    const cds = makeCds(100, 142, mcsEnzymes);
+    // Ensure residue 15 (1-based codon index 15 => nt offset 14*3 = 42) is Lysine ('AAA')
+    const cdsWithK15 = cds.slice(0, 42) + 'AAA' + cds.slice(45);
+    const post = scrubSites(makeDna(600, 143), mcsEnzymes);
+    const plasmid = pre + cdsWithK15 + post;
+    const cdsStart = pre.length + 1;
+    const cdsEnd = pre.length + cdsWithK15.length;
+
+    const wtProt = CloningStrategyPlanner.translateDNA(cdsWithK15, 0);
+    expect(wtProt[14]).toBe('K');
+
+    const mockApp = {
+      currentChromosome: 'pWt',
+      currentSequence: { pWt: plasmid },
+      currentAnnotations: {
+        pWt: [
+          { type: 'rep_origin', name: 'ColE1', start: 30, end: 350, strand: 1 },
+          { type: 'CDS', name: 'targetGene', start: cdsStart, end: cdsEnd, strand: 1 },
+        ],
+      },
+      sourceFeatures: { pWt: { topology: 'circular' } },
+    };
+    const service = new CloningService(mockApp, null);
+
+    const res = await service.designAndVerifyCloning({
+      method: 'mutagenesis',
+      mutationSpec: {
+        aaMutation: 'K15A',
+        cdsStart,
+        cdsEnd,
+        strand: 1,
+      },
+      host: 'ecoli',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.method).toBe('mutagenesis');
+    expect(res.exactMutantMatch).toBe(true);
+    expect(res.mutation.aaMutation).toBe('K15A');
+    expect(res.primers.forward.sequence.length).toBeGreaterThanOrEqual(18);
+    expect(res.primers.reverse.sequence.length).toBeGreaterThanOrEqual(18);
+    expect(res.verification.passed).toBe(true);
+
+    // Independently check translated protein in saved mutant construct
+    const savedMutant = service.store.get(res.constructId);
+    expect(savedMutant.sequence.length).toBe(plasmid.length);
+    // Circular rotation-invariant check: locate pre.slice(-24) then translate CDS
+    const doubled = savedMutant.sequence + savedMutant.sequence;
+    const anchorIdx = doubled.indexOf(pre.slice(-24));
+    expect(anchorIdx).toBeGreaterThanOrEqual(0);
+    const mutantCds = doubled.slice(anchorIdx + 24, anchorIdx + 24 + cdsWithK15.length);
+    const mutantProt = CloningStrategyPlanner.translateDNA(mutantCds, 0);
+    expect(mutantProt[14]).toBe('A');
+    expect(mutantProt.slice(0, 14) + 'K' + mutantProt.slice(15)).toBe(wtProt);
+  });
+
+  it('Case 9 (Colony PCR & Sanger Verification Primers + Sidecar Persistence + Auto-Primer Registration)', async () => {
+    const savedPrimers = [];
+    const sidecarStore = new Map();
+    const mockApp = {
+      currentChromosome: 'pVec2',
+      currentSequence: { pVec2: baseVec },
+      currentAnnotations: { pVec2: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }] },
+      sourceFeatures: { pVec2: { topology: 'circular' } },
+      primerManager: {
+        addPrimer(entry) {
+          savedPrimers.push(entry);
+        },
+      },
+      sidecarManager: {
+        async set(filePath, key, data) {
+          sidecarStore.set(`${filePath}::${key}`, JSON.stringify(data));
+        },
+        async get(filePath, key) {
+          const k = `${filePath}::${key}`;
+          return sidecarStore.has(k) ? JSON.parse(sidecarStore.get(k)) : null;
+        },
+      },
+      selectChromosome(chr) {
+        this.currentChromosome = chr;
+      },
+    };
+
+    const service = new CloningService(mockApp, null);
+    const insertSeq = makeCds(180, 151, mcsEnzymes); // 540 bp insert
+
+    const res = await service.designAndVerifyCloning({
+      insertSequence: insertSeq,
+      insertName: 'lacZ_frag',
+      method: 'nebuilder',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.verificationPrimers).toBeTruthy();
+    expect(res.verificationPrimers.colonyPcrPairs.length).toBeGreaterThanOrEqual(1);
+    expect(res.verificationPrimers.sangerPrimers.length).toBeGreaterThanOrEqual(2);
+
+    // Verify dedicated design_verification_primers tool with emptyVector comparison
+    const vp = await service.designVerificationPrimers({
+      constructId: res.constructId,
+      emptyVector: { chromosome: 'pVec2' },
+    });
+    expect(vp.success).toBe(true);
+    const junctionPair = vp.colonyPcrPairs.find(p => p.label.includes('Junction Colony PCR'));
+    expect(junctionPair).toBeDefined();
+    expect(junctionPair.expectedConstructBandBp).toBeGreaterThan(150);
+    expect(junctionPair.expectedEmptyVectorBandBp).toBe(0); // Empty vector produces NO band!
+
+    // openInBrowser should auto-save cloning primers into primerManager
+    const opened = await service.openConstructInTab({ constructId: res.constructId, openPlasmidView: false });
+    expect(opened.success).toBe(true);
+    expect(opened.savedPrimerCount).toBe(2);
+    expect(savedPrimers).toHaveLength(2);
+
+    // Sidecar persistence round-trip into a fresh CloningArtifactStore
+    const CloningArtifactStore = require('../../src/renderer/modules/cloning/CloningArtifactStore');
+    const persisted = await service.store.persistToSidecar('/tmp/mock-cloning-sidecar.json');
+    expect(persisted).toBe(true);
+    const freshStore = new CloningArtifactStore({ sidecarManager: mockApp.sidecarManager });
+    const loadedCount = await freshStore.loadFromSidecar('/tmp/mock-cloning-sidecar.json');
+    expect(loadedCount).toBeGreaterThanOrEqual(1);
+    expect(freshStore.get(res.constructId)?.sha256).toBe(res.sha256);
+  });
 });

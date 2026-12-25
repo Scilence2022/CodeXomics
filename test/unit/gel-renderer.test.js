@@ -198,4 +198,41 @@ describe('GelRenderer - fragment inspector', () => {
       window.i18nManager = previous;
     }
   });
+
+  it('renders multiple sample lanes side-by-side when lanes[] is supplied', async () => {
+    const fillTextCalls = [];
+    const mockCtx = {
+      fillStyle: '',
+      strokeStyle: '',
+      font: '',
+      textAlign: '',
+      textBaseline: '',
+      lineWidth: 1,
+      shadowColor: '',
+      shadowBlur: 0,
+      setTransform: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      fillText: vi.fn((text, x, y) => fillTextCalls.push({ text, x, y })),
+      createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      save: vi.fn(),
+      restore: vi.fn(),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockCtx);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA==');
+
+    const res = await service.simulateGelElectrophoresis({
+      lanes: [
+        { label: 'Construct Digest', fragments: [3200, 1400], topology: 'linear' },
+        { label: 'Empty Vector', fragments: [2800], topology: 'linear' },
+        { label: 'Uncut Plasmid', fragments: [4600], topology: 'supercoiled' },
+      ],
+    });
+
+    expect(res.lanes).toHaveLength(3);
+    const labelsRendered = fillTextCalls.map(c => c.text);
+    expect(labelsRendered).toContain('Construct Digest');
+    expect(labelsRendered).toContain('Empty Vector');
+    expect(labelsRendered).toContain('Uncut Plasmid');
+  });
 });

@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-25T13:46:16.292Z",
-  "registryHash": "e18e5b5a1108632164b38f9b58232ee741084a5957006dfd38d52021bc9ec426",
+  "generatedAt": "2026-12-25T13:54:24.053Z",
+  "registryHash": "074c29ae14e6337780f514bc66621038106c629ed6d09a8b9d643fb69611635f",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 266,
-    "appTools": 266,
+    "tools": 267,
+    "appTools": 267,
     "userTools": 0,
-    "uniqueTools": 266,
+    "uniqueTools": 267,
     "categories": 19,
-    "builtInTools": 231,
+    "builtInTools": 232,
     "diagnostics": 0
   },
   "categories": {
@@ -190,7 +190,7 @@
           "engineering",
           "artifacts"
         ],
-        "tools_count": 9
+        "tools_count": 10
       },
       "system": {
         "name": "System Management",
@@ -4405,10 +4405,23 @@
               "nebuilder",
               "gibson",
               "in_fusion",
-              "golden_gate"
+              "golden_gate",
+              "mutagenesis"
             ],
             "default": "auto",
-            "description": "Preferred cloning method, or \"auto\" to select the highest-scoring feasible strategy."
+            "description": "Preferred cloning method, \"mutagenesis\" for closed-loop site-directed mutagenesis, or \"auto\" to select the highest-scoring feasible strategy."
+          },
+          "parts": {
+            "type": "array",
+            "description": "Optional array of 2..8 ordered insert SequenceRefs for multi-part Golden Gate or NEBuilder/Gibson assembly into vector."
+          },
+          "mutationSpec": {
+            "type": "object",
+            "description": "Site-directed mutagenesis specification ({ aaMutation: \"K42A\", cdsStart, cdsEnd, strand } or { position, length, replacement })."
+          },
+          "aaMutation": {
+            "type": "string",
+            "description": "Convenience shorthand for amino-acid point mutation (e.g., \"K42A\")."
           },
           "enzymes": {
             "type": "array",
@@ -4654,6 +4667,122 @@
       "builtin": {
         "name": "design_cloning_primers",
         "method": "designCloningPrimers",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "design_verification_primers",
+      "version": "1.0.0",
+      "description": "Design wet-lab verification primers for a cloning construct: (1) directional junction Colony PCR and flanking Colony PCR screening pairs (independently simulated on both construct and empty vector), and (2) Sanger sequencing walk primers tiling both cloning junctions and the full insert.",
+      "category": "cloning",
+      "subcategory": "verification",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "colony_pcr",
+        "sanger",
+        "sequencing",
+        "primers"
+      ],
+      "keywords": [
+        "colony pcr primers",
+        "sanger sequencing primers",
+        "verification primers",
+        "screening primers",
+        "菌落PCR引物",
+        "测序验证引物",
+        "阳性克隆筛选"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Construct ID returned by simulate_cloning or design_and_verify_cloning."
+          },
+          "construct": {
+            "description": "Alternative direct SequenceRef if not referencing a constructId.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "emptyVector": {
+            "description": "Optional empty vector SequenceRef to simulate negative-control band sizes.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insertStart": {
+            "type": "integer",
+            "description": "1-based start coordinate of the insert in the construct."
+          },
+          "insertEnd": {
+            "type": "integer",
+            "description": "1-based end coordinate of the insert in the construct."
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ]
+          },
+          "targetTm": {
+            "type": "number",
+            "default": 60
+          },
+          "readLength": {
+            "type": "integer",
+            "default": 600,
+            "description": "Target Sanger read length per primer in bp (default 600)."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Design colony PCR and Sanger sequencing primers to verify construct cst_123",
+          "tool_call": "design_verification_primers(constructId='cst_123')"
+        }
+      ],
+      "relationships": {
+        "prerequisites": [
+          "design_and_verify_cloning",
+          "simulate_cloning"
+        ],
+        "follow_up": [
+          "save_primer"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/design_verification_primers.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "designVerificationPrimers"
+      },
+      "builtin": {
+        "name": "design_verification_primers",
+        "method": "designVerificationPrimers",
         "category": "cloning",
         "type": "built-in",
         "priority": 1,
@@ -36951,10 +37080,23 @@
               "nebuilder",
               "gibson",
               "in_fusion",
-              "golden_gate"
+              "golden_gate",
+              "mutagenesis"
             ],
             "default": "auto",
-            "description": "Preferred cloning method, or \"auto\" to select the highest-scoring feasible strategy."
+            "description": "Preferred cloning method, \"mutagenesis\" for closed-loop site-directed mutagenesis, or \"auto\" to select the highest-scoring feasible strategy."
+          },
+          "parts": {
+            "type": "array",
+            "description": "Optional array of 2..8 ordered insert SequenceRefs for multi-part Golden Gate or NEBuilder/Gibson assembly into vector."
+          },
+          "mutationSpec": {
+            "type": "object",
+            "description": "Site-directed mutagenesis specification ({ aaMutation: \"K42A\", cdsStart, cdsEnd, strand } or { position, length, replacement })."
+          },
+          "aaMutation": {
+            "type": "string",
+            "description": "Convenience shorthand for amino-acid point mutation (e.g., \"K42A\")."
           },
           "enzymes": {
             "type": "array",
@@ -37200,6 +37342,122 @@
       "builtin": {
         "name": "design_cloning_primers",
         "method": "designCloningPrimers",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "design_verification_primers": {
+      "name": "design_verification_primers",
+      "version": "1.0.0",
+      "description": "Design wet-lab verification primers for a cloning construct: (1) directional junction Colony PCR and flanking Colony PCR screening pairs (independently simulated on both construct and empty vector), and (2) Sanger sequencing walk primers tiling both cloning junctions and the full insert.",
+      "category": "cloning",
+      "subcategory": "verification",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "colony_pcr",
+        "sanger",
+        "sequencing",
+        "primers"
+      ],
+      "keywords": [
+        "colony pcr primers",
+        "sanger sequencing primers",
+        "verification primers",
+        "screening primers",
+        "菌落PCR引物",
+        "测序验证引物",
+        "阳性克隆筛选"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Construct ID returned by simulate_cloning or design_and_verify_cloning."
+          },
+          "construct": {
+            "description": "Alternative direct SequenceRef if not referencing a constructId.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "emptyVector": {
+            "description": "Optional empty vector SequenceRef to simulate negative-control band sizes.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insertStart": {
+            "type": "integer",
+            "description": "1-based start coordinate of the insert in the construct."
+          },
+          "insertEnd": {
+            "type": "integer",
+            "description": "1-based end coordinate of the insert in the construct."
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ]
+          },
+          "targetTm": {
+            "type": "number",
+            "default": 60
+          },
+          "readLength": {
+            "type": "integer",
+            "default": 600,
+            "description": "Target Sanger read length per primer in bp (default 600)."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Design colony PCR and Sanger sequencing primers to verify construct cst_123",
+          "tool_call": "design_verification_primers(constructId='cst_123')"
+        }
+      ],
+      "relationships": {
+        "prerequisites": [
+          "design_and_verify_cloning",
+          "simulate_cloning"
+        ],
+        "follow_up": [
+          "save_primer"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/design_verification_primers.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "designVerificationPrimers"
+      },
+      "builtin": {
+        "name": "design_verification_primers",
+        "method": "designVerificationPrimers",
         "category": "cloning",
         "type": "built-in",
         "priority": 1,
@@ -67186,6 +67444,16 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "design_verification_primers",
+      "method": "designVerificationPrimers",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "search_pattern",
       "method": "searchPattern",
       "category": "sequence",
@@ -69491,6 +69759,16 @@
     "open_construct_in_tab": {
       "name": "open_construct_in_tab",
       "method": "openConstructInTab",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "design_verification_primers": {
+      "name": "design_verification_primers",
+      "method": "designVerificationPrimers",
       "category": "cloning",
       "type": "built-in",
       "priority": 1,

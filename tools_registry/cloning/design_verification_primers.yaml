@@ -1,0 +1,65 @@
+name: design_verification_primers
+version: '1.0.0'
+description: 'Design wet-lab verification primers for a cloning construct: (1) directional junction Colony PCR and flanking Colony PCR screening pairs (independently simulated on both construct and empty vector), and (2) Sanger sequencing walk primers tiling both cloning junctions and the full insert.'
+category: cloning
+subcategory: verification
+execution_type: client
+priority: 1
+complexity: moderate
+mcp_auto_expose: true
+tags:
+  - cloning
+  - colony_pcr
+  - sanger
+  - sequencing
+  - primers
+keywords:
+  - colony pcr primers
+  - sanger sequencing primers
+  - verification primers
+  - screening primers
+  - 菌落PCR引物
+  - 测序验证引物
+  - 阳性克隆筛选
+parameters:
+  type: object
+  properties:
+    constructId:
+      type: string
+      description: 'Construct ID returned by simulate_cloning or design_and_verify_cloning.'
+    construct:
+      description: 'Alternative direct SequenceRef if not referencing a constructId.'
+      oneOf:
+        - type: string
+        - type: object
+    emptyVector:
+      description: 'Optional empty vector SequenceRef to simulate negative-control band sizes.'
+      oneOf:
+        - type: string
+        - type: object
+    insertStart:
+      type: integer
+      description: '1-based start coordinate of the insert in the construct.'
+    insertEnd:
+      type: integer
+      description: '1-based end coordinate of the insert in the construct.'
+    topology:
+      type: string
+      enum: ['circular', 'linear']
+    targetTm:
+      type: number
+      default: 60.0
+    readLength:
+      type: integer
+      default: 600
+      description: 'Target Sanger read length per primer in bp (default 600).'
+  required: []
+sample_usages:
+  - user_query: 'Design colony PCR and Sanger sequencing primers to verify construct cst_123'
+    tool_call: "design_verification_primers(constructId='cst_123')"
+relationships:
+  prerequisites:
+    - design_and_verify_cloning
+    - simulate_cloning
+  follow_up:
+    - save_primer

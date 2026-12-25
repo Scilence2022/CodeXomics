@@ -523,6 +523,221 @@ class CloningStrategyPlanner {
       suggestedPadBp,
     };
   }
+
+  /**
+   * Resolve an amino-acid mutation shorthand (e.g. "K42A", "M1V", "D105*")
+   * against a CDS interval to exact 1-based nucleotide coordinates and host-preferred codon.
+   */
+  static resolveAminoAcidMutation(sequence, { aaMutation, cdsStart = 1, cdsEnd = null, strand = 1, host = 'ecoli' } = {}) {
+    const match = /^\s*([A-Z*])(\d+)([A-Z*])\s*$/i.exec(String(aaMutation || ''));
+    if (!match) {
+      throw new Error(`Invalid amino-acid mutation "${aaMutation}". Expected format like "K42A" or "D105*".`);
+    }
+    const expectedFrom = match[1].toUpperCase();
+    const codonNum = Number(match[2]);
+    const targetTo = match[3].toUpperCase();
+    if (!Number.isSafeInteger(codonNum) || codonNum < 1) {
+      throw new Error(`Invalid codon index in "${aaMutation}".`);
+    }
+
+    const Cloning = this._getCloning();
+    const seq = Cloning.cleanSequence(sequence, 'Template');
+    const s1 = Math.max(1, Number(cdsStart) || 1);
+    const e1 = Math.min(seq.length, Number(cdsEnd) || seq.length);
+    const isRev = strand === -1 || strand === '-';
+    const cds = isRev ? Cloning.reverseComplement(seq.slice(s1 - 1, e1)) : seq.slice(s1 - 1, e1);
+
+    const codonOffset0 = (codonNum - 1) * 3;
+    if (codonOffset0 + 3 > cds.length) {
+      throw new Error(`Codon ${codonNum} exceeds CDS length (${Math.floor(cds.length / 3)} codons).`);
+    }
+    const oldCodon = cds.slice(codonOffset0, codonOffset0 + 3);
+    const actualFrom = this.CODON_TABLE[oldCodon];
+    if (actualFrom !== expectedFrom) {
+      throw new Error(
+        `Residue mismatch at codon ${codonNum}: expected ${expectedFrom}, found ${actualFrom} (${oldCodon}).`
+      );
+    }
+
+    const prefs = this.HOST_CODON_PREFERENCE[String(host || 'ecoli').toLowerCase()] || this.HOST_CODON_PREFERENCE.ecoli;
+    const candidates = (prefs[targetTo] || []).filter(c => c !== oldCodon);
+    if (!candidates.length) {
+      throw new Error(`No replacement codon available for amino acid "${targetTo}".`);
+    }
+    // Prefer minimal Hamming distance to oldCodon among top preferred codons to maximize primer stability
+    const hamming = (a, b) => (a[0] !== b[0] ? 1 : 0) + (a[1] !== b[1] ? 1 : 0) + (a[2] !== b[2] ? 1 : 0);
+    const newCodon = candidates.slice().sort((a, b) => hamming(oldCodon, a) - hamming(oldCodon, b))[0];
+
+    const genomicPos1 = isRev ? e1 - (codonOffset0 + 2) : s1 + codonOffset0;
+    const genomicReplacement = isRev ? Cloning.reverseComplement(newCodon) : newCodon;
+
+    return {
+      aaMutation: `${expectedFrom}${codonNum}${targetTo}`,
+      codonIndex: codonNum,
+      oldCodon,
+      newCodon,
+      fromAA: expectedFrom,
+      toAA: targetTo,
+      position: genomicPos1,
+      length: 3,
+      replacement: genomicReplacement,
+      strand: isRev ? -1 : 1,
+    };
+  }
+
+  /**
+   * Design wet-lab verification primers for a recombinant construct:
+   *  1) Colony PCR screening pairs (junction-specific + flanking full-insert pair)
+   *     independently simulated on both construct and empty vector.
+   *  2) Sanger sequencing walk primers covering both junctions and full insert length.
+   */
+  static designVerificationPrimers(
+    constructSeq,
+    {
+      insertStart = null,
+      insertEnd = null,
+      topology = 'circular',
+      emptyVectorSeq = null,
+      targetTm = 60.0,
+      readLength = 600,
+    } = {}
+  ) {
+    const Cloning = this._getCloning();
+    const Designer =
+      typeof window !== 'undefined' && window.PrimerDesigner
+        ? window.PrimerDesigner
+        : require('../PrimerDesigner');
+
+    const seq = Cloning.cleanSequence(constructSeq, 'Construct');
+    const n = seq.length;
+    const circular = topology === 'circular';
+    const insStart = Number.isFinite(Number(insertStart)) ? Number(insertStart) : 1;
+    const insEnd = Number.isFinite(Number(insertEnd)) ? Number(insertEnd) : Math.min(n, insStart + 400);
+    const insLen = Math.max(1, insEnd - insStart + 1);
+
+    // Pick best single primer in a local window on either '+' or '-' strand
+    const pickBestPrimerInWindow = (winStart0, winLen, strand = '+') => {
+      const slice = Cloning._sliceSequence(seq, winStart0, winStart0 + winLen, circular);
+      const orient = strand === '-' ? Cloning.reverseComplement(slice) : slice;
+      let best = null;
+      for (let i = 0; i <= orient.length - 18; i += 2) {
+        for (const len of [20, 22, 18, 24]) {
+          if (i + len > orient.length) continue;
+          const oligo = orient.slice(i, i + len);
+          if (oligo.includes('N')) continue;
+          const tm = Designer.calculateTm(oligo);
+          const gc = ((oligo.match(/[GC]/g) || []).length / len) * 100;
+          if (gc < 35 || gc > 65) continue;
+          const hp = Designer.calculateHairpin(oligo);
+          const sd = Designer.calculateDimer(oligo, oligo);
+          const reps = Designer.findRepeats(oligo);
+          let penalty = Math.abs(tm - targetTm);
+          if (hp?.flagged) penalty += hp.involves3Prime ? 8 : 3;
+          if (sd?.flagged) penalty += sd.involves3Prime ? 8 : 3;
+          if (reps.longestRun.length > 4) penalty += 2.5;
+          if (!/[GC]$/.test(oligo)) penalty += 1.0;
+
+          const start0 =
+            strand === '+'
+              ? (((winStart0 + i) % n) + n) % n
+              : (((winStart0 + winLen - i - len) % n) + n) % n;
+          if (!best || penalty < best.penalty) {
+            best = {
+              sequence: oligo,
+              length: len,
+              tm: Number(tm.toFixed(2)),
+              gcContent: Number(gc.toFixed(1)),
+              strand,
+              position: start0 + 1,
+              penalty: Number(penalty.toFixed(2)),
+            };
+          }
+        }
+      }
+      return best;
+    };
+
+    // 1. Colony PCR primers:
+    //    - Upstream vector forward primer (120–260 bp upstream of insertStart)
+    //    - Internal insert reverse primer (180–450 bp inside insert, directional junction screen!)
+    //    - Downstream vector reverse primer (120–260 bp downstream of insertEnd, full insert screen!)
+    const upFwd = pickBestPrimerInWindow(insStart - 1 - 240, 140, '+');
+    const internalRev =
+      insLen >= 120
+        ? pickBestPrimerInWindow(insStart - 1 + Math.min(insLen - 40, 220), Math.min(180, Math.max(40, insLen - 80)), '-')
+        : null;
+    const downRev = pickBestPrimerInWindow(insEnd + 80, 140, '-');
+
+    const simulatePair = (fwd, rev, label) => {
+      if (!fwd || !rev) return null;
+      let constructBandBp = null;
+      let emptyVectorBandBp = null;
+      try {
+        const pcrConstruct = Cloning.pcr(
+          { forward: fwd.sequence, reverse: rev.sequence },
+          { sequence: seq, topology, chromosome: 'construct' }
+        );
+        constructBandBp = pcrConstruct.sequence.length;
+      } catch {
+        constructBandBp = null;
+      }
+      if (emptyVectorSeq) {
+        try {
+          const pcrEmpty = Cloning.pcr(
+            { forward: fwd.sequence, reverse: rev.sequence },
+            { sequence: emptyVectorSeq, topology, chromosome: 'empty_vector' }
+          );
+          emptyVectorBandBp = pcrEmpty.sequence.length;
+        } catch {
+          emptyVectorBandBp = 0; // No band on empty vector (ideal for junction colony PCR!)
+        }
+      }
+      const heteroDimer = Designer.calculateDimer(fwd.sequence, rev.sequence);
+      return {
+        label,
+        forward: fwd,
+        reverse: rev,
+        tmDifference: Number(Math.abs(fwd.tm - rev.tm).toFixed(2)),
+        recommendedTa: Number((Math.min(fwd.tm, rev.tm) - 3).toFixed(1)),
+        heteroDimerFlagged: Boolean(heteroDimer?.flagged),
+        expectedConstructBandBp: constructBandBp,
+        expectedEmptyVectorBandBp: emptyVectorBandBp,
+      };
+    };
+
+    const colonyPcrPairs = [
+      simulatePair(upFwd, internalRev, 'Junction Colony PCR (Vector-F + Insert-R)'),
+      simulatePair(upFwd, downRev, 'Flanking Colony PCR (Vector-F + Vector-R)'),
+    ].filter(p => p && p.expectedConstructBandBp !== null);
+
+    // 2. Sanger sequencing walk primers covering [insStart - 80, insEnd + 80]
+    const sangerPrimers = [];
+    const step = Math.max(350, Math.min(750, Number(readLength) || 600) - 100);
+    if (upFwd) {
+      sangerPrimers.push({ name: 'Seq_5p_Junction_F', ...upFwd, coversFrom: insStart - 100, coversTo: Math.min(insEnd + 80, insStart + readLength) });
+    }
+    for (let pos = insStart + step; pos < insEnd - 150; pos += step) {
+      const p = pickBestPrimerInWindow(pos - 60, 100, '+');
+      if (p) {
+        sangerPrimers.push({
+          name: `Seq_Walk_${sangerPrimers.length + 1}_F`,
+          ...p,
+          coversFrom: pos,
+          coversTo: Math.min(insEnd + 80, pos + readLength),
+        });
+      }
+    }
+    if (downRev) {
+      sangerPrimers.push({ name: 'Seq_3p_Junction_R', ...downRev, coversFrom: Math.max(insStart - 80, insEnd - readLength), coversTo: insEnd + 100 });
+    }
+
+    return {
+      success: colonyPcrPairs.length > 0 || sangerPrimers.length > 0,
+      insertInterval: { start: insStart, end: insEnd, length: insLen },
+      colonyPcrPairs,
+      sangerPrimers,
+    };
+  }
 }
 
 if (typeof window !== 'undefined') window.CloningStrategyPlanner = CloningStrategyPlanner;

@@ -58,9 +58,18 @@ parameters:
         - type: object
     method:
       type: string
-      enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate']
+      enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate', 'mutagenesis']
       default: 'auto'
-      description: 'Preferred cloning method, or "auto" to select the highest-scoring feasible strategy.'
+      description: 'Preferred cloning method, "mutagenesis" for closed-loop site-directed mutagenesis, or "auto" to select the highest-scoring feasible strategy.'
+    parts:
+      type: array
+      description: 'Optional array of 2..8 ordered insert SequenceRefs for multi-part Golden Gate or NEBuilder/Gibson assembly into vector.'
+    mutationSpec:
+      type: object
+      description: 'Site-directed mutagenesis specification ({ aaMutation: "K42A", cdsStart, cdsEnd, strand } or { position, length, replacement }).'
+    aaMutation:
+      type: string
+      description: 'Convenience shorthand for amino-acid point mutation (e.g., "K42A").'
     enzymes:
       type: array
       items:

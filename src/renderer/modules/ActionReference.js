@@ -1580,8 +1580,29 @@ function createActionReference() {
         status.textContent += '\n' + translateCopy('Unverified source (preview only)');
       }
       const detail = dialog.querySelector('.action-sim-detail');
-      if (product.detail?.length) {
-        for (const line of product.detail) {
+      const detailLines = [...(product.detail || [])];
+      const Verifier = typeof window !== 'undefined' ? window.CloningVerificationEngine : null;
+      if (Verifier && typeof Verifier.verify === 'function' && product?.sequence) {
+        try {
+          const report = Verifier.verify({
+            construct: product,
+            method: activeId,
+            vector: ctx.sequence ? { sequence: ctx.sequence, topology: ctx.topology } : null,
+            expectedTopology: product.topology,
+          });
+          lastProduct.verificationReport = report;
+          detailLines.unshift(
+            `Verification: ${report.status.toUpperCase()} (${report.passCount} pass, ${report.warnCount} warn, ${report.failCount} fail)`
+          );
+          for (const d of report.diagnostics.slice(0, 4)) {
+            detailLines.push(`[${d.severity.toUpperCase()} ${d.code}] ${d.message}`);
+          }
+        } catch {
+          /* Verification preview is non-blocking in UI mode. */
+        }
+      }
+      if (detailLines.length) {
+        for (const line of detailLines) {
           const li = document.createElement('li');
           li.textContent = line;
           detail.append(li);
