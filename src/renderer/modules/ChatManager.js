@@ -7791,7 +7791,15 @@ class ChatManager {
   }
 
   buildToolExecutionStateMessage(toolExecutionState, options) {
-    return chatModules.ToolExecutionQueue.buildToolExecutionStateMessage(toolExecutionState, options);
+    // The model-facing ledger digest can contain the same sanitized result
+    // again. Apply the final disclosure boundary without changing the ledger.
+    const transcript = this.getTranscriptService();
+    try {
+      const content = chatModules.ToolExecutionQueue.buildToolExecutionStateMessage(toolExecutionState, options);
+      return content ? transcript.boundToolFeedbackContent(content, 'state') : '';
+    } catch {
+      return '[Tool Execution State]\n' + transcript.toolFeedbackOmission('serialization_failed');
+    }
   }
 
   appendToolExecutionStateMessage(conversationHistory, toolExecutionState, options) {

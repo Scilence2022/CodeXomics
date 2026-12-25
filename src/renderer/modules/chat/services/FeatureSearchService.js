@@ -1,5 +1,8 @@
 class FeatureSearchService {
   static async searchFeatures(chat, params) {
+    if (!params || typeof params !== 'object' || Array.isArray(params)) {
+      return { success: false, code: 'QUERY_REQUIRED', error: 'Provide a search query.', results: [], count: 0 };
+    }
     const { query, caseSensitive = params.case_sensitive ?? false } = params;
     if (chat.app && chat.app.navigationManager) {
       if (typeof query !== 'string' || !query.trim()) {
