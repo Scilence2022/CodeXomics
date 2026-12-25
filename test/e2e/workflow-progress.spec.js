@@ -66,6 +66,26 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     await expect(panel).toContainText('Final response reported');
     await expect(panel).toContainText('not a plan or scientific validation');
     await expect(chat.locator('#chatMessages')).toContainText('Hello. No operations performed.');
+    // Exercise the real one-click UI using a clipboard spy, without touching
+    // the host clipboard or transmitting conversation content.
+    await chat.evaluate(() => {
+      navigator.clipboard.writeText = async text => {
+        window.chatDebugCopy = text;
+      };
+      const messages = document.getElementById('chatMessages');
+      const reasoning = document.createElement('pre');
+      reasoning.textContent = 'hidden-fixture-reasoning';
+      messages.querySelector('.thinking-content')?.appendChild(reasoning);
+    });
+    await expect(chat.locator('#copyChatDebugBtn')).toBeVisible();
+    await chat.locator('#copyChatDebugBtn').click();
+    await expect.poll(() => chat.evaluate(() => window.chatDebugCopy)).toContain('Hello. No operations performed.');
+    const debugCopy = await chat.evaluate(() => window.chatDebugCopy);
+    expect(debugCopy).toContain('Hello; say hello without tools.');
+    expect(debugCopy).toContain('Latest observed runtime receipt');
+    expect(debugCopy).toContain('Stop code: final_response');
+    expect(debugCopy).not.toContain('hidden-fixture-reasoning');
+    expect(debugCopy).toContain('Review before sharing');
 
     await chat.evaluate(() => window.startWorkflowFixture('Say hello again without tools.'));
     await chat.waitForFunction(() => typeof window.workflowFinishProvider === 'function');
@@ -84,6 +104,11 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
 
     await chat.evaluate(() => window.workspaceChatHost.resetSession());
     await expect(panel).toHaveCount(0);
+    await chat.evaluate(() => {
+      window.chatDebugCopy = 'unchanged-clipboard';
+    });
+    await chat.locator('#copyChatDebugBtn').click();
+    await expect.poll(() => chat.evaluate(() => window.chatDebugCopy)).toBe('unchanged-clipboard');
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

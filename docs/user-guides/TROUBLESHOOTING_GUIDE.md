@@ -2,6 +2,10 @@
 
 Use this guide to diagnose installation, file loading, model configuration, and analysis issues in CodeXomics.
 
+## Copy a ChatBox debug report
+
+In the ChatBox action bar, select **Copy debug report** to copy the current displayed conversation, Agent Activity summaries, and the latest observed runtime status to your local clipboard. Collapsed activity summaries are included; hidden reasoning, raw tool parameters/results, attachments and other conversations are not. Common credential and local-path patterns are masked, but conversation text may still contain confidential information. Review it before sharing. Very long conversations are bounded and omissions are labeled. The copy action does not execute tools or send the report anywhere.
+
 ## 🚨 Common Installation Issues
 
 ### Application Won't Start
