@@ -931,4 +931,293 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
       globalThis.window.electronAPI = prevApi;
     }
   });
+
+  it('Case 18 (Polycistronic Operon / Gene Cluster): clones contiguous thrA-thrB-thrC region without false PREMATURE_STOP_CODON and verifies every CDS independently', async () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexomics-operon-'));
+    try {
+      const vecPath = path.join(tmpDir, 'mock_pBR322.gb');
+      const genomePath = path.join(tmpDir, 'mock_ecoli_operon.gbk');
+
+      // Mirror E. coli thrABC layout: thrA + 1-bp spacer (shifts thrB into +1 frame!) + thrB + thrC
+      const thrA = makeCds(120, 301, mcsEnzymes); // 360 bp (120 aa incl. stop)
+      const spacerAB = 'A'; // 1-bp intergenic spacer, exact same frame shift as U00096:2800
+      const thrB = makeCds(95, 302, mcsEnzymes); // 285 bp (95 aa incl. stop)
+      const thrC = makeCds(110, 303, mcsEnzymes); // 330 bp (110 aa incl. stop)
+      const operonSeq = thrA + spacerAB + thrB + thrC; // length % 3 === 1, 3 separate CDSs
+
+      const flankL = makeDna(300, 304);
+      const flankR = makeDna(300, 305);
+      const genomeSeq = flankL + operonSeq + flankR;
+
+      const thrAStart = flankL.length + 1;
+      const thrAEnd = thrAStart + thrA.length - 1;
+      const thrBStart = thrAEnd + 1 + spacerAB.length;
+      const thrBEnd = thrBStart + thrB.length - 1;
+      const thrCStart = thrBEnd + 1;
+      const thrCEnd = thrCStart + thrC.length - 1;
+
+      const vecGb = CloningOperations.toGenBank({
+        name: 'pMock322',
+        topology: 'circular',
+        sequence: baseVec,
+        features: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }],
+      });
+      const genomeGb = [
+        `LOCUS       MOCK_OPERON             ${genomeSeq.length} bp    DNA     linear   BCT 01-JAN-2026`,
+        'FEATURES             Location/Qualifiers',
+        `     CDS             ${thrAStart}..${thrAEnd}`,
+        '                     /gene="thrA"',
+        `     CDS             ${thrBStart}..${thrBEnd}`,
+        '                     /gene="thrB"',
+        `     CDS             ${thrCStart}..${thrCEnd}`,
+        '                     /gene="thrC"',
+        'ORIGIN',
+        `        1 ${genomeSeq.toLowerCase()}`,
+        '//',
+      ].join('\n');
+
+      fs.writeFileSync(vecPath, vecGb, 'utf8');
+      fs.writeFileSync(genomePath, genomeGb, 'utf8');
+
+      const emptyApp = { currentChromosome: null, currentSequence: {}, currentAnnotations: {}, sourceFeatures: {} };
+      const service = new CloningService(emptyApp, null);
+
+      const res = await service.designAndVerifyCloning({
+        vector: { filePath: vecPath },
+        insert: { filePath: genomePath, start: thrAStart, end: thrCEnd },
+        pcrTemplate: { filePath: genomePath },
+        method: 'auto',
+        goal: 'expression',
+        stripStopCodon: false,
+        name: 'pBR322-thrABC',
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.verification.passed).toBe(true);
+      expect(res.verification.diagnostics.map(d => d.code)).not.toContain('PREMATURE_STOP_CODON');
+
+      const g1 = res.verification.checks.find(c => c.gate === 'G1_structure_and_frame');
+      expect(g1.status).toBe('pass');
+      expect(g1.metrics.frameCheck.mode).toBe('multi_cds');
+      expect(g1.metrics.frameCheck.cdsCount).toBe(3);
+      expect(g1.metrics.frameCheck.cdsChecks.map(c => c.name)).toEqual(['thrA', 'thrB', 'thrC']);
+      expect(g1.metrics.frameCheck.cdsChecks.every(c => c.valid && c.startsWithMet && c.endsWithStop)).toBe(true);
+
+      // Verify full operon (including thrC terminal stop codon!) is preserved intact in the construct
+      const saved = service.store.get(res.constructId);
+      expect((saved.sequence + saved.sequence).includes(operonSeq)).toBe(true);
+
+      // Verify report generator renders the multi-CDS ORF summary cleanly
+      const proto = await service.exportCloningProtocol({ constructId: res.constructId, format: 'markdown' });
+      expect(proto.success).toBe(true);
+      expect(proto.markdown).toContain('Verified in-frame (3 CDS)');
+      expect(proto.markdown).toContain('thrA (120 aa)');
+      expect(proto.markdown).toContain('thrB (95 aa)');
+      expect(proto.markdown).toContain('thrC (110 aa)');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('Case 19 (Real Internal Stop Codon Inside Multi-CDS Operon): still flags PREMATURE_STOP_CODON for the damaged CDS without stripping terminal stop codon', () => {
+    const thrA = makeCds(80, 311, mcsEnzymes);
+    const thrBRaw = makeCds(70, 312, mcsEnzymes);
+    // Inject a genuine internal stop codon (TAA) at codon #20 of thrB
+    const thrBBroken = thrBRaw.slice(0, 19 * 3) + 'TAA' + thrBRaw.slice(20 * 3);
+    const thrC = makeCds(75, 313, mcsEnzymes);
+    const operonSeq = thrA + 'A' + thrBBroken + thrC;
+
+    const result = ClosedLoopRefiner.run({
+      vector: { name: 'pVecOperon', sequence: baseVec, topology: 'circular' },
+      insert: {
+        name: 'thrABC_broken',
+        sequence: operonSeq,
+        sourceType: 'region',
+        features: [
+          { type: 'CDS', name: 'thrA', start: 1, end: thrA.length, strand: 1 },
+          {
+            type: 'CDS',
+            name: 'thrB',
+            start: thrA.length + 2,
+            end: thrA.length + 1 + thrBBroken.length,
+            strand: 1,
+          },
+          {
+            type: 'CDS',
+            name: 'thrC',
+            start: thrA.length + 2 + thrBBroken.length,
+            end: operonSeq.length,
+            strand: 1,
+          },
+        ],
+      },
+      method: 'nebuilder',
+      goal: 'expression',
+      stripStopCodon: false,
+      maxIterations: 4,
+    });
+
+    expect(result.success).toBe(false);
+    const stopDiag = result.verification.diagnostics.find(d => d.code === 'PREMATURE_STOP_CODON');
+    expect(stopDiag).toBeDefined();
+    expect(stopDiag.data.cdsName).toBe('thrB');
+    expect(stopDiag.data.prematureStopCodonIndex).toBe(20);
+    // Must NOT corrupt thrC by auto-stripping its terminal stop codon when not a C-terminal fusion!
+    expect(result.iterations.flatMap(it => it.actionsTaken).join(' ')).not.toContain('Stripped native terminal stop codon');
+    expect((result.construct.sequence + result.construct.sequence).includes(operonSeq)).toBe(true);
+  });
+
+  it('Case 20 (Flanked Single Gene & Non-Coding Region): validates only the annotated CDS inside upstream/downstream flanks and allows non-coding genomic regions', async () => {
+    const cds = makeCds(90, 321, mcsEnzymes);
+    // Upstream promoter deliberately contains frame-0 stop codons (TAA/TGA) and length % 3 !== 0
+    const promoterFlank = 'TTAATGATAA' + scrubSites(makeDna(75, 322), mcsEnzymes); // 85 bp
+    const terminatorFlank = scrubSites(makeDna(60, 323), mcsEnzymes);
+    const nonCodingRegion = 'TTAATGATAG' + scrubSites(makeDna(295, 324), mcsEnzymes); // 305 bp, 0 CDS
+
+    const chrSeq = makeDna(200, 325) + promoterFlank + cds + terminatorFlank + nonCodingRegion + makeDna(200, 326);
+    const cdsStart = 200 + promoterFlank.length + 1;
+    const cdsEnd = cdsStart + cds.length - 1;
+    const ncStart = cdsEnd + terminatorFlank.length + 1;
+    const ncEnd = ncStart + nonCodingRegion.length - 1;
+
+    const mockApp = {
+      currentChromosome: 'pVecFlank',
+      currentSequence: { pVecFlank: baseVec, chrTest: chrSeq },
+      currentAnnotations: {
+        pVecFlank: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }],
+        chrTest: [{ type: 'CDS', name: 'myGene', start: cdsStart, end: cdsEnd, strand: 1 }],
+      },
+      sourceFeatures: { pVecFlank: { topology: 'circular' }, chrTest: { topology: 'linear' } },
+    };
+    const service = new CloningService(mockApp, null);
+
+    // 1. Gene cloned with native upstream promoter & downstream terminator
+    const flankedRes = await service.designAndVerifyCloning({
+      vector: { chromosome: 'pVecFlank' },
+      insert: { chromosome: 'chrTest', geneName: 'myGene', upstreamBp: promoterFlank.length, downstreamBp: terminatorFlank.length },
+      method: 'nebuilder',
+    });
+    expect(flankedRes.success).toBe(true);
+    expect(flankedRes.verification.passed).toBe(true);
+    const g1Flank = flankedRes.verification.checks.find(c => c.gate === 'G1_structure_and_frame');
+    expect(g1Flank.metrics.frameCheck.valid).toBe(true);
+    expect(g1Flank.metrics.frameCheck.translatedLength).toBe(90);
+
+    // 2. Pure non-coding genomic region (0 CDS annotations)
+    const ncRes = await service.designAndVerifyCloning({
+      vector: { chromosome: 'pVecFlank' },
+      insert: { chromosome: 'chrTest', start: ncStart, end: ncEnd },
+      method: 'nebuilder',
+    });
+    expect(ncRes.success).toBe(true);
+    expect(ncRes.verification.passed).toBe(true);
+    const g1Nc = ncRes.verification.checks.find(c => c.gate === 'G1_structure_and_frame');
+    expect(g1Nc.metrics.frameCheck).toBeNull();
+  });
+
+  it('Case 21 (Feature-Aware Multi-CDS Domestication): preserves all reading frames including shifted +1 and reverse-strand CDSs and refuses to mutate intergenic spacers', () => {
+    const cds1 = makeCds(60, 331, ['GGTCTC']);
+    const cds2Raw = makeCds(60, 332, ['GGTCTC']);
+    // Put BsaI in-frame inside cds2 (which will sit in +1 frame relative to cds1 due to 1-bp spacer!)
+    const cds2Dirty = cds2Raw.slice(0, 60) + 'GGTCTC' + cds2Raw.slice(66);
+    const cds3Raw = makeCds(60, 333, ['GGTCTC']);
+    const cds3Dirty = cds3Raw.slice(0, 60) + 'GGTCTC' + cds3Raw.slice(66);
+    const cds3RevGenomic = CloningOperations.reverseComplement(cds3Dirty);
+
+    const operon = cds1 + 'A' + cds2Dirty + 'TT' + cds3RevGenomic;
+    const cdsFeatures = [
+      { name: 'gene1', start: 1, end: cds1.length, strand: 1 },
+      { name: 'gene2', start: cds1.length + 2, end: cds1.length + 1 + cds2Dirty.length, strand: 1 },
+      {
+        name: 'gene3_rev',
+        start: cds1.length + 4 + cds2Dirty.length,
+        end: operon.length,
+        strand: -1,
+      },
+    ];
+
+    const origP1 = CloningStrategyPlanner.translateDNA(cds1, 0);
+    const origP2 = CloningStrategyPlanner.translateDNA(cds2Dirty, 0);
+    const origP3 = CloningStrategyPlanner.translateDNA(cds3Dirty, 0);
+
+    const dom = CloningStrategyPlanner.domesticateSequence(operon, ['BsaI'], { host: 'ecoli', cdsFeatures });
+    expect(dom.success).toBe(true);
+    expect(dom.remainingSiteCount).toBe(0);
+    expect(dom.proteinPreserved).toBe(true);
+    expect(dom.mutationCount).toBeGreaterThanOrEqual(2);
+
+    // Independently translate each CDS in the domesticated operon
+    const seq = dom.domesticatedSequence;
+    expect(CloningStrategyPlanner.translateDNA(seq.slice(cdsFeatures[0].start - 1, cdsFeatures[0].end), 0)).toBe(origP1);
+    expect(CloningStrategyPlanner.translateDNA(seq.slice(cdsFeatures[1].start - 1, cdsFeatures[1].end), 0)).toBe(origP2);
+    expect(
+      CloningStrategyPlanner.translateDNA(
+        CloningOperations.reverseComplement(seq.slice(cdsFeatures[2].start - 1, cdsFeatures[2].end)),
+        0
+      )
+    ).toBe(origP3);
+
+    // Intergenic restriction site must NOT be mutated as fake codons
+    const intergenicDirty = cds1 + 'AAGGTCTCAA' + cds2Raw;
+    const intergenicDom = CloningStrategyPlanner.domesticateSequence(intergenicDirty, ['BsaI'], {
+      host: 'ecoli',
+      cdsFeatures: [
+        { name: 'gene1', start: 1, end: cds1.length, strand: 1 },
+        { name: 'gene2', start: cds1.length + 11, end: intergenicDirty.length, strand: 1 },
+      ],
+    });
+    expect(intergenicDom.success).toBe(false);
+    expect(intergenicDom.mutationCount).toBe(0);
+    expect(intergenicDom.domesticatedSequence).toBe(intergenicDirty);
+  });
+
+  it('Case 22 (Ambiguous SequenceRef Rejection): rejects combining geneName with explicit start/end instead of silently dropping coordinates', async () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const mockApp = {
+      currentChromosome: 'chr1',
+      currentSequence: { chr1: makeDna(1000, 341) },
+      currentAnnotations: { chr1: [{ type: 'CDS', name: 'thrA', start: 100, end: 400, strand: 1 }] },
+      sourceFeatures: { chr1: { topology: 'linear' } },
+    };
+    const service = new CloningService(mockApp, null);
+
+    await expect(
+      service.planCloningStrategy({
+        vector: { sequence: baseVec, topology: 'circular' },
+        insert: { chromosome: 'chr1', geneName: 'thrA', start: 100, end: 900 },
+      })
+    ).rejects.toThrow(/Ambiguous SequenceRef/i);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexomics-ambig-'));
+    try {
+      const gbPath = path.join(tmpDir, 'mock.gbk');
+      const seq = makeDna(1000, 342);
+      fs.writeFileSync(
+        gbPath,
+        [
+          `LOCUS       MOCK                    ${seq.length} bp    DNA     linear   BCT 01-JAN-2026`,
+          'FEATURES             Location/Qualifiers',
+          '     CDS             100..400',
+          '                     /gene="thrA"',
+          'ORIGIN',
+          `        1 ${seq.toLowerCase()}`,
+          '//',
+        ].join('\n'),
+        'utf8'
+      );
+      await expect(
+        service.planCloningStrategy({
+          vector: { sequence: baseVec, topology: 'circular' },
+          insert: { filePath: gbPath, geneName: 'thrA', start: 100, end: 900 },
+        })
+      ).rejects.toThrow(/Ambiguous SequenceRef/i);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

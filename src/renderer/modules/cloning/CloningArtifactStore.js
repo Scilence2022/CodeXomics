@@ -300,6 +300,12 @@ class CloningArtifactStore {
       };
     }
 
+    if ((ref.geneName || ref.featureName) && (ref.start !== undefined || ref.end !== undefined)) {
+      throw new Error(
+        `Ambiguous SequenceRef: specify either geneName/featureName ("${ref.geneName || ref.featureName}") OR explicit start/end coordinates (${ref.start ?? ''}..${ref.end ?? ''}), not both. Omit geneName to extract a genomic region/operon, or use upstreamBp/downstreamBp to extend a single gene.`
+      );
+    }
+
     if (ref.geneName || ref.featureName) {
       return this._resolveGeneFeature(app, ref.geneName || ref.featureName, ref.chromosome, {
         upstreamBp: Number(ref.upstreamBp) || 0,
@@ -388,6 +394,12 @@ class CloningArtifactStore {
       currentAnnotations: { [parsed.name]: parsed.features },
       sourceFeatures: { [parsed.name]: { topology: parsed.topology } },
     };
+
+    if ((ref.geneName || ref.featureName) && (ref.start !== undefined || ref.end !== undefined)) {
+      throw new Error(
+        `Ambiguous SequenceRef: specify either geneName/featureName ("${ref.geneName || ref.featureName}") OR explicit start/end coordinates (${ref.start ?? ''}..${ref.end ?? ''}), not both. Omit geneName to extract a genomic region/operon, or use upstreamBp/downstreamBp to extend a single gene.`
+      );
+    }
 
     if (ref.geneName || ref.featureName) {
       const resolvedGene = this._resolveGeneFeature(virtualApp, ref.geneName || ref.featureName, parsed.name, {

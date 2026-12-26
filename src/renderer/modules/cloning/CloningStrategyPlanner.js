@@ -387,16 +387,127 @@ class CloningStrategyPlanner {
   /**
    * Eliminate unwanted internal restriction sites from a coding sequence via
    * minimal synonymous codon substitutions (preserving 100% identical protein).
+   * When `cdsFeatures` is provided, mutations are constrained strictly to codons
+   * within each annotated CDS using that CDS's own coordinates and strand, and
+   * every annotated CDS's protein translation is verified unchanged.
    */
-  static domesticateSequence(sequence, enzymeNames, { host = 'ecoli', frame = 0, database = null } = {}) {
+  static domesticateSequence(
+    sequence,
+    enzymeNames,
+    { host = 'ecoli', frame = 0, cdsFeatures = null, database = null } = {}
+  ) {
     const Cloning = this._getCloning();
     const db = database || Cloning.enzymeDatabase();
     const enzymes = (Array.isArray(enzymeNames) ? enzymeNames : [enzymeNames]).filter(Boolean);
     if (!enzymes.length) throw new Error('At least one enzyme name is required for domestication.');
 
     const original = Cloning.cleanSequence(sequence, 'Coding sequence');
-    const originalProtein = this.translateDNA(original, frame);
     const prefs = this.HOST_CODON_PREFERENCE[String(host || 'ecoli').toLowerCase()] || this.HOST_CODON_PREFERENCE.ecoli;
+
+    if (Array.isArray(cdsFeatures)) {
+      const normalizedCds = cdsFeatures
+        .filter(f => Number.isFinite(Number(f?.start)) && Number.isFinite(Number(f?.end)))
+        .map((f, idx) => {
+          const start0 = Math.max(0, Math.floor(Number(f.start)) - 1);
+          const end0 = Math.min(original.length, Math.floor(Number(f.end)));
+          const strand = f.strand === -1 || f.strand === '-' ? -1 : 1;
+          const slice = original.slice(start0, end0);
+          const coding = strand === -1 ? Cloning.reverseComplement(slice) : slice;
+          return {
+            name: f.name || `CDS_${idx + 1}`,
+            start0,
+            end0,
+            strand,
+            originalProtein: this.translateDNA(coding, 0),
+          };
+        })
+        .filter(c => c.end0 - c.start0 >= 3);
+
+      const allProteinsPreserved = candidate =>
+        normalizedCds.every(c => {
+          const slice = candidate.slice(c.start0, c.end0);
+          const coding = c.strand === -1 ? Cloning.reverseComplement(slice) : slice;
+          return this.translateDNA(coding, 0) === c.originalProtein;
+        });
+
+      let current = original;
+      const mutations = [];
+      const maxPasses = 50;
+
+      if (normalizedCds.length > 0) {
+        for (let pass = 0; pass < maxPasses; pass++) {
+          const cuts = Cloning.findCuts(current, enzymes, db, { topology: 'linear' });
+          if (cuts.length === 0) break;
+
+          const targetCut = cuts[0];
+          const enzymeObj = Cloning.resolveEnzyme(targetCut.enzyme, db);
+          const siteStart = targetCut.siteIndex;
+          const siteEnd = siteStart + enzymeObj.recognition.length;
+          let applied = false;
+
+          for (const cds of normalizedCds) {
+            if (cds.end0 <= siteStart || cds.start0 >= siteEnd) continue;
+            const codonCount = Math.floor((cds.end0 - cds.start0) / 3);
+
+            for (let codonIdx = 0; codonIdx < codonCount && !applied; codonIdx++) {
+              const ntStart =
+                cds.strand === 1 ? cds.start0 + codonIdx * 3 : cds.end0 - (codonIdx + 1) * 3;
+              const ntEnd = ntStart + 3;
+              if (ntStart < cds.start0 || ntEnd > cds.end0) continue;
+              if (ntEnd <= siteStart || ntStart >= siteEnd) continue;
+
+              const genomicSlice = current.slice(ntStart, ntEnd);
+              const oldCodon = cds.strand === -1 ? Cloning.reverseComplement(genomicSlice) : genomicSlice;
+              const aa = this.CODON_TABLE[oldCodon];
+              if (!aa) continue;
+              const synonyms = (prefs[aa] || []).filter(c => c !== oldCodon);
+
+              for (const newCodon of synonyms) {
+                const replacement = cds.strand === -1 ? Cloning.reverseComplement(newCodon) : newCodon;
+                const candidate = current.slice(0, ntStart) + replacement + current.slice(ntEnd);
+                const nextCuts = Cloning.findCuts(candidate, enzymes, db, { topology: 'linear' });
+                if (nextCuts.length < cuts.length && allProteinsPreserved(candidate)) {
+                  current = candidate;
+                  mutations.push({
+                    cdsName: cds.name,
+                    enzyme: enzymeObj.name,
+                    codonIndex: codonIdx + 1,
+                    position: ntStart + 1,
+                    oldCodon,
+                    newCodon,
+                    aminoAcid: aa,
+                  });
+                  applied = true;
+                  break;
+                }
+              }
+            }
+            if (applied) break;
+          }
+
+          if (!applied) break;
+        }
+      }
+
+      const remainingCuts = Cloning.findCuts(current, enzymes, db, { topology: 'linear' });
+      const proteinPreserved = allProteinsPreserved(current);
+
+      return {
+        success: remainingCuts.length === 0 && proteinPreserved,
+        originalSequence: original,
+        domesticatedSequence: current,
+        enzymes,
+        host,
+        frame,
+        mutations,
+        mutationCount: mutations.length,
+        remainingSiteCount: remainingCuts.length,
+        proteinPreserved,
+        proteinLength: normalizedCds.reduce((sum, c) => sum + c.originalProtein.length, 0),
+      };
+    }
+
+    const originalProtein = this.translateDNA(original, frame);
 
     let current = original;
     const mutations = [];

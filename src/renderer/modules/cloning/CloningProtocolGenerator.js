@@ -906,7 +906,9 @@ class CloningProtocolGenerator {
     const iterations = Array.isArray(construct?.iterations) ? construct.iterations : [];
     const checks = Array.isArray(verificationReport?.checks) ? verificationReport.checks : [];
     const diagnostics = Array.isArray(verificationReport?.diagnostics) ? verificationReport.diagnostics : [];
-    const structureCheck = checks.find(c => c.gate === 'G1_structure_frame' || c.metrics?.frameCheck);
+    const structureCheck = checks.find(
+      c => c.gate === 'G1_structure_and_frame' || c.gate === 'G1_structure_frame' || c.metrics?.frameCheck
+    );
     const frameCheck = structureCheck?.metrics?.frameCheck || null;
     const domestication = Array.isArray(meta.domestication) ? meta.domestication : [];
 
@@ -937,9 +939,18 @@ class CloningProtocolGenerator {
       );
     }
     if (frameCheck) {
-      lines.push(
-        `| **ORF / Translation Check** | ${frameCheck.valid ? 'Verified in-frame' : 'Needs attention'} (${frameCheck.translatedLength ?? '?'} aa; Met start: ${frameCheck.startsWithMet ? 'Yes' : 'No'}; Stop end: ${frameCheck.endsWithStop ? 'Yes' : 'No'}) |`
-      );
+      if (frameCheck.mode === 'multi_cds' && Array.isArray(frameCheck.cdsChecks)) {
+        const detail = frameCheck.cdsChecks
+          .map(c => `${c.name} (${c.translatedLength ?? '?'} aa)`)
+          .join(', ');
+        lines.push(
+          `| **ORF / Translation Check** | ${frameCheck.valid ? `Verified in-frame (${frameCheck.cdsCount} CDS)` : 'Needs attention'}: ${this._escapeMdCell(detail)} |`
+        );
+      } else {
+        lines.push(
+          `| **ORF / Translation Check** | ${frameCheck.valid ? 'Verified in-frame' : 'Needs attention'} (${frameCheck.translatedLength ?? '?'} aa; Met start: ${frameCheck.startsWithMet ? 'Yes' : 'No'}; Stop end: ${frameCheck.endsWithStop ? 'Yes' : 'No'}) |`
+        );
+      }
     }
     if (recommendedTa) {
       lines.push(`| **Recommended PCR Ta** | ${recommendedTa} °C |`);
