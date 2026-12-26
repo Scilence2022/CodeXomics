@@ -554,6 +554,26 @@ kbd {
 .content-header {
   padding: 20px var(--pm-content-px) 16px;
 }
+#projectProtocols:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 var(--pm-content-px);
+  max-height: 96px;
+  overflow: auto;
+}
+#projectProtocols .btn {
+  max-width: 100%;
+  color: var(--pm-accent);
+  background: var(--pm-tint);
+}
+#projectProtocols .btn:hover {
+  border-color: var(--pm-active);
+}
+#projectProtocols span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 #contentTitle {
   flex: 1;
   display: flex;
@@ -1723,6 +1743,48 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
 }
 
 /* Menus and dialogs */
+#projectProtocolDialog {
+  width: min(540px, 94vw);
+}
+#projectProtocolDialog .modal-header i {
+  color: var(--pm-accent);
+}
+#projectProtocolDialog .modal-close {
+  margin-left: auto;
+}
+#projectProtocolCount {
+  margin-right: auto;
+  color: var(--pm-text-secondary);
+}
+#projectProtocolOptions {
+  margin-top: 12px;
+  height: min(360px, 48vh);
+  overflow: auto;
+}
+#projectProtocolOptions label:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#projectProtocolOptions label:hover {
+  background: var(--pm-bg-light);
+}
+#projectProtocolOptions label:has(:checked) {
+  background: var(--pm-tint);
+}
+#projectProtocolOptions small {
+  display: block;
+  margin-top: 3px;
+  color: var(--pm-text-secondary);
+}
+#projectProtocolError,
+#projectProtocolOptions .unavailable {
+  color: var(--pm-danger);
+}
 .context-menu {
   display: none;
   z-index: 10;

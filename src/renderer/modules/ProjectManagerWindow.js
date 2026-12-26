@@ -974,6 +974,7 @@ class ProjectManagerWindow {
   }
 
   renderProjectContent() {
+    this.protocolReferences?.render(this.currentProject);
     const projectOverview = document.getElementById('projectOverview');
     const projectContent = document.getElementById('projectContent');
 
@@ -3944,6 +3945,7 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
   }
 
   resetProjectSelection() {
+    this.protocolReferences?.close();
     this.clearCatalogFileDrag();
     this.currentPath = [];
     this.searchTerm = '';
@@ -3975,8 +3977,9 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
       'batchMoveModal',
       'batchRenameModal',
       'deleteFilesModal',
-    ])
+    ]) {
       this.closeModal(id);
+    }
     this.updateSelectionToolbar();
   }
 
@@ -4731,8 +4734,9 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
       `Remove ${this.selectedFiles.size} selected file references from this project? Files remain on disk.`,
       { deadline }
     );
-    if (this.currentProject !== project || JSON.stringify([project.files, [...this.selectedFiles]]) !== snapshot)
+    if (this.currentProject !== project || JSON.stringify([project.files, [...this.selectedFiles]]) !== snapshot) {
       return;
+    }
 
     if (confirm && Date.now() < deadline) {
       const before = this.currentProject.files.length;
@@ -5405,8 +5409,9 @@ System Information:
       !session ||
       session.project !== this.currentProject ||
       this.projects.get(session.project.id) !== session.project
-    )
+    ) {
       return null;
+    }
     const target = event.target;
     if (!target || !zone.contains(target)) return null;
     let row = target.closest?.('.tree-item-content');
@@ -6020,8 +6025,9 @@ System Information:
       this.currentProject !== project ||
       this.projects.get(targetId) !== project ||
       modal.style.display === 'none'
-    )
+    ) {
       return;
+    }
     body.replaceChildren();
     if (!result || !['indexed', 'unindexed'].includes(result.status)) {
       body.textContent = text('Local notebook association index unavailable.');
@@ -6040,8 +6046,9 @@ System Information:
         !Number.isSafeInteger(entry.revision) ||
         entry.revision < 1 ||
         !['indexed', 'missing'].includes(entry.availability)
-      )
+      ) {
         continue;
+      }
       const item = document.createElement('li');
       item.textContent = `${entry.id} · ${text('Revision')} ${entry.revision} · ${text(
         entry.availability === 'missing' ? 'Notebook unavailable' : 'Indexed local association'
@@ -7549,8 +7556,9 @@ Built with ❤️ for the bioinformatics community.
       this.findFileById(fileId) !== file ||
       this.getFileAbsolutePath(file) !== filePath ||
       (deleteFromDisk && isShared())
-    )
+    ) {
       return;
+    }
 
     try {
       if (deleteFromDisk) {
@@ -7767,8 +7775,9 @@ Modified: ${this.formatDate(project.modified)}
       Date.now() >= deadline ||
       this.currentProject !== project ||
       JSON.stringify([project.folders, project.files, root]) !== snapshot
-    )
+    ) {
       return;
+    }
     for (const file of removed) this.selectedFiles.delete(file.id);
     project.files = project.files.filter(file => !this.inFolder(file.folder, root));
     project.folders = project.folders.filter(item => {
