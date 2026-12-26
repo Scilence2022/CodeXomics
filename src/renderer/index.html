@@ -8620,10 +8620,23 @@ Supported formats:
         <div class="modal-header"><h3 data-i18n-copy>Skills</h3></div>
         <div class="modal-body multi-agent-content">
           <div class="form-section" id="skillsSettingsSection">
-            <h4 data-i18n-copy>📚 Agent Skills</h4>
-            <p class="help-text skills-intro" data-i18n-copy>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap">
+              <h4 style="margin: 0" data-i18n-copy>📚 Agent Skills</h4>
+              <button
+                type="button"
+                id="openSkillsManagerBtn"
+                class="btn btn-primary btn-sm"
+                title="Open the dedicated Skills Manager workspace tab"
+                data-i18n-copy
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fas fa-list-check" aria-hidden="true"></i> Open Skills Manager
+              </button>
+            </div>
+            <p class="help-text skills-intro" style="margin-top: 8px" data-i18n-copy>
               Skills are expert, multi-step workflows the assistant can load on demand. Only a short index is added
-              to the prompt; a skill's full workflow is loaded only when it is used.
+              to the prompt; a skill's full workflow is loaded only when it is used. Open the Skills Manager tab to
+              inspect workflows, explore experiment catalogs, or create and validate custom user skills.
             </p>
             <p class="help-text" data-i18n-copy>
               Skill enablement is saved immediately and applies across assistant windows.

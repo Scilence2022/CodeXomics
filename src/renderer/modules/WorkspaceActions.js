@@ -176,6 +176,13 @@ class WorkspaceActions {
         ['protocol', 'protocols', 'kit', 'enzyme', 'pcr', 'cloning', '试剂盒', '实验方案'],
       ],
       [
+        'workspace.skillsManager',
+        this.t('common:workspace.skillsManager', 'Skills Manager'),
+        () => window.electronAPI?.openSkillsManager?.(),
+        typeof window.electronAPI?.openSkillsManager === 'function',
+        ['skills', 'skill', 'workflow', 'experiment catalog', '技能', '技能管理', '工作流'],
+      ],
+      [
         'workspace.editQueue',
         byId('showActionListBtn')?.title || this.t('common:workspace.showEditQueue', 'Show Edit Queue'),
         () => (browser.actionManager || window.actionManager)?.showActionList(),

@@ -1366,6 +1366,20 @@ class WorkspaceChatHost {
     forwardSettings('mcpServerMgmtBtn', 'mcp-settings');
     forwardSettings('chatSkillsBtn', { channel: 'open-settings', pane: 'ai.skills' });
 
+    const skillsManagerBtn = document.getElementById('chatSkillsManagerBtn');
+    if (skillsManagerBtn) {
+      const cloned = skillsManagerBtn.cloneNode(true);
+      skillsManagerBtn.replaceWith(cloned);
+      cloned.addEventListener('click', async () => {
+        try {
+          const result = await window.electronAPI?.openSkillsManager?.({});
+          if (!result?.success) throw new Error(result?.error || 'Skills Manager unavailable');
+        } catch (err) {
+          this.showToast(`Could not open Skills Manager: ${err.message}`, 'error');
+        }
+      });
+    }
+
     // Enhance New Chat button with a split dropdown for autonomous project selection
     this.mountNewChatProjectMenu();
 

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self';"
+    />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
+    <title data-i18n-copy>Skills Manager - CodeXomics</title>
+    <link rel="stylesheet" href="renderer/vendor/fontawesome/css/all.min.css" />
+    <link rel="stylesheet" href="renderer/css/skills-manager.css" />
+    <link rel="stylesheet" href="renderer/css/text-selection.css" />
+    <link rel="stylesheet" href="renderer/css/tool-titlebar.css" />
+    <script defer src="renderer/modules/ToolTitleBar.js"></script>
+  </head>
+  <body>
+    <header class="sm-topbar">
+      <div class="sm-topbar-left">
+        <button
+          type="button"
+          id="smSidebarToggleBtn"
+          class="sm-icon-btn active"
+          title="Toggle Sidebar"
+          aria-label="Toggle Sidebar"
+          data-i18n-copy-attrs="title aria-label"
+        >
+          <i class="fas fa-columns" aria-hidden="true"></i>
+        </button>
+        <h1 class="sm-brand">
+          <i class="fas fa-list-check" aria-hidden="true"></i>
+          <span data-i18n-copy>Skills Manager</span>
+        </h1>
+        <span id="smTopStats" class="sm-top-stats"></span>
+      </div>
+
+      <div class="sm-topbar-actions">
+        <button type="button" id="smNewSkillBtn" class="sm-btn sm-btn-primary">
+          <i class="fas fa-plus" aria-hidden="true"></i>
+          <span data-i18n-copy>New Skill</span>
+        </button>
+        <button
+          type="button"
+          id="smImportBtn"
+          class="sm-btn"
+          title="Import Markdown skill definition"
+          data-i18n-copy-attrs="title"
+        >
+          <i class="fas fa-file-import" aria-hidden="true"></i>
+          <span data-i18n-copy>Import</span>
+        </button>
+        <button
+          type="button"
+          id="smExportBtn"
+          class="sm-btn"
+          title="Export selected skill as Markdown"
+          data-i18n-copy-attrs="title"
+        >
+          <i class="fas fa-file-export" aria-hidden="true"></i>
+          <span data-i18n-copy>Export</span>
+        </button>
+        <button
+          type="button"
+          id="smOpenFolderBtn"
+          class="sm-icon-btn"
+          title="Open User Skills Folder"
+          aria-label="Open User Skills Folder"
+          data-i18n-copy-attrs="title aria-label"
+        >
+          <i class="fas fa-folder-open" aria-hidden="true"></i>
+        </button>
+        <button
+          type="button"
+          id="smReloadBtn"
+          class="sm-icon-btn"
+          title="Reload Skill Registry"
+          aria-label="Reload Skill Registry"
+          data-i18n-copy-attrs="title aria-label"
+        >
+          <i class="fas fa-sync-alt" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <main id="smWorkspace" class="sm-workspace">
+      <!-- Left Sidebar: Views, Categories, Format & Requirement Filters -->
+      <aside class="sm-pane sm-sidebar" aria-label="Skills navigation">
+        <div class="sm-scroll">
+          <div class="sm-nav-section">
+            <div class="sm-nav-title" data-i18n-copy>Library</div>
+            <button type="button" class="sm-nav-item active" data-sm-view="all">
+              <span class="sm-nav-label"><i class="fas fa-layer-group" aria-hidden="true"></i> <span data-i18n-copy>All Skills</span></span>
+              <span class="sm-badge" id="smCountAll">0</span>
+            </button>
+            <button type="button" class="sm-nav-item" data-sm-view="enabled">
+              <span class="sm-nav-label"><i class="fas fa-check-circle" aria-hidden="true"></i> <span data-i18n-copy>Enabled</span></span>
+              <span class="sm-badge" id="smCountEnabled">0</span>
+            </button>
+            <button type="button" class="sm-nav-item" data-sm-view="disabled">
+              <span class="sm-nav-label"><i class="fas fa-pause-circle" aria-hidden="true"></i> <span data-i18n-copy>Disabled</span></span>
+              <span class="sm-badge" id="smCountDisabled">0</span>
+            </button>
+            <button type="button" class="sm-nav-item" data-sm-view="builtin">
+              <span class="sm-nav-label"><i class="fas fa-box-open" aria-hidden="true"></i> <span data-i18n-copy>Built-in</span></span>
+              <span class="sm-badge" id="smCountBuiltin">0</span>
+            </button>
+            <button type="button" class="sm-nav-item" data-sm-view="user">
+              <span class="sm-nav-label"><i class="fas fa-user-edit" aria-hidden="true"></i> <span data-i18n-copy>User Skills</span></span>
+              <span class="sm-badge" id="smCountUser">0</span>
+            </button>
+            <button type="button" class="sm-nav-item" data-sm-view="catalogs">
+              <span class="sm-nav-label"><i class="fas fa-flask" aria-hidden="true"></i> <span data-i18n-copy>Experiment Catalogs</span></span>
+              <span class="sm-badge" id="smCountCatalogs">0</span>
+            </button>
+            <button type="button" class="sm-nav-item" data-sm-view="diagnostics">
+              <span class="sm-nav-label"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> <span data-i18n-copy>Diagnostics</span></span>
+              <span class="sm-badge" id="smCountDiagnostics">0</span>
+            </button>
+          </div>
+
+          <div class="sm-nav-section">
+            <div class="sm-nav-title" data-i18n-copy>Categories</div>
+            <div id="smCategoryList"></div>
+          </div>
+
+          <div class="sm-nav-section">
+            <div class="sm-nav-title" data-i18n-copy>Filters</div>
+            <div class="sm-filter-group">
+              <label for="smFormatFilter" data-i18n-copy>Format</label>
+              <select id="smFormatFilter" class="sm-select sm-select-full" aria-label="Filter by format">
+                <option value="" data-i18n-copy>All Formats</option>
+                <option value="native" data-i18n-copy>CodeXomics Native (.md)</option>
+                <option value="anthropic" data-i18n-copy>Anthropic Bundle (SKILL.md)</option>
+              </select>
+            </div>
+            <div class="sm-filter-group">
+              <label for="smRequirementFilter" data-i18n-copy>Requirements</label>
+              <select id="smRequirementFilter" class="sm-select sm-select-full" aria-label="Filter by requirement">
+                <option value="" data-i18n-copy>Any Requirements</option>
+                <option value="genome" data-i18n-copy>Needs Genome</option>
+                <option value="network" data-i18n-copy>Needs Network</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Middle List Pane -->
+      <section class="sm-pane sm-list-pane" aria-label="Skills list">
+        <div class="sm-list-toolbar">
+          <div class="sm-search-box">
+            <i class="fas fa-search" aria-hidden="true"></i>
+            <input
+              id="smSearchInput"
+              type="search"
+              placeholder="Search skills, triggers, tags, tools…"
+              data-i18n-copy-attrs="placeholder"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <div class="sm-list-meta">
+            <span id="smListCount">0 skills</span>
+          </div>
+        </div>
+        <div id="smSkillList" class="sm-scroll sm-card-list" role="listbox" aria-label="Installed skills"></div>
+      </section>
+
+      <!-- Right Detail / Workflow / Catalog / Guide / Editor Pane -->
+      <section class="sm-pane sm-detail-pane" aria-label="Skill details">
+        <div class="sm-detail-header" id="smDetailHeader" hidden>
+          <div class="sm-detail-tabs" role="tablist">
+            <button type="button" class="sm-tab active" data-detail-tab="overview" role="tab">
+              <i class="fas fa-circle-info" aria-hidden="true"></i> <span data-i18n-copy>Overview</span>
+            </button>
+            <button type="button" class="sm-tab" data-detail-tab="workflow" id="smWorkflowTabBtn" role="tab">
+              <i class="fas fa-diagram-project" aria-hidden="true"></i> <span data-i18n-copy>Workflow</span>
+            </button>
+            <button type="button" class="sm-tab" data-detail-tab="catalog" id="smCatalogTabBtn" role="tab" hidden>
+              <i class="fas fa-flask" aria-hidden="true"></i> <span data-i18n-copy>Experiments</span>
+            </button>
+            <button type="button" class="sm-tab" data-detail-tab="guide" id="smGuideTabBtn" role="tab">
+              <i class="fas fa-book-open" aria-hidden="true"></i> <span data-i18n-copy>Guide &amp; Resources</span>
+            </button>
+            <button type="button" class="sm-tab" data-detail-tab="edit" id="smEditTabBtn" role="tab">
+              <i class="fas fa-code" aria-hidden="true"></i> <span data-i18n-copy>Source / Edit</span>
+            </button>
+          </div>
+          <div class="sm-detail-quick-actions" id="smDetailQuickActions"></div>
+        </div>
+        <div id="smDetailBody" class="sm-scroll sm-detail-body">
+          <div class="sm-empty">
+            <i class="fas fa-list-check" aria-hidden="true"></i>
+            <p data-i18n-copy>
+              Select a skill to inspect its workflow, guide, resources, or experiment catalog, or click New Skill to author one from a template.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="sm-statusbar">
+      <span id="smStatusText">Ready</span>
+    </footer>
+
+    <script src="../node_modules/marked/marked.min.js"></script>
+    <script src="../node_modules/dompurify/dist/purify.min.js"></script>
+    <script src="renderer/modules/security/SanitizeService.js"></script>
+    <script defer src="renderer/modules/SkillsManagerUI.js"></script>
+  </body>
+</html>

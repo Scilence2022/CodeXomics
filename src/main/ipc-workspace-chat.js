@@ -1675,6 +1675,11 @@ function registerWorkspaceChatIpcHandlers({
     for (const chatWc of workspaceHostManager.getAllChatWebContents?.() || []) {
       targets.add(chatWc);
     }
+    for (const doc of workspaceHostManager.getToolDocuments?.() || []) {
+      if (doc && !doc.isDestroyed?.() && doc.webContents) {
+        targets.add(doc.webContents);
+      }
+    }
     for (const entry of windowRegistry.values()) {
       const win = entry?.window || entry;
       if (win && !win.isDestroyed?.() && win.webContents) {

@@ -40,10 +40,23 @@ class SkillsSettingsManager {
 
     const reloadBtn = document.getElementById('skillsReloadBtn');
     const openFolderBtn = document.getElementById('skillsOpenFolderBtn');
+    const openManagerBtn = document.getElementById('openSkillsManagerBtn');
     const searchInput = document.getElementById('skillsSearchInput');
     const list = document.getElementById('skillsList');
 
     if (!list) return;
+
+    if (openManagerBtn) {
+      openManagerBtn.addEventListener('click', async () => {
+        const api = typeof window !== 'undefined' ? window.electronAPI : null;
+        try {
+          const result = await api?.openSkillsManager?.({});
+          if (!result?.success) throw new Error(result?.error || 'Skills Manager unavailable');
+        } catch (error) {
+          this.showDiagnostics([{ severity: 'warning', message: `Could not open Skills Manager: ${error.message}` }]);
+        }
+      });
+    }
 
     list.addEventListener(
       'toggle',

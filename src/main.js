@@ -334,6 +334,7 @@ function buildModuleDeps() {
     getProjectManagerWindow: wm.getProjectManagerWindow,
     createProjectManagerWindow: wm.createProjectManagerWindow,
     createProtocolManagerWindow: wm.createProtocolManagerWindow,
+    createSkillsManagerWindow: wm.createSkillsManagerWindow,
     createCircosWindow: wm.createCircosWindow,
     setCircosWindowVisibility: wm.setCircosWindowVisibility,
     accessCircosSettings: wm.accessCircosSettings,
