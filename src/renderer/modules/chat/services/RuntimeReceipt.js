@@ -97,6 +97,10 @@ class RuntimeReceipt {
         return ['unknown', 'incomplete_summary'];
       case 'interactive_approval_required':
         return ['blocked', 'approval_required'];
+      case 'action approval timed out':
+        return ['blocked', 'approval_timeout'];
+      case 'action approval display failed':
+        return ['blocked', 'approval_display_failed'];
       case 'action approval declined':
         return ['cancelled', 'approval_declined'];
       case 'action target unresolved before approval':
@@ -458,6 +462,8 @@ class RuntimeReceipt {
       'pending',
       'approved',
       'declined',
+      'timed_out',
+      'display_failed',
       'unavailable',
     ]);
     this.receipt.approval = { status: approvedStatus, count: RuntimeReceipt.count(count) };
@@ -524,6 +530,8 @@ class RuntimeReceipt {
       'incomplete_summary',
       'approval_required',
       'approval_declined',
+      'approval_timeout',
+      'approval_display_failed',
       'approval_target_unresolved',
       'round_limit',
       'empty_response',

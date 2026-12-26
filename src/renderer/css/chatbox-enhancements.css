@@ -2515,3 +2515,64 @@
     opacity: 0.4;
   }
 }
+
+/* The approval card stays above the scrolling transcript and receipt dock. */
+dialog.chat-tool-authorization[open] {
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  margin: auto;
+  width: min(34rem, calc(100% - 1.5rem));
+  max-height: min(85vh, calc(100% - 1.5rem));
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-top: 4px solid var(--primary-color);
+  border-radius: var(--radius-lg, 10px);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.chat-tool-authorization::backdrop {
+  background: var(--bg-modal, rgb(15 23 42 / 45%));
+}
+
+.chat-tool-authorization h2 {
+  padding: 16px 16px 10px;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.chat-tool-authorization-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px 16px;
+}
+
+.chat-tool-authorization-content blockquote,
+.chat-tool-authorization-content li {
+  margin-top: 12px;
+  padding: 10px;
+  list-style: none;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md, 6px);
+}
+
+.chat-tool-authorization-content pre {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.chat-tool-authorization-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-color);
+}

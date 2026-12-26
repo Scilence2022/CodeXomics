@@ -60,6 +60,8 @@ class BenchmarkEvidence {
     if (
       [
         'interactive_approval_required',
+        'action approval timed out',
+        'action approval display failed',
         'action target unresolved before approval',
         'workspace target blocked before dispatch',
         'maximum rounds reached',

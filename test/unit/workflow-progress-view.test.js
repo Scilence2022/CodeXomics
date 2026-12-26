@@ -93,6 +93,27 @@ describe('Workflow receipt view', () => {
     expect(query('#abortChatBtn')).toBeTruthy();
   });
 
+  it.each([
+    ['display_failed', 'approval_display_failed', 'Approval dialog unavailable'],
+    ['timed_out', 'approval_timeout', 'Approval prompt timed out'],
+  ])('shows %s in the dock and debug report', (status, stopCode, label) => {
+    receipt = makeReceipt({
+      status: 'blocked',
+      approval: { status, count: 1 },
+      stopCode,
+      confirmationObservations: [{ status, count: 1 }],
+    });
+    update();
+    const panel = query('#workflowProgressPanel');
+    expect(panel.textContent).toContain(label);
+    expect(panel.textContent).not.toContain('Approval not granted');
+    expect(panel.querySelector('[data-aspect="approval"]').dataset.state).toBe('blocked');
+    const copy = ChatDebugReport.receiptText(receipt);
+    expect(copy).toContain(stopCode);
+    expect(copy).toContain('Approval: ' + status);
+    expect(copy).toContain(status + ' · count 1');
+  });
+
   it('shows pending confirmation and reported terminal state without inventing success, keeping one panel', () => {
     receipt = makeReceipt({ status: 'awaiting_approval', approval: { status: 'pending', count: 2 } });
     update();

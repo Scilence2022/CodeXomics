@@ -358,6 +358,8 @@ class WorkflowProgressView {
       approvalState = 'warning';
       approvalDetail = labelFor('approval', 'pending');
     } else if (
+      approvalStatus === 'timed_out' ||
+      approvalStatus === 'display_failed' ||
       approvalStatus === 'declined' ||
       receipt.stopCode === 'approval_declined' ||
       receipt.stopCode === 'action_not_authorized'
@@ -366,7 +368,7 @@ class WorkflowProgressView {
       approvalDetail =
         receipt.stopCode === 'action_not_authorized'
           ? this.stopReason('action_not_authorized')
-          : labelFor('approval', 'declined');
+          : labelFor('approval', receipt.stopCode === 'approval_declined' ? 'declined' : approvalStatus);
     } else if (approvalStatus === 'unavailable' || receipt.stopCode === 'approval_target_unresolved') {
       approvalState = 'warning';
       approvalDetail =
@@ -459,6 +461,8 @@ class WorkflowProgressView {
         incomplete_summary: 'Incomplete summary',
         approval_required: 'Approval required',
         approval_declined: 'Approval not granted',
+        approval_timeout: 'Approval prompt timed out',
+        approval_display_failed: 'Approval dialog unavailable',
         approval_target_unresolved: 'Approval target unresolved',
         round_limit: 'Round limit reached',
         empty_response: 'Empty provider response',

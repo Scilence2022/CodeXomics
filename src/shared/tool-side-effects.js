@@ -34,15 +34,9 @@ const READ_ONLY_TOOL_PREFIXES = Object.freeze([
 // Pure computational or read-only tools whose verb prefix would otherwise not match READ_ONLY_TOOL_PREFIXES.
 const READ_ONLY_TOOL_NAMES = Object.freeze(
   new Set([
-    'design_primers',
-    'check_primer_dimer',
-    'plan_cloning_strategy',
-    'design_cloning_primers',
-    'design_verification_primers',
     'simulate_cloning',
     'verify_cloning_construct',
     'design_and_verify_cloning',
-    'domesticate_sequence',
     'export_cloning_protocol',
     'read_document',
     'observe_ui',
@@ -59,8 +53,16 @@ const READ_ONLY_TOOL_NAMES = Object.freeze(
   ])
 );
 
-// Molecular Actions is a separate reference/workspace UI, not the legacy queue.
+// Shared by ChatBox intent review and genome-state checks. Only pure reads
+// qualify here. Some genome-safe tools above also save artifacts or files.
 const EXPLICIT_TOOL_EFFECTS = Object.freeze({
+  design_primers: 'read',
+  check_primer_dimer: 'read',
+  plan_cloning_strategy: 'read',
+  design_cloning_primers: 'read',
+  design_verification_primers: 'read',
+  domesticate_sequence: 'read',
+  // Molecular Actions is a separate reference/workspace UI, not the legacy queue.
   list_action_topics: 'read',
   list_action_reports: 'read',
   list_action_test_runs: 'read',
