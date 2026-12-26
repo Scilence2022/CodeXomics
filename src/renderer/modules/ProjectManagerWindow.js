@@ -81,8 +81,10 @@ class ProjectManagerWindow {
     // Initialize header events and settings
     this.initializeHeaderEvents();
 
-    // Initialize the sidebar splitter
+    // Initialize the sidebar and details panel splitters
     this.initializeSidebarSplitter();
+    this.initializeDetailsSplitter();
+    this.restoreDetailsSectionStates();
 
     // A virtual grid needs new column sizes after resizing either pane.
     const grid = document.getElementById('fileGrid');
@@ -6301,6 +6303,116 @@ System Information:
     body.appendChild(section);
   }
 
+  _formatCompactDetailsTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    try {
+      return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    } catch {
+      return date.toISOString().slice(0, 10);
+    }
+  }
+
+  setTimelineFilter(group = 'all') {
+    this.timelineFilter = group || 'all';
+    this._renderTimelineEntries(this._timelineEntries || []);
+  }
+
+  _renderTimelineFilters(items) {
+    const filterBar = document.getElementById('projectTimelineFilters');
+    if (!filterBar) return;
+    const availableGroups = new Set(items.map(item => item.group));
+    if (availableGroups.size <= 1) {
+      filterBar.hidden = true;
+      filterBar.replaceChildren();
+      return;
+    }
+
+    const activeFilter =
+      this.timelineFilter && (this.timelineFilter === 'all' || availableGroups.has(this.timelineFilter))
+        ? this.timelineFilter
+        : 'all';
+    this.timelineFilter = activeFilter;
+
+    const defs = [
+      { id: 'all', label: 'All' },
+      { id: 'revision', label: 'Revisions' },
+      { id: 'chat', label: 'Chats' },
+      { id: 'analysis', label: 'Analysis' },
+      { id: 'memory', label: 'Memory' },
+      { id: 'knowledge', label: 'Knowledge' },
+    ];
+
+    filterBar.replaceChildren();
+    for (const def of defs) {
+      if (def.id !== 'all' && !availableGroups.has(def.id)) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `details-filter-pill${activeFilter === def.id ? ' active' : ''}`;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(activeFilter === def.id));
+      btn.textContent = window.i18nManager?.copy?.(def.label) ?? def.label;
+      btn.addEventListener('click', () => this.setTimelineFilter(def.id));
+      filterBar.appendChild(btn);
+    }
+    filterBar.hidden = false;
+  }
+
+  _renderTimelineEntries(items) {
+    const container = document.getElementById('projectTimelineList');
+    if (!container) return;
+
+    const countBadge = document.getElementById('projectTimelineCount');
+    if (countBadge) {
+      countBadge.textContent = String(items.length);
+      countBadge.hidden = items.length === 0;
+    }
+
+    this._renderTimelineFilters(items);
+    const activeFilter = this.timelineFilter || 'all';
+    const visible = activeFilter === 'all' ? items : items.filter(item => item.group === activeFilter);
+
+    container.textContent = '';
+    if (!visible.length) {
+      const empty = document.createElement('p');
+      empty.className = 'details-empty-note';
+      empty.textContent =
+        window.i18nManager?.copy?.('No recorded timeline activity yet.') ?? 'No recorded timeline activity yet.';
+      container.appendChild(empty);
+      return;
+    }
+
+    const ul = document.createElement('ul');
+    ul.className = 'details-timeline-list';
+    for (const entry of visible.slice(0, 15)) {
+      const li = document.createElement('li');
+      li.className = 'details-timeline-item';
+      li.dataset.tlKind = entry.group || 'revision';
+
+      const badge = document.createElement('strong');
+      badge.className = 'details-timeline-kind';
+      badge.textContent = `[${entry.kind}] `;
+
+      const text = document.createElement('span');
+      text.className = 'details-timeline-text';
+      text.textContent = entry.label;
+
+      li.append(badge, text);
+
+      const formattedTime = this._formatCompactDetailsTime(entry.time);
+      if (formattedTime) {
+        const timeEl = document.createElement('span');
+        timeEl.className = 'details-timeline-time';
+        timeEl.textContent = formattedTime;
+        li.appendChild(timeEl);
+      }
+
+      ul.appendChild(li);
+    }
+    container.appendChild(ul);
+  }
+
   /**
    * Render unified Research Timeline (revisions + linked chats/analyses + separate memory and knowledge records)
    * inside the Details Panel.
@@ -6334,20 +6446,24 @@ System Information:
     const items = [];
     for (const rev of revsRes?.revisions || []) {
       items.push({
+        group: 'revision',
         kind: 'Revision',
         label: `v${rev.version} · ${rev.name || targetId} (${rev.fileCount ?? 0} files)`,
         time: rev.lastModified || '',
       });
     }
     for (const link of histRes?.linked || []) {
+      const isSession = link.kind === 'session';
       items.push({
-        kind: link.kind === 'session' ? 'Chat' : 'Analysis',
+        group: isSession ? 'chat' : 'analysis',
+        kind: isSession ? 'Chat' : 'Analysis',
         label: link.record_id,
-        time: '',
+        time: link.updatedAt || link.createdAt || '',
       });
     }
     for (const mem of memRes?.memories || []) {
       items.push({
+        group: 'memory',
         kind: `Memory (${mem.category})`,
         label: mem.content,
         time: mem.updatedAt || '',
@@ -6356,38 +6472,21 @@ System Information:
 
     for (const entry of knowledgeRes?.memories || []) {
       items.push({
+        group: 'knowledge',
         kind: `Knowledge (${entry.entryType || entry.category})`,
         label: entry.title || entry.summary || entry.content,
         time: entry.updatedAt || '',
       });
     }
 
-    this.renderProjectKnowledgeList(targetId).catch(() => {});
-    container.textContent = '';
-    if (!items.length) {
-      const empty = document.createElement('p');
-      empty.style.opacity = '0.75';
-      empty.textContent = 'No recorded timeline activity yet.';
-      container.appendChild(empty);
-      return;
+    if (this._timelineProjectId !== targetId) {
+      this._timelineProjectId = targetId;
+      this.timelineFilter = 'all';
     }
+    this._timelineEntries = items;
 
-    const ul = document.createElement('ul');
-    ul.style.paddingLeft = '16px';
-    ul.style.margin = '4px 0';
-    for (const entry of items.slice(0, 15)) {
-      const li = document.createElement('li');
-      li.style.fontSize = '12px';
-      li.style.marginBottom = '4px';
-      const badge = document.createElement('strong');
-      badge.textContent = `[${entry.kind}] `;
-      const text = document.createElement('span');
-      text.textContent = entry.label;
-      li.appendChild(badge);
-      li.appendChild(text);
-      ul.appendChild(li);
-    }
-    container.appendChild(ul);
+    this.renderProjectKnowledgeList(targetId).catch(() => {});
+    this._renderTimelineEntries(items);
   }
 
   async renderProjectKnowledgeList(projectId = null, query = null) {
@@ -6421,29 +6520,68 @@ System Information:
       : await api.listLongTermMemories({ domain: 'knowledge', projectId: targetId, limit: 30 });
     if (this.currentProject?.id && this.currentProject.id !== targetId) return;
     const entries = Array.isArray(res?.memories) ? res.memories : [];
+
+    const countBadge = document.getElementById('projectKnowledgeCount');
+    if (countBadge) {
+      countBadge.textContent = String(entries.length);
+      countBadge.hidden = entries.length === 0;
+    }
+
     container.textContent = '';
     if (!entries.length) {
       const empty = document.createElement('p');
-      empty.style.cssText = 'opacity:0.75;font-size:12px;margin:4px 0;';
-      empty.textContent = effectiveQuery ? 'No matching project knowledge.' : 'No project knowledge entries yet.';
+      empty.className = 'details-empty-note';
+      empty.textContent = effectiveQuery
+        ? (window.i18nManager?.copy?.('No matching project knowledge.') ?? 'No matching project knowledge.')
+        : (window.i18nManager?.copy?.('No project knowledge entries yet.') ?? 'No project knowledge entries yet.');
       container.appendChild(empty);
       return;
     }
     for (const item of entries) {
-      const row = document.createElement('div');
-      row.style.cssText =
-        'padding:6px 8px;margin-bottom:6px;border:1px solid var(--border-color,#444);border-radius:6px;font-size:12px;cursor:pointer;';
-      const head = document.createElement('div');
-      head.style.fontWeight = '600';
-      head.textContent = `[${item.entryType || item.category}] ${item.title || item.content.slice(0, 50)}`;
-      const sum = document.createElement('div');
-      sum.style.cssText = 'opacity:0.8;margin-top:2px;';
-      sum.textContent = (item.summary || item.content).slice(0, 120);
-      row.append(head, sum);
-      row.addEventListener('click', () => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'details-kb-card';
+
+      const kindRaw = String(item.entryType || item.category || 'note');
+      const top = document.createElement('div');
+      top.className = 'details-kb-card-top';
+
+      const badge = document.createElement('span');
+      badge.className = 'details-kb-badge';
+      badge.dataset.kind = kindRaw.toLowerCase();
+      badge.textContent = kindRaw;
+      top.appendChild(badge);
+
+      const dateStr = this._formatCompactDetailsTime(item.updatedAt || item.createdAt);
+      if (dateStr) {
+        const dateEl = document.createElement('span');
+        dateEl.className = 'details-kb-date';
+        dateEl.textContent = dateStr;
+        top.appendChild(dateEl);
+      }
+
+      const openIcon = document.createElement('i');
+      openIcon.className = 'fa-solid fa-chevron-right details-kb-open-icon';
+      openIcon.setAttribute('aria-hidden', 'true');
+      top.appendChild(openIcon);
+
+      const title = document.createElement('div');
+      title.className = 'details-kb-title';
+      title.textContent = item.title || String(item.content || '').slice(0, 72);
+
+      const summaryText = String(item.summary || item.content || '').trim();
+      card.append(top, title);
+      if (summaryText && summaryText !== title.textContent) {
+        const sum = document.createElement('div');
+        sum.className = 'details-kb-summary';
+        sum.textContent = summaryText;
+        card.appendChild(sum);
+      }
+
+      card.addEventListener('click', () => {
         api.openKnowledgeBaseManager?.({ projectId: targetId, itemId: item.id });
       });
-      container.appendChild(row);
+      container.appendChild(card);
     }
   }
 
@@ -6794,6 +6932,213 @@ Built with ❤️ for the bioinformatics community.
     }
 
     console.log('✅ Sidebar splitter initialized successfully');
+  }
+
+  /**
+   * Compute min/max horizontal bounds for the draggable Details Panel.
+   */
+  getDetailsPanelWidthBounds() {
+    const contentBody = document.querySelector('.content-body');
+    const containerWidth = contentBody?.clientWidth || window.innerWidth || 1000;
+    const minWidth = 240;
+    const maxByRatio = Math.floor(containerWidth * 0.58);
+    const maxByRemaining = containerWidth > 540 ? containerWidth - 260 : maxByRatio;
+    const maxWidth = Math.max(minWidth, Math.min(620, maxByRatio, maxByRemaining));
+    return { minWidth, maxWidth };
+  }
+
+  /**
+   * Apply a width (or restore the persisted width) to the Details Panel, clamped to safe bounds.
+   */
+  applyDetailsPanelWidth(requestedWidth = null, persist = false) {
+    const detailsPanel = document.getElementById('detailsPanel');
+    const splitter = document.getElementById('detailsSplitter');
+    if (!detailsPanel) return null;
+
+    let target = requestedWidth;
+    if (target === null) {
+      const saved =
+        typeof localStorage !== 'undefined' ? localStorage.getItem('projectManager_detailsPanelWidth') : null;
+      if (!saved) {
+        if (splitter) {
+          const { minWidth, maxWidth } = this.getDetailsPanelWidthBounds();
+          splitter.setAttribute('aria-valuemin', String(minWidth));
+          splitter.setAttribute('aria-valuemax', String(maxWidth));
+          if (detailsPanel.offsetWidth) {
+            splitter.setAttribute('aria-valuenow', String(detailsPanel.offsetWidth));
+          }
+        }
+        return null;
+      }
+      target = parseFloat(saved);
+    }
+
+    if (!Number.isFinite(target)) return null;
+    const { minWidth, maxWidth } = this.getDetailsPanelWidthBounds();
+    const clamped = Math.round(Math.max(minWidth, Math.min(maxWidth, target)));
+    detailsPanel.style.width = `${clamped}px`;
+    detailsPanel.style.flexBasis = `${clamped}px`;
+
+    if (splitter) {
+      splitter.setAttribute('aria-valuemin', String(minWidth));
+      splitter.setAttribute('aria-valuemax', String(maxWidth));
+      splitter.setAttribute('aria-valuenow', String(clamped));
+    }
+
+    if (persist && typeof localStorage !== 'undefined') {
+      localStorage.setItem('projectManager_detailsPanelWidth', `${clamped}px`);
+    }
+    return clamped;
+  }
+
+  /**
+   * Initialize the draggable left splitter for the Details Panel.
+   */
+  initializeDetailsSplitter() {
+    const splitter = document.getElementById('detailsSplitter');
+    const detailsPanel = document.getElementById('detailsPanel');
+    if (!splitter || !detailsPanel || splitter.dataset.splitterBound === '1') return;
+    splitter.dataset.splitterBound = '1';
+
+    let isResizing = false;
+    let startX = 0;
+    let startWidth = 0;
+
+    const getClientX = event =>
+      typeof event.clientX === 'number' ? event.clientX : (event.touches?.[0]?.clientX ?? 0);
+
+    const startResize = event => {
+      if (detailsPanel.hidden) return;
+      isResizing = true;
+      startX = getClientX(event);
+      startWidth =
+        detailsPanel.offsetWidth ||
+        parseFloat(detailsPanel.style.width) ||
+        parseFloat(getComputedStyle(detailsPanel).width) ||
+        320;
+
+      splitter.classList.add('active');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+      event.preventDefault();
+    };
+
+    const doResize = event => {
+      if (!isResizing) return;
+      const currentX = getClientX(event);
+      // Dragging the left edge of a right-hand panel to the left widens it.
+      const deltaX = startX - currentX;
+      this.applyDetailsPanelWidth(startWidth + deltaX, false);
+      event.preventDefault();
+    };
+
+    const stopResize = () => {
+      if (!isResizing) return;
+      isResizing = false;
+      splitter.classList.remove('active');
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+
+      const finalWidth = detailsPanel.offsetWidth || parseFloat(detailsPanel.style.width);
+      if (Number.isFinite(finalWidth) && finalWidth > 0) {
+        this.applyDetailsPanelWidth(finalWidth, true);
+      }
+      window.dispatchEvent(new Event('resize'));
+    };
+
+    const resetWidth = () => {
+      splitter.classList.add('auto-resetting');
+      detailsPanel.style.transition = 'width 0.25s ease, flex-basis 0.25s ease';
+      detailsPanel.style.width = '';
+      detailsPanel.style.flexBasis = '';
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('projectManager_detailsPanelWidth');
+      }
+      window.dispatchEvent(new Event('resize'));
+      setTimeout(() => {
+        detailsPanel.style.transition = '';
+        splitter.classList.remove('auto-resetting');
+      }, 260);
+    };
+
+    splitter.addEventListener('mousedown', startResize);
+    document.addEventListener('mousemove', doResize);
+    document.addEventListener('mouseup', stopResize);
+
+    splitter.addEventListener('touchstart', startResize, { passive: false });
+    document.addEventListener('touchmove', doResize, { passive: false });
+    document.addEventListener('touchend', stopResize);
+
+    splitter.addEventListener('dblclick', resetWidth);
+
+    splitter.addEventListener('keydown', event => {
+      const step = 16;
+      let delta = 0;
+      if (event.key === 'ArrowLeft') delta = step;
+      else if (event.key === 'ArrowRight') delta = -step;
+      else if (event.key === 'Home') {
+        event.preventDefault();
+        resetWidth();
+        return;
+      } else {
+        return;
+      }
+
+      event.preventDefault();
+      const currentWidth =
+        detailsPanel.offsetWidth ||
+        parseFloat(detailsPanel.style.width) ||
+        parseFloat(getComputedStyle(detailsPanel).width) ||
+        320;
+      this.applyDetailsPanelWidth(currentWidth + delta, true);
+      window.dispatchEvent(new Event('resize'));
+    });
+
+    window.addEventListener('resize', () => {
+      if (this.detailsOpen && detailsPanel.style.width) {
+        this.applyDetailsPanelWidth(parseFloat(detailsPanel.style.width), false);
+      }
+    });
+
+    this.applyDetailsPanelWidth();
+  }
+
+  toggleDetailsSection(sectionId) {
+    const section = document.querySelector(`.details-section[data-section-id="${sectionId}"]`);
+    if (!section) return;
+    const collapsed = section.classList.toggle('collapsed');
+    const toggle = section.querySelector('.details-section-toggle');
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const stored = JSON.parse(localStorage.getItem('projectManager_detailsCollapsedSections') || '[]');
+        const set = new Set(Array.isArray(stored) ? stored : []);
+        if (collapsed) set.add(sectionId);
+        else set.delete(sectionId);
+        localStorage.setItem('projectManager_detailsCollapsedSections', JSON.stringify([...set]));
+      } catch {
+        // Ignore storage parse failures
+      }
+    }
+  }
+
+  restoreDetailsSectionStates() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const stored = JSON.parse(localStorage.getItem('projectManager_detailsCollapsedSections') || '[]');
+      if (!Array.isArray(stored)) return;
+      for (const sectionId of stored) {
+        const section = document.querySelector(`.details-section[data-section-id="${sectionId}"]`);
+        if (!section) continue;
+        section.classList.add('collapsed');
+        const toggle = section.querySelector('.details-section-toggle');
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
+      }
+    } catch {
+      // Ignore storage parse failures
+    }
   }
 
   /**
@@ -7857,17 +8202,188 @@ FEATURES             Location/Qualifiers
     const selection = document.getElementById('selectionInfo');
     if (!selection) return;
     const selected = this.currentProject.files.filter(file => this.selectedFiles.has(file.id));
-    if (!selected.length) {
-      selection.innerHTML = '<p data-i18n-copy>No files selected</p>';
-    } else {
-      const size = selected.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
-      const label = document.createElement('strong');
-      if (selected.length === 1) label.textContent = selected[0].name;
-      else if (window.i18nManager) {
-        window.i18nManager.bindMessage(label, '{{count}} files selected', { count: selected.length });
-      } else label.textContent = `${selected.length} files selected`;
-      selection.replaceChildren(label, document.createElement('br'), this.formatFileSize(size));
+
+    const badge = document.getElementById('selectionCountBadge');
+    if (badge) {
+      badge.textContent = String(selected.length);
+      badge.hidden = selected.length === 0;
     }
+    const clearBtn = document.getElementById('detailsClearSelectionBtn');
+    if (clearBtn) {
+      clearBtn.disabled = selected.length === 0;
+    }
+
+    if (!selected.length) {
+      const empty = document.createElement('p');
+      empty.className = 'details-empty-note';
+      empty.setAttribute('data-i18n-copy', '');
+      empty.textContent = window.i18nManager?.copy?.('No files selected') ?? 'No files selected';
+      selection.replaceChildren(empty);
+      return;
+    }
+
+    const t = (text, vars) => (window.i18nManager?.copy ? window.i18nManager.copy(text, vars) : text);
+
+    if (selected.length === 1) {
+      const file = selected[0];
+      const fileTypeKey = file.type || this.detectFileType(file.name);
+      const typeInfo = this.fileTypes?.[fileTypeKey];
+      const missing = file.fileExists === false;
+      const isInternal = file.locationKind === 'internal';
+      const card = document.createElement('div');
+      card.className = 'details-file-card';
+
+      const header = document.createElement('div');
+      header.className = 'details-file-header';
+
+      const icon = document.createElement('span');
+      icon.className = 'file-icon-small';
+      icon.style.setProperty(
+        '--file-color',
+        missing ? 'var(--pm-danger)' : typeInfo?.color || 'var(--pm-text-secondary)'
+      );
+      icon.textContent = missing ? '!' : typeInfo?.icon || 'FILE';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'details-file-title-wrap';
+
+      const nameEl = document.createElement('strong');
+      nameEl.className = 'details-file-name';
+      nameEl.textContent = file.name;
+      nameEl.title = file.name;
+
+      const pills = document.createElement('div');
+      pills.className = 'details-file-pills';
+
+      const typePill = document.createElement('span');
+      typePill.className = 'details-pill';
+      typePill.textContent = String(fileTypeKey || 'unknown').toUpperCase();
+      pills.appendChild(typePill);
+
+      const statusPill = document.createElement('span');
+      statusPill.className = `details-pill${missing ? ' missing' : isInternal ? ' internal' : ''}`;
+      statusPill.textContent = missing ? t('Missing') : isInternal ? t('Project file') : t('External');
+      pills.appendChild(statusPill);
+
+      titleWrap.append(nameEl, pills);
+      header.append(icon, titleWrap);
+
+      const meta = document.createElement('dl');
+      meta.className = 'details-meta-grid';
+      const folderLabel = Array.isArray(file.folder) && file.folder.length ? file.folder.join(' / ') : '/';
+      const rows = [
+        [t('Size'), this.formatFileSize(Number(file.size) || 0)],
+        [t('Folder'), folderLabel],
+      ];
+      if (file.modified) {
+        rows.push([t('Modified'), this.formatDate(file.modified)]);
+      }
+      if (file.path) {
+        rows.push([t('Path'), file.path]);
+      }
+      for (const [k, v] of rows) {
+        const dt = document.createElement('dt');
+        dt.textContent = k;
+        const dd = document.createElement('dd');
+        dd.textContent = v;
+        dd.title = v;
+        meta.append(dt, dd);
+      }
+
+      const quickBar = document.createElement('div');
+      quickBar.className = 'details-file-quick-bar';
+
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'btn btn-sm';
+      openBtn.disabled = missing;
+      openBtn.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span></span>`;
+      openBtn.querySelector('span').textContent = t('Open');
+      openBtn.addEventListener('click', () => this.openFileInMainWindow?.(file.id));
+
+      const previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
+      previewBtn.className = 'btn btn-sm';
+      previewBtn.disabled = missing;
+      previewBtn.innerHTML = `<i class="fa-regular fa-eye" aria-hidden="true"></i><span></span>`;
+      previewBtn.querySelector('span').textContent = t('Preview');
+      previewBtn.addEventListener('click', () => this.showFilePreview?.(file.id));
+
+      quickBar.append(openBtn, previewBtn);
+
+      if (file.absolutePath || file.path) {
+        const revealBtn = document.createElement('button');
+        revealBtn.type = 'button';
+        revealBtn.className = 'btn btn-sm';
+        revealBtn.innerHTML = `<i class="fa-regular fa-folder-open" aria-hidden="true"></i><span></span>`;
+        revealBtn.querySelector('span').textContent = t('Reveal');
+        revealBtn.addEventListener('click', () => this.revealFileInExplorer?.(file.id));
+        quickBar.appendChild(revealBtn);
+      }
+
+      card.append(header, meta, quickBar);
+      selection.replaceChildren(card);
+      return;
+    }
+
+    const size = selected.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+    const multiCard = document.createElement('div');
+    multiCard.className = 'details-multi-card';
+
+    const multiHeader = document.createElement('div');
+    multiHeader.className = 'details-multi-header';
+
+    const label = document.createElement('strong');
+    if (window.i18nManager) {
+      window.i18nManager.bindMessage(label, '{{count}} files selected', { count: selected.length });
+    } else {
+      label.textContent = `${selected.length} files selected`;
+    }
+
+    const sizeEl = document.createElement('span');
+    sizeEl.className = 'details-multi-size';
+    sizeEl.textContent = this.formatFileSize(size);
+    multiHeader.append(label, sizeEl);
+
+    const typeCounts = new Map();
+    for (const file of selected) {
+      const key = String(file.type || this.detectFileType(file.name) || 'unknown').toUpperCase();
+      typeCounts.set(key, (typeCounts.get(key) || 0) + 1);
+    }
+    const chips = document.createElement('div');
+    chips.className = 'details-multi-chips';
+    for (const [typeName, typeCount] of [...typeCounts.entries()].sort((a, b) => b[1] - a[1])) {
+      const chip = document.createElement('span');
+      chip.className = 'details-pill';
+      chip.textContent = `${typeName} · ${typeCount}`;
+      chips.appendChild(chip);
+    }
+
+    const previewList = document.createElement('ul');
+    previewList.className = 'details-multi-preview';
+    const maxPreview = 4;
+    for (const file of selected.slice(0, maxPreview)) {
+      const li = document.createElement('li');
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'details-multi-preview-name';
+      nameSpan.textContent = file.name;
+      nameSpan.title = file.name;
+      const sizeSpan = document.createElement('span');
+      sizeSpan.className = 'details-multi-preview-size';
+      sizeSpan.textContent = this.formatFileSize(Number(file.size) || 0);
+      li.append(nameSpan, sizeSpan);
+      previewList.appendChild(li);
+    }
+    if (selected.length > maxPreview) {
+      const more = document.createElement('li');
+      more.className = 'details-multi-preview-more';
+      const remaining = selected.length - maxPreview;
+      more.textContent = window.i18nManager?.copy?.('+ {{count}} more', { count: remaining }) ?? `+ ${remaining} more`;
+      previewList.appendChild(more);
+    }
+
+    multiCard.append(multiHeader, chips, previewList);
+    selection.replaceChildren(multiCard);
   }
 
   updateDetailsPanel() {
@@ -7879,12 +8395,32 @@ FEATURES             Location/Qualifiers
     document.getElementById('fileTypesCount').textContent = Object.keys(stats.fileTypes).length;
     const distribution = document.getElementById('fileTypeDistribution');
     distribution.replaceChildren();
+    const total = Math.max(1, stats.totalFiles);
     for (const [type, count] of Object.entries(stats.fileTypes).sort((a, b) => b[1] - a[1])) {
+      const row = document.createElement('div');
+      row.className = 'details-dist-row';
+      const color = this.fileTypes?.[type]?.color || 'var(--pm-accent)';
+      row.style.setProperty('--type-color', color);
+      row.style.setProperty('--bar-pct', `${Math.max(4, Math.round((count / total) * 100))}%`);
+
+      const dot = document.createElement('span');
+      dot.className = 'details-dist-dot';
+      dot.setAttribute('aria-hidden', 'true');
+
       const name = document.createElement('dt');
       name.textContent = type.toUpperCase();
+
       const value = document.createElement('dd');
-      value.textContent = count;
-      distribution.append(name, value);
+      value.textContent = String(count);
+
+      const track = document.createElement('div');
+      track.className = 'details-dist-track';
+      const fill = document.createElement('span');
+      fill.className = 'details-dist-fill';
+      track.appendChild(fill);
+
+      row.append(dot, name, value, track);
+      distribution.appendChild(row);
     }
   }
 
@@ -7893,8 +8429,16 @@ FEATURES             Location/Qualifiers
     if (!detailsPanel) return;
     this.detailsOpen = !this.detailsOpen;
     detailsPanel.hidden = !this.detailsOpen;
+    const detailsSplitter = document.getElementById('detailsSplitter');
+    if (detailsSplitter) {
+      detailsSplitter.hidden = !this.detailsOpen;
+    }
     document.getElementById('detailsPanelToggle').checked = this.detailsOpen;
     document.getElementById('detailsButton').setAttribute('aria-pressed', String(this.detailsOpen));
+    if (this.detailsOpen) {
+      this.initializeDetailsSplitter();
+      this.applyDetailsPanelWidth();
+    }
     this.updateDetailsPanel();
     if (this.detailsOpen) this.renderProjectTimeline().catch(() => {});
     localStorage.setItem('projectManager-detailsPanel', this.detailsOpen ? 'open' : 'closed');

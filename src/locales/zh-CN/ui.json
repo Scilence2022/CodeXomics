@@ -4129,6 +4129,17 @@
     "Moving {{count}} files": "正在移动 {{count}} 个文件",
     "{{count}} files": "{{count}} 个文件",
     "FOLDER": "文件夹",
-    "Try a different search or filter.": "请尝试其他搜索关键词或筛选条件。"
+    "Try a different search or filter.": "请尝试其他搜索关键词或筛选条件。",
+    "Resize details panel": "调整详情面板宽度",
+    "External": "外部引用",
+    "Folder": "文件夹",
+    "Path": "路径",
+    "Reveal": "定位文件",
+    "Knowledge": "知识",
+    "+ {{count}} more": "另有 {{count}} 项",
+    "No recorded timeline activity yet.": "暂无科研时间线记录。",
+    "No matching project knowledge.": "未找到匹配的项目知识。",
+    "No project knowledge entries yet.": "暂无项目知识条目。",
+    "Filter research timeline": "筛选科研时间线"
   }
 }

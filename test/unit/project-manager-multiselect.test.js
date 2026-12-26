@@ -420,4 +420,139 @@ describe('Project Manager multi-select and file management UX', () => {
     window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 5, clientY: 5 }));
     expect(manager.selectedFiles.size).toBe(0);
   });
+
+  it('places the selection action bar below the file view container so file positions never shift downward', () => {
+    const pane = document.querySelector('.content-body > .file-view-pane');
+    expect(pane).not.toBeNull();
+    const fileView = pane.querySelector('#fileViewContainer');
+    const bar = pane.querySelector('#selectionActionBar');
+    expect(fileView).not.toBeNull();
+    expect(bar).not.toBeNull();
+    // Selection action bar must appear after #fileViewContainer in DOM order
+    expect(fileView.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('supports draggable, keyboard-accessible, and persistent Details Panel left splitter', () => {
+    localStorage.removeItem('projectManager_detailsPanelWidth');
+    const detailsPanel = document.getElementById('detailsPanel');
+    const splitter = document.getElementById('detailsSplitter');
+    const contentBody = document.querySelector('.content-body');
+    Object.defineProperty(contentBody, 'clientWidth', { configurable: true, value: 1000 });
+
+    expect(detailsPanel.hidden).toBe(true);
+    expect(splitter.hidden).toBe(true);
+
+    // Opening Details Panel reveals both panel and splitter
+    manager.toggleDetailsPanel();
+    expect(detailsPanel.hidden).toBe(false);
+    expect(splitter.hidden).toBe(false);
+
+    // Drag left by 100px from 300px -> widens to 400px
+    Object.defineProperty(detailsPanel, 'offsetWidth', { configurable: true, value: 300 });
+    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 700 }));
+    expect(splitter.classList.contains('active')).toBe(true);
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 600 }));
+    expect(detailsPanel.style.width).toBe('400px');
+
+    Object.defineProperty(detailsPanel, 'offsetWidth', { configurable: true, value: 400 });
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    expect(splitter.classList.contains('active')).toBe(false);
+    expect(localStorage.getItem('projectManager_detailsPanelWidth')).toBe('400px');
+
+    // Drag right past minimum clamps at 240px
+    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 600 }));
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 900 }));
+    expect(detailsPanel.style.width).toBe('240px');
+    Object.defineProperty(detailsPanel, 'offsetWidth', { configurable: true, value: 240 });
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    expect(localStorage.getItem('projectManager_detailsPanelWidth')).toBe('240px');
+
+    // Keyboard ArrowLeft widens by 16px, ArrowRight narrows by 16px, Home resets
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' }));
+    expect(detailsPanel.style.width).toBe('256px');
+    Object.defineProperty(detailsPanel, 'offsetWidth', { configurable: true, value: 256 });
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
+    expect(detailsPanel.style.width).toBe('240px');
+
+    // Double-click resets custom width and clears persistence
+    splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(detailsPanel.style.width).toBe('');
+    expect(localStorage.getItem('projectManager_detailsPanelWidth')).toBeNull();
+
+    // Closing Details Panel hides the splitter again
+    manager.toggleDetailsPanel();
+    expect(detailsPanel.hidden).toBe(true);
+    expect(splitter.hidden).toBe(true);
+  });
+
+  it('renders rich Selection Info, proportional statistics, collapsible sections, and filterable Research Timeline', async () => {
+    localStorage.removeItem('projectManager_detailsCollapsedSections');
+    api.listProjectRevisions = vi.fn().mockResolvedValue({
+      revisions: [{ version: 3, name: 'Genomics Study', fileCount: 4, lastModified: '2026-04-01T10:00:00Z' }],
+    });
+    api.getProjectHistory = vi.fn().mockResolvedValue({
+      linked: [{ kind: 'session', record_id: 'chat-42', updatedAt: '2026-04-02T10:00:00Z' }],
+    });
+    api.listLongTermMemories = vi.fn().mockImplementation(async ({ domain }) => ({
+      success: true,
+      memories:
+        domain === 'knowledge'
+          ? [{ id: 'kb-1', entryType: 'finding', title: 'dapA clone result', summary: 'Verified insert.' }]
+          : [{ id: 'mem-1', category: 'fact', content: 'Use PBR322 backbone' }],
+    }));
+    api.openKnowledgeBaseManager = vi.fn();
+
+    manager.toggleDetailsPanel();
+    // Single-file rich metadata card
+    manager.selectFile('f1', false, false);
+    const selectionInfo = document.getElementById('selectionInfo');
+    expect(selectionInfo.querySelector('.details-file-card')).not.toBeNull();
+    expect(selectionInfo.textContent).toContain('alpha.fasta');
+    expect(selectionInfo.textContent).toContain('Project file');
+    expect(document.getElementById('selectionCountBadge').textContent).toBe('1');
+    expect(document.getElementById('detailsClearSelectionBtn').disabled).toBe(false);
+
+    // Multi-file summary card with breakdown chips and file preview
+    manager.selectFile('f2', true, false);
+    manager.selectFile('f3', true, false);
+    expect(selectionInfo.querySelector('.details-multi-card')).not.toBeNull();
+    expect(selectionInfo.textContent).toContain('3 files selected');
+    expect(selectionInfo.querySelectorAll('.details-multi-preview li')).toHaveLength(3);
+
+    // Proportional distribution bars in Project Statistics
+    const distRows = document.querySelectorAll('#fileTypeDistribution .details-dist-row');
+    expect(distRows.length).toBeGreaterThan(0);
+    expect(distRows[0].querySelector('.details-dist-fill')).not.toBeNull();
+
+    // Collapsible sections persist to localStorage
+    manager.toggleDetailsSection('statistics');
+    const statsSection = document.querySelector('.details-section[data-section-id="statistics"]');
+    expect(statsSection.classList.contains('collapsed')).toBe(true);
+    expect(statsSection.querySelector('.details-section-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(JSON.parse(localStorage.getItem('projectManager_detailsCollapsedSections'))).toContain('statistics');
+    manager.toggleDetailsSection('statistics');
+    expect(statsSection.classList.contains('collapsed')).toBe(false);
+
+    // Filterable Research Timeline + styled Knowledge cards
+    await manager.renderProjectTimeline(project.id);
+    const filterBar = document.getElementById('projectTimelineFilters');
+    expect(filterBar.hidden).toBe(false);
+    expect(document.getElementById('projectTimelineCount').textContent).toBe('4');
+    expect(document.querySelectorAll('#projectTimelineList .details-timeline-item')).toHaveLength(4);
+
+    manager.setTimelineFilter('revision');
+    const revItems = document.querySelectorAll('#projectTimelineList .details-timeline-item');
+    expect(revItems).toHaveLength(1);
+    expect(revItems[0].textContent).toContain('[Revision]');
+
+    manager.setTimelineFilter('all');
+    expect(document.querySelectorAll('#projectTimelineList .details-timeline-item')).toHaveLength(4);
+
+    await manager.renderProjectKnowledgeList(project.id, '');
+    const kbCards = document.querySelectorAll('#projectKnowledgeList .details-kb-card');
+    expect(kbCards).toHaveLength(1);
+    expect(document.getElementById('projectKnowledgeCount').textContent).toBe('1');
+    kbCards[0].click();
+    expect(api.openKnowledgeBaseManager).toHaveBeenCalledWith({ projectId: project.id, itemId: 'kb-1' });
+  });
 });
