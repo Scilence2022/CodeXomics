@@ -123,6 +123,11 @@ describe('citation reader', () => {
     await import('../../src/renderer/modules/CitationToolbar.js');
     const tab = { id: 7, reader: { url: 'https://example.org/', loading: true } };
     window.renderCitationToolbar(tab);
+    const ask = document.querySelector('[data-action=ask]');
+    expect(ask.querySelector('i').classList.contains('fa-file-circle-question')).toBe(true);
+    expect(ask.getAttribute('aria-label')).toBe('Ask AI about this page');
+    ask.click();
+    expect(action).toHaveBeenCalledWith('reader', 7, expect.objectContaining({ action: 'ask' }));
     const input = document.querySelector('input');
     input.focus();
     input.value = 'PMID:123';

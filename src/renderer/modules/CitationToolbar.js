@@ -72,7 +72,7 @@
   button('structure', 'cube', 'Open in 3D viewer');
   button('library', 'star', 'Save or open references');
   button('databases', 'database', 'Databases');
-  button('ask', 'robot', 'Ask AI');
+  button('ask', 'file-circle-question', 'Ask AI about this page');
   button('external', 'arrow-up-right-from-square', 'Open in external browser');
   button('source', 'dna', 'Return to source genome');
   library.onclick = async () => {

@@ -219,7 +219,11 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     // A new revision at the same path invalidates both a pinned turn and the saved selection.
     const pin = await view.evaluate(() => window.workspaceChatHost.chatManager.captureTurnWorkspaceTarget());
     await fs.writeFile(fixture, '>fixture\nTGCA\n');
-    const reloaded = await originalView.evaluate(file => window.genomeBrowser.fileManager.loadFile(file), fixture);
+    // Use a window-bound import to load the new revision of the already open file.
+    const reloaded = await originalView.evaluate(
+      file => window.genomeBrowser.fileManager.loadFile(file, { reportErrors: false }),
+      fixture
+    );
     expect(reloaded.success).toBe(true);
     await expect(view.locator('#workspaceScopeHint')).toContainText('Selection unavailable');
     const stale = await view.evaluate(
