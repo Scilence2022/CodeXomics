@@ -300,10 +300,20 @@ class CloningArtifactStore {
       };
     }
 
-    if ((ref.geneName || ref.featureName) && (ref.start !== undefined || ref.end !== undefined)) {
+    const clusterGenes = this._extractClusterGeneNames(ref);
+    if ((ref.geneName || ref.featureName || clusterGenes) && (ref.start !== undefined || ref.end !== undefined)) {
+      const label = clusterGenes ? clusterGenes.join(', ') : ref.geneName || ref.featureName;
       throw new Error(
-        `Ambiguous SequenceRef: specify either geneName/featureName ("${ref.geneName || ref.featureName}") OR explicit start/end coordinates (${ref.start ?? ''}..${ref.end ?? ''}), not both. Omit geneName to extract a genomic region/operon, or use upstreamBp/downstreamBp to extend a single gene.`
+        `Ambiguous SequenceRef: specify either geneName/geneNames/featureName ("${label}") OR explicit start/end coordinates (${ref.start ?? ''}..${ref.end ?? ''}), not both. Omit geneName to extract a genomic region/operon, or use upstreamBp/downstreamBp to extend genes.`
       );
+    }
+
+    if (clusterGenes) {
+      return this._resolveGeneCluster(app, clusterGenes, ref.chromosome, {
+        upstreamBp: Number(ref.upstreamBp) || 0,
+        downstreamBp: Number(ref.downstreamBp) || 0,
+        name: ref.name,
+      });
     }
 
     if (ref.geneName || ref.featureName) {
@@ -395,10 +405,24 @@ class CloningArtifactStore {
       sourceFeatures: { [parsed.name]: { topology: parsed.topology } },
     };
 
-    if ((ref.geneName || ref.featureName) && (ref.start !== undefined || ref.end !== undefined)) {
+    const clusterGenes = this._extractClusterGeneNames(ref);
+    if ((ref.geneName || ref.featureName || clusterGenes) && (ref.start !== undefined || ref.end !== undefined)) {
+      const label = clusterGenes ? clusterGenes.join(', ') : ref.geneName || ref.featureName;
       throw new Error(
-        `Ambiguous SequenceRef: specify either geneName/featureName ("${ref.geneName || ref.featureName}") OR explicit start/end coordinates (${ref.start ?? ''}..${ref.end ?? ''}), not both. Omit geneName to extract a genomic region/operon, or use upstreamBp/downstreamBp to extend a single gene.`
+        `Ambiguous SequenceRef: specify either geneName/geneNames/featureName ("${label}") OR explicit start/end coordinates (${ref.start ?? ''}..${ref.end ?? ''}), not both. Omit geneName to extract a genomic region/operon, or use upstreamBp/downstreamBp to extend genes.`
       );
+    }
+
+    if (clusterGenes) {
+      const resolvedCluster = this._resolveGeneCluster(virtualApp, clusterGenes, parsed.name, {
+        upstreamBp: Number(ref.upstreamBp) || 0,
+        downstreamBp: Number(ref.downstreamBp) || 0,
+        name: ref.name,
+      });
+      return {
+        ...resolvedCluster,
+        sourceFilePath: filePath,
+      };
     }
 
     if (ref.geneName || ref.featureName) {
@@ -626,7 +650,21 @@ class CloningArtifactStore {
     };
   }
 
-  _resolveGeneFeature(app, geneName, preferredChromosome = null, { upstreamBp = 0, downstreamBp = 0 } = {}) {
+  _extractClusterGeneNames(ref) {
+    if (!ref || typeof ref !== 'object') return null;
+    if (Array.isArray(ref.geneNames) && ref.geneNames.length > 0) {
+      const cleaned = ref.geneNames.map(v => String(v || '').trim()).filter(Boolean);
+      return cleaned.length > 0 ? cleaned : null;
+    }
+    const startGene = ref.startGene || ref.fromGene;
+    const endGene = ref.endGene || ref.toGene;
+    if (startGene && endGene) {
+      return [String(startGene).trim(), String(endGene).trim()].filter(Boolean);
+    }
+    return null;
+  }
+
+  _findAnnotationFeature(app, geneName, preferredChromosome = null) {
     const query = String(geneName || '').trim().toLowerCase();
     const annotations = app?.currentAnnotations || {};
     const chromosomes = preferredChromosome ? [preferredChromosome] : Object.keys(annotations);
@@ -648,6 +686,99 @@ class CloningArtifactStore {
       }
       if (found && String(found.type || '').toUpperCase() === 'CDS') break;
     }
+    return { found, foundChr };
+  }
+
+  _resolveGeneCluster(app, geneNames, preferredChromosome = null, { upstreamBp = 0, downstreamBp = 0, name = null } = {}) {
+    if (!Array.isArray(geneNames) || geneNames.length === 0) {
+      throw new Error('geneNames must contain at least one gene name.');
+    }
+    if (geneNames.length === 1) {
+      return this._resolveGeneFeature(app, geneNames[0], preferredChromosome, { upstreamBp, downstreamBp });
+    }
+
+    const matches = [];
+    const missing = [];
+    for (const gene of geneNames) {
+      const { found, foundChr } = this._findAnnotationFeature(app, gene, preferredChromosome);
+      if (!found || !foundChr) {
+        missing.push(gene);
+      } else {
+        matches.push({ query: gene, feature: found, chromosome: foundChr });
+      }
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `Could not locate gene(s) ${missing.map(g => `"${g}"`).join(', ')} in the genome annotations.`
+      );
+    }
+
+    const chromosomes = [...new Set(matches.map(m => m.chromosome))];
+    if (chromosomes.length > 1) {
+      throw new Error(
+        `Gene cluster spans multiple chromosomes (${chromosomes.join(', ')}); specify genes on a single chromosome/record.`
+      );
+    }
+    const foundChr = chromosomes[0];
+    const fullSeq = app?.currentSequence?.[foundChr];
+    if (!fullSeq) throw new Error(`Sequence for chromosome "${foundChr}" is unavailable.`);
+
+    const clusterStart = Math.max(1, Math.min(...matches.map(m => Number(m.feature.start))));
+    const clusterEnd = Math.min(fullSeq.length, Math.max(...matches.map(m => Number(m.feature.end))));
+    const isReverse = matches.every(m => m.feature.strand === -1 || m.feature.strand === '-');
+    const regionStart = Math.max(1, isReverse ? clusterStart - downstreamBp : clusterStart - upstreamBp);
+    const regionEnd = Math.min(fullSeq.length, isReverse ? clusterEnd + upstreamBp : clusterEnd + downstreamBp);
+
+    let seq = fullSeq.slice(regionStart - 1, regionEnd).toUpperCase();
+    const Cloning =
+      typeof window !== 'undefined' && window.CloningOperations
+        ? window.CloningOperations
+        : typeof require === 'function'
+          ? require('../CloningOperations')
+          : null;
+    if (isReverse && Cloning) {
+      seq = Cloning.reverseComplement(seq);
+    }
+
+    const allFeatures = app?.currentAnnotations?.[foundChr] || [];
+    const mappedFeatures = allFeatures
+      .filter(f => Number(f.start) >= regionStart && Number(f.end) <= regionEnd)
+      .map(f => {
+        const fStart = Number(f.start);
+        const fEnd = Number(f.end);
+        const fStrand = f.strand === -1 || f.strand === '-' ? -1 : 1;
+        return {
+          ...f,
+          start: isReverse ? regionEnd - fEnd + 1 : fStart - regionStart + 1,
+          end: isReverse ? regionEnd - fStart + 1 : fEnd - regionStart + 1,
+          strand: isReverse ? -fStrand : fStrand,
+          qualifiers: f.qualifiers ? { ...f.qualifiers } : {},
+        };
+      });
+
+    const clusterLabel =
+      name ||
+      matches
+        .map(m => m.feature.name || m.feature.qualifiers?.gene || m.feature.qualifiers?.locus_tag || m.query)
+        .join('_');
+
+    return {
+      sequence: seq,
+      topology: 'linear',
+      name: clusterLabel,
+      chromosome: foundChr,
+      genomicStart: regionStart,
+      genomicEnd: regionEnd,
+      geneStrand: isReverse ? '-' : '+',
+      clusterGenes: matches.map(m => m.feature.name || m.feature.qualifiers?.gene || m.query),
+      features: mappedFeatures,
+      sourceType: 'gene_cluster',
+      sourceId: `${foundChr}:${regionStart}-${regionEnd}`,
+    };
+  }
+
+  _resolveGeneFeature(app, geneName, preferredChromosome = null, { upstreamBp = 0, downstreamBp = 0 } = {}) {
+    const { found, foundChr } = this._findAnnotationFeature(app, geneName, preferredChromosome);
 
     if (!found || !foundChr) {
       throw new Error(`Could not locate gene/feature "${geneName}" in the loaded genome annotations.`);

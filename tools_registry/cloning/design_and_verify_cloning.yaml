@@ -44,16 +44,21 @@ parameters:
       type: string
       description: 'Convenience alias: absolute path to a local/project plasmid GenBank (.gb/.gbk) or FASTA file.'
     insert:
-      description: 'Insert SequenceRef ({ filePath + geneName, geneName, chromosome, constructId, or sequence }). Supports { filePath: "/path/to/genome.gbk", geneName: "lysC" } directly.'
+      description: 'Insert SequenceRef ({ filePath + geneName, filePath + geneNames, filePath + start/end, geneName, geneNames, chromosome, constructId, or sequence }; optional upstreamBp/downstreamBp). Supports single genes ({ filePath: "/path/to/genome.gbk", geneName: "lysC" }), contiguous operons/gene clusters ({ filePath: "/path/to/genome.gbk", geneNames: ["thrA", "thrB", "thrC"] }), or coordinate spans ({ filePath, start, end }) directly without opening tabs.'
       oneOf:
         - type: string
         - type: object
     insertFilePath:
       type: string
-      description: 'Convenience alias: absolute path to a local/project GenBank (.gb/.gbk) or FASTA file containing the insert (combine with insertGeneName to extract a specific gene).'
+      description: 'Convenience alias: absolute path to a local/project GenBank (.gb/.gbk) or FASTA file containing the insert (combine with insertGeneName or insertGeneNames to extract a gene or contiguous gene cluster).'
     insertGeneName:
       type: string
-      description: 'Convenience alias for insert gene name in loaded annotations.'
+      description: 'Convenience alias for a single insert gene name in loaded annotations or insertFilePath.'
+    insertGeneNames:
+      type: array
+      items:
+        type: string
+      description: 'Convenience alias for a contiguous multi-gene cluster / operon (e.g., ["thrA", "thrB", "thrC"]) extracted as a single insert with all member CDS features preserved.'
     insertSequence:
       type: string
       description: 'Convenience alias for direct insert DNA sequence.'

@@ -211,6 +211,21 @@ class ChatSelectionService {
       throw new Error('Gene name is required');
     }
 
+    const loadedSequences = chat.app?.currentSequence ? Object.keys(chat.app.currentSequence) : [];
+    const loadedAnnotationChrs = chat.app?.currentAnnotations
+      ? Object.keys(chat.app.currentAnnotations).filter(chr => Array.isArray(chat.app.currentAnnotations[chr]) && chat.app.currentAnnotations[chr].length > 0)
+      : [];
+    if (loadedSequences.length === 0 && loadedAnnotationChrs.length === 0) {
+      throw new Error(
+        `No genome or annotations are loaded in the current tab; cannot select gene "${geneName}". Load a genome file or target a loaded genome tab by windowId.`
+      );
+    }
+    if (loadedAnnotationChrs.length === 0) {
+      throw new Error(
+        `No annotations are loaded in the current tab; cannot select gene "${geneName}". Load an annotation file (GFF/GBK) or target an annotated genome tab.`
+      );
+    }
+
     // Find the gene across all chromosomes (multi-chromosome support)
     let searchResults = [];
     let foundChromosome = null;

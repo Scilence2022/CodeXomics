@@ -392,3 +392,212 @@ describe('get_skill summary compaction and TurnRecovery scope-blocked exemption'
     expect(unlockedDecision.action).toBe('retry');
   });
 });
+
+describe('in-turn load_genome_file anchor refresh, create_genome_tab adoption, and empty-tab diagnostics', () => {
+  it('updates turn.loads after in-turn load_genome_file so subsequent tools do not self-brick while still blocking external drift', async () => {
+    const handlers = new Map();
+    const chatView = fakeWindow({ title: 'Workspace Chat' });
+    const win1 = fakeWindow({ title: 'Empty Tab' });
+    const host = {
+      workspaceId: 'workspace_host_1_1',
+      chatView,
+      viewIds: ['win_1'],
+      documents: new Map(),
+      activeViewId: 'win_1',
+      activeDocumentId: null,
+      stripOrder: ['win_1'],
+      agentReady: true,
+    };
+
+    const entry1 = { window: win1, genomeName: null, loadId: null, status: 'registered' };
+    const registry = new Map([['win_1', entry1]]);
+    const gateway = new ToolGateway({ getWindowRegistry: () => registry });
+
+    vi.spyOn(workspaceHostManager, 'workspaces', 'get').mockReturnValue(new Map([[host.workspaceId, host]]));
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForChatWebContents').mockImplementation(sender =>
+      sender === chatView.webContents ? host : null
+    );
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForWindowId').mockImplementation(id => (id === 'win_1' ? host : null));
+    vi.spyOn(workspaceHostManager, 'getWorkspaceChatState').mockReturnValue({
+      workspaceId: host.workspaceId,
+      chatVisible: true,
+      chatDetached: false,
+      chatWidth: 420,
+    });
+    vi.spyOn(workspaceHostManager, 'getStripOrder').mockImplementation(ws => ws.stripOrder || []);
+
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+      windowRegistry: registry,
+      toolGateway: gateway,
+      sessionStore: {},
+    });
+
+    const begin = await handlers.get('workspace-chat:begin-turn')(
+      { sender: chatView.webContents },
+      { mode: 'all', windowIds: [] }
+    );
+    expect(begin.targetIds).toEqual(['win_1']);
+
+    const executeSpy = vi.spyOn(gateway, 'execute').mockImplementation(async req => {
+      if (req.toolName === 'load_genome_file') {
+        entry1.loadId = 'load-ecoli-committed';
+        entry1.genomeName = 'ECOLI.gbk';
+        entry1.status = 'genome-loaded';
+        return {
+          success: true,
+          result: {
+            success: true,
+            genomeName: 'ECOLI.gbk',
+            genomeLoadId: 'load-ecoli-committed',
+            filePath: '/tmp/ECOLI.gbk',
+          },
+        };
+      }
+      return { success: true, tool: req.toolName };
+    });
+
+    // Round 7: load_genome_file on initially empty win_1 updates turn.loads anchor
+    const loadRes = await handlers.get('workspace-chat:execute-tool')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, windowId: 'win_1', toolName: 'load_genome_file', parameters: { filePath: '/tmp/ECOLI.gbk' } }
+    );
+    expect(loadRes.success).toBe(true);
+    expect(loadRes.workspaceState?.windows?.find(w => w.windowId === 'win_1')?.loadId).toBe('load-ecoli-committed');
+
+    // Round 9 & 10: subsequent search_annotations and get_current_state succeed with the new loadId anchor
+    const searchRes = await handlers.get('workspace-chat:execute-tool')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, windowId: 'win_1', toolName: 'search_annotations', parameters: { query: 'thrA' } }
+    );
+    expect(searchRes.success).toBe(true);
+    expect(executeSpy.mock.calls[1][0].executionContext.expectedGenomeLoadId).toBe('load-ecoli-committed');
+
+    const stateRes = await handlers.get('workspace-chat:execute-tool')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, windowId: 'win_1', toolName: 'get_current_state', parameters: {} }
+    );
+    expect(stateRes.success).toBe(true);
+
+    // Out-of-band external genome replacement is still caught and rejected
+    entry1.loadId = 'load-external-drift';
+    const drifted = await handlers.get('workspace-chat:execute-tool')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, windowId: 'win_1', toolName: 'search_annotations', parameters: { query: 'thrB' } }
+    );
+    expect(drifted.success).toBe(false);
+    expect(drifted.error).toContain('Genome changed during this turn');
+  });
+
+  it('adopts a newly created genome tab from create_genome_tab into turn scope and refreshes windowId routing schemas', async () => {
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
+    const win1 = { windowId: 'win_1', genomeName: null, loadId: null, status: 'registered', isActiveInWorkspace: true };
+    const win2 = { windowId: 'win_2', genomeName: 'ECOLI.gbk', loadId: 'load-ecoli-2', status: 'genome-loaded', isActiveInWorkspace: true };
+
+    const ipcInvoke = vi.fn(async (channel, payload) => {
+      if (channel === 'workspace-chat:adopt-turn-target' && payload.windowId === 'win_2') {
+        return {
+          success: true,
+          adopted: true,
+          turnId: payload.turnId,
+          activeWindowId: 'win_2',
+          targetIds: ['win_1', 'win_2'],
+          windows: [
+            { ...win1, isActiveInWorkspace: false },
+            { ...win2, isActiveInWorkspace: true },
+          ],
+        };
+      }
+      return { success: true };
+    });
+    vi.stubGlobal('ipcRenderer', { invoke: ipcInvoke });
+
+    const harness = createAgentLoopHarness({ advertisedTools: ['create_genome_tab', 'select_gene'] });
+    const chat = harness.chatManager;
+    chat.app.__isWorkspaceChat = true;
+    chat.app._workspaceGenomeContext = { status: 'verified_empty', targetWindowId: 'win_1', sourceLoadId: null, turnId: 'turn-tab' };
+    chat.workspaceScope = { mode: 'all', windowIds: [] };
+    chat.workspaceWindows = [win1];
+    chat.dynamicTools = adapter;
+    chat.dynamicToolsEnabled = true;
+    chat.refreshWorkspaceGenomeContext = vi.fn(async () => {
+      chat.app._workspaceGenomeContext = { status: 'verified', targetWindowId: 'win_2', sourceLoadId: 'load-ecoli-2', turnId: 'turn-tab' };
+      return { currentChromosome: 'U00096' };
+    });
+    chat.activeTurnTarget = {
+      mode: 'all',
+      turnId: 'turn-tab',
+      originalMessage: 'Clone thrABC into pBR322',
+      scope: { mode: 'all', windowIds: ['win_1'] },
+      activeWindowId: 'win_1',
+      targetIds: ['win_1'],
+      windows: [win1],
+      documentContext: [],
+    };
+    chat.lastSystemPromptMetadata = {
+      selectedTools: [{ name: 'create_genome_tab' }, { name: 'select_gene' }],
+      selectedToolCount: 2,
+    };
+    chat.currentNativeTools = ['create_genome_tab', 'select_gene']
+      .map(name => adapter.toNativeFunctionTool(adapter.getToolDefinition(name), { includeWindowRoutingParams: false }))
+      .filter(Boolean);
+    chat.executeToolViaWorkspaceGateway = vi.fn(async () => ({
+      success: true,
+      executedVia: 'ChatManager',
+      result: { success: true, windowId: 'win_2', action: 'loaded', genomeName: 'ECOLI.gbk' },
+      _meta: { windowId: 'win_1', genomeName: null },
+    }));
+
+    const execService = new ToolExecutionService(chat.app, chat);
+    const created = await execService.execute('create_genome_tab', { filePath: '/tmp/ECOLI.gbk' }, {});
+
+    expect(created).toMatchObject({
+      success: true,
+      windowId: 'win_2',
+      genomeName: 'ECOLI.gbk',
+      scopeUpdated: true,
+      activeGenomeWindowIds: ['win_1', 'win_2'],
+    });
+    expect(ToolCallReview.isMultiGenomeTurn(chat)).toBe(true);
+    const selectGeneSchema = chat.currentNativeTools.find(t => t.function.name === 'select_gene');
+    expect(selectGeneSchema.function.parameters.properties.windowId).toBeDefined();
+    expect(chat.refreshWorkspaceGenomeContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates a verified_empty genome context receipt (sourceLoadId: null) when a genome is loaded into that tab', () => {
+    const chat = Object.create(ChatManager.prototype);
+    chat.activeTurnTarget = {
+      turnId: 'turn-ctx',
+      mode: 'all',
+      targetIds: ['win_1'],
+      windows: [{ windowId: 'win_1', loadId: 'load-new-genome', genomeName: 'ECOLI.gbk' }],
+      scope: { mode: 'all', windowIds: ['win_1'] },
+    };
+    chat.app = {
+      _workspaceGenomeContext: {
+        status: 'verified_empty',
+        targetWindowId: 'win_1',
+        sourceLoadId: null,
+        turnId: 'turn-ctx',
+      },
+    };
+    expect(chat.getWorkspaceGenomeContextReceipt()).toEqual({ status: 'not_queried', targetWindowId: null });
+  });
+
+  it('reports an empty-genome error in select_gene instead of misleadingly suggesting find_gene_by_name', async () => {
+    const ChatSelectionService = require('../../src/renderer/modules/chat/services/ChatSelectionService.js');
+    const emptyChat = {
+      app: { currentSequence: {}, currentAnnotations: {} },
+    };
+    await expect(ChatSelectionService.selectGene(emptyChat, { geneName: 'thrA' })).rejects.toThrow(
+      /No genome or annotations are loaded/i
+    );
+
+    const unannotatedChat = {
+      app: { currentSequence: { chr1: 'ATGC' }, currentAnnotations: { chr1: [] } },
+    };
+    await expect(ChatSelectionService.selectGene(unannotatedChat, { geneName: 'thrA' })).rejects.toThrow(
+      /No annotations are loaded/i
+    );
+  });
+});

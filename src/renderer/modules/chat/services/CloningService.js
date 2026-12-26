@@ -104,18 +104,22 @@ class CloningService {
           : null);
     const insertRef =
       params.insert ||
-      (params.insertFilePath && params.insertGeneName
-        ? { filePath: params.insertFilePath, geneName: params.insertGeneName }
-        : params.insertFilePath
-          ? { filePath: params.insertFilePath }
-          : params.insertGeneName
-            ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
-            : params.insertSequence
-              ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
-              : null);
+      (params.insertFilePath && Array.isArray(params.insertGeneNames) && params.insertGeneNames.length
+        ? { filePath: params.insertFilePath, geneNames: params.insertGeneNames }
+        : params.insertFilePath && params.insertGeneName
+          ? { filePath: params.insertFilePath, geneName: params.insertGeneName }
+          : params.insertFilePath
+            ? { filePath: params.insertFilePath }
+            : Array.isArray(params.insertGeneNames) && params.insertGeneNames.length
+              ? { geneNames: params.insertGeneNames, chromosome: params.insertChromosome }
+              : params.insertGeneName
+                ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
+                : params.insertSequence
+                  ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
+                  : null);
 
     if (!insertRef) {
-      throw new Error('insert (or insertGeneName / insertSequence / insertFilePath) is required.');
+      throw new Error('insert (or insertGeneName / insertGeneNames / insertSequence / insertFilePath) is required.');
     }
 
     const vector = await this._resolveRef(vectorRef, 'vector', 'plan_cloning_strategy');
@@ -581,6 +585,7 @@ class CloningService {
             name: (typeof part === 'object' && part?.name) || resolved.name || `part_${idx + 1}`,
             sequence: resolved.sequence,
             features: resolved.features,
+            sourceFilePath: resolved.sourceFilePath || null,
           };
         })
       );
@@ -670,18 +675,24 @@ class CloningService {
     // Mode C: Standard Single-Insert Closed-Loop Cloning
     const insertRef =
       params.insert ||
-      (params.insertFilePath && params.insertGeneName
-        ? { filePath: params.insertFilePath, geneName: params.insertGeneName }
-        : params.insertFilePath
-          ? { filePath: params.insertFilePath }
-          : params.insertGeneName
-            ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
-            : params.insertSequence
-              ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
-              : null);
+      (params.insertFilePath && Array.isArray(params.insertGeneNames) && params.insertGeneNames.length
+        ? { filePath: params.insertFilePath, geneNames: params.insertGeneNames }
+        : params.insertFilePath && params.insertGeneName
+          ? { filePath: params.insertFilePath, geneName: params.insertGeneName }
+          : params.insertFilePath
+            ? { filePath: params.insertFilePath }
+            : Array.isArray(params.insertGeneNames) && params.insertGeneNames.length
+              ? { geneNames: params.insertGeneNames, chromosome: params.insertChromosome }
+              : params.insertGeneName
+                ? { geneName: params.insertGeneName, chromosome: params.insertChromosome }
+                : params.insertSequence
+                  ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
+                  : null);
 
     if (!insertRef) {
-      throw new Error('insert (or insertGeneName / insertSequence / insertFilePath), parts[], or mutationSpec is required.');
+      throw new Error(
+        'insert (or insertGeneName / insertGeneNames / insertSequence / insertFilePath), parts[], or mutationSpec is required.'
+      );
     }
 
     const insert = await this._resolveRef(insertRef, 'insert', 'design_and_verify_cloning');
