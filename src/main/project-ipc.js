@@ -540,6 +540,24 @@ function registerProjectIpcHandlers(deps) {
     }
   });
 
+  // Handle revealing a file or folder in the system file manager
+  ipcMain.handle('showItemInFolder', async (event, filePath) => {
+    try {
+      const { shell } = require('electron');
+      if (!filePath) {
+        throw new Error('File path is required');
+      }
+      const safeFilePath = assertAllowedFileAccess(app, filePath, {
+        operation: 'reveal item in folder',
+        mustExist: true,
+      });
+      shell.showItemInFolder(safeFilePath);
+      return { success: true, message: 'Item revealed in file manager' };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   // Handle moving file within project (physical filesystem move)
   ipcMain.handle('moveFileInProject', async (event, currentPath, projectIdOrName, targetFolderPath) => {
     try {
@@ -1687,6 +1705,31 @@ function registerProjectIpcHandlers(deps) {
       return { success: true, message: 'File deleted successfully' };
     } catch (error) {
       console.error('Error deleting file:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Handle moving a physical file to the OS Trash / Recycle Bin
+  ipcMain.handle('trashPhysicalFile', async (event, filePath) => {
+    try {
+      const { shell } = require('electron');
+      if (!filePath) {
+        throw new Error('File path is required for trashing');
+      }
+      const safeFilePath = assertAllowedFileAccess(app, filePath, {
+        operation: 'move file to trash',
+        capability: FILE_CAPABILITIES.WRITE,
+      });
+
+      if (!fs.existsSync(safeFilePath)) {
+        return { success: true, message: 'File does not exist' };
+      }
+
+      await shell.trashItem(safeFilePath);
+      console.log(`🗑️ File moved to trash: ${safeFilePath}`);
+      return { success: true, message: 'File moved to trash' };
+    } catch (error) {
+      console.error('Error moving file to trash:', error);
       return { success: false, error: error.message };
     }
   });

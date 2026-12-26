@@ -1,0 +1,423 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import ProjectUtils from '../../src/renderer/modules/ProjectUtils.js';
+import '../../src/renderer/modules/ProjectPersistenceService.js';
+import '../../src/renderer/modules/ProjectManagerWindow.js';
+
+describe('Project Manager multi-select and file management UX', () => {
+  let manager;
+  let project;
+  let api;
+
+  beforeEach(() => {
+    vi.stubGlobal('ProjectUtils', ProjectUtils);
+    api = {
+      saveFile: vi.fn(),
+      setActiveProject: vi.fn().mockResolvedValue(true),
+      deletePhysicalFile: vi.fn().mockResolvedValue({ success: true }),
+      trashPhysicalFile: vi.fn().mockResolvedValue({ success: true }),
+      showItemInFolder: vi.fn().mockResolvedValue({ success: true }),
+      openFolderInExplorer: vi.fn().mockResolvedValue({ success: true }),
+      openFileInMainWindow: vi.fn().mockResolvedValue({ success: true }),
+      createNewMainWindow: vi.fn().mockResolvedValue({ success: true, reused: false }),
+      moveFileInProject: vi.fn().mockImplementation(async (currentPath, _projectId, targetFolder) => {
+        const fileName = currentPath.split('/').pop();
+        const relativePath = targetFolder ? `${targetFolder}/${fileName}` : fileName;
+        return {
+          success: true,
+          newPath: `/proj/${relativePath}`,
+          relativePath,
+          fileName,
+          moved: true,
+        };
+      }),
+      renameFileInProject: vi.fn().mockImplementation(async (currentPath, newFileName) => {
+        const parts = currentPath.split('/');
+        parts[parts.length - 1] = newFileName;
+        return {
+          success: true,
+          oldPath: currentPath,
+          newPath: parts.join('/'),
+        };
+      }),
+    };
+    vi.stubGlobal('electronAPI', api);
+    vi.stubGlobal('NotificationService', { confirmAction: vi.fn().mockResolvedValue(true) });
+    vi.spyOn(window.ProjectManagerWindow.prototype, 'initialize').mockResolvedValue();
+
+    const html = fs.readFileSync('src/project-manager.html', 'utf8');
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    page.querySelectorAll('script').forEach(script => script.remove());
+    document.body.replaceChildren(...page.body.children);
+
+    manager = new window.ProjectManagerWindow();
+    project = ProjectUtils.normalizeProject({
+      id: 'proj-1',
+      name: 'Genomics Study',
+      dataFolderPath: '/proj',
+      projectFilePath: '/proj/Project.GAI',
+      folders: [
+        { name: 'Genomes', path: ['genomes'] },
+        { name: 'Archive', path: ['genomes', 'archive'], custom: true },
+        { name: 'Annotations', path: ['annotations'] },
+        { name: 'Variants', path: ['variants'] },
+      ],
+      files: [
+        {
+          id: 'f1',
+          name: 'alpha.fasta',
+          path: 'genomes/alpha.fasta',
+          absolutePath: '/proj/genomes/alpha.fasta',
+          locationKind: 'internal',
+          folder: ['genomes'],
+          size: 1000,
+          modified: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 'f2',
+          name: 'beta.gbk',
+          path: 'genomes/beta.gbk',
+          absolutePath: '/proj/genomes/beta.gbk',
+          locationKind: 'internal',
+          folder: ['genomes'],
+          size: 3000,
+          modified: '2026-03-01T00:00:00Z',
+        },
+        {
+          id: 'f3',
+          name: 'gamma.gff3',
+          path: '/external/gamma.gff3',
+          absolutePath: '/external/gamma.gff3',
+          locationKind: 'external',
+          folder: ['genomes'],
+          size: 500,
+          modified: '2026-02-01T00:00:00Z',
+        },
+        {
+          id: 'f4',
+          name: 'delta.vcf',
+          path: 'variants/delta.vcf',
+          absolutePath: '/proj/variants/delta.vcf',
+          locationKind: 'internal',
+          folder: ['variants'],
+          size: 2000,
+          modified: '2026-04-01T00:00:00Z',
+          fileExists: false,
+        },
+      ],
+    });
+    manager.projects.set(project.id, project);
+    manager.currentProject = project;
+    manager.currentPath = ['genomes'];
+    manager.expandedProjects.add(project.id);
+    manager.expandedFolders.add('genomes');
+    manager.saveProjectAndAutoUpdateFile = vi.fn().mockResolvedValue(true);
+    manager.saveProjects = vi.fn().mockResolvedValue(true);
+    manager.showNotification = vi.fn();
+    manager.updateSaveButtonState = vi.fn();
+    manager.renderProjectTree();
+    manager.renderProjectContent();
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    document.body.className = '';
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const makeDragEvent = (target, transfer = null, trusted = true) => ({
+    target,
+    isTrusted: trusted,
+    dataTransfer: transfer || {
+      types: [],
+      files: [],
+      values: new Map(),
+      setDragImage: vi.fn(),
+      setData(type, value) {
+        this.types.push(type);
+        this.values.set(type, value);
+      },
+      getData(type) {
+        return this.values.get(type);
+      },
+    },
+    preventDefault: vi.fn(),
+    stopPropagation: vi.fn(),
+  });
+
+  it('supports checkbox toggling, Shift+Click range selection, multi-select mode, invert, and action bar state', () => {
+    const bar = document.getElementById('selectionActionBar');
+    const masterCheck = document.getElementById('selectAllCheckbox');
+    expect(bar.hidden).toBe(true);
+
+    // Click f1 -> single selection
+    manager.selectFile('f1', false, false);
+    expect([...manager.selectedFiles]).toEqual(['f1']);
+    expect(bar.hidden).toBe(false);
+    expect(masterCheck.checked).toBe(false);
+    expect(masterCheck.indeterminate).toBe(true);
+    expect(document.getElementById('selectionBarSummary').textContent).toContain('1 selected');
+
+    // Shift+Click f3 -> selects f1, f2, f3 (ordered by name: alpha, beta, gamma)
+    manager.selectFile('f3', false, true);
+    expect([...manager.selectedFiles].sort()).toEqual(['f1', 'f2', 'f3']);
+    expect(masterCheck.checked).toBe(true);
+    expect(masterCheck.indeterminate).toBe(false);
+    expect(document.getElementById('selectionBarSummary').textContent).toContain('3 selected');
+
+    // Checkbox toggle unchecks f2 without clearing f1 and f3
+    manager.toggleFileSelection('f2');
+    expect([...manager.selectedFiles].sort()).toEqual(['f1', 'f3']);
+    expect(document.querySelector('#fileGrid [data-file-id="f2"] .file-select-checkbox').checked).toBe(false);
+    expect(document.querySelector('#fileGrid [data-file-id="f1"] .file-select-checkbox').checked).toBe(true);
+
+    // Invert selection -> only f2 selected
+    manager.invertSelection();
+    expect([...manager.selectedFiles]).toEqual(['f2']);
+
+    // Multi-select mode lets plain clicks toggle without holding Ctrl/Cmd
+    manager.toggleMultiSelectMode(true);
+    expect(document.body.classList.contains('multi-select-mode')).toBe(true);
+    manager.selectFile('f3', false, false);
+    expect([...manager.selectedFiles].sort()).toEqual(['f2', 'f3']);
+
+    // Exit selection mode clears both selection and multi-select mode
+    manager.exitSelectionMode();
+    expect(manager.selectedFiles.size).toBe(0);
+    expect(manager.multiSelectMode).toBe(false);
+    expect(bar.hidden).toBe(true);
+  });
+
+  it('shows inline subfolders alongside files in Grid, List, and Details views and lets multi-selected files drop onto them', async () => {
+    // Grid view shows Archive subfolder card alongside the 3 files
+    const gridFolder = document.querySelector('#fileGrid .subfolder-card[data-project-folder-drop]');
+    expect(gridFolder).not.toBeNull();
+    expect(gridFolder.textContent).toContain('Archive');
+
+    // List view shows subfolder row
+    manager.setViewMode('list');
+    expect(document.querySelector('#fileList .subfolder-list-item[data-project-folder-drop]')).not.toBeNull();
+
+    // Details view shows master checkbox, sortable columns, and subfolder row
+    manager.setViewMode('details');
+    expect(document.getElementById('detailsSelectAllCheckbox')).not.toBeNull();
+    expect(document.querySelector('#fileDetails .subfolder-details-row[data-project-folder-drop]')).not.toBeNull();
+
+    // Switch back to grid, multi-select f1 & f3, and drag-drop onto the inline Archive subfolder card
+    manager.setViewMode('grid');
+    manager.selectFile('f1', false, false);
+    manager.selectFile('f3', true, false);
+
+    const zone = document.querySelector('.main-container');
+    const sourceCard = document.querySelector('#fileGrid [data-file-id="f1"]');
+    const targetSubfolder = document.querySelector('#fileGrid .subfolder-card[data-project-folder-drop]');
+    const start = makeDragEvent(sourceCard);
+
+    manager.startCatalogFileDrag(start, zone);
+    expect(sourceCard.classList.contains('dragging')).toBe(true);
+    expect(document.querySelector('#fileGrid [data-file-id="f3"]').classList.contains('dragging')).toBe(true);
+    expect(start.dataTransfer.setDragImage).toHaveBeenCalledOnce();
+
+    const drop = makeDragEvent(targetSubfolder, start.dataTransfer);
+    manager.updateCatalogDropHighlight(drop, zone);
+    expect(targetSubfolder.classList.contains('catalog-drop-target')).toBe(true);
+
+    expect(await manager.finishCatalogFileDrag(drop, zone)).toBe(true);
+    expect(project.files.find(f => f.id === 'f1').folder).toEqual(['genomes', 'archive']);
+    expect(project.files.find(f => f.id === 'f3').folder).toEqual(['genomes', 'archive']);
+    expect(project.files.find(f => f.id === 'f2').folder).toEqual(['genomes']);
+    // Internal f1 moved physically on disk; external f3 updated catalog-only
+    expect(api.moveFileInProject).toHaveBeenCalledOnce();
+    expect(api.moveFileInProject).toHaveBeenCalledWith('/proj/genomes/alpha.fasta', 'proj-1', 'genomes/archive');
+    // Moved files were pruned from selection since they left currentPath
+    expect(manager.selectedFiles.size).toBe(0);
+    expect(document.querySelectorAll('.dragging')).toHaveLength(0);
+  });
+
+  it('deletes multi-selected files safely via the Delete Files modal (catalog-only vs Trash)', async () => {
+    // Select internal f1, internal f2, external f3
+    manager.selectFile('f1', false, false);
+    manager.selectFile('f2', true, false);
+    manager.selectFile('f3', true, false);
+
+    manager.deleteSelectedFiles();
+    const modal = document.getElementById('deleteFilesModal');
+    expect(modal.style.display).toBe('block');
+    expect(document.getElementById('deleteFilesDiskOptionGroup').hidden).toBe(false);
+    expect(document.getElementById('deleteFilesPreviewList').textContent).toContain('alpha.fasta');
+    expect(document.getElementById('deleteFilesPreviewList').textContent).toContain('gamma.gff3');
+
+    // Choose disk/trash mode and confirm
+    modal.querySelector('input[value="disk"]').checked = true;
+    expect(await manager.confirmDeleteFilesFromModal()).toBe(true);
+
+    // Only internal project files f1 & f2 moved to trash; external f3 untouched on disk
+    expect(api.trashPhysicalFile).toHaveBeenCalledTimes(2);
+    expect(api.trashPhysicalFile).toHaveBeenCalledWith('/proj/genomes/alpha.fasta');
+    expect(api.trashPhysicalFile).toHaveBeenCalledWith('/proj/genomes/beta.gbk');
+    expect(api.deletePhysicalFile).not.toHaveBeenCalled();
+    expect(project.files.map(f => f.id)).toEqual(['f4']);
+    expect(manager.selectedFiles.size).toBe(0);
+  });
+
+  it('keeps files in catalog when Trash fails for one file in a batch delete', async () => {
+    api.trashPhysicalFile
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ success: false, error: 'File in use' });
+
+    manager.selectFile('f1', false, false);
+    manager.selectFile('f2', true, false);
+    manager.deleteSelectedFiles();
+    document.querySelector('#deleteFilesModal input[value="disk"]').checked = true;
+
+    await manager.confirmDeleteFilesFromModal();
+    expect(project.files.some(f => f.id === 'f1')).toBe(false);
+    expect(project.files.some(f => f.id === 'f2')).toBe(true);
+    expect(manager.showNotification).toHaveBeenCalledWith(expect.stringContaining('File in use'), 'warning');
+  });
+
+  it('supports interactive Batch Move modal including inline new folder creation', async () => {
+    manager.selectFile('f1', false, false);
+    manager.selectFile('f2', true, false);
+
+    await manager.showBatchMoveDialog();
+    const modal = document.getElementById('batchMoveModal');
+    expect(modal.style.display).toBe('block');
+
+    manager.selectBatchMoveFolder(['annotations']);
+    document.getElementById('batchMoveNewFolderName').value = 'Curated';
+    await manager.createFolderInMoveModal();
+    expect(manager.batchMoveTargetPath).toEqual(['annotations', 'curated']);
+
+    expect(await manager.confirmBatchMoveFromModal()).toBe(true);
+    expect(project.files.find(f => f.id === 'f1').folder).toEqual(['annotations', 'curated']);
+    expect(project.files.find(f => f.id === 'f2').folder).toEqual(['annotations', 'curated']);
+    expect(api.moveFileInProject).toHaveBeenCalledTimes(2);
+  });
+
+  it('supports interactive Batch Rename modal with pattern padding, find/replace, prefix/suffix, validation, and disk rename', async () => {
+    manager.selectFile('f1', false, false);
+    manager.selectFile('f2', true, false);
+    await manager.showBatchRenameDialog();
+
+    // Pattern mode with zero-padded {n:3}
+    document.getElementById('batchRenamePatternInput').value = 'seq_{n:3}';
+    manager.updateBatchRenamePreview();
+    expect(document.getElementById('batchRenamePreview').textContent).toContain('seq_001.fasta');
+    expect(document.getElementById('batchRenamePreview').textContent).toContain('seq_002.gbk');
+    expect(document.getElementById('confirmBatchRenameBtn').disabled).toBe(false);
+
+    // Duplicate collision disables Apply button
+    document.getElementById('batchRenamePatternInput').value = 'same.fa';
+    manager.updateBatchRenamePreview();
+    expect(document.getElementById('confirmBatchRenameBtn').disabled).toBe(true);
+
+    // Prefix / Suffix mode + disk rename
+    manager.setBatchRenameMode('affix');
+    document.getElementById('batchRenamePrefixInput').value = 'v2_';
+    document.getElementById('batchRenameSuffixInput').value = '_clean';
+    manager.updateBatchRenamePreview();
+    expect(document.getElementById('batchRenamePreview').textContent).toContain('v2_alpha_clean.fasta');
+    document.getElementById('batchRenameOnDiskCheckbox').checked = true;
+
+    await manager.confirmBatchRenameFromModal();
+    expect(api.renameFileInProject).toHaveBeenCalledWith('/proj/genomes/alpha.fasta', 'v2_alpha_clean.fasta');
+    expect(api.renameFileInProject).toHaveBeenCalledWith('/proj/genomes/beta.gbk', 'v2_beta_clean.gbk');
+    expect(project.files.find(f => f.id === 'f1').name).toBe('v2_alpha_clean.fasta');
+    expect(project.files.find(f => f.id === 'f1').path).toBe('genomes/v2_alpha_clean.fasta');
+  });
+
+  it('filters by file type, searches across all folders with folder badges, and toggles sort direction', () => {
+    // Filter to genomes (FASTA/GenBank): excludes gamma.gff3
+    manager.setFileTypeFilter('genomes');
+    expect([...document.querySelectorAll('#fileGrid [data-file-id]')].map(el => el.dataset.fileId)).toEqual([
+      'f1',
+      'f2',
+    ]);
+
+    // Enable cross-folder search + Missing Files filter -> finds delta.vcf in variants folder
+    manager.toggleSearchAllFolders(true);
+    manager.setFileTypeFilter('missing');
+    const cards = [...document.querySelectorAll('#fileGrid [data-file-id]')];
+    expect(cards.map(el => el.dataset.fileId)).toEqual(['f4']);
+    expect(cards[0].querySelector('.file-folder-badge').textContent).toContain('variants');
+
+    // Reset filter and sort descending by size in Details View
+    manager.toggleSearchAllFolders(false);
+    manager.setFileTypeFilter('all');
+    manager.setViewMode('details');
+    manager.sortByColumn('size'); // default desc for size: f2 (3000), f1 (1000), f3 (500)
+    expect([...document.querySelectorAll('#fileDetails tbody tr[data-file-id]')].map(el => el.dataset.fileId)).toEqual([
+      'f2',
+      'f1',
+      'f3',
+    ]);
+    manager.sortByColumn('size'); // click again flips to asc: f3, f1, f2
+    expect([...document.querySelectorAll('#fileDetails tbody tr[data-file-id]')].map(el => el.dataset.fileId)).toEqual([
+      'f3',
+      'f1',
+      'f2',
+    ]);
+  });
+
+  it('adapts file context menu for multi-selection, reveals files, and moves cut files on disk when pasting', async () => {
+    manager.selectFile('f1', false, false);
+    manager.selectFile('f2', true, false);
+
+    // Right-clicking an already-selected item preserves multi-selection and hides single-only items
+    manager.showFileContextMenu({ preventDefault: vi.fn(), clientX: 20, clientY: 20 }, 'f1');
+    expect(manager.selectedFiles.size).toBe(2);
+    expect(document.getElementById('fileContextMenuHeader').hidden).toBe(false);
+    expect(document.getElementById('fileContextPreviewItem').hidden).toBe(true);
+    expect(document.getElementById('fileContextRevealItem').hidden).toBe(true);
+    expect(document.querySelector('#fileContextDeleteItem span').textContent).toContain('2');
+
+    // Right-clicking an unselected item switches to single selection and shows single-only items
+    manager.showFileContextMenu({ preventDefault: vi.fn(), clientX: 20, clientY: 20 }, 'f3');
+    expect([...manager.selectedFiles]).toEqual(['f3']);
+    expect(document.getElementById('fileContextMenuHeader').hidden).toBe(true);
+    expect(document.getElementById('fileContextPreviewItem').hidden).toBe(false);
+    expect(document.getElementById('fileContextRevealItem').hidden).toBe(false);
+
+    // Reveal in File Manager calls showItemInFolder
+    await manager.revealFileInExplorer('f3');
+    expect(api.showItemInFolder).toHaveBeenCalledWith('/external/gamma.gff3');
+
+    // Cut f1 -> marks .cut-pending and shows Paste button -> Paste into annotations folder moves on disk
+    manager.selectFile('f1', false, false);
+    manager.cutSelectedFiles();
+    expect(document.querySelector('#fileGrid [data-file-id="f1"]').classList.contains('cut-pending')).toBe(true);
+    expect(document.getElementById('toolbarPasteBtn').hidden).toBe(false);
+
+    manager.currentContextFolderPath = ['annotations'];
+    await manager.pasteIntoContextFolder();
+    expect(api.moveFileInProject).toHaveBeenCalledWith('/proj/genomes/alpha.fasta', 'proj-1', 'annotations');
+    expect(project.files.find(f => f.id === 'f1').folder).toEqual(['annotations']);
+    expect(document.getElementById('toolbarPasteBtn').hidden).toBe(true);
+  });
+
+  it('supports marquee rubber-band selection on empty background', () => {
+    manager.setupMarqueeSelection();
+    const container = document.getElementById('fileViewContainer');
+    const card1 = document.querySelector('#fileGrid [data-file-id="f1"]');
+    const card2 = document.querySelector('#fileGrid [data-file-id="f2"]');
+    const card3 = document.querySelector('#fileGrid [data-file-id="f3"]');
+    card1.getBoundingClientRect = () => ({ left: 10, top: 10, right: 110, bottom: 110, width: 100, height: 100 });
+    card2.getBoundingClientRect = () => ({ left: 120, top: 10, right: 220, bottom: 110, width: 100, height: 100 });
+    card3.getBoundingClientRect = () => ({ left: 300, top: 200, right: 400, bottom: 300, width: 100, height: 100 });
+
+    container.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 5, clientY: 5 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 150, clientY: 80 }));
+    expect(document.querySelector('.marquee-selection-box')).not.toBeNull();
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 150, clientY: 80 }));
+
+    expect(document.querySelector('.marquee-selection-box')).toBeNull();
+    expect([...manager.selectedFiles].sort()).toEqual(['f1', 'f2']);
+
+    // Plain click on empty background clears selection
+    container.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 5, clientY: 5 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 5, clientY: 5 }));
+    expect(manager.selectedFiles.size).toBe(0);
+  });
+});

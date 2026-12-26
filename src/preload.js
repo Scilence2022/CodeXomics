@@ -583,6 +583,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   loadProjectFile: filePath => ipcRenderer.invoke('loadProjectFile', filePath),
   openFileInMainWindow: filePath => ipcRenderer.invoke('openFileInMainWindow', filePath),
   openFolderInExplorer: folderPath => ipcRenderer.invoke('openFolderInExplorer', folderPath),
+  showItemInFolder: filePath => ipcRenderer.invoke('showItemInFolder', filePath),
   moveFileInProject: (currentPath, projectName, targetFolderPath) =>
     ipcRenderer.invoke('moveFileInProject', currentPath, projectName, targetFolderPath),
   renameFileInProject: (currentPath, newFileName) =>
@@ -734,6 +735,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('save-sidecar-file', genomePath, data, sourceSha256, commitNotAfter),
   checkSidecarFile: (genomePath, sourceSha256) => ipcRenderer.invoke('check-sidecar-file', genomePath, sourceSha256),
   deletePhysicalFile: filePath => ipcRenderer.invoke('deletePhysicalFile', filePath),
+  trashPhysicalFile: filePath => ipcRenderer.invoke('trashPhysicalFile', filePath),
   updateRecentProjects: recentProjects => ipcRenderer.invoke('updateRecentProjects', recentProjects),
 
   // File copying APIs

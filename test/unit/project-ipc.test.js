@@ -49,10 +49,12 @@ describe('Project IPC Module', () => {
     expect(content).toContain('loadProjectsData');
   });
 
-  it('should handle file operations (move, rename, copy)', () => {
+  it('should handle file operations (move, rename, copy, trash, reveal)', () => {
     expect(content).toContain('moveFileInProject');
     expect(content).toContain('renameFileInProject');
     expect(content).toContain('copyFileToProject');
+    expect(content).toContain('trashPhysicalFile');
+    expect(content).toContain('showItemInFolder');
   });
 
   it('should have helper functions', () => {
