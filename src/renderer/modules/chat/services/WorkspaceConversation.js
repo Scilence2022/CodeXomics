@@ -29,22 +29,37 @@ class WorkspaceConversation {
     const start = ConversationTranscriptService.sessionStart(history);
     const messages = history.slice(start);
     const summaries = checkpoint.genomeSummaries || [];
-    if ((legacy || checkpoint.pendingCheckpointId || !checkpoint.workspaceSessionId) &&
-        (messages.length || summaries.length)) {
-      const conversation = new WorkspaceConversation(checkpoint.workspaceSessionId,
-        checkpoint.sessionRevision, checkpoint.workspaceProjects);
+    if (
+      (legacy || checkpoint.pendingCheckpointId || !checkpoint.workspaceSessionId) &&
+      (messages.length || summaries.length)
+    ) {
+      const conversation = new WorkspaceConversation(
+        checkpoint.workspaceSessionId,
+        checkpoint.sessionRevision,
+        checkpoint.workspaceProjects
+      );
       const scope = checkpoint.workspaceScope || { mode: 'active', windowIds: [] };
       if (!checkpoint.pendingCheckpointId) {
         conversation.markDirty(checkpoint, scope);
         await config.writeChatCheckpoint();
       }
       await conversation.save(ipc, {
-        messages, summaries, scope, projects: conversation.projects,
-        checkpointId: checkpoint.pendingCheckpointId, preserveExisting: true,
+        messages,
+        summaries,
+        scope,
+        projects: conversation.projects,
+        checkpointId: checkpoint.pendingCheckpointId,
+        preserveExisting: true,
       });
     }
-    if (!messages.length && !checkpoint.workspaceSessionId && !checkpoint.workspaceProjects &&
-        !checkpoint.workspaceScope && !checkpoint.genomeSummaries) return;
+    if (
+      !messages.length &&
+      !checkpoint.workspaceSessionId &&
+      !checkpoint.workspaceProjects &&
+      !checkpoint.workspaceScope &&
+      !checkpoint.genomeSummaries
+    )
+      {return;}
     WorkspaceConversation.detach(checkpoint);
     // Keep older delimited legacy history intact. The current segment is now empty.
     config.setChatHistory(history.slice(0, start));

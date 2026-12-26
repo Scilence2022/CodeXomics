@@ -26,19 +26,4 @@ describe('ChatManager - Track Settings Routing', () => {
     expect(trackRenderer.saveTrackSettings).toHaveBeenCalledWith('reads', { height: 75, visible: true });
     expect(trackRenderer.applySettingsToTrack).toHaveBeenCalledWith('reads', { height: 75, visible: true });
   });
-
-  it('dispatches a resize after a dock layout change', () => {
-    vi.useFakeTimers();
-    const listener = vi.fn();
-    window.addEventListener('resize', listener);
-    try {
-      ChatManager.prototype.notifyDockLayoutChanged();
-      expect(listener).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(50);
-      expect(listener).toHaveBeenCalledOnce();
-    } finally {
-      window.removeEventListener('resize', listener);
-      vi.useRealTimers();
-    }
-  });
 });

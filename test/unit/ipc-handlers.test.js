@@ -190,7 +190,6 @@ it('registers each IPC endpoint once when window management and handlers load to
   expect(createDeepGeneResearchWindow).toHaveBeenCalledExactlyOnceWith({ source: 'menu' });
   expect(handlers.get('workspace-chat:submit')).toBeTypeOf('function');
   expect(ipcMain.listenerCount('analyze-in-chatbox')).toBe(0);
-
 });
 
 it('protects the loaded genome and aliases while writing a separate edit result', async () => {

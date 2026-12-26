@@ -337,7 +337,8 @@ class ToolExecutionService {
   // Inspect only the targets pinned at turn start. Do not select a window,
   // infer one from an earlier result or interpret a document as a genome.
   static workspaceTargetBlocks(chat, calls) {
-    if (!calls.length || !chat.isWorkspaceChatMode?.() || chat.activeTurnTarget?.collaboration ||
+    const scoped = chat.isWorkspaceChatMode?.() || chat.automation?.kind === 'agent';
+    if (!calls.length || !scoped || chat.activeTurnTarget?.collaboration ||
         (chat.benchmarkAutomationActive && chat.benchmarkWorkspace)) return null;
     const targets = new Set(chat.resolveScopedWindowIds());
     const effects = typeof module !== 'undefined' && module.exports
@@ -585,6 +586,12 @@ class ToolExecutionService {
     if (ToolExecutionService.isWindowTool(toolName, parameters)) {
       const requestedWindowId =
         typeof parameters?.windowId === 'string' && parameters.windowId.trim() ? parameters.windowId.trim() : null;
+      // Automation inherits the gateway's receiving tab. Direct dispatch
+      // must enforce the same boundary as the model's batch preflight.
+      if (chat.automation?.kind === 'agent' && requestedWindowId &&
+          !chat.activeTurnTarget?.targetIds?.includes(requestedWindowId)) {
+        return { success: false, errorCode: 'WINDOW_TARGET_UNAVAILABLE', error: 'Target outside the receiving tab.' };
+      }
       const isWorkspaceChat = Boolean(this.chatManager?.isWorkspaceChatMode?.());
       const isForeignWindow = Boolean(
         requestedWindowId && this.app?.windowId && requestedWindowId !== this.app.windowId

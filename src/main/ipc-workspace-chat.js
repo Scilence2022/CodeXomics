@@ -389,8 +389,11 @@ function registerWorkspaceChatIpcHandlers({
       const cancel = () => finish({ success: false, error: 'Chat request expired. Try again.' });
       const timer = setTimeout(cancel, 15000);
       const notify = () => {
-        try { recipient.send('workspace-chat:delivery', { id, kind, windowId }); }
-        catch { cancel(); }
+        try {
+          recipient.send('workspace-chat:delivery', { id, kind, windowId });
+        } catch {
+          cancel();
+        }
       };
       deliveries.set(id, { host, recipient, source, loadId, kind, text, finish, notify });
       recipient.once('destroyed', cancel);
@@ -404,8 +407,13 @@ function registerWorkspaceChatIpcHandlers({
     if (!pending || pending.recipient !== event.sender) return null;
     const { host, source, loadId, kind, text, finish } = pending;
     const windowId = source.windowId;
-    if (error || workspaceHostManager.getWorkspaceForWindowId(windowId) !== host ||
-        !windowRegistry.has(windowId) || (windowRegistry.get(windowId).loadId || null) !== loadId) {
+    // Drafts only append reviewed text. A send may act on the genome, so
+    // reject it if the tab loaded a different record while chat was opening.
+    const entry = windowRegistry.get(windowId);
+    if (
+      error || !entry || workspaceHostManager.getWorkspaceForWindowId(windowId) !== host ||
+      (kind === 'send' && (entry.loadId || null) !== loadId)
+    ) {
       finish({ success: false, error: error || 'Source tab changed. Try again.' });
       return null;
     }

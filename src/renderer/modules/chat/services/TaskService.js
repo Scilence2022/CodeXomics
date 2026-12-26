@@ -602,8 +602,7 @@ class TaskService {
         tasksDock.className = 'tasks-dock-container';
         tasksDock.style.display = 'none';
 
-        const chatDockSplitter = document.getElementById('chatDockSplitter');
-        mainContent.insertBefore(tasksDock, chatDockSplitter || null);
+        mainContent.appendChild(tasksDock);
       } else {
         const chatPanel = document.getElementById('llmChatPanel');
         if (!chatPanel) return null;

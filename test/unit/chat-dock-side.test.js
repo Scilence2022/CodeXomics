@@ -6,7 +6,6 @@ beforeEach(() => {
   document.body.innerHTML = `
     <div id="app">
       <div id="llmChatPanel"><button id="switchChatSideBtn"><i></i></button></div>
-      <main class="main-content"><div id="chatDockSplitter"></div><div id="chatDockContainer"></div></main>
     </div>`;
 });
 
@@ -32,37 +31,18 @@ it('restores the workspace side and switches back from the header button', async
   expect(host.configManager.set).toHaveBeenCalledWith('chat.dockSide', 'right');
 });
 
-it('docks a floating panel on the left and preserves its width and floating geometry when switching', () => {
-  const config = new Map();
+it('forwards programmatic show and hide from a genome without a local panel', () => {
+  document.body.innerHTML = '';
+  const invoke = vi.fn().mockResolvedValue({ success: true });
+  vi.stubGlobal('ipcRenderer', { invoke });
   const chat = {
-    configManager: config,
-    dockChat: side => ChatPanelLayout.dockChat(chat, side),
-    hideDockIndicator: vi.fn(),
-    hideUndockIndicator: vi.fn(),
-    setupDockSplitterDragging: () => ChatPanelLayout.setupDockSplitterDragging(chat),
-    notifyDockLayoutChanged: vi.fn(),
-    getDefaultChatPosition: () => ({ x: 0, y: 0 }),
+    isEmbeddedWorkspaceGenomeView: () => true,
+    setChatVisibility: visible => ChatPanelLayout.setChatVisibility(chat, visible),
   };
-  config.set('chat.dockWidth', 400);
-  const panel = document.getElementById('llmChatPanel');
-  const container = document.getElementById('chatDockContainer');
-  panel.style.left = '120px';
-  Object.defineProperty(document.querySelector('main'), 'offsetWidth', { value: 1200 });
-  ChatPanelLayout.switchDockSide(chat);
-  expect(container.dataset.side).toBe('left');
-  const splitter = document.getElementById('chatDockSplitter');
-  const drag = (from, to) => {
-    splitter.dispatchEvent(new MouseEvent('mousedown', { clientX: from }));
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: to }));
-    document.dispatchEvent(new MouseEvent('mouseup'));
-  };
-  drag(400, 450);
-  ChatPanelLayout.switchDockSide(chat);
-  expect(container.style.width).toBe('450px');
-  expect(config.get('chat.dockSide')).toBe('right');
-  drag(750, 800);
-  expect(container.style.width).toBe('400px');
-  ChatPanelLayout.undockChat(chat);
-  expect(panel.style.left).toBe('120px');
-  expect(panel.parentElement.id).toBe('app');
+  ChatPanelLayout.showChatBox(chat);
+  ChatPanelLayout.hideChatBox(chat);
+  expect(invoke.mock.calls).toEqual([
+    ['workspace-chat:set-visible', { visible: true }],
+    ['workspace-chat:set-visible', { visible: false }],
+  ]);
 });

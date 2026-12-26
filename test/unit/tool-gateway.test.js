@@ -151,17 +151,31 @@ describe('ToolGateway', () => {
 });
 
 it('coordinates overlapping workspace turns and CLI mutations per target in both directions', async () => {
-  const a = fakeWindow(), b = fakeWindow();
-  const registry = registryOf([['a', a], ['b', b]]);
+  const a = fakeWindow();
+    const b = fakeWindow();
+  const registry = registryOf([
+    ['a', a],
+    ['b', b],
+  ]);
   const gateway = new ToolGateway({ getWindowRegistry: () => registry });
-  const first = new EventEmitter(), second = new EventEmitter();
-  const call = (windowId, mutating = true) => gateway.execute({
-    toolName: mutating ? 'navigate_to_position' : 'get_current_state',
-    timeoutMs: 1000, windowId, executionContext: { source: 'cli', mutating },
-  });
-  const complete = win => gateway.handleResponse({
-    requestId: win.webContents.send.mock.calls.at(-1)[1].requestId, success: true, result: {},
-  }, win.webContents);
+  const first = new EventEmitter();
+    const second = new EventEmitter();
+  const call = (windowId, mutating = true) =>
+    gateway.execute({
+      toolName: mutating ? 'navigate_to_position' : 'get_current_state',
+      timeoutMs: 1000,
+      windowId,
+      executionContext: { source: 'cli', mutating },
+    });
+  const complete = win =>
+    gateway.handleResponse(
+      {
+        requestId: win.webContents.send.mock.calls.at(-1)[1].requestId,
+        success: true,
+        result: {},
+      },
+      win.webContents
+    );
   expect(gateway.reserveWorkspaceTurn(first, 'one', ['a'])).toBe(true);
   expect(gateway.reserveWorkspaceTurn(second, 'two', ['a'])).toBe(true);
   gateway.releaseWorkspaceTurn(first, 'one');

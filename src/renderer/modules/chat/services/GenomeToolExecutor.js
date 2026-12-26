@@ -1,8 +1,8 @@
 // A live genome owns one set of domain services, independent of who
 // requested the operation. The adapter supplies legacy tool methods and
 // plugin access while existing UI consumers share the same service objects.
-const GenomeExecutionBase = typeof module !== 'undefined' && module.exports
-  ? require('./ToolExecutionService') : window.ToolExecutionService;
+const GenomeExecutionBase =
+  typeof module !== 'undefined' && module.exports ? require('./ToolExecutionService') : window.ToolExecutionService;
 
 class GenomeToolExecutor extends GenomeExecutionBase {
   constructor(browser, adapter, classes = window) {
@@ -32,7 +32,10 @@ class GenomeToolExecutor extends GenomeExecutionBase {
 
   executeExternal(toolName, parameters, executionContext, signal) {
     return this.execute(toolName, parameters, {
-      bypassAgent: true, externalRequest: true, executionContext, signal,
+      bypassAgent: true,
+      externalRequest: true,
+      executionContext,
+      signal,
     });
   }
 }
