@@ -1794,6 +1794,45 @@
   margin-left: 0;
 }
 
+#llmChatPanel .context-mode-toggle .toggle-label {
+  position: relative;
+  min-height: 24px;
+}
+
+/* Keep the native checkbox in the tab order and the localized label accessible. */
+#contextModeToggle {
+  display: block;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+#contextModeToggle:focus-visible + .toggle-slider {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+#llmChatPanel .context-mode-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 10;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#llmChatPanel .toggle-label:hover .context-mode-tooltip,
+#contextModeToggle:focus-visible ~ .context-mode-tooltip {
+  opacity: 1;
+}
+
 #llmChatPanel .chat-input-options-right {
   display: flex;
   align-items: center;
