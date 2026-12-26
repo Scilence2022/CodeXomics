@@ -59,7 +59,6 @@ const argumentsByAction = {
     'sidebar',
     'sidebarWidth',
     'header',
-    'statistics',
     'details',
     'simpleMode',
     'treeDensity',

@@ -194,8 +194,7 @@ body:not(.has-project) :is(.save-as, .btn-save-project:not(.has-unsaved-changes)
 .status-bar-collapsed,
 .compact-mode :is(.content-area, .sidebar-splitter),
 .compact-mode #viewOptions label:not(:has(#compactTreeToggle)),
-body:not(.has-project) #viewOptions label:has(#statsPanelToggle, #detailsPanelToggle),
-#projectStats.hidden,
+body:not(.has-project) #viewOptions label:has(#detailsPanelToggle),
 [hidden] {
   display: none;
 }
@@ -581,39 +580,6 @@ kbd {
 }
 #contentTitle span {
   flex-shrink: 0.35;
-}
-#projectStats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  background: var(--pm-bg-light);
-  border: 1px solid var(--pm-border);
-  margin: 0 var(--pm-content-px);
-  padding: 14px 0;
-  border-radius: 9px;
-}
-.stat {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 12px;
-  padding: 0 18px;
-}
-.stat + .stat {
-  border-left: 1px solid var(--pm-border);
-}
-.stat i {
-  color: var(--pm-accent);
-  font-size: 16px;
-  grid-row: span 2;
-}
-.stat span {
-  font-size: 12px;
-  color: var(--pm-text-secondary);
-}
-.stat strong {
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.3;
 }
 .toolbar {
   padding: 12px var(--pm-content-px);
@@ -1964,23 +1930,6 @@ dialog::backdrop {
 @container (max-width: 540px) {
   #contentTitle {
     flex-basis: 100%;
-  }
-  #projectStats {
-    padding: 8px 0;
-    grid-template-columns: repeat(2, 1fr);
-    row-gap: 4px;
-  }
-  .stat {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-  }
-  .stat strong {
-    font-size: 13px;
-  }
-  .stat:nth-child(odd) {
-    border-left: none;
   }
   .file-list-item,
   .subfolder-list-item {

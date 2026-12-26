@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-26T04:18:09.237Z",
-  "registryHash": "924a0df5d2b99d8b25266577ace057d7a9cfa3b33bb4f58ff95d9acd7de2d7c2",
+  "generatedAt": "2026-12-26T08:18:10.095Z",
+  "registryHash": "23edd06037d1de8160675bcc35a39ad448add61855ed93f8b0802d4a1a8db70a",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -32773,10 +32773,6 @@
           "header": {
             "type": "boolean",
             "description": "set_view header visibility."
-          },
-          "statistics": {
-            "type": "boolean",
-            "description": "set_view statistics strip visibility."
           },
           "details": {
             "type": "boolean",
@@ -65641,10 +65637,6 @@
           "header": {
             "type": "boolean",
             "description": "set_view header visibility."
-          },
-          "statistics": {
-            "type": "boolean",
-            "description": "set_view statistics strip visibility."
           },
           "details": {
             "type": "boolean",
