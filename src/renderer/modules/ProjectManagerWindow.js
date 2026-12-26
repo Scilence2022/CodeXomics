@@ -1552,10 +1552,12 @@ class ProjectManagerWindow {
         const filePath = this.getFileAbsolutePath(file);
 
         if (window.electronAPI.createNewMainWindow) {
-          // Always open files in a new genome tab
           const result = await window.electronAPI.createNewMainWindow(filePath);
           if (result.success) {
-            this.showNotification(`Opened "${file.name}" in new GenomeExplorer tab`, 'success');
+            this.showNotification(
+              result.reused ? `Switched to "${file.name}"` : `Opened "${file.name}" in new GenomeExplorer tab`,
+              'success'
+            );
           } else {
             throw new Error(result.error);
           }

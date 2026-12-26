@@ -238,7 +238,7 @@ class FileManager {
 
   async loadPlasmidFile(filePath, options = {}) {
     const result = await this.loadFile(filePath, { ...options, expectedGenomeFormat: 'auto' });
-    if (result?.success) this.genomeBrowser.plasmidView?.openLoadedPlasmid();
+    if (result?.success && !result.reused) this.genomeBrowser.plasmidView?.openLoadedPlasmid();
     return result;
   }
 
@@ -718,7 +718,21 @@ class FileManager {
     browser.showLoading(true);
     browser.updateStatus('Loading file...');
 
+    // Explicit automation imports must stay bound to their requested window.
+    const tabApi =
+      typeof window !== 'undefined' &&
+      options.reportErrors !== false &&
+      fileManagerGenomeFormats.getGenomeFileFormat(filePath)
+        ? window.electronAPI
+        : null;
     try {
+      if (tabApi?.beginGenomeOpen) {
+        const result = await tabApi.beginGenomeOpen(filePath);
+        if (result.reused) {
+          browser.updateStatus('Switched to open genome');
+          return { ...result, status: 'activated', filePath };
+        }
+      }
       this.assertFileImportActive(options);
       // Get file info
       console.log('📋 Getting file info for:', filePath);
@@ -880,6 +894,7 @@ class FileManager {
     } finally {
       this.isLoadingFile = false;
       this.isLoadingGenome = false;
+      tabApi?.finishGenomeOpen?.();
       if (typeof window !== 'undefined') window.actionReference?.refreshSourceContext?.();
       browser.showLoading(false);
     }

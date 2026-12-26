@@ -21,8 +21,13 @@ const mcp = require('./main/mcp-lifecycle');
 const { registerIpcHandlers, readInterfaceLanguage } = require('./main/ipc-handlers');
 const { registerProjectIpcHandlers } = require('./main/project-ipc');
 const { registerStorageMemoryIpcHandlers } = require('./main/ipc-storage-memory');
-const { registerRendererContentSecurityPolicy, rememberApprovedPath } = require('./main/security-utils');
+const {
+  registerRendererContentSecurityPolicy,
+  rememberApprovedPath,
+  assertAllowedFileAccess,
+} = require('./main/security-utils');
 const { isGenomeSource } = require('./main/genome-source');
+const { createGenomeFileTabs } = require('./main/genome-file-tabs');
 const logging = require('./main/logging');
 const { initUpdater } = require('./main/updater');
 const { ToolGateway } = require('./main/tool-gateway');
@@ -62,7 +67,8 @@ const toolMenuTemplates = new Map();
 const currentActiveWindow = null;
 
 // Queue for files opened before app is ready
-let fileOpenQueue = [];
+const fileOpenQueue = [];
+const genomeFileTabs = createGenomeFileTabs(wr.windowRegistry);
 
 // Shared tool execution: the MCP server and the CLI control socket both reach
 // genome windows through this gateway (see src/main/tool-gateway.js).
@@ -167,49 +173,43 @@ function openGenomeFile(filePath) {
   }
   rememberApprovedPath(filePath);
 
-  // If main window exists and is ready, open the genome file in a new tab in the current workspace
   const targetWindow = wm.getCurrentMainWindow() || mainWindow;
-  if (targetWindow && !targetWindow.isDestroyed() && targetWindow.webContents && !targetWindow.webContents.isLoading()) {
-    const newTab = wm.createWindow({
-      workspaceSourceWindow: targetWindow,
-      preferCurrentWorkspace: true,
-    });
-    const sendFileToNewTab = () => {
-      if (newTab && !newTab.isDestroyed()) {
-        newTab.webContents.send('file-opened', filePath);
-        newTab.show();
-        newTab.focus();
-      }
-    };
-    if (newTab.webContents.isLoading()) {
-      newTab.webContents.once('did-finish-load', sendFileToNewTab);
-    } else {
-      sendFileToNewTab();
-    }
-    console.log('[Main] Opened genome file in new tab:', filePath);
-  } else {
-    // Queue the file to be opened when window is ready
-    console.log('[Main] Queuing file for later:', filePath);
+  if (!targetWindow || targetWindow.isDestroyed()) {
     fileOpenQueue.push(filePath);
+    return;
+  }
+  dispatchGenomeFile(filePath, targetWindow);
+}
+
+async function dispatchGenomeFile(filePath, source, useInitialTab = false) {
+  try {
+    await genomeFileTabs.open(filePath, () => {
+      const tab = useInitialTab
+        ? source
+        : wm.createWindow({
+            workspaceSourceWindow: source,
+            preferCurrentWorkspace: true,
+          });
+      const send = () => {
+        if (tab.isDestroyed()) return;
+        tab.webContents.send('file-opened', filePath);
+        tab.focus();
+      };
+      if (tab.webContents.isLoading()) tab.webContents.once('did-finish-load', send);
+      else send();
+      return tab;
+    });
+  } catch (error) {
+    dialog.showErrorBox('Open File', error.message);
   }
 }
 
-/**
- * Process any queued files that were opened before the app was ready.
- */
-function processFileQueue() {
-  if (
-    fileOpenQueue.length > 0 &&
-    mainWindow &&
-    !mainWindow.isDestroyed() &&
-    mainWindow.webContents &&
-    !mainWindow.webContents.isLoading()
-  ) {
-    console.log(`[Main] Processing ${fileOpenQueue.length} queued file(s)`);
-    fileOpenQueue.forEach(filePath => {
-      mainWindow.webContents.send('file-opened', filePath);
-    });
-    fileOpenQueue = [];
+async function processFileQueue() {
+  const initial = mainWindow;
+  if (!initial || initial.isDestroyed() || initial.webContents.isLoading()) return;
+  const files = fileOpenQueue.splice(0);
+  for (const [index, filePath] of files.entries()) {
+    await dispatchGenomeFile(filePath, initial, index === 0);
   }
 }
 
@@ -305,6 +305,7 @@ function buildModuleDeps() {
 
     // Window registry
     windowRegistry: wr.windowRegistry,
+    openGenomeTab: genomeFileTabs.open,
     pendingRegistrations: wr.pendingRegistrations,
     generateWindowId: wr.generateWindowId,
     registerGenomeWindow: wr.registerGenomeWindow,
@@ -422,6 +423,12 @@ app.whenReady().then(async () => {
   wm.setWindowMgmtDependencies(deps);
   wt.setWindowTabsDependencies(deps);
   wt.registerWindowTabIpcHandlers();
+  ipcMain.handle('begin-genome-open', (event, filePath) => {
+    if (!genomeFileTabs.findSender(event.sender)) throw new Error('Genome tab unavailable');
+    const safePath = assertAllowedFileAccess(app, filePath, { operation: 'open genome', mustExist: true });
+    return genomeFileTabs.open(safePath, null, event.sender);
+  });
+  ipcMain.on('finish-genome-open', event => genomeFileTabs.finish(event.sender));
   mcp.setMCPDependencies(deps);
   const ipcHandlers = registerIpcHandlers(deps);
   registerProjectIpcHandlers(deps);

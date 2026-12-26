@@ -552,6 +552,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // File operations
   selectAndLoadFile: () => ipcRenderer.invoke('select-and-load-file'),
   showOpenFileDialog: options => ipcRenderer.invoke('show-open-file-dialog', options),
+  beginGenomeOpen: filePath => ipcRenderer.invoke('begin-genome-open', filePath),
+  finishGenomeOpen: () => ipcRenderer.send('finish-genome-open'),
   getSelectedFileInfo: filePath => ipcRenderer.invoke('get-file-info', filePath),
   authorizeFileLoad: (filePath, toolName) => ipcRenderer.invoke('authorize-file-load', filePath, toolName),
 

@@ -29,6 +29,7 @@ describe('Project Manager file import and persistence', () => {
   let frame;
   let mainSender;
   let directoryWatchers;
+  let tabDeps;
 
   beforeEach(() => {
     workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'codexomics-project-'));
@@ -103,7 +104,23 @@ describe('Project Manager file import and persistence', () => {
       },
     };
     vm.runInNewContext(mainSource, mainContext, { filename: 'project-ipc.js' });
-    mainContext.module.exports.registerProjectIpcHandlers({});
+    const registry = new Map();
+    const { createGenomeFileTabs } = require('../../src/main/genome-file-tabs');
+    tabDeps = {
+      openGenomeTab: createGenomeFileTabs(registry).open,
+      createMenu: vi.fn(),
+      createWindow: vi.fn(() => {
+        const tab = {
+          windowId: 'tab-1',
+          webContents: { isLoading: () => false, send: vi.fn() },
+          isDestroyed: () => false,
+          focus: vi.fn(),
+        };
+        registry.set(tab.windowId, { window: tab });
+        return tab;
+      }),
+    };
+    mainContext.module.exports.registerProjectIpcHandlers(tabDeps);
 
     window = {};
     vm.runInNewContext(
@@ -157,6 +174,21 @@ describe('Project Manager file import and persistence', () => {
   afterEach(() => {
     security.permissionBroker.clear();
     fs.rmSync(workspace, { recursive: true, force: true });
+  });
+
+  it('shares a pending plasmid tab across both project open commands', async () => {
+    const file = path.join(appPaths.documents, 'plasmid.gb');
+    fs.writeFileSync(file, '');
+    const options = { openPlasmidView: true };
+    await expect(window.electronAPI.createNewMainWindow(file, options)).resolves.toMatchObject({ reused: false });
+    await expect(window.electronAPI.openFileInMainWindow(file)).resolves.toMatchObject({
+      reused: true,
+      windowId: 'tab-1',
+    });
+    expect(tabDeps.createWindow).toHaveBeenCalledOnce();
+    const tab = tabDeps.createWindow.mock.results[0].value;
+    expect(tab.webContents.send).toHaveBeenCalledExactlyOnceWith('load-file', file, options);
+    expect(tab.focus).toHaveBeenCalledTimes(2);
   });
 
   async function createExternalProject() {
