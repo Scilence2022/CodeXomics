@@ -6,7 +6,13 @@ const { captureSummary, normalizeSummaries } = require('./genome-summaries');
 const { compareGenomes } = require('./comparative-genome-service');
 const { WorkspaceReadIndex } = require('./workspace-read-index');
 const { AnalysisRunStore, formatRunMarkdown } = require('./analysis-run-store');
-const { workspaceOverview, listWorkspaceProjects, getProjectGenomeEntries } = require('./workspace-projects');
+const {
+  workspaceOverview,
+  listWorkspaceProjects,
+  resolveMostRecentProjectId,
+  touchRecentProject,
+  getProjectGenomeEntries,
+} = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -1613,11 +1619,14 @@ function registerWorkspaceChatIpcHandlers({
 
   ipcMain.handle('workspace-chat:projects:list', async () => {
     try {
-      const projects = await listWorkspaceProjects(app.getPath('userData'), readIndex);
-      return { success: true, projects: Array.isArray(projects) ? projects : [] };
+      const userData = app.getPath('userData');
+      const projects = await listWorkspaceProjects(userData, readIndex);
+      const list = Array.isArray(projects) ? projects : [];
+      const recentProjectId = await resolveMostRecentProjectId(userData, list, store);
+      return { success: true, projects: list, recentProjectId };
     } catch (error) {
       console.warn('[WorkspaceChat] Could not read project list:', error.message);
-      return { success: true, projects: [], projectListUnavailable: true };
+      return { success: true, projects: [], recentProjectId: null, projectListUnavailable: true };
     }
   });
 
@@ -1651,6 +1660,10 @@ function registerWorkspaceChatIpcHandlers({
   ipcMain.handle('workspace-chat:sessions:save', async (event, session) => {
     const saved = await store.saveSession(session);
     notifySessionChange(event.sender, saved.id);
+    const primaryProjectId = Array.isArray(saved?.projects) ? saved.projects[0]?.id : null;
+    if (primaryProjectId) {
+      touchRecentProject(app.getPath('userData'), primaryProjectId).catch(() => {});
+    }
     return { success: true, session: saved };
   });
 

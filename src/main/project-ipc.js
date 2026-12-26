@@ -1059,15 +1059,20 @@ function registerProjectIpcHandlers(deps) {
         if (typeof options.projectId !== 'string' || !options.projectId.trim()) {
           return { success: false, skipped: true };
         }
+        const projectId = options.projectId.trim();
         const existing =
           deps.getProjectManagerWindow?.() ||
           BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
         if (!existing || existing.isDestroyed?.() || existing.webContents?.isDestroyed?.()) {
+          // Persist project recency even when Project Manager is closed so
+          // Workspace AI defaults to the last worked-on project on next launch.
+          const { touchRecentProject } = require('./workspace-projects');
+          await touchRecentProject(app.getPath('userData'), projectId, writeProjectMetadata);
           return { success: true, synced: false };
         }
         existing.webContents.send('project-manager-action', {
           action: 'selectProject',
-          projectId: options.projectId.trim(),
+          projectId,
         });
         return { success: true, synced: true };
       }

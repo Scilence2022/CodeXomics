@@ -32,7 +32,7 @@ function buildDom() {
   `;
 }
 
-function createHost({ messages = [], windows = [], projects = [] } = {}) {
+function createHost({ messages = [], windows = [], projects = [], recentProjectId = null } = {}) {
   let scope = { mode: 'active', windowIds: [], windows };
   const config = { chat: { genomeSummaries: [] } };
   const host = {
@@ -43,7 +43,7 @@ function createHost({ messages = [], windows = [], projects = [] } = {}) {
     ipc: {
       invoke: vi.fn(async channel => {
         if (channel === 'workspace-chat:projects:list') {
-          return { success: true, projects };
+          return { success: true, projects, recentProjectId };
         }
         if (channel === 'workspace-chat:load-project-headless-genomes') {
           return {
@@ -465,5 +465,55 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     picker.startChat();
     expect(host.chatManager.startNewChat).toHaveBeenCalledWith({ inheritProject: false });
     expect(host.conversation.projects).toEqual([{ id: 'p1', name: 'Alpha Project' }]);
+  });
+
+  it('defaults Workspace AI to the most recent historical project on startup without altering scope', async () => {
+    const projects = [
+      { id: 'p1', name: 'Alpha Project', genomeIds: ['g1'] },
+      { id: 'p2', name: 'Beta Project', genomeIds: ['g2'] },
+    ];
+    const windows = [{ windowId: 'win_1', genomeId: 'g1', sourceSha256: 'sha1' }];
+    const { host, getScope } = createHost({ projects, windows, recentProjectId: 'p2' });
+    const picker = new WorkspaceProjectPicker(host);
+    host.projectPicker = picker;
+
+    await picker.refreshProjects({ applyDefaultProject: true });
+
+    expect(host.conversation.projects).toEqual([{ id: 'p2', name: 'Beta Project' }]);
+    expect(host.configManager.config.chat.workspaceProjects).toEqual([{ id: 'p2', name: 'Beta Project' }]);
+    expect(document.getElementById('workspaceActiveProjectSelect').value).toBe('p2');
+    expect(getScope()).toMatchObject({ mode: 'active', windowIds: [] });
+    expect(host.ipc.invoke).not.toHaveBeenCalledWith('project-manager-action', expect.anything());
+
+    // After the user explicitly clears the project, subsequent refreshes do not re-select it
+    await picker.selectProjectForCurrentChat('');
+    expect(host.conversation.projects).toEqual([]);
+    await picker.refreshProjects();
+    expect(host.conversation.projects).toEqual([]);
+    expect(document.getElementById('workspaceActiveProjectSelect').value).toBe('');
+  });
+
+  it('does not override an existing project or non-empty chat when applying the default recent project', async () => {
+    const projects = [
+      { id: 'p1', name: 'Alpha Project', genomeIds: ['g1'] },
+      { id: 'p2', name: 'Beta Project', genomeIds: ['g2'] },
+    ];
+    const { host } = createHost({
+      messages: [{ role: 'user', content: 'Already chatting' }],
+      projects,
+      recentProjectId: 'p2',
+    });
+    const picker = new WorkspaceProjectPicker(host);
+    host.projectPicker = picker;
+
+    await picker.refreshProjects({ applyDefaultProject: true });
+    expect(host.conversation).toBeNull();
+
+    // Also ignores missing or unknown recentProjectId values
+    const { host: emptyHost } = createHost({ projects, recentProjectId: 'missing_proj' });
+    const emptyPicker = new WorkspaceProjectPicker(emptyHost);
+    emptyHost.projectPicker = emptyPicker;
+    await emptyPicker.refreshProjects({ applyDefaultProject: true });
+    expect(emptyHost.conversation).toBeNull();
   });
 });

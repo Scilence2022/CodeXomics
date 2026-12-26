@@ -136,7 +136,7 @@ class WorkspaceChatHost {
     this.wireSessionPersistence();
     this.wireIpcListeners();
     await this.refreshWorkspaceState();
-    await this.projectPicker.refreshProjects();
+    await this.projectPicker.refreshProjects({ applyDefaultProject: true });
     await this.ipc.invoke('workspace-chat:agent-ready');
     if (this.configManager.config.chat.pendingCheckpointId) {
       this.saveCurrentSession().catch(error => this.reportSaveError(error));
@@ -1416,7 +1416,7 @@ class WorkspaceChatHost {
       .map(ref => ({ id: ref.id, name: ref.name }));
   }
 
-  bindProjectsToNewConversation(projectRefs = []) {
+  bindProjectsToNewConversation(projectRefs = [], { syncProjectManager = true } = {}) {
     const refs = projectRefs
       .filter(ref => ref && typeof ref.id === 'string' && ref.id)
       .map(ref => ({ id: ref.id, name: ref.name }));
@@ -1428,11 +1428,13 @@ class WorkspaceChatHost {
     // Project membership and tab scope are independent. The new turn starts
     // in Active Tab mode (set by detachConversation); never collect project
     // tabs or preselect background records merely because a project is linked.
-    const primaryAvailableId = refs.find(ref => {
-      const project = this.projectPicker?.projects?.get(ref.id);
-      return project && !project.missing;
-    })?.id;
-    if (primaryAvailableId) this.projectPicker?.syncProjectManagerSelection?.(primaryAvailableId);
+    if (syncProjectManager) {
+      const primaryAvailableId = refs.find(ref => {
+        const project = this.projectPicker?.projects?.get(ref.id);
+        return project && !project.missing;
+      })?.id;
+      if (primaryAvailableId) this.projectPicker?.syncProjectManagerSelection?.(primaryAvailableId);
+    }
 
     this.configManager.saveChatCheckpoint();
     if (this.chatManager) this.renderScopeBar();
