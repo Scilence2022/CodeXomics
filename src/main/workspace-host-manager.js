@@ -683,13 +683,20 @@ async function openMarkdownTab({ sender, title, webPreferences, htmlPath, payloa
     null;
   const source = activeHandle && !activeHandle.isDestroyed() ? activeHandle : { workspace, source: { windowId: null } };
   const view = new WebContentsView({ webPreferences });
-  const doc = createDocument(source, view, title || 'Markdown Viewer', 'markdown', workspace.restoreMenu);
+  const explicitTitle = title || payload?.title || payload?.fileName || null;
+  const doc = createDocument(source, view, explicitTitle || 'Markdown Viewer', 'markdown', workspace.restoreMenu);
+  doc.markdownContent = typeof payload?.content === 'string' ? payload.content : '';
+  doc.filePath = typeof payload?.filePath === 'string' && payload.filePath ? payload.filePath : null;
+  doc.fileName = typeof payload?.fileName === 'string' && payload.fileName ? payload.fileName : null;
   doc.webContents.once('did-finish-load', () => {
     if (!doc.isDestroyed()) {
       doc.webContents.send('load-markdown', payload);
     }
   });
   await doc.loadFile(htmlPath);
+  if (explicitTitle && doc.title === 'Markdown Viewer') {
+    doc.title = explicitTitle;
+  }
   doc.focus();
   return {
     documentId: doc.id,

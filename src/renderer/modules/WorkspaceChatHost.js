@@ -983,10 +983,11 @@ class WorkspaceChatHost {
       pill.dataset.inScope = String(isInScope);
       pill.disabled = Boolean(this._inventoryUnavailable);
       const displayName = labels.get(win.windowId);
+      const canFocusTab = kind === 'genome' || (kind === 'document' && !win.metadataOnly);
       const action =
         scope.mode === 'selected'
           ? this.scopeText(isInScope ? 'Remove from scope' : 'Add to scope')
-          : kind === 'genome'
+          : canFocusTab
             ? this.scopeText('Focus tab')
             : this.scopeText('Choose Select to change scope');
       const contextLabel = [kindText(kind, win), statusText(status)];
@@ -1026,9 +1027,12 @@ class WorkspaceChatHost {
           this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...next] });
           this.renderScopeBar();
           this.configManager.saveChatCheckpoint();
-        } else if (kind !== 'genome') {
-          // A non-live or read-only item is not an implicit scope switch.
+        } else if (!canFocusTab) {
+          // A non-live or metadata-only item is not an implicit scope switch.
           this.showToast(this.scopeText('Choose Select to change scope'), 'info');
+        } else if (kind === 'document' && win.windowId === this.scopeActiveId(latest)) {
+          // Already the active visible document tab.
+          return;
         } else {
           try {
             await this.ipc?.invoke?.('focus-genome-window', win.windowId);
@@ -1060,6 +1064,15 @@ class WorkspaceChatHost {
       empty.className = 'workspace-scope-empty';
       empty.textContent = this.scopeText('No open tabs');
       pillsContainer.appendChild(empty);
+    } else {
+      const activePill = pillsContainer.querySelector('.workspace-genome-pill.is-active');
+      if (activePill && pillsContainer.scrollHeight > pillsContainer.clientHeight) {
+        const pillTop = activePill.offsetTop - pillsContainer.offsetTop;
+        const pillBottom = pillTop + activePill.offsetHeight;
+        if (pillTop < pillsContainer.scrollTop || pillBottom > pillsContainer.scrollTop + pillsContainer.clientHeight) {
+          pillsContainer.scrollTop = Math.max(0, pillTop - 4);
+        }
+      }
     }
     let hintStatus = 'not_queried';
     let hint;

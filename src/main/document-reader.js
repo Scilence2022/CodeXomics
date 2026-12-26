@@ -1177,6 +1177,8 @@ function shouldFetchBinaryDocument(probe, fallbackUrl) {
 
 // Internal workbench content is not a document. Deny by default for new
 // surfaces rather than inferring access from titles, URLs or DOM structure.
+const READABLE_DOCUMENT_KINDS = Object.freeze(new Set(['citation', 'markdown']));
+
 const INTERNAL_DOCUMENT_LABELS = Object.freeze({
   actions: 'Molecular Actions',
   protein: 'Protein viewer',
@@ -1189,9 +1191,20 @@ const INTERNAL_DOCUMENT_LABELS = Object.freeze({
   circos: 'Circos viewer',
 });
 
+function isReadableDocumentKind(kind) {
+  return READABLE_DOCUMENT_KINDS.has(kind);
+}
+
 function getWorkspaceDocumentMetadata(doc) {
-  if (doc?.kind === 'citation') {
-    return { id: doc.contextId, title: String(doc.title || '').slice(0, 200), kind: 'citation' };
+  if (isReadableDocumentKind(doc?.kind)) {
+    return {
+      id: doc.contextId,
+      title: String(doc.title || '').slice(0, 200),
+      kind: doc.kind,
+      ...(doc.kind === 'markdown' && typeof doc.filePath === 'string' && doc.filePath
+        ? { filePath: doc.filePath }
+        : {}),
+    };
   }
   const kind = Object.hasOwn(INTERNAL_DOCUMENT_LABELS, doc?.kind) ? doc.kind : 'internal';
   return {
@@ -1206,10 +1219,10 @@ const INTERNAL_DOCUMENT_ERROR =
   'Internal workspace tabs expose metadata only. Share reviewed content manually if needed.';
 
 /**
- * Read a workspace document tab (HTML page, Chromium PDF viewer tab, or direct document URL).
+ * Read a workspace document tab (HTML page, Chromium PDF viewer tab, Markdown viewer tab, or direct document URL).
  * Caches parsed binary documents per (webContents, url) so follow-up turns and paginated reads are instant.
  *
- * @param {object} doc Workspace document handle ({ contextId, title, kind, webContents })
+ * @param {object} doc Workspace document handle ({ contextId, title, kind, webContents, markdownContent, filePath })
  * @param {{ maxChars?: number, startPage?: number, endPage?: number, sheet?: string|number, search?: string, offset?: number }} [options]
  */
 async function readWorkspaceDocumentTab(doc, options = {}) {
@@ -1218,6 +1231,33 @@ async function readWorkspaceDocumentTab(doc, options = {}) {
   // Do not even obtain a URL, probe DOM, look in a cache or attempt a fetch
   // for internal surfaces. The explicit reviewed sharing UI is separate.
   if (baseSnapshot.metadataOnly) return baseSnapshot;
+
+  if (baseSnapshot.kind === 'markdown') {
+    const rawContent = typeof doc?.markdownContent === 'string' ? doc.markdownContent : null;
+    if (rawContent !== null) {
+      // Strip oversized inline base64 data URIs (e.g. embedded diagnostic gel SVGs)
+      // so the LLM receives report tables and protocols rather than base64 noise.
+      const cleaned = rawContent.replace(
+        /data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=\s]{256,}/gi,
+        '[embedded-image-omitted]'
+      );
+      const fullText = normalizeWhitespace(cleaned);
+      const parsed = {
+        format: 'markdown',
+        title: baseSnapshot.title || '',
+        ...(doc?.filePath ? { filePath: doc.filePath } : {}),
+        fullText,
+        totalChars: fullText.length,
+      };
+      const sliced = sliceExtractedDocument(parsed, { ...options, maxChars });
+      return {
+        ...baseSnapshot,
+        ...sliced,
+        title: baseSnapshot.title || sliced.title,
+      };
+    }
+    return { ...baseSnapshot, format: 'markdown', note: 'Markdown document has no readable content.' };
+  }
 
   const webContents = doc?.webContents;
   if (!webContents || webContents.isDestroyed?.()) {
@@ -1357,6 +1397,7 @@ module.exports = {
   sliceExtractedDocument,
   readWorkspaceDocumentTab,
   getWorkspaceDocumentMetadata,
+  isReadableDocumentKind,
   INTERNAL_DOCUMENT_ERROR,
   attachPdfResponseCapture,
   recordCapturedPdfBuffer,

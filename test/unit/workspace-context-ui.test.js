@@ -256,4 +256,43 @@ describe('Workspace context display describes scope, not inferred data access', 
     expect(q('#workspaceAssociatedTabRow').hidden).toBe(true);
     expect(host.ipc.invoke).toHaveBeenCalledWith('workspace-chat:get-state');
   });
+
+  it('focuses an inactive markdown report tab as Active Tab on click while keeping metadata-only tabs non-focusable', async () => {
+    const mdReport = {
+      windowId: 'document-md-report',
+      contextKind: 'document',
+      documentKind: 'markdown',
+      title: 'pBR322-dapA 分子克隆实验设计报告',
+    };
+    const internalTab = {
+      windowId: 'document-project',
+      contextKind: 'document',
+      documentKind: 'project',
+      title: 'Project Manager',
+      metadataOnly: true,
+    };
+    scope.mode = 'active';
+    scope.activeWindowId = inactive.windowId;
+    scope.activeContext = { kind: 'genome', contextId: inactive.windowId, status: 'not_queried' };
+    scope.windows = [inactive, internalTab, mdReport];
+    host.refreshWorkspaceState = vi.fn().mockResolvedValue(undefined);
+    host.ipc.invoke.mockResolvedValue({ success: true });
+    host.renderScopeBar();
+
+    const mdPill = q('[data-window-id="document-md-report"]');
+    expect(mdPill.textContent).toContain('pBR322-dapA 分子克隆实验设计报告');
+    expect(mdPill.textContent).toContain('Read-only document');
+    expect(mdPill.title).toContain('Focus tab');
+
+    const internalPill = q('[data-window-id="document-project"]');
+    expect(internalPill.textContent).toContain('Internal workbench (metadata only)');
+    internalPill.click();
+    expect(host.ipc.invoke).not.toHaveBeenCalled();
+    expect(host.showToast).toHaveBeenCalledWith('Choose Select to change scope', 'info');
+
+    mdPill.click();
+    await Promise.resolve();
+    expect(host.ipc.invoke).toHaveBeenCalledWith('focus-genome-window', 'document-md-report');
+    expect(host.refreshWorkspaceState).toHaveBeenCalledTimes(1);
+  });
 });

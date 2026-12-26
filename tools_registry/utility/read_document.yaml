@@ -1,7 +1,7 @@
 # read_document.yaml
 name: 'read_document'
 version: '1.0.0'
-description: 'Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer and web pages) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.'
+description: 'Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer, web pages, and Markdown experimental design reports) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.'
 category: 'utility'
 surfaces: ['chatbox']
 keywords:
@@ -21,6 +21,7 @@ keywords:
     'slides',
     'text',
     'markdown',
+    'report',
     'csv',
     'tsv',
     'summarize',
@@ -30,6 +31,8 @@ keywords:
     '文献',
     '论文',
     '文档',
+    '报告',
+    '实验设计报告',
     '总结',
   ]
 priority: 2
