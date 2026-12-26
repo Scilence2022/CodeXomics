@@ -31,7 +31,7 @@ const { createGenomeFileTabs } = require('./main/genome-file-tabs');
 const logging = require('./main/logging');
 const { initUpdater } = require('./main/updater');
 const { ToolGateway } = require('./main/tool-gateway');
-const { HeadlessGenomeService } = require('./main/headless-genome-service');
+const { HeadlessGenomeClient } = require('./main/headless-genome-client');
 const { CliControlServer } = require('./main/cli-control-server');
 const { ToolRegistryService } = require('./main/tool-registry-service');
 const { registerCliConsole } = require('./main/cli-console');
@@ -72,7 +72,15 @@ const genomeFileTabs = createGenomeFileTabs(wr.windowRegistry);
 
 // Shared tool execution: the MCP server and the CLI control socket both reach
 // genome windows through this gateway (see src/main/tool-gateway.js).
-const headlessGenomeService = new HeadlessGenomeService();
+const headlessGenomeService = new HeadlessGenomeClient();
+app.once('will-quit', event => {
+  headlessGenomeService.close();
+  const pending = require('./main/config-persistence').pendingConfigOperations();
+  if (pending) {
+    event.preventDefault();
+    pending.then(() => app.quit());
+  }
+});
 const toolGateway = new ToolGateway({
   getWindowRegistry: () => wr.windowRegistry,
   getFallbackWindow: () => wm.getCurrentMainWindow?.() || mainWindow,

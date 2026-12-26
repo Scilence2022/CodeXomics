@@ -834,7 +834,7 @@ function registerWorkspaceChatIpcHandlers({
     if (!headlessGenomeService || typeof datasetId !== 'string') {
       return { success: false, unloaded: false };
     }
-    const unloaded = headlessGenomeService.unload(datasetId);
+    const unloaded = await headlessGenomeService.unload(datasetId);
     if (unloaded) notifyWindowsUpdated();
     return { success: true, unloaded };
   });

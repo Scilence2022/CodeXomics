@@ -232,6 +232,7 @@ class BackupRecovery {
           throw new Error('No matching project found');
         }
         const bundles = [];
+        let bundleBytes = 2; // Array brackets, then one comma per additional project.
         const availability = Object.create(null);
         for (const id of ids) {
           const project = catalog.projects[id];
@@ -268,7 +269,8 @@ class BackupRecovery {
               analysisRunStore: this.analysisRunStore,
             })
           );
-          if (Buffer.byteLength(json(bundles)) > MAX_BYTES) {
+          bundleBytes += Buffer.byteLength(json(bundles[bundles.length - 1])) + (bundles.length > 1 ? 1 : 0);
+          if (bundleBytes > MAX_BYTES) {
             throw new Error('Backup exceeds 100 MiB; select fewer projects or metadata only');
           }
         }
@@ -375,8 +377,24 @@ class BackupRecovery {
             await importProjectHandoffBundle(this.userData, bundle, { recoveryCopy: true, sessionStore: sessions })
           );
         } catch (error) {
-          throw new Error(
-            `Restore stopped after ${restored.length}/${preview.projects.length} complete copied projects. Other partial copies may exist; original projects unchanged. ${error.message}`
+          const ids = preview.projects.map(project => project.projectId);
+          const progress = {
+            completed: ids.slice(0, restored.length),
+            failed: bundle.sourceProjectId,
+            pending: ids.slice(restored.length + 1),
+          };
+          throw Object.assign(
+            new Error(
+              'Restore stopped. Completed: ' +
+                (progress.completed.join(', ') || 'none') +
+                '. Failed: ' +
+                progress.failed +
+                '. Not started: ' +
+                (progress.pending.join(', ') || 'none') +
+                '. Partial copies may exist. Original projects unchanged. ' +
+                error.message
+            ),
+            { progress }
           );
         }
       }

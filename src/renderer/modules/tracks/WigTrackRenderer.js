@@ -4,7 +4,9 @@ const renderBedGraphTrackChart =
 class WigTrackRenderer {
   static createWIGTrack(trackRenderer, chromosome) {
     const { track, trackContent } = trackRenderer.createTrackBase('wigTracks', chromosome);
-    const viewport = trackRenderer.getCurrentViewport();
+    const viewport = { ...trackRenderer.getCurrentViewport() };
+    const renderId = Symbol();
+    trackRenderer.currentWigRender = renderId;
 
     const wigTracks = trackRenderer.genomeBrowser.currentWIGTracks || {};
 
@@ -60,27 +62,24 @@ class WigTrackRenderer {
       let visibleData = [];
 
       if (wigTrack.bigWigFile) {
+        const stale = () => {
+          const current = trackRenderer.getCurrentViewport();
+          return (
+            trackRenderer.currentWigRender !== renderId ||
+            current.start !== viewport.start ||
+            current.end !== viewport.end ||
+            trackRenderer.genomeBrowser.currentWIGTracks?.[trackName] !== wigTrack
+          );
+        };
         try {
-          // Load BigWig data for the current viewport
-          const { BigWig } = require('@gmod/bbi');
-          const { LocalFile } = require('generic-filehandle2');
-
-          const file = new BigWig({
-            filehandle: new LocalFile(wigTrack.bigWigFile),
+          visibleData = await ipcRenderer.invoke('bigwig:read', wigTrack.bigWigFile, {
+            chromosome,
+            start: Math.max(0, Math.floor(viewport.start)),
+            end: Math.ceil(viewport.end),
           });
-
-          // Get features for the current viewport
-          visibleData = await file.getFeatures(chromosome, viewport.start, viewport.end, {
-            scale: 1, // Optional: zoom level (1 = unzoomed)
-          });
-
-          // Convert BigWig features to our internal format
-          visibleData = visibleData.map(feature => ({
-            start: feature.start,
-            end: feature.end,
-            value: feature.score,
-          }));
+          if (stale()) return;
         } catch (error) {
+          if (stale()) return;
           console.error('Error loading BigWig data:', error);
           // Create error track placeholder
           const errorTrack = document.createElement('div');
@@ -262,7 +261,7 @@ class WigTrackRenderer {
 
     data.forEach((point, index) => {
       const x = ((point.start - viewport.start) / (viewport.end - viewport.start)) * svgWidth;
-      const normalizedValue = (point.value - minValue) / (maxValue - minValue);
+      const normalizedValue = maxValue === minValue ? 0.5 : (point.value - minValue) / (maxValue - minValue);
       const y = svgHeight - padding - normalizedValue * (svgHeight - 2 * padding);
 
       if (index === 0) {
@@ -296,7 +295,7 @@ class WigTrackRenderer {
     data.forEach(point => {
       const x = ((point.start - viewport.start) / (viewport.end - viewport.start)) * svgWidth;
       const width = Math.max(1, ((point.end - point.start) / (viewport.end - viewport.start)) * svgWidth);
-      const normalizedValue = (point.value - minValue) / (maxValue - minValue);
+      const normalizedValue = maxValue === minValue ? 0.5 : (point.value - minValue) / (maxValue - minValue);
       const height = normalizedValue * (svgHeight - 2 * padding);
       const y = svgHeight - padding - height;
 

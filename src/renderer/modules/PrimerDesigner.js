@@ -948,7 +948,8 @@ class PrimerDesigner {
     let i = m;
     let j = endJ;
 
-    while (i > 0 || (!semiGlobal && j > 0)) {
+    while (i > 0 || j > 0) {
+      if (semiGlobal && i === 0) break;
       const idx = i * cols + j;
       if (state === 0) {
         const prev = tbM[idx];
@@ -970,7 +971,6 @@ class PrimerDesigner {
         j--;
         state = prev;
       }
-      if (semiGlobal && i === 0) break;
     }
 
     alignedP.reverse();

@@ -1,5 +1,9 @@
 'use strict';
 
+// Editor-hosted shells can inherit Node-only mode from their Electron host.
+// The test runner launches desktop windows, so remove it for child processes.
+delete process.env.ELECTRON_RUN_AS_NODE;
+
 const { defineConfig } = require('@playwright/test');
 
 /**

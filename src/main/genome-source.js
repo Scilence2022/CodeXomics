@@ -124,4 +124,11 @@ async function readGenomeSource(
   }
 }
 
-module.exports = { GenomeTextCache, genomeSourceId, isGenomeSource, readGenomeSource, genomeSourceChanged };
+module.exports = {
+  statVersion,
+  GenomeTextCache,
+  genomeSourceId,
+  isGenomeSource,
+  readGenomeSource,
+  genomeSourceChanged,
+};

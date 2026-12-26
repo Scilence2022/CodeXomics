@@ -13,7 +13,7 @@ function registerBackupRecovery({ ipcMain, app, dialog, BrowserWindow, sessionSt
       try {
         return { success: true, ...(await action(...args)) };
       } catch (error) {
-        return { success: false, error: error.message };
+        return { success: false, error: error.message, ...(error.progress && { progress: error.progress }) };
       }
     });
   register('status', () => service.status());

@@ -5,8 +5,9 @@ const { Worker } = require('node:worker_threads');
 // Reuse a single worker thread per SQLite engine script with an idle timeout.
 // Each transaction still opens and closes its own DatabaseSync handle so no
 // SQLite file lock or handle is ever held open between operations.
-class SqliteWorkerClient {
-  constructor(scriptPath, { timeoutMs = 30000, idleMs = 30000 } = {}) {
+class WorkerClient {
+  constructor(scriptPath, { timeoutMs = 30000, idleMs = 30000, label = 'SQLite' } = {}) {
+    this.label = label;
     this.scriptPath = scriptPath;
     this.timeoutMs = timeoutMs;
     this.idleMs = idleMs;
@@ -34,12 +35,12 @@ class SqliteWorkerClient {
     });
     const failAll = err => {
       if (this.worker !== worker) return;
-      this._teardown(err || new Error('SQLite worker exited unexpectedly'));
+      this._teardown(err || new Error(this.label + ' worker exited unexpectedly'));
     };
     worker.once('error', failAll);
     worker.once('exit', code => {
       if (this.worker === worker) {
-        failAll(new Error(`SQLite worker exited with code ${code}`));
+        failAll(new Error(this.label + ` worker exited with code ${code}`));
       }
     });
   }
@@ -73,7 +74,7 @@ class SqliteWorkerClient {
         this.worker.ref();
         const id = ++this.nextId;
         const timer = setTimeout(() => {
-          this._teardown(new Error('SQLite worker operation timed out'));
+          this._teardown(new Error(this.label + ' worker operation timed out'));
         }, this.timeoutMs);
         timer.unref?.();
         this.pending.set(id, { resolve, reject, timer });
@@ -86,8 +87,8 @@ class SqliteWorkerClient {
   }
 
   close() {
-    this._teardown(new Error('SQLite worker closed'));
+    this._teardown(new Error(this.label + ' worker closed'));
   }
 }
 
-module.exports = { SqliteWorkerClient };
+module.exports = { WorkerClient, SqliteWorkerClient: WorkerClient };

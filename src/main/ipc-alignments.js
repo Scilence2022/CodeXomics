@@ -11,6 +11,15 @@ function registerAlignmentsIpcHandlers({
   toIpcSafeValue,
   genomePage,
 }) {
+  // Open for one authorized request only. Removing a track or closing a
+  // window cannot strand a long-lived descriptor in the main process.
+  ipcMain.handle('bigwig:read', async (event, filePath, region) => {
+    if (!isMainFrameAtFile(event, genomePage)) throw new Error('Untrusted BigWig sender');
+    const safePath = assertAllowedFileAccess(app, filePath, { operation: 'read BigWig track', mustExist: true });
+    if (!/\.(bw|bigwig)$/i.test(safePath)) throw new Error('A BigWig file is required');
+    return require('./bigwig-reader').readBigWig(safePath, region);
+  });
+
   const bamReaders = new Map();
   const bamReaderOwners = new WeakSet();
   const bamRangeQueries = new WeakMap();

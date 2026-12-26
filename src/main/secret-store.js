@@ -104,8 +104,17 @@ function encryptSecretsInPlace(config, secretKeys = DEFAULT_SECRET_KEYS) {
   return mapConfigurationCredentials(config, encryptSecret, null, secretKeys);
 }
 
-function decryptSecretsInPlace(config, secretKeys = DEFAULT_SECRET_KEYS) {
-  return mapConfigurationCredentials(config, decryptSecret, null, secretKeys);
+function decryptSecretsInPlace(config, secretKeys = DEFAULT_SECRET_KEYS, onUnavailable) {
+  return mapConfigurationCredentials(
+    config,
+    value => {
+      const plaintext = decryptSecret(value);
+      if (isEncryptedValue(value) && !plaintext) onUnavailable?.();
+      return plaintext;
+    },
+    null,
+    secretKeys
+  );
 }
 
 function prepareConfigForStorage(config, stored) {

@@ -47,7 +47,7 @@ function registerPreferencesIpcHandlers({
     onLanguageChange: deps.onLanguageChange,
     persistLanguage(event, language) {
       if (!isMainFrameAtFile(event, genomePage)) throw new Error('Untrusted language settings IPC sender');
-      getConfigStore().persistLanguage(language);
+      return getConfigStore().persistLanguage(language);
     },
   });
 
@@ -69,7 +69,7 @@ function registerPreferencesIpcHandlers({
       if (isWorkspaceHost) {
         return { success: true, config: { generalSettings: ThemeManager.normalize(store.readGeneralSettings()) } };
       }
-      return { success: true, ...store.load(windowRegistry, event.sender) };
+      return { success: true, ...(await store.load(windowRegistry, event.sender)) };
     } catch (error) {
       return { success: false, error: error.message, config: {} };
     }
@@ -81,7 +81,7 @@ function registerPreferencesIpcHandlers({
     }
 
     try {
-      return { success: true, ...getConfigStore().save(windowRegistry, event.sender, config, deps.i18n) };
+      return { success: true, ...(await getConfigStore().save(windowRegistry, event.sender, config, deps.i18n)) };
     } catch (error) {
       return { success: false, error: error.message };
     }

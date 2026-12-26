@@ -162,6 +162,8 @@
     "gb": "Gb"
   },
   "workspace": {
+    "previousRegion": "上一区域",
+    "nextRegion": "下一区域",
     "openBlast": "打开 BLAST 搜索",
     "search": "搜索",
     "searchHint": "搜索基因名称或序列…",

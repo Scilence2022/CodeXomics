@@ -1389,6 +1389,7 @@ class SettingsCenter {
     if (!this.saveButton) return;
     const dirty = this.dirtyHosts.size > 0;
     this.saveButton.disabled = !dirty || this.saving;
+    this.saveButton.setAttribute('aria-busy', String(this.saving));
     this.saveButton.classList.toggle('has-changes', dirty);
     const titleKey = dirty ? 'window.saveTitle' : 'window.saveDisabled';
     this.saveButton.setAttribute('data-i18n-title', `settings:${titleKey}`);
@@ -1459,6 +1460,12 @@ class SettingsCenter {
     if (!this.isOpen || event.defaultPrevented || event.isComposing) return;
     const isSaveShortcut = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's';
     if (!isSaveShortcut && !['Escape', 'Tab'].includes(event.key)) return;
+    if (
+      event.key === 'Escape' &&
+      event.target?.closest?.('.export-dropdown')?.querySelector('[aria-expanded="true"]')
+    ) {
+      return;
+    }
     // A dialog opened from a panel (add server, confirm, ...) closes first
     const otherDialog = [
       ...document.querySelectorAll(

@@ -609,15 +609,17 @@ class McpServerImportExport {
     URL.revokeObjectURL(url);
   }
   static toggleExportDropdown() {
-    const dropdown = document.getElementById('exportDropdownMenu');
+    const dropdown = document.getElementById('mcpExportDropdownMenu');
     if (dropdown) {
       const isVisible = dropdown.style.display !== 'none';
+      document.getElementById('exportJsonServersBtn')?.setAttribute('aria-expanded', String(!isVisible));
       dropdown.style.display = isVisible ? 'none' : 'block';
     }
   }
   static hideExportDropdown() {
-    const dropdown = document.getElementById('exportDropdownMenu');
+    const dropdown = document.getElementById('mcpExportDropdownMenu');
     if (dropdown) {
+      document.getElementById('exportJsonServersBtn')?.setAttribute('aria-expanded', 'false');
       dropdown.style.display = 'none';
     }
   }

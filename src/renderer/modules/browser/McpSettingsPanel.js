@@ -67,13 +67,22 @@ class McpSettingsPanel {
     });
 
     // Export dropdown options
-    document.querySelectorAll('.export-option').forEach(option => {
+    document.querySelectorAll('#mcpExportDropdownMenu .export-option').forEach(option => {
       option.addEventListener('click', e => {
         e.stopPropagation();
         const format = e.currentTarget.dataset.format;
         browser.exportJsonServers(format);
         browser.hideExportDropdown();
       });
+    });
+
+    document.getElementById('exportJsonServersBtn')?.parentElement?.addEventListener('keydown', e => {
+      const button = document.getElementById('exportJsonServersBtn');
+      if (e.key === 'Escape' && button?.getAttribute('aria-expanded') === 'true') {
+        e.stopPropagation();
+        browser.hideExportDropdown();
+        button.focus();
+      }
     });
 
     // Close dropdown when clicking outside

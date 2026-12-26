@@ -619,6 +619,36 @@ class ConversationTranscriptService {
     return 'text';
   }
 
+  static imageCost(detail) {
+    return Object.hasOwn(OBSERVATION_IMAGE_TOKEN_ESTIMATES, detail) ? OBSERVATION_IMAGE_TOKEN_ESTIMATES[detail] : 1024;
+  }
+
+  // Count only actual provider image parts, never lookalike strings in text,
+  // tool arguments, schemas or ordinary JSON results.
+  static estimatePayloadTokens(payload, bytes) {
+    let mediaBytes = 0;
+    let tokens = 0;
+    const encoder = new TextEncoder();
+    const visit = parts => {
+      if (!Array.isArray(parts)) return;
+      for (const part of parts) {
+        if (part?.type === 'tool_result') visit(part.content);
+        let encoded;
+        if (part?.type === 'image_url' && part.image_url?.url?.startsWith?.('data:image/')) {
+          encoded = part.image_url.url;
+        } else if (part?.type === 'image' && part.source?.type === 'base64') encoded = part.source.data;
+        else if (part?.inlineData?.mimeType?.startsWith?.('image/')) encoded = part.inlineData.data;
+        if (typeof encoded === 'string' && encoded.length) {
+          mediaBytes += encoder.encode(encoded).length;
+          tokens += this.imageCost(part.image_url?.detail);
+        }
+      }
+    };
+    for (const message of payload.messages || []) visit(message.content);
+    for (const message of payload.contents || []) visit(message.parts);
+    return Math.ceil((bytes - mediaBytes) / 4) + tokens;
+  }
+
   estimateMessageTokens(message) {
     let text = '';
     let imageTokens = 0;
@@ -629,12 +659,12 @@ class ConversationTranscriptService {
         if (part?.type === 'text' && typeof part.text === 'string') {
           text += part.text;
         } else if (part?.type === 'image_url' || part?.type === 'image') {
-          imageTokens += 1024;
+          imageTokens += ConversationTranscriptService.imageCost(part.image_url?.detail);
         }
       }
     }
     for (const img of this.getMessageToolImages(message) || []) {
-      imageTokens += OBSERVATION_IMAGE_TOKEN_ESTIMATES[img.detail] || OBSERVATION_IMAGE_TOKEN_ESTIMATES.auto;
+      imageTokens += ConversationTranscriptService.imageCost(img.detail || 'auto');
     }
     for (const call of message?.tool_calls || []) {
       text += `${call?.function?.name || ''}${call?.function?.arguments || ''}`;

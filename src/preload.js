@@ -115,6 +115,7 @@ const allowedInvokeChannels = [
   'get-sanitizer-config',
   'config:load',
   'config:save',
+  'bigwig:read',
   'bam-reader:initialize',
   'bam-reader:get-records-for-range',
   'bam-reader:get-depth-for-range',
