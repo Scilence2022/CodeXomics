@@ -1,0 +1,61 @@
+schemaVersion: 1.0.0
+id: neb_q5_sdm_kld_e0554
+name: NEB Q5 Site-Directed Mutagenesis Kit (KLD)
+shortName: NEB Q5 SDM (KLD)
+vendor: NEB
+catalogNumber: E0554S
+category: mutagenesis
+subcategory: exponential_kld
+version: 1.0.0
+description: >-
+  Back-to-back non-overlapping exponential PCR mutagenesis followed by 5 min room-temperature
+  Kinase-Ligase-DpnI (KLD) circularization.
+officialUrl: https://www.neb.com/en/protocols/2013/01/26/q5-site-directed-mutagenesis-kit-protocol-e0554
+tags:
+  - mutagenesis
+  - sdm
+  - kld
+  - q5
+  - neb
+  - 定点突变
+keywords:
+  - Q5 SDM
+  - E0554
+  - KLD
+  - site-directed mutagenesis
+  - 定点突变
+compatibility:
+  cloningMethods:
+    - mutagenesis
+  maxConstructBp: 20000
+designConstraints:
+  primerStyle: back_to_back
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 32
+    targetTmC: 62
+    maxTmDiffC: 5
+    requires5PrimePhosphorylation: false
+benchTemplate:
+  reactionVolumeUl: 10
+  extensionSecPerKb: 30
+  components:
+    - name: Unpurified Q5 SDM PCR Product
+      volumeUl: 1
+      finalConc: 1 µL
+    - name: 2X KLD Reaction Buffer
+      volumeUl: 5
+      finalConc: 1X
+      inMasterMix: true
+    - name: 10X KLD Enzyme Mix (T4 PNK + T4 Ligase + DpnI)
+      volumeUl: 1
+      finalConc: 1X
+      inMasterMix: true
+  fillToVolumeReagent: Nuclease-free Water
+  incubation:
+    - step: KLD Treatment (5′-phosphorylation + intramolecular ligation + DpnI template removal)
+      tempC: 22
+      durationMin: 10
+    - step: Transform 5 µL KLD mix into 50 µL NEB 5-alpha competent cells
+      tempC: 4
+      durationMin: 30

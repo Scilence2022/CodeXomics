@@ -29,6 +29,7 @@ class ConfigManager {
     'multiAgentSettings',
     'agentSystemSettings',
     'skills',
+    'protocols',
     'externalTools',
     'pluginDirectory',
     'enablePluginSandbox',

@@ -189,6 +189,7 @@ agent_notes: |
   - For site-directed mutagenesis (point mutations, codon substitutions like `K42A`, insertions, or deletions), pass `method: 'mutagenesis'` and `mutationSpec` (or `aaMutation`) to `design_and_verify_cloning`.
   - For CRISPR sgRNA / shRNA / short linker oligo duplex cloning into BbsI/BsmBI/dual-enzyme vectors, pass `method: 'oligo_annealing'`, `spacerSequence`, and optionally `prependGForU6: true`.
   - Call `export_cloning_protocol` with the returned `constructId` (`format: 'all', includeGelFigure: true, openInTab: true`) to persist and open the complete experimental design report (with embedded diagnostic gel SVG and CSV oligo ordering sheet) in a new workspace Markdown reader tab.
+  - When the user specifies a commercial enzyme, reagent kit, or lab suite (e.g. Vazyme ClonExpress II/Ultra, Phanta Max, Takara PrimeSTAR Max / In-Fusion, Thermo FastDigest, NEB Q5 / NEBuilder / Golden Gate), use `list_protocols` / `get_protocol` to locate the exact `protocolId`, pass `protocolPreset` / `pcrProtocolId` / `assemblyProtocolId` / `digestProtocolId` to `design_and_verify_cloning` and `export_cloning_protocol`, or call `calculate_protocol_mix` for scaled N-reaction Master Mix pipetting tables.
   - Use `design_verification_primers` when the user asks specifically for colony PCR or Sanger sequencing primers for an existing recombinant construct.
   - If design_and_verify_cloning reports strategyEscalated=true or remaining warnings (such as
     NON_DIRECTIONAL_RISK or VECTOR_SELF_LIGATION_RISK), clearly communicate the wet-lab mitigation

@@ -43,7 +43,7 @@ class ClosedLoopRefiner {
     ggEnzyme = null,
     ggOverhangs = null,
     insertionPosition = null,
-    overlapLength = 24,
+    overlapLength = null,
     goal = 'expression',
     expectedProtein = null,
     fusionLeadingSeq = '',
@@ -53,13 +53,31 @@ class ClosedLoopRefiner {
     allowStrategyFallback = true,
     host = 'ecoli',
     maxIterations = 6,
-    targetTm = 60.0,
-    minPrimerLength = 18,
-    maxPrimerLength = 28,
+    targetTm = null,
+    minPrimerLength = null,
+    maxPrimerLength = null,
+    protocols = null,
     database = null,
   } = {}) {
     const { Cloning, Designer, Planner, Verifier } = this._getDeps();
     const db = database || Cloning.enzymeDatabase();
+
+    // Derive protocol-guided design defaults when caller did not explicitly override
+    const assemblyDC = protocols?.assembly?.designConstraints || {};
+    const pcrDC = protocols?.pcr?.designConstraints || {};
+    const hasNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+    const effOverlapLength = hasNum(overlapLength)
+      ? Number(overlapLength)
+      : Number(assemblyDC.overlapLength?.recommended) || 24;
+    const effTargetTm = hasNum(targetTm)
+      ? Number(targetTm)
+      : Number(pcrDC.primer?.targetTmC || assemblyDC.primer?.targetTmC) || 60.0;
+    const effMinPrimerLen = hasNum(minPrimerLength)
+      ? Number(minPrimerLength)
+      : Number(pcrDC.primer?.minAnnealingLength || assemblyDC.primer?.minAnnealingLength) || 18;
+    const effMaxPrimerLen = hasNum(maxPrimerLength)
+      ? Number(maxPrimerLength)
+      : Number(pcrDC.primer?.maxAnnealingLength || assemblyDC.primer?.maxAnnealingLength) || 28;
 
     const vecSeq = Cloning.cleanSequence(vector?.sequence || vector, 'Vector');
     const vecTopology = vector?.topology || 'circular';
@@ -117,7 +135,7 @@ class ClosedLoopRefiner {
           ? Number(insertionPosition)
           : plan.strategies.find(s => s.method === 'nebuilder' || s.method === 'gibson')?.insertionPosition ||
             Math.floor(vecSeq.length / 2),
-      overlapLength: Math.max(15, Math.min(45, Number(overlapLength) || 24)),
+      overlapLength: Math.max(15, Math.min(45, effOverlapLength)),
       overlapShift: 0,
       framePad5p: '',
       framePad3p: '',
@@ -125,9 +143,9 @@ class ClosedLoopRefiner {
       workingInsertSeq: rawInsSeq,
       domesticationLog: [],
       excludePrimerPairs: [],
-      minPrimerLength: Math.max(15, Number(minPrimerLength) || 18),
-      maxPrimerLength: Math.max(22, Number(maxPrimerLength) || 28),
-      targetTm: Number(targetTm) || 60.0,
+      minPrimerLength: Math.max(15, effMinPrimerLen),
+      maxPrimerLength: Math.max(22, effMaxPrimerLen),
+      targetTm: effTargetTm,
       strategyEscalated: false,
       escalationReason: null,
     };

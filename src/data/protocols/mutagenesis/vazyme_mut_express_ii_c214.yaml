@@ -1,0 +1,66 @@
+schemaVersion: 1.0.0
+id: vazyme_mut_express_ii_c214
+name: Vazyme Mut Express II Fast Mutagenesis Kit V2
+shortName: Vazyme Mut Express II
+vendor: Vazyme
+catalogNumber: C214-01 / C214-02
+category: mutagenesis
+subcategory: recombination_sdm
+version: 1.0.0
+description: >-
+  Phanta Max PCR with 15–20 bp overlapping mutagenic primers + DpnI digestion + Exnase II homologous
+  recombination cyclization.
+officialUrl: https://www.vazymebiotech.com/product/detail-535.html
+tags:
+  - mutagenesis
+  - sdm
+  - vazyme
+  - mut_express
+  - 诺唯赞
+  - 定点突变
+keywords:
+  - Mut Express II
+  - C214
+  - Vazyme mutagenesis
+  - 诺唯赞定点突变
+compatibility:
+  cloningMethods:
+    - mutagenesis
+  maxConstructBp: 20000
+designConstraints:
+  primerStyle: overlapping
+  overlapLength:
+    recommended: 18
+    min: 15
+    max: 21
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 30
+    targetTmC: 60
+    maxTmDiffC: 4
+benchTemplate:
+  reactionVolumeUl: 20
+  extensionSecPerKb: 30
+  components:
+    - name: DpnI-Digested SDM PCR Product (0.03 pmol)
+      volumeUl: 4
+      finalConc: ~50–150 ng
+    - name: 5× CE II Buffer
+      volumeUl: 4
+      finalConc: 1X
+      inMasterMix: true
+    - name: Exnase II
+      volumeUl: 2
+      finalConc: 1X
+      inMasterMix: true
+  fillToVolumeReagent: ddH2O
+  incubation:
+    - step: DpnI Digestion of PCR product (1 µL DpnI in 50 µL PCR)
+      tempC: 37
+      durationMin: 60
+    - step: Exnase II Recombination Cyclization
+      tempC: 37
+      durationMin: 30
+    - step: Chill on ice 5 min; transform 10 µL into 100 µL DH5α competent cells
+      tempC: 4
+      durationMin: 5

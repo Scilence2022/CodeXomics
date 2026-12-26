@@ -1,0 +1,101 @@
+schemaVersion: 1.0.0
+id: takara_primestar_max
+name: Takara PrimeSTAR Max DNA Polymerase (2X Premix)
+shortName: Takara PrimeSTAR Max
+vendor: Takara
+catalogNumber: R045A / R045B
+category: pcr_polymerase
+subcategory: ultra_fast_high_fidelity
+version: 1.0.0
+description: >-
+  Ultra-fast high-fidelity 2X PCR premix with 5 s/kb extension speed, ideal for rapid cloning & In-Fusion
+  workflows.
+officialUrl: https://www.takarabio.com/products/pcr/high-fidelity-pcr/primestar-max-dna-polymerase
+tags:
+  - pcr
+  - high_fidelity
+  - fast
+  - blunt
+  - takara
+  - primestar
+  - 快速PCR
+keywords:
+  - PrimeSTAR Max
+  - R045A
+  - Takara PCR
+  - 5 s/kb
+  - fast PCR
+compatibility:
+  cloningMethods:
+    - in_fusion
+    - nebuilder
+    - gibson
+    - restriction_insertion
+    - golden_gate
+    - mutagenesis
+  endType: blunt
+  proofreading: true
+  maxAmpliconBp: 15000
+designConstraints:
+  tmConditions:
+    model: nearest_neighbor
+    naConcentration: 0.05
+    mgConcentration: 0.002
+    dntpConcentration: 0.0008
+    primerConcentration: 2.5e-7
+  annealingRule:
+    formula: fixed_or_min_tm
+    defaultTaC: 55
+    offsetC: -2
+    maxTaC: 60
+    minTaC: 55
+    note: PrimeSTAR Max standard 3-step uses 55°C annealing (or 60°C for high-Tm primers) with 5 s/kb extension.
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+benchTemplate:
+  reactionVolumeUl: 50
+  extensionSecPerKb: 5
+  minExtensionSec: 5
+  components:
+    - name: PrimeSTAR Max Premix (2X)
+      volumeUl: 25
+      finalConc: 1X
+      inMasterMix: true
+    - name: Forward Primer (10 µM)
+      volumeUl: 1.5
+      finalConc: 0.3 µM
+      inMasterMix: false
+    - name: Reverse Primer (10 µM)
+      volumeUl: 1.5
+      finalConc: 0.3 µM
+      inMasterMix: false
+    - name: Template DNA
+      volumeUl: 1
+      finalConc: < 200 ng
+      inMasterMix: false
+  fillToVolumeReagent: Sterile distilled water
+  thermocycler:
+    initialDenaturation:
+      tempC: 98
+      sec: 10
+    cycles: 30
+    denaturation:
+      tempC: 98
+      sec: 10
+    annealing:
+      tempC: '{{recommendedTa}}'
+      sec: 5
+    extension:
+      tempC: 72
+      sec: '{{extensionSec}}'
+    finalExtension:
+      tempC: 72
+      sec: 60
+    hold:
+      tempC: 4
+  troubleshooting:
+    - issue: Low yield on long fragments (>4 kb)
+      advice: Increase extension time from 5 s/kb to 10–15 s/kb and use 32–35 cycles.

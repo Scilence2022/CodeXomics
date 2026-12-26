@@ -1,0 +1,88 @@
+schemaVersion: 1.0.0
+id: neb_golden_gate_bsai_hfv2
+name: NEB Golden Gate Assembly Kit (BsaI-HFv2)
+shortName: NEB Golden Gate BsaI-HFv2
+vendor: NEB
+catalogNumber: E1601S / E1601L
+category: cloning_assembly
+subcategory: golden_gate
+version: 1.0.0
+description: >-
+  One-pot Type IIS BsaI-HFv2 + T4 DNA Ligase scarless assembly supporting 1–20+ ordered parts with
+  high-fidelity 4-bp overhangs.
+officialUrl: >-
+  https://www.neb.com/en/protocols/2018/10/02/golden-gate-assembly-protocol-for-using-neb-golden-gate-assembly-mix-e1601
+tags:
+  - cloning
+  - golden_gate
+  - type_iis
+  - bsai
+  - neb
+  - multipart
+  - 金门组装
+keywords:
+  - Golden Gate
+  - BsaI-HFv2
+  - E1601
+  - Type IIS
+  - 金门克隆
+compatibility:
+  cloningMethods:
+    - golden_gate
+  partCountRange:
+    - 1
+    - 12
+  compatibleEnzymes:
+    - BsaI
+    - BsaI-HFv2
+  bufferName: T4 DNA Ligase Reaction Buffer
+designConstraints:
+  typeIIsEnzyme: BsaI-HFv2
+  overhangLengthBp: 4
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+    clampBases: 6
+  stoichiometry:
+    vectorMassNgDefault: 75
+    molarRatioByPartCount:
+      '1': 2
+      '2': 2
+      '3': 2
+      '4': 2
+      '5': 1
+      '6': 1
+benchTemplate:
+  reactionVolumeUl: 20
+  components:
+    - name: T4 DNA Ligase Reaction Buffer (10X)
+      volumeUl: 2
+      finalConc: 1X
+      inMasterMix: true
+    - name: NEB Golden Gate Enzyme Mix (BsaI-HFv2 + T4 Ligase)
+      volumeUl: 1
+      finalConc: 1X (use 2 µL for 5+ parts)
+      inMasterMix: true
+    - name: Destination Vector (75 ng, {{vectorLengthBp}} bp)
+      role: vector
+      massNg: '{{vectorMassNg}}'
+      pmol: '{{vectorPmol}}'
+    - name: Each Insert Part ({{partCount}}×, {{molarRatio}})
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+  fillToVolumeReagent: Nuclease-free Water
+  incubation:
+    - step: '1-insert assembly: 37°C 60 min (or 30 cycles 37°C 1 min / 16°C 1 min)'
+      tempC: 37
+      durationMin: 60
+      condition: partCount <= 2
+    - step: 'Multi-part cycling: 30 cycles of (37°C 1 min → 16°C 1 min)'
+      tempC: 37
+      durationMin: 60
+      condition: partCount >= 3
+    - step: Final enzyme heat-inactivation
+      tempC: 60
+      durationMin: 5

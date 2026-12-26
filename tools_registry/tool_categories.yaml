@@ -164,6 +164,19 @@ categories:
       - 'artifacts'
     tools_count: 11
 
+  protocol_management:
+    name: 'Experimental Protocols & Commercial Kits'
+    description: 'Structured wet-lab protocols, commercial enzyme/reagent kit catalogs, laboratory presets, and reaction Master Mix calculators.'
+    icon: '🧫'
+    priority: 1
+    color: '#0284C7'
+    subcategories:
+      - 'discovery'
+      - 'configuration'
+      - 'calculation'
+      - 'authoring'
+    tools_count: 5
+
   system:
     name: 'System Management'
     description: 'Tools for system operations, interface controls, working directory management, Agent Skill discovery, and environment setup'

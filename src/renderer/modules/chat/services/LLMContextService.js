@@ -1879,12 +1879,13 @@ Primer Tools:
     const toolPriority = this.chatManager.getToolPriorityString();
     const tasksString = this.chatManager.services?.task ? this.chatManager.services.task.getTasksContextString() : '';
     const skillsString = this.getSkillsContextString();
+    const protocolsString = this.getProtocolsContextString();
     const longTermMemoryString = this.getLongTermMemoryContextString();
 
     return `You are an AI assistant for CodeXomics, a comprehensive bioinformatics application. You have access to powerful genomic analysis, protein structure, and sequence analysis tools.
 
 ${tasksString}
-${skillsString}${longTermMemoryString}
+${skillsString}${protocolsString}${longTermMemoryString}
 IMPORTANT: Task Completion Instructions
 When you complete a user's task or fully answer their question, end with a clear completion indicator like "Task completed", "Analysis finished", or "In summary" to signal completion efficiently.
 
@@ -2179,7 +2180,7 @@ Current CodeXomics State:
 - User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount ?? 'Unknown'}
 
 ${mcpServersInfo}
-${this.getSkillsContextString()}${this.getLongTermMemoryContextString()}
+${this.getSkillsContextString()}${this.getProtocolsContextString()}${this.getLongTermMemoryContextString()}
 Available Tools Summary:
 - Total Available Tools: ${context.genomeBrowser.toolSources.total}
 - Local Tools: ${context.genomeBrowser.toolSources.local}
@@ -2363,6 +2364,27 @@ Metabolic Pathway Examples:
       return index ? `${index}\n` : '';
     } catch (error) {
       console.warn('[LLMContextService] Failed to build skill index:', error);
+      return '';
+    }
+  }
+
+  /**
+   * Compact active Lab Protocol Preset summary for the system prompt.
+   * Kept terse and suppressed in benchmark mode to preserve prompt baselines.
+   */
+  getProtocolsContextString() {
+    const protocolService = this.chatManager.services?.protocol;
+    if (!protocolService || typeof protocolService.getProtocolsContextForPrompt !== 'function') {
+      return '';
+    }
+    try {
+      if (typeof this.chatManager.isBenchmarkMode === 'function' && this.chatManager.isBenchmarkMode()) {
+        return '';
+      }
+      const hint = protocolService.getProtocolsContextForPrompt();
+      return hint ? `${hint}\n` : '';
+    } catch (error) {
+      console.warn('[LLMContextService] Failed to build protocol context:', error);
       return '';
     }
   }
@@ -2573,7 +2595,7 @@ Current CodeXomics State:
 - User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount ?? 'Unknown'}
 
 ${mcpServersInfo}
-${this.getSkillsContextString()}${this.getLongTermMemoryContextString()}
+${this.getSkillsContextString()}${this.getProtocolsContextString()}${this.getLongTermMemoryContextString()}
 Available Tools Summary:
 - Total Available Tools: ${context.genomeBrowser.toolSources.total}
 - Local Tools: ${context.genomeBrowser.toolSources.local}

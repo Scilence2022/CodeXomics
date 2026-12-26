@@ -89,6 +89,7 @@ class PrimerLibraryUI {
             <button class="btn btn-secondary btn-sm" data-action="export-fasta"><i class="fas fa-download"></i> Export FASTA</button>
             <button class="btn btn-secondary btn-sm" data-action="export-gff" title="Export predicted + pinned binding sites as a separate GFF file">Sites → GFF</button>
             <button class="btn btn-secondary btn-sm" data-action="export-gbk" title="Export an annotated genome copy with primer_bind features (separate file)">Genome + primers → GBK</button>
+            <button class="btn btn-secondary btn-sm" data-action="open-protocols" title="Open Protocol Manager to select PCR polymerase & cloning kits"><i class="fas fa-flask"></i> Protocols</button>
             <input type="search" class="input-full primer-lib-search" placeholder="Search primers…" data-role="search" />
           </div>
           <div class="primer-lib-stringency" data-role="stringency"></div>
@@ -260,6 +261,9 @@ class PrimerLibraryUI {
       switch (action) {
         case 'close':
           this.close();
+          break;
+        case 'open-protocols':
+          window.electronAPI?.openProtocolManager?.({ category: 'pcr_polymerase' });
           break;
         case 'add':
           this.openEdit(null);

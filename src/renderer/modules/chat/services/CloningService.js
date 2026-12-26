@@ -72,6 +72,25 @@ class CloningService {
     }
   }
 
+  async _resolveProtocols(params = {}, { method = null, partCount = 1 } = {}) {
+    const protoSvc = this.chatManager?.services?.protocol;
+    if (!protoSvc || typeof protoSvc.resolveDesignProtocols !== 'function') return null;
+    try {
+      return await protoSvc.resolveDesignProtocols({
+        method: method || params.method || null,
+        partCount,
+        protocolPreset: params.protocolPreset || null,
+        pcrProtocolId: params.pcrProtocolId || null,
+        assemblyProtocolId: params.assemblyProtocolId || null,
+        digestProtocolId: params.digestProtocolId || null,
+        mutagenesisProtocolId: params.mutagenesisProtocolId || null,
+        transformationProtocolId: params.transformationProtocolId || null,
+      });
+    } catch {
+      return null;
+    }
+  }
+
   // --- plan_cloning_strategy ---
 
   async planCloningStrategy(params = {}) {
@@ -101,6 +120,8 @@ class CloningService {
 
     const vector = await this._resolveRef(vectorRef, 'vector', 'plan_cloning_strategy');
     const insert = await this._resolveRef(insertRef, 'insert', 'plan_cloning_strategy');
+    const resolvedProtocols = await this._resolveProtocols(params, { method: null, partCount: 1 });
+    const favoriteIds = this.chatManager?.services?.protocol?.getFavoriteIds?.() || [];
 
     return CloningStrategyPlanner.planStrategy({
       vector,
@@ -108,6 +129,8 @@ class CloningService {
       goal: params.goal || 'expression',
       preferredMethods: params.preferredMethods,
       insertionSite: params.insertionSite,
+      protocols: resolvedProtocols,
+      favoriteProtocolIds: favoriteIds,
     });
   }
 
@@ -665,6 +688,7 @@ class CloningService {
     const pcrTemplate = params.pcrTemplate
       ? await this._resolveRef(params.pcrTemplate, 'pcrTemplate', 'design_and_verify_cloning')
       : null;
+    const resolvedProtocols = await this._resolveProtocols(params, { method: params.method, partCount: 1 });
 
     const loopResult = ClosedLoopRefiner.run({
       vector,
@@ -685,9 +709,10 @@ class CloningService {
       allowStrategyFallback: params.allowStrategyFallback !== false,
       host: params.host || 'ecoli',
       maxIterations: params.maxIterations || 6,
-      targetTm: params.targetTm || 60.0,
-      minPrimerLength: params.minPrimerLength || 18,
-      maxPrimerLength: params.maxPrimerLength || 28,
+      targetTm: params.targetTm,
+      minPrimerLength: params.minPrimerLength,
+      maxPrimerLength: params.maxPrimerLength,
+      protocols: resolvedProtocols,
     });
 
     let artifact = null;
@@ -734,6 +759,7 @@ class CloningService {
           ampliconLengthBp: loopResult.pcrAmplicon?.length || insert.sequence.length,
           enzymes: params.enzymes || (params.ggEnzyme ? [params.ggEnzyme] : []),
           verificationPrimers: loopResult.verificationPrimers || null,
+          protocolIds: resolvedProtocols?.ids || null,
           sourceFiles: {
             vectorFilePath: vector.sourceFilePath || null,
             insertFilePath: insert.sourceFilePath || pcrTemplate?.sourceFilePath || null,
@@ -941,9 +967,24 @@ class CloningService {
       return { success: false, error: `Construct "${params.constructId}" not found.` };
     }
     const includeGelFigure = params.includeGelFigure !== false;
+    const effMethod = params.method || record.operation;
+    const effPartCount =
+      Number(params.partCount) || record.metadata?.partCount || Math.max(1, Math.floor((record.primers?.length || 2) / 2));
+    const storedProtoIds = record.metadata?.protocolIds || {};
+    const resolvedProtocols = await this._resolveProtocols(
+      {
+        ...params,
+        pcrProtocolId: params.pcrProtocolId || storedProtoIds.pcr,
+        assemblyProtocolId: params.assemblyProtocolId || storedProtoIds.assembly,
+        digestProtocolId: params.digestProtocolId || storedProtoIds.digest,
+        mutagenesisProtocolId: params.mutagenesisProtocolId || storedProtoIds.mutagenesis,
+        transformationProtocolId: params.transformationProtocolId || storedProtoIds.transformation,
+      },
+      { method: effMethod, partCount: effPartCount }
+    );
     const baseOptions = {
       construct: record,
-      method: params.method || record.operation,
+      method: effMethod,
       vectorLengthBp: params.vectorLengthBp || record.metadata?.vectorLengthBp || null,
       insertLengthBp:
         params.insertLengthBp || record.metadata?.insertLengthBp || record.metadata?.insertInterval?.length || null,
@@ -954,11 +995,11 @@ class CloningService {
       enzymes: params.enzymes || record.metadata?.enzymes || [],
       mutation: record.metadata?.mutation || null,
       vectorMassNg: Number(params.vectorMassNg) || 50,
-      partCount:
-        Number(params.partCount) || record.metadata?.partCount || Math.max(1, Math.floor((record.primers?.length || 2) / 2)),
+      partCount: effPartCount,
       includeGelFigure,
       gelLanes: Array.isArray(params.gelLanes) ? params.gelLanes : null,
       reportTitle: params.reportTitle || null,
+      protocols: resolvedProtocols,
     };
     const protocol = CloningProtocolGenerator.generate(baseOptions);
 

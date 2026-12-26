@@ -1,0 +1,56 @@
+schemaVersion: 1.0.0
+id: ecoli_electroporation
+name: E. coli High-Efficiency Electroporation (1 mm Cuvette)
+shortName: E. coli Electroporation
+vendor: Standard / Bio-Rad
+catalogNumber: C2989K / Standard
+category: transformation_screening
+subcategory: transformation
+version: 1.0.0
+description: >-
+  Ultra-high-efficiency (>10^10 cfu/µg) electroporation for large plasmids (>12 kb), libraries, and multi-part
+  assemblies.
+officialUrl: https://www.neb.com/en/protocols/0001/01/01/electroporation-protocol-c2989
+tags:
+  - transformation
+  - electroporation
+  - ecoli
+  - library
+  - large_plasmid
+  - 电转
+keywords:
+  - electroporation
+  - 电转
+  - 1 mm cuvette
+  - 1.8 kV
+  - large plasmid
+compatibility:
+  host: ecoli
+designConstraints:
+  maxReactionVolumeUl: 2
+  requiresDesalting: true
+benchTemplate:
+  reactionVolumeUl: 25
+  components:
+    - name: Electrocompetent E. coli (thawed on ice)
+      volumeUl: 25
+      finalConc: 1 aliquot
+    - name: Desalted / Diluted (1:4) DNA or Assembly Mix
+      volumeUl: 1
+      finalConc: 1–2 µL (low salt!)
+    - name: SOC Outgrowth Medium (pre-warmed to 37°C)
+      volumeUl: 975
+      finalConc: for recovery
+  incubation:
+    - step: Pre-chill 1 mm electroporation cuvette on ice; transfer cell+DNA mix avoiding bubbles
+      tempC: 4
+      durationMin: 2
+    - step: Electroporate at 1.8 kV, 25 µF, 200 Ω (expected time constant 4.5–5.5 ms)
+      tempC: 22
+      durationMin: 0.1
+    - step: Immediately add 975 µL warm SOC and recover at 37°C, 250 rpm
+      tempC: 37
+      durationMin: 60
+  mitigations:
+    - when: always
+      note: 'CRITICAL: Desalt or dilute ligation/Gibson reactions 1:4 in deionized water to prevent cuvette arcing.'

@@ -708,7 +708,7 @@ async function openMarkdownTab({ sender, title, webPreferences, htmlPath, payloa
 
 function getToolDocuments() {
   return [...workspaces.values()].flatMap(workspace => [...workspace.documents.values()])
-    .filter(doc => !doc.isDestroyed() && ['project', 'circos', 'knowledge'].includes(doc.kind));
+    .filter(doc => !doc.isDestroyed() && ['project', 'circos', 'knowledge', 'protocol'].includes(doc.kind));
 }
 
 

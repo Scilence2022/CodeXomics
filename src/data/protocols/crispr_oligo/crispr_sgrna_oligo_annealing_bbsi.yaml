@@ -1,0 +1,76 @@
+schemaVersion: 1.0.0
+id: crispr_sgrna_oligo_annealing_bbsi
+name: CRISPR sgRNA Oligo Phosphorylation, Annealing & Type IIS Cloning (Zhang Lab / NEB)
+shortName: CRISPR sgRNA Oligo Cloning
+vendor: NEB / Standard
+catalogNumber: M0201S + R3539S + M0202S
+category: crispr_oligo
+subcategory: oligo_duplex
+version: 1.0.0
+description: >-
+  T4 PNK 5′-phosphorylation + slow ramp duplex annealing of 20-nt sgRNA oligos and ligation into
+  BbsI/BsmBI-digested Cas9 vectors (pX330/pX459/lentiCRISPR).
+officialUrl: https://www.addgene.org/protocols/crispr/
+tags:
+  - crispr
+  - sgrna
+  - oligo_annealing
+  - bbsi
+  - bsmbi
+  - pnk
+  - zhang_lab
+keywords:
+  - CRISPR sgRNA
+  - oligo annealing
+  - pX330
+  - pX459
+  - lentiCRISPR
+  - T4 PNK
+  - BbsI
+compatibility:
+  cloningMethods:
+    - oligo_annealing
+  compatibleEnzymes:
+    - BbsI
+    - BbsI-HF
+    - BsmBI
+    - BsmBI-v2
+    - Esp3I
+    - BsaI-HFv2
+designConstraints:
+  spacerLengthRange:
+    - 18
+    - 22
+  prependGForU6: true
+  dilutionFactorBeforeLigation: 200
+benchTemplate:
+  reactionVolumeUl: 10
+  components:
+    - name: Top sgRNA Oligo (100 µM)
+      volumeUl: 1
+      finalConc: 10 µM
+    - name: Bottom sgRNA Oligo (100 µM)
+      volumeUl: 1
+      finalConc: 10 µM
+    - name: 10X T4 DNA Ligase Buffer (contains ATP)
+      volumeUl: 1
+      finalConc: 1X
+      inMasterMix: true
+    - name: T4 Polynucleotide Kinase (PNK, 10 U/µL)
+      volumeUl: 0.5
+      finalConc: 5 U
+      inMasterMix: true
+  fillToVolumeReagent: Nuclease-free Water
+  incubation:
+    - step: 5′-Phosphorylation
+      tempC: 37
+      durationMin: 30
+    - step: Denaturation
+      tempC: 95
+      durationMin: 5
+    - step: 'Slow Ramp Annealing: 95°C → 25°C at 0.1°C/sec (~12 min), then dilute duplex 1:200 in water'
+      tempC: 25
+      durationMin: 12
+    - step: Ligate 1 µL diluted duplex with 50 ng BbsI/BsmBI-digested vector using T4 DNA Ligase (22°C 30 min)
+      tempC: 22
+      durationMin: 30

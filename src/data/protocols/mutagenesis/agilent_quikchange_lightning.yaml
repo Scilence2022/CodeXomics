@@ -1,0 +1,84 @@
+schemaVersion: 1.0.0
+id: agilent_quikchange_lightning
+name: Agilent QuikChange Lightning Site-Directed Mutagenesis Kit
+shortName: QuikChange Lightning
+vendor: Agilent
+catalogNumber: 210518 / 210519
+category: mutagenesis
+subcategory: overlapping_sdm
+version: 1.0.0
+description: >-
+  Classic complementary overlapping-primer whole-plasmid mutagenesis (18 cycles) with rapid 5 min DpnI
+  digestion.
+officialUrl: https://www.agilent.com/en/product/mutagenesis-kits/site-directed-mutagenesis/quikchange-lightning-232910
+tags:
+  - mutagenesis
+  - sdm
+  - quikchange
+  - agilent
+keywords:
+  - QuikChange
+  - '210518'
+  - Agilent SDM
+  - overlapping primer mutagenesis
+compatibility:
+  cloningMethods:
+    - mutagenesis
+  maxConstructBp: 14000
+designConstraints:
+  primerStyle: complementary_overlapping
+  primer:
+    minAnnealingLength: 25
+    maxAnnealingLength: 45
+    targetTmC: 78
+    maxTmDiffC: 3
+benchTemplate:
+  reactionVolumeUl: 50
+  extensionSecPerKb: 30
+  components:
+    - name: 10X QuikChange Lightning Buffer
+      volumeUl: 5
+      finalConc: 1X
+      inMasterMix: true
+    - name: dNTP Mix
+      volumeUl: 1
+      finalConc: 1X
+      inMasterMix: true
+    - name: QuikSolution Reagent
+      volumeUl: 1.5
+      finalConc: 1X
+      inMasterMix: true
+    - name: QuikChange Lightning Enzyme
+      volumeUl: 1
+      finalConc: 1X
+      inMasterMix: true
+    - name: Sense + Antisense Mutagenic Primers (125 ng each)
+      volumeUl: 2
+      finalConc: 125 ng each
+    - name: dsDNA Plasmid Template (10–100 ng)
+      volumeUl: 1
+      finalConc: 10–100 ng
+  fillToVolumeReagent: ddH2O
+  thermocycler:
+    initialDenaturation:
+      tempC: 95
+      sec: 120
+    cycles: 18
+    denaturation:
+      tempC: 95
+      sec: 20
+    annealing:
+      tempC: 60
+      sec: 10
+    extension:
+      tempC: 68
+      sec: '{{extensionSec}}'
+    finalExtension:
+      tempC: 68
+      sec: 300
+    hold:
+      tempC: 4
+  incubation:
+    - step: Add 2 µL DpnI directly to amplification reaction
+      tempC: 37
+      durationMin: 5

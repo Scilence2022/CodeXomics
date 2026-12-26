@@ -604,6 +604,12 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
             deps.sendToCurrentMainWindow('open-gel-electrophoresis');
           },
         },
+        {
+          label: 'Protocol Manager',
+          click: () => {
+            deps.createProtocolManagerWindow?.();
+          },
+        },
 
         { type: 'separator' },
         {

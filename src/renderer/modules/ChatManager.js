@@ -365,6 +365,7 @@ class ChatManager {
       ['task', 'TaskService'],
       ['researchProgress', 'ResearchProgressService'],
       ['skill', 'SkillService'],
+      ['protocol', 'ProtocolService'],
       ['transcript', 'ConversationTranscriptService'],
       ['visualPerception', 'VisualPerceptionService'],
     ];
@@ -1417,6 +1418,41 @@ class ChatManager {
       return { success: false, error: 'Skill service is not available' };
     }
     return this.services.skill.listSkills(parameters);
+  }
+
+  async listProtocols(parameters = {}) {
+    if (!this.services?.protocol) {
+      return { success: false, error: 'Protocol service is not available' };
+    }
+    return this.services.protocol.listProtocols(parameters);
+  }
+
+  async getProtocol(parameters = {}) {
+    if (!this.services?.protocol) {
+      return { success: false, error: 'Protocol service is not available' };
+    }
+    return this.services.protocol.getProtocol(parameters);
+  }
+
+  async selectExperimentProtocols(parameters = {}) {
+    if (!this.services?.protocol) {
+      return { success: false, error: 'Protocol service is not available' };
+    }
+    return this.services.protocol.selectExperimentProtocols(parameters);
+  }
+
+  async calculateProtocolMix(parameters = {}) {
+    if (!this.services?.protocol) {
+      return { success: false, error: 'Protocol service is not available' };
+    }
+    return this.services.protocol.calculateProtocolMix(parameters);
+  }
+
+  async saveCustomProtocol(parameters = {}) {
+    if (!this.services?.protocol) {
+      return { success: false, error: 'Protocol service is not available' };
+    }
+    return this.services.protocol.saveCustomProtocol(parameters);
   }
 
   _checkLongTermMemoryAvailable() {
@@ -7226,9 +7262,11 @@ class ChatManager {
     this.currentNativeTools = [];
 
     await this.services?.skill?.ensureSnapshot?.();
+    await this.services?.protocol?.ensureSnapshot?.();
     const turnQuery = (typeof options.userMessage === 'string' && options.userMessage) || this.getLastUserQuery() || '';
     await this.services?.context?.prepareLongTermMemoryForTurn?.(turnQuery);
     const skillIndex = this.services?.context?.getSkillsContextString?.() || '';
+    const protocolContext = this.services?.context?.getProtocolsContextString?.() || '';
     const longTermMemory = this.services?.context?.getLongTermMemoryContextString?.() || '';
 
     // [MCP Integration] Check for specific MCP server prompts first
@@ -7283,7 +7321,7 @@ class ChatManager {
                 );
                 const toolContext = useOptimizedPrompt ? this.getOptimizedToolContext() : this.getCompleteToolContext();
 
-                return `${promptText}\n\n${skillIndex}${longTermMemory}${toolContext}`;
+                return `${promptText}\n\n${skillIndex}${protocolContext}${longTermMemory}${toolContext}`;
               }
             }
           } catch (error) {
@@ -7326,7 +7364,7 @@ class ChatManager {
         memorySection = memoryContext ? `\n\n[Memory Context]\n${memoryContext}` : '';
       }
 
-      return `${processedPrompt}\n\n${skillIndex}${longTermMemory}${toolContext}${memorySection}`;
+      return `${processedPrompt}\n\n${skillIndex}${protocolContext}${longTermMemory}${toolContext}${memorySection}`;
     }
 
     // Check if Dynamic Tools Registry is enabled in settings
@@ -7372,7 +7410,7 @@ class ChatManager {
           sectionConfig,
           currentUserQuery
         );
-        const extraContext = [skillIndex, longTermMemory, visualGuidance].filter(Boolean).join('\n\n').trim();
+        const extraContext = [skillIndex, protocolContext, longTermMemory, visualGuidance].filter(Boolean).join('\n\n').trim();
         const filteredPrompt = extraContext ? `${configuredPrompt}\n\n${extraContext}` : configuredPrompt;
         const metadata = await this.createSystemPromptMetadata({
           mode: 'dynamic',

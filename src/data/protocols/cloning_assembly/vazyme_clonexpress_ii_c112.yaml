@@ -1,0 +1,87 @@
+schemaVersion: 1.0.0
+id: vazyme_clonexpress_ii_c112
+name: Vazyme ClonExpress II One Step Cloning Kit
+shortName: Vazyme ClonExpress II
+vendor: Vazyme
+catalogNumber: C112-01 / C112-02
+category: cloning_assembly
+subcategory: seamless_assembly
+version: 1.0.0
+description: Single-fragment homologous recombination one-step cloning kit (15–20 bp overlap, 37°C 30 min).
+officialUrl: https://www.vazymebiotech.com/product/detail-530.html
+tags:
+  - cloning
+  - seamless
+  - vazyme
+  - clonexpress
+  - single_fragment
+  - 一步克隆
+  - 诺唯赞
+  - 同源重组
+keywords:
+  - ClonExpress II
+  - C112
+  - Vazyme cloning
+  - 诺唯赞一步克隆
+  - 同源重组
+compatibility:
+  cloningMethods:
+    - nebuilder
+    - gibson
+    - in_fusion
+  partCountRange:
+    - 1
+    - 1
+  maxConstructBp: 20000
+designConstraints:
+  overlapLength:
+    recommended: 18
+    min: 15
+    max: 20
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+  stoichiometry:
+    vectorMassNgDefault: 50
+    vectorPmolTarget: 0.03
+    molarRatioByPartCount:
+      '1': 2
+benchTemplate:
+  reactionVolumeUl: 20
+  components:
+    - name: 5× CE II Buffer
+      volumeUl: 4
+      finalConc: 1X
+      inMasterMix: true
+    - name: Exnase II
+      volumeUl: 2
+      finalConc: 1X
+      inMasterMix: true
+    - name: Linearized Vector ({{vectorLengthBp}} bp, optimal 0.03 pmol)
+      role: vector
+      massNg: '{{vectorMassNg}}'
+      pmol: '{{vectorPmol}}'
+    - name: Purified Insert ({{insertLengthBp}} bp, optimal 0.06 pmol, 1:2 ratio)
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+  fillToVolumeReagent: ddH2O
+  incubation:
+    - step: Homologous Recombination
+      tempC: 37
+      durationMin: 30
+    - step: Chill immediately on ice (or 4°C) for 5 min; transform 5–10 µL into 100 µL competent cells
+      tempC: 4
+      durationMin: 5
+  mitigations:
+    - when: plasmidTemplate
+      note: >-
+        Digest PCR amplicon with DpnI if amplified from a plasmid carrying the same resistance marker as the
+        destination vector.
+  troubleshooting:
+    - issue: Multi-fragment assembly needed
+      advice: >-
+        ClonExpress II (C112) is optimized for 1 insert + 1 vector. Switch to Vazyme ClonExpress Ultra (C115)
+        or MultiS (C113) for 2–5 inserts.

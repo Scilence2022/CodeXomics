@@ -89,6 +89,16 @@ const allowedInvokeChannels = [
   'skill-registry:get-resource',
   'skill-registry:reload',
   'skill-registry:open-user-folder',
+  'protocol-registry:get-snapshot',
+  'protocol-registry:get',
+  'protocol-registry:save',
+  'protocol-registry:fork',
+  'protocol-registry:delete',
+  'protocol-registry:reload',
+  'protocol-registry:import',
+  'protocol-registry:export',
+  'protocol-registry:open-user-folder',
+  'protocol-registry:open-manager',
   'i18n:getCurrentLanguage',
   'i18n:changeLanguage',
   'get-locale-data',
@@ -208,6 +218,7 @@ const allowedListenChannels = [
   'checkpoints:changed',
   'knowledge:changed',
   'knowledge:focus-filter',
+  'protocol-manager:focus-filter',
   'collect-resource-info',
   'menu-new-project',
   'menu-open-project',
@@ -370,6 +381,7 @@ const allowedListenChannels = [
   'file-read-progress',
   'tool-registry-updated',
   'skill-registry-updated',
+  'protocol-registry-updated',
   'window-tabs-updated',
   'window-tabs:drag-state',
   'workspace-chat:splitter-active',
@@ -929,6 +941,34 @@ contextBridge.exposeInMainWorld('electronAPI', {
     safeIpcRenderer.on('skill-registry-updated', (event, snapshot) => {
       callback(snapshot);
     });
+  },
+
+  // Experimental Protocol registry APIs
+  getProtocolRegistrySnapshot: () => ipcRenderer.invoke('protocol-registry:get-snapshot'),
+  getProtocol: protocolId => ipcRenderer.invoke('protocol-registry:get', protocolId),
+  saveUserProtocol: (protocol, options) => ipcRenderer.invoke('protocol-registry:save', protocol, options),
+  forkProtocol: (sourceId, overrides) => ipcRenderer.invoke('protocol-registry:fork', sourceId, overrides),
+  deleteUserProtocol: protocolId => ipcRenderer.invoke('protocol-registry:delete', protocolId),
+  reloadProtocolRegistry: () => ipcRenderer.invoke('protocol-registry:reload'),
+  importProtocols: options => ipcRenderer.invoke('protocol-registry:import', options),
+  exportProtocols: options => ipcRenderer.invoke('protocol-registry:export', options),
+  openUserProtocolsFolder: () => ipcRenderer.invoke('protocol-registry:open-user-folder'),
+  openProtocolManager: options => ipcRenderer.invoke('protocol-registry:open-manager', options),
+  onProtocolRegistryUpdated: callback => {
+    if (typeof callback !== 'function') {
+      return () => {};
+    }
+    const wrapped = (_event, snapshot) => callback(snapshot);
+    ipcRenderer.on('protocol-registry-updated', wrapped);
+    return () => ipcRenderer.removeListener('protocol-registry-updated', wrapped);
+  },
+  onProtocolManagerFocusFilter: callback => {
+    if (typeof callback !== 'function') {
+      return () => {};
+    }
+    const wrapped = (_event, payload) => callback(payload);
+    ipcRenderer.on('protocol-manager:focus-filter', wrapped);
+    return () => ipcRenderer.removeListener('protocol-manager:focus-filter', wrapped);
   },
 
   // Gene Attachments APIs

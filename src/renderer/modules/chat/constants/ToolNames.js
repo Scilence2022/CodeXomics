@@ -240,6 +240,14 @@ const TOOL_NAMES = {
     SEARCH_PDB_STRUCTURES: 'search_pdb_structures',
   },
 
+  PROTOCOL_MANAGEMENT: {
+    CALCULATE_PROTOCOL_MIX: 'calculate_protocol_mix',
+    GET_PROTOCOL: 'get_protocol',
+    LIST_PROTOCOLS: 'list_protocols',
+    SAVE_CUSTOM_PROTOCOL: 'save_custom_protocol',
+    SELECT_EXPERIMENT_PROTOCOLS: 'select_experiment_protocols',
+  },
+
   SEQUENCE: {
     CALC_REGION_GC: 'calc_region_gc',
     CALCULATE_ENTROPY: 'calculate_entropy',

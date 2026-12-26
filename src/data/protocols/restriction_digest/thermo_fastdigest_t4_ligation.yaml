@@ -1,0 +1,108 @@
+schemaVersion: 1.0.0
+id: thermo_fastdigest_t4_ligation
+name: Thermo Scientific FastDigest Universal Digest + T4 Ligase
+shortName: Thermo FastDigest
+vendor: Thermo Fisher
+catalogNumber: FD-Series + EL0011
+category: restriction_digest
+subcategory: double_digest_ligation
+version: 1.0.0
+description: >-
+  Universal 1-buffer, 5–15 min rapid single/double restriction digestion (176+ FastDigest enzymes) followed by
+  T4 DNA Ligation.
+officialUrl: >-
+  https://www.thermofisher.com/us/en/home/brands/thermo-scientific/molecular-biology/thermo-scientific-restriction-modifying-enzymes/restriction-enzymes-thermo-scientific/fastdigest-restriction-enzymes.html
+tags:
+  - restriction
+  - fastdigest
+  - thermo
+  - ligation
+  - 快速酶切
+keywords:
+  - FastDigest
+  - Thermo digest
+  - FD enzyme
+  - 5 min digest
+  - 快速双酶切
+compatibility:
+  cloningMethods:
+    - restriction_insertion
+    - linear_ligation
+  bufferName: 10X FastDigest (Green) Buffer
+  compatibleEnzymes:
+    - EcoRI
+    - BamHI
+    - HindIII
+    - XhoI
+    - NdeI
+    - NcoI
+    - NheI
+    - XbaI
+    - SalI
+    - SpeI
+    - NotI
+    - KpnI
+    - SacI
+    - PstI
+    - BglII
+    - EcoRV
+    - SmaI
+    - BpiI
+    - Eco31I
+    - Esp3I
+designConstraints:
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+    clampBases: 6
+  stoichiometry:
+    vectorMassNgDefault: 50
+    molarRatioByPartCount:
+      '1': 3
+benchTemplate:
+  reactionVolumeUl: 20
+  ligationVolumeUl: 20
+  digestComponents:
+    - name: DNA (Plasmid 1 µg or PCR product 0.2 µg)
+      volumeUl: 5
+      finalConc: 0.2–1 µg
+    - name: 10X FastDigest (Green) Buffer
+      volumeUl: 2
+      finalConc: 1X
+      inMasterMix: true
+    - name: FastDigest Enzyme(s) ({{enzymes}}, 1 µL each)
+      volumeUl: 2
+      finalConc: 1 FDU each
+      inMasterMix: true
+  components:
+    - name: 10X T4 DNA Ligase Buffer
+      volumeUl: 2
+      finalConc: 1X
+      inMasterMix: true
+    - name: T4 DNA Ligase (5 Weiss U/µL)
+      volumeUl: 1
+      finalConc: 5 U
+      inMasterMix: true
+    - name: Digested Vector ({{vectorLengthBp}} bp)
+      role: vector
+      massNg: '{{vectorMassNg}}'
+      pmol: '{{vectorPmol}}'
+    - name: Digested Insert ({{insertLengthBp}} bp, 1:3 molar ratio)
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+  fillToVolumeReagent: Water, nuclease-free
+  incubation:
+    - step: 'FastDigest Digestion (plasmid: 5–15 min; PCR product: 15–30 min)'
+      tempC: 37
+      durationMin: 15
+    - step: 'T4 DNA Ligation (sticky ends: 22°C 10–30 min; blunt: 22°C 60 min)'
+      tempC: 22
+      durationMin: 20
+  mitigations:
+    - when: hasSelfLigationRisk
+      note: >-
+        Add 1 µL FastAP Thermosensitive Alkaline Phosphatase directly to FastDigest reaction (37°C 10 min,
+        75°C 5 min inactivation).

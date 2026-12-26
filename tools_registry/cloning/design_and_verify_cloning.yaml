@@ -139,6 +139,18 @@ parameters:
     name:
       type: string
       description: 'Optional name for the generated recombinant construct.'
+    protocolPreset:
+      type: string
+      description: 'Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) to apply kit-specific overlap lengths, primer constraints, and wet-lab recipes.'
+    pcrProtocolId:
+      type: string
+      description: 'Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max).'
+    assemblyProtocolId:
+      type: string
+      description: 'Optional cloning assembly kit protocol ID override (e.g., neb_nebuilder_hifi_e2621, vazyme_clonexpress_ii_c112, takara_infusion_snap_638947).'
+    digestProtocolId:
+      type: string
+      description: 'Optional restriction digest/ligation protocol ID override (e.g., neb_rcutsmart_t4_ligation, thermo_fastdigest_t4_ligation).'
   required: []
 sample_usages:
   - user_query: 'Design and verify a cloning plan to insert gene lacZ into the loaded plasmid vector'

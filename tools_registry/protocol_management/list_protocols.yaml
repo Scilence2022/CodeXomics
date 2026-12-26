@@ -1,0 +1,73 @@
+name: list_protocols
+version: '1.0.0'
+description: 'List and search structured wet-lab, commercial reagent kit, and commercial enzyme protocols (PCR polymerases, seamless cloning kits like NEBuilder/Gibson/In-Fusion/Vazyme ClonExpress, Golden Gate, restriction digest buffers, mutagenesis kits, CRISPR sgRNA oligo cloning, and transformation/screening SOPs). Returns summaries, active lab preset, and favorite status.'
+category: protocol_management
+subcategory: discovery
+execution_type: client
+priority: 1
+complexity: simple
+mcp_auto_expose: true
+tags:
+  - protocol
+  - kit
+  - enzyme
+  - reagent
+  - polymerase
+  - cloning
+  - wet_lab
+keywords:
+  - list protocols
+  - show protocols
+  - protocol library
+  - commercial kit
+  - polymerase protocol
+  - cloning kit
+  - reagent kit
+  - NEBuilder
+  - ClonExpress
+  - Phanta Max
+  - PrimeSTAR
+  - In-Fusion
+  - FastDigest
+  - Q5
+  - 实验方案库
+  - 试剂盒列表
+  - 商业酶
+  - 查看Protocol
+  - 实验Protocol
+parameters:
+  type: object
+  properties:
+    category:
+      type: string
+      enum:
+        - pcr_polymerase
+        - cloning_assembly
+        - restriction_digest
+        - mutagenesis
+        - crispr_oligo
+        - transformation_screening
+      description: 'Optional category filter.'
+    vendor:
+      type: string
+      description: 'Optional vendor filter (e.g., NEB, Vazyme, Takara, Thermo Fisher, Agilent, TransGen).'
+    cloningMethod:
+      type: string
+      description: 'Optional cloning method filter (e.g., nebuilder, gibson, in_fusion, golden_gate, restriction_insertion, mutagenesis, oligo_annealing).'
+    favoritesOnly:
+      type: boolean
+      default: false
+      description: 'Return only protocols starred as laboratory inventory favorites.'
+    query:
+      type: string
+      description: 'Optional keyword search across protocol name, vendor, catalog number, tags, and description.'
+  required: []
+sample_usages:
+  - user_query: 'List available Vazyme cloning kits and PCR polymerases'
+    tool_call: "list_protocols(vendor='Vazyme')"
+    expected_result: 'List of Vazyme protocols with catalog numbers, highlights, and active preset metadata'
+relationships:
+  follow_up:
+    - get_protocol
+    - select_experiment_protocols
+    - calculate_protocol_mix

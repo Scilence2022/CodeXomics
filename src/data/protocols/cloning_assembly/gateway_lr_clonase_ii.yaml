@@ -1,0 +1,56 @@
+schemaVersion: 1.0.0
+id: gateway_lr_clonase_ii
+name: Invitrogen Gateway LR Clonase II Enzyme Mix
+shortName: Gateway LR Clonase II
+vendor: Thermo Fisher
+catalogNumber: '11791020'
+category: cloning_assembly
+subcategory: gateway_recombination
+version: 1.0.0
+description: >-
+  Recombination transfer of an insert from an attL Entry Clone into an attR Destination Vector (pDEST) without
+  PCR.
+officialUrl: https://www.thermofisher.com/order/catalog/product/11791020
+tags:
+  - cloning
+  - gateway
+  - lr_clonase
+  - pdest
+  - thermo
+keywords:
+  - Gateway LR
+  - LR Clonase II
+  - '11791020'
+  - pDEST
+  - Entry Clone
+compatibility:
+  cloningMethods:
+    - gateway_lr
+  partCountRange:
+    - 1
+    - 1
+designConstraints:
+  stoichiometry:
+    vectorMassNgDefault: 150
+    molarRatioByPartCount:
+      '1': 1
+benchTemplate:
+  reactionVolumeUl: 10
+  components:
+    - name: Entry Clone (50–150 ng)
+      volumeUl: 1
+      finalConc: 50–150 ng
+    - name: Destination Vector pDEST (150 ng/µL)
+      volumeUl: 1
+      finalConc: 150 ng
+    - name: Gateway LR Clonase II Enzyme Mix
+      volumeUl: 2
+      finalConc: 1X
+  fillToVolumeReagent: TE Buffer, pH 8.0
+  incubation:
+    - step: LR Recombination
+      tempC: 25
+      durationMin: 60
+    - step: Add 1 µL Proteinase K to terminate reaction
+      tempC: 37
+      durationMin: 10

@@ -1248,6 +1248,42 @@ class BuiltInToolsIntegration {
       type: 'built-in',
       priority: 1,
     });
+
+    // Experimental Protocol & Commercial Kit Management Tools
+    this.builtInToolsMap.set('list_protocols', {
+      method: 'listProtocols',
+      category: 'protocol_management',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('get_protocol', {
+      method: 'getProtocol',
+      category: 'protocol_management',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('select_experiment_protocols', {
+      method: 'selectExperimentProtocols',
+      category: 'protocol_management',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('calculate_protocol_mix', {
+      method: 'calculateProtocolMix',
+      category: 'protocol_management',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('save_custom_protocol', {
+      method: 'saveCustomProtocol',
+      category: 'protocol_management',
+      type: 'built-in',
+      priority: 2,
+    });
     // Deprecated tool names (add_primer_annotation/list_primer_annotations/
     // clear_primer_annotations) are normalized to the canonical names by
     // ToolExecutionService.legacyAliases, so they are not mapped here.
@@ -1889,6 +1925,57 @@ class BuiltInToolsIntegration {
         name: 'get_skill',
         confidence: 0.8,
         reason: 'Skill invocation keywords detected',
+      });
+    }
+
+    // Protocol & Commercial Kit Management keyword detection
+    if (
+      /\b(list|show|search|find|browse|available|which)\s+.*?\b(protocols?|kits?|polymerases?|master\s*mix(?:es)?|reagents?)\b/i.test(query) ||
+      /\b(clonexpress|phanta\s*max|primestar|in-?fusion|fastdigest|rcutsmart|nebuilder|quickcut|dreamtaq|onetaq)\b/i.test(query) ||
+      /(试剂盒|实验方案库|商业酶|聚合酶|诺唯赞|一步克隆)/i.test(query)
+    ) {
+      relevantTools.push({
+        name: 'list_protocols',
+        confidence: 0.85,
+        reason: 'Protocol/commercial kit discovery keywords detected',
+      });
+      relevantTools.push({
+        name: 'get_protocol',
+        confidence: 0.8,
+        reason: 'Protocol/commercial kit detail keywords detected',
+      });
+    }
+
+    if (
+      /\b(select|switch|choose|set|use)\s+.*?\b(protocol\s*preset|protocols?|kits?|vazyme|takara|neb|thermo)\b/i.test(query) ||
+      /(切换|选择|设置).*?(试剂盒|Protocol|套装)/i.test(query)
+    ) {
+      relevantTools.push({
+        name: 'select_experiment_protocols',
+        confidence: 0.82,
+        reason: 'Protocol preset selection keywords detected',
+      });
+    }
+
+    if (
+      /\b(calculate|compute|scale|prepare|make)\s+.*?\b(master\s*mix|reaction\s*mix|pipetting|stoichiometry|protocol\s*mix)\b/i.test(query) ||
+      /(计算|配制).*?(反应体系|配液表|加样表|Master\s*Mix)/i.test(query)
+    ) {
+      relevantTools.push({
+        name: 'calculate_protocol_mix',
+        confidence: 0.88,
+        reason: 'Protocol Master Mix calculation keywords detected',
+      });
+    }
+
+    if (
+      /\b(save|create|add|fork|import)\s+.*?\b(custom\s+protocol|protocols?|lab\s+sop|kit\s+protocol)\b/i.test(query) ||
+      /(保存|新建|添加|自定义).*?(Protocol|实验方案|试剂盒)/i.test(query)
+    ) {
+      relevantTools.push({
+        name: 'save_custom_protocol',
+        confidence: 0.82,
+        reason: 'Custom protocol authoring keywords detected',
       });
     }
 

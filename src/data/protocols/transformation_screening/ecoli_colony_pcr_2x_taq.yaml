@@ -1,0 +1,73 @@
+schemaVersion: 1.0.0
+id: ecoli_colony_pcr_2x_taq
+name: E. coli Colony PCR Screening Protocol (2X Taq Dye Mix)
+shortName: Colony PCR (2X Taq)
+vendor: Standard
+catalogNumber: Standard
+category: transformation_screening
+subcategory: colony_pcr
+version: 1.0.0
+description: >-
+  Rapid 15 µL colony screening PCR using junction-spanning or insert-flanking verification primers directly
+  from single colonies.
+tags:
+  - screening
+  - colony_pcr
+  - verification
+  - 菌落PCR
+  - 阳性克隆筛选
+keywords:
+  - colony PCR
+  - 菌落PCR
+  - 阳性鉴定
+  - screening
+compatibility:
+  host: ecoli
+  cloningMethods:
+    - colony_pcr
+designConstraints:
+  recommendedColonies: 8
+  targetAmpliconBpRange:
+    - 400
+    - 1500
+benchTemplate:
+  reactionVolumeUl: 15
+  extensionSecPerKb: 60
+  minExtensionSec: 30
+  components:
+    - name: 2X Taq PCR Master Mix (with loading dye)
+      volumeUl: 7.5
+      finalConc: 1X
+      inMasterMix: true
+    - name: Screening Forward Primer (10 µM)
+      volumeUl: 0.4
+      finalConc: 0.27 µM
+      inMasterMix: true
+    - name: Screening Reverse Primer (10 µM)
+      volumeUl: 0.4
+      finalConc: 0.27 µM
+      inMasterMix: true
+    - name: Colony Suspension (1 µL of colony resuspended in 20 µL sterile water)
+      volumeUl: 1
+      finalConc: template
+      inMasterMix: false
+  fillToVolumeReagent: ddH2O
+  thermocycler:
+    initialDenaturation:
+      tempC: 95
+      sec: 300
+    cycles: 30
+    denaturation:
+      tempC: 95
+      sec: 20
+    annealing:
+      tempC: '{{recommendedTa}}'
+      sec: 20
+    extension:
+      tempC: 72
+      sec: '{{extensionSec}}'
+    finalExtension:
+      tempC: 72
+      sec: 300
+    hold:
+      tempC: 4

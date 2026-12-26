@@ -1,0 +1,74 @@
+schemaVersion: 1.0.0
+id: takara_infusion_snap_638947
+name: Takara In-Fusion Snap Assembly Master Mix
+shortName: Takara In-Fusion Snap
+vendor: Takara
+catalogNumber: 638947 / 638948
+category: cloning_assembly
+subcategory: seamless_assembly
+version: 1.0.0
+description: 5X Premix directional seamless cloning (15 bp overlaps for 1–2 inserts, 20 bp for 3–5 inserts; 50°C 15 min).
+officialUrl: https://www.takarabio.com/products/cloning/in-fusion-cloning
+tags:
+  - cloning
+  - seamless
+  - in_fusion
+  - takara
+  - multipart
+keywords:
+  - In-Fusion
+  - Snap Assembly
+  - '638947'
+  - Takara cloning
+  - 15 bp overlap
+compatibility:
+  cloningMethods:
+    - in_fusion
+    - nebuilder
+    - gibson
+  partCountRange:
+    - 1
+    - 5
+  maxConstructBp: 25000
+designConstraints:
+  overlapLength:
+    recommended: 15
+    min: 15
+    max: 20
+    multiPartRecommended: 20
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+  stoichiometry:
+    vectorMassNgDefault: 50
+    molarRatioByPartCount:
+      '1': 2
+      '2': 2
+      '3': 1
+      '4': 1
+      '5': 1
+benchTemplate:
+  reactionVolumeUl: 10
+  components:
+    - name: 5X In-Fusion Snap Assembly Master Mix
+      volumeUl: 2
+      finalConc: 1X
+      inMasterMix: true
+    - name: Linearized Vector ({{vectorLengthBp}} bp, 50–200 ng)
+      role: vector
+      massNg: '{{vectorMassNg}}'
+      pmol: '{{vectorPmol}}'
+    - name: Purified Insert Fragment(s) ({{partCount}}×, {{molarRatio}})
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+  fillToVolumeReagent: Nuclease-free Water
+  incubation:
+    - step: In-Fusion Recombination
+      tempC: 50
+      durationMin: 15
+    - step: Place on ice; transform 2.5 µL into 50 µL Stellar / DH5α competent cells
+      tempC: 4
+      durationMin: 2

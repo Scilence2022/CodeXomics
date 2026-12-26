@@ -110,6 +110,17 @@ const BUILTIN_TOOL_EXEMPTIONS = {
     'Session cloning construct detail/GenBank export tool covered by cloning-closed-loop unit tests.',
   open_construct_in_tab:
     'Loads a verified construct into the browser/PlasmidView; covered by cloning-closed-loop unit tests.',
+  // Experimental protocol & commercial kit management tools (suppressed in benchmark mode by design).
+  list_protocols:
+    'Commercial enzyme & reagent kit protocol catalog discovery tool; suppressed in benchmark mode and covered by protocol-manager unit tests.',
+  get_protocol:
+    'Structured protocol specification loader; suppressed in benchmark mode and covered by protocol-manager unit tests.',
+  select_experiment_protocols:
+    'Laboratory protocol preset switcher persisting user preferences; suppressed in benchmark mode and covered by protocol-manager unit tests.',
+  calculate_protocol_mix:
+    'Wet-lab N-reaction Master Mix & stoichiometry calculator; covered by protocol-manager unit tests.',
+  save_custom_protocol:
+    'User protocol authoring/forking tool writing to userData/protocols; covered by protocol-manager unit tests.',
 };
 
 function loadSuites() {

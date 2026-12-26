@@ -1,0 +1,43 @@
+schemaVersion: 1.0.0
+id: sanger_sequencing_prep
+name: Plasmid Sanger Sequencing Sample Preparation
+shortName: Sanger Sequencing Prep
+vendor: Standard
+catalogNumber: Standard
+category: transformation_screening
+subcategory: sequencing
+version: 1.0.0
+description: >-
+  Standard plasmid DNA and sequencing primer submission concentrations for full-length insert & junction
+  Sanger verification.
+tags:
+  - sanger
+  - sequencing
+  - verification
+  - 一代测序
+  - 测序送样
+keywords:
+  - Sanger sequencing
+  - sequencing prep
+  - 一代测序
+  - 测序验证
+compatibility:
+  host: ecoli
+designConstraints:
+  readLengthBp: 800
+  primerSpacingBp: 650
+benchTemplate:
+  reactionVolumeUl: 15
+  components:
+    - name: Purified Plasmid DNA (50–100 ng/µL, A260/A280 1.8–2.0)
+      volumeUl: 10
+      finalConc: 500–1000 ng
+    - name: Sequencing Primer (5 µM; e.g., T7, M13, or designed walk primer)
+      volumeUl: 5
+      finalConc: 25 pmol
+  incubation:
+    - step: >-
+        Verify single clean band / concentration by NanoDrop; submit premixed or separate per vendor
+        guidelines
+      tempC: 4
+      durationMin: 0
