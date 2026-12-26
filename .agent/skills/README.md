@@ -29,19 +29,25 @@ With Skills:      AI agent → SKILL_REGISTRY.yaml → expert workflow → relia
 .agent/skills/
 ├── SKILL_REGISTRY.yaml          ← Machine-readable index of all skills (start here)
 ├── SKILL_TEMPLATE.md            ← Template for creating new skills
-└── primer_design.md             ← PCR primer design pipeline
+├── templates/experiments/       ← Inactive category and experiment templates
+├── molecular_cloning.md
+├── primer_design.md
+├── protocol_catalog.md
+└── protocol_reference_audit.md
 ```
 
 ## Available Skills
 
-| Skill                             | Trigger Keywords                           | Tools Used | Duration |
-| --------------------------------- | ------------------------------------------ | ---------- | -------- |
-| [primer_design](primer_design.md) | "design primers", "PCR primers", "amplify" | 6          | ~20s     |
+| Skill | When to use it |
+| --- | --- |
+| [primer_design](primer_design.md) | Primer design |
+| [molecular_cloning](molecular_cloning.md) | Molecular cloning |
+| [protocol_catalog](protocol_catalog.md) | Find records and distinguish built-in entries from user copies |
+| [protocol_reference_audit](protocol_reference_audit.md) | Check saved IDs or active preset references against the current catalog |
 
-Only one skill ships built-in. A skill earns its place by encoding knowledge the assistant would
-otherwise get wrong — the exact tool for the job, the parameter names, the failure modes. A
-workflow that just restates what the tool descriptions already say is better left out, because
-every installed skill costs a line in the system prompt.
+Both catalog skills read the live library through `list_protocols`. Adding a protocol to the
+library requires no skill edits. Add a separate skill when a task needs distinct decisions or
+error handling. Each enabled skill takes up space in the prompt index.
 
 ## How AI Agents Should Use Skills
 
@@ -108,6 +114,12 @@ agent_notes: |
 - Troubleshooting table
 
 ## Creating New Skills
+
+For a family of related experiments, start with the
+[category and experiment templates](templates/experiments/README.md). Each parent has room
+for shared information and multiple experiment sections with their own protocol references.
+
+For a standalone skill, follow these steps.
 
 1. Copy `SKILL_TEMPLATE.md` and fill in all YAML fields
 2. Add an entry to `SKILL_REGISTRY.yaml`

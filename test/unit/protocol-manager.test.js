@@ -41,6 +41,32 @@ describe('Protocol Registry & Experimental Design Integration', () => {
       );
     });
 
+    it('lists every catalog entry and distinguishes user copies without a skill per record', async () => {
+      const service = new ProtocolService({}, {});
+      await service.ensureSnapshot();
+      service._localRegistry = registry;
+      const original = (await registry.getSnapshot()).protocols[0];
+      const copy = await registry.forkProtocol(original.id, { id: 'catalog_test_copy', name: 'Catalog test copy' });
+      expect(copy.success).toBe(true);
+      await service.reload();
+      const all = await service.listProtocols();
+      expect(all.catalogIncomplete).toBe(false);
+      expect(all.protocols.map(p => p.id).sort()).toEqual(Object.keys(copy.snapshot.protocolsById).sort());
+      const matches = await service.listProtocols({ query: 'catalog_test_copy' });
+      expect(matches.protocols).toEqual([
+        expect.objectContaining({ id: 'catalog_test_copy', source: 'user', basedOn: original.id }),
+      ]);
+    });
+
+    it('distinguishes failed and partial catalog reads from a successful empty search', async () => {
+      const service = new ProtocolService({}, {});
+      await service.ensureSnapshot();
+      service.snapshot = service.createEmptySnapshot('Unavailable');
+      expect((await service.listProtocols()).success).toBe(false);
+      service.snapshot = { ...service.snapshot, success: true, diagnostics: [{ severity: 'error' }] };
+      expect(await service.listProtocols()).toMatchObject({ success: true, catalogIncomplete: true, count: 0 });
+    });
+
     it('fetches full protocol details and rejects unsafe ids', async () => {
       const res = await registry.getProtocol('vazyme_clonexpress_ii_c112');
       expect(res.success).toBe(true);

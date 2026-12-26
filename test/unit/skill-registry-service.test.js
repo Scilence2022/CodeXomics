@@ -104,6 +104,25 @@ describe('SkillRegistryService - shipped skills', () => {
     expect(ids).toContain('primer_design');
   });
 
+  it('keeps a draft template for each protocol category outside the live skill index', async () => {
+    const { PROTOCOL_CATEGORIES } = require('../../src/shared/protocol-schema');
+    const templates = path.join(APP_SKILLS_ROOT, 'templates', 'experiments');
+    const section = fs.readFileSync(path.join(templates, 'EXPERIMENT.md'), 'utf-8');
+    const service = new SkillRegistryService({ appSkillsRoot: APP_SKILLS_ROOT, userSkillsRoot: null });
+    const snapshot = await service.getSnapshot();
+
+    expect(snapshot.skills.some(skill => skill.sourceFile.split(/[\\/]/)[0] === 'templates')).toBe(false);
+    for (const { id } of Object.values(PROTOCOL_CATEGORIES)) {
+      const parent = fs.readFileSync(path.join(templates, `${id}.md`), 'utf-8');
+      const { data, body } = parseFrontmatter([parent, section, section].join('\n'));
+      expect(data.category).toBe(id);
+      expect(data.experiment_catalog).toBe(true);
+      expect(isSafeSkillId(data.name)).toBe(true);
+      expect(snapshot.skillsById[data.name]).toBeUndefined();
+      expect(body.split(section.trim())).toHaveLength(3);
+    }
+  });
+
   it('merges SKILL_REGISTRY.yaml metadata into the native skill entries', async () => {
     const service = new SkillRegistryService({ appSkillsRoot: APP_SKILLS_ROOT, userSkillsRoot: null });
     const snapshot = await service.getSnapshot();

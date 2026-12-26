@@ -1,6 +1,6 @@
 name: get_skill
 version: 1.0.0
-description: 'Load the full workflow body of one Agent Skill by id. Call this before executing a multi-step task that matches a skill, then follow the returned workflow instead of improvising a tool chain.'
+description: 'Load a skill by ID before following its workflow. For read-only experiment catalogs, omit experiment_id to list entries or specify it to inspect one metadata record.'
 category: system
 # In-app LLM workflow aid; the CLI and MCP have their own equivalents.
 surfaces:
@@ -8,6 +8,8 @@ surfaces:
 keywords:
   - skill
   - load skill
+  - experiment catalog
+  - 子实验目录
   - get skill
   - use skill
   - workflow
@@ -28,6 +30,9 @@ parameters:
     skill_id:
       type: string
       description: "Identifier of the skill to load, as reported by list_skills (e.g. 'primer_design')"
+    experiment_id:
+      type: string
+      description: 'Optional exact child ID from this catalog. Returns metadata and protocol references only.'
   required:
     - skill_id
 sample_usages:
@@ -73,6 +78,8 @@ error_handling:
 returns:
   success: boolean - Whether operation was successful
   skill_id: string - Identifier of the loaded skill
+  experiments: array - Child identifiers and titles for an experiment catalog
+  experiment: object - Selected child metadata with inherited protocol references
   workflow: 'object - Executable plan with inputs, preconditions, steps, parallel_groups, outputs, agent_notes'
   guide: string - Markdown explaining the rationale, result interpretation, and troubleshooting
   tools_used: array - Tools the workflow expects to call

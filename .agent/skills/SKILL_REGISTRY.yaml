@@ -7,7 +7,7 @@
 # Directory: .agent/skills/
 
 registry_version: 1.0.0
-last_updated: '2026-08-03'
+last_updated: '2026-12-26'
 
 # ─── Skill Index ──────────────────────────────────────────────────────────────
 skills:
@@ -66,9 +66,37 @@ skills:
       - open_construct_in_tab
       - simulate_gel_electrophoresis
 
+  - id: protocol_catalog
+    file: protocol_catalog.md
+    version: 1.0.0
+    category: protocol_management
+    complexity: simple
+    requires_genome: false
+    requires_network: false
+    tags: [protocols, catalog, library, favorites, custom]
+    triggers: ['protocol library', 'find a protocol', 'custom protocols', '实验方案库']
+    mcp_tools_used: [list_protocols]
+
+  - id: protocol_reference_audit
+    file: protocol_reference_audit.md
+    version: 1.0.0
+    category: protocol_management
+    complexity: simple
+    requires_genome: false
+    requires_network: false
+    tags: [protocols, references, presets, audit]
+    triggers: ['check protocol IDs', 'audit active preset', 'missing protocol references', '检查方案引用']
+    mcp_tools_used: [list_protocols]
+
 # ─── Skill Selection Logic ────────────────────────────────────────────────────
 # Guidance for AI agents on when to choose a skill over ad-hoc tool calls:
 selection_guidance:
+  - scenario: 'User wants to identify records in the protocol library'
+    prefer: protocol_catalog
+    reason: 'Distinguishes similar names and user copies by catalog metadata'
+  - scenario: 'User wants to check saved protocol IDs against the library'
+    prefer: protocol_reference_audit
+    reason: 'Resolves references by exact ID and reports incomplete lookups'
   - scenario: 'User wants to clone a gene/insert into a vector with simulation verification'
     prefer: molecular_cloning
     reason: 'Runs closed-loop design, independent PCR + assembly simulation, 6-gate verification, automatic repair, and diagnostic gel'
