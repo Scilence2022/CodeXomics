@@ -1853,6 +1853,26 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
       retrieval,
       { reserved: required, eligible: name => this.isToolAvailable(name, context) }
     );
+    // Preserve active workflow continuity across elliptical follow-ups (e.g. a
+    // bare gene name like "thrA" or "do another one") when the current message
+    // alone matched almost no non-resident domain tools.
+    const recentSessionTools = Array.isArray(context.recentSessionTools) ? context.recentSessionTools : [];
+    if (recentSessionTools.length > 0 && selectedTools.length <= 2) {
+      const existing = new Set([...required, ...selectedTools.map(tool => tool.name)]);
+      let carried = 0;
+      for (const name of recentSessionTools) {
+        if (carried >= 12) break;
+        if (typeof name !== 'string' || !name || existing.has(name) || !this.isToolAvailable(name, context)) continue;
+        const candidate = this.toolsByName.get(name);
+        if (!candidate) continue;
+        selectedTools.push({
+          ...candidate,
+          isBuiltIn: Boolean(candidate.isBuiltIn || this.builtInTools.builtInToolsMap.has(name)),
+        });
+        existing.add(name);
+        carried += 1;
+      }
+    }
     for (const name of required) {
       const candidate = this.toolsByName.get(name);
       if (candidate) {

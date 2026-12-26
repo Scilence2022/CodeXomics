@@ -11,6 +11,8 @@ const reviewToolSideEffects = typeof module !== 'undefined' && module.exports
 const UNADVERTISED_TOOL_REASON = 'Tool was not advertised for the current request';
 /** Bound on how many times one turn may widen its advertised tool set. */
 const MAX_TOOL_EXPANSIONS_PER_TURN = 3;
+/** Bound on follow-up companion tools appended alongside a mid-turn expansion. */
+const MAX_COMPANION_TOOLS_PER_EXPANSION = 8;
 
 // These actions only change the current interface. Absence from the list is
 // not a denial: a matching model judgment still needs a human approval.
@@ -609,8 +611,26 @@ class ToolCallReview {
     return { expanded: true, addedTools, unknownTools };
   }
 
+  static collectFollowUpCompanionTools(chat, toolNames = []) {
+    if (!chat?.dynamicTools || !Array.isArray(toolNames) || toolNames.length === 0) return [];
+    const requested = new Set(toolNames);
+    const companions = [];
+    for (const name of toolNames) {
+      const def = chat.dynamicTools.getToolDefinition?.(name) || chat.dynamicTools.toolsByName?.get?.(name);
+      const followUps = def?.relationships?.follow_up;
+      if (!Array.isArray(followUps)) continue;
+      for (const candidate of followUps) {
+        if (typeof candidate !== 'string' || !candidate.trim()) continue;
+        if (requested.has(candidate) || companions.includes(candidate)) continue;
+        companions.push(candidate);
+        if (companions.length >= MAX_COMPANION_TOOLS_PER_EXPANSION) return companions;
+      }
+    }
+    return companions;
+  }
+
   static expandAdvertisedToolsForRejectedCalls(chat, responseAnalysis, toolExecutionState = null) {
-    const unavailable = { expanded: false, addedTools: [], unknownTools: [] };
+    const unavailable = { expanded: false, budgetExhausted: false, blockedTools: [], addedTools: [], unknownTools: [] };
 
     const rejectedNames = [
       ...new Set(
@@ -625,19 +645,27 @@ class ToolCallReview {
     const state = toolExecutionState || {};
     if ((state.toolExpansionAttempts || 0) >= MAX_TOOL_EXPANSIONS_PER_TURN) {
       console.log('[Tool Expansion] Budget exhausted for this request; leaving the advertised set unchanged.');
-      return unavailable;
+      return { ...unavailable, budgetExhausted: true, blockedTools: rejectedNames };
     }
 
     const result = this.appendAdvertisedTools(chat, rejectedNames);
-    if (!result.expanded) return result;
+    if (!result.expanded) return { ...unavailable, ...result };
+
+    // Only pull follow_up workflow companions for rejected tools that were
+    // themselves eligible and added; an unavailable tool never triggers expansion.
+    const companionNames = this.collectFollowUpCompanionTools(chat, result.addedTools);
+    const companionResult = companionNames.length ? this.appendAdvertisedTools(chat, companionNames) : null;
+    const addedTools = companionResult?.expanded
+      ? [...result.addedTools, ...companionResult.addedTools]
+      : result.addedTools;
 
     state.toolExpansionAttempts = (state.toolExpansionAttempts || 0) + 1;
 
     console.log(
-      `[Tool Expansion] Advertised ${result.addedTools.length} additional tool(s) mid-request: ${result.addedTools.join(', ')} ` +
+      `[Tool Expansion] Advertised ${addedTools.length} additional tool(s) mid-request: ${addedTools.join(', ')} ` +
         `(attempt ${state.toolExpansionAttempts}/${MAX_TOOL_EXPANSIONS_PER_TURN})`
     );
-    return result;
+    return { ...unavailable, ...result, addedTools };
   }
 
   /** Protocol message telling the model that a previously missing tool is now callable. */

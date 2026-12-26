@@ -1698,6 +1698,7 @@ class ChatManager {
         ...(Array.isArray(result.workflow?.steps) ? result.workflow.steps.map(step => step?.tool).filter(Boolean) : []),
       ];
       if (skillTools.length > 0 && chatModules.ToolCallReview?.appendAdvertisedTools) {
+        this.recordRecentSessionTools(skillTools);
         const expansion = chatModules.ToolCallReview.appendAdvertisedTools(this, skillTools);
         if (expansion.expanded) {
           console.log(
@@ -5801,6 +5802,21 @@ class ChatManager {
           );
           continue;
         }
+        if (toolExpansion.budgetExhausted && toolExpansion.blockedTools?.length) {
+          const blockedSet = new Set(toolExpansion.blockedTools);
+          for (const invalidCall of responseAnalysis.invalidToolCalls || []) {
+            if (blockedSet.has(invalidCall?.tool_name)) {
+              invalidCall.reason =
+                `Tool was not advertised for the current request and the per-turn tool expansion limit was reached ` +
+                `(cannot be loaded this turn; do not retry calling it): ${invalidCall.tool_name}`;
+            }
+          }
+          if (this.showThinkingProcess) {
+            this.updateThinkingMessage(
+              `⚠️ Per-turn tool expansion limit reached; unavailable this turn: ${this.escapeHtml(toolExpansion.blockedTools.join(', '))}`
+            );
+          }
+        }
 
         if (detectedToolCount > 0 && this.shouldRecoverBeforeToolExecution(responseAnalysis)) {
           const recoveryDecision = this.getModelTurnRecoveryDecision(
@@ -6540,6 +6556,13 @@ class ChatManager {
           this.updateThinkingMessage('Stop reason: ' + this.escapeHtml(toolExecutionState.terminationReason));
         }
         console.log('📊 Execution data for benchmark:', this.lastExecutionData);
+      }
+
+      const succeededSessionTools = toolExecutionState.records
+        .filter(record => record.status === 'success' && !record.resultSummary?.callOnly && record.resultSummary?.executed !== false)
+        .map(record => record.tool);
+      if (succeededSessionTools.length > 0) {
+        this.recordRecentSessionTools(succeededSessionTools);
       }
 
       const outcome = chatModules.RuntimeReceipt?.turnOutcome(toolExecutionState.terminationReason) ||
@@ -7324,6 +7347,7 @@ class ChatManager {
           ...this.getCurrentContextForDynamicTools(),
           ...this.getToolAvailabilityContext(),
           previousDownloadFailure: this.previousDownloadFailure,
+          recentSessionTools: this.getRecentSessionTools(),
         };
         const lastUserQuery = turnQuery;
         console.log('🔧 [buildSystemMessage] Context:', context);
@@ -10912,7 +10936,26 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     this.configManager.clearChatHistory();
   }
 
+  recordRecentSessionTools(toolNames = []) {
+    if (this.isBenchmarkMode?.() || !Array.isArray(toolNames) || toolNames.length === 0) return;
+    const valid = toolNames.filter(name => typeof name === 'string' && name.trim());
+    if (!valid.length) return;
+    const merged = [...valid, ...(Array.isArray(this.recentSessionTools) ? this.recentSessionTools : [])];
+    const unique = [];
+    for (const name of merged) {
+      if (!unique.includes(name)) unique.push(name);
+      if (unique.length >= 12) break;
+    }
+    this.recentSessionTools = unique;
+  }
+
+  getRecentSessionTools() {
+    if (this.isBenchmarkMode?.() || !Array.isArray(this.recentSessionTools)) return [];
+    return [...this.recentSessionTools];
+  }
+
   resetChatDisplay() {
+    this.recentSessionTools = [];
     this.runtimeReceipt = null;
     this.runtimeReceiptLedgers = new WeakMap();
     this.notifyRuntimeReceipt?.();
