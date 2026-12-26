@@ -12,7 +12,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const workspaceHostManager = require('./workspace-host-manager');
 const { describeActiveContext, describeDocumentContext, withPinnedMetadata } = require('./workspace-context-identity');
-const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
+const { isReadOnlyToolCall, isWorkspaceBenchmark, requiresWindowTarget } = require('../shared/tool-side-effects');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
 const { FILE_CAPABILITIES, rememberApprovedDialogPaths, assertAllowedFileAccess } = require('./security-utils');
 const {
@@ -37,17 +37,6 @@ const ALLOWED_SETTINGS_CHANNELS = new Set([
 
 const DEFAULT_TOOL_TIMEOUT_MS = 60000;
 const MAX_TOOL_TIMEOUT_MS = 10 * 60 * 1000;
-
-const BENCHMARK_CONTROL_TOOLS = new Set([
-  'open_benchmark',
-  'start_benchmark',
-  'stop_benchmark',
-  'pause_benchmark',
-  'resume_benchmark',
-  'get_benchmark_results',
-  'get_benchmark_status',
-  'export_benchmark_results',
-]);
 
 function registerWorkspaceChatIpcHandlers({
   ipcMain,
@@ -1050,21 +1039,22 @@ function registerWorkspaceChatIpcHandlers({
       return { success: false, error: 'toolName is required' };
     }
 
-    const isBenchmarkTool = BENCHMARK_CONTROL_TOOLS.has(toolName);
+    const isBenchmarkTool = isWorkspaceBenchmark(toolName);
     const readOnly = isReadOnlyToolCall(toolName, parameters);
     if (!readOnly && turns.get(event.sender)?.delegated) {
       return { success: false, error: 'Delegated workspace tasks are read-only.' };
     }
     if (
-      !readOnly &&
-      !isBenchmarkTool &&
       (requireExplicitTarget || turns.get(event.sender)?.targets.size > 1) &&
-      !windowId
+      requiresWindowTarget(toolName, parameters) &&
+      (typeof windowId !== 'string' || !windowId.trim())
     ) {
       return {
         success: false,
+        errorCode: 'WINDOW_TARGET_REQUIRED',
+        phase: 'before_dispatch',
         error:
-          `Cross-genome safety guard: mutating tool '${toolName}' requires an explicit windowId ` +
+          `Cross-genome safety guard: tool '${toolName}' requires an explicit windowId ` +
           `(and optional expected_genome) when running in multi-genome scope.`,
       };
     }
@@ -1100,7 +1090,16 @@ function registerWorkspaceChatIpcHandlers({
     const scopeError = validateTurn(event, request.turnId, [targetWindowId], {
       allowWorkspaceBenchmark: isBenchmarkTool,
     });
-    if (scopeError) return { success: false, error: scopeError };
+    if (scopeError) {
+      return {
+        success: false,
+        phase: 'before_dispatch',
+        ...(scopeError === 'Target outside this turn’s genome scope. Change the scope and try again.'
+          ? { errorCode: 'WINDOW_TARGET_UNAVAILABLE' }
+          : {}),
+        error: scopeError,
+      };
+    }
 
     if (!readOnly && headlessGenomeService?.has(targetWindowId)) {
       return {
@@ -1112,7 +1111,7 @@ function registerWorkspaceChatIpcHandlers({
     const activeBenchmark = workspace ? benchmarkDisplays.get(workspace) : null;
     if (
       !readOnly &&
-      !BENCHMARK_CONTROL_TOOLS.has(toolName) &&
+      !isWorkspaceBenchmark(toolName) &&
       activeBenchmark?.frame?.active &&
       activeBenchmark.frame.windowId &&
       targetWindowId === activeBenchmark.frame.windowId

@@ -40,6 +40,8 @@ class ToolExecutionQueue {
       'completedRound',
       'reason',
       'error',
+      'errorCode',
+      'phase',
       'resultSummary',
       'requestedLimit',
     ];
@@ -122,6 +124,7 @@ class ToolExecutionQueue {
         resultSummary: result.success ? chat.createToolResultSummary(result) : null,
         sourceStatus: payload?.task === 'workspace_question' ? payload.result?.sourceStatus : undefined,
         errorCode: result.errorCode,
+        phase: result.phase,
       });
     });
   }
@@ -156,6 +159,7 @@ class ToolExecutionQueue {
       if (record.reason) item.reason = record.reason;
       if (record.error) item.error = record.error;
       if (record.errorCode) item.errorCode = record.errorCode;
+      if (record.phase) item.phase = record.phase;
       if (record.sourceStatus) item.sourceStatus = record.sourceStatus;
       if (record.resultSummary !== undefined && record.resultSummary !== null) item.result = record.resultSummary;
 
@@ -528,6 +532,7 @@ class ToolExecutionQueue {
           executionTime,
         };
         if (explicitFailure && result.errorCode) toolResult.errorCode = result.errorCode;
+        if (explicitFailure && result.phase) toolResult.phase = result.phase;
         if (explicitFailure && result.phase === 'destination_validation') {
           toolResult.diagnostic = {
             phase: result.phase, resolvedPath: result.resolvedPath, sideEffectsOccurred: result.sideEffectsOccurred,
@@ -545,7 +550,7 @@ class ToolExecutionQueue {
         }
       } catch (error) {
         if (error?.name === 'AbortError' || chat.isAbortError?.(error)) throw error;
-        toolResults.push({
+        const failedResult = {
           tool: tool.tool_name,
           tool_name: tool.tool_name,
           tool_call_id: tool.tool_call_id ?? tool.id ?? null,
@@ -555,7 +560,10 @@ class ToolExecutionQueue {
           executionStatus: error.name === 'TimeoutError' || error.isTimeout ? 'timeout' : 'failed',
           error: error.message,
           executionTime: 0,
-        });
+        };
+        if (error?.errorCode) failedResult.errorCode = error.errorCode;
+        if (error?.phase) failedResult.phase = error.phase;
+        toolResults.push(failedResult);
       }
     }
 

@@ -177,6 +177,7 @@ class ChatDebugReport {
       'provider_continuation_unfinished',
       'action_not_authorized',
       'action_target_mismatch',
+      'workspace_target_blocked',
       'termination_unclassified',
       'user_cancelled',
       'no_terminal_evidence',
@@ -233,7 +234,7 @@ class ChatDebugReport {
         ' / ' +
         suppression.retainedRounds,
       'Suppressed candidates and blocked execution records are separate observations; counts may differ.',
-      ...(receipt.stopCode === 'action_not_authorized'
+      ...(receipt.stopCode === 'action_not_authorized' || receipt.stopCode === 'workspace_target_blocked'
         ? [
             'The application reported withholding proposed calls. This does not establish that earlier calls did not run.',
           ]
@@ -246,6 +247,14 @@ class ChatDebugReport {
             state => (state === 'completed' ? 'reported tool success' : state) + ': ' + count(receipt.totals?.[state])
           )
           .join('; '),
+    ];
+    const errorCategories = [
+      'unsupported_document_format',
+      'scope_target_missing',
+      'context_consistency_failed',
+      'window_target_required',
+      'window_target_unavailable',
+      'batch_withheld',
     ];
     for (const record of Array.isArray(receipt.records) ? receipt.records.slice(-100) : []) {
       const name = /^[A-Za-z0-9_.:-]{1,96}$/.test(record?.name || '') ? record.name : 'Unverified tool';
@@ -261,13 +270,11 @@ class ChatDebugReport {
           ' · updated ' +
           timestamp(record?.updatedAt) +
           (record?.status === 'failed'
-            ? ' · error category ' +
-              pick(record?.errorCategory, [
-                'unsupported_document_format',
-                'scope_target_missing',
-                'context_consistency_failed',
-              ])
-            : '')
+            ? ' · error category ' + pick(record?.errorCategory, errorCategories)
+            : record?.status === 'blocked' && errorCategories.includes(record?.errorCategory)
+              ? ' · error category ' + record.errorCategory
+              : '') +
+          (record?.phase === 'before_dispatch' ? ' · phase before_dispatch' : '')
       );
     }
     if (receipt.omittedCount > 0) lines.push('[Earlier records not retained: ' + count(receipt.omittedCount) + ']');

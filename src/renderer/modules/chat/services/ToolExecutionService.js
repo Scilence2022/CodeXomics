@@ -321,6 +321,39 @@ class ToolExecutionService {
     ])
   );
 
+  static isWindowTool(name, parameters) {
+    if (ToolExecutionService.chatboxLocalTools.has(name)) return false;
+    if (name === 'set_panel_layout' && parameters?.panel === 'chatbox') return false;
+    if (name === 'assign_task_to_agent' && parameters?.task?.type === 'workspace_question') return false;
+    return name !== 'get_agent_status';
+  }
+
+  // Inspect only the targets pinned at turn start. Do not select a window,
+  // infer one from an earlier result or interpret a document as a genome.
+  static workspaceTargetBlocks(chat, calls) {
+    if (!calls.length || !chat.isWorkspaceChatMode?.() || chat.activeTurnTarget?.collaboration ||
+        (chat.benchmarkAutomationActive && chat.benchmarkWorkspace)) return null;
+    const targets = new Set(chat.resolveScopedWindowIds());
+    const effects = typeof module !== 'undefined' && module.exports
+      ? require('../../../../shared/tool-side-effects') : window.ToolSideEffects;
+    const blocks = calls.map(call => {
+      const { tool_name: name, parameters = {} } = call;
+      const tool = Object.hasOwn(this.legacyAliases, name) ? this.legacyAliases[name] : name;
+      if (!this.isWindowTool(tool, parameters) || effects.isWorkspaceBenchmark(tool) ||
+          chat.services?.execution?.isRecordingOnly?.(tool)) return null;
+      const id = parameters?.windowId;
+      if (!targets.size) return 'WINDOW_TARGET_UNAVAILABLE';
+      const missingOrBlank = id === undefined || id === null || (typeof id === 'string' && !id.trim());
+      if (missingOrBlank) {
+        if (targets.size > 1 && effects.requiresWindowTarget(tool, parameters)) return 'WINDOW_TARGET_REQUIRED';
+        return id === undefined ? null : 'WINDOW_TARGET_UNAVAILABLE';
+      }
+      return typeof id === 'string' && targets.has(id.trim()) ? null : 'WINDOW_TARGET_UNAVAILABLE';
+    });
+    if (!blocks.some(Boolean)) return null;
+    return calls.map((call, index) => ({ call, errorCode: blocks[index] || 'WINDOW_BATCH_WITHHELD' }));
+  }
+
   isRecordingOnly(toolName, options = {}) {
     const tools = this.chatManager?.callOnlyTools;
     return (
@@ -543,8 +576,7 @@ class ToolExecutionService {
     // Any non-ChatBox-local tool targeting another genome window (or originating
     // from the docked Workspace ChatBox sidebar) executes through ToolGateway on
     // the target genome window's InternalMCPServer so every genome stays isolated.
-    const isChatBoxPlacement = toolName === 'set_panel_layout' && parameters?.panel === 'chatbox';
-    if (!isChatBoxPlacement && !ToolExecutionService.chatboxLocalTools.has(toolName)) {
+    if (ToolExecutionService.isWindowTool(toolName, parameters)) {
       const requestedWindowId =
         typeof parameters?.windowId === 'string' && parameters.windowId.trim() ? parameters.windowId.trim() : null;
       const isWorkspaceChat = Boolean(this.chatManager?.isWorkspaceChatMode?.());

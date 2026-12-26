@@ -126,6 +126,8 @@ class TurnRecovery {
       text.startsWith('The requested tool call was blocked by the tool execution policy') ||
       text.startsWith('The model repeated a tool call beyond the request limit') ||
       text.startsWith('The model declined this request before the requested action could be completed') ||
+      text.startsWith('A window target was missing or outside the current scope.') ||
+      text.startsWith('缺少窗口目标或目标超出当前范围。') ||
       text.startsWith('Sorry, I encountered an error. Please try again.')
     );
   }

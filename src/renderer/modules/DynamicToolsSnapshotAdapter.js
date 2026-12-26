@@ -6,6 +6,9 @@ const ToolRetrievalLanguage =
 const SnapshotPluginCatalog =
   typeof module !== 'undefined' && module.exports ? require('../../shared/plugin-tool-catalog') : window.PluginToolCatalog;
 
+const SnapshotToolSideEffects =
+  typeof module !== 'undefined' && module.exports ? require('../../shared/tool-side-effects') : window.ToolSideEffects;
+
 const DYNAMIC_TOOL_STOP_WORDS = new Set([
   'the',
   'and',
@@ -1041,14 +1044,22 @@ class DynamicToolsSnapshotAdapter {
     const parameters = {
       ...baseParameters,
       properties: { ...(baseParameters?.properties || {}) },
+      ...(Array.isArray(baseParameters?.required) ? { required: [...baseParameters.required] } : {}),
     };
     if (includeWindowRoutingParams && !DynamicToolsSnapshotAdapter.WINDOW_ROUTING_EXCLUDED.has(name)) {
+      const windowIdRequired = Boolean(SnapshotToolSideEffects?.requiresStaticWindowTarget?.(name));
       if (!parameters.properties.windowId) {
         parameters.properties.windowId = {
           type: 'string',
-          description:
-            'Optional. Target a specific open genome tab by its windowId (from Current Context or list_genome_tabs). Required for mutating tools when multiple genomes are in scope.',
+          description: windowIdRequired
+            ? 'Required in multi-genome scope. Target a specific open genome tab by its windowId (from Current Context or list_genome_tabs).'
+            : 'Optional for read-only calls. Target a specific open genome tab by its windowId (from Current Context or list_genome_tabs). Required when modifying state, navigating, or targeting a specific window in multi-genome scope.',
         };
+      }
+      if (windowIdRequired) {
+        const required = Array.isArray(parameters.required) ? parameters.required : [];
+        if (!required.includes('windowId')) required.push('windowId');
+        parameters.required = required;
       }
       if (!parameters.properties.expected_genome) {
         parameters.properties.expected_genome = {

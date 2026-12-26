@@ -45,6 +45,13 @@ class StatusPresentation {
       unsupported_document_format: 'Unsupported document format',
       scope_target_missing: 'Scope target rejected',
       context_consistency_failed: 'Data context consistency check failed',
+      window_target_required: 'Explicit window target required',
+      window_target_unavailable: 'Window target unavailable or out of scope',
+      batch_withheld: 'Withheld with blocked batch',
+      unknown: 'Unknown',
+    }),
+    executionPhase: Object.freeze({
+      before_dispatch: 'Before dispatch',
       unknown: 'Unknown',
     }),
     approval: Object.freeze({
