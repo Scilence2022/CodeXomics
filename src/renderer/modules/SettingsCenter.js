@@ -190,7 +190,7 @@ class SettingsCenter {
       group: 'plasmid',
       host: 'plasmid',
       label: 'Colors & Appearance',
-      icon: 'fa-palette',
+      icon: 'fa-fill-drip',
       description: 'Feature colors, central record information and map legend.',
       keywords: ['plasmid', '质粒', 'colors', '配色'],
     },
