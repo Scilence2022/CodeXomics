@@ -509,7 +509,7 @@ function documentAction(workspace, action, id, payload) {
   }
   const doc = workspace.documents.get(id);
   if (!doc) return false;
-  if (action === 'reader' && doc.kind === 'citation' && workspace.activeDocumentId === id) {
+  if (action === 'reader' && doc.readerAction && workspace.activeDocumentId === id) {
     return doc.readerAction(payload.action, payload);
   }
   if (action === 'select') doc.focus();
@@ -584,7 +584,7 @@ function createDocument(source, view, title, kind, restoreMenu) {
   workspace.documents.set(id, doc);
   view.setVisible(false);
   workspace.window.contentView.addChildView(view);
-  contents.setIgnoreMenuShortcuts(kind === 'citation');
+  contents.setIgnoreMenuShortcuts(isReaderKind(kind));
   contents.on('page-title-updated', (_event, next) => {
     if (!next || next === 'about:blank') return;
     doc.title = next;
@@ -632,8 +632,13 @@ function syncDocumentZoomForSource(sourceWebContents, zoomLevel) {
   }
 }
 
+function isReaderKind(kind) {
+  return kind === 'citation' || kind === 'research';
+}
+
 function openCitation(handle, view, title, restoreMenu, options = {}) {
-  const doc = createDocument(handle, view, title, 'citation', restoreMenu);
+  // Share navigation while keeping research pages metadata-only for Workspace AI.
+  const doc = createDocument(handle, view, title, options.toolName ? 'research' : 'citation', restoreMenu);
   if (options.focus === false) {
     publishDocuments(doc.workspace);
   } else {
@@ -655,7 +660,7 @@ function layoutWorkspace(workspaceOrId) {
   const contentBounds = getContentBounds(workspace.window);
   const activeDocument = workspace.documents.get(workspace.activeDocumentId);
 
-  if (activeDocument?.kind === 'citation') {
+  if (isReaderKind(activeDocument?.kind)) {
     contentBounds.y += READER_BAR_HEIGHT;
     contentBounds.height = Math.max(0, contentBounds.height - READER_BAR_HEIGHT);
   }

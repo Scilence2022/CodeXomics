@@ -199,6 +199,23 @@ describe('Genome workspace window transitions', () => {
     expect(workspace.documents.size).toBe(0);
   });
 
+  it('gives research tabs the reader toolbar and routes actions only while active', () => {
+    const { add, hosts, WebContentsView } = createWorkspace();
+    const genome = add('first');
+    const reader = new WebContentsView();
+    reader.setBounds = vi.fn();
+    Object.assign(reader.webContents, { id: 42, setIgnoreMenuShortcuts: vi.fn() });
+    const { doc } = hosts.openCitation(genome, reader, 'Tool', undefined, { toolName: 'Tool' });
+    expect(doc.kind).toBe('research');
+    expect(reader.setBounds).toHaveBeenCalledWith(expect.objectContaining({ y: 74, height: 826 }));
+    doc.readerAction = vi.fn();
+    const reload = () => hosts.documentAction(doc.workspace, 'reader', doc.id, { action: 'reload' });
+    reload();
+    genome.show();
+    reload();
+    expect(doc.readerAction).toHaveBeenCalledExactlyOnceWith('reload', { action: 'reload' });
+  });
+
   it('preserves mixed tab positions when moving in either direction and closing a genome', async () => {
     const { add, hosts, WebContentsView, invoke, tabs } = createWorkspace();
     const first = add('first');

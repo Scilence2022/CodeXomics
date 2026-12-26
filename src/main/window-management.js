@@ -32,7 +32,6 @@ let createCircosPlotterMenu;
 let createWorkspacePanelMenu;
 let createToolWindowMenu;
 let createProjectManagerMenu;
-let createDeepGeneResearchMenu;
 
 let codeXomicsRPC;
 let processFileQueue;
@@ -58,7 +57,6 @@ function setWindowMgmtDependencies(deps) {
   if (deps.createWorkspacePanelMenu !== undefined) createWorkspacePanelMenu = deps.createWorkspacePanelMenu;
   if (deps.createToolWindowMenu !== undefined) createToolWindowMenu = deps.createToolWindowMenu;
   if (deps.createProjectManagerMenu !== undefined) createProjectManagerMenu = deps.createProjectManagerMenu;
-  if (deps.createDeepGeneResearchMenu !== undefined) createDeepGeneResearchMenu = deps.createDeepGeneResearchMenu;
   if (deps.codeXomicsRPC !== undefined) codeXomicsRPC = deps.codeXomicsRPC;
   if (deps.processFileQueue !== undefined) processFileQueue = deps.processFileQueue;
 }
@@ -271,20 +269,21 @@ function configureCitationReaderContents(reader, doc, fallbackSource) {
 function openCitationReader(source, target, options = {}) {
   const reader = new WebContentsView({ webPreferences: createExternalToolWebPreferences() });
   restrictExternalToolContents(reader.webContents);
-  const close =
-    options.focus === false
-      ? workspaceHostManager.openCitation(source, reader, target.hostname, createMenu, { focus: false })
-      : workspaceHostManager.openCitation(source, reader, target.hostname, createMenu);
+  const title = options.toolName || target.hostname;
+  const close = options.toolName || options.focus === false
+    ? workspaceHostManager.openCitation(source, reader, title, createMenu, options)
+    : workspaceHostManager.openCitation(source, reader, title, createMenu);
   const doc = close?.doc || null;
   if (doc && typeof createWorkspacePanelMenu === 'function') {
     doc.setMenu(createWorkspacePanelMenu(doc, 'citation'));
   }
   if (doc) readerActions().attach(doc);
   configureCitationReaderContents(reader, doc, source);
-  require('./document-reader').attachPdfResponseCapture(reader.webContents);
+  if (!options.toolName) require('./document-reader').attachPdfResponseCapture(reader.webContents);
   reader.webContents.loadURL(target.href).catch(error => {
     if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
     close?.();
+    if (options.toolName) return reportExternalToolLoadError(options.toolName, error.message);
     console.error('Failed to open reference:', error);
     showSettingsWarning('Unable to open reference', error.message);
   });
@@ -495,12 +494,11 @@ function showSettingsError(title, message) {
   }
 }
 
-function reportExternalToolLoadError(tool, detail, modal = false) {
+function reportExternalToolLoadError(tool, detail) {
   const title = interfaceCopy('Could not open {{tool}}').replace('{{tool}}', () => tool);
   const hint = interfaceCopy('Check the configured URL in Settings → External Tools and try again.');
   const message = detail ? `${hint}\n\n${detail}` : hint;
-  if (modal) dialog.showErrorBox(title, message);
-  else showSettingsError(title, message);
+  showSettingsError(title, message);
 }
 
 // Helper function to safely send message to current main window
@@ -760,497 +758,48 @@ function createBlastConfigWindow() {
   }
 }
 
-// Create specialized menu for Deep Gene Research window
-
-async function loadExternalToolPage(toolWindow, value) {
+async function openExternalTool(name, url, settingKey, params) {
   try {
-    const url = parseExternalToolURL(value);
-    if (!url) throw new Error('External tool URL must use HTTP or HTTPS without embedded credentials');
-    restrictExternalToolContents(toolWindow.webContents);
-    await toolWindow.loadURL(url.href);
-  } catch (error) {
-    if (!toolWindow.isDestroyed()) toolWindow.destroy();
-    throw error;
-  }
-}
-
-async function createProGenFixerWindow() {
-  try {
-    console.log('🚀 Starting ProGenFixer window creation...');
-    let progenFixerUrl = 'https://progenfixer.biodesign.ac.cn'; // Default fallback
-
-    try {
-      // Get the URL from General Settings
-      const mainWindow = getCurrentMainWindow();
-      if (mainWindow && mainWindow.webContents) {
-        console.log('📋 Getting settings from main window...');
-        const settings = await mainWindow.webContents.executeJavaScript(`
-          if (window.genomeBrowser && window.genomeBrowser.generalSettingsManager) {
-            window.genomeBrowser.generalSettingsManager.getSettings();
-          } else {
-            Promise.resolve({});
-          }
-        `);
-
-        console.log('📋 Settings retrieved:', settings);
-
-        if (settings && settings.progenFixerUrl) {
-          progenFixerUrl = settings.progenFixerUrl;
-          console.log('✅ Using ProGenFixer URL from settings:', progenFixerUrl);
-        } else {
-          console.log('⚠️ No ProGenFixer URL found in settings, using default:', progenFixerUrl);
-          showSettingsWarning(
-            'ProGenFixer URL not configured',
-            'Using default URL (https://progenfixer.biodesign.ac.cn). You can configure the URL in General Settings → Features → External Tools.'
-          );
-        }
-      } else {
-        console.log('⚠️ Main window not available, using default URL:', progenFixerUrl);
-        showSettingsWarning(
-          'Main window not available',
-          'Using default URL (https://progenfixer.biodesign.ac.cn). Please ensure the main window is open.'
+    const source = getCurrentMainWindow() || createWindow();
+    if (settingKey) {
+      try {
+        const settings = await source.webContents.executeJavaScript(
+          'window.genomeBrowser?.generalSettingsManager?.getExternalUrlSettings()'
         );
+        url = settings?.[settingKey] || url;
+      } catch (error) {
+        console.warn('Using default external tool URL for', name, error.message);
       }
-    } catch (error) {
-      console.warn('❌ Failed to get ProGenFixer URL from settings, using default:', error.message);
-      showSettingsError(
-        'Failed to load ProGenFixer settings',
-        `Using default URL (https://progenfixer.biodesign.ac.cn) due to error: ${error.message}. Please check your settings configuration.`
-      );
     }
-
-    console.log('🔧 Creating ProGenFixer window with URL:', progenFixerUrl);
-
-    const progenFixerWindow = new BrowserWindow({
-      width: 1400,
-      height: 900,
-      minWidth: 1000,
-      minHeight: 700,
-      webPreferences: createExternalToolWebPreferences(),
-      title: 'ProGenFixer - CodeXomics',
-      icon: path.join(__dirname, '../assets/icon.png'),
-      show: false,
-      resizable: true,
-      minimizable: true,
-      maximizable: true,
-      closable: true,
-    });
-
-    console.log('✅ ProGenFixer BrowserWindow created successfully');
-
-    // Load the ProGenFixer URL
-    console.log('🌐 Loading ProGenFixer URL...');
-    await loadExternalToolPage(progenFixerWindow, progenFixerUrl);
-    console.log('✅ ProGenFixer URL loaded successfully');
-
-    // Show the window when ready
-    progenFixerWindow.once('ready-to-show', () => {
-      console.log('🎉 ProGenFixer window ready to show');
-      progenFixerWindow.show();
-      progenFixerWindow.focus();
-      console.log('✅ ProGenFixer window opened successfully');
-    });
-
-    // Also try to show immediately after load
-    console.log('🚀 Attempting immediate show...');
-    progenFixerWindow.show();
-    progenFixerWindow.focus();
-
-    // Fallback: Show window after a timeout if ready-to-show doesn't fire
-    setTimeout(() => {
-      if (!progenFixerWindow.isDestroyed() && !progenFixerWindow.isVisible()) {
-        console.log('⚠️ ProGenFixer window ready-to-show timeout, forcing show');
-        progenFixerWindow.show();
-        progenFixerWindow.focus();
-      }
-    }, 3000);
-
-    // Handle window closed
-    progenFixerWindow.on('closed', () => {
-      console.log('🔒 ProGenFixer window closed');
-    });
-
-    progenFixerWindow.webContents.on('did-fail-load', (_event, errorCode, description, _url, isMainFrame) => {
-      if (isMainFrame && errorCode !== -3) reportExternalToolLoadError('ProGenFixer', description);
-    });
-
-    // Add additional event listeners for debugging
-    progenFixerWindow.webContents.on('did-start-loading', () => {
-      console.log('🔄 ProGenFixer window started loading...');
-    });
-
-    progenFixerWindow.webContents.on('did-finish-load', () => {
-      console.log('✅ ProGenFixer window finished loading');
-    });
-
-    progenFixerWindow.webContents.on('dom-ready', () => {
-      console.log('📄 ProGenFixer window DOM ready');
-    });
-
-    console.log('🎯 ProGenFixer window creation process completed');
+    if (source.isDestroyed()) return;
+    const target = parseExternalToolURL(url);
+    if (!target) throw new Error('External tool URL must use HTTP or HTTPS without embedded credentials');
+    if (params?.gene) target.searchParams.set('gene', params.gene);
+    if (params?.organism) target.searchParams.set('organism', params.organism);
+    return openCitationReader(source, target, { toolName: name });
   } catch (error) {
-    console.error('❌ Error creating ProGenFixer window:', error);
-    console.error('❌ Error stack:', error.stack);
-
-    reportExternalToolLoadError('ProGenFixer', error.message, true);
-  }
-}
-
-async function createDeepGeneResearchWindow(params = {}) {
-  try {
-    console.log('🚀 Starting Deep Gene Research window creation...');
-    // Get the URL from General Settings
-    let deepGeneResearchUrl = 'http://43.196.74.134:3000'; // Default fallback
-
-    try {
-      // Get the main window to access GeneralSettingsManager directly
-      const mainWindow = getCurrentMainWindow();
-      if (mainWindow && mainWindow.webContents) {
-        console.log('📋 Getting settings from main window...');
-        const settings = await mainWindow.webContents.executeJavaScript(`
-          if (window.genomeBrowser && window.genomeBrowser.generalSettingsManager) {
-            window.genomeBrowser.generalSettingsManager.getSettings();
-          } else {
-            Promise.resolve({});
-          }
-        `);
-
-        console.log('📋 Settings retrieved:', settings);
-
-        if (settings && settings.deepGeneResearchUrl) {
-          deepGeneResearchUrl = settings.deepGeneResearchUrl;
-          console.log('✅ Using Deep Gene Research URL from settings:', deepGeneResearchUrl);
-        } else {
-          console.log('⚠️ No Deep Gene Research URL found in settings, using default:', deepGeneResearchUrl);
-          // Show notification to user about using default URL
-          showSettingsWarning(
-            'Deep Gene Research URL not configured',
-            'Using default URL (http://43.196.74.134:3000). You can configure the URL in General Settings → Features → External Tools.'
-          );
-        }
-      } else {
-        console.log('⚠️ Main window not available, using default URL:', deepGeneResearchUrl);
-        showSettingsWarning(
-          'Main window not available',
-          'Using default URL (http://43.196.74.134:3000). Please ensure the main window is open.'
-        );
-      }
-    } catch (error) {
-      console.warn('❌ Failed to get Deep Gene Research URL from settings, using default:', error.message);
-      // Show error notification to user
-      showSettingsError(
-        'Failed to load Deep Gene Research settings',
-        `Using default URL (http://43.196.74.134:3000) due to error: ${error.message}. Please check your settings configuration.`
-      );
-    }
-
-    // Add parameters to URL if provided
-    if (params.gene || params.organism) {
-      const urlParams = new URLSearchParams();
-      if (params.gene) {
-        urlParams.append('gene', params.gene);
-      }
-      if (params.organism) {
-        urlParams.append('organism', params.organism);
-      }
-      deepGeneResearchUrl += '?' + urlParams.toString();
-    }
-
-    console.log('🔧 Creating Deep Gene Research window with URL:', deepGeneResearchUrl);
-
-    const deepGeneResearchWindow = createToolSurface('research', {
-      width: 1600,
-      height: 1000,
-      minWidth: 1200,
-      minHeight: 800,
-      webPreferences: createExternalToolWebPreferences(),
-      title: 'Deep Gene Research - CodeXomics',
-      icon: path.join(__dirname, '../assets/icon.png'),
-      show: false,
-      resizable: true,
-      minimizable: true,
-      maximizable: true,
-      autoHideMenuBar: false,
-    });
-
-    console.log('✅ Deep Gene Research BrowserWindow created successfully');
-
-    // Load the Deep Gene Research URL
-    console.log('🌐 Loading Deep Gene Research URL...');
-    await loadExternalToolPage(deepGeneResearchWindow, deepGeneResearchUrl);
-    console.log('✅ Deep Gene Research URL loaded successfully');
-
-    createDeepGeneResearchMenu(deepGeneResearchWindow);
-    deepGeneResearchWindow.show();
-    deepGeneResearchWindow.focus();
-
-    // Handle window closed
-    deepGeneResearchWindow.on('closed', () => {
-      // Clean up menu template
-      toolMenuTemplates.delete(deepGeneResearchWindow.id);
-
-      // If this was the current active window, restore main window menu
-      if (currentActiveWindow === deepGeneResearchWindow) {
-        currentActiveWindow = null;
-        createMenu(); // Restore main window menu
-      }
-      console.log('Deep Gene Research window closed');
-    });
-
-    deepGeneResearchWindow.webContents.on('did-fail-load', (_event, errorCode, description, _url, isMainFrame) => {
-      if (isMainFrame && errorCode !== -3) reportExternalToolLoadError('Deep Gene Research', description);
-    });
-
-    // Add additional event listeners for debugging
-    deepGeneResearchWindow.webContents.on('did-start-loading', () => {
-      console.log('🔄 Deep Gene Research window started loading...');
-    });
-
-    deepGeneResearchWindow.webContents.on('did-finish-load', () => {
-      console.log('✅ Deep Gene Research window finished loading');
-    });
-
-    deepGeneResearchWindow.webContents.on('dom-ready', () => {
-      console.log('📄 Deep Gene Research window DOM ready');
-    });
-
-    // Track window visibility and focus
-    deepGeneResearchWindow.on('show', () => {
-      console.log('👁️ Deep Gene Research window shown');
-    });
-
-    deepGeneResearchWindow.on('hide', () => {
-      console.log('🙈 Deep Gene Research window hidden');
-    });
-
-    deepGeneResearchWindow.on('focus', () => {
-      console.log('🎯 Deep Gene Research window focused');
-    });
-
-    deepGeneResearchWindow.on('blur', () => {
-      console.log('😴 Deep Gene Research window blurred');
-    });
-
-    // Check window state after creation
-    setTimeout(() => {
-      console.log('🔍 Deep Gene Research window state check:');
-      console.log(`  - Destroyed: ${deepGeneResearchWindow.isDestroyed()}`);
-      console.log(`  - Visible: ${deepGeneResearchWindow.isVisible()}`);
-      console.log(`  - Focused: ${deepGeneResearchWindow.isFocused()}`);
-      console.log(`  - Minimized: ${deepGeneResearchWindow.isMinimized()}`);
-    }, 4000);
-
-    console.log('🎯 Deep Gene Research window creation process completed');
-  } catch (error) {
-    console.error('Error creating Deep Gene Research window:', error);
-
-    reportExternalToolLoadError('Deep Gene Research', error.message, true);
-  }
-}
-
-// Create CHOPCHOP CRISPR Toolbox window
-
-async function createChopchopWindow() {
-  try {
-    console.log('🚀 Starting CHOPCHOP window creation...');
-    let chopchopUrl = 'https://chopchop.cbu.uib.no/'; // Default fallback
-
-    try {
-      // Get the main window to access GeneralSettingsManager directly
-      const mainWindow = getCurrentMainWindow();
-      if (mainWindow && mainWindow.webContents) {
-        console.log('📋 Getting settings from main window...');
-        const settings = await mainWindow.webContents.executeJavaScript(`
-          if (window.genomeBrowser && window.genomeBrowser.generalSettingsManager) {
-            window.genomeBrowser.generalSettingsManager.getSettings();
-          } else {
-            Promise.resolve({});
-          }
-        `);
-
-        console.log('📋 Settings retrieved:', settings);
-
-        if (settings && settings.chopchopUrl) {
-          chopchopUrl = settings.chopchopUrl;
-          console.log('✅ Using CHOPCHOP URL from settings:', chopchopUrl);
-        } else {
-          console.log('⚠️ No CHOPCHOP URL found in settings, using default:', chopchopUrl);
-          showSettingsWarning(
-            'CHOPCHOP URL not configured',
-            'Using default URL (https://chopchop.cbu.uib.no/). You can configure the URL in General Settings → Features → External Tools.'
-          );
-        }
-      } else {
-        console.log('⚠️ Main window not available, using default URL:', chopchopUrl);
-        showSettingsWarning(
-          'Main window not available',
-          'Using default URL (https://chopchop.cbu.uib.no/). Please ensure the main window is open.'
-        );
-      }
-    } catch (error) {
-      console.warn('❌ Failed to get CHOPCHOP URL from settings, using default:', error.message);
-      showSettingsError(
-        'Failed to load CHOPCHOP settings',
-        `Using default URL (https://chopchop.cbu.uib.no/) due to error: ${error.message}. Please check your settings configuration.`
-      );
-    }
-
-    console.log('🔧 Creating CHOPCHOP window with URL:', chopchopUrl);
-
-    const chopchopWindow = new BrowserWindow({
-      width: 1400,
-      height: 900,
-      minWidth: 1000,
-      minHeight: 700,
-      webPreferences: createExternalToolWebPreferences(),
-      title: 'CHOPCHOP CRISPR Toolbox - CodeXomics',
-      icon: path.join(__dirname, '../assets/icon.png'),
-      show: false,
-      resizable: true,
-      minimizable: true,
-      maximizable: true,
-      closable: true,
-    });
-
-    console.log('✅ CHOPCHOP BrowserWindow created successfully');
-
-    // Load the CHOPCHOP URL
-    console.log('🌐 Loading CHOPCHOP URL...');
-    await loadExternalToolPage(chopchopWindow, chopchopUrl);
-    console.log('✅ CHOPCHOP URL loaded successfully');
-
-    // Show the window when ready
-    chopchopWindow.once('ready-to-show', () => {
-      console.log('🎉 CHOPCHOP window ready to show');
-      chopchopWindow.show();
-      chopchopWindow.focus();
-      console.log('✅ CHOPCHOP window opened successfully');
-    });
-
-    // Also try to show immediately after load
-    console.log('🚀 Attempting immediate show...');
-    chopchopWindow.show();
-    chopchopWindow.focus();
-
-    // Fallback: Show window after a timeout if ready-to-show doesn't fire
-    setTimeout(() => {
-      if (!chopchopWindow.isDestroyed() && !chopchopWindow.isVisible()) {
-        console.log('⚠️ CHOPCHOP window ready-to-show timeout, forcing show');
-        chopchopWindow.show();
-        chopchopWindow.focus();
-      }
-    }, 3000);
-
-    // Handle window closed
-    chopchopWindow.on('closed', () => {
-      console.log('🔒 CHOPCHOP window closed');
-    });
-
-    chopchopWindow.webContents.on('did-fail-load', (_event, errorCode, description, _url, isMainFrame) => {
-      if (isMainFrame && errorCode !== -3) reportExternalToolLoadError('CHOPCHOP CRISPR Toolbox', description);
-    });
-
-    // Add additional event listeners for debugging
-    chopchopWindow.webContents.on('did-start-loading', () => {
-      console.log('🔄 CHOPCHOP window started loading...');
-    });
-
-    chopchopWindow.webContents.on('did-finish-load', () => {
-      console.log('✅ CHOPCHOP window finished loading');
-    });
-
-    chopchopWindow.webContents.on('dom-ready', () => {
-      console.log('📄 CHOPCHOP window DOM ready');
-    });
-
-    // Track window visibility and focus
-    chopchopWindow.on('show', () => {
-      console.log('👁️ CHOPCHOP window shown');
-    });
-
-    chopchopWindow.on('hide', () => {
-      console.log('🙈 CHOPCHOP window hidden');
-    });
-
-    chopchopWindow.on('focus', () => {
-      console.log('🎯 CHOPCHOP window focused');
-    });
-
-    chopchopWindow.on('blur', () => {
-      console.log('😴 CHOPCHOP window blurred');
-    });
-
-    // Check window state after creation
-    setTimeout(() => {
-      console.log('🔍 CHOPCHOP window state check:');
-      console.log(`  - Destroyed: ${chopchopWindow.isDestroyed()}`);
-      console.log(`  - Visible: ${chopchopWindow.isVisible()}`);
-      console.log(`  - Focused: ${chopchopWindow.isFocused()}`);
-      console.log(`  - Minimized: ${chopchopWindow.isMinimized()}`);
-      console.log(`  - Maximized: ${chopchopWindow.isMaximized()}`);
-    }, 1000);
-
-    console.log('🎯 CHOPCHOP window creation process completed');
-  } catch (error) {
-    console.error('❌ Error creating CHOPCHOP window:', error);
-    console.error('❌ Error stack:', error.stack);
-    reportExternalToolLoadError('CHOPCHOP CRISPR Toolbox', error.message);
-  }
-}
-
-// Create custom external tool window
-
-async function createCustomExternalToolWindow(toolData) {
-  try {
-    console.log('🔧 [CustomTool] Creating custom external tool window:', toolData.name);
-
-    // Validate tool data
-    if (!toolData || !toolData.name || !toolData.url) {
-      console.error('❌ [CustomTool] Invalid tool data:', toolData);
-      showSettingsError('Invalid Tool Configuration', 'Tool data is missing required properties (name or url)');
-      return;
-    }
-
-    const customToolWindow = new BrowserWindow({
-      width: 1400,
-      height: 900,
-      minWidth: 1000,
-      minHeight: 700,
-      webPreferences: createExternalToolWebPreferences(),
-      title: `${toolData.name} - CodeXomics`,
-      icon: path.join(__dirname, '../assets/icon.png'),
-      show: false,
-      resizable: true,
-      minimizable: true,
-      maximizable: true,
-      closable: true,
-    });
-
-    // Load the tool URL
-    await loadExternalToolPage(customToolWindow, toolData.url);
-
-    // Show the window when ready
-    customToolWindow.once('ready-to-show', () => {
-      customToolWindow.show();
-      customToolWindow.focus();
-      console.log(`✅ Custom external tool opened: ${toolData.name}`);
-    });
-
-    // Handle window closed
-    customToolWindow.on('closed', () => {
-      console.log(`🔒 Custom external tool window closed: ${toolData.name}`);
-    });
-
-    customToolWindow.webContents.on('did-fail-load', (_event, errorCode, description, _url, isMainFrame) => {
-      if (isMainFrame && errorCode !== -3) reportExternalToolLoadError(toolData.name, description);
-    });
-
-    console.log(`✅ Custom external tool window created: ${toolData.name}`);
-  } catch (error) {
-    const name = toolData?.name || interfaceCopy('External tool');
-    console.error(`❌ Error creating custom external tool window for ${name}:`, error);
     reportExternalToolLoadError(name, error.message);
   }
+}
+
+function createProGenFixerWindow() {
+  return openExternalTool('ProGenFixer', 'https://progenfixer.biodesign.ac.cn/', 'progenFixerUrl');
+}
+
+function createDeepGeneResearchWindow(params = {}) {
+  return openExternalTool('Deep Gene Research', 'http://43.196.74.134:3000/', 'deepGeneResearchUrl', params);
+}
+
+function createChopchopWindow() {
+  return openExternalTool('CHOPCHOP', 'https://chopchop.cbu.uib.no/', 'chopchopUrl');
+}
+
+function createCustomExternalToolWindow(toolData) {
+  if (typeof toolData?.name !== 'string' || !toolData.name.trim() || !toolData.url) {
+    showSettingsError('Invalid Tool Configuration', 'Tool data is missing required properties (name or url)');
+    return;
+  }
+  return openExternalTool(toolData.name.trim(), toolData.url);
 }
 
 function getProjectManagerWindow() {

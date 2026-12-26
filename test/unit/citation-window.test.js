@@ -6,12 +6,15 @@ import { loadScript } from '../helpers/load-script';
 
 const require = createRequire(import.meta.url);
 
-function setupGenomeView() {
+function setupGenomeView(loadURL) {
   const nativeWindow = {};
   const view = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
     getNativeWindow: () => nativeWindow,
     webContents: Object.assign(new EventEmitter(), {
       isLoading: () => true,
+      executeJavaScript: vi.fn().mockResolvedValue({}),
+      send: vi.fn(),
       setWindowOpenHandler: vi.fn(),
     }),
   });
@@ -19,7 +22,7 @@ function setupGenomeView() {
   const createReader = () => {
     const reader = {
       webContents: Object.assign(new EventEmitter(), {
-        loadURL: vi.fn().mockResolvedValue(undefined),
+        loadURL: loadURL || vi.fn().mockResolvedValue(undefined),
         isDestroyed: () => false,
         getURL: vi.fn(() => 'https://pubmed.ncbi.nlm.nih.gov/28533366/'),
         reload: vi.fn(),
@@ -63,7 +66,7 @@ function setupGenomeView() {
   const clipboard = { writeText: vi.fn() };
   const { exported: wm } = loadScript('src/main/window-management.js', {
     require(name) {
-      if (name === 'electron') return { WebContentsView, Menu, shell, clipboard };
+      if (name === 'electron') return { BrowserWindow: {}, WebContentsView, Menu, shell, clipboard };
       if (name === './workspace-host-manager') return { createGenomeView: () => view, openCitation };
       if (name === './circos-ipc') return {};
       if (name === './citation-reader') return require('../../src/main/citation-reader');
@@ -75,6 +78,7 @@ function setupGenomeView() {
   wm.setWindowMgmtDependencies({ generateWindowId: () => 'genome', registerGenomeWindow: vi.fn() });
   wm.createWindow();
   return {
+    wm,
     open: view.webContents.setWindowOpenHandler.mock.calls[0][0],
     captureOptions,
     readers,
@@ -232,5 +236,50 @@ describe('genome citation links', () => {
     expect(reader.webContents.cut).toHaveBeenCalledTimes(1);
     expect(reader.webContents.paste).toHaveBeenCalledTimes(1);
     expect(reader.webContents.selectAll).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('external tool reader tabs', () => {
+  it.each([
+    ['createChopchopWindow', 'chopchopUrl', 'CHOPCHOP'],
+    ['createProGenFixerWindow', 'progenFixerUrl', 'ProGenFixer'],
+  ])('opens %s in the source workspace with the configured URL', async (method, key, name) => {
+    const { wm, view, readers, openCitation } = setupGenomeView();
+    view.webContents.executeJavaScript.mockResolvedValue({ [key]: 'https://tools.test/app' });
+    const close = await wm[method]();
+    expect(openCitation).toHaveBeenCalledExactlyOnceWith(view, readers[0], name, undefined, { toolName: name });
+    expect(readers[0].webContents.loadURL).toHaveBeenCalledExactlyOnceWith('https://tools.test/app');
+    expect(close.doc.readerAction).toBeTypeOf('function');
+  });
+
+  it('merges Deep Gene Research parameters with existing URL settings', async () => {
+    const { wm, view, readers } = setupGenomeView();
+    view.webContents.executeJavaScript.mockResolvedValue({
+      deepGeneResearchUrl: 'https://tools.test/search?lang=en&gene=old#results',
+    });
+    await wm.createDeepGeneResearchWindow({ gene: 'A&B', organism: 'test organism' });
+    expect(readers[0].webContents.loadURL).toHaveBeenCalledExactlyOnceWith(
+      'https://tools.test/search?lang=en&gene=A%26B&organism=test+organism#results'
+    );
+  });
+
+  it('closes a failed tool tab and identifies the tool in the notification', async () => {
+    const { wm, view } = setupGenomeView(vi.fn().mockRejectedValue(new Error('offline')));
+    const close = await wm.createProGenFixerWindow();
+    expect(close).toHaveBeenCalledOnce();
+    expect(view.webContents.send).toHaveBeenCalledWith('show-notification', expect.objectContaining({
+      title: 'Could not open ProGenFixer',
+      message: expect.stringContaining('offline'),
+    }));
+  });
+
+  it('validates custom tools before creating a reader', async () => {
+    const { wm, view, readers, openCitation } = setupGenomeView();
+    await wm.createCustomExternalToolWindow({ name: 'Custom', url: 'file:///private' });
+    expect(openCitation).not.toHaveBeenCalled();
+    expect(view.webContents.send).toHaveBeenCalledWith('show-notification', expect.objectContaining({ type: 'error' }));
+    await wm.createCustomExternalToolWindow({ name: 'Custom', url: 'https://tools.test/' });
+    expect(openCitation).toHaveBeenCalledExactlyOnceWith(view, readers[0], 'Custom', undefined, { toolName: 'Custom' });
+    expect(view.webContents.executeJavaScript).not.toHaveBeenCalled();
   });
 });
