@@ -269,7 +269,9 @@ class ChatBoxSettingsManager {
 
   confirmFullAccess() {
     const warning = 'Enable Full Access? ChatBox can run tools without confirmation across all open tabs, including changes to files and data. System and service permissions still apply.';
-    return window.confirm(window.i18nManager?.t?.('chat.toolPermissionConfirmFull', { defaultValue: warning }) ?? warning);
+    // Keep the warning in the ChatBox view above its content, even when docked on Windows.
+    const message = window.i18nManager?.t?.('chat.toolPermissionConfirmFull', { defaultValue: warning }) ?? warning;
+    return window.NotificationService.confirmAction(message);
   }
 
   /** Commit only the permission key; don't overwrite parallel model or display settings. */
@@ -1859,7 +1861,7 @@ class ChatBoxSettingsManager {
     }
 
     if (changedKeys.includes('toolPermissionMode') && newSettings.toolPermissionMode === 'full_access' &&
-        !this.confirmFullAccess()) {
+        !(await this.confirmFullAccess())) {
       modal.querySelector('#toolPermissionMode').value = this.settings.toolPermissionMode;
       return false;
     }

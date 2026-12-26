@@ -13636,14 +13636,11 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       return;
     }
     if (mode === settings.getSetting('toolPermissionMode', 'risk')) return;
-    if (mode === 'full_access' && !settings.confirmFullAccess()) {
-      this.syncChatPermissionPicker();
-      return;
-    }
 
     this.chatPermissionSaving = true;
     this.updateUIState();
     try {
+      if (mode === 'full_access' && !(await settings.confirmFullAccess())) return;
       await settings.setToolPermissionMode(mode);
     } catch (error) {
       console.warn('[ChatBox] Tool permissions were not saved:', error.message);
