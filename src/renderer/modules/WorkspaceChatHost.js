@@ -778,12 +778,15 @@ class WorkspaceChatHost {
       risk: 'Ask by risk',
       ask: 'Ask before changes',
       read_only: 'Read only',
+      full_access: 'Full Access',
       full: 'No confirmation prompts',
     };
     label.textContent = this.scopeText('Confirmation preference');
     const known = Object.hasOwn(permissionLabels, mode);
     value.textContent = this.scopeText(known ? permissionLabels[mode] : 'Not loaded');
-    value.title = this.scopeText('Confirmation preference does not change record scope or tool safeguards.');
+    value.title = this.scopeText(mode === 'full_access'
+      ? 'Full Access skips ChatBox prompts, intent checks and execution limits across all open tabs. System and service permissions still apply.'
+      : 'Confirmation preference does not change record scope or tool safeguards.');
     value.dataset.permissionMode = known ? mode : 'unknown';
     const row = document.getElementById('workspacePermissionObservationRow');
     const observation = settings?.getPermissionPreferenceObservation?.();

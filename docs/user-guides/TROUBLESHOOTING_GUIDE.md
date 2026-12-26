@@ -2,9 +2,12 @@
 
 Use this guide to diagnose installation, file loading, model configuration, and analysis issues in CodeXomics.
 
-## Copy a ChatBox debug report
+## Copy ChatBox context
 
-In the ChatBox action bar, select **Copy debug report** to copy the current displayed conversation, Agent Activity summaries, and the latest observed runtime status to your local clipboard. Collapsed activity summaries are included; hidden reasoning, raw tool parameters/results, attachments and other conversations are not. Common credential and local-path patterns are masked, but conversation text may still contain confidential information. Review it before sharing. Very long conversations are bounded and omissions are labeled. The latest in-memory runtime receipt includes per-round response observations, observed provider request attempts and transport status, elapsed time, known stop reasons, parsed call counts (not execution evidence), and provider-reported token usage when available. Missing fields are marked unknown; a completed request transport or reported tool success is not proof that the requested action finished. Known unverified-action and missing-answer terminal states are classified separately; stop or failure does not establish rollback. Where an exact, known document-reader failure is observed, a bounded error category is shown without copying the underlying exception. The latest turn also includes bounded counts from displayed Agent Activity events (advertised additions/retry, detected and queued calls, duplicate or policy suppression, reported tool outcomes). These are observations only, not new actions; when the activity was not displayed or is no longer retained, event details are unavailable. The report retains bounded latest metadata and labels omissions. The copy action does not execute tools or send the report anywhere.
+Choose **… → Copy Context** to copy visible user and assistant messages from the
+current conversation. The copy excludes activity logs, runtime diagnostics,
+hidden reasoning and attachments. Common credential and path patterns are
+masked. Review the text before sharing. Long conversations may be truncated.
 
 ## 🚨 Common Installation Issues
 

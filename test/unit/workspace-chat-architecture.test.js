@@ -677,6 +677,13 @@ describe('ipc-workspace-chat handlers', () => {
     const query = windowIds => chat.runOnTabs({ tool: 'get_genome_info', windowIds });
     vi.stubGlobal('ipcRenderer', { invoke });
     try {
+      chat.chatBoxSettingsManager = { getSetting: () => 'full_access' };
+      chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+      expect(chat.activeTurnTarget.mode).toBe('all');
+      expect(chat.resolveScopedWindowIds()).toEqual(['A', 'B', 'C']);
+      expect(chat.workspaceScope.mode).toBe('active');
+      await invoke('workspace-chat:end-turn', chat.activeTurnTarget.turnId);
+      chat.chatBoxSettingsManager = null;
       chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
       workspace.activeViewId = 'C';
       chat.setWorkspaceScope({ mode: 'all' });

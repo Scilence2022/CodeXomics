@@ -87,6 +87,7 @@ class WorkflowProgressView {
       read_only: 'Read only',
       ask: 'Ask before changes',
       risk: 'Ask by risk',
+      full_access: 'Full Access',
       full: 'No confirmation prompts',
       unknown: 'Unknown',
     };

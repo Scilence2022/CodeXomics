@@ -2010,8 +2010,9 @@ class ChatManager {
         windows: batchWindows,
       };
     }
+    const allTabs = this.hasFullChatAccess?.();
     if (this.isWorkspaceChatMode()) {
-      const { mode, windowIds, bindings } = batchScope || this.getWorkspaceScope();
+      const { mode, windowIds, bindings } = allTabs ? { mode: 'all', windowIds: [] } : batchScope || this.getWorkspaceScope();
       const summaries =
         mode === 'selected'
           ? this.configManager?.config?.chat?.genomeSummaries?.filter(item => windowIds.includes(item.windowId))
@@ -2046,7 +2047,7 @@ class ChatManager {
       }
     }
 
-    const mode = this.workspaceScope?.mode || 'active';
+    const mode = allTabs ? 'all' : this.workspaceScope?.mode || 'active';
     const windows = Array.isArray(this.workspaceWindows) ? this.workspaceWindows.map(w => ({ ...w })) : [];
     const liveIds = new Set(windows.map(w => w.windowId));
     const selectedWindowIds = (this.workspaceScope?.windowIds || []).filter(id => !liveIds.size || liveIds.has(id));
@@ -4152,7 +4153,8 @@ class ChatManager {
                                     <option value="risk" data-i18n="chat.toolPermissionRisk">Ask by risk</option>
                                     <option value="ask" data-i18n="chat.toolPermissionAsk">Ask before changes</option>
                                     <option value="read_only" data-i18n="chat.toolPermissionRead">Read only</option>
-                                    <option value="full" data-i18n="chat.toolPermissionFull">No confirmation prompts</option>
+                                    <option value="full" hidden data-i18n="chat.toolPermissionLegacy">No confirmation prompts</option>
+                                    <option value="full_access" data-i18n="chat.toolPermissionFull">Full Access</option>
                                 </select>
                             </div>
                             <div class="chat-model-menu" id="chatModelMenu">
@@ -4178,19 +4180,13 @@ class ChatManager {
                         </div>
                     </div>
                     <div class="chat-actions">
-                        <button id="newChatBtn" class="btn btn-sm btn-primary" data-i18n="chat.new">
-                            <i class="fas fa-plus"></i>
-                            New Chat
+                        <button type="button" id="newChatBtn" class="btn btn-sm btn-primary" title="New Chat"
+                                data-i18n-title="chat.new" aria-label="New Chat" data-i18n-aria-label="chat.new">
+                            <i class="fas fa-plus" aria-hidden="true"></i>
                         </button>
-                        <button id="chatHistoryBtn" class="btn btn-sm btn-secondary" data-i18n="chat.history">
-                            <i class="fas fa-history"></i>
-                            History
-                        </button>
-                        <button type="button" id="copyChatDebugBtn" class="btn btn-sm btn-secondary"
-                                title="Copy current conversation and Agent Activity summary. Review before sharing."
-                                data-i18n-title="chat.copyDebugHelp" aria-label="Copy debug report" data-i18n-aria-label="chat.copyDebug">
-                            <i class="fas fa-clipboard-list" aria-hidden="true"></i>
-                            <span data-i18n="chat.copyDebug">Copy debug report</span>
+                        <button type="button" id="chatHistoryBtn" class="btn btn-sm btn-secondary" title="History"
+                                data-i18n-title="chat.history" aria-label="History" data-i18n-aria-label="chat.history">
+                            <i class="fas fa-history" aria-hidden="true"></i>
                         </button>
                         <div class="mcp-tools-menu-container" id="mcpToolsMenuContainer">
                             <button type="button" id="mcpToggleBtn" class="btn btn-sm btn-secondary mcp-tools-btn" title="Toggle MCP Tools" data-i18n-copy-attrs="title" data-connected="false" aria-haspopup="menu" aria-expanded="false" aria-controls="mcpToolsMenu">
@@ -4209,6 +4205,11 @@ class ChatManager {
                                 <button class="dropdown-item" id="chatSkillsBtn" title="Agent Skills — expert workflows the assistant can load" data-i18n="chat.skills" data-i18n-title="chat.skillsHelp">
                                     <i class="fas fa-book"></i>
                                     Skills
+                                </button>
+                                <button type="button" class="dropdown-item" id="copyChatContextBtn" data-i18n="chat.copyContext"
+                                        title="Copy the visible conversation without diagnostics" data-i18n-title="chat.copyContextHelp">
+                                    <i class="fas fa-copy" aria-hidden="true"></i>
+                                    Copy Context
                                 </button>
                                 <button class="dropdown-item" id="exportChatBtn" data-i18n="buttons.export">
                                     <i class="fas fa-download"></i>
@@ -4432,7 +4433,7 @@ class ChatManager {
       this.toggleChatVisibility();
     });
 
-    chatModules.ChatDebugReport?.bind(this, document.getElementById('copyChatDebugBtn'));
+    chatModules.ChatDebugReport?.bind(this, document.getElementById('copyChatContextBtn'));
 
     document.getElementById('exportChatBtn')?.addEventListener('click', () => {
       this.exportChatHistory();
@@ -7519,6 +7520,11 @@ class ChatManager {
 
   reviewChatToolApproval(tools, signal) {
     return chatModules.ToolCallReview.reviewApproval(tools, signal);
+  }
+
+  hasFullChatAccess() {
+    return !this.peerRequest && !this.isUnattendedTurn() &&
+      this.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', 'risk') === 'full_access';
   }
 
   getChatToolPermission(tool) {
@@ -13630,15 +13636,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       return;
     }
     if (mode === settings.getSetting('toolPermissionMode', 'risk')) return;
-    if (
-      mode === 'full' &&
-      !window.confirm(
-        chatToolStatus(
-          'toolPermissionConfirmFull',
-          'Disable ChatBox confirmation prompts? Existing safeguards, scope and system permissions still apply.'
-        )
-      )
-    ) {
+    if (mode === 'full_access' && !settings.confirmFullAccess()) {
       this.syncChatPermissionPicker();
       return;
     }

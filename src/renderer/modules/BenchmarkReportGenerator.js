@@ -515,7 +515,7 @@ class BenchmarkReportGenerator {
           count(evidence.results?.failed),
           count(evidence.results?.callOnly),
           count(evidence.results?.unknown),
-          choice(evidence.configuredPermission, ['full', 'risk', 'ask', 'read_only']),
+          choice(evidence.configuredPermission, ['full_access', 'full', 'risk', 'ask', 'read_only']),
           'unknown',
           choice(evidence.usage?.status, ['reported', 'partial', 'input_estimate']),
           count(evidence.usage?.attempts),

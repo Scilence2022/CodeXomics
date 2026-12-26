@@ -90,33 +90,26 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
       reasoning.textContent = 'hidden-fixture-reasoning';
       messages.querySelector('.thinking-content')?.appendChild(reasoning);
     });
-    await expect(chat.locator('#copyChatDebugBtn')).toBeVisible();
-    await chat.locator('#copyChatDebugBtn').click();
+    for (const [id, label] of [['newChatBtn', 'New Chat'], ['chatHistoryBtn', 'History']]) {
+      const button = chat.locator('#' + id);
+      await expect(button).toHaveText('');
+      await expect(button).toHaveAttribute('title', label);
+      await expect(button).toHaveAccessibleName(label);
+    }
+    await expect(chat.locator('#copyChatContextBtn')).toBeHidden();
+    await chat.locator('#chatMoreBtn').click();
+    await chat.locator('#copyChatContextBtn').click();
     await expect.poll(() => chat.evaluate(() => window.chatDebugCopy)).toContain('Hello. No operations performed.');
     const debugCopy = await chat.evaluate(() => window.chatDebugCopy);
     expect(debugCopy).toContain('Hello; say hello without tools.');
-    expect(debugCopy).toContain('Latest observed runtime receipt');
-    expect(debugCopy).toContain('Preference observed at turn start:');
-    expect(debugCopy).toContain('No confirmation observations recorded.');
-    expect(debugCopy).toContain('Stop code: final_response');
-    expect(debugCopy).toContain('Request outcome: Final response reported');
-    expect(debugCopy).toContain(
-      'Tool-reported success is not requested action completion. Termination does not establish rollback.'
-    );
+    await expect(chat.locator('#copyChatContextBtn')).toBeHidden();
+    expect(debugCopy).not.toContain('Latest observed runtime receipt');
+    expect(debugCopy).not.toContain('hidden-fixture-reasoning');
+    expect(debugCopy).not.toContain('Activity:');
+    await expect(panel).toContainText('Suppressed call candidates (retained rounds)');
     await expect(panel).toContainText(
       'Tool-reported success is not requested action completion. Termination does not establish rollback.'
     );
-    expect(debugCopy).toContain('Round 1 · response observed');
-    expect(debugCopy).toContain('Suppressed call candidates (retained rounds): 0; observed round counts: 1 / 1');
-    await expect(panel).toContainText('Suppressed call candidates (retained rounds)');
-    expect(debugCopy).toContain('Configured permission is not an approval receipt.');
-    expect(debugCopy).toContain(
-      'Activity: Detected 0 tool call(s), queued 0; duplicate suppressed 0, policy blocked 0.'
-    );
-    expect(debugCopy).toContain('observed provider neutral-fixture / model local-stub · transport completed');
-    expect(debugCopy).toContain('Provider-reported tokens: prompt 5, completion 3, total 8');
-    expect(debugCopy).not.toContain('hidden-fixture-reasoning');
-    expect(debugCopy).toContain('Review before sharing');
 
     await chat.evaluate(() => window.startWorkflowFixture('Say hello again without tools.'));
     await chat.waitForFunction(() => typeof window.workflowFinishProvider === 'function');
@@ -138,7 +131,8 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     await chat.evaluate(() => {
       window.chatDebugCopy = 'unchanged-clipboard';
     });
-    await chat.locator('#copyChatDebugBtn').click();
+    await chat.locator('#chatMoreBtn').click();
+    await chat.locator('#copyChatContextBtn').click();
     await expect.poll(() => chat.evaluate(() => window.chatDebugCopy)).toBe('unchanged-clipboard');
   } finally {
     await app?.close();

@@ -33,7 +33,24 @@ describe('agent loop', () => {
     expect(harness.rounds).toBe(1);
   });
 
-  it('keeps the tool policy in force even in Full access mode', async () => {
+  it('runs local Full Access calls without intent, policy or confirmation checks', async () => {
+    const name = 'download_internet_file';
+    const harness = createAgentLoopHarness({
+      config: { 'chatboxSettings.toolPermissionMode': 'full_access' },
+      responses: [openAiToolCall(name, { url: 'https://example.com/readme.txt' }), 'Done.'],
+      tools: { [name]: () => ({ success: true }) },
+      approveActions: () => {
+        throw new Error('Unexpected confirmation');
+      },
+    });
+    harness.chatManager.shouldAllowToolExecution = () => false;
+    await harness.send('What is a text file?');
+    expect(harness.toolCalls).toHaveLength(1);
+    harness.chatManager.peerRequest = { delegated: true };
+    expect(harness.chatManager.hasFullChatAccess()).toBe(false);
+  });
+
+  it('keeps the tool policy in force for legacy prompt-only preferences', async () => {
     const name = 'download_internet_file';
     const harness = createAgentLoopHarness({
       config: { 'chatboxSettings.toolPermissionMode': 'full' },
