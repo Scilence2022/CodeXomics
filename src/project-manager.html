@@ -199,58 +199,243 @@
           </div>
           <div id="projectStats"></div>
           <div class="toolbar">
-            <label class="search">
-              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-              <input
-                type="search"
-                placeholder="Search files..."
-                id="searchBox"
-                aria-label="Search files..."
-                data-i18n-copy-attrs="placeholder aria-label"
-              />
-            </label>
-            <div class="view-mode-selector">
+            <div class="search-group">
+              <label class="search">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <input
+                  type="search"
+                  placeholder="Search files..."
+                  id="searchBox"
+                  aria-label="Search files..."
+                  data-i18n-copy-attrs="placeholder aria-label"
+                />
+              </label>
               <button
-                class="icon-btn view-mode-btn active"
-                onclick="projectManagerWindow.setViewMode('grid')"
-                data-mode="grid"
-                title="Grid View"
-                aria-pressed="true"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-solid fa-border-all" aria-hidden="true"></i>
-              </button>
-              <button
-                class="icon-btn view-mode-btn"
-                onclick="projectManagerWindow.setViewMode('list')"
-                data-mode="list"
-                title="List View"
+                class="icon-btn"
+                id="searchScopeToggle"
+                onclick="projectManagerWindow.toggleSearchAllFolders()"
+                title="Search across all project folders"
                 aria-pressed="false"
                 data-i18n-copy-attrs="title"
               >
-                <i class="fa-solid fa-list" aria-hidden="true"></i>
-              </button>
-              <button
-                class="icon-btn view-mode-btn"
-                onclick="projectManagerWindow.setViewMode('details')"
-                data-mode="details"
-                title="Details View"
-                aria-pressed="false"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-solid fa-table-list" aria-hidden="true"></i>
+                <i class="fa-solid fa-globe" aria-hidden="true"></i>
               </button>
             </div>
-            <button
-              class="icon-btn"
-              id="detailsButton"
-              title="Toggle Details Panel (F9)"
-              aria-pressed="false"
-              data-i18n-copy-attrs="title"
-              onclick="projectManagerWindow.toggleDetailsPanel()"
-            >
-              <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-            </button>
+            <div class="toolbar-controls">
+              <select
+                id="fileTypeFilter"
+                class="toolbar-select"
+                onchange="projectManagerWindow.setFileTypeFilter(this.value)"
+                title="Filter by file type"
+                aria-label="Filter by file type"
+                data-i18n-copy-attrs="title aria-label"
+              >
+                <option value="all" data-i18n-copy>All Types</option>
+                <option value="genomes" data-i18n-copy>Genomes (FASTA / GenBank)</option>
+                <option value="annotations" data-i18n-copy>Annotations (GFF / BED)</option>
+                <option value="variants" data-i18n-copy>Variants (VCF)</option>
+                <option value="reads" data-i18n-copy>Reads (FASTQ)</option>
+                <option value="alignments" data-i18n-copy>Alignments (BAM / SAM)</option>
+                <option value="signal" data-i18n-copy>Signal (WIG / BigWig)</option>
+                <option value="tables" data-i18n-copy>Tables (CSV / TSV)</option>
+                <option value="documents" data-i18n-copy>Documents &amp; Text</option>
+                <option value="missing" data-i18n-copy>Missing Files</option>
+              </select>
+              <div class="sort-control">
+                <select
+                  id="sortBySelect"
+                  class="toolbar-select"
+                  onchange="projectManagerWindow.setSortBy(this.value)"
+                  title="Sort files by"
+                  aria-label="Sort files by"
+                  data-i18n-copy-attrs="title aria-label"
+                >
+                  <option value="name" data-i18n-copy>Name</option>
+                  <option value="modified" data-i18n-copy>Date Modified</option>
+                  <option value="size" data-i18n-copy>Size</option>
+                  <option value="type" data-i18n-copy>Type</option>
+                </select>
+                <button
+                  class="icon-btn"
+                  id="sortOrderBtn"
+                  onclick="projectManagerWindow.toggleSortDirection()"
+                  title="Toggle sort order"
+                  aria-label="Toggle sort order"
+                  data-i18n-copy-attrs="title aria-label"
+                >
+                  <i class="fa-solid fa-arrow-up-short-wide" aria-hidden="true"></i>
+                </button>
+              </div>
+              <button
+                class="btn toolbar-btn"
+                id="multiSelectToggleBtn"
+                onclick="projectManagerWindow.toggleMultiSelectMode()"
+                title="Toggle multi-select mode"
+                aria-pressed="false"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-regular fa-square-check" aria-hidden="true"></i>
+                <span data-i18n-copy>Select</span>
+              </button>
+              <button
+                class="btn toolbar-btn"
+                id="toolbarPasteBtn"
+                onclick="projectManagerWindow.pasteFiles()"
+                title="Paste files into current folder (Ctrl/Cmd+V)"
+                data-i18n-copy-attrs="title"
+                hidden
+              >
+                <i class="fa-regular fa-paste" aria-hidden="true"></i>
+                <span id="toolbarPasteLabel" data-i18n-copy>Paste</span>
+              </button>
+              <div class="view-mode-selector">
+                <button
+                  class="icon-btn view-mode-btn active"
+                  onclick="projectManagerWindow.setViewMode('grid')"
+                  data-mode="grid"
+                  title="Grid View"
+                  aria-pressed="true"
+                  data-i18n-copy-attrs="title"
+                >
+                  <i class="fa-solid fa-border-all" aria-hidden="true"></i>
+                </button>
+                <button
+                  class="icon-btn view-mode-btn"
+                  onclick="projectManagerWindow.setViewMode('list')"
+                  data-mode="list"
+                  title="List View"
+                  aria-pressed="false"
+                  data-i18n-copy-attrs="title"
+                >
+                  <i class="fa-solid fa-list" aria-hidden="true"></i>
+                </button>
+                <button
+                  class="icon-btn view-mode-btn"
+                  onclick="projectManagerWindow.setViewMode('details')"
+                  data-mode="details"
+                  title="Details View"
+                  aria-pressed="false"
+                  data-i18n-copy-attrs="title"
+                >
+                  <i class="fa-solid fa-table-list" aria-hidden="true"></i>
+                </button>
+              </div>
+              <button
+                class="icon-btn"
+                id="detailsButton"
+                title="Toggle Details Panel (F9)"
+                aria-pressed="false"
+                data-i18n-copy-attrs="title"
+                onclick="projectManagerWindow.toggleDetailsPanel()"
+              >
+                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <div
+            class="selection-action-bar"
+            id="selectionActionBar"
+            role="toolbar"
+            aria-label="Selected file actions"
+            hidden
+          >
+            <label class="selection-master-check">
+              <input
+                type="checkbox"
+                id="selectAllCheckbox"
+                onchange="projectManagerWindow.toggleSelectAllVisible(this.checked)"
+                aria-label="Select all visible files"
+                data-i18n-copy-attrs="aria-label"
+              />
+              <span id="selectionBarSummary" data-i18n-copy>0 selected</span>
+            </label>
+            <div class="selection-bar-actions">
+              <button
+                class="btn btn-sm"
+                id="selectionMoveBtn"
+                onclick="projectManagerWindow.showBatchMoveDialog()"
+                title="Move selected files to folder"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-solid fa-folder-tree" aria-hidden="true"></i><span data-i18n-copy>Move</span>
+              </button>
+              <button
+                class="btn btn-sm"
+                id="selectionOpenBtn"
+                onclick="projectManagerWindow.openSelectedFiles()"
+                title="Open selected files in GenomeExplorer"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i
+                ><span data-i18n-copy>Open</span>
+              </button>
+              <button
+                class="btn btn-sm"
+                id="selectionCopyBtn"
+                onclick="projectManagerWindow.copySelectedFiles()"
+                title="Copy selected files (Ctrl/Cmd+C)"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-regular fa-copy" aria-hidden="true"></i><span data-i18n-copy>Copy</span>
+              </button>
+              <button
+                class="btn btn-sm"
+                id="selectionCutBtn"
+                onclick="projectManagerWindow.cutSelectedFiles()"
+                title="Cut selected files (Ctrl/Cmd+X)"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-solid fa-scissors" aria-hidden="true"></i><span data-i18n-copy>Cut</span>
+              </button>
+              <button
+                class="btn btn-sm"
+                id="selectionDuplicateBtn"
+                onclick="projectManagerWindow.duplicateSelectedFiles()"
+                title="Duplicate selected files"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-regular fa-clone" aria-hidden="true"></i><span data-i18n-copy>Duplicate</span>
+              </button>
+              <button
+                class="btn btn-sm"
+                id="selectionRenameBtn"
+                onclick="projectManagerWindow.renameSelectedFiles()"
+                title="Rename selected files (F2)"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-solid fa-pen" aria-hidden="true"></i><span data-i18n-copy>Rename</span>
+              </button>
+              <button
+                class="btn btn-sm btn-danger-outline"
+                id="selectionDeleteBtn"
+                onclick="projectManagerWindow.deleteSelectedFiles()"
+                title="Delete selected files (Delete)"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span data-i18n-copy>Delete</span>
+              </button>
+            </div>
+            <div class="selection-bar-meta">
+              <button
+                class="btn btn-sm"
+                id="selectionInvertBtn"
+                onclick="projectManagerWindow.invertSelection()"
+                title="Invert selection in current view"
+                data-i18n-copy-attrs="title"
+                data-i18n-copy
+              >
+                Invert
+              </button>
+              <button
+                class="icon-btn"
+                id="selectionCloseBtn"
+                onclick="projectManagerWindow.exitSelectionMode()"
+                title="Clear selection (Esc)"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
           <div class="content-body">
             <div id="fileViewContainer">
@@ -440,7 +625,12 @@
         <i class="fa-solid fa-file-export" aria-hidden="true"></i>
         Export Project
       </div>
-      <div class="context-menu-item" id="addStandardProjectFolders" onclick="projectManagerWindow.addMissingStandardFoldersFromUI()" data-i18n-copy>
+      <div
+        class="context-menu-item"
+        id="addStandardProjectFolders"
+        onclick="projectManagerWindow.addMissingStandardFoldersFromUI()"
+        data-i18n-copy
+      >
         <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>
         Add missing standard folders
       </div>
@@ -460,7 +650,11 @@
         <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
         Linked History
       </div>
-      <div class="context-menu-item" onclick="projectManagerWindow.openNotebookAssociationsModal(projectManagerWindow.currentContextProjectId)" data-i18n-copy>
+      <div
+        class="context-menu-item"
+        onclick="projectManagerWindow.openNotebookAssociationsModal(projectManagerWindow.currentContextProjectId)"
+        data-i18n-copy
+      >
         <i class="fa-regular fa-note-sticky" aria-hidden="true"></i>
         Local Notebook Associations
       </div>
@@ -478,6 +672,16 @@
       <div class="context-menu-item" onclick="projectManagerWindow.addFilesToFolder()" data-i18n-copy>
         <i class="fa-solid fa-file-import" aria-hidden="true"></i>
         Add Files
+      </div>
+      <div
+        class="context-menu-item"
+        id="folderContextPasteItem"
+        onclick="projectManagerWindow.pasteIntoContextFolder()"
+        data-i18n-copy
+        hidden
+      >
+        <i class="fa-regular fa-paste" aria-hidden="true"></i>
+        Paste Here
       </div>
       <div class="context-menu-item" onclick="projectManagerWindow.addSubfolder()" data-i18n-copy>
         <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>
@@ -682,68 +886,183 @@
       <div class="modal-content">
         <div class="modal-header">
           <h3 data-i18n-copy>Local Notebook Associations</h3>
-          <button class="modal-close" title="Close" data-i18n-copy-attrs="title"
-            onclick="projectManagerWindow.closeModal('projectNotebookAssociationsModal')">&times;</button>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('projectNotebookAssociationsModal')"
+          >
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <p id="projectNotebookAssociationsProject"></p>
-          <p data-i18n-copy>Read-only local association metadata. No notebook contents, file paths, or report data are opened.</p>
-          <p data-i18n-copy>Only notebook saves made with the association index are shown. Older notebooks remain unindexed until an ordinary save.</p>
-          <p data-i18n-copy>Association does not grant access, select a record, or include notebooks in project handoff bundles or backups.</p>
-          <div id="projectNotebookAssociationsBody" role="status" aria-live="polite" style="overflow-wrap: anywhere"></div>
+          <p data-i18n-copy>
+            Read-only local association metadata. No notebook contents, file paths, or report data are opened.
+          </p>
+          <p data-i18n-copy>
+            Only notebook saves made with the association index are shown. Older notebooks remain unindexed until an
+            ordinary save.
+          </p>
+          <p data-i18n-copy>
+            Association does not grant access, select a record, or include notebooks in project handoff bundles or
+            backups.
+          </p>
+          <div
+            id="projectNotebookAssociationsBody"
+            role="status"
+            aria-live="polite"
+            style="overflow-wrap: anywhere"
+          ></div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="projectManagerWindow.openNotebookAssociationsModal()" data-i18n-copy>Refresh</button>
-          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('projectNotebookAssociationsModal')" data-i18n-copy>Close</button>
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.openNotebookAssociationsModal()"
+            data-i18n-copy
+          >
+            Refresh
+          </button>
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('projectNotebookAssociationsModal')"
+            data-i18n-copy
+          >
+            Close
+          </button>
         </div>
       </div>
     </div>
 
     <!-- File Context Menu -->
     <div id="fileContextMenu" class="context-menu">
+      <div class="context-menu-header" id="fileContextMenuHeader" hidden></div>
       <div
         class="context-menu-item"
+        id="fileContextOpenItem"
+        onclick="
+          projectManagerWindow.openContextFiles();
+          projectManagerWindow.hideFileContextMenu();
+        "
+      >
+        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+        <span data-i18n-copy>Open in Genome Viewer</span>
+      </div>
+      <div
+        class="context-menu-item"
+        id="fileContextPreviewItem"
+        data-single-only
         onclick="
           projectManagerWindow.showFilePreview(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-        data-i18n-copy
       >
         <i class="fa-solid fa-eye" aria-hidden="true"></i>
-        Preview File
+        <span data-i18n-copy>Preview File</span>
+      </div>
+      <div class="context-menu-separator"></div>
+      <div
+        class="context-menu-item"
+        id="fileContextMoveItem"
+        onclick="
+          projectManagerWindow.moveContextFiles();
+          projectManagerWindow.hideFileContextMenu();
+        "
+      >
+        <i class="fa-solid fa-folder-tree" aria-hidden="true"></i>
+        <span data-i18n-copy>Move to Folder...</span>
       </div>
       <div
         class="context-menu-item"
+        id="fileContextCutItem"
         onclick="
-          projectManagerWindow.renameFile(projectManagerWindow.currentContextFileId);
+          projectManagerWindow.cutContextFiles();
           projectManagerWindow.hideFileContextMenu();
         "
-        data-i18n-copy
+      >
+        <i class="fa-solid fa-scissors" aria-hidden="true"></i>
+        <span data-i18n-copy>Cut</span>
+      </div>
+      <div
+        class="context-menu-item"
+        id="fileContextCopyItem"
+        onclick="
+          projectManagerWindow.copyContextFiles();
+          projectManagerWindow.hideFileContextMenu();
+        "
+      >
+        <i class="fa-regular fa-copy" aria-hidden="true"></i>
+        <span data-i18n-copy>Copy</span>
+      </div>
+      <div
+        class="context-menu-item"
+        id="fileContextDuplicateItem"
+        onclick="
+          projectManagerWindow.duplicateContextFiles();
+          projectManagerWindow.hideFileContextMenu();
+        "
+      >
+        <i class="fa-regular fa-clone" aria-hidden="true"></i>
+        <span data-i18n-copy>Duplicate</span>
+      </div>
+      <div
+        class="context-menu-item"
+        id="fileContextRenameItem"
+        onclick="
+          projectManagerWindow.renameContextFiles();
+          projectManagerWindow.hideFileContextMenu();
+        "
       >
         <i class="fa-solid fa-pen" aria-hidden="true"></i>
-        Rename File
+        <span data-i18n-copy>Rename</span>
+      </div>
+      <div class="context-menu-separator"></div>
+      <div
+        class="context-menu-item"
+        id="fileContextExternalItem"
+        data-single-only
+        onclick="
+          projectManagerWindow.openContextFileExternal();
+          projectManagerWindow.hideFileContextMenu();
+        "
+      >
+        <i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i>
+        <span data-i18n-copy>Open in External Editor</span>
       </div>
       <div
         class="context-menu-item"
+        id="fileContextRevealItem"
+        data-single-only
         onclick="
-          projectManagerWindow.duplicateFile(projectManagerWindow.currentContextFileId);
+          projectManagerWindow.revealFileInExplorer(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-        data-i18n-copy
       >
-        <i class="fa-solid fa-copy" aria-hidden="true"></i>
-        Duplicate File
+        <i class="fa-regular fa-folder-open" aria-hidden="true"></i>
+        <span data-i18n-copy>Reveal in File Manager</span>
       </div>
       <div
-        class="context-menu-item danger"
+        class="context-menu-item"
+        id="fileContextCopyPathItem"
         onclick="
-          projectManagerWindow.deleteFile(projectManagerWindow.currentContextFileId);
+          projectManagerWindow.copyContextFilePaths();
           projectManagerWindow.hideFileContextMenu();
         "
-        data-i18n-copy
+      >
+        <i class="fa-solid fa-link" aria-hidden="true"></i>
+        <span data-i18n-copy>Copy File Path</span>
+      </div>
+      <div class="context-menu-separator"></div>
+      <div
+        class="context-menu-item danger"
+        id="fileContextDeleteItem"
+        onclick="
+          projectManagerWindow.deleteContextFiles();
+          projectManagerWindow.hideFileContextMenu();
+        "
       >
         <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
-        Delete File
+        <span data-i18n-copy>Delete</span>
       </div>
     </div>
 
@@ -848,6 +1167,12 @@
               <!-- Will be populated by JavaScript -->
             </div>
           </div>
+          <div class="form-group" id="renameFileOnDiskGroup" hidden>
+            <label class="checkbox-option">
+              <input type="checkbox" id="renameFileOnDiskCheckbox" checked />
+              <span data-i18n-copy>Also rename the file on disk (project-owned file)</span>
+            </label>
+          </div>
         </div>
         <div class="modal-footer">
           <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('renameFileModal')" data-i18n-copy>
@@ -855,6 +1180,271 @@
           </button>
           <button class="btn btn-primary" onclick="projectManagerWindow.confirmRenameFile()" data-i18n-copy>
             Rename
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Move Files Modal -->
+    <div id="batchMoveModal" class="modal">
+      <div class="modal-content modal-content-wide">
+        <div class="modal-header">
+          <h3 id="batchMoveTitle" data-i18n-copy>Move Files to Folder</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('batchMoveModal')"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <p id="batchMoveSummary" class="modal-subtitle"></p>
+          <div class="form-group">
+            <input
+              type="search"
+              class="form-input"
+              id="batchMoveFolderSearch"
+              placeholder="Filter folders..."
+              oninput="projectManagerWindow.renderBatchMoveFolderList()"
+              data-i18n-copy-attrs="placeholder"
+            />
+          </div>
+          <div id="batchMoveFolderList" class="folder-picker-list" role="listbox" aria-label="Target folders"></div>
+          <div class="quick-folder-create">
+            <input
+              type="text"
+              class="form-input"
+              id="batchMoveNewFolderName"
+              placeholder="New folder name (inside selected)..."
+              onkeydown="
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  projectManagerWindow.createFolderInMoveModal();
+                }
+              "
+              data-i18n-copy-attrs="placeholder"
+            />
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="projectManagerWindow.createFolderInMoveModal()"
+              data-i18n-copy
+            >
+              <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>New Folder
+            </button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('batchMoveModal')" data-i18n-copy>
+            Cancel
+          </button>
+          <button
+            class="btn btn-primary"
+            id="confirmBatchMoveBtn"
+            onclick="projectManagerWindow.confirmBatchMoveFromModal()"
+            data-i18n-copy
+          >
+            Move Here
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Batch Rename Modal -->
+    <div id="batchRenameModal" class="modal">
+      <div class="modal-content modal-content-wide">
+        <div class="modal-header">
+          <h3 id="batchRenameTitle" data-i18n-copy>Batch Rename Files</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('batchRenameModal')"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="batch-rename-tabs" role="tablist">
+            <button
+              type="button"
+              class="btn btn-sm active"
+              data-rename-mode="pattern"
+              onclick="projectManagerWindow.setBatchRenameMode('pattern')"
+              data-i18n-copy
+            >
+              Pattern
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-rename-mode="replace"
+              onclick="projectManagerWindow.setBatchRenameMode('replace')"
+              data-i18n-copy
+            >
+              Find &amp; Replace
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-rename-mode="affix"
+              onclick="projectManagerWindow.setBatchRenameMode('affix')"
+              data-i18n-copy
+            >
+              Prefix / Suffix
+            </button>
+          </div>
+
+          <div id="batchRenamePatternFields" class="form-group">
+            <label for="batchRenamePatternInput" data-i18n-copy>Pattern ({n}, {n:3}, {name}, {ext}):</label>
+            <input
+              type="text"
+              id="batchRenamePatternInput"
+              value="{name}_{n}"
+              oninput="projectManagerWindow.updateBatchRenamePreview()"
+              placeholder="e.g. sample_{n:3} or processed_{name}"
+              data-i18n-copy-attrs="placeholder"
+            />
+          </div>
+
+          <div id="batchRenameReplaceFields" class="form-group" hidden>
+            <div class="inline-field-pair">
+              <div>
+                <label for="batchRenameFindInput" data-i18n-copy>Find:</label>
+                <input
+                  type="text"
+                  id="batchRenameFindInput"
+                  oninput="projectManagerWindow.updateBatchRenamePreview()"
+                  placeholder="Text to find..."
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <div>
+                <label for="batchRenameReplaceInput" data-i18n-copy>Replace with:</label>
+                <input
+                  type="text"
+                  id="batchRenameReplaceInput"
+                  oninput="projectManagerWindow.updateBatchRenamePreview()"
+                  placeholder="Replacement text..."
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+            </div>
+            <label class="checkbox-option" style="margin-top: 8px">
+              <input
+                type="checkbox"
+                id="batchRenameCaseInsensitive"
+                onchange="projectManagerWindow.updateBatchRenamePreview()"
+              />
+              <span data-i18n-copy>Case-insensitive match</span>
+            </label>
+          </div>
+
+          <div id="batchRenameAffixFields" class="form-group" hidden>
+            <div class="inline-field-pair">
+              <div>
+                <label for="batchRenamePrefixInput" data-i18n-copy>Prefix:</label>
+                <input
+                  type="text"
+                  id="batchRenamePrefixInput"
+                  oninput="projectManagerWindow.updateBatchRenamePreview()"
+                  placeholder="Added before name..."
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <div>
+                <label for="batchRenameSuffixInput" data-i18n-copy>Suffix (before extension):</label>
+                <input
+                  type="text"
+                  id="batchRenameSuffixInput"
+                  oninput="projectManagerWindow.updateBatchRenamePreview()"
+                  placeholder="Added before extension..."
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label data-i18n-copy>Preview:</label>
+            <div id="batchRenamePreview" class="batch-rename-preview"></div>
+          </div>
+          <div class="form-group" id="batchRenameOnDiskGroup" hidden>
+            <label class="checkbox-option">
+              <input type="checkbox" id="batchRenameOnDiskCheckbox" checked />
+              <span data-i18n-copy>Also rename eligible project-owned files on disk</span>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('batchRenameModal')"
+            data-i18n-copy
+          >
+            Cancel
+          </button>
+          <button
+            class="btn btn-primary"
+            id="confirmBatchRenameBtn"
+            onclick="projectManagerWindow.confirmBatchRenameFromModal()"
+            data-i18n-copy
+          >
+            Apply Rename
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete Files Confirmation Modal -->
+    <div id="deleteFilesModal" class="modal">
+      <div class="modal-content modal-content-wide">
+        <div class="modal-header">
+          <h3 id="deleteFilesModalTitle" data-i18n-copy>Delete Selected Files</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('deleteFilesModal')"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <p id="deleteFilesModalSummary" class="modal-subtitle"></p>
+          <div id="deleteFilesPreviewList" class="delete-files-list"></div>
+          <div class="form-group" id="deleteFilesDiskOptionGroup" hidden>
+            <label class="radio-option">
+              <input type="radio" name="deleteFilesMode" value="catalog" checked />
+              <strong data-i18n-copy>Remove from project only</strong>
+              <div data-i18n-copy>Keep files on disk and only remove their references from this project.</div>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="deleteFilesMode" value="disk" />
+              <strong id="deleteFilesDiskOptionTitle" data-i18n-copy
+                >Remove from project and move eligible files to Trash</strong
+              >
+              <div id="deleteFilesDiskOptionHint"></div>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('deleteFilesModal')"
+            data-i18n-copy
+          >
+            Cancel
+          </button>
+          <button
+            class="btn btn-danger"
+            id="confirmDeleteFilesBtn"
+            onclick="projectManagerWindow.confirmDeleteFilesFromModal()"
+            data-i18n-copy
+          >
+            Delete
           </button>
         </div>
       </div>

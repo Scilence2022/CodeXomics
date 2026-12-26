@@ -9,8 +9,13 @@ class ProjectManagerWindow {
     this.currentProject = null;
     this.currentPath = [];
     this.selectedFiles = new Set();
+    this.lastSelectedFileId = null;
+    this.multiSelectMode = false;
     this.recentProjects = []; // Track recent projects
     this.sortBy = 'name';
+    this.sortDirection = 'asc';
+    this.fileTypeFilter = 'all';
+    this.searchAllFolders = false;
     this.showHiddenFiles = false;
     this.showFileExtensions = true;
     this.isCompactMode = false;
@@ -36,6 +41,12 @@ class ProjectManagerWindow {
     this.clipboard = null;
     this.catalogFileDrag = null;
     this.catalogDropHighlight = null;
+    this.catalogDragExpandTimer = null;
+    this.catalogDragExpandKey = null;
+    this.batchMoveTargetPath = null;
+    this.batchRenameMode = 'pattern';
+    this.pendingDeleteFileIds = [];
+    this.marqueeState = null;
     this.projectWatchGeneration = 0;
     this.projectWatchProjectId = null;
     this.projectWatchUnsubscribe = null;
@@ -172,9 +183,33 @@ class ProjectManagerWindow {
               this.addFiles(); // Ctrl+A (when no project)
             }
             break;
+          case 'c':
+            if (this.currentProject && this.selectedFiles.size > 0) {
+              e.preventDefault();
+              this.copySelectedFiles();
+            }
+            break;
+          case 'x':
+            if (this.currentProject && this.selectedFiles.size > 0) {
+              e.preventDefault();
+              this.cutSelectedFiles();
+            }
+            break;
+          case 'v':
+            if (this.currentProject && this.clipboard?.files?.length) {
+              e.preventDefault();
+              this.pasteFiles();
+            }
+            break;
         }
       } else {
         switch (e.key) {
+          case 'F2':
+            if (this.currentProject && this.selectedFiles.size > 0) {
+              e.preventDefault();
+              this.renameSelectedFiles();
+            }
+            break;
           case 'F5':
             e.preventDefault();
             this.manualRefreshProjects();
@@ -193,15 +228,21 @@ class ProjectManagerWindow {
             break;
           case 'Escape':
             e.preventDefault();
-            this.clearSelection();
+            this.exitSelectionMode();
             break;
           case 'Delete':
-            e.preventDefault();
-            this.deleteSelectedFiles();
+          case 'Backspace':
+            if (this.currentProject && this.selectedFiles.size > 0) {
+              e.preventDefault();
+              this.deleteSelectedFiles();
+            }
             break;
         }
       }
     });
+
+    // Marquee rubber-band selection & click-empty-to-clear in file views
+    this.setupMarqueeSelection();
 
     // Close the modal when clicking outside
     window.addEventListener('click', e => {
@@ -211,6 +252,81 @@ class ProjectManagerWindow {
           modal.style.display = 'none';
         }
       });
+    });
+  }
+
+  setupMarqueeSelection() {
+    const container = document.getElementById('fileViewContainer');
+    if (!container || container.dataset.marqueeBound === '1') return;
+    container.dataset.marqueeBound = '1';
+
+    container.addEventListener('mousedown', event => {
+      if (event.button !== 0 || !this.currentProject) return;
+      if (
+        event.target.closest?.('[data-file-id], [data-project-folder-drop], button, input, select, a, th, .empty-state')
+      ) {
+        return;
+      }
+
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const additive = event.ctrlKey || event.metaKey;
+      const baseSelection = additive ? new Set(this.selectedFiles) : new Set();
+      let box = null;
+      let dragged = false;
+
+      const onMouseMove = moveEvent => {
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+        if (!dragged && Math.hypot(dx, dy) < 6) return;
+
+        if (!dragged) {
+          dragged = true;
+          box = document.createElement('div');
+          box.className = 'marquee-selection-box';
+          document.body.appendChild(box);
+        }
+
+        const left = Math.min(startX, moveEvent.clientX);
+        const top = Math.min(startY, moveEvent.clientY);
+        const width = Math.abs(moveEvent.clientX - startX);
+        const height = Math.abs(moveEvent.clientY - startY);
+        box.style.left = `${left}px`;
+        box.style.top = `${top}px`;
+        box.style.width = `${width}px`;
+        box.style.height = `${height}px`;
+
+        const right = left + width;
+        const bottom = top + height;
+        const nextSelection = new Set(baseSelection);
+        container.querySelectorAll('[data-file-id]').forEach(el => {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) return;
+          const intersects = !(rect.right < left || rect.left > right || rect.bottom < top || rect.top > bottom);
+          if (intersects && el.dataset.fileId) {
+            nextSelection.add(el.dataset.fileId);
+          }
+        });
+
+        this.selectedFiles = nextSelection;
+        this.updateFileCardSelection();
+        this.updateStatusBar();
+      };
+
+      const onMouseUp = () => {
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+        if (box) {
+          box.remove();
+          box = null;
+          this.syncMenuState();
+        } else if (!additive && !event.shiftKey && !this.multiSelectMode && this.selectedFiles.size > 0) {
+          this.clearSelection();
+        }
+      };
+
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
     });
   }
 
@@ -695,17 +811,26 @@ class ProjectManagerWindow {
     return `<i class="${meta.iconClass}" aria-hidden="true"></i>`;
   }
 
+  isFileInCutClipboard(fileId) {
+    return this.clipboard?.operation === 'cut' && Boolean(this.clipboard.files?.some(f => f.id === fileId));
+  }
+
   renderTreeFileRow(file) {
     const isSelected = this.selectedFiles.has(file.id);
+    const isCut = this.isFileInCutClipboard(file.id);
     const safeFileId = ProjectUtils.escapeHtml(file.id);
     const safeFileIdJs = ProjectUtils.escapeHtml(ProjectUtils.escapeJsString(file.id));
     const safeFileName = ProjectUtils.escapeHtml(file.name);
     const displayName = ProjectUtils.escapeHtml(this.getDisplayFileName(file));
     return `
-      <div class="tree-item file ${isSelected ? 'selected' : ''}" data-file-id="${safeFileId}" draggable="true">
+      <div class="tree-item file ${isSelected ? 'selected' : ''} ${isCut ? 'cut-pending' : ''}" data-file-id="${safeFileId}" aria-selected="${isSelected}" draggable="true">
         <div class="tree-item-content"
-             onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
-             ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')">
+             onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey, event.shiftKey)"
+             ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')"
+             oncontextmenu="projectManagerWindow.showFileContextMenu(event, '${safeFileIdJs}')">
+          <input type="checkbox" class="file-select-checkbox" ${isSelected ? 'checked' : ''}
+                 aria-label="Select ${safeFileName}"
+                 onclick="event.stopPropagation(); projectManagerWindow.toggleFileSelection('${safeFileIdJs}', event)" />
           ${this.fileBadge(file)}
           <span class="tree-label" title="${safeFileName}">${displayName}</span>
           <div class="tree-file-size">${this.formatFileSize(file.size || 0)}</div>
@@ -773,6 +898,7 @@ class ProjectManagerWindow {
     this.currentProject = project;
     project.isCurrentlyOpen = true;
     this.selectedFiles.clear();
+    this.lastSelectedFileId = null;
     this.currentPath = [];
 
     ProjectUtils.normalizeProject(project);
@@ -804,6 +930,10 @@ class ProjectManagerWindow {
   showFolderContextMenu(event, folderPath) {
     event.preventDefault();
     this.currentContextFolderPath = folderPath;
+    const pasteItem = document.getElementById('folderContextPasteItem');
+    if (pasteItem) {
+      pasteItem.hidden = !(this.clipboard?.files?.length > 0);
+    }
     const menu = document.getElementById('folderContextMenu');
     this.showContextMenu(menu, event);
   }
@@ -831,6 +961,7 @@ class ProjectManagerWindow {
 
   navigateToFolder(path) {
     this.selectedFiles.clear();
+    this.lastSelectedFileId = null;
     this.currentPath = path;
     // Folder links can go deeper than the currently expanded tree.
     this.expandedProjects.add(this.currentProject.id);
@@ -839,6 +970,7 @@ class ProjectManagerWindow {
     }
     this.renderProjectContent();
     this.renderProjectTree();
+    this.syncMenuState();
   }
 
   renderProjectContent() {
@@ -851,12 +983,17 @@ class ProjectManagerWindow {
       projectContent.style.display = active ? 'flex' : 'none';
     }
     if (projectOverview) projectOverview.hidden = active;
-    if (!active) return;
+    if (!active) {
+      this.updateSelectionToolbar();
+      return;
+    }
 
     this.updateContentTitle();
     this.renderProjectStats();
+    this.syncToolbarControls();
     this.renderFiles();
     this.updateDetailsPanel();
+    this.updateSelectionToolbar();
   }
 
   renderProjectStats() {
@@ -878,32 +1015,54 @@ class ProjectManagerWindow {
       .join('');
   }
 
+  getImmediateSubfolders(parentPath = this.currentPath) {
+    if (!this.currentProject?.folders) return [];
+    return this.currentProject.folders.filter(
+      folder =>
+        Array.isArray(folder?.path) && folder.path.length > 0 && this.arraysEqual(folder.path.slice(0, -1), parentPath)
+    );
+  }
+
+  getFolderFileCount(folderPath) {
+    if (!this.currentProject?.files) return 0;
+    return this.currentProject.files.filter(file => this.inFolder(file.folder, folderPath)).length;
+  }
+
+  isCrossFolderViewActive() {
+    return Boolean(
+      this.searchAllFolders && (this.searchTerm || (this.fileTypeFilter && this.fileTypeFilter !== 'all'))
+    );
+  }
+
   renderEmptyFolder(container) {
     this.updateFileCountDisplay(0);
-    const searching = Boolean(this.searchTerm);
+    const hasFilter = Boolean(this.searchTerm || (this.fileTypeFilter && this.fileTypeFilter !== 'all'));
     container.innerHTML = `<div class="empty-state">
-      <i class="fa-solid fa-${searching ? 'magnifying-glass' : 'folder-open'}" aria-hidden="true"></i>
-      <h3 data-i18n-copy>${searching ? 'No files found' : 'No files in this folder'}</h3>
-      <p data-i18n-copy>${searching ? 'Try a different file name.' : 'Drag files here or use Add Files.'}</p>
+      <i class="fa-solid fa-${hasFilter ? 'magnifying-glass' : 'folder-open'}" aria-hidden="true"></i>
+      <h3 data-i18n-copy>${hasFilter ? 'No files found' : 'No files in this folder'}</h3>
+      <p data-i18n-copy>${hasFilter ? 'Try a different search or filter.' : 'Drag files here or use Add Files.'}</p>
       <div class="folder-links"></div>
     </div>`;
     const links = container.querySelector('.folder-links');
-    if (searching) {
+    if (hasFilter) {
       const clear = document.createElement('button');
       clear.className = 'btn';
       clear.setAttribute('data-i18n-copy', '');
-      clear.textContent = 'Clear search';
+      clear.textContent = 'Clear filters';
       clear.onclick = () => {
         const search = document.getElementById('searchBox');
-        search.value = '';
-        search.dispatchEvent(new Event('input'));
-        search.focus();
+        if (search) search.value = '';
+        this.searchTerm = '';
+        this.fileTypeFilter = 'all';
+        const filterSelect = document.getElementById('fileTypeFilter');
+        if (filterSelect) filterSelect.value = 'all';
+        this.renderFiles();
+        search?.focus();
       };
       links.append(clear);
       return;
     }
-    for (const folder of this.currentProject.folders) {
-      if (!folder.path?.length || !this.arraysEqual(folder.path.slice(0, -1), this.currentPath)) continue;
+    for (const folder of this.getImmediateSubfolders()) {
       const button = document.createElement('button');
       button.className = 'btn';
       button.innerHTML = `${this.renderFolderIcon(folder, false)}<span class="file-name"></span>`;
@@ -911,8 +1070,30 @@ class ProjectManagerWindow {
       button.title = folder.name;
       button.dataset.projectFolderDrop = JSON.stringify(folder.path);
       button.onclick = () => this.navigateToFolder(folder.path);
+      button.oncontextmenu = event => this.showFolderContextMenu(event, folder.path);
       links.append(button);
     }
+  }
+
+  generateSubfolderCardHTML(folder) {
+    const folderPathJson = ProjectUtils.escapeHtml(JSON.stringify(folder.path));
+    const safeName = ProjectUtils.escapeHtml(folder.name);
+    const count = this.getFolderFileCount(folder.path);
+    const countLabel =
+      window.i18nManager?.copy?.('{{count}} files', { count }) ?? `${count} ${count === 1 ? 'file' : 'files'}`;
+    return `
+      <div class="subfolder-card"
+           data-project-folder-drop="${folderPathJson}"
+           onclick="projectManagerWindow.navigateToFolder(${folderPathJson})"
+           oncontextmenu="projectManagerWindow.showFolderContextMenu(event, ${folderPathJson})"
+           title="${safeName}">
+        ${this.renderFolderIcon(folder, false)}
+        <div class="subfolder-card-info">
+          <div class="file-name">${safeName}</div>
+          <div class="subfolder-card-meta">${ProjectUtils.escapeHtml(countLabel)}</div>
+        </div>
+      </div>
+    `;
   }
 
   renderFileGrid() {
@@ -920,7 +1101,7 @@ class ProjectManagerWindow {
     const container = document.getElementById('fileGrid');
     if (!container) return;
     container.style.display = 'grid';
-    const filteredFiles = this.filterFiles(this.getCurrentFolderFiles());
+    const filteredFiles = this.getVisibleOrderedFiles();
     if (!filteredFiles.length) return this.renderEmptyFolder(container);
 
     // Use virtual scrolling for better performance with large file lists
@@ -932,11 +1113,13 @@ class ProjectManagerWindow {
   }
 
   renderFullFileGrid(container, filteredFiles) {
-    container.innerHTML = filteredFiles
-      .map(file => {
-        return this.generateFileCardHTML(file);
-      })
-      .join('');
+    const subfolders =
+      !this.isCrossFolderViewActive() && !this.searchTerm && (!this.fileTypeFilter || this.fileTypeFilter === 'all')
+        ? this.getImmediateSubfolders()
+        : [];
+    const folderMarkup = subfolders.map(folder => this.generateSubfolderCardHTML(folder)).join('');
+    const fileMarkup = filteredFiles.map(file => this.generateFileCardHTML(file)).join('');
+    container.innerHTML = folderMarkup + fileMarkup;
 
     this.updateFileCountDisplay(filteredFiles.length);
   }
@@ -1143,9 +1326,19 @@ class ProjectManagerWindow {
     </div>`;
   }
 
+  renderFileFolderBadge(file) {
+    if (!this.isCrossFolderViewActive()) return '';
+    const folderPath = Array.isArray(file.folder) ? file.folder : [];
+    const folderPathJson = ProjectUtils.escapeHtml(JSON.stringify(folderPath));
+    const label = folderPath.length ? folderPath.join(' / ') : '/';
+    const safeLabel = ProjectUtils.escapeHtml(label);
+    return `<button type="button" class="file-folder-badge" onclick="event.stopPropagation(); projectManagerWindow.navigateToFolder(${folderPathJson})" title="${safeLabel}"><i class="fa-regular fa-folder" aria-hidden="true"></i>${safeLabel}</button>`;
+  }
+
   generateFileCardHTML(file) {
     const isSelected = this.selectedFiles.has(file.id);
     const isDeleted = file.fileExists === false; // Check if file was marked as deleted
+    const isCut = this.isFileInCutClipboard(file.id);
 
     const safeFileId = ProjectUtils.escapeHtml(file.id);
     const safeFileIdJs = ProjectUtils.escapeHtml(ProjectUtils.escapeJsString(file.id));
@@ -1153,16 +1346,20 @@ class ProjectManagerWindow {
     const displayName = ProjectUtils.escapeHtml(this.getDisplayFileName(file));
 
     return `
-            <div class="file-card ${isSelected ? 'selected' : ''} ${isDeleted ? 'file-deleted' : ''}" 
-                 data-file-id="${safeFileId}" draggable="true"
-                 onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
+            <div class="file-card ${isSelected ? 'selected' : ''} ${isDeleted ? 'file-deleted' : ''} ${isCut ? 'cut-pending' : ''}" 
+                 data-file-id="${safeFileId}" aria-selected="${isSelected}" draggable="true"
+                 onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey, event.shiftKey)"
                  ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')"
                  oncontextmenu="projectManagerWindow.showFileContextMenu(event, '${safeFileIdJs}')">
+                <input type="checkbox" class="file-select-checkbox" ${isSelected ? 'checked' : ''}
+                       aria-label="Select ${safeFileName}"
+                       onclick="event.stopPropagation(); projectManagerWindow.toggleFileSelection('${safeFileIdJs}', event)" />
                 ${this.fileBadge(file)}
                 <div class="file-info">
                     <div class="file-name" title="${safeFileName}${isDeleted ? ' (File not found on disk)' : ''}">
                         ${displayName}${isDeleted ? ' <span data-i18n-copy>(Missing)</span>' : ''}
                     </div>
+                    ${this.renderFileFolderBadge(file)}
                     <div class="file-details">
                         <span class="file-size">${this.formatFileSize(file.size)}</span>
                         <span class="file-date">${this.formatDate(file.modified)}</span>
@@ -1480,8 +1677,26 @@ class ProjectManagerWindow {
     await this.saveProjectAsXML(false, true);
   }
 
-  selectFile(fileId, ctrlKey = false) {
-    if (ctrlKey) {
+  selectFile(fileId, ctrlKey = false, shiftKey = false) {
+    if (shiftKey && this.lastSelectedFileId && this.currentProject) {
+      const visible = this.getVisibleOrderedFiles();
+      const fromIndex = visible.findIndex(file => file.id === this.lastSelectedFileId);
+      const toIndex = visible.findIndex(file => file.id === fileId);
+      if (fromIndex !== -1 && toIndex !== -1) {
+        if (!ctrlKey) this.selectedFiles.clear();
+        const start = Math.min(fromIndex, toIndex);
+        const end = Math.max(fromIndex, toIndex);
+        for (let i = start; i <= end; i++) {
+          this.selectedFiles.add(visible[i].id);
+        }
+        this.updateFileCardSelection();
+        this.updateStatusBar();
+        this.syncMenuState();
+        return;
+      }
+    }
+
+    if (ctrlKey || this.multiSelectMode) {
       if (this.selectedFiles.has(fileId)) {
         this.selectedFiles.delete(fileId);
       } else {
@@ -1492,6 +1707,68 @@ class ProjectManagerWindow {
       this.selectedFiles.add(fileId);
     }
 
+    this.lastSelectedFileId = fileId;
+    this.updateFileCardSelection();
+    this.updateStatusBar();
+    this.syncMenuState();
+  }
+
+  toggleFileSelection(fileId, event = null) {
+    if (event?.shiftKey && this.lastSelectedFileId) {
+      this.selectFile(fileId, true, true);
+      return;
+    }
+    if (this.selectedFiles.has(fileId)) {
+      this.selectedFiles.delete(fileId);
+    } else {
+      this.selectedFiles.add(fileId);
+    }
+    this.lastSelectedFileId = fileId;
+    this.updateFileCardSelection();
+    this.updateStatusBar();
+    this.syncMenuState();
+  }
+
+  toggleMultiSelectMode(force = null) {
+    if (!this.currentProject) {
+      this.showNotification('Please select a project first', 'warning');
+      return;
+    }
+    const next = typeof force === 'boolean' ? force : !this.multiSelectMode;
+    this.multiSelectMode = next;
+    if (!next && this.selectedFiles.size === 0) {
+      this.lastSelectedFileId = null;
+    }
+    this.updateSelectionToolbar();
+  }
+
+  exitSelectionMode() {
+    this.multiSelectMode = false;
+    this.selectedFiles.clear();
+    this.lastSelectedFileId = null;
+    this.updateFileCardSelection();
+    this.updateStatusBar();
+    this.syncMenuState();
+  }
+
+  toggleSelectAllVisible(checked) {
+    if (checked) {
+      this.selectAllFiles({ silent: true });
+    } else {
+      this.clearSelection();
+    }
+  }
+
+  invertSelection() {
+    if (!this.currentProject) return;
+    const visibleFiles = this.getVisibleOrderedFiles();
+    const next = new Set();
+    for (const file of visibleFiles) {
+      if (!this.selectedFiles.has(file.id)) {
+        next.add(file.id);
+      }
+    }
+    this.selectedFiles = next;
     this.updateFileCardSelection();
     this.updateStatusBar();
     this.syncMenuState();
@@ -1500,36 +1777,40 @@ class ProjectManagerWindow {
   /**
    * Select all files in the current folder view (Ctrl+A)
    */
-  selectAllFiles() {
+  selectAllFiles({ silent = false } = {}) {
     if (!this.currentProject) {
       this.showNotification('Please select a project first', 'warning');
       return;
     }
 
-    const visibleFiles = this.filterFiles(this.getCurrentFolderFiles());
+    const visibleFiles = this.getVisibleOrderedFiles();
     this.selectedFiles.clear();
     visibleFiles.forEach(file => this.selectedFiles.add(file.id));
+    this.lastSelectedFileId = visibleFiles.length ? visibleFiles[visibleFiles.length - 1].id : null;
 
     this.updateFileCardSelection();
     this.updateStatusBar();
     this.syncMenuState();
-    this.showNotification(`Selected ${visibleFiles.length} files`, 'info');
+    if (!silent) {
+      this.showNotification(`Selected ${visibleFiles.length} files`, 'info');
+    }
   }
 
   /**
    * Clear the current file selection (Escape)
    */
   clearSelection() {
-    if (this.selectedFiles.size === 0) return;
+    if (this.selectedFiles.size === 0 && !this.multiSelectMode) return;
 
     this.selectedFiles.clear();
+    this.lastSelectedFileId = null;
     this.updateFileCardSelection();
     this.updateStatusBar();
     this.syncMenuState();
   }
 
   /**
-   * Delete the selected files from the project records (Delete key)
+   * Delete the selected files (Delete / Backspace / Selection Action Bar)
    */
   deleteSelectedFiles() {
     if (!this.currentProject) return;
@@ -1538,8 +1819,78 @@ class ProjectManagerWindow {
       return;
     }
 
-    // Reuse the batch-delete flow (confirm dialog + record removal)
+    if (document.getElementById('deleteFilesModal')) {
+      this.showDeleteFilesModal(Array.from(this.selectedFiles));
+      return;
+    }
+
+    // Fallback when modal DOM is absent (e.g. headless unit test)
     this.batchDeleteFiles();
+  }
+
+  async openSelectedFiles() {
+    if (!this.currentProject || this.selectedFiles.size === 0) {
+      this.showNotification('Please select files to open', 'warning');
+      return;
+    }
+    const ids = Array.from(this.selectedFiles);
+    for (const id of ids) {
+      await this.openFileInMainWindow(id);
+    }
+  }
+
+  async duplicateSelectedFiles() {
+    if (!this.currentProject || this.selectedFiles.size === 0) {
+      this.showNotification('Please select files to duplicate', 'warning');
+      return;
+    }
+    const files = Array.from(this.selectedFiles)
+      .map(id => this.findFileById(id))
+      .filter(Boolean);
+    if (!files.length) return;
+
+    const existingNames = new Set(this.currentProject.files.map(f => f.name.toLowerCase()));
+    const created = [];
+    for (const file of files) {
+      const newName = this.generateUniqueCopyName(file.name, existingNames);
+      existingNames.add(newName.toLowerCase());
+      const duplicate = {
+        ...ProjectUtils.deepClone(file),
+        id: this.generateId(),
+        name: newName,
+        created: new Date().toISOString(),
+        modified: new Date().toISOString(),
+      };
+      this.currentProject.files.push(duplicate);
+      created.push(duplicate);
+    }
+    const saved = await this.persistProjectEdit(`Duplicated ${created.length} file reference(s)`);
+    return saved && created;
+  }
+
+  generateUniqueCopyName(fileName, existingLowerNames = new Set()) {
+    const dot = fileName.lastIndexOf('.');
+    const ext = dot > 0 ? fileName.slice(dot) : '';
+    const base = dot > 0 ? fileName.slice(0, dot) : fileName;
+    let candidate = `${base}_copy${ext}`;
+    let index = 2;
+    while (existingLowerNames.has(candidate.toLowerCase())) {
+      candidate = `${base}_copy_${index}${ext}`;
+      index++;
+    }
+    return candidate;
+  }
+
+  renameSelectedFiles() {
+    if (!this.currentProject || this.selectedFiles.size === 0) {
+      this.showNotification('Please select files to rename', 'warning');
+      return;
+    }
+    if (this.selectedFiles.size === 1) {
+      const [fileId] = Array.from(this.selectedFiles);
+      return this.renameFile(fileId);
+    }
+    return this.showBatchRenameDialog();
   }
 
   async openFileInMainWindow(fileId) {
@@ -1880,6 +2231,17 @@ class ProjectManagerWindow {
       .filter(file => file !== null);
   }
 
+  static FILE_TYPE_FILTER_GROUPS = {
+    genomes: ['fasta', 'genbank'],
+    annotations: ['gff', 'bed'],
+    variants: ['vcf'],
+    reads: ['fastq'],
+    alignments: ['sam', 'bam'],
+    signal: ['wig'],
+    tables: ['csv', 'tsv'],
+    documents: ['txt', 'json', 'xml', 'html', 'pdf', 'log'],
+  };
+
   getCurrentFolderFiles() {
     if (!this.currentProject) return [];
 
@@ -1891,20 +2253,110 @@ class ProjectManagerWindow {
     });
   }
 
+  getActiveScopeFiles() {
+    if (!this.currentProject) return [];
+    if (this.isCrossFolderViewActive()) {
+      return this.currentProject.files || [];
+    }
+    return this.getCurrentFolderFiles();
+  }
+
+  getVisibleOrderedFiles() {
+    return this.filterFiles(this.getActiveScopeFiles());
+  }
+
   matchesFileFilter(file) {
-    return (
-      (this.showHiddenFiles || !file.name.startsWith('.')) &&
-      (!this.searchTerm || file.name.toLowerCase().includes(this.searchTerm))
-    );
+    if (!this.showHiddenFiles && file.name.startsWith('.')) return false;
+    if (this.searchTerm && !file.name.toLowerCase().includes(this.searchTerm)) return false;
+    const filter = this.fileTypeFilter;
+    if (filter && filter !== 'all') {
+      if (filter === 'missing') {
+        if (file.fileExists !== false) return false;
+      } else {
+        const allowed = ProjectManagerWindow.FILE_TYPE_FILTER_GROUPS[filter];
+        if (allowed && !allowed.includes(this.detectFileType(file.name))) return false;
+      }
+    }
+    return true;
   }
 
   filterFiles(files) {
     return this.sortFiles(files.filter(file => this.matchesFileFilter(file)));
   }
 
+  setFileTypeFilter(filter = 'all') {
+    this.fileTypeFilter = filter || 'all';
+    this.syncToolbarControls();
+    this.renderFiles();
+    this.updateSelectionToolbar();
+  }
+
+  toggleSearchAllFolders(force = null) {
+    this.searchAllFolders = typeof force === 'boolean' ? force : !this.searchAllFolders;
+    this.syncToolbarControls();
+    this.renderFiles();
+    this.updateSelectionToolbar();
+  }
+
+  toggleSortDirection() {
+    this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
+    this.syncToolbarControls();
+    this.renderFiles();
+  }
+
+  sortByColumn(column) {
+    if (this.sortBy === column) {
+      this.toggleSortDirection();
+    } else {
+      this.setSortBy(column);
+    }
+  }
+
+  syncToolbarControls() {
+    const scopeBtn = document.getElementById('searchScopeToggle');
+    if (scopeBtn) {
+      scopeBtn.setAttribute('aria-pressed', String(Boolean(this.searchAllFolders)));
+    }
+    const filterSelect = document.getElementById('fileTypeFilter');
+    if (filterSelect) {
+      filterSelect.value = this.fileTypeFilter || 'all';
+    }
+    const sortSelect = document.getElementById('sortBySelect');
+    if (sortSelect) {
+      const normalized = this.sortBy === 'date' ? 'modified' : this.sortBy || 'name';
+      sortSelect.value = normalized;
+    }
+    const sortOrderBtn = document.getElementById('sortOrderBtn');
+    if (sortOrderBtn) {
+      const icon = sortOrderBtn.querySelector('i');
+      if (icon) {
+        icon.className =
+          this.sortDirection === 'desc' ? 'fa-solid fa-arrow-down-wide-short' : 'fa-solid fa-arrow-up-short-wide';
+      }
+    }
+    const multiBtn = document.getElementById('multiSelectToggleBtn');
+    if (multiBtn) {
+      multiBtn.setAttribute('aria-pressed', String(Boolean(this.multiSelectMode)));
+      multiBtn.classList.toggle('active', Boolean(this.multiSelectMode));
+    }
+    this.syncPasteToolbarButton();
+  }
+
+  syncPasteToolbarButton() {
+    const pasteBtn = document.getElementById('toolbarPasteBtn');
+    const pasteLabel = document.getElementById('toolbarPasteLabel');
+    const clipCount = this.clipboard?.files?.length || 0;
+    if (pasteBtn) {
+      pasteBtn.hidden = !this.currentProject || clipCount === 0;
+    }
+    if (pasteLabel && clipCount > 0) {
+      const label = window.i18nManager?.copy?.('Paste ({{count}})', { count: clipCount }) ?? `Paste (${clipCount})`;
+      pasteLabel.textContent = label;
+    }
+  }
+
   /**
-   * Sort a file list according to the current sortBy setting
-   * (the Sort menu previously stored the choice but never applied it)
+   * Sort a file list according to the current sortBy and sortDirection settings
    */
   sortFiles(files) {
     const sorted = [...files];
@@ -1912,36 +2364,107 @@ class ProjectManagerWindow {
       const t = new Date(file.modified || file.added || file.created || 0).getTime();
       return Number.isNaN(t) ? 0 : t;
     };
+    const dir = this.sortDirection === 'desc' ? -1 : 1;
 
     switch (this.sortBy) {
       case 'size':
-        sorted.sort((a, b) => (b.size || 0) - (a.size || 0));
+        sorted.sort((a, b) => ((a.size || 0) - (b.size || 0)) * dir || a.name.localeCompare(b.name));
         break;
       case 'type':
-        sorted.sort((a, b) => (a.type || '').localeCompare(b.type || '') || a.name.localeCompare(b.name));
+        sorted.sort(
+          (a, b) =>
+            ((a.type || this.detectFileType(a.name) || '').localeCompare(b.type || this.detectFileType(b.name) || '') ||
+              a.name.localeCompare(b.name)) * dir
+        );
         break;
       case 'modified': // menu sends 'modified'
       case 'date':
-        sorted.sort((a, b) => getTime(b) - getTime(a));
+        sorted.sort((a, b) => (getTime(a) - getTime(b)) * dir || a.name.localeCompare(b.name));
         break;
       case 'name':
       default:
-        sorted.sort((a, b) => a.name.localeCompare(b.name));
+        sorted.sort((a, b) => a.name.localeCompare(b.name) * dir);
         break;
     }
     return sorted;
   }
 
+  updateSelectionToolbar() {
+    const count = this.selectedFiles?.size || 0;
+    document.body?.classList?.toggle('has-selection', count > 0);
+    document.body?.classList?.toggle('multi-select-mode', Boolean(this.multiSelectMode));
+
+    const multiBtn = document.getElementById('multiSelectToggleBtn');
+    if (multiBtn) {
+      multiBtn.setAttribute('aria-pressed', String(Boolean(this.multiSelectMode)));
+      multiBtn.classList.toggle('active', Boolean(this.multiSelectMode));
+    }
+
+    this.syncPasteToolbarButton();
+
+    const bar = document.getElementById('selectionActionBar');
+    if (!bar) return;
+
+    const visible = Boolean(this.currentProject) && (count > 0 || this.multiSelectMode);
+    bar.hidden = !visible;
+
+    const visibleFiles = this.currentProject ? this.getVisibleOrderedFiles() : [];
+    const selectedVisibleCount = visibleFiles.reduce((sum, file) => sum + (this.selectedFiles.has(file.id) ? 1 : 0), 0);
+    const allSelected = visibleFiles.length > 0 && selectedVisibleCount === visibleFiles.length;
+    const someSelected = selectedVisibleCount > 0 && selectedVisibleCount < visibleFiles.length;
+
+    for (const checkId of ['selectAllCheckbox', 'detailsSelectAllCheckbox']) {
+      const checkbox = document.getElementById(checkId);
+      if (checkbox) {
+        checkbox.checked = allSelected;
+        checkbox.indeterminate = someSelected;
+      }
+    }
+
+    const summary = document.getElementById('selectionBarSummary');
+    if (summary) {
+      const selectedObjects = this.currentProject
+        ? this.currentProject.files.filter(file => this.selectedFiles.has(file.id))
+        : [];
+      const totalSize = selectedObjects.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+      if (count > 0) {
+        const sizeText = this.formatFileSize(totalSize);
+        summary.textContent =
+          window.i18nManager?.copy?.('{{count}} selected · {{size}}', { count, size: sizeText }) ??
+          `${count} selected · ${sizeText}`;
+      } else {
+        summary.textContent = window.i18nManager?.copy?.('0 selected') ?? '0 selected';
+      }
+    }
+
+    const disabled = count === 0;
+    for (const id of [
+      'selectionMoveBtn',
+      'selectionOpenBtn',
+      'selectionCopyBtn',
+      'selectionCutBtn',
+      'selectionDuplicateBtn',
+      'selectionRenameBtn',
+      'selectionDeleteBtn',
+    ]) {
+      const btn = document.getElementById(id);
+      if (btn) btn.disabled = disabled;
+    }
+  }
+
   updateFileCardSelection() {
     this.updateSelectionInfo();
+    this.updateSelectionToolbar();
     const fileCards = document.querySelectorAll('[data-file-id]');
     fileCards.forEach(card => {
       const fileId = card.dataset.fileId;
-      if (this.selectedFiles.has(fileId)) {
-        card.classList.add('selected');
-      } else {
-        card.classList.remove('selected');
-      }
+      const selected = this.selectedFiles.has(fileId);
+      const cutPending = this.isFileInCutClipboard(fileId);
+      card.classList.toggle('selected', selected);
+      card.classList.toggle('cut-pending', cutPending);
+      card.setAttribute('aria-selected', String(selected));
+      const checkbox = card.querySelector('.file-select-checkbox');
+      if (checkbox) checkbox.checked = selected;
     });
   }
 
@@ -1989,7 +2512,7 @@ class ProjectManagerWindow {
     if (!fileCountElement) return;
 
     if (count === null && this.currentProject) {
-      count = this.getCurrentFolderFiles().filter(file => this.matchesFileFilter(file)).length;
+      count = this.getActiveScopeFiles().filter(file => this.matchesFileFilter(file)).length;
     }
 
     let text = `${count || 0} items`;
@@ -2484,6 +3007,8 @@ class ProjectManagerWindow {
         .filter(f => f),
     };
 
+    this.updateFileCardSelection();
+    this.syncMenuState();
     this.showNotification(`Cut ${this.clipboard.files.length} files`, 'info');
   }
 
@@ -2500,10 +3025,12 @@ class ProjectManagerWindow {
         .filter(f => f),
     };
 
+    this.updateFileCardSelection();
+    this.syncMenuState();
     this.showNotification(`Copied ${this.clipboard.files.length} files`, 'info');
   }
 
-  pasteFiles() {
+  async pasteFiles(targetPathOverride = null) {
     if (!this.clipboard || !this.clipboard.files || this.clipboard.files.length === 0) {
       this.showNotification('No files in clipboard to paste', 'warning');
       return;
@@ -2514,6 +3041,8 @@ class ProjectManagerWindow {
       return;
     }
 
+    const destinationPath = Array.isArray(targetPathOverride) ? targetPathOverride.slice() : this.currentPath.slice();
+
     try {
       const count = this.clipboard.files.length;
       if (
@@ -2521,33 +3050,50 @@ class ProjectManagerWindow {
         this.clipboard.files.some(file => !this.currentProject.files.includes(file))
       ) {
         this.clipboard = null;
+        this.updateFileCardSelection();
+        this.syncMenuState();
         this.showNotification('The cut selection has changed. Select the files again.', 'warning');
         return;
       }
-      this.clipboard.files.forEach(file => {
-        if (this.clipboard.operation === 'cut') {
-          // Move file to current location
-          file.folder = this.currentPath.slice();
-        } else {
-          // Copy file (duplicate)
-          const newFile = ProjectUtils.deepClone(file);
-          newFile.id = this.generateId();
-          newFile.name = `Copy of ${file.name}`;
-          newFile.folder = this.currentPath.slice();
-          newFile.created = new Date().toISOString();
-          this.currentProject.files.push(newFile);
-        }
-      });
 
       if (this.clipboard.operation === 'cut') {
-        this.clipboard = null; // Clear clipboard after cut
+        const filesToMove = this.clipboard.files.slice();
+        this.clipboard = null;
+        const result = await this.moveFilesToFolder(filesToMove, destinationPath, {
+          project: this.currentProject,
+          treatAlreadyInFolderAsSuccess: true,
+        });
+        this.updateFileCardSelection();
+        this.syncMenuState();
+        return result;
       }
+
+      const existingNames = new Set(this.currentProject.files.map(f => f.name.toLowerCase()));
+      this.clipboard.files.forEach(file => {
+        const newFile = ProjectUtils.deepClone(file);
+        newFile.id = this.generateId();
+        const candidate = `Copy of ${file.name}`;
+        newFile.name = existingNames.has(candidate.toLowerCase())
+          ? this.generateUniqueCopyName(file.name, existingNames)
+          : candidate;
+        existingNames.add(newFile.name.toLowerCase());
+        newFile.folder = destinationPath.slice();
+        newFile.created = new Date().toISOString();
+        newFile.modified = new Date().toISOString();
+        this.currentProject.files.push(newFile);
+      });
 
       return this.persistProjectEdit(`Pasted ${count} file(s)`);
     } catch (error) {
       console.error('Error pasting files:', error);
       this.showNotification('Failed to paste files', 'error');
     }
+  }
+
+  async pasteIntoContextFolder() {
+    this.hideContextMenus();
+    if (!this.currentContextFolderPath || !this.currentProject) return;
+    return this.pasteFiles(this.currentContextFolderPath);
   }
 
   async showFindDialog() {
@@ -2613,8 +3159,13 @@ class ProjectManagerWindow {
 
   // ==================== VIEW MENU METHODS ====================
 
-  setSortBy(sortBy) {
+  setSortBy(sortBy, direction = null) {
     this.sortBy = sortBy;
+    if (direction === 'asc' || direction === 'desc') {
+      this.sortDirection = direction;
+    } else {
+      this.sortDirection = sortBy === 'size' || sortBy === 'modified' || sortBy === 'date' ? 'desc' : 'asc';
+    }
     this.renderProjectContent();
     this.syncMenuState();
     this.showNotification(`Sorted by ${sortBy}`, 'info');
@@ -2659,6 +3210,7 @@ class ProjectManagerWindow {
         this.renderFileGrid();
         break;
     }
+    this.updateSelectionToolbar();
   }
 
   /**
@@ -2684,15 +3236,42 @@ class ProjectManagerWindow {
 
     fileList.style.display = 'block';
 
-    const currentFiles = this.getCurrentFolderFiles();
-    const filteredFiles = this.filterFiles(currentFiles);
+    const filteredFiles = this.getVisibleOrderedFiles();
 
     if (!filteredFiles.length) return this.renderEmptyFolder(fileList);
 
     let html = '';
+    if (
+      !this.isCrossFolderViewActive() &&
+      !this.searchTerm &&
+      (!this.fileTypeFilter || this.fileTypeFilter === 'all')
+    ) {
+      for (const folder of this.getImmediateSubfolders()) {
+        const folderPathJson = ProjectUtils.escapeHtml(JSON.stringify(folder.path));
+        const safeName = ProjectUtils.escapeHtml(folder.name);
+        const count = this.getFolderFileCount(folder.path);
+        const countLabel =
+          window.i18nManager?.copy?.('{{count}} files', { count }) ?? `${count} ${count === 1 ? 'file' : 'files'}`;
+        html += `
+          <div class="subfolder-list-item"
+               data-project-folder-drop="${folderPathJson}"
+               onclick="projectManagerWindow.navigateToFolder(${folderPathJson})"
+               oncontextmenu="projectManagerWindow.showFolderContextMenu(event, ${folderPathJson})">
+            <span></span>
+            ${this.renderFolderIcon(folder, false)}
+            <div class="file-name" title="${safeName}">${safeName}</div>
+            <div class="file-size">${ProjectUtils.escapeHtml(countLabel)}</div>
+            <div class="file-date">—</div>
+            <div class="file-actions"></div>
+          </div>
+        `;
+      }
+    }
+
     filteredFiles.forEach(file => {
       const isDeleted = file.fileExists === false;
       const isSelected = this.selectedFiles && this.selectedFiles.has(file.id);
+      const isCut = this.isFileInCutClipboard(file.id);
 
       const safeFileId = ProjectUtils.escapeHtml(file.id);
       const safeFileIdJs = ProjectUtils.escapeHtml(ProjectUtils.escapeJsString(file.id));
@@ -2700,14 +3279,21 @@ class ProjectManagerWindow {
       const displayName = ProjectUtils.escapeHtml(this.getDisplayFileName(file));
 
       html += `
-                <div class="file-list-item ${isSelected ? 'selected' : ''} ${isDeleted ? 'file-deleted' : ''}"
+                <div class="file-list-item ${isSelected ? 'selected' : ''} ${isDeleted ? 'file-deleted' : ''} ${isCut ? 'cut-pending' : ''}"
                      draggable="true"
-                     onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
+                     aria-selected="${isSelected}"
+                     onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey, event.shiftKey)"
                      ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')"
                      oncontextmenu="projectManagerWindow.showFileContextMenu(event, '${safeFileIdJs}')"
                      data-file-id="${safeFileId}">
+                    <input type="checkbox" class="file-select-checkbox" ${isSelected ? 'checked' : ''}
+                           aria-label="Select ${safeFileName}"
+                           onclick="event.stopPropagation(); projectManagerWindow.toggleFileSelection('${safeFileIdJs}', event)" />
                     ${this.fileBadge(file)}
-                    <div class="file-name" title="${safeFileName}">${displayName}</div>
+                    <div class="file-list-name-wrap">
+                      <div class="file-name" title="${safeFileName}">${displayName}${isDeleted ? ' <span data-i18n-copy>(Missing)</span>' : ''}</div>
+                      ${this.renderFileFolderBadge(file)}
+                    </div>
                     <div class="file-size">${this.formatFileSize(file.size || 0)}</div>
                     <div class="file-date">${this.formatDate(file.modified)}</div>
                     ${this.fileActions(safeFileIdJs, isDeleted)}
@@ -2717,6 +3303,12 @@ class ProjectManagerWindow {
 
     fileList.innerHTML = html;
     this.updateFileCountDisplay(filteredFiles.length);
+  }
+
+  renderSortChevron(column) {
+    const normalized = this.sortBy === 'date' ? 'modified' : this.sortBy || 'name';
+    if (normalized !== column) return '';
+    return `<i class="fa-solid fa-chevron-${this.sortDirection === 'desc' ? 'down' : 'up'} sort-chevron" aria-hidden="true"></i>`;
   }
 
   /**
@@ -2729,31 +3321,72 @@ class ProjectManagerWindow {
 
     fileDetails.style.display = 'block';
 
-    const currentFiles = this.getCurrentFolderFiles();
-    const filteredFiles = this.filterFiles(currentFiles);
+    const filteredFiles = this.getVisibleOrderedFiles();
 
     if (!filteredFiles.length) return this.renderEmptyFolder(fileDetails);
+
+    const allSelected = filteredFiles.length > 0 && filteredFiles.every(file => this.selectedFiles?.has(file.id));
+    const ariaSort = col => {
+      const normalized = this.sortBy === 'date' ? 'modified' : this.sortBy || 'name';
+      if (normalized !== col) return 'none';
+      return this.sortDirection === 'desc' ? 'descending' : 'ascending';
+    };
 
     let html = `
             <div class="file-details-table-container">
                 <table class="file-details-table">
                     <thead>
                         <tr>
+                            <th>
+                              <input type="checkbox" id="detailsSelectAllCheckbox" class="details-master-check"
+                                     ${allSelected ? 'checked' : ''}
+                                     aria-label="Select all visible files"
+                                     onchange="projectManagerWindow.toggleSelectAllVisible(this.checked)" />
+                            </th>
                             <th></th>
-                            <th data-i18n-copy>Name</th>
-                            <th data-i18n-copy>Type</th>
-                            <th data-i18n-copy>File Size</th>
-                            <th data-i18n-copy>Modified</th>
+                            <th class="sortable" aria-sort="${ariaSort('name')}" onclick="projectManagerWindow.sortByColumn('name')"><span data-i18n-copy>Name</span>${this.renderSortChevron('name')}</th>
+                            <th class="sortable" aria-sort="${ariaSort('type')}" onclick="projectManagerWindow.sortByColumn('type')"><span data-i18n-copy>Type</span>${this.renderSortChevron('type')}</th>
+                            <th class="sortable" aria-sort="${ariaSort('size')}" onclick="projectManagerWindow.sortByColumn('size')"><span data-i18n-copy>File Size</span>${this.renderSortChevron('size')}</th>
+                            <th class="sortable" aria-sort="${ariaSort('modified')}" onclick="projectManagerWindow.sortByColumn('modified')"><span data-i18n-copy>Modified</span>${this.renderSortChevron('modified')}</th>
                             <th data-i18n-copy>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
         `;
 
+    if (
+      !this.isCrossFolderViewActive() &&
+      !this.searchTerm &&
+      (!this.fileTypeFilter || this.fileTypeFilter === 'all')
+    ) {
+      for (const folder of this.getImmediateSubfolders()) {
+        const folderPathJson = ProjectUtils.escapeHtml(JSON.stringify(folder.path));
+        const safeName = ProjectUtils.escapeHtml(folder.name);
+        const count = this.getFolderFileCount(folder.path);
+        const countLabel =
+          window.i18nManager?.copy?.('{{count}} files', { count }) ?? `${count} ${count === 1 ? 'file' : 'files'}`;
+        html += `
+          <tr class="subfolder-details-row"
+              data-project-folder-drop="${folderPathJson}"
+              onclick="projectManagerWindow.navigateToFolder(${folderPathJson})"
+              oncontextmenu="projectManagerWindow.showFolderContextMenu(event, ${folderPathJson})">
+            <td></td>
+            <td>${this.renderFolderIcon(folder, false)}</td>
+            <td class="file-name" title="${safeName}">${safeName}</td>
+            <td data-i18n-copy>FOLDER</td>
+            <td>${ProjectUtils.escapeHtml(countLabel)}</td>
+            <td>—</td>
+            <td></td>
+          </tr>
+        `;
+      }
+    }
+
     filteredFiles.forEach(file => {
       const fileType = this.detectFileType(file.name);
       const isSelected = this.selectedFiles && this.selectedFiles.has(file.id);
       const isDeleted = file.fileExists === false;
+      const isCut = this.isFileInCutClipboard(file.id);
 
       const safeFileId = ProjectUtils.escapeHtml(file.id);
       const safeFileIdJs = ProjectUtils.escapeHtml(ProjectUtils.escapeJsString(file.id));
@@ -2761,15 +3394,21 @@ class ProjectManagerWindow {
       const displayName = ProjectUtils.escapeHtml(this.getDisplayFileName(file));
 
       html += `
-                <tr class="${isSelected ? 'selected' : ''} ${isDeleted ? 'file-deleted' : ''}"
+                <tr class="${isSelected ? 'selected' : ''} ${isDeleted ? 'file-deleted' : ''} ${isCut ? 'cut-pending' : ''}"
                     draggable="true"
-                    onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
+                    aria-selected="${isSelected}"
+                    onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey, event.shiftKey)"
                     ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')"
                     oncontextmenu="projectManagerWindow.showFileContextMenu(event, '${safeFileIdJs}')"
                     data-file-id="${safeFileId}">
+                    <td>
+                      <input type="checkbox" class="file-select-checkbox" ${isSelected ? 'checked' : ''}
+                             aria-label="Select ${safeFileName}"
+                             onclick="event.stopPropagation(); projectManagerWindow.toggleFileSelection('${safeFileIdJs}', event)" />
+                    </td>
                     <td>${this.fileBadge(file)}</td>
                     <td class="file-name" title="${safeFileName}${isDeleted ? ' (File not found on disk)' : ''}">
-                        ${displayName}${isDeleted ? ' <span data-i18n-copy>(Missing)</span>' : ''}
+                        ${displayName}${isDeleted ? ' <span data-i18n-copy>(Missing)</span>' : ''} ${this.renderFileFolderBadge(file)}
                     </td>
                     <td>${fileType.toUpperCase()}</td>
                     <td>${this.formatFileSize(file.size || 0)}</td>
@@ -3328,8 +3967,16 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
     this.clearCatalogFileDrag();
     this.currentPath = [];
     this.searchTerm = '';
+    this.fileTypeFilter = 'all';
+    this.searchAllFolders = false;
+    this.multiSelectMode = false;
+    this.lastSelectedFileId = null;
+    this.batchMoveTargetPath = null;
+    this.pendingDeleteFileIds = [];
     const searchBox = document.getElementById('searchBox');
     if (searchBox) searchBox.value = '';
+    const filterSelect = document.getElementById('fileTypeFilter');
+    if (filterSelect) filterSelect.value = 'all';
     this.selectedFiles.clear();
     this.expandedFolders.clear();
     this.clipboard = null;
@@ -3340,8 +3987,17 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
     document.getElementById('filePreviewModal')?.remove();
     this.fileRelationships.clear();
     this.searchIndex.clear();
-    for (const id of ['createSubfolderModal', 'renameFileModal', 'addFilesModal', 'projectNotebookAssociationsModal'])
+    for (const id of [
+      'createSubfolderModal',
+      'renameFileModal',
+      'addFilesModal',
+      'projectNotebookAssociationsModal',
+      'batchMoveModal',
+      'batchRenameModal',
+      'deleteFilesModal',
+    ])
       this.closeModal(id);
+    this.updateSelectionToolbar();
   }
 
   removeProject(project) {
@@ -3505,16 +4161,218 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
       return;
     }
 
-    const pattern = await this.requestText(
-      `Batch Rename ${this.selectedFiles.size} files\n\n` +
-        'Enter rename pattern (use {n} for number, {name} for original name):\n' +
-        'Examples:\n' +
-        '• "sample_{n}.fasta" → sample_1.fasta, sample_2.fasta\n' +
-        '• "processed_{name}" → processed_original_name.ext'
-    );
+    const modal = document.getElementById('batchRenameModal');
+    if (!modal) {
+      const pattern = await this.requestText(
+        `Batch Rename ${this.selectedFiles.size} files\n\n` +
+          'Enter rename pattern (use {n} for number, {name} for original name):\n' +
+          'Examples:\n' +
+          '• "sample_{n}.fasta" → sample_1.fasta, sample_2.fasta\n' +
+          '• "processed_{name}" → processed_original_name.ext'
+      );
+      if (pattern && pattern.trim()) {
+        return this.batchRenameFiles(pattern.trim());
+      }
+      return;
+    }
 
-    if (pattern && pattern.trim()) {
-      return this.batchRenameFiles(pattern.trim());
+    const title = document.getElementById('batchRenameTitle');
+    if (title) {
+      title.textContent =
+        window.i18nManager?.copy?.('Batch Rename ({{count}} files)', { count: this.selectedFiles.size }) ??
+        `Batch Rename (${this.selectedFiles.size} files)`;
+    }
+
+    const selectedObjects = Array.from(this.selectedFiles)
+      .map(id => this.findFileById(id))
+      .filter(Boolean);
+    const eligibleSet = new Set(selectedObjects);
+    const hasDiskEligible =
+      typeof window.electronAPI?.renameFileInProject === 'function' &&
+      selectedObjects.some(file => this.isFileEligibleForDiskMutation(file, eligibleSet, this.currentProject));
+    const diskGroup = document.getElementById('batchRenameOnDiskGroup');
+    if (diskGroup) diskGroup.hidden = !hasDiskEligible;
+
+    this.setBatchRenameMode('pattern');
+    const patternInput = document.getElementById('batchRenamePatternInput');
+    if (patternInput) patternInput.value = '{name}_{n}';
+    const findInput = document.getElementById('batchRenameFindInput');
+    if (findInput) findInput.value = '';
+    const replaceInput = document.getElementById('batchRenameReplaceInput');
+    if (replaceInput) replaceInput.value = '';
+    const prefixInput = document.getElementById('batchRenamePrefixInput');
+    if (prefixInput) prefixInput.value = '';
+    const suffixInput = document.getElementById('batchRenameSuffixInput');
+    if (suffixInput) suffixInput.value = '';
+
+    this.updateBatchRenamePreview();
+    this.showModal('batchRenameModal');
+    setTimeout(() => {
+      patternInput?.focus();
+      patternInput?.select();
+    }, 50);
+  }
+
+  setBatchRenameMode(mode = 'pattern') {
+    this.batchRenameMode = mode;
+    document.querySelectorAll('#batchRenameModal [data-rename-mode]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.renameMode === mode);
+    });
+    const patternFields = document.getElementById('batchRenamePatternFields');
+    const replaceFields = document.getElementById('batchRenameReplaceFields');
+    const affixFields = document.getElementById('batchRenameAffixFields');
+    if (patternFields) patternFields.hidden = mode !== 'pattern';
+    if (replaceFields) replaceFields.hidden = mode !== 'replace';
+    if (affixFields) affixFields.hidden = mode !== 'affix';
+    this.updateBatchRenamePreview();
+  }
+
+  applyBatchRenamePatternToName(originalName, pattern, counter) {
+    const dot = originalName.lastIndexOf('.');
+    const nameWithoutExt = dot > 0 ? originalName.slice(0, dot) : originalName;
+    const extension = dot > 0 ? originalName.slice(dot + 1) : '';
+    const hasExtToken = /\{ext\}/i.test(pattern);
+
+    let newName = pattern
+      .replace(/\{n(?::(\d+))?\}/g, (_match, pad) =>
+        pad ? String(counter).padStart(Number(pad), '0') : String(counter)
+      )
+      .replace(/\{name\}/g, () => nameWithoutExt)
+      .replace(/\{ext\}/gi, () => extension);
+
+    if (!hasExtToken && !pattern.includes('.') && extension) {
+      newName += '.' + extension;
+    }
+    return newName.trim();
+  }
+
+  computeBatchRenamePlan() {
+    const files = Array.from(this.selectedFiles)
+      .map(id => this.findFileById(id))
+      .filter(Boolean);
+    const mode = this.batchRenameMode || 'pattern';
+    const pattern = document.getElementById('batchRenamePatternInput')?.value || '';
+    const findTerm = document.getElementById('batchRenameFindInput')?.value || '';
+    const replaceTerm = document.getElementById('batchRenameReplaceInput')?.value || '';
+    const caseInsensitive = Boolean(document.getElementById('batchRenameCaseInsensitive')?.checked);
+    const prefix = document.getElementById('batchRenamePrefixInput')?.value || '';
+    const suffix = document.getElementById('batchRenameSuffixInput')?.value || '';
+
+    const usedNames = new Map();
+    const entries = files.map((file, idx) => {
+      const originalName = file.name;
+      const dot = originalName.lastIndexOf('.');
+      const stem = dot > 0 ? originalName.slice(0, dot) : originalName;
+      const extWithDot = dot > 0 ? originalName.slice(dot) : '';
+      let nextName = originalName;
+
+      if (mode === 'pattern') {
+        nextName = pattern.trim()
+          ? this.applyBatchRenamePatternToName(originalName, pattern.trim(), idx + 1)
+          : originalName;
+      } else if (mode === 'replace') {
+        if (findTerm) {
+          const regex = new RegExp(ProjectUtils.escapeRegExp(findTerm), caseInsensitive ? 'gi' : 'g');
+          nextName = originalName.replace(regex, () => replaceTerm).trim();
+        }
+      } else if (mode === 'affix') {
+        nextName = `${prefix}${stem}${suffix}${extWithDot}`.trim();
+      }
+
+      const invalidChars =
+        !nextName ||
+        nextName === '.' ||
+        nextName === '..' ||
+        /[\\/]/.test(nextName) ||
+        [...nextName].some(char => char.charCodeAt(0) < 32);
+      const key = `${(file.folder || []).join('/')}/${nextName.toLowerCase()}`;
+      usedNames.set(key, (usedNames.get(key) || 0) + 1);
+      return { file, originalName, nextName, key, invalid: invalidChars };
+    });
+
+    for (const entry of entries) {
+      if (usedNames.get(entry.key) > 1) {
+        entry.invalid = true;
+        entry.duplicate = true;
+      }
+    }
+    return entries;
+  }
+
+  updateBatchRenamePreview() {
+    const preview = document.getElementById('batchRenamePreview');
+    const confirmBtn = document.getElementById('confirmBatchRenameBtn');
+    if (!preview) return;
+    const plan = this.computeBatchRenamePlan();
+    const hasInvalid = plan.some(entry => entry.invalid);
+    const hasChange = plan.some(entry => entry.nextName !== entry.originalName);
+
+    preview.innerHTML = plan
+      .map(entry => {
+        const changed = entry.nextName !== entry.originalName;
+        const cls = entry.invalid ? 'invalid' : changed ? 'changed' : '';
+        const suffix = entry.duplicate ? ' (duplicate)' : entry.invalid ? ' (invalid)' : '';
+        return `<div class="batch-rename-row">
+          <span class="rename-old" title="${ProjectUtils.escapeHtml(entry.originalName)}">${ProjectUtils.escapeHtml(entry.originalName)}</span>
+          <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          <span class="rename-new ${cls}" title="${ProjectUtils.escapeHtml(entry.nextName)}">${ProjectUtils.escapeHtml(entry.nextName || '—')}${suffix}</span>
+        </div>`;
+      })
+      .join('');
+
+    if (confirmBtn) confirmBtn.disabled = hasInvalid || !hasChange;
+  }
+
+  async confirmBatchRenameFromModal() {
+    if (!this.currentProject) return;
+    const plan = this.computeBatchRenamePlan();
+    if (!plan.length || plan.some(entry => entry.invalid)) {
+      this.showNotification('Fix invalid or duplicate file names before applying', 'warning');
+      return;
+    }
+    const changed = plan.filter(entry => entry.nextName !== entry.originalName);
+    if (!changed.length) {
+      this.closeModal('batchRenameModal');
+      return;
+    }
+
+    const renameOnDisk = Boolean(document.getElementById('batchRenameOnDiskCheckbox')?.checked);
+    const changedSet = new Set(changed.map(entry => entry.file));
+    let renamedCount = 0;
+    const failures = [];
+
+    for (const { file, nextName } of changed) {
+      const canRenameOnDisk =
+        renameOnDisk &&
+        typeof window.electronAPI?.renameFileInProject === 'function' &&
+        this.isFileEligibleForDiskMutation(file, changedSet, this.currentProject);
+
+      if (canRenameOnDisk) {
+        const absPath = this.getFileAbsolutePath(file, this.currentProject);
+        try {
+          const res = await window.electronAPI.renameFileInProject(absPath, nextName);
+          if (!res?.success || !res.newPath) {
+            failures.push({ file, error: res?.error || 'Could not rename file on disk' });
+            continue;
+          }
+          this.applyRenamedDiskPath(file, res.newPath, nextName);
+          renamedCount++;
+        } catch (error) {
+          failures.push({ file, error: error.message });
+        }
+      } else {
+        file.name = nextName;
+        file.modified = new Date().toISOString();
+        renamedCount++;
+      }
+    }
+
+    this.closeModal('batchRenameModal');
+    if (renamedCount > 0) {
+      await this.persistProjectEdit(`Batch renamed ${renamedCount} files`);
+    }
+    if (failures.length > 0) {
+      this.showNotification(`Failed to rename ${failures.length} file(s): ${failures[0].error}`, 'warning');
     }
   }
 
@@ -3525,18 +4383,7 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     Array.from(this.selectedFiles).forEach(fileId => {
       const file = this.findFileById(fileId);
       if (file) {
-        const originalName = file.name;
-        const dot = originalName.lastIndexOf('.');
-        const nameWithoutExt = dot > 0 ? originalName.slice(0, dot) : originalName;
-        const extension = dot > 0 ? originalName.slice(dot + 1) : '';
-
-        let newName = pattern.replace(/{n}/g, counter).replace(/{name}/g, () => nameWithoutExt);
-
-        if (!pattern.includes('.') && extension) {
-          newName += '.' + extension;
-        }
-
-        file.name = newName;
+        file.name = this.applyBatchRenamePatternToName(file.name, pattern, counter);
         file.modified = new Date().toISOString();
         renamedCount++;
         counter++;
@@ -3554,27 +4401,125 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
       return;
     }
 
-    if (!this.currentProject.folders || this.currentProject.folders.length === 0) {
-      this.showNotification('No folders available. Create folders first.', 'warning');
+    const modal = document.getElementById('batchMoveModal');
+    if (!modal) {
+      if (!this.currentProject.folders || this.currentProject.folders.length === 0) {
+        this.showNotification('No folders available. Create folders first.', 'warning');
+        return;
+      }
+      const folderOptions = this.currentProject.folders
+        .map(folder => `${folder.name} (${folder.path.join('/')})`)
+        .join('\n');
+      const choice = await this.requestText(
+        `Batch Move ${this.selectedFiles.size} files\n\n` +
+          `Available folders:\n${folderOptions}\n\n` +
+          'Enter the target folder path shown in parentheses:'
+      );
+      if (choice && choice.trim()) {
+        return this.batchMoveFiles(choice.trim());
+      }
       return;
     }
 
-    const folderOptions = this.currentProject.folders
-      .map(folder => `${folder.name} (${folder.path.join('/')})`)
-      .join('\n');
+    const summary = document.getElementById('batchMoveSummary');
+    if (summary) {
+      summary.textContent =
+        window.i18nManager?.copy?.('Choose a destination folder for {{count}} selected file(s):', {
+          count: this.selectedFiles.size,
+        }) ?? `Choose a destination folder for ${this.selectedFiles.size} selected file(s):`;
+    }
 
-    const choice = await this.requestText(
-      `Batch Move ${this.selectedFiles.size} files\n\n` +
-        `Available folders:\n${folderOptions}\n\n` +
-        'Enter the target folder path shown in parentheses:'
+    this.batchMoveTargetPath = this.currentPath.slice();
+    const searchInput = document.getElementById('batchMoveFolderSearch');
+    if (searchInput) searchInput.value = '';
+    const newFolderInput = document.getElementById('batchMoveNewFolderName');
+    if (newFolderInput) newFolderInput.value = '';
+
+    this.renderBatchMoveFolderList();
+    this.showModal('batchMoveModal');
+    setTimeout(() => searchInput?.focus(), 50);
+  }
+
+  renderBatchMoveFolderList() {
+    const list = document.getElementById('batchMoveFolderList');
+    if (!list || !this.currentProject) return;
+    const query = (document.getElementById('batchMoveFolderSearch')?.value || '').trim().toLowerCase();
+    const rootCount = this.currentProject.files.filter(f => !f.folder || f.folder.length === 0).length;
+    const entries = [
+      {
+        name: `${this.currentProject.name} (Root)`,
+        path: [],
+        depth: 0,
+        iconHtml: '<i class="fa-solid fa-layer-group" aria-hidden="true"></i>',
+        count: rootCount,
+      },
+      ...(this.currentProject.folders || [])
+        .filter(folder => Array.isArray(folder?.path) && folder.path.length > 0)
+        .slice()
+        .sort((a, b) => a.path.join('/').localeCompare(b.path.join('/')))
+        .map(folder => ({
+          name: folder.name,
+          path: folder.path,
+          depth: folder.path.length,
+          iconHtml: this.renderFolderIcon(folder, false),
+          count: this.getFolderFileCount(folder.path),
+        })),
+    ].filter(
+      entry => !query || entry.name.toLowerCase().includes(query) || entry.path.join('/').toLowerCase().includes(query)
     );
 
-    if (choice && choice.trim()) {
-      return this.batchMoveFiles(choice.trim());
+    list.innerHTML = entries
+      .map(entry => {
+        const isSelected =
+          Array.isArray(this.batchMoveTargetPath) && this.arraysEqual(this.batchMoveTargetPath, entry.path);
+        const pathJson = ProjectUtils.escapeHtml(JSON.stringify(entry.path));
+        const pathLabel = entry.path.length ? `/${entry.path.join('/')}` : '/';
+        return `<button type="button" class="folder-picker-item ${isSelected ? 'selected' : ''}" role="option" aria-selected="${isSelected}"
+                  style="padding-left: ${10 + entry.depth * 16}px"
+                  onclick="projectManagerWindow.selectBatchMoveFolder(${pathJson})">
+          ${entry.iconHtml}
+          <span class="file-name">${ProjectUtils.escapeHtml(entry.name)}</span>
+          <span class="folder-picker-path">${ProjectUtils.escapeHtml(pathLabel)}</span>
+          <span class="folder-picker-count">${entry.count}</span>
+        </button>`;
+      })
+      .join('');
+  }
+
+  selectBatchMoveFolder(folderPath) {
+    this.batchMoveTargetPath = Array.isArray(folderPath) ? folderPath.slice() : [];
+    this.renderBatchMoveFolderList();
+  }
+
+  async createFolderInMoveModal() {
+    const input = document.getElementById('batchMoveNewFolderName');
+    const name = input?.value?.trim();
+    if (!name || !this.currentProject) return;
+    if (!this.validFolderName(name)) return;
+    const parent = Array.isArray(this.batchMoveTargetPath) ? this.batchMoveTargetPath.slice() : [];
+    const created = await this.createProjectFolder(parent, name, '📁', '');
+    if (created) {
+      if (input) input.value = '';
+      this.batchMoveTargetPath = [...parent, name.toLowerCase()];
+      this.renderBatchMoveFolderList();
     }
   }
 
+  async confirmBatchMoveFromModal() {
+    if (!this.currentProject || !Array.isArray(this.batchMoveTargetPath)) return;
+    const targetPath = this.batchMoveTargetPath.slice();
+    const files = Array.from(this.selectedFiles)
+      .map(id => this.findFileById(id))
+      .filter(Boolean);
+    this.closeModal('batchMoveModal');
+    if (!files.length) return false;
+    return this.moveFilesToFolder(files, targetPath, { project: this.currentProject });
+  }
+
   batchMoveFiles(targetFolderName) {
+    if (targetFolderName === '/' || targetFolderName === '') {
+      return this.moveSelectedFiles({ name: '/', path: [] });
+    }
     const matches = this.currentProject.folders.filter(f => f.name === targetFolderName);
     const targetFolder =
       this.currentProject.folders.find(f => f.path.join('/') === targetFolderName.toLowerCase()) ||
@@ -3587,20 +4532,211 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     return this.moveSelectedFiles(targetFolder);
   }
 
-  moveSelectedFiles(targetFolder) {
-    let movedCount = 0;
-    Array.from(this.selectedFiles).forEach(fileId => {
-      const file = this.findFileById(fileId);
-      if (file) {
-        file.folder = targetFolder.path.slice();
-        file.modified = new Date().toISOString();
-        movedCount++;
-      }
+  async moveSelectedFiles(targetFolder) {
+    if (!this.currentProject || !targetFolder || !Array.isArray(targetFolder.path)) return false;
+    const files = Array.from(this.selectedFiles)
+      .map(id => this.findFileById(id))
+      .filter(Boolean);
+    if (!files.length) return false;
+    return this.moveFilesToFolder(files, targetFolder.path.slice(), {
+      project: this.currentProject,
+      treatAlreadyInFolderAsSuccess: true,
     });
+  }
 
-    if (movedCount > 0) {
-      return this.persistProjectEdit(`Batch moved ${movedCount} files to "${targetFolder.name}"`);
+  isFileEligibleForDiskMutation(file, excludedFiles = new Set([file]), project = this.currentProject) {
+    if (!file || !project) return false;
+    const absPath = this.getFileAbsolutePath(file, project);
+    return (
+      file.locationKind !== 'external' &&
+      Boolean(absPath) &&
+      this.isPathInsideProjectDir(absPath, project) &&
+      !this.isFilePathSharedOutsideSet(absPath, excludedFiles, project)
+    );
+  }
+
+  applyRenamedDiskPath(file, newAbsPath, newName) {
+    const project = this.currentProject;
+    const wasAbsolute =
+      typeof file.path === 'string' && (file.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(file.path));
+    if (wasAbsolute) {
+      file.path = newAbsPath;
+    } else if (project?.dataFolderPath) {
+      const normRoot = String(project.dataFolderPath).replace(/\\/g, '/').replace(/\/+$/, '') + '/';
+      const normNew = String(newAbsPath).replace(/\\/g, '/');
+      file.path = normNew.startsWith(normRoot) ? normNew.slice(normRoot.length) : newAbsPath;
+    } else {
+      file.path = newAbsPath;
     }
+    if (file.absolutePath) file.absolutePath = newAbsPath;
+    file.name = newName;
+    file.modified = new Date().toISOString();
+  }
+
+  showDeleteFilesModal(fileIds) {
+    if (!this.currentProject) return;
+    const files = fileIds.map(id => this.findFileById(id)).filter(Boolean);
+    if (!files.length) return;
+
+    this.pendingDeleteFileIds = files.map(f => f.id);
+    const fileSet = new Set(files);
+    const totalSize = files.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+    const hasTrashApi = typeof window.electronAPI?.trashPhysicalFile === 'function';
+    const hasDeleteApi = typeof window.electronAPI?.deletePhysicalFile === 'function';
+    const diskEligible =
+      hasTrashApi || hasDeleteApi
+        ? files.filter(file => this.isFileEligibleForDiskMutation(file, fileSet, this.currentProject))
+        : [];
+
+    const title = document.getElementById('deleteFilesModalTitle');
+    if (title) {
+      title.textContent =
+        files.length === 1
+          ? (window.i18nManager?.copy?.('Delete File') ?? 'Delete File')
+          : (window.i18nManager?.copy?.('Delete {{count}} Files', { count: files.length }) ??
+            `Delete ${files.length} Files`);
+    }
+    const summary = document.getElementById('deleteFilesModalSummary');
+    if (summary) {
+      const sizeText = this.formatFileSize(totalSize);
+      summary.textContent =
+        window.i18nManager?.copy?.('{{count}} file(s) selected ({{size}} total).', {
+          count: files.length,
+          size: sizeText,
+        }) ?? `${files.length} file(s) selected (${sizeText} total).`;
+    }
+
+    const list = document.getElementById('deleteFilesPreviewList');
+    if (list) {
+      const maxShown = 25;
+      const rows = files.slice(0, maxShown).map(file => {
+        const eligible = diskEligible.includes(file);
+        const missing = file.fileExists === false;
+        const badgeClass = missing ? 'missing' : eligible ? 'internal' : '';
+        const badgeText = missing
+          ? (window.i18nManager?.copy?.('Missing') ?? 'Missing')
+          : eligible
+            ? (window.i18nManager?.copy?.('Project file') ?? 'Project file')
+            : (window.i18nManager?.copy?.('Reference') ?? 'Reference');
+        return `<div class="delete-file-row">
+          ${this.fileBadge(file)}
+          <span class="file-name" title="${ProjectUtils.escapeHtml(file.name)}">${ProjectUtils.escapeHtml(file.name)}</span>
+          <span class="file-origin-badge ${badgeClass}">${ProjectUtils.escapeHtml(badgeText)}</span>
+          <span class="file-size">${this.formatFileSize(file.size || 0)}</span>
+        </div>`;
+      });
+      if (files.length > maxShown) {
+        const moreText =
+          window.i18nManager?.copy?.('...and {{count}} more file(s)', { count: files.length - maxShown }) ??
+          `...and ${files.length - maxShown} more file(s)`;
+        rows.push(
+          `<div class="delete-file-row"><span class="file-size">${ProjectUtils.escapeHtml(moreText)}</span></div>`
+        );
+      }
+      list.innerHTML = rows.join('');
+    }
+
+    const diskGroup = document.getElementById('deleteFilesDiskOptionGroup');
+    const diskTitle = document.getElementById('deleteFilesDiskOptionTitle');
+    const diskHint = document.getElementById('deleteFilesDiskOptionHint');
+    if (diskGroup) {
+      diskGroup.hidden = diskEligible.length === 0;
+      const catalogRadio = diskGroup.querySelector('input[value="catalog"]');
+      if (catalogRadio) catalogRadio.checked = true;
+    }
+    if (diskTitle) {
+      diskTitle.textContent = hasTrashApi
+        ? (window.i18nManager?.copy?.('Remove from project and move eligible files to Trash') ??
+          'Remove from project and move eligible files to Trash')
+        : (window.i18nManager?.copy?.('Remove from project and permanently delete eligible files from disk') ??
+          'Remove from project and permanently delete eligible files from disk');
+    }
+    if (diskHint) {
+      const refOnlyCount = files.length - diskEligible.length;
+      diskHint.textContent =
+        refOnlyCount > 0
+          ? (window.i18nManager?.copy?.(
+              '{{diskCount}} project-owned file(s) will be removed from disk; {{refCount}} external/shared reference(s) will stay on disk.',
+              { diskCount: diskEligible.length, refCount: refOnlyCount }
+            ) ??
+            `${diskEligible.length} project-owned file(s) will be removed from disk; ${refOnlyCount} external/shared reference(s) will stay on disk.`)
+          : (window.i18nManager?.copy?.('{{diskCount}} project-owned file(s) will be removed from disk.', {
+              diskCount: diskEligible.length,
+            }) ?? `${diskEligible.length} project-owned file(s) will be removed from disk.`);
+    }
+
+    this.showModal('deleteFilesModal');
+  }
+
+  async confirmDeleteFilesFromModal() {
+    const project = this.currentProject;
+    const ids = (this.pendingDeleteFileIds || []).slice();
+    this.pendingDeleteFileIds = [];
+    const mode = document.querySelector('#deleteFilesModal input[name="deleteFilesMode"]:checked')?.value || 'catalog';
+    this.closeModal('deleteFilesModal');
+
+    if (!project || !ids.length) return false;
+    const files = ids.map(id => project.files.find(f => f.id === id)).filter(Boolean);
+    if (!files.length) return false;
+
+    const deleteFromDisk = mode === 'disk';
+    const fileSet = new Set(files);
+    const removedSet = new Set();
+    let diskRemovedCount = 0;
+    const failures = [];
+
+    for (const file of files) {
+      const canDeleteOnDisk = deleteFromDisk && this.isFileEligibleForDiskMutation(file, fileSet, project);
+      if (canDeleteOnDisk) {
+        const absPath = this.getFileAbsolutePath(file, project);
+        try {
+          const remover = window.electronAPI?.trashPhysicalFile || window.electronAPI?.deletePhysicalFile;
+          if (!remover) throw new Error('Disk deletion API unavailable');
+          const res = await remover(absPath);
+          if (!res?.success) {
+            failures.push({ file, error: res?.error || 'Could not remove file on disk' });
+            continue;
+          }
+          diskRemovedCount++;
+          removedSet.add(file);
+        } catch (error) {
+          failures.push({ file, error: error.message });
+        }
+      } else {
+        removedSet.add(file);
+      }
+    }
+
+    if (!removedSet.size) {
+      const reason = failures[0]?.error ? `: ${failures[0].error}` : '';
+      this.showNotification(`Failed to delete file(s)${reason}`, 'error');
+      return false;
+    }
+
+    project.files = project.files.filter(entry => !removedSet.has(entry));
+    if (this.currentProject === project) {
+      for (const file of removedSet) this.selectedFiles.delete(file.id);
+      if (this.lastSelectedFileId && !this.selectedFiles.has(this.lastSelectedFileId)) {
+        this.lastSelectedFileId = null;
+      }
+    }
+
+    const message =
+      diskRemovedCount > 0
+        ? (window.i18nManager?.copy?.('Deleted {{count}} file(s) ({{disk}} moved to Trash/disk)', {
+            count: removedSet.size,
+            disk: diskRemovedCount,
+          }) ?? `Deleted ${removedSet.size} file(s) (${diskRemovedCount} moved to Trash/disk)`)
+        : (window.i18nManager?.copy?.('Removed {{count}} file(s) from project', { count: removedSet.size }) ??
+          `Removed ${removedSet.size} file(s) from project`);
+
+    const saved = await this.persistProjectEdit(message, project);
+    this.updateSelectionToolbar();
+    this.syncMenuState();
+    if (failures.length > 0) {
+      this.showNotification(`Failed to delete ${failures.length} file(s): ${failures[0].error}`, 'warning');
+    }
+    return saved;
   }
 
   async batchDeleteFiles(deadline = Infinity) {
@@ -3623,9 +4759,13 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
       this.currentProject.files = this.currentProject.files.filter(file => !this.selectedFiles.has(file.id));
       const deletedCount = before - this.currentProject.files.length;
       this.selectedFiles.clear();
+      this.lastSelectedFileId = null;
 
       if (deletedCount > 0) {
-        return this.persistProjectEdit(`Removed ${deletedCount} files from project`);
+        const saved = await this.persistProjectEdit(`Removed ${deletedCount} files from project`);
+        this.updateSelectionToolbar();
+        this.syncMenuState();
+        return saved;
       }
     }
   }
@@ -4180,13 +5320,24 @@ System Information:
 
   static CATALOG_DRAG_TYPE = 'application/x-codexomics-project-catalog-drag';
 
+  clearCatalogDragExpandTimer() {
+    if (this.catalogDragExpandTimer) {
+      clearTimeout(this.catalogDragExpandTimer);
+      this.catalogDragExpandTimer = null;
+    }
+    this.catalogDragExpandKey = null;
+  }
+
   clearCatalogDropHighlight() {
     this.catalogDropHighlight?.classList.remove('catalog-drop-target');
     this.catalogDropHighlight = null;
+    this.clearCatalogDragExpandTimer();
   }
 
   clearCatalogFileDrag() {
     this.clearCatalogDropHighlight();
+    document.querySelectorAll('[data-file-id].dragging').forEach(el => el.classList.remove('dragging'));
+    document.querySelectorAll('.catalog-drag-ghost').forEach(el => el.remove());
     this.catalogFileDrag = null;
   }
 
@@ -4238,6 +5389,30 @@ System Information:
       event.dataTransfer.setData(ProjectManagerWindow.CATALOG_DRAG_TYPE, nonce);
       event.dataTransfer.effectAllowed = 'move';
       this.catalogFileDrag = { project, nonce, files };
+
+      const draggedIds = new Set(files.map(entry => entry.id));
+      document.querySelectorAll('[data-file-id]').forEach(el => {
+        if (draggedIds.has(el.dataset.fileId)) el.classList.add('dragging');
+      });
+
+      if (typeof event.dataTransfer.setDragImage === 'function' && document.body) {
+        const ghost = document.createElement('div');
+        ghost.className = 'catalog-drag-ghost';
+        const label =
+          files.length === 1
+            ? files[0].name
+            : (window.i18nManager?.copy?.('Moving {{count}} files', { count: files.length }) ??
+              `Moving ${files.length} files`);
+        ghost.innerHTML = `<i class="fa-solid fa-file-export" aria-hidden="true"></i><span></span>`;
+        ghost.querySelector('span').textContent = label;
+        document.body.appendChild(ghost);
+        try {
+          event.dataTransfer.setDragImage(ghost, 14, 14);
+        } catch {
+          // Ignore environments that disallow custom drag images
+        }
+        setTimeout(() => ghost.remove(), 0);
+      }
     } catch {
       event.preventDefault();
       this.clearCatalogFileDrag();
@@ -4287,11 +5462,32 @@ System Information:
     event.preventDefault();
     event.stopPropagation();
     const destination = event.isTrusted ? this.catalogDropDestination(event, zone) : null;
-    this.clearCatalogDropHighlight();
+    const prevKey = this.catalogDragExpandKey;
+    const nextKey = destination?.path?.length ? destination.path.join('/') : null;
+    this.catalogDropHighlight?.classList.remove('catalog-drop-target');
+    this.catalogDropHighlight = null;
+    if (prevKey !== nextKey) this.clearCatalogDragExpandTimer();
+
     event.dataTransfer.dropEffect = destination ? 'move' : 'none';
     if (destination) {
       this.catalogDropHighlight = destination.row;
       destination.row.classList.add('catalog-drop-target');
+
+      // Auto-expand collapsed sidebar folders when hovering during a file drag
+      if (
+        nextKey &&
+        destination.row.closest?.('#projectTree') &&
+        !this.expandedFolders.has(nextKey) &&
+        !this.catalogDragExpandTimer
+      ) {
+        this.catalogDragExpandKey = nextKey;
+        this.catalogDragExpandTimer = setTimeout(() => {
+          this.catalogDragExpandTimer = null;
+          if (!this.catalogFileDrag) return;
+          this.expandedFolders.add(nextKey);
+          this.renderProjectTree();
+        }, 650);
+      }
     }
   }
 
@@ -4321,6 +5517,134 @@ System Information:
       }
     }
     return false;
+  }
+
+  async moveFilesToFolder(
+    fileList,
+    destinationPath,
+    { project = this.currentProject, treatAlreadyInFolderAsSuccess = false } = {}
+  ) {
+    if (!project || !Array.isArray(destinationPath)) return false;
+    const changed = fileList.filter(file => !this.arraysEqual(file.folder || [], destinationPath));
+    if (!changed.length) {
+      this.showNotification('Files are already in this folder.', 'info');
+      return treatAlreadyInFolderAsSuccess;
+    }
+
+    const changedFileSet = new Set(changed);
+    const targetFolderPath = destinationPath.join('/');
+    const modified = new Date().toISOString();
+    let movedCount = 0;
+    let movedOnDiskCount = 0;
+    let catalogOnlyCount = 0;
+    const movedFiles = [];
+    const failures = [];
+
+    for (const file of changed) {
+      const currentAbsPath = this.getFileAbsolutePath(file, project);
+      const shouldMoveOnDisk =
+        file.locationKind !== 'external' &&
+        Boolean(currentAbsPath) &&
+        this.isPathInsideProjectDir(currentAbsPath, project) &&
+        !this.isFilePathSharedOutsideSet(currentAbsPath, changedFileSet, project) &&
+        typeof window.electronAPI?.moveFileInProject === 'function';
+
+      if (shouldMoveOnDisk) {
+        let moveResult;
+        try {
+          moveResult = await window.electronAPI.moveFileInProject(currentAbsPath, project.id, targetFolderPath);
+        } catch (error) {
+          failures.push({ file, error: error.message });
+          continue;
+        }
+        if (!moveResult?.success || !moveResult.newPath) {
+          failures.push({ file, error: moveResult?.error || 'Could not move file on disk' });
+          continue;
+        }
+
+        const wasAbsolute =
+          typeof file.path === 'string' && (file.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(file.path));
+        if (wasAbsolute) {
+          file.path = moveResult.newPath;
+        } else if (moveResult.relativePath) {
+          file.path = moveResult.relativePath;
+        } else {
+          file.path = moveResult.newPath;
+        }
+        if (file.absolutePath) {
+          file.absolutePath = moveResult.newPath;
+        }
+        if (moveResult.fileName && moveResult.fileName !== file.name) {
+          file.name = moveResult.fileName;
+        }
+        file.folder = destinationPath.slice();
+        file.modified = modified;
+        movedCount++;
+        movedFiles.push(file);
+        if (moveResult.moved !== false) {
+          movedOnDiskCount++;
+        } else {
+          catalogOnlyCount++;
+        }
+      } else {
+        file.folder = destinationPath.slice();
+        file.modified = modified;
+        movedCount++;
+        movedFiles.push(file);
+        catalogOnlyCount++;
+      }
+    }
+
+    if (!movedCount) {
+      const reason = failures[0]?.error ? ` ${failures[0].error}` : '';
+      this.showNotification(`Failed to move file(s).${reason}`, 'error');
+      return false;
+    }
+
+    if (destinationPath.length) this.expandedFolders.add(destinationPath.join('/'));
+
+    // Clear moved files from selection if they moved out of the currently viewed folder
+    if (project === this.currentProject && !this.arraysEqual(this.currentPath, destinationPath)) {
+      for (const file of movedFiles) {
+        this.selectedFiles.delete(file.id);
+      }
+      if (this.lastSelectedFileId && !this.selectedFiles.has(this.lastSelectedFileId)) {
+        this.lastSelectedFileId = null;
+      }
+    }
+
+    let message;
+    if (movedOnDiskCount > 0 && catalogOnlyCount === 0) {
+      message =
+        window.i18nManager?.copy?.('Moved {{count}} file(s) to the target folder', {
+          count: movedOnDiskCount,
+        }) ?? `Moved ${movedOnDiskCount} file(s) to the target folder`;
+    } else if (movedOnDiskCount > 0 && catalogOnlyCount > 0) {
+      message =
+        window.i18nManager?.copy?.('Moved {{moved}} file(s) on disk and updated {{catalog}} reference(s)', {
+          moved: movedOnDiskCount,
+          catalog: catalogOnlyCount,
+        }) ?? `Moved ${movedOnDiskCount} file(s) on disk and updated ${catalogOnlyCount} reference(s)`;
+    } else {
+      message =
+        window.i18nManager?.copy?.('Moved {{count}} file(s) in the project (disk paths unchanged)', {
+          count: movedCount,
+        }) ?? `Moved ${movedCount} file(s) in the project (disk paths unchanged)`;
+    }
+
+    let saved = false;
+    try {
+      saved = await this.persistProjectEdit(message, project);
+    } catch {
+      // The local edits stay available, as with other unsaved catalog edits.
+    }
+    this.updateSelectionToolbar();
+    this.syncMenuState();
+    if (failures.length > 0) {
+      this.showNotification(`Failed to move ${failures.length} file(s): ${failures[0].error}`, 'warning');
+    }
+    if (!saved) this.showNotification('Move is unsaved. Use Save to retry.', 'warning');
+    return saved;
   }
 
   async finishCatalogFileDrag(event, zone) {
@@ -4361,111 +5685,11 @@ System Information:
       return false;
     }
 
-    const changed = session.files.filter(({ folder }) => !this.arraysEqual(folder, destination.path));
-    if (!changed.length) {
-      this.showNotification('Files are already in this folder.', 'info');
-      return false;
-    }
-
-    const changedFileSet = new Set(changed.map(({ file }) => file));
-    const targetFolderPath = destination.path.join('/');
-    const modified = new Date().toISOString();
-    let movedCount = 0;
-    let movedOnDiskCount = 0;
-    let catalogOnlyCount = 0;
-    const failures = [];
-
-    for (const { file } of changed) {
-      const currentAbsPath = this.getFileAbsolutePath(file, session.project);
-      const shouldMoveOnDisk =
-        file.locationKind !== 'external' &&
-        Boolean(currentAbsPath) &&
-        this.isPathInsideProjectDir(currentAbsPath, session.project) &&
-        !this.isFilePathSharedOutsideSet(currentAbsPath, changedFileSet, session.project) &&
-        typeof window.electronAPI?.moveFileInProject === 'function';
-
-      if (shouldMoveOnDisk) {
-        let moveResult;
-        try {
-          moveResult = await window.electronAPI.moveFileInProject(currentAbsPath, session.project.id, targetFolderPath);
-        } catch (error) {
-          failures.push({ file, error: error.message });
-          continue;
-        }
-        if (!moveResult?.success || !moveResult.newPath) {
-          failures.push({ file, error: moveResult?.error || 'Could not move file on disk' });
-          continue;
-        }
-
-        const wasAbsolute =
-          typeof file.path === 'string' && (file.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(file.path));
-        if (wasAbsolute) {
-          file.path = moveResult.newPath;
-        } else if (moveResult.relativePath) {
-          file.path = moveResult.relativePath;
-        } else {
-          file.path = moveResult.newPath;
-        }
-        if (file.absolutePath) {
-          file.absolutePath = moveResult.newPath;
-        }
-        if (moveResult.fileName && moveResult.fileName !== file.name) {
-          file.name = moveResult.fileName;
-        }
-        file.folder = destination.path.slice();
-        file.modified = modified;
-        movedCount++;
-        if (moveResult.moved !== false) {
-          movedOnDiskCount++;
-        } else {
-          catalogOnlyCount++;
-        }
-      } else {
-        file.folder = destination.path.slice();
-        file.modified = modified;
-        movedCount++;
-        catalogOnlyCount++;
-      }
-    }
-
-    if (!movedCount) {
-      const reason = failures[0]?.error ? ` ${failures[0].error}` : '';
-      this.showNotification(`Failed to move file(s).${reason}`, 'error');
-      return false;
-    }
-
-    if (destination.path.length) this.expandedFolders.add(destination.path.join('/'));
-
-    let message;
-    if (movedOnDiskCount > 0 && catalogOnlyCount === 0) {
-      message =
-        window.i18nManager?.copy?.('Moved {{count}} file(s) to the target folder', {
-          count: movedOnDiskCount,
-        }) ?? `Moved ${movedOnDiskCount} file(s) to the target folder`;
-    } else if (movedOnDiskCount > 0 && catalogOnlyCount > 0) {
-      message =
-        window.i18nManager?.copy?.('Moved {{moved}} file(s) on disk and updated {{catalog}} reference(s)', {
-          moved: movedOnDiskCount,
-          catalog: catalogOnlyCount,
-        }) ?? `Moved ${movedOnDiskCount} file(s) on disk and updated ${catalogOnlyCount} reference(s)`;
-    } else {
-      message =
-        window.i18nManager?.copy?.('Moved {{count}} file(s) in the project (disk paths unchanged)', {
-          count: movedCount,
-        }) ?? `Moved ${movedCount} file(s) in the project (disk paths unchanged)`;
-    }
-
-    let saved = false;
-    try {
-      saved = await this.persistProjectEdit(message, session.project);
-    } catch {
-      // The local edits stay available, as with other unsaved catalog edits.
-    }
-    if (failures.length > 0) {
-      this.showNotification(`Failed to move ${failures.length} file(s): ${failures[0].error}`, 'warning');
-    }
-    if (!saved) this.showNotification('Move is unsaved. Use Save to retry.', 'warning');
-    return saved;
+    return this.moveFilesToFolder(
+      session.files.map(entry => entry.file),
+      destination.path,
+      { project: session.project }
+    );
   }
 
   /**
@@ -5691,13 +6915,183 @@ Built with ❤️ for the bioinformatics community.
   }
 
   /**
-   * File context menu
+   * File context menu (single- and multi-selection aware)
    */
   showFileContextMenu(event, fileId) {
     event.preventDefault();
     this.currentContextFileId = fileId;
+
+    if (!this.selectedFiles.has(fileId)) {
+      this.selectedFiles.clear();
+      this.selectedFiles.add(fileId);
+      this.lastSelectedFileId = fileId;
+      this.updateFileCardSelection();
+      this.updateStatusBar();
+      this.syncMenuState();
+    }
+
     const menu = document.getElementById('fileContextMenu');
+    if (!menu) return;
+
+    const count = this.selectedFiles.size;
+    const isMulti = count > 1;
+    const header = document.getElementById('fileContextMenuHeader');
+    if (header) {
+      header.hidden = !isMulti;
+      if (isMulti) {
+        header.textContent =
+          window.i18nManager?.copy?.('{{count}} files selected', { count }) ?? `${count} files selected`;
+      }
+    }
+
+    menu.querySelectorAll('[data-single-only]').forEach(el => {
+      el.hidden = isMulti;
+    });
+
+    const setLabel = (id, singleText, multiSource) => {
+      const span = document.querySelector(`#${id} span`);
+      if (!span) return;
+      span.textContent = isMulti
+        ? (window.i18nManager?.copy?.(multiSource, { count }) ?? multiSource.replace('{{count}}', count))
+        : (window.i18nManager?.copy?.(singleText) ?? singleText);
+    };
+    setLabel('fileContextOpenItem', 'Open in Genome Viewer', 'Open {{count}} Files');
+    setLabel('fileContextMoveItem', 'Move to Folder...', 'Move {{count}} Files to...');
+    setLabel('fileContextCutItem', 'Cut', 'Cut {{count}} Files');
+    setLabel('fileContextCopyItem', 'Copy', 'Copy {{count}} Files');
+    setLabel('fileContextDuplicateItem', 'Duplicate', 'Duplicate {{count}} Files');
+    setLabel('fileContextRenameItem', 'Rename', 'Batch Rename {{count}} Files...');
+    setLabel('fileContextCopyPathItem', 'Copy File Path', 'Copy {{count}} File Paths');
+    setLabel('fileContextDeleteItem', 'Delete', 'Delete {{count}} Files...');
+
     this.showContextMenu(menu, event);
+  }
+
+  getContextFileIds() {
+    if (this.currentContextFileId && this.selectedFiles.has(this.currentContextFileId)) {
+      return Array.from(this.selectedFiles);
+    }
+    return this.currentContextFileId ? [this.currentContextFileId] : [];
+  }
+
+  openContextFiles() {
+    const ids = this.getContextFileIds();
+    if (ids.length > 1) return this.openSelectedFiles();
+    if (ids.length === 1) return this.openFileInMainWindow(ids[0]);
+  }
+
+  moveContextFiles() {
+    const ids = this.getContextFileIds();
+    if (!ids.length) return;
+    if (!this.selectedFiles.has(ids[0])) {
+      this.selectedFiles = new Set(ids);
+      this.updateFileCardSelection();
+    }
+    return this.showBatchMoveDialog();
+  }
+
+  cutContextFiles() {
+    const ids = this.getContextFileIds();
+    if (!ids.length) return;
+    this.selectedFiles = new Set(ids);
+    this.cutSelectedFiles();
+  }
+
+  copyContextFiles() {
+    const ids = this.getContextFileIds();
+    if (!ids.length) return;
+    this.selectedFiles = new Set(ids);
+    this.copySelectedFiles();
+  }
+
+  duplicateContextFiles() {
+    const ids = this.getContextFileIds();
+    if (ids.length > 1) return this.duplicateSelectedFiles();
+    if (ids.length === 1) return this.duplicateFile(ids[0]);
+  }
+
+  renameContextFiles() {
+    const ids = this.getContextFileIds();
+    if (ids.length > 1) return this.showBatchRenameDialog();
+    if (ids.length === 1) return this.renameFile(ids[0]);
+  }
+
+  openContextFileExternal() {
+    if (!this.currentContextFileId) return;
+    this.selectedFiles = new Set([this.currentContextFileId]);
+    return this.openInExternalEditor();
+  }
+
+  async revealFileInExplorer(fileId) {
+    const file = this.findFileById(fileId);
+    if (!file) return;
+    const filePath = this.getFileAbsolutePath(file);
+    if (!filePath) {
+      this.showNotification('File path not available', 'warning');
+      return;
+    }
+    try {
+      if (window.electronAPI?.showItemInFolder) {
+        const result = await window.electronAPI.showItemInFolder(filePath);
+        if (result && result.success === false) {
+          throw new Error(result.error || 'Could not reveal file');
+        }
+      } else if (window.electronAPI?.openFolderInExplorer) {
+        const parentDir = ProjectUtils.getParentPath(filePath);
+        const result = await window.electronAPI.openFolderInExplorer(parentDir);
+        if (result && result.success === false) {
+          throw new Error(result.error || 'Could not open containing folder');
+        }
+      } else {
+        this.showNotification('File manager reveal is not available in browser mode', 'warning');
+      }
+    } catch (error) {
+      this.showNotification(`Failed to reveal file: ${error.message}`, 'error');
+    }
+  }
+
+  async copyContextFilePaths() {
+    const ids = this.getContextFileIds();
+    const paths = ids
+      .map(id => this.findFileById(id))
+      .filter(Boolean)
+      .map(file => this.getFileAbsolutePath(file))
+      .filter(Boolean);
+    if (!paths.length) {
+      this.showNotification('File path not available', 'warning');
+      return;
+    }
+    const text = paths.join('\n');
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+      }
+      this.showNotification(
+        paths.length === 1 ? 'Copied file path to clipboard' : `Copied ${paths.length} file paths to clipboard`,
+        'info'
+      );
+    } catch (error) {
+      this.showNotification(`Failed to copy file path: ${error.message}`, 'error');
+    }
+  }
+
+  deleteContextFiles() {
+    const ids = this.getContextFileIds();
+    if (!ids.length) return;
+    if (ids.length > 1 || document.getElementById('deleteFilesModal')) {
+      this.selectedFiles = new Set(ids);
+      return this.deleteSelectedFiles();
+    }
+    return this.deleteFile(ids[0]);
   }
 
   hideFileContextMenu() {
@@ -5719,6 +7113,8 @@ Built with ❤️ for the bioinformatics community.
     // Update modal with current file name
     const currentFileNameDisplay = document.getElementById('currentFileName');
     const renameFileNameInput = document.getElementById('renameFileName');
+    const diskGroup = document.getElementById('renameFileOnDiskGroup');
+    const diskCheckbox = document.getElementById('renameFileOnDiskCheckbox');
 
     if (currentFileNameDisplay) {
       currentFileNameDisplay.textContent = file.name;
@@ -5727,6 +7123,12 @@ Built with ❤️ for the bioinformatics community.
     if (renameFileNameInput) {
       renameFileNameInput.value = file.name;
     }
+
+    const canRenameOnDisk =
+      typeof window.electronAPI?.renameFileInProject === 'function' &&
+      this.isFileEligibleForDiskMutation(file, new Set([file]), this.currentProject);
+    if (diskGroup) diskGroup.hidden = !canRenameOnDisk;
+    if (diskCheckbox) diskCheckbox.checked = canRenameOnDisk;
 
     // Show the modal
     document.getElementById('renameFileModal').style.display = 'block';
@@ -5757,13 +7159,36 @@ Built with ❤️ for the bioinformatics community.
       return;
     }
 
+    if (!this.validFolderName(newName)) {
+      return;
+    }
+
     if (!this.currentRenameFile || newName === this.currentRenameFile.name) {
       this.closeModal('renameFileModal');
       return;
     }
 
     try {
-      await this.renameFileReference(this.currentRenameFile, newName);
+      const file = this.currentRenameFile;
+      const diskCheckbox = document.getElementById('renameFileOnDiskCheckbox');
+      const diskGroup = document.getElementById('renameFileOnDiskGroup');
+      const shouldRenameOnDisk =
+        Boolean(diskCheckbox?.checked) &&
+        !diskGroup?.hidden &&
+        typeof window.electronAPI?.renameFileInProject === 'function' &&
+        this.isFileEligibleForDiskMutation(file, new Set([file]), this.currentProject);
+
+      if (shouldRenameOnDisk) {
+        const absPath = this.getFileAbsolutePath(file, this.currentProject);
+        const result = await window.electronAPI.renameFileInProject(absPath, newName);
+        if (!result?.success || !result.newPath) {
+          throw new Error(result?.error || 'Could not rename file on disk');
+        }
+        this.applyRenamedDiskPath(file, result.newPath, newName);
+        await this.persistProjectEdit(`File renamed to "${newName}"`);
+      } else {
+        await this.renameFileReference(file, newName);
+      }
 
       // Close the modal and clean up
       this.closeModal('renameFileModal');
@@ -5771,7 +7196,7 @@ Built with ❤️ for the bioinformatics community.
       this.currentRenameFile = null;
     } catch (error) {
       console.error('Error renaming file:', error);
-      this.showNotification('Failed to rename file', 'error');
+      this.showNotification(`Failed to rename file: ${error.message}`, 'error');
     }
   }
 
