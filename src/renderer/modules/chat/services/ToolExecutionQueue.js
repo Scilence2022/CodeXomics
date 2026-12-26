@@ -297,7 +297,10 @@ class ToolExecutionQueue {
       if (executionRecord) {
         queuedTool.executionId = executionRecord.id;
       }
-      if (permission === 'ask') queuedTool.requiresIntentApproval = true;
+      // Intent review can add a prompt even for reversible UI calls. It never
+      // overrides a permission, policy or budget denial above.
+      if (tool.confirmIntent) queuedTool.confirmIntent = true;
+      if (permission === 'ask' || queuedTool.confirmIntent) queuedTool.requiresIntentApproval = true;
       pendingTools.push(queuedTool);
       attempted.push({ tool: queuedTool.tool_name, key, status: 'queued' });
       plannedToolResults.push({

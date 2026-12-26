@@ -5831,7 +5831,7 @@ class ChatManager {
           let approved = false;
           if (approvalTargetsResolved) {
             this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('pending', reviewCount));
-            approved = await this.reviewChatToolApproval(pendingToolExecutionQueue, requestAbortController.signal);
+            approved = await this.reviewChatToolApproval(pendingToolExecutionQueue, requestAbortController.signal, message);
             this.throwIfConversationAborted(requestAbortController);
             this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval(approved ? 'approved' : 'declined', reviewCount));
           } else {
@@ -7517,8 +7517,8 @@ class ChatManager {
     );
   }
 
-  reviewChatToolApproval(tools, signal) {
-    return chatModules.ToolCallReview.reviewApproval(tools, signal);
+  reviewChatToolApproval(tools, signal, originalMessage) {
+    return chatModules.ToolCallReview.reviewApproval(tools, signal, originalMessage);
   }
 
   getChatToolPermission(tool) {
