@@ -663,6 +663,7 @@ const menuDependencyKeys = [
   'openGenomeTab',
   'createProjectManagerWindow',
   'createProtocolManagerWindow',
+  'createSkillsManagerWindow',
   'createCircosWindow',
   'createDeepGeneResearchWindow',
   'createChopchopWindow',

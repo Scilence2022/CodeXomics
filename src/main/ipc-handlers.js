@@ -664,19 +664,28 @@ function registerIpcHandlers(deps) {
 
   const skillRegistryService = deps.skillRegistryService || new SkillRegistryService({ app });
   const broadcastSkillRegistryUpdated = snapshot => {
+    const sent = new Set();
+    const sendTo = wc => {
+      if (!wc || sent.has(wc) || wc.isDestroyed?.()) return;
+      sent.add(wc);
+      wc.send('skill-registry-updated', snapshot);
+    };
     for (const chat of workspaceHostManager.getAllChatWebContents()) {
-      chat.send('skill-registry-updated', snapshot);
+      sendTo(chat);
+    }
+    for (const doc of workspaceHostManager.getToolDocuments?.() || []) {
+      sendTo(doc?.webContents);
     }
     for (const [, entry] of windowRegistry.entries()) {
       const win = entry.window || entry;
       if (win && !win.isDestroyed()) {
-        win.webContents.send('skill-registry-updated', snapshot);
+        sendTo(win.webContents);
       }
     }
 
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
-        window.webContents.send('skill-registry-updated', snapshot);
+        sendTo(window.webContents);
       }
     }
   };

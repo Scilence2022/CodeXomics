@@ -4361,9 +4361,13 @@ class ChatManager {
                                 <i class="fas fa-ellipsis-h"></i>
                             </button>
                             <div class="dropdown-menu chat-more-menu" id="chatMoreMenu">
-                                <button class="dropdown-item" id="chatSkillsBtn" title="Agent Skills — expert workflows the assistant can load" data-i18n="chat.skills" data-i18n-title="chat.skillsHelp">
+                                <button class="dropdown-item" id="chatSkillsBtn" title="Agent Skills — quick enablement in Settings" data-i18n="chat.skills" data-i18n-title="chat.skillsHelp">
                                     <i class="fas fa-book"></i>
                                     Skills
+                                </button>
+                                <button type="button" class="dropdown-item" id="chatSkillsManagerBtn" title="Open the dedicated Skills Manager workspace tab" data-i18n-copy data-i18n-copy-attrs="title">
+                                    <i class="fas fa-list-check" aria-hidden="true"></i>
+                                    Skills Manager
                                 </button>
                                 <button type="button" class="dropdown-item" id="copyChatContextBtn" data-i18n="chat.copyContext"
                                         title="Copy the conversation, including collapsed activity, tool parameters, results and workflow progress" data-i18n-title="chat.copyContextHelp">
@@ -4540,6 +4544,17 @@ class ChatManager {
     document.getElementById('chatSkillsBtn')?.addEventListener('click', () => {
       if (!window.settingsCenter?.open('ai.skills')) {
         this.showNotification('Skills settings are unavailable in this window', 'warning');
+      }
+    });
+
+    document.getElementById('chatSkillsManagerBtn')?.addEventListener('click', async () => {
+      try {
+        const res = await window.electronAPI?.openSkillsManager?.({});
+        if (!res?.success) {
+          this.showNotification(res?.error || 'Skills Manager is unavailable in this window', 'warning');
+        }
+      } catch (error) {
+        this.showNotification(`Could not open Skills Manager: ${error.message}`, 'warning');
       }
     });
 

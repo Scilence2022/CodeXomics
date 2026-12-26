@@ -49,6 +49,114 @@ function registerRegistryIpcHandlers({
     return await skillRegistryService.getSkillResource(skillId, resourcePath);
   });
 
+  ipcMain.handle('skill-registry:get-raw', async (_event, skillId) => {
+    return await skillRegistryService.getSkillRaw(skillId);
+  });
+
+  ipcMain.handle('skill-registry:list-templates', async () => {
+    return await skillRegistryService.listTemplates();
+  });
+
+  ipcMain.handle('skill-registry:validate-draft', async (_event, draft) => {
+    return await skillRegistryService.validateSkillDraft(draft);
+  });
+
+  ipcMain.handle('skill-registry:save', async (_event, options) => {
+    const res = await skillRegistryService.saveUserSkill(options);
+    if (res?.success && res.snapshot && typeof broadcastSkillRegistryUpdated === 'function') {
+      broadcastSkillRegistryUpdated(res.snapshot);
+    }
+    return res;
+  });
+
+  ipcMain.handle('skill-registry:fork', async (_event, sourceId, options) => {
+    const res = await skillRegistryService.forkSkill(sourceId, options);
+    if (res?.success && res.snapshot && typeof broadcastSkillRegistryUpdated === 'function') {
+      broadcastSkillRegistryUpdated(res.snapshot);
+    }
+    return res;
+  });
+
+  ipcMain.handle('skill-registry:delete', async (_event, skillId) => {
+    const res = await skillRegistryService.deleteUserSkill(skillId);
+    if (res?.success && res.snapshot && typeof broadcastSkillRegistryUpdated === 'function') {
+      broadcastSkillRegistryUpdated(res.snapshot);
+    }
+    return res;
+  });
+
+  ipcMain.handle('skill-registry:import', async (_event, options = {}) => {
+    try {
+      let content = options?.content || null;
+      let fileName = options?.fileName || '';
+      const format = options?.format === 'anthropic' ? 'anthropic' : 'native';
+      if (!content && dialog?.showOpenDialog) {
+        const picked = await dialog.showOpenDialog({
+          title: 'Import Agent Skill (Markdown)',
+          filters: [
+            { name: 'Markdown Skill Files', extensions: ['md', 'markdown'] },
+            { name: 'All Files', extensions: ['*'] },
+          ],
+          properties: ['openFile'],
+        });
+        if (picked.canceled || !picked.filePaths?.length) {
+          return { success: true, canceled: true };
+        }
+        const filePath = picked.filePaths[0];
+        fileName = require('path').basename(filePath);
+        content = await fs.promises.readFile(filePath, 'utf8');
+      }
+      const res = await skillRegistryService.importSkillFromText({
+        content,
+        fileName,
+        format,
+        overwrite: Boolean(options?.overwrite),
+      });
+      if (res?.success && res.snapshot && typeof broadcastSkillRegistryUpdated === 'function') {
+        broadcastSkillRegistryUpdated(res.snapshot);
+      }
+      return res;
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('skill-registry:export', async (_event, options = {}) => {
+    try {
+      const skillId = options?.skillId;
+      const exported = await skillRegistryService.exportSkillToText(skillId);
+      if (!exported.success) return exported;
+      if (options?.saveDialog !== false && dialog?.showSaveDialog) {
+        const picked = await dialog.showSaveDialog({
+          title: 'Export Agent Skill',
+          defaultPath: exported.fileName,
+          filters: [{ name: 'Markdown', extensions: ['md'] }],
+        });
+        if (picked.canceled || !picked.filePath) {
+          return { success: true, canceled: true };
+        }
+        await fs.promises.writeFile(picked.filePath, exported.content, 'utf8');
+        return { success: true, skillId: exported.skillId, filePath: picked.filePath };
+      }
+      return exported;
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('skill-registry:open-manager', async (_event, options = {}) => {
+    try {
+      const wm = require('./window-management');
+      if (typeof wm?.createSkillsManagerWindow === 'function') {
+        const res = wm.createSkillsManagerWindow(options);
+        return { success: Boolean(res?.success), reused: Boolean(res?.reused), error: res?.error };
+      }
+      return { success: false, error: 'Skills Manager window factory unavailable' };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   ipcMain.handle('skill-registry:reload', async () => {
     const snapshot = await skillRegistryService.reload();
     broadcastSkillRegistryUpdated(snapshot);

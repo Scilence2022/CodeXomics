@@ -929,6 +929,66 @@ function createProtocolManagerWindow(options = {}) {
   }
 }
 
+function getSkillsManagerWindow() {
+  return (
+    workspaceHostManager.getToolDocuments?.().find(doc => doc.kind === 'skills') ||
+    BrowserWindow.getAllWindows().find(
+      win => win.__codexomicsSkillsManager || isWindowAtFile(win, 'skills-manager.html')
+    )
+  );
+}
+
+function createSkillsManagerWindow(options = {}) {
+  try {
+    const existing = getSkillsManagerWindow();
+    if (existing && !existing.isDestroyed()) {
+      existing.focus();
+      if (options?.skillId || options?.category || options?.view || options?.tab) {
+        existing.webContents?.send?.('skills-manager:focus-filter', options);
+      }
+      return { success: true, reused: true, window: existing };
+    }
+
+    const smWindow = createToolSurface('skills', {
+      ...(process.platform === 'darwin' ? {} : workspaceHostManager.getGenomeWindowTitleBarOptions()),
+      width: 1220,
+      height: 780,
+      minWidth: 880,
+      minHeight: 580,
+      webPreferences: createSecureWebPreferences(),
+      title: 'Skills Manager - CodeXomics',
+      icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      resizable: true,
+      minimizable: true,
+      maximizable: true,
+      show: false,
+    });
+
+    smWindow.__codexomicsSkillsManager = true;
+    const htmlPath = path.join(__dirname, '..', 'skills-manager.html');
+    const query = {};
+    if (options?.skillId) query.skillId = String(options.skillId);
+    if (options?.category) query.category = String(options.category);
+    if (options?.view) query.view = String(options.view);
+    if (options?.tab) query.tab = String(options.tab);
+
+    smWindow.loadFile(htmlPath, { query }).catch(error => {
+      console.error('Failed to load Skills Manager:', error);
+      if (!smWindow.isDestroyed()) smWindow.destroy();
+    });
+
+    if (smWindow.kind) {
+      smWindow.show();
+    } else {
+      smWindow.once('ready-to-show', () => smWindow.show());
+    }
+    return { success: true, reused: false, window: smWindow };
+  } catch (error) {
+    console.error('Failed to open Skills Manager:', error);
+    return { success: false, error: error.message };
+  }
+}
+
 function createProjectManagerWindow() {
   try {
     // Check if Project Manager window already exists in this process
@@ -1529,6 +1589,8 @@ module.exports = {
   createKnowledgeBaseWindow,
   getProtocolManagerWindow,
   createProtocolManagerWindow,
+  getSkillsManagerWindow,
+  createSkillsManagerWindow,
   getDisplayWorkArea,
   getMainWindows,
   arrangeWindowsOptimal,

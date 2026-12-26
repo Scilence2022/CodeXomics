@@ -87,6 +87,15 @@ const allowedInvokeChannels = [
   'skill-registry:get-metadata',
   'skill-registry:get-skill',
   'skill-registry:get-resource',
+  'skill-registry:get-raw',
+  'skill-registry:list-templates',
+  'skill-registry:validate-draft',
+  'skill-registry:save',
+  'skill-registry:fork',
+  'skill-registry:delete',
+  'skill-registry:import',
+  'skill-registry:export',
+  'skill-registry:open-manager',
   'skill-registry:reload',
   'skill-registry:open-user-folder',
   'protocol-registry:get-snapshot',
@@ -221,6 +230,7 @@ const allowedListenChannels = [
   'knowledge:changed',
   'knowledge:focus-filter',
   'protocol-manager:focus-filter',
+  'skills-manager:focus-filter',
   'collect-resource-info',
   'menu-new-project',
   'menu-open-project',
@@ -935,15 +945,32 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSkillRegistryMetadata: () => ipcRenderer.invoke('skill-registry:get-metadata'),
   getSkill: (skillId, experimentId) => ipcRenderer.invoke('skill-registry:get-skill', skillId, experimentId),
   getSkillResource: (skillId, resourcePath) => ipcRenderer.invoke('skill-registry:get-resource', skillId, resourcePath),
+  getSkillRaw: skillId => ipcRenderer.invoke('skill-registry:get-raw', skillId),
+  listSkillTemplates: () => ipcRenderer.invoke('skill-registry:list-templates'),
+  validateSkillDraft: draft => ipcRenderer.invoke('skill-registry:validate-draft', draft),
+  saveUserSkill: options => ipcRenderer.invoke('skill-registry:save', options),
+  forkSkill: (sourceId, options) => ipcRenderer.invoke('skill-registry:fork', sourceId, options),
+  deleteUserSkill: skillId => ipcRenderer.invoke('skill-registry:delete', skillId),
+  importSkill: options => ipcRenderer.invoke('skill-registry:import', options),
+  exportSkill: options => ipcRenderer.invoke('skill-registry:export', options),
+  openSkillsManager: options => ipcRenderer.invoke('skill-registry:open-manager', options),
   reloadSkillRegistry: () => ipcRenderer.invoke('skill-registry:reload'),
   openUserSkillsFolder: () => ipcRenderer.invoke('skill-registry:open-user-folder'),
   onSkillRegistryUpdated: callback => {
     if (typeof callback !== 'function') {
-      return;
+      return () => {};
     }
-    safeIpcRenderer.on('skill-registry-updated', (event, snapshot) => {
-      callback(snapshot);
-    });
+    const wrapped = (_event, snapshot) => callback(snapshot);
+    ipcRenderer.on('skill-registry-updated', wrapped);
+    return () => ipcRenderer.removeListener('skill-registry-updated', wrapped);
+  },
+  onSkillsManagerFocusFilter: callback => {
+    if (typeof callback !== 'function') {
+      return () => {};
+    }
+    const wrapped = (_event, payload) => callback(payload);
+    ipcRenderer.on('skills-manager:focus-filter', wrapped);
+    return () => ipcRenderer.removeListener('skills-manager:focus-filter', wrapped);
   },
 
   // Experimental Protocol registry APIs

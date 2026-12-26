@@ -610,6 +610,12 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
             deps.createProtocolManagerWindow?.();
           },
         },
+        {
+          label: 'Skills Manager',
+          click: () => {
+            deps.createSkillsManagerWindow?.();
+          },
+        },
 
         { type: 'separator' },
         {
