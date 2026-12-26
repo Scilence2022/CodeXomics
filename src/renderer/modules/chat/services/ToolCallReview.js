@@ -1,3 +1,6 @@
+const reviewExecutionService = typeof module !== 'undefined' && module.exports
+  ? require('./ToolExecutionService') : window.ToolExecutionService;
+
 /**
  * Reason recorded when a model asks for a tool the prompt did not advertise.
  * Produced by analyzeLLMResponse(), consumed by
@@ -330,8 +333,11 @@ class ToolCallReview {
         }
         toolCalls = advertisedCalls;
       }
+      // A target denial stops the complete advertised batch before ordinary
+      // parameter recovery, approval, or either executor can run any sibling.
+      const targetBlocks = reviewExecutionService.workspaceTargetBlocks(chat, toolCalls);
       const requestConsistentCalls = [];
-      for (const toolCall of toolCalls) {
+      for (const toolCall of targetBlocks ? [] : toolCalls) {
         const mismatchReason = !fullAccess && chat.getToolCallRequestMismatchReason(toolCall, originalMessage);
         if (mismatchReason) {
           invalidToolCalls.push({ ...toolCall, reason: mismatchReason });
@@ -358,6 +364,7 @@ class ToolCallReview {
       const text = String(analyzed.displayText ?? analyzed.text ?? analyzed.content ?? '');
       return {
         ...analyzed,
+        targetBlocks,
         text,
         toolCalls,
         suppressedToolCalls,
@@ -365,6 +372,7 @@ class ToolCallReview {
         stopReason: analyzed.stopReason || analyzed.finishReason || null,
         reasoningText: String(analyzed.reasoningText || ''),
         hasToolCallIntent: Boolean(
+          targetBlocks ||
           analyzed.hasToolCallIntent ||
           analyzed.hasToolLikeContent ||
           invalidToolCalls.length > 0 ||
@@ -372,6 +380,7 @@ class ToolCallReview {
         ),
         isEmpty:
           text.trim() === '' &&
+          !targetBlocks &&
           toolCalls.length === 0 &&
           invalidToolCalls.length === 0 &&
           suppressedToolCalls.length === 0,
@@ -387,13 +396,15 @@ class ToolCallReview {
             ? ''
             : JSON.stringify(response);
     const toolCalls = chat.parseMultipleToolCalls(response);
+    const targetBlocks = reviewExecutionService.workspaceTargetBlocks(chat, toolCalls);
     return {
       text,
-      toolCalls,
+      targetBlocks,
+      toolCalls: targetBlocks ? [] : toolCalls,
       invalidToolCalls: [],
       stopReason:
         response?.stopReason || response?.stop_reason || response?.finishReason || response?.finish_reason || null,
-      hasToolCallIntent: false,
+      hasToolCallIntent: Boolean(targetBlocks),
       isEmpty: text.trim() === '' && toolCalls.length === 0,
     };
   }

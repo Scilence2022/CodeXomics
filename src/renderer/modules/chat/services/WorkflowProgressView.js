@@ -229,8 +229,11 @@ class WorkflowProgressView {
           `${this.text('Round')} ${this.number(record?.round)}`,
           this.timestamp(record?.updatedAt),
         ];
-        if (record?.status === 'failed') {
+        if (record?.status === 'failed' || (record?.status === 'blocked' && record?.errorCategory)) {
           label.push(this.text('Error category') + ': ' + labelFor('toolError', record?.errorCategory));
+        }
+        if (record?.phase === 'before_dispatch') {
+          label.push(this.text('Execution phase') + ': ' + labelFor('executionPhase', record.phase));
         }
         list.append(this.make('li', null, label.join(' · ')));
       }
@@ -252,6 +255,14 @@ class WorkflowProgressView {
       ]) {
         fragments.push(this.make('p', 'workflow-progress-note', this.text(note)));
       }
+    } else if (receipt.stopCode === 'workspace_target_blocked') {
+      fragments.push(
+        this.make(
+          'p',
+          'workflow-progress-note',
+          this.text('The application reported withholding proposed calls. This does not establish that earlier calls did not run.')
+        )
+      );
     }
     if (status === 'awaiting_approval') {
       fragments.push(
@@ -323,6 +334,7 @@ class WorkflowProgressView {
         provider_continuation_unfinished: 'Provider requested continuation; turn ended',
         action_not_authorized: 'Proposed action not authorized',
         action_target_mismatch: 'Proposed action target did not match',
+        workspace_target_blocked: 'Window target missing or out of scope',
         termination_unclassified: 'Unclassified termination',
         tool_policy: 'Tool policy stopped execution',
         duplicate_limit: 'Duplicate request limit reached',

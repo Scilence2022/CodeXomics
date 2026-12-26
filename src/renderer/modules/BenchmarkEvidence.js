@@ -61,6 +61,7 @@ class BenchmarkEvidence {
       [
         'interactive_approval_required',
         'action target unresolved before approval',
+        'workspace target blocked before dispatch',
         'maximum rounds reached',
         'tool execution policy',
         'duplicate request limit',

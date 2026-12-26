@@ -368,6 +368,8 @@
     "toolApprovalAllow": "Approve once",
     "toolApprovalUnresolved": "The proposed actions depend on unfinished results, so their targets could not be shown for approval. No pending action ran. Retrieve the needed results first, then request the change.",
     "toolApprovalDeclined": "Approval was not given. These actions were not run.",
-    "toolCallsSuppressed": "State-changing calls withheld because the request did not authorize them: {{tools}}"
+    "toolCallsSuppressed": "State-changing calls withheld because the request did not authorize them: {{tools}}",
+    "toolTargetBlocked": "A window target was missing or outside the current scope. No calls in this batch ran ({{count}} withheld).",
+    "toolEarlierResults": "Earlier calls reported success ({{count}}). The request is incomplete. Rollback is unverified."
   }
 }

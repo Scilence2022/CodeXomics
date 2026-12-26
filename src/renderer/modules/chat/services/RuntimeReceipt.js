@@ -122,6 +122,8 @@ class RuntimeReceipt {
         return ['blocked', 'action_not_authorized'];
       case 'a tool call did not match the requested panel and position':
         return ['blocked', 'action_target_mismatch'];
+      case 'workspace target blocked before dispatch':
+        return ['blocked', 'workspace_target_blocked'];
       case 'provider refusal or safety stop':
         return ['blocked', 'provider_refusal'];
       case 'malformed or unsupported tool call':
@@ -204,20 +206,35 @@ class RuntimeReceipt {
   }
 
   static recordErrorCategory(record, name) {
+    if (record.status === 'blocked') {
+      if (name === 'Unverified tool') return null;
+      if (record.errorCode === 'WINDOW_TARGET_REQUIRED') return 'window_target_required';
+      if (record.errorCode === 'WINDOW_TARGET_UNAVAILABLE') return 'window_target_unavailable';
+      if (record.errorCode === 'WINDOW_BATCH_WITHHELD') return 'batch_withheld';
+      return null;
+    }
     if (record.status !== 'failed') return null;
     // Classify only exact, fixed application errors from identified tools.
     // No error payload, scope repair, or execution action is performed here.
-    if (
-      name !== 'Unverified tool' &&
-      record.error === 'This scope has no genome target. Select a genome tab to use genome tools.'
-    ) {
-      return 'scope_target_missing';
-    }
-    if (
-      name !== 'Unverified tool' &&
-      record.error === 'Genome changed during this turn. Check the selection and submit again.'
-    ) {
-      return 'context_consistency_failed';
+    if (name !== 'Unverified tool') {
+      if (
+        record.errorCode === 'WINDOW_TARGET_REQUIRED' ||
+        record.error === 'Multiple windows are in scope. This call requires an explicit windowId.'
+      ) {
+        return 'window_target_required';
+      }
+      if (record.error === 'This scope has no genome target. Select a genome tab to use genome tools.') {
+        return 'scope_target_missing';
+      }
+      if (
+        record.errorCode === 'WINDOW_TARGET_UNAVAILABLE' ||
+        record.error === 'Target outside this turn’s genome scope. Change the scope and try again.'
+      ) {
+        return 'window_target_unavailable';
+      }
+      if (record.error === 'Genome changed during this turn. Check the selection and submit again.') {
+        return 'context_consistency_failed';
+      }
     }
     if (
       name === 'read_document' &&
@@ -227,6 +244,10 @@ class RuntimeReceipt {
       return 'unsupported_document_format';
     }
     return 'unknown';
+  }
+
+  static recordPhase(record) {
+    return record?.phase === 'before_dispatch' ? 'before_dispatch' : null;
   }
 
   static emptyTotals() {
@@ -479,6 +500,7 @@ class RuntimeReceipt {
         domain: RuntimeReceipt.toolDomain(chat, name, advertised),
         status: RuntimeReceipt.recordStatus(record),
         errorCategory: RuntimeReceipt.recordErrorCategory(record, name),
+        phase: RuntimeReceipt.recordPhase(record),
         round: RuntimeReceipt.count(record.completedRound ?? record.queuedRound ?? record.round),
         updatedAt:
           typeof record.updatedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(record.updatedAt)
@@ -516,6 +538,7 @@ class RuntimeReceipt {
       'provider_continuation_unfinished',
       'action_not_authorized',
       'action_target_mismatch',
+      'workspace_target_blocked',
       'termination_unclassified',
       'tool_policy',
       'duplicate_limit',

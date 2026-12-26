@@ -4,6 +4,7 @@ const chatModules =
         AgentExecutionSettings: require('./chat/AgentExecutionSettings'),
         GenomeRegistry: require('../../shared/genome-registry'),
         ToolCallReview: require('./chat/services/ToolCallReview'),
+        ToolSideEffects: require('../../shared/tool-side-effects'),
         TurnRequirements: require('./chat/services/TurnRequirements'),
         TurnRecovery: require('./chat/services/TurnRecovery'),
         ToolExecutionQueue: require('./chat/services/ToolExecutionQueue'),
@@ -2211,28 +2212,21 @@ class ChatManager {
       windows: this.workspaceWindows,
     };
 
-    const isBenchmarkTool = new Set([
-      'open_benchmark',
-      'start_benchmark',
-      'stop_benchmark',
-      'pause_benchmark',
-      'resume_benchmark',
-      'get_benchmark_results',
-      'get_benchmark_status',
-      'export_benchmark_results',
-    ]).has(toolName);
-
+    const isBenchmarkTool = chatModules.ToolSideEffects.isWorkspaceBenchmark(toolName);
     const scopedWindowIds = this.resolveScopedWindowIds();
     if (!isBenchmarkTool && !scopedWindowIds.length && turn.windows?.some(tab => tab.documentKind)) {
-      throw new Error('This scope has no genome target. Select a genome tab to use genome tools.');
+      throw Object.assign(new Error('This scope has no genome target. Select a genome tab to use genome tools.'), {
+        errorCode: 'WINDOW_TARGET_UNAVAILABLE',
+        phase: 'before_dispatch',
+      });
     }
 
     const multiGenomeScope = scopedWindowIds.length >= 2;
-    const windowLocalActionsTool =
-      ['list_action_reports', 'open_action_topic', 'list_action_test_runs', 'run_action_safety_test'].includes(toolName) ||
-      (toolName === 'list_action_topics' && parameters.include_workspace === true);
-    if (windowLocalActionsTool && multiGenomeScope && !explicitWindowId) {
-      throw new Error('Multiple windows are in scope. Pass an explicit windowId for this Actions workspace request.');
+    if (multiGenomeScope && !explicitWindowId && chatModules.ToolSideEffects.requiresWindowTarget(toolName, parameters)) {
+      throw Object.assign(new Error('Multiple windows are in scope. This call requires an explicit windowId.'), {
+        errorCode: 'WINDOW_TARGET_REQUIRED',
+        phase: 'before_dispatch',
+      });
     }
     let resolvedWindowId = explicitWindowId;
     if (!resolvedWindowId) {
@@ -2278,6 +2272,9 @@ class ChatManager {
       if (!response || response.success === false) {
         if (response?.aborted) {
           throw new DOMException(response.error || 'Tool execution aborted', 'AbortError');
+        }
+        if (response?.phase === 'before_dispatch' && response.errorCode) {
+          throw Object.assign(new Error(response.error), { errorCode: response.errorCode, phase: response.phase });
         }
         // If multi-genome read-only tool needed an explicit target or fallback failed,
         // give clear guidance when multiple genomes are open.
@@ -5695,6 +5692,49 @@ class ChatManager {
             !this.isInterimActionResponse(responseText);
           toolExecutionState.terminationReason = complete ? 'workspace summary' : 'incomplete workspace summary';
           finalResponse = complete ? responseText : 'Unable to summarize the workspace results. No further tools ran.';
+          break;
+        }
+
+        if (responseAnalysis.targetBlocks?.length) {
+          const blocked = responseAnalysis.targetBlocks;
+          const blockReasons = {
+            WINDOW_TARGET_REQUIRED: 'Explicit windowId required in multi-genome scope',
+            WINDOW_TARGET_UNAVAILABLE: 'Window target unavailable or outside current scope',
+            WINDOW_BATCH_WITHHELD: 'Withheld because another call in the batch failed target validation',
+          };
+          for (const { call, errorCode } of blocked) {
+            this.recordToolExecutionState(toolExecutionState, call, 'blocked', {
+              round: currentRound,
+              phase: 'before_dispatch',
+              errorCode,
+              reason: blockReasons[errorCode] || 'Window target check failed before dispatch',
+            });
+          }
+          const prior = toolExecutionState.records.filter(record =>
+            record.status === 'success' && !record.resultSummary?.callOnly && record.resultSummary?.executed !== false
+          ).length;
+          taskCompleted = true;
+          toolExecutionState.terminationReason = 'workspace target blocked before dispatch';
+          finalResponse = chatToolStatus(
+            'toolTargetBlocked',
+            'A window target was missing or outside the current scope. No calls in this batch ran ({{count}} withheld).',
+            { count: blocked.length }
+          );
+          if (prior) {
+            finalResponse += ' ' + chatToolStatus(
+              'toolEarlierResults',
+              'Earlier calls reported success ({{count}}). The request is incomplete. Rollback is unverified.',
+              { count: prior }
+            );
+          }
+          if (this.showThinkingProcess) {
+            this.updateThinkingMessage(this.escapeHtml(finalResponse));
+            this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
+              receipt.activityEvent(currentRound, 'queue', {
+                detectedCount: blocked.length, queuedCount: 0, duplicateSuppressedCount: 0, policyBlockedCount: blocked.length,
+              })
+            );
+          }
           break;
         }
 

@@ -90,7 +90,50 @@ function isReadOnlyToolCall(name, parameters) {
   return isReadOnlyToolName(name);
 }
 
+const BENCHMARK_CONTROL_TOOLS = new Set([
+  'open_benchmark',
+  'start_benchmark',
+  'stop_benchmark',
+  'pause_benchmark',
+  'resume_benchmark',
+  'get_benchmark_results',
+  'get_benchmark_status',
+  'export_benchmark_results',
+]);
+
+function isWorkspaceBenchmark(name) {
+  return BENCHMARK_CONTROL_TOOLS.has(name);
+}
+
+// Tools whose window-target requirement depends on parameter values (some
+// parameter combinations execute locally in the ChatBox rather than on a
+// genome window). Their JSON Schema keeps windowId optional in multi-genome
+// mode, while requiresWindowTarget() still enforces the exact runtime rule.
+const CONDITIONAL_WINDOW_TARGET_TOOLS = Object.freeze(
+  new Set(['set_panel_layout', 'assign_task_to_agent', 'get_agent_status'])
+);
+
+// For gateway calls only. Even read-only Actions reports belong to one window.
+// The main process evaluates this rule independently against its pinned turn.
+function requiresWindowTarget(name, parameters) {
+  if (isWorkspaceBenchmark(name)) return false;
+  return !isReadOnlyToolCall(name, parameters) ||
+    name === 'list_action_reports' || name === 'list_action_test_runs' ||
+    (name === 'list_action_topics' && parameters?.include_workspace === true);
+}
+
+// True when a window-routed tool always requires an explicit windowId in
+// multi-genome scope regardless of other parameter values. Used to keep the
+// advertised JSON Schema `required` list aligned with runtime enforcement.
+function requiresStaticWindowTarget(name) {
+  if (CONDITIONAL_WINDOW_TARGET_TOOLS.has(name)) return false;
+  return requiresWindowTarget(name, {});
+}
+
 const toolSideEffects = {
+  isWorkspaceBenchmark,
+  requiresWindowTarget,
+  requiresStaticWindowTarget,
   isReadOnlyToolName,
   getExplicitToolEffect,
   isReadOnlyToolCall,
