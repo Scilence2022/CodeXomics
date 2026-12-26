@@ -1,5 +1,7 @@
 const reviewExecutionService = typeof module !== 'undefined' && module.exports
   ? require('./ToolExecutionService') : window.ToolExecutionService;
+const reviewToolSideEffects = typeof module !== 'undefined' && module.exports
+  ? require('../../../../shared/tool-side-effects') : window.ToolSideEffects;
 
 /**
  * Reason recorded when a model asks for a tool the prompt did not advertise.
@@ -144,10 +146,31 @@ class ToolCallReview {
     return 'ask';
   }
 
-  static reviewApproval(tools, signal, originalMessage = '') {
+  static canConfirmWindowTarget(chat, targetBlocks) {
+    if (!Array.isArray(targetBlocks) || !targetBlocks.length) return false;
+    // Out-of-scope or missing-scope targets must never be redirected by a prompt.
+    if (targetBlocks.some(item => item.errorCode === 'WINDOW_TARGET_UNAVAILABLE')) return false;
+    if (chat.isUnattendedTurn?.() || chat.peerRequest?.delegated) return false;
+    const mode = chat.chatBoxSettingsManager?.getSetting('toolPermissionMode', 'risk') ?? 'risk';
+    if (mode === 'read_only') return false;
+    return true;
+  }
+
+  static reviewApproval(tools, signal, originalMessage = '', options = {}) {
     const requests = tools.filter(tool => tool.requiresIntentApproval);
     if (!requests.length) return Promise.resolve(true);
     if (signal?.aborted || typeof document === 'undefined') return Promise.resolve(false);
+
+    const needsWindowTarget = requests.some(tool => tool.confirmWindowTarget);
+    const scopedWindows = Array.isArray(options?.scopedWindows)
+      ? options.scopedWindows.filter(win => win && typeof win.windowId === 'string' && win.windowId.trim())
+      : [];
+    if (needsWindowTarget && !scopedWindows.length) return Promise.resolve(false);
+    const allowedIds = new Set(scopedWindows.map(win => win.windowId));
+    const defaultWindowId =
+      typeof options?.activeWindowId === 'string' && allowedIds.has(options.activeWindowId)
+        ? options.activeWindowId
+        : scopedWindows[0]?.windowId || null;
 
     const translate = (key, fallback) => window.i18nManager?.t?.(`chat.${key}`, { defaultValue: fallback }) ?? fallback;
     const dialog = document.createElement('dialog');
@@ -156,6 +179,7 @@ class ToolCallReview {
     Object.assign(dialog.style, {
       width: 'min(34rem, calc(100% - 2rem))',
       maxHeight: '85vh',
+      overflowY: 'auto',
       padding: '1.25rem',
       borderRadius: '0.65rem',
       background: 'var(--bg-primary, #fff)',
@@ -170,7 +194,17 @@ class ToolCallReview {
       'Review these actions. The pending batch will not run unless you approve.'
     );
     const request = document.createElement('blockquote');
-    if (requests.some(tool => tool.confirmIntent)) {
+    if (needsWindowTarget) {
+      detail.textContent = translate(
+        'toolApprovalWindowTarget',
+        'Multiple genome tabs are in scope. Confirm the target tab for each action below. Nothing in this batch will run until you approve.'
+      );
+      if (originalMessage) {
+        request.style.whiteSpace = 'pre-wrap';
+        request.style.overflowWrap = 'anywhere';
+        request.textContent = originalMessage;
+      }
+    } else if (requests.some(tool => tool.confirmIntent)) {
       detail.textContent = translate(
         'toolApprovalIntent',
         'Check that these actions and their targets match your request. Nothing in this batch will run until you approve.'
@@ -179,16 +213,53 @@ class ToolCallReview {
       request.style.overflowWrap = 'anywhere';
       request.textContent = originalMessage;
     }
+    const targetSelectors = new Map();
     const list = document.createElement('ul');
     for (const tool of requests) {
       const row = document.createElement('li');
       const name = document.createElement('strong');
       name.textContent = tool.tool_name;
+      row.append(name);
+      if (tool.confirmWindowTarget) {
+        const targetGroup = document.createElement('div');
+        Object.assign(targetGroup.style, {
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+          margin: '0.4rem 0',
+        });
+        const label = document.createElement('label');
+        label.textContent = translate('toolApprovalTargetLabel', 'Target tab') + ':';
+        const select = document.createElement('select');
+        select.className = 'chat-tool-target-select';
+        Object.assign(select.style, {
+          flex: '1',
+          minWidth: '0',
+          padding: '0.25rem 0.45rem',
+          borderRadius: '0.35rem',
+          border: '1px solid var(--border-color, #d0d5dd)',
+          background: 'var(--bg-secondary, #f8fafc)',
+          color: 'var(--text-primary, #182230)',
+        });
+        const activeSuffix = translate('toolApprovalActiveTab', 'Active');
+        for (const win of scopedWindows) {
+          const option = document.createElement('option');
+          option.value = win.windowId;
+          const displayName = win.genomeName || win.title || win.windowId;
+          const baseLabel = displayName === win.windowId ? win.windowId : `${displayName} (${win.windowId})`;
+          option.textContent = win.windowId === defaultWindowId ? `${baseLabel} · ${activeSuffix}` : baseLabel;
+          if (win.windowId === defaultWindowId) option.selected = true;
+          select.append(option);
+        }
+        targetSelectors.set(tool, select);
+        targetGroup.append(label, select);
+        row.append(targetGroup);
+      }
       const params = document.createElement('pre');
       params.style.whiteSpace = 'pre-wrap';
       params.style.overflowWrap = 'anywhere';
       params.textContent = this.approvalParameters(tool.parameters, Infinity);
-      row.append(name, params);
+      row.append(params);
       list.append(row);
     }
     const actions = document.createElement('div');
@@ -217,7 +288,16 @@ class ToolCallReview {
       const abort = () => finish(false);
       cancel.addEventListener('click', () => finish(false), { once: true });
       approve.addEventListener('click', event => {
-        if (event.isTrusted) finish(!signal?.aborted);
+        if (!event.isTrusted) return;
+        for (const [tool, select] of targetSelectors.entries()) {
+          const selectedWindowId = typeof select.value === 'string' ? select.value.trim() : '';
+          if (!allowedIds.has(selectedWindowId)) {
+            finish(false);
+            return;
+          }
+          tool.parameters = { ...(tool.parameters || {}), windowId: selectedWindowId };
+        }
+        finish(!signal?.aborted);
       });
       dialog.addEventListener(
         'cancel',
@@ -251,8 +331,9 @@ class ToolCallReview {
     const analyzed = options.analyzed ?? this.analyzeProviderResponse(chat, response, originalMessage);
     if (analyzed) {
       let toolCalls = Array.isArray(analyzed.toolCalls) ? analyzed.toolCalls : [];
-      toolCalls = toolCalls.map(({ requiresIntentApproval: _untrusted, confirmIntent: _ignored, ...call }) =>
-        call.tool_name === 'capture_screenshot' ? { ...call, tool_name: 'capture_snapshot' } : call
+      toolCalls = toolCalls.map(
+        ({ requiresIntentApproval: _untrusted, confirmIntent: _ignored, confirmWindowTarget: _ignoredTarget, ...call }) =>
+          call.tool_name === 'capture_screenshot' ? { ...call, tool_name: 'capture_snapshot' } : call
       );
       const invalidToolCalls = Array.isArray(analyzed.invalidToolCalls)
         ? analyzed.invalidToolCalls
@@ -333,9 +414,20 @@ class ToolCallReview {
         }
         toolCalls = advertisedCalls;
       }
-      // A target denial stops the complete advertised batch before ordinary
-      // parameter recovery, approval, or either executor can run any sibling.
-      const targetBlocks = reviewExecutionService.workspaceTargetBlocks(chat, toolCalls);
+      // In interactive ChatBox turns, an omitted windowId in multi-genome scope
+      // routes to the confirmation dialog so the user can confirm/choose the
+      // target tab instead of hitting a dead-end block. Out-of-scope targets,
+      // read-only mode, and unattended/delegated runs still stop before dispatch.
+      const rawTargetBlocks = reviewExecutionService.workspaceTargetBlocks(chat, toolCalls);
+      let targetBlocks = rawTargetBlocks;
+      if (this.canConfirmWindowTarget(chat, rawTargetBlocks)) {
+        for (const item of rawTargetBlocks) {
+          if (item.errorCode === 'WINDOW_TARGET_REQUIRED') {
+            item.call.confirmWindowTarget = true;
+          }
+        }
+        targetBlocks = null;
+      }
       const requestConsistentCalls = [];
       for (const toolCall of targetBlocks ? [] : toolCalls) {
         const mismatchReason = !fullAccess && chat.getToolCallRequestMismatchReason(toolCall, originalMessage);
@@ -346,8 +438,13 @@ class ToolCallReview {
         if (chat.dynamicTools && typeof chat.dynamicTools.validateToolCall === 'function') {
           // Execution keys deliberately discard presentation and other fields.
           // Validate and execute the arguments the caller actually supplied.
+          // When windowId is deferred to the human target-confirmation dialog,
+          // validate all other fields and additionalProperties strictly first.
           const includeWindowRoutingParams = ToolCallReview.isMultiGenomeTurn(chat);
-          const validation = chat.dynamicTools.validateToolCall(toolCall.tool_name, toolCall.parameters, {
+          const paramsToValidate = toolCall.confirmWindowTarget
+            ? { ...(toolCall.parameters || {}), windowId: '__pending_user_target__' }
+            : toolCall.parameters;
+          const validation = chat.dynamicTools.validateToolCall(toolCall.tool_name, paramsToValidate, {
             includeWindowRoutingParams,
           });
           if (!validation.valid) {
@@ -396,7 +493,16 @@ class ToolCallReview {
             ? ''
             : JSON.stringify(response);
     const toolCalls = chat.parseMultipleToolCalls(response);
-    const targetBlocks = reviewExecutionService.workspaceTargetBlocks(chat, toolCalls);
+    const rawTargetBlocks = reviewExecutionService.workspaceTargetBlocks(chat, toolCalls);
+    let targetBlocks = rawTargetBlocks;
+    if (this.canConfirmWindowTarget(chat, rawTargetBlocks)) {
+      for (const item of rawTargetBlocks) {
+        if (item.errorCode === 'WINDOW_TARGET_REQUIRED') {
+          item.call.confirmWindowTarget = true;
+        }
+      }
+      targetBlocks = null;
+    }
     return {
       text,
       targetBlocks,
@@ -543,10 +649,20 @@ class ToolCallReview {
         const tool = chat.dynamicTools.getToolDefinition(name);
         return `${name} parameters: ${chat.dynamicTools.formatParameterList(tool)}`;
       });
+    const multiGenomeTargetTools = this.isMultiGenomeTurn(chat)
+      ? addedTools.filter(
+          name =>
+            !reviewExecutionService.chatboxLocalTools?.has?.(name) &&
+            reviewToolSideEffects?.requiresStaticWindowTarget?.(name)
+        )
+      : [];
     return (
       `[Tool Availability]\n` +
       `${addedTools.join(', ')} ${addedTools.length === 1 ? 'is' : 'are'} now available for this request. ` +
       `No calls from that batch executed. Resubmit the intended calls using the available tools.` +
+      (multiGenomeTargetTools.length
+        ? `\nMultiple genome tabs are in scope: include an explicit windowId (from Current Context, list_genome_tabs, or a prior tool's _meta.windowId) for: ${multiGenomeTargetTools.join(', ')}.`
+        : '') +
       (inlineSchemas.length ? `\nUse JSON tool calls for these schemas:\n${inlineSchemas.join('\n')}` : '')
     );
   }

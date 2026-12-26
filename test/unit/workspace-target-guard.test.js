@@ -15,6 +15,8 @@ const TurnRecovery = require('../../src/renderer/modules/chat/services/TurnRecov
 const RuntimeReceipt = require('../../src/renderer/modules/chat/services/RuntimeReceipt.js');
 const ChatDebugReport = require('../../src/renderer/modules/chat/services/ChatDebugReport.js');
 const BenchmarkEvidence = require('../../src/renderer/modules/BenchmarkEvidence.js');
+const InternalMCPServer = require('../../src/renderer/modules/InternalMCPServer.js');
+const ToolResult = require('../../src/shared/tool-result.js');
 const StatusPresentation = require('../../src/shared/status-presentation.js');
 const ToolSideEffects = require('../../src/shared/tool-side-effects.js');
 const { ToolGateway } = require('../../src/main/tool-gateway.js');
@@ -38,6 +40,59 @@ function fakeWindow({ focused = false, title = 'CodeXomics' } = {}) {
     isVisible: () => true,
     getTitle: () => title,
   };
+}
+
+function setupMultiGenomeWorkspaceHarness({
+  responses,
+  permissionMode = 'full_access',
+  approveActions = () => true,
+  unattended = false,
+} = {}) {
+  const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
+  const dispatched = [];
+  const invoke = vi.fn(async (channel, args) => {
+    if (channel === 'workspace-chat:begin-turn') {
+      return {
+        turnId: 'turn-multi',
+        activeWindowId: 'win_1',
+        targetIds: ['win_1', 'win_2'],
+        windows: [
+          { windowId: 'win_1', genomeName: 'E_coli.gbk', isActiveInWorkspace: true },
+          { windowId: 'win_2', genomeName: 'pET28a.gb', isActiveInWorkspace: false },
+        ],
+      };
+    }
+    if (channel === 'workspace-chat:execute-tool') {
+      dispatched.push({ toolName: args.toolName, windowId: args.windowId });
+      return { success: true, result: { ok: true, _meta: { windowId: args.windowId || 'win_1' } } };
+    }
+    return { success: true };
+  });
+  vi.stubGlobal('ipcRenderer', { invoke });
+
+  const approveSpy = vi.fn(approveActions);
+  const harness = createAgentLoopHarness({
+    config: { [`chatboxSettings.toolPermissionMode`]: permissionMode, 'llm.functionCallRounds': 10 },
+    advertisedTools: ['get_genome_info'],
+    approveActions: approveSpy,
+    responses,
+  });
+
+  const chat = harness.chatManager;
+  chat.app.__isWorkspaceChat = true;
+  chat.workspaceScope = { mode: 'all', windowIds: [] };
+  chat.workspaceWindows = [
+    { windowId: 'win_1', genomeName: 'E_coli.gbk', isActiveInWorkspace: true },
+    { windowId: 'win_2', genomeName: 'pET28a.gb', isActiveInWorkspace: false },
+  ];
+  chat.dynamicTools = adapter;
+  chat.dynamicToolsEnabled = true;
+  chat.executeToolByName = ChatManager.prototype.executeToolByName;
+  chat.services.execution = new ToolExecutionService(chat.app, chat);
+  chat.showThinkingProcess = true;
+  if (unattended) chat.isUnattendedTurn = () => true;
+
+  return { harness, chat, dispatched, approveSpy, invoke };
 }
 
 afterEach(() => {
@@ -115,7 +170,7 @@ describe('multi-genome windowId schema contract and mid-turn expansion', () => {
     expect(benchTool.function.parameters.required || []).not.toContain('windowId');
   });
 
-  it('preserves required windowId when mid-turn expansion advertises cloning and gel tools', () => {
+  it('preserves required windowId and adds multi-genome reminder during mid-turn expansion', () => {
     const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
     const chat = {
       dynamicTools: adapter,
@@ -137,42 +192,178 @@ describe('multi-genome windowId schema contract and mid-turn expansion', () => {
     for (const nativeTool of chat.currentNativeTools) {
       expect(nativeTool.function.parameters.required).toContain('windowId');
     }
+
+    const msg = ToolCallReview.buildToolAvailabilityMessage(chat, result.addedTools, true);
+    expect(msg).toContain('Multiple genome tabs are in scope: include an explicit windowId');
+    expect(msg).toContain('simulate_gel_electrophoresis, open_construct_in_tab');
   });
 });
 
-describe('atomic pre-dispatch workspace target guard in the ChatBox loop', () => {
-  it('blocks an entire multi-genome batch before dispatch, separates offending and withheld calls, and preserves earlier successes', async () => {
-    const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
-    const dispatched = [];
-    const invoke = vi.fn(async (channel, args) => {
-      if (channel === 'workspace-chat:begin-turn') {
-        return {
-          turnId: 'turn-multi',
-          activeWindowId: 'win_1',
-          targetIds: ['win_1', 'win_2'],
-          windows: [
-            { windowId: 'win_1', genomeName: 'E_coli.gbk', isActiveInWorkspace: true },
-            { windowId: 'win_2', genomeName: 'pET28a.gb', isActiveInWorkspace: false },
-          ],
-        };
-      }
-      if (channel === 'workspace-chat:execute-tool') {
-        dispatched.push({ toolName: args.toolName, windowId: args.windowId });
-        return { success: true, result: { genome: 'E_coli.gbk', length: 4641652 } };
-      }
-      return { success: true };
-    });
-    vi.stubGlobal('ipcRenderer', { invoke });
-
-    const approveActions = vi.fn(() => true);
-    const harness = createAgentLoopHarness({
-      config: { 'chatboxSettings.toolPermissionMode': 'full_access', 'llm.functionCallRounds': 10 },
-      advertisedTools: ['get_genome_info'],
-      approveActions,
+describe('interactive window-target confirmation dialog vs pre-dispatch blocking', () => {
+  it('prompts for target tab confirmation in interactive Full Access turns instead of blocking, and executes with the confirmed windowId', async () => {
+    const { harness, chat, dispatched, approveSpy } = setupMultiGenomeWorkspaceHarness({
+      permissionMode: 'full_access',
+      approveActions: (requests, options) => {
+        expect(options.scopedWindows.map(w => w.windowId)).toEqual(['win_1', 'win_2']);
+        expect(options.activeWindowId).toBe('win_1');
+        for (const tool of requests) {
+          if (tool.confirmWindowTarget) {
+            tool.parameters = { ...tool.parameters, windowId: 'win_2' };
+          }
+        }
+        return true;
+      },
       responses: [
-        // Round 1: read-only call succeeds.
         openAiToolCall('get_genome_info', { windowId: 'win_1' }, { id: 'call_r1' }),
-        // Round 2: unadvertised tools trigger mid-turn expansion.
+        {
+          role: 'assistant',
+          content: '',
+          finish_reason: 'tool_calls',
+          provider: 'openai',
+          tool_calls: [
+            { id: 'call_r2_a', type: 'function', function: { name: 'simulate_gel_electrophoresis', arguments: '{"fragments":[5240]}' } },
+            { id: 'call_r2_b', type: 'function', function: { name: 'open_construct_in_tab', arguments: '{"constructId":"cst_1"}' } },
+          ],
+        },
+        {
+          role: 'assistant',
+          content: '',
+          finish_reason: 'tool_calls',
+          provider: 'openai',
+          tool_calls: [
+            { id: 'call_r3_ok', type: 'function', function: { name: 'get_genome_info', arguments: '{"windowId":"win_1"}' } },
+            { id: 'call_r3_a', type: 'function', function: { name: 'simulate_gel_electrophoresis', arguments: '{"fragments":[5240]}' } },
+            { id: 'call_r3_b', type: 'function', function: { name: 'open_construct_in_tab', arguments: '{"constructId":"cst_1"}' } },
+          ],
+        },
+        'Gel simulation and construct tab are ready.',
+      ],
+    });
+
+    const reply = await harness.send('Run the follow-up verification for lysC.');
+    expect(reply).toBe('Gel simulation and construct tab are ready.');
+    expect(approveSpy).toHaveBeenCalledTimes(1);
+    expect(approveSpy.mock.calls[0][0].map(t => [t.tool_name, t.confirmWindowTarget])).toEqual([
+      ['simulate_gel_electrophoresis', true],
+      ['open_construct_in_tab', true],
+    ]);
+    expect(dispatched.filter(call => call.toolName !== 'get_current_state')).toEqual([
+      { toolName: 'get_genome_info', windowId: 'win_1' },
+      { toolName: 'get_genome_info', windowId: 'win_1' },
+      { toolName: 'simulate_gel_electrophoresis', windowId: 'win_2' },
+      { toolName: 'open_construct_in_tab', windowId: 'win_2' },
+    ]);
+    expect(chat.getRuntimeReceipt()).toMatchObject({
+      status: 'completed',
+      approval: { status: 'approved', count: 2 },
+      totals: { completed: 4, blocked: 0, failed: 0 },
+    });
+  });
+
+  it('cancels the entire batch with zero dispatches if the user declines target confirmation', async () => {
+    const { harness, chat, dispatched, approveSpy } = setupMultiGenomeWorkspaceHarness({
+      permissionMode: 'full_access',
+      approveActions: () => false,
+      responses: [
+        openAiToolCall('get_genome_info', { windowId: 'win_1' }, { id: 'call_r1' }),
+        {
+          role: 'assistant',
+          content: '',
+          finish_reason: 'tool_calls',
+          provider: 'openai',
+          tool_calls: [
+            { id: 'call_r2_b', type: 'function', function: { name: 'open_construct_in_tab', arguments: '{"constructId":"cst_1"}' } },
+          ],
+        },
+        {
+          role: 'assistant',
+          content: '',
+          finish_reason: 'tool_calls',
+          provider: 'openai',
+          tool_calls: [
+            { id: 'call_r3_ok', type: 'function', function: { name: 'get_genome_info', arguments: '{"windowId":"win_1"}' } },
+            { id: 'call_r3_b', type: 'function', function: { name: 'open_construct_in_tab', arguments: '{"constructId":"cst_1"}' } },
+          ],
+        },
+      ],
+    });
+
+    const reply = await harness.send('Open construct.');
+    expect(approveSpy).toHaveBeenCalledTimes(1);
+    expect(dispatched.filter(call => call.toolName !== 'get_current_state')).toEqual([
+      { toolName: 'get_genome_info', windowId: 'win_1' },
+    ]);
+    expect(reply).toContain('Approval was not given');
+    expect(chat.getRuntimeReceipt()).toMatchObject({
+      status: 'cancelled',
+      stopCode: 'approval_declined',
+      approval: { status: 'declined', count: 1 },
+      totals: { completed: 1, cancelled: 2, blocked: 0, failed: 0 },
+    });
+  });
+
+  it('renders an in-scope target dropdown in ToolCallReview.reviewApproval and binds the chosen windowId only on trusted approve', async () => {
+    const origShowModal = HTMLDialogElement.prototype.showModal;
+    const origAddEventListener = HTMLButtonElement.prototype.addEventListener;
+    let approveHandler = null;
+    HTMLDialogElement.prototype.showModal = function showModal() {
+      this.setAttribute('open', '');
+    };
+    HTMLButtonElement.prototype.addEventListener = function addEventListener(type, listener, options) {
+      if (type === 'click' && this.classList.contains('btn-primary')) {
+        approveHandler = listener;
+      }
+      return origAddEventListener.call(this, type, listener, options);
+    };
+    try {
+      const tools = [
+        {
+          tool_name: 'open_construct_in_tab',
+          parameters: { constructId: 'cst_1' },
+          requiresIntentApproval: true,
+          confirmWindowTarget: true,
+        },
+      ];
+      const scopedWindows = [
+        { windowId: 'win_1', genomeName: 'E_coli.gbk' },
+        { windowId: 'win_2', genomeName: 'pBR322.gb' },
+      ];
+      const pending = ToolCallReview.reviewApproval(tools, undefined, 'Open construct', {
+        scopedWindows,
+        activeWindowId: 'win_1',
+      });
+      const dialog = document.querySelector('dialog.chat-tool-authorization');
+      expect(dialog).toBeTruthy();
+      const select = dialog.querySelector('select.chat-tool-target-select');
+      expect(select).toBeTruthy();
+      expect(select.value).toBe('win_1');
+      expect([...select.options].map(opt => opt.value)).toEqual(['win_1', 'win_2']);
+      select.value = 'win_2';
+
+      // Untrusted click must not approve or bind windowId.
+      const approveBtn = dialog.querySelector('button.btn-primary');
+      approveBtn.click();
+      expect(tools[0].parameters.windowId).toBeUndefined();
+
+      // Trusted click binds the human-selected windowId and resolves true.
+      expect(typeof approveHandler).toBe('function');
+      approveHandler({ isTrusted: true });
+
+      expect(await pending).toBe(true);
+      expect(tools[0].parameters).toEqual({ constructId: 'cst_1', windowId: 'win_2' });
+    } finally {
+      HTMLDialogElement.prototype.showModal = origShowModal;
+      HTMLButtonElement.prototype.addEventListener = origAddEventListener;
+    }
+  });
+
+  it('still blocks atomically before dispatch for unattended turns or out-of-scope windowIds without opening a dialog', async () => {
+    // 1. Unattended turn with missing windowId -> blocked before dispatch
+    const unattendedRun = setupMultiGenomeWorkspaceHarness({
+      permissionMode: 'full_access',
+      unattended: true,
+      responses: [
+        openAiToolCall('get_genome_info', { windowId: 'win_1' }, { id: 'call_r1' }),
         {
           role: 'assistant',
           content: '',
@@ -180,14 +371,9 @@ describe('atomic pre-dispatch workspace target guard in the ChatBox loop', () =>
           provider: 'openai',
           tool_calls: [
             { id: 'call_r2_a', type: 'function', function: { name: 'simulate_gel_electrophoresis', arguments: '{}' } },
-            {
-              id: 'call_r2_b',
-              type: 'function',
-              function: { name: 'open_construct_in_tab', arguments: '{"constructId":"cst_1"}' },
-            },
+            { id: 'call_r2_b', type: 'function', function: { name: 'open_construct_in_tab', arguments: '{"constructId":"cst_1"}' } },
           ],
         },
-        // Round 3: model omits windowId on two mutating calls alongside one valid sibling call.
         {
           role: 'assistant',
           content: '',
@@ -196,47 +382,23 @@ describe('atomic pre-dispatch workspace target guard in the ChatBox loop', () =>
           tool_calls: [
             { id: 'call_r3_ok', type: 'function', function: { name: 'get_genome_info', arguments: '{"windowId":"win_1"}' } },
             { id: 'call_r3_a', type: 'function', function: { name: 'simulate_gel_electrophoresis', arguments: '{}' } },
-            {
-              id: 'call_r3_b',
-              type: 'function',
-              function: { name: 'open_construct_in_tab', arguments: '{"constructId":"cst_1"}' },
-            },
+            { id: 'call_r3_b', type: 'function', function: { name: 'open_construct_in_tab', arguments: '{"constructId":"cst_1"}' } },
           ],
         },
       ],
     });
 
-    const chat = harness.chatManager;
-    chat.app.__isWorkspaceChat = true;
-    chat.workspaceScope = { mode: 'all', windowIds: [] };
-    chat.workspaceWindows = [
-      { windowId: 'win_1', genomeName: 'E_coli.gbk', isActiveInWorkspace: true },
-      { windowId: 'win_2', genomeName: 'pET28a.gb', isActiveInWorkspace: false },
-    ];
-    chat.dynamicTools = adapter;
-    chat.dynamicToolsEnabled = true;
-    chat.executeToolByName = ChatManager.prototype.executeToolByName;
-    chat.services.execution = new ToolExecutionService(chat.app, chat);
-    chat.showThinkingProcess = true;
-
-    const reply = await harness.send('Simulate gel and open construct.');
-
-    // Round 1 dispatched get_genome_info once (plus turn-start context hydration);
-    // Round 3 dispatched ZERO times (even the valid get_genome_info sibling was withheld).
-    expect(dispatched.filter(call => call.toolName !== 'get_current_state')).toEqual([
+    const reply = await unattendedRun.harness.send('Simulate gel and open construct.');
+    expect(unattendedRun.dispatched.filter(call => call.toolName !== 'get_current_state')).toEqual([
       { toolName: 'get_genome_info', windowId: 'win_1' },
     ]);
-    expect(approveActions).not.toHaveBeenCalled();
-
-    // Notice explains both withheld batch and prior reported successes, and is filtered from future transcripts.
+    expect(unattendedRun.approveSpy).not.toHaveBeenCalled();
     expect(reply).toContain('No calls in this batch ran (3 withheld).');
     expect(reply).toContain('Earlier calls reported success (1).');
-    expect(reply).toContain('Rollback is unverified.');
     expect(TurnRecovery.isAppGeneratedNotice(reply)).toBe(true);
     expect(TurnRecovery.isAppGeneratedNotice('缺少窗口目标或目标超出当前范围。本批次未执行任何调用（已拦截 2 项）。')).toBe(true);
 
-    // Runtime receipt accurately separates earlier completed call, withheld sibling, and offending calls.
-    const receipt = chat.getRuntimeReceipt();
+    const receipt = unattendedRun.chat.getRuntimeReceipt();
     expect(receipt).toMatchObject({
       status: 'blocked',
       stopCode: 'workspace_target_blocked',
@@ -249,16 +411,32 @@ describe('atomic pre-dispatch workspace target guard in the ChatBox loop', () =>
       ['open_construct_in_tab', 'blocked', 'window_target_required', 'before_dispatch'],
     ]);
     expect(BenchmarkEvidence.runtimeOutcome('workspace target blocked before dispatch')).toBe('blocked');
+
+    // 2. Interactive turn with explicit out-of-scope windowId -> never redirected by dialog; blocked before dispatch
+    const outOfScopeRun = setupMultiGenomeWorkspaceHarness({
+      permissionMode: 'full_access',
+      responses: [
+        openAiToolCall('get_genome_info', { windowId: 'win_foreign' }, { id: 'call_bad' }),
+      ],
+    });
+    await outOfScopeRun.harness.send('Inspect genome.');
+    expect(outOfScopeRun.approveSpy).not.toHaveBeenCalled();
+    expect(outOfScopeRun.dispatched.filter(call => call.toolName !== 'get_current_state')).toEqual([]);
+    expect(outOfScopeRun.chat.getRuntimeReceipt()).toMatchObject({
+      status: 'blocked',
+      stopCode: 'workspace_target_blocked',
+      records: [{ name: 'get_genome_info', status: 'blocked', errorCategory: 'window_target_unavailable', phase: 'before_dispatch' }],
+    });
   });
 
-  it('distinguishes ChatBox-local vs window-routed calls, parameter-dependent side effects, and out-of-scope targets', () => {
+  it('distinguishes ChatBox-local vs window-routed calls, parameter-dependent side effects, and read_only denial', () => {
     const chat = {
       isWorkspaceChatMode: () => true,
       activeTurnTarget: { collaboration: false },
       resolveScopedWindowIds: () => ['win_1', 'win_2'],
+      chatBoxSettingsManager: { getSetting: () => 'read_only' },
     };
 
-    // ChatBox-local panel placement and read-only find_gene_by_name are allowed without windowId.
     expect(
       ToolExecutionService.workspaceTargetBlocks(chat, [
         { tool_name: 'set_panel_layout', parameters: { panel: 'chatbox', position: 'left' } },
@@ -266,15 +444,13 @@ describe('atomic pre-dispatch workspace target guard in the ChatBox loop', () =>
       ])
     ).toBeNull();
 
-    // Window-local panel placement or navigating find_gene_by_name without windowId blocks the batch.
-    expect(
-      ToolExecutionService.workspaceTargetBlocks(chat, [
-        { tool_name: 'set_panel_layout', parameters: { panel: 'track_manager', position: 'right' } },
-        { tool_name: 'find_gene_by_name', parameters: { name: 'lysC', navigate_to_gene: true } },
-      ]).map(entry => entry.errorCode)
-    ).toEqual(['WINDOW_TARGET_REQUIRED', 'WINDOW_TARGET_REQUIRED']);
+    const blocks = ToolExecutionService.workspaceTargetBlocks(chat, [
+      { tool_name: 'set_panel_layout', parameters: { panel: 'track_manager', position: 'right' } },
+      { tool_name: 'find_gene_by_name', parameters: { name: 'lysC', navigate_to_gene: true } },
+    ]);
+    expect(blocks.map(entry => entry.errorCode)).toEqual(['WINDOW_TARGET_REQUIRED', 'WINDOW_TARGET_REQUIRED']);
+    expect(ToolCallReview.canConfirmWindowTarget(chat, blocks)).toBe(false);
 
-    // Blank windowId on a required tool classifies as WINDOW_TARGET_REQUIRED; out-of-scope classifies as WINDOW_TARGET_UNAVAILABLE.
     expect(
       ToolExecutionService.workspaceTargetBlocks(chat, [
         { tool_name: 'simulate_gel_electrophoresis', parameters: { windowId: '   ' } },
@@ -284,7 +460,7 @@ describe('atomic pre-dispatch workspace target guard in the ChatBox loop', () =>
   });
 });
 
-describe('main-process IPC safety guard and queue metadata propagation', () => {
+describe('main-process IPC safety guard, InternalMCPServer error forwarding, and queue metadata propagation', () => {
   it('returns structured before_dispatch errorCode from ipc-workspace-chat and propagates through ToolExecutionQueue', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-guard-'));
     tempDirs.push(dir);
@@ -322,7 +498,6 @@ describe('main-process IPC safety guard and queue metadata propagation', () => {
     expect(w1.webContents.send).not.toHaveBeenCalled();
     expect(w2.webContents.send).not.toHaveBeenCalled();
 
-    // Propagate thrown errorCode/phase through ToolExecutionQueue into RuntimeReceipt.
     const chat = {
       throwIfConversationAborted: () => {},
       cloneToolParameters: p => ({ ...(p || {}) }),
@@ -367,6 +542,44 @@ describe('main-process IPC safety guard and queue metadata propagation', () => {
       status: 'failed',
       errorCategory: 'window_target_required',
       phase: 'before_dispatch',
+    });
+  });
+
+  it('preserves real tool error messages, errorCode, and phase across InternalMCPServer ChatManager wrapping', async () => {
+    const server = Object.create(InternalMCPServer.prototype);
+    server.genomeStudio = {
+      chatManager: {
+        executeToolByName: vi.fn(async () => ({
+          success: false,
+          error: 'Lane 4 must include a non-empty fragments array.',
+          errorCode: 'INVALID_LANE',
+          phase: 'input_validation',
+        })),
+      },
+    };
+
+    const raw = await server.executeMethod(
+      'simulateGelElectrophoresis',
+      { lanes: [{ fragments: [] }] },
+      null,
+      null,
+      null,
+      'simulate_gel_electrophoresis'
+    );
+    const normalized = ToolResult.normalize(raw);
+    expect(raw).toMatchObject({
+      success: false,
+      executedVia: 'ChatManager',
+      result: {
+        success: false,
+        error: 'Lane 4 must include a non-empty fragments array.',
+      },
+    });
+    expect(normalized).toMatchObject({
+      success: false,
+      error: 'Lane 4 must include a non-empty fragments array.',
+      errorCode: 'INVALID_LANE',
+      phase: 'input_validation',
     });
   });
 });
@@ -436,7 +649,6 @@ describe('WorkflowProgressView, ChatDebugReport, and bilingual status presentati
     expect(panel.textContent).toContain('The application reported withholding proposed calls.');
     expect(panel.textContent).not.toMatch(/private-untrusted-category|private-phase/);
 
-    // Bilingual Chinese presentation via zh-CN/ui.json.
     const translate = key => zhUi.messages[key] || key;
     expect(StatusPresentation.label('toolError', 'window_target_required', translate)).toBe('需要明确指定窗口目标');
     expect(StatusPresentation.label('toolError', 'window_target_unavailable', translate)).toBe('窗口目标不可用或超出当前范围');
@@ -449,7 +661,6 @@ describe('WorkflowProgressView, ChatDebugReport, and bilingual status presentati
     expect(panel.textContent).toContain('需要明确指定窗口目标');
     expect(panel.textContent).toContain('执行阶段: 分发前');
 
-    // Debug report exports exact allowlisted stop code, error categories, and phase without leaking untrusted values.
     const report = ChatDebugReport.receiptText(receipt);
     expect(report).toContain('Stop code: workspace_target_blocked');
     expect(report).toContain('error category batch_withheld · phase before_dispatch');

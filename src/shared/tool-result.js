@@ -28,10 +28,18 @@ class ToolResult {
     if (fields.success === success && fields.executionStatus === executionStatus && (success || fields.error))
       return fields;
     const result = { ...fields, success, executionStatus };
+    const nested =
+      fields.executedVia === 'ChatManager' && fields.result && typeof fields.result === 'object' ? fields.result : null;
     if (!success && !result.error) {
       result.error =
-        result.message || (value == null ? 'Tool returned no result' : `Tool execution: ${executionStatus}`);
+        result.message ||
+        nested?.error?.message ||
+        nested?.error ||
+        nested?.message ||
+        (value == null ? 'Tool returned no result' : `Tool execution: ${executionStatus}`);
     }
+    if (!success && !result.errorCode && nested?.errorCode) result.errorCode = nested.errorCode;
+    if (!success && !result.phase && nested?.phase) result.phase = nested.phase;
     return result;
   }
 }
