@@ -1537,8 +1537,9 @@ class NavigationManager {
     // Sort results by position
     results.sort((a, b) => a.position - b.position);
 
-    if (Number.isInteger(searchSettings.maxResults) && searchSettings.maxResults > 0)
+    if (Number.isInteger(searchSettings.maxResults) && searchSettings.maxResults > 0) {
       results.splice(searchSettings.maxResults);
+    }
 
     // Store results for navigation
     this.searchResults = results;

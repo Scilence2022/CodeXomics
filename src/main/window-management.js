@@ -581,8 +581,9 @@ async function setCircosWindowVisibility(source, action) {
   if (contents.isDestroyed()) throw new Error('The source genome window is unavailable.');
   plotter ??= createCircosPlotter(source);
   await plotter.ready;
-  if (plotter.window.isDestroyed() || plotter.closing)
+  if (plotter.window.isDestroyed() || plotter.closing) {
     throw new Error('The circular genome plot window was closed while opening.');
+  }
   if (plotter.window.isMinimized()) plotter.window.restore();
   plotter.window.show();
   plotter.window.focus();

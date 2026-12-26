@@ -472,8 +472,9 @@ class BenchmarkStatistics {
    * Calculate quality metrics
    */
   calculateQualityMetrics(testResults) {
-    if (testResults.length === 0)
+    if (testResults.length === 0) {
       return { excellence: 0, reliability: 0, consistency: 0, robustness: 0, efficiency: 0 };
+    }
     const highScoreTests = testResults.filter(t => t.score / t.maxScore >= 0.8);
     const lowErrorTests = testResults.filter(t => t.errors.length === 0);
 

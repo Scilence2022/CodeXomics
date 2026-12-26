@@ -861,8 +861,9 @@ function execute(db, request) {
                 "SELECT count(*) AS total FROM memories WHERE domain='memory' AND scope=? AND project_id IS NULL AND status != 'archived'"
               )
               .get(scope).total;
-        if (count > MAX_MEMORIES_PER_SCOPE)
+        if (count > MAX_MEMORIES_PER_SCOPE) {
           throw new Error('Memory capacity reached; review or archive older memories first');
+        }
       }
       return { memory: hydrateRow(db, db.prepare('SELECT * FROM memories WHERE id=?').get(id)), deduplicated: false };
     }
@@ -1355,8 +1356,9 @@ function execute(db, request) {
     }
 
     case 'revisions': {
-      if (typeof request.id !== 'string' || !request.id.trim() || !getScopedRow(db, request.id.trim(), domain))
+      if (typeof request.id !== 'string' || !request.id.trim() || !getScopedRow(db, request.id.trim(), domain)) {
         return { revisions: [] };
+      }
       const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 100) : 30;
       const rows = db
         .prepare('SELECT * FROM memory_revisions WHERE memory_id=? ORDER BY version DESC, id DESC LIMIT ?')

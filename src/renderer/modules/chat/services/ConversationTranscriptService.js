@@ -119,8 +119,9 @@ class ConversationTranscriptService {
             doc.kind === declaredKind &&
             !doc.metadataOnly &&
             !pinned?.metadataOnly
-          )
+          ) {
             return doc;
+          }
           const kind = Object.hasOwn(internalLabels, declaredKind) ? declaredKind : 'internal';
           return {
             id: typeof doc.id === 'string' && /^document-[a-z0-9-]{1,128}$/i.test(doc.id) ? doc.id : undefined,

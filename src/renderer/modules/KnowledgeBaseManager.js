@@ -624,8 +624,9 @@ class KnowledgeBaseManager {
       res?.success && Array.isArray(res.memories) ? res.memories.filter(entry => entry.domain === 'knowledge') : [];
     if (this.view === 'archived') this.entries = this.entries.filter(entry => entry.status === 'archived');
     else this.entries = this.entries.filter(entry => entry.status !== 'archived');
-    if (this.filterSource !== 'all')
+    if (this.filterSource !== 'all') {
       this.entries = this.entries.filter(entry => (entry.provenance?.sourceKind || 'manual') === this.filterSource);
+    }
     if (this.view === 'pending') {
       this.entries = this.entries.filter(
         e => e.pendingUpdate || e.status === 'pending_review' || e.status === 'ai_extracted'

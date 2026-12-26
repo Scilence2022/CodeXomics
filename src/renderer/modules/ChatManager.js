@@ -7229,13 +7229,15 @@ class ChatManager {
       coordinator._enabledBySettings === false ||
       this.peerRequest ||
       !this.activeTurnTarget?.peers?.length
-    )
+    ) {
       return [];
+    }
     if (
       this.isBenchmarkMode() &&
       (!this.benchmarkCollaboration || this.activeTurnTarget.collaboration !== this.benchmarkCollaboration)
-    )
+    ) {
       return [];
+    }
     return this.activeTurnTarget.peers;
   }
 

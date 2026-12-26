@@ -542,8 +542,9 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
         mustExist: true,
       });
       const safeDestPath = checkedLegacyDestination(destPath);
-      if (!fs.lstatSync(safeSourcePath).isFile() || fs.statSync(safeSourcePath).size > 32 * 1024 * 1024)
+      if (!fs.lstatSync(safeSourcePath).isFile() || fs.statSync(safeSourcePath).size > 32 * 1024 * 1024) {
         throw new Error('Invalid plugin file size');
+      }
       const destDir = path.dirname(safeDestPath);
       if (!fs.existsSync(destDir)) {
         fs.mkdirSync(destDir, { recursive: true });
@@ -561,8 +562,9 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
   ipcMain.handle('write-plugin-file', async (event, filePath, content) => {
     try {
       const safeFilePath = checkedLegacyDestination(filePath);
-      if (typeof content !== 'string' || Buffer.byteLength(content) > 32 * 1024 * 1024)
+      if (typeof content !== 'string' || Buffer.byteLength(content) > 32 * 1024 * 1024) {
         throw new Error('Invalid plugin file size');
+      }
       const dir = path.dirname(safeFilePath);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });

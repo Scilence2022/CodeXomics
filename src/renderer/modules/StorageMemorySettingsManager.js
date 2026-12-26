@@ -36,8 +36,9 @@ class StorageMemorySettingsManager {
     const embeddingGroup = document.getElementById('knowledgeEmbeddingConfigGroup');
     const openManagerBtn = document.getElementById('openKnowledgeBaseManagerBtn');
     const syncEmbeddingVis = () => {
-      if (embeddingGroup)
+      if (embeddingGroup) {
         embeddingGroup.style.display = searchModeSelect?.value === 'hybrid_embedding' ? 'block' : 'none';
+      }
     };
     searchModeSelect?.addEventListener('change', syncEmbeddingVis);
     syncEmbeddingVis();
@@ -158,8 +159,9 @@ class StorageMemorySettingsManager {
         !window.confirm?.(
           'Clear all global and project long-term memories (regardless of filters)? Knowledge Base and unclassified legacy records will be kept. This cannot be undone.'
         )
-      )
+      ) {
         return;
+      }
       this.editingMemoryId = null;
       const result = await window.electronAPI.clearLongTermMemories({ domain: 'memory' });
       if (result?.success === false) this.showMemoryError(result.error || 'Could not clear memories.');
@@ -250,8 +252,9 @@ class StorageMemorySettingsManager {
 
   async resetDomainSettings(domain) {
     const label = domain === 'memory' ? 'Memory' : 'Knowledge Base';
-    if (!window.confirm?.(`Reset ${label} settings to defaults? Other settings and stored records will be kept.`))
+    if (!window.confirm?.(`Reset ${label} settings to defaults? Other settings and stored records will be kept.`)) {
       return false;
+    }
     try {
       const modal = this._domainModal(domain);
       const manager = this._settingsManager();
@@ -389,10 +392,11 @@ class StorageMemorySettingsManager {
     ]);
 
     const cacheStatus = document.getElementById('workspaceFileCacheStatus');
-    if (cacheStatus)
+    if (cacheStatus) {
       cacheStatus.textContent = cacheHealth
         ? `File cache (current window RAM): ${cacheHealth.enabled ? 'Enabled' : 'Disabled'} · ${this.formatBytes(cacheHealth.bytes)} of ${this.formatBytes(cacheHealth.limit)} · ${cacheHealth.entries} entries`
         : 'File cache usage unavailable';
+    }
     container.textContent = '';
     const cards = [
       {

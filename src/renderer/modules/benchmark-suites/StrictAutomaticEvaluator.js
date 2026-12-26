@@ -416,8 +416,9 @@ class StrictAutomaticEvaluator {
       result.genes_found !== 1 ||
       !Array.isArray(result.genes) ||
       result.genes.length !== 1
-    )
+    ) {
       return null;
+    }
     const gene = result.genes[0];
     if (
       !gene ||
@@ -429,8 +430,9 @@ class StrictAutomaticEvaluator {
       !Number.isSafeInteger(gene.end) ||
       gene.start < 1 ||
       gene.end < gene.start
-    )
+    ) {
       return null;
+    }
     if (result.chromosome !== undefined && result.chromosome !== gene.chromosome) return null;
     if (result.feature?.start !== undefined && result.feature.start !== gene.start) return null;
     if (result.feature?.end !== undefined && result.feature.end !== gene.end) return null;
@@ -450,8 +452,9 @@ class StrictAutomaticEvaluator {
         !earlier.resultEvidenceMatchedById ||
         !earlier.callId ||
         calls.filter(call => call.callId === earlier.callId).length !== 1
-      )
+      ) {
         continue;
+      }
       const lookup = this.normalizeParameters(earlier.parameters);
       const evidence = earlier.resultEvidence?.verifiedGeneLookup;
       if (
@@ -465,8 +468,9 @@ class StrictAutomaticEvaluator {
         !Number.isSafeInteger(evidence.end) ||
         evidence.start < 1 ||
         evidence.end < evidence.start
-      )
+      ) {
         continue;
+      }
       const target = { chromosome: evidence.chromosome, start: evidence.start, end: evidence.end };
       targets.set(JSON.stringify(target), target);
     }

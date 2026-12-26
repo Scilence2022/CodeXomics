@@ -2790,8 +2790,9 @@ Original error: ${error.message}`;
     } catch (error) {
       console.error('Error loading multiple quantitative track files:', error);
       this.genomeBrowser.updateStatus(`Error: ${error.message}`);
-      if (options.reportErrors !== false)
+      if (options.reportErrors !== false) {
         this.genomeBrowser.showNotification?.(`Failed to load track files: ${error.message}`, 'error');
+      }
       return { success: false, status: 'failed', error: error.message };
     } finally {
       // Ensure flag is cleared even if an error occurs

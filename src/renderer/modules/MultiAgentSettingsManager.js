@@ -605,8 +605,9 @@ class MultiAgentSettingsManager {
   }
 
   async resetToDefaults() {
-    if (!confirm('Reset Agent Settings to their defaults? ChatBox display and provider settings are kept.'))
+    if (!confirm('Reset Agent Settings to their defaults? ChatBox display and provider settings are kept.')) {
       return false;
+    }
     try {
       const shared = window.chatManager?.chatBoxSettingsManager;
       if (!shared?.resetAgentControls) throw new Error('Agent settings are not ready');

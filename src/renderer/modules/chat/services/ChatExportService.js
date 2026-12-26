@@ -217,8 +217,9 @@ class ChatExportService {
       !chat.hasScreenshotOutputPath(screenshotParameters) &&
       !screenshotParameters.auto_save &&
       !screenshotParameters.autoSave
-    )
+    ) {
       screenshotParameters.save = false;
+    }
     const saveDisabled = screenshotParameters.save === false || screenshotParameters.saveFile === false;
     const returnsImageData = Boolean(
       screenshotParameters.returnImageData ||

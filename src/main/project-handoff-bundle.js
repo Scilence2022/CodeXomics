@@ -57,11 +57,13 @@ async function createProjectHandoffBundle(
   if (typeof projectId !== 'string' || !projectId.trim()) throw new Error('Invalid project identity');
   const repo = new ProjectRepository(userDataDir);
   const catalog = await repo.read();
-  if (!catalog.projects || !Object.hasOwn(catalog.projects, projectId))
+  if (!catalog.projects || !Object.hasOwn(catalog.projects, projectId)) {
     throw new Error('Project not found in catalog');
+  }
   const project = catalog.projects[projectId];
-  if (!project || typeof project !== 'object' || (project.id != null && project.id !== projectId))
+  if (!project || typeof project !== 'object' || (project.id != null && project.id !== projectId)) {
     throw new Error('Invalid project ownership');
+  }
   const portableProject = sanitizePortableProject(project);
   // The catalog key is authoritative for older entries without an id field.
   portableProject.id = projectId;
@@ -84,8 +86,9 @@ async function createProjectHandoffBundle(
       }
       chats.push(full);
     }
-    if (strictBackup && JSON.stringify(summaries) !== JSON.stringify(await sessionStore.listSessions({ projectId })))
+    if (strictBackup && JSON.stringify(summaries) !== JSON.stringify(await sessionStore.listSessions({ projectId }))) {
       throw new Error('Chat sessions changed during backup; retry');
+    }
   }
 
   let analyses = [];
@@ -103,8 +106,9 @@ async function createProjectHandoffBundle(
       if (
         strictBackup &&
         analyses.some(run => Array.isArray(run.projectIds) && run.projectIds.some(id => id !== projectId))
-      )
+      ) {
         throw new Error('Cross-project analysis summary; use metadata-only backup');
+      }
     } catch (error) {
       if (strictBackup) throw error;
       analyses = [];
@@ -205,15 +209,29 @@ function validateHandoffOwnership(bundle) {
   const chats = payload.chats ?? [];
   const analyses = payload.analyses ?? [];
   const memories = payload.memories ?? [];
-  if (!Array.isArray(chats) || !Array.isArray(analyses) || !Array.isArray(memories))
+  if (!Array.isArray(chats) || !Array.isArray(analyses) || !Array.isArray(memories)) {
     throw new Error('Invalid handoff context');
-  if (chats.some(chat => !Array.isArray(chat?.projects) || chat.projects.length !== 1 || chat.projects[0]?.id !== pid))
+  }
+  if (
+    chats.some(chat => !Array.isArray(chat?.projects) || chat.projects.length !== 1 || chat.projects[0]?.id !== pid)
+  ) {
     throw new Error('Missing or cross-project handoff conversation; choose metadata-only backup or resolve scope');
-  if (analyses.some(run => !Array.isArray(run?.projectIds) || run.projectIds.length !== 1 || run.projectIds[0] !== pid))
+  }
+  if (
+    analyses.some(run => !Array.isArray(run?.projectIds) || run.projectIds.length !== 1 || run.projectIds[0] !== pid)
+  ) {
     throw new Error('Missing or cross-project handoff analysis summary; choose metadata-only backup or resolve scope');
-  if (memories.some(memory => memory?.scope !== 'project' || memory.projectId !== pid ||
-      (memory.projectIds != null && (!Array.isArray(memory.projectIds) || memory.projectIds.some(id => id !== pid)))))
+  }
+  if (
+    memories.some(
+      memory =>
+        memory?.scope !== 'project' ||
+        memory.projectId !== pid ||
+        (memory.projectIds != null && (!Array.isArray(memory.projectIds) || memory.projectIds.some(id => id !== pid)))
+    )
+  ) {
     throw new Error('Missing or cross-project handoff memory/knowledge; choose metadata-only backup or resolve scope');
+  }
 }
 
 function validateRecoveryBundle(bundle, includeContext = true) {
@@ -228,8 +246,9 @@ function validateRecoveryBundle(bundle, includeContext = true) {
     !Array.isArray(analyses) ||
     !Array.isArray(memories) ||
     (!includeContext && (chats.length || analyses.length || memories.length))
-  )
+  ) {
     throw new Error('Invalid recovery scope');
+  }
   const chatIds = new Set();
   for (const chat of chats) {
     if (
@@ -245,8 +264,9 @@ function validateRecoveryBundle(bundle, includeContext = true) {
         message => !message || typeof message.message !== 'string' || typeof message.sender !== 'string'
       ) ||
       !Array.isArray(chat.summaries)
-    )
+    ) {
       throw new Error('Invalid or cross-project recovery conversation');
+    }
     chatIds.add(chat.id);
   }
   const memoryIds = new Set();
@@ -266,8 +286,9 @@ function validateRecoveryBundle(bundle, includeContext = true) {
       !memory.content.trim() ||
       memory.content.length > 50000 ||
       !['memory', 'knowledge', 'unclassified'].includes(domain)
-    )
+    ) {
       throw new Error('Invalid or cross-project recovery memory/knowledge');
+    }
     memoryIds.add(memory.id);
     if (memory.status !== 'archived') {
       const key = JSON.stringify([domain, memory.content.trim()]);
@@ -279,8 +300,9 @@ function validateRecoveryBundle(bundle, includeContext = true) {
     analyses.some(
       run => !run || typeof run !== 'object' || (Array.isArray(run.projectIds) && run.projectIds.some(id => id !== pid))
     )
-  )
+  ) {
     throw new Error('Invalid or cross-project recovery analysis summary');
+  }
 }
 
 async function importProjectHandoffBundle(
@@ -401,8 +423,9 @@ async function importProjectHandoffBundle(
             savedChat.messages?.length !== chat.messages.length ||
             savedChat.projects?.length !== 1 ||
             savedChat.projects[0].id !== newProjectId)
-        )
+        ) {
           throw new Error('Conversation copy result could not be verified');
+        }
         importedChats += 1;
       }
     }
@@ -417,8 +440,9 @@ async function importProjectHandoffBundle(
       : { imported: 0, deduplicated: 0 };
     importedMemories = memoryImport.imported + memoryImport.deduplicated;
     if (recoveryCopy) {
-      if (memoryImport.imported !== memoryEntries.length || memoryImport.deduplicated !== 0)
+      if (memoryImport.imported !== memoryEntries.length || memoryImport.deduplicated !== 0) {
         throw new Error('Memory/knowledge import count could not be verified');
+      }
       const complete = {
         ...importedProject,
         name: `${bundle.payload.project.name || 'Project'} (Recovered copy)`,
@@ -444,10 +468,11 @@ async function importProjectHandoffBundle(
       importedProject.name = complete.name;
     }
   } catch (error) {
-    if (recoveryCopy)
+    if (recoveryCopy) {
       throw new Error(
         `Incomplete recovery copy ${newProjectId}: ${importedChats} chats and ${importedMemories} memory records confirmed. Original records unchanged. ${error.message}`
       );
+    }
     throw error;
   }
 

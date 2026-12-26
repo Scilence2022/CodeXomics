@@ -25,8 +25,9 @@ class ToolResult {
     const success = executionStatus === 'success';
     const fields =
       value !== null && typeof value === 'object' && !Array.isArray(value) ? value : { data: value ?? null };
-    if (fields.success === success && fields.executionStatus === executionStatus && (success || fields.error))
+    if (fields.success === success && fields.executionStatus === executionStatus && (success || fields.error)) {
       return fields;
+    }
     const result = { ...fields, success, executionStatus };
     const nested =
       fields.executedVia === 'ChatManager' && fields.result && typeof fields.result === 'object' ? fields.result : null;

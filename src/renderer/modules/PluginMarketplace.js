@@ -205,8 +205,9 @@ class PluginMarketplace {
           (registered.id !== pluginId ||
             registered.version !== pluginInfo.version ||
             registered.codeExecutionBlocked !== true)
-        )
+        ) {
           throw new Error('Runtime registration does not match verified package');
+        }
         if (!registered) {
           const manifest = this.preparePluginDefinitionForRegistration(pluginId, {
             ...disk.manifest,
@@ -258,11 +259,13 @@ class PluginMarketplace {
   }
 
   sourceBinding(source) {
-    if (!source || typeof source.id !== 'string' || typeof source.url !== 'string')
+    if (!source || typeof source.id !== 'string' || typeof source.url !== 'string') {
       throw new Error('Marketplace source identity is missing');
+    }
     const configured = this.marketplaceSources?.get(source.id);
-    if (!configured?.enabled || configured.url !== source.url)
+    if (!configured?.enabled || configured.url !== source.url) {
       throw new Error('Marketplace source changed or disabled');
+    }
     const url = new URL(source.url);
     if (
       url.username ||
@@ -291,8 +294,9 @@ class PluginMarketplace {
             !/^[A-Za-z0-9_-]{1,128}$/.test(dep.id) ||
             typeof dep.version !== 'string' ||
             seen.has(dep.id)
-          )
+          ) {
             throw new Error('Invalid dependency metadata');
+          }
           seen.add(dep.id);
           return [dep.id, dep.version];
         })
@@ -330,8 +334,9 @@ class PluginMarketplace {
       '/' +
       encodeURIComponent(plugin.version) +
       '/download';
-    if (plugin.downloadUrl && plugin.downloadUrl !== downloadUrl)
+    if (plugin.downloadUrl && plugin.downloadUrl !== downloadUrl) {
       throw new Error('Marketplace download URL does not match catalog source');
+    }
     return { source, archiveSha256, packageSha256, downloadUrl };
   }
 
@@ -899,10 +904,12 @@ class PluginMarketplace {
           if (this.pluginManager.getPlugin(pluginId)) return { success: true, action: 'already-installed' };
           throw new Error('Verified disk package is not registered; restart or repair before installation');
         }
-        if (!options.force || !options.requireDisk)
+        if (!options.force || !options.requireDisk) {
           throw new Error('Use the verified update workflow before replacing an installed package');
-        if (this.compareVersions(plugin.version, installed.version) <= 0)
+        }
+        if (this.compareVersions(plugin.version, installed.version) <= 0) {
           throw new Error('Catalog version is not a newer immutable release');
+        }
         await this.verifyInstalledPackage(installed);
       }
       const installPlan = await this.dependencyResolver.createInstallPlan(plugin);
@@ -910,8 +917,9 @@ class PluginMarketplace {
       const reusable = new Set();
       for (const entry of installPlan.plugins) {
         const bound = this.catalogBinding(entry);
-        if (bound.source.id !== binding.source.id || bound.source.url !== binding.source.url)
+        if (bound.source.id !== binding.source.id || bound.source.url !== binding.source.url) {
           throw new Error('Dependency source mismatch');
+        }
         const previous = this.installedPlugins.get(entry.id);
         if (entry.isDependency && previous) {
           if (
@@ -928,8 +936,9 @@ class PluginMarketplace {
           reusable.add(entry.id);
           continue;
         }
-        if (this.pluginManager.getPlugin(entry.id) && !previous)
+        if (this.pluginManager.getPlugin(entry.id) && !previous) {
           throw new Error('Plugin ID is already registered outside Marketplace');
+        }
         const download = await this.downloadPlugin(entry);
         if (!window.electronAPI?.inspectPluginPackage) throw new Error('Plugin package inspection is unavailable');
         const inspected = await window.electronAPI.inspectPluginPackage({
@@ -950,8 +959,9 @@ class PluginMarketplace {
           this.dependencyFingerprint(entry.dependencies) !==
             this.dependencyFingerprint(inspected.evidence.manifest.dependencies) ||
           (entry.type && inspected.evidence.manifest.type !== entry.type)
-        )
+        ) {
           throw new Error('Package manifest differs from catalog dependency/type metadata');
+        }
         entry.packageEvidence = inspected.evidence;
         download.manifest = inspected.evidence.manifest;
         download.packageSha256 = inspected.evidence.sha256;
@@ -1014,14 +1024,16 @@ class PluginMarketplace {
       ) {
         throw new Error(inspected?.error || 'Manual package inspection failed');
       }
-      if (this.dependencyFingerprint(inspected.evidence.manifest.dependencies) !== '[]')
+      if (this.dependencyFingerprint(inspected.evidence.manifest.dependencies) !== '[]') {
         throw new Error('Manual packages with dependencies require a separately verified dependency workflow');
-      if (this.options?.enableSecurityValidation)
+      }
+      if (this.options?.enableSecurityValidation) {
         await this.securityValidator.validateInstallPlan({
           plugins: [
             { id: pluginId, version: download.version, source: { id: 'manual' }, packageEvidence: inspected.evidence },
           ],
         });
+      }
       const receipt = await this.installDownloadedPlugin({
         ...download,
         manifest: inspected.evidence.manifest,
@@ -1059,8 +1071,9 @@ class PluginMarketplace {
       const plugin = await this.findPluginInSource(sourceId, pluginId);
       if (plugin) matches.push(plugin);
     }
-    if (matches.length > 1)
+    if (matches.length > 1) {
       throw new Error('Plugin ID is ambiguous across marketplace sources; select an explicit source');
+    }
     return matches[0] || null;
   }
 
@@ -1195,8 +1208,9 @@ class PluginMarketplace {
           installedSha256: receipt.installedSha256,
         });
       } catch (error) {
-        if (receipt && this.pluginManager.getPlugin(plugin.id))
+        if (receipt && this.pluginManager.getPlugin(plugin.id)) {
           await this.pluginManager.uninstallPlugin(plugin.id, { keepFiles: true, notify: false });
+        }
         results.push({ pluginId: plugin.id, success: false, error: error.message });
         // A failed dependency/root stops the remaining plan. Already verified
         // receipts remain truthful, not represented as a transaction rollback.
@@ -1225,8 +1239,9 @@ class PluginMarketplace {
       signal: AbortSignal.timeout(60000),
     });
     if (!response.ok) throw new Error('Plugin download failed: HTTP ' + response.status);
-    if (response.headers.get('content-type')?.includes('application/json'))
+    if (response.headers.get('content-type')?.includes('application/json')) {
       throw new Error('Published archive required; JSON fallback is unverified');
+    }
     const maximum = 32 * 1024 * 1024;
     const declared = response.headers.get('content-length');
     if (declared && (!/^\d+$/.test(declared) || Number(declared) > maximum)) {
@@ -1280,17 +1295,20 @@ class PluginMarketplace {
       !window.electronAPI?.writePluginFiles ||
       !window.electronAPI?.loadPluginFromDisk ||
       !this.validDigest(download.packageSha256)
-    )
+    ) {
       throw new Error('Verified disk installation is required');
+    }
     const prior = this.installedPlugins?.get(download.pluginId);
-    if (this.pluginManager.getPlugin(download.pluginId) && !prior)
+    if (this.pluginManager.getPlugin(download.pluginId) && !prior) {
       throw new Error('Plugin ID is registered outside Marketplace');
+    }
     if (
       prior &&
       (!this.validDigest(download.expectedInstalledSha256) ||
         download.expectedInstalledSha256 !== prior.installedSha256)
-    )
+    ) {
       throw new Error('Existing plugin must be replaced through the verified update workflow');
+    }
     // Check registration structure before making a durable change.
     this.pluginManager.validatePluginDefinition?.(
       this.preparePluginDefinitionForRegistration(download.pluginId, {
@@ -1314,8 +1332,9 @@ class PluginMarketplace {
     ) {
       if (receipt?.success && prior) {
         prior.verificationStatus = 'verification-failed';
-        if (this.pluginManager.getPlugin(download.pluginId))
+        if (this.pluginManager.getPlugin(download.pluginId)) {
           await this.pluginManager.uninstallPlugin(download.pluginId, { keepFiles: true, notify: false });
+        }
       }
       throw new Error(receipt?.error || 'Disk installation receipt could not be verified');
     }
@@ -1331,8 +1350,9 @@ class PluginMarketplace {
       });
     } catch (error) {
       if (prior) prior.verificationStatus = 'verification-failed';
-      if (this.pluginManager.getPlugin(download.pluginId))
+      if (this.pluginManager.getPlugin(download.pluginId)) {
         await this.pluginManager.uninstallPlugin(download.pluginId, { keepFiles: true, notify: false });
+      }
       throw new Error('Package bytes written but disk verification failed: ' + error.message);
     }
     try {
@@ -1346,8 +1366,9 @@ class PluginMarketplace {
       await this.pluginManager.registerPlugin(download.pluginId, definition);
       if (!this.pluginManager.getPlugin(download.pluginId)) throw new Error('Registration could not be verified');
     } catch (error) {
-      if (this.pluginManager.getPlugin(download.pluginId))
+      if (this.pluginManager.getPlugin(download.pluginId)) {
         await this.pluginManager.uninstallPlugin(download.pluginId, { keepFiles: true, notify: false });
+      }
       if (prior) prior.verificationStatus = 'verification-failed';
       throw new Error('Package bytes written but registration failed: ' + error.message);
     }
@@ -1399,8 +1420,9 @@ class PluginMarketplace {
       // Disk write occurred, but registry persistence did not. Do not report a
       // successful install or leave the runtime registration active.
       installed.verificationStatus = 'persistence-failed';
-      if (this.pluginManager.getPlugin(plugin.id))
+      if (this.pluginManager.getPlugin(plugin.id)) {
         await this.pluginManager.uninstallPlugin(plugin.id, { keepFiles: true, notify: false });
+      }
       throw new Error('Package bytes written but registry persistence failed: ' + error.message);
     }
     return installed;
