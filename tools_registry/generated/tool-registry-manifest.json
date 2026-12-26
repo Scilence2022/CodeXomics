@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-25T15:09:12.238Z",
-  "registryHash": "3fcae319edc6d12d25dd3eda8b3390ba39360f260bdfe525d9992ae5d75f5927",
+  "generatedAt": "2026-12-26T01:06:27.865Z",
+  "registryHash": "4c86c139a99a802ce1ca3e1c6b92191806723db814d143f0d3b25b7de7230847",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -25552,13 +25552,26 @@
           "bandColorScheme": {
             "type": "string",
             "enum": [
+              "gel_green",
+              "sybr_green_i",
+              "sybr_green_ii",
+              "sybr_safe",
+              "midori_green_advance",
+              "midori_green_direct",
+              "gelstar",
+              "diamond",
+              "safeview_classic",
+              "sybr_gold",
               "ethidium_bromide",
               "gel_red",
-              "sybr_safe",
               "methylene_blue",
-              "uv_default"
+              "fast_blast",
+              "dnazure",
+              "crystal_violet",
+              "uv_default",
+              "grayscale"
             ],
-            "description": "Band staining color scheme. ethidium_bromide=orange/red (default), gel_red=red, sybr_safe=green, methylene_blue=blue, uv_default=violet.",
+            "description": "Simulated band color for the entire gel. Choose a stain or display mode. Colors are illustrative and do not affect migration.",
             "default": "ethidium_bromide"
           }
         },
@@ -25588,6 +25601,10 @@
         "electrophoresis",
         "update gel",
         "gel stain",
+        "gelgreen",
+        "sybr green",
+        "midori green",
+        "凝胶染料",
         "gel window",
         "凝胶电泳",
         "琼脂糖浓度"
@@ -58370,13 +58387,26 @@
           "bandColorScheme": {
             "type": "string",
             "enum": [
+              "gel_green",
+              "sybr_green_i",
+              "sybr_green_ii",
+              "sybr_safe",
+              "midori_green_advance",
+              "midori_green_direct",
+              "gelstar",
+              "diamond",
+              "safeview_classic",
+              "sybr_gold",
               "ethidium_bromide",
               "gel_red",
-              "sybr_safe",
               "methylene_blue",
-              "uv_default"
+              "fast_blast",
+              "dnazure",
+              "crystal_violet",
+              "uv_default",
+              "grayscale"
             ],
-            "description": "Band staining color scheme. ethidium_bromide=orange/red (default), gel_red=red, sybr_safe=green, methylene_blue=blue, uv_default=violet.",
+            "description": "Simulated band color for the entire gel. Choose a stain or display mode. Colors are illustrative and do not affect migration.",
             "default": "ethidium_bromide"
           }
         },
@@ -58406,6 +58436,10 @@
         "electrophoresis",
         "update gel",
         "gel stain",
+        "gelgreen",
+        "sybr green",
+        "midori green",
+        "凝胶染料",
         "gel window",
         "凝胶电泳",
         "琼脂糖浓度"

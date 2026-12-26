@@ -5801,7 +5801,10 @@ Supported formats:
                   </div>
                   <div class="gel-panel-controls" data-gel="image-controls">
                     <label for="gelColorSchemeSelect" data-i18n-copy>Stain</label>
-                    <select id="gelColorSchemeSelect" class="form-select" data-gel="scheme"></select>
+                    <span class="gel-stain-picker">
+                      <span data-gel="swatch" aria-hidden="true"></span>
+                      <select id="gelColorSchemeSelect" class="form-select" data-gel="scheme"></select>
+                    </span>
                     <label class="gel-ladder-toggle" data-i18n-copy
                       ><input type="checkbox" data-gel="ladder" /> Ladder</label
                     >

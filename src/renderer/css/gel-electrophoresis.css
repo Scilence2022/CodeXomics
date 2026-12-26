@@ -226,6 +226,31 @@
   font: inherit;
 }
 
+.gel-stain-picker {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.gel-stain-picker [data-gel="swatch"] {
+  position: absolute;
+  inset-inline-start: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  border: 2px solid #171f2f;
+  border-radius: 50%;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.gel-panel-controls .gel-stain-picker .form-select {
+  appearance: auto;
+  padding-inline-start: 28px;
+  cursor: pointer;
+}
+
 .gel-ladder-toggle {
   display: inline-flex;
   align-items: center;

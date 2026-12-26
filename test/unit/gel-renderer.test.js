@@ -7,6 +7,8 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
+import yaml from 'js-yaml';
+import SequenceTools from '../../src/mcp-tools/sequence/SequenceTools.js';
 import path from 'path';
 import GelRenderer from '../../src/renderer/modules/chat/services/GelRenderer.js';
 import I18nManager from '../../src/renderer/modules/I18nManager.js';
@@ -23,14 +25,6 @@ describe('GelRenderer - structure', () => {
 
   it('should be a valid JS file defining GelRenderer class', () => {
     expect(code).toContain('class GelRenderer');
-  });
-
-  it('should define 5 color schemes', () => {
-    expect(code).toContain('ethidium_bromide');
-    expect(code).toContain('gel_red');
-    expect(code).toContain('sybr_safe');
-    expect(code).toContain('methylene_blue');
-    expect(code).toContain('uv_default');
   });
 
   it('should have a render method', () => {
@@ -70,6 +64,24 @@ describe('GelRenderer - fragment inspector', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     document.body.replaceChildren();
+  });
+
+  it('offers the same grouped stains as the registry and MCP, with a live color preview', async () => {
+    const schema = yaml.load(fs.readFileSync('tools_registry/sequence/simulate_gel_electrophoresis.yaml', 'utf8'));
+    const registry = schema.parameters.properties.bandColorScheme;
+    const mcp = new SequenceTools().getTools().simulate_gel_electrophoresis.parameters.properties.bandColorScheme;
+    await service.simulateGelElectrophoresis({ fragments: [1000] });
+    const picker = select('scheme');
+    const values = [...picker.options].map(option => option.value);
+    expect(values).toEqual(registry.enum);
+    expect(values).toEqual(mcp.enum);
+    expect(values).toEqual(expect.arrayContaining(['gel_green', 'sybr_green_i', 'midori_green_advance']));
+    expect(picker.value).toBe('ethidium_bromide');
+    const original = select('swatch').style.backgroundColor;
+    picker.value = 'gel_green';
+    picker.dispatchEvent(new Event('change'));
+    expect(select('swatch').style.backgroundColor).not.toBe(original);
+    expect(picker.selectedOptions[0].parentElement.label).toBe('Green fluorescence');
   });
 
   it('groups same-size fragments and filters by their simulated migration status', async () => {
@@ -190,6 +202,8 @@ describe('GelRenderer - fragment inspector', () => {
       i18n.commitLanguage('zh-CN', { ui: catalog }, {});
       expect(select('rows').querySelector('button')).toBe(band);
       expect(band.getAttribute('aria-pressed')).toBe('true');
+      expect(select('scheme').querySelector('optgroup').label).toBe('绿色荧光');
+      expect(select('scheme').value).toBe('ethidium_bromide');
       expect(select('sample').textContent).toBe('Sample');
       expect(select('detail').textContent).toContain('2 个片段');
       expect(select('rows').rows[0].cells[3].textContent).toBe('在凝胶内');
@@ -223,6 +237,7 @@ describe('GelRenderer - fragment inspector', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA==');
 
     const res = await service.simulateGelElectrophoresis({
+      bandColorScheme: 'sybr_green_i',
       lanes: [
         { label: 'Construct Digest', fragments: [3200, 1400], topology: 'linear' },
         { label: 'Empty Vector', fragments: [2800], topology: 'linear' },
@@ -232,6 +247,7 @@ describe('GelRenderer - fragment inspector', () => {
 
     expect(res.lanes).toHaveLength(3);
     const renderedJoined = fillTextCalls.map(c => c.text).join(' ');
+    expect(renderedJoined).toContain('SYBR Green I');
     expect(renderedJoined).toContain('Construct');
     expect(renderedJoined).toContain('Empty');
     expect(renderedJoined).toContain('Uncut');
