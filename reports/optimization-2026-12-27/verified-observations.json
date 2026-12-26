@@ -1,0 +1,137 @@
+{
+  "inventory": {
+    "js": 472,
+    "lines": 359419,
+    "over2000": 36,
+    "schemas": 274,
+    "mappings": 239,
+    "builtIn": 234,
+    "cli": 198,
+    "mcp": 166,
+    "agent": [
+      "codexomics_chat",
+      "list_genome_tabs",
+      "switch_genome_tab"
+    ]
+  },
+  "rollback": {
+    "status": "failed",
+    "error": "injected overlay failure",
+    "ids": [
+      "original"
+    ],
+    "files": []
+  },
+  "bigWig": {
+    "status": "loaded",
+    "calls": [
+      "get-file-info",
+      "bigwig:read"
+    ]
+  },
+  "fasta": [
+    {
+      "input": ">chr1\tlabel\nAC GT\n",
+      "viewer": {
+        "chr1": "ACGT"
+      },
+      "headless": {
+        "chr1": "ACGT"
+      }
+    },
+    {
+      "input": ">chr1\nAA\n>chr1\nTT\n",
+      "viewerError": "Duplicate FASTA identifier \"chr1\" at lines 1 and 3",
+      "headlessError": "Duplicate FASTA identifier \"chr1\" at lines 1 and 3"
+    }
+  ],
+  "location": {
+    "input": "J00194.1:100..200",
+    "viewer": {
+      "start": 100,
+      "end": 200,
+      "strand": 1
+    },
+    "headless": {
+      "start": 100,
+      "end": 200,
+      "strand": 1,
+      "segments": [
+        {
+          "start": 100,
+          "end": 200,
+          "accession": "J00194.1"
+        }
+      ]
+    }
+  },
+  "bed": {
+    "rejected": "Invalid or unsupported BED interval at line 2"
+  },
+  "html": {
+    "scripts": 268,
+    "deferred": 266,
+    "styles": 54,
+    "modals": 26,
+    "menus": [
+      "dropdown-menu"
+    ],
+    "before": [
+      ""
+    ],
+    "after": [
+      ""
+    ]
+  },
+  "gateway": {
+    "parameters": {
+      "chromosome": "chr1",
+      "motif": "AAA",
+      "start": 4,
+      "end": 7,
+      "strand": "+"
+    },
+    "success": true,
+    "matches": [],
+    "missingRecord": {
+      "executionStatus": "success",
+      "succeeded": 1,
+      "detailSuccess": true,
+      "found": false
+    }
+  },
+  "closedWindow": {
+    "afterDestroyed": 0,
+    "outcome": "Target window closed or reloaded. Check its state before retrying changes.",
+    "afterSettled": 0
+  },
+  "budgets": {
+    "estimatedInput": 1033,
+    "payloadEstimate": 1062,
+    "inputBytes": 524462,
+    "contextTokenBudget": 120000,
+    "reachedTransport": true
+  },
+  "layout": [
+    {
+      "n": 250,
+      "rows": 1,
+      "comparisons": 249
+    },
+    {
+      "n": 500,
+      "rows": 1,
+      "comparisons": 499
+    },
+    {
+      "n": 1000,
+      "rows": 1,
+      "comparisons": 999
+    },
+    {
+      "n": 2000,
+      "rows": 1,
+      "comparisons": 1999
+    }
+  ]
+}

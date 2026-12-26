@@ -36,6 +36,7 @@ async function renderer() {
           info: { name: path.basename(file), path: file, extension: path.extname(file), size: 100 },
         };
       }
+      if (channel === 'bigwig:read') return { refsByName: { chr1: 0 } };
       if (channel === 'read-file') return { success: true, data: 'chr1\ttest\tgene\t2\t4\t.\t+\t.\tID=added' };
       throw new Error('Unexpected IPC call: ' + channel);
     },
@@ -75,6 +76,7 @@ async function renderer() {
   const FileManager = vm.runInContext('FileManager', context);
   const browser = {
     updateStatus() {},
+    updateVisibleTracks() {},
     populateChromosomeSelect() {},
     selectChromosome() {},
     showLoading() {},
@@ -107,8 +109,19 @@ async function renderer() {
   const fasta = [];
   for (const input of ['>chr1\tlabel\nAC GT\n', '>chr1\nAA\n>chr1\nTT\n']) {
     manager.currentFile = { data: input, info: { name: 'sample.fa', extension: '.fa' } };
-    await manager.parseFasta();
-    fasta.push({ input, viewer: browser.currentSequence, headless: parseFastaText(input).sequences });
+    const row = { input };
+    try {
+      await manager.parseFasta();
+      row.viewer = browser.currentSequence;
+    } catch (error) {
+      row.viewerError = error.message;
+    }
+    try {
+      row.headless = parseFastaText(input).sequences;
+    } catch (error) {
+      row.headlessError = error.message;
+    }
+    fasta.push(row);
   }
   const location = 'J00194.1:100..200';
   const viewer = {};
@@ -118,7 +131,11 @@ async function renderer() {
     bed.rows = annotations.chr1.map(x => [String(x.start), String(x.end)]);
   };
   manager.currentFile = { data: 'chr1\t0\t10\nchr1\tbad\t7\nchr1\t9\t2', info: { name: 'sample.bed' } };
-  await manager.parseBED();
+  try {
+    await manager.parseBED();
+  } catch (error) {
+    bed.rejected = error.message;
+  }
   const all = s => [...document.querySelectorAll(s)];
   const menus = all('#exportDropdownMenu');
   const displays = () => menus.map(menu => menu.style.display);
@@ -226,7 +243,8 @@ async function budgets() {
   };
   const contextTokenBudget = 120000;
   const estimatedInput = transcript.estimateConversationTokens(history);
-  const payloadEstimate = Math.ceil(Buffer.byteLength(JSON.stringify(payload)) / 4);
+  const inputBytes = Buffer.byteLength(JSON.stringify(payload));
+  const payloadEstimate = Transcript.estimatePayloadTokens(payload, inputBytes);
   let code;
   try {
     await manager.requestHistoryPayload(
@@ -243,7 +261,7 @@ async function budgets() {
     if (e.code !== 'LLM_CONTEXT_BUDGET') throw e;
     code = e.code;
   }
-  return { estimatedInput, payloadEstimate, contextTokenBudget, code, reachedTransport };
+  return { estimatedInput, payloadEstimate, inputBytes, contextTokenBudget, code, reachedTransport };
 }
 
 function layout(n) {
