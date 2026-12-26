@@ -12,6 +12,8 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const { createAgentLoopHarness, openAiToolCall } = require('../helpers/agent-loop-harness.js');
+const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
+const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
 
 const objectSchema = properties => ({
   type: 'object',
@@ -125,11 +127,91 @@ describe('mid-turn tool expansion', () => {
     expect(manager.expandAdvertisedToolsForRejectedCalls(rejected('run_blast_search'), state).expanded).toBe(true);
     expect(manager.expandAdvertisedToolsForRejectedCalls(rejected('design_primers'), state).expanded).toBe(true);
     expect(manager.expandAdvertisedToolsForRejectedCalls(rejected('export_fasta_sequence'), state).expanded).toBe(true);
-    // Fourth attempt is over the per-turn budget.
-    expect(manager.expandAdvertisedToolsForRejectedCalls(rejected('export_fasta_sequence'), state).expanded).toBe(
-      false
-    );
+    // Fourth attempt is over the per-turn budget and reports exhaustion explicitly.
+    expect(manager.expandAdvertisedToolsForRejectedCalls(rejected('export_fasta_sequence'), state)).toMatchObject({
+      expanded: false,
+      budgetExhausted: true,
+      blockedTools: ['export_fasta_sequence'],
+    });
     expect(state.toolExpansionAttempts).toBe(3);
+  });
+
+  it('appends declared follow_up workflow companions during mid-turn expansion so multi-step cloning stays within budget', () => {
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
+    const harness = createAgentLoopHarness({ advertisedTools: ['find_gene_by_name'] });
+    const manager = harness.chatManager;
+    manager.dynamicTools = adapter;
+    const state = manager.createToolExecutionState('thrA');
+    const rejected = tool => ({
+      invalidToolCalls: [{ tool_name: tool, reason: `Tool was not advertised for the current request: ${tool}` }],
+    });
+
+    // Attempt 1: expanding plan_cloning_strategy also brings in design_and_verify_cloning.
+    const first = manager.expandAdvertisedToolsForRejectedCalls(rejected('plan_cloning_strategy'), state);
+    expect(first.expanded).toBe(true);
+    expect(first.addedTools[0]).toBe('plan_cloning_strategy');
+    expect(first.addedTools).toContain('design_and_verify_cloning');
+    expect(state.toolExpansionAttempts).toBe(1);
+
+    // Attempt 2: if a downstream tool is expanded directly (e.g. design_and_verify_cloning from a fresh turn),
+    // its follow_up companions (open_construct_in_tab, export_cloning_protocol, simulate_gel_electrophoresis)
+    // come along in one shot.
+    const harness2 = createAgentLoopHarness({ advertisedTools: ['find_gene_by_name'] });
+    const manager2 = harness2.chatManager;
+    manager2.dynamicTools = adapter;
+    const state2 = manager2.createToolExecutionState('thrA');
+    const second = manager2.expandAdvertisedToolsForRejectedCalls(rejected('design_and_verify_cloning'), state2);
+    expect(second.expanded).toBe(true);
+    expect(second.addedTools).toEqual(
+      expect.arrayContaining([
+        'design_and_verify_cloning',
+        'open_construct_in_tab',
+        'export_cloning_protocol',
+        'simulate_gel_electrophoresis',
+      ])
+    );
+    expect(state2.toolExpansionAttempts).toBe(1);
+    const nativeNames = manager2.currentNativeTools.map(tool => tool.function.name);
+    expect(nativeNames).toContain('export_cloning_protocol');
+  });
+
+  it('carries recent session workflow tools into short follow-up turns without leaking into benchmarks or unrelated queries', async () => {
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
+    const cloningTools = [
+      'plan_cloning_strategy',
+      'design_and_verify_cloning',
+      'simulate_gel_electrophoresis',
+      'open_construct_in_tab',
+      'export_cloning_protocol',
+    ];
+
+    // Bare follow-up like "thrA" carries forward active cloning workflow tools on round 1.
+    const followUp = await adapter.generateDynamicSystemPrompt(
+      'thrA',
+      {
+        hasData: true,
+        genomeBrowser: { currentChromosome: 'U00096', availableChromosomes: ['U00096'] },
+        recentSessionTools: cloningTools,
+      },
+      { selectionLimit: 24, nativeFunctionCalling: true }
+    );
+    for (const tool of cloningTools) {
+      expect(followUp.toolsUsed, tool).toContain(tool);
+    }
+
+    // ChatManager records recentSessionTools in interactive mode, resets on clear, and ignores them in benchmark mode.
+    const harness = createAgentLoopHarness({ advertisedTools: ['find_gene_by_name'] });
+    const manager = harness.chatManager;
+    manager.clearPendingAttachments = () => {};
+    manager.recordRecentSessionTools(cloningTools);
+    expect(manager.getRecentSessionTools()).toEqual(cloningTools);
+
+    manager.benchmarkAutomationActive = true;
+    expect(manager.getRecentSessionTools()).toEqual([]);
+    manager.benchmarkAutomationActive = false;
+
+    manager.resetChatDisplay();
+    expect(manager.getRecentSessionTools()).toEqual([]);
   });
 
   it('does nothing when no call was rejected as unadvertised', () => {
