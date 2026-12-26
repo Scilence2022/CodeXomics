@@ -1322,7 +1322,38 @@ function registerWorkspaceChatIpcHandlers({
               : activeTurn?.loads.get(targetWindowId),
         },
       });
-      return { success: true, requestId, result };
+      let workspaceState;
+      if (toolName === 'load_genome_file' && activeTurn && targetWindowId && activeTurn.targets.has(targetWindowId)) {
+        const innerResult = result?.result ?? result;
+        const loadCommitted =
+          result?.success !== false &&
+          innerResult?.success !== false &&
+          innerResult?.action !== 'dialog_opened' &&
+          innerResult?.loaded !== false;
+        if (loadCommitted) {
+          const updatedLoadId = windowRegistry.get(targetWindowId)?.loadId || innerResult?.genomeLoadId || null;
+          activeTurn.loads.set(targetWindowId, updatedLoadId);
+          if (updatedLoadId) {
+            activeTurn.pendingLoads?.delete(targetWindowId);
+          }
+          const refreshed = buildWorkspaceState(event);
+          const targetIds = [...new Set([...activeTurn.documentTargets, ...activeTurn.targets])];
+          workspaceState = {
+            ...refreshed,
+            windows: withPinnedMetadata(refreshed.windows, targetIds),
+            activeContext: {
+              ...refreshed.activeContext,
+              status:
+                refreshed.activeContext.contextId && !targetIds.includes(refreshed.activeContext.contextId)
+                  ? 'out_of_scope'
+                  : refreshed.activeContext.status,
+            },
+            turnId: activeTurn.id,
+            targetIds,
+          };
+        }
+      }
+      return { success: true, requestId, result, ...(workspaceState ? { workspaceState } : {}) };
     } catch (error) {
       return {
         success: false,

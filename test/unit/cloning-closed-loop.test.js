@@ -1220,4 +1220,83 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('Case 23 (Contiguous Gene Cluster / Operon SequenceRef): extracts multi-gene cluster directly from GenBank filePath and verifies all enclosed CDSs', async () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+
+    const thrA = makeCds(80, 401, mcsEnzymes);
+    const thrB = makeCds(60, 402, mcsEnzymes);
+    const thrC = makeCds(70, 403, mcsEnzymes);
+    const leadFlank = scrubSites(makeDna(150, 404), mcsEnzymes);
+    const spacerAB = 'A';
+    const tailFlank = scrubSites(makeDna(150, 405), mcsEnzymes);
+    const genomeSeq = leadFlank + thrA + spacerAB + thrB + thrC + tailFlank;
+
+    const aStart = leadFlank.length + 1;
+    const aEnd = aStart + thrA.length - 1;
+    const bStart = aEnd + spacerAB.length + 1;
+    const bEnd = bStart + thrB.length - 1;
+    const cStart = bEnd + 1;
+    const cEnd = cStart + thrC.length - 1;
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexomics-cluster-'));
+    try {
+      const gbPath = path.join(tmpDir, 'ECOLI_mock.gbk');
+      fs.writeFileSync(
+        gbPath,
+        [
+          `LOCUS       ECOLI_MOCK              ${genomeSeq.length} bp    DNA     linear   BCT 01-JAN-2026`,
+          'FEATURES             Location/Qualifiers',
+          `     CDS             ${aStart}..${aEnd}`,
+          '                     /gene="thrA"',
+          `     CDS             ${bStart}..${bEnd}`,
+          '                     /gene="thrB"',
+          `     CDS             ${cStart}..${cEnd}`,
+          '                     /gene="thrC"',
+          'ORIGIN',
+          `        1 ${genomeSeq.toLowerCase()}`,
+          '//',
+        ].join('\n'),
+        'utf8'
+      );
+
+      const service = new CloningService({}, null);
+      const resolved = await service.store.resolveSequenceRefAsync({
+        filePath: gbPath,
+        geneNames: ['thrA', 'thrB', 'thrC'],
+        upstreamBp: 20,
+      });
+      expect(resolved.sourceType).toBe('gene_cluster');
+      expect(resolved.sourceFilePath).toBe(gbPath);
+      expect(resolved.genomicStart).toBe(aStart - 20);
+      expect(resolved.genomicEnd).toBe(cEnd);
+      expect(resolved.features.map(f => f.name)).toEqual(expect.arrayContaining(['thrA', 'thrB', 'thrC']));
+
+      const design = await service.designAndVerifyCloning({
+        vector: { sequence: baseVec, topology: 'circular', name: 'pBR322_mock' },
+        insert: { filePath: gbPath, geneNames: ['thrA', 'thrB', 'thrC'] },
+        method: 'nebuilder',
+      });
+      expect(design.success).toBe(true);
+      expect(design.status).toBe('pass');
+      expect(design.verification.failCount).toBe(0);
+
+      // Multi-part assembly preserves insert sourceFilePath in artifact metadata
+      const multi = await service.designAndVerifyCloning({
+        vector: { sequence: baseVec, topology: 'circular', name: 'pBR322_mock' },
+        parts: [
+          { filePath: gbPath, geneName: 'thrA' },
+          { filePath: gbPath, geneName: 'thrB' },
+        ],
+        method: 'nebuilder',
+      });
+      expect(multi.success).toBe(true);
+      const savedMulti = service.store.get(multi.constructId);
+      expect(savedMulti.metadata.sourceFiles.insertFilePath).toBe(gbPath);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

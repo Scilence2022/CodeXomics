@@ -1851,6 +1851,15 @@ class ChatManager {
       const discoveredTools = result.tools.map(tool => tool?.name).filter(Boolean);
       const expansion = chatModules.ToolCallReview.appendAdvertisedTools(this, discoveredTools);
       if (expansion.expanded) {
+        if (Number.isFinite(result.total_selected)) {
+          result.total_selected += expansion.addedTools.length;
+        }
+        if (Number.isFinite(result.total_selected_eligible)) {
+          result.total_selected_eligible += expansion.addedTools.length;
+        }
+        result.newly_advertised_tools = expansion.addedTools;
+        const format = parameters?.format || 'summary';
+        result.message = format === 'summary' ? this.formatToolsSummary(result) : this.formatToolsDetailed(result);
         console.log(
           `[Tool Catalog Expansion] Advertised ${expansion.addedTools.length} tool(s) looked up via list_available_tools: ${expansion.addedTools.join(', ')}`
         );
@@ -2233,7 +2242,11 @@ class ChatManager {
       }
       const currentWindow = (this.activeTurnTarget?.windows || this.workspaceWindows || [])
         .find(w => w.windowId === receipt.targetWindowId);
-      if (receipt.sourceLoadId && currentWindow?.loadId && currentWindow.loadId !== receipt.sourceLoadId) {
+      if (
+        currentWindow &&
+        currentWindow.loadId !== undefined &&
+        (receipt.sourceLoadId || null) !== (currentWindow.loadId || null)
+      ) {
         return { status: 'not_queried', targetWindowId: null };
       }
       if (receipt.status === 'out_of_scope' && allowed.length) return { status: 'not_queried', targetWindowId: null };
@@ -2424,6 +2437,32 @@ class ChatManager {
           );
         }
         throw new Error(response?.error || `Failed to execute '${toolName}' via workspace gateway`);
+      }
+
+      if (toolName === 'load_genome_file' && this.isWorkspaceChatMode?.()) {
+        const innerResult = response.result?.result ?? response.result;
+        const loadCommitted =
+          response.result?.success !== false &&
+          innerResult?.success !== false &&
+          innerResult?.action !== 'dialog_opened' &&
+          innerResult?.loaded !== false;
+        if (loadCommitted) {
+          if (response.workspaceState && this.activeTurnTarget?.turnId === response.workspaceState.turnId) {
+            this.activeTurnTarget.windows = response.workspaceState.windows;
+            this.activeTurnTarget.targetIds = response.workspaceState.targetIds;
+            this.activeTurnTarget.activeWindowId = response.workspaceState.activeWindowId;
+            this.updateWorkspaceWindowsSnapshot(response.workspaceState);
+          }
+          try {
+            await this.refreshWorkspaceGenomeContext?.(signal);
+          } catch (refreshError) {
+            if (refreshError?.name === 'AbortError') throw refreshError;
+            console.warn(
+              '[ChatManager] Could not refresh workspace genome context after load_genome_file:',
+              refreshError?.message || refreshError
+            );
+          }
+        }
       }
 
       return response.result;
@@ -10301,6 +10340,27 @@ ${coreTools}
       windowIds: adopted.targetIds,
     };
     this.updateWorkspaceWindowsSnapshot(adopted);
+
+    const priorReceipt = this.app?._workspaceGenomeContext;
+    const adoptedWindow = (adopted.windows || []).find(tab => tab.windowId === windowId);
+    if (
+      priorReceipt &&
+      ['verified_empty', 'out_of_scope', 'unavailable'].includes(priorReceipt.status) &&
+      (adoptedWindow?.loadId || adoptedWindow?.status === 'genome-loaded')
+    ) {
+      this.app._workspaceGenomeContext = null;
+      this.app._cachedGenomeState = null;
+      if (typeof this.refreshWorkspaceGenomeContext === 'function') {
+        try {
+          await this.refreshWorkspaceGenomeContext();
+        } catch (refreshError) {
+          console.warn(
+            '[ChatManager] Could not refresh workspace genome context after adopting tab:',
+            refreshError?.message || refreshError
+          );
+        }
+      }
+    }
 
     const isDocumentOnlyNow = Boolean(this.getDocumentScopeTools());
     const isMultiGenomeNow = Boolean(chatModules.ToolCallReview?.isMultiGenomeTurn?.(this));

@@ -1431,6 +1431,8 @@ function registerProjectIpcHandlers(deps) {
       genbank: ['gb', 'gbk', 'gbff'],
       fastq: ['fastq', 'fq'],
       txt: ['txt', 'text'],
+      markdown: ['md', 'markdown'],
+      pdf: ['pdf'],
       csv: ['csv'],
       tsv: ['tsv'],
       json: ['json'],

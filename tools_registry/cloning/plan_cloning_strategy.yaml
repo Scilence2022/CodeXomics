@@ -34,16 +34,21 @@ parameters:
       type: string
       description: 'Convenience alias: absolute path to a plasmid GenBank (.gb/.gbk) or FASTA file.'
     insert:
-      description: 'Insert SequenceRef ({ filePath + geneName, geneName, chromosome, constructId, or sequence }).'
+      description: 'Insert SequenceRef ({ filePath + geneName, filePath + geneNames, filePath + start/end, geneName, geneNames, chromosome, constructId, or sequence }; optional upstreamBp/downstreamBp). Supports contiguous operons/gene clusters via geneNames directly from a GenBank filePath without opening extra tabs.'
       oneOf:
         - type: string
         - type: object
     insertFilePath:
       type: string
-      description: 'Convenience alias: absolute path to a genome/sequence GenBank (.gb/.gbk) or FASTA file (combine with insertGeneName).'
+      description: 'Convenience alias: absolute path to a genome/sequence GenBank (.gb/.gbk) or FASTA file (combine with insertGeneName or insertGeneNames).'
     insertGeneName:
       type: string
-      description: 'Convenience alias for insert gene name.'
+      description: 'Convenience alias for a single insert gene name.'
+    insertGeneNames:
+      type: array
+      items:
+        type: string
+      description: 'Convenience alias for a contiguous gene cluster / operon (e.g., ["thrA", "thrB", "thrC"]) extracted as a single insert.'
     insertSequence:
       type: string
       description: 'Convenience alias for direct insert DNA sequence.'

@@ -22,3 +22,7 @@ parameters:
     showFileDialog:
       type: boolean
       description: Open the genome file picker in the new tab when no path was supplied. Omit both fields for a blank tab.
+relationships:
+  follow_up:
+    - list_genome_tabs
+    - switch_genome_tab

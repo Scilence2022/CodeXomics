@@ -622,19 +622,46 @@ class ToolExecutionService {
         const response = await this.chatManager.executeToolViaWorkspaceGateway(toolName, parameters, options);
         // Unwrap these state receipts so the actual position or new tab ID
         // is exposed at the same path for local and gateway-routed calls.
+        let finalResult = response;
         if (
           ['create_genome_tab', 'set_panel_layout', 'list_action_topics', 'list_action_reports', 'open_action_topic'].includes(toolName) &&
           response?.executedVia === 'ChatManager' &&
           response.result
         ) {
-          return {
+          finalResult = {
             ...response.result,
             success: response.success !== false && response.result.success === true,
             executedVia: response.executedVia,
             _meta: response._meta,
           };
         }
-        return response;
+        if (
+          toolName === 'create_genome_tab' &&
+          isWorkspaceChat &&
+          finalResult?.success === true &&
+          finalResult?.windowId &&
+          typeof this.chatManager?.adoptOpenedTurnGenomeTab === 'function'
+        ) {
+          try {
+            const scopeUpdate = await this.chatManager.adoptOpenedTurnGenomeTab(finalResult.windowId);
+            if (scopeUpdate?.adopted) {
+              return {
+                ...finalResult,
+                scopeUpdated: true,
+                activeGenomeWindowIds: scopeUpdate.activeGenomeWindowIds,
+                ...(scopeUpdate.newlyAvailableTools.length
+                  ? { newlyAvailableTools: scopeUpdate.newlyAvailableTools }
+                  : {}),
+              };
+            }
+          } catch (adoptError) {
+            console.warn(
+              '[ToolExecutionService] Could not adopt newly created genome tab into turn scope:',
+              adoptError?.message || adoptError
+            );
+          }
+        }
+        return finalResult;
       }
     }
 

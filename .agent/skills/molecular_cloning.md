@@ -27,9 +27,9 @@ triggers:
 
 preconditions:
   - condition: genome_loaded
-    description: A vector plasmid and/or target gene record should be loaded in CodeXomics
+    description: A vector plasmid and/or target gene record should be loaded in CodeXomics, or passed directly by project filePath in SequenceRefs (no tab pre-load required for filePath refs)
     check_tool: get_current_state
-    required: true
+    required: false
 
 inputs:
   insert_gene_or_sequence:
@@ -173,9 +173,15 @@ agent_notes: |
   - When vector and insert live in two separate project files (e.g. a bacterial genome .gbk and a
     plasmid .gb), pass both files directly to plan_cloning_strategy / design_and_verify_cloning via
     SequenceRefs (`vector: { filePath: "/path/to/PBR322.gb" }`, `insert: { filePath: "/path/to/ECOLI.gbk",
-    geneName: "lysC" }`) for fast in-silico computation, and then call `open_construct_in_tab` with
-    `openSourceFiles: true, newTab: true, openPlasmidView: true` so the source genome, source plasmid,
-    and newly built recombinant plasmid are all opened in dedicated workspace tabs.
+    geneName: "lysC" }`) for fast in-silico computation WITHOUT loading multi-MB genomes into tabs first,
+    and then call `open_construct_in_tab` with `openSourceFiles: true, newTab: true, openPlasmidView: true`
+    so the source genome, source plasmid, and newly built recombinant plasmid are all opened in dedicated
+    workspace tabs.
+  - For a contiguous multi-gene cluster or operon from a genome file (e.g. E. coli `thrA`, `thrB`, `thrC`),
+    pass `insert: { filePath: "/path/to/ECOLI.gbk", geneNames: ["thrA", "thrB", "thrC"] }` (with optional
+    `upstreamBp` / `downstreamBp` to include a native promoter/terminator) or explicit `{ filePath, start, end }`
+    directly to `plan_cloning_strategy` and `design_and_verify_cloning`. All enclosed CDS annotations are
+    preserved and verified independently in Gate 1. Only use `parts[]` when assembling non-contiguous fragments.
   - design_and_verify_cloning ALREADY performs complete 6-gate verification; do not call
     verify_cloning_construct redundantly afterward unless you modify the construct.
   - Session constructIds (cst_*) are ephemeral to the current run. Always use the exact constructId
