@@ -69,10 +69,35 @@ describe('SettingsCenter structure', () => {
       ['Persistent Long-Term Memory', 'longTermMemoryEnabled', 'ai.memory'],
       ['Knowledge injection scope', 'knowledgeBaseScope', 'ai.knowledge'],
       ['Reverse wheel direction', 'invertWheelZoom', 'general.navigation'],
+      ['GC content ring', 'plasmidToggleGC', 'plasmid.layers'],
+      ['Label layout', 'plasmidLabelStyle', 'plasmid.layout'],
+      ['Feature colors', 'plasmidColorMode', 'plasmid.appearance'],
+      ['Insertion marker style', 'plasmidInsertionStyle', 'plasmid.editing'],
       ['recent gene searches', 'enableAutoComplete', 'view.search'],
     ]) {
       expect(center.search(query).find(entry => entry.controlId === id)?.paneId).toBe(paneId);
     }
+  });
+
+  it('opens legacy plasmid links and isolates each pane without replacing its controls', async () => {
+    center = mount();
+    const panes = [...center.nav.querySelectorAll('[data-group="plasmid"] [data-pane]')].map(el => el.dataset.pane);
+    expect(panes).toEqual(['plasmid.layers', 'plasmid.layout', 'plasmid.appearance', 'plasmid.editing']);
+    const gc = document.getElementById('plasmidToggleGC');
+    gc.checked = true;
+    for (const id of panes) {
+      center.open(id === 'plasmid.layers' ? 'view.plasmid' : id);
+      await flush();
+      expect(center.activePaneId).toBe(id);
+      expect(center.sectionSelect.value).toBe(id);
+      const visible = document.querySelectorAll('#plasmidSettingsModal [data-settings-pane]:not([hidden])');
+      expect(visible).toHaveLength(1);
+      expect(visible[0].dataset.settingsPane).toBe(id);
+    }
+    center.open('plasmid.layers');
+    await flush();
+    expect(document.getElementById('plasmidToggleGC')).toBe(gc);
+    expect(gc.checked).toBe(true);
   });
 
   it('redirects legacy service URL routes to the single External Tools pane', () => {
@@ -771,7 +796,7 @@ describe('SettingsCenter unified save button', () => {
     }
     expect(saveBtn.disabled).toBe(true);
 
-    center.open('view.plasmid');
+    center.open('plasmid.appearance');
     await flush();
     const colorMode = document.getElementById('plasmidColorMode');
     colorMode.value = 'strand';
