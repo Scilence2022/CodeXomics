@@ -130,11 +130,40 @@ class ToolGateway {
     this.logger = logger;
     /** @type {Map<string, any>} */
     this.pending = new Map();
+    this.workspaceTurns = new Map();
     /** Progress for requests that did not ask for it (MCP forwards these to its clients). */
     this.onUnroutedProgress = null;
     this.ipcMain = null;
     this._onResponse = (event, response) => this.handleResponse(response, event?.sender || null);
     this._onProgress = (_event, progress) => this.handleProgress(progress);
+  }
+
+  // A workspace turn belongs to its chat renderer but protects the target
+  // renderers. Multiple workspaces can independently read the same tab.
+  reserveWorkspaceTurn(sender, turnId, ids) {
+    const targets = new Set();
+    for (const id of ids) {
+      const contents = windowOf(this.getWindowRegistry().get(id))?.webContents;
+      if (contents) targets.add(contents);
+    }
+    for (const call of this.pending.values()) {
+      if (call.cliMutation && targets.has(call.owner)) return false;
+    }
+    this.workspaceTurns.get(sender)?.release();
+    const release = () => {
+      if (this.workspaceTurns.get(sender)?.turnId !== turnId) return;
+      this.workspaceTurns.delete(sender);
+      for (const name of events) sender.removeListener?.(name, release);
+    };
+    const events = ['destroyed', 'render-process-gone', 'did-start-loading'];
+    this.workspaceTurns.set(sender, { targets, turnId, release });
+    for (const name of events) sender.once?.(name, release);
+    return true;
+  }
+
+  releaseWorkspaceTurn(sender, turnId) {
+    const turn = this.workspaceTurns.get(sender);
+    if (turn?.turnId === turnId) turn?.release();
   }
 
   /** Own the renderer reply channels. Call once per process. */
@@ -379,6 +408,10 @@ class ToolGateway {
     signal?.throwIfAborted();
     const requestId = `gw_${Date.now()}_${randomUUID().slice(0, 8)}`;
     const webContents = targetWindow.webContents;
+    const cliMutation = executionContext?.source === 'cli' && executionContext.mutating;
+    if (cliMutation && [...this.workspaceTurns.values()].some(turn => turn.targets.has(webContents))) {
+      return Promise.reject(new Error('CODEXOMICS_BUSY: Workspace Chat is using this genome tab.'));
+    }
     const timeoutMessage = request.timeoutMessage || `Tool execution timeout for ${toolName}`;
 
     return new Promise((resolve, reject) => {
@@ -401,6 +434,7 @@ class ToolGateway {
 
       this.pending.set(requestId, {
         owner: webContents,
+        cliMutation,
         toolName,
         onProgress: typeof onProgress === 'function' ? onProgress : null,
         resolve: value => {

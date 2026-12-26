@@ -1805,13 +1805,40 @@ class WorkspaceChatHost {
       if (chat.peerRequest.localId === chat.conversationState.currentRequestId) chat.abortCurrentConversation();
     });
 
-    this.ipc.on('workspace-chat:citation', (_event, draft) => {
+    const appendDraft = draft => {
       document.querySelector('#workspaceViewSwitcher [data-workspace-view-tab="chat"]')?.click();
       const input = document.getElementById('chatInput');
       input.value += (input.value ? '\n\n' : '') + draft;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
+    };
+    this.ipc.on('workspace-chat:citation', (_event, draft) => appendDraft(draft));
+    this.ipc.on('workspace-chat:delivery', async (_event, { id, kind, windowId }) => {
+      const chat = this.chatManager;
+      const sending = kind === 'send';
+      const scope = chat.getWorkspaceScope();
+      const busy = () => chat.conversationState.isProcessing || chat.peerRequest || this._benchmarkRunning;
+      const error = sending && (busy() || this.acceptingPrompt)
+        ? 'Workspace Chat is busy. Try again when the response finishes.'
+        : sending && scope.mode === 'selected' && !scope.windowIds.includes(windowId)
+          ? 'Select the source tab in Workspace Chat before sending.' : null;
+      if (sending && !error) this.acceptingPrompt = true;
+      try {
+        const item = await this.ipc.invoke('workspace-chat:accept', { id, error });
+        if (!item) return;
+        if (item.kind === 'draft' || busy()) {
+          appendDraft(item.text);
+          if (sending) this.showToast('Chat became busy. Review the draft before sending.', 'warning');
+          return;
+        }
+        document.querySelector('#workspaceViewSwitcher [data-workspace-view-tab="chat"]')?.click();
+        await chat.sendMessageProgrammatically(item.text, null, { windowId: item.windowId, loadId: item.loadId });
+      } catch (failure) {
+        this.showToast(failure.message, 'error');
+      } finally {
+        if (sending && !error) this.acceptingPrompt = false;
+      }
     });
 
     this.ipc.on('workspace-chat:agent-question', async (_event, { requestId, from, question, delegated }) => {

@@ -149,3 +149,32 @@ describe('ToolGateway', () => {
     });
   });
 });
+
+it('coordinates overlapping workspace turns and CLI mutations per target in both directions', async () => {
+  const a = fakeWindow(), b = fakeWindow();
+  const registry = registryOf([['a', a], ['b', b]]);
+  const gateway = new ToolGateway({ getWindowRegistry: () => registry });
+  const first = new EventEmitter(), second = new EventEmitter();
+  const call = (windowId, mutating = true) => gateway.execute({
+    toolName: mutating ? 'navigate_to_position' : 'get_current_state',
+    timeoutMs: 1000, windowId, executionContext: { source: 'cli', mutating },
+  });
+  const complete = win => gateway.handleResponse({
+    requestId: win.webContents.send.mock.calls.at(-1)[1].requestId, success: true, result: {},
+  }, win.webContents);
+  expect(gateway.reserveWorkspaceTurn(first, 'one', ['a'])).toBe(true);
+  expect(gateway.reserveWorkspaceTurn(second, 'two', ['a'])).toBe(true);
+  gateway.releaseWorkspaceTurn(first, 'one');
+  await expect(call('a')).rejects.toThrow('CODEXOMICS_BUSY');
+  const read = call('a', false);
+  complete(a);
+  await read;
+  const other = call('b');
+  expect(gateway.reserveWorkspaceTurn(first, 'three', ['b'])).toBe(false);
+  complete(b);
+  await other;
+  second.emit('render-process-gone');
+  const next = call('a');
+  complete(a);
+  await next;
+});

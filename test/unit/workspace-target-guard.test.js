@@ -669,3 +669,15 @@ describe('WorkflowProgressView, ChatDebugReport, and bilingual status presentati
     expect(report).not.toMatch(/private-untrusted-category|private-phase/);
   });
 });
+
+it('keeps the receiving agent tab pinned even when another tab has focus', async () => {
+  const chat = Object.create(ChatManager.prototype);
+  Object.assign(chat, {
+    app: { windowId: 'A' }, agentPromptRequestId: 'agent',
+    conversationState: { currentRequestId: 'agent' },
+    workspaceActiveWindowId: 'B', workspaceWindows: [{ windowId: 'A' }, { windowId: 'B' }],
+  });
+  chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+  expect(chat.resolveScopedWindowIds()).toEqual(['A']);
+  expect(chat.resolveScopedWindowIds(['B'])).toEqual([]);
+});

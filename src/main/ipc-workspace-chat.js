@@ -362,10 +362,62 @@ function registerWorkspaceChatIpcHandlers({
     return num ? `Agent ${num} · ${title}` : title;
   }
 
+  // Only a live genome renderer can submit an intent to its own workspace.
+  // Send a one-use ticket first so expired requests cannot run on a late boot.
+  const deliveries = new Map();
+  ipcMain.handle('workspace-chat:submit', (event, { kind, text } = {}) => {
+    const source = workspaceHostManager.getAllViewHandles().find(handle => handle.webContents === event.sender);
+    const host = source && workspaceHostManager.getWorkspaceForWindowId(source.windowId);
+    if (!host || !['draft', 'send'].includes(kind) || typeof text !== 'string' ||
+        !text.trim() || text.length > (kind === 'draft' ? 8000 : 64000)) {
+      return { success: false, error: 'Invalid workspace chat request.' };
+    }
+    const opened = workspaceHostManager.setWorkspaceChatVisible(host, true, { focus: true });
+    if (!opened.success) return opened;
+    const recipient = host.chatView.webContents;
+    const windowId = source.windowId;
+    const loadId = windowRegistry.get(windowId)?.loadId || null;
+    const id = randomUUID();
+    return new Promise(resolve => {
+      const finish = result => {
+        clearTimeout(timer);
+        deliveries.delete(id);
+        recipient.removeListener('destroyed', cancel);
+        event.sender.removeListener('destroyed', cancel);
+        resolve(result);
+      };
+      const cancel = () => finish({ success: false, error: 'Chat request expired. Try again.' });
+      const timer = setTimeout(cancel, 15000);
+      const notify = () => {
+        try { recipient.send('workspace-chat:delivery', { id, kind, windowId }); }
+        catch { cancel(); }
+      };
+      deliveries.set(id, { host, recipient, source, loadId, kind, text, finish, notify });
+      recipient.once('destroyed', cancel);
+      event.sender.once('destroyed', cancel);
+      if (host.agentReady) notify();
+    });
+  });
+
+  ipcMain.handle('workspace-chat:accept', (event, { id, error } = {}) => {
+    const pending = deliveries.get(id);
+    if (!pending || pending.recipient !== event.sender) return null;
+    const { host, source, loadId, kind, text, finish } = pending;
+    const windowId = source.windowId;
+    if (error || workspaceHostManager.getWorkspaceForWindowId(windowId) !== host ||
+        !windowRegistry.has(windowId) || (windowRegistry.get(windowId).loadId || null) !== loadId) {
+      finish({ success: false, error: error || 'Source tab changed. Try again.' });
+      return null;
+    }
+    finish({ success: true });
+    return { kind, text, windowId, loadId };
+  });
+
   ipcMain.handle('workspace-chat:agent-ready', event => {
     const host = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
     if (!host) return false;
     host.agentReady = true;
+    for (const item of deliveries.values()) if (item.recipient === event.sender) item.notify();
     for (const draft of host.pendingCitations || []) event.sender.send('workspace-chat:citation', draft);
     host.pendingCitations = [];
     notifyWindowsUpdated();
@@ -801,6 +853,14 @@ function registerWorkspaceChatIpcHandlers({
       return { success: false, error: 'Workspace ChatBox is unavailable.' };
     }
     const state = buildWorkspaceState(event);
+    if (scope.origin) {
+      const { windowId, loadId } = scope.origin;
+      if (!windowRegistry.has(windowId) || (windowRegistry.get(windowId).loadId || null) !== loadId ||
+          workspaceHostManager.getWorkspaceForWindowId(windowId) !== workspaceHostManager.getWorkspaceForChatWebContents(event.sender)) {
+        return { success: false, error: 'Source genome changed. Submit the request again.' };
+      }
+      scope = { mode: 'selected', windowIds: [windowId] };
+    }
     const summaries = normalizeSummaries(scope?.mode === 'selected' ? scope.summaries : []);
     for (const { info, ...summary } of summaries.values()) {
       state.windows.push({ ...summary, savedSummary: true });
@@ -834,8 +894,17 @@ function registerWorkspaceChatIpcHandlers({
     turn.peers = new Set(state.agents.map(agent => agent.id));
     turn.delegations = 0;
     turn.delegated = Boolean(pendingQuestions.get(incoming.get(event.sender))?.turnId);
+    if (toolGateway?.reserveWorkspaceTurn?.(event.sender, turn.id, genomeIds) === false) {
+      return { success: false, error: 'A CLI operation is changing this genome. Try again when it finishes.' };
+    }
     turns.set(event.sender, turn);
-    const documentContext = await Promise.all(docs.map(doc => readDocument(doc, Math.floor(16000 / docs.length))));
+    let documentContext;
+    try {
+      documentContext = await Promise.all(docs.map(doc => readDocument(doc, Math.floor(16000 / docs.length))));
+    } catch (error) {
+      releaseTurn(event.sender, turn.id);
+      throw error;
+    }
     return {
       ...state,
       windows: withPinnedMetadata(state.windows, ids),
@@ -852,10 +921,12 @@ function registerWorkspaceChatIpcHandlers({
     };
   });
 
-  ipcMain.handle('workspace-chat:end-turn', (event, turnId) => {
-    cancelDelegations(event.sender, turnId);
-    if (turns.get(event.sender)?.id === turnId) turns.delete(event.sender);
-  });
+  function releaseTurn(sender, turnId) {
+    cancelDelegations(sender, turnId);
+    if (turns.get(sender)?.id === turnId) turns.delete(sender);
+    toolGateway?.releaseWorkspaceTurn?.(sender, turnId);
+  }
+  ipcMain.handle('workspace-chat:end-turn', (event, turnId) => releaseTurn(event.sender, turnId));
 
   function validateTurn(event, turnId, ids, { allowWorkspaceBenchmark = false } = {}) {
     const turn = turns.get(event.sender);

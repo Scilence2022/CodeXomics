@@ -103,9 +103,25 @@ class ActionWorkspace {
       <small data-i18n-copy>Only the edited text will be added to your ChatBox draft. Review it there before sending.</small>
       <div class="aw-controls"><button class="aw-copy" data-i18n-copy>Add to ChatBox draft</button><button class="aw-cancel" data-i18n-copy>Cancel</button></div></section>`
     );
-    q('.aw-copy').onclick = () => {
+    q('.aw-copy').onclick = async () => {
       const input = document.getElementById('chatInput');
       const text = q('.aw-share textarea').value;
+      if (text.trim() && window.genomeBrowser?.chatManager?.isEmbeddedWorkspaceGenomeView?.()) {
+        const button = q('.aw-copy');
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+          const result = await window.ipcRenderer.invoke('workspace-chat:submit', { kind: 'draft', text });
+          if (!result?.success) throw new Error(result?.error || 'Workspace Chat unavailable.');
+          this.hideShare();
+          this.status('Added to ChatBox draft');
+        } catch (error) {
+          this.status(error.message);
+        } finally {
+          button.disabled = false;
+        }
+        return;
+      }
       if (!input || !text.trim()) return this.status('Open ChatBox and enter an excerpt first.');
       input.value += (input.value ? '\n' : '') + text;
       input.dispatchEvent(new Event('input', { bubbles: true }));

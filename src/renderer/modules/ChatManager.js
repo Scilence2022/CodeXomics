@@ -1986,7 +1986,7 @@ class ChatManager {
    * Snapshot workspace scope + active window at turn start so mid-turn tab
    * switches never silently redirect tool execution to a different genome.
    */
-  async captureTurnWorkspaceTarget() {
+  async captureTurnWorkspaceTarget(origin = null) {
     if (this.benchmarkAutomationActive && this.benchmarkCollaboration) {
       return {
         mode: 'selected',
@@ -2014,12 +2014,12 @@ class ChatManager {
     }
     const allTabs = this.hasFullChatAccess?.();
     if (this.isWorkspaceChatMode()) {
-      const { mode, windowIds, bindings } = allTabs ? { mode: 'all', windowIds: [] } : batchScope || this.getWorkspaceScope();
+      const { mode, windowIds, bindings } = origin ? { mode: 'selected', windowIds: [origin.windowId] } : allTabs ? { mode: 'all', windowIds: [] } : batchScope || this.getWorkspaceScope();
       const summaries =
         mode === 'selected'
           ? this.configManager?.config?.chat?.genomeSummaries?.filter(item => windowIds.includes(item.windowId))
           : undefined;
-      const state = await ipc.invoke('workspace-chat:begin-turn', { mode, windowIds, bindings, summaries });
+      const state = await ipc.invoke('workspace-chat:begin-turn', { mode, windowIds, bindings, summaries, ...(origin && { origin }) });
       if (!state?.turnId || !state.targetIds?.length) {
         const error = new Error(state?.error || 'Could not pin genome scope for this turn.');
         error.name = 'GenomeScopeError';
@@ -2053,8 +2053,10 @@ class ChatManager {
     const windows = Array.isArray(this.workspaceWindows) ? this.workspaceWindows.map(w => ({ ...w })) : [];
     const liveIds = new Set(windows.map(w => w.windowId));
     const selectedWindowIds = (this.workspaceScope?.windowIds || []).filter(id => !liveIds.size || liveIds.has(id));
+    const agentTarget = this.agentPromptRequestId && this.agentPromptRequestId === this.conversationState.currentRequestId
+      ? this.app?.windowId : null;
     const activeWindowId =
-      this.workspaceActiveWindowId ||
+      agentTarget || this.workspaceActiveWindowId ||
       windows.find(w => w.isActiveInWorkspace || w.isFocused)?.windowId ||
       windows[0]?.windowId ||
       this.app?.windowId ||
@@ -2062,6 +2064,7 @@ class ChatManager {
 
     return {
       mode,
+      ...(agentTarget ? { targetIds: [agentTarget] } : {}),
       scope: { mode, windowIds: selectedWindowIds },
       activeWindowId,
       windows,
@@ -5284,7 +5287,17 @@ class ChatManager {
   /**
    * Programmatically send a message to the chat (for API calls from other modules)
    */
-  async sendMessageProgrammatically(message, peerRequest = null) {
+  async sendMessageProgrammatically(message, peerRequest = null, origin = null) {
+    if (this.isEmbeddedWorkspaceGenomeView()) {
+      try {
+        const result = await window.ipcRenderer.invoke('workspace-chat:submit', { kind: 'send', text: message });
+        if (!result?.success) throw new Error(result?.error || 'Workspace Chat unavailable.');
+        return result;
+      } catch (error) {
+        this.showNotification(error.message, 'warning');
+        return { success: false, error: error.message };
+      }
+    }
     await this.chatHistoryReady;
     if (peerRequest?.cancelled) return;
     if (!message || !message.trim()) {
@@ -5314,7 +5327,7 @@ class ChatManager {
 
     try {
       // Send to LLM via MCP or direct API
-      const response = await this.sendToLLM(trimmedMessage);
+      const response = await this.sendToLLM(trimmedMessage, { origin });
       this.removeTypingIndicator();
       this.addMessageToChat(response, 'assistant');
       return response;
@@ -5442,7 +5455,7 @@ class ChatManager {
     try {
       // Lock the workspace scope + active window for the entire turn so mid-turn
       // tab switches never redirect tools to a different genome.
-      turnTarget = await this.captureTurnWorkspaceTarget();
+      turnTarget = await this.captureTurnWorkspaceTarget(options.origin);
       this.throwIfConversationAborted(requestAbortController);
       this.activeTurnTarget = turnTarget;
       if (!turnTarget?.collaboration && this.isWorkspaceChatMode()) {
