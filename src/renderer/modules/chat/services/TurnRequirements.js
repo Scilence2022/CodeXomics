@@ -610,7 +610,13 @@ class TurnRequirements {
       (/\bview\b/.test(message) || this.hasOpenVerb(message)) &&
       /\bmarkdown\s+(?:file|document|viewer)\b|\.(?:md|markdown)\b/.test(message)
     ) {
-      return requirement('view_markdown', toolName => toolName === 'view_markdown_file', 'view_markdown_file');
+      return requirement(
+        'view_markdown',
+        (toolName, record) =>
+          toolName === 'view_markdown_file' ||
+          (toolName === 'write_markdown_file' && record?.parameters?.openInTab !== false),
+        'view_markdown_file'
+      );
     }
     if (
       /\b(?:list|show|display|enumerate|get)\b|(?:列出|显示|查看)/.test(message) &&

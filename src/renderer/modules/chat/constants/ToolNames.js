@@ -330,6 +330,7 @@ const TOOL_NAMES = {
     MANAGE_PROJECT: 'manage_project',
     READ_DOCUMENT: 'read_document',
     VIEW_MARKDOWN_FILE: 'view_markdown_file',
+    WRITE_MARKDOWN_FILE: 'write_markdown_file',
   },
 
   // Legacy compatibility names retained for historical callers/tests

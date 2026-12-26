@@ -1074,8 +1074,15 @@ class CloningProtocolGenerator {
       lines.push('| --- | --- | --- | --- | ---: | ---: |');
       for (const p of primers) {
         if (!p?.sequence) continue;
+        const tail = typeof p.fivePrimeTail === 'string' ? p.fivePrimeTail : '';
+        const derivedCore =
+          p.annealingCore ||
+          p.annealingSequence ||
+          (tail && p.sequence.toUpperCase().startsWith(tail.toUpperCase())
+            ? p.sequence.slice(tail.length)
+            : p.sequence);
         lines.push(
-          `| ${this._escapeMdCell(p.role || 'primer')} | ${this._escapeMdCell(p.name || '—')} | \`${p.fivePrimeTail || '—'}\` | \`${p.annealingCore || p.sequence}\` | ${p.tm != null ? this._round1(p.tm) : '—'} | ${p.gcContent != null ? this._round1(p.gcContent) : '—'} |`
+          `| ${this._escapeMdCell(p.role || 'primer')} | ${this._escapeMdCell(p.name || '—')} | \`${tail || '—'}\` | \`${derivedCore}\` | ${p.tm != null ? this._round1(p.tm) : '—'} | ${p.gcContent != null ? this._round1(p.gcContent) : '—'} |`
         );
       }
     }

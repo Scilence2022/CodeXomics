@@ -211,6 +211,100 @@ function registerFilesIpcHandlers({
     }
   });
 
+  // Handle safe Markdown (.md / .markdown) report/document writes
+  const MAX_MARKDOWN_WRITE_BYTES = 10 * 1024 * 1024;
+  ipcMain.handle('write-markdown-file', async (event, options = {}) => {
+    try {
+      const { filePath, content, overwrite = false, commitNotAfter } = options || {};
+      if (typeof filePath !== 'string' || !filePath.trim()) {
+        return { success: false, errorCode: 'INVALID_PATH', error: 'filePath is required' };
+      }
+      if (typeof content !== 'string' || !content.trim()) {
+        return { success: false, errorCode: 'EMPTY_CONTENT', error: 'Non-empty Markdown content is required' };
+      }
+      if (Buffer.byteLength(content, 'utf8') > MAX_MARKDOWN_WRITE_BYTES) {
+        return {
+          success: false,
+          errorCode: 'CONTENT_TOO_LARGE',
+          error: 'Markdown content exceeds the 10 MiB limit',
+        };
+      }
+
+      let targetPath = filePath.trim();
+      if (/[\\/]$/.test(targetPath)) {
+        return {
+          success: false,
+          errorCode: 'INVALID_PATH',
+          error: 'filePath must include a filename, not end with a directory separator',
+        };
+      }
+
+      const ext = path.extname(targetPath).toLowerCase();
+      if (!ext) {
+        targetPath = `${targetPath}.md`;
+      } else if (ext !== '.md' && ext !== '.markdown') {
+        return {
+          success: false,
+          errorCode: 'INVALID_EXTENSION',
+          error: `write_markdown_file only supports .md or .markdown files (received "${ext}")`,
+        };
+      }
+
+      const baseStem = path.basename(targetPath, path.extname(targetPath));
+      if (!baseStem || baseStem === '.' || baseStem === '..') {
+        return { success: false, errorCode: 'INVALID_PATH', error: 'Invalid Markdown filename' };
+      }
+
+      const access = { operation: 'write markdown file', resolvePhysical: true };
+      const destination = assertAllowedFileAccess(app, targetPath, access);
+      const requestedPath = path.resolve(targetPath);
+      const validateTarget = () => {
+        if (assertAllowedFileAccess(app, requestedPath, access) !== destination) {
+          throw new Error('The Markdown write destination changed before saving');
+        }
+      };
+
+      assertWriteDeadline(commitNotAfter);
+      return await withFileWriteLock(destination, async () => {
+        assertWriteDeadline(commitNotAfter);
+        validateTarget();
+        const previous = await fs.promises.stat(destination).catch(error => {
+          if (error.code === 'ENOENT') return null;
+          throw error;
+        });
+        if (previous && !previous.isFile()) {
+          throw new Error('The Markdown destination is not a regular file');
+        }
+        if (previous && !overwrite) {
+          return {
+            success: false,
+            errorCode: 'FILE_EXISTS',
+            filePath: requestedPath,
+            fileName: path.basename(requestedPath),
+            error: `File already exists: ${requestedPath}. Choose a different filename (for example, append "_zh.md") or pass overwrite=true to replace it.`,
+          };
+        }
+        if (previous) await fs.promises.access(destination, fs.constants.W_OK);
+        await fs.promises.mkdir(path.dirname(destination), { recursive: true });
+        await writeFileAtomically(destination, content, commitNotAfter, {
+          mode: previous ? previous.mode & 0o777 : 0o666 & ~process.umask(),
+          validateTarget,
+        });
+        const { size } = await fs.promises.stat(destination);
+        return {
+          success: true,
+          filePath: requestedPath,
+          fileName: path.basename(requestedPath),
+          fileSize: size,
+          overwritten: Boolean(previous),
+        };
+      });
+    } catch (error) {
+      console.error('Error writing markdown file:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
   ipcMain.handle('approve-working-directory', async (event, directoryPath, options = {}) => {
     try {
       if (!directoryPath || typeof directoryPath !== 'string') {

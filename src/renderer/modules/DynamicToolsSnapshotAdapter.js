@@ -1011,6 +1011,7 @@ class DynamicToolsSnapshotAdapter {
       'get_working_directory',
       'set_working_directory',
       'view_markdown_file',
+      'write_markdown_file',
       'read_document',
       'remember_memory',
       'forget_memory',
@@ -1291,6 +1292,16 @@ class DynamicToolsSnapshotAdapter {
         /(?:知识库|存入.*?知识|更新.*?知识|提取.*?(?:信息|内容|结论|知识)|记录到.*?项目|查找知识)/.test(query))
     ) {
       required.push('kb_search', 'kb_get', 'kb_upsert');
+    }
+    if (
+      /\b(?:write|save|create|generate|export|translate)\b.{0,40}\b(?:markdown|\.md\b|report|document|protocol|summary)\b/i.test(
+        query
+      ) ||
+      /(?:写|写入|生成|创建|保存|另存|导出|翻译).{0,24}(?:markdown|\.md\b|中文报告|英文报告|实验报告|实验设计报告|分析报告|总结报告|报告|文档)/i.test(
+        query
+      )
+    ) {
+      required.push('write_markdown_file');
     }
     if (options.includeSkills) {
       required.push('list_skills', 'get_skill');

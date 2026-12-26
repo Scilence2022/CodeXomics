@@ -356,6 +356,7 @@ class ToolCapabilityPolicy {
           'export_genbank_format',
           'export_gff_annotations',
           'export_protein_fasta',
+          'write_markdown_file',
         ],
         policy: 'parameter_based',
       },

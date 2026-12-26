@@ -93,6 +93,7 @@ class FunctionCallsOrganizer {
           'remove_highlight',
           'clear_highlights',
           'view_markdown_file',
+          'write_markdown_file',
           'read_document',
           'list_available_tools',
           'list_action_topics',
