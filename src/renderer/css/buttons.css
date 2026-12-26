@@ -54,10 +54,10 @@
 }
 
 .btn-secondary:hover {
-  background: #5a6175;
-  border-color: #5a6175;
+  background: color-mix(in srgb, var(--secondary-color) 84%, #000000);
+  border-color: color-mix(in srgb, var(--secondary-color) 84%, #000000);
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(107, 114, 128, 0.3);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
 .btn-success {
@@ -455,18 +455,46 @@
 /* Header Search/Navigation Buttons */
 .search-btn,
 .goto-btn {
-  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--header-control-height, 36px);
+  padding: 0 12px;
   background: var(--primary-color);
   color: white;
-  border: none;
+  border: 1px solid var(--primary-color);
   border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  flex-shrink: 0;
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition: all 0.2s ease;
+}
+
+.search-btn {
+  min-width: var(--header-control-height, 36px);
+  padding: 0 10px;
 }
 
 .search-btn:hover,
 .goto-btn:hover {
   background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.28);
+}
+
+.search-btn:active,
+.goto-btn:active {
+  transform: translateY(0);
+}
+
+.search-btn:focus-visible,
+.goto-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .goto-btn {
@@ -554,7 +582,9 @@
     visibility 0s linear 0.12s;
 }
 
-:is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip]:is(:hover, :focus-visible, :has(> :focus-visible))::after,
+:is(.toolbar, .sequence-controls)
+  > .toolbar-section
+  > [data-tooltip]:is(:hover, :focus-visible, :has(> :focus-visible))::after,
 .sidebar-rail-btn[data-tooltip]:is(:hover, :focus-visible)::after,
 .track-btn[data-tooltip]:hover::after,
 .track-btn[data-tooltip]:focus-visible::after,

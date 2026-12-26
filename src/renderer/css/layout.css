@@ -9,6 +9,7 @@
 
 /* Header Layout */
 .header {
+  --header-control-height: 36px;
   background: var(--header-gradient);
   color: white;
   padding: 1rem 2rem;
@@ -50,14 +51,29 @@
   margin: 0 20px;
 }
 
+.header .btn {
+  height: var(--header-control-height);
+  padding-block: 0;
+  white-space: nowrap;
+}
+
 .header-center :is(.search-container, .position-container, .search-input, .position-input) {
   min-width: 0;
 }
 
-.header-center :is(#blastBtn, .goto-btn) {
-  height: 32px;
+.header-center :is(.search-input, .position-input) {
+  height: var(--header-control-height);
+  padding-block: 0;
+}
+
+.header-center :is(#blastBtn, .search-btn, .goto-btn) {
+  height: var(--header-control-height);
   padding-block: 0;
   white-space: nowrap;
+}
+
+.header-center .search-btn {
+  min-width: var(--header-control-height);
 }
 
 .header-right {
@@ -601,7 +617,9 @@
   border-radius: 999px;
   background: var(--bg-primary);
   color: var(--text-primary);
-  font: 600 12.5px/18px system-ui, sans-serif;
+  font:
+    600 12.5px/18px system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
   vertical-align: middle;
   white-space: nowrap;
@@ -767,6 +785,7 @@
 /* Keep the search and position controls on the same row as file actions. */
 @media (max-width: 1640px) {
   .header {
+    --header-control-height: 32px;
     padding-inline: 16px;
   }
 
@@ -781,13 +800,27 @@
     margin: 0;
   }
 
+  .header-center :is(.search-input, .position-input) {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  .header-center .search-btn {
+    padding-inline: 8px;
+  }
+
+  .header-center .goto-btn {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
   .header-right {
     gap: 6px;
   }
 
   .header .btn {
     padding-inline: 10px;
-    height: 32px;
+    height: var(--header-control-height);
     white-space: nowrap;
   }
 }
@@ -812,6 +845,11 @@
 @media (max-width: 1180px) {
   .header-center #advancedSearchBtn span {
     display: none;
+  }
+
+  .header-center #advancedSearchBtn {
+    min-width: var(--header-control-height);
+    padding-inline: 0;
   }
 }
 

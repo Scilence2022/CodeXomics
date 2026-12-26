@@ -2472,22 +2472,4 @@
     border-color: #007bff;
     box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
   }
-
-  /* Search container adjustments */
-  .search-container {
-    display: flex;
-    align-items: center;
-    gap: 0;
-  }
-
-  .search-input {
-    border-radius: 4px 0 0 4px;
-    border-right: none;
-  }
-
-  .search-btn {
-    border-radius: 0;
-    border-left: none;
-    border-right: none;
-  }
 }

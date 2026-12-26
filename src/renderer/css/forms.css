@@ -109,19 +109,32 @@ small.form-help {
 /* Application Specific Inputs */
 .search-input,
 .position-input {
-  padding: 8px 12px;
+  height: var(--header-control-height, 36px);
+  padding: 0 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: inherit;
   font-size: 14px;
+  line-height: 1.2;
   width: 200px;
-  transition: border-color 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    background-color 0.2s;
+}
+
+.search-input::placeholder,
+.position-input::placeholder {
+  color: var(--text-muted);
 }
 
 .search-input:focus,
 .position-input:focus {
   outline: none;
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .search-container,

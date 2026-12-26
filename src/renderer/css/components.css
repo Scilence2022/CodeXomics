@@ -30,45 +30,12 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-/* Search Components */
+/* Search Components (inputs and buttons are styled in forms.css, buttons.css, and layout.css) */
 .search-container,
 .position-container {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.search-input,
-.position-input {
-  padding: 8px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  font-size: 14px;
-  width: 200px;
-  transition: border-color 0.2s;
-}
-
-.search-input:focus,
-.position-input:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.1);
-}
-
-.search-btn,
-.goto-btn {
-  padding: 8px 12px;
-  background: var(--primary-color);
-  color: white;
-  border: none;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.search-btn:hover,
-.goto-btn:hover {
-  background: var(--primary-hover);
 }
 
 /* MCP Server Controls */
