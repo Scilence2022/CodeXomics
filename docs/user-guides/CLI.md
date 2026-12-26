@@ -42,7 +42,7 @@ Connected     local app (/Users/you/.codexomics/cli.sock)
 App version   0.800.0
 CLI version   0.800.0
 Windows       1 open, focused: ECOLI.gbk
-Tools         162
+Tools         189
 MCP server    stopped
 ```
 

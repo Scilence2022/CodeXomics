@@ -60,6 +60,7 @@ CodeXomics/
 │   ├── cli/                 # codexomics CLI client and tokenizer
 │   ├── cli-console.*        # in-app Command Line window
 │   ├── shared/              # modules shared by main, renderer and CLI
+│   ├── data/protocols/      # 29 built-in commercial kit YAML protocols
 │   ├── mcp-server.js
 │   ├── mcp-tools/
 │   ├── bioinformatics-tools/
@@ -68,8 +69,11 @@ CodeXomics/
 │       ├── renderer-modular.js
 │       ├── css/
 │       └── modules/
+│           ├── cloning/     # closed-loop molecular cloning engine
+│           └── protocol/    # deterministic wet-lab recipe evaluator
+├── .agent/skills/           # built-in Agent Skills & experiment templates
 ├── bin/codexomics.js        # CLI entry point
-├── tools_registry/
+├── tools_registry/          # dynamic YAML tool registry & generated manifest
 ├── packages/marketplace-server/
 ├── docs/
 ├── test/
@@ -84,7 +88,7 @@ CodeXomics/
 ### Electron Boundary
 
 - `src/main.js` owns app lifecycle and BrowserWindow creation.
-- `src/main/` contains extracted main-process modules for windows, menus, MCP lifecycle, IPC, project IPC, the shared `tool-gateway.js`, the CLI control socket (`cli-control-server.js`), and the Command Line window (`cli-console.js`).
+- `src/main/` contains extracted main-process modules for windows, menus, MCP lifecycle, IPC, project IPC, the shared `tool-gateway.js`, the CLI control socket (`cli-control-server.js`), the Command Line window (`cli-console.js`), `protocol-registry-service.js`, `skill-registry-service.js`, `skill-experiment-catalog.js`, and unified Workspace Chat/host coordination (`ipc-workspace-chat.js`, `workspace-host-manager.js`, `workspace-projects.js`).
 - `src/preload.js` exposes safe APIs across the context bridge.
 - Renderer code should not reach directly into Node APIs when a preload or IPC path exists.
 
@@ -106,7 +110,9 @@ High-impact modules:
 
 Tool execution is split into focused services under `src/renderer/modules/chat/services/`:
 
-- `ToolExecutionService.js`
+- `ToolExecutionService.js` and `GenomeToolExecutor.js`
+- `ConversationTranscriptService.js`
+- `WorkspaceConversation.js`, `WorkspaceProtocolReferences.js`, `WorkspaceFileService.js`
 - `LLMContextService.js`
 - `IntentParserService.js`
 - `TaskService.js`
@@ -116,6 +122,7 @@ Tool execution is split into focused services under `src/renderer/modules/chat/s
 - `BlastService.js`
 - `GenomeAnalysisService.js`
 - `PrimerService.js`
+- `CloningService.js` and `ProtocolService.js`
 - `RestrictionDigestService.js`
 - `GelElectrophoresisService.js`
 - `UIService.js`
@@ -181,13 +188,12 @@ Plugin API version is `2.0.0` (an internal application interface). Downloaded Ja
 
 Use the complete checklist in root `Agents.md`. The short version:
 
-1. Add a YAML schema in `tools_registry/<category>/`.
-2. Add the built-in mapping if the app can execute it locally.
-3. Add keyword relevance and intent matching.
-4. Wire execution through an existing service or ChatManager fallback.
-5. Add `ToolNames.js` constants.
-6. Add FunctionCallsOrganizer categorization.
-7. Add MCP parity if external clients need it.
+1. Add a YAML schema in `tools_registry/<category>/` with `description`, `parameters`, `keywords`, optional `surfaces`, and optional `mcp_auto_expose: true`.
+2. Add the built-in mapping in `tools_registry/builtin_tools_integration.js` if the app can execute it locally.
+3. Wire execution through an existing service under `src/renderer/modules/chat/services/` or `ChatManager.executeLocalTool()`.
+4. Add an explicit policy in `ToolCapabilityPolicy.js` and verify read-only classification in `src/shared/tool-side-effects.js`.
+5. Run `npm run tool-registry:generate` to regenerate `tools_registry/generated/tool-registry-manifest.json` and `ToolNames.js` (never hand-edit `ToolNames.js`).
+6. Run `npm run tool-registry:validate` to verify bidirectional registry consistency.
 8. Add an explicit policy in `LLMContextService.shouldAllowToolExecution()`.
 9. Decide the entry points: without `surfaces` in the YAML the tool reaches ChatBox, MCP and the CLI; add `surfaces: [chatbox]` for tools that only make sense to the in-app model. Name tools that only read with a read-only prefix (`get_`, `list_`, `search_`, …) so the CLI can run them during a ChatBox turn.
 10. Add focused tests for registry, routing, and execution behavior.

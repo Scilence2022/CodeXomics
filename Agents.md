@@ -38,10 +38,10 @@ When adding a new AI-callable tool, update every relevant registry. Missing one 
 
 Current local facts to keep in mind:
 
-- `tools_registry/` contains 230 tool schemas across 18 category directories. `tool_categories.yaml` is category metadata.
-- `builtInToolsMap` maps 195 built-in tools.
-- MCP tools mode advertises 138 tools to an administrator. Scoped credentials receive a filtered list.
-- The CLI offers 169 tools: the built-ins whose `surfaces` include `cli` (21 are ChatBox-only).
+- `tools_registry/` contains 274 tool schemas across 20 category directories (including `cloning` and `protocol_management`). `tool_categories.yaml` is category metadata.
+- `builtInToolsMap` maps 225 built-in tools.
+- MCP tools mode advertises 166 tools to an administrator (including manifest-derived `mcp_auto_expose: true` tools). Scoped credentials receive a filtered list.
+- The CLI offers 189 tools: the built-ins whose `surfaces` include `cli` (36 are ChatBox-only).
 - MCP agent mode exposes only `codexomics_chat`, `list_genome_tabs`, and `switch_genome_tab`.
 
 ## 3. Keyword Regex Rules
@@ -83,6 +83,30 @@ Skills are multi-step workflow documents, not tools. See `docs/developer-guides/
   `ChatManager.isBenchmarkMode()` is true, so benchmark prompts and the oracle baseline are unaffected
   by installed skills. Do not add benchmark cases for `list_skills` / `get_skill`; they are listed in
   `BUILTIN_TOOL_EXEMPTIONS` instead.
+- Four built-in skills ship in `.agent/skills/`: `primer_design`, `molecular_cloning`,
+  `protocol_catalog`, and `protocol_reference_audit`. Six inactive experiment-catalog parent templates
+  live under `.agent/skills/templates/experiments/`.
+- Read-only experiment catalogs (`experiment_catalog: true` in frontmatter, parsed by
+  `src/main/skill-experiment-catalog.js`) index only the parent in the prompt; `get_skill` lists child
+  experiment IDs/titles first and loads an individual record plus inherited protocol references on
+  demand via `experiment_id`.
+
+## 4b. Protocol Registry And Workspace Reference Rules
+
+Structured wet-lab protocols live in `src/data/protocols/<category>/*.yaml` (29 built-in commercial kit
+and enzyme definitions across 6 categories) and `<userData>/protocols/` (user custom copies).
+
+- `ProtocolRegistryService` (`src/main/protocol-registry-service.js`) owns filesystem reads/writes and
+  caching, mirroring `SkillRegistryService`'s `protocol-registry:*` IPC boundary. Never read protocol
+  directories directly from the renderer.
+- Protocol definitions are validated by `src/shared/protocol-schema.js` and evaluated deterministically
+  by `ProtocolRecipeEvaluator` (`src/renderer/modules/protocol/ProtocolRecipeEvaluator.js`).
+- `@` references in Workspace Chat (`WorkspaceProtocolReferences`) allow users to reference protocols
+  and linked project files. Always whitelist bibliographic/catalog metadata only — never leak full
+  file bytes, auto-change the active lab preset, or alter the selected workspace tab scope.
+- Project Manager versioned protocol references (`ProjectProtocolReferences`, `ProjectXMLHandler`)
+  record explicit protocol ID, version, and source (`builtin` / `user`) without copying protocol bodies
+  into `.prj.GAI` manifests.
 
 ## 5. Tool Execution Policy Rules
 

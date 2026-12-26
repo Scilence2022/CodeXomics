@@ -30,6 +30,8 @@ Existing projects keep their current folder layout and file references. To add m
 
 Drag a file from the project tree or grid/list/details view onto a folder row, a folder link, or a breadcrumb in the same project. Drop onto the project's root row to move it back to the root. Dragging a selected file moves the selected files together. The drop target is highlighted: files stored inside the project directory are physically moved on disk to the target folder and their existing catalog record is updated in place (no duplicate record is added), while external file references outside the project directory update only their folder assignment in the catalog. Dropping from the operating system continues to use the existing import dialog. The existing batch-move command remains available.
 
+Project Manager also supports **multi-select** with a bottom selection bar, **safe delete**, **auto-refresh** when files change on disk, opening files directly in a new genome tab, **inserting versioned protocol references** (`id`, `version`, `source`) from the [Protocol Manager](PROTOCOL_MANAGER.md), and a redesigned **Details Panel** (`F9`) with a draggable splitter.
+
 ## Project Manager: Revisions, Timeline & Handoff Bundles
 
 - **Storage Health**: Click **Storage** in the Project Manager toolbar to inspect health, switch backends, or compact revision history.
@@ -44,7 +46,7 @@ Open the **Workspace Sessions** drawer in Workspace Chat and type in **Search ch
 
 ## Workspace AI context privacy
 
-New Chat (including a chat linked to one or more projects) starts in **Active Tab** mode. Project association does not preselect other open tabs or change an explicitly chosen scope. Use **Select** or **All Open** deliberately; saved conversations restore their own saved scope.
+On startup, Workspace AI defaults to the most recently worked project. New Chat (including a chat linked to one or more projects) starts in **Active Tab** mode. Project association does not preselect other open tabs or change an explicitly chosen scope. Use **Select** or **All Open** deliberately; saved conversations restore their own saved scope.
 
 Local storage, visible tabs, AI context and provider transmission are distinct. A window title, owner reference, project link or tool directory entry is not permission to read its contents. The workspace scope captures a target at the start of a turn and cannot silently switch to a different tab. Missing, unqueried, out-of-scope and verified-empty context are reported separately.
 
