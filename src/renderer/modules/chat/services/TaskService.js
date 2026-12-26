@@ -214,6 +214,7 @@ class TaskService {
   async clearTasks(params = {}) {
     try {
       this.tasks = [];
+      this.panelVisibilityOverride = null;
       this.updateUI();
       return {
         success: true,
@@ -538,6 +539,9 @@ class TaskService {
     if (header) {
       header.addEventListener('click', () => {
         this.isCollapsed = !this.isCollapsed;
+        if (this.isCollapsed && this.tasks.length === 0) {
+          this.panelVisibilityOverride = null;
+        }
         this.updateUI();
       });
     }
@@ -613,8 +617,22 @@ class TaskService {
         tasksDock.style.display = 'none';
         isWorkspaceStacked = true;
 
-        const chatMessages = document.getElementById('chatMessages');
-        chatPanel.insertBefore(tasksDock, chatMessages || null);
+        const anchor =
+          chatPanel.querySelector(':scope > #workflowProgressPanel') ||
+          chatPanel.querySelector(':scope > .chat-input-container') ||
+          null;
+        chatPanel.insertBefore(tasksDock, anchor);
+      }
+    }
+
+    if (isWorkspaceStacked && tasksDock.parentElement?.id === 'llmChatPanel') {
+      const chatPanel = tasksDock.parentElement;
+      const anchor =
+        chatPanel.querySelector(':scope > #workflowProgressPanel') ||
+        chatPanel.querySelector(':scope > .chat-input-container') ||
+        null;
+      if (anchor && tasksDock.nextElementSibling !== anchor) {
+        chatPanel.insertBefore(tasksDock, anchor);
       }
     }
 

@@ -437,6 +437,17 @@ class WorkspaceChatHost {
         <span class="workspace-scope-label">
           <i class="fas fa-dna" aria-hidden="true"></i>
           <span id="workspaceScopeLabelText">Scope</span>
+          <span class="workspace-scope-help-wrap">
+            <button
+              type="button"
+              class="workspace-scope-help-trigger"
+              id="workspaceScopeHelpBtn"
+              aria-describedby="workspaceScopeSelectionHelp"
+            >
+              <i class="fas fa-circle-info" aria-hidden="true"></i>
+            </button>
+            <span class="workspace-scope-selection-help" id="workspaceScopeSelectionHelp" role="tooltip"></span>
+          </span>
         </span>
         <div class="workspace-scope-modes" role="tablist" aria-label="Workspace chat scope">
           <button type="button" class="workspace-scope-mode-btn active" data-scope-mode="active" title="Follow active tab">Active Tab</button>
@@ -447,7 +458,6 @@ class WorkspaceChatHost {
           <i class="fas fa-sync-alt" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="workspace-scope-selection-help" id="workspaceScopeSelectionHelp"></div>
       <div class="workspace-scope-pills" id="workspaceScopePills"></div>
       <div class="workspace-scope-actions">
         <button type="button" id="loadHeadlessGenomeBtn"></button>
@@ -956,17 +966,18 @@ class WorkspaceChatHost {
     hintEl.setAttribute('aria-live', 'polite');
     const labels = window.workspaceTabLabels(windows);
     const associatedId = this.renderWorkspaceContextCard(scope, windows, labels, current, statusText, kindText);
+    const helpText = [
+      this.scopeText(
+        scope.mode === 'selected'
+          ? 'Choose or remove tabs below without changing the visible tab.'
+          : 'To choose individual tabs without changing focus, use Select.'
+      ),
+      this.scopeText('The visible tab and the recorded scope of a running request are separate.'),
+    ].join(' ');
     const help = document.getElementById('workspaceScopeSelectionHelp');
-    if (help) {
-      help.textContent = [
-        this.scopeText(
-          scope.mode === 'selected'
-            ? 'Choose or remove tabs below without changing the visible tab.'
-            : 'To choose individual tabs without changing focus, use Select.'
-        ),
-        this.scopeText('The visible tab and the recorded scope of a running request are separate.'),
-      ].join(' ');
-    }
+    if (help) help.textContent = helpText;
+    const helpBtn = document.getElementById('workspaceScopeHelpBtn');
+    if (helpBtn) helpBtn.setAttribute('aria-label', helpText);
     const scoped = [];
     for (const win of windows) {
       const isActive = win.windowId === activeWindowId;

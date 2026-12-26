@@ -58,7 +58,8 @@ describe('Workflow receipt view', () => {
     messages.innerHTML = '<div class="message multi-agent-activation">Multi-Agent coordination active</div>';
     const before = document.body.innerHTML;
     const copy = ChatDebugReport.build(window.chatManager, messages, { contextOnly: true });
-    expect(copy).toContain('Workflow progress');
+    expect(panel.querySelector('.workflow-progress-title').textContent).toBe('Progress');
+    expect(copy).toContain('Progress');
     expect(copy.match(/fixture_tool_\d+/g)).toHaveLength(13);
     expect(copy).not.toMatch(/not shown|private-marker|not-for-display/);
     expect(document.body.innerHTML).toBe(before);
@@ -316,14 +317,14 @@ describe('Workflow receipt view', () => {
     window.i18nManager = {
       copy: value =>
         ({
-          'Workflow progress': '工作流进度',
+          Progress: '进度',
           'Progress overview': '各方面进展',
           'Context & preference': '上下文与偏好',
         })[value] || value,
     };
     window.dispatchEvent(new CustomEvent('app-language-changed'));
     expect(document.querySelectorAll('#workflowProgressPanel')).toHaveLength(1);
-    expect(query('.workflow-progress-title').textContent).toBe('工作流进度');
+    expect(query('.workflow-progress-title').textContent).toBe('进度');
     expect(query('.workflow-progress-blocks').getAttribute('aria-label')).toBe('各方面进展');
     expect(query('.workflow-progress-block[data-aspect="context"]').getAttribute('title')).toContain('上下文与偏好');
   });

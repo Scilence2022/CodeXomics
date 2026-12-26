@@ -248,6 +248,7 @@ body.workspace-chat-body {
 /* Hide Chat-only UI while viewing the isolated Benchmark tab */
 body.workspace-chat-body #llmChatPanel[data-workspace-view='benchmark'] #workspaceScopeBar,
 body.workspace-chat-body #llmChatPanel[data-workspace-view='benchmark'] #chatMessages,
+body.workspace-chat-body #llmChatPanel[data-workspace-view='benchmark'] .workspace-tasks-dock,
 body.workspace-chat-body #llmChatPanel[data-workspace-view='benchmark'] .chat-input-container {
   display: none !important;
 }
@@ -362,6 +363,7 @@ body.workspace-chat-body #chatHeader .chat-controls .chat-btn:is(:hover, :focus-
 }
 
 .workspace-scope-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -518,18 +520,19 @@ body.workspace-chat-body #chatHeader .chat-controls .chat-btn:is(:hover, :focus-
   font-style: italic;
 }
 
-/* Docked Tasks panel inside the Workspace ChatBox sidebar */
+/* Docked Tasks panel inside the Workspace ChatBox sidebar (bottom, above Progress) */
 body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock {
-  width: 100% !important;
+  width: auto !important;
   min-width: 0 !important;
   max-width: none !important;
   height: auto !important;
-  max-height: 42%;
+  max-height: 40%;
   flex: 0 0 auto;
   flex-direction: column;
-  border-left: 0;
-  border-bottom: 1px solid var(--border-color, #e5e7eb);
-  background: var(--bg-secondary, #f8fafc);
+  margin: 4px 8px 2px;
+  border: 1px solid var(--border-color, #d5dce4);
+  border-radius: 6px;
+  background: var(--bg-secondary, #f5f7fa);
   overflow: hidden;
 }
 
@@ -542,11 +545,20 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-panel
   border-radius: 0;
   box-shadow: none;
   margin: 0;
+  background: transparent;
+}
+
+body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-panel-header {
+  min-height: 32px;
+  padding: 5px 8px;
+  border-bottom: 0;
+  font-size: 11.5px;
 }
 
 body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-container {
   max-height: 220px;
   overflow-y: auto;
+  border-top: 1px solid var(--border-color, #e5e7eb);
 }
 
 /* Slide-over Workspace Sessions Drawer */
@@ -1198,8 +1210,70 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
 .workspace-context-value[data-context-status='unavailable'] {
   color: var(--danger-color, #b45309);
 }
-.workspace-scope-selection-help {
+.workspace-scope-help-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.workspace-scope-help-trigger {
+  border: 0;
+  background: transparent;
   color: var(--text-secondary, #6b7280);
-  font-size: 10.5px;
-  line-height: 1.35;
+  padding: 0 2px;
+  line-height: 1;
+  font-size: 11px;
+  cursor: help;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+}
+
+.workspace-scope-label .workspace-scope-help-trigger i {
+  color: inherit;
+}
+
+.workspace-scope-help-trigger:hover,
+.workspace-scope-help-trigger:focus-visible {
+  color: var(--primary-color, #3b82f6);
+  outline: none;
+}
+
+.workspace-scope-help-trigger:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color, #3b82f6) 35%, transparent);
+}
+
+.workspace-scope-selection-help {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: min(290px, 100%);
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--text-primary, #1f2937);
+  color: var(--bg-primary, #ffffff);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-2px);
+  transition:
+    opacity 0.14s ease,
+    transform 0.14s ease,
+    visibility 0.14s ease;
+}
+
+.workspace-scope-help-wrap:hover .workspace-scope-selection-help,
+.workspace-scope-help-wrap:focus-within .workspace-scope-selection-help {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
