@@ -415,7 +415,7 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
       window.testIntentCalls = 0;
       cm.llmConfigManager.classifyToolIntent = async () => {
         window.testIntentCalls += 1;
-        return [0];
+        return window.testIntentResult ?? [0];
       };
     });
 
@@ -467,6 +467,18 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await expect(chat.locator('body')).toHaveAttribute('data-side', 'left');
     expect(await chat.evaluate(() => window.testIntentCalls)).toBe(1);
 
+    // A classifier miss must reach the user even for normally automatic UI actions.
+    await chat.evaluate(() => {
+      window.testIntentResult = [];
+    });
+    await start('把 ChatBox 放右边。', 'set_panel_layout', { panel: 'chatbox', position: 'right' });
+    await expect(dialog).toContainText('把 ChatBox 放右边。');
+    await expect(dialog).toContainText('set_panel_layout');
+    await expect(chat.locator('body')).toHaveAttribute('data-side', 'left');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await finish();
+    await expect(chat.locator('body')).toHaveAttribute('data-side', 'left');
+
     await start('Save my current view as consent example.', 'save_view_state', { name: 'consent example' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('consent example');
@@ -491,6 +503,9 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await finish();
     expect(await stored()).toEqual([expect.objectContaining({ name: 'approved example' })]);
 
+    await chat.evaluate(() => {
+      window.testIntentResult = [0];
+    });
     const settings = chat.locator('#chatboxSettingsModal');
     const showBehavior = async () => {
       await chat.evaluate(() => window.workspaceChatHost.chatManager.chatBoxSettingsManager.showSettingsModal());

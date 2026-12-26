@@ -88,10 +88,36 @@ describe('tool intent modes', () => {
     expect(cm.llmConfigManager.classifyToolIntent).toHaveBeenCalledTimes(1);
   });
 
-  it('can withhold a call denied by the model even when keywords would allow it', async () => {
+  it.each(['risk', 'ask'])('requires review on classifier disagreement in %s mode', async mode => {
     const { review, cm } = harness();
+    cm.chatBoxSettingsManager.getSetting = (key, fallback) => (key === 'toolPermissionMode' ? mode : fallback);
+    cm.llmConfigManager.classifyToolIntent.mockResolvedValue([]);
+    expect((await review('把 ChatBox 放左边。')).toolCalls).toEqual([{ ...move, confirmIntent: true }]);
+    expect((await review('把 ChatBox 放右边。')).toolCalls).toEqual([]);
+    expect((await review('What is the ChatBox?')).toolCalls).toEqual([]);
+    cm.isUnattendedTurn = () => true;
+    expect((await review('把 ChatBox 放左边。')).toolCalls).toEqual([]);
+  });
+
+  it.each(['full', 'read_only'])('does not turn a classifier miss into permission in %s mode', async mode => {
+    const { review, cm } = harness();
+    cm.chatBoxSettingsManager.getSetting = (key, fallback) => (key === 'toolPermissionMode' ? mode : fallback);
     cm.llmConfigManager.classifyToolIntent.mockResolvedValue([]);
     expect((await review('把 ChatBox 放左边。')).toolCalls).toEqual([]);
+  });
+
+  it('requires confirmation for explicit review requests and ambiguous follow-ups', async () => {
+    const { review } = harness([{ ...move, requiresIntentApproval: false, confirmIntent: false }]);
+    expect((await review('Move ChatBox left. Ask before apply.')).toolCalls).toEqual([
+      { ...move, confirmIntent: true },
+    ]);
+    const local = harness([save]);
+    local.cm.chatBoxSettingsManager.getSetting = (key, fallback) => (key === 'toolIntentMode' ? 'keywords' : fallback);
+    expect((await local.review('继续')).toolCalls).toEqual([{ ...save, confirmIntent: true }]);
+    expect((await local.review('不要继续')).toolCalls).toEqual([]);
+    expect((await local.review('What does ask before apply mean?')).toolCalls).toEqual([]);
+    expect((await local.review('应用是什么？')).toolCalls).toEqual([]);
+    expect((await local.review('“Ask before apply”')).toolCalls).toEqual([]);
   });
 
   it('enforces four permission modes independently of intent detection', async () => {

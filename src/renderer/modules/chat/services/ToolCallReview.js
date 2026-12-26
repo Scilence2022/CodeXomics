@@ -141,7 +141,7 @@ class ToolCallReview {
     return 'ask';
   }
 
-  static reviewApproval(tools, signal) {
+  static reviewApproval(tools, signal, originalMessage = '') {
     const requests = tools.filter(tool => tool.requiresIntentApproval);
     if (!requests.length) return Promise.resolve(true);
     if (signal?.aborted || typeof document === 'undefined') return Promise.resolve(false);
@@ -166,6 +166,16 @@ class ToolCallReview {
       'toolApprovalDetails',
       'Review these actions. The pending batch will not run unless you approve.'
     );
+    const request = document.createElement('blockquote');
+    if (requests.some(tool => tool.confirmIntent)) {
+      detail.textContent = translate(
+        'toolApprovalIntent',
+        'Check that these actions and their targets match your request. Nothing in this batch will run until you approve.'
+      );
+      request.style.whiteSpace = 'pre-wrap';
+      request.style.overflowWrap = 'anywhere';
+      request.textContent = originalMessage;
+    }
     const list = document.createElement('ul');
     for (const tool of requests) {
       const row = document.createElement('li');
@@ -188,7 +198,9 @@ class ToolCallReview {
     approve.className = 'btn btn-primary';
     approve.textContent = translate('toolApprovalAllow', 'Approve once');
     actions.append(cancel, approve);
-    dialog.append(title, detail, list, actions);
+    dialog.append(title, detail);
+    if (request.textContent) dialog.append(request);
+    dialog.append(list, actions);
 
     return new Promise(resolve => {
       const deadline = Date.now() + 30000;
@@ -236,7 +248,7 @@ class ToolCallReview {
     const analyzed = options.analyzed ?? this.analyzeProviderResponse(chat, response, originalMessage);
     if (analyzed) {
       let toolCalls = Array.isArray(analyzed.toolCalls) ? analyzed.toolCalls : [];
-      toolCalls = toolCalls.map(({ requiresIntentApproval: _untrusted, ...call }) =>
+      toolCalls = toolCalls.map(({ requiresIntentApproval: _untrusted, confirmIntent: _ignored, ...call }) =>
         call.tool_name === 'capture_screenshot' ? { ...call, tool_name: 'capture_snapshot' } : call
       );
       const invalidToolCalls = Array.isArray(analyzed.invalidToolCalls)
@@ -248,8 +260,27 @@ class ToolCallReview {
       const actionRequested = chat.requestRequiresToolExecutionAnywhere(originalMessage, '');
       const bareCommand = ChatRequestLanguage.bareWorkspaceCommand(originalMessage);
       const placements = actionRequested ? ChatRequestLanguage.panelPlacementRequests(originalMessage) : [];
-      const mixedWithProhibition = actionRequested && ChatRequestLanguage.isNegative(originalMessage);
+      const negative = ChatRequestLanguage.isNegative(originalMessage);
+      const mixedWithProhibition = actionRequested && negative;
       const permitted = mixedWithProhibition ? chat.getSequentialActionRequirements(originalMessage).requirements : [];
+      // The classifier returns the same empty list for uncertainty and rejection.
+      // Only a human may resolve that ambiguity, and only inside the requested scope.
+      const mode = chat.chatBoxSettingsManager?.getSetting('toolPermissionMode', 'risk') ?? 'risk';
+      const source = ChatRequestLanguage.maskQuoted(originalMessage).trim();
+      const askBeforeApply =
+        /\b(?:ask|confirm)(?:\s+(?:me|with me))?\s+before\s+(?:apply(?:ing)?|making changes|saving|running)\b|(?:应用|执行|保存|修改)前.{0,8}确认|先.{0,6}确认再(?:应用|执行|保存|修改)/i.test(source);
+      // Short follow-ups and Chinese imperatives can lack the leading verb
+      // required by the automatic execution rules. They only qualify for review.
+      const question = /^(?:what|why|when|where|who|how|does|is|should|explain)\b|[?？]$|是什么|什么意思|是否/i.test(source);
+      const changeCue =
+        /^(?:please\s+)?(?:go ahead|proceed|do it|write it|carry on)\b|^(?:请|帮我|请帮我)?(?:继续|执行|应用|确认修改|按此操作|照做|把.+?(?:改成|移到|保存|删除))/.test(source.toLowerCase());
+      const canConfirmIntent =
+        (mode === 'risk' || mode === 'ask') &&
+        !chat.isUnattendedTurn?.() &&
+        !chat.peerRequest?.delegated &&
+        !chat.isInstructionalRequest(originalMessage) &&
+        !negative &&
+        (actionRequested || (!question && (askBeforeApply || changeCue)));
       const suppressedToolCalls = [];
       toolCalls = toolCalls.filter((toolCall, index) => {
         const { tool_name: name, parameters } = toolCall;
@@ -266,7 +297,12 @@ class ToolCallReview {
           (!bareCommand || name === bareCommand) &&
           !placementMismatch &&
           (!mixedWithProhibition || permitted.some(requirement => requirement.matcher(name, { parameters })));
-        if (withinScope && (model ?? actionRequested)) return true;
+        const intentMatches = model ?? actionRequested;
+        if (withinScope && canConfirmIntent && (!intentMatches || askBeforeApply) && this.isAppTool(chat, name)) {
+          toolCall.confirmIntent = true;
+          return true;
+        }
+        if (withinScope && intentMatches) return true;
         suppressedToolCalls.push({
           ...toolCall,
           reason: placementMismatch
