@@ -518,6 +518,14 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await showBehavior();
     await expect(settings.locator('#toolIntentMode')).toHaveValue('model');
     await expect(settings.locator('#toolPermissionMode')).toHaveValue('risk');
+    const warning = chat.locator('dialog.tool-confirmation:modal');
+    await settings.locator('#toolPermissionMode').selectOption('full_access');
+    await settings.locator('#chatboxSaveSettingsBtn').click();
+    await expect(warning).toBeVisible();
+    await chat.keyboard.press('Escape');
+    await expect(warning).toHaveCount(0);
+    await expect(settings).toBeVisible();
+    await expect(settings.locator('#toolPermissionMode')).toHaveValue('risk');
     await settings.locator('#toolIntentMode').selectOption('keywords');
     await settings.locator('#toolPermissionMode').selectOption('ask');
     await saveSettings();
@@ -549,11 +557,13 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await expect(chat.locator('body')).toHaveAttribute('data-side', 'right');
     await expect(dialog).toHaveCount(0);
 
-    chat.once('dialog', confirmation => confirmation.dismiss());
     await permission.selectOption('full_access');
+    await expect(warning).toBeVisible();
+    await chat.keyboard.press('Escape');
+    await expect(warning).toHaveCount(0);
     await expect(permission).toHaveValue('read_only');
-    chat.once('dialog', confirmation => confirmation.accept());
     await permission.selectOption('full_access');
+    await warning.getByRole('button', { name: 'Confirm' }).click();
     await expect(permission).toBeEnabled();
     await expect(permission).toHaveValue('full_access');
     await start('Save my current view as full access example.', 'save_view_state', { name: 'full access example' });

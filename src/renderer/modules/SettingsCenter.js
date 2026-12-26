@@ -190,7 +190,7 @@ class SettingsCenter {
       group: 'plasmid',
       host: 'plasmid',
       label: 'Colors & Appearance',
-      icon: 'fa-palette',
+      icon: 'fa-fill-drip',
       description: 'Feature colors, central record information and map legend.',
       keywords: ['plasmid', '质粒', 'colors', '配色'],
     },
@@ -1461,7 +1461,9 @@ class SettingsCenter {
     if (!isSaveShortcut && !['Escape', 'Tab'].includes(event.key)) return;
     // A dialog opened from a panel (add server, confirm, ...) closes first
     const otherDialog = [
-      ...document.querySelectorAll('.modal, .literature-settings-modal-overlay, .notification-overlay'),
+      ...document.querySelectorAll(
+        '.modal, .literature-settings-modal-overlay, .notification-overlay, dialog.tool-confirmation[open]'
+      ),
     ].some(
       element =>
         element !== this.modal &&

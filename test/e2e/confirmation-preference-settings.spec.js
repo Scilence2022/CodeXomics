@@ -42,15 +42,17 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     const preference = chat.getByRole('combobox', { name: 'Confirmation preference' });
     await expect(preference).toHaveValue('risk');
     await expect(preference.locator('option[value="full_access"]')).toHaveText('Full Access');
-    await chat.evaluate(() => {
-      window.confirm = () => false;
-    });
+    const warning = chat.locator('dialog.tool-confirmation:modal');
     await preference.selectOption('full_access');
+    await expect(warning).toContainText('Enable Full Access?');
+    await expect(preference).toBeDisabled();
     await expect(preference).toHaveValue('risk');
-    await chat.evaluate(() => {
-      window.confirm = () => true;
-    });
+    await warning.getByRole('button', { name: 'Cancel' }).click();
+    await expect(preference).toBeEnabled();
+    await expect(preference).toHaveValue('risk');
     await preference.selectOption('full_access');
+    await warning.getByRole('button', { name: 'Confirm' }).click();
+    await expect(warning).toHaveCount(0);
     await expect(chat.locator('#workspacePermissionStatus')).toHaveText('Full Access');
     await preference.selectOption('ask');
     await expect(chat.locator('#workspacePermissionStatus')).toHaveText('Ask before changes');
