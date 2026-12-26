@@ -55,6 +55,7 @@ class ToolCallReview {
   }
 
   static async getModelIntent(chat, language, originalMessage, analyzed, { selection, signal, cache } = {}) {
+    if (chat.hasFullChatAccess?.()) return null;
     const mode = chat.chatBoxSettingsManager?.getSetting('toolIntentMode', 'model') ?? 'model';
     if (
       mode === 'keywords' ||
@@ -118,6 +119,7 @@ class ToolCallReview {
     if (chat.peerRequest?.delegated && !chat.canRunDelegatedTool(name, parameters)) return 'block';
     if (chat.benchmarkAutomationActive) return 'allow';
     const mode = chat.chatBoxSettingsManager?.getSetting('toolPermissionMode', 'risk') ?? 'risk';
+    if (chat.hasFullChatAccess?.()) return 'allow';
     // This only removes the extra ChatBox prompt. The independently evaluated
     // intent, tool execution policies and tool-specific checks still apply.
     if (mode === 'full') return 'allow';
@@ -242,6 +244,7 @@ class ToolCallReview {
         : Array.isArray(analyzed.malformedToolCalls)
           ? analyzed.malformedToolCalls
           : [];
+      const fullAccess = chat.hasFullChatAccess?.();
       const actionRequested = chat.requestRequiresToolExecutionAnywhere(originalMessage, '');
       const bareCommand = ChatRequestLanguage.bareWorkspaceCommand(originalMessage);
       const placements = actionRequested ? ChatRequestLanguage.panelPlacementRequests(originalMessage) : [];
@@ -250,7 +253,7 @@ class ToolCallReview {
       const suppressedToolCalls = [];
       toolCalls = toolCalls.filter((toolCall, index) => {
         const { tool_name: name, parameters } = toolCall;
-        if (chat.isReadOnlyToolForInformationalRequest(name, parameters)) return true;
+        if (fullAccess || chat.isReadOnlyToolForInformationalRequest(name, parameters)) return true;
 
         const model = options.modelIntent?.get(index);
         const placementMismatch =
@@ -293,7 +296,7 @@ class ToolCallReview {
       }
       const requestConsistentCalls = [];
       for (const toolCall of toolCalls) {
-        const mismatchReason = chat.getToolCallRequestMismatchReason(toolCall, originalMessage);
+        const mismatchReason = !fullAccess && chat.getToolCallRequestMismatchReason(toolCall, originalMessage);
         if (mismatchReason) {
           invalidToolCalls.push({ ...toolCall, reason: mismatchReason });
           continue;

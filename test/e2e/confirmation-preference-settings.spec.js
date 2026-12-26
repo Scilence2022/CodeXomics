@@ -41,7 +41,17 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     await launch();
     const preference = chat.getByRole('combobox', { name: 'Confirmation preference' });
     await expect(preference).toHaveValue('risk');
-    await expect(preference.locator('option[value="full"]')).toHaveText('No confirmation prompts');
+    await expect(preference.locator('option[value="full_access"]')).toHaveText('Full Access');
+    await chat.evaluate(() => {
+      window.confirm = () => false;
+    });
+    await preference.selectOption('full_access');
+    await expect(preference).toHaveValue('risk');
+    await chat.evaluate(() => {
+      window.confirm = () => true;
+    });
+    await preference.selectOption('full_access');
+    await expect(chat.locator('#workspacePermissionStatus')).toHaveText('Full Access');
     await preference.selectOption('ask');
     await expect(chat.locator('#workspacePermissionStatus')).toHaveText('Ask before changes');
     await expect(chat.locator('#workspacePermissionObservationStatus')).toContainText('Local save confirmed');

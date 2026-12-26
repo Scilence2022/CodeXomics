@@ -188,7 +188,7 @@ class ChatDebugReport {
       'Started: ' + startedAt + '; updated: ' + updatedAt + '; ended: ' + endedAt,
       'Elapsed to ' + (endedAt === 'unknown' ? 'last observation' : 'end') + ': ' + elapsed + ' ms',
       'Round / limit: ' + count(receipt.round) + ' / ' + count(receipt.maxRounds),
-      'Configured permission: ' + pick(receipt.permissionMode, ['read_only', 'ask', 'risk', 'full']),
+      'Configured permission: ' + pick(receipt.permissionMode, ['read_only', 'ask', 'risk', 'full', 'full_access']),
       'Preference observed at turn start: ' +
         presentation.label('preferenceObservation', receipt.preferenceObservation?.state),
       'Preference observation time: ' + timestamp(receipt.preferenceObservation?.observedAt),
@@ -463,10 +463,10 @@ class ChatDebugReport {
     return lines.join('\n');
   }
 
-  static build(chat, container) {
+  static build(chat, container, { contextOnly = false } = {}) {
     if (!container) return null;
     const nodes = [...container.children];
-    const header =
+    const header = contextOnly ? '' :
       'CodeXomics ChatBox debug report\n' +
       'Current displayed conversation, Agent Activity summaries and observed runtime diagnostics. Common credential and path patterns masked. ' +
       'Raw activity payloads, attachments, hidden reasoning and other sessions are excluded. ' +
@@ -481,6 +481,7 @@ class ChatDebugReport {
       const style = node.ownerDocument.defaultView?.getComputedStyle?.(node);
       if (style?.display === 'none' || style?.visibility === 'hidden') continue;
       let entry;
+      if (contextOnly && node.matches('.thinking-process, .multi-agent-activation')) continue;
       if (node.matches('.thinking-process')) {
         entry = ChatDebugReport.summarizePanel(node, chat.dynamicTools?.toolsByName);
       } else if (node.matches('.multi-agent-activation')) {
@@ -503,7 +504,7 @@ class ChatDebugReport {
       // never process the entire long chat just to discard older messages.
       if (!hasEntry) {
         hasEntry = true;
-        const receipt = ChatDebugReport.receiptText(chat.getRuntimeReceipt?.());
+        const receipt = contextOnly ? null : ChatDebugReport.receiptText(chat.getRuntimeReceipt?.());
         if (receipt) {
           const text = ChatDebugReport.trimEntry(receipt, ChatDebugReport.MAX_RECEIPT_CHARS);
           included.unshift(text);
@@ -519,7 +520,7 @@ class ChatDebugReport {
       remaining -= text.length + 2;
     }
     if (!hasEntry) return null;
-    return header + (omitted ? '\n[Earlier entries omitted for clipboard size.]\n' : '') + '\n' + included.join('\n\n');
+    return header + (omitted ? '\n[Earlier entries omitted for clipboard size.]\n' : '') + (contextOnly ? '' : '\n') + included.join('\n\n');
   }
 
   static bind(chat, button) {
@@ -535,15 +536,15 @@ class ChatDebugReport {
         );
       try {
         const container = button.closest('#llmChatPanel')?.querySelector('#chatMessages');
-        const report = ChatDebugReport.build(chat, container);
+        const report = ChatDebugReport.build(chat, container, { contextOnly: true });
         if (!report) {
-          notify('copyDebugEmpty', 'No current conversation to copy.', 'warning');
+          notify('copyContextEmpty', 'No current conversation to copy.', 'warning');
           return;
         }
         await button.ownerDocument.defaultView.navigator.clipboard.writeText(report);
-        notify('copyDebugSuccess', 'Debug report copied. Review before sharing.', 'success');
+        notify('copyContextSuccess', 'Context copied. Review before sharing.', 'success');
       } catch {
-        notify('copyDebugFailed', 'Could not copy the debug report.', 'error');
+        notify('copyContextFailed', 'Could not copy the conversation.', 'error');
       }
     });
   }

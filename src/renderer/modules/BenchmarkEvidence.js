@@ -151,7 +151,7 @@ class BenchmarkEvidence {
         : null,
       selectionMode: this.choice(evidence?.selectionMode, ['dynamic', 'fallback', 'non-dynamic']),
       selectedTools: this.count(evidence?.selectedTools),
-      configuredPermission: this.choice(request?.configuredPermission, ['read_only', 'ask', 'risk', 'full']),
+      configuredPermission: this.choice(request?.configuredPermission, ['read_only', 'ask', 'risk', 'full', 'full_access']),
       approvalDecision: 'unknown', // A configured mode is not an approval receipt.
       usage: this.tokenUsage(recovered ? null : request?.providerRequests),
     };

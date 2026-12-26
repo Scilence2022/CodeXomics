@@ -1233,10 +1233,14 @@
   position: relative;
 }
 
-#llmChatPanel .chat-actions #copyChatDebugBtn {
-  flex: 1 1 auto;
+#llmChatPanel .chat-actions :is(.workspace-new-chat-split, #newChatBtn, #chatHistoryBtn) {
+  flex: 0 0 auto;
   min-width: 0;
-  white-space: normal;
+}
+
+#llmChatPanel .chat-actions :is(#newChatBtn, #chatHistoryBtn) {
+  width: 36px;
+  padding-inline: 0;
 }
 
 #llmChatPanel .chat-actions #chatMoreBtn {
@@ -1819,7 +1823,7 @@
   color: var(--text-secondary);
 }
 
-#llmChatPanel .chat-permission-picker[data-mode='full'] > i {
+#llmChatPanel .chat-permission-picker[data-mode='full_access'] > i {
   color: var(--warning-color, #b45309);
 }
 

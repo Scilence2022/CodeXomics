@@ -12,7 +12,7 @@ const panel = `<div class="message assistant-message thinking-process thinking-c
 </div>`;
 
 function render(contents) {
-  document.body.innerHTML = `<div id="llmChatPanel"><div id="chatMessages">${contents}</div><button id="copyChatDebugBtn">Copy report</button></div><div id="otherSession">${bubble('user', 'other-session-marker')}</div>`;
+  document.body.innerHTML = `<div id="llmChatPanel"><div id="chatMessages">${contents}</div><button id="copyChatContextBtn">Copy report</button></div><div id="otherSession">${bubble('user', 'other-session-marker')}</div>`;
   return document.getElementById('chatMessages');
 }
 
@@ -49,6 +49,16 @@ describe('current ChatBox debug copy', () => {
   });
   afterEach(() => {
     document.body.innerHTML = '';
+  });
+
+  it('copies the visible conversation without activity or runtime metadata', () => {
+    const c = chat();
+    const container = render(bubble('user', 'Hello') + panel + bubble('assistant', 'Hi'));
+    expect(ChatDebugReport.build(c, container, { contextOnly: true })).toBe(
+      'User [10:02:03]:\nHello\n\nAssistant [10:02:03]:\nHi'
+    );
+    expect(c.getRuntimeReceipt).not.toHaveBeenCalled();
+    expect(ChatDebugReport.build(c, render(panel), { contextOnly: true })).toBeNull();
   });
 
   it('collects displayed current messages and collapsed activity summary in chronological order', () => {
@@ -389,7 +399,7 @@ describe('current ChatBox debug copy', () => {
     expect(ChatDebugReport.build(c, render('<div class="welcome-message">Welcome</div>'))).toBeNull();
     expect(c.getRuntimeReceipt).not.toHaveBeenCalled();
     render(bubble('user', 'Visible'));
-    const button = document.getElementById('copyChatDebugBtn');
+    const button = document.getElementById('copyChatContextBtn');
     ChatDebugReport.bind(c, button);
     ChatDebugReport.bind(c, button);
     button.click();

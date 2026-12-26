@@ -220,7 +220,8 @@ class ToolExecutionQueue {
     currentRound,
     toolExecutionState = null
   ) {
-    const executionFilter = chat.filterExecutableToolInstances(
+    const fullAccess = chat.hasFullChatAccess?.();
+    const executionFilter = fullAccess ? { executableTools: detectedTools, suppressedTools: [] } : chat.filterExecutableToolInstances(
       detectedTools,
       successfulToolExecutionCounts,
       originalMessage,
@@ -253,7 +254,7 @@ class ToolExecutionQueue {
 
     for (const tool of executionFilter.executableTools) {
       if (
-        tool.tool_name === 'set_working_directory' &&
+        !fullAccess && tool.tool_name === 'set_working_directory' &&
         ToolExecutionQueue.hasStandaloneExportDestination(originalMessage)
       ) {
         policyBlockedTools.push(tool);
@@ -268,9 +269,9 @@ class ToolExecutionQueue {
         chat.services?.execution?.getApprovalBlockReason?.(tool.tool_name) ||
         (permission === 'block' ? chat.getReadOnlyToolBlockMessage?.() || 'ChatBox is in Read only mode.' : null);
       const key = chat.getToolExecutionKey(tool.tool_name, tool.parameters || {});
-      const budgetReason = !approvalReason && agentExecutionPolicySettings.budgetReason(limits, attempted, tool.tool_name, key);
+      const budgetReason = !fullAccess && !approvalReason && agentExecutionPolicySettings.budgetReason(limits, attempted, tool.tool_name, key);
       const shouldAllow =
-        !approvalReason && !budgetReason && chat.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
+        !approvalReason && !budgetReason && (fullAccess || chat.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults));
       if (!shouldAllow) {
         console.log(`🚫 [Policy] Blocking execution of: ${tool.tool_name}`);
         chat.showThinkingProcess &&
