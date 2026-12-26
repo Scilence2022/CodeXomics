@@ -121,6 +121,29 @@ describe('SkillService', () => {
     expect(all.every(skill => skill.enabled)).toBe(true);
   });
 
+  it('indexes the shipped catalog skills and loads their read-only workflows on demand', async () => {
+    const { SkillRegistryService } = require('../../src/main/skill-registry-service');
+    const registry = new SkillRegistryService({ appSkillsRoot: path.resolve('.agent/skills'), userSkillsRoot: null });
+    const { skills } = await registry.getSnapshot();
+    const { service, sandbox } = makeHarness({ skills });
+    sandbox.window.electronAPI.getSkill = id => registry.getSkill(id);
+    await service.ensureSnapshot();
+    const index = service.getSkillIndexForPrompt();
+    for (const id of ['protocol_catalog', 'protocol_reference_audit']) {
+      expect(index).toContain(`- ${id}:`);
+      expect(skills.find(skill => skill.id === id)).toMatchObject({
+        toolsUsed: ['list_protocols'],
+        requiresGenome: false,
+        requiresNetwork: false,
+      });
+      const loaded = await service.getSkill({ skill_id: id });
+      expect(loaded.success).toBe(true);
+      expect(loaded.workflow.steps.filter(step => step.tool).map(step => step.tool)).toEqual(['list_protocols']);
+      expect(loaded.guide).toContain('list_protocols');
+      expect(index).not.toContain(loaded.guide);
+    }
+  });
+
   it('renders a compact prompt index that omits skill bodies', () => {
     const index = harness.service.getSkillIndexForPrompt();
 

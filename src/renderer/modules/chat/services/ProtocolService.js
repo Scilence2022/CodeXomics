@@ -333,9 +333,12 @@ class ProtocolService {
    * `list_protocols` - search and browse available wet-lab / kit / enzyme protocols.
    */
   async listProtocols(params = {}) {
-    await this.ensureSnapshot();
+    const snapshot = await this.ensureSnapshot();
+    if (!snapshot?.success || !Array.isArray(snapshot.protocols)) {
+      return { success: false, error: 'Protocol library unavailable. Reload the library and try again.' };
+    }
     const favSet = new Set(this.getFavoriteIds());
-    let list = Array.isArray(this.snapshot?.protocols) ? this.snapshot.protocols : [];
+    let list = snapshot.protocols;
 
     if (params.category && typeof params.category === 'string') {
       const wanted = params.category.trim().toLowerCase();
@@ -366,7 +369,8 @@ class ProtocolService {
     return {
       success: true,
       count: list.length,
-      totalAvailable: this.snapshot?.counts?.total || 0,
+      totalAvailable: snapshot.counts?.total ?? snapshot.protocols.length,
+      catalogIncomplete: Boolean(snapshot.diagnostics?.some(d => d.severity === 'error')),
       activePreset: { id: active.presetId, name: active.presetName, protocols: active.protocols },
       presets: this.getAllPresets().map(pr => ({ id: pr.id, name: pr.name, vendor: pr.vendor || 'Custom' })),
       protocols: list.map(p => ({
