@@ -1,9 +1,9 @@
 # view_markdown_file.yaml
 name: 'view_markdown_file'
-version: '1.0.0'
-description: 'Open and view a markdown (.md) file in a dedicated viewer window with syntax highlighting. The viewer renders markdown content with proper formatting, code highlighting, and a dark theme.'
+version: '1.1.0'
+description: 'Open and view a markdown (.md) file or experimental report in a new workspace Markdown reader tab (with syntax highlighting, tables, embedded SVG/PNG figures, Print/PDF, and HTML export). Falls back to a standalone window when no workspace host is active or when openInWindow=true.'
 category: 'utility'
-keywords: ['markdown', 'view', 'display', 'reader', 'document', 'md', 'preview', 'render']
+keywords: ['markdown', 'view', 'display', 'reader', 'document', 'md', 'preview', 'render', 'report', '报告', '打开报告']
 priority: 2
 
 # Tool execution metadata
@@ -23,7 +23,11 @@ parameters:
       required: true
     title:
       type: 'string'
-      description: 'Optional custom title for the viewer window. Defaults to the filename.'
+      description: 'Optional custom title for the viewer tab or window. Defaults to the filename.'
+      required: false
+    openInWindow:
+      type: 'boolean'
+      description: 'Optional. Set true to open in a detached standalone window instead of a new workspace tab.'
       required: false
   required: ['filePath']
 

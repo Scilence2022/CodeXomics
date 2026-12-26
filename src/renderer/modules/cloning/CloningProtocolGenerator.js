@@ -118,8 +118,365 @@ class CloningProtocolGenerator {
     return rows;
   }
 
+  static _escapeXml(text) {
+    return String(text ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  static _escapeMdCell(text) {
+    return String(text ?? '')
+      .replace(/\|/g, '\\|')
+      .replace(/\r?\n/g, ' ');
+  }
+
+  static svgToDataUri(svg) {
+    const str = String(svg || '');
+    if (!str) return '';
+    if (typeof Buffer !== 'undefined') {
+      return `data:image/svg+xml;base64,${Buffer.from(str, 'utf8').toString('base64')}`;
+    }
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return `data:image/svg+xml;base64,${btoa(binary)}`;
+  }
+
+  static _getGelPhysicsConfig(percentage) {
+    const pct = Number.isFinite(Number(percentage)) ? Math.min(3.0, Math.max(0.5, Number(percentage))) : 1.0;
+    const configs = {
+      0.5: { a: 32.33, b: 7.11 },
+      0.7: { a: 32.8, b: 7.51 },
+      0.8: { a: 31.86, b: 7.51 },
+      1.0: { a: 30.54, b: 7.51 },
+      1.2: { a: 30.03, b: 7.68 },
+      1.5: { a: 28.28, b: 7.51 },
+      2.0: { a: 25.22, b: 7.11 },
+      2.5: { a: 22.12, b: 6.55 },
+      3.0: { a: 21.17, b: 6.89 },
+    };
+    if (configs[pct]) return { percentage: pct, ...configs[pct] };
+    const keys = Object.keys(configs)
+      .map(Number)
+      .sort((x, y) => x - y);
+    const upperIdx = keys.findIndex(k => k > pct);
+    const lo = keys[Math.max(0, upperIdx - 1)];
+    const hi = keys[upperIdx === -1 ? keys.length - 1 : upperIdx];
+    const t = hi === lo ? 0 : (pct - lo) / (hi - lo);
+    return {
+      percentage: pct,
+      a: configs[lo].a + t * (configs[hi].a - configs[lo].a),
+      b: configs[lo].b + t * (configs[hi].b - configs[lo].b),
+    };
+  }
+
+  static _getStandardLadder(type = '1kb') {
+    const ladders = {
+      '1kb': {
+        id: '1kb',
+        name: '1 kb DNA Ladder',
+        sizes: [10000, 8000, 6000, 5000, 4000, 3000, 2000, 1500, 1000, 700, 500, 300, 100],
+        bright: new Set([3000, 1000, 500]),
+      },
+      '100bp': {
+        id: '100bp',
+        name: '100 bp DNA Ladder',
+        sizes: [1500, 1200, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100],
+        bright: new Set([1000, 500]),
+      },
+    };
+    return ladders[type] || ladders['1kb'];
+  }
+
+  static _formatBpCompact(bp) {
+    const n = Math.round(Number(bp) || 0);
+    if (n >= 1000 && n % 1000 === 0) return `${n / 1000} kb`;
+    if (n >= 1000 && n % 100 === 0) return `${(n / 1000).toFixed(1)} kb`;
+    return `${n} bp`;
+  }
+
+  static buildDiagnosticGelLanes({
+    constructName = 'Construct',
+    constructLength = 0,
+    vectorLengthBp = 0,
+    verificationReport = null,
+    verificationPrimers = null,
+    customLanes = null,
+  } = {}) {
+    if (Array.isArray(customLanes) && customLanes.length > 0) {
+      return customLanes
+        .map((lane, idx) => ({
+          label: String(lane?.label || `Lane ${idx + 1}`),
+          assay: String(lane?.assay || 'Diagnostic'),
+          fragments: (Array.isArray(lane?.fragments) ? lane.fragments : [])
+            .map(v => Math.round(Number(typeof v === 'object' ? v?.length : v)))
+            .filter(n => Number.isFinite(n) && n > 0)
+            .sort((a, b) => b - a),
+          note: lane?.note || '',
+        }))
+        .filter(lane => lane.fragments.length > 0);
+    }
+
+    const lanes = [];
+    const diag = verificationReport?.recommendedDiagnosticDigest;
+    const enzymesLabel = Array.isArray(diag?.enzymes) && diag.enzymes.length ? diag.enzymes.join('+') : 'Linear';
+
+    if (Array.isArray(diag?.constructBandsBp) && diag.constructBandsBp.length > 0) {
+      lanes.push({
+        label: `${constructName} (${enzymesLabel})`,
+        assay: `Diagnostic Digest (${enzymesLabel})`,
+        fragments: diag.constructBandsBp.map(Number).filter(n => n > 0).sort((a, b) => b - a),
+        note: 'Positive recombinant construct digest',
+      });
+    } else if (constructLength > 0) {
+      lanes.push({
+        label: `${constructName} (Linear)`,
+        assay: 'Linearized Construct',
+        fragments: [Math.round(constructLength)],
+        note: 'Full-length recombinant construct',
+      });
+    }
+
+    if (Array.isArray(diag?.emptyVectorBandsBp) && diag.emptyVectorBandsBp.length > 0) {
+      lanes.push({
+        label: `Empty Vector (${enzymesLabel})`,
+        assay: `Empty Vector Digest (${enzymesLabel})`,
+        fragments: diag.emptyVectorBandsBp.map(Number).filter(n => n > 0).sort((a, b) => b - a),
+        note: 'Negative control backbone digest',
+      });
+    } else if (vectorLengthBp > 0) {
+      lanes.push({
+        label: 'Empty Vector (Linear)',
+        assay: 'Empty Vector Backbone',
+        fragments: [Math.round(vectorLengthBp)],
+        note: 'Negative control backbone',
+      });
+    }
+
+    for (const pair of verificationPrimers?.colonyPcrPairs || []) {
+      const posBp = Math.round(Number(pair?.expectedConstructBandBp) || 0);
+      const negBp = Math.round(Number(pair?.expectedEmptyVectorBandBp) || 0);
+      const shortLabel = String(pair?.label || 'Colony PCR').replace(/\s*\([^)]*\)/g, '').trim();
+      if (posBp > 0) {
+        lanes.push({
+          label: `${shortLabel} (+)`,
+          assay: pair?.label || 'Colony PCR (+)',
+          fragments: [posBp],
+          note:
+            negBp === 0
+              ? `Positive clone (${posBp} bp); empty vector yields no amplicon`
+              : `Positive clone (${posBp} bp vs ${negBp} bp empty vector)`,
+        });
+      }
+      if (negBp > 0 && lanes.length < 6) {
+        lanes.push({
+          label: `${shortLabel} (Empty)`,
+          assay: `${pair?.label || 'Colony PCR'} — Empty Vector`,
+          fragments: [negBp],
+          note: `Empty vector negative control (${negBp} bp)`,
+        });
+      }
+    }
+
+    return lanes;
+  }
+
   /**
-   * Generate a complete, simulation-grounded wet-lab protocol for a construct.
+   * Render a standalone, deterministic, publication-grade SVG agarose gel
+   * electrophoresis figure using logarithmic migration physics (d = a - b*log10(bp)).
+   */
+  static renderDiagnosticGelSvg({
+    constructName = 'Construct',
+    gelPercentage = 1.0,
+    ladderType = null,
+    lanes = [],
+    digestEnzymes = [],
+  } = {}) {
+    const validLanes = (Array.isArray(lanes) ? lanes : []).filter(
+      lane => Array.isArray(lane?.fragments) && lane.fragments.length > 0
+    );
+    if (!validLanes.length) return '';
+
+    const allSizes = validLanes.flatMap(l => l.fragments);
+    const maxFrag = Math.max(...allSizes);
+    const chosenLadderType = ladderType || (maxFrag <= 1500 ? '100bp' : '1kb');
+    const ladder = this._getStandardLadder(chosenLadderType);
+    const physics = this._getGelPhysicsConfig(gelPercentage);
+
+    const migDistance = bp => {
+      const safeBp = Math.max(50, Number(bp) || 100);
+      return physics.a - physics.b * Math.log10(safeBp);
+    };
+
+    const allRefSizes = [...ladder.sizes, ...allSizes];
+    const minDist = Math.min(...allRefSizes.map(migDistance));
+    const maxDist = Math.max(...allRefSizes.map(migDistance));
+    const span = Math.max(1, maxDist - minDist);
+
+    const laneCount = validLanes.length + 1; // Ladder + sample lanes
+    const leftAxisWidth = 76;
+    const lanePitch = Math.max(118, Math.min(152, Math.floor(680 / laneCount)));
+    const padRight = 32;
+    const width = Math.max(560, leftAxisWidth + laneCount * lanePitch + padRight);
+    const headerHeight = 86;
+    const gelTop = headerHeight + 10;
+    const wellHeight = 10;
+    const trackTop = gelTop + 28;
+    const trackHeight = 290;
+    const gelBottom = trackTop + trackHeight + 18;
+    const footerHeight = 42;
+    const height = gelBottom + footerHeight;
+
+    const yForBp = bp => {
+      const norm = (migDistance(bp) - minDist) / span;
+      return trackTop + Math.max(0.03, Math.min(0.97, norm)) * trackHeight;
+    };
+
+    const wrapLabel = (text, maxChars = 16) => {
+      const words = String(text || '').split(/\s+/).filter(Boolean);
+      const out = [];
+      let line = '';
+      for (const word of words) {
+        if (!line) {
+          line = word.length > maxChars ? word.slice(0, maxChars - 1) + '…' : word;
+        } else if ((line + ' ' + word).length <= maxChars) {
+          line += ' ' + word;
+        } else {
+          out.push(line);
+          line = word.length > maxChars ? word.slice(0, maxChars - 1) + '…' : word;
+          if (out.length === 2) break;
+        }
+      }
+      if (line && out.length < 2) out.push(line);
+      return out.length ? out : ['Lane'];
+    };
+
+    const parts = [];
+    parts.push(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${this._escapeXml(`Diagnostic Agarose Gel Electrophoresis for ${constructName}`)}">`
+    );
+    parts.push('<defs>');
+    parts.push(
+      '<linearGradient id="gelBg" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0%" stop-color="#0f172a"/>' +
+        '<stop offset="100%" stop-color="#020617"/>' +
+      '</linearGradient>'
+    );
+    parts.push(
+      '<linearGradient id="bandGlow" x1="0" y1="0" x2="1" y2="0">' +
+        '<stop offset="0%" stop-color="#fb923c" stop-opacity="0.72"/>' +
+        '<stop offset="18%" stop-color="#fde047" stop-opacity="0.98"/>' +
+        '<stop offset="82%" stop-color="#fde047" stop-opacity="0.98"/>' +
+        '<stop offset="100%" stop-color="#fb923c" stop-opacity="0.72"/>' +
+      '</linearGradient>'
+    );
+    parts.push(
+      '<linearGradient id="ladderGlow" x1="0" y1="0" x2="1" y2="0">' +
+        '<stop offset="0%" stop-color="#38bdf8" stop-opacity="0.65"/>' +
+        '<stop offset="20%" stop-color="#bae6fd" stop-opacity="0.95"/>' +
+        '<stop offset="80%" stop-color="#bae6fd" stop-opacity="0.95"/>' +
+        '<stop offset="100%" stop-color="#38bdf8" stop-opacity="0.65"/>' +
+      '</linearGradient>'
+    );
+    parts.push('</defs>');
+
+    // Outer frame & dark UV gel slab
+    parts.push(`<rect x="0" y="0" width="${width}" height="${height}" rx="10" fill="#0b1120"/>`);
+    parts.push(
+      `<rect x="${leftAxisWidth - 8}" y="${gelTop}" width="${width - leftAxisWidth - padRight + 16}" height="${gelBottom - gelTop}" rx="8" fill="url(#gelBg)" stroke="#334155" stroke-width="1.2"/>`
+    );
+
+    // Title
+    const subtitleEnzymes =
+      Array.isArray(digestEnzymes) && digestEnzymes.length ? ` · Digest: ${digestEnzymes.join(' + ')}` : '';
+    parts.push(
+      `<text x="20" y="26" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="14" font-weight="600">${this._escapeXml(`In-Silico Diagnostic Gel — ${constructName}`)}</text>`
+    );
+    parts.push(
+      `<text x="20" y="44" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="11.5">${this._escapeXml(`${physics.percentage}% Agarose · ${ladder.name}${subtitleEnzymes}`)}</text>`
+    );
+
+    // Subtle migration direction cue on left margin
+    parts.push(
+      `<text x="14" y="${trackTop + 10}" fill="#64748b" font-family="monospace" font-size="10">(-)</text>` +
+      `<text x="14" y="${trackTop + trackHeight}" fill="#64748b" font-family="monospace" font-size="10">(+)</text>`
+    );
+
+    const allDisplayLanes = [{ label: 'Ladder (M)', isLadder: true, fragments: ladder.sizes }, ...validLanes];
+    const bandWidth = Math.min(62, lanePitch - 44);
+
+    allDisplayLanes.forEach((lane, colIdx) => {
+      const cx = leftAxisWidth + colIdx * lanePitch + lanePitch / 2;
+      const bx = cx - bandWidth / 2;
+
+      // Lane header text
+      const lines = wrapLabel(lane.label, Math.max(12, Math.floor(lanePitch / 7.5)));
+      lines.forEach((line, li) => {
+        const y = 66 + li * 13;
+        parts.push(
+          `<text x="${cx}" y="${y}" text-anchor="middle" fill="${lane.isLadder ? '#7dd3fc' : '#e2e8f0'}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="11" font-weight="${lane.isLadder ? '600' : '500'}">${this._escapeXml(line)}</text>`
+        );
+      });
+
+      // Lane separator
+      if (colIdx > 0) {
+        const sepX = leftAxisWidth + colIdx * lanePitch;
+        parts.push(
+          `<line x1="${sepX}" y1="${gelTop + 6}" x2="${sepX}" y2="${gelBottom - 6}" stroke="#1e293b" stroke-width="1" stroke-dasharray="3,4"/>`
+        );
+      }
+
+      // Sample well
+      parts.push(
+        `<rect x="${bx - 2}" y="${gelTop + 8}" width="${bandWidth + 4}" height="${wellHeight}" rx="2" fill="#020617" stroke="#475569" stroke-width="1"/>`
+      );
+
+      // Bands
+      const sorted = [...lane.fragments].sort((a, b) => b - a);
+      let prevLabelY = -999;
+      for (const bp of sorted) {
+        const y = yForBp(bp);
+        const isAnchor = lane.isLadder && ladder.bright.has(bp);
+        const bandH = isAnchor ? 4.4 : lane.isLadder ? 2.6 : Math.max(3.2, Math.min(5.2, 2.2 + Math.log10(bp) * 0.7));
+        const opacity = isAnchor ? 0.98 : lane.isLadder ? 0.72 : 0.94;
+        parts.push(
+          `<rect x="${bx}" y="${(y - bandH / 2).toFixed(1)}" width="${bandWidth}" height="${bandH.toFixed(1)}" rx="1.6" fill="${lane.isLadder ? 'url(#ladderGlow)' : 'url(#bandGlow)'}" opacity="${opacity}"/>`
+        );
+
+        if (lane.isLadder) {
+          // Draw crisp ladder tick labels on the left axis (skip crowded neighbors < 12px apart)
+          if (y - prevLabelY >= 13 || isAnchor) {
+            const labelY = Math.max(prevLabelY + 12, y);
+            prevLabelY = labelY;
+            parts.push(
+              `<text x="${leftAxisWidth - 13}" y="${(labelY + 3.5).toFixed(1)}" text-anchor="end" fill="${isAnchor ? '#e0f2fe' : '#94a3b8'}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10" font-weight="${isAnchor ? '600' : '400'}">${this._escapeXml(this._formatBpCompact(bp))}</text>`
+            );
+          }
+        } else {
+          // Label each diagnostic band beside/above band with anti-overlap spacing
+          const labelY = y - prevLabelY < 13 ? prevLabelY + 13 : y;
+          prevLabelY = labelY;
+          parts.push(
+            `<text x="${(bx + bandWidth + 5).toFixed(1)}" y="${(labelY + 3.5).toFixed(1)}" fill="#fef08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10">${this._escapeXml(`${bp} bp`)}</text>`
+          );
+        }
+      }
+    });
+
+    // Legend footer
+    parts.push(
+      `<text x="20" y="${height - 16}" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="10.5">${this._escapeXml(`Deterministic log-migration simulation (d = ${physics.a.toFixed(2)} - ${physics.b.toFixed(2)}·log₁₀(bp)) · Generated by CodeXomics`)}</text>`
+    );
+    parts.push('</svg>');
+    return parts.join('\n');
+  }
+
+  /**
+   * Generate a complete, simulation-grounded experimental design report &
+   * wet-lab protocol (including deterministic diagnostic gel SVG) for a construct.
    */
   static generate({
     construct = null,
@@ -134,6 +491,10 @@ class CloningProtocolGenerator {
     mutation = null,
     vectorMassNg = 50,
     partCount = 1,
+    includeGelFigure = true,
+    gelImageRef = null,
+    gelLanes = null,
+    reportTitle = null,
   } = {}) {
     const op = String(method || construct?.operation || 'nebuilder').toLowerCase();
     const constructName = construct?.name || 'recombinant_construct';
@@ -435,17 +796,48 @@ class CloningProtocolGenerator {
         : ['Confirm construct size by diagnostic restriction digest and verify junctions + insert by Sanger sequencing.'],
     });
 
+    const gelPercentage = Number(diagDigest?.gelPercentage) || 1.0;
+    const computedGelLanes = this.buildDiagnosticGelLanes({
+      constructName,
+      constructLength,
+      vectorLengthBp: effVectorBp,
+      verificationReport,
+      verificationPrimers,
+      customLanes: gelLanes,
+    });
+    const gelSvg =
+      includeGelFigure && computedGelLanes.length > 0
+        ? this.renderDiagnosticGelSvg({
+            constructName,
+            gelPercentage,
+            lanes: computedGelLanes,
+            digestEnzymes: diagDigest?.enzymes || [],
+          })
+        : '';
+    const gelImageSrc = gelSvg ? gelImageRef || this.svgToDataUri(gelSvg) : null;
+    const resolvedTitle = reportTitle || `${constructName} — Experimental Design Report`;
+
     const markdown = this.formatMarkdown({
+      reportTitle: resolvedTitle,
+      construct,
       constructName,
       constructId,
       constructLength,
       topology,
       method: op,
       verificationStatus: verificationReport?.status || 'unverified',
+      verificationReport,
+      verificationPrimers,
+      recommendedTa,
       stoichiometry,
       steps,
+      primers,
       oligoOrderSheet,
       warnings,
+      gelImageSrc,
+      gelLanes: computedGelLanes,
+      gelPercentage,
+      diagDigest,
     });
 
     const csvOligoSheet = this.formatOligoCsv(oligoOrderSheet);
@@ -454,6 +846,7 @@ class CloningProtocolGenerator {
       success: true,
       constructId,
       constructName,
+      reportTitle: resolvedTitle,
       constructLength,
       topology,
       method: op,
@@ -464,6 +857,9 @@ class CloningProtocolGenerator {
       oligoOrderSheet,
       steps,
       warnings,
+      gelPercentage,
+      gelLanes: computedGelLanes,
+      gelSvg,
       markdown,
       csvOligoSheet,
     };
@@ -484,49 +880,222 @@ class CloningProtocolGenerator {
   }
 
   static formatMarkdown({
+    reportTitle,
+    construct,
     constructName,
     constructId,
     constructLength,
     topology,
     method,
     verificationStatus,
+    verificationReport,
+    verificationPrimers,
+    recommendedTa,
     stoichiometry,
     steps,
+    primers,
     oligoOrderSheet,
     warnings,
+    gelImageSrc,
+    gelLanes,
+    gelPercentage,
+    diagDigest,
   }) {
     const lines = [];
-    lines.push(`# Wet-Lab Cloning Protocol: ${constructName}`);
+    const meta = construct?.metadata || {};
+    const iterations = Array.isArray(construct?.iterations) ? construct.iterations : [];
+    const checks = Array.isArray(verificationReport?.checks) ? verificationReport.checks : [];
+    const diagnostics = Array.isArray(verificationReport?.diagnostics) ? verificationReport.diagnostics : [];
+    const structureCheck = checks.find(c => c.gate === 'G1_structure_frame' || c.metrics?.frameCheck);
+    const frameCheck = structureCheck?.metrics?.frameCheck || null;
+    const domestication = Array.isArray(meta.domestication) ? meta.domestication : [];
+
+    lines.push(`# ${reportTitle || `Experimental Design Report: ${constructName}`}`);
     lines.push('');
+
+    // 1. Executive Summary
+    lines.push('## 1. Executive Summary & Provenance');
+    lines.push('');
+    lines.push('| Parameter | Value |');
+    lines.push('| --- | --- |');
+    lines.push(`| **Construct Name** | \`${this._escapeMdCell(constructName)}\` |`);
+    lines.push(`| **Construct ID** | \`${this._escapeMdCell(constructId || 'unsaved')}\` |`);
+    lines.push(`| **Length & Topology** | ${constructLength} bp (${topology}) |`);
+    lines.push(`| **Cloning Strategy** | \`${method}\`${meta.initialMethod && meta.initialMethod !== method ? ` (escalated from \`${meta.initialMethod}\`)` : ''} |`);
+    if (meta.strategyEscalated && meta.escalationReason) {
+      lines.push(`| **Strategy Escalation** | ${this._escapeMdCell(meta.escalationReason)} |`);
+    }
     lines.push(
-      `- **Construct ID:** \`${constructId || 'unsaved'}\` | **Length:** ${constructLength} bp (${topology}) | **Method:** \`${method}\` | **Verification:** \`${verificationStatus}\``
+      `| **6-Gate Verification** | \`${verificationStatus}\`${verificationReport ? ` (${verificationReport.passCount ?? 0} pass, ${verificationReport.warnCount ?? 0} warn, ${verificationReport.failCount ?? 0} fail)` : ''} |`
     );
-    if (stoichiometry) {
+    if (iterations.length) {
+      lines.push(`| **Closed-Loop Iterations** | ${iterations.length} |`);
+    }
+    if (meta.insertInterval?.start != null && meta.insertInterval?.end != null) {
       lines.push(
-        `- **Stoichiometry:** Vector ${stoichiometry.vectorMassNg} ng (${stoichiometry.vectorLengthBp} bp, ${stoichiometry.vectorPmol} pmol) + Insert ${stoichiometry.insertMassNg ?? stoichiometry.insertMassNgPerPart} ng (${stoichiometry.insertLengthBp} bp) — **${stoichiometry.molarRatio}**`
+        `| **Insert Coordinates** | ${meta.insertInterval.start}–${meta.insertInterval.end} bp (${meta.insertInterval.length ?? meta.insertInterval.end - meta.insertInterval.start + 1} bp) |`
       );
     }
+    if (frameCheck) {
+      lines.push(
+        `| **ORF / Translation Check** | ${frameCheck.valid ? 'Verified in-frame' : 'Needs attention'} (${frameCheck.translatedLength ?? '?'} aa; Met start: ${frameCheck.startsWithMet ? 'Yes' : 'No'}; Stop end: ${frameCheck.endsWithStop ? 'Yes' : 'No'}) |`
+      );
+    }
+    if (recommendedTa) {
+      lines.push(`| **Recommended PCR Ta** | ${recommendedTa} °C |`);
+    }
+    if (stoichiometry) {
+      lines.push(
+        `| **Molar Stoichiometry** | Vector ${stoichiometry.vectorMassNg} ng (${stoichiometry.vectorLengthBp} bp, ${stoichiometry.vectorPmol} pmol) + Insert ${stoichiometry.insertMassNg ?? stoichiometry.insertMassNgPerPart} ng (${stoichiometry.insertLengthBp} bp) — **${stoichiometry.molarRatio}** |`
+      );
+    }
+    if (construct?.sha256) {
+      lines.push(`| **Sequence SHA-256** | \`${String(construct.sha256).slice(0, 16)}…\` |`);
+    }
+    if (meta.sourceFiles?.vectorFilePath || meta.sourceFiles?.insertFilePath) {
+      if (meta.sourceFiles.vectorFilePath) {
+        lines.push(`| **Vector Source File** | \`${this._escapeMdCell(meta.sourceFiles.vectorFilePath)}\` |`);
+      }
+      if (meta.sourceFiles.insertFilePath) {
+        lines.push(`| **Insert Source File** | \`${this._escapeMdCell(meta.sourceFiles.insertFilePath)}\` |`);
+      }
+    }
+
     if (warnings?.length) {
       lines.push('');
-      lines.push('> **Wet-Lab Warnings:**');
+      lines.push('> **Wet-Lab Warnings & Mitigations:**');
       for (const w of warnings) lines.push(`> - ${w}`);
     }
+
+    // 2. 6-Gate Verification & Diagnostics
+    if (checks.length || diagnostics.length) {
+      lines.push('');
+      lines.push('## 2. Independent 6-Gate Verification Results');
+      lines.push('');
+      if (checks.length) {
+        lines.push('| Gate | Check | Status | Summary |');
+        lines.push('| --- | --- | --- | --- |');
+        for (const c of checks) {
+          const badge = c.status === 'pass' ? 'PASS' : c.status === 'warn' ? 'WARN' : 'FAIL';
+          lines.push(
+            `| \`${this._escapeMdCell(c.gate)}\` | ${this._escapeMdCell(c.name)} | **${badge}** | ${this._escapeMdCell(c.summary)} |`
+          );
+        }
+      }
+      if (diagnostics.length) {
+        lines.push('');
+        lines.push('### Verification Diagnostics');
+        lines.push('');
+        for (const d of diagnostics) {
+          const sev = String(d.severity || 'info').toUpperCase();
+          lines.push(
+            `- **[${sev}] \`${d.code}\`** (${d.gate || 'general'}): ${d.message}${d.hint ? ` — *Mitigation:* ${d.hint}` : ''}`
+          );
+        }
+      }
+    }
+
+    // 3. Closed-Loop Refinement & Domestication History
+    if (iterations.length || domestication.length) {
+      lines.push('');
+      lines.push('## 3. Closed-Loop Design & Refinement History');
+      lines.push('');
+      if (iterations.length) {
+        lines.push('| Iteration | Method | Status | Diagnostics / Repair Action |');
+        lines.push('| ---: | --- | --- | --- |');
+        for (const it of iterations) {
+          const diags = Array.isArray(it.diagnostics) && it.diagnostics.length ? it.diagnostics.join(', ') : 'None';
+          const action = it.repairAction || it.action || it.summary || '';
+          const detail = action ? `${diags} → ${action}` : diags;
+          lines.push(
+            `| ${it.iteration ?? '—'} | \`${this._escapeMdCell(it.method || method)}\` | \`${this._escapeMdCell(it.status || '—')}\` | ${this._escapeMdCell(detail)} |`
+          );
+        }
+      }
+      if (domestication.length) {
+        lines.push('');
+        lines.push('### Synonymous Domestication Edits');
+        lines.push('');
+        lines.push('| Enzyme Removed | Position | Codon Change | Amino Acid |');
+        lines.push('| --- | ---: | --- | --- |');
+        for (const dom of domestication) {
+          lines.push(
+            `| \`${this._escapeMdCell(dom.enzyme || '—')}\` | ${dom.position ?? '—'} | \`${this._escapeMdCell(dom.originalCodon || '?')}\` → \`${this._escapeMdCell(dom.mutatedCodon || '?')}\` | ${this._escapeMdCell(dom.aminoAcid || 'silent')} |`
+          );
+        }
+      }
+    }
+
+    // 4. Diagnostic Gel Electrophoresis Figure & Band Table
+    if (gelImageSrc || (Array.isArray(gelLanes) && gelLanes.length)) {
+      lines.push('');
+      lines.push('## 4. In-Silico Diagnostic Gel Electrophoresis');
+      lines.push('');
+      if (gelImageSrc) {
+        const enzymesNote =
+          Array.isArray(diagDigest?.enzymes) && diagDigest.enzymes.length
+            ? ` (${diagDigest.enzymes.join(' + ')}, ${gelPercentage}% agarose)`
+            : ` (${gelPercentage}% agarose)`;
+        lines.push(`![Diagnostic Gel Electrophoresis — ${constructName}${enzymesNote}](${gelImageSrc})`);
+        lines.push('');
+      }
+      if (Array.isArray(gelLanes) && gelLanes.length) {
+        lines.push('| Lane | Assay | Expected Bands (bp) | Interpretation |');
+        lines.push('| ---: | --- | --- | --- |');
+        gelLanes.forEach((lane, idx) => {
+          lines.push(
+            `| ${idx + 1} | ${this._escapeMdCell(lane.assay || lane.label)} | \`${lane.fragments.join(', ')}\` | ${this._escapeMdCell(lane.note || '—')} |`
+          );
+        });
+      }
+    }
+
+    // 5. Oligo Order Sheet & Primer Details
     lines.push('');
-    lines.push('## Oligo Order Sheet (5′ → 3′)');
+    lines.push('## 5. Oligo Order Sheet (5′ → 3′)');
     lines.push('');
     if (oligoOrderSheet.length) {
       lines.push('| Name | Sequence (5′ → 3′) | nt | Scale | Purification | Tm (°C) | Purpose |');
       lines.push('| --- | --- | ---: | --- | --- | ---: | --- |');
       for (const o of oligoOrderSheet) {
         lines.push(
-          `| ${o.name} | \`${o.sequence}\` | ${o.lengthNt} | ${o.scale} | ${o.purification} | ${o.annealingTmC ?? '—'} | ${o.purpose} |`
+          `| ${this._escapeMdCell(o.name)} | \`${o.sequence}\` | ${o.lengthNt} | ${this._escapeMdCell(o.scale)} | ${this._escapeMdCell(o.purification)} | ${o.annealingTmC ?? '—'} | ${this._escapeMdCell(o.purpose)} |`
         );
       }
     } else {
       lines.push('_No primers recorded for this construct._');
     }
+
+    if (Array.isArray(primers) && primers.some(p => p?.fivePrimeTail || p?.gcContent != null)) {
+      lines.push('');
+      lines.push('### Cloning Primer Architecture');
+      lines.push('');
+      lines.push('| Role | Name | 5′ Tail / Homology Arm | Annealing Core | Tm (°C) | GC (%) |');
+      lines.push('| --- | --- | --- | --- | ---: | ---: |');
+      for (const p of primers) {
+        if (!p?.sequence) continue;
+        lines.push(
+          `| ${this._escapeMdCell(p.role || 'primer')} | ${this._escapeMdCell(p.name || '—')} | \`${p.fivePrimeTail || '—'}\` | \`${p.annealingCore || p.sequence}\` | ${p.tm != null ? this._round1(p.tm) : '—'} | ${p.gcContent != null ? this._round1(p.gcContent) : '—'} |`
+        );
+      }
+    }
+
+    if (verificationPrimers?.sangerPrimers?.length) {
+      lines.push('');
+      lines.push('### Sanger Sequencing Walk Coverage');
+      lines.push('');
+      lines.push('| Primer | Sequence (5′ → 3′) | Tm (°C) | Coverage (bp) |');
+      lines.push('| --- | --- | ---: | --- |');
+      for (const sp of verificationPrimers.sangerPrimers) {
+        lines.push(
+          `| ${this._escapeMdCell(sp.name || 'Seq')} | \`${sp.sequence}\` | ${sp.tm != null ? this._round1(sp.tm) : '—'} | ${sp.coversFrom ?? '?'}–${sp.coversTo ?? '?'} |`
+        );
+      }
+    }
+
+    // 6. Wet-Lab Bench Steps
     lines.push('');
-    lines.push('## Bench Steps');
+    lines.push('## 6. Wet-Lab Bench Protocol');
     lines.push('');
     for (const s of steps) {
       lines.push(`### Step ${s.stepNumber}: ${s.title}`);

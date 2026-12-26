@@ -647,6 +647,58 @@ function openCitation(handle, view, title, restoreMenu, options = {}) {
   return Object.assign(() => doc.destroy(), { doc });
 }
 
+function resolveWorkspaceForSender(sender) {
+  if (sender) {
+    const chatWorkspace = getWorkspaceForChatWebContents(sender);
+    if (chatWorkspace) return chatWorkspace;
+    for (const handle of viewHandles.values()) {
+      if (!handle.isDestroyed() && handle.webContents === sender) {
+        const ws = getWorkspaceForHandle(handle);
+        if (ws) return ws;
+      }
+    }
+    for (const workspace of workspaces.values()) {
+      if (isUsableWindow(workspace.window) && workspace.window.webContents === sender) {
+        return workspace;
+      }
+      for (const doc of workspace.documents.values()) {
+        if (!doc.isDestroyed() && doc.webContents === sender) {
+          return workspace;
+        }
+      }
+    }
+  }
+  for (const workspace of workspaces.values()) {
+    if (isUsableWindow(workspace.window)) return workspace;
+  }
+  return null;
+}
+
+async function openMarkdownTab({ sender, title, webPreferences, htmlPath, payload } = {}) {
+  const workspace = resolveWorkspaceForSender(sender);
+  if (!workspace || !isUsableWindow(workspace.window)) return null;
+  const activeHandle =
+    (workspace.activeViewId && viewHandles.get(workspace.activeViewId)) ||
+    (workspace.viewIds[0] && viewHandles.get(workspace.viewIds[0])) ||
+    null;
+  const source = activeHandle && !activeHandle.isDestroyed() ? activeHandle : { workspace, source: { windowId: null } };
+  const view = new WebContentsView({ webPreferences });
+  const doc = createDocument(source, view, title || 'Markdown Viewer', 'markdown', workspace.restoreMenu);
+  doc.webContents.once('did-finish-load', () => {
+    if (!doc.isDestroyed()) {
+      doc.webContents.send('load-markdown', payload);
+    }
+  });
+  await doc.loadFile(htmlPath);
+  doc.focus();
+  return {
+    documentId: doc.id,
+    contextId: doc.contextId,
+    workspaceId: workspace.workspaceId,
+    title: doc.title,
+  };
+}
+
 function getToolDocuments() {
   return [...workspaces.values()].flatMap(workspace => [...workspace.documents.values()])
     .filter(doc => !doc.isDestroyed() && ['project', 'circos', 'knowledge'].includes(doc.kind));
@@ -2547,6 +2599,7 @@ function closeGenomeView(windowId) {
 module.exports = {
   getGenomeWindowTitleBarOptions,
   openCitation,
+  openMarkdownTab,
   createDocument,
   documentAction,
   moveDocument,

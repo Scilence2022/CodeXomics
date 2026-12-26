@@ -1,6 +1,6 @@
 name: export_cloning_protocol
-version: '1.0.0'
-description: 'Generate a bench-ready wet-lab molecular cloning protocol (Markdown + structured steps) and oligo ordering sheet (CSV) from a verified cloning constructId. Calculates exact PCR annealing temperature and extension time, vector:insert molar stoichiometries in ng/pmol, assembly or KLD cycling conditions, phosphatase mitigations for self-ligation risks, and Colony PCR / diagnostic digest / Sanger verification checklists.'
+version: '1.1.0'
+description: 'Generate a complete experimental design report (Markdown with full provenance, 6-gate verification table, closed-loop refinement history, primer thermodynamics, embedded diagnostic agarose gel SVG figure, wet-lab stoichiometry & bench protocol) plus CSV oligo ordering sheet from a verified cloning constructId, persist the report files to the project reports/ folder, and open the rendered report in a new workspace Markdown reader tab.'
 category: cloning
 subcategory: artifacts
 execution_type: client
@@ -10,19 +10,29 @@ mcp_auto_expose: true
 tags:
   - cloning
   - protocol
+  - report
+  - experimental_report
+  - gel_figure
   - wet_lab
   - bench_sheet
   - oligo_order
 keywords:
   - cloning protocol
+  - cloning report
+  - experimental design report
   - wet lab protocol
   - bench protocol
+  - gel figure
   - oligo order sheet
   - primer order csv
   - reaction mix
   - molar ratio
   - stoichiometry
   - 实验方案
+  - 实验设计报告
+  - 完整报告
+  - 克隆报告
+  - 凝胶图
   - 克隆步骤
   - 引物合成单
   - 反应体系
@@ -36,7 +46,7 @@ parameters:
       type: string
       enum: ['all', 'markdown', 'csv']
       default: 'all'
-      description: 'Output format: "all" (structured JSON + markdown + CSV), "markdown" (bench sheet only), or "csv" (oligo ordering CSV only).'
+      description: 'Output format: "all" (structured JSON + full Markdown report + gel SVG + CSV), "markdown" (full Markdown report + gel SVG), or "csv" (oligo ordering CSV only).'
     vectorMassNg:
       type: number
       default: 50
@@ -44,15 +54,27 @@ parameters:
     method:
       type: string
       description: 'Optional override for cloning method (restriction_insertion, nebuilder, gibson, golden_gate, mutagenesis, oligo_annealing).'
+    includeGelFigure:
+      type: boolean
+      default: true
+      description: 'Generate and embed a deterministic diagnostic agarose gel electrophoresis SVG figure in the Markdown report (default true).'
+    openInTab:
+      type: boolean
+      default: true
+      description: 'Automatically open the generated experimental design report in a new workspace Markdown reader tab (default true for markdown/all formats).'
+    reportTitle:
+      type: string
+      description: 'Optional custom title for the experimental design report and viewer tab.'
   required:
     - constructId
 sample_usages:
-  - user_query: 'Export the wet-lab cloning protocol and primer ordering sheet for construct cst_123'
-    tool_call: "export_cloning_protocol(constructId='cst_123', format='all')"
-    expected_result: 'Complete Markdown bench sheet, stoichiometry table, and CSV oligo order sheet'
+  - user_query: 'Generate a complete experimental design report with gel figure and open it in a new tab for construct cst_123'
+    tool_call: "export_cloning_protocol(constructId='cst_123', format='all', includeGelFigure=true, openInTab=true)"
+    expected_result: 'Complete Markdown experimental design report with embedded diagnostic gel SVG and CSV oligo order sheet opened in a new workspace tab'
 relationships:
   depends_on:
     - design_and_verify_cloning
   enhances:
     - get_cloning_construct
     - design_verification_primers
+    - view_markdown_file

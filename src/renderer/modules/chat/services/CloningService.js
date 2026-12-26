@@ -853,6 +853,84 @@ class CloningService {
 
   // --- export_cloning_protocol ---
 
+  async _persistCloningReportFiles(record, { markdownForFile, gelSvg, csvOligoSheet } = {}) {
+    if (typeof window === 'undefined' || !window.electronAPI) {
+      return { reportFilePath: null, gelSvgFilePath: null, oligoCsvFilePath: null };
+    }
+    const safeBase =
+      String(record?.name || record?.constructId || 'construct')
+        .replace(/[^a-zA-Z0-9._-]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'construct';
+    const reportFileName = `${safeBase}_cloning_report.md`;
+    const gelFileName = `${safeBase}_gel.svg`;
+    const csvFileName = `${safeBase}_oligos.csv`;
+
+    const refPath =
+      record?.metadata?.sourceFiles?.vectorFilePath || record?.metadata?.sourceFiles?.insertFilePath || null;
+
+    let reportFilePath = null;
+    let gelSvgFilePath = null;
+    let oligoCsvFilePath = null;
+
+    if (refPath && typeof window.electronAPI.writeFile === 'function') {
+      const normalized = String(refPath).replace(/\\/g, '/');
+      const lastSlash = normalized.lastIndexOf('/');
+      if (lastSlash > 0) {
+        const dir = normalized.slice(0, lastSlash);
+        const targetDirs = [];
+        if (/\/(?:genomes|plasmids)$/i.test(dir)) {
+          targetDirs.push(`${dir.replace(/\/(?:genomes|plasmids)$/i, '')}/reports`);
+        }
+        targetDirs.push(dir);
+
+        for (const targetDir of targetDirs) {
+          try {
+            let localGelWritten = false;
+            if (gelSvg) {
+              const svgRes = await window.electronAPI.writeFile(`${targetDir}/${gelFileName}`, gelSvg);
+              if (svgRes?.success) {
+                gelSvgFilePath = svgRes.filePath || `${targetDir}/${gelFileName}`;
+                localGelWritten = true;
+              }
+            }
+            const mdText = localGelWritten && markdownForFile ? markdownForFile(`./${gelFileName}`) : markdownForFile ? markdownForFile(null) : '';
+            if (mdText) {
+              const mdRes = await window.electronAPI.writeFile(`${targetDir}/${reportFileName}`, mdText);
+              if (mdRes?.success) {
+                reportFilePath = mdRes.filePath || `${targetDir}/${reportFileName}`;
+              }
+            }
+            if (csvOligoSheet && reportFilePath) {
+              const csvRes = await window.electronAPI.writeFile(`${targetDir}/${csvFileName}`, csvOligoSheet);
+              if (csvRes?.success) {
+                oligoCsvFilePath = csvRes.filePath || `${targetDir}/${csvFileName}`;
+              }
+            }
+            if (reportFilePath) break;
+          } catch {
+            // Try next candidate directory
+          }
+        }
+      }
+    }
+
+    if (!reportFilePath && typeof window.electronAPI.createTempFile === 'function') {
+      try {
+        const mdText = markdownForFile ? markdownForFile(null) : '';
+        if (mdText) {
+          const temp = await window.electronAPI.createTempFile(reportFileName, mdText);
+          if (temp?.success && temp.filePath) {
+            reportFilePath = temp.filePath;
+          }
+        }
+      } catch {
+        // Non-fatal: caller still gets in-memory markdown and can open inline content
+      }
+    }
+
+    return { reportFilePath, gelSvgFilePath, oligoCsvFilePath };
+  }
+
   async exportCloningProtocol(params = {}) {
     const { CloningProtocolGenerator } = this._getModules();
     if (!params.constructId) {
@@ -862,11 +940,13 @@ class CloningService {
     if (!record) {
       return { success: false, error: `Construct "${params.constructId}" not found.` };
     }
-    const protocol = CloningProtocolGenerator.generate({
+    const includeGelFigure = params.includeGelFigure !== false;
+    const baseOptions = {
       construct: record,
       method: params.method || record.operation,
       vectorLengthBp: params.vectorLengthBp || record.metadata?.vectorLengthBp || null,
-      insertLengthBp: params.insertLengthBp || record.metadata?.insertLengthBp || record.metadata?.insertInterval?.length || null,
+      insertLengthBp:
+        params.insertLengthBp || record.metadata?.insertLengthBp || record.metadata?.insertInterval?.length || null,
       ampliconLengthBp: params.ampliconLengthBp || record.metadata?.ampliconLengthBp || null,
       primers: record.primers || [],
       verificationPrimers: record.metadata?.verificationPrimers || null,
@@ -874,19 +954,15 @@ class CloningService {
       enzymes: params.enzymes || record.metadata?.enzymes || [],
       mutation: record.metadata?.mutation || null,
       vectorMassNg: Number(params.vectorMassNg) || 50,
-      partCount: Number(params.partCount) || record.metadata?.partCount || Math.max(1, Math.floor((record.primers?.length || 2) / 2)),
-    });
+      partCount:
+        Number(params.partCount) || record.metadata?.partCount || Math.max(1, Math.floor((record.primers?.length || 2) / 2)),
+      includeGelFigure,
+      gelLanes: Array.isArray(params.gelLanes) ? params.gelLanes : null,
+      reportTitle: params.reportTitle || null,
+    };
+    const protocol = CloningProtocolGenerator.generate(baseOptions);
 
     const format = String(params.format || 'all').toLowerCase();
-    if (format === 'markdown') {
-      return {
-        success: true,
-        constructId: record.constructId,
-        constructName: record.name,
-        method: protocol.method,
-        markdown: protocol.markdown,
-      };
-    }
     if (format === 'csv') {
       return {
         success: true,
@@ -896,7 +972,67 @@ class CloningService {
         csvOligoSheet: protocol.csvOligoSheet,
       };
     }
-    return protocol;
+
+    const shouldSave = params.saveToFile !== false;
+    const shouldOpenInTab = params.openInTab !== false;
+    let reportFilePath = null;
+    let gelSvgFilePath = null;
+    let oligoCsvFilePath = null;
+    let openedInTab = false;
+    let viewerResult = null;
+
+    if (shouldSave && typeof window !== 'undefined' && window.electronAPI) {
+      const saved = await this._persistCloningReportFiles(record, {
+        gelSvg: includeGelFigure ? protocol.gelSvg : '',
+        csvOligoSheet: protocol.csvOligoSheet,
+        markdownForFile: gelRef =>
+          gelRef
+            ? CloningProtocolGenerator.generate({ ...baseOptions, gelImageRef: gelRef }).markdown
+            : protocol.markdown,
+      });
+      reportFilePath = saved.reportFilePath;
+      gelSvgFilePath = saved.gelSvgFilePath;
+      oligoCsvFilePath = saved.oligoCsvFilePath;
+    }
+
+    if (shouldOpenInTab && typeof window !== 'undefined' && typeof window.electronAPI?.openMarkdownViewer === 'function') {
+      try {
+        viewerResult = await window.electronAPI.openMarkdownViewer({
+          ...(reportFilePath ? { filePath: reportFilePath } : { content: protocol.markdown }),
+          title: protocol.reportTitle,
+          openInWindow: false,
+        });
+        openedInTab = Boolean(viewerResult?.success);
+      } catch {
+        openedInTab = false;
+      }
+    }
+
+    const reportMeta = {
+      reportTitle: protocol.reportTitle,
+      reportFilePath,
+      gelSvgFilePath,
+      oligoCsvFilePath,
+      openedInTab,
+      ...(viewerResult?.documentId != null ? { documentId: viewerResult.documentId } : {}),
+      ...(viewerResult?.windowTitle ? { windowTitle: viewerResult.windowTitle } : {}),
+    };
+
+    if (format === 'markdown') {
+      return {
+        success: true,
+        constructId: record.constructId,
+        constructName: record.name,
+        method: protocol.method,
+        ...reportMeta,
+        gelSvg: protocol.gelSvg,
+        markdown: protocol.markdown,
+      };
+    }
+    return {
+      ...protocol,
+      ...reportMeta,
+    };
   }
 
   // --- domesticate_sequence ---

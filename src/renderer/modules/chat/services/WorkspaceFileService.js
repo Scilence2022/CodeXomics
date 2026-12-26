@@ -98,7 +98,7 @@ class WorkspaceFileService {
 
   static async viewMarkdownFile(parameters = {}) {
     try {
-      const { filePath, title } = parameters;
+      const { filePath, title, openInWindow } = parameters;
 
       if (!filePath) {
         throw new Error('File path is required');
@@ -108,7 +108,11 @@ class WorkspaceFileService {
         throw new Error('Markdown viewer IPC bridge is unavailable');
       }
 
-      const result = await window.electronAPI.openMarkdownViewer({ filePath, title });
+      const result = await window.electronAPI.openMarkdownViewer({
+        filePath,
+        title,
+        ...(openInWindow !== undefined ? { openInWindow: Boolean(openInWindow) } : {}),
+      });
 
       if (result.success) {
         return {
@@ -117,6 +121,8 @@ class WorkspaceFileService {
           filePath: result.filePath,
           fileName: result.fileName,
           windowTitle: result.windowTitle,
+          ...(result.openedInTab !== undefined ? { openedInTab: result.openedInTab } : {}),
+          ...(result.documentId !== undefined ? { documentId: result.documentId } : {}),
           tool: 'view_markdown_file',
         };
       }

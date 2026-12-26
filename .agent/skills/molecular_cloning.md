@@ -125,6 +125,17 @@ steps:
     depends_on: [simulate_diagnostic_gel]
     on_error: skip
 
+  - id: generate_report
+    description: 'Generate the complete experimental design report (with design details, 6-gate verification, oligo order sheet, bench protocol, and embedded diagnostic gel SVG) and open it in a new workspace Markdown reader tab'
+    tool: export_cloning_protocol
+    parameters:
+      constructId: '{{steps.cloning_result.constructId}}'
+      format: 'all'
+      includeGelFigure: true
+      openInTab: true
+    depends_on: [open_construct]
+    on_error: skip
+
 parallel_groups: []
 
 outputs:
@@ -177,7 +188,7 @@ agent_notes: |
   - For multi-part cloning (2-8 fragments), pass `parts` to `design_and_verify_cloning` with `method: 'golden_gate'` or `'nebuilder'`; internal Type IIS sites are domesticated automatically.
   - For site-directed mutagenesis (point mutations, codon substitutions like `K42A`, insertions, or deletions), pass `method: 'mutagenesis'` and `mutationSpec` (or `aaMutation`) to `design_and_verify_cloning`.
   - For CRISPR sgRNA / shRNA / short linker oligo duplex cloning into BbsI/BsmBI/dual-enzyme vectors, pass `method: 'oligo_annealing'`, `spacerSequence`, and optionally `prependGForU6: true`.
-  - Call `export_cloning_protocol` with the returned `constructId` to produce a bench-ready wet-lab Markdown protocol and CSV oligo ordering sheet.
+  - Call `export_cloning_protocol` with the returned `constructId` (`format: 'all', includeGelFigure: true, openInTab: true`) to persist and open the complete experimental design report (with embedded diagnostic gel SVG and CSV oligo ordering sheet) in a new workspace Markdown reader tab.
   - Use `design_verification_primers` when the user asks specifically for colony PCR or Sanger sequencing primers for an existing recombinant construct.
   - If design_and_verify_cloning reports strategyEscalated=true or remaining warnings (such as
     NON_DIRECTIONAL_RISK or VECTOR_SELF_LIGATION_RISK), clearly communicate the wet-lab mitigation
