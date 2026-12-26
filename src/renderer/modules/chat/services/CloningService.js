@@ -1015,6 +1015,7 @@ class CloningService {
       oligoCsvFilePath,
       openedInTab,
       ...(viewerResult?.documentId != null ? { documentId: viewerResult.documentId } : {}),
+      ...(viewerResult?.contextId ? { contextId: viewerResult.contextId } : {}),
       ...(viewerResult?.windowTitle ? { windowTitle: viewerResult.windowTitle } : {}),
     };
 

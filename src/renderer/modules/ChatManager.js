@@ -1480,7 +1480,11 @@ class ChatManager {
     let suggestedEntryType = 'finding';
 
     const docs = Array.isArray(this.activeTurnTarget?.documentContext) ? this.activeTurnTarget.documentContext : [];
-    const candidateDoc = docs.find(d => d?.active) || docs[0] || null;
+    const candidateDoc =
+      docs.find(d => d?.active && d?.metadataOnly !== true) ||
+      docs.find(d => d?.metadataOnly !== true) ||
+      docs[0] ||
+      null;
     // Internal workspace panels provide metadata, not publication/source text.
     const activeDoc = candidateDoc?.metadataOnly === true ? null : candidateDoc;
     if (activeDoc) {
@@ -1488,8 +1492,13 @@ class ChatManager {
         activeDoc.format === 'pdf' ||
         activeDoc.documentKind === 'pdf' ||
         /\.pdf(?:$|[?#])/i.test(String(activeDoc.url || activeDoc.title || ''));
-      provenance.sourceKind = isPdf ? 'pdf' : 'webpage';
-      suggestedEntryType = isPdf ? 'literature' : 'webpage';
+      const isMarkdown =
+        activeDoc.format === 'markdown' ||
+        activeDoc.kind === 'markdown' ||
+        activeDoc.documentKind === 'markdown' ||
+        /\.m(?:d|arkdown)(?:$|[?#])/i.test(String(activeDoc.filePath || activeDoc.title || ''));
+      provenance.sourceKind = isPdf ? 'pdf' : isMarkdown ? 'analysis' : 'webpage';
+      suggestedEntryType = isPdf ? 'literature' : isMarkdown ? 'finding' : 'webpage';
       if (activeDoc.documentId || activeDoc.id) provenance.documentId = String(activeDoc.documentId || activeDoc.id);
       if (activeDoc.title) provenance.documentTitle = String(activeDoc.title);
       if (activeDoc.url) {

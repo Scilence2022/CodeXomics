@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { Menu } = require('electron');
 const workspaceHostManager = require('./workspace-host-manager');
+const { getWorkspaceDocumentMetadata } = require('./document-reader');
 const { createSecureWebPreferences, isMainFrameAtFile } = require('./security-utils');
 const ThemeManager = require('../renderer/modules/ThemeManager');
 
@@ -65,10 +66,31 @@ function registerWindowsIpcHandlers({
     return { success: true, ...result };
   });
 
-  // Focus a specific genome window by windowId (used by ChatBox AI agent)
+  // Focus a specific genome window or readable workspace document tab by windowId / contextId
   ipcMain.handle('focus-genome-window', async (event, windowId) => {
     const entry = windowRegistry.get(windowId);
     if (!entry) {
+      for (const workspace of workspaceHostManager.workspaces?.values?.() || []) {
+        for (const doc of workspace.documents?.values?.() || []) {
+          if (!doc.isDestroyed?.() && doc.contextId === windowId) {
+            const metadata = getWorkspaceDocumentMetadata(doc);
+            if (metadata.metadataOnly) {
+              return {
+                success: false,
+                error: `Tab '${windowId}' is an internal workspace panel and cannot be focused via genome window focus.`,
+              };
+            }
+            doc.focus();
+            return {
+              success: true,
+              message: `Focused document tab '${windowId}'`,
+              windowId,
+              documentKind: metadata.kind,
+              title: metadata.title || null,
+            };
+          }
+        }
+      }
       const available = Array.from(windowRegistry.keys());
       return {
         success: false,

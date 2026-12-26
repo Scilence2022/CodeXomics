@@ -123,6 +123,7 @@ class WorkspaceFileService {
           windowTitle: result.windowTitle,
           ...(result.openedInTab !== undefined ? { openedInTab: result.openedInTab } : {}),
           ...(result.documentId !== undefined ? { documentId: result.documentId } : {}),
+          ...(result.contextId ? { contextId: result.contextId } : {}),
           tool: 'view_markdown_file',
         };
       }

@@ -183,7 +183,16 @@ function registerWorkspaceChatIpcHandlers({
       // Only the explicitly selected document handles pinned at begin-turn.
       // A new focus, replacement tab or guessed ID cannot widen scope.
       const allowed = turn.documentTargets || new Set();
-      const id = documentId || (allowed.size === 1 ? [...allowed][0] : null);
+      let id = documentId || (allowed.size === 1 ? [...allowed][0] : null);
+      if (!id && allowed.size > 1 && turn.documentHandles) {
+        const readableIds = [...allowed].filter(candidateId => {
+          const handle = turn.documentHandles.get(candidateId);
+          return handle && !handle.isDestroyed?.() && !getWorkspaceDocumentMetadata(handle).metadataOnly;
+        });
+        if (readableIds.length === 1) {
+          id = readableIds[0];
+        }
+      }
       if (!id || !allowed.has(id)) return null;
       for (const host of workspaceHostManager.workspaces.values()) {
         for (const doc of host.documents.values()) {
@@ -910,7 +919,12 @@ function registerWorkspaceChatIpcHandlers({
     turns.set(event.sender, turn);
     let documentContext;
     try {
-      documentContext = await Promise.all(docs.map(doc => readDocument(doc, Math.floor(16000 / docs.length))));
+      const readableDocCount = Math.max(
+        1,
+        docs.filter(doc => !getWorkspaceDocumentMetadata(doc).metadataOnly).length
+      );
+      const perReadableBudget = Math.floor(16000 / readableDocCount);
+      documentContext = await Promise.all(docs.map(doc => readDocument(doc, perReadableBudget)));
     } catch (error) {
       releaseTurn(event.sender, turn.id);
       throw error;

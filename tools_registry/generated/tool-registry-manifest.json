@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-26T08:18:10.095Z",
-  "registryHash": "23edd06037d1de8160675bcc35a39ad448add61855ed93f8b0802d4a1a8db70a",
+  "generatedAt": "2026-12-26T08:46:08.624Z",
+  "registryHash": "5b4ea531077b2ee32fe805af2e1e50b1c1f9a9c0fa452c62bbdc7b754db80fae",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -32890,7 +32890,7 @@
     {
       "name": "read_document",
       "version": "1.0.0",
-      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer and web pages) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
+      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer, web pages, and Markdown experimental design reports) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
       "category": "utility",
       "surfaces": [
         "chatbox"
@@ -32911,6 +32911,7 @@
         "slides",
         "text",
         "markdown",
+        "report",
         "csv",
         "tsv",
         "summarize",
@@ -32920,6 +32921,8 @@
         "文献",
         "论文",
         "文档",
+        "报告",
+        "实验设计报告",
         "总结"
       ],
       "priority": 2,
@@ -65754,7 +65757,7 @@
     "read_document": {
       "name": "read_document",
       "version": "1.0.0",
-      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer and web pages) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
+      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer, web pages, and Markdown experimental design reports) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
       "category": "utility",
       "surfaces": [
         "chatbox"
@@ -65775,6 +65778,7 @@
         "slides",
         "text",
         "markdown",
+        "report",
         "csv",
         "tsv",
         "summarize",
@@ -65784,6 +65788,8 @@
         "文献",
         "论文",
         "文档",
+        "报告",
+        "实验设计报告",
         "总结"
       ],
       "priority": 2,
