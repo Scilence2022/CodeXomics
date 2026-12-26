@@ -911,7 +911,7 @@
             if (tab.isDocument) tabButton.dataset.documentId = tab.id;
 
             const icon = document.createElement('i');
-            const icons = { project: 'folder-open', circos: 'circle-notch', knowledge: 'book-open', research: 'microscope',
+            const icons = { project: 'folder-open', circos: 'circle-notch', knowledge: 'book-open', protocol: 'flask', research: 'microscope',
               actions: 'flask', gel: 'grip-lines-vertical', markers: 'ruler-vertical', enzymes: 'cut', protein: 'cube',
               markdown: 'file-lines' };
             icon.className = 'workspace-tab-icon fas fa-' + (tab.isDocument ? icons[tab.kind] || 'book-open' : 'dna');
