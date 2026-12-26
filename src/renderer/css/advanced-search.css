@@ -9,10 +9,12 @@
 }
 
 .advanced-search-container .btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 8px 14px;
+  height: var(--header-control-height, 36px);
+  padding: 0 14px;
   font-size: 13px;
   border-radius: var(--radius-md);
   transition: all 0.2s ease;
@@ -20,11 +22,24 @@
 
 .advanced-search-container .btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.24);
 }
 
 .advanced-search-container .btn i {
   font-size: 14px;
+}
+
+@media (max-width: 1640px) {
+  .advanced-search-container .btn {
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .advanced-search-container .btn {
+    min-width: var(--header-control-height, 32px);
+    padding: 0;
+  }
 }
 
 /* Advanced Search Modal - Extra Wide */

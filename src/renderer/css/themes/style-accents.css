@@ -32,6 +32,8 @@
 }
 
 [data-ui-style] .btn:not(.genome-toolbar-button):focus,
+[data-ui-style] .search-btn:focus-visible,
+[data-ui-style] .goto-btn:focus-visible,
 [data-ui-style] .search-input:focus,
 [data-ui-style] .position-input:focus,
 [data-ui-style] .dropdown-toggle:focus,
