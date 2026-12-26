@@ -74,7 +74,19 @@ class WorkflowProgressView {
       existing?.remove();
       return;
     }
+    this.populatePanel(this.ensurePanel(container), receipt);
+  }
 
+  // The dock shows only recent observations. Reuse its labels and allowlists
+  // for the clipboard, without changing the live panel or its open state.
+  static createCopyPanel(receipt) {
+    if (receipt?.version !== 1) return null;
+    const panel = this.ensurePanel(document.createElement('div'));
+    this.populatePanel(panel, receipt, { includeAll: true });
+    return panel;
+  }
+
+  static populatePanel(panel, receipt, { includeAll = false } = {}) {
     const statuses = this.statuses();
     const labelFor = (domain, code) => statuses.label(domain, code, label => this.text(label));
     const sourceLabels = {
@@ -105,7 +117,6 @@ class WorkflowProgressView {
       skill: 'Skill',
       plugin: 'Plugin',
     };
-    const panel = this.ensurePanel(container);
     const status = statuses.turnStatus(receipt.status, receipt.stopCode);
     panel.dataset.status = status === 'incomplete' || status === 'incomplete_response' ? 'unknown' : status;
     panel.dataset.displayStatus = status;
@@ -149,7 +160,7 @@ class WorkflowProgressView {
     if (reason) row('Stop reason', reason);
     fragments.push(metadata);
     const confirmations = Array.isArray(receipt.confirmationObservations)
-      ? receipt.confirmationObservations.slice(-5)
+      ? receipt.confirmationObservations.slice(includeAll ? 0 : -5)
       : [];
     if (confirmations.length) {
       const history = this.make('ul', 'workflow-progress-records');
@@ -202,7 +213,7 @@ class WorkflowProgressView {
 
     // Only aggregate facts and safe category labels are shown. Runtime
     // receipt producers permit names only from the verified catalog.
-    const records = Array.isArray(receipt.records) ? receipt.records.slice(-8) : [];
+    const records = Array.isArray(receipt.records) ? receipt.records.slice(includeAll ? 0 : -8) : [];
     if (records.length) {
       const list = this.make('ul', 'workflow-progress-records');
       list.setAttribute('aria-label', this.text('Latest observed records'));

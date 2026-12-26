@@ -325,7 +325,7 @@
     "new": "新建聊天",
     "history": "历史记录",
     "copyContext": "复制上下文",
-    "copyContextHelp": "复制可见对话，不含诊断信息",
+    "copyContextHelp": "复制当前对话，包括折叠的活动记录、工具参数、结果和工作流进度",
     "copyContextEmpty": "当前没有可复制的对话。",
     "copyContextSuccess": "已复制上下文，分享前请检查内容。",
     "copyContextFailed": "无法复制上下文。",

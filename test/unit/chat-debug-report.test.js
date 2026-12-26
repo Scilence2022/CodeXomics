@@ -51,14 +51,90 @@ describe('current ChatBox debug copy', () => {
     document.body.innerHTML = '';
   });
 
-  it('copies the visible conversation without activity or runtime metadata', () => {
+  it('copies nested activity and workflow text in display order without expanding the UI', () => {
     const c = chat();
-    const container = render(bubble('user', 'Hello') + panel + bubble('assistant', 'Hi'));
-    expect(ChatDebugReport.build(c, container, { contextOnly: true })).toBe(
-      'User [10:02:03]:\nHello\n\nAssistant [10:02:03]:\nHi'
+    c.getRuntimeReceipt.mockReturnValue(null);
+    const container = render(
+      bubble('user', '检查状态<div class="message-attachments">attachment-marker</div>') +
+        '<div class="message system-message multi-agent-activation">Multi-Agent coordination active</div>' +
+        `<div class="message assistant-message thinking-process activity-collapsed">
+          <div class="message-content"><div class="message-text">
+            <div class="thinking-header"><span>Agent Activity</span><span class="activity-summary">· Failed</span></div>
+            <div class="thinking-content" style="display:none">Starting request processing
+              <details><summary>Selected Tools (1)</summary><details><summary>utility</summary><code>check_status</code></details></details>
+              <details class="activity-round"><summary>Round 1 · check_status</summary>
+                <div class="activity-round-body">
+                  <details class="reasoning-stream"><summary>Model reasoning</summary><div class="reasoning-stream-body">Displayed step</div></details>
+                  Executing tool calls:<br><em>Parameters:</em> <code>{"count": 3, "token": "secret-marker", "path": "/Users/example/My Project/private.txt"}</code>
+                  <details><summary>Show detailed data</summary><table><tr><td>item</td><td>42</td></tr></table></details>
+                </div>
+              </details>
+              <details><summary>Round 2 · 1 failed</summary>Error: fixture failure</details>
+              <span hidden>hidden-marker</span><span style="display:none">css-marker</span>
+            </div>
+          </div></div>
+        </div>` +
+        '<div class="message agent-decision"><div class="agent-parameters">Input 42</div></div>' +
+        '<div class="message agent-result"><div class="result-content">Result 43</div></div>' +
+        bubble('assistant', 'Tool Execution Failed') +
+        bubble('assistant', 'hidden-message-marker', 'aria-hidden="true"')
     );
-    expect(c.getRuntimeReceipt).not.toHaveBeenCalled();
-    expect(ChatDebugReport.build(c, render(panel), { contextOnly: true })).toBeNull();
+    container.insertAdjacentHTML(
+      'afterend',
+      '<details id="workflowProgressPanel"><summary>Workflow progress</summary><dl><dt>Stop reason</dt><dd>Execution failed</dd></dl></details>' +
+        '<select><option>permission-menu-marker</option></select>'
+    );
+    const original = document.body.innerHTML;
+    const result = ChatDebugReport.build(c, container, { contextOnly: true });
+    let previous = -1;
+    for (const marker of [
+      'User [10:02:03]:\n检查状态',
+      'Multi-Agent coordination active',
+      'Agent Activity · Failed',
+      'Starting request processing',
+      'Selected Tools (1)',
+      'utility',
+      'check_status',
+      'Round 1',
+      'Displayed step',
+      'Parameters: {"count": 3',
+      '[redacted]',
+      '[redacted local path]',
+      'Show detailed data',
+      'item\t42',
+      'Round 2',
+      'Error: fixture failure',
+      'Input 42',
+      'Result 43',
+      'Assistant [10:02:03]:\nTool Execution Failed',
+      'Workflow progress',
+      'Stop reason: Execution failed',
+    ]) {
+      expect(result.indexOf(marker), marker).toBeGreaterThan(previous);
+      previous = result.indexOf(marker);
+    }
+    expect(result).not.toMatch(/-marker|private\.txt|<details>/);
+    expect(document.body.innerHTML).toBe(original);
+    expect(c.configManager.getChatHistory).not.toHaveBeenCalled();
+  });
+
+  it('retains earlier messages and the end of large rounds beyond the debug report limits', () => {
+    const c = chat();
+    const contents = Array.from({ length: 255 }, (_, i) => bubble('user', 'turn-' + i)).join('');
+    const activity = panel.replace('private-parameter-marker', 'x'.repeat(250000) + 'last tool error');
+    const result = ChatDebugReport.build(c, render(contents + activity + bubble('assistant', 'Done')), {
+      contextOnly: true,
+    });
+    expect(result).toContain('turn-0\n');
+    expect(result).toContain('turn-254');
+    expect(result).toContain('last tool error');
+    expect(result).toContain('Done');
+    expect(result).toContain('Stop code: execution_failure');
+    expect(result).not.toMatch(/truncated|omitted for clipboard size|private-args|private-session-id/);
+    expect(ChatDebugReport.build(c, render(panel), { contextOnly: true })).toContain('Round 2');
+    expect(
+      ChatDebugReport.build(c, render('<div class="welcome-message">Welcome</div>'), { contextOnly: true })
+    ).toBeNull();
   });
 
   it('collects displayed current messages and collapsed activity summary in chronological order', () => {

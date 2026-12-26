@@ -34,10 +34,13 @@ contents changed or that permission was refused. The check remains independent
 of the confirmation preference. Earlier calls may have reported success even
 if a later request ends blocked, failed or incomplete.
 
-Choose **… → Copy Context** to copy visible user and assistant messages from the
-current conversation. The copy excludes activity logs, runtime diagnostics,
-hidden reasoning and attachments. Common credential and path patterns are
-masked. Review the text before sharing. Long conversations may be truncated.
+Choose **… → Copy Context** to copy the current conversation in display order,
+including Agent Activity, tool parameters, results, errors and Workflow progress.
+You can leave rounds and details collapsed. The copy includes any model reasoning
+shown in Agent Activity and all retained workflow records for the latest request,
+even when the panel shows only the last eight. Attachments, other sessions and
+unrendered model data are excluded. Common credential and local path patterns
+are masked. Review the text for sensitive data before sharing.
 
 A configuration save, a confirmation observation, a tool-reported outcome and a
 scientific conclusion have different meanings. Do not interpret one as proof of

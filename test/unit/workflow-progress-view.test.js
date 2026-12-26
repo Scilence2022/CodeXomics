@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/renderer/modules/chat/services/WorkflowProgressView.js';
+import ChatDebugReport from '../../src/renderer/modules/chat/services/ChatDebugReport.js';
 
 const query = selector => document.querySelector(selector);
 const update = () =>
@@ -37,6 +38,32 @@ afterEach(() => {
 });
 
 describe('Workflow receipt view', () => {
+  it('copies every retained workflow record while the dock stays abbreviated and collapsed', () => {
+    receipt = makeReceipt({
+      records: Array.from({ length: 13 }, (_, index) => ({
+        name: 'fixture_tool_' + (index + 1),
+        domain: 'chatbox',
+        round: index + 1,
+        status: 'completed',
+        parameters: 'private-marker',
+      })),
+      confirmationObservations: Array.from({ length: 6 }, (_, index) => ({ status: 'pending', count: index + 1 })),
+    });
+    update();
+    const panel = query('#workflowProgressPanel');
+    panel.open = false;
+    expect(panel.textContent).toContain('Earlier records not shown: 5');
+    expect(panel.textContent).toContain('Earlier confirmation observations not shown: 1');
+    const messages = query('#chatMessages');
+    messages.innerHTML = '<div class="message multi-agent-activation">Multi-Agent coordination active</div>';
+    const before = document.body.innerHTML;
+    const copy = ChatDebugReport.build(window.chatManager, messages, { contextOnly: true });
+    expect(copy).toContain('Workflow progress');
+    expect(copy.match(/fixture_tool_\d+/g)).toHaveLength(13);
+    expect(copy).not.toMatch(/not shown|private-marker|not-for-display/);
+    expect(document.body.innerHTML).toBe(before);
+  });
+
   it('does not fabricate a panel before an observed turn and displays running metadata independently of transcript', () => {
     update();
     expect(query('#workflowProgressPanel')).toBeNull();

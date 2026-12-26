@@ -1,8 +1,7 @@
 /**
- * Local, user-invoked clipboard report of the current ChatBox.
- * Deliberately reads only rendered conversation bubbles, activity summaries,
- * and the existing metadata-only runtime receipt. Never reads stored prompts,
- * tool arguments/results, hidden reasoning, attachments or other sessions.
+ * Copy Context includes the current ChatBox's expandable activity and workflow.
+ * The separate bounded debug report keeps only activity summaries and metadata.
+ * Neither reads stored prompts, attachments, provider payloads or other sessions.
  */
 class ChatDebugReport {
   static MAX_ENTRIES = 250;
@@ -31,16 +30,20 @@ class ChatDebugReport {
       .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted token]')
       .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[redacted]@')
       .replace(/([?&](?:api[_-]?key|token|access_token|key|signature|password|secret|code)=)[^\s&#]+/gi, '$1[redacted]')
+      .replace(/"(?:\/Users\/|\/home\/|\/private\/var\/|\/tmp\/|[A-Za-z]:\\)[^"\r\n]*"/g, '"[redacted local path]"')
       .replace(/(?:\/Users\/|\/home\/|\/private\/var\/|\/tmp\/|[A-Za-z]:\\)[^\s"'<>]+/g, '[redacted local path]');
   }
 
-  static visibleText(root) {
+  static visibleText(root, { expand = false } = {}) {
     const pieces = [];
     const view = root.ownerDocument.defaultView;
     const excluded =
-      '.message-attachments, .reasoning-stream, .reasoning-stream-body, .agent-reasoning, ' +
-      '.agent-parameters, .result-content, .thinking-process, script, style, template, noscript, button, [hidden], [aria-hidden="true"]';
-    const blocks = /^(P|DIV|LI|PRE|H[1-6]|BLOCKQUOTE|TR|TABLE|UL|OL|BR)$/;
+      '.message-attachments, .message-actions, script, style, template, noscript, button, input, select, textarea, ' +
+      '[hidden], [aria-hidden="true"]' +
+      (expand
+        ? ''
+        : ', .reasoning-stream, .reasoning-stream-body, .agent-reasoning, .agent-parameters, .result-content, .thinking-process');
+    const blocks = /^(P|DIV|LI|PRE|H[1-6]|BLOCKQUOTE|TR|TABLE|UL|OL|DETAILS|SUMMARY|DL|DD)$/;
     const walk = node => {
       if (node.nodeType === 3) {
         pieces.push(node.textContent);
@@ -48,10 +51,27 @@ class ChatDebugReport {
       }
       if (node.nodeType !== 1 || node.matches(excluded)) return;
       const style = view?.getComputedStyle?.(node);
-      if (style?.display === 'none' || style?.visibility === 'hidden') return;
+      if (style?.visibility === 'hidden') return;
+      // The activity chevron hides its body with CSS, independently of the
+      // native <details> inside. Read both without toggling the live controls.
+      if (style?.display === 'none') {
+        const folded =
+          node.matches('.thinking-content, .thinking-timestamp') &&
+          node.closest('.thinking-process.activity-collapsed');
+        if (!expand || !folded) return;
+      }
+      if (node.tagName === 'BR') {
+        pieces.push('\n');
+        return;
+      }
+      if (node.matches('td + td, th + th')) pieces.push('\t');
+      if (node.matches('.activity-summary, .workflow-progress-state')) pieces.push(' ');
+      if (node.matches('.workflow-progress-count')) pieces.push('\n');
       const block = blocks.test(node.tagName);
-      if (block) pieces.push('\n');
-      if (node.tagName === 'DETAILS' && !node.open) {
+      if (block && node.tagName !== 'DD') pieces.push('\n');
+      if (node.tagName === 'DT') pieces.push('\n');
+      if (node.tagName === 'DD') pieces.push(': ');
+      if (!expand && node.tagName === 'DETAILS' && !node.open) {
         const summary = [...node.children].find(child => child.tagName === 'SUMMARY');
         if (summary) walk(summary);
       } else {
@@ -463,10 +483,61 @@ class ChatDebugReport {
     return lines.join('\n');
   }
 
+  static conversationEntry(node, options) {
+    const bubble = node.querySelector(':scope > .message-content > .message-text[data-selectable-text]');
+    if (!bubble) return '';
+    const value = ChatDebugReport.visibleText(bubble, options);
+    if (!value) return '';
+    const timeNode = node.querySelector(':scope > .message-time');
+    const time = timeNode ? ChatDebugReport.visibleText(timeNode) : '';
+    const stamp =
+      time && (options?.expand || /^\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?$/i.test(time)) ? ' [' + time + ']' : '';
+    return (node.matches('.user-message') ? 'User' : 'Assistant') + stamp + ':\n' + value;
+  }
+
+  // A single activity panel can exceed the debug report's entire budget.
+  // Preserve every displayed turn, including the last error in a long panel.
+  static buildContext(chat, container) {
+    const entries = [];
+    const options = { expand: true };
+    for (const node of container.children) {
+      if (
+        !node.matches('.message, .visualization-message') ||
+        node.matches('.typing, .welcome-message, [hidden], [aria-hidden="true"]')
+      ) {
+        continue;
+      }
+      const style = node.ownerDocument.defaultView?.getComputedStyle?.(node);
+      if (style?.display === 'none' || style?.visibility === 'hidden') continue;
+      let entry;
+      if (
+        node.matches(
+          '.thinking-process, .multi-agent-activation, .agent-decision, .agent-result, .tool-message, .visualization-message'
+        )
+      ) {
+        entry = ChatDebugReport.visibleText(node, options);
+      } else if (node.matches('.user-message, .assistant-message')) {
+        entry = ChatDebugReport.conversationEntry(node, options);
+      }
+      if (entry) entries.push(entry);
+    }
+    if (!entries.length) return null;
+
+    // Workflow progress is docked next to the composer, outside #chatMessages.
+    const receipt = chat.getRuntimeReceipt?.();
+    const workflow =
+      container.ownerDocument.defaultView?.WorkflowProgressView?.createCopyPanel?.(receipt) ??
+      container.closest('#llmChatPanel')?.querySelector(':scope > #workflowProgressPanel');
+    const progress = workflow ? ChatDebugReport.visibleText(workflow, options) : ChatDebugReport.receiptText(receipt);
+    if (progress) entries.push(progress);
+    return ChatDebugReport.redact(entries.join('\n\n'));
+  }
+
   static build(chat, container, { contextOnly = false } = {}) {
     if (!container) return null;
+    if (contextOnly) return ChatDebugReport.buildContext(chat, container);
     const nodes = [...container.children];
-    const header = contextOnly ? '' :
+    const header =
       'CodeXomics ChatBox debug report\n' +
       'Current displayed conversation, Agent Activity summaries and observed runtime diagnostics. Common credential and path patterns masked. ' +
       'Raw activity payloads, attachments, hidden reasoning and other sessions are excluded. ' +
@@ -481,7 +552,6 @@ class ChatDebugReport {
       const style = node.ownerDocument.defaultView?.getComputedStyle?.(node);
       if (style?.display === 'none' || style?.visibility === 'hidden') continue;
       let entry;
-      if (contextOnly && node.matches('.thinking-process, .multi-agent-activation')) continue;
       if (node.matches('.thinking-process')) {
         entry = ChatDebugReport.summarizePanel(node, chat.dynamicTools?.toolsByName);
       } else if (node.matches('.multi-agent-activation')) {
@@ -490,13 +560,7 @@ class ChatDebugReport {
         node.matches('.user-message, .assistant-message') &&
         !node.matches('.agent-decision, .agent-result, .streaming-message, .tool-message, .visualization-message')
       ) {
-        const bubble = node.querySelector(':scope > .message-content > .message-text[data-selectable-text]');
-        if (!bubble) continue;
-        const value = ChatDebugReport.visibleText(bubble);
-        if (!value) continue;
-        const time = node.querySelector(':scope > .message-time')?.textContent.trim() || '';
-        const stamp = /^\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?$/i.test(time) ? ' [' + time + ']' : '';
-        entry = (node.matches('.user-message') ? 'User' : 'Assistant') + stamp + ':\n' + value;
+        entry = ChatDebugReport.conversationEntry(node);
       }
       if (!entry) continue;
       // Allocate the latest receipt only after confirming there's actually
@@ -504,7 +568,7 @@ class ChatDebugReport {
       // never process the entire long chat just to discard older messages.
       if (!hasEntry) {
         hasEntry = true;
-        const receipt = contextOnly ? null : ChatDebugReport.receiptText(chat.getRuntimeReceipt?.());
+        const receipt = ChatDebugReport.receiptText(chat.getRuntimeReceipt?.());
         if (receipt) {
           const text = ChatDebugReport.trimEntry(receipt, ChatDebugReport.MAX_RECEIPT_CHARS);
           included.unshift(text);
@@ -520,7 +584,7 @@ class ChatDebugReport {
       remaining -= text.length + 2;
     }
     if (!hasEntry) return null;
-    return header + (omitted ? '\n[Earlier entries omitted for clipboard size.]\n' : '') + (contextOnly ? '' : '\n') + included.join('\n\n');
+    return header + (omitted ? '\n[Earlier entries omitted for clipboard size.]\n' : '') + '\n' + included.join('\n\n');
   }
 
   static bind(chat, button) {

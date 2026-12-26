@@ -4207,7 +4207,7 @@ class ChatManager {
                                     Skills
                                 </button>
                                 <button type="button" class="dropdown-item" id="copyChatContextBtn" data-i18n="chat.copyContext"
-                                        title="Copy the visible conversation without diagnostics" data-i18n-title="chat.copyContextHelp">
+                                        title="Copy the conversation, including collapsed activity, tool parameters, results and workflow progress" data-i18n-title="chat.copyContextHelp">
                                     <i class="fas fa-copy" aria-hidden="true"></i>
                                     Copy Context
                                 </button>

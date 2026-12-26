@@ -87,10 +87,25 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
       };
       const messages = document.getElementById('chatMessages');
       const reasoning = document.createElement('pre');
+      reasoning.hidden = true;
       reasoning.textContent = 'hidden-fixture-reasoning';
-      messages.querySelector('.thinking-content')?.appendChild(reasoning);
+      const activity = messages.querySelector('.thinking-process');
+      activity.querySelector('.thinking-content').appendChild(reasoning);
+      const round = activity.querySelector('.activity-round');
+      round.open = false;
+      round
+        .querySelector('.activity-round-body')
+        .insertAdjacentHTML(
+          'beforeend',
+          '<details><summary>Show detailed data</summary><div>nested fixture result</div></details>'
+        );
+      window.workspaceChatHost.chatManager.setActivityPanelCollapsed(activity, true);
+      document.getElementById('workflowProgressPanel').open = false;
     });
-    for (const [id, label] of [['newChatBtn', 'New Chat'], ['chatHistoryBtn', 'History']]) {
+    for (const [id, label] of [
+      ['newChatBtn', 'New Chat'],
+      ['chatHistoryBtn', 'History'],
+    ]) {
       const button = chat.locator('#' + id);
       await expect(button).toHaveText('');
       await expect(button).toHaveAttribute('title', label);
@@ -103,9 +118,15 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     const debugCopy = await chat.evaluate(() => window.chatDebugCopy);
     expect(debugCopy).toContain('Hello; say hello without tools.');
     await expect(chat.locator('#copyChatContextBtn')).toBeHidden();
-    expect(debugCopy).not.toContain('Latest observed runtime receipt');
+    expect(debugCopy).toContain('Agent Activity');
+    expect(debugCopy).toContain('Round 1');
+    expect(debugCopy).toContain('nested fixture result');
+    expect(debugCopy).toContain('Workflow progress');
+    expect(debugCopy).toContain('Request outcome: Final response reported');
     expect(debugCopy).not.toContain('hidden-fixture-reasoning');
-    expect(debugCopy).not.toContain('Activity:');
+    await expect(chat.locator('#chatMessages .thinking-content')).toBeHidden();
+    await expect(panel).not.toHaveAttribute('open', '');
+    await panel.locator('summary').click();
     await expect(panel).toContainText('Suppressed call candidates (retained rounds)');
     await expect(panel).toContainText(
       'Tool-reported success is not requested action completion. Termination does not establish rollback.'
