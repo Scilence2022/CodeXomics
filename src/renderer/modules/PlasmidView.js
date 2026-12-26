@@ -441,7 +441,7 @@ class PlasmidView {
     const browser = this.browser;
 
     el.plasmidModeBtn?.addEventListener('click', () => this.toggle());
-    el.plasmidSettingsBtn?.addEventListener('click', () => window.settingsCenter?.open('view.plasmid'));
+    el.plasmidSettingsBtn?.addEventListener('click', () => window.settingsCenter?.open('plasmid.layers'));
 
     el.plasmidCircular?.addEventListener('change', () => this.setFastaTopology());
 
@@ -1938,7 +1938,7 @@ class PlasmidView {
 
     el.plasmidPrefOpenSettingsBtn?.addEventListener('click', () => {
       this._closeDialog(el.plasmidEnzymePrefsDialog);
-      window.settingsCenter?.open('view.plasmid');
+      window.settingsCenter?.open('plasmid.layout');
     });
     el.plasmidPrefSaveBtn?.addEventListener('click', () => {
       const checkedSuppliers = [

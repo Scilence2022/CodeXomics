@@ -22,6 +22,7 @@ class SettingsCenter {
   static GROUPS = Object.freeze([
     { id: 'general', label: 'General', color: '#64748b' },
     { id: 'view', label: 'Genome View', color: '#0284c7' },
+    { id: 'plasmid', label: 'Plasmid View', color: '#0d9488' },
     { id: 'ai', label: 'AI Assistant', color: '#7c3aed' },
     { id: 'tools', label: 'Tools', color: '#d97706' },
     { id: 'projects', label: 'Projects & Storage', color: '#0891b2' },
@@ -109,31 +110,6 @@ class SettingsCenter {
       keywords: ['view', 'indicator', 'chromosome', 'cache', '视图'],
     },
     {
-      id: 'view.plasmid',
-      group: 'view',
-      host: 'plasmid',
-      label: 'Plasmid View',
-      icon: 'fa-circle-notch',
-      description: 'Map layers, labels, colors, and navigation cues.',
-      keywords: [
-        'plasmid',
-        'circular',
-        'map',
-        'labels',
-        'selection',
-        'insertion',
-        'insert',
-        'paste',
-        '质粒',
-        '环形',
-        '图谱',
-        '标签',
-        '选区',
-        '插入',
-        '粘贴',
-      ],
-    },
-    {
       id: 'view.visualization',
       group: 'view',
       host: 'general',
@@ -190,6 +166,42 @@ class SettingsCenter {
       icon: 'fa-magnifying-glass',
       description: 'Search scope, matching rules, result display and history.',
       keywords: ['case sensitive', 'reverse complement', 'history', 'scope', '搜索', '历史'],
+    },
+    {
+      id: 'plasmid.layers',
+      group: 'plasmid',
+      host: 'plasmid',
+      label: 'Map Layers',
+      icon: 'fa-layer-group',
+      description: 'Restriction sites, edits, GC rings, primer sites and coordinate scale.',
+      keywords: ['plasmid', '质粒', 'circular', 'map', '环形', '图谱'],
+    },
+    {
+      id: 'plasmid.layout',
+      group: 'plasmid',
+      host: 'plasmid',
+      label: 'Layout & Labels',
+      icon: 'fa-tags',
+      description: 'Feature layout, track order and labels for features and restriction sites.',
+      keywords: ['plasmid', '质粒', 'labels', '标签'],
+    },
+    {
+      id: 'plasmid.appearance',
+      group: 'plasmid',
+      host: 'plasmid',
+      label: 'Colors & Appearance',
+      icon: 'fa-palette',
+      description: 'Feature colors, central record information and map legend.',
+      keywords: ['plasmid', '质粒', 'colors', '配色'],
+    },
+    {
+      id: 'plasmid.editing',
+      group: 'plasmid',
+      host: 'plasmid',
+      label: 'Selection & Editing',
+      icon: 'fa-mouse-pointer',
+      description: 'Selection style, insertion markers and navigation hints.',
+      keywords: ['plasmid', '质粒', 'selection', 'insertion', 'insert', 'paste', '选区', '插入', '粘贴'],
     },
     {
       id: 'ai.access',
@@ -801,6 +813,7 @@ class SettingsCenter {
   getPane(paneId) {
     // Restore the nearest existing page for saved selections from older builds.
     const aliases = {
+      'view.plasmid': 'plasmid.layers',
       'system.memory': 'view.visualization',
       'system.caching': 'projects.storage',
       skills: 'ai.skills',
@@ -939,6 +952,9 @@ class SettingsCenter {
     this.sectionSelect.value = navPaneId;
     const hostElement = this.hostElements.get(hostId);
     hostElement.dataset.pane = pane.id;
+    for (const section of hostElement.querySelectorAll('[data-settings-pane]')) {
+      section.hidden = section.dataset.settingsPane !== pane.id;
+    }
     this.rememberPane(pane.id);
 
     if (this.loadingHosts.has(hostId)) {
@@ -1702,6 +1718,8 @@ class SettingsCenter {
   }
 
   paneIdForElement(hostId, element) {
+    const section = element.closest('[data-settings-pane]');
+    if (section) return section.dataset.settingsPane;
     if (hostId === 'general') {
       const tab = element.closest('.tab-content')?.id?.replace(/-tab$/, '');
       return SettingsCenter.PANES.find(pane => pane.host === 'general' && pane.tab === tab)?.id || null;

@@ -290,9 +290,11 @@
     "now": "Back up now",
     "restore": "Verify / restore backup…"
   },
+  "resetPlasmidView": "Restore All Plasmid View Defaults",
   "groups": {
     "general": "General",
     "view": "Genome View",
+    "plasmid": "Plasmid View",
     "ai": "AI Assistant",
     "tools": "Tools",
     "system": "System",
@@ -329,11 +331,25 @@
         "description": "View appearance, position indicator and cache."
       }
     },
-    "view": {
-      "plasmid": {
-        "title": "Plasmid View",
-        "description": "Map layers, labels, colors, and navigation cues."
+    "plasmid": {
+      "layers": {
+        "title": "Map Layers",
+        "description": "Restriction sites, edits, GC rings, primer sites and coordinate scale."
       },
+      "layout": {
+        "title": "Layout & Labels",
+        "description": "Feature layout, track order and labels for features and restriction sites."
+      },
+      "appearance": {
+        "title": "Colors & Appearance",
+        "description": "Feature colors, central record information and map legend."
+      },
+      "editing": {
+        "title": "Selection & Editing",
+        "description": "Selection style, insertion markers and navigation hints."
+      }
+    },
+    "view": {
       "visualization": {
         "title": "Visualization",
         "description": "Track heights, sequence display and what moves while you drag the view."

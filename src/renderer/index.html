@@ -6183,8 +6183,8 @@ Supported formats:
           <h3 data-i18n-copy>Plasmid View Settings</h3>
         </div>
         <div class="modal-body">
-          <div class="settings-section">
-            <h4 data-i18n-copy>Map layers</h4>
+          <div class="settings-section" data-settings-pane="plasmid.layers">
+            <h4 data-i18n="settings:panes.plasmid.layers.title">Map Layers</h4>
             <div class="plasmid-settings-options">
               <label
                 ><input id="plasmidToggleEnzymes" type="checkbox" checked />
@@ -6206,8 +6206,8 @@ Supported formats:
               >
             </div>
           </div>
-          <div class="settings-section">
-            <h4 data-i18n-copy>Labels and appearance</h4>
+          <div class="settings-section" data-settings-pane="plasmid.layout">
+            <h4 data-i18n="settings:panes.plasmid.layout.title">Layout & Labels</h4>
             <div class="plasmid-settings-options">
               <label
                 ><input id="plasmidToggleLabels" type="checkbox" checked />
@@ -6216,18 +6216,6 @@ Supported formats:
               <label
                 ><input id="plasmidToggleEnzymeLabels" type="checkbox" checked />
                 <span data-i18n-copy>Restriction site labels</span></label
-              >
-              <label
-                ><input id="plasmidToggleCenter" type="checkbox" checked />
-                <span data-i18n-copy>Record information in map center</span></label
-              >
-              <label
-                ><input id="plasmidToggleLegend" type="checkbox" checked />
-                <span data-i18n-copy>Map legend</span></label
-              >
-              <label
-                ><input id="plasmidToggleHints" type="checkbox" checked />
-                <span data-i18n-copy>Map navigation hints</span></label
               >
             </div>
             <div class="form-group">
@@ -6287,12 +6275,34 @@ Supported formats:
                 Listed from the backbone outward. Use the arrows to move a track inward or outward.
               </div>
             </div>
+          </div>
+          <div class="settings-section" data-settings-pane="plasmid.appearance">
+            <h4 data-i18n="settings:panes.plasmid.appearance.title">Colors & Appearance</h4>
+            <div class="plasmid-settings-options">
+              <label
+                ><input id="plasmidToggleCenter" type="checkbox" checked />
+                <span data-i18n-copy>Record information in map center</span></label
+              >
+              <label
+                ><input id="plasmidToggleLegend" type="checkbox" checked />
+                <span data-i18n-copy>Map legend</span></label
+              >
+            </div>
             <div class="form-group">
               <label for="plasmidColorMode" data-i18n-copy>Feature colors</label>
               <select id="plasmidColorMode" class="select">
                 <option value="type" data-i18n-copy>Match Sequence Track</option>
                 <option value="strand" data-i18n-copy>Color by Strand</option>
               </select>
+            </div>
+          </div>
+          <div class="settings-section" data-settings-pane="plasmid.editing">
+            <h4 data-i18n="settings:panes.plasmid.editing.title">Selection & Editing</h4>
+            <div class="plasmid-settings-options">
+              <label
+                ><input id="plasmidToggleHints" type="checkbox" checked />
+                <span data-i18n-copy>Map navigation hints</span></label
+              >
             </div>
             <div class="form-group">
               <label for="plasmidSelectionStyle" data-i18n-copy>Selection style</label>
@@ -6309,8 +6319,13 @@ Supported formats:
               </select>
             </div>
           </div>
-          <button id="plasmidResetDisplaySettings" type="button" class="btn btn-secondary" data-i18n-copy>
-            Restore Defaults
+          <button
+            id="plasmidResetDisplaySettings"
+            type="button"
+            class="btn btn-secondary"
+            data-i18n="settings:resetPlasmidView"
+          >
+            Restore All Plasmid View Defaults
           </button>
         </div>
       </div>

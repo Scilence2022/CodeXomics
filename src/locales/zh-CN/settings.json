@@ -290,9 +290,11 @@
     "now": "立即备份",
     "restore": "验证 / 恢复备份…"
   },
+  "resetPlasmidView": "恢复所有质粒视图默认设置",
   "groups": {
     "general": "常规",
     "view": "基因组视图",
+    "plasmid": "质粒视图",
     "ai": "AI 助手",
     "tools": "工具",
     "system": "系统",
@@ -329,11 +331,25 @@
         "description": "视图外观、位置指示器与缓存。"
       }
     },
-    "view": {
-      "plasmid": {
-        "title": "质粒视图",
-        "description": "图谱图层、标签、配色和导航提示。"
+    "plasmid": {
+      "layers": {
+        "title": "图谱图层",
+        "description": "酶切位点、序列编辑、GC 环、引物结合位点和坐标刻度。"
       },
+      "layout": {
+        "title": "布局与标签",
+        "description": "特征布局、轨道顺序、特征标签和酶切位点标签。"
+      },
+      "appearance": {
+        "title": "配色与外观",
+        "description": "特征配色、图谱中心的记录信息和图例。"
+      },
+      "editing": {
+        "title": "选区与编辑",
+        "description": "选区样式、插入标记和导航提示。"
+      }
+    },
+    "view": {
       "visualization": {
         "title": "可视化",
         "description": "轨道高度、序列显示与拖动视图时的行为。"
