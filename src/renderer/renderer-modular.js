@@ -1212,6 +1212,9 @@ class GenomeBrowser {
       .getElementById('welcomeOpenGenomeBtn')
       .addEventListener('click', () => this.fileManager.openSpecificFileType('genome'));
     document
+      .getElementById('welcomeOpenPlasmidBtn')
+      .addEventListener('click', () => this.fileManager.openSpecificFileType('plasmid'));
+    document
       .getElementById('welcomeOpenAnnotationBtn')
       .addEventListener('click', () => this.uiManager.openAnnotationFileWithChoice());
     document
@@ -1220,6 +1223,18 @@ class GenomeBrowser {
     document
       .getElementById('welcomeOpenReadsBtn')
       .addEventListener('click', () => this.fileManager.openSpecificFileType('reads'));
+    document
+      .getElementById('welcomeOpenWIGBtn')
+      .addEventListener('click', () => this.fileManager.openSpecificFileType('tracks'));
+    document
+      .getElementById('welcomeOpenOperonBtn')
+      .addEventListener('click', () => this.fileManager.openSpecificFileType('operon'));
+    document
+      .getElementById('welcomeOpenBlastBtn')
+      .addEventListener('click', () => this.fileManager.openSpecificFileType('blast'));
+    document
+      .getElementById('welcomeOpenAnyBtn')
+      .addEventListener('click', () => this.fileManager.openSpecificFileType('any'));
 
     // Welcome screen drag & drop zone
     this.setupWelcomeDropZone();

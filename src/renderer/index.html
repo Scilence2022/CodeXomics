@@ -2778,8 +2778,12 @@
               <p class="welcome-or-hint" data-i18n="common:workspace.chooseFile">or choose a file type</p>
               <div class="welcome-buttons">
                 <button id="welcomeOpenGenomeBtn" class="btn btn-primary btn-lg">
-                  <i class="fas fa-dna"></i>
+                  <i class="fas fa-dna" aria-hidden="true"></i>
                   <span data-i18n="common:workspace.genomeFile">Genome File</span>
+                </button>
+                <button id="welcomeOpenPlasmidBtn" class="btn btn-secondary btn-lg">
+                  <i class="fas fa-circle-notch" aria-hidden="true"></i>
+                  <span data-i18n="common:workspace.plasmidFile">Plasmid File</span>
                 </button>
                 <button id="welcomeOpenAnnotationBtn" class="btn btn-secondary btn-lg">
                   <i class="fas fa-tags" aria-hidden="true"></i>
@@ -2790,12 +2794,24 @@
                   <span data-i18n="common:workspace.variantFile">Variant File</span>
                 </button>
                 <button id="welcomeOpenReadsBtn" class="btn btn-secondary btn-lg">
-                  <i class="fas fa-align-left"></i>
+                  <i class="fas fa-align-left" aria-hidden="true"></i>
                   <span data-i18n="common:workspace.readsFile">Reads File</span>
                 </button>
                 <button id="welcomeOpenWIGBtn" class="btn btn-secondary btn-lg">
-                  <i class="fas fa-chart-line"></i>
+                  <i class="fas fa-chart-line" aria-hidden="true"></i>
                   <span data-i18n="common:workspace.wigFile">WIG/BigWig/BedGraph Tracks</span>
+                </button>
+                <button id="welcomeOpenOperonBtn" class="btn btn-secondary btn-lg">
+                  <i class="fas fa-sitemap" aria-hidden="true"></i>
+                  <span data-i18n="common:workspace.operonFile">Operon File</span>
+                </button>
+                <button id="welcomeOpenBlastBtn" class="btn btn-secondary btn-lg">
+                  <i class="fas fa-bolt" aria-hidden="true"></i>
+                  <span data-i18n="common:workspace.blastResults">Blast Results</span>
+                </button>
+                <button id="welcomeOpenAnyBtn" class="btn btn-secondary btn-lg">
+                  <i class="fas fa-file" aria-hidden="true"></i>
+                  <span data-i18n="common:workspace.anyFile">Any Supported File</span>
                 </button>
               </div>
             </div>

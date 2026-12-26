@@ -46,6 +46,7 @@ describe('Renderer icons', () => {
   it.each([
     '#genomeToolbar .toolbar-section > button, #viewerLayouts button',
     '#fileDropdownMenu button',
+    '.welcome-buttons button',
     '#exportDropdownMenu button',
     '#actionsDropdown button',
     '#sidebarRail button',
@@ -64,7 +65,7 @@ describe('Renderer icons', () => {
     expect(icon('#toolbarSearch')).toBe(icon('#advancedSearchBtn'));
     expect(icon('#blastBtn')).toBe(icon('#blastSearchTitle'));
     expect(icon('#resetZoomBtn')).toBe(icon('#plasmidMapReset'));
-    for (const type of ['Genome', 'Annotation', 'Variant', 'Reads', 'WIG']) {
+    for (const type of ['Genome', 'Plasmid', 'Annotation', 'Variant', 'Reads', 'WIG', 'Operon', 'Blast', 'Any']) {
       expect(icon(`#open${type}Btn`)).toBe(icon(`#welcomeOpen${type}Btn`));
     }
     const panes = new Map(window.SettingsCenter.PANES.map(pane => [pane.id, glyphs.get(pane.icon)]));

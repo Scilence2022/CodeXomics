@@ -84,14 +84,39 @@ describe('Menu Builder Module', () => {
     expect(indexHtml).not.toContain('class="plasmid-inspector"');
   });
 
-  it('offers a Plasmid File entry in the main menu and the workspace Load File dropdown', () => {
+  it('offers a Plasmid File entry in the main menu, Load File dropdown, and welcome screen', () => {
     expect(content).toContain("label: 'Plasmid File...'");
     expect(content).toContain("sendToCurrentMainWindow('menu-load-plasmid')");
     expect(indexHtml).toContain('id="openPlasmidBtn"');
+    expect(indexHtml).toContain('id="welcomeOpenPlasmidBtn"');
     expect(indexHtml).toContain('data-i18n="common:workspace.plasmidFile"');
     expect(rendererContent).toContain("ipcRenderer.on('menu-load-plasmid'");
     expect(rendererContent).toContain("getElementById('openPlasmidBtn')");
-    expect(rendererContent.match(/openSpecificFileType\('plasmid'\)/g)).toHaveLength(2);
+    expect(rendererContent).toContain("getElementById('welcomeOpenPlasmidBtn')");
+    expect(rendererContent.match(/openSpecificFileType\('plasmid'\)/g)).toHaveLength(3);
+  });
+
+  it('keeps every Load File dropdown entry mirrored and wired on the welcome screen', () => {
+    const welcomeButtons = [
+      ['welcomeOpenGenomeBtn', 'common:workspace.genomeFile', "openSpecificFileType('genome')"],
+      ['welcomeOpenPlasmidBtn', 'common:workspace.plasmidFile', "openSpecificFileType('plasmid')"],
+      ['welcomeOpenAnnotationBtn', 'common:workspace.annotationFile', 'openAnnotationFileWithChoice()'],
+      ['welcomeOpenVariantBtn', 'common:workspace.variantFile', "openSpecificFileType('variant')"],
+      ['welcomeOpenReadsBtn', 'common:workspace.readsFile', "openSpecificFileType('reads')"],
+      ['welcomeOpenWIGBtn', 'common:workspace.wigFile', "openSpecificFileType('tracks')"],
+      ['welcomeOpenOperonBtn', 'common:workspace.operonFile', "openSpecificFileType('operon')"],
+      ['welcomeOpenBlastBtn', 'common:workspace.blastResults', "openSpecificFileType('blast')"],
+      ['welcomeOpenAnyBtn', 'common:workspace.anyFile', "openSpecificFileType('any')"],
+    ];
+
+    for (const [id, i18nKey, handlerSnippet] of welcomeButtons) {
+      expect(indexHtml).toContain(`id="${id}"`);
+      expect(indexHtml).toContain(`data-i18n="${i18nKey}"`);
+      const listenerPattern = new RegExp(
+        `getElementById\\('${id}'\\)\\s*\\.addEventListener\\('click',[\\s\\S]*?${handlerSnippet.replace(/[()']/g, '\\$&')}`
+      );
+      expect(rendererContent).toMatch(listenerPattern);
+    }
   });
 
   it('Sequence Editing menu should include reverse-complement paste and insert items', () => {
