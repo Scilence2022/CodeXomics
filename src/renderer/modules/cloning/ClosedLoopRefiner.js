@@ -69,6 +69,7 @@ class ClosedLoopRefiner {
     const rawInsSeq = Cloning.cleanSequence(insert?.sequence || insert, 'Insert');
     const insFeatures = Array.isArray(insert?.features) ? insert.features.map(f => ({ ...f })) : [];
     const insName = insert?.name || 'insert';
+    const insSourceType = insert?.sourceType || null;
 
     // Plan initial strategy if method === 'auto' or gather alternate enzyme pairs for repair
     const plan = Planner.planStrategy({
@@ -122,6 +123,9 @@ class ClosedLoopRefiner {
       framePad5p: '',
       framePad3p: '',
       stripStopCodon: Boolean(stripStopCodon),
+      isCtermFusion: Boolean(fusionTrailingSeq) || goal === 'fusion_c_term',
+      fusionLeadingLength: fusionLeadingSeq ? String(fusionLeadingSeq).length : 0,
+      hasExplicitFusionOrProtein: Boolean(expectedProtein || fusionLeadingSeq || fusionTrailingSeq),
       workingInsertSeq: rawInsSeq,
       domesticationLog: [],
       excludePrimerPairs: [],
@@ -189,7 +193,9 @@ class ClosedLoopRefiner {
           insSeq: currentIns,
           insFeatures,
           insName,
+          insSourceType,
           pcrTemplate,
+          goal,
           fusionLeadingSeq,
           fusionTrailingSeq,
           expectedProtein,
@@ -257,6 +263,8 @@ class ClosedLoopRefiner {
       const repaired = this._applyFeedbackRepair({
         diagnostics: attempt.verification.diagnostics,
         state,
+        insFeatures,
+        insSourceType,
         candidateEnzymePairs,
         fallbackGgEnzymes,
         allowDomestication,
@@ -356,6 +364,41 @@ class ClosedLoopRefiner {
     };
   }
 
+  static _extractCodingFeatures(features, seqLen) {
+    if (!Array.isArray(features) || !features.length || !Number.isFinite(seqLen) || seqLen < 3) return [];
+    return features
+      .filter(f => {
+        if (String(f?.type || '').toUpperCase() !== 'CDS') return false;
+        if (f?.qualifiers && Object.prototype.hasOwnProperty.call(f.qualifiers, 'pseudo')) return false;
+        const s = Number(f.start);
+        const e = Number(f.end);
+        return Number.isFinite(s) && Number.isFinite(e) && s >= 1 && e >= s && s <= seqLen;
+      })
+      .map((f, idx) => ({
+        name: f.name || f.qualifiers?.gene || f.qualifiers?.locus_tag || `CDS_${idx + 1}`,
+        start: Math.max(1, Math.floor(Number(f.start))),
+        end: Math.min(seqLen, Math.floor(Number(f.end))),
+        strand: f.strand === -1 || f.strand === '-' ? -1 : 1,
+      }))
+      .filter(f => f.end - f.start + 1 >= 3);
+  }
+
+  static _looksLikeSingleCds(seq) {
+    const s = String(seq || '').toUpperCase();
+    return s.length >= 30 && s.length % 3 === 0 && /^(ATG|GTG|TTG)/.test(s);
+  }
+
+  static _findSequenceOrigin1(constructSeq, targetSeq, circular = true) {
+    if (!constructSeq || !targetSeq) return null;
+    const direct = constructSeq.indexOf(targetSeq);
+    if (direct !== -1) return direct + 1;
+    if (circular) {
+      const wrapped = (constructSeq + constructSeq).indexOf(targetSeq);
+      if (wrapped !== -1 && wrapped < constructSeq.length) return wrapped + 1;
+    }
+    return null;
+  }
+
   static _designAndSimulateOnce({
     state,
     vecSeq,
@@ -365,7 +408,9 @@ class ClosedLoopRefiner {
     insSeq,
     insFeatures,
     insName,
+    insSourceType = null,
     pcrTemplate,
+    goal = 'expression',
     fusionLeadingSeq,
     fusionTrailingSeq,
     expectedProtein,
@@ -384,6 +429,7 @@ class ClosedLoopRefiner {
     let construct = null;
     let fusionStart = null;
     let fusionEnd = null;
+    let insertOrigin1 = null;
     const padBases = n => (n === 1 ? 'G' : n === 2 ? 'GG' : '');
     const framePad5p = state.framePad5p || '';
     const framePad3p = state.framePad3p || '';
@@ -452,9 +498,13 @@ class ClosedLoopRefiner {
       );
 
       // Compute fusion region if leading/trailing fusion sequence is being checked
+      insertOrigin1 = this._findSequenceOrigin1(construct.sequence, insSeq, construct.topology === 'circular');
       if (construct.insertInterval) {
         // Skip the left enzyme cut overhang + frame pad to locate insert ORF start if no leading fusion seq
         const leftAfterCut = leftEnz.recognition.length - leftEnz.topCut;
+        if (!Number.isFinite(insertOrigin1)) {
+          insertOrigin1 = construct.insertInterval.start + leftAfterCut + framePad5p.length;
+        }
         if (fusionLeadingSeq) {
           const leadIdx = construct.sequence.indexOf(fusionLeadingSeq.toUpperCase());
           if (leadIdx !== -1) {
@@ -542,10 +592,10 @@ class ClosedLoopRefiner {
         ],
       });
 
-      const insPos = construct.sequence.indexOf(insSeq);
-      if (insPos !== -1) {
-        fusionStart = insPos + 1 - framePad5p.length;
-        fusionEnd = insPos + insSeq.length;
+      insertOrigin1 = this._findSequenceOrigin1(construct.sequence, insSeq, construct.topology === 'circular');
+      if (Number.isFinite(insertOrigin1)) {
+        fusionStart = insertOrigin1 - framePad5p.length;
+        fusionEnd = insertOrigin1 + insSeq.length - 1;
       }
     } else if (method === 'gateway_bp' || method === 'gateway') {
       const primerDesign = Designer.designCloningPrimers(insSeq, {
@@ -581,11 +631,15 @@ class ClosedLoopRefiner {
         { sequence: pcrResult.sequence, label: insName },
         { sequence: vecSeq, label: vecName, features: vecFeatures }
       );
-      const insPos = construct.sequence.indexOf(insSeq);
-      if (insPos !== -1) {
-        construct.insertInterval = { start: insPos + 1, end: insPos + insSeq.length, length: insSeq.length };
-        fusionStart = insPos + 1 - framePad5p.length;
-        fusionEnd = insPos + insSeq.length;
+      insertOrigin1 = this._findSequenceOrigin1(construct.sequence, insSeq, construct.topology === 'circular');
+      if (Number.isFinite(insertOrigin1)) {
+        construct.insertInterval = {
+          start: insertOrigin1,
+          end: insertOrigin1 + insSeq.length - 1,
+          length: insSeq.length,
+        };
+        fusionStart = insertOrigin1 - framePad5p.length;
+        fusionEnd = insertOrigin1 + insSeq.length - 1;
       }
     } else if (method === 'gateway_lr') {
       // Independent Gateway LR recombination: Entry Clone (insert) × Destination Vector (vector)
@@ -600,6 +654,7 @@ class ClosedLoopRefiner {
           end: cargoFeat.end,
           length: cargoFeat.end - cargoFeat.start + 1,
         };
+        insertOrigin1 = cargoFeat.start;
         fusionStart = cargoFeat.start;
         fusionEnd = cargoFeat.end;
       }
@@ -668,18 +723,56 @@ class ClosedLoopRefiner {
         { minOverlap: minOv, topology: 'circular', method }
       );
 
+      insertOrigin1 = this._findSequenceOrigin1(construct.sequence, insSeq, construct.topology === 'circular');
       if (fusionLeadingSeq) {
         const leadIdx = construct.sequence.indexOf(fusionLeadingSeq.toUpperCase());
         if (leadIdx !== -1) {
           fusionStart = leadIdx + 1;
           fusionEnd = leadIdx + fusionLeadingSeq.length + framePad5p.length + insSeq.length + fusionTrailingSeq.length;
         }
-      } else {
-        const insIdx = construct.sequence.indexOf(insSeq);
-        if (insIdx !== -1) {
-          fusionStart = insIdx + 1 - framePad5p.length;
-          fusionEnd = insIdx + insSeq.length + fusionTrailingSeq.length;
-        }
+      } else if (Number.isFinite(insertOrigin1)) {
+        fusionStart = insertOrigin1 - framePad5p.length;
+        fusionEnd = insertOrigin1 + insSeq.length - 1 + fusionTrailingSeq.length;
+      }
+    }
+
+    // Determine Gate 1 reading-frame verification targets based on design intent and insert annotations:
+    //  1) Explicit expectedProtein or N/C-terminal fusion sequences -> strict single fusion ORF check
+    //  2) Annotated CDS features in insert (e.g., multi-gene operon or gene with upstream/downstream flanks)
+    //     -> verify each CDS independently in its own coordinates and strand
+    //  3) Unannotated raw DNA sequence -> verify single ORF only if it looks like a coding sequence
+    //  4) Annotated non-coding genomic region (0 CDS) -> skip frame-0 translation
+    const hasExplicitFusionOrProtein = Boolean(expectedProtein || fusionLeadingSeq || fusionTrailingSeq);
+    let verifyFusionStart = null;
+    let verifyFusionEnd = null;
+    let cdsTargets = null;
+
+    if (hasExplicitFusionOrProtein) {
+      verifyFusionStart = fusionStart;
+      verifyFusionEnd = fusionEnd;
+    } else {
+      const codingFeatures = this._extractCodingFeatures(insFeatures, insSeq.length);
+      if (codingFeatures.length > 0 && Number.isFinite(insertOrigin1)) {
+        cdsTargets = codingFeatures.map(f => ({
+          name: f.name,
+          cdsStart: insertOrigin1 + f.start - 1,
+          cdsEnd: insertOrigin1 + f.end - 1,
+          strand: f.strand,
+        }));
+      } else if (
+        insSourceType !== 'region' &&
+        goal !== 'knockout' &&
+        this._looksLikeSingleCds(insSeq) &&
+        Number.isFinite(insertOrigin1)
+      ) {
+        cdsTargets = [
+          {
+            name: insName,
+            cdsStart: insertOrigin1 - framePad5p.length,
+            cdsEnd: insertOrigin1 + insSeq.length - 1,
+            strand: 1,
+          },
+        ];
       }
     }
 
@@ -693,8 +786,9 @@ class ClosedLoopRefiner {
       pcrResult,
       expectedTopology: 'circular',
       expectedProtein,
-      fusionCdsStart: fusionStart,
-      fusionCdsEnd: fusionEnd,
+      fusionCdsStart: verifyFusionStart,
+      fusionCdsEnd: verifyFusionEnd,
+      cdsTargets,
       enzymes: method === 'restriction_insertion' ? state.enzymes : [state.ggEnzyme],
       database: db,
     });
@@ -770,6 +864,8 @@ class ClosedLoopRefiner {
   static _applyFeedbackRepair({
     diagnostics,
     state,
+    insFeatures = [],
+    insSourceType = null,
     candidateEnzymePairs,
     fallbackGgEnzymes,
     allowDomestication,
@@ -784,6 +880,21 @@ class ClosedLoopRefiner {
     let changed = false;
     const codes = new Set(diagnostics.map(d => d.code));
 
+    const resolveDomesticationOptions = () => {
+      const codingFeatures = this._extractCodingFeatures(insFeatures, state.workingInsertSeq.length);
+      if (codingFeatures.length > 0) {
+        return { host, database: db, cdsFeatures: codingFeatures };
+      }
+      if (
+        insSourceType === 'region' ||
+        (!state.hasExplicitFusionOrProtein && !this._looksLikeSingleCds(state.workingInsertSeq))
+      ) {
+        // Never mutate non-coding regions as frame-0 codons
+        return { host, database: db, cdsFeatures: [] };
+      }
+      return { host, database: db };
+    };
+
     // 1. Frameshift repair (exact deterministic nucleotide padding)
     if (codes.has('FRAMESHIFT_AT_JUNCTION')) {
       const diag = diagnostics.find(d => d.code === 'FRAMESHIFT_AT_JUNCTION');
@@ -796,9 +907,15 @@ class ClosedLoopRefiner {
       }
     }
 
-    // 2. Premature stop codon in C-terminal fusion -> strip native stop codon
-    if (codes.has('PREMATURE_STOP_CODON') && !state.stripStopCodon) {
-      if (/^(TAA|TAG|TGA)$/.test(state.workingInsertSeq.slice(-3))) {
+    // 2. Premature stop codon in C-terminal fusion -> strip native terminal stop codon only
+    if (codes.has('PREMATURE_STOP_CODON') && !state.stripStopCodon && state.isCtermFusion) {
+      const diag = diagnostics.find(d => d.code === 'PREMATURE_STOP_CODON');
+      const stopIdx = diag?.data?.prematureStopCodonIndex;
+      const expectedTerminalCodonIdx = Math.floor(
+        ((state.fusionLeadingLength || 0) + state.framePad5p.length + state.workingInsertSeq.length) / 3
+      );
+      const stopIsAtInsertEnd = !Number.isFinite(stopIdx) || stopIdx === expectedTerminalCodonIdx;
+      if (stopIsAtInsertEnd && /^(TAA|TAG|TGA)$/.test(state.workingInsertSeq.slice(-3))) {
         state.stripStopCodon = true;
         actionsTaken.push('Stripped native terminal stop codon from insert to preserve fusion ORF.');
         changed = true;
@@ -815,7 +932,11 @@ class ClosedLoopRefiner {
           actionsTaken.push(`Switched restriction enzymes to ${state.enzymes.join(' + ')}.`);
           changed = true;
         } else if (allowDomestication && codes.has('INTERNAL_ENZYME_SITE')) {
-          const dom = Planner.domesticateSequence(state.workingInsertSeq, state.enzymes, { host, database: db });
+          const dom = Planner.domesticateSequence(
+            state.workingInsertSeq,
+            state.enzymes,
+            resolveDomesticationOptions()
+          );
           if (dom.success && dom.mutationCount > 0) {
             state.workingInsertSeq = dom.domesticatedSequence;
             state.domesticationLog.push(...dom.mutations);
@@ -840,7 +961,11 @@ class ClosedLoopRefiner {
     // 4. Golden Gate internal/residual sites & overhang fidelity
     if (codes.has('INTERNAL_TYPE_IIS_SITE') || codes.has('RESIDUAL_TYPE_IIS_SITE')) {
       if (allowDomestication) {
-        const dom = Planner.domesticateSequence(state.workingInsertSeq, [state.ggEnzyme], { host, database: db });
+        const dom = Planner.domesticateSequence(
+          state.workingInsertSeq,
+          [state.ggEnzyme],
+          resolveDomesticationOptions()
+        );
         if (dom.success && dom.mutationCount > 0) {
           state.workingInsertSeq = dom.domesticatedSequence;
           state.domesticationLog.push(...dom.mutations);

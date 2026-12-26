@@ -43,6 +43,7 @@ class CloningVerificationEngine {
     fusionCdsStart = null,
     fusionCdsEnd = null,
     fusionStrand = 1,
+    cdsTargets = null,
     enzymes = null,
     diagnosticEnzymes = null,
     database = null,
@@ -87,6 +88,52 @@ class CloningVerificationEngine {
     }
 
     let frameCheck = null;
+    const isCircularConstruct = construct.topology === 'circular';
+    const recordFrameDiagnostics = (check, cdsLabel = null) => {
+      if (check.valid) return;
+      g1Issues.push('translation_invalid');
+      const labelPrefix = cdsLabel ? ` in CDS "${cdsLabel}"` : '';
+      const extraData = cdsLabel ? { cdsName: cdsLabel } : {};
+      if (check.detectedFrameOffset > 0) {
+        addDiag(
+          'FRAMESHIFT_AT_JUNCTION',
+          'G1_structure_and_frame',
+          'fail',
+          `Target protein${labelPrefix} is out of frame (+${check.detectedFrameOffset} nt shift); insert ${check.suggestedPadBp} bp at the 5′ junction to restore reading frame.`,
+          `Add ${check.suggestedPadBp} bp frame pad at 5′ junction.`,
+          {
+            ...extraData,
+            detectedFrameOffset: check.detectedFrameOffset,
+            suggestedPadBp: check.suggestedPadBp,
+          }
+        );
+      } else if (check.hasPrematureStop) {
+        addDiag(
+          'PREMATURE_STOP_CODON',
+          'G1_structure_and_frame',
+          'fail',
+          `Premature internal stop codon${labelPrefix} at amino acid #${check.prematureStopCodonIndex}.`,
+          'Strip native stop codon before C-terminal fusion tag or fix junction codon.',
+          {
+            ...extraData,
+            prematureStopCodonIndex: check.prematureStopCodonIndex,
+          }
+        );
+      } else {
+        addDiag(
+          'PROTEIN_MISMATCH',
+          'G1_structure_and_frame',
+          'fail',
+          `Translated construct sequence${labelPrefix} does not match the expected protein.`,
+          'Inspect junction bases, orientation, and coding sequence boundaries.',
+          {
+            ...extraData,
+            translatedPreview: check.translatedPreview,
+          }
+        );
+      }
+    };
+
     if (expectedProtein || (Number.isFinite(fusionCdsStart) && Number.isFinite(fusionCdsEnd))) {
       const targetStart = Number.isFinite(fusionCdsStart)
         ? fusionCdsStart
@@ -99,43 +146,61 @@ class CloningVerificationEngine {
         cdsStart: targetStart,
         cdsEnd: targetEnd,
         strand: fusionStrand,
+        circular: isCircularConstruct,
       });
-
-      if (!frameCheck.valid) {
-        g1Issues.push('translation_invalid');
-        if (frameCheck.detectedFrameOffset > 0) {
-          addDiag(
-            'FRAMESHIFT_AT_JUNCTION',
-            'G1_structure_and_frame',
-            'fail',
-            `Target protein is out of frame (+${frameCheck.detectedFrameOffset} nt shift); insert ${frameCheck.suggestedPadBp} bp at the 5′ junction to restore reading frame.`,
-            `Add ${frameCheck.suggestedPadBp} bp frame pad at 5′ junction.`,
-            {
-              detectedFrameOffset: frameCheck.detectedFrameOffset,
-              suggestedPadBp: frameCheck.suggestedPadBp,
-            }
-          );
-        } else if (frameCheck.hasPrematureStop) {
-          addDiag(
-            'PREMATURE_STOP_CODON',
-            'G1_structure_and_frame',
-            'fail',
-            `Premature internal stop codon at amino acid #${frameCheck.prematureStopCodonIndex}.`,
-            'Strip native stop codon before C-terminal fusion tag or fix junction codon.',
-            { prematureStopCodonIndex: frameCheck.prematureStopCodonIndex }
-          );
-        } else {
-          addDiag(
-            'PROTEIN_MISMATCH',
-            'G1_structure_and_frame',
-            'fail',
-            'Translated construct sequence does not match the expected protein.',
-            'Inspect junction bases, orientation, and coding sequence boundaries.',
-            { translatedPreview: frameCheck.translatedPreview }
-          );
-        }
+      recordFrameDiagnostics(frameCheck);
+    } else if (Array.isArray(cdsTargets) && cdsTargets.length > 0) {
+      const validTargets = cdsTargets.filter(
+        t => t && Number.isFinite(Number(t.cdsStart)) && Number.isFinite(Number(t.cdsEnd))
+      );
+      if (validTargets.length === 1) {
+        const t = validTargets[0];
+        frameCheck = {
+          cdsName: t.name || 'CDS',
+          ...Planner.verifyTranslationFrame(construct.sequence, {
+            cdsStart: Number(t.cdsStart),
+            cdsEnd: Number(t.cdsEnd),
+            strand: t.strand === -1 || t.strand === '-' ? -1 : 1,
+            circular: isCircularConstruct,
+          }),
+        };
+        recordFrameDiagnostics(frameCheck, t.name || null);
+      } else if (validTargets.length > 1) {
+        const cdsChecks = validTargets.map((t, idx) => {
+          const name = t.name || `CDS_${idx + 1}`;
+          const res = Planner.verifyTranslationFrame(construct.sequence, {
+            cdsStart: Number(t.cdsStart),
+            cdsEnd: Number(t.cdsEnd),
+            strand: t.strand === -1 || t.strand === '-' ? -1 : 1,
+            circular: isCircularConstruct,
+          });
+          recordFrameDiagnostics(res, name);
+          return {
+            name,
+            cdsStart: Number(t.cdsStart),
+            cdsEnd: Number(t.cdsEnd),
+            strand: t.strand === -1 || t.strand === '-' ? -1 : 1,
+            ...res,
+          };
+        });
+        frameCheck = {
+          mode: 'multi_cds',
+          valid: cdsChecks.every(c => c.valid),
+          cdsCount: cdsChecks.length,
+          cdsChecks,
+          translatedLength: cdsChecks.reduce((sum, c) => sum + (c.translatedLength || 0), 0),
+          startsWithMet: cdsChecks.every(c => c.startsWithMet),
+          endsWithStop: cdsChecks.every(c => c.endsWithStop),
+          hasPrematureStop: cdsChecks.some(c => c.hasPrematureStop),
+        };
       }
     }
+
+    const frameSummary = !frameCheck
+      ? ''
+      : frameCheck.mode === 'multi_cds'
+        ? ` · ${frameCheck.cdsCount} CDS verified (${frameCheck.cdsChecks.map(c => `${c.name} ${c.translatedLength} aa`).join(', ')})`
+        : ` · ORF verified (${frameCheck.translatedLength} aa)`;
 
     checks.push({
       gate: 'G1_structure_and_frame',
@@ -143,9 +208,8 @@ class CloningVerificationEngine {
       status: g1Issues.length === 0 ? 'pass' : 'fail',
       summary:
         g1Issues.length === 0
-          ? `${constructLength.toLocaleString()} bp ${construct.topology}` +
-            (frameCheck ? ` · ORF verified (${frameCheck.translatedLength} aa)` : '')
-          : `Failed: ${g1Issues.join(', ')}`,
+          ? `${constructLength.toLocaleString()} bp ${construct.topology}${frameSummary}`
+          : `Failed: ${[...new Set(g1Issues)].join(', ')}`,
       metrics: { length: constructLength, topology: construct.topology, frameCheck },
     });
 
