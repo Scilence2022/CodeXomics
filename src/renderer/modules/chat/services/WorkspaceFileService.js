@@ -139,6 +139,256 @@ class WorkspaceFileService {
     }
   }
 
+  static _extractMarkdownHeadingTitle(content) {
+    if (typeof content !== 'string') return null;
+    const match = content.match(/^\s*#\s+(.+?)\s*#*$/m);
+    if (!match) return null;
+    const heading = match[1].replace(/[*_`~]/g, '').trim();
+    return heading ? heading.slice(0, 120) : null;
+  }
+
+  static _sanitizeMarkdownFileName(rawName, fallbackBase = 'report') {
+    const withoutControlChars = Array.from(String(rawName || ''), ch => (ch.codePointAt(0) < 32 ? ' ' : ch)).join('');
+    const cleaned = withoutControlChars
+      .replace(/[<>:"/\\|?*]+/g, ' ')
+      .replace(/\s+/g, '_')
+      .replace(/^\.+/, '')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const stem = (cleaned || fallbackBase).slice(0, 120);
+    return /\.(?:md|markdown)$/i.test(stem) ? stem : `${stem}.md`;
+  }
+
+  static _getActiveMarkdownDocumentDirectories(chat) {
+    const docs = Array.isArray(chat?.activeTurnTarget?.documentContext)
+      ? chat.activeTurnTarget.documentContext
+      : [];
+    const activeId = chat?.activeWindowId || null;
+    const markdownDocs = docs.filter(
+      doc => doc && doc.kind === 'markdown' && typeof doc.filePath === 'string' && doc.filePath.trim()
+    );
+    const ordered = [
+      ...markdownDocs.filter(doc => activeId && doc.id === activeId),
+      ...markdownDocs.filter(doc => !activeId || doc.id !== activeId),
+    ];
+    const dirs = [];
+    for (const doc of ordered) {
+      const normalized = doc.filePath.trim().replace(/\\/g, '/');
+      const slash = normalized.lastIndexOf('/');
+      if (slash > 0) {
+        const dir = normalized.slice(0, slash);
+        if (!dirs.includes(dir)) dirs.push(dir);
+      }
+    }
+    return dirs;
+  }
+
+  static async writeMarkdownFile(chat, parameters = {}) {
+    const context = parameters.__executionContext;
+    const signal = context?.signal;
+    const commitNotAfter = context?.commitNotAfter ?? context?.requestDeadline;
+    const assertCanStart = () => {
+      signal?.throwIfAborted();
+      if (Number.isFinite(commitNotAfter) && Date.now() >= commitNotAfter) {
+        throw new Error('The request deadline elapsed before the Markdown file could be written');
+      }
+    };
+
+    try {
+      assertCanStart();
+      const content = parameters.content ?? parameters.markdown;
+      if (typeof content !== 'string' || !content.trim()) {
+        return {
+          success: false,
+          errorCode: 'EMPTY_CONTENT',
+          error: 'Non-empty Markdown content is required',
+          tool: 'write_markdown_file',
+        };
+      }
+
+      const rawFilePath = (parameters.filePath ?? parameters.file_path ?? parameters.path ?? '').toString().trim();
+      const rawFileName = (parameters.filename ?? parameters.fileName ?? parameters.file_name ?? '').toString().trim();
+      const rawDirectory = (
+        parameters.directory ??
+        parameters.destinationPath ??
+        parameters.destination_path ??
+        ''
+      )
+        .toString()
+        .trim();
+      const explicitTitle =
+        typeof parameters.title === 'string' && parameters.title.trim() ? parameters.title.trim() : null;
+      const openInTab =
+        parameters.openInTab !== undefined
+          ? Boolean(parameters.openInTab)
+          : parameters.open_in_tab !== undefined
+            ? Boolean(parameters.open_in_tab)
+            : true;
+      const openInWindow = Boolean(parameters.openInWindow ?? parameters.open_in_window ?? false);
+      const overwrite = Boolean(parameters.overwrite);
+
+      const pathModule = WorkspaceFileService.getPathModule();
+      const isAbsolutePath = p =>
+        typeof pathModule?.isAbsolute === 'function'
+          ? pathModule.isAbsolute(p)
+          : /^(?:\/|[A-Za-z]:[\\/])/.test(String(p || ''));
+
+      const win = typeof window !== 'undefined' ? window : null;
+      let resolvedTargetPath = null;
+
+      if (rawFilePath && isAbsolutePath(rawFilePath)) {
+        resolvedTargetPath = rawFilePath;
+      } else {
+        let relativePart = rawFilePath || rawFileName;
+        if (!relativePart) {
+          const derived = explicitTitle || WorkspaceFileService._extractMarkdownHeadingTitle(content) || 'report';
+          relativePart = WorkspaceFileService._sanitizeMarkdownFileName(derived);
+        } else {
+          if (/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(relativePart)) {
+            return {
+              success: false,
+              errorCode: 'INVALID_PATH',
+              error: 'Relative filePath/filename must not contain parent-directory traversal ("..")',
+              tool: 'write_markdown_file',
+            };
+          }
+          relativePart = relativePart.replace(/^[\\/]+/, '');
+          if (!/\.[a-z0-9]+$/i.test(relativePart)) {
+            relativePart = `${relativePart}.md`;
+          }
+        }
+
+        await chat?.workingDirectoryReady;
+        assertCanStart();
+
+        const siblingDirs = WorkspaceFileService._getActiveMarkdownDocumentDirectories(chat);
+        const candidates = rawDirectory
+          ? [rawDirectory]
+          : [...siblingDirs, chat?.currentWorkingDirectory, chat?.defaultDownloadDirectory];
+
+        let baseDir = null;
+        let reason = 'No approved directory available';
+        for (const candidate of new Set(candidates.filter(Boolean))) {
+          assertCanStart();
+          if (!WorkspaceFileService.isUsablePath(candidate)) {
+            reason = `Invalid directory: ${candidate}`;
+            continue;
+          }
+          if (typeof win?.electronAPI?.approveWorkingDirectory === 'function') {
+            const approval = await win.electronAPI.approveWorkingDirectory(candidate);
+            if (approval?.success) {
+              baseDir = approval.path || candidate;
+              break;
+            }
+            reason = approval?.error || 'Directory is not approved';
+          } else {
+            baseDir = candidate;
+            break;
+          }
+        }
+
+        if (!baseDir) {
+          return {
+            success: false,
+            errorCode: 'INVALID_WORKING_DIRECTORY',
+            sideEffectsOccurred: false,
+            recoverable: true,
+            suggestedTools: ['get_working_directory'],
+            error: `${reason}. Specify an approved filePath or directory before writing the Markdown report.`,
+            tool: 'write_markdown_file',
+          };
+        }
+
+        resolvedTargetPath =
+          typeof pathModule?.resolve === 'function'
+            ? pathModule.resolve(baseDir, relativePart)
+            : `${baseDir.replace(/[\\/]+$/, '')}/${relativePart.replace(/^[\\/]+/, '')}`;
+      }
+
+      assertCanStart();
+      const electronAPI = win?.electronAPI;
+      const ipcRenderer = win?.ipcRenderer;
+      const writer =
+        electronAPI?.writeMarkdownFile ||
+        (ipcRenderer && (options => ipcRenderer.invoke('write-markdown-file', options)));
+      if (!writer) {
+        throw new Error('Markdown writer IPC bridge is unavailable');
+      }
+
+      const writeResult = await writer({
+        filePath: resolvedTargetPath,
+        content,
+        overwrite,
+        commitNotAfter,
+      });
+
+      if (!writeResult?.success) {
+        return {
+          ...writeResult,
+          success: false,
+          error: writeResult?.error || 'Failed to write Markdown file',
+          tool: 'write_markdown_file',
+        };
+      }
+
+      const savedPath = writeResult.filePath || resolvedTargetPath;
+      const savedName = writeResult.fileName || savedPath.split(/[\\/]/).pop();
+      const viewerTitle =
+        explicitTitle || WorkspaceFileService._extractMarkdownHeadingTitle(content) || savedName;
+
+      let openedInTab = false;
+      let viewerResult = null;
+      let openError = null;
+
+      if (openInTab) {
+        const opener =
+          electronAPI?.openMarkdownViewer ||
+          (ipcRenderer && (options => ipcRenderer.invoke('open-markdown-viewer', options)));
+        if (opener) {
+          try {
+            viewerResult = await opener({
+              filePath: savedPath,
+              title: viewerTitle,
+              openInWindow,
+            });
+            openedInTab = Boolean(viewerResult?.success);
+            if (!openedInTab && viewerResult?.error) {
+              openError = viewerResult.error;
+            }
+          } catch (error) {
+            openedInTab = false;
+            openError = error.message;
+          }
+        }
+      }
+
+      return {
+        success: true,
+        message: openedInTab
+          ? `Saved Markdown report to ${savedPath} and opened it in a viewer tab`
+          : `Saved Markdown report to ${savedPath}`,
+        filePath: savedPath,
+        fileName: savedName,
+        fileSize: writeResult.fileSize,
+        overwritten: Boolean(writeResult.overwritten),
+        openedInTab,
+        ...(viewerResult?.windowTitle ? { windowTitle: viewerResult.windowTitle } : {}),
+        ...(viewerResult?.documentId !== undefined ? { documentId: viewerResult.documentId } : {}),
+        ...(viewerResult?.contextId ? { contextId: viewerResult.contextId } : {}),
+        ...(openError ? { openError } : {}),
+        tool: 'write_markdown_file',
+      };
+    } catch (error) {
+      signal?.throwIfAborted();
+      console.error('❌ [WorkspaceFileService] writeMarkdownFile failed:', error);
+      return {
+        success: false,
+        error: error.message,
+        tool: 'write_markdown_file',
+      };
+    }
+  }
+
   static async readDocument(parameters = {}) {
     try {
       const electronAPI = typeof window !== 'undefined' ? window.electronAPI : null;

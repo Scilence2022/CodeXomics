@@ -83,6 +83,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
     'Controlled visual-assisted UI interaction tool for plugins and custom widgets; suppressed during benchmark runs by design and covered by visual-perception unit tests.',
   read_document:
     'Requires a real multi-format document (PDF/DOCX/XLSX/PPTX) on disk; parsing is covered by document-reader unit tests.',
+  write_markdown_file:
+    'Writes local Markdown report files and opens workspace viewer tabs; path authorization, overwrite protection, and tab rendering are covered by write-markdown-file unit tests.',
   // Autonomous molecular cloning closed-loop tools covered by cloning-closed-loop & cloning-operations suites.
   check_primer_dimer:
     'Primer dimer thermodynamic QC tool covered by primer-thermodynamics and cloning-closed-loop unit tests.',

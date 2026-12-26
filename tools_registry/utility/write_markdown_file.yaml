@@ -1,0 +1,117 @@
+# write_markdown_file.yaml
+name: 'write_markdown_file'
+version: '1.0.0'
+description: 'Write or save a Markdown (.md / .markdown) report, translated report, summary, or note to an approved local directory and optionally open it immediately in a new workspace Markdown reader tab (default openInTab=true). When a relative filename is given while a Markdown report tab is open, defaults to saving beside that report so relative image links (such as ./construct_gel.svg) continue to render. Refuses to overwrite an existing file unless overwrite=true.'
+category: 'utility'
+mcp_auto_expose: true
+keywords:
+  [
+    'write',
+    'create',
+    'save',
+    'generate',
+    'export',
+    'markdown',
+    'md',
+    'report',
+    'document',
+    'file',
+    'translate',
+    'translation',
+    'summary',
+    'protocol',
+    'notes',
+    'open',
+    '写入',
+    '创建',
+    '保存',
+    '另存',
+    '生成',
+    '报告',
+    '中文报告',
+    '英文报告',
+    '实验报告',
+    '实验设计报告',
+    '文档',
+    '翻译',
+    '打开报告',
+  ]
+priority: 2
+
+# Tool execution metadata
+execution:
+  type: 'client'
+  timeout: 15000
+  retries: 1
+  requires_auth: false
+
+# Input parameters (JSON Schema format)
+parameters:
+  type: 'object'
+  properties:
+    content:
+      type: 'string'
+      description: 'Full Markdown content to write to the file. Preserve relative image references (for example ![Gel](./pBR322-dapA_gel.svg)) when saving a translated or derived report in the same directory.'
+      required: true
+    filePath:
+      type: 'string'
+      description: 'Target path for the .md/.markdown file. May be an absolute path in an approved directory or a relative filename (resolved beside the active Markdown report tab, or in the current working directory).'
+      required: false
+    filename:
+      type: 'string'
+      description: 'Optional filename (e.g. "pBR322-dapA_cloning_report_zh.md") when omitting filePath or specifying directory separately. Automatically appends .md if no extension is provided.'
+      required: false
+    directory:
+      type: 'string'
+      description: 'Optional approved target directory when using a relative filePath or filename. Defaults to the active Markdown report directory (if open), then the current working directory.'
+      required: false
+    title:
+      type: 'string'
+      description: 'Optional custom title for the workspace Markdown reader tab or window. Defaults to the first # heading in content or the filename.'
+      required: false
+    openInTab:
+      type: 'boolean'
+      default: true
+      description: 'Automatically open the saved Markdown file in a new workspace Markdown reader tab after writing (default true).'
+      required: false
+    openInWindow:
+      type: 'boolean'
+      default: false
+      description: 'Optional. Set true to open in a detached standalone viewer window instead of a workspace tab (only applies when openInTab=true).'
+      required: false
+    overwrite:
+      type: 'boolean'
+      default: false
+      description: 'Whether to overwrite an existing file at the destination path. Defaults to false to protect existing reports from accidental overwrite.'
+      required: false
+  required: ['content']
+
+# High-quality examples for few-shot learning
+sample_usages:
+  - user_query: '翻译为中文，生成一份中文报告然后打开'
+    tool_call: "write_markdown_file(filename='pBR322-dapA_cloning_report_zh.md', title='pBR322-dapA 分子克隆实验设计报告（中文版）', content='# pBR322-dapA 分子克隆实验设计报告\\n...', openInTab=true)"
+    thought: 'User wants a Chinese translation of the open report saved as a new Markdown file and opened in a tab. Saving with a _zh.md filename in the same folder preserves the original report and relative SVG links.'
+    expected_result: 'The Chinese Markdown report is saved to disk and opened in a new workspace Markdown reader tab'
+  - user_query: 'Save this analysis summary to /path/to/reports/summary.md and open it'
+    tool_call: "write_markdown_file(filePath='/path/to/reports/summary.md', title='Analysis Summary', content='# Analysis Summary\\n...', openInTab=true)"
+    thought: 'Write the Markdown summary to the requested path and open it in a workspace Markdown reader tab.'
+    expected_result: 'summary.md is saved and displayed in a new workspace tab'
+  - user_query: 'Overwrite /path/to/reports/notes.md with the updated protocol without opening it'
+    tool_call: "write_markdown_file(filePath='/path/to/reports/notes.md', content='# Updated Protocol\\n...', overwrite=true, openInTab=false)"
+    thought: 'User explicitly asked to overwrite an existing Markdown file without opening the viewer.'
+    expected_result: 'notes.md is overwritten on disk and not opened in a new tab'
+
+# Tool relationships and dependencies
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances: ['read_document', 'view_markdown_file', 'export_cloning_protocol']
+  alternatives: []
+
+# Performance and usage statistics
+metadata:
+  usage_count: 0
+  success_rate: 0.0
+  avg_execution_time: 600
+  last_used: null
+  tags: ['markdown', 'report', 'writer', 'document', 'utility']

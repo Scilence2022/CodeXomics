@@ -438,6 +438,13 @@ class BuiltInToolsIntegration {
       priority: 2,
     });
 
+    this.builtInToolsMap.set('write_markdown_file', {
+      method: 'writeMarkdownFile',
+      category: 'utility',
+      type: 'built-in',
+      priority: 2,
+    });
+
     this.builtInToolsMap.set('read_document', {
       method: 'readDocument',
       category: 'utility',
@@ -1984,6 +1991,23 @@ class BuiltInToolsIntegration {
         name: 'view_markdown_file',
         confidence: 0.9,
         reason: 'Markdown file viewing keywords detected',
+      });
+    }
+
+    // Check for write_markdown_file patterns (creating/saving/translating Markdown reports or notes)
+    if (
+      /\b(write|create|save|generate|export|translate)\s+.*?\b(markdown|\.md\b|reports?|documents?|notes?|summary|protocol)\b/i.test(
+        query
+      ) ||
+      /\b(markdown|\.md\b|reports?)\s+.*?\b(write|create|save|generate|export|translate|file)\b/i.test(query) ||
+      /(写|写入|生成|创建|保存|另存|导出|翻译).{0,24}(markdown|\.md\b|中文报告|英文报告|实验报告|实验设计报告|分析报告|总结报告|报告|文档)/i.test(
+        query
+      )
+    ) {
+      relevantTools.push({
+        name: 'write_markdown_file',
+        confidence: 0.93,
+        reason: 'Markdown report or document writing keywords detected',
       });
     }
 
