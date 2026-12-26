@@ -26,6 +26,56 @@ async function validatePdf(bytes) {
   }
 }
 
+const MARKDOWN_IMAGE_MIME = Object.freeze({
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+});
+const MAX_MARKDOWN_EMBEDDED_IMAGE_BYTES = 5 * 1024 * 1024;
+
+function resolveLocalMarkdownImages(app, markdownContent, markdownFilePath) {
+  const resolvedImages = {};
+  if (!markdownContent || !markdownFilePath) return resolvedImages;
+  const baseDir = path.resolve(path.dirname(markdownFilePath));
+  const imagePattern = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+"[^"]*")?\s*\)/g;
+  let match;
+  while ((match = imagePattern.exec(markdownContent)) !== null) {
+    const rawRef = match[1].replace(/^<|>$/g, '').trim();
+    if (!rawRef || /^(?:https?:|data:|blob:|file:|#|\/)/i.test(rawRef)) continue;
+    if (Object.prototype.hasOwnProperty.call(resolvedImages, rawRef)) continue;
+    let decodedRef = rawRef;
+    try {
+      decodedRef = decodeURIComponent(rawRef);
+    } catch {
+      decodedRef = rawRef;
+    }
+    const ext = path.extname(decodedRef).toLowerCase();
+    const mime = MARKDOWN_IMAGE_MIME[ext];
+    if (!mime) continue;
+    const candidatePath = path.resolve(baseDir, decodedRef);
+    // Strict containment within the markdown document's own directory subtree.
+    const rel = path.relative(baseDir, candidatePath);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    try {
+      const safeImagePath = assertAllowedFileAccess(app, candidatePath, {
+        operation: 'load markdown embedded image',
+        mustExist: true,
+        allowedRoots: [baseDir],
+      });
+      const stat = fs.statSync(safeImagePath);
+      if (!stat.isFile() || stat.size > MAX_MARKDOWN_EMBEDDED_IMAGE_BYTES) continue;
+      const bytes = fs.readFileSync(safeImagePath);
+      resolvedImages[rawRef] = `data:${mime};base64,${bytes.toString('base64')}`;
+    } catch {
+      // Skip missing or disallowed local image references safely.
+    }
+  }
+  return resolvedImages;
+}
+
 function registerDownloadsIpcHandlers({
   ipcMain,
   app,
@@ -33,6 +83,7 @@ function registerDownloadsIpcHandlers({
   assertWriteDeadline,
   withFileWriteLock,
   BrowserWindow,
+  workspaceHostManager = null,
 }) {
   const downloadsBySender = new WeakMap();
 
@@ -189,44 +240,88 @@ function registerDownloadsIpcHandlers({
   });
 
   /**
-   * Open a markdown file in a dedicated viewer window
+   * Open a markdown file (or inline markdown content) in a new workspace tab,
+   * falling back to a dedicated viewer window when no workspace host is active
+   * or when options.openInWindow === true.
    */
-  ipcMain.handle('open-markdown-viewer', async (event, options) => {
-    const { filePath, title } = options;
+  ipcMain.handle('open-markdown-viewer', async (event, options = {}) => {
+    const { filePath, content: inlineContent, title, openInWindow = false } = options || {};
 
     try {
-      const safeFilePath = assertAllowedFileAccess(app, filePath, {
-        operation: 'open markdown viewer',
-        mustExist: true,
-        allowedRoots: [app.getAppPath(), ...getDefaultWritableRoots(app)],
-      });
-      console.log(`[Markdown Viewer] Opening: ${safeFilePath}`);
+      let content = '';
+      let safeFilePath = null;
+      let fileName = null;
+      let resolvedImages = {};
 
-      // Validate file path
-      if (!safeFilePath || typeof safeFilePath !== 'string') {
-        return { success: false, error: 'Invalid file path provided' };
+      if (filePath) {
+        safeFilePath = assertAllowedFileAccess(app, filePath, {
+          operation: 'open markdown viewer',
+          mustExist: true,
+          allowedRoots: [app.getAppPath(), ...getDefaultWritableRoots(app)],
+        });
+        console.log(`[Markdown Viewer] Opening: ${safeFilePath}`);
+
+        if (!safeFilePath || typeof safeFilePath !== 'string') {
+          return { success: false, error: 'Invalid file path provided' };
+        }
+        if (!fs.existsSync(safeFilePath)) {
+          return { success: false, error: `File not found: ${safeFilePath}` };
+        }
+
+        const ext = path.extname(safeFilePath).toLowerCase();
+        if (ext !== '.md' && ext !== '.markdown') {
+          console.warn(`[Markdown Viewer] File is not a markdown file: ${ext}`);
+        }
+
+        content = fs.readFileSync(safeFilePath, 'utf8');
+        fileName = path.basename(safeFilePath);
+        resolvedImages = resolveLocalMarkdownImages(app, content, safeFilePath);
+      } else if (typeof inlineContent === 'string' && inlineContent.trim()) {
+        content = inlineContent;
+        fileName = (title ? String(title).replace(/[^a-zA-Z0-9._-]+/g, '_') : 'report') + '.md';
+      } else {
+        return { success: false, error: 'filePath or content is required' };
       }
 
-      // Check if file exists
-      if (!fs.existsSync(safeFilePath)) {
-        return { success: false, error: `File not found: ${safeFilePath}` };
-      }
-
-      // Check file extension
-      const ext = path.extname(safeFilePath).toLowerCase();
-      if (ext !== '.md' && ext !== '.markdown') {
-        console.warn(`[Markdown Viewer] File is not a markdown file: ${ext}`);
-      }
-
-      // Read the file content
-      const content = fs.readFileSync(safeFilePath, 'utf8');
-      const fileName = path.basename(safeFilePath);
       const windowTitle = title || `${fileName} - Markdown Viewer`;
+      const htmlPath = path.join(__dirname, '..', 'markdown-viewer.html');
+      const payload = {
+        content,
+        filePath: safeFilePath || '',
+        fileName,
+        title,
+        resolvedImages,
+      };
 
-      // Create viewer window
+      // Prefer opening inside the workspace tab bar so experimental design
+      // reports sit cleanly alongside genome/plasmid tabs.
+      if (!openInWindow && typeof workspaceHostManager?.openMarkdownTab === 'function') {
+        const tabInfo = await workspaceHostManager.openMarkdownTab({
+          sender: event?.sender,
+          title: title || fileName,
+          webPreferences: createSecureWebPreferences(),
+          htmlPath,
+          payload,
+        });
+        if (tabInfo) {
+          console.log(`[Markdown Viewer] Workspace tab opened for: ${fileName} (doc ${tabInfo.documentId})`);
+          return {
+            success: true,
+            openedInTab: true,
+            documentId: tabInfo.documentId,
+            contextId: tabInfo.contextId,
+            workspaceId: tabInfo.workspaceId,
+            filePath: filePath || safeFilePath || null,
+            fileName,
+            windowTitle: tabInfo.title || windowTitle,
+          };
+        }
+      }
+
+      // Standalone window fallback
       const viewerWindow = new BrowserWindow({
-        width: 900,
-        height: 700,
+        width: 980,
+        height: 760,
         webPreferences: createSecureWebPreferences(),
         title: windowTitle,
         icon: path.join(__dirname, '..', 'assets', 'icon.png'),
@@ -236,29 +331,24 @@ function registerDownloadsIpcHandlers({
         show: false,
       });
 
-      // Send markdown content once window is ready
       viewerWindow.webContents.on('did-finish-load', () => {
-        viewerWindow.webContents.send('load-markdown', {
-          content: content,
-          filePath: safeFilePath,
-          fileName: fileName,
-          title,
-        });
+        viewerWindow.webContents.send('load-markdown', payload);
       });
 
       viewerWindow.once('ready-to-show', () => {
         viewerWindow.show();
       });
 
-      await viewerWindow.loadFile(path.join(__dirname, '..', 'markdown-viewer.html'));
+      await viewerWindow.loadFile(htmlPath);
 
       console.log(`[Markdown Viewer] Window opened for: ${fileName}`);
 
       return {
         success: true,
-        filePath: filePath,
-        fileName: fileName,
-        windowTitle: windowTitle,
+        openedInTab: false,
+        filePath: filePath || safeFilePath || null,
+        fileName,
+        windowTitle,
       };
     } catch (error) {
       console.error(`[Markdown Viewer] Error:`, error);

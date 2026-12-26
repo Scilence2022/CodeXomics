@@ -82,7 +82,7 @@ class UtilityTools {
       view_markdown_file: {
         name: 'view_markdown_file',
         description:
-          'Open and view a markdown (.md) file in a dedicated viewer window with proper rendering. Use this to display markdown reports, documentation, or any .md files.',
+          'Open and view a markdown (.md) file or experimental report in a new workspace Markdown reader tab (with syntax highlighting, tables, embedded SVG/PNG figures, Print/PDF, and HTML export). Falls back to a standalone window when no workspace host is active or when openInWindow=true.',
         parameters: {
           type: 'object',
           properties: {
@@ -92,7 +92,11 @@ class UtilityTools {
             },
             title: {
               type: 'string',
-              description: 'Custom window title for the viewer. If not provided, uses the filename.',
+              description: 'Custom title for the viewer tab or window. If not provided, uses the filename.',
+            },
+            openInWindow: {
+              type: 'boolean',
+              description: 'Optional. Set true to open in a detached standalone window instead of a new workspace tab.',
             },
           },
           required: ['filePath'],

@@ -255,20 +255,43 @@
         accent-color: var(--primary-color);
       }
 
+      /* Embedded workspace document tab mode: toolbar stays non-draggable under the host tab bar */
+      body.workspace-document .toolbar {
+        -webkit-app-region: no-drag;
+      }
+
       /* Tables */
+      .table-wrap {
+        width: 100%;
+        overflow-x: auto;
+        margin: 1em 0;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+      }
+
       table {
         border-collapse: collapse;
         width: 100%;
-        margin: 1em 0;
-        overflow-x: auto;
-        display: block;
+        margin: 0;
+        font-size: 0.92em;
       }
 
       th,
       td {
-        border: 1px solid var(--border-color);
-        padding: 10px 14px;
+        border-bottom: 1px solid var(--border-color);
+        border-right: 1px solid var(--border-color);
+        padding: 9px 12px;
         text-align: left;
+        vertical-align: top;
+      }
+
+      th:last-child,
+      td:last-child {
+        border-right: none;
+      }
+
+      tr:last-child td {
+        border-bottom: none;
       }
 
       th {
@@ -281,12 +304,33 @@
         background-color: var(--bg-secondary);
       }
 
-      /* Images */
+      /* Images & Scientific Figures (including embedded diagnostic gel SVG) */
       img {
         max-width: 100%;
         height: auto;
         border-radius: var(--radius-md);
-        margin: 1em 0;
+        margin: 0.75em auto;
+        display: block;
+      }
+
+      figure.report-figure {
+        margin: 1.4em 0;
+        padding: 14px;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        text-align: center;
+      }
+
+      figure.report-figure img {
+        margin: 0 auto;
+        box-shadow: var(--shadow-sm);
+      }
+
+      figure.report-figure figcaption {
+        margin-top: 10px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
       }
 
       /* Horizontal rule */
@@ -372,6 +416,7 @@
     <div class="toolbar">
       <span class="toolbar-title" id="title" data-i18n-copy>Markdown Viewer</span>
       <div class="toolbar-actions">
+        <button class="toolbar-btn" onclick="exportHtmlReport()" data-i18n-copy>Export HTML</button>
         <button class="toolbar-btn" onclick="printDocument()" data-i18n-copy>Print</button>
         <button class="toolbar-btn" onclick="copyToClipboard()" data-i18n-copy>Copy Raw</button>
       </div>
@@ -384,6 +429,58 @@
     <script>
       let rawMarkdownContent = '';
       let currentFilePath = '';
+      let currentTitle = 'Markdown Viewer';
+
+      if (new URLSearchParams(window.location.search).get('workspaceDocument') === '1') {
+        document.body.classList.add('workspace-document');
+      }
+
+      const SAFE_IMAGE_DATA_URI = /^data:image\/(?:png|jpeg|jpg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/i;
+      const SAFE_URL_URI = /^(?:https?:|mailto:|#|\.\.?\/|[^:\s]+$)/i;
+
+      function sanitizeMarkdownHtml(rawHtml) {
+        return window.DOMPurify.sanitize(rawHtml, {
+          ALLOWED_URI_REGEXP:
+            /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp):|data:image\/(?:png|jpeg|jpg|gif|webp|svg\+xml);base64,|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+        });
+      }
+
+      function applyResolvedImages(container, resolvedImages) {
+        const map = resolvedImages && typeof resolvedImages === 'object' ? resolvedImages : {};
+        container.querySelectorAll('img').forEach(img => {
+          const rawSrc = img.getAttribute('src') || '';
+          const mapped = Object.prototype.hasOwnProperty.call(map, rawSrc) ? map[rawSrc] : null;
+          if (mapped && SAFE_IMAGE_DATA_URI.test(mapped)) {
+            img.setAttribute('src', mapped);
+          } else if (rawSrc && !SAFE_IMAGE_DATA_URI.test(rawSrc) && !SAFE_URL_URI.test(rawSrc)) {
+            img.removeAttribute('src');
+          }
+          // Wrap standalone report images (such as diagnostic gel SVG figures) in a framed figure
+          const parent = img.parentElement;
+          if (parent && parent.tagName === 'P' && parent.childNodes.length === 1 && !parent.closest('figure')) {
+            const figure = document.createElement('figure');
+            figure.className = 'report-figure';
+            const alt = img.getAttribute('alt') || '';
+            parent.replaceWith(figure);
+            figure.appendChild(img);
+            if (alt) {
+              const caption = document.createElement('figcaption');
+              caption.textContent = alt;
+              figure.appendChild(caption);
+            }
+          }
+        });
+      }
+
+      function wrapTables(container) {
+        container.querySelectorAll('table').forEach(table => {
+          if (table.parentElement?.classList.contains('table-wrap')) return;
+          const wrap = document.createElement('div');
+          wrap.className = 'table-wrap';
+          table.parentNode.insertBefore(wrap, table);
+          wrap.appendChild(table);
+        });
+      }
 
       // Configure marked
       if (typeof marked !== 'undefined') {
@@ -418,32 +515,39 @@
       function renderMarkdown(data) {
         rawMarkdownContent = data.content || '';
         currentFilePath = data.filePath || '';
+        currentTitle = data.title || data.fileName || 'Markdown Viewer';
 
         // Update title
         const titleEl = document.getElementById('title');
-        if (data.fileName) {
-          titleEl.textContent = data.title || data.fileName;
+        if (data.fileName || data.title) {
+          titleEl.textContent = currentTitle;
           const documentTitle = document.querySelector('title');
           if (data.title) {
             documentTitle.removeAttribute('data-i18n-copy');
             documentTitle.textContent = data.title;
-          } else window.i18nManager.bindMessage(
-            documentTitle,
-            '{{filename}} - Markdown Viewer',
-            { filename: data.fileName }
-          );
+          } else if (window.i18nManager?.bindMessage) {
+            window.i18nManager.bindMessage(documentTitle, '{{filename}} - Markdown Viewer', {
+              filename: data.fileName,
+            });
+          } else {
+            documentTitle.textContent = currentTitle;
+          }
         }
 
         const contentEl = document.getElementById('content');
 
         if (typeof marked !== 'undefined' && typeof window.DOMPurify !== 'undefined') {
-          // Render markdown to HTML
-          const html = window.DOMPurify.sanitize(marked.parse(rawMarkdownContent));
+          // Render markdown to sanitized HTML
+          const html = sanitizeMarkdownHtml(marked.parse(rawMarkdownContent));
 
           // Add file info footer
-          const fileInfo = currentFilePath ? `<div class="file-info"><span data-i18n-copy>File:</span> ${escapeHtml(currentFilePath)}</div>` : '';
+          const fileInfo = currentFilePath
+            ? `<div class="file-info"><span data-i18n-copy>File:</span> ${escapeHtml(currentFilePath)}</div>`
+            : '';
 
           contentEl.innerHTML = html + fileInfo;
+          applyResolvedImages(contentEl, data.resolvedImages);
+          wrapTables(contentEl);
 
           // Apply syntax highlighting to code blocks
           if (typeof hljs !== 'undefined') {
@@ -455,6 +559,30 @@
           // Fallback: show raw content
           contentEl.innerHTML = `<pre><code>${escapeHtml(rawMarkdownContent)}</code></pre>`;
         }
+      }
+
+      function exportHtmlReport() {
+        const contentEl = document.getElementById('content');
+        if (!contentEl) return;
+        const styleText = Array.from(document.querySelectorAll('style'))
+          .map(s => s.textContent)
+          .join('\n');
+        const safeName = String(currentTitle || 'experimental-report')
+          .replace(/[^a-zA-Z0-9._-]+/g, '_')
+          .replace(/^_+|_+$/g, '');
+        const standalone =
+          `<!doctype html><html lang="en"><head><meta charset="UTF-8" />` +
+          `<title>${escapeHtml(currentTitle)}</title><style>${styleText}\n.toolbar{display:none;}\n.content{padding:36px 40px;}</style>` +
+          `</head><body><div class="content">${contentEl.innerHTML}</div></body></html>`;
+        const blob = new Blob([standalone], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${safeName || 'experimental-report'}.html`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 
       function escapeHtml(text) {

@@ -748,6 +748,7 @@ function registerIpcHandlers(deps) {
     assertWriteDeadline,
     withFileWriteLock,
     BrowserWindow,
+    workspaceHostManager,
   });
   registerMcpIpcHandlers({
     ipcMain,
