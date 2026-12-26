@@ -29,6 +29,7 @@ With Skills:      AI agent → SKILL_REGISTRY.yaml → expert workflow → relia
 .agent/skills/
 ├── SKILL_REGISTRY.yaml          ← Machine-readable index of all skills (start here)
 ├── SKILL_TEMPLATE.md            ← Template for creating new skills
+├── templates/experiments/       ← Inactive category and experiment templates
 ├── molecular_cloning.md
 ├── primer_design.md
 ├── protocol_catalog.md
@@ -113,6 +114,12 @@ agent_notes: |
 - Troubleshooting table
 
 ## Creating New Skills
+
+For a family of related experiments, start with the
+[category and experiment templates](templates/experiments/README.md). Each parent has room
+for shared information and multiple experiment sections with their own protocol references.
+
+For a standalone skill, follow these steps.
 
 1. Copy `SKILL_TEMPLATE.md` and fill in all YAML fields
 2. Add an entry to `SKILL_REGISTRY.yaml`
