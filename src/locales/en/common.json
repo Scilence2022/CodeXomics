@@ -370,6 +370,8 @@
     "toolApprovalCancel": "Cancel",
     "toolApprovalAllow": "Approve once",
     "toolApprovalUnresolved": "The proposed actions depend on unfinished results, so their targets could not be shown for approval. No pending action ran. Retrieve the needed results first, then request the change.",
+    "toolApprovalTimeout": "ChatBox did not open in time for approval. No pending actions ran. Please retry.",
+    "toolApprovalDisplayFailed": "The approval dialog was unavailable. No pending actions ran. Reopen ChatBox and try again.",
     "toolApprovalDeclined": "Approval was not given. These actions were not run.",
     "toolCallsSuppressed": "State-changing calls withheld because the request did not authorize them: {{tools}}",
     "toolTargetBlocked": "A window target was missing or outside the current scope. No calls in this batch ran ({{count}} withheld).",

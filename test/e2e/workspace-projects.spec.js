@@ -461,6 +461,13 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await expect(permission).toBeVisible();
     await expect(permission).toBeEnabled();
     await expect(permission).toHaveValue('risk');
+    const decisions = await chat.evaluate(() => {
+      const cm = window.workspaceChatHost.chatManager;
+      return ['plan_cloning_strategy', 'export_cloning_protocol'].map(tool_name =>
+        cm.getChatToolPermission({ tool_name, parameters: {} })
+      );
+    });
+    expect(decisions).toEqual(['allow', 'ask']);
 
     await start('ChatBox 到左边去。', 'set_panel_layout', { panel: 'chatbox', position: 'left' });
     await finish();
@@ -479,9 +486,19 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await finish();
     await expect(chat.locator('body')).toHaveAttribute('data-side', 'left');
 
+    // A pending approval must reveal even a hidden workspace sidebar.
+    const hidden = await chat.evaluate(() => window.ipcRenderer.invoke('workspace-chat:set-visible', { visible: false }));
+    expect(hidden.chatVisible).toBe(false);
     await start('Save my current view as consent example.', 'save_view_state', { name: 'consent example' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('consent example');
+    const revealed = await chat.evaluate(() => window.ipcRenderer.invoke('workspace-chat:get-state'));
+    expect(revealed.chatVisible).toBe(true);
+    const centered = await dialog.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return Math.abs(rect.top + rect.bottom - innerHeight) < 2 && Math.abs(rect.left + rect.right - innerWidth) < 2;
+    });
+    expect(centered).toBe(true);
     const workflow = chat.locator('#workflowProgressPanel');
     await expect(workflow).toHaveAttribute('data-status', 'awaiting_approval');
     await expect(workflow).toContainText('Review the existing confirmation dialog');
@@ -495,6 +512,17 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await finish();
     await expect(workflow).toHaveAttribute('data-status', 'cancelled');
     await expect(workflow).toContainText('Approval not granted');
+    expect(await stored()).toEqual([]);
+
+    // The action buttons remain visible when parameters exceed the viewport.
+    await start('Save my current view as a long example.', 'save_view_state', { name: 'long example '.repeat(500) });
+    await expect(dialog).toBeVisible();
+    const contents = dialog.locator('.chat-tool-authorization-content');
+    expect(await contents.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+    await expect(dialog.getByRole('button', { name: 'Approve once' })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+    await chat.keyboard.press('Escape');
+    await finish();
     expect(await stored()).toEqual([]);
 
     await start('Save my current view as approved example.', 'save_view_state', { name: 'approved example' });

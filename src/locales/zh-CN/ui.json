@@ -147,6 +147,8 @@
     "Summary reported after execution": "已报告执行后摘要",
     "Incomplete summary": "摘要不完整",
     "Approval required": "需要授权",
+    "Approval prompt timed out": "打开授权提示超时",
+    "Approval dialog unavailable": "无法显示授权窗口",
     "Approval not granted": "未获得授权",
     "Approval target unresolved": "授权目标未确认",
     "Round limit reached": "达到轮次上限",

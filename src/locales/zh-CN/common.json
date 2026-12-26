@@ -370,6 +370,8 @@
     "toolApprovalCancel": "取消",
     "toolApprovalAllow": "仅本次授权",
     "toolApprovalUnresolved": "拟执行的操作依赖尚未得到的结果，无法展示具体对象供您确认。本批次未执行。请先获取所需结果，再请求变更。",
+    "toolApprovalTimeout": "打开聊天面板以显示授权提示时超时。本批次未执行，请重试。",
+    "toolApprovalDisplayFailed": "无法显示授权窗口。本批次未执行，请重新打开聊天面板后重试。",
     "toolApprovalDeclined": "未获得授权，未执行这些操作。",
     "toolCallsSuppressed": "请求未授权以下操作，调用已拦截：{{tools}}",
     "toolTargetBlocked": "缺少窗口目标或目标超出当前范围。本批次未执行任何调用（已拦截 {{count}} 项）。",

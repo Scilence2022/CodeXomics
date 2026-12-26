@@ -153,6 +153,7 @@ class ChatDebugReport {
     ];
     const timestamp = value =>
       typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) ? value : 'unknown';
+    const approvalStatuses = ['not_requested', 'pending', 'approved', 'declined', 'timed_out', 'display_failed', 'unavailable'];
     const stopCodes = [
       'final_response',
       'verified_completion',
@@ -160,6 +161,8 @@ class ChatDebugReport {
       'incomplete_summary',
       'approval_required',
       'approval_declined',
+      'approval_timeout',
+      'approval_display_failed',
       'approval_target_unresolved',
       'round_limit',
       'empty_response',
@@ -216,7 +219,7 @@ class ChatDebugReport {
       'Preference notification observation: ' +
         presentation.label('preferenceNotification', receipt.preferenceObservation?.notification),
       'Approval: ' +
-        pick(receipt.approval?.status, ['not_requested', 'pending', 'approved', 'declined', 'unavailable']) +
+        pick(receipt.approval?.status, approvalStatuses) +
         '; count: ' +
         count(receipt.approval?.count),
       'Scope: ' +
@@ -287,7 +290,7 @@ class ChatDebugReport {
     for (const entry of confirmationEntries) {
       lines.push(
         '  ' +
-          pick(entry?.status, ['not_requested', 'pending', 'approved', 'declined', 'unavailable']) +
+          pick(entry?.status, approvalStatuses) +
           ' · count ' +
           count(entry?.count) +
           ' · observed ' +

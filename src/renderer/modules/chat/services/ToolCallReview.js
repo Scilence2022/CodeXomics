@@ -161,13 +161,14 @@ class ToolCallReview {
   static reviewApproval(tools, signal, originalMessage = '', options = {}) {
     const requests = tools.filter(tool => tool.requiresIntentApproval);
     if (!requests.length) return Promise.resolve(true);
-    if (signal?.aborted || typeof document === 'undefined') return Promise.resolve(false);
+    if (signal?.aborted) return Promise.resolve(false);
+    if (typeof document === 'undefined') return Promise.reject(new Error('No approval UI available'));
 
     const needsWindowTarget = requests.some(tool => tool.confirmWindowTarget);
     const scopedWindows = Array.isArray(options?.scopedWindows)
       ? options.scopedWindows.filter(win => win && typeof win.windowId === 'string' && win.windowId.trim())
       : [];
-    if (needsWindowTarget && !scopedWindows.length) return Promise.resolve(false);
+    if (needsWindowTarget && !scopedWindows.length) return Promise.reject(new Error('No approval targets'));
     const allowedIds = new Set(scopedWindows.map(win => win.windowId));
     const defaultWindowId =
       typeof options?.activeWindowId === 'string' && allowedIds.has(options.activeWindowId)
@@ -178,16 +179,6 @@ class ToolCallReview {
     const dialog = document.createElement('dialog');
     dialog.className = 'chat-tool-authorization';
     dialog.setAttribute('aria-label', translate('toolApprovalTitle', 'Approve proposed tool actions?'));
-    Object.assign(dialog.style, {
-      width: 'min(34rem, calc(100% - 2rem))',
-      maxHeight: '85vh',
-      overflowY: 'auto',
-      padding: '1.25rem',
-      borderRadius: '0.65rem',
-      background: 'var(--bg-primary, #fff)',
-      color: 'var(--text-primary, #182230)',
-      border: '1px solid var(--border-color, #d0d5dd)',
-    });
     const title = document.createElement('h2');
     title.textContent = translate('toolApprovalTitle', 'Approve proposed tool actions?');
     const detail = document.createElement('p');
@@ -195,6 +186,9 @@ class ToolCallReview {
       'toolApprovalDetails',
       'Review these actions. The pending batch will not run unless you approve.'
     );
+    const content = document.createElement('div');
+    content.className = 'chat-tool-authorization-content';
+    content.tabIndex = 0;
     const request = document.createElement('blockquote');
     if (needsWindowTarget) {
       detail.textContent = translate(
@@ -265,7 +259,7 @@ class ToolCallReview {
       list.append(row);
     }
     const actions = document.createElement('div');
-    Object.assign(actions.style, { display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' });
+    actions.className = 'chat-tool-authorization-actions';
     const cancel = document.createElement('button');
     cancel.className = 'btn btn-secondary';
     cancel.textContent = translate('toolApprovalCancel', 'Cancel');
@@ -274,50 +268,75 @@ class ToolCallReview {
     approve.className = 'btn btn-primary';
     approve.textContent = translate('toolApprovalAllow', 'Approve once');
     actions.append(cancel, approve);
-    dialog.append(title, detail);
-    if (request.textContent) dialog.append(request);
-    dialog.append(list, actions);
+    content.append(detail);
+    if (request.textContent) content.append(request);
+    content.append(list);
+    dialog.append(title, content, actions);
 
-    return new Promise(resolve => {
-      const deadline = Date.now() + 30000;
-      const timer = setTimeout(() => finish(false), 30000);
-      const finish = accepted => {
-        clearTimeout(timer);
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const observer = new MutationObserver(() => {
+        if (!dialog.isConnected || !dialog.open) fail();
+      });
+      const finish = (accepted, error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(revealTimer);
+        observer.disconnect();
         signal?.removeEventListener('abort', abort);
         dialog.remove();
-        resolve(accepted && Date.now() < deadline);
+        if (error) reject(error);
+        else resolve(accepted);
       };
+      const fail = () => finish(false, new Error('Approval dialog unavailable'));
+      // Bound the IPC round trip only. A visible card waits for the user.
+      const revealTimer = options.revealWorkspace
+        ? setTimeout(() => finish(false, new DOMException('ChatBox reveal timed out', 'TimeoutError')), 10000)
+        : null;
       const abort = () => finish(false);
-      cancel.addEventListener('click', () => finish(false), { once: true });
+      cancel.addEventListener('click', abort, { once: true });
       approve.addEventListener('click', event => {
-        if (!event.isTrusted) return;
+        if (!event.isTrusted || settled || signal?.aborted || !dialog.isConnected || !dialog.open) return;
         for (const [tool, select] of targetSelectors.entries()) {
           const selectedWindowId = typeof select.value === 'string' ? select.value.trim() : '';
           if (!allowedIds.has(selectedWindowId)) {
-            finish(false);
+            fail();
             return;
           }
           tool.parameters = { ...(tool.parameters || {}), windowId: selectedWindowId };
         }
-        finish(!signal?.aborted);
+        finish(true);
       });
       dialog.addEventListener(
         'cancel',
         event => {
           event.preventDefault();
-          finish(false);
+          abort();
         },
         { once: true }
       );
       signal?.addEventListener('abort', abort, { once: true });
-      dialog.addEventListener('close', abort, { once: true });
-      document.body.append(dialog);
-      try {
-        dialog.showModal();
-        cancel.focus();
-      } catch {
-        finish(false);
-      }
+      dialog.addEventListener('close', fail, { once: true });
+
+      const show = () => {
+        if (settled) return;
+        clearTimeout(revealTimer);
+        try {
+          document.body.append(dialog);
+          dialog.showModal();
+          if (!dialog.open || dialog.checkVisibility?.() === false) return fail();
+          observer.observe(document.body, { childList: true });
+          observer.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+          cancel.focus({ preventScroll: true });
+        } catch {
+          fail();
+        }
+      };
+      if (!options.revealWorkspace) return show();
+      Promise.resolve()
+        .then(() => !settled && options.revealWorkspace())
+        .then(result => (result?.success && result.chatVisible ? show() : fail()))
+        .catch(fail);
     });
   }
 

@@ -59,6 +59,8 @@ class StatusPresentation {
       pending: 'Pending',
       approved: 'Approved',
       declined: 'Not approved',
+      timed_out: 'Approval prompt timed out',
+      display_failed: 'Approval dialog unavailable',
       unavailable: 'Unavailable',
       unknown: 'Unknown',
     }),

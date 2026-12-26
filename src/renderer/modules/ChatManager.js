@@ -5894,23 +5894,27 @@ class ChatManager {
             scopedWindows[0]?.windowId ||
             null;
           if (needsWindowTarget && !scopedWindows.length) approvalTargetsResolved = false;
-          let approved = false;
+          let decision = 'unavailable';
           if (approvalTargetsResolved) {
             this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('pending', reviewCount));
-            approved = await this.reviewChatToolApproval(
-              pendingToolExecutionQueue,
-              requestAbortController.signal,
-              message,
-              needsWindowTarget ? { scopedWindows, activeWindowId } : undefined
-            );
+            try {
+              const accepted = await this.reviewChatToolApproval(
+                pendingToolExecutionQueue,
+                requestAbortController.signal,
+                message,
+                needsWindowTarget ? { scopedWindows, activeWindowId } : undefined
+              );
+              decision = accepted === true ? 'approved' : 'declined';
+            } catch (error) {
+              decision = error?.name === 'TimeoutError' ? 'timed_out' : 'display_failed';
+            }
             this.throwIfConversationAborted(requestAbortController);
-            if (approved && needsWindowTarget) {
+            if (decision === 'approved' && needsWindowTarget) {
               for (const tool of pendingToolExecutionQueue) {
                 if (!tool.confirmWindowTarget) continue;
                 const chosenId = typeof tool.parameters?.windowId === 'string' ? tool.parameters.windowId.trim() : '';
                 if (!allowedWindowIds.has(chosenId)) {
-                  approved = false;
-                  approvalTargetsResolved = false;
+                  decision = 'unavailable';
                   break;
                 }
                 tool.parameters = { ...(tool.parameters || {}), windowId: chosenId };
@@ -5920,36 +5924,43 @@ class ChatManager {
                 });
               }
             }
-            this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
-              receipt.approval(
-                approved ? 'approved' : approvalTargetsResolved ? 'declined' : 'unavailable',
-                reviewCount
-              )
-            );
           } else {
             this.throwIfConversationAborted(requestAbortController);
-            this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('unavailable', reviewCount));
           }
-          if (!approved) {
+          this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval(decision, reviewCount));
+          if (decision !== 'approved') {
+            const [reason, key, fallback] = {
+              declined: [
+                'action approval declined',
+                'toolApprovalDeclined',
+                'Approval was not given. These actions were not run.',
+              ],
+              timed_out: [
+                'action approval timed out',
+                'toolApprovalTimeout',
+                'ChatBox did not open in time for approval. No pending actions ran. Please retry.',
+              ],
+              display_failed: [
+                'action approval display failed',
+                'toolApprovalDisplayFailed',
+                'The approval dialog was unavailable. No pending actions ran. Reopen ChatBox and try again.',
+              ],
+              unavailable: [
+                'action target unresolved before approval',
+                'toolApprovalUnresolved',
+                'The proposed actions depend on unfinished results, so their targets could not be shown for approval. No pending action ran. Retrieve the needed results first, then request the change.',
+              ],
+            }[decision];
             for (const tool of pendingToolExecutionQueue) {
               this.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
-                status: 'cancelled',
-                reason: approvalTargetsResolved
-                  ? 'User did not approve the proposed actions'
-                  : 'Action parameters were unresolved before approval',
+                status: decision === 'declined' ? 'cancelled' : 'blocked',
+                reason,
                 completedRound: currentRound,
               });
             }
             taskCompleted = true;
-            toolExecutionState.terminationReason = approvalTargetsResolved
-              ? 'action approval declined'
-              : 'action target unresolved before approval';
-            finalResponse = approvalTargetsResolved
-              ? chatToolStatus('toolApprovalDeclined', 'Approval was not given. These actions were not run.')
-              : chatToolStatus(
-                  'toolApprovalUnresolved',
-                  'The proposed actions depend on unfinished results, so their targets could not be shown for approval. No pending action ran. Retrieve the needed results first, then request the change.'
-                );
+            toolExecutionState.terminationReason = reason;
+            finalResponse = chatToolStatus(key, fallback);
             break;
           }
         }
@@ -7629,6 +7640,12 @@ class ChatManager {
   }
 
   reviewChatToolApproval(tools, signal, originalMessage, options) {
+    if (this.isWorkspaceChatMode()) {
+      options = {
+        ...options,
+        revealWorkspace: () => window.ipcRenderer.invoke('workspace-chat:set-visible', { visible: true }),
+      };
+    }
     return chatModules.ToolCallReview.reviewApproval(tools, signal, originalMessage, options);
   }
 
