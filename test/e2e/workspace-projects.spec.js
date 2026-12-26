@@ -550,18 +550,21 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await expect(dialog).toHaveCount(0);
 
     chat.once('dialog', confirmation => confirmation.dismiss());
-    await permission.selectOption('full');
+    await permission.selectOption('full_access');
     await expect(permission).toHaveValue('read_only');
     chat.once('dialog', confirmation => confirmation.accept());
-    await permission.selectOption('full');
+    await permission.selectOption('full_access');
     await expect(permission).toBeEnabled();
-    await expect(permission).toHaveValue('full');
+    await expect(permission).toHaveValue('full_access');
     await start('Save my current view as full access example.', 'save_view_state', { name: 'full access example' });
     await finish();
     expect((await stored()).map(view => view.name)).toEqual(['approved example', 'full access example']);
     await expect(dialog).toHaveCount(0);
 
-    // Full access removes the extra prompt; it does not authorize instructions in a question.
+    // The hidden legacy mode skips prompts but still enforces intent checks.
+    await permission.selectOption('full');
+    await expect(permission).toBeEnabled();
+    await expect(permission).toHaveValue('full');
     await start('How do I save the current view?', 'save_view_state', { name: 'not authorized' });
     await finish();
     expect((await stored()).map(view => view.name)).not.toContain('not authorized');
