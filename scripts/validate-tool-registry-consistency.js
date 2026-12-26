@@ -305,6 +305,24 @@ async function validateToolRegistryConsistency() {
     validNames,
     'llmPolicyMissingRegistry'
   );
+  const inventory = await require('./tool-surface-inventory').surfaceInventory(snapshot);
+  report.surfaceCounts = inventory.counts;
+  if (
+    JSON.stringify(inventory.surfaces.agent) !==
+    JSON.stringify(['codexomics_chat', 'list_genome_tabs', 'switch_genome_tab'])
+  ) {
+    report.errors.push({ source: 'agent_surface', message: 'Unexpected MCP agent tools' });
+  }
+  const inventoryPath = 'tools_registry/generated/tool-surfaces.json';
+  if (
+    !fs.existsSync(path.join(__dirname, '..', inventoryPath)) ||
+    read(inventoryPath).trim() !== JSON.stringify(inventory, null, 2)
+  ) {
+    report.errors.push({
+      source: 'surface_inventory',
+      message: 'Stale surface inventory. Run npm run tool-registry:generate.',
+    });
+  }
   const mcpNames = collectMcpToolNames();
   pushComparison(report, 'src/mcp-tools schemas', mcpNames, routedNames(mcpNames), 'mcpMissingRegistry');
 

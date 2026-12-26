@@ -148,6 +148,15 @@ async function main() {
     console.log(`Tools: ${snapshot.counts.tools}; built-in mappings: ${snapshot.counts.builtInTools}`);
   }
 
+  const { surfaceInventory } = require('./tool-surface-inventory');
+  const inventory = await surfaceInventory(snapshot);
+  const inventoryPath = path.join(registryRoot, 'generated', 'tool-surfaces.json');
+  const rendered = JSON.stringify(inventory, null, 2) + '\n';
+  if ((await fs.readFile(inventoryPath, 'utf8').catch(() => null)) !== rendered) {
+    await fs.writeFile(inventoryPath, rendered, 'utf8');
+  }
+  console.log('Surface inventory', inventory.counts);
+
   const toolNamesPath = path.join(repoRoot, 'src', 'renderer', 'modules', 'chat', 'constants', 'ToolNames.js');
   const toolNamesText = renderToolNamesSource(snapshot);
   const existingToolNames = await fs.readFile(toolNamesPath, 'utf8').catch(() => null);
