@@ -71,6 +71,19 @@ function registerGenomeWindow(windowId, browserWindow, options = {}) {
 
     windowRegistry.set(windowId, registrationInfo);
 
+    // A renderer reload discards both the document and any unfinished import.
+    // Install after the initial navigation so a new tab keeps its reservation.
+    browserWindow.webContents?.once?.('dom-ready', () => {
+      browserWindow.webContents.on('did-navigate', () => {
+        registrationInfo.pendingGenomeId = null;
+        registrationInfo.genomeId = null;
+        registrationInfo.genomeName = null;
+        registrationInfo.sourceSha256 = null;
+        registrationInfo.loadId = null;
+        registrationInfo.status = 'registered';
+      });
+    });
+
     // Set up automatic cleanup when window is destroyed
     browserWindow.on('closed', () => {
       console.log(`📋 [WindowRegistry] Window closed event detected for ${windowId}`);

@@ -12,7 +12,7 @@ function loadClass(rel, className, extraContext = {}) {
   return { Cls: ctx.__Exported, ctx };
 }
 
-describe('Project Manager double-click and always-open-in-new-tab behavior', () => {
+describe('Project Manager double-click and genome tab selection', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -49,7 +49,7 @@ describe('Project Manager double-click and always-open-in-new-tab behavior', () 
     expect(html).toContain(`projectManagerWindow.showFilePreview('file-ecoli')`);
   });
 
-  it('ProjectManagerWindow.openFileInMainWindow always opens files in a new genome tab', async () => {
+  it('ProjectManagerWindow.openFileInMainWindow reports new and reused tabs', async () => {
     const createNewMainWindow = vi.fn(async () => ({ success: true, windowId: 'win-2' }));
     const openFileInMainWindow = vi.fn(async () => ({ success: true }));
     const checkMainWindowStatus = vi.fn(async () => ({ hasOpenFile: false }));
@@ -72,6 +72,9 @@ describe('Project Manager double-click and always-open-in-new-tab behavior', () 
     expect(openFileInMainWindow).not.toHaveBeenCalled();
     expect(checkMainWindowStatus).not.toHaveBeenCalled();
     expect(pm.showNotification).toHaveBeenCalledWith(expect.stringContaining('ECOLI.gbk'), 'success');
+    createNewMainWindow.mockResolvedValueOnce({ success: true, reused: true, windowId: 'win-2' });
+    await pm.openFileInMainWindow('f1');
+    expect(pm.showNotification).toHaveBeenLastCalledWith('Switched to "ECOLI.gbk"', 'success');
   });
 
   it('FileManager.openSpecificFileType opens new genome/plasmid files in a new tab when a genome is already loaded', async () => {
@@ -114,13 +117,5 @@ describe('Project Manager double-click and always-open-in-new-tab behavior', () 
     loader.showOpenFileDialog = vi.fn(async () => ({ canceled: false, filePaths: ['/other/features.gff3'] }));
     await loader.openSpecificFileType('annotation');
     expect(loader.loadFile).toHaveBeenCalledExactlyOnceWith('/other/features.gff3', {});
-  });
-
-  it('project-ipc openFileInMainWindow and createNewMainWindow both open in a new genome tab', () => {
-    const content = read('src/main/project-ipc.js');
-    expect(content).toContain('const openFileInNewGenomeTab =');
-    expect(content).toContain("ipcMain.handle('openFileInMainWindow'");
-    expect(content).toContain('return openFileInNewGenomeTab(safeFilePath, options);');
-    expect(content).toContain('preferCurrentWorkspace: true');
   });
 });

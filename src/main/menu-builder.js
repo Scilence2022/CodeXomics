@@ -430,6 +430,7 @@ function openFileInNewMainWindow(filePath, windowOptions = {}) {
   } else {
     sendFileToNewWindow();
   }
+  return newWindow;
 }
 
 async function saveExistingFileCopyFromMenu() {
@@ -458,13 +459,9 @@ async function openGenomeFileFromMenu(inNewWindow = false) {
     rememberApprovedDialogPaths(result);
     if (result.canceled || !result.filePaths.length) return;
     const filePath = result.filePaths[0];
-    if (inNewWindow) {
-      openFileInNewMainWindow(filePath);
-    } else if (getGenomeFileFormat(filePath)) {
-      openFileInNewMainWindow(filePath, {
-        workspaceSourceWindow: currentWindow,
-        preferCurrentWorkspace: true,
-      });
+    if (inNewWindow || getGenomeFileFormat(filePath)) {
+      const options = inNewWindow ? {} : { workspaceSourceWindow: currentWindow, preferCurrentWorkspace: true };
+      await menuDependencies.openGenomeTab(filePath, () => openFileInNewMainWindow(filePath, options));
     } else {
       menuDependencies.sendToCurrentMainWindow('file-opened', filePath);
     }
@@ -663,6 +660,7 @@ const menuDependencyKeys = [
   'sendToCurrentMainWindow',
   'getCurrentMainWindow',
   'createWindow',
+  'openGenomeTab',
   'createProjectManagerWindow',
   'createCircosWindow',
   'createDeepGeneResearchWindow',

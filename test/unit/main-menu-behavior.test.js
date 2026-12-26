@@ -52,6 +52,7 @@ function harness(platform = 'darwin', savedProjects = {}) {
     APP_NAME: 'CodeXomics',
     VERSION_INFO: { appTitle: 'CodeXomics v0.722' },
     mainWindow: handle,
+    openGenomeTab: vi.fn((filePath, create) => create()),
     currentActiveWindow: handle,
     getCurrentMainWindow: () => handle,
     sendToCurrentMainWindow: send,

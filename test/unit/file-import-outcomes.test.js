@@ -35,6 +35,21 @@ function createImportFixture(ipc) {
 describe('file import outcomes', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('activates an existing plasmid without reading it or changing the requesting view', async () => {
+    const { browser, manager } = createImportFixture();
+    browser.plasmidView = { openLoadedPlasmid: vi.fn() };
+    const finishGenomeOpen = vi.fn();
+    vi.stubGlobal('electronAPI', {
+      beginGenomeOpen: async () => ({ success: true, reused: true, windowId: 'other' }),
+      finishGenomeOpen,
+    });
+    await expect(manager.loadPlasmidFile('/other.gbk')).resolves.toMatchObject({ status: 'activated' });
+    expect(ipcRenderer.invoke).not.toHaveBeenCalled();
+    expect(browser.plasmidView.openLoadedPlasmid).not.toHaveBeenCalled();
+    expect(browser.loadedGenomePath).toBe('/previous.gbk');
+    expect(finishGenomeOpen).toHaveBeenCalledOnce();
+  });
+
   it('returns the loaded genome identity from the target renderer', async () => {
     const { browser, manager, service } = createImportFixture();
     manager.loadFile = async () => {
