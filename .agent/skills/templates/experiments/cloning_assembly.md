@@ -1,15 +1,11 @@
 ---
 name: cloning_assembly_experiments
 category: cloning_assembly
+experiment_catalog: true
 description: ''
 tags: []
 triggers: []
-inputs: {}
-preconditions: []
-steps: []
-parallel_groups: []
-outputs: {}
-agent_notes: ''
+version: ''
 ---
 
 # Cloning & Assembly Kits
@@ -21,6 +17,12 @@ agent_notes: ''
 ## Shared information
 
 <!-- Record definitions, conventions and reporting fields common to all entries. -->
+
+### Protocol references
+
+| Protocol ID | Version | Source | Notes |
+| --- | --- | --- | --- |
+| | | | |
 
 ## Experiments
 

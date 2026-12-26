@@ -185,3 +185,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.skill-experiments {
+  margin-inline-start: 1rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 1px solid var(--border-color);
+  overflow-wrap: anywhere;
+}

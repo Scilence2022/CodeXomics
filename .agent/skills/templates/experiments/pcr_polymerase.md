@@ -1,15 +1,11 @@
 ---
 name: pcr_polymerase_experiments
 category: pcr_polymerase
+experiment_catalog: true
 description: ''
 tags: []
 triggers: []
-inputs: {}
-preconditions: []
-steps: []
-parallel_groups: []
-outputs: {}
-agent_notes: ''
+version: ''
 ---
 
 # PCR Polymerases
@@ -21,6 +17,12 @@ agent_notes: ''
 ## Shared information
 
 <!-- Record definitions, conventions and reporting fields common to all entries. -->
+
+### Protocol references
+
+| Protocol ID | Version | Source | Notes |
+| --- | --- | --- | --- |
+| | | | |
 
 ## Experiments
 

@@ -32,10 +32,46 @@ Keep working copies outside the skill registry while drafting.
    to that section from the others. Check for overlap with existing skills before adding
    another one.
 
-## What ChatBox sees
+## Install a read-only catalog
 
-These files are inactive drafts. They add no prompt entries. The parent uses native skill
-frontmatter with empty workflow fields. The child is a Markdown section inside that document.
-CodeXomics reads a registered skill as one document, with no automatic inheritance or
-separate discovery of its sections. The reference table records provenance and does not
-resolve or apply protocols automatically.
+The six templates here remain inactive. To use a completed copy, keep
+`experiment_catalog: true` in its YAML frontmatter. Add this flag to copies of the
+older template before installing them. Use an unquoted boolean. Set a unique `name`,
+a description, and a quoted version string. Save the file as `<name>.md` directly
+in the user skills folder (Settings → Skills → Open Folder), then press Reload.
+
+Keep the English field labels and heading levels from the template. Titles may use any
+language. Put each `- Experiment ID: record_one` in the list immediately under its
+level-three title. IDs must be unique within the parent, start with a lowercase ASCII
+letter or digit and use only lowercase letters, digits, underscores or hyphens (1–64
+characters). Missing or duplicate IDs prevent the catalog from being opened.
+
+## Inheritance
+
+Each record inherits the parent's category, tags and skill version. Use the optional
+**Protocol references** table in **Shared information** for references shared by
+default. The child table replaces all parent rows with the same exact protocol ID.
+Other parent rows remain. An empty child table inherits every parent row. Use a separate
+row for each version you want to keep. The `inherited` flag shows where each row came from.
+
+## Read a record
+
+In Settings → Skills, expand the catalog and then a record. ChatBox uses the same lookup
+through `get_skill`. For a catalog named `archive`, these requests list the entries and
+inspect one record respectively.
+
+```json
+{"skill_id": "archive"}
+```
+
+```json
+{"skill_id": "archive", "experiment_id": "record_one"}
+```
+
+Only the parent appears in the skill index. The main process reads the single Markdown
+file to locate sections. The first request returns only child IDs and titles. The second
+returns the selected record and its effective references. Reload after editing the file
+to refresh both caches. Disabling the parent also disables every child.
+
+Narrative sections and notes stay in the file. Catalog lookups neither return executable
+workflows nor check the referenced IDs against the current protocol library.

@@ -933,7 +933,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Agent skill registry APIs
   getSkillRegistrySnapshot: () => ipcRenderer.invoke('skill-registry:get-snapshot'),
   getSkillRegistryMetadata: () => ipcRenderer.invoke('skill-registry:get-metadata'),
-  getSkill: skillId => ipcRenderer.invoke('skill-registry:get-skill', skillId),
+  getSkill: (skillId, experimentId) => ipcRenderer.invoke('skill-registry:get-skill', skillId, experimentId),
   getSkillResource: (skillId, resourcePath) => ipcRenderer.invoke('skill-registry:get-resource', skillId, resourcePath),
   reloadSkillRegistry: () => ipcRenderer.invoke('skill-registry:reload'),
   openUserSkillsFolder: () => ipcRenderer.invoke('skill-registry:open-user-folder'),

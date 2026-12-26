@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const fs = require('fs').promises;
 const path = require('path');
 const yaml = require('js-yaml');
+const { readExperimentCatalog } = require('./skill-experiment-catalog');
 
 const SNAPSHOT_SCHEMA_VERSION = '1.0.0';
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -177,7 +178,7 @@ class SkillRegistryService {
     }
 
     const snapshot = await this.getSnapshot();
-    const skill = snapshot.skillsById[skillId] || null;
+    const skill = Object.hasOwn(snapshot.skillsById, skillId) ? snapshot.skillsById[skillId] : null;
     if (!skill) {
       return { error: `Skill not found: ${skillId}` };
     }
@@ -196,7 +197,8 @@ class SkillRegistryService {
   }
 
   /**
-   * Return a skill's full content. Bodies are intentionally excluded from snapshots so
+   * Read-only catalogs expose an index or one metadata record instead of a workflow.
+   * Other skills return their full content. Bodies are excluded from snapshots so
    * the assistant can load them on demand (progressive disclosure).
    *
    * Returns both halves of the document: the Markdown `body` (rationale, interpretation,
@@ -205,7 +207,10 @@ class SkillRegistryService {
    * skills carry their actual step plan in the frontmatter, so returning the body alone
    * would strip the part the assistant needs most.
    */
-  async getSkill(skillId) {
+  async getSkill(skillId, experimentId) {
+    if (experimentId !== undefined && !isSafeSkillId(experimentId)) {
+      return { success: false, error: 'Invalid experiment ID' };
+    }
     const resolved = await this.resolveSkillEntry(skillId);
     if (resolved.error) {
       return { success: false, error: resolved.error, skill: null, body: null, workflow: null };
@@ -225,6 +230,18 @@ class SkillRegistryService {
 
       const content = await fs.readFile(resolved.absolutePath, 'utf8');
       const { data, body } = parseFrontmatter(content);
+      const catalog = resolved.skill.format === 'native' && data?.experiment_catalog === true;
+      if (catalog !== Boolean(resolved.skill.experimentCatalog)) {
+        throw new Error('Skill format changed. Reload the skill registry.');
+      }
+      if (catalog) {
+        return {
+          success: true,
+          skill: resolved.skill,
+          ...readExperimentCatalog(body, resolved.skill, experimentId, isSafeSkillId),
+        };
+      }
+      if (experimentId !== undefined) throw new Error('This skill has no experiment catalog');
       return {
         success: true,
         error: null,
@@ -516,6 +533,10 @@ class SkillRegistryService {
     const parsed = await this.readSkillDocument(absolutePath, fileName, source, diagnostics, hash);
     if (!parsed) return null;
 
+    if (Object.hasOwn(parsed.data, 'experiment_catalog') && typeof parsed.data.experiment_catalog !== 'boolean') {
+      diagnostics.push(createDiagnostic('warning', 'Expected a boolean experiment_catalog flag', { source, file: fileName }));
+      return null;
+    }
     const fallbackId = normalizeSkillId(path.basename(fileName, path.extname(fileName)));
     const id = normalizeSkillId(parsed.data?.name) || fallbackId;
     if (!id) {
@@ -675,6 +696,7 @@ class SkillRegistryService {
 
   normalizeSkill(frontmatter, context) {
     const registryEntry = context.registryEntry || {};
+    const experimentCatalog = context.format === 'native' && frontmatter.experiment_catalog === true;
     const description = toDisplayText(frontmatter.description || registryEntry.description || '');
 
     const triggers = toStringList(frontmatter.triggers || registryEntry.triggers);
@@ -693,6 +715,7 @@ class SkillRegistryService {
       description,
       version: toDisplayText(frontmatter.version || registryEntry.version || '', 40),
       format: context.format,
+      ...(experimentCatalog ? { experimentCatalog } : {}),
       source: context.source,
       sourceFile: context.sourceFile,
       isBuiltIn: context.source === 'app_skills',
@@ -700,7 +723,7 @@ class SkillRegistryService {
       complexity: toDisplayText(frontmatter.complexity || registryEntry.complexity || '', 40),
       tags,
       triggers,
-      toolsUsed,
+      toolsUsed: experimentCatalog ? [] : toolsUsed,
       typicalDurationSeconds: duration,
       requiresGenome: (registryEntry.requires_genome ?? frontmatter.requires_genome) === true,
       requiresNetwork: (registryEntry.requires_network ?? frontmatter.requires_network) === true,

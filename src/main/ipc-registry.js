@@ -41,8 +41,8 @@ function registerRegistryIpcHandlers({
     return await skillRegistryService.getMetadata();
   });
 
-  ipcMain.handle('skill-registry:get-skill', async (event, skillId) => {
-    return await skillRegistryService.getSkill(skillId);
+  ipcMain.handle('skill-registry:get-skill', async (event, skillId, experimentId) => {
+    return await skillRegistryService.getSkill(skillId, experimentId);
   });
 
   ipcMain.handle('skill-registry:get-resource', async (event, skillId, resourcePath) => {

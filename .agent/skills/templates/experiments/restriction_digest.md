@@ -1,15 +1,11 @@
 ---
 name: restriction_digest_experiments
 category: restriction_digest
+experiment_catalog: true
 description: ''
 tags: []
 triggers: []
-inputs: {}
-preconditions: []
-steps: []
-parallel_groups: []
-outputs: {}
-agent_notes: ''
+version: ''
 ---
 
 # Restriction & Ligation
@@ -21,6 +17,12 @@ agent_notes: ''
 ## Shared information
 
 <!-- Record definitions, conventions and reporting fields common to all entries. -->
+
+### Protocol references
+
+| Protocol ID | Version | Source | Notes |
+| --- | --- | --- | --- |
+| | | | |
 
 ## Experiments
 

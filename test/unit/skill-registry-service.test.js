@@ -116,6 +116,7 @@ describe('SkillRegistryService - shipped skills', () => {
       const parent = fs.readFileSync(path.join(templates, `${id}.md`), 'utf-8');
       const { data, body } = parseFrontmatter([parent, section, section].join('\n'));
       expect(data.category).toBe(id);
+      expect(data.experiment_catalog).toBe(true);
       expect(isSafeSkillId(data.name)).toBe(true);
       expect(snapshot.skillsById[data.name]).toBeUndefined();
       expect(body.split(section.trim())).toHaveLength(3);

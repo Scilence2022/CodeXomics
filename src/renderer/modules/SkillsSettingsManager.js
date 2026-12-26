@@ -53,14 +53,33 @@ class SkillsSettingsManager {
         const output = details.querySelector('pre');
         details.dataset.loaded = 'true';
         try {
-          const result = await this.skillService.getSkill({ skill_id: details.dataset.skillId });
+          const result = await this.skillService.getSkill({
+            skill_id: details.dataset.skillId,
+            experiment_id: details.dataset.experimentId,
+          });
           if (!result.success) throw new Error(result.error);
+          if (result.experiments) {
+            this.renderExperimentList(details, result.experiments);
+            return;
+          }
+          if (result.experiment) {
+            const record = result.experiment;
+            const references = record.protocol_references.map(ref =>
+              [ref.id, ref.version, ref.source, ref.inherited ? 'Inherited' : 'Local'].join(' · ')
+            );
+            output.textContent = [
+              [record.category, record.skill_version, ...record.tags].filter(Boolean).join(' · '),
+              ...references,
+              ...(references.length ? [] : ['No protocol references.']),
+            ].join('\n');
+            return;
+          }
           output.textContent =
             [result.guide, result.workflow && JSON.stringify(result.workflow, null, 2)].filter(Boolean).join('\n\n') ||
             'Empty workflow.';
         } catch (error) {
           delete details.dataset.loaded;
-          output.textContent = `Could not load workflow: ${error.message}`;
+          output.textContent = `Could not load preview: ${error.message}`;
         }
       },
       true
@@ -123,6 +142,30 @@ class SkillsSettingsManager {
     });
 
     this.boundElements = true;
+  }
+
+  renderExperimentList(details, experiments) {
+    const loading = details.querySelector('pre');
+    if (!experiments.length) {
+      loading.textContent = 'No experiment records.';
+      return;
+    }
+    const list = document.createElement('div');
+    list.className = 'skill-experiments';
+    for (const entry of experiments) {
+      const child = document.createElement('details');
+      child.className = 'skill-preview';
+      child.dataset.skillId = details.dataset.skillId;
+      child.dataset.experimentId = entry.id;
+      const summary = document.createElement('summary');
+      summary.textContent = `${entry.title} · ${entry.id}`;
+      const output = document.createElement('pre');
+      output.className = 'skills-help-block';
+      output.textContent = 'Loading record…';
+      child.append(summary, output);
+      list.append(child);
+    }
+    loading.replaceWith(list);
   }
 
   async render() {
@@ -229,8 +272,8 @@ class SkillsSettingsManager {
         ${
           skill.enabled
             ? `<details class="skill-preview" data-skill-id="${id}">
-          <summary>View workflow</summary>
-          <pre class="skills-help-block">Loading workflow…</pre>
+          <summary>${skill.experimentCatalog ? 'View experiment catalog' : 'View workflow'}</summary>
+          <pre class="skills-help-block">Loading preview…</pre>
         </details>`
             : ''
         }
