@@ -10,17 +10,75 @@
   font-size: 11px;
 }
 .workflow-progress-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
   padding: 6px 8px;
   cursor: pointer;
+  user-select: none;
+  list-style: none;
   overflow-wrap: anywhere;
+}
+.workflow-progress-summary::-webkit-details-marker {
+  display: none;
 }
 .workflow-progress-title {
   font-weight: 600;
 }
+.workflow-progress-title::before {
+  content: '▸';
+  display: inline-block;
+  margin-inline-end: 5px;
+  transition: transform 0.15s ease;
+}
+.workflow-progress-panel[open] .workflow-progress-title::before {
+  transform: rotate(90deg);
+}
+.workflow-progress-blocks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+.workflow-progress-block {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-secondary, #94a3b8) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-secondary, #94a3b8) 40%, transparent);
+  box-sizing: border-box;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.workflow-progress-block[data-state='completed'] {
+  background: var(--success-color, #16a34a);
+  border-color: var(--success-color, #16a34a);
+}
+.workflow-progress-block[data-state='running'] {
+  background: var(--primary-color, #2563eb);
+  border-color: var(--primary-color, #2563eb);
+}
+.workflow-progress-block[data-state='warning'],
+.workflow-progress-block[data-state='blocked'] {
+  background: var(--warning-color, #d97706);
+  border-color: var(--warning-color, #d97706);
+}
+.workflow-progress-block[data-state='failed'] {
+  background: var(--danger-color, #dc2626);
+  border-color: var(--danger-color, #dc2626);
+}
+.workflow-progress-block[data-state='cancelled'] {
+  background: color-mix(in srgb, var(--text-secondary, #6b7280) 50%, transparent);
+  border-color: color-mix(in srgb, var(--text-secondary, #6b7280) 60%, transparent);
+}
 .workflow-progress-state {
-  margin-inline-start: 6px;
+  margin-inline-start: auto;
   font-weight: 600;
   color: var(--text-secondary, #6b7280);
+}
+.workflow-progress-panel[data-status='completed'] .workflow-progress-state {
+  color: var(--success-color, #15803d);
 }
 .workflow-progress-panel[data-status='awaiting_approval'] .workflow-progress-state,
 .workflow-progress-panel[data-status='blocked'] .workflow-progress-state,

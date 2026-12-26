@@ -70,7 +70,16 @@ describe('Workflow receipt view', () => {
     receipt = makeReceipt();
     update();
     const panel = query('#workflowProgressPanel');
+    expect(panel.open).toBe(false);
     expect(panel.dataset.status).toBe('running');
+    expect(
+      [...panel.querySelectorAll('.workflow-progress-block')].map(el => [el.dataset.aspect, el.dataset.state])
+    ).toEqual([
+      ['context', 'completed'],
+      ['approval', 'idle'],
+      ['execution', 'idle'],
+      ['outcome', 'running'],
+    ]);
     expect(panel.textContent).toContain('Request outcomeIn progress');
     expect(panel.textContent).toContain('Observed round / limit2 / 8');
     expect(panel.textContent).toContain('Recorded scope / targetsActive Tab / 1');
@@ -91,7 +100,7 @@ describe('Workflow receipt view', () => {
     expect(first.dataset.status).toBe('awaiting_approval');
     expect(first.textContent).toContain('ConfirmationPending · 2');
     expect(first.textContent).toContain('Review the existing confirmation dialog.');
-    first.open = false;
+    first.open = true;
     receipt = makeReceipt({
       status: 'blocked',
       approval: { status: 'declined', count: 2 },
@@ -101,8 +110,16 @@ describe('Workflow receipt view', () => {
     });
     update();
     expect(query('#workflowProgressPanel')).toBe(first);
-    expect(first.open).toBe(false);
+    expect(first.open).toBe(true);
     expect(first.dataset.status).toBe('blocked');
+    expect(
+      [...first.querySelectorAll('.workflow-progress-block')].map(el => [el.dataset.aspect, el.dataset.state])
+    ).toEqual([
+      ['context', 'completed'],
+      ['approval', 'blocked'],
+      ['execution', 'blocked'],
+      ['outcome', 'blocked'],
+    ]);
     expect(first.textContent).toContain('Approval not granted');
     expect(first.textContent).toContain('set_panel_layout · Blocked');
     expect(first.textContent).toContain('Blocked: 1');
@@ -254,6 +271,9 @@ describe('Workflow receipt view', () => {
     receipt = makeReceipt({ status: 'completed', stopCode: 'final_response' });
     update();
     expect(query('#workflowProgressPanel').dataset.status).toBe('completed');
+    expect(
+      [...query('#workflowProgressPanel').querySelectorAll('.workflow-progress-block')].map(el => el.dataset.state)
+    ).toEqual(['completed', 'completed', 'completed', 'completed']);
     expect(query('#workflowProgressPanel').textContent).toContain('not a plan or scientific validation');
     receipt = null;
     update();
@@ -272,9 +292,51 @@ describe('Workflow receipt view', () => {
   it('re-renders live language changes without adding another panel', () => {
     receipt = makeReceipt();
     update();
-    window.i18nManager = { copy: value => (value === 'Workflow progress' ? '工作流进度' : value) };
+    window.i18nManager = {
+      copy: value =>
+        ({
+          'Workflow progress': '工作流进度',
+          'Progress overview': '各方面进展',
+          'Context & preference': '上下文与偏好',
+        })[value] || value,
+    };
     window.dispatchEvent(new CustomEvent('app-language-changed'));
     expect(document.querySelectorAll('#workflowProgressPanel')).toHaveLength(1);
     expect(query('.workflow-progress-title').textContent).toBe('工作流进度');
+    expect(query('.workflow-progress-blocks').getAttribute('aria-label')).toBe('各方面进展');
+    expect(query('.workflow-progress-block[data-aspect="context"]').getAttribute('title')).toContain('上下文与偏好');
+  });
+
+  it('maps aspect progress blocks across running tools, failures, and unverified outcomes without fabricating completion', () => {
+    receipt = makeReceipt({
+      status: 'running',
+      approval: { status: 'approved', count: 1 },
+      totals: { running: 1, completed: 1 },
+    });
+    update();
+    const blockStates = () =>
+      [...query('#workflowProgressPanel').querySelectorAll('.workflow-progress-block')].map(el => [
+        el.dataset.aspect,
+        el.dataset.state,
+      ]);
+    expect(blockStates()).toEqual([
+      ['context', 'completed'],
+      ['approval', 'completed'],
+      ['execution', 'running'],
+      ['outcome', 'running'],
+    ]);
+
+    receipt = makeReceipt({
+      status: 'unknown',
+      stopCode: 'requested_action_unverified',
+      totals: { completed: 1, failed: 1 },
+    });
+    update();
+    expect(blockStates()).toEqual([
+      ['context', 'completed'],
+      ['approval', 'idle'],
+      ['execution', 'failed'],
+      ['outcome', 'warning'],
+    ]);
   });
 });
