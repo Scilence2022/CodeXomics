@@ -65,7 +65,17 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     });
     await chat.waitForFunction(() => typeof window.workflowFinishProvider === 'function');
     const panel = chat.locator('#workflowProgressPanel');
+    await expect(panel).not.toHaveAttribute('open', '');
     await expect(panel).toHaveAttribute('data-status', 'running');
+    await expect(panel.locator('.workflow-progress-block')).toHaveCount(4);
+    await expect(panel.locator('.workflow-progress-block[data-aspect="context"]')).toHaveAttribute(
+      'data-state',
+      'completed'
+    );
+    await expect(panel.locator('.workflow-progress-block[data-aspect="outcome"]')).toHaveAttribute(
+      'data-state',
+      'running'
+    );
     await expect(panel).toContainText('Observed round / limit');
     await expect(panel).toContainText('Request outcome');
     await expect(panel).toContainText('In progress');
@@ -76,6 +86,8 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
       await window.workflowTurn;
     });
     await expect(panel).toHaveAttribute('data-status', 'completed');
+    await expect(panel.locator('.workflow-progress-block[data-state="completed"]')).toHaveCount(4);
+    await expect(panel).not.toHaveAttribute('open', '');
     await expect(panel).toContainText('Final response reported');
     await expect(panel).toContainText('not a plan or scientific validation');
     await expect(chat.locator('#chatMessages')).toContainText('Hello. No operations performed.');

@@ -52,9 +52,13 @@ class WorkflowProgressView {
 
     const panel = this.make('details', 'workflow-progress-panel');
     panel.id = 'workflowProgressPanel';
-    panel.open = true;
+    panel.open = false;
     const summary = this.make('summary', 'workflow-progress-summary');
     summary.append(this.make('span', 'workflow-progress-title', this.text('Workflow progress')));
+    const blocks = this.make('span', 'workflow-progress-blocks');
+    blocks.setAttribute('role', 'group');
+    blocks.setAttribute('aria-label', this.text('Progress overview'));
+    summary.append(blocks);
     const state = this.make('span', 'workflow-progress-state');
     state.setAttribute('role', 'status');
     state.setAttribute('aria-live', 'polite');
@@ -118,9 +122,25 @@ class WorkflowProgressView {
       plugin: 'Plugin',
     };
     const status = statuses.turnStatus(receipt.status, receipt.stopCode);
+    const suppression = statuses.observedSuppression(receipt.rounds);
     panel.dataset.status = status === 'incomplete' || status === 'incomplete_response' ? 'unknown' : status;
     panel.dataset.displayStatus = status;
     panel.querySelector('.workflow-progress-title').textContent = this.text('Workflow progress');
+    const blocksEl = panel.querySelector('.workflow-progress-blocks');
+    if (blocksEl) {
+      blocksEl.setAttribute('aria-label', this.text('Progress overview'));
+      const aspects = this.aspectProgress(receipt, status, suppression, { labelFor, scopeLabels });
+      const blockNodes = aspects.map(aspect => {
+        const block = this.make('span', 'workflow-progress-block');
+        block.dataset.aspect = aspect.key;
+        block.dataset.state = aspect.state;
+        const caption = `${this.text(aspect.label)}: ${aspect.detail}`;
+        block.setAttribute('title', caption);
+        block.setAttribute('aria-label', caption);
+        return block;
+      });
+      blocksEl.replaceChildren(...blockNodes);
+    }
     const statusEl = panel.querySelector('.workflow-progress-state');
     const statusText = labelFor('turn', status);
     // Avoid repeatedly announcing an unchanged status when only counters move.
@@ -150,7 +170,6 @@ class WorkflowProgressView {
     row('Coordination setting', this.choice(coordinationLabels, receipt.coordination));
     row('Confirmation', `${labelFor('approval', receipt.approval?.status)} · ${this.number(receipt.approval?.count)}`);
     row('Last observed', this.timestamp(receipt.updatedAt));
-    const suppression = statuses.observedSuppression(receipt.rounds);
     if (suppression.observedRounds > 0 || receipt.stopCode === 'action_not_authorized') {
       row('Suppressed call candidates (retained rounds)', this.number(suppression.count));
       row('Round counts observed / retained', `${suppression.observedRounds} / ${suppression.retainedRounds}`);
@@ -306,6 +325,126 @@ class WorkflowProgressView {
       )
     );
     body.replaceChildren(...fragments);
+  }
+
+  static aspectProgress(receipt, status, suppression, { labelFor, scopeLabels }) {
+    const statuses = this.statuses();
+    const prefState = receipt.preferenceObservation?.state;
+    const prefNotification = receipt.preferenceObservation?.notification;
+    const scopeMode = receipt.scope?.mode;
+    let contextState = 'idle';
+    let contextDetail = this.text('Unknown');
+    if (receipt.stopCode === 'workspace_target_blocked' || receipt.stopCode === 'action_target_mismatch') {
+      contextState = 'blocked';
+      contextDetail = this.stopReason(receipt.stopCode);
+    } else if (prefState === 'save_failed') {
+      contextState = 'failed';
+      contextDetail = labelFor('preferenceObservation', 'save_failed');
+    } else if (prefNotification === 'unconfirmed' || prefNotification === 'pending') {
+      contextState = 'warning';
+      contextDetail = labelFor('preferenceNotification', prefNotification);
+    } else if (prefState === 'loaded' || prefState === 'saved' || prefState === 'default_displayed') {
+      contextState = 'completed';
+      contextDetail = labelFor('preferenceObservation', prefState);
+    } else if (['active', 'selected', 'all', 'local'].includes(scopeMode)) {
+      contextState = 'completed';
+      contextDetail = `${this.choice(scopeLabels, scopeMode)} / ${this.number(receipt.scope?.targetCount)}`;
+    }
+
+    const approvalStatus = receipt.approval?.status;
+    let approvalState = 'idle';
+    let approvalDetail = labelFor('approval', approvalStatus);
+    if (status === 'awaiting_approval' || approvalStatus === 'pending' || receipt.stopCode === 'approval_required') {
+      approvalState = 'warning';
+      approvalDetail = labelFor('approval', 'pending');
+    } else if (
+      approvalStatus === 'declined' ||
+      receipt.stopCode === 'approval_declined' ||
+      receipt.stopCode === 'action_not_authorized'
+    ) {
+      approvalState = 'blocked';
+      approvalDetail =
+        receipt.stopCode === 'action_not_authorized'
+          ? this.stopReason('action_not_authorized')
+          : labelFor('approval', 'declined');
+    } else if (approvalStatus === 'unavailable' || receipt.stopCode === 'approval_target_unresolved') {
+      approvalState = 'warning';
+      approvalDetail =
+        receipt.stopCode === 'approval_target_unresolved'
+          ? this.stopReason('approval_target_unresolved')
+          : labelFor('approval', 'unavailable');
+    } else if (approvalStatus === 'approved') {
+      approvalState = 'completed';
+      approvalDetail = labelFor('approval', 'approved');
+    } else if (approvalStatus === 'not_requested') {
+      approvalState = status === 'completed' ? 'completed' : 'idle';
+      approvalDetail = labelFor('approval', 'not_requested');
+    }
+
+    const totals = receipt.totals || {};
+    const pos = key => (Number.isSafeInteger(totals[key]) && totals[key] > 0 ? totals[key] : 0);
+    const failed = pos('failed');
+    const blocked = pos('blocked');
+    const running = pos('running');
+    const pending = pos('pending');
+    const completed = pos('completed');
+    const cancelled = pos('cancelled');
+    const unknown = pos('unknown');
+    const suppressed = Number.isSafeInteger(suppression?.count) && suppression.count > 0 ? suppression.count : 0;
+    let executionState = 'idle';
+    let executionDetail = this.text('No execution records observed yet.');
+    if (failed > 0) {
+      executionState = 'failed';
+      executionDetail = `${labelFor('tool', 'failed')}: ${failed}`;
+    } else if (
+      blocked > 0 ||
+      suppressed > 0 ||
+      receipt.stopCode === 'workspace_target_blocked' ||
+      receipt.stopCode === 'tool_policy'
+    ) {
+      executionState = 'blocked';
+      executionDetail =
+        blocked > 0
+          ? `${labelFor('tool', 'blocked')}: ${blocked}`
+          : this.stopReason(receipt.stopCode) || labelFor('tool', 'blocked');
+    } else if (running > 0 || pending > 0) {
+      executionState = 'running';
+      executionDetail =
+        running > 0 ? `${labelFor('tool', 'running')}: ${running}` : `${labelFor('tool', 'pending')}: ${pending}`;
+    } else if (cancelled > 0) {
+      executionState = 'cancelled';
+      executionDetail = `${labelFor('tool', 'cancelled')}: ${cancelled}`;
+    } else if (completed > 0) {
+      executionState = 'completed';
+      executionDetail = `${labelFor('tool', 'completed')}: ${completed}`;
+    } else if (unknown > 0) {
+      executionState = 'warning';
+      executionDetail = `${labelFor('tool', 'unknown')}: ${unknown}`;
+    } else if (status === 'completed') {
+      executionState = 'completed';
+    } else if (status === 'failed') {
+      executionState = 'failed';
+      executionDetail = labelFor('turn', 'failed');
+    } else if (status === 'cancelled') {
+      executionState = 'cancelled';
+      executionDetail = labelFor('turn', 'cancelled');
+    }
+
+    let outcomeState = 'idle';
+    if (status === 'completed') outcomeState = 'completed';
+    else if (status === 'running' || status === 'pending') outcomeState = 'running';
+    else if (status === 'awaiting_approval' || status === 'blocked') outcomeState = 'blocked';
+    else if (status === 'incomplete' || status === 'incomplete_response') outcomeState = 'warning';
+    else if (status === 'failed') outcomeState = 'failed';
+    else if (status === 'cancelled') outcomeState = 'cancelled';
+    const outcomeDetail = labelFor('requestOutcome', statuses.requestOutcome(receipt.status, receipt.stopCode));
+
+    return [
+      { key: 'context', label: 'Context & preference', state: contextState, detail: contextDetail },
+      { key: 'approval', label: 'Confirmation', state: approvalState, detail: approvalDetail },
+      { key: 'execution', label: 'Tool execution', state: executionState, detail: executionDetail },
+      { key: 'outcome', label: 'Request outcome', state: outcomeState, detail: outcomeDetail },
+    ];
   }
 
   static stopReason(code) {

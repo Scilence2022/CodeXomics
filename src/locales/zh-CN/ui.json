@@ -62,6 +62,8 @@
     "Execution failed": "执行失败",
     "Use the existing Tasks panel to view tasks; no plan is inferred from this receipt.": "请在现有任务面板中查看任务；本凭据不会推断计划。",
     "Workflow progress": "工作流进度",
+    "Progress overview": "各方面进展",
+    "Context & preference": "上下文与偏好",
     "Awaiting approval": "等待确认",
     "Blocked": "已阻止",
     "Completed (reported)": "已报告完成",
