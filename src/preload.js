@@ -155,6 +155,7 @@ const allowedInvokeChannels = [
   'workspace-chat:open-settings',
   'workspace-chat:broadcast-config-changed',
   'workspace-chat:projects:list',
+  'workspace-chat:project-files',
   'workspace-chat:sessions:list',
   'workspace-chat:sessions:get',
   'workspace-chat:sessions:save',

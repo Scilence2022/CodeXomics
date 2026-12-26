@@ -4986,7 +4986,8 @@ class ChatManager {
         name: file.name || (kind === 'image' ? 'pasted-image.png' : 'attachment'),
         mimeType: file.type || (kind === 'image' ? 'image/png' : 'application/octet-stream'),
         size: Number(file.size || 0),
-        path: this.resolveAttachmentFilePath(file),
+        projectFile: file.projectFile,
+        path: file.projectFile ? null : this.resolveAttachmentFilePath(file),
         status: 'processing',
         dataUrl: null,
         textContent: null,
@@ -5005,6 +5006,7 @@ class ChatManager {
       this.updateSendButtonState();
       this.processAttachmentFile(record, file);
     }
+    return true;
   }
 
   async processAttachmentFile(record, file) {
@@ -5013,6 +5015,25 @@ class ChatManager {
     const maxTextChars = 120000;
     const maxDocumentChars = 30000;
     try {
+      if (record.projectFile) {
+        const { projectId, key } = record.projectFile;
+        const result = await window.ipcRenderer.invoke('workspace-chat:project-files', projectId, key, record.kind === 'file');
+        if (!this.pendingAttachments.includes(record)) return;
+        if (!result?.success) {
+          const reason = result?.tooLarge ? 'Project file exceeds 30 MB.' : 'Check file access in Project Manager.';
+          throw new Error(window.i18nManager?.copy(reason) ?? reason);
+        }
+        if (record.kind === 'file') {
+          record.size = result.size;
+          record.status = 'ready';
+          return;
+        }
+        const ext = record.name.split('.').pop().toLowerCase();
+        const type = record.kind === 'image' ? 'image/' + ({ jpg: 'jpeg', svg: 'svg+xml' }[ext] || ext) : '';
+        file = new File([result.data], record.name, { type });
+        record.size = file.size;
+        record.mimeType = file.type || record.mimeType;
+      }
       if (record.kind === 'image') {
         if (record.size > maxImageBytes) {
           throw new Error('Image exceeds 20 MB limit');
@@ -5113,6 +5134,9 @@ class ChatManager {
             ? `Processing ${item.name}…`
             : `${item.name}${item.size ? ` (${this.formatAttachmentSize(item.size)})` : ''}`;
 
+      if (item.projectFile) {
+        chip.title = [item.projectFile.projectName, item.projectFile.folder, chip.title].filter(Boolean).join(' / ');
+      }
       if (item.kind === 'image') {
         const thumb = document.createElement('div');
         thumb.className = 'chat-attachment-thumb';
@@ -5154,7 +5178,9 @@ class ChatManager {
       } else if (item.status === 'error') {
         subEl.textContent = item.error || 'Error';
       } else {
-        subEl.textContent = this.formatAttachmentSize(item.size);
+        subEl.textContent = item.projectFile && item.kind === 'file'
+          ? (window.i18nManager?.copy('Metadata only') ?? 'Metadata only')
+          : this.formatAttachmentSize(item.size);
       }
       meta.appendChild(subEl);
       chip.appendChild(meta);

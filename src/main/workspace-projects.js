@@ -2,9 +2,10 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { activeDatabase } = require('./project-storage-route');
 const { runCatalogDatabase } = require('./project-catalog-sqlite');
-const { collectProjectGenomeEntries, projectSummaries } = require('./project-references');
+const { resolveProjectFilePath, collectProjectGenomeEntries, projectSummaries } = require('./project-references');
 
 async function readProjectsFile(directory) {
   try {
@@ -94,13 +95,38 @@ async function touchRecentProject(directory, projectId, writeFile = null) {
 
 // Main-process only: callers MUST still validate each returned path via
 // assertAllowedFileAccess() before reading.
-async function getProjectGenomeEntries(directory, projectId) {
+async function readWorkspaceProject(directory, projectId) {
   if (typeof projectId !== 'string' || !projectId) return null;
   const database = await activeDatabase(directory);
   const project = database
     ? (await runCatalogDatabase(database, { action: 'project', id: projectId })).project
     : (await readProjectsFile(directory))?.projects?.[projectId];
   if (!project || typeof project.name !== 'string' || !project.name.trim()) return null;
+  return project;
+}
+
+async function getProjectFileEntries(directory, projectId) {
+  const project = await readWorkspaceProject(directory, projectId);
+  const root = project?.dataFolderPath;
+  const entries = new Map();
+  for (const file of Array.isArray(project?.files) ? project.files : []) {
+    const source = file?.absolutePath || file?.path;
+    const filePath = resolveProjectFilePath(root, source);
+    if (!filePath) continue;
+    const key = createHash('sha256')
+      .update(JSON.stringify([projectId, filePath]))
+      .digest('hex');
+    const name = path.basename(filePath);
+    const relative = typeof file.relativePath === 'string' ? file.relativePath : source;
+    const folder = typeof file.folder === 'string' && file.folder ? file.folder : path.dirname(relative);
+    entries.set(key, { key, name, folder: folder === '.' || path.isAbsolute(folder) ? '' : folder, filePath });
+  }
+  return entries;
+}
+
+async function getProjectGenomeEntries(directory, projectId) {
+  const project = await readWorkspaceProject(directory, projectId);
+  if (!project) return null;
   return {
     id: projectId,
     name: project.name.trim(),
@@ -227,5 +253,6 @@ module.exports = {
   resolveMostRecentProjectId,
   touchRecentProject,
   getProjectGenomeEntries,
+  getProjectFileEntries,
   projectSummaries,
 };
