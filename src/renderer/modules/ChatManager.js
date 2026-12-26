@@ -4141,7 +4141,7 @@ class ChatManager {
                             <label class="toggle-label">
                                 <input type="checkbox" id="contextModeToggle" checked />
                                 <span class="toggle-slider"></span>
-                                <span class="toggle-text" data-i18n-copy>Current message only</span>
+                                <span class="context-mode-tooltip" data-i18n-copy>Current message only</span>
                             </label>
                         </div>
                         <div class="chat-input-options-right">
