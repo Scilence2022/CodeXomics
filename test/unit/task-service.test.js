@@ -301,6 +301,67 @@ describe('TaskService - Panel visibility toggle', () => {
     window.removeEventListener('tasks-panel-visibility-changed', handler);
     expect(seen).toEqual([true, false, true]);
   });
+
+  it('hides the empty panel after clearing tasks or collapsing with zero tasks', async () => {
+    expect(taskService.togglePanelVisibility()).toBe(true);
+    expect(taskService.isPanelVisible()).toBe(true);
+
+    document.getElementById('tasksPanelHeader').click();
+    expect(taskService.isPanelVisible()).toBe(false);
+    expect(document.getElementById('tasksDockContainer').style.display).toBe('none');
+
+    await taskService.addTask({ title: 'Task A' });
+    taskService.setPanelVisible(true);
+    await taskService.clearTasks();
+    expect(taskService.isPanelVisible()).toBe(false);
+    expect(document.getElementById('tasksDockContainer').style.display).toBe('none');
+  });
+
+  it('docks Active Tasks at the bottom of Workspace ChatBox above Progress and the composer', async () => {
+    document.body.innerHTML = `
+      <div id="llmChatPanel">
+        <div id="chatHeader"></div>
+        <div id="chatMessages"></div>
+        <details id="workflowProgressPanel"></details>
+        <div class="chat-input-container"></div>
+      </div>`;
+    const workspaceTasks = createTaskService();
+    await workspaceTasks.addTask({ title: 'Verify bottom dock order' });
+
+    const children = [...document.getElementById('llmChatPanel').children].map(el => el.id || el.className);
+    expect(children).toEqual([
+      'chatHeader',
+      'chatMessages',
+      'tasksDockContainer',
+      'workflowProgressPanel',
+      'chat-input-container',
+    ]);
+  });
+
+  it('docks Active Tasks directly above the composer when Progress is not yet mounted', async () => {
+    document.body.innerHTML = `
+      <div id="llmChatPanel">
+        <div id="chatHeader"></div>
+        <div id="chatMessages"></div>
+        <div class="chat-input-container"></div>
+      </div>`;
+    const workspaceTasks = createTaskService();
+    await workspaceTasks.addTask({ title: 'Dock before composer' });
+
+    const chatPanel = document.getElementById('llmChatPanel');
+    const progress = document.createElement('details');
+    progress.id = 'workflowProgressPanel';
+    chatPanel.insertBefore(progress, chatPanel.querySelector('.chat-input-container'));
+
+    const children = [...chatPanel.children].map(el => el.id || el.className);
+    expect(children).toEqual([
+      'chatHeader',
+      'chatMessages',
+      'tasksDockContainer',
+      'workflowProgressPanel',
+      'chat-input-container',
+    ]);
+  });
 });
 
 describe('TaskService - Panel width resizing', () => {

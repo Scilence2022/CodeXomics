@@ -22,7 +22,7 @@ local write was confirmed, or when the write failed. A notification sent to
 other windows is **not** proof they have applied a new configuration. If an
 observation is missing, it remains unknown; it does not imply success.
 
-## Workflow progress and Copy Context
+## Progress and Copy Context
 
 The recorded confirmation preference describes the beginning of the current
 turn. Preference observations and recent confirmation summaries are bounded,
@@ -35,7 +35,7 @@ of the confirmation preference. Earlier calls may have reported success even
 if a later request ends blocked, failed or incomplete.
 
 Choose **… → Copy Context** to copy the current conversation in display order,
-including Agent Activity, tool parameters, results, errors and Workflow progress.
+including Agent Activity, tool parameters, results, errors and Progress.
 You can leave rounds and details collapsed. The copy includes any model reasoning
 shown in Agent Activity and all retained workflow records for the latest request,
 even when the panel shows only the last eight. Attachments, other sessions and

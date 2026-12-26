@@ -133,7 +133,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     expect(debugCopy).toContain('Agent Activity');
     expect(debugCopy).toContain('Round 1');
     expect(debugCopy).toContain('nested fixture result');
-    expect(debugCopy).toContain('Workflow progress');
+    expect(debugCopy).toContain('Progress');
     expect(debugCopy).toContain('Request outcome: Final response reported');
     expect(debugCopy).not.toContain('hidden-fixture-reasoning');
     await expect(chat.locator('#chatMessages .thinking-content')).toBeHidden();

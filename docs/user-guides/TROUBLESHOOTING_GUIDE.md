@@ -5,7 +5,7 @@ Use this guide to diagnose installation, file loading, model configuration, and 
 ## Copy ChatBox context
 
 Choose **… → Copy Context** to copy the current conversation in display order,
-including Agent Activity, tool parameters, results, errors and Workflow progress.
+including Agent Activity, tool parameters, results, errors and Progress.
 You can leave rounds and details collapsed. The copy includes any model reasoning
 shown in Agent Activity and all retained workflow records for the latest request,
 even when the panel shows only the last eight. Attachments, other sessions and

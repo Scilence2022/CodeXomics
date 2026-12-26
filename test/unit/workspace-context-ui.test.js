@@ -54,7 +54,10 @@ describe('Workspace context display describes scope, not inferred data access', 
     host.renderScopeBar();
     expect(q('#workspaceCurrentTab').textContent).toContain('Cached context: empty result');
     expect(q('#workspaceCurrentTab').title).toContain('not proof of a running request');
+    expect(q('#workspaceScopeSelectionHelp').getAttribute('role')).toBe('tooltip');
     expect(q('#workspaceScopeSelectionHelp').textContent).toContain('recorded scope of a running request');
+    expect(q('#workspaceScopeHelpBtn').getAttribute('aria-describedby')).toBe('workspaceScopeSelectionHelp');
+    expect(q('#workspaceScopeHelpBtn').getAttribute('aria-label')).toContain('recorded scope of a running request');
     expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
     expect(host.ipc.invoke).not.toHaveBeenCalled();
   });

@@ -61,6 +61,7 @@
     "Duplicate request limit reached": "达到重复请求上限",
     "Execution failed": "执行失败",
     "Use the existing Tasks panel to view tasks; no plan is inferred from this receipt.": "请在现有任务面板中查看任务；本凭据不会推断计划。",
+    "Progress": "进度",
     "Workflow progress": "工作流进度",
     "Progress overview": "各方面进展",
     "Context & preference": "上下文与偏好",

@@ -1464,8 +1464,13 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
       expect(agentBtn.classList.contains('active')).toBe(enabled);
     }
     toggleTasksBtn.click();
+    const tasksDock = win.document.getElementById('tasksDockContainer');
+    const chatMessages = win.document.getElementById('chatMessages');
+    const chatInput = win.document.querySelector('#llmChatPanel > .chat-input-container');
     expect(win.document.querySelector('#llmChatPanel > .workspace-tasks-dock #tasksPanel')).not.toBeNull();
-    expect(win.document.getElementById('tasksDockContainer').style.display).toBe('flex');
+    expect(tasksDock.style.display).toBe('flex');
+    expect(chatMessages.compareDocumentPosition(tasksDock) & win.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tasksDock.compareDocumentPosition(chatInput) & win.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(win.document.getElementById('tasksPanel')).not.toBeNull();
     expect(win.document.getElementById('tasksPanel').style.display).not.toBe('none');
     expect(toggleTasksBtn.getAttribute('aria-pressed')).toBe('true');

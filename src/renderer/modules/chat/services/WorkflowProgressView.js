@@ -54,7 +54,7 @@ class WorkflowProgressView {
     panel.id = 'workflowProgressPanel';
     panel.open = false;
     const summary = this.make('summary', 'workflow-progress-summary');
-    summary.append(this.make('span', 'workflow-progress-title', this.text('Workflow progress')));
+    summary.append(this.make('span', 'workflow-progress-title', this.text('Progress')));
     const blocks = this.make('span', 'workflow-progress-blocks');
     blocks.setAttribute('role', 'group');
     blocks.setAttribute('aria-label', this.text('Progress overview'));
@@ -125,7 +125,7 @@ class WorkflowProgressView {
     const suppression = statuses.observedSuppression(receipt.rounds);
     panel.dataset.status = status === 'incomplete' || status === 'incomplete_response' ? 'unknown' : status;
     panel.dataset.displayStatus = status;
-    panel.querySelector('.workflow-progress-title').textContent = this.text('Workflow progress');
+    panel.querySelector('.workflow-progress-title').textContent = this.text('Progress');
     const blocksEl = panel.querySelector('.workflow-progress-blocks');
     if (blocksEl) {
       blocksEl.setAttribute('aria-label', this.text('Progress overview'));
