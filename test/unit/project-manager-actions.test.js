@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import ProjectUtils from '../../src/renderer/modules/ProjectUtils.js';
+import ProjectProtocolReferences from '../../src/renderer/modules/ProjectProtocolReferences.js';
+import ProjectXMLHandler from '../../src/renderer/modules/ProjectXMLHandler.js';
+import ProtocolSchema from '../../src/shared/protocol-schema.js';
 import '../../src/renderer/modules/ProjectPersistenceService.js';
 import '../../src/renderer/modules/ProjectManagerWindow.js';
 
@@ -117,6 +120,41 @@ describe('Project Manager actions', () => {
       manager.expandedProjects.add(project.id);
       manager.renderProjectTree();
       manager.renderProjectContent();
+    });
+
+    it('keeps a missing protocol and replaces an older version only on explicit selection', async () => {
+      vi.stubGlobal('ProtocolSchema', ProtocolSchema);
+      vi.stubGlobal('ProjectXMLHandler', ProjectXMLHandler);
+      const saved = { id: 'record_a', name: 'Record A', version: '1', source: 'user' };
+      const missing = { ...saved, id: 'record_b', name: 'Record B' };
+      const latest = { ...saved, version: '2' };
+      project.protocolReferences = [saved, missing];
+      api.getProtocolRegistrySnapshot = vi.fn().mockResolvedValue({
+        success: true,
+        protocols: [{ ...latest, notes: 'private' }],
+      });
+      const picker = (manager.protocolReferences = new ProjectProtocolReferences(manager));
+      picker.dialog.showModal = () => (picker.dialog.open = true);
+      picker.dialog.close = () => (picker.dialog.open = false);
+      await picker.open();
+      expect(picker.options.querySelectorAll('.unavailable')).toHaveLength(2);
+      picker.options.querySelector('input:not(:checked)').click();
+      expect(picker.options.querySelectorAll(':checked')).toHaveLength(2);
+      expect(project.protocolReferences).toEqual([saved, missing]);
+      api.getProtocolRegistrySnapshot.mockResolvedValueOnce({ success: true, protocols: [] });
+      await picker.save();
+      expect(picker.error.hidden).toBe(false);
+      expect(project.protocolReferences).toEqual([saved, missing]);
+      expect(manager.saveProjectAndAutoUpdateFile).not.toHaveBeenCalled();
+      await picker.save();
+      expect(project.protocolReferences).toEqual([latest, missing]);
+      expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledWith(project);
+      expect(picker.strip.childElementCount).toBe(2);
+
+      await picker.open();
+      picker.options.querySelector('input').click();
+      await picker.save();
+      expect(project.protocolReferences).toEqual([missing]);
     });
 
     afterEach(() => {

@@ -182,10 +182,20 @@
             >
               <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>New Folder
             </button>
+            <button class="btn" id="insertProjectProtocol" aria-haspopup="dialog" data-i18n-copy>
+              <i class="fa-solid fa-flask" aria-hidden="true"></i>Insert Protocol
+            </button>
             <button class="btn btn-primary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>
               <i class="fa-solid fa-file-import" aria-hidden="true"></i>Add Files
             </button>
           </div>
+          <div
+            id="projectProtocols"
+            role="group"
+            aria-label="Project protocols"
+            data-i18n-copy-attrs="aria-label"
+            hidden
+          ></div>
           <div class="toolbar">
             <div class="search-group">
               <label class="search">
@@ -632,6 +642,41 @@
       <span id="saveStateIndicator" title="Project save state" data-i18n-copy-attrs="title"></span>
       <span id="fileCount" data-i18n-copy>0 items</span>
     </footer>
+
+    <dialog id="projectProtocolDialog" class="modal-content" aria-labelledby="projectProtocolTitle">
+      <div class="modal-header">
+        <i class="fa-solid fa-flask" aria-hidden="true"></i>
+        <h3 id="projectProtocolTitle" data-i18n-copy>Project protocols</h3>
+        <button
+          class="modal-close"
+          onclick="this.closest('dialog').close()"
+          aria-label="Close"
+          data-i18n-copy-attrs="aria-label"
+        >
+          &times;
+        </button>
+      </div>
+      <div class="modal-body">
+        <label class="search">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input
+            type="search"
+            id="projectProtocolSearch"
+            placeholder="Search protocols…"
+            aria-label="Search protocols…"
+            data-i18n-copy-attrs="placeholder aria-label"
+            autofocus
+          />
+        </label>
+        <div id="projectProtocolOptions"></div>
+        <p id="projectProtocolError" role="alert" hidden></p>
+      </div>
+      <div class="modal-footer">
+        <span id="projectProtocolCount" role="status"></span>
+        <button class="btn" onclick="this.closest('dialog').close()" data-i18n-copy>Cancel</button>
+        <button class="btn btn-primary" id="applyProjectProtocols" data-i18n-copy>Save Changes</button>
+      </div>
+    </dialog>
 
     <dialog id="projectTextDialog" class="modal-content" aria-labelledby="projectTextLabel">
       <form method="dialog">
@@ -1571,6 +1616,7 @@
 
         // Create the ProjectManagerWindow UI instance
         projectManagerWindow = new ProjectManagerWindow();
+        projectManagerWindow.protocolReferences = new ProjectProtocolReferences(projectManagerWindow);
 
         const projectTool = new ProjectManagerTool(projectManagerWindow);
         window.electronAPI?.onProjectManagerAction(async request => {
@@ -1946,6 +1992,8 @@
     <script src="renderer/modules/core/NotificationService.js"></script>
     <script src="shared/status-presentation.js"></script>
     <script src="renderer/modules/actions/workspace/ActionNotebookAssociationIndex.js"></script>
+    <script src="shared/protocol-schema.js"></script>
+    <script src="renderer/modules/ProjectProtocolReferences.js"></script>
     <script src="renderer/modules/ProjectManagerWindow.js"></script>
     <script src="renderer/modules/ProjectManagerTool.js"></script>
   </body>

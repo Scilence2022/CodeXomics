@@ -3,6 +3,8 @@
  * Supports XML serialization and deserialization of project data
  */
 class ProjectXMLHandler {
+  static protocolFields = ['id', 'name', 'version', 'source', 'vendor', 'catalogNumber'];
+
   constructor() {
     this.xmlNamespace = 'http://genomeexplorer.org/project/1.0';
     this.version = '1.0';
@@ -35,6 +37,19 @@ class ProjectXMLHandler {
     projectInfo.appendChild(this.createTextElement(doc, 'Created', project.created));
     projectInfo.appendChild(this.createTextElement(doc, 'Modified', project.modified));
     root.appendChild(projectInfo);
+
+    if (Array.isArray(project.protocolReferences) && project.protocolReferences.length) {
+      const references = doc.createElement('ProtocolReferences');
+      for (const ref of project.protocolReferences) {
+        if (!ref?.id || !ref.name) continue;
+        const element = doc.createElement('Protocol');
+        for (const field of ProjectXMLHandler.protocolFields) {
+          if (typeof ref[field] === 'string') element.setAttribute(field, ref[field]);
+        }
+        references.appendChild(element);
+      }
+      root.appendChild(references);
+    }
 
     // Project settings
     const settings = doc.createElement('Settings');
@@ -263,6 +278,17 @@ class ProjectXMLHandler {
         }
         project.created = this.getElementText(projectInfo, 'Created');
         project.modified = this.getElementText(projectInfo, 'Modified');
+      }
+
+      const references = root.querySelector('ProtocolReferences');
+      if (references) {
+        project.protocolReferences = Array.from(references.querySelectorAll('Protocol'), element => {
+          const ref = {};
+          for (const field of ProjectXMLHandler.protocolFields) {
+            if (element.hasAttribute(field)) ref[field] = element.getAttribute(field);
+          }
+          return ref;
+        }).filter(ref => ref.id && ref.name);
       }
 
       // Parse the settings

@@ -83,6 +83,24 @@ describe('ProjectXMLHandler', () => {
   const handler = new ProjectXMLHandler();
 
   describe('round-trip', () => {
+    it('keeps versioned protocol references without embedding library contents or local paths', () => {
+      const ref = {
+        id: 'lab_record',
+        name: '实验记录 "A" & <B>',
+        version: '2.0',
+        source: 'user',
+        vendor: 'Lab',
+        catalogNumber: 'REF-12',
+      };
+      const project = buildSampleProject();
+      project.protocolReferences = [{ ...ref, notes: 'private notes', sourceFile: '/local/library.yaml' }];
+      const xml = handler.projectToXML(project);
+      expect(xml).not.toMatch(/private notes|library\.yaml/);
+      const restored = handler.xmlToProject(xml);
+      expect(restored.protocolReferences).toEqual([ref]);
+      expect(restored.files).toHaveLength(project.files.length);
+    });
+
     it('serializes and parses back a full project without data loss', () => {
       const project = buildSampleProject();
       const xml = handler.projectToXML(project);
