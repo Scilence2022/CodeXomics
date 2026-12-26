@@ -169,6 +169,8 @@ function execute(db, request) {
         .sort((a, b) => a.name.localeCompare(b.name));
       return { projects };
     }
+    case 'recent':
+      return { recentProjects: recentIds(db) };
     case 'workspace': {
       // Only reconcile kinds whose authoritative archive was readable. Never
       // copy chat messages, report bodies, or filesystem permissions into history.
@@ -490,6 +492,7 @@ function handleWorkerRequest(directory, request) {
     'heads',
     'load',
     'project',
+    'recent',
     'summaries',
     'health',
   ].includes(request.action);

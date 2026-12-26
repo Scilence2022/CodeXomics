@@ -22,6 +22,76 @@ async function listWorkspaceProjects(directory, index = null) {
   return cached ?? projectSummaries(await readProjectsFile(directory));
 }
 
+async function readRecentProjectIds(directory) {
+  const database = await activeDatabase(directory);
+  if (database) {
+    const result = await runCatalogDatabase(database, { action: 'recent' });
+    return Array.isArray(result?.recentProjects) ? result.recentProjects : [];
+  }
+  const { readJsonCatalog } = require('./project-catalog');
+  const catalog = await readJsonCatalog(directory);
+  return Array.isArray(catalog?.recentProjects) ? catalog.recentProjects : [];
+}
+
+async function resolveMostRecentProjectId(directory, projects = [], sessionStore = null) {
+  if (!Array.isArray(projects) || projects.length === 0) return null;
+  const availableIds = new Set(projects.map(project => project?.id).filter(Boolean));
+  if (availableIds.size === 0) return null;
+
+  try {
+    const recentIds = await readRecentProjectIds(directory);
+    for (const id of recentIds) {
+      if (availableIds.has(id)) return id;
+    }
+  } catch (error) {
+    console.warn('[WorkspaceProjects] Could not read recent projects:', error?.message || error);
+  }
+
+  if (typeof sessionStore?.listSessions === 'function') {
+    try {
+      const sessions = await sessionStore.listSessions();
+      for (const session of Array.isArray(sessions) ? sessions : []) {
+        for (const ref of Array.isArray(session?.projects) ? session.projects : []) {
+          if (ref?.id && availableIds.has(ref.id)) return ref.id;
+        }
+      }
+    } catch (error) {
+      console.warn(
+        '[WorkspaceProjects] Could not read workspace chat sessions for recent project:',
+        error?.message || error
+      );
+    }
+  }
+
+  return null;
+}
+
+async function touchRecentProject(directory, projectId, writeFile = null) {
+  if (typeof projectId !== 'string' || !projectId.trim()) return false;
+  const trimmed = projectId.trim();
+  try {
+    const recentIds = await readRecentProjectIds(directory);
+    if (recentIds[0] === trimmed) return true;
+  } catch {
+    // Fall through to repository patch which validates and locks.
+  }
+  const { ProjectRepository } = require('./project-catalog');
+  const write =
+    typeof writeFile === 'function'
+      ? writeFile
+      : async (filePath, content) => {
+          const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+          await fs.writeFile(tmp, content, 'utf8');
+          await fs.rename(tmp, filePath);
+        };
+  try {
+    await new ProjectRepository(directory).patch({ changes: [], recent: { touch: [trimmed] } }, write, null);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Main-process only: callers MUST still validate each returned path via
 // assertAllowedFileAccess() before reading.
 async function getProjectGenomeEntries(directory, projectId) {
@@ -153,6 +223,9 @@ module.exports = {
   workspaceOverview,
   projectHistory,
   listWorkspaceProjects,
+  readRecentProjectIds,
+  resolveMostRecentProjectId,
+  touchRecentProject,
   getProjectGenomeEntries,
   projectSummaries,
 };

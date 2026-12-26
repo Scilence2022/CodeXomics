@@ -3,7 +3,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { genomeSourceId } from '../../src/main/genome-source';
-import { listWorkspaceProjects } from '../../src/main/workspace-projects';
+import {
+  listWorkspaceProjects,
+  readRecentProjectIds,
+  resolveMostRecentProjectId,
+  touchRecentProject,
+} from '../../src/main/workspace-projects';
 import { WorkspaceChatSessionStore } from '../../src/main/workspace-chat-session-store';
 
 describe('workspace project associations', () => {
@@ -64,5 +69,57 @@ describe('workspace project associations', () => {
     expect(unlinked.messages[0].message).toBe('A note');
     expect((await reopened.getSession(copy.id)).projects).toEqual([other]);
     expect(await readFile(storageFilePath, 'utf8')).not.toContain('absolutePath');
+  });
+
+  it('resolves the most recently worked-on project from catalog recency and falls back to recent chat sessions', async () => {
+    const projectsData = {
+      catalogGeneration: 'gen-1',
+      projects: {
+        alpha: { id: 'alpha', name: 'Alpha', dataFolderPath: dir, files: [] },
+        beta: { id: 'beta', name: 'Beta', dataFolderPath: dir, files: [] },
+      },
+      recentProjects: ['alpha'],
+    };
+    await writeFile(join(dir, 'projects.json'), JSON.stringify(projectsData));
+    await writeFile(
+      join(dir, 'recent-projects.json'),
+      JSON.stringify({ generation: 'gen-1', ids: ['deleted', 'beta', 'alpha'] })
+    );
+
+    const summaries = await listWorkspaceProjects(dir);
+    expect(await readRecentProjectIds(dir)).toEqual(['beta', 'alpha']);
+    expect(await resolveMostRecentProjectId(dir, summaries)).toBe('beta');
+
+    // Touching alpha promotes it to the top of recentProjects
+    expect(await touchRecentProject(dir, 'alpha')).toBe(true);
+    expect(await readRecentProjectIds(dir)).toEqual(['alpha', 'beta']);
+    expect(await resolveMostRecentProjectId(dir, summaries)).toBe('alpha');
+
+    // Touching an unregistered project fails gracefully without corrupting recency
+    expect(await touchRecentProject(dir, 'nonexistent')).toBe(false);
+    expect(await readRecentProjectIds(dir)).toEqual(['alpha', 'beta']);
+
+    // When catalog recency is empty, fall back to the latest Workspace Chat session's linked project
+    await writeFile(
+      join(dir, 'projects.json'),
+      JSON.stringify({ projects: projectsData.projects, recentProjects: [] })
+    );
+    await rm(join(dir, 'recent-projects.json'), { force: true });
+    const store = new WorkspaceChatSessionStore({ storageFilePath: join(dir, 'sessions.json') });
+    await store.saveSession({
+      messages: [{ sender: 'user', message: 'older' }],
+      projects: [{ id: 'alpha', name: 'Alpha' }],
+    });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    await store.saveSession({
+      messages: [{ sender: 'user', message: 'newer' }],
+      projects: [{ id: 'beta', name: 'Beta' }],
+    });
+
+    expect(await resolveMostRecentProjectId(dir, summaries, store)).toBe('beta');
+
+    // When neither recency nor sessions reference a valid project, return null
+    const emptyStore = new WorkspaceChatSessionStore({ storageFilePath: join(dir, 'empty-sessions.json') });
+    expect(await resolveMostRecentProjectId(dir, summaries, emptyStore)).toBeNull();
   });
 });

@@ -14,6 +14,7 @@ class WorkspaceProjectPicker {
     this.projectHistoryBtn = document.getElementById('workspaceProjectHistoryBtn');
     this.projects = new Map();
     this.projectId = '';
+    this.recentProjectId = null;
     this.projectListUnavailable = false;
     this._loadingProjectHeadless = false;
     this._refreshPromise = null;
@@ -142,15 +143,26 @@ class WorkspaceProjectPicker {
     }
   }
 
-  async refreshProjects() {
+  async refreshProjects({ applyDefaultProject = false } = {}) {
     if (!this.host.ipc?.invoke) return;
-    if (this._refreshPromise) return this._refreshPromise;
+    if (this._refreshPromise) {
+      await this._refreshPromise;
+      if (applyDefaultProject) this.applyDefaultProject();
+      return;
+    }
     this._refreshPromise = (async () => {
       try {
         const response = await this.host.ipc.invoke('workspace-chat:projects:list');
         this.projectListUnavailable = Boolean(response?.projectListUnavailable);
         if (response && response.success !== false) {
+          this.recentProjectId =
+            typeof response.recentProjectId === 'string' && response.recentProjectId.trim()
+              ? response.recentProjectId.trim()
+              : null;
           this.syncProjects(response.projects || []);
+          if (applyDefaultProject) {
+            this.applyDefaultProject();
+          }
           this.renderProjectBar();
         }
       } catch (error) {
@@ -160,6 +172,24 @@ class WorkspaceProjectPicker {
       }
     })();
     return this._refreshPromise;
+  }
+
+  applyDefaultProject(projectId = this.recentProjectId) {
+    if (!projectId || !this.isConversationEmpty() || this.getPrimaryLinkedProjectId()) return false;
+    const project = this.projects.get(projectId);
+    if (!project || project.missing) return false;
+    const ref = { id: project.id, name: project.name };
+    if (typeof this.host.bindProjectsToNewConversation === 'function') {
+      this.host.bindProjectsToNewConversation([ref], { syncProjectManager: false });
+      return true;
+    }
+    this.host.conversation = new window.WorkspaceConversation(undefined, 0, [ref]);
+    if (this.host.configManager?.config?.chat) {
+      this.host.configManager.config.chat.workspaceProjects = this.host.conversation.projects;
+    }
+    this.host.configManager?.saveChatCheckpoint?.();
+    this.host.renderScopeBar?.();
+    return true;
   }
 
   renderProjectBar() {
