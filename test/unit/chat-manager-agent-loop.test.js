@@ -39,7 +39,9 @@ describe('agent loop', () => {
       config: { 'chatboxSettings.toolPermissionMode': 'full_access' },
       responses: [openAiToolCall(name, { url: 'https://example.com/readme.txt' }), 'Done.'],
       tools: { [name]: () => ({ success: true }) },
-      approveActions: () => { throw new Error('Unexpected confirmation'); },
+      approveActions: () => {
+        throw new Error('Unexpected confirmation');
+      },
     });
     harness.chatManager.shouldAllowToolExecution = () => false;
     await harness.send('What is a text file?');
