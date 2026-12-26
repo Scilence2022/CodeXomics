@@ -1,0 +1,83 @@
+name: save_custom_protocol
+version: '1.0.0'
+description: 'Save a new user-defined laboratory protocol or fork an existing built-in commercial kit protocol with lab-specific modifications (e.g., half-volume reactions, custom reagent concentrations, or newly imported commercial kit manuals parsed from PDF/documents) into the persistent user protocol library.'
+category: protocol_management
+subcategory: authoring
+execution_type: client
+priority: 2
+complexity: moderate
+surfaces:
+  - chatbox
+  - cli
+tags:
+  - protocol
+  - custom
+  - fork
+  - lab_sop
+  - authoring
+keywords:
+  - save protocol
+  - create protocol
+  - add protocol
+  - fork protocol
+  - custom protocol
+  - lab sop
+  - 保存Protocol
+  - 新建实验方案
+  - 添加试剂盒
+  - 自定义Protocol
+parameters:
+  type: object
+  properties:
+    forkFromId:
+      type: string
+      description: 'Optional built-in or existing protocolId to fork from before applying overrides.'
+    id:
+      type: string
+      description: 'Unique lowercase identifier (letters, digits, underscore, hyphen) for the custom protocol.'
+    name:
+      type: string
+      description: 'Full display name of the protocol or commercial kit.'
+    vendor:
+      type: string
+      description: 'Vendor/manufacturer name (e.g., NEB, Vazyme, Takara, Yeasen, Lab SOP).'
+    catalogNumber:
+      type: string
+      description: 'Commercial catalog number (optional).'
+    category:
+      type: string
+      enum:
+        - pcr_polymerase
+        - cloning_assembly
+        - restriction_digest
+        - mutagenesis
+        - crispr_oligo
+        - transformation_screening
+      description: 'Protocol category (required when creating from scratch).'
+    description:
+      type: string
+      description: 'Concise summary of what the protocol/kit is used for.'
+    compatibility:
+      type: object
+      description: 'Compatibility metadata (cloningMethods, partCountRange, endType, bufferName, etc.).'
+    designConstraints:
+      type: object
+      description: 'Machine-readable experimental design constraints (overlapLength, tmConditions, annealingRule, stoichiometry).'
+    benchTemplate:
+      type: object
+      description: 'Parameterized wet-lab recipe (reactionVolumeUl, extensionSecPerKb, components, fillToVolumeReagent, thermocycler, incubation, mitigations).'
+    overwrite:
+      type: boolean
+      default: true
+      description: 'Allow updating an existing user protocol with the same id (built-in protocols can never be overwritten).'
+  required: []
+sample_usages:
+  - user_query: 'Fork NEB Q5 2X Master Mix into a lab half-volume 25 uL PCR protocol'
+    tool_call: "save_custom_protocol(forkFromId='neb_q5_2x_master_mix', id='lab_q5_25ul', name='Lab Q5 25 uL Half-Volume PCR', benchTemplate={ reactionVolumeUl: 25 })"
+    expected_result: 'Saved user protocol persisted to userData/protocols/lab_q5_25ul.yaml'
+relationships:
+  depends_on:
+    - list_protocols
+  follow_up:
+    - select_experiment_protocols
+    - calculate_protocol_mix

@@ -1,0 +1,81 @@
+schemaVersion: 1.0.0
+id: neb_gibson_assembly_e2611
+name: NEB Gibson Assembly Master Mix (2X)
+shortName: NEB Gibson Assembly
+vendor: NEB
+catalogNumber: E2611S / E2611L
+category: cloning_assembly
+subcategory: seamless_assembly
+version: 1.0.0
+description: Classic isothermal 5′-exonuclease + Phusion polymerase + Taq ligase seamless DNA assembly (50°C).
+officialUrl: https://www.neb.com/en/protocols/2012/12/11/gibson-assembly-protocol-e5510
+tags:
+  - cloning
+  - gibson
+  - seamless
+  - neb
+  - 吉布森组装
+keywords:
+  - Gibson Assembly
+  - E2611
+  - E5510
+  - seamless
+compatibility:
+  cloningMethods:
+    - gibson
+    - nebuilder
+  partCountRange:
+    - 1
+    - 6
+  maxConstructBp: 30000
+designConstraints:
+  overlapLength:
+    recommended: 25
+    min: 20
+    max: 40
+    multiPartRecommended: 30
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+  stoichiometry:
+    vectorMassNgDefault: 50
+    totalPmolRange:
+      - 0.02
+      - 0.5
+    molarRatioByPartCount:
+      '1': 2
+      '2': 2
+      '3': 1
+      '4': 1
+      '5': 1
+      '6': 1
+benchTemplate:
+  reactionVolumeUl: 20
+  components:
+    - name: Gibson Assembly Master Mix (2X)
+      volumeUl: 10
+      finalConc: 1X
+      inMasterMix: true
+    - name: Linearized Vector ({{vectorLengthBp}} bp)
+      role: vector
+      massNg: '{{vectorMassNg}}'
+      pmol: '{{vectorPmol}}'
+    - name: Purified Insert Fragment(s) ({{partCount}}×, {{molarRatio}})
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+  fillToVolumeReagent: Deionized H2O
+  incubation:
+    - step: Isothermal Assembly (2–3 fragments)
+      tempC: 50
+      durationMin: 15
+      condition: partCount <= 2
+    - step: Isothermal Assembly (4–6 fragments)
+      tempC: 50
+      durationMin: 60
+      condition: partCount >= 3
+    - step: Place on ice; dilute 1:4 before electroporation or transform 2 µL chemically
+      tempC: 4
+      durationMin: 2

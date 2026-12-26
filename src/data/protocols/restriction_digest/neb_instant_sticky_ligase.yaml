@@ -1,0 +1,60 @@
+schemaVersion: 1.0.0
+id: neb_instant_sticky_ligase
+name: NEB Instant Sticky-end Ligase Master Mix (2X)
+shortName: NEB Instant Ligase
+vendor: NEB
+catalogNumber: M0370S / M0370L
+category: restriction_digest
+subcategory: rapid_ligation
+version: 1.0.0
+description: >-
+  Ready-to-use 2X master mix for cohesive/sticky-end DNA ligations in seconds at room temperature (no
+  incubation required).
+officialUrl: https://www.neb.com/en/protocols/2013/02/13/instant-sticky-end-ligase-master-mix-protocol-m0370
+tags:
+  - ligation
+  - sticky_end
+  - rapid
+  - neb
+  - 快速连接
+keywords:
+  - Instant Sticky-end Ligase
+  - M0370
+  - rapid ligation
+  - NEB fast ligase
+compatibility:
+  cloningMethods:
+    - restriction_insertion
+    - linear_ligation
+  bufferName: 2X Instant Sticky-end Master Mix
+designConstraints:
+  stoichiometry:
+    vectorMassNgDefault: 50
+    molarRatioByPartCount:
+      '1': 3
+benchTemplate:
+  reactionVolumeUl: 10
+  ligationVolumeUl: 10
+  components:
+    - name: Instant Sticky-end Ligase Master Mix (2X)
+      volumeUl: 5
+      finalConc: 1X
+      inMasterMix: true
+    - name: Digested Vector ({{vectorLengthBp}} bp)
+      role: vector
+      massNg: '{{vectorMassNg}}'
+      pmol: '{{vectorPmol}}'
+    - name: Digested Insert ({{insertLengthBp}} bp, 1:3 molar ratio)
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+  fillToVolumeReagent: Nuclease-free Water
+  incubation:
+    - step: Mix thoroughly by pipetting 7–10 times; chill on ice & transform immediately (do NOT heat-inactivate)
+      tempC: 22
+      durationMin: 1
+  mitigations:
+    - when: hasSelfLigationRisk
+      note: >-
+        Dephosphorylate single-cut vector with rSAP before ligation. Do NOT heat-inactivate Instant Sticky-end
+        Master Mix.

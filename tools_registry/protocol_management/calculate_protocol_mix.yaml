@@ -1,0 +1,98 @@
+name: calculate_protocol_mix
+version: '1.0.0'
+description: 'Calculate a precise wet-lab reaction mix, N-reaction Master Mix pipetting table (with configurable overage %), DNA mass/pmol stoichiometry, polymerase-specific annealing temperature (Ta), extension time, and thermocycler/incubation schedule from a structured protocolId.'
+category: protocol_management
+subcategory: calculation
+execution_type: client
+priority: 1
+complexity: moderate
+mcp_auto_expose: true
+tags:
+  - protocol
+  - master_mix
+  - stoichiometry
+  - pipetting
+  - thermocycler
+  - calculator
+keywords:
+  - calculate mix
+  - master mix
+  - pipetting table
+  - reaction mix
+  - protocol calculator
+  - molar ratio
+  - 计算反应体系
+  - 配液表
+  - Master Mix计算
+  - 加样表
+  - 扩增程序
+parameters:
+  type: object
+  properties:
+    protocolId:
+      type: string
+      description: 'Protocol ID to compute mix for (e.g., neb_q5_2x_master_mix, vazyme_clonexpress_ii_c112).'
+    reactions:
+      type: integer
+      default: 1
+      minimum: 1
+      maximum: 384
+      description: 'Number of reactions to scale for Master Mix calculation.'
+    overagePercent:
+      type: number
+      description: 'Overage percentage for Master Mix pipetting loss (defaults to 10% when reactions > 1, 0% for 1 reaction).'
+    reactionVolumeUl:
+      type: number
+      description: 'Optional custom per-reaction volume in µL (e.g., 20 µL half-reaction instead of 50 µL standard).'
+    ampliconLengthBp:
+      type: integer
+      description: 'PCR amplicon length in bp for extension time calculation.'
+    tmForward:
+      type: number
+      description: 'Forward primer annealing Tm (°C) for polymerase-specific Ta calculation.'
+    tmReverse:
+      type: number
+      description: 'Reverse primer annealing Tm (°C) for polymerase-specific Ta calculation.'
+    vectorLengthBp:
+      type: integer
+      description: 'Vector backbone length in bp for cloning stoichiometry calculation.'
+    insertLengthBp:
+      type: integer
+      description: 'Insert fragment length in bp for cloning stoichiometry calculation.'
+    vectorMassNg:
+      type: number
+      description: 'Vector input mass in ng (defaults to protocol stoichiometry default).'
+    vectorConcNgPerUl:
+      type: number
+      description: 'Measured vector DNA concentration in ng/µL to compute exact pipetting volume (µL).'
+    insertConcNgPerUl:
+      type: number
+      description: 'Measured insert DNA concentration in ng/µL to compute exact pipetting volume (µL).'
+    partCount:
+      type: integer
+      default: 1
+      description: 'Number of insert fragments for multi-part assembly stoichiometry.'
+    molarRatio:
+      type: number
+      description: 'Optional override for insert:vector molar ratio (e.g., 2 for 1:2 vector:insert).'
+    enzymes:
+      type: array
+      items:
+        type: string
+      description: 'Optional restriction enzymes list for digest recipes.'
+    hasSelfLigationRisk:
+      type: boolean
+      default: false
+      description: 'Flag non-directional/single-cut vector risk to include phosphatase (rSAP/FastAP) mitigation.'
+  required:
+    - protocolId
+sample_usages:
+  - user_query: 'Calculate a 6-reaction Master Mix for Vazyme Phanta Max amplifying a 2.4 kb fragment with primer Tms 61 and 63 C'
+    tool_call: "calculate_protocol_mix(protocolId='vazyme_phanta_max_p525', reactions=6, ampliconLengthBp=2400, tmForward=61, tmReverse=63)"
+    expected_result: 'Complete 1x and 6.6x Master Mix pipetting table plus thermocycler schedule in JSON and Markdown'
+relationships:
+  depends_on:
+    - list_protocols
+  enhances:
+    - export_cloning_protocol
+    - design_and_verify_cloning

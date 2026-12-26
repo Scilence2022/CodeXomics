@@ -1,0 +1,70 @@
+schemaVersion: 1.0.0
+id: gateway_bp_clonase_ii
+name: Invitrogen Gateway BP Clonase II Enzyme Mix
+shortName: Gateway BP Clonase II
+vendor: Thermo Fisher
+catalogNumber: '11789020'
+category: cloning_assembly
+subcategory: gateway_recombination
+version: 1.0.0
+description: >-
+  Site-specific recombination between attB-flanked PCR products and attP pDONR donor vectors to generate Entry
+  Clones.
+officialUrl: https://www.thermofisher.com/order/catalog/product/11789020
+tags:
+  - cloning
+  - gateway
+  - bp_clonase
+  - attb
+  - pdonr
+  - thermo
+keywords:
+  - Gateway BP
+  - BP Clonase II
+  - '11789020'
+  - pDONR
+  - attB
+compatibility:
+  cloningMethods:
+    - gateway_bp
+    - gateway
+  partCountRange:
+    - 1
+    - 1
+designConstraints:
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 26
+    targetTmC: 60
+    maxTmDiffC: 4
+  stoichiometry:
+    vectorMassNgDefault: 150
+    molarRatioByPartCount:
+      '1': 1
+benchTemplate:
+  reactionVolumeUl: 10
+  components:
+    - name: attB-PCR Product (20–50 fmol, PEG-purified)
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+    - name: pDONR Donor Vector (150 ng/µL)
+      volumeUl: 1
+      finalConc: 150 ng
+    - name: Gateway BP Clonase II Enzyme Mix
+      volumeUl: 2
+      finalConc: 1X
+      inMasterMix: false
+  fillToVolumeReagent: TE Buffer, pH 8.0
+  incubation:
+    - step: BP Recombination
+      tempC: 25
+      durationMin: 60
+    - step: Add 1 µL Proteinase K to terminate reaction
+      tempC: 37
+      durationMin: 10
+  mitigations:
+    - when: always
+      note: >-
+        Purify attB PCR products with PEG 8000 / MgCl2 or gel extraction to remove attB primer-dimers prior to
+        BP recombination.

@@ -495,7 +495,21 @@ class CloningProtocolGenerator {
     gelImageRef = null,
     gelLanes = null,
     reportTitle = null,
+    protocols = null,
   } = {}) {
+    const Evaluator =
+      typeof window !== 'undefined' && window.ProtocolRecipeEvaluator
+        ? window.ProtocolRecipeEvaluator
+        : typeof require === 'function'
+          ? require('../protocol/ProtocolRecipeEvaluator')
+          : null;
+    const pcrProto = protocols?.pcr || null;
+    const asmProto = protocols?.assembly || null;
+    const digestProto = protocols?.digest || null;
+    const mutProto = protocols?.mutagenesis || null;
+    const crisprProto = protocols?.crispr || null;
+    const transProto = protocols?.transformation || null;
+    const hasCustomProtocols = Boolean(Evaluator && (pcrProto || asmProto || digestProto || mutProto || crisprProto || transProto));
     const op = String(method || construct?.operation || 'nebuilder').toLowerCase();
     const constructName = construct?.name || 'recombinant_construct';
     const constructId = construct?.constructId || null;
@@ -526,18 +540,48 @@ class CloningProtocolGenerator {
       constructName,
     });
 
-    // Compute recommended annealing temperature from cloning primers
+    // Compute recommended annealing temperature from cloning primers (using PCR protocol rule if supplied)
     const cloningTms = (Array.isArray(primers) ? primers : [])
       .map(p => Number(p?.tm))
       .filter(v => Number.isFinite(v) && v > 30);
-    const recommendedTa = cloningTms.length
-      ? this._round1(Math.min(72, Math.min(...cloningTms) + 1))
-      : 60.0;
+    const recommendedTa =
+      pcrProto && Evaluator
+        ? Evaluator.calculateRecommendedTa(cloningTms, pcrProto)
+        : cloningTms.length
+          ? this._round1(Math.min(72, Math.min(...cloningTms) + 1))
+          : 60.0;
+
+    const protocolsUsed = {};
+    const recordProto = (slot, p) => {
+      if (!p?.id) return;
+      protocolsUsed[slot] = {
+        id: p.id,
+        name: p.name,
+        vendor: p.vendor,
+        catalogNumber: p.catalogNumber || '',
+      };
+    };
+
+    const formatEvaluatorReagents = mix =>
+      (mix?.components || []).map(c => {
+        const vol = c.perReactionUl !== null ? `${c.perReactionUl} µL` : 'variable µL';
+        return `${c.name}: ${vol}${c.finalConc ? ` (${c.finalConc})` : ''}`;
+      });
 
     const steps = [];
 
     // Step 1: Fragment / Oligo preparation
-    if (op === 'oligo_annealing') {
+    if (op === 'oligo_annealing' && hasCustomProtocols && crisprProto) {
+      recordProto('crispr', crisprProto);
+      const mix = Evaluator.calculateMix(crisprProto, { enzymes });
+      steps.push({
+        stepNumber: 1,
+        title: `Oligo Phosphorylation & Duplex Annealing (${crisprProto.shortName || crisprProto.name})`,
+        protocolId: crisprProto.id,
+        reagents: formatEvaluatorReagents(mix),
+        thermocycler: mix.incubationSteps,
+      });
+    } else if (op === 'oligo_annealing') {
       steps.push({
         stepNumber: 1,
         title: 'Oligo Phosphorylation & Duplex Annealing',
@@ -554,6 +598,16 @@ class CloningProtocolGenerator {
           'Ramp down from 95°C to 25°C at 0.1°C/sec (~12 min)',
           'Dilute annealed duplex 1:200 in nuclease-free water before ligation',
         ],
+      });
+    } else if (op === 'mutagenesis' && hasCustomProtocols && mutProto) {
+      recordProto('mutagenesis', mutProto);
+      const mix = Evaluator.calculateMix(mutProto, { ampliconLengthBp: constructLength });
+      steps.push({
+        stepNumber: 2,
+        title: `Mutagenesis Circularization & Template Removal (${mutProto.shortName || mutProto.name})`,
+        protocolId: mutProto.id,
+        reagents: formatEvaluatorReagents(mix),
+        thermocycler: [...mix.thermocyclerSteps, ...mix.incubationSteps],
       });
     } else if (op === 'mutagenesis') {
       const extSec = this._extensionSeconds(constructLength, 30, 30);
@@ -582,6 +636,27 @@ class CloningProtocolGenerator {
           'Use ccdB-sensitive E. coli (e.g., DH5α / OmniMAX 2) for post-LR selection against unreacted pDEST',
         ],
       });
+    } else if (op !== 'gateway_lr' && hasCustomProtocols && pcrProto) {
+      recordProto('pcr', pcrProto);
+      const pcrMix = Evaluator.calculateMix(pcrProto, {
+        ampliconLengthBp: effAmpliconBp,
+        annealingTempC: recommendedTa,
+        plasmidTemplate: true,
+      });
+      steps.push({
+        stepNumber: 1,
+        title:
+          partCount > 1
+            ? `High-Fidelity PCR Amplification (${partCount} Parts — ${pcrProto.shortName || pcrProto.name})`
+            : `High-Fidelity PCR Amplification (${pcrProto.shortName || pcrProto.name})`,
+        protocolId: pcrProto.id,
+        reagents: formatEvaluatorReagents(pcrMix),
+        thermocycler: [
+          ...pcrMix.thermocyclerSteps,
+          ...pcrMix.mitigations,
+          'Verify single expected band on 1% agarose gel and column-purify before downstream assembly.',
+        ],
+      });
     } else {
       const extSec = this._extensionSeconds(effAmpliconBp, 30, 20);
       steps.push({
@@ -605,7 +680,28 @@ class CloningProtocolGenerator {
 
     // Step 2: Assembly / Ligation / KLD reaction with stoichiometry calculations
     let stoichiometry = null;
-    if (op === 'restriction_insertion' || op === 'linear_ligation') {
+    if ((op === 'restriction_insertion' || op === 'linear_ligation') && hasCustomProtocols && digestProto) {
+      recordProto('digest', digestProto);
+      const mix = Evaluator.calculateMix(digestProto, {
+        vectorLengthBp: effVectorBp,
+        insertLengthBp: effInsertBp,
+        vectorMassNg,
+        partCount,
+        enzymes,
+        hasSelfLigationRisk,
+      });
+      stoichiometry = mix.stoichiometry;
+      const digestLines = (mix.digestComponents || []).map(
+        d => `Digest — ${d.name}: ${d.perReactionUl ?? 'variable'} µL${d.finalConc ? ` (${d.finalConc})` : ''}`
+      );
+      steps.push({
+        stepNumber: 2,
+        title: `Restriction Digestion & Ligation (${digestProto.shortName || digestProto.name})`,
+        protocolId: digestProto.id,
+        reagents: [...digestLines, ...mix.mitigations, ...formatEvaluatorReagents(mix)],
+        thermocycler: mix.incubationSteps,
+      });
+    } else if (op === 'restriction_insertion' || op === 'linear_ligation') {
       const molarRatio = 3;
       const insertNg = this._calcInsertMassNg(vectorMassNg, effVectorBp, effInsertBp, molarRatio);
       stoichiometry = {
@@ -640,6 +736,25 @@ class CloningProtocolGenerator {
           'Heat-inactivate T4 DNA Ligase at 65°C for 10 min before electroporation (optional for chemical transformation)',
         ],
       });
+    } else if (op === 'golden_gate' && hasCustomProtocols && asmProto) {
+      recordProto('assembly', asmProto);
+      const effVecNg =
+        vectorMassNg === 50 ? Number(asmProto.designConstraints?.stoichiometry?.vectorMassNgDefault) || 75 : vectorMassNg;
+      const mix = Evaluator.calculateMix(asmProto, {
+        vectorLengthBp: effVectorBp,
+        insertLengthBp: effInsertBp,
+        vectorMassNg: effVecNg,
+        partCount,
+        enzymes,
+      });
+      stoichiometry = mix.stoichiometry;
+      steps.push({
+        stepNumber: 2,
+        title: `One-Pot Golden Gate Assembly (${asmProto.shortName || asmProto.name})`,
+        protocolId: asmProto.id,
+        reagents: [...formatEvaluatorReagents(mix), ...mix.mitigations],
+        thermocycler: mix.incubationSteps,
+      });
     } else if (op === 'golden_gate') {
       const molarRatio = 2;
       const insertNg = this._calcInsertMassNg(75, effVectorBp, effInsertBp, molarRatio);
@@ -668,6 +783,16 @@ class CloningProtocolGenerator {
             : '30–45 cycles: 37°C for 1 min (digestion) → 16°C for 1 min (ligation)',
           'Final enzyme inactivation: 60°C for 5 min; hold at 4°C',
         ],
+      });
+    } else if (op === 'mutagenesis' && hasCustomProtocols && mutProto) {
+      recordProto('mutagenesis', mutProto);
+      const mix = Evaluator.calculateMix(mutProto, { ampliconLengthBp: constructLength });
+      steps.push({
+        stepNumber: 2,
+        title: `Mutagenesis Circularization & Template Removal (${mutProto.shortName || mutProto.name})`,
+        protocolId: mutProto.id,
+        reagents: formatEvaluatorReagents(mix),
+        thermocycler: [...mix.thermocyclerSteps, ...mix.incubationSteps],
       });
     } else if (op === 'mutagenesis') {
       steps.push({
@@ -723,6 +848,34 @@ class CloningProtocolGenerator {
           '10X T4 DNA Ligase Buffer: 1.0 µL + T4 DNA Ligase: 0.5 µL + water to 10.0 µL',
         ],
         thermocycler: ['Incubate at room temperature (22°C) for 30 min (or 16°C overnight)'],
+      });
+    } else if (hasCustomProtocols && asmProto && op !== 'oligo_annealing' && op !== 'gateway_bp' && op !== 'gateway' && op !== 'gateway_lr') {
+      recordProto('assembly', asmProto);
+      const effVecNg =
+        op === 'golden_gate' && vectorMassNg === 50
+          ? Number(asmProto.designConstraints?.stoichiometry?.vectorMassNgDefault) || 75
+          : vectorMassNg;
+      const mix = Evaluator.calculateMix(asmProto, {
+        vectorLengthBp: effVectorBp,
+        insertLengthBp: effInsertBp,
+        vectorMassNg: effVecNg,
+        partCount,
+        enzymes,
+        hasSelfLigationRisk,
+      });
+      stoichiometry = mix.stoichiometry;
+      const range = asmProto.compatibility?.partCountRange;
+      if (Array.isArray(range) && partCount > range[1]) {
+        warnings.push(
+          `Selected assembly kit "${asmProto.name}" is rated for ${range[0]}–${range[1]} insert part(s), but this design has ${partCount} parts. Consider switching to a multi-fragment kit (e.g., NEBuilder HiFi or Vazyme ClonExpress Ultra).`
+        );
+      }
+      steps.push({
+        stepNumber: 2,
+        title: `Assembly Reaction (${asmProto.shortName || asmProto.name})`,
+        protocolId: asmProto.id,
+        reagents: [...formatEvaluatorReagents(mix), ...mix.mitigations],
+        thermocycler: mix.incubationSteps,
       });
     } else {
       // NEBuilder HiFi / Gibson / In-Fusion seamless assembly
@@ -783,14 +936,26 @@ class CloningProtocolGenerator {
       );
     }
 
+    const transReagents =
+      hasCustomProtocols && transProto
+        ? (() => {
+            recordProto('transformation', transProto);
+            const tMix = Evaluator.calculateMix(transProto, {});
+            return [...formatEvaluatorReagents(tMix), ...tMix.incubationSteps, ...tMix.mitigations];
+          })()
+        : [
+            'Transform 2–5 µL reaction into 50 µL chemically competent E. coli (heat shock 42°C 30 s, recover 1 h at 37°C in SOC)',
+            'Plate on LB-agar with the plasmid selection antibiotic; incubate 37°C 14–16 h',
+            'Pick 4–8 isolated colonies for Colony PCR and/or miniprep diagnostic digest + Sanger confirmation',
+          ];
+
     steps.push({
       stepNumber: 3,
-      title: 'Transformation, Colony Screening & Sequence Verification',
-      reagents: [
-        'Transform 2–5 µL reaction into 50 µL chemically competent E. coli (heat shock 42°C 30 s, recover 1 h at 37°C in SOC)',
-        'Plate on LB-agar with the plasmid selection antibiotic; incubate 37°C 14–16 h',
-        'Pick 4–8 isolated colonies for Colony PCR and/or miniprep diagnostic digest + Sanger confirmation',
-      ],
+      title: transProto
+        ? `Transformation, Screening & Verification (${transProto.shortName || transProto.name})`
+        : 'Transformation, Colony Screening & Sequence Verification',
+      ...(transProto ? { protocolId: transProto.id } : {}),
+      reagents: transReagents,
       verificationCriteria: screeningNotes.length
         ? screeningNotes
         : ['Confirm construct size by diagnostic restriction digest and verify junctions + insert by Sanger sequencing.'],
@@ -838,6 +1003,7 @@ class CloningProtocolGenerator {
       gelLanes: computedGelLanes,
       gelPercentage,
       diagDigest,
+      protocolsUsed,
     });
 
     const csvOligoSheet = this.formatOligoCsv(oligoOrderSheet);
@@ -853,6 +1019,7 @@ class CloningProtocolGenerator {
       verificationStatus: verificationReport?.status || 'unverified',
       recommendedTaC: recommendedTa,
       stoichiometry,
+      protocolsUsed,
       oligoCount: oligoOrderSheet.length,
       oligoOrderSheet,
       steps,
@@ -900,6 +1067,7 @@ class CloningProtocolGenerator {
     gelLanes,
     gelPercentage,
     diagDigest,
+    protocolsUsed,
   }) {
     const lines = [];
     const meta = construct?.metadata || {};
@@ -959,6 +1127,12 @@ class CloningProtocolGenerator {
       lines.push(
         `| **Molar Stoichiometry** | Vector ${stoichiometry.vectorMassNg} ng (${stoichiometry.vectorLengthBp} bp, ${stoichiometry.vectorPmol} pmol) + Insert ${stoichiometry.insertMassNg ?? stoichiometry.insertMassNgPerPart} ng (${stoichiometry.insertLengthBp} bp) — **${stoichiometry.molarRatio}** |`
       );
+    }
+    if (protocolsUsed && Object.keys(protocolsUsed).length > 0) {
+      const kitList = Object.entries(protocolsUsed)
+        .map(([slot, p]) => `${slot.toUpperCase()}: **${p.name}** (${p.vendor}${p.catalogNumber ? `, ${p.catalogNumber}` : ''})`)
+        .join('; ');
+      lines.push(`| **Selected Kit Protocols** | ${this._escapeMdCell(kitList)} |`);
     }
     if (construct?.sha256) {
       lines.push(`| **Sequence SHA-256** | \`${String(construct.sha256).slice(0, 16)}…\` |`);

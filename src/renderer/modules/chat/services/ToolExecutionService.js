@@ -161,6 +161,19 @@ class ToolExecutionService {
         toMethod
       )
       .registerService(
+        'protocol',
+        () => {
+          if (this.chatManager.services?.protocol) return this.chatManager.services.protocol;
+          if (typeof window !== 'undefined' && typeof window.ProtocolService === 'function') {
+            const svc = new window.ProtocolService(this.app, this.chatManager);
+            if (this.chatManager.services) this.chatManager.services.protocol = svc;
+            return svc;
+          }
+          return null;
+        },
+        toMethod
+      )
+      .registerService(
         'primer',
         async toolName => {
           if (this._isPrimerTool(toolName)) {
@@ -292,6 +305,11 @@ class ToolExecutionService {
       'manage_project',
       'list_skills',
       'get_skill',
+      'list_protocols',
+      'get_protocol',
+      'select_experiment_protocols',
+      'calculate_protocol_mix',
+      'save_custom_protocol',
       'list_available_tools',
       'download_internet_file',
       'utility_download_internet_file',

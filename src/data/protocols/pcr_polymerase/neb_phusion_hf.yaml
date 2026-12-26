@@ -1,0 +1,97 @@
+schemaVersion: 1.0.0
+id: neb_phusion_hf
+name: NEB Phusion High-Fidelity PCR Master Mix (HF Buffer)
+shortName: NEB Phusion HF
+vendor: NEB
+catalogNumber: M0531S / M0531L
+category: pcr_polymerase
+subcategory: high_fidelity
+version: 1.0.0
+description: Robust high-fidelity (>50x Taq) blunt-end polymerase with fast 15–30 s/kb extension in HF Buffer.
+officialUrl: https://www.neb.com/en/protocols/0001/01/01/pcr-protocol-m0531
+tags:
+  - pcr
+  - high_fidelity
+  - blunt
+  - neb
+  - phusion
+  - 高保真PCR
+keywords:
+  - Phusion
+  - M0531
+  - HF buffer
+  - NEB Phusion
+compatibility:
+  cloningMethods:
+    - nebuilder
+    - gibson
+    - in_fusion
+    - restriction_insertion
+    - golden_gate
+    - gateway_bp
+    - mutagenesis
+  endType: blunt
+  proofreading: true
+  maxAmpliconBp: 15000
+designConstraints:
+  tmConditions:
+    model: nearest_neighbor
+    naConcentration: 0.05
+    mgConcentration: 0.0015
+    dntpConcentration: 0.0008
+    primerConcentration: 5.e-7
+  annealingRule:
+    formula: min_tm_plus_offset
+    offsetC: 3
+    maxTaC: 72
+    minTaC: 50
+    note: Phusion recommends min(Tm) + 3°C for primers >20 nt, capped at 72°C.
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 30
+    targetTmC: 60
+    maxTmDiffC: 4
+benchTemplate:
+  reactionVolumeUl: 50
+  extensionSecPerKb: 25
+  minExtensionSec: 15
+  components:
+    - name: Phusion High-Fidelity 2X Master Mix (HF Buffer)
+      volumeUl: 25
+      finalConc: 1X
+      inMasterMix: true
+    - name: Forward Primer (10 µM)
+      volumeUl: 2.5
+      finalConc: 0.5 µM
+      inMasterMix: false
+    - name: Reverse Primer (10 µM)
+      volumeUl: 2.5
+      finalConc: 0.5 µM
+      inMasterMix: false
+    - name: Template DNA
+      volumeUl: 1
+      finalConc: 1–50 ng
+      inMasterMix: false
+  fillToVolumeReagent: Nuclease-free Water
+  thermocycler:
+    initialDenaturation:
+      tempC: 98
+      sec: 30
+    cycles: 30
+    denaturation:
+      tempC: 98
+      sec: 10
+    annealing:
+      tempC: '{{recommendedTa}}'
+      sec: 20
+    extension:
+      tempC: 72
+      sec: '{{extensionSec}}'
+    finalExtension:
+      tempC: 72
+      sec: 300
+    hold:
+      tempC: 4
+  troubleshooting:
+    - issue: GC-rich amplicon fails
+      advice: Add 3% DMSO (1.5 µL per 50 µL) or switch to Phusion GC Buffer.

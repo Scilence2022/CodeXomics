@@ -1,0 +1,94 @@
+schemaVersion: 1.0.0
+id: neb_onetaq_2x_master_mix
+name: NEB OneTaq 2X Master Mix (Standard Buffer)
+shortName: NEB OneTaq 2X
+vendor: NEB
+catalogNumber: M0482S / M0482L
+category: pcr_polymerase
+subcategory: routine_taq
+version: 1.0.0
+description: >-
+  Taq + Deep Vent blend for routine amplification, colony PCR screening, and TA cloning (produces 3′-A
+  overhangs).
+officialUrl: https://www.neb.com/en/protocols/0001/01/01/taq-dna-polymerase-protocol-m0482
+tags:
+  - pcr
+  - taq
+  - colony_pcr
+  - ta_cloning
+  - neb
+  - onetaq
+  - 菌落PCR
+keywords:
+  - OneTaq
+  - M0482
+  - TA cloning
+  - colony PCR
+  - 3-A overhang
+compatibility:
+  cloningMethods:
+    - ta_gc
+    - topo
+    - colony_pcr
+  endType: 3_A_overhang
+  proofreading: false
+  maxAmpliconBp: 5000
+designConstraints:
+  tmConditions:
+    model: nearest_neighbor
+    naConcentration: 0.05
+    mgConcentration: 0.0018
+    dntpConcentration: 0.0008
+    primerConcentration: 2.e-7
+  annealingRule:
+    formula: min_tm_plus_offset
+    offsetC: -4
+    maxTaC: 68
+    minTaC: 48
+    note: Taq/OneTaq uses min(Tm) - 4°C annealing and 68°C extension (1 min/kb).
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 26
+    targetTmC: 58
+    maxTmDiffC: 4
+benchTemplate:
+  reactionVolumeUl: 25
+  extensionSecPerKb: 60
+  minExtensionSec: 30
+  components:
+    - name: OneTaq 2X Master Mix (Standard Buffer)
+      volumeUl: 12.5
+      finalConc: 1X
+      inMasterMix: true
+    - name: Forward Primer (10 µM)
+      volumeUl: 0.5
+      finalConc: 0.2 µM
+      inMasterMix: false
+    - name: Reverse Primer (10 µM)
+      volumeUl: 0.5
+      finalConc: 0.2 µM
+      inMasterMix: false
+    - name: Template DNA / Colony Suspension
+      volumeUl: 1
+      finalConc: variable
+      inMasterMix: false
+  fillToVolumeReagent: Nuclease-free Water
+  thermocycler:
+    initialDenaturation:
+      tempC: 94
+      sec: 30
+    cycles: 30
+    denaturation:
+      tempC: 94
+      sec: 30
+    annealing:
+      tempC: '{{recommendedTa}}'
+      sec: 30
+    extension:
+      tempC: 68
+      sec: '{{extensionSec}}'
+    finalExtension:
+      tempC: 68
+      sec: 300
+    hold:
+      tempC: 4

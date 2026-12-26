@@ -169,6 +169,13 @@ class WorkspaceActions {
         ['primer', 'primers', 'library', '引物', '引物库'],
       ],
       [
+        'workspace.protocolManager',
+        this.t('common:workspace.protocolManager', 'Protocol Manager'),
+        () => window.electronAPI?.openProtocolManager?.(),
+        typeof window.electronAPI?.openProtocolManager === 'function',
+        ['protocol', 'protocols', 'kit', 'enzyme', 'pcr', 'cloning', '试剂盒', '实验方案'],
+      ],
+      [
         'workspace.editQueue',
         byId('showActionListBtn')?.title || this.t('common:workspace.showEditQueue', 'Show Edit Queue'),
         () => (browser.actionManager || window.actionManager)?.showActionList(),

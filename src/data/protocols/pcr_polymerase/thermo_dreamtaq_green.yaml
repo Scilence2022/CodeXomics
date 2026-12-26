@@ -1,0 +1,90 @@
+schemaVersion: 1.0.0
+id: thermo_dreamtaq_green
+name: Thermo Scientific DreamTaq Green PCR Master Mix (2X)
+shortName: Thermo DreamTaq Green
+vendor: Thermo Fisher
+catalogNumber: K1081 / K1082
+category: pcr_polymerase
+subcategory: routine_taq
+version: 1.0.0
+description: Ready-to-load 2X Taq master mix with tracking dyes for colony PCR, genotyping, and TA cloning.
+officialUrl: https://www.thermofisher.com/order/catalog/product/K1081
+tags:
+  - pcr
+  - taq
+  - colony_pcr
+  - thermo
+  - dreamtaq
+  - ta_cloning
+keywords:
+  - DreamTaq
+  - K1081
+  - Thermo Taq
+  - colony PCR
+  - genotyping
+compatibility:
+  cloningMethods:
+    - ta_gc
+    - topo
+    - colony_pcr
+  endType: 3_A_overhang
+  proofreading: false
+  maxAmpliconBp: 6000
+designConstraints:
+  tmConditions:
+    model: nearest_neighbor
+    naConcentration: 0.05
+    mgConcentration: 0.002
+    dntpConcentration: 0.0008
+    primerConcentration: 4.e-7
+  annealingRule:
+    formula: min_tm_plus_offset
+    offsetC: -5
+    maxTaC: 68
+    minTaC: 48
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 26
+    targetTmC: 58
+    maxTmDiffC: 4
+benchTemplate:
+  reactionVolumeUl: 25
+  extensionSecPerKb: 60
+  minExtensionSec: 30
+  components:
+    - name: DreamTaq Green PCR Master Mix (2X)
+      volumeUl: 12.5
+      finalConc: 1X
+      inMasterMix: true
+    - name: Forward Primer (10 µM)
+      volumeUl: 1
+      finalConc: 0.4 µM
+      inMasterMix: false
+    - name: Reverse Primer (10 µM)
+      volumeUl: 1
+      finalConc: 0.4 µM
+      inMasterMix: false
+    - name: Template DNA / Colony
+      volumeUl: 1
+      finalConc: variable
+      inMasterMix: false
+  fillToVolumeReagent: Water, nuclease-free
+  thermocycler:
+    initialDenaturation:
+      tempC: 95
+      sec: 180
+    cycles: 30
+    denaturation:
+      tempC: 95
+      sec: 30
+    annealing:
+      tempC: '{{recommendedTa}}'
+      sec: 30
+    extension:
+      tempC: 72
+      sec: '{{extensionSec}}'
+    finalExtension:
+      tempC: 72
+      sec: 300
+    hold:
+      tempC: 4

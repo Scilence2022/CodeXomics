@@ -1,0 +1,91 @@
+schemaVersion: 1.0.0
+id: transgen_fastpfu
+name: TransGen 2x TransStart FastPfu PCR SuperMix
+shortName: TransGen FastPfu
+vendor: TransGen
+catalogNumber: AS221-01
+category: pcr_polymerase
+subcategory: high_fidelity
+version: 1.0.0
+description: High-fidelity blunt-end Pfu polymerase supermix (54x Taq) with 15–30 s/kb extension.
+officialUrl: https://www.transgenbiotech.com/
+tags:
+  - pcr
+  - high_fidelity
+  - blunt
+  - transgen
+  - fastpfu
+  - 全式金
+keywords:
+  - FastPfu
+  - AS221
+  - TransGen
+  - 全式金
+compatibility:
+  cloningMethods:
+    - nebuilder
+    - gibson
+    - in_fusion
+    - restriction_insertion
+    - golden_gate
+  endType: blunt
+  proofreading: true
+  maxAmpliconBp: 15000
+designConstraints:
+  tmConditions:
+    model: nearest_neighbor
+    naConcentration: 0.05
+    mgConcentration: 0.002
+    dntpConcentration: 0.0008
+    primerConcentration: 2.5e-7
+  annealingRule:
+    formula: min_tm_plus_offset
+    offsetC: -2
+    maxTaC: 66
+    minTaC: 52
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+benchTemplate:
+  reactionVolumeUl: 50
+  extensionSecPerKb: 20
+  minExtensionSec: 15
+  components:
+    - name: 2× TransStart FastPfu PCR SuperMix
+      volumeUl: 25
+      finalConc: 1X
+      inMasterMix: true
+    - name: Forward Primer (10 µM)
+      volumeUl: 1
+      finalConc: 0.2 µM
+      inMasterMix: false
+    - name: Reverse Primer (10 µM)
+      volumeUl: 1
+      finalConc: 0.2 µM
+      inMasterMix: false
+    - name: Template DNA
+      volumeUl: 1
+      finalConc: 1–100 ng
+      inMasterMix: false
+  fillToVolumeReagent: Nuclease-free Water
+  thermocycler:
+    initialDenaturation:
+      tempC: 95
+      sec: 120
+    cycles: 32
+    denaturation:
+      tempC: 95
+      sec: 20
+    annealing:
+      tempC: '{{recommendedTa}}'
+      sec: 20
+    extension:
+      tempC: 72
+      sec: '{{extensionSec}}'
+    finalExtension:
+      tempC: 72
+      sec: 300
+    hold:
+      tempC: 4

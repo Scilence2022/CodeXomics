@@ -1,0 +1,43 @@
+name: get_protocol
+version: '1.0.0'
+description: 'Fetch the complete structured definition of a specific wet-lab, reagent kit, or commercial enzyme protocol by protocolId, including design constraints (overlap length, primer Tm/annealing rules, stoichiometry), reaction mix recipe, thermocycler/incubation program, mitigations, and troubleshooting.'
+category: protocol_management
+subcategory: discovery
+execution_type: client
+priority: 1
+complexity: simple
+mcp_auto_expose: true
+tags:
+  - protocol
+  - kit
+  - enzyme
+  - specification
+  - wet_lab
+keywords:
+  - get protocol
+  - protocol details
+  - kit manual
+  - enzyme conditions
+  - reaction conditions
+  - 查看试剂盒参数
+  - 获取Protocol详情
+  - 酶反应条件
+parameters:
+  type: object
+  properties:
+    protocolId:
+      type: string
+      description: 'Exact protocol ID from list_protocols (e.g., neb_q5_2x_master_mix, vazyme_clonexpress_ii_c112, takara_primestar_max).'
+  required:
+    - protocolId
+sample_usages:
+  - user_query: 'Show full reaction conditions and overlap constraints for Vazyme ClonExpress II'
+    tool_call: "get_protocol(protocolId='vazyme_clonexpress_ii_c112')"
+    expected_result: 'Full structured protocol definition with designConstraints and benchTemplate'
+relationships:
+  depends_on:
+    - list_protocols
+  follow_up:
+    - calculate_protocol_mix
+    - select_experiment_protocols
+    - design_and_verify_cloning

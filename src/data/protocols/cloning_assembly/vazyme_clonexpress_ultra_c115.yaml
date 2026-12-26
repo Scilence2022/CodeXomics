@@ -1,0 +1,81 @@
+schemaVersion: 1.0.0
+id: vazyme_clonexpress_ultra_c115
+name: Vazyme ClonExpress Ultra One Step Cloning Kit
+shortName: Vazyme ClonExpress Ultra
+vendor: Vazyme
+catalogNumber: C115-01 / C115-02
+category: cloning_assembly
+subcategory: seamless_assembly
+version: 1.0.0
+description: 2X One-Step seamless cloning mix supporting 1–5 insert fragments with fast 50°C 5–15 min incubation.
+officialUrl: https://www.vazymebiotech.com/product/detail-532.html
+tags:
+  - cloning
+  - seamless
+  - vazyme
+  - clonexpress
+  - multipart
+  - 诺唯赞
+  - 多片段重组
+keywords:
+  - ClonExpress Ultra
+  - C115
+  - Vazyme multi-fragment
+  - 诺唯赞多片段克隆
+compatibility:
+  cloningMethods:
+    - nebuilder
+    - gibson
+    - in_fusion
+  partCountRange:
+    - 1
+    - 5
+  maxConstructBp: 25000
+designConstraints:
+  overlapLength:
+    recommended: 18
+    min: 15
+    max: 20
+    multiPartRecommended: 20
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+  stoichiometry:
+    vectorMassNgDefault: 50
+    vectorPmolTarget: 0.03
+    molarRatioByPartCount:
+      '1': 2
+      '2': 2
+      '3': 1
+      '4': 1
+      '5': 1
+benchTemplate:
+  reactionVolumeUl: 10
+  components:
+    - name: 2× ClonExpress Mix
+      volumeUl: 5
+      finalConc: 1X
+      inMasterMix: true
+    - name: Linearized Vector ({{vectorLengthBp}} bp)
+      role: vector
+      massNg: '{{vectorMassNg}}'
+      pmol: '{{vectorPmol}}'
+    - name: Purified Insert Fragment(s) ({{partCount}}×, {{molarRatio}})
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+  fillToVolumeReagent: ddH2O
+  incubation:
+    - step: Fast Recombination (1–2 inserts)
+      tempC: 50
+      durationMin: 5
+      condition: partCount <= 2
+    - step: Multi-Fragment Recombination (3–5 inserts)
+      tempC: 50
+      durationMin: 15
+      condition: partCount >= 3
+    - step: Place on ice immediately; transform 5 µL into 50–100 µL competent cells
+      tempC: 4
+      durationMin: 5

@@ -65,6 +65,18 @@ parameters:
     reportTitle:
       type: string
       description: 'Optional custom title for the experimental design report and viewer tab.'
+    protocolPreset:
+      type: string
+      description: 'Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) for wet-lab recipe generation.'
+    pcrProtocolId:
+      type: string
+      description: 'Optional PCR polymerase protocol ID override.'
+    assemblyProtocolId:
+      type: string
+      description: 'Optional assembly kit protocol ID override.'
+    digestProtocolId:
+      type: string
+      description: 'Optional restriction digest protocol ID override.'
   required:
     - constructId
 sample_usages:

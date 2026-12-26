@@ -497,6 +497,17 @@ class ToolCapabilityPolicy {
         policy: 'always_allowed',
       },
 
+      protocol_management: {
+        tools: [
+          'list_protocols',
+          'get_protocol',
+          'select_experiment_protocols',
+          'calculate_protocol_mix',
+          'save_custom_protocol',
+        ],
+        policy: 'parameter_based',
+      },
+
       coordination_execution: {
         tools: [
           'coordinate_task',

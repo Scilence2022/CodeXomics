@@ -870,6 +870,65 @@ function createKnowledgeBaseWindow(options = {}) {
   }
 }
 
+function getProtocolManagerWindow() {
+  return (
+    workspaceHostManager.getToolDocuments?.().find(doc => doc.kind === 'protocol') ||
+    BrowserWindow.getAllWindows().find(
+      win => win.__codexomicsProtocolManager || isWindowAtFile(win, 'protocol-manager.html')
+    )
+  );
+}
+
+function createProtocolManagerWindow(options = {}) {
+  try {
+    const existing = getProtocolManagerWindow();
+    if (existing && !existing.isDestroyed()) {
+      existing.focus();
+      if (options?.protocolId || options?.category || options?.tab) {
+        existing.webContents?.send?.('protocol-manager:focus-filter', options);
+      }
+      return { success: true, reused: true, window: existing };
+    }
+
+    const pmWindow = createToolSurface('protocol', {
+      ...(process.platform === 'darwin' ? {} : workspaceHostManager.getGenomeWindowTitleBarOptions()),
+      width: 1220,
+      height: 780,
+      minWidth: 880,
+      minHeight: 580,
+      webPreferences: createSecureWebPreferences(),
+      title: 'Protocol Manager - CodeXomics',
+      icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      resizable: true,
+      minimizable: true,
+      maximizable: true,
+      show: false,
+    });
+
+    pmWindow.__codexomicsProtocolManager = true;
+    const htmlPath = path.join(__dirname, '..', 'protocol-manager.html');
+    const query = {};
+    if (options?.protocolId) query.protocolId = String(options.protocolId);
+    if (options?.category) query.category = String(options.category);
+    if (options?.tab) query.tab = String(options.tab);
+
+    pmWindow.loadFile(htmlPath, { query }).catch(error => {
+      console.error('Failed to load Protocol Manager:', error);
+      if (!pmWindow.isDestroyed()) pmWindow.destroy();
+    });
+
+    if (pmWindow.kind) {
+      pmWindow.show();
+    } else {
+      pmWindow.once('ready-to-show', () => pmWindow.show());
+    }
+    return { success: true, reused: false, window: pmWindow };
+  } catch (error) {
+    console.error('Failed to open Protocol Manager:', error);
+    return { success: false, error: error.message };
+  }
+}
+
 function createProjectManagerWindow() {
   try {
     // Check if Project Manager window already exists in this process
@@ -1468,6 +1527,8 @@ module.exports = {
   createProjectManagerWindow,
   getKnowledgeBaseWindow,
   createKnowledgeBaseWindow,
+  getProtocolManagerWindow,
+  createProtocolManagerWindow,
   getDisplayWorkArea,
   getMainWindows,
   arrangeWindowsOptimal,

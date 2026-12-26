@@ -1,0 +1,90 @@
+schemaVersion: 1.0.0
+id: neb_nebuilder_hifi_e2621
+name: NEBuilder HiFi DNA Assembly Master Mix (2X)
+shortName: NEBuilder HiFi
+vendor: NEB
+catalogNumber: E2621S / E2621L
+category: cloning_assembly
+subcategory: seamless_assembly
+version: 1.0.0
+description: >-
+  High-accuracy seamless overlap assembly for 1–6+ DNA fragments with mismatch removal and 50°C isothermal
+  incubation.
+officialUrl: https://www.neb.com/en/protocols/2014/11/26/nebuilder-hifi-dna-assembly-reaction-protocol
+tags:
+  - cloning
+  - seamless
+  - nebuilder
+  - hifi
+  - neb
+  - multipart
+  - 无缝克隆
+keywords:
+  - NEBuilder
+  - E2621
+  - HiFi assembly
+  - seamless cloning
+  - 无缝组装
+compatibility:
+  cloningMethods:
+    - nebuilder
+    - gibson
+    - in_fusion
+  partCountRange:
+    - 1
+    - 6
+  maxConstructBp: 30000
+designConstraints:
+  overlapLength:
+    recommended: 24
+    min: 15
+    max: 35
+    multiPartRecommended: 25
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+  stoichiometry:
+    vectorMassNgDefault: 50
+    totalPmolRange:
+      - 0.03
+      - 0.2
+    molarRatioByPartCount:
+      '1': 2
+      '2': 2
+      '3': 1
+      '4': 1
+      '5': 1
+      '6': 1
+benchTemplate:
+  reactionVolumeUl: 20
+  components:
+    - name: NEBuilder HiFi DNA Assembly Master Mix (2X)
+      volumeUl: 10
+      finalConc: 1X
+      inMasterMix: true
+    - name: Linearized Vector ({{vectorLengthBp}} bp)
+      role: vector
+      massNg: '{{vectorMassNg}}'
+      pmol: '{{vectorPmol}}'
+    - name: Purified Insert Fragment(s) ({{partCount}}× {{insertLengthBp}} bp, {{molarRatio}})
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+  fillToVolumeReagent: Deionized H2O
+  incubation:
+    - step: Isothermal Assembly (2–3 total fragments)
+      tempC: 50
+      durationMin: 15
+      condition: partCount <= 2
+    - step: Isothermal Assembly (4–6+ total fragments)
+      tempC: 50
+      durationMin: 60
+      condition: partCount >= 3
+    - step: Chill on ice & transform 2 µL into 50 µL NEB 5-alpha / DH5α
+      tempC: 4
+      durationMin: 2
+  troubleshooting:
+    - issue: Low efficiency with 4+ parts
+      advice: Use 1:1 equimolar ratio (0.05 pmol each, total <= 0.5 pmol) and incubate for 60 min at 50°C.

@@ -4141,6 +4141,10 @@
     "No recorded timeline activity yet.": "暂无科研时间线记录。",
     "No matching project knowledge.": "未找到匹配的项目知识。",
     "No project knowledge entries yet.": "暂无项目知识条目。",
-    "Filter research timeline": "筛选科研时间线"
+    "Filter research timeline": "筛选科研时间线",
+    "Protocol Manager - CodeXomics": "实验方案管理器 - CodeXomics",
+    "Protocol Manager": "实验方案管理器",
+    "New Protocol": "新建实验方案",
+    "Import": "导入"
   }
 }

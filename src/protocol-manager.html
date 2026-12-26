@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self';"
+    />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
+    <title data-i18n-copy>Protocol Manager - CodeXomics</title>
+    <link rel="stylesheet" href="renderer/vendor/fontawesome/css/all.min.css" />
+    <link rel="stylesheet" href="renderer/css/protocol-manager.css" />
+    <link rel="stylesheet" href="renderer/css/text-selection.css" />
+    <link rel="stylesheet" href="renderer/css/tool-titlebar.css" />
+    <script defer src="renderer/modules/ToolTitleBar.js"></script>
+  </head>
+  <body>
+    <header class="pm-topbar">
+      <div class="pm-topbar-left">
+        <button
+          type="button"
+          id="pmSidebarToggleBtn"
+          class="pm-icon-btn active"
+          title="Toggle Sidebar"
+          aria-label="Toggle Sidebar"
+        >
+          <i class="fas fa-columns" aria-hidden="true"></i>
+        </button>
+        <h1 class="pm-brand">
+          <i class="fas fa-flask" aria-hidden="true"></i>
+          <span data-i18n-copy>Protocol Manager</span>
+        </h1>
+        <span id="pmTopStats" class="pm-top-stats"></span>
+      </div>
+
+      <div class="pm-topbar-actions">
+        <div class="pm-preset-inline" title="Active Laboratory Protocol Suite">
+          <span class="pm-preset-label"><i class="fas fa-layer-group" aria-hidden="true"></i> Active Suite:</span>
+          <select id="pmPresetSelect" class="pm-select" aria-label="Active Protocol Preset"></select>
+        </div>
+        <button type="button" id="pmNewProtocolBtn" class="pm-btn pm-btn-primary">
+          <i class="fas fa-plus" aria-hidden="true"></i>
+          <span data-i18n-copy>New Protocol</span>
+        </button>
+        <button type="button" id="pmImportBtn" class="pm-btn" title="Import YAML or JSON protocol definitions">
+          <i class="fas fa-file-import" aria-hidden="true"></i>
+          <span data-i18n-copy>Import</span>
+        </button>
+        <button type="button" id="pmExportBtn" class="pm-btn" title="Export protocols as YAML">
+          <i class="fas fa-file-export" aria-hidden="true"></i>
+          <span data-i18n-copy>Export</span>
+        </button>
+        <button type="button" id="pmOpenFolderBtn" class="pm-icon-btn" title="Open User Protocols Folder">
+          <i class="fas fa-folder-open" aria-hidden="true"></i>
+        </button>
+        <button type="button" id="pmReloadBtn" class="pm-icon-btn" title="Reload Protocol Catalog">
+          <i class="fas fa-sync-alt" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <main id="pmWorkspace" class="pm-workspace">
+      <!-- Left Sidebar: Views, Categories, Vendors, Active Preset Summary -->
+      <aside class="pm-pane pm-sidebar" aria-label="Protocol navigation">
+        <div class="pm-scroll">
+          <div class="pm-nav-section">
+            <div class="pm-nav-title">Library</div>
+            <button type="button" class="pm-nav-item active" data-pm-view="all">
+              <span class="pm-nav-label"><i class="fas fa-layer-group"></i> All Protocols</span>
+              <span class="pm-badge" id="pmCountAll">0</span>
+            </button>
+            <button type="button" class="pm-nav-item" data-pm-view="favorites">
+              <span class="pm-nav-label"><i class="fas fa-star"></i> Lab Favorites</span>
+              <span class="pm-badge" id="pmCountFav">0</span>
+            </button>
+            <button type="button" class="pm-nav-item" data-pm-view="custom">
+              <span class="pm-nav-label"><i class="fas fa-user-edit"></i> Custom / Forked</span>
+              <span class="pm-badge" id="pmCountCustom">0</span>
+            </button>
+          </div>
+
+          <div class="pm-nav-section">
+            <div class="pm-nav-title">Categories</div>
+            <div id="pmCategoryList"></div>
+          </div>
+
+          <div class="pm-nav-section">
+            <div class="pm-nav-title">Vendor</div>
+            <select id="pmVendorFilter" class="pm-select pm-select-full" aria-label="Filter by vendor">
+              <option value="">All Vendors</option>
+            </select>
+          </div>
+
+          <div class="pm-nav-section">
+            <div class="pm-nav-title">Active Design Defaults</div>
+            <div id="pmActiveSummary" class="pm-active-summary"></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Middle List Pane -->
+      <section class="pm-pane pm-list-pane" aria-label="Protocol catalog list">
+        <div class="pm-list-toolbar">
+          <div class="pm-search-box">
+            <i class="fas fa-search" aria-hidden="true"></i>
+            <input
+              id="pmSearchInput"
+              type="search"
+              placeholder="Search kits, enzymes, catalog #, tags..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <div class="pm-list-meta">
+            <span id="pmListCount">0 protocols</span>
+          </div>
+        </div>
+        <div id="pmProtocolList" class="pm-scroll pm-card-list" role="listbox" aria-label="Protocols"></div>
+      </section>
+
+      <!-- Right Detail / Calculator / Editor Pane -->
+      <section class="pm-pane pm-detail-pane" aria-label="Protocol details">
+        <div class="pm-detail-header" id="pmDetailHeader" hidden>
+          <div class="pm-detail-tabs" role="tablist">
+            <button type="button" class="pm-tab active" data-detail-tab="overview" role="tab">
+              <i class="fas fa-file-alt"></i> Overview
+            </button>
+            <button type="button" class="pm-tab" data-detail-tab="calculator" role="tab">
+              <i class="fas fa-calculator"></i> Master Mix Calculator
+            </button>
+            <button type="button" class="pm-tab" data-detail-tab="edit" role="tab">
+              <i class="fas fa-edit"></i> Fork / Edit
+            </button>
+          </div>
+          <div class="pm-detail-quick-actions" id="pmDetailQuickActions"></div>
+        </div>
+        <div id="pmDetailBody" class="pm-scroll pm-detail-body">
+          <div class="pm-empty">
+            <i class="fas fa-flask"></i>
+            <p>Select a protocol from the catalog to inspect specifications, compute reaction Master Mixes, or assign it to experimental design.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="pm-statusbar">
+      <span id="pmStatusText">Ready</span>
+    </footer>
+
+    <script src="shared/protocol-schema.js"></script>
+    <script src="renderer/modules/protocol/ProtocolRecipeEvaluator.js"></script>
+    <script defer src="renderer/modules/ProtocolManagerUI.js"></script>
+  </body>
+</html>

@@ -1,0 +1,109 @@
+schemaVersion: 1.0.0
+id: neb_q5_2x_master_mix
+name: NEB Q5 High-Fidelity 2X Master Mix
+shortName: NEB Q5 2X
+vendor: NEB
+catalogNumber: M0492S / M0492L
+category: pcr_polymerase
+subcategory: high_fidelity
+version: 1.0.0
+description: >-
+  Ultra-high-fidelity (>280x Taq) blunt-end PCR 2X Master Mix for cloning, mutagenesis, and long/GC-rich
+  amplicons.
+officialUrl: https://www.neb.com/en/protocols/2012/12/07/protocol-for-q5-high-fidelity-2x-master-mix-m0492
+tags:
+  - pcr
+  - high_fidelity
+  - blunt
+  - neb
+  - q5
+  - cloning
+  - 高保真PCR
+keywords:
+  - Q5
+  - M0492
+  - NEB Q5
+  - high fidelity PCR
+  - blunt end PCR
+  - 高保真聚合酶
+compatibility:
+  cloningMethods:
+    - nebuilder
+    - gibson
+    - in_fusion
+    - restriction_insertion
+    - golden_gate
+    - gateway_bp
+    - mutagenesis
+  endType: blunt
+  proofreading: true
+  maxAmpliconBp: 20000
+designConstraints:
+  tmConditions:
+    model: neb_q5
+    naConcentration: 0.05
+    mgConcentration: 0.002
+    dntpConcentration: 0.0008
+    primerConcentration: 5.e-7
+  annealingRule:
+    formula: min_tm_plus_offset
+    offsetC: 3
+    maxTaC: 72
+    minTaC: 50
+    note: NEB Q5 uses min(Tm_F, Tm_R) + 3°C (capped at 72°C) due to high-salt Q5 buffer stabilization.
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 30
+    targetTmC: 62
+    maxTmDiffC: 5
+benchTemplate:
+  reactionVolumeUl: 50
+  extensionSecPerKb: 30
+  minExtensionSec: 20
+  components:
+    - name: Q5 High-Fidelity 2X Master Mix
+      volumeUl: 25
+      finalConc: 1X
+      inMasterMix: true
+    - name: Forward Primer (10 µM)
+      volumeUl: 2.5
+      finalConc: 0.5 µM
+      inMasterMix: false
+    - name: Reverse Primer (10 µM)
+      volumeUl: 2.5
+      finalConc: 0.5 µM
+      inMasterMix: false
+    - name: Template DNA (1–10 ng plasmid / 50–250 ng gDNA)
+      volumeUl: 1
+      finalConc: < 1,000 ng
+      inMasterMix: false
+  fillToVolumeReagent: Nuclease-free Water
+  thermocycler:
+    initialDenaturation:
+      tempC: 98
+      sec: 30
+    cycles: 30
+    denaturation:
+      tempC: 98
+      sec: 10
+    annealing:
+      tempC: '{{recommendedTa}}'
+      sec: 20
+    extension:
+      tempC: 72
+      sec: '{{extensionSec}}'
+    finalExtension:
+      tempC: 72
+      sec: 120
+    hold:
+      tempC: 4
+  mitigations:
+    - when: plasmidTemplate
+      note: >-
+        Add 1 µL DpnI directly to PCR reaction (37°C, 15 min) if amplifying from a plasmid sharing the same
+        antibiotic resistance marker.
+  troubleshooting:
+    - issue: No band or smear
+      advice: >-
+        Verify annealing temperature with Q5 +3°C rule; for >65% GC templates add Q5 High GC Enhancer (10 µL
+        per 50 µL).

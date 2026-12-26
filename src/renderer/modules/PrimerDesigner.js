@@ -55,10 +55,11 @@ class PrimerDesigner {
     primerConcentration: 250e-9, // M oligo
   });
 
-  /** Fill missing or invalid condition values from DEFAULT_REACTION_CONDITIONS. */
+  /** Fill missing or invalid condition values from DEFAULT_REACTION_CONDITIONS (with optional polymerase protocol). */
   static resolveConditions(options = {}) {
     const defaults = this.DEFAULT_REACTION_CONDITIONS;
-    const source = options || {};
+    const protoTm = options?.protocol?.designConstraints?.tmConditions || null;
+    const source = protoTm ? { ...protoTm, ...(options || {}) } : options || {};
     const nonNegative = (value, fallback) => (Number.isFinite(value) && value >= 0 ? value : fallback);
     const positive = (value, fallback) => (Number.isFinite(value) && value > 0 ? value : fallback);
     const conditions = {
@@ -72,6 +73,32 @@ class PrimerDesigner {
       conditions.naConcentration = defaults.naConcentration;
     }
     return conditions;
+  }
+
+  /**
+   * Resolve reaction conditions from a structured PCR polymerase protocol.
+   */
+  static resolveConditionsFromProtocol(protocol = null, overrides = {}) {
+    return this.resolveConditions({ ...(overrides || {}), protocol });
+  }
+
+  /**
+   * Compute polymerase-specific recommended PCR annealing temperature (Ta)
+   * given forward/reverse primer Tms and an optional polymerase protocol.
+   */
+  static calculateRecommendedTa(tmForward, tmReverse, protocol = null) {
+    const Evaluator =
+      typeof window !== 'undefined' && window.ProtocolRecipeEvaluator
+        ? window.ProtocolRecipeEvaluator
+        : typeof require === 'function'
+          ? require('./protocol/ProtocolRecipeEvaluator')
+          : null;
+    if (Evaluator && typeof Evaluator.calculateRecommendedTa === 'function') {
+      return Evaluator.calculateRecommendedTa([tmForward, tmReverse], protocol);
+    }
+    const valid = [tmForward, tmReverse].map(Number).filter(v => Number.isFinite(v) && v > 20);
+    if (!valid.length) return 60.0;
+    return Number(Math.min(72, Math.min(...valid) + 1).toFixed(1));
   }
 
   /**

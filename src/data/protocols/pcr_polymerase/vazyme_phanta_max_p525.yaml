@@ -1,0 +1,108 @@
+schemaVersion: 1.0.0
+id: vazyme_phanta_max_p525
+name: Vazyme 2x Phanta Max Master Mix (Dye Plus)
+shortName: Vazyme Phanta Max
+vendor: Vazyme
+catalogNumber: P525-01 / P525-02
+category: pcr_polymerase
+subcategory: high_fidelity
+version: 1.0.0
+description: >-
+  Ultra-fidelity (53x Taq) fast blunt-end PCR master mix widely used for routine & long-fragment molecular
+  cloning (30–60 s/kb).
+officialUrl: https://www.vazymebiotech.com/product/detail-514.html
+tags:
+  - pcr
+  - high_fidelity
+  - blunt
+  - vazyme
+  - phanta
+  - 诺唯赞
+  - 高保真PCR
+keywords:
+  - Phanta Max
+  - P525
+  - Vazyme PCR
+  - 诺唯赞
+  - 高保真酶
+compatibility:
+  cloningMethods:
+    - nebuilder
+    - gibson
+    - in_fusion
+    - restriction_insertion
+    - golden_gate
+    - gateway_bp
+    - mutagenesis
+  endType: blunt
+  proofreading: true
+  maxAmpliconBp: 20000
+designConstraints:
+  tmConditions:
+    model: nearest_neighbor
+    naConcentration: 0.05
+    mgConcentration: 0.002
+    dntpConcentration: 0.0008
+    primerConcentration: 4.e-7
+  annealingRule:
+    formula: min_tm_plus_offset
+    offsetC: 0
+    maxTaC: 68
+    minTaC: 52
+    note: Phanta Max works well at Ta = min(Tm_F, Tm_R) to min(Tm) - 2°C.
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+benchTemplate:
+  reactionVolumeUl: 50
+  extensionSecPerKb: 30
+  minExtensionSec: 15
+  components:
+    - name: 2× Phanta Max Master Mix (Dye Plus)
+      volumeUl: 25
+      finalConc: 1X
+      inMasterMix: true
+    - name: Forward Primer (10 µM)
+      volumeUl: 2
+      finalConc: 0.4 µM
+      inMasterMix: false
+    - name: Reverse Primer (10 µM)
+      volumeUl: 2
+      finalConc: 0.4 µM
+      inMasterMix: false
+    - name: Template DNA (1–10 ng plasmid / 50–200 ng gDNA)
+      volumeUl: 1
+      finalConc: variable
+      inMasterMix: false
+  fillToVolumeReagent: ddH2O
+  thermocycler:
+    initialDenaturation:
+      tempC: 95
+      sec: 180
+    cycles: 32
+    denaturation:
+      tempC: 95
+      sec: 15
+    annealing:
+      tempC: '{{recommendedTa}}'
+      sec: 15
+    extension:
+      tempC: 72
+      sec: '{{extensionSec}}'
+    finalExtension:
+      tempC: 72
+      sec: 300
+    hold:
+      tempC: 4
+  mitigations:
+    - when: plasmidTemplate
+      note: >-
+        Digest PCR product with DpnI (1 µL, 37°C 1–2 h) before ClonExpress recombination to eliminate circular
+        template plasmid.
+  troubleshooting:
+    - issue: Non-specific bands
+      advice: >-
+        Use touchdown PCR (65°C -> 55°C, -0.5°C/cycle) or raise Ta by 2–3°C; Dye Plus allows direct gel
+        loading.

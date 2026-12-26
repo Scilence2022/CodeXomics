@@ -7,6 +7,9 @@ function registerRegistryIpcHandlers({
   broadcastToolRegistryUpdated,
   skillRegistryService,
   broadcastSkillRegistryUpdated,
+  protocolRegistryService,
+  broadcastProtocolRegistryUpdated,
+  dialog,
   shell,
 }) {
   // Genome-window tool calls from the MCP server and the CLI go through the
@@ -73,6 +76,134 @@ function registerRegistryIpcHandlers({
       return { success: false, error: error.message };
     }
   });
+
+  // --- Protocol Registry IPC handlers ---
+  if (protocolRegistryService) {
+    ipcMain.handle('protocol-registry:get-snapshot', async () => {
+      return await protocolRegistryService.getSnapshot();
+    });
+
+    ipcMain.handle('protocol-registry:get', async (_event, protocolId) => {
+      return await protocolRegistryService.getProtocol(protocolId);
+    });
+
+    ipcMain.handle('protocol-registry:save', async (_event, rawProtocol, options) => {
+      const res = await protocolRegistryService.saveUserProtocol(rawProtocol, options);
+      if (res?.success && res.snapshot && typeof broadcastProtocolRegistryUpdated === 'function') {
+        broadcastProtocolRegistryUpdated(res.snapshot);
+      }
+      return res;
+    });
+
+    ipcMain.handle('protocol-registry:fork', async (_event, sourceId, overrides) => {
+      const res = await protocolRegistryService.forkProtocol(sourceId, overrides);
+      if (res?.success && res.snapshot && typeof broadcastProtocolRegistryUpdated === 'function') {
+        broadcastProtocolRegistryUpdated(res.snapshot);
+      }
+      return res;
+    });
+
+    ipcMain.handle('protocol-registry:delete', async (_event, protocolId) => {
+      const res = await protocolRegistryService.deleteUserProtocol(protocolId);
+      if (res?.success && res.snapshot && typeof broadcastProtocolRegistryUpdated === 'function') {
+        broadcastProtocolRegistryUpdated(res.snapshot);
+      }
+      return res;
+    });
+
+    ipcMain.handle('protocol-registry:reload', async () => {
+      const snapshot = await protocolRegistryService.reload();
+      if (typeof broadcastProtocolRegistryUpdated === 'function') {
+        broadcastProtocolRegistryUpdated(snapshot);
+      }
+      return snapshot;
+    });
+
+    ipcMain.handle('protocol-registry:import', async (_event, options = {}) => {
+      try {
+        let content = options?.content || null;
+        let format = options?.format || 'yaml';
+        if (!content && dialog?.showOpenDialog) {
+          const picked = await dialog.showOpenDialog({
+            title: 'Import Protocol Definitions (YAML / JSON)',
+            filters: [
+              { name: 'Protocol Files', extensions: ['yaml', 'yml', 'json'] },
+              { name: 'All Files', extensions: ['*'] },
+            ],
+            properties: ['openFile'],
+          });
+          if (picked.canceled || !picked.filePaths?.length) {
+            return { success: true, canceled: true, importedCount: 0 };
+          }
+          const filePath = picked.filePaths[0];
+          format = /\.json$/i.test(filePath) ? 'json' : 'yaml';
+          content = await fs.promises.readFile(filePath, 'utf8');
+        }
+        const res = await protocolRegistryService.importProtocolsFromText(content, format);
+        if (res?.snapshot && typeof broadcastProtocolRegistryUpdated === 'function') {
+          broadcastProtocolRegistryUpdated(res.snapshot);
+        }
+        return res;
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('protocol-registry:export', async (_event, options = {}) => {
+      try {
+        const format = options?.format === 'json' ? 'json' : 'yaml';
+        const protocolIds = Array.isArray(options?.protocolIds) ? options.protocolIds : null;
+        const exported = await protocolRegistryService.exportProtocolsToText(protocolIds, format);
+        if (!exported.success) return exported;
+        if (options?.saveDialog !== false && dialog?.showSaveDialog) {
+          const ext = format === 'json' ? 'json' : 'yaml';
+          const defaultName =
+            protocolIds && protocolIds.length === 1 ? `${protocolIds[0]}.${ext}` : `codexomics-protocols.${ext}`;
+          const picked = await dialog.showSaveDialog({
+            title: 'Export Protocols',
+            defaultPath: defaultName,
+            filters: [{ name: format.toUpperCase(), extensions: [ext] }],
+          });
+          if (picked.canceled || !picked.filePath) {
+            return { success: true, canceled: true, count: 0 };
+          }
+          await fs.promises.writeFile(picked.filePath, exported.content, 'utf8');
+          return { success: true, count: exported.count, filePath: picked.filePath, format };
+        }
+        return exported;
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('protocol-registry:open-user-folder', async () => {
+      const userRoot = protocolRegistryService.userRoot;
+      if (!userRoot) {
+        return { success: false, error: 'User protocols directory is not configured' };
+      }
+      try {
+        await fs.promises.mkdir(userRoot, { recursive: true });
+        const openError = await shell.openPath(userRoot);
+        if (openError) return { success: false, error: openError };
+        return { success: true };
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('protocol-registry:open-manager', async (_event, options = {}) => {
+      try {
+        const wm = require('./window-management');
+        if (typeof wm?.createProtocolManagerWindow === 'function') {
+          const res = wm.createProtocolManagerWindow(options);
+          return { success: Boolean(res?.success), reused: Boolean(res?.reused), error: res?.error };
+        }
+        return { success: false, error: 'Protocol Manager window factory unavailable' };
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    });
+  }
 }
 
 module.exports = { registerRegistryIpcHandlers };

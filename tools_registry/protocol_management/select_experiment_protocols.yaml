@@ -1,0 +1,63 @@
+name: select_experiment_protocols
+version: '1.0.0'
+description: 'Select the active laboratory Protocol Preset (e.g., neb_standard, vazyme_routine, takara_fast) or override individual category protocols (PCR polymerase, cloning assembly kit, restriction digest buffer, mutagenesis kit, transformation SOP) used automatically during experimental design and protocol export.'
+category: protocol_management
+subcategory: configuration
+execution_type: client
+priority: 1
+complexity: simple
+mcp_auto_expose: true
+tags:
+  - protocol
+  - preset
+  - lab_inventory
+  - experimental_design
+keywords:
+  - select protocol
+  - choose protocol
+  - switch kit
+  - set protocol preset
+  - use vazyme kit
+  - use neb kit
+  - use takara kit
+  - 选择实验方案
+  - 切换试剂盒
+  - 设置默认Protocol
+  - 实验室默认试剂盒
+parameters:
+  type: object
+  properties:
+    presetId:
+      type: string
+      description: 'Preset ID to activate (e.g., neb_standard, vazyme_routine, takara_fast).'
+    pcrProtocolId:
+      type: string
+      description: 'Override active PCR polymerase protocol ID.'
+    assemblyProtocolId:
+      type: string
+      description: 'Override active seamless/Golden Gate assembly kit protocol ID.'
+    digestProtocolId:
+      type: string
+      description: 'Override active restriction digest & ligation protocol ID.'
+    mutagenesisProtocolId:
+      type: string
+      description: 'Override active site-directed mutagenesis kit protocol ID.'
+    transformationProtocolId:
+      type: string
+      description: 'Override active transformation/screening protocol ID.'
+    clearOverrides:
+      type: boolean
+      default: true
+      description: 'When switching presetId, clear previous per-slot overrides (default true).'
+  required: []
+sample_usages:
+  - user_query: 'Switch our lab default cloning kit suite to Vazyme'
+    tool_call: "select_experiment_protocols(presetId='vazyme_routine')"
+    expected_result: 'Active lab preset updated to vazyme_routine and persisted across sessions'
+relationships:
+  depends_on:
+    - list_protocols
+  enhances:
+    - design_and_verify_cloning
+    - export_cloning_protocol
+    - plan_cloning_strategy

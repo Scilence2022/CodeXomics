@@ -1,0 +1,60 @@
+schemaVersion: 1.0.0
+id: ecoli_dh5a_heat_shock
+name: E. coli DH5alpha / NEB 5-alpha Chemical Transformation (Heat Shock)
+shortName: E. coli Heat Shock
+vendor: Standard / NEB
+catalogNumber: C2987H / Standard
+category: transformation_screening
+subcategory: transformation
+version: 1.0.0
+description: >-
+  Standard 42°C 30–45 s heat-shock chemical transformation protocol with SOC outgrowth and antibiotic
+  selection.
+officialUrl: https://www.neb.com/en/protocols/0001/01/01/high-efficiency-transformation-protocol-c2987
+tags:
+  - transformation
+  - ecoli
+  - dh5a
+  - heat_shock
+  - 感受态转化
+keywords:
+  - transformation
+  - DH5a
+  - NEB 5-alpha
+  - heat shock
+  - 42C
+  - SOC
+  - 大肠杆菌转化
+compatibility:
+  host: ecoli
+designConstraints:
+  maxReactionVolumeUl: 5
+  competentCellVolumeUl: 50
+benchTemplate:
+  reactionVolumeUl: 50
+  components:
+    - name: Chemically Competent E. coli (DH5α / NEB 5-alpha, thawed on ice)
+      volumeUl: 50
+      finalConc: 1 tube
+    - name: Assembly / Ligation Reaction (or 1–10 ng plasmid)
+      volumeUl: 2
+      finalConc: 2–5 µL
+    - name: SOC Outgrowth Medium (pre-warmed to 37°C)
+      volumeUl: 950
+      finalConc: for recovery
+  incubation:
+    - step: Ice incubation (do NOT vortex; gently flick tube)
+      tempC: 4
+      durationMin: 30
+    - step: Heat shock in 42°C water bath (30 s for NEB 5-alpha; 45 s for standard DH5α)
+      tempC: 42
+      durationMin: 0.5
+    - step: Return immediately to ice
+      tempC: 4
+      durationMin: 5
+    - step: Add 950 µL SOC and shake at 250 rpm (15 min for Amp; full 60 min for Kan/Cm/Spec)
+      tempC: 37
+      durationMin: 60
+    - step: Plate 50–200 µL on warm LB-agar + antibiotic plate; incubate 14–16 h
+      tempC: 37
+      durationMin: 900

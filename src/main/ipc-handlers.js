@@ -11,6 +11,7 @@
 
 const { ipcMain, app, dialog, BrowserWindow, nativeImage, clipboard, shell } = require('electron');
 const { SkillRegistryService } = require('./skill-registry-service');
+const { ProtocolRegistryService } = require('./protocol-registry-service');
 const { ToolRegistryService } = require('./tool-registry-service');
 const { assertAllowedFileAccess } = require('./security-utils');
 const workspaceHostManager = require('./workspace-host-manager');
@@ -680,6 +681,24 @@ function registerIpcHandlers(deps) {
     }
   };
 
+  const protocolRegistryService = deps.protocolRegistryService || new ProtocolRegistryService({ app });
+  const broadcastProtocolRegistryUpdated = snapshot => {
+    for (const chat of workspaceHostManager.getAllChatWebContents()) {
+      chat.send('protocol-registry-updated', snapshot);
+    }
+    for (const [, entry] of windowRegistry.entries()) {
+      const win = entry.window || entry;
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('protocol-registry-updated', snapshot);
+      }
+    }
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('protocol-registry-updated', snapshot);
+      }
+    }
+  };
+
   const genomePage = path.join(__dirname, '..', 'renderer', 'index.html');
 
   registerRegistryIpcHandlers({
@@ -688,6 +707,9 @@ function registerIpcHandlers(deps) {
     broadcastToolRegistryUpdated,
     skillRegistryService,
     broadcastSkillRegistryUpdated,
+    protocolRegistryService,
+    broadcastProtocolRegistryUpdated,
+    dialog,
     shell,
   });
   registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, isSubPathSafe });

@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-26T09:16:46.848Z",
-  "registryHash": "82ce8be643329ad54dd176437767fe175f552aacea339a3390994c8629d0cf0e",
+  "generatedAt": "2026-12-26T09:51:40.178Z",
+  "registryHash": "31675c9ed273bc5d0ef6a86786038a313ff8e3339f55db837af2493a77ca2735",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 269,
-    "appTools": 269,
+    "tools": 274,
+    "appTools": 274,
     "userTools": 0,
-    "uniqueTools": 269,
-    "categories": 19,
-    "builtInTools": 234,
+    "uniqueTools": 274,
+    "categories": 20,
+    "builtInTools": 239,
     "diagnostics": 0
   },
   "categories": {
@@ -191,6 +191,20 @@
           "artifacts"
         ],
         "tools_count": 11
+      },
+      "protocol_management": {
+        "name": "Experimental Protocols & Commercial Kits",
+        "description": "Structured wet-lab protocols, commercial enzyme/reagent kit catalogs, laboratory presets, and reaction Master Mix calculators.",
+        "icon": "🧫",
+        "priority": 1,
+        "color": "#0284C7",
+        "subcategories": [
+          "discovery",
+          "configuration",
+          "calculation",
+          "authoring"
+        ],
+        "tools_count": 5
       },
       "system": {
         "name": "System Management",
@@ -4517,6 +4531,22 @@
           "name": {
             "type": "string",
             "description": "Optional name for the generated recombinant construct."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) to apply kit-specific overlap lengths, primer constraints, and wet-lab recipes."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max)."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Optional cloning assembly kit protocol ID override (e.g., neb_nebuilder_hifi_e2621, vazyme_clonexpress_ii_c112, takara_infusion_snap_638947)."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Optional restriction digest/ligation protocol ID override (e.g., neb_rcutsmart_t4_ligation, thermo_fastdigest_t4_ligation)."
           }
         },
         "required": []
@@ -4994,6 +5024,22 @@
           "reportTitle": {
             "type": "string",
             "description": "Optional custom title for the experimental design report and viewer tab."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) for wet-lab recipe generation."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Optional assembly kit protocol ID override."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Optional restriction digest protocol ID override."
           }
         },
         "required": [
@@ -23907,6 +23953,561 @@
       }
     },
     {
+      "name": "calculate_protocol_mix",
+      "version": "1.0.0",
+      "description": "Calculate a precise wet-lab reaction mix, N-reaction Master Mix pipetting table (with configurable overage %), DNA mass/pmol stoichiometry, polymerase-specific annealing temperature (Ta), extension time, and thermocycler/incubation schedule from a structured protocolId.",
+      "category": "protocol_management",
+      "subcategory": "calculation",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "protocol",
+        "master_mix",
+        "stoichiometry",
+        "pipetting",
+        "thermocycler",
+        "calculator"
+      ],
+      "keywords": [
+        "calculate mix",
+        "master mix",
+        "pipetting table",
+        "reaction mix",
+        "protocol calculator",
+        "molar ratio",
+        "计算反应体系",
+        "配液表",
+        "Master Mix计算",
+        "加样表",
+        "扩增程序"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "protocolId": {
+            "type": "string",
+            "description": "Protocol ID to compute mix for (e.g., neb_q5_2x_master_mix, vazyme_clonexpress_ii_c112)."
+          },
+          "reactions": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1,
+            "maximum": 384,
+            "description": "Number of reactions to scale for Master Mix calculation."
+          },
+          "overagePercent": {
+            "type": "number",
+            "description": "Overage percentage for Master Mix pipetting loss (defaults to 10% when reactions > 1, 0% for 1 reaction)."
+          },
+          "reactionVolumeUl": {
+            "type": "number",
+            "description": "Optional custom per-reaction volume in µL (e.g., 20 µL half-reaction instead of 50 µL standard)."
+          },
+          "ampliconLengthBp": {
+            "type": "integer",
+            "description": "PCR amplicon length in bp for extension time calculation."
+          },
+          "tmForward": {
+            "type": "number",
+            "description": "Forward primer annealing Tm (°C) for polymerase-specific Ta calculation."
+          },
+          "tmReverse": {
+            "type": "number",
+            "description": "Reverse primer annealing Tm (°C) for polymerase-specific Ta calculation."
+          },
+          "vectorLengthBp": {
+            "type": "integer",
+            "description": "Vector backbone length in bp for cloning stoichiometry calculation."
+          },
+          "insertLengthBp": {
+            "type": "integer",
+            "description": "Insert fragment length in bp for cloning stoichiometry calculation."
+          },
+          "vectorMassNg": {
+            "type": "number",
+            "description": "Vector input mass in ng (defaults to protocol stoichiometry default)."
+          },
+          "vectorConcNgPerUl": {
+            "type": "number",
+            "description": "Measured vector DNA concentration in ng/µL to compute exact pipetting volume (µL)."
+          },
+          "insertConcNgPerUl": {
+            "type": "number",
+            "description": "Measured insert DNA concentration in ng/µL to compute exact pipetting volume (µL)."
+          },
+          "partCount": {
+            "type": "integer",
+            "default": 1,
+            "description": "Number of insert fragments for multi-part assembly stoichiometry."
+          },
+          "molarRatio": {
+            "type": "number",
+            "description": "Optional override for insert:vector molar ratio (e.g., 2 for 1:2 vector:insert)."
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional restriction enzymes list for digest recipes."
+          },
+          "hasSelfLigationRisk": {
+            "type": "boolean",
+            "default": false,
+            "description": "Flag non-directional/single-cut vector risk to include phosphatase (rSAP/FastAP) mitigation."
+          }
+        },
+        "required": [
+          "protocolId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Calculate a 6-reaction Master Mix for Vazyme Phanta Max amplifying a 2.4 kb fragment with primer Tms 61 and 63 C",
+          "tool_call": "calculate_protocol_mix(protocolId='vazyme_phanta_max_p525', reactions=6, ampliconLengthBp=2400, tmForward=61, tmReverse=63)",
+          "expected_result": "Complete 1x and 6.6x Master Mix pipetting table plus thermocycler schedule in JSON and Markdown"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_protocols"
+        ],
+        "enhances": [
+          "export_cloning_protocol",
+          "design_and_verify_cloning"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/calculate_protocol_mix.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "calculateProtocolMix"
+      },
+      "builtin": {
+        "name": "calculate_protocol_mix",
+        "method": "calculateProtocolMix",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "get_protocol",
+      "version": "1.0.0",
+      "description": "Fetch the complete structured definition of a specific wet-lab, reagent kit, or commercial enzyme protocol by protocolId, including design constraints (overlap length, primer Tm/annealing rules, stoichiometry), reaction mix recipe, thermocycler/incubation program, mitigations, and troubleshooting.",
+      "category": "protocol_management",
+      "subcategory": "discovery",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "protocol",
+        "kit",
+        "enzyme",
+        "specification",
+        "wet_lab"
+      ],
+      "keywords": [
+        "get protocol",
+        "protocol details",
+        "kit manual",
+        "enzyme conditions",
+        "reaction conditions",
+        "查看试剂盒参数",
+        "获取Protocol详情",
+        "酶反应条件"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "protocolId": {
+            "type": "string",
+            "description": "Exact protocol ID from list_protocols (e.g., neb_q5_2x_master_mix, vazyme_clonexpress_ii_c112, takara_primestar_max)."
+          }
+        },
+        "required": [
+          "protocolId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Show full reaction conditions and overlap constraints for Vazyme ClonExpress II",
+          "tool_call": "get_protocol(protocolId='vazyme_clonexpress_ii_c112')",
+          "expected_result": "Full structured protocol definition with designConstraints and benchTemplate"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_protocols"
+        ],
+        "follow_up": [
+          "calculate_protocol_mix",
+          "select_experiment_protocols",
+          "design_and_verify_cloning"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/get_protocol.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "getProtocol"
+      },
+      "builtin": {
+        "name": "get_protocol",
+        "method": "getProtocol",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "list_protocols",
+      "version": "1.0.0",
+      "description": "List and search structured wet-lab, commercial reagent kit, and commercial enzyme protocols (PCR polymerases, seamless cloning kits like NEBuilder/Gibson/In-Fusion/Vazyme ClonExpress, Golden Gate, restriction digest buffers, mutagenesis kits, CRISPR sgRNA oligo cloning, and transformation/screening SOPs). Returns summaries, active lab preset, and favorite status.",
+      "category": "protocol_management",
+      "subcategory": "discovery",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "protocol",
+        "kit",
+        "enzyme",
+        "reagent",
+        "polymerase",
+        "cloning",
+        "wet_lab"
+      ],
+      "keywords": [
+        "list protocols",
+        "show protocols",
+        "protocol library",
+        "commercial kit",
+        "polymerase protocol",
+        "cloning kit",
+        "reagent kit",
+        "NEBuilder",
+        "ClonExpress",
+        "Phanta Max",
+        "PrimeSTAR",
+        "In-Fusion",
+        "FastDigest",
+        "Q5",
+        "实验方案库",
+        "试剂盒列表",
+        "商业酶",
+        "查看Protocol",
+        "实验Protocol"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "pcr_polymerase",
+              "cloning_assembly",
+              "restriction_digest",
+              "mutagenesis",
+              "crispr_oligo",
+              "transformation_screening"
+            ],
+            "description": "Optional category filter."
+          },
+          "vendor": {
+            "type": "string",
+            "description": "Optional vendor filter (e.g., NEB, Vazyme, Takara, Thermo Fisher, Agilent, TransGen)."
+          },
+          "cloningMethod": {
+            "type": "string",
+            "description": "Optional cloning method filter (e.g., nebuilder, gibson, in_fusion, golden_gate, restriction_insertion, mutagenesis, oligo_annealing)."
+          },
+          "favoritesOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return only protocols starred as laboratory inventory favorites."
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional keyword search across protocol name, vendor, catalog number, tags, and description."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "List available Vazyme cloning kits and PCR polymerases",
+          "tool_call": "list_protocols(vendor='Vazyme')",
+          "expected_result": "List of Vazyme protocols with catalog numbers, highlights, and active preset metadata"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "get_protocol",
+          "select_experiment_protocols",
+          "calculate_protocol_mix"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/list_protocols.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "listProtocols"
+      },
+      "builtin": {
+        "name": "list_protocols",
+        "method": "listProtocols",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "save_custom_protocol",
+      "version": "1.0.0",
+      "description": "Save a new user-defined laboratory protocol or fork an existing built-in commercial kit protocol with lab-specific modifications (e.g., half-volume reactions, custom reagent concentrations, or newly imported commercial kit manuals parsed from PDF/documents) into the persistent user protocol library.",
+      "category": "protocol_management",
+      "subcategory": "authoring",
+      "execution_type": "built-in",
+      "priority": 2,
+      "complexity": "moderate",
+      "surfaces": [
+        "chatbox",
+        "cli"
+      ],
+      "tags": [
+        "protocol",
+        "custom",
+        "fork",
+        "lab_sop",
+        "authoring"
+      ],
+      "keywords": [
+        "save protocol",
+        "create protocol",
+        "add protocol",
+        "fork protocol",
+        "custom protocol",
+        "lab sop",
+        "保存Protocol",
+        "新建实验方案",
+        "添加试剂盒",
+        "自定义Protocol"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "forkFromId": {
+            "type": "string",
+            "description": "Optional built-in or existing protocolId to fork from before applying overrides."
+          },
+          "id": {
+            "type": "string",
+            "description": "Unique lowercase identifier (letters, digits, underscore, hyphen) for the custom protocol."
+          },
+          "name": {
+            "type": "string",
+            "description": "Full display name of the protocol or commercial kit."
+          },
+          "vendor": {
+            "type": "string",
+            "description": "Vendor/manufacturer name (e.g., NEB, Vazyme, Takara, Yeasen, Lab SOP)."
+          },
+          "catalogNumber": {
+            "type": "string",
+            "description": "Commercial catalog number (optional)."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "pcr_polymerase",
+              "cloning_assembly",
+              "restriction_digest",
+              "mutagenesis",
+              "crispr_oligo",
+              "transformation_screening"
+            ],
+            "description": "Protocol category (required when creating from scratch)."
+          },
+          "description": {
+            "type": "string",
+            "description": "Concise summary of what the protocol/kit is used for."
+          },
+          "compatibility": {
+            "type": "object",
+            "description": "Compatibility metadata (cloningMethods, partCountRange, endType, bufferName, etc.)."
+          },
+          "designConstraints": {
+            "type": "object",
+            "description": "Machine-readable experimental design constraints (overlapLength, tmConditions, annealingRule, stoichiometry)."
+          },
+          "benchTemplate": {
+            "type": "object",
+            "description": "Parameterized wet-lab recipe (reactionVolumeUl, extensionSecPerKb, components, fillToVolumeReagent, thermocycler, incubation, mitigations)."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow updating an existing user protocol with the same id (built-in protocols can never be overwritten)."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Fork NEB Q5 2X Master Mix into a lab half-volume 25 uL PCR protocol",
+          "tool_call": "save_custom_protocol(forkFromId='neb_q5_2x_master_mix', id='lab_q5_25ul', name='Lab Q5 25 uL Half-Volume PCR', benchTemplate={ reactionVolumeUl: 25 })",
+          "expected_result": "Saved user protocol persisted to userData/protocols/lab_q5_25ul.yaml"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_protocols"
+        ],
+        "follow_up": [
+          "select_experiment_protocols",
+          "calculate_protocol_mix"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/save_custom_protocol.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "saveCustomProtocol"
+      },
+      "builtin": {
+        "name": "save_custom_protocol",
+        "method": "saveCustomProtocol",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "select_experiment_protocols",
+      "version": "1.0.0",
+      "description": "Select the active laboratory Protocol Preset (e.g., neb_standard, vazyme_routine, takara_fast) or override individual category protocols (PCR polymerase, cloning assembly kit, restriction digest buffer, mutagenesis kit, transformation SOP) used automatically during experimental design and protocol export.",
+      "category": "protocol_management",
+      "subcategory": "configuration",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "protocol",
+        "preset",
+        "lab_inventory",
+        "experimental_design"
+      ],
+      "keywords": [
+        "select protocol",
+        "choose protocol",
+        "switch kit",
+        "set protocol preset",
+        "use vazyme kit",
+        "use neb kit",
+        "use takara kit",
+        "选择实验方案",
+        "切换试剂盒",
+        "设置默认Protocol",
+        "实验室默认试剂盒"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "presetId": {
+            "type": "string",
+            "description": "Preset ID to activate (e.g., neb_standard, vazyme_routine, takara_fast)."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Override active PCR polymerase protocol ID."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Override active seamless/Golden Gate assembly kit protocol ID."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Override active restriction digest & ligation protocol ID."
+          },
+          "mutagenesisProtocolId": {
+            "type": "string",
+            "description": "Override active site-directed mutagenesis kit protocol ID."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Override active transformation/screening protocol ID."
+          },
+          "clearOverrides": {
+            "type": "boolean",
+            "default": true,
+            "description": "When switching presetId, clear previous per-slot overrides (default true)."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Switch our lab default cloning kit suite to Vazyme",
+          "tool_call": "select_experiment_protocols(presetId='vazyme_routine')",
+          "expected_result": "Active lab preset updated to vazyme_routine and persisted across sessions"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_protocols"
+        ],
+        "enhances": [
+          "design_and_verify_cloning",
+          "export_cloning_protocol",
+          "plan_cloning_strategy"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/select_experiment_protocols.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "selectExperimentProtocols"
+      },
+      "builtin": {
+        "name": "select_experiment_protocols",
+        "method": "selectExperimentProtocols",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "calc_region_gc",
       "version": "1.0.0",
       "description": "Calculate GC content for a chromosome coordinate range from the currently loaded genome. Use this for genomic positions or the current browser region; use compute_gc only when the DNA sequence string is already provided.",
@@ -37542,6 +38143,22 @@
           "name": {
             "type": "string",
             "description": "Optional name for the generated recombinant construct."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) to apply kit-specific overlap lengths, primer constraints, and wet-lab recipes."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max)."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Optional cloning assembly kit protocol ID override (e.g., neb_nebuilder_hifi_e2621, vazyme_clonexpress_ii_c112, takara_infusion_snap_638947)."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Optional restriction digest/ligation protocol ID override (e.g., neb_rcutsmart_t4_ligation, thermo_fastdigest_t4_ligation)."
           }
         },
         "required": []
@@ -38019,6 +38636,22 @@
           "reportTitle": {
             "type": "string",
             "description": "Optional custom title for the experimental design report and viewer tab."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) for wet-lab recipe generation."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Optional assembly kit protocol ID override."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Optional restriction digest protocol ID override."
           }
         },
         "required": [
@@ -56931,6 +57564,561 @@
         "source": "builtin_tools_map"
       }
     },
+    "calculate_protocol_mix": {
+      "name": "calculate_protocol_mix",
+      "version": "1.0.0",
+      "description": "Calculate a precise wet-lab reaction mix, N-reaction Master Mix pipetting table (with configurable overage %), DNA mass/pmol stoichiometry, polymerase-specific annealing temperature (Ta), extension time, and thermocycler/incubation schedule from a structured protocolId.",
+      "category": "protocol_management",
+      "subcategory": "calculation",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "protocol",
+        "master_mix",
+        "stoichiometry",
+        "pipetting",
+        "thermocycler",
+        "calculator"
+      ],
+      "keywords": [
+        "calculate mix",
+        "master mix",
+        "pipetting table",
+        "reaction mix",
+        "protocol calculator",
+        "molar ratio",
+        "计算反应体系",
+        "配液表",
+        "Master Mix计算",
+        "加样表",
+        "扩增程序"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "protocolId": {
+            "type": "string",
+            "description": "Protocol ID to compute mix for (e.g., neb_q5_2x_master_mix, vazyme_clonexpress_ii_c112)."
+          },
+          "reactions": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1,
+            "maximum": 384,
+            "description": "Number of reactions to scale for Master Mix calculation."
+          },
+          "overagePercent": {
+            "type": "number",
+            "description": "Overage percentage for Master Mix pipetting loss (defaults to 10% when reactions > 1, 0% for 1 reaction)."
+          },
+          "reactionVolumeUl": {
+            "type": "number",
+            "description": "Optional custom per-reaction volume in µL (e.g., 20 µL half-reaction instead of 50 µL standard)."
+          },
+          "ampliconLengthBp": {
+            "type": "integer",
+            "description": "PCR amplicon length in bp for extension time calculation."
+          },
+          "tmForward": {
+            "type": "number",
+            "description": "Forward primer annealing Tm (°C) for polymerase-specific Ta calculation."
+          },
+          "tmReverse": {
+            "type": "number",
+            "description": "Reverse primer annealing Tm (°C) for polymerase-specific Ta calculation."
+          },
+          "vectorLengthBp": {
+            "type": "integer",
+            "description": "Vector backbone length in bp for cloning stoichiometry calculation."
+          },
+          "insertLengthBp": {
+            "type": "integer",
+            "description": "Insert fragment length in bp for cloning stoichiometry calculation."
+          },
+          "vectorMassNg": {
+            "type": "number",
+            "description": "Vector input mass in ng (defaults to protocol stoichiometry default)."
+          },
+          "vectorConcNgPerUl": {
+            "type": "number",
+            "description": "Measured vector DNA concentration in ng/µL to compute exact pipetting volume (µL)."
+          },
+          "insertConcNgPerUl": {
+            "type": "number",
+            "description": "Measured insert DNA concentration in ng/µL to compute exact pipetting volume (µL)."
+          },
+          "partCount": {
+            "type": "integer",
+            "default": 1,
+            "description": "Number of insert fragments for multi-part assembly stoichiometry."
+          },
+          "molarRatio": {
+            "type": "number",
+            "description": "Optional override for insert:vector molar ratio (e.g., 2 for 1:2 vector:insert)."
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional restriction enzymes list for digest recipes."
+          },
+          "hasSelfLigationRisk": {
+            "type": "boolean",
+            "default": false,
+            "description": "Flag non-directional/single-cut vector risk to include phosphatase (rSAP/FastAP) mitigation."
+          }
+        },
+        "required": [
+          "protocolId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Calculate a 6-reaction Master Mix for Vazyme Phanta Max amplifying a 2.4 kb fragment with primer Tms 61 and 63 C",
+          "tool_call": "calculate_protocol_mix(protocolId='vazyme_phanta_max_p525', reactions=6, ampliconLengthBp=2400, tmForward=61, tmReverse=63)",
+          "expected_result": "Complete 1x and 6.6x Master Mix pipetting table plus thermocycler schedule in JSON and Markdown"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_protocols"
+        ],
+        "enhances": [
+          "export_cloning_protocol",
+          "design_and_verify_cloning"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/calculate_protocol_mix.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "calculateProtocolMix"
+      },
+      "builtin": {
+        "name": "calculate_protocol_mix",
+        "method": "calculateProtocolMix",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "get_protocol": {
+      "name": "get_protocol",
+      "version": "1.0.0",
+      "description": "Fetch the complete structured definition of a specific wet-lab, reagent kit, or commercial enzyme protocol by protocolId, including design constraints (overlap length, primer Tm/annealing rules, stoichiometry), reaction mix recipe, thermocycler/incubation program, mitigations, and troubleshooting.",
+      "category": "protocol_management",
+      "subcategory": "discovery",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "protocol",
+        "kit",
+        "enzyme",
+        "specification",
+        "wet_lab"
+      ],
+      "keywords": [
+        "get protocol",
+        "protocol details",
+        "kit manual",
+        "enzyme conditions",
+        "reaction conditions",
+        "查看试剂盒参数",
+        "获取Protocol详情",
+        "酶反应条件"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "protocolId": {
+            "type": "string",
+            "description": "Exact protocol ID from list_protocols (e.g., neb_q5_2x_master_mix, vazyme_clonexpress_ii_c112, takara_primestar_max)."
+          }
+        },
+        "required": [
+          "protocolId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Show full reaction conditions and overlap constraints for Vazyme ClonExpress II",
+          "tool_call": "get_protocol(protocolId='vazyme_clonexpress_ii_c112')",
+          "expected_result": "Full structured protocol definition with designConstraints and benchTemplate"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_protocols"
+        ],
+        "follow_up": [
+          "calculate_protocol_mix",
+          "select_experiment_protocols",
+          "design_and_verify_cloning"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/get_protocol.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "getProtocol"
+      },
+      "builtin": {
+        "name": "get_protocol",
+        "method": "getProtocol",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "list_protocols": {
+      "name": "list_protocols",
+      "version": "1.0.0",
+      "description": "List and search structured wet-lab, commercial reagent kit, and commercial enzyme protocols (PCR polymerases, seamless cloning kits like NEBuilder/Gibson/In-Fusion/Vazyme ClonExpress, Golden Gate, restriction digest buffers, mutagenesis kits, CRISPR sgRNA oligo cloning, and transformation/screening SOPs). Returns summaries, active lab preset, and favorite status.",
+      "category": "protocol_management",
+      "subcategory": "discovery",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "protocol",
+        "kit",
+        "enzyme",
+        "reagent",
+        "polymerase",
+        "cloning",
+        "wet_lab"
+      ],
+      "keywords": [
+        "list protocols",
+        "show protocols",
+        "protocol library",
+        "commercial kit",
+        "polymerase protocol",
+        "cloning kit",
+        "reagent kit",
+        "NEBuilder",
+        "ClonExpress",
+        "Phanta Max",
+        "PrimeSTAR",
+        "In-Fusion",
+        "FastDigest",
+        "Q5",
+        "实验方案库",
+        "试剂盒列表",
+        "商业酶",
+        "查看Protocol",
+        "实验Protocol"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "pcr_polymerase",
+              "cloning_assembly",
+              "restriction_digest",
+              "mutagenesis",
+              "crispr_oligo",
+              "transformation_screening"
+            ],
+            "description": "Optional category filter."
+          },
+          "vendor": {
+            "type": "string",
+            "description": "Optional vendor filter (e.g., NEB, Vazyme, Takara, Thermo Fisher, Agilent, TransGen)."
+          },
+          "cloningMethod": {
+            "type": "string",
+            "description": "Optional cloning method filter (e.g., nebuilder, gibson, in_fusion, golden_gate, restriction_insertion, mutagenesis, oligo_annealing)."
+          },
+          "favoritesOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return only protocols starred as laboratory inventory favorites."
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional keyword search across protocol name, vendor, catalog number, tags, and description."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "List available Vazyme cloning kits and PCR polymerases",
+          "tool_call": "list_protocols(vendor='Vazyme')",
+          "expected_result": "List of Vazyme protocols with catalog numbers, highlights, and active preset metadata"
+        }
+      ],
+      "relationships": {
+        "follow_up": [
+          "get_protocol",
+          "select_experiment_protocols",
+          "calculate_protocol_mix"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/list_protocols.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "listProtocols"
+      },
+      "builtin": {
+        "name": "list_protocols",
+        "method": "listProtocols",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "save_custom_protocol": {
+      "name": "save_custom_protocol",
+      "version": "1.0.0",
+      "description": "Save a new user-defined laboratory protocol or fork an existing built-in commercial kit protocol with lab-specific modifications (e.g., half-volume reactions, custom reagent concentrations, or newly imported commercial kit manuals parsed from PDF/documents) into the persistent user protocol library.",
+      "category": "protocol_management",
+      "subcategory": "authoring",
+      "execution_type": "built-in",
+      "priority": 2,
+      "complexity": "moderate",
+      "surfaces": [
+        "chatbox",
+        "cli"
+      ],
+      "tags": [
+        "protocol",
+        "custom",
+        "fork",
+        "lab_sop",
+        "authoring"
+      ],
+      "keywords": [
+        "save protocol",
+        "create protocol",
+        "add protocol",
+        "fork protocol",
+        "custom protocol",
+        "lab sop",
+        "保存Protocol",
+        "新建实验方案",
+        "添加试剂盒",
+        "自定义Protocol"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "forkFromId": {
+            "type": "string",
+            "description": "Optional built-in or existing protocolId to fork from before applying overrides."
+          },
+          "id": {
+            "type": "string",
+            "description": "Unique lowercase identifier (letters, digits, underscore, hyphen) for the custom protocol."
+          },
+          "name": {
+            "type": "string",
+            "description": "Full display name of the protocol or commercial kit."
+          },
+          "vendor": {
+            "type": "string",
+            "description": "Vendor/manufacturer name (e.g., NEB, Vazyme, Takara, Yeasen, Lab SOP)."
+          },
+          "catalogNumber": {
+            "type": "string",
+            "description": "Commercial catalog number (optional)."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "pcr_polymerase",
+              "cloning_assembly",
+              "restriction_digest",
+              "mutagenesis",
+              "crispr_oligo",
+              "transformation_screening"
+            ],
+            "description": "Protocol category (required when creating from scratch)."
+          },
+          "description": {
+            "type": "string",
+            "description": "Concise summary of what the protocol/kit is used for."
+          },
+          "compatibility": {
+            "type": "object",
+            "description": "Compatibility metadata (cloningMethods, partCountRange, endType, bufferName, etc.)."
+          },
+          "designConstraints": {
+            "type": "object",
+            "description": "Machine-readable experimental design constraints (overlapLength, tmConditions, annealingRule, stoichiometry)."
+          },
+          "benchTemplate": {
+            "type": "object",
+            "description": "Parameterized wet-lab recipe (reactionVolumeUl, extensionSecPerKb, components, fillToVolumeReagent, thermocycler, incubation, mitigations)."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow updating an existing user protocol with the same id (built-in protocols can never be overwritten)."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Fork NEB Q5 2X Master Mix into a lab half-volume 25 uL PCR protocol",
+          "tool_call": "save_custom_protocol(forkFromId='neb_q5_2x_master_mix', id='lab_q5_25ul', name='Lab Q5 25 uL Half-Volume PCR', benchTemplate={ reactionVolumeUl: 25 })",
+          "expected_result": "Saved user protocol persisted to userData/protocols/lab_q5_25ul.yaml"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_protocols"
+        ],
+        "follow_up": [
+          "select_experiment_protocols",
+          "calculate_protocol_mix"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/save_custom_protocol.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "saveCustomProtocol"
+      },
+      "builtin": {
+        "name": "save_custom_protocol",
+        "method": "saveCustomProtocol",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "select_experiment_protocols": {
+      "name": "select_experiment_protocols",
+      "version": "1.0.0",
+      "description": "Select the active laboratory Protocol Preset (e.g., neb_standard, vazyme_routine, takara_fast) or override individual category protocols (PCR polymerase, cloning assembly kit, restriction digest buffer, mutagenesis kit, transformation SOP) used automatically during experimental design and protocol export.",
+      "category": "protocol_management",
+      "subcategory": "configuration",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "simple",
+      "mcp_auto_expose": true,
+      "tags": [
+        "protocol",
+        "preset",
+        "lab_inventory",
+        "experimental_design"
+      ],
+      "keywords": [
+        "select protocol",
+        "choose protocol",
+        "switch kit",
+        "set protocol preset",
+        "use vazyme kit",
+        "use neb kit",
+        "use takara kit",
+        "选择实验方案",
+        "切换试剂盒",
+        "设置默认Protocol",
+        "实验室默认试剂盒"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "presetId": {
+            "type": "string",
+            "description": "Preset ID to activate (e.g., neb_standard, vazyme_routine, takara_fast)."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Override active PCR polymerase protocol ID."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Override active seamless/Golden Gate assembly kit protocol ID."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Override active restriction digest & ligation protocol ID."
+          },
+          "mutagenesisProtocolId": {
+            "type": "string",
+            "description": "Override active site-directed mutagenesis kit protocol ID."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Override active transformation/screening protocol ID."
+          },
+          "clearOverrides": {
+            "type": "boolean",
+            "default": true,
+            "description": "When switching presetId, clear previous per-slot overrides (default true)."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Switch our lab default cloning kit suite to Vazyme",
+          "tool_call": "select_experiment_protocols(presetId='vazyme_routine')",
+          "expected_result": "Active lab preset updated to vazyme_routine and persisted across sessions"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_protocols"
+        ],
+        "enhances": [
+          "design_and_verify_cloning",
+          "export_cloning_protocol",
+          "plan_cloning_strategy"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "protocol_management/select_experiment_protocols.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "selectExperimentProtocols"
+      },
+      "builtin": {
+        "name": "select_experiment_protocols",
+        "method": "selectExperimentProtocols",
+        "category": "protocol_management",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "calc_region_gc": {
       "name": "calc_region_gc",
       "version": "1.0.0",
@@ -68174,6 +69362,56 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "list_protocols",
+      "method": "listProtocols",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "get_protocol",
+      "method": "getProtocol",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "select_experiment_protocols",
+      "method": "selectExperimentProtocols",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "calculate_protocol_mix",
+      "method": "calculateProtocolMix",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "save_custom_protocol",
+      "method": "saveCustomProtocol",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "search_pattern",
       "method": "searchPattern",
       "category": "sequence",
@@ -70512,6 +71750,56 @@
       "category": "cloning",
       "type": "built-in",
       "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_protocols": {
+      "name": "list_protocols",
+      "method": "listProtocols",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "get_protocol": {
+      "name": "get_protocol",
+      "method": "getProtocol",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "select_experiment_protocols": {
+      "name": "select_experiment_protocols",
+      "method": "selectExperimentProtocols",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "calculate_protocol_mix": {
+      "name": "calculate_protocol_mix",
+      "method": "calculateProtocolMix",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "save_custom_protocol": {
+      "name": "save_custom_protocol",
+      "method": "saveCustomProtocol",
+      "category": "protocol_management",
+      "type": "built-in",
+      "priority": 2,
       "isBuiltIn": true,
       "isExternal": false,
       "source": "builtin_tools_map"

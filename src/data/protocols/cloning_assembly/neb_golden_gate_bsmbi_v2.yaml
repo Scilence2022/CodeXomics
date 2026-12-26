@@ -1,0 +1,82 @@
+schemaVersion: 1.0.0
+id: neb_golden_gate_bsmbi_v2
+name: NEB Golden Gate Assembly Kit (BsmBI-v2)
+shortName: NEB Golden Gate BsmBI-v2
+vendor: NEB
+catalogNumber: E1602S / E1602L
+category: cloning_assembly
+subcategory: golden_gate
+version: 1.0.0
+description: >-
+  One-pot Type IIS BsmBI-v2 + T4 DNA Ligase assembly (42°C digestion / 16°C ligation) for MoClo Level 2 and
+  sgRNA vectors.
+officialUrl: >-
+  https://www.neb.com/en/protocols/2020/02/13/golden-gate-assembly-protocol-for-using-neb-golden-gate-assembly-kit-bsmbi-v2-e1602
+tags:
+  - cloning
+  - golden_gate
+  - type_iis
+  - bsmbi
+  - neb
+  - moclo
+keywords:
+  - BsmBI-v2
+  - E1602
+  - Golden Gate BsmBI
+  - 42C
+compatibility:
+  cloningMethods:
+    - golden_gate
+    - oligo_annealing
+  partCountRange:
+    - 1
+    - 12
+  compatibleEnzymes:
+    - BsmBI
+    - BsmBI-v2
+    - Esp3I
+  bufferName: T4 DNA Ligase Reaction Buffer
+designConstraints:
+  typeIIsEnzyme: BsmBI-v2
+  overhangLengthBp: 4
+  primer:
+    minAnnealingLength: 18
+    maxAnnealingLength: 28
+    targetTmC: 60
+    maxTmDiffC: 4
+    clampBases: 6
+  stoichiometry:
+    vectorMassNgDefault: 75
+    molarRatioByPartCount:
+      '1': 2
+      '2': 2
+      '3': 2
+      '4': 2
+      '5': 1
+benchTemplate:
+  reactionVolumeUl: 20
+  components:
+    - name: T4 DNA Ligase Reaction Buffer (10X)
+      volumeUl: 2
+      finalConc: 1X
+      inMasterMix: true
+    - name: NEB Golden Gate Enzyme Mix (BsmBI-v2)
+      volumeUl: 1
+      finalConc: 1X (2 µL for 5+ parts)
+      inMasterMix: true
+    - name: Destination Vector (75 ng, {{vectorLengthBp}} bp)
+      role: vector
+      massNg: '{{vectorMassNg}}'
+      pmol: '{{vectorPmol}}'
+    - name: Each Insert Part ({{partCount}}×, {{molarRatio}})
+      role: insert
+      massNg: '{{insertMassNg}}'
+      pmol: '{{insertPmol}}'
+  fillToVolumeReagent: Nuclease-free Water
+  incubation:
+    - step: 'Cycling: 30 cycles of (42°C 1 min → 16°C 1 min)'
+      tempC: 42
+      durationMin: 60
+    - step: Final enzyme heat-inactivation
+      tempC: 60
+      durationMin: 5

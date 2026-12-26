@@ -203,6 +203,8 @@ class CloningStrategyPlanner {
     preferredMethods = null,
     insertionSite = null,
     database = null,
+    protocols = null,
+    favoriteProtocolIds = null,
   } = {}) {
     const Cloning = this._getCloning();
     const db = database || Cloning.enzymeDatabase();
@@ -358,6 +360,30 @@ class CloningStrategyPlanner {
               ? ` (requires synonymous domestication of ${bestGG.insertInternalSites} internal ${bestGG.enzyme} site(s) in insert).`
               : ' (0 internal sites in insert).'),
         });
+      }
+    }
+
+    // Annotate strategies with matched commercial protocols & lab-favorite bonus
+    const favSet = new Set(Array.isArray(favoriteProtocolIds) ? favoriteProtocolIds : []);
+    if (protocols && typeof protocols === 'object') {
+      for (const s of strategies) {
+        let matched = null;
+        if (s.method === 'restriction_insertion') matched = protocols.digest || null;
+        else if (s.method === 'golden_gate') matched = protocols.assembly?.compatibility?.cloningMethods?.includes('golden_gate') ? protocols.assembly : null;
+        else if (s.method === 'nebuilder' || s.method === 'gibson' || s.method === 'in_fusion') matched = protocols.assembly || null;
+
+        if (matched) {
+          s.matchedProtocol = {
+            id: matched.id,
+            name: matched.name,
+            vendor: matched.vendor,
+            catalogNumber: matched.catalogNumber || '',
+            favorite: favSet.has(matched.id),
+          };
+          if (favSet.has(matched.id)) {
+            s.score += 4;
+          }
+        }
       }
     }
 
