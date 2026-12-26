@@ -57,7 +57,8 @@ function chatToolStatus(key, defaultValue, values = {}) {
 }
 
 class ChatManager {
-  constructor(app, configManager = null) {
+  constructor(app, configManager = null, automation = null) {
+    this.automation = automation;
     this.app = app;
     this.genomeBrowser = app || window.genomeBrowser;
     this.configManager = configManager;
@@ -105,7 +106,7 @@ class ChatManager {
     // Initialize ChatBox Settings Manager
     this.chatBoxSettingsManager = null;
     this.welcomeExamplesManager = null;
-    this.chatSettingsReady = this.initializeChatBoxSettings();
+    this.chatSettingsReady = automation ? automation.owner.chatSettingsReady : this.initializeChatBoxSettings();
 
     // Thinking process and tool-call display - now read from the settings manager
     this.showThinkingProcess = true;
@@ -144,6 +145,13 @@ class ChatManager {
     // Use app's LLM configuration manager if available, otherwise create one
     // Ensure we pass arguments correctly: (genomeBrowser, configManager)
     this.llmConfigManager = this.app?.llmConfigManager || new LLMConfigManager(this.app, this.configManager);
+
+    if (automation) {
+      // Never replace window.chatManager, install UI listeners, or register a
+      // second executor for an automation run.
+      this.chatHistoryReady = this.initializeAutomation(automation.owner);
+      return;
+    }
 
     // Initialize MCP Server Manager
     this.mcpServerManager = new MCPServerManager(this.configManager);
@@ -199,7 +207,7 @@ class ChatManager {
     this._pendingToolRegistrySnapshot = null;
     this.toolRegistryDiagnostics = [];
     this._dynamicToolsReady = false;
-    this.initializeDynamicTools()
+    this.registryReady = this.initializeDynamicTools()
       .then(() => {
         this._dynamicToolsReady = true;
       })
@@ -237,6 +245,46 @@ class ChatManager {
 
     this.chatHistoryReady = this.loadChatHistory();
     this.updateMultiAgentToggleButton();
+  }
+
+  async initializeAutomation(owner) {
+    await Promise.all([owner.chatSettingsReady, owner.workingDirectoryReady, owner.registryReady]);
+    this.chatBoxSettingsManager = owner.chatBoxSettingsManager;
+    this.agentSystemSettings = { ...owner.agentSystemSettings };
+    this.updateSettingsFromManager();
+    this.contextModeEnabled = true;
+    this.loadAgentSystemSettings();
+    this.isSmartExecutionEnabled = true;
+    this.currentNativeTools = [];
+    this.builtInToolsMap = new Map();
+    this.toolRegistryDiagnostics = [];
+    this.dynamicToolsEnabled = true;
+    this.services = { ...owner.services };
+    for (const [key, name] of Object.entries({
+      execution: 'ToolExecutionService', context: 'LLMContextService', intent: 'IntentParserService',
+      transcript: 'ConversationTranscriptService', visualPerception: 'VisualPerceptionService', task: 'TaskService',
+    })) {
+      if (window[name]) this.services[key] = new window[name](this.app, this);
+    }
+    for (const key of ['pluginManager', 'pluginFunctionCallsIntegrator', 'mcpServerManager',
+      'blastFunctionTools', 'primerFunctionTools', 'currentWorkingDirectory', 'configuredDirectory']) {
+      this[key] = owner[key];
+    }
+    const snapshot = owner._pendingToolRegistrySnapshot;
+    if (snapshot) {
+      this.dynamicTools = this.createDynamicToolsSnapshotAdapter(snapshot);
+      this.builtInTools = this.dynamicTools.builtInTools;
+      this.builtInToolsMap = this.builtInTools.builtInToolsMap;
+      this.registerToolRegistrySnapshotWithOrganizer(snapshot);
+      this.connectPluginManagerToDynamicTools();
+    }
+    this._dynamicToolsReady = true;
+    await Promise.all([this.initializeSmartExecutor(), this.initializeToolExecutionTracker(),
+      this.initializeMultiAgentSystem()]);
+  }
+
+  createAutomationRuntime(kind) {
+    return new ChatManager(this.app, this.configManager.forAutomation(), { kind, owner: this });
   }
 
   /**
@@ -694,7 +742,7 @@ class ChatManager {
         await this.multiAgentSystem.initialize();
 
         // Initialize Memory System
-        if (typeof MemorySystem !== 'undefined') {
+        if (!this.automation && typeof MemorySystem !== 'undefined') {
           this.memorySystem = new MemorySystem(this.multiAgentSystem);
           await this.memorySystem.initialize();
           if (this.app) {
@@ -880,6 +928,21 @@ class ChatManager {
    * @returns {Object} Execution result with response and mode
    */
   async processAgentPrompt(prompt, options = {}) {
+    if (!this.automation && this.isEmbeddedWorkspaceGenomeView()) {
+      if (this.activeAgent || this.app.benchmarkManager?.framework?.isRunning || this.conversationState.isProcessing) {
+        return { success: false, error: 'This tab is busy with another request.' };
+      }
+      const runtime = this.createAutomationRuntime('agent');
+      this.activeAgent = runtime;
+      try {
+        await runtime.chatHistoryReady;
+        options.signal?.throwIfAborted();
+        return await runtime.processAgentPrompt(prompt, options);
+      } finally {
+        this.activeAgent = null;
+        await runtime.multiAgentSystem?.shutdown?.();
+      }
+    }
     const { activateMultiAgent = false, onProgress = null, requestDeadline = null, signal } = options;
 
     // Save current agent state
@@ -911,7 +974,7 @@ class ChatManager {
       }
 
       // Mark the prompt with MCP source so user knows where it came from
-      const markedPrompt = `🔗 **[MCP Agent]** ${prompt}`;
+      const markedPrompt = `🔗 **[${options.source === 'cli' ? 'CLI' : 'MCP'} Agent]** ${prompt}`;
 
       await this.chatHistoryReady;
       // Check if ChatBox is busy

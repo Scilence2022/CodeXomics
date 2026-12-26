@@ -1397,6 +1397,21 @@ class ConfigManager {
     }
   }
 
+  // Settings stay live. Conversations, project bindings and checkpoints
+  // belong solely to the automation run and must never reach user storage.
+  forAutomation() {
+    const owner = this;
+    const chat = { history: [], maxHistoryLength: 1000 };
+    const runtime = Object.create(this);
+    Object.defineProperty(runtime, 'config', {
+      get: () => ({ ...owner.config, chat }),
+    });
+    runtime.saveChatCheckpoint = () => {};
+    runtime.writeChatCheckpoint = async () => {};
+    runtime.saveConfig = (...args) => owner.saveConfig(...args);
+    return runtime;
+  }
+
   /**
    * Add chat message to history
    */

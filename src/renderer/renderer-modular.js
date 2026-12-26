@@ -1043,7 +1043,9 @@ class GenomeBrowser {
           throw new Error('BenchmarkManager class not available after loading modules');
         }
 
-        this.benchmarkManager = new BenchmarkManager(this, this.chatManager, this.configManager);
+        const runtime = this.chatManager.createAutomationRuntime('benchmark');
+        await runtime.chatHistoryReady;
+        this.benchmarkManager = new BenchmarkManager(this, runtime, runtime.configManager);
         window.benchmarkManager = this.benchmarkManager;
         await this.benchmarkManager.initializationPromise;
         console.log('✅ Benchmark System loaded and initialized successfully');

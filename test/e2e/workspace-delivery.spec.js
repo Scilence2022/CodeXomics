@@ -68,6 +68,37 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     await view.evaluate(() => window.completeResponse());
     await view.waitForFunction(() => !window.chatManager.conversationState.isProcessing);
     await expect(view.locator('#chatMessages .assistant-message').last()).toBeVisible();
+
+    await tab.evaluate(() => {
+      const owner = window.chatManager;
+      owner.llmConfigManager.isConfigured = () => true;
+      window.agentRequests = [];
+      owner.llmConfigManager.sendMessageWithHistory = async messages => {
+        window.agentRequests.push(messages.filter(m => m.role === 'user').map(m => m.content));
+        return 'Isolated answer.';
+      };
+    });
+    for (const question of ['first question', 'second question']) {
+      const reply = spawnSync(process.execPath, ['bin/codexomics.js', 'chat', question, '--json'], {
+        env: { ...process.env, CODEXOMICS_CLI_DIR: cliDir }, encoding: 'utf8', timeout: 10000,
+      });
+      expect(JSON.parse(reply.stdout).data?.response, reply.stdout).toBe('Isolated answer.');
+    }
+    const isolated = await tab.evaluate(async () => {
+      const browser = window.genomeBrowser;
+      const manager = await browser.initializeBenchmarkSystemOnDemand();
+      return {
+        requests: window.agentRequests,
+        local: browser.configManager.getChatHistory(),
+        separate: manager.chatManager !== browser.chatManager && browser.chatManager === window.chatManager,
+        benchmark: manager.chatManager.configManager.getChatHistory(),
+      };
+    });
+    expect(isolated.separate).toBe(true);
+    expect(isolated.local).toEqual([]);
+    expect(isolated.benchmark).toEqual([]);
+    expect(JSON.stringify(isolated.requests.at(-1))).not.toContain('first question');
+    await expect(view.locator('#chatMessages .user-message')).toHaveCount(1);
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

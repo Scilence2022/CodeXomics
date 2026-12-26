@@ -13,6 +13,10 @@ class BenchmarkEvaluatorBase {
     this._cachedKnownFunctions = null;
   }
 
+  get runtimeChat() {
+    return this.framework?.chatManager || window.chatManager;
+  }
+
   static TIMEOUTS = {
     DEFAULT: 120000,
     EXPORT_WORKFLOW: 180000,
@@ -1070,7 +1074,7 @@ class BenchmarkEvaluatorBase {
    * results instead of silently degrading to brittle response-text regex matching.
    */
   getTrackedExecutions() {
-    const tracker = window.chatManager && window.chatManager.toolExecutionTracker;
+    const tracker = this.runtimeChat && this.runtimeChat.toolExecutionTracker;
     if (tracker) {
       // The tracker session spans the whole benchmark run, so session-wide records leak
       // earlier tests' tool calls into the current evaluation — that both fakes matches
@@ -1105,9 +1109,9 @@ class BenchmarkEvaluatorBase {
    */
   deriveExecutionsFromExecutionData() {
     const executionData =
-      window.chatManager &&
-      typeof window.chatManager.getLastExecutionData === 'function' &&
-      window.chatManager.getLastExecutionData();
+      this.runtimeChat &&
+      typeof this.runtimeChat.getLastExecutionData === 'function' &&
+      this.runtimeChat.getLastExecutionData();
 
     if (!executionData || !Array.isArray(executionData.functionCalls)) {
       return [];
@@ -1237,8 +1241,8 @@ class BenchmarkEvaluatorBase {
     }
 
     try {
-      if (window.chatManager?.checkFileExists) {
-        const result = await window.chatManager.checkFileExists(filePath);
+      if (this.runtimeChat?.checkFileExists) {
+        const result = await this.runtimeChat.checkFileExists(filePath);
         const exists = result === true || result?.exists === true;
         console.log(`✅ [BenchmarkEvaluatorBase] chatManager.checkFileExists(${filePath}): ${exists}`);
         return exists;
@@ -1669,9 +1673,9 @@ class BenchmarkEvaluatorBase {
 
     const builtInTools = [];
     // Try to get from ChatManager's builtInToolsMap
-    if (window.chatManager && window.chatManager.builtInToolsMap) {
+    if (this.runtimeChat && this.runtimeChat.builtInToolsMap) {
       try {
-        for (const [toolName] of window.chatManager.builtInToolsMap) {
+        for (const [toolName] of this.runtimeChat.builtInToolsMap) {
           builtInTools.push(toolName);
         }
       } catch (e) {

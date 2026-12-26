@@ -89,7 +89,8 @@ class InternalMCPServer {
   assertNotBusyForCli(executionContext) {
     if (executionContext?.source !== 'cli' || !executionContext.mutating) return;
     const chatManager = this.genomeStudio?.chatManager || window.chatManager;
-    if (chatManager?.conversationState?.isProcessing) {
+    if (chatManager?.conversationState?.isProcessing || chatManager?.activeAgent ||
+        this.genomeStudio?.benchmarkManager?.framework?.isRunning) {
       throw new Error(
         'CODEXOMICS_BUSY: ChatBox is running a turn in this window. Retry when it finishes, or use a read-only tool.'
       );
@@ -384,6 +385,7 @@ class InternalMCPServer {
     const result = await chatManager.processAgentPrompt(parameters.prompt, {
       activateMultiAgent: parameters.activate_multi_agent || false,
       context: parameters.context || {},
+      source: executionContext?.source,
       requestDeadline: executionContext?.requestDeadline,
       signal,
       onProgress,
