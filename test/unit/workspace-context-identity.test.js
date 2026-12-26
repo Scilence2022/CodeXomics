@@ -156,3 +156,63 @@ describe('workspace context identity is metadata only', () => {
     }
   });
 });
+
+it('scopes protocol selections to their chat and queues only explicit drafts during startup', async () => {
+  const handlers = new Map();
+  const chat = { send: vi.fn(), isDestroyed: () => false };
+  const host = {
+    workspaceId: 'protocol-host',
+    activeDocumentId: 3,
+    viewIds: [],
+    documents: new Map(),
+    chatView: { webContents: chat },
+  };
+  const doc = {
+    id: 3,
+    contextId: 'document-abc',
+    workspace: host,
+    webContents: {},
+    kind: 'protocol',
+    isDestroyed: () => false,
+  };
+  host.documents.set(doc.id, doc);
+  hostManager.workspaces.set(host.workspaceId, host);
+  const visible = vi.spyOn(hostManager, 'setWorkspaceChatVisible').mockReturnValue({ success: true });
+  vi.spyOn(hostManager, 'getWorkspaceChatState').mockReturnValue({});
+  try {
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+      windowRegistry: new Map(),
+      sessionStore: {},
+      toolGateway: {},
+    });
+    const protocol = handlers.get('workspace-chat:protocol');
+    const state = handlers.get('workspace-chat:get-state');
+    const sender = doc.webContents;
+    const selection = { action: 'select', protocolId: 'record_a' };
+    expect(protocol({ sender: chat }, selection).success).toBe(false);
+    expect(protocol({ sender }, { ...selection, protocolId: '../bad' }).success).toBe(false);
+    expect(protocol({ sender }, selection).success).toBe(true);
+    expect(visible).not.toHaveBeenCalled();
+    const own = await state({ sender: chat });
+    expect(own.activeProtocolId).toBe('record_a');
+    expect(own.windows[0]).toMatchObject({ documentKind: 'protocol', metadataOnly: true });
+    expect(JSON.stringify(own.windows)).not.toContain('record_a');
+    expect((await state({ sender })).activeProtocolId).toBeUndefined();
+    host.activeDocumentId = null;
+    expect((await state({ sender: chat })).activeProtocolId).toBeUndefined();
+    const ask = { ...selection, action: 'ask' };
+    expect(protocol({ sender }, ask).success).toBe(false);
+    host.activeDocumentId = 3;
+    expect(protocol({ sender }, { ...ask, protocolId: 'record_b' }).success).toBe(false);
+    expect(protocol({ sender }, ask).success).toBe(true);
+    expect(chat.send).not.toHaveBeenCalled();
+    handlers.get('workspace-chat:agent-ready')({ sender: chat });
+    handlers.get('workspace-chat:agent-ready')({ sender: chat });
+    expect(chat.send.mock.calls.filter(([name]) => name === 'workspace-chat:protocol-draft')).toEqual([
+      ['workspace-chat:protocol-draft', 'record_a'],
+    ]);
+  } finally {
+    hostManager.workspaces.delete(host.workspaceId);
+  }
+});

@@ -455,6 +455,7 @@ button {
 /* Detail Pane */
 .pm-detail-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -493,6 +494,7 @@ button {
 
 .pm-detail-quick-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }

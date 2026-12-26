@@ -243,6 +243,9 @@ class ChatManager {
       return;
     }
     this.initializeUI();
+    if (this.isWorkspaceChatMode() && window.WorkspaceProtocolReferences && this.services.protocol) {
+      this.protocolReferences = new window.WorkspaceProtocolReferences(this);
+    }
 
     this.chatHistoryReady = this.loadChatHistory();
     this.updateMultiAgentToggleButton();
@@ -4436,6 +4439,7 @@ class ChatManager {
       // Send on Enter (Shift+Enter for new line) and handle arrow keys for history
       chatInput.addEventListener('keydown', e => {
         if (e.isComposing || e.keyCode === 229) return;
+        if (this.protocolReferences?.onKey(e)) return;
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
           this.sendMessage();
@@ -4461,6 +4465,7 @@ class ChatManager {
     if (attachBtn && fileInput) {
       attachBtn.addEventListener('click', () => {
         if (this.conversationState?.isProcessing) return;
+        if (this.protocolReferences) return this.protocolReferences.toggleMenu(fileInput);
         fileInput.click();
       });
       fileInput.addEventListener('change', () => {
@@ -5286,6 +5291,9 @@ class ChatManager {
       return;
     }
 
+    const refs = this.protocolReferences ? this.protocolReferences.prepare() : [];
+    if (!refs) return;
+    const sources = new Map(refs.map(ref => [ref.id, ref]));
     const { displayMessage, llmMessage, imageAttachments, displayAttachments } = this.buildComposedPrompt(
       message,
       readyAttachments
@@ -5301,9 +5309,10 @@ class ChatManager {
       chatInput.style.height = 'auto';
     }
     this.clearPendingAttachments();
+    this.protocolReferences?.clear();
 
     // Add user message to chat
-    this.addMessageToChat(displayMessage, 'user', false, { attachments: displayAttachments });
+    this.addMessageToChat(displayMessage, 'user', false, { attachments: displayAttachments, protocolReferences: refs });
 
     // Show typing indicator and thinking process
     this.showThinkingProcess && this.addThinkingMessage('Analyzing your question...');
@@ -5311,9 +5320,13 @@ class ChatManager {
 
     try {
       // Send to LLM via MCP or direct API
-      const response = await this.sendToLLM(llmMessage, { attachments: imageAttachments });
+      const response = await this.sendToLLM(llmMessage, {
+        attachments: imageAttachments,
+        protocolReferences: refs,
+        protocolSources: sources,
+      });
       this.removeTypingIndicator();
-      this.addMessageToChat(response, 'assistant');
+      this.addMessageToChat(response, 'assistant', false, { protocolReferences: [...sources.values()] });
     } catch (error) {
       const aborted = error.name === 'AbortError';
       this.observeRuntimeReceipt?.(requestId, receipt =>
@@ -5608,6 +5621,7 @@ class ChatManager {
         signal: requestAbortController.signal,
         onProviderRequest: observeProvider,
         attachments: options.attachments,
+        protocolReferences: options.protocolReferences,
       });
       this.throwIfConversationAborted(requestAbortController);
       await this.displayAvailableToolsInThinking();
@@ -6348,6 +6362,7 @@ class ChatManager {
             this.throwIfConversationAborted(requestAbortController);
             console.log('Tool execution completed. Results:', toolResults);
             this.addToolResultsToReferenceContext(toolReferenceResults, toolResults);
+            if (options.protocolSources) this.protocolReferences?.collect(options.protocolSources, toolResults);
             toolExecutionState.consecutiveSuppressedRounds = 0;
             this.markToolExecutionResults(toolExecutionState, toolsToExecute, toolResults, currentRound);
 
@@ -7208,18 +7223,11 @@ class ChatManager {
         : '';
     history.push({ role: 'system', content: systemMessage + languageGuidance + (guidance ? '\n\n' + guidance : '') });
 
-    // If context mode is enabled (current message only), skip conversation history
-    if (this.contextModeEnabled) {
-      console.log('Context mode enabled: sending only current message');
-      // Add only the new user message
-      history.push(this.getTranscriptService().createTurnStartMessage(newMessage, options.attachments));
-      return history;
+    const transcript = this.getTranscriptService();
+    if (!this.contextModeEnabled) {
+      transcript.appendSavedHistory(history, this.conversationState?.historyMessageId);
     }
-
-    this.getTranscriptService().appendSavedHistory(history, this.conversationState?.historyMessageId);
-
-    // Add the new user message
-    history.push(this.getTranscriptService().createTurnStartMessage(newMessage, options.attachments));
+    history.push(transcript.createTurnStartMessage(newMessage, options.attachments, options.protocolReferences));
 
     return history;
   }
@@ -11035,7 +11043,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     const attachments = extra && typeof extra === 'object' && Array.isArray(extra.attachments) ? extra.attachments : [];
 
     // Add to configuration manager for persistence (existing ChatBox feature)
-    const messageId = this.configManager.addChatMessage(message, sender, timestamp, isError);
+    const refs = extra?.protocolReferences || [];
+    const messageId = this.configManager.addChatMessage(message, sender, timestamp, isError, refs);
 
     if (sender === 'user' && this.conversationState?.currentRequestId) {
       this.conversationState.historyMessageId = messageId;
@@ -11057,7 +11066,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     });
 
     // Display the message in UI
-    this.displayChatMessage(message, sender, timestamp, messageId, attachments);
+    this.displayChatMessage(message, sender, timestamp, messageId, attachments, refs);
   }
 
   copyMessage(messageId) {
@@ -11174,6 +11183,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       chatInput.style.height = 'auto'; // Reset height for auto-resize
     }
     this.clearPendingAttachments();
+    this.protocolReferences?.clear();
   }
 
   exportChatHistory(format = 'json') {
@@ -11286,7 +11296,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     // Display historical messages
     history.forEach((msg, index) => {
       console.log(`Displaying message ${index + 1}:`, msg.message.substring(0, 50) + '...');
-      this.displayChatMessage(msg.message, msg.sender, msg.timestamp, msg.id);
+      this.displayChatMessage(msg.message, msg.sender, msg.timestamp, msg.id, [], msg.metadata?.protocolReferences);
       this.restoreChatActivity(messagesContainer, msg);
     });
 
@@ -11299,7 +11309,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   /**
    * Display a single chat message (used for history and new messages)
    */
-  displayChatMessage(message, sender, timestamp, messageId, attachments = []) {
+  displayChatMessage(message, sender, timestamp, messageId, attachments = [], refs = []) {
     const messagesContainer = document.getElementById('chatMessages');
     if (!messagesContainer) return;
     const messageDiv = document.createElement('div');
@@ -11341,6 +11351,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       }
     }
 
+    this.protocolReferences?.renderCards(messageDiv.querySelector('.message-text'), refs, sender);
     messagesContainer.appendChild(messageDiv);
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
   }

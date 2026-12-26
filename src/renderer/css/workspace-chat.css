@@ -1277,3 +1277,175 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   visibility: visible;
   transform: translateY(0);
 }
+
+/* Protocol references share the workspace composer with file attachments. */
+.protocol-picker,
+.protocol-reference-bar,
+#llmChatPanel .protocol-cards {
+  --protocol-tint: color-mix(in srgb, var(--primary-color, #2563eb) 10%, var(--bg-primary, white));
+  --protocol-accent: var(--primary-color, #2563eb);
+  font-size: 12px;
+  color: var(--text-primary, #1f2937);
+}
+
+.protocol-picker {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  box-sizing: border-box;
+  background: var(--bg-primary, white);
+  border: 1px solid var(--border-color, #d1d5db);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 16%);
+}
+
+.protocol-picker[hidden],
+.protocol-reference-bar:empty {
+  display: none;
+}
+
+.protocol-picker-heading,
+.protocol-search {
+  display: block;
+  padding: 8px;
+  color: var(--text-secondary, #64748b);
+}
+
+.protocol-search {
+  border-radius: 6px;
+  border: 1px solid var(--border-color, #d1d5db);
+  background: var(--bg-secondary, #f8fafc);
+  color: inherit;
+}
+
+.protocol-options {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.protocol-reference-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 110px;
+  overflow-y: auto;
+}
+
+.protocol-picker button,
+.protocol-reference-bar button,
+#llmChatPanel .protocol-cards button,
+.protocol-chip,
+.protocol-card {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 7px;
+  padding: 7px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.protocol-option,
+.protocol-current {
+  width: 100%;
+}
+
+.protocol-option i,
+.protocol-chip i,
+.protocol-open i,
+.protocol-current i,
+.protocol-current strong,
+#llmChatPanel .protocol-cards .protocol-reuse {
+  color: var(--protocol-accent);
+  flex-shrink: 0;
+}
+
+.protocol-option .fa-star {
+  color: #d97706;
+}
+
+.protocol-option kbd,
+.protocol-current strong {
+  margin-left: auto;
+}
+
+.protocol-reference-bar .protocol-current {
+  border: 1px dashed var(--border-color, #cbd5e1);
+}
+
+.protocol-label {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.protocol-label > *,
+.protocol-current span,
+.protocol-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.protocol-label small,
+#llmChatPanel .protocol-cards summary {
+  color: var(--text-secondary, #64748b);
+  font-size: 11px;
+}
+
+.protocol-picker button:is(:hover, [aria-selected=true]),
+.protocol-reference-bar button:hover,
+#llmChatPanel .protocol-cards button:hover,
+.protocol-chip {
+  background: var(--protocol-tint);
+}
+
+.protocol-chip {
+  padding: 2px 3px 2px 8px;
+  max-width: 100%;
+  cursor: default;
+}
+
+.protocol-chip.invalid {
+  --protocol-accent: var(--danger-color, #dc2626);
+  border: 1px solid var(--protocol-accent);
+}
+
+.protocol-chip .protocol-remove {
+  padding: 5px;
+  flex-shrink: 0;
+}
+
+#llmChatPanel .protocol-cards {
+  display: block;
+  margin: 6px 0 0;
+  line-height: 1.4;
+  max-height: 230px;
+  overflow: auto;
+}
+
+#llmChatPanel .protocol-cards summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.protocol-card {
+  padding: 2px;
+  cursor: default;
+  margin-top: 4px;
+  background: var(--bg-secondary, #f8fafc);
+  border: 1px solid var(--border-color, #e5e7eb);
+}
+
+.protocol-card .protocol-open {
+  flex: 1;
+}

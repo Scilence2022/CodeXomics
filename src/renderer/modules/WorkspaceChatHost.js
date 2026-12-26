@@ -896,6 +896,12 @@ class WorkspaceChatHost {
     const scope = this.chatManager.getWorkspaceScope();
     const windows = Array.isArray(scope.windows) ? scope.windows : [];
     const activeWindowId = this.scopeActiveId(scope);
+    const activeProtocol = windows.find(win => win.windowId === activeWindowId && win.documentKind === 'protocol');
+    this.chatManager.protocolReferences?.setCurrent(
+      activeProtocol && this.scopeContextStatus(scope, activeProtocol, {}) === 'not_queried'
+        ? this._state?.activeProtocolId
+        : null
+    );
     let current = null;
     try {
       // Read metadata-only status from already cached state, without a new query.
@@ -1840,6 +1846,14 @@ class WorkspaceChatHost {
       input.setSelectionRange(input.value.length, input.value.length);
     };
     this.ipc.on('workspace-chat:citation', (_event, draft) => appendDraft(draft));
+    this.ipc.on('workspace-chat:protocol-draft', async (_event, id) => {
+      const chat = this.chatManager;
+      await chat.services.protocol.ensureSnapshot();
+      document.querySelector('#workspaceViewSwitcher [data-workspace-view-tab="chat"]')?.click();
+      this.closeSessionsDrawer();
+      this.closeKnowledgeDrawer();
+      chat.protocolReferences.add(id);
+    });
     this.ipc.on('workspace-chat:delivery', async (_event, { id, kind, windowId }) => {
       const chat = this.chatManager;
       const sending = kind === 'send';
@@ -1910,8 +1924,8 @@ class WorkspaceChatHost {
 
     this._configSyncChain = Promise.resolve();
     this.ipc.on('workspace-chat:config-changed', (_event, payload = {}) => {
-      // SkillService applies these preferences without resetting the active chat.
-      if (payload.type === 'skills-changed') return;
+      // Both services apply their own preferences without reloading the active chat.
+      if (payload.type === 'skills-changed' || payload.type === 'protocols-changed') return;
       this._configSyncChain = this._configSyncChain
         .then(async () => {
           if (typeof this.configManager?.loadConfig === 'function') {

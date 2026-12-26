@@ -50,6 +50,7 @@ class ProtocolManagerUI {
   _initFromUrl() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search || '');
+    this.inWorkspace = params.get('workspaceDocument') === '1';
     const pid = params.get('protocolId');
     const cat = params.get('category');
     const tab = params.get('tab');
@@ -122,6 +123,8 @@ class ProtocolManagerUI {
 
     document.getElementById('pmNewProtocolBtn')?.addEventListener('click', () => {
       this.isNewMode = true;
+      document.getElementById('pmDetailQuickActions')?.replaceChildren();
+      this.updateWorkspaceProtocol(null);
       this.detailTab = 'edit';
       this.updateDetailTabs();
       this.renderEditor(null);
@@ -171,6 +174,18 @@ class ProtocolManagerUI {
     });
 
     this.api?.onProtocolManagerFocusFilter?.(opts => {
+      const editorFields = document.querySelectorAll('#pmDetailBody [id^="ed"]:is(input, textarea, select)');
+      const dirty = [...editorFields].some(field =>
+        field.tagName === 'SELECT' ? !field.selectedOptions[0]?.defaultSelected : field.value !== field.defaultValue
+      );
+      const question = 'Discard unsaved edits and open the referenced protocol?';
+      if (dirty && !window.confirm(window.i18nManager?.copy(question) ?? question)) return;
+      if (opts?.protocolId) {
+        this.isNewMode = false;
+        this.view = 'all';
+        this.vendorFilter = this.query = '';
+        document.getElementById('pmSearchInput').value = '';
+      }
       if (opts?.category) this.view = `category:${opts.category}`;
       if (opts?.protocolId) this.selectedId = opts.protocolId;
       if (opts?.tab) this.detailTab = opts.tab;
@@ -308,7 +323,7 @@ class ProtocolManagerUI {
       if (!this.selectedId && this.snapshot.protocols?.length) {
         this.selectedId = this.snapshot.protocols[0].id;
       }
-      if (this.selectedId) this.renderDetail();
+      this.renderDetail();
     }
   }
 
@@ -461,14 +476,33 @@ class ProtocolManagerUI {
     return null;
   }
 
+  async updateWorkspaceProtocol(protocolId, action = 'select') {
+    if (!this.inWorkspace) return;
+    try {
+      const result = await window.ipcRenderer.invoke('workspace-chat:protocol', { action, protocolId });
+      if (!result?.success) this.setStatus(result?.error || 'Workspace AI is unavailable.');
+    } catch (error) {
+      this.setStatus(error.message);
+    }
+  }
+
   async renderDetail() {
     const header = document.getElementById('pmDetailHeader');
     const body = document.getElementById('pmDetailBody');
     const quick = document.getElementById('pmDetailQuickActions');
     if (!body || !header) return;
 
-    const proto = await this.loadFullProtocol(this.selectedId);
+    const id = this.selectedId;
+    let proto;
+    try {
+      proto = id ? await this.loadFullProtocol(id) : null;
+    } catch (error) {
+      this.setStatus(error.message);
+    }
+    if (id !== this.selectedId || this.isNewMode) return;
+    this.updateWorkspaceProtocol(proto?.id || null);
     if (!proto) {
+      quick.replaceChildren();
       header.hidden = true;
       body.innerHTML = '<div class="pm-empty"><i class="fas fa-flask"></i><p>Select a protocol to view details.</p></div>';
       return;
@@ -480,6 +514,7 @@ class ProtocolManagerUI {
     const activeMap = this.getActiveProtocolMap();
     const isActive = Object.values(activeMap).includes(proto.id);
     quick.innerHTML = `
+      ${this.inWorkspace ? '<button type="button" class="pm-btn pm-btn-sm" id="pmAskAiBtn" data-i18n-copy-attrs="title" title="Reference this saved protocol in Workspace AI"><i class="fas fa-comment" aria-hidden="true"></i> <span data-i18n-copy>Ask AI</span></button>' : ''}
       <button type="button" class="pm-btn pm-btn-sm ${isActive ? '' : 'pm-btn-primary'}" id="pmUseInDesignBtn">
         <i class="fas fa-check-circle"></i> ${isActive ? 'Active Default' : 'Set as Design Default'}
       </button>
@@ -492,6 +527,11 @@ class ProtocolManagerUI {
       ${proto.source === 'user' ? '<button type="button" class="pm-btn pm-btn-sm pm-btn-danger" id="pmDeleteBtn" title="Delete custom protocol"><i class="fas fa-trash"></i></button>' : ''}
     `;
 
+    const ask = document.getElementById('pmAskAiBtn');
+    if (ask) {
+      window.i18nManager?.updateDOM(ask);
+      ask.addEventListener('click', () => this.updateWorkspaceProtocol(proto.id, 'ask'));
+    }
     document.getElementById('pmUseInDesignBtn')?.addEventListener('click', async () => {
       const slot =
         proto.category === 'cloning_assembly' && proto.subcategory === 'golden_gate' ? 'golden_gate' : proto.category;
