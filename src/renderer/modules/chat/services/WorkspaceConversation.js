@@ -19,6 +19,38 @@ class WorkspaceConversation {
     delete checkpoint.genomeSummaries;
   }
 
+  // Resolve interrupted saves before unbinding the last conversation. Never
+  // clear the only copy if the archive is unavailable or a write fails.
+  static async startFresh(config, ipc) {
+    const checkpoint = config.config.chat;
+    const legacy = checkpoint.sessionRevision == null;
+    await WorkspaceConversation.restore(config, ipc);
+    const history = config.getChatHistory();
+    const start = ConversationTranscriptService.sessionStart(history);
+    const messages = history.slice(start);
+    const summaries = checkpoint.genomeSummaries || [];
+    if ((legacy || checkpoint.pendingCheckpointId || !checkpoint.workspaceSessionId) &&
+        (messages.length || summaries.length)) {
+      const conversation = new WorkspaceConversation(checkpoint.workspaceSessionId,
+        checkpoint.sessionRevision, checkpoint.workspaceProjects);
+      const scope = checkpoint.workspaceScope || { mode: 'active', windowIds: [] };
+      if (!checkpoint.pendingCheckpointId) {
+        conversation.markDirty(checkpoint, scope);
+        await config.writeChatCheckpoint();
+      }
+      await conversation.save(ipc, {
+        messages, summaries, scope, projects: conversation.projects,
+        checkpointId: checkpoint.pendingCheckpointId, preserveExisting: true,
+      });
+    }
+    if (!messages.length && !checkpoint.workspaceSessionId && !checkpoint.workspaceProjects &&
+        !checkpoint.workspaceScope && !checkpoint.genomeSummaries) return;
+    WorkspaceConversation.detach(checkpoint);
+    // Keep older delimited legacy history intact. The current segment is now empty.
+    config.setChatHistory(history.slice(0, start));
+    config.saveChatCheckpoint({ restoringSession: true });
+  }
+
   static async restore(config, ipc) {
     const checkpoint = config.config.chat;
     if (!checkpoint.workspaceSessionId || !ipc?.invoke) return;

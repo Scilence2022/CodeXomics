@@ -393,7 +393,6 @@ const allowedSendChannels = [
   'close-resource-manager',
   'project-manager-current-project-response',
   'project-manager-menu-state',
-  'analyze-in-chatbox',
   'main-window-status-response',
   'mcp-tool-response',
   'mcp-agent-progress',

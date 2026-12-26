@@ -1,6 +1,6 @@
 class GeneDetailsSettings {
   // Search PDB experimental structures for the selected gene
-  static searchPDBStructures(browser, geneName) {
+  static async searchPDBStructures(browser, geneName) {
     if (!browser.chatManager) {
       console.error('ChatManager not available for PDB structure search');
       return;
@@ -18,10 +18,8 @@ class GeneDetailsSettings {
     const searchMessage = `Search PDB experimental structures for gene ${geneName} from ${organism}. Please find experimentally determined protein structures in the Protein Data Bank (PDB) for this protein, including X-ray crystallography, NMR, and cryo-EM structures.`;
 
     // Send the search message to the chat manager
-    browser.chatManager.sendMessageProgrammatically(searchMessage);
-
-    // Optionally show the chat box if it's hidden
-    browser.showChatIfHidden();
+    const delivery = await browser.chatManager.sendMessageProgrammatically(searchMessage);
+    if (delivery?.success === false) return;
 
     // Update status
     if (browser.uiManager) {
@@ -30,7 +28,7 @@ class GeneDetailsSettings {
   }
 
   // Search AlphaFold predicted structures for the selected gene
-  static searchAlphaFoldStructures(browser, geneName) {
+  static async searchAlphaFoldStructures(browser, geneName) {
     if (!browser.chatManager) {
       console.error('ChatManager not available for AlphaFold structure search');
       return;
@@ -48,10 +46,8 @@ class GeneDetailsSettings {
     const searchMessage = `Search AlphaFold predicted structures for gene ${geneName} from ${organism}. Please find AI-predicted protein structures from the AlphaFold database for this protein, including confidence scores and structural predictions.`;
 
     // Send the search message to the chat manager
-    browser.chatManager.sendMessageProgrammatically(searchMessage);
-
-    // Optionally show the chat box if it's hidden
-    browser.showChatIfHidden();
+    const delivery = await browser.chatManager.sendMessageProgrammatically(searchMessage);
+    if (delivery?.success === false) return;
 
     // Update status
     if (browser.uiManager) {
@@ -60,7 +56,7 @@ class GeneDetailsSettings {
   }
 
   // Send Deep Gene Research prompt to ChatBox for the selected gene
-  static openDeepGeneResearch(browser, geneName) {
+  static async openDeepGeneResearch(browser, geneName) {
     if (!geneName) {
       console.warn('No gene name provided for Deep Gene Research');
       return;
@@ -79,7 +75,8 @@ class GeneDetailsSettings {
     // Check if ChatManager is available and use it to send the prompt
     if (browser.chatManager) {
       try {
-        browser.chatManager.sendMessageProgrammatically(prompt);
+        const delivery = await browser.chatManager.sendMessageProgrammatically(prompt);
+        if (delivery?.success === false) return;
 
         // Update status
         if (browser.uiManager) {
@@ -170,7 +167,7 @@ class GeneDetailsSettings {
   }
 
   // Legacy method for backward compatibility - now searches both
-  static searchProteinStructures(browser, geneName) {
+  static async searchProteinStructures(browser, geneName) {
     if (!browser.chatManager) {
       console.error('ChatManager not available for protein structure search');
       return;
@@ -188,10 +185,8 @@ class GeneDetailsSettings {
     const searchMessage = `Search protein structures for gene ${geneName} in ${organism}. Please search both PDB experimental structures and AlphaFold predictions for this protein.`;
 
     // Send the search message to the chat manager
-    browser.chatManager.sendMessageProgrammatically(searchMessage);
-
-    // Optionally show the chat box if it's hidden
-    browser.showChatIfHidden();
+    const delivery = await browser.chatManager.sendMessageProgrammatically(searchMessage);
+    if (delivery?.success === false) return;
 
     // Update status
     if (browser.uiManager) {

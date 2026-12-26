@@ -1383,6 +1383,28 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     expect(checkpoint.workspaceSessionId).toBeUndefined();
     expect(config.setChatHistory).toHaveBeenLastCalledWith([]);
 
+    // A failed recovery must keep the local turn. A retry archives it once,
+    // detaches project/scope and remains empty through another cold start.
+    const recovery = {
+      config: { chat: { workspaceSessionId: 'last', sessionRevision: 2,
+        pendingCheckpointId: 'pending', workspaceProjects: [{ id: 'project' }] } },
+      messages: [{ sender: 'user', message: 'interrupted' }],
+      getChatHistory() { return this.messages; },
+      setChatHistory(value) { this.messages = value; },
+      saveChatCheckpoint: vi.fn(),
+    };
+    const recover = ok => win.WorkspaceConversation.startFresh(recovery, {
+      invoke: async channel => channel.endsWith(':get') ? { session: { revision: 2 } }
+        : { success: ok, session: { id: 'last', revision: 3 } },
+    });
+    await expect(recover(false)).rejects.toThrow(/save failed/);
+    expect(recovery.messages).toHaveLength(1);
+    expect(recovery.config.chat.pendingCheckpointId).toBe('pending');
+    await recover(true);
+    await recover(false);
+    expect(recovery.messages).toEqual([]);
+    expect(recovery.config.chat).toEqual({});
+
     // Verify ChatModelSelector binds to #chatModelSelect and lists configured provider models.
     expect(win.chatModelSelector).toBeDefined();
     await win.chatModelSelector.ready;

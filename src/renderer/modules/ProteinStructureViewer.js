@@ -265,7 +265,6 @@ class ProteinStructureViewer {
     }
 
     window.chatManager.sendMessageProgrammatically(searchMessage);
-    this.showChatIfHidden();
   }
 
   /**
@@ -285,7 +284,6 @@ class ProteinStructureViewer {
     }
 
     window.chatManager.sendMessageProgrammatically(searchMessage);
-    this.showChatIfHidden();
   }
 
   /**
@@ -305,20 +303,6 @@ class ProteinStructureViewer {
     }
 
     window.chatManager.sendMessageProgrammatically(searchMessage);
-    this.showChatIfHidden();
-  }
-
-  /**
-   * Show chat box if hidden
-   */
-  showChatIfHidden() {
-    const chatBox = document.querySelector('.chat-container');
-    if (chatBox && !chatBox.classList.contains('visible')) {
-      const toggleChatBtn = document.getElementById('toggleChatBtn');
-      if (toggleChatBtn) {
-        toggleChatBtn.click();
-      }
-    }
   }
 
   /**

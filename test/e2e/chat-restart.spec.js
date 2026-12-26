@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect, _electron: electron } = require('@playwright/test');
 
-test('relaunch restores activity and the tool exchanges for a follow-up', async () => {
+test('relaunch starts fresh and history restores activity and tool exchanges on demand', async () => {
   const root = path.join(__dirname, '..', '..');
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'codexomics-chat-restart-'));
   const bootstrap = path.join(profile, 'bootstrap.cjs');
@@ -79,6 +79,10 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     app = null;
 
     view = await launch();
+    await expect(view.locator('#chatMessages .user-message')).toHaveCount(0);
+    await expect(view.locator('[data-scope-mode="active"]')).toHaveAttribute('aria-selected', 'true');
+    await view.evaluate(() => window.workspaceChatHost.openSessionsDrawer());
+    await view.locator('.workspace-session-card').filter({ hasText: 'Check the current state' }).click();
     await view.waitForFunction(() => window.genomeBrowser.chatManager.getWorkspaceScope().unresolvedCount === 0);
     const rebound = await view.evaluate(() => window.genomeBrowser.chatManager.getWorkspaceScope());
     expect(rebound.windowIds).toEqual([rebound.activeWindowId]);
@@ -126,17 +130,12 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     await app.close();
     app = null;
     view = await launch();
+    await expect(view.locator('#chatMessages .user-message')).toHaveCount(0);
+    await view.evaluate(() => window.workspaceChatHost.openSessionsDrawer());
+    await expect(view.locator('.workspace-session-card')).toHaveCount(2);
+    await view.locator('.workspace-session-card').filter({ hasText: 'Second conversation' }).click();
     await expect(view.locator('#chatMessages')).toContainText('Second conversation');
     await expect(view.locator('#chatMessages')).not.toContainText('Both checks are complete.');
-    const conversations = await view.evaluate(() => {
-      const cm = window.genomeBrowser.chatManager;
-      return cm
-        .groupMessagesIntoConversations(cm.configManager.getChatHistory())
-        .map(group => group.messages.map(m => m.message));
-    });
-    expect(conversations).toHaveLength(2);
-    expect(conversations.flat()).toContain('Both checks are complete.');
-
     const originalView = app.windows().find(page => new URL(page.url()).pathname.endsWith('/renderer/index.html'));
     const otherOpened = app.waitForEvent('window', page =>
       new URL(page.url()).pathname.endsWith('/renderer/workspace-chat.html')
@@ -271,6 +270,8 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     await app.close();
     app = null;
     view = await launch();
+    await expect(view.locator('#chatMessages .user-message')).toHaveCount(0);
+    await resume(view, restored.sessionId);
     await expect(view.locator('#chatMessages')).toContainText('Remote follow-up reply');
     await expect(view.locator('#chatMessages')).not.toContainText('Independent edit');
     await expect(view.locator('#workspaceScopeHint')).toContainText('Selection unavailable');

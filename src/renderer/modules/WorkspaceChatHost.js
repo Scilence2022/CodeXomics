@@ -98,7 +98,7 @@ class WorkspaceChatHost {
     }
 
     // Resolve the conversation before ChatManager renders or replays its history.
-    await WorkspaceConversation.restore(this.configManager, this.ipc).catch(error => this.reportSaveError(error));
+    await WorkspaceConversation.startFresh(this.configManager, this.ipc).catch(error => this.reportSaveError(error));
     window.configManager = this.configManager;
 
     if (typeof I18nManager !== 'undefined' && !window.i18nManager) {
@@ -1908,12 +1908,6 @@ class WorkspaceChatHost {
           this.renderScopePermission();
           console.warn('[WorkspaceChatHost] Failed to sync config update:', err.message);
         });
-    });
-
-    this.ipc.on('chatbox-analyze-request', (_event, request) => {
-      if (request?.query && this.chatManager?.sendMessageProgrammatically) {
-        this.chatManager.sendMessageProgrammatically(request.query);
-      }
     });
   }
 
