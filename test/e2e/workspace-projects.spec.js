@@ -72,6 +72,7 @@ test('Project Manager opens linked conversations and project scope survives rest
       })
       .toBe(true);
     await manager.locator('[data-project-id="alpha"] .tree-label').click();
+    // eslint-disable-next-line no-undef
     await manager.evaluate(() => projectManagerWindow.openProjectChats());
     await expect(chat.locator('#workspaceProjectFilter')).toHaveValue('alpha');
     await expect(chat.locator('#workspaceProjectSummary')).toContainText('1 of 1');
