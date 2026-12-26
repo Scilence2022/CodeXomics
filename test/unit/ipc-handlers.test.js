@@ -178,10 +178,8 @@ it('enforces image file permissions even with AI hints and repeat limits disable
 
 it('registers each IPC endpoint once when window management and handlers load together', () => {
   const createDeepGeneResearchWindow = vi.fn();
-  const send = vi.fn();
   const { handlers, ipcMain } = registerHandlers(os.tmpdir(), {
     createDeepGeneResearchWindow,
-    getCurrentMainWindow: () => ({ webContents: { send } }),
   });
   const channels = [...readIpcSource(IPC_PATH).matchAll(/ipcMain\.(handle|on)\(\s*'([^']+)'/g)];
   for (const [, method, channel] of channels) {
@@ -190,11 +188,8 @@ it('registers each IPC endpoint once when window management and handlers load to
   }
   ipcMain.emit('open-deep-gene-research-window', {}, { source: 'menu' });
   expect(createDeepGeneResearchWindow).toHaveBeenCalledExactlyOnceWith({ source: 'menu' });
-  ipcMain.emit('analyze-in-chatbox', {}, { query: 'example' });
-  expect(send).toHaveBeenCalledExactlyOnceWith(
-    'chatbox-analyze-request',
-    expect.objectContaining({ query: 'example' })
-  );
+  expect(handlers.get('workspace-chat:submit')).toBeTypeOf('function');
+  expect(ipcMain.listenerCount('analyze-in-chatbox')).toBe(0);
 });
 
 it('protects the loaded genome and aliases while writing a separate edit result', async () => {

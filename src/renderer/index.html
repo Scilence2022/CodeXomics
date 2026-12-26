@@ -2995,13 +2995,6 @@
         </div>
         <!-- Tasks Dock Container (independent workspace panel) -->
         <div class="tasks-dock-container" id="tasksDockContainer" style="display: none"></div>
-
-        <!-- Chat Dock Splitter (visible when ChatBox is docked) -->
-        <div class="chat-dock-splitter" id="chatDockSplitter" style="display: none">
-          <div class="chat-dock-splitter-handle">⋮</div>
-        </div>
-        <!-- Chat Dock Container (ChatBox moves here when docked) -->
-        <div class="chat-dock-container" id="chatDockContainer" style="display: none"></div>
       </main>
 
       <!-- Status Bar -->
@@ -9021,7 +9014,6 @@ skills/
     <script defer src="modules/MultiAgentSettingsManager.js"></script>
     <script defer src="modules/SkillsSettingsManager.js"></script>
     <script defer src="modules/StorageMemorySettingsManager.js"></script>
-    <script defer src="modules/ChatModelSelector.js"></script>
     <script defer src="modules/GenomeToolbar.js"></script>
     <script defer src="modules/GeneralSettingsManager.js"></script>
     <script defer src="modules/SidecarManager.js"></script>
@@ -9082,6 +9074,7 @@ skills/
     <script defer src="../shared/tool-result.js"></script>
     <script defer src="../shared/tool-side-effects.js"></script>
     <script defer src="modules/chat/services/ToolExecutionService.js"></script>
+    <script defer src="modules/chat/services/GenomeToolExecutor.js"></script>
     <script defer src="modules/chat/services/IntentParserService.js"></script>
     <script defer src="modules/chat/services/ToolCapabilityPolicy.js"></script>
     <script defer src="modules/chat/services/ToolExecutionPolicy.js"></script>

@@ -252,6 +252,7 @@ class LLMBenchmarkFramework {
 
     console.log('✅ [Benchmark] LLM Configuration validated:', enabledProviders.join(', '));
 
+    if (this.chatManager.automation?.owner.activeAgent) throw new Error('A tab agent is already running.');
     this.isRunning = true;
     this.isPaused = false;
     this._stoppedOnError = false;

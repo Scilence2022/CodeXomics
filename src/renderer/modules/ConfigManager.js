@@ -61,6 +61,7 @@ class ConfigManager {
   constructor() {
     // Detect Electron environment first
     this.isElectron = this.detectElectron();
+    this.isGenomeView = typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('workspaceView') === '1';
 
     // Then get config path based on environment
     this.configPath = this.getConfigPath();
@@ -681,42 +682,7 @@ class ConfigManager {
         console.log('UI preferences loaded from localStorage');
       }
 
-      // Load chat history (namespaced per window so multiple open genome windows
-      // don't overwrite each other's saved history — see getChatHistoryKey()).
-      const chatHistoryKey = this.getChatHistoryKey();
-      let chatHistory = localStorage.getItem(chatHistoryKey);
-      if (!chatHistory) {
-        // Electron assigns a fresh timestamp on every launch. In fallback
-        // storage, recover the previous history for this window ordinal only.
-        const slot = /^(chatHistory::(?:win_|workspace_host_)\d+_)\d+$/.exec(chatHistoryKey)?.[1];
-        if (slot) {
-          const candidates = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
-          const previousKey = candidates
-            .filter(key => key?.startsWith(slot))
-            .sort()
-            .pop();
-          if (previousKey) chatHistory = localStorage.getItem(previousKey);
-        }
-      }
-      if (!chatHistory && chatHistoryKey !== 'chatHistory') {
-        // One-time migration: the first window after upgrade adopts the legacy
-        // shared history, then consumes the legacy key so other windows start
-        // fresh instead of all loading (and re-saving) the same log.
-        const legacy = localStorage.getItem('chatHistory');
-        if (legacy) {
-          chatHistory = legacy;
-          try {
-            localStorage.setItem(chatHistoryKey, legacy);
-            localStorage.removeItem('chatHistory');
-          } catch (e) {
-            /* non-fatal */
-          }
-        }
-      }
-      if (chatHistory) {
-        this.config.chat.history = JSON.parse(chatHistory);
-        console.log(`Chat history loaded from localStorage: ${this.config.chat.history.length} messages`);
-      }
+      if (!this.isGenomeView) this.loadLocalChatHistory();
 
       // Load app settings
       const appSettings = localStorage.getItem('appSettings');
@@ -1145,6 +1111,43 @@ class ConfigManager {
     return null;
   }
 
+  loadLocalChatHistory() {
+    const chatHistoryKey = this.getChatHistoryKey();
+    let chatHistory = localStorage.getItem(chatHistoryKey);
+    if (!chatHistory) {
+      // Electron assigns a fresh timestamp on every launch. In fallback
+      // storage, recover the previous history for this window ordinal only.
+      const slot = /^(chatHistory::(?:win_|workspace_host_)\d+_)\d+$/.exec(chatHistoryKey)?.[1];
+      if (slot) {
+        const candidates = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+        const previousKey = candidates
+          .filter(key => key?.startsWith(slot))
+          .sort()
+          .pop();
+        if (previousKey) chatHistory = localStorage.getItem(previousKey);
+      }
+    }
+    if (!chatHistory && chatHistoryKey !== 'chatHistory') {
+      // One-time migration: the first window after upgrade adopts the legacy
+      // shared history, then consumes the legacy key so other windows start
+      // fresh instead of all loading (and re-saving) the same log.
+      const legacy = localStorage.getItem('chatHistory');
+      if (legacy) {
+        chatHistory = legacy;
+        try {
+          localStorage.setItem(chatHistoryKey, legacy);
+          localStorage.removeItem('chatHistory');
+        } catch (e) {
+          /* non-fatal */
+        }
+      }
+    }
+    if (chatHistory) {
+      this.config.chat.history = JSON.parse(chatHistory);
+      console.log(`Chat history loaded from localStorage: ${this.config.chat.history.length} messages`);
+    }
+  }
+
   /**
    * localStorage key for this window's chat history. Falls back to the legacy
    * shared 'chatHistory' key when no window identity is available.
@@ -1217,6 +1220,7 @@ class ConfigManager {
     saveSetting('marketplaceSettings', this.config.marketplace);
     saveSetting('preferences', this.buildPreferencesSection());
 
+    if (this.isGenomeView) return { success: true, credentialsPersisted };
     const cleanChatHistory = this.validateAndCleanData(this.config.chat).history;
     localStorage.setItem(this.getChatHistoryKey(), this.safeStringify(cleanChatHistory));
     this.pruneOrphanChatHistories();
@@ -1397,6 +1401,21 @@ class ConfigManager {
     }
   }
 
+  // Settings stay live. Conversations, project bindings and checkpoints
+  // belong solely to the automation run and must never reach user storage.
+  forAutomation() {
+    const owner = this;
+    const chat = { history: [], maxHistoryLength: 1000 };
+    const runtime = Object.create(this);
+    Object.defineProperty(runtime, 'config', {
+      get: () => ({ ...owner.config, chat }),
+    });
+    runtime.saveChatCheckpoint = () => {};
+    runtime.writeChatCheckpoint = async () => {};
+    runtime.saveConfig = (...args) => owner.saveConfig(...args);
+    return runtime;
+  }
+
   /**
    * Add chat message to history
    */
@@ -1432,6 +1451,7 @@ class ConfigManager {
   }
 
   async writeChatCheckpoint() {
+    if (this.isGenomeView) return;
     try {
       if (window.electronAPI?.saveConfigData) {
         const result = await window.electronAPI.saveConfigData({ chat: this.config.chat });

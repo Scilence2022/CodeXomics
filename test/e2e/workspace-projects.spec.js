@@ -97,6 +97,9 @@ test('Project Manager opens linked conversations and project scope survives rest
     await app.close();
 
     chat = await launch();
+    await expect(chat.locator('#chatMessages .user-message')).toHaveCount(0);
+    await chat.evaluate(() => window.workspaceChatHost.openSessionsDrawer('beta'));
+    await chat.locator('.workspace-session-card').filter({ hasText: 'Project note' }).click();
     await expect(chat.locator('#chatMessages')).toContainText('Project note');
     const restored = await chat.evaluate(() => {
       const host = window.workspaceChatHost;
@@ -127,9 +130,11 @@ test('a saved genome summary remains queryable after the original tab and file a
     await chat.locator('#saveGenomeSummary').evaluate(button => button.click());
     await expect(chat.locator('.saved-summary.in-scope')).toHaveCount(1);
     await chat.evaluate(() => window.workspaceChatHost.configManager.writeChatCheckpoint());
+    const summaryId = await chat.evaluate(() => window.workspaceChatHost.currentSessionId);
     await getApp().close();
     await fs.unlink(fixture);
     chat = await launch(false);
+    await chat.evaluate(id => window.workspaceChatHost.loadSession(id), summaryId);
     expect(await chat.evaluate(() => window.workspaceChatHost.chatManager.workspaceWindows.some(w => w.genomeId))).toBe(
       false
     );
@@ -150,6 +155,7 @@ test('a saved genome summary remains queryable after the original tab and file a
     await getApp().close();
     await fs.writeFile(fixture, '>replacement\nACGTACGT\n');
     chat = await launch();
+    await chat.evaluate(id => window.workspaceChatHost.loadSession(id), summaryId);
     await expect(chat.locator('.saved-summary.in-scope')).toHaveCount(1);
     await chat.locator('.workspace-genome-pill:not(.saved-summary)').evaluate(button => button.click());
     const mixed = await chat.evaluate(async () => {

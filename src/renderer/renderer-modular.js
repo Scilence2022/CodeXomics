@@ -517,15 +517,6 @@ class GenomeBrowser {
       console.error('❌ Error initializing StorageMemorySettingsManager:', error);
     }
 
-    // Step 5.4: Inline model picker in the ChatBox composer
-    try {
-      this.chatModelSelector = new ChatModelSelector(this.chatManager);
-      window.chatModelSelector = this.chatModelSelector;
-      console.log('✅ ChatModelSelector initialized successfully');
-    } catch (error) {
-      console.error('❌ Error initializing ChatModelSelector:', error);
-    }
-
     // Step 5.5: Plugin Management UI and its development tools load on first use.
     this.pluginManagementUI = null;
     this.pluginManagementInitializationPromise = null;
@@ -1043,7 +1034,9 @@ class GenomeBrowser {
           throw new Error('BenchmarkManager class not available after loading modules');
         }
 
-        this.benchmarkManager = new BenchmarkManager(this, this.chatManager, this.configManager);
+        const runtime = this.chatManager.createAutomationRuntime('benchmark');
+        await runtime.chatHistoryReady;
+        this.benchmarkManager = new BenchmarkManager(this, runtime, runtime.configManager);
         window.benchmarkManager = this.benchmarkManager;
         await this.benchmarkManager.initializationPromise;
         console.log('✅ Benchmark System loaded and initialized successfully');
@@ -1519,12 +1512,12 @@ class GenomeBrowser {
 
   showEnzymeBrowserModal() {
     this.restrictionEnzymeBrowser ??= new window.RestrictionEnzymeBrowser();
-    this.restrictionEnzymeBrowser.open(this.chatManager?.services?.restriction?.enzymeDb);
+    this.restrictionEnzymeBrowser.open(this.toolExecutor?.services.restriction?.enzymeDb);
   }
 
   showDNAMarkerBrowserModal() {
     this.dnaMarkerBrowser ??= new window.DNAMarkerBrowser();
-    this.dnaMarkerBrowser.open(this.chatManager?.services?.gel?.markerDb);
+    this.dnaMarkerBrowser.open(this.toolExecutor?.services.gel?.markerDb);
   }
 
   async openBenchmarkInterface(options) {
@@ -1846,7 +1839,6 @@ class GenomeBrowser {
           }
           window.dispatchEvent(new CustomEvent('llmConfigurationChanged', { detail: payload?.detail || {} }));
           window.dispatchEvent(new CustomEvent('chatbox-settingsChanged', { detail: payload?.detail || {} }));
-          this.chatModelSelector?.refresh?.();
         })
         .catch(err => {
           console.warn('[GenomeBrowser] Failed to sync config update:', err.message);
@@ -1957,7 +1949,7 @@ class GenomeBrowser {
     });
 
     ipcRenderer.on('open-gel-electrophoresis', () => {
-      this.chatManager?.services?.gel?.openGelWindow();
+      this.toolExecutor?.services.gel?.openGelWindow();
     });
 
     ipcRenderer.on('open-evo2', () => {
@@ -3596,25 +3588,6 @@ class GenomeBrowser {
     return window.GeneDetailsSettings.searchProteinStructures(this, geneName);
   }
 
-  // Helper method to show chat if hidden
-  showChatIfHidden() {
-    if (this.chatManager && typeof this.chatManager.showChatBox === 'function') {
-      this.chatManager.showChatBox();
-      return;
-    }
-
-    const chatPanel = document.getElementById('llmChatPanel');
-    if (chatPanel) {
-      chatPanel.style.display = 'flex';
-      return;
-    }
-
-    const toggleChatBtn = document.getElementById('toggleChatBtn');
-    if (toggleChatBtn) {
-      toggleChatBtn.click();
-    }
-  }
-
   standardizeOrganismName(organismName) {
     return window.OrganismDisplay.standardizeOrganismName(organismName);
   }
@@ -4153,15 +4126,6 @@ class GenomeBrowser {
             this.showNotification('❌ Failed to paste from clipboard', 'error');
           });
         return;
-      }
-
-      // If ChatManager is available and chat input is present
-      if (window.chatManager && typeof window.chatManager.pasteFromClipboard === 'function') {
-        const chatInput = document.getElementById('chatInput');
-        if (chatInput) {
-          window.chatManager.pasteFromClipboard();
-          return;
-        }
       }
 
       // No suitable target for pasting

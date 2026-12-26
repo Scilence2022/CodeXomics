@@ -212,13 +212,11 @@
   border-color: var(--secondary-color) !important;
 }
 
-[data-ui-style] .sidebar-splitter:focus,
-[data-ui-style] .chat-dock-splitter:focus {
+[data-ui-style] .sidebar-splitter:focus {
   outline-color: var(--primary-color) !important;
 }
 
-[data-ui-style] .sidebar-splitter:focus .sidebar-splitter-handle,
-[data-ui-style] .chat-dock-splitter:focus .chat-dock-splitter-handle {
+[data-ui-style] .sidebar-splitter:focus .sidebar-splitter-handle {
   color: var(--primary-color) !important;
 }
 

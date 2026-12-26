@@ -518,16 +518,6 @@
   left: 1px;
 }
 
-#resetChatPositionBtn {
-  background: linear-gradient(135deg, #10b981, #059669);
-  color: white;
-}
-
-#resetChatPositionBtn:hover {
-  background: linear-gradient(135deg, #059669, #047857);
-  transform: scale(1.05);
-}
-
 .conversations-list {
   display: flex;
   flex-direction: column;

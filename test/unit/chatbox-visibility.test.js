@@ -4,7 +4,6 @@ import path from 'path';
 import { runInNewContext } from 'node:vm';
 
 const CHAT_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
-const RENDERER_PATH = path.join(process.cwd(), 'src/renderer/renderer-modular.js');
 const CONFIG_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/ConfigManager.js');
 const CHATBOX_LAYOUT_PATH = path.join(process.cwd(), 'src/renderer/css/legacy/03-gene-annotation-actions.css');
 
@@ -39,21 +38,12 @@ describe('ChatBox visibility startup behavior', () => {
     expect(content).toContain("const appDiv = document.getElementById('app') || document.body;");
   });
 
-  it('clamps ChatBox geometry into the viewport on startup and forced show', () => {
-    const content = fs.readFileSync(CHAT_MANAGER_PATH, 'utf-8');
-
-    expect(content).toContain('normalizeChatSize(');
-    expect(content).toContain('normalizeChatPosition(');
-    expect(content).toContain('ensureChatPanelInViewport(chatPanel);');
-    expect(content).toContain('ensureChatPanelInViewport(existingChatPanel);');
-  });
-
-  it('uses the real ChatBox panel selector when revealing chat from renderer flows', () => {
-    const content = fs.readFileSync(RENDERER_PATH, 'utf-8');
-
-    expect(content).toContain('this.chatManager.showChatBox();');
-    expect(content).toContain("document.getElementById('llmChatPanel')");
-    expect(content).not.toContain("document.querySelector('.chat-container')");
+  it('keeps the composer and dock out of the genome document', () => {
+    const genome = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf-8');
+    const workspace = fs.readFileSync(path.join(process.cwd(), 'src/renderer/workspace-chat.html'), 'utf-8');
+    expect(genome).not.toContain('chatDockContainer');
+    expect(genome).not.toContain('modules/ChatModelSelector.js');
+    expect(workspace).toContain('modules/ChatModelSelector.js');
   });
 
   it('falls back to localStorage when the file configuration save is rejected', async () => {

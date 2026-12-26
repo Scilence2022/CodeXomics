@@ -793,7 +793,9 @@ class ChatWindowCommands {
             new_state: shown ? 'shown' : 'hidden',
           };
         }
+        return { success: false, error: result?.error || 'Workspace ChatBox is unavailable.' };
       }
+      return { success: false, error: 'Workspace ChatBox is unavailable.' };
     }
 
     const chatPanel = document.getElementById('llmChatPanel');
@@ -841,22 +843,6 @@ class ChatWindowCommands {
         if (!result.chatDetached) {
           actual = result.chatSide;
           if (actual === position) await chat.configManager?.set('chat.dockSide', position);
-        }
-      } else {
-        const container = document.getElementById('chatDockContainer');
-        const panelElement = document.getElementById('llmChatPanel');
-        if (container && panelElement && document.getElementById('chatDockSplitter')) {
-          if (panelElement.classList.contains('docked')) {
-            if (container.dataset.side !== position) {
-              window.ChatPanelLayout.applyDockSide(chat, container, position);
-              chat.notifyDockLayoutChanged('dock side');
-            }
-          } else {
-            const visible = panelElement.style.display !== 'none';
-            chat.dockChat(position);
-            if (!visible) chat.setChatVisibility(false);
-          }
-          if (panelElement.classList.contains('docked')) actual = container.dataset.side;
         }
       }
       if (actual !== position) return { success: false, error: `${panel} did not reach position ${position}.` };
@@ -970,43 +956,7 @@ class ChatWindowCommands {
       }
     }
 
-    const chatPanel = document.getElementById('llmChatPanel');
-    const dockContainer = document.getElementById('chatDockContainer');
-    const dockSplitter = document.getElementById('chatDockSplitter');
-    const appDiv = document.getElementById('app');
-
-    if (!chatPanel) {
-      return { success: false, error: 'ChatBox panel is not available' };
-    }
-
-    if (!dockContainer || !dockSplitter || !appDiv) {
-      return { success: false, error: 'ChatBox dock layout controls are not available' };
-    }
-
-    const wasVisible = chatPanel.style.display !== 'none';
-    const isDocked = chat.isDocked || chatPanel.classList.contains('docked');
-    const shouldDock = effectiveMode === 'toggle' ? !isDocked : effectiveMode === 'docked';
-
-    if (shouldDock !== isDocked) {
-      if (shouldDock) {
-        chat.dockChat();
-      } else {
-        chat.undockChat();
-      }
-
-      if (!wasVisible) {
-        chat.setChatVisibility(false);
-      }
-    }
-
-    const newState = shouldDock ? 'docked' : 'floating';
-    return {
-      success: true,
-      message: `ChatBox layout set to ${newState}`,
-      new_state: newState,
-      minimized: chatPanel.classList.contains('minimized'),
-      visible: wasVisible,
-    };
+    return { success: false, error: 'Workspace ChatBox is unavailable.' };
   }
 
   /**

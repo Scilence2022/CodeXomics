@@ -8,23 +8,40 @@ const workspaceHostManager = require('./workspace-host-manager');
 
 // Match the renderer fallback's stable launch slot. Keep the first window's
 // legacy file, and never use a renderer-provided path or timestamp.
-function chatFileForSender(directory, registry, sender) {
+function chatStorageForSender(directory, registry, sender) {
   for (const [id, entry] of registry) {
     if (entry.window?.webContents !== sender) continue;
     const slot = /^win_(\d+)_\d+$/.exec(id)?.[1];
-    if (slot) return path.join(directory, slot === '1' ? 'chat-history.json' : `chat-history-${slot}.json`);
+    if (slot) {
+      const suffix = slot === '1' ? '' : '-' + slot;
+      const history = path.join(directory, 'chat-history' + suffix + '.json');
+      if (!workspaceHostManager.getWorkspaceForWindowId?.(id)) return { file: history };
+      return { file: path.join(directory, 'viewer-chat-settings' + suffix + '.json'), legacy: history };
+    }
   }
   const workspace = workspaceHostManager.getWorkspaceForChatWebContents?.(sender);
   if (workspace) {
     // Workspace chats follow the same per-launch slot scheme as genome windows
     // so a second host window never shares (or overwrites) the first one's log.
     const slot = /^workspace_host_(\d+)_\d+$/.exec(workspace.workspaceId)?.[1];
-    if (slot) {
-      return path.join(directory, slot === '1' ? 'workspace-chat-history.json' : `workspace-chat-history-${slot}.json`);
-    }
-    return path.join(directory, 'workspace-chat-history.json');
+    const suffix = slot && slot !== '1' ? '-' + slot : '';
+    return { file: path.join(directory, 'workspace-chat-history' + suffix + '.json') };
   }
   throw new Error('Cannot resolve chat storage for this genome window');
+}
+
+function chatFileForSender(directory, registry, sender) {
+  return chatStorageForSender(directory, registry, sender).file;
+}
+
+// Embedded viewers only remember the workspace controls. Never write an
+// empty tab transcript over the history saved by older releases.
+function viewerPreferences(chat = {}) {
+  const prefs = {};
+  if (typeof chat?.visible === 'boolean') prefs.visible = chat.visible;
+  if (Number.isFinite(chat?.dockWidth)) prefs.dockWidth = chat.dockWidth;
+  if (['left', 'right'].includes(chat?.dockSide)) prefs.dockSide = chat.dockSide;
+  return prefs;
 }
 
 // Apply only fields edited since this renderer loaded or last saved. Values in
@@ -126,23 +143,27 @@ class ConfigStore {
     writeJsonFile(this.paths.app, { ...current, language });
   }
 
-  pathsForSender(registry, sender) {
-    return { ...this.paths, chat: chatFileForSender(this.dir, registry, sender) };
-  }
-
   load(registry, sender) {
-    const paths = this.pathsForSender(registry, sender);
+    const { file, legacy } = chatStorageForSender(this.dir, registry, sender);
+    const paths = { ...this.paths, chat: file };
     const config = {};
     for (const [section, filePath] of Object.entries(paths)) {
       const data = readConfigFileIfPresent(filePath);
       if (data !== null) config[section] = decryptSecretsInPlace(data);
+    }
+    if (legacy && !config.chat) {
+      // Import only layout preferences on the first load after upgrading.
+      config.chat = viewerPreferences(
+        readConfigFileIfPresent(legacy) ?? (legacy === this.paths.chat && config.main?.chat)
+      );
     }
     if (paths.chat !== this.paths.chat && config.main) delete config.main.chat;
     return { config, configPath: { dir: this.dir, ...paths } };
   }
 
   save(registry, sender, config, i18n) {
-    const paths = this.pathsForSender(registry, sender);
+    const { file, legacy } = chatStorageForSender(this.dir, registry, sender);
+    const paths = { ...this.paths, chat: file };
     fs.mkdirSync(this.dir, { recursive: true });
     const legacyConfig = readConfigFileIfPresent(paths.main);
     // A secondary window may be the first to migrate the old shared file.
@@ -155,6 +176,10 @@ class ConfigStore {
       const changes = config.editedFields ? config.editedFields[section] : true;
       // Avoid parsing large, unchanged history files on unrelated saves.
       if (!changes && fs.existsSync(filePath)) continue;
+      if (section === 'chat' && legacy) {
+        writeJsonFile(filePath, viewerPreferences(config.chat));
+        continue;
+      }
       const stored = readConfigFileIfPresent(filePath);
       const previous = stored ?? (section === 'chat' ? undefined : legacyConfig?.[section]);
       // A save from another genome tab can carry an older language preference.

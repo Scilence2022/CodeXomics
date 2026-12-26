@@ -104,12 +104,18 @@ class ToolExecutionService {
 
   _createDefaultHandlerRegistry() {
     const registry = new ToolHandlerRegistry();
+    const service = (key, className) => {
+      const active = this.chatManager.services?.[key];
+      if (active || this.app?.toolExecutor === this) return active;
+      const Service = typeof window !== 'undefined' && window[className];
+      return Service ? new Service(this.app, this.chatManager) : null;
+    };
     const toMethod = toolName => this._toCamelCase(toolName);
 
     registry
       .registerService(
         'file',
-        () => this.chatManager.services?.file || new window.FileOperationService(this.app, this.chatManager),
+        () => service('file', 'FileOperationService'),
         toMethod
       )
       .registerService(
@@ -121,24 +127,24 @@ class ToolExecutionService {
             this.chatManager.benchmarkAutomationActive === true && !options.executionContext
               ? this.chatManager.benchmarkAnnotationService
               : null;
-          return fixture || this.chatManager.services?.annotation || new window.AnnotationService(this.app, this.chatManager);
+          return fixture || service('annotation', 'AnnotationService');
         },
         toMethod
       )
       .registerService('annotationWorkflow', () => this.chatManager.services?.annotationWorkflow || null, toMethod)
       .registerService(
         'blast',
-        () => this.chatManager.services?.blast || new window.BlastService(this.app, this.chatManager),
+        () => service('blast', 'BlastService'),
         toMethod
       )
       .registerService(
         'protein',
-        () => this.chatManager.services?.protein || new window.ProteinService(this.app, this.chatManager),
+        () => service('protein', 'ProteinService'),
         toMethod
       )
       .registerService(
         'analysis',
-        () => this.chatManager.services?.analysis || new window.GenomeAnalysisService(this.app, this.chatManager),
+        () => service('analysis', 'GenomeAnalysisService'),
         toMethod
       )
       .registerService(
@@ -331,7 +337,8 @@ class ToolExecutionService {
   // Inspect only the targets pinned at turn start. Do not select a window,
   // infer one from an earlier result or interpret a document as a genome.
   static workspaceTargetBlocks(chat, calls) {
-    if (!calls.length || !chat.isWorkspaceChatMode?.() || chat.activeTurnTarget?.collaboration ||
+    const scoped = chat.isWorkspaceChatMode?.() || chat.automation?.kind === 'agent';
+    if (!calls.length || !scoped || chat.activeTurnTarget?.collaboration ||
         (chat.benchmarkAutomationActive && chat.benchmarkWorkspace)) return null;
     const targets = new Set(chat.resolveScopedWindowIds());
     const effects = typeof module !== 'undefined' && module.exports
@@ -579,6 +586,12 @@ class ToolExecutionService {
     if (ToolExecutionService.isWindowTool(toolName, parameters)) {
       const requestedWindowId =
         typeof parameters?.windowId === 'string' && parameters.windowId.trim() ? parameters.windowId.trim() : null;
+      // Automation inherits the gateway's receiving tab. Direct dispatch
+      // must enforce the same boundary as the model's batch preflight.
+      if (chat.automation?.kind === 'agent' && requestedWindowId &&
+          !chat.activeTurnTarget?.targetIds?.includes(requestedWindowId)) {
+        return { success: false, errorCode: 'WINDOW_TARGET_UNAVAILABLE', error: 'Target outside the receiving tab.' };
+      }
       const isWorkspaceChat = Boolean(this.chatManager?.isWorkspaceChatMode?.());
       const isForeignWindow = Boolean(
         requestedWindowId && this.app?.windowId && requestedWindowId !== this.app.windowId

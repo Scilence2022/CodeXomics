@@ -669,3 +669,28 @@ describe('WorkflowProgressView, ChatDebugReport, and bilingual status presentati
     expect(report).not.toMatch(/private-untrusted-category|private-phase/);
   });
 });
+
+it('keeps the receiving agent tab pinned even when another tab has focus', async () => {
+  const chat = Object.create(ChatManager.prototype);
+  Object.assign(chat, {
+    app: { windowId: 'A' },
+    automation: { kind: 'agent' },
+    agentPromptRequestId: 'agent',
+    conversationState: { currentRequestId: 'agent' },
+    workspaceActiveWindowId: 'B', workspaceWindows: [{ windowId: 'A' }, { windowId: 'B' }],
+  });
+  chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+  expect(chat.resolveScopedWindowIds()).toEqual(['A']);
+  expect(chat.resolveScopedWindowIds(['B'])).toEqual([]);
+  const call = { tool_name: 'get_genome_info', parameters: { windowId: 'B' } };
+  expect(ToolExecutionService.workspaceTargetBlocks(chat, [call])[0].errorCode).toBe('WINDOW_TARGET_UNAVAILABLE');
+  const service = new ToolExecutionService(chat.app, chat);
+  await expect(service._dispatch(call.tool_name, call.parameters)).resolves.toMatchObject({
+    success: false, errorCode: 'WINDOW_TARGET_UNAVAILABLE',
+  });
+  delete chat.app.windowId;
+  chat.configManager = { resolveWindowId: () => 'A' };
+  expect((await chat.captureTurnWorkspaceTarget()).activeWindowId).toBe('A');
+  chat.configManager = null;
+  await expect(chat.captureTurnWorkspaceTarget()).rejects.toThrow(/not ready/);
+});

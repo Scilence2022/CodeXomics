@@ -57,16 +57,14 @@ function chatToolStatus(key, defaultValue, values = {}) {
 }
 
 class ChatManager {
-  constructor(app, configManager = null) {
+  constructor(app, configManager = null, automation = null) {
+    this.automation = automation;
     this.app = app;
     this.genomeBrowser = app || window.genomeBrowser;
     this.configManager = configManager;
     this.llmConfigManager = null;
     this.mcpServerManager = null;
     this.chatHistory = [];
-
-    // Dock state
-    this.isDocked = false;
 
     // Workspace multi-genome chat state (used by Workspace ChatBox and cross-window routing)
     this.workspaceScope = { mode: 'active', windowIds: [] };
@@ -105,7 +103,7 @@ class ChatManager {
     // Initialize ChatBox Settings Manager
     this.chatBoxSettingsManager = null;
     this.welcomeExamplesManager = null;
-    this.chatSettingsReady = this.initializeChatBoxSettings();
+    this.chatSettingsReady = automation ? automation.owner.chatSettingsReady : this.initializeChatBoxSettings();
 
     // Thinking process and tool-call display - now read from the settings manager
     this.showThinkingProcess = true;
@@ -145,6 +143,13 @@ class ChatManager {
     // Ensure we pass arguments correctly: (genomeBrowser, configManager)
     this.llmConfigManager = this.app?.llmConfigManager || new LLMConfigManager(this.app, this.configManager);
 
+    if (automation) {
+      // Never replace window.chatManager, install UI listeners, or register a
+      // second executor for an automation run.
+      this.chatHistoryReady = this.initializeAutomation(automation.owner);
+      return;
+    }
+
     // Initialize MCP Server Manager
     this.mcpServerManager = new MCPServerManager(this.configManager);
     this.setupMCPServerEventHandlers();
@@ -164,7 +169,7 @@ class ChatManager {
     // Initialize Plugin Function Calls Integrator
     this.pluginFunctionCallsIntegrator = null;
 
-    // Initialize Multi-Agent System (Legacy)
+    // The viewer needs preferences for settings, even before an agent runs.
     this.multiAgentSystem = null;
     this.memorySystem = null;
     this.agentSystemEnabled = false;
@@ -178,15 +183,15 @@ class ChatManager {
 
     this.initializePluginFunctionCallsIntegrator();
 
-    // Initialize Multi-Agent System
-    this.initializeMultiAgentSystem();
+    // Genome tabs own tools and settings. Conversation services are created
+    // only by Workspace Chat or an on-demand automation runtime.
+    const embedded = this.isEmbeddedWorkspaceGenomeView();
+    if (!embedded) this.initializeMultiAgentSystem();
 
     // Initialize Smart Execution System
     this.smartExecutor = null;
     this.isSmartExecutionEnabled = true; // configurable toggle
-    this.initializeSmartExecutor();
-
-    // Removed Conversation Evolution Integration (cleanup completed)
+    if (!embedded) this.initializeSmartExecutor();
 
     // Initialize Dynamic Tools Registry System
     this.dynamicTools = null;
@@ -199,7 +204,7 @@ class ChatManager {
     this._pendingToolRegistrySnapshot = null;
     this.toolRegistryDiagnostics = [];
     this._dynamicToolsReady = false;
-    this.initializeDynamicTools()
+    this.registryReady = this.initializeDynamicTools()
       .then(() => {
         this._dynamicToolsReady = true;
       })
@@ -210,7 +215,7 @@ class ChatManager {
 
     // Initialize Tool Execution Tracker
     this.toolExecutionTracker = null;
-    this.initializeToolExecutionTracker();
+    if (!embedded) this.initializeToolExecutionTracker();
 
     // Set global reference for copy button functionality
     window.chatManager = this;
@@ -223,8 +228,6 @@ class ChatManager {
       isBrowsing: false, // Whether currently browsing history
     };
 
-    // DON'T load chat history here - wait for UI to be created
-
     // Initialize working directory
     this.workingDirectoryReady = this.initializeWorkingDirectory();
 
@@ -233,10 +236,56 @@ class ChatManager {
 
     // Legacy MCP connection check (kept for backward compatibility)
     this.checkAndSetupMCPConnection();
+    if (embedded) {
+      this.addChatToggleButton();
+      this.chatHistoryReady = Promise.all([this.configManager.waitForInit(), this.chatSettingsReady])
+        .then(() => this.loadAgentSystemSettings());
+      return;
+    }
     this.initializeUI();
 
     this.chatHistoryReady = this.loadChatHistory();
     this.updateMultiAgentToggleButton();
+  }
+
+  async initializeAutomation(owner) {
+    await Promise.all([owner.chatSettingsReady, owner.workingDirectoryReady, owner.registryReady]);
+    this.chatBoxSettingsManager = owner.chatBoxSettingsManager;
+    this.agentSystemSettings = { ...owner.agentSystemSettings };
+    this.updateSettingsFromManager();
+    this.contextModeEnabled = true;
+    this.loadAgentSystemSettings();
+    this.isSmartExecutionEnabled = true;
+    this.currentNativeTools = [];
+    this.builtInToolsMap = new Map();
+    this.toolRegistryDiagnostics = [];
+    this.dynamicToolsEnabled = true;
+    this.services = { ...owner.services };
+    for (const [key, name] of Object.entries({
+      execution: 'ToolExecutionService', context: 'LLMContextService', intent: 'IntentParserService',
+      transcript: 'ConversationTranscriptService', visualPerception: 'VisualPerceptionService', task: 'TaskService',
+    })) {
+      if (window[name]) this.services[key] = new window[name](this.app, this);
+    }
+    for (const key of ['pluginManager', 'pluginFunctionCallsIntegrator', 'mcpServerManager',
+      'blastFunctionTools', 'primerFunctionTools', 'currentWorkingDirectory', 'configuredDirectory']) {
+      this[key] = owner[key];
+    }
+    const snapshot = owner._pendingToolRegistrySnapshot;
+    if (snapshot) {
+      this.dynamicTools = this.createDynamicToolsSnapshotAdapter(snapshot);
+      this.builtInTools = this.dynamicTools.builtInTools;
+      this.builtInToolsMap = this.builtInTools.builtInToolsMap;
+      this.registerToolRegistrySnapshotWithOrganizer(snapshot);
+      this.connectPluginManagerToDynamicTools();
+    }
+    this._dynamicToolsReady = true;
+    await Promise.all([this.initializeSmartExecutor(), this.initializeToolExecutionTracker(),
+      this.initializeMultiAgentSystem()]);
+  }
+
+  createAutomationRuntime(kind) {
+    return new ChatManager(this.app, this.configManager.forAutomation(), { kind, owner: this });
   }
 
   /**
@@ -301,22 +350,18 @@ class ChatManager {
   }
 
   initializeServices() {
+    if (!this.isWorkspaceChatMode() && window.GenomeToolExecutor) {
+      const executor = new window.GenomeToolExecutor(this.app, this);
+      this.services = executor.services;
+      this.app.toolExecutor = executor;
+    }
     const serviceDefinitions = [
       ['execution', 'ToolExecutionService'],
-      ['file', 'FileOperationService'],
-      ['analysis', 'GenomeAnalysisService'],
-      ['protein', 'ProteinService'],
       ['evo2', 'Evo2Service'],
-      ['blast', 'BlastService'],
-      ['annotation', 'AnnotationService'],
-      ['annotationWorkflow', 'AnnotationResearchWorkflowService'],
       ['intent', 'IntentParserService'],
       ['context', 'LLMContextService'],
       ['ui', 'UIService'],
       ['history', 'ChatHistoryService'],
-      ['restriction', 'RestrictionDigestService'],
-      ['gel', 'GelElectrophoresisService'],
-      ['cloning', 'CloningService'],
       ['task', 'TaskService'],
       ['researchProgress', 'ResearchProgressService'],
       ['skill', 'SkillService'],
@@ -324,7 +369,10 @@ class ChatManager {
       ['visualPerception', 'VisualPerceptionService'],
     ];
 
+    const embedded = this.isEmbeddedWorkspaceGenomeView();
     for (const [key, className] of serviceDefinitions) {
+      if (embedded && ['intent', 'context', 'history', 'transcript', 'visualPerception'].includes(key)) continue;
+      if (this.services[key]) continue;
       const ServiceClass = window[className];
       if (typeof ServiceClass !== 'function') {
         console.warn(`[ChatManager] ${className} not available; ${key} service disabled`);
@@ -697,7 +745,7 @@ class ChatManager {
         await this.multiAgentSystem.initialize();
 
         // Initialize Memory System
-        if (typeof MemorySystem !== 'undefined') {
+        if (!this.automation && typeof MemorySystem !== 'undefined') {
           this.memorySystem = new MemorySystem(this.multiAgentSystem);
           await this.memorySystem.initialize();
           if (this.app) {
@@ -871,8 +919,8 @@ class ChatManager {
    * This is the bridge between MCP Server's codexomics_chat tool
    * and the internal ChatBox + LLM + tool execution loop.
    *
-   * The prompt is executed in the ChatBox with a source marker, making the
-   * execution process visible to the user — identical to typing in ChatBox.
+   * Embedded callers share the model pipeline but have their own transcript,
+   * agent state and cancellation controller for the lifetime of the request.
    *
    * @param {string} prompt - Natural language instruction
    * @param {Object} options - Execution options
@@ -883,7 +931,34 @@ class ChatManager {
    * @returns {Object} Execution result with response and mode
    */
   async processAgentPrompt(prompt, options = {}) {
-    const { activateMultiAgent = false, onProgress = null, requestDeadline = null, signal } = options;
+    if (!this.automation && this.isEmbeddedWorkspaceGenomeView()) {
+      if (this.activeAgent || this.app.benchmarkManager?.framework?.isRunning || this.conversationState.isProcessing) {
+        return { success: false, error: 'This tab is busy with another request.' };
+      }
+      const runtime = this.createAutomationRuntime('agent');
+      this.activeAgent = runtime;
+      try {
+        await runtime.chatHistoryReady;
+        options.signal?.throwIfAborted();
+        return await runtime.processAgentPrompt(prompt, options);
+      } finally {
+        try {
+          await runtime.multiAgentSystem?.shutdown?.();
+        } catch (error) {
+          console.warn('[AgentMode] Failed to shut down agent runtime:', error);
+        } finally {
+          this.activeAgent = null;
+        }
+      }
+    }
+    const { activateMultiAgent = false, requestDeadline = null, signal } = options;
+    const onProgress = options.onProgress && (progress => {
+      try {
+        options.onProgress(progress);
+      } catch (error) {
+        console.warn('[AgentMode] Progress listener failed:', error);
+      }
+    });
 
     // Save current agent state
     const previousAgentState = this.agentSystemEnabled;
@@ -914,7 +989,7 @@ class ChatManager {
       }
 
       // Mark the prompt with MCP source so user knows where it came from
-      const markedPrompt = `🔗 **[MCP Agent]** ${prompt}`;
+      const markedPrompt = `🔗 **[${options.source === 'cli' ? 'CLI' : 'MCP'} Agent]** ${prompt}`;
 
       await this.chatHistoryReady;
       // Check if ChatBox is busy
@@ -1986,7 +2061,7 @@ class ChatManager {
    * Snapshot workspace scope + active window at turn start so mid-turn tab
    * switches never silently redirect tool execution to a different genome.
    */
-  async captureTurnWorkspaceTarget() {
+  async captureTurnWorkspaceTarget(origin = null) {
     if (this.benchmarkAutomationActive && this.benchmarkCollaboration) {
       return {
         mode: 'selected',
@@ -2014,12 +2089,16 @@ class ChatManager {
     }
     const allTabs = this.hasFullChatAccess?.();
     if (this.isWorkspaceChatMode()) {
-      const { mode, windowIds, bindings } = allTabs ? { mode: 'all', windowIds: [] } : batchScope || this.getWorkspaceScope();
+      const { mode, windowIds, bindings } = origin
+        ? { mode: 'selected', windowIds: [origin.windowId] }
+        : allTabs ? { mode: 'all', windowIds: [] } : batchScope || this.getWorkspaceScope();
       const summaries =
         mode === 'selected'
           ? this.configManager?.config?.chat?.genomeSummaries?.filter(item => windowIds.includes(item.windowId))
           : undefined;
-      const state = await ipc.invoke('workspace-chat:begin-turn', { mode, windowIds, bindings, summaries });
+      const state = await ipc.invoke('workspace-chat:begin-turn', {
+        mode, windowIds, bindings, summaries, ...(origin && { origin }),
+      });
       if (!state?.turnId || !state.targetIds?.length) {
         const error = new Error(state?.error || 'Could not pin genome scope for this turn.');
         error.name = 'GenomeScopeError';
@@ -2053,8 +2132,13 @@ class ChatManager {
     const windows = Array.isArray(this.workspaceWindows) ? this.workspaceWindows.map(w => ({ ...w })) : [];
     const liveIds = new Set(windows.map(w => w.windowId));
     const selectedWindowIds = (this.workspaceScope?.windowIds || []).filter(id => !liveIds.size || liveIds.has(id));
+    const agentTurn = this.agentPromptRequestId && this.agentPromptRequestId === this.conversationState.currentRequestId;
+    const agentTarget = agentTurn ? this.app?.windowId || this.configManager?.resolveWindowId?.() : null;
+    if (agentTurn && !agentTarget) {
+      throw new Error('The receiving genome tab is not ready. Try again after it finishes loading.');
+    }
     const activeWindowId =
-      this.workspaceActiveWindowId ||
+      agentTarget || this.workspaceActiveWindowId ||
       windows.find(w => w.isActiveInWorkspace || w.isFocused)?.windowId ||
       windows[0]?.windowId ||
       this.app?.windowId ||
@@ -2062,6 +2146,7 @@ class ChatManager {
 
     return {
       mode,
+      ...(agentTarget ? { targetIds: [agentTarget] } : {}),
       scope: { mode, windowIds: selectedWindowIds },
       activeWindowId,
       windows,
@@ -4030,28 +4115,14 @@ class ChatManager {
     const existingChatPanel = document.getElementById('llmChatPanel');
     if (existingChatPanel) {
       existingChatPanel.style.display = 'flex';
-      this.ensureChatPanelInViewport(existingChatPanel);
       this.configManager.set('chat.visible', true);
       // Reopening the panel must re-show any research run that is still going.
       this.services?.researchProgress?.render();
       return;
     }
 
-    // Calculate right-bottom position
-    const defaultSize = { width: 400, height: 600 };
-    const defaultPosition = this.getDefaultChatPosition();
-
-    // Load saved position and size
-    const savedSize = this.normalizeChatSize(this.configManager.get('chat.size', defaultSize), defaultSize);
-    const savedPosition = this.normalizeChatPosition(
-      this.configManager.get('chat.position', defaultPosition),
-      savedSize,
-      defaultPosition
-    );
-
-    // Create chat panel HTML
     const chatHTML = `
-            <div id="llmChatPanel" class="chat-panel resizable-movable" style="left: ${savedPosition.x}px; top: ${savedPosition.y}px; width: ${savedSize.width}px; height: ${savedSize.height}px;">
+            <div id="llmChatPanel" class="chat-panel">
                 <div class="chat-header" id="chatHeader">
                     <div class="chat-title">
                         <i class="fas fa-robot"></i>
@@ -4069,14 +4140,8 @@ class ChatManager {
                         <button id="detachChatWindowBtn" class="btn btn-sm chat-btn" title="Pop out ChatBox to independent window" data-i18n-copy-attrs="title" aria-pressed="false" hidden>
                             <i class="fas fa-up-right-from-square" aria-hidden="true"></i>
                         </button>
-                        <button id="dockChatBtn" class="btn btn-sm chat-btn" title="Dock to right side" data-i18n-copy-attrs="title">
-                            <i class="fas fa-columns"></i>
-                        </button>
                         <button id="chatBoxSettingsBtn" class="btn btn-sm chat-btn" title="ChatBox Settings" data-i18n-title="chat.settings">
                             <i class="fas fa-cog"></i>
-                        </button>
-                        <button id="resetChatPositionBtn" class="btn btn-sm chat-btn" title="Reset position and size" data-i18n-title="settings:window.resetPositionLabel">
-                            <i class="fas fa-home"></i>
                         </button>
                         <button id="minimizeChatBtn" class="btn btn-sm chat-btn" title="Minimize window" data-i18n-copy-attrs="title">
                             <i class="fas fa-minus"></i>
@@ -4221,15 +4286,6 @@ class ChatManager {
                         </div>
                     </div>
                 </div>
-                <!-- Resize handles -->
-                <div class="resize-handle resize-handle-n" data-direction="n"></div>
-                <div class="resize-handle resize-handle-s" data-direction="s"></div>
-                <div class="resize-handle resize-handle-e" data-direction="e"></div>
-                <div class="resize-handle resize-handle-w" data-direction="w"></div>
-                <div class="resize-handle resize-handle-ne" data-direction="ne"></div>
-                <div class="resize-handle resize-handle-nw" data-direction="nw"></div>
-                <div class="resize-handle resize-handle-se" data-direction="se"></div>
-                <div class="resize-handle resize-handle-sw" data-direction="sw"></div>
             </div>
         `;
 
@@ -4249,7 +4305,6 @@ class ChatManager {
     if (chatPanel) {
       window.i18nManager?.updateDOM(chatPanel);
       chatPanel.style.display = 'flex';
-      this.ensureChatPanelInViewport(chatPanel);
       this.configManager.set('chat.visible', true);
       console.log('ChatBox created with visibility: visible');
     }
@@ -4257,67 +4312,6 @@ class ChatManager {
     // Research runs survive panel teardown; rebuild their dock rows now that
     // the panel DOM exists again.
     this.services?.researchProgress?.render();
-
-    // Setup dragging and resizing (floating/in-tab mode only; Workspace ChatBox fills its docked sidebar)
-    if (!this.isWorkspaceChatMode()) {
-      this.setupChatDragging();
-      this.setupChatResizing();
-
-      // Add window resize handler to ensure chat stays in bounds
-      this.setupWindowResizeHandler();
-
-      // Force recalculation of position after DOM insertion
-      setTimeout(() => {
-        const chatPanel = document.getElementById('llmChatPanel');
-        if (chatPanel) {
-          // If using default position, recalculate to ensure it's at bottom-right
-          const currentPos = this.configManager.get('chat.position');
-          const freshDefaultPos = this.getDefaultChatPosition();
-
-          console.log('Current saved position:', currentPos);
-          console.log('Fresh calculated position:', freshDefaultPos);
-
-          // If there's no saved position or if we want to force bottom positioning
-          if (!currentPos || currentPos.y < window.innerHeight * 0.3) {
-            console.log('Applying bottom-right positioning');
-            chatPanel.style.left = freshDefaultPos.x + 'px';
-            chatPanel.style.top = freshDefaultPos.y + 'px';
-          }
-
-          this.ensureChatPanelInViewport(chatPanel);
-        }
-
-        // Restore dock state from config
-        const savedDockState = this.configManager.get('chat.docked', false);
-        if (savedDockState) {
-          this.dockChat(this.configManager.get('chat.dockSide', 'right'));
-        }
-      }, 50);
-    }
-  }
-
-  getDefaultChatPosition() {
-    return chatModules.ChatPanelLayout.getDefaultChatPosition();
-  }
-
-  getChatViewport() {
-    return chatModules.ChatPanelLayout.getChatViewport();
-  }
-
-  normalizeChatSize(size, fallback) {
-    return chatModules.ChatPanelLayout.normalizeChatSize(this, size, fallback);
-  }
-
-  normalizeChatPosition(position, size, fallback) {
-    return chatModules.ChatPanelLayout.normalizeChatPosition(this, position, size, fallback);
-  }
-
-  ensureChatPanelInViewport(chatPanel) {
-    return chatModules.ChatPanelLayout.ensureChatPanelInViewport(this, chatPanel);
-  }
-
-  setupWindowResizeHandler() {
-    return chatModules.ChatPanelLayout.setupWindowResizeHandler(this);
   }
 
   setupEventListeners() {
@@ -4465,22 +4459,6 @@ class ChatManager {
       this.showChatHistoryModal();
     });
 
-    // Reset position button
-    document.getElementById('resetChatPositionBtn')?.addEventListener('click', () => {
-      this.resetChatPosition();
-    });
-
-    if (!this.isWorkspaceChatMode()) {
-      document.getElementById('switchChatSideBtn')?.addEventListener('click', () => {
-        chatModules.ChatPanelLayout.switchDockSide(this);
-      });
-    }
-
-    // Dock/Undock button
-    document.getElementById('dockChatBtn')?.addEventListener('click', () => {
-      this.toggleDockState();
-    });
-
     // Tasks panel show/hide button
     document.getElementById('toggleTasksPanelBtn')?.addEventListener('click', () => {
       this.toggleTasksPanel();
@@ -4600,26 +4578,6 @@ class ChatManager {
 
   updateTasksPanelToggleButton(visible) {
     return chatModules.ChatPanelLayout.updateTasksPanelToggleButton(this, visible);
-  }
-
-  toggleDockState() {
-    return chatModules.ChatPanelLayout.toggleDockState(this);
-  }
-
-  dockChat(side) {
-    return chatModules.ChatPanelLayout.dockChat(this, side);
-  }
-
-  undockChat() {
-    return chatModules.ChatPanelLayout.undockChat(this);
-  }
-
-  notifyDockLayoutChanged(reason) {
-    return chatModules.ChatPanelLayout.notifyDockLayoutChanged(reason);
-  }
-
-  setupDockSplitterDragging() {
-    return chatModules.ChatPanelLayout.setupDockSplitterDragging(this);
   }
 
   showChatBox() {
@@ -5284,7 +5242,17 @@ class ChatManager {
   /**
    * Programmatically send a message to the chat (for API calls from other modules)
    */
-  async sendMessageProgrammatically(message, peerRequest = null) {
+  async sendMessageProgrammatically(message, peerRequest = null, origin = null) {
+    if (this.isEmbeddedWorkspaceGenomeView()) {
+      try {
+        const result = await window.ipcRenderer.invoke('workspace-chat:submit', { kind: 'send', text: message });
+        if (!result?.success) throw new Error(result?.error || 'Workspace Chat unavailable.');
+        return result;
+      } catch (error) {
+        this.showNotification(error.message, 'warning');
+        return { success: false, error: error.message };
+      }
+    }
     await this.chatHistoryReady;
     if (peerRequest?.cancelled) return;
     if (!message || !message.trim()) {
@@ -5314,7 +5282,7 @@ class ChatManager {
 
     try {
       // Send to LLM via MCP or direct API
-      const response = await this.sendToLLM(trimmedMessage);
+      const response = await this.sendToLLM(trimmedMessage, { origin });
       this.removeTypingIndicator();
       this.addMessageToChat(response, 'assistant');
       return response;
@@ -5442,7 +5410,7 @@ class ChatManager {
     try {
       // Lock the workspace scope + active window for the entire turn so mid-turn
       // tab switches never redirect tools to a different genome.
-      turnTarget = await this.captureTurnWorkspaceTarget();
+      turnTarget = await this.captureTurnWorkspaceTarget(options.origin);
       this.throwIfConversationAborted(requestAbortController);
       this.activeTurnTarget = turnTarget;
       if (!turnTarget?.collaboration && this.isWorkspaceChatMode()) {
@@ -12308,6 +12276,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
    * Show a temporary notification to the user
    */
   showNotification(message, type = 'info') {
+    if (this.isEmbeddedWorkspaceGenomeView()) return this.app?.showNotification?.(message, type);
     // Remove any existing notification
     const existingNotification = document.getElementById('chatNotification');
     if (existingNotification) {
@@ -12431,42 +12400,6 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
 
   showSearchResults(searchTerm, results) {
     return this.getChatHistoryService().showSearchResults(searchTerm, results);
-  }
-
-  setupChatDragging() {
-    return chatModules.ChatPanelLayout.setupChatDragging(this);
-  }
-
-  showDockIndicator() {
-    return chatModules.ChatPanelLayout.showDockIndicator();
-  }
-
-  hideDockIndicator() {
-    return chatModules.ChatPanelLayout.hideDockIndicator();
-  }
-
-  showUndockIndicator() {
-    return chatModules.ChatPanelLayout.showUndockIndicator();
-  }
-
-  hideUndockIndicator() {
-    return chatModules.ChatPanelLayout.hideUndockIndicator();
-  }
-
-  setupChatResizing() {
-    return chatModules.ChatPanelLayout.setupChatResizing(this);
-  }
-
-  saveChatPosition() {
-    return chatModules.ChatPanelLayout.saveChatPosition(this);
-  }
-
-  saveChatSize() {
-    return chatModules.ChatPanelLayout.saveChatSize(this);
-  }
-
-  resetChatPosition() {
-    return chatModules.ChatPanelLayout.resetChatPosition(this);
   }
 
   /**

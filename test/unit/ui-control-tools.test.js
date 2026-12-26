@@ -57,7 +57,6 @@ describe('UI control tools', () => {
     document.body.innerHTML = '<section id="llmChatPanel" style="display: flex"></section>';
     const manager = Object.create(ChatManager.prototype);
     manager.configManager = { set: vi.fn() };
-    manager.ensureChatPanelInViewport = vi.fn();
 
     await expect(manager.toggleChatBox({ action: 'hide' })).resolves.toMatchObject({
       success: true,
@@ -76,72 +75,41 @@ describe('UI control tools', () => {
     expect(document.getElementById('llmChatPanel').style.display).toBe('flex');
   });
 
-  it('releases the docked ChatBox layout space when hidden', async () => {
-    document.body.innerHTML = `
-      <div id="chatDockSplitter" style="display: flex"></div>
-      <aside id="chatDockContainer" style="display: flex">
-        <section id="llmChatPanel" class="docked" style="display: flex"></section>
-      </aside>
-    `;
+  it('uses the workspace state for embedded visibility and docking without a local panel', async () => {
     const manager = Object.create(ChatManager.prototype);
-    manager.isDocked = true;
-    manager.configManager = { set: vi.fn() };
-    manager.ensureChatPanelInViewport = vi.fn();
-    manager.notifyDockLayoutChanged = vi.fn();
-
-    await manager.toggleChatBox({ action: 'hide' });
-
-    expect(document.getElementById('llmChatPanel').style.display).toBe('none');
-    expect(document.getElementById('chatDockContainer').style.display).toBe('none');
-    expect(document.getElementById('chatDockSplitter').style.display).toBe('none');
-    expect(manager.notifyDockLayoutChanged).toHaveBeenCalledWith('visibility');
-
-    await manager.toggleChatBox({ action: 'show' });
-
-    expect(document.getElementById('llmChatPanel').style.display).toBe('flex');
-    expect(document.getElementById('chatDockContainer').style.display).toBe('flex');
-    expect(document.getElementById('chatDockSplitter').style.display).toBe('flex');
-  });
-
-  it('docks, floats, and toggles the ChatBox layout while preserving hidden visibility', async () => {
-    document.body.innerHTML = `
-      <div id="app">
-        <section id="llmChatPanel" style="display: none; left: 12px; top: 18px; width: 420px; height: 560px"></section>
-      </div>
-      <div id="chatDockSplitter" style="display: none"></div>
-      <aside id="chatDockContainer" style="display: none"></aside>
-      <button id="dockChatBtn"></button>
-      <button id="resetChatPositionBtn"></button>
-    `;
-    const manager = Object.create(ChatManager.prototype);
-    manager.isDocked = false;
-    const store = new Map();
-    manager.configManager = {
-      get: vi.fn((key, fallback) => (store.has(key) ? store.get(key) : fallback)),
-      set: vi.fn((key, value) => store.set(key, value)),
-    };
-    manager.getDefaultChatPosition = vi.fn(() => ({ x: 24, y: 32 }));
-    manager.hideDockIndicator = vi.fn();
-    manager.hideUndockIndicator = vi.fn();
-    manager.setupDockSplitterDragging = vi.fn();
-    manager.notifyDockLayoutChanged = vi.fn();
-
-    await expect(manager.setChatBoxLayout({ mode: 'docked' })).resolves.toMatchObject({
-      success: true,
-      new_state: 'docked',
-      visible: false,
-    });
-    expect(manager.isDocked).toBe(true);
-    expect(document.getElementById('llmChatPanel').style.display).toBe('none');
-    expect(document.getElementById('chatDockContainer').style.display).toBe('none');
-
-    await expect(manager.setChatBoxLayout({ mode: 'floating' })).resolves.toMatchObject({
-      success: true,
-      new_state: 'floating',
-      visible: false,
-    });
-    expect(manager.isDocked).toBe(false);
-    expect(document.getElementById('app').contains(document.getElementById('llmChatPanel'))).toBe(true);
+    manager.isEmbeddedWorkspaceGenomeView = () => true;
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true, chatVisible: false })
+      .mockResolvedValueOnce({ success: true, chatDetached: true, chatVisible: false })
+      .mockResolvedValueOnce({ success: true, chatDetached: false, chatVisible: false })
+      .mockResolvedValueOnce({ success: false, error: 'Workspace closed' });
+    vi.stubGlobal('ipcRenderer', { invoke });
+    try {
+      await expect(manager.toggleChatBox({ action: 'hide' })).resolves.toMatchObject({ new_state: 'hidden' });
+      await expect(manager.setChatBoxLayout({ mode: 'floating' })).resolves.toMatchObject({
+        success: true,
+        new_state: 'floating',
+        visible: false,
+      });
+      await expect(manager.setChatBoxLayout({ mode: 'docked' })).resolves.toMatchObject({
+        success: true,
+        new_state: 'docked',
+        visible: false,
+      });
+      await expect(manager.toggleChatBox({ action: 'show' })).resolves.toEqual({
+        success: false,
+        error: 'Workspace closed',
+      });
+      expect(invoke.mock.calls).toEqual([
+        ['workspace-chat:set-visible', { visible: false }],
+        ['workspace-chat:set-detached', { detached: true }],
+        ['workspace-chat:set-detached', { detached: false }],
+        ['workspace-chat:set-visible', { visible: true }],
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('docks, floats, and toggles the ChatBox via workspace IPC in workspace chat mode', async () => {

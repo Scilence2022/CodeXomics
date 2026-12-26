@@ -273,9 +273,6 @@ body.workspace-chat-body #llmChatPanel {
   flex: 1 1 auto !important;
 }
 
-body.workspace-chat-body #llmChatPanel .resize-handle,
-body.workspace-chat-body #dockChatBtn,
-body.workspace-chat-body #resetChatPositionBtn,
 body.workspace-chat-body #minimizeChatBtn,
 body.workspace-chat-body[data-detached='true'] #switchChatSideBtn {
   display: none !important;

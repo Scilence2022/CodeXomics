@@ -649,6 +649,43 @@ describe('ipc-workspace-chat handlers', () => {
     }
   });
 
+  it('allows one claim by the source workspace and rejects stale direct sends', async () => {
+    const handlers = new Map();
+    const source = fakeWindow();
+    const host = { chatView: fakeWindow(), agentReady: true };
+    const other = { chatView: fakeWindow(), agentReady: true };
+    const registry = registryOf([['A', source]]);
+    const entry = registry.get('A');
+    const handle = { windowId: 'A', webContents: source.webContents };
+    vi.spyOn(workspaceHostManager, 'getAllViewHandles').mockReturnValue([handle]);
+    const current = vi.spyOn(workspaceHostManager, 'getWorkspaceForWindowId').mockReturnValue(host);
+    vi.spyOn(workspaceHostManager, 'setWorkspaceChatVisible').mockReturnValue({ success: true });
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+      windowRegistry: registry,
+      sessionStore: {},
+    });
+    const submit = kind => handlers.get('workspace-chat:submit')({ sender: source.webContents }, { kind, text: 'Hi' });
+    const claim = recipient => handlers.get('workspace-chat:accept')(
+      { sender: recipient.chatView.webContents },
+      host.chatView.webContents.send.mock.calls.at(-1)[1]
+    );
+    const send = submit('send');
+    expect(claim(other)).toBeNull();
+    entry.loadId = 'new-load';
+    expect(claim(host)).toBeNull();
+    await expect(send).resolves.toMatchObject({ success: false });
+    const draft = submit('draft');
+    entry.loadId = 'next-load';
+    expect(claim(host)).toMatchObject({ kind: 'draft', text: 'Hi', windowId: 'A' });
+    expect(claim(host)).toBeNull();
+    await expect(draft).resolves.toMatchObject({ success: true });
+    const moved = submit('draft');
+    current.mockReturnValue(other);
+    expect(claim(host)).toBeNull();
+    await expect(moved).resolves.toMatchObject({ success: false });
+  });
+
   it('pins active, selected and all targets across focus changes and rejects stale or widened calls', async () => {
     const handlers = new Map();
     const sender = fakeWindow().webContents;
@@ -1382,6 +1419,28 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     await restore(null);
     expect(checkpoint.workspaceSessionId).toBeUndefined();
     expect(config.setChatHistory).toHaveBeenLastCalledWith([]);
+
+    // A failed recovery must keep the local turn. A retry archives it once,
+    // detaches project/scope and remains empty through another cold start.
+    const recovery = {
+      config: { chat: { workspaceSessionId: 'last', sessionRevision: 2,
+        pendingCheckpointId: 'pending', workspaceProjects: [{ id: 'project' }] } },
+      messages: [{ sender: 'user', message: 'interrupted' }],
+      getChatHistory() {return this.messages;},
+      setChatHistory(value) {this.messages = value;},
+      saveChatCheckpoint: vi.fn(),
+    };
+    const recover = ok => win.WorkspaceConversation.startFresh(recovery, {
+      invoke: async channel => channel.endsWith(':get') ? { session: { revision: 2 } }
+        : { success: ok, session: { id: 'last', revision: 3 } },
+    });
+    await expect(recover(false)).rejects.toThrow(/save failed/);
+    expect(recovery.messages).toHaveLength(1);
+    expect(recovery.config.chat.pendingCheckpointId).toBe('pending');
+    await recover(true);
+    await recover(false);
+    expect(recovery.messages).toEqual([]);
+    expect(recovery.config.chat).toEqual({});
 
     // Verify ChatModelSelector binds to #chatModelSelect and lists configured provider models.
     expect(win.chatModelSelector).toBeDefined();

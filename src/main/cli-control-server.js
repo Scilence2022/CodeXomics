@@ -21,7 +21,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { getCliControlPaths, CLI_CONTROL_PROTOCOL } = require('../shared/cli-control-paths.js');
-const { isReadOnlyToolName } = require('../shared/tool-side-effects.js');
+const { isReadOnlyToolName, isReadOnlyToolCall } = require('../shared/tool-side-effects.js');
 const { toolSurfaces } = require('./tool-registry-service.js');
 
 const MAX_LINE_BYTES = 8 * 1024 * 1024;
@@ -401,7 +401,7 @@ class CliControlServer {
       parameters: args,
       windowId: typeof params.windowId === 'string' ? params.windowId : null,
       clientId: `cli:${connection.id}`,
-      executionContext: this._executionContext(connection, name, timeoutMs, args.targetViewId !== undefined),
+      executionContext: this._executionContext(connection, name, timeoutMs, !isReadOnlyToolCall(name, args)),
       timeoutMs,
     });
     return { result };
