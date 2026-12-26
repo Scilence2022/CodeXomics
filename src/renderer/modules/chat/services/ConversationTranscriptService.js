@@ -29,6 +29,10 @@ const MAX_RETAINED_OBSERVATION_IMAGES = 2;
 // This is UTF-8 bytes of the content, not an estimate of tokens or of the whole
 // provider request. Existing authorized in-memory visual attachments are separate.
 const MAX_TOOL_FEEDBACK_UTF8_BYTES = 10000;
+// Agent Skill workflow bodies loaded via `get_skill` are trusted application
+// instructions (often 10–20 KB), not raw user genome/file payloads. Give them
+// a dedicated ceiling while keeping the 10 KB privacy boundary for all other tools.
+const MAX_SKILL_FEEDBACK_UTF8_BYTES = 32768;
 const TOOL_FEEDBACK_PREFIX =
   '[CodeXomics automated tool-execution record. This is not a message from the user ' +
   'and is not a new request. Continue the original request already in progress.]\n';
@@ -55,7 +59,7 @@ class ConversationTranscriptService {
     return Math.ceil(new TextEncoder().encode(String(text)).length / 4);
   }
 
-  createToolExecutionFeedbackMessage(content) {
+  createToolExecutionFeedbackMessage(content, limitUtf8Bytes = MAX_TOOL_FEEDBACK_UTF8_BYTES) {
     // Fallback envelope for rounds that arrived as plain-text JSON and therefore
     // have no tool_call_id to bind a `tool` message to. It rides in the 'user'
     // role because every adapter preserves that role. A bare result then reads
@@ -66,7 +70,7 @@ class ConversationTranscriptService {
     // in appendToolRoundToHistory() instead.
     const message = {
       role: 'user',
-      content: this.boundToolFeedbackContent(TOOL_FEEDBACK_PREFIX + content, 'feedback'),
+      content: this.boundToolFeedbackContent(TOOL_FEEDBACK_PREFIX + content, 'feedback', limitUtf8Bytes),
     };
     // Keep provenance available to local policy checks without serializing an
     // unsupported field into provider request payloads.
@@ -321,34 +325,39 @@ class ConversationTranscriptService {
     return this.attachReasoningReplay(message, reasoningReplay);
   }
 
+  toolFeedbackLimitBytes(toolName) {
+    return toolName === 'get_skill' ? MAX_SKILL_FEEDBACK_UTF8_BYTES : MAX_TOOL_FEEDBACK_UTF8_BYTES;
+  }
+
   /**
    * Generic omission rather than a truncated preview: no tool-specific values,
    * errors, parameters, identifiers or claims of successful execution survive
    * the size boundary. The message's native call id is maintained separately.
    */
-  toolFeedbackOmission(reason, originalUtf8Bytes = null) {
+  toolFeedbackOmission(reason, originalUtf8Bytes = null, limitUtf8Bytes = MAX_TOOL_FEEDBACK_UTF8_BYTES) {
     return JSON.stringify({
       payloadOmitted: true,
       reason: reason === 'serialization_failed' ? 'serialization_failed' : 'size_limit',
       originalUtf8Bytes,
-      limitUtf8Bytes: MAX_TOOL_FEEDBACK_UTF8_BYTES,
+      limitUtf8Bytes,
       notice:
         'Tool feedback payload omitted before model transmission. Do not infer execution, results or task completion from this omission. ' +
         'Omission is not authorization to repeat the call.',
     });
   }
 
-  boundToolFeedbackContent(content, format = 'native') {
+  boundToolFeedbackContent(content, format = 'native', limitUtf8Bytes = MAX_TOOL_FEEDBACK_UTF8_BYTES) {
     const bytes = new TextEncoder().encode(content).length;
-    if (bytes <= MAX_TOOL_FEEDBACK_UTF8_BYTES) return content;
-    this.warnOnOversizedToolResult(null, content, bytes);
+    if (bytes <= limitUtf8Bytes) return content;
+    this.warnOnOversizedToolResult(null, content, bytes, limitUtf8Bytes);
     // Only fixed envelopes are permitted here; never copy a prefix from the
     // oversized content itself (including untrusted names or error messages).
     const prefix = format === 'feedback' ? TOOL_FEEDBACK_PREFIX : format === 'state' ? TOOL_STATE_PREFIX : '';
-    return prefix + this.toolFeedbackOmission('size_limit', bytes);
+    return prefix + this.toolFeedbackOmission('size_limit', bytes, limitUtf8Bytes);
   }
 
   buildToolResultMessage(result, trailingGuidance = '') {
+    const limitUtf8Bytes = this.toolFeedbackLimitBytes(result?.tool);
     let body;
     try {
       const payload =
@@ -368,11 +377,11 @@ class ConversationTranscriptService {
             : { result: payload };
         content = { ...fields, _toolGuidance: trailingGuidance };
       }
-      body = this.boundToolFeedbackContent(JSON.stringify(content) || 'null');
+      body = this.boundToolFeedbackContent(JSON.stringify(content) || 'null', 'native', limitUtf8Bytes);
     } catch {
       // A failed serializer is not a failed tool: preserve the local execution
       // record and never attempt an alternate raw-payload serialization.
-      body = this.toolFeedbackOmission('serialization_failed');
+      body = this.toolFeedbackOmission('serialization_failed', null, limitUtf8Bytes);
     }
     const message = {
       role: 'tool',
@@ -391,11 +400,16 @@ class ConversationTranscriptService {
     ]);
   }
 
-  warnOnOversizedToolResult(_toolName, serialized, bytes = new TextEncoder().encode(serialized).length) {
-    if (bytes > MAX_TOOL_FEEDBACK_UTF8_BYTES) {
+  warnOnOversizedToolResult(
+    _toolName,
+    serialized,
+    bytes = new TextEncoder().encode(serialized).length,
+    limitUtf8Bytes = MAX_TOOL_FEEDBACK_UTF8_BYTES
+  ) {
+    if (bytes > limitUtf8Bytes) {
       // No raw content or names in this diagnostic.
       console.warn(
-        `[Tool feedback privacy] Omitted ${bytes} UTF-8 bytes at final serialization (limit ${MAX_TOOL_FEEDBACK_UTF8_BYTES}).`
+        `[Tool feedback privacy] Omitted ${bytes} UTF-8 bytes at final serialization (limit ${limitUtf8Bytes}).`
       );
     }
   }
@@ -488,7 +502,7 @@ class ConversationTranscriptService {
         role: 'tool',
         name,
         tool_call_id,
-        content: this.boundToolFeedbackContent(content),
+        content: this.boundToolFeedbackContent(content, 'native', this.toolFeedbackLimitBytes(name)),
       })),
     ];
   }
@@ -550,8 +564,11 @@ class ConversationTranscriptService {
       }
       // Bound the aggregate including its role envelope and guidance, not just
       // individual sanitized results (or the round could exceed the hard cap).
+      const feedbackLimit = successfulResults.every(result => result.tool === 'get_skill')
+        ? MAX_SKILL_FEEDBACK_UTF8_BYTES
+        : MAX_TOOL_FEEDBACK_UTF8_BYTES;
       const feedbackMessage = this.attachToolExecutionRecords(
-        this.createToolExecutionFeedbackMessage(feedbackContent),
+        this.createToolExecutionFeedbackMessage(feedbackContent, feedbackLimit),
         successfulResults.map(result => ({ tool: result.tool, parameters: result.parameters, success: true }))
       );
       const visualObservations = successfulResults

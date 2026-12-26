@@ -1,4 +1,28 @@
 class TurnRecovery {
+  static hasUnresolvedScopeBlock(chat, toolExecutionState) {
+    const records = toolExecutionState?.records;
+    if (!Array.isArray(records) || records.length === 0) return false;
+    const availability = chat.getToolAvailabilityContext?.();
+    const isStillBlocked = name => {
+      if (!name) return true;
+      if (availability && typeof chat.dynamicTools?.isToolAvailable === 'function') {
+        return chat.dynamicTools.isToolAvailable(name, availability) === false;
+      }
+      return Boolean(availability?.applicationTools && !availability.applicationTools.includes(name));
+    };
+    return records.some(record => {
+      if (record?.tool !== 'list_available_tools' || record.status !== 'success') return false;
+      const summary = record.resultSummary;
+      if (!summary || (summary.lookup_status !== 'blocked_matches' && !(summary.blocked_match_count > 0))) {
+        return false;
+      }
+      const matches = Array.isArray(summary.blocked_matches) ? summary.blocked_matches : [];
+      return matches.length === 0
+        ? Boolean(availability?.applicationTools)
+        : matches.some(item => isStillBlocked(item?.name));
+    });
+  }
+
   static canSummarizeWorkspaceResults(state, failures) {
     const workspace = item => (item.tool || item.tool_name) === 'assign_task_to_agent' &&
       item.parameters?.task?.type === 'workspace_question';
@@ -171,6 +195,10 @@ class TurnRecovery {
       this.isCleanCompletionStop(responseAnalysis) &&
       responseText.trim().length > 0 &&
       !chat.isInterimActionResponse(responseText);
+    const scopeBlockedExplained =
+      this.hasUnresolvedScopeBlock(chat, toolExecutionState) &&
+      this.isCleanCompletionStop(responseAnalysis) &&
+      responseText.trim().length > 0;
     if (/length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete/.test(stopReason)) {
       reason = `truncated model response (${stopReason})`;
     } else if (stopReason === 'pause_turn') {
@@ -195,7 +223,7 @@ class TurnRecovery {
     } else if (responseAnalysis?.isEmpty) {
       missingAnswer = true;
       reason = 'empty model response';
-    } else if (requiresToolExecution && chat.isInterimActionResponse(responseText)) {
+    } else if (requiresToolExecution && chat.isInterimActionResponse(responseText) && !scopeBlockedExplained) {
       missingAnswer = true;
       reason = 'the response announced an action without issuing a valid tool call';
     } else if (requiresToolExecution && !chat.hasSuccessfulExecutionForRequest(toolExecutionState)) {
@@ -210,7 +238,7 @@ class TurnRecovery {
         this.isCleanCompletionStop(responseAnalysis) &&
         responseText.trim().length > 0 &&
         chat.getOutstandingRequestSteps(toolExecutionState).length === 0;
-      if (!failedExecutionWasExplained && !readOnlyDocumentOnlyAnswer) {
+      if (!failedExecutionWasExplained && !readOnlyDocumentOnlyAnswer && !scopeBlockedExplained) {
         reason = 'an actionable request ended without a verified successful tool execution';
       }
     }

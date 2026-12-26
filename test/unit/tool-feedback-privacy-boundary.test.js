@@ -199,4 +199,42 @@ describe('final tool feedback privacy boundary', () => {
     expect(source.value).toContain('private-marker');
     expect(harness.chatManager.getLastExecutionData().toolResults[0].result.value).toBe(source.value);
   });
+
+  it('allows trusted get_skill workflow bodies above 10KB up to 32KB while still bounding oversized payloads', () => {
+    const service = transcript();
+    const skillPayload = {
+      success: true,
+      skill_id: 'molecular_cloning',
+      name: 'molecular_cloning',
+      tools_used: ['plan_cloning_strategy', 'design_and_verify_cloning'],
+      guide: 'workflow-step: ' + 'a'.repeat(14500),
+    };
+    const serialized = JSON.stringify(skillPayload);
+    expect(bytes(serialized)).toBeGreaterThan(LIMIT);
+    expect(bytes(serialized)).toBeLessThan(32768);
+
+    const message = service.buildToolResultMessage(
+      toolResult({ tool: 'get_skill', tool_call_id: 'skill-call', result: skillPayload })
+    );
+    expect(JSON.parse(message.content)).toEqual(skillPayload);
+
+    const replayed = service.restoreToolRound([
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [{ id: 'skill-call', function: { name: 'get_skill', arguments: '{"skill_id":"molecular_cloning"}' } }],
+      },
+      { role: 'tool', tool_call_id: 'skill-call', name: 'get_skill', content: serialized },
+    ]);
+    expect(JSON.parse(replayed[1].content)).toEqual(skillPayload);
+
+    const oversizedSkill = service.buildToolResultMessage(
+      toolResult({ tool: 'get_skill', tool_call_id: 'skill-huge', result: { guide: 'x'.repeat(34000) } })
+    );
+    const receipt = JSON.parse(oversizedSkill.content);
+    expect(receipt).toMatchObject({ payloadOmitted: true, reason: 'size_limit', limitUtf8Bytes: 32768 });
+
+    // Non-skill tools keep the strict 10KB privacy boundary.
+    assertOmitted(service.buildToolResultMessage(toolResult({ tool: 'neutral_lookup', result: skillPayload })));
+  });
 });

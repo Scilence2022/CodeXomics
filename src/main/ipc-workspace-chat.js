@@ -893,8 +893,10 @@ function registerWorkspaceChatIpcHandlers({
     );
     const turn = {
       id: randomUUID(),
+      scopeMode: scope?.mode || 'active',
       targets: new Set(genomeIds),
       loads,
+      pendingLoads: new Set(),
       summaries,
       documentTargets: new Set(docs.map(doc => doc.contextId)),
       documentHandles: new Map(docs.map(doc => [doc.contextId, doc])),
@@ -929,6 +931,59 @@ function registerWorkspaceChatIpcHandlers({
     };
   });
 
+  // Adopt a genome tab opened explicitly by this turn (e.g. via manage_project
+  // open_file) so a turn that began on a document tab can immediately operate
+  // on the genomes it just opened, while still pinning each tab's first loadId.
+  ipcMain.handle('workspace-chat:adopt-turn-target', async (event, { turnId, windowId } = {}) => {
+    const workspace = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
+    if (!workspace) {
+      return { success: false, error: 'Workspace ChatBox is unavailable.' };
+    }
+    const turn = turns.get(event.sender);
+    if (!turn || !turnId || turn.id !== turnId) {
+      return { success: false, error: 'Workspace Chat turn expired. Submit the request again.' };
+    }
+    if (typeof windowId !== 'string' || !windowId.trim() || !windowRegistry.has(windowId)) {
+      return { success: false, error: 'Genome tab is unavailable.' };
+    }
+    const entry = windowRegistry.get(windowId);
+    const win = entry?.window || entry;
+    if (!win || typeof win.isDestroyed !== 'function' || win.isDestroyed()) {
+      return { success: false, error: 'Genome tab is no longer open.' };
+    }
+    const targetWorkspace = workspaceHostManager.getWorkspaceForWindowId?.(windowId) || null;
+    if (turn.scopeMode !== 'all' && targetWorkspace && targetWorkspace !== workspace) {
+      return { success: false, error: 'Genome tab belongs to another workspace.' };
+    }
+    if (!turn.targets.has(windowId)) {
+      if (toolGateway?.addWorkspaceTurnTargets?.(event.sender, turn.id, [windowId]) === false) {
+        return { success: false, error: 'A CLI operation is changing this genome. Try again when it finishes.' };
+      }
+      turn.targets.add(windowId);
+      const initialLoadId = entry.loadId || null;
+      turn.loads.set(windowId, initialLoadId);
+      if (!initialLoadId) {
+        turn.pendingLoads.add(windowId);
+      }
+    }
+    const state = buildWorkspaceState(event);
+    const targetIds = [...new Set([...turn.documentTargets, ...turn.targets])];
+    return {
+      ...state,
+      windows: withPinnedMetadata(state.windows, targetIds),
+      activeContext: {
+        ...state.activeContext,
+        status:
+          state.activeContext.contextId && !targetIds.includes(state.activeContext.contextId)
+            ? 'out_of_scope'
+            : state.activeContext.status,
+      },
+      turnId: turn.id,
+      targetIds,
+      adopted: true,
+    };
+  });
+
   function releaseTurn(sender, turnId) {
     cancelDelegations(sender, turnId);
     if (turns.get(sender)?.id === turnId) turns.delete(sender);
@@ -960,7 +1015,16 @@ function registerWorkspaceChatIpcHandlers({
         if (turn.summaries.has(id)) return false;
         const headless = headlessGenomeService?.get(id);
         if (headless) return turn.loads.get(id) !== (headless.loadId || null);
-        return !windowRegistry.has(id) || turn.loads.get(id) !== (windowRegistry.get(id).loadId || null);
+        if (!windowRegistry.has(id)) return true;
+        const currentLoad = windowRegistry.get(id).loadId || null;
+        if (turn.pendingLoads?.has(id)) {
+          if (currentLoad) {
+            turn.loads.set(id, currentLoad);
+            turn.pendingLoads.delete(id);
+          }
+          return false;
+        }
+        return turn.loads.get(id) !== currentLoad;
       })
     ) {
       return 'Genome changed during this turn. Check the selection and submit again.';
@@ -1217,9 +1281,10 @@ function registerWorkspaceChatIpcHandlers({
     const controller = new AbortController();
     activeToolControllers.set(requestId, controller);
 
+    const activeTurn = turns.get(event.sender);
     try {
       const result = await toolGateway.execute({
-        summaries: turns.get(event.sender)?.summaries,
+        summaries: activeTurn?.summaries,
         toolName,
         parameters: forwardedParams,
         windowId: targetWindowId,
@@ -1231,7 +1296,10 @@ function registerWorkspaceChatIpcHandlers({
           mutating: !readOnly,
           workspaceId: workspace?.workspaceId || null,
           ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
-          expectedGenomeLoadId: isBenchmarkTool ? undefined : turns.get(event.sender)?.loads.get(targetWindowId),
+          expectedGenomeLoadId:
+            isBenchmarkTool || activeTurn?.pendingLoads?.has(targetWindowId)
+              ? undefined
+              : activeTurn?.loads.get(targetWindowId),
         },
       });
       return { success: true, requestId, result };
@@ -1284,10 +1352,15 @@ function registerWorkspaceChatIpcHandlers({
     const controller = new AbortController();
     activeToolControllers.set(requestId, controller);
 
+    const activeTurn = turns.get(event.sender);
+    const pinnedLoads =
+      activeTurn?.loads && activeTurn.pendingLoads?.size
+        ? new Map([...activeTurn.loads].filter(([id]) => !activeTurn.pendingLoads.has(id)))
+        : activeTurn?.loads;
     try {
       return await toolGateway.executeOnWindows({
-        summaries: turns.get(event.sender)?.summaries,
-        expectedLoads: turns.get(event.sender)?.loads,
+        summaries: activeTurn?.summaries,
+        expectedLoads: pinnedLoads,
         toolName: resolvedTool,
         parameters,
         windowIds,

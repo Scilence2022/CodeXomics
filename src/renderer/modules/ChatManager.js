@@ -1772,6 +1772,11 @@ class ChatManager {
         ...(Array.isArray(result.tools_used) ? result.tools_used : []),
         ...(Array.isArray(result.workflow?.steps) ? result.workflow.steps.map(step => step?.tool).filter(Boolean) : []),
       ];
+      if (skillTools.length > 0 && this.activeTurnTarget) {
+        const deferred = new Set(this.activeTurnTarget.deferredSkillTools || []);
+        for (const name of skillTools) deferred.add(name);
+        this.activeTurnTarget.deferredSkillTools = [...deferred];
+      }
       if (skillTools.length > 0 && chatModules.ToolCallReview?.appendAdvertisedTools) {
         this.recordRecentSessionTools(skillTools);
         const expansion = chatModules.ToolCallReview.appendAdvertisedTools(this, skillTools);
@@ -5412,6 +5417,7 @@ class ChatManager {
       // tab switches never redirect tools to a different genome.
       turnTarget = await this.captureTurnWorkspaceTarget(options.origin);
       this.throwIfConversationAborted(requestAbortController);
+      if (turnTarget && typeof turnTarget === 'object') turnTarget.originalMessage = message;
       this.activeTurnTarget = turnTarget;
       if (!turnTarget?.collaboration && this.isWorkspaceChatMode()) {
         const messageRecord = this.getActiveHistoryMessage();
@@ -10210,6 +10216,77 @@ ${coreTools}
     return chatModules.ChatWindowCommands.getAnalysisRun(this, parameters);
   }
 
+  async adoptOpenedTurnGenomeTab(windowId) {
+    if (!windowId || !this.isWorkspaceChatMode() || !this.activeTurnTarget?.turnId) return null;
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) return null;
+
+    const wasDocumentOnly = Boolean(this.getDocumentScopeTools());
+    const wasMultiGenome = Boolean(chatModules.ToolCallReview?.isMultiGenomeTurn?.(this));
+    const adopted = await ipc.invoke('workspace-chat:adopt-turn-target', {
+      turnId: this.activeTurnTarget.turnId,
+      windowId,
+    });
+    if (!adopted?.success || adopted.turnId !== this.activeTurnTarget.turnId) return null;
+
+    const adoptedGenomes = adopted.targetIds.filter(
+      id => !adopted.windows.some(tab => tab.windowId === id && tab.documentKind)
+    );
+    const nextScopeMode =
+      this.activeTurnTarget.mode === 'all'
+        ? 'all'
+        : adoptedGenomes.length > 1
+          ? 'selected'
+          : this.activeTurnTarget.scope?.mode || this.activeTurnTarget.mode || 'active';
+    this.activeTurnTarget.windows = adopted.windows;
+    this.activeTurnTarget.targetIds = adopted.targetIds;
+    this.activeTurnTarget.activeWindowId = adopted.activeWindowId;
+    this.activeTurnTarget.scope = {
+      ...(this.activeTurnTarget.scope || {}),
+      mode: nextScopeMode,
+      windowIds: adopted.targetIds,
+    };
+    this.updateWorkspaceWindowsSnapshot(adopted);
+
+    const isDocumentOnlyNow = Boolean(this.getDocumentScopeTools());
+    const isMultiGenomeNow = Boolean(chatModules.ToolCallReview?.isMultiGenomeTurn?.(this));
+    let newlyAvailableTools = [];
+
+    if (wasDocumentOnly && !isDocumentOnlyNow && this.dynamicTools && chatModules.ToolCallReview?.appendAdvertisedTools) {
+      const candidates = [...(this.activeTurnTarget.deferredSkillTools || [])];
+      if (this.activeTurnTarget.originalMessage && typeof this.dynamicTools.selectRelevantTools === 'function') {
+        const availability = this.getToolAvailabilityContext?.() || {};
+        const trustedContext = { ...this.getCurrentContextForDynamicTools?.(), ...availability };
+        const selected = this.dynamicTools.selectRelevantTools(
+          this.activeTurnTarget.originalMessage,
+          trustedContext,
+          this.getDynamicToolsSelectionLimit?.() || 12,
+          undefined,
+          { eligible: name => this.dynamicTools.isToolAvailable?.(name, availability) !== false }
+        );
+        for (const tool of selected || []) {
+          if (tool?.name) candidates.push(tool.name);
+        }
+      }
+      const expansion = chatModules.ToolCallReview.appendAdvertisedTools(this, candidates);
+      if (expansion.expanded) {
+        newlyAvailableTools = expansion.addedTools;
+      }
+    }
+
+    if (!wasMultiGenome && isMultiGenomeNow && chatModules.ToolCallReview?.refreshWindowRoutingSchemas) {
+      chatModules.ToolCallReview.refreshWindowRoutingSchemas(this);
+    }
+
+    return {
+      adopted: true,
+      activeGenomeWindowIds: this.resolveScopedWindowIds(),
+      newlyAvailableTools,
+    };
+  }
+
   async manageProject(parameters = {}) {
     const { __executionContext, ...input } = parameters;
     __executionContext?.signal?.throwIfAborted();
@@ -10219,7 +10296,25 @@ ${coreTools}
     if (boundProjectId) request.defaultProjectId = boundProjectId;
     const deadline = __executionContext?.commitNotAfter ?? __executionContext?.requestDeadline;
     if (Number.isFinite(deadline)) request.deadline = deadline;
-    return window.electronAPI.projectManagerAction(request);
+    const result = await window.electronAPI.projectManagerAction(request);
+    if (input.action === 'open_file' && result?.success && result?.windowId) {
+      try {
+        const scopeUpdate = await this.adoptOpenedTurnGenomeTab(result.windowId);
+        if (scopeUpdate?.adopted) {
+          return {
+            ...result,
+            scopeUpdated: true,
+            activeGenomeWindowIds: scopeUpdate.activeGenomeWindowIds,
+            ...(scopeUpdate.newlyAvailableTools.length
+              ? { newlyAvailableTools: scopeUpdate.newlyAvailableTools }
+              : {}),
+          };
+        }
+      } catch (error) {
+        console.warn('[ChatManager] Could not adopt opened genome tab into turn scope:', error?.message || error);
+      }
+    }
+    return result;
   }
 
   toggleSettingsModal(parameters) {

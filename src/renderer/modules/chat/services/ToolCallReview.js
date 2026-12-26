@@ -630,6 +630,28 @@ class ToolCallReview {
     return { expanded: true, addedTools, unknownTools };
   }
 
+  /**
+   * When a turn gains a second genome tab mid-turn (for example after opening
+   * project files), refresh already-advertised tool schemas in place so their
+   * multi-genome windowId routing parameters match the active turn scope.
+   */
+  static refreshWindowRoutingSchemas(chat) {
+    if (!chat?.dynamicTools?.toNativeFunctionTool || !Array.isArray(chat.currentNativeTools)) return false;
+    const includeWindowRoutingParams = ToolCallReview.isMultiGenomeTurn(chat);
+    let updated = false;
+    chat.currentNativeTools = chat.currentNativeTools.map(entry => {
+      const name = entry?.function?.name;
+      if (!name) return entry;
+      const def = chat.dynamicTools.getToolDefinition?.(name) || chat.dynamicTools.toolsByName?.get?.(name);
+      if (!def) return entry;
+      const rebuilt = chat.dynamicTools.toNativeFunctionTool(def, { includeWindowRoutingParams });
+      if (!rebuilt) return entry;
+      updated = true;
+      return rebuilt;
+    });
+    return updated;
+  }
+
   static collectFollowUpCompanionTools(chat, toolNames = []) {
     if (!chat?.dynamicTools || !Array.isArray(toolNames) || toolNames.length === 0) return [];
     const requested = new Set(toolNames);
