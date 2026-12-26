@@ -301,22 +301,18 @@ class ChatManager {
   }
 
   initializeServices() {
+    if (!this.isWorkspaceChatMode() && window.GenomeToolExecutor) {
+      const executor = new window.GenomeToolExecutor(this.app, this);
+      this.services = executor.services;
+      this.app.toolExecutor = executor;
+    }
     const serviceDefinitions = [
       ['execution', 'ToolExecutionService'],
-      ['file', 'FileOperationService'],
-      ['analysis', 'GenomeAnalysisService'],
-      ['protein', 'ProteinService'],
       ['evo2', 'Evo2Service'],
-      ['blast', 'BlastService'],
-      ['annotation', 'AnnotationService'],
-      ['annotationWorkflow', 'AnnotationResearchWorkflowService'],
       ['intent', 'IntentParserService'],
       ['context', 'LLMContextService'],
       ['ui', 'UIService'],
       ['history', 'ChatHistoryService'],
-      ['restriction', 'RestrictionDigestService'],
-      ['gel', 'GelElectrophoresisService'],
-      ['cloning', 'CloningService'],
       ['task', 'TaskService'],
       ['researchProgress', 'ResearchProgressService'],
       ['skill', 'SkillService'],
@@ -325,6 +321,7 @@ class ChatManager {
     ];
 
     for (const [key, className] of serviceDefinitions) {
+      if (this.services[key]) continue;
       const ServiceClass = window[className];
       if (typeof ServiceClass !== 'function') {
         console.warn(`[ChatManager] ${className} not available; ${key} service disabled`);

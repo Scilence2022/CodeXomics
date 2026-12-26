@@ -160,38 +160,23 @@ class InternalMCPServer {
     // method name loses digits next to underscores.
     const toolName = requestedToolName || method.replace(/([A-Z])/g, '_$1').toLowerCase();
 
-    // First, try to delegate to ChatManager for comprehensive tool support
-    // ChatManager.executeToolByName() handles 70+ tools with priority routing via ToolExecutionService
+    const executor = this.genomeStudio.toolExecutor;
     const chatManager = this.genomeStudio.chatManager || window.chatManager;
-    if (chatManager) {
-      try {
-        console.log(`📡 [InternalMCPServer] Delegating '${toolName}' to ChatManager`);
-        const result = await chatManager.executeToolByName(toolName, parameters, {
-          bypassAgent: true,
-          externalRequest: true,
-          executionContext,
-          signal,
-        });
-        if (result !== undefined) {
-          console.log(`[InternalMCPServer] Tool '${toolName}' returned via ChatManager`);
-          return {
-            success: result?.success !== false,
-            executionStatus: result?.executionStatus,
-            result,
-            executedVia: 'ChatManager',
-          };
-        }
-        // ChatManager returned undefined — tool not found
-        console.warn(`⚠️ [InternalMCPServer] ChatManager returned undefined for '${toolName}'`);
-      } catch (error) {
-        console.warn(`⚠️ [InternalMCPServer] ChatManager execution failed for '${toolName}':`, error.message);
-        // Rethrow the original error instead of falling through
-        throw error;
+    if (executor || chatManager?.executeToolByName) {
+      const result = executor
+        ? await executor.executeExternal(toolName, parameters, executionContext, signal)
+        : await chatManager.executeToolByName(toolName, parameters, {
+            bypassAgent: true, externalRequest: true, executionContext, signal,
+          });
+      if (result !== undefined) {
+        return {
+          success: result?.success !== false,
+          executionStatus: result?.executionStatus,
+          result,
+          // Public receipt consumed by existing workspace and CLI clients.
+          executedVia: 'ChatManager',
+        };
       }
-    } else {
-      console.warn(
-        `⚠️ [InternalMCPServer] ChatManager not available on genomeStudio (chatManager=${this.genomeStudio.chatManager}, window.chatManager=${window.chatManager})`
-      );
     }
 
     // Fallback: Direct handlers for core methods that may not be in ChatManager

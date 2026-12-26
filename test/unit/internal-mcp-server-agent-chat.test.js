@@ -237,3 +237,32 @@ describe('InternalMCPServer CLI busy guard', () => {
     expect(executeToolByName.mock.calls[0][0]).toBe('evo2_generate');
   });
 });
+
+it('executes gateway requests with a genome executor and no conversation instance', async () => {
+  const previous = window.ipcRenderer;
+  window.ipcRenderer = { on: vi.fn(), send: vi.fn() };
+  delete require.cache[modulePath];
+  try {
+    const InternalMCPServer = require(modulePath);
+    const GenomeToolExecutor = require('../../src/renderer/modules/chat/services/GenomeToolExecutor');
+    const browser = { windowId: 'A' };
+    const received = vi.fn(() => ({ success: true, length: 5 }));
+    const adapter = {};
+    browser.toolExecutor = new GenomeToolExecutor(browser, adapter, {
+      GenomeAnalysisService: class { getGenomeInfo = received; },
+    });
+    const server = new InternalMCPServer();
+    server.initialize(browser);
+    const result = await server.executeRequest({
+      method: 'getGenomeInfo', requestId: 'external', parameters: { __executionContext: { source: 'spoof' } },
+      executionContext: { source: 'cli' },
+    });
+    expect(result.result.length).toBe(5);
+    expect(received.mock.calls[0][0].__executionContext.source).toBe('cli');
+    expect(received.mock.calls[0][0].__executionContext.signal.aborted).toBe(false);
+    expect(adapter.services.analysis).toBe(browser.toolExecutor.services.analysis);
+  } finally {
+    delete require.cache[modulePath];
+    window.ipcRenderer = previous;
+  }
+});

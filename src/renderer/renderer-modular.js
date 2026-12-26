@@ -1519,12 +1519,12 @@ class GenomeBrowser {
 
   showEnzymeBrowserModal() {
     this.restrictionEnzymeBrowser ??= new window.RestrictionEnzymeBrowser();
-    this.restrictionEnzymeBrowser.open(this.chatManager?.services?.restriction?.enzymeDb);
+    this.restrictionEnzymeBrowser.open(this.toolExecutor?.services.restriction?.enzymeDb);
   }
 
   showDNAMarkerBrowserModal() {
     this.dnaMarkerBrowser ??= new window.DNAMarkerBrowser();
-    this.dnaMarkerBrowser.open(this.chatManager?.services?.gel?.markerDb);
+    this.dnaMarkerBrowser.open(this.toolExecutor?.services.gel?.markerDb);
   }
 
   async openBenchmarkInterface(options) {
@@ -1957,7 +1957,7 @@ class GenomeBrowser {
     });
 
     ipcRenderer.on('open-gel-electrophoresis', () => {
-      this.chatManager?.services?.gel?.openGelWindow();
+      this.toolExecutor?.services.gel?.openGelWindow();
     });
 
     ipcRenderer.on('open-evo2', () => {
