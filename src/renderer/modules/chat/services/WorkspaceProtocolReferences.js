@@ -50,7 +50,7 @@ class WorkspaceProtocolReferences {
   }
 
   updateLabels() {
-    this.trigger.title = this.copy('Add files or reference a protocol (@)');
+    this.trigger.title = this.copy('Add files or reference project files and protocols (@)');
     this.trigger.setAttribute('aria-label', this.trigger.title);
     this.renderBar();
   }
@@ -104,6 +104,10 @@ class WorkspaceProtocolReferences {
       return;
     }
     this.draft.set(id, this.reference(item));
+    this.finishSelection(mention);
+  }
+
+  finishSelection(mention) {
     this.close();
     if (mention && this.input.value === mention.value) {
       this.input.setRangeText('', mention.start, mention.end, 'end');
@@ -184,33 +188,80 @@ class WorkspaceProtocolReferences {
     files.prepend(this.icon('paperclip'));
     const protocols = this.button('protocol-option', this.copy('Reference protocol'), () => this.showPicker());
     protocols.prepend(this.icon('flask'));
-    protocols.append(this.element('kbd', '', '@'));
-    this.panel.append(files, protocols);
+    protocols.append(this.element('kbd', '', '@protocol'));
+    const project = this.button('protocol-option', this.copy('Reference project file'), () =>
+      this.showPicker(null, 'file')
+    );
+    project.prepend(this.icon('folder-open'));
+    project.append(this.element('kbd', '', '@file'));
+    this.panel.append(files, project, protocols);
     this.open();
     files.focus();
   }
 
   onInput() {
     const { value, selectionStart: end, selectionEnd } = this.input;
-    const match = value.slice(0, end).match(/(?:^|[^\w.@-])@(protocols? +[^@\n]*|[^@\s]*)$/iu);
+    const match = value.slice(0, end).match(/(?:^|[^\w.@-])@((?:protocols?|files?) +[^@\n]*|[^@\s]*)$/iu);
     if (!match || end !== selectionEnd || this.chat.conversationState?.isProcessing) return this.close();
-    const query = match[1].replace(/^protocols?(?: +|$)/i, '');
-    this.showPicker({ value, start: end - match[1].length - 1, end, query });
+    const prefix = match[1].match(/^(protocol|file)s?(?: +|$)/i);
+    const query = match[1].slice(prefix?.[0].length || 0);
+    const mode = prefix?.[1].toLowerCase() || 'all';
+    const mention = { value, start: end - match[1].length - 1, end, query };
+    if (this.mention?.start === mention.start && this.mode === mode) {
+      this.mention = mention;
+      this.filter();
+      return;
+    }
+    this.showPicker(mention, mode);
   }
 
-  showPicker(mention = null) {
+  projects() {
+    return this.chat.configManager?.config?.chat?.workspaceProjects || [];
+  }
+
+  async loadFiles() {
+    const results = this.results;
+    const projects = this.projects();
+    if (!projects.length) {
+      this.fileStatus = this.mode === 'file' ? 'Link a project to reference its files.' : '';
+      return;
+    }
+    this.loadingFiles = true;
+    this.fileStatus = 'Loading project files…';
+    const lists = await Promise.allSettled(
+      projects.map(async project => {
+        const response = await window.ipcRenderer.invoke('workspace-chat:project-files', project.id);
+        if (!response?.success) throw new Error('Project unavailable');
+        return response.files.map(file => ({ ...file, projectId: project.id, projectName: project.name }));
+      })
+    );
+    if (this.results !== results) return;
+    this.loadingFiles = false;
+    this.files = lists.flatMap(list => (list.status === 'fulfilled' ? list.value : []));
+    this.fileStatus = lists.some(list => list.status === 'rejected') ? 'Could not list project files.' : '';
+    this.filter();
+  }
+
+  showPicker(mention = null, mode = 'protocol') {
     this.close();
+    this.mode = mode;
+    this.loadingFiles = false;
+    this.files = [];
+    this.fileStatus = '';
     this.mention = mention;
+    const title = this.copy(
+      mode === 'file' ? 'Reference project file' : mode === 'all' ? 'Project files and protocols' : 'Reference protocol'
+    );
     this.results = this.element('div', 'protocol-options');
     this.results.id = 'protocolOptions';
     this.results.setAttribute('role', 'listbox');
-    this.results.setAttribute('aria-label', this.copy('Reference protocol'));
+    this.results.setAttribute('aria-label', title);
     if (mention) {
-      this.panel.append(this.element('strong', 'protocol-picker-heading', this.copy('Reference protocol')));
+      this.panel.append(this.element('strong', 'protocol-picker-heading', title));
     } else {
       this.search = this.element('input', 'protocol-search');
       this.search.type = 'search';
-      this.search.placeholder = this.copy('Search protocols…');
+      this.search.placeholder = this.copy(mode === 'file' ? 'Search project files…' : 'Search protocols…');
       this.search.setAttribute('aria-label', this.search.placeholder);
       this.search.addEventListener('input', () => this.filter());
       this.panel.append(this.search);
@@ -219,13 +270,15 @@ class WorkspaceProtocolReferences {
     this.open();
     (this.search || this.input).setAttribute('aria-controls', this.results.id);
     this.search?.focus();
+    if (mode !== 'protocol') this.loadFiles();
     this.filter();
   }
 
   filter() {
     const words = (this.mention?.query ?? this.search.value).trim().toLowerCase().split(/\s+/);
     const favorites = new Set(this.registry.getFavoriteIds());
-    const items = (this.registry.snapshot?.protocols || [])
+    const protocols = this.mode === 'file' || this.loadingFiles ? [] : this.registry.snapshot?.protocols || [];
+    const items = protocols
       .filter(p => {
         const text = [
           p.name,
@@ -243,6 +296,34 @@ class WorkspaceProtocolReferences {
       })
       .sort((a, b) => Number(favorites.has(b.id)) - Number(favorites.has(a.id)));
     this.results.replaceChildren();
+    const attached = new Set(this.chat.pendingAttachments?.map(item => item.projectFile?.key));
+    const files = this.files.filter(file => {
+      const text = [file.name, file.folder, file.projectName].join(' ').toLowerCase();
+      return !attached.has(file.key) && words.every(word => text.includes(word));
+    });
+    for (const file of files.slice(0, 50)) {
+      const row = this.button('protocol-option', '', () => {
+        if (!this.projects().some(project => project.id === file.projectId)) return this.close();
+        if (this.chat.handleComposerFiles([{ name: file.name, projectFile: file }])) this.finishSelection(this.mention);
+      });
+      row.id = 'fileChoice-' + file.key;
+      row.tabIndex = -1;
+      row.setAttribute('role', 'option');
+      const label = this.element('span', 'protocol-label');
+      const location = [file.projectName, file.folder].filter(Boolean).join(' / ');
+      label.append(this.element('span', '', file.name), this.element('small', '', location));
+      row.title = location + ' / ' + file.name;
+      row.append(this.icon('file'), label);
+      this.results.append(row);
+    }
+    if (files.length > 50) {
+      this.results.append(
+        this.element('span', 'protocol-picker-heading', this.copy('Type more to narrow the file list.'))
+      );
+    }
+    if (this.fileStatus) {
+      this.results.append(this.element('span', 'protocol-picker-heading', this.copy(this.fileStatus)));
+    }
     items.forEach((item, index) => {
       const row = this.button('protocol-option', '', () => this.add(item.id, this.mention));
       row.id = 'protocolChoice-' + index;
@@ -252,8 +333,9 @@ class WorkspaceProtocolReferences {
       row.append(this.icon(favorites.has(item.id) ? 'star' : 'flask'), this.label(item));
       this.results.append(row);
     });
-    if (!items.length) {
-      const empty = this.registry.snapshot?.success ? 'No matches found' : 'Protocol library unavailable';
+    if (!items.length && !files.length && !this.fileStatus) {
+      const empty =
+        this.mode === 'file' || this.registry.snapshot?.success ? 'No matches found' : 'Protocol library unavailable';
       this.results.append(this.element('span', 'protocol-picker-heading', this.copy(empty)));
     }
     this.highlight(0);

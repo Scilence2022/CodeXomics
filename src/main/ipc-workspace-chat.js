@@ -12,6 +12,7 @@ const {
   resolveMostRecentProjectId,
   touchRecentProject,
   getProjectGenomeEntries,
+  getProjectFileEntries,
 } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
 const { isSafeProtocolId } = require('../shared/protocol-schema');
@@ -21,7 +22,7 @@ const workspaceHostManager = require('./workspace-host-manager');
 const { describeActiveContext, describeDocumentContext, withPinnedMetadata } = require('./workspace-context-identity');
 const { isReadOnlyToolCall, isWorkspaceBenchmark, requiresWindowTarget } = require('../shared/tool-side-effects');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
-const { FILE_CAPABILITIES, rememberApprovedDialogPaths, assertAllowedFileAccess } = require('./security-utils');
+const { FILE_CAPABILITIES, rememberApprovedDialogPaths, assertAllowedFileAccess, isMainFrameAtFile } = require('./security-utils');
 const {
   readWorkspaceDocumentTab,
   getWorkspaceDocumentMetadata,
@@ -1690,6 +1691,46 @@ function registerWorkspaceChatIpcHandlers({
       } catch (_) {}
     }
     return { success: true, delivered };
+  });
+
+  // Resolve the selected catalog entry again on attachment. Listing never grants file access.
+  ipcMain.handle('workspace-chat:project-files', async (event, projectId, key, metadataOnly = false) => {
+    if (
+      !workspaceHostManager.getWorkspaceForChatWebContents(event.sender) ||
+      !isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'workspace-chat.html'))
+    ) return { success: false };
+    try {
+      const entries = await getProjectFileEntries(app.getPath('userData'), projectId);
+      if (key === undefined) {
+        return { success: true, files: Array.from(entries.values(), ({ key, name, folder }) => ({ key, name, folder })) };
+      }
+      const entry = entries.get(key);
+      if (!entry) return { success: false };
+      const safePath = assertAllowedFileAccess(app, entry.filePath, {
+        operation: 'attach workspace project file',
+        resolvePhysical: true,
+        mustExist: true,
+      });
+      const stat = await fs.stat(safePath);
+      if (!stat.isFile()) return { success: false };
+      if (metadataOnly) return { success: true, size: stat.size };
+      if (stat.size > 30 * 1024 * 1024) return { success: false, tooLarge: true };
+      const handle = await fs.open(safePath, 'r');
+      try {
+        const data = Buffer.alloc(stat.size);
+        let offset = 0;
+        while (offset < data.length) {
+          const { bytesRead } = await handle.read(data, offset, data.length - offset);
+          if (!bytesRead) return { success: false };
+          offset += bytesRead;
+        }
+        return { success: true, data };
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      return { success: false };
+    }
   });
 
   ipcMain.handle('workspace-chat:projects:list', async () => {
