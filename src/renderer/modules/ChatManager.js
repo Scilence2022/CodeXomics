@@ -5869,12 +5869,47 @@ class ChatManager {
             finalResponse = 'Interactive approval is required. No pending actions ran. Review them in ChatBox.';
             break;
           }
+          const needsWindowTarget = pendingToolExecutionQueue.some(tool => tool.confirmWindowTarget);
+          const scopedWindows = needsWindowTarget ? this.getPinnedScopedGenomeWindows() : [];
+          const allowedWindowIds = new Set(scopedWindows.map(win => win.windowId));
+          const activeWindowId =
+            this.activeTurnTarget?.activeWindowId ||
+            this.workspaceActiveWindowId ||
+            scopedWindows[0]?.windowId ||
+            null;
+          if (needsWindowTarget && !scopedWindows.length) approvalTargetsResolved = false;
           let approved = false;
           if (approvalTargetsResolved) {
             this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('pending', reviewCount));
-            approved = await this.reviewChatToolApproval(pendingToolExecutionQueue, requestAbortController.signal, message);
+            approved = await this.reviewChatToolApproval(
+              pendingToolExecutionQueue,
+              requestAbortController.signal,
+              message,
+              needsWindowTarget ? { scopedWindows, activeWindowId } : undefined
+            );
             this.throwIfConversationAborted(requestAbortController);
-            this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval(approved ? 'approved' : 'declined', reviewCount));
+            if (approved && needsWindowTarget) {
+              for (const tool of pendingToolExecutionQueue) {
+                if (!tool.confirmWindowTarget) continue;
+                const chosenId = typeof tool.parameters?.windowId === 'string' ? tool.parameters.windowId.trim() : '';
+                if (!allowedWindowIds.has(chosenId)) {
+                  approved = false;
+                  approvalTargetsResolved = false;
+                  break;
+                }
+                tool.parameters = { ...(tool.parameters || {}), windowId: chosenId };
+                this.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
+                  parameters: this.cloneToolParameters(tool.parameters),
+                  normalizedParameters: this.normalizeToolParams(tool.tool_name, tool.parameters),
+                });
+              }
+            }
+            this.observeRuntimeReceipt?.(receiptTurnId, receipt =>
+              receipt.approval(
+                approved ? 'approved' : approvalTargetsResolved ? 'declined' : 'unavailable',
+                reviewCount
+              )
+            );
           } else {
             this.throwIfConversationAborted(requestAbortController);
             this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('unavailable', reviewCount));
@@ -7558,8 +7593,19 @@ class ChatManager {
     );
   }
 
-  reviewChatToolApproval(tools, signal, originalMessage) {
-    return chatModules.ToolCallReview.reviewApproval(tools, signal, originalMessage);
+  getPinnedScopedGenomeWindows() {
+    const scopedIds = this.resolveScopedWindowIds();
+    const windows = Array.isArray(this.activeTurnTarget?.windows)
+      ? this.activeTurnTarget.windows
+      : Array.isArray(this.workspaceWindows)
+        ? this.workspaceWindows
+        : [];
+    const byId = new Map(windows.filter(win => win?.windowId && !win.documentKind).map(win => [win.windowId, win]));
+    return scopedIds.map(id => byId.get(id) || { windowId: id });
+  }
+
+  reviewChatToolApproval(tools, signal, originalMessage, options) {
+    return chatModules.ToolCallReview.reviewApproval(tools, signal, originalMessage, options);
   }
 
   hasFullChatAccess() {

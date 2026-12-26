@@ -162,7 +162,8 @@ function createAgentLoopHarness(spec = {}) {
 
   // Replace the dialog's user interaction, not the permission gate. Specific
   // denial behavior is covered below and through the real Electron dialog.
-  cm.reviewChatToolApproval = async pending => approveActions(pending.filter(tool => tool.requiresIntentApproval));
+  cm.reviewChatToolApproval = async (pending, _signal, _originalMessage, options) =>
+    approveActions(pending.filter(tool => tool.requiresIntentApproval), options);
 
   // --- UI seams -------------------------------------------------------------
   cm.addThinkingMessage = () => {};

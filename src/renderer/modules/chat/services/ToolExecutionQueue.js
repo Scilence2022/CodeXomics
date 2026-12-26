@@ -302,10 +302,14 @@ class ToolExecutionQueue {
       if (executionRecord) {
         queuedTool.executionId = executionRecord.id;
       }
-      // Intent review can add a prompt even for reversible UI calls. It never
-      // overrides a permission, policy or budget denial above.
+      // Intent review or multi-genome target confirmation can add a prompt even
+      // for reversible UI calls or Full Access turns. Neither overrides a
+      // permission, policy or budget denial above.
       if (tool.confirmIntent) queuedTool.confirmIntent = true;
-      if (permission === 'ask' || queuedTool.confirmIntent) queuedTool.requiresIntentApproval = true;
+      if (tool.confirmWindowTarget) queuedTool.confirmWindowTarget = true;
+      if (permission === 'ask' || queuedTool.confirmIntent || queuedTool.confirmWindowTarget) {
+        queuedTool.requiresIntentApproval = true;
+      }
       pendingTools.push(queuedTool);
       attempted.push({ tool: queuedTool.tool_name, key, status: 'queued' });
       plannedToolResults.push({
