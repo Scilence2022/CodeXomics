@@ -161,6 +161,21 @@ class ToolGateway {
     return true;
   }
 
+  addWorkspaceTurnTargets(sender, turnId, ids) {
+    const turn = this.workspaceTurns.get(sender);
+    if (!turn || turn.turnId !== turnId) return false;
+    const additions = new Set();
+    for (const id of ids) {
+      const contents = windowOf(this.getWindowRegistry().get(id))?.webContents;
+      if (contents && !turn.targets.has(contents)) additions.add(contents);
+    }
+    for (const call of this.pending.values()) {
+      if (call.cliMutation && additions.has(call.owner)) return false;
+    }
+    for (const contents of additions) turn.targets.add(contents);
+    return true;
+  }
+
   releaseWorkspaceTurn(sender, turnId) {
     const turn = this.workspaceTurns.get(sender);
     if (turn?.turnId === turnId) turn?.release();

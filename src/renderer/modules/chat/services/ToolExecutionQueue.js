@@ -79,6 +79,16 @@ class ToolExecutionQueue {
       return resultData;
     }
 
+    if (result.tool === 'get_skill' && typeof resultData === 'object' && !Array.isArray(resultData)) {
+      return {
+        success: Boolean(resultData.success),
+        skill_id: resultData.skill_id,
+        name: resultData.name,
+        category: resultData.category,
+        ...(Array.isArray(resultData.tools_used) ? { tools_used: resultData.tools_used } : {}),
+      };
+    }
+
     if (typeof chat.sanitizeResultForLLM === 'function') {
       return chat.sanitizeResultForLLM(resultData, result.tool);
     }
