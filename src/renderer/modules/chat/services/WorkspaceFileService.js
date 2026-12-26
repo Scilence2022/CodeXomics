@@ -148,8 +148,9 @@ class WorkspaceFileService {
   }
 
   static _sanitizeMarkdownFileName(rawName, fallbackBase = 'report') {
-    const cleaned = String(rawName || '')
-      .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, ' ')
+    const withoutControlChars = Array.from(String(rawName || ''), ch => (ch.codePointAt(0) < 32 ? ' ' : ch)).join('');
+    const cleaned = withoutControlChars
+      .replace(/[<>:"/\\|?*]+/g, ' ')
       .replace(/\s+/g, '_')
       .replace(/^\.+/, '')
       .replace(/_+/g, '_')
