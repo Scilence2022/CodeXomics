@@ -215,7 +215,6 @@ describe('Project Manager Menu System', () => {
       showFileExtensions: false,
       sidebarVisible: false,
       detailsPanelVisible: true,
-      statsPanelVisible: false,
       compactTreeMode: true,
       simpleMode: true,
       headerVisible: false,
@@ -233,7 +232,6 @@ describe('Project Manager Menu System', () => {
     expect(menu.getMenuItemById('pm-show-extensions').checked).toBe(false);
     expect(menu.getMenuItemById('pm-toggle-sidebar').checked).toBe(false);
     expect(menu.getMenuItemById('pm-toggle-details').checked).toBe(true);
-    expect(menu.getMenuItemById('pm-toggle-stats').checked).toBe(false);
     expect(menu.getMenuItemById('pm-toggle-compact-tree').checked).toBe(true);
     expect(menu.getMenuItemById('pm-toggle-simple-mode').checked).toBe(true);
     expect(menu.getMenuItemById('pm-toggle-header').checked).toBe(false);

@@ -13,7 +13,6 @@ const DEFAULT_PROJECT_MANAGER_MENU_STATE = Object.freeze({
   showFileExtensions: true,
   sidebarVisible: true,
   detailsPanelVisible: false,
-  statsPanelVisible: true,
   compactTreeMode: false,
   simpleMode: false,
   headerVisible: true,
@@ -87,10 +86,6 @@ function normalizeProjectManagerMenuState(rawState = {}) {
       typeof s.detailsPanelVisible === 'boolean'
         ? s.detailsPanelVisible
         : DEFAULT_PROJECT_MANAGER_MENU_STATE.detailsPanelVisible,
-    statsPanelVisible:
-      typeof s.statsPanelVisible === 'boolean'
-        ? s.statsPanelVisible
-        : DEFAULT_PROJECT_MANAGER_MENU_STATE.statsPanelVisible,
     compactTreeMode:
       typeof s.compactTreeMode === 'boolean'
         ? s.compactTreeMode
@@ -135,7 +130,6 @@ function applyProjectManagerMenuState(menu, rawState = {}) {
   setChecked('pm-show-extensions', state.showFileExtensions);
   setChecked('pm-toggle-sidebar', state.sidebarVisible);
   setChecked('pm-toggle-details', state.detailsPanelVisible);
-  setChecked('pm-toggle-stats', state.statsPanelVisible);
   setChecked('pm-toggle-compact-tree', state.compactTreeMode);
   setChecked('pm-toggle-simple-mode', state.simpleMode);
   setChecked('pm-toggle-header', state.headerVisible);
@@ -530,13 +524,6 @@ function buildProjectManagerMenuTemplate(
           accelerator: 'F9',
           checked: state.detailsPanelVisible,
           click: () => send('menu-toggle-details-panel'),
-        },
-        {
-          id: 'pm-toggle-stats',
-          label: 'Show Statistics Panel',
-          type: 'checkbox',
-          checked: state.statsPanelVisible,
-          click: () => send('menu-toggle-stats-panel'),
         },
         {
           id: 'pm-toggle-compact-tree',

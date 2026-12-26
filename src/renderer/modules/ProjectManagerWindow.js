@@ -23,7 +23,6 @@ class ProjectManagerWindow {
     this.ultraCompactMode = false;
     this.headerCollapsed = false;
     this.detailsOpen = false;
-    this.statsVisible = true; // Track statistics panel visibility
     this.currentViewMode = 'grid'; // Add view mode tracking
     this.viewMode = 'grid'; // For compatibility
 
@@ -132,7 +131,6 @@ class ProjectManagerWindow {
       showFileExtensions: this.showFileExtensions !== false,
       sidebarVisible: sidebar?.style ? sidebar.style.display !== 'none' : true,
       detailsPanelVisible: Boolean(this.detailsOpen),
-      statsPanelVisible: Boolean(this.statsVisible),
       compactTreeMode: Boolean(this.compactTreeMode),
       simpleMode: Boolean(this.isCompactMode),
       headerVisible: !this.headerCollapsed,
@@ -991,30 +989,10 @@ class ProjectManagerWindow {
     }
 
     this.updateContentTitle();
-    this.renderProjectStats();
     this.syncToolbarControls();
     this.renderFiles();
     this.updateDetailsPanel();
     this.updateSelectionToolbar();
-  }
-
-  renderProjectStats() {
-    const statsElement = document.getElementById('projectStats');
-    if (!statsElement || !this.currentProject) return;
-    const totalSize = this.currentProject.files.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
-    const stats = [
-      ['folder-open', 'Files in Folder', this.getCurrentFolderFiles().length],
-      ['copy', 'Total Files', this.currentProject.files.length],
-      ['hard-drive', 'Total Size', this.formatFileSize(totalSize)],
-      ['folder', 'Folders', this.currentProject.folders.length],
-    ];
-    statsElement.innerHTML = stats
-      .map(
-        ([icon, label, value]) =>
-          `<div class="stat"><i class="fa-regular fa-${icon}" aria-hidden="true"></i>
-        <span data-i18n-copy>${label}</span><strong>${value}</strong></div>`
-      )
-      .join('');
   }
 
   getImmediateSubfolders(parentPath = this.currentPath) {
@@ -8166,35 +8144,6 @@ FEATURES             Location/Qualifiers
     // Load the saved settings
     if (localStorage.getItem('projectManagerHeaderCollapsed') === 'true') this.toggleHeaderCollapse();
     if (localStorage.getItem('projectManager-detailsPanel') === 'open') this.toggleDetailsPanel();
-    this.loadStatsPanelPreference();
-  }
-
-  /**
-   * Load statistics panel visibility preference from localStorage
-   */
-  loadStatsPanelPreference() {
-    const saved = localStorage.getItem('projectManager-statsPanel');
-    const statsPanel = document.getElementById('projectStats');
-    const toggle = document.getElementById('statsPanelToggle');
-
-    if (saved === 'hidden') {
-      this.statsVisible = false;
-      if (statsPanel) {
-        statsPanel.classList.add('hidden');
-      }
-      if (toggle) {
-        toggle.checked = false;
-      }
-    } else {
-      // Default to visible
-      this.statsVisible = true;
-      if (statsPanel) {
-        statsPanel.classList.remove('hidden');
-      }
-      if (toggle) {
-        toggle.checked = true;
-      }
-    }
   }
 
   updateSelectionInfo() {
@@ -8443,30 +8392,6 @@ FEATURES             Location/Qualifiers
     if (this.detailsOpen) this.renderProjectTimeline().catch(() => {});
     localStorage.setItem('projectManager-detailsPanel', this.detailsOpen ? 'open' : 'closed');
     this.syncMenuState();
-  }
-
-  /**
-   * Toggle statistics panel
-   */
-  toggleStatsPanel() {
-    const statsPanel = document.getElementById('projectStats');
-    const toggle = document.getElementById('statsPanelToggle');
-
-    if (statsPanel && toggle) {
-      this.statsVisible = !this.statsVisible;
-
-      if (this.statsVisible) {
-        statsPanel.classList.remove('hidden');
-      } else {
-        statsPanel.classList.add('hidden');
-      }
-
-      toggle.checked = this.statsVisible;
-
-      // Save preference
-      localStorage.setItem('projectManager-statsPanel', this.statsVisible ? 'visible' : 'hidden');
-      this.syncMenuState();
-    }
   }
 
   /**

@@ -208,7 +208,6 @@ parameters:
     sidebarWidth:
       { type: integer, minimum: 0, description: 'set_view width in pixels. Zero restores automatic sizing.' }
     header: { type: boolean, description: 'set_view header visibility.' }
-    statistics: { type: boolean, description: 'set_view statistics strip visibility.' }
     details: { type: boolean, description: 'set_view details panel visibility.' }
     simpleMode: { type: boolean, description: 'set_view tree-only mode.' }
     treeDensity: { type: string, enum: [normal, compact, ultra], description: 'set_view project tree density.' }

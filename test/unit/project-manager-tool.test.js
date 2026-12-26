@@ -342,7 +342,6 @@ describe('Project Manager tool actions on the live GUI model', () => {
       view: 'details',
       sortBy: 'size',
       details: true,
-      statistics: false,
       treeDensity: 'ultra',
       query: 'a',
       header: false,

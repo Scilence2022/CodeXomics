@@ -233,7 +233,6 @@ const allowedListenChannels = [
   'menu-toggle-file-extensions',
   'menu-toggle-sidebar',
   'menu-toggle-details-panel',
-  'menu-toggle-stats-panel',
   'menu-toggle-compact-tree',
   'menu-toggle-simple-mode',
   'menu-toggle-header',

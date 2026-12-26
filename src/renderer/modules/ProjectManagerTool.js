@@ -139,7 +139,6 @@ class ProjectManagerTool {
       sidebar: sidebar.style.display !== 'none',
       sidebarWidth: parseInt(sidebar.style.width, 10) || 0,
       header: !m.headerCollapsed,
-      statistics: m.statsVisible,
       details: m.detailsOpen,
       simpleMode: m.isCompactMode,
       treeDensity: m.ultraCompactMode ? 'ultra' : m.compactTreeMode ? 'compact' : 'normal',
@@ -158,7 +157,6 @@ class ProjectManagerTool {
     if (input.simpleMode && !m.isCompactMode) m.toggleCompactMode();
     if (input.header !== undefined && input.header === m.headerCollapsed) m.toggleHeaderCollapse();
     if (input.details !== undefined && input.details !== m.detailsOpen) m.toggleDetailsPanel();
-    if (input.statistics !== undefined && input.statistics !== m.statsVisible) m.toggleStatsPanel();
     if (input.treeDensity) {
       if ((input.treeDensity !== 'normal') !== m.compactTreeMode) m.toggleCompactTreeMode();
       if ((input.treeDensity === 'ultra') !== m.ultraCompactMode) m.toggleUltraCompactMode();

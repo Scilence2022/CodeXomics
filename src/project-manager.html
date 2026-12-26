@@ -95,14 +95,6 @@
           />Compact View</label
         >
         <label data-i18n-copy
-          ><input
-            type="checkbox"
-            id="statsPanelToggle"
-            checked
-            onchange="projectManagerWindow.toggleStatsPanel()"
-          />Statistics</label
-        >
-        <label data-i18n-copy
           ><input type="checkbox" id="detailsPanelToggle" onchange="projectManagerWindow.toggleDetailsPanel()" />Details
           Panel<kbd>F9</kbd></label
         >
@@ -181,9 +173,6 @@
         <div id="projectContent" style="display: none">
           <div class="content-header">
             <nav id="contentTitle"></nav>
-            <button class="btn" id="projectChatsBtn" onclick="projectManagerWindow.openProjectChats()" data-i18n-copy>
-              <i class="fa-regular fa-comments" aria-hidden="true"></i>Chats
-            </button>
             <button
               class="btn"
               onclick="projectManagerWindow.createFolder()"
@@ -197,7 +186,6 @@
               <i class="fa-solid fa-file-import" aria-hidden="true"></i>Add Files
             </button>
           </div>
-          <div id="projectStats"></div>
           <div class="toolbar">
             <div class="search-group">
               <label class="search">
@@ -1742,10 +1730,6 @@
 
           ipcRenderer.on('menu-toggle-details-panel', () => {
             if (projectManagerWindow) projectManagerWindow.toggleDetailsPanel();
-          });
-
-          ipcRenderer.on('menu-toggle-stats-panel', () => {
-            if (projectManagerWindow) projectManagerWindow.toggleStatsPanel();
           });
 
           ipcRenderer.on('menu-toggle-compact-tree', () => {
