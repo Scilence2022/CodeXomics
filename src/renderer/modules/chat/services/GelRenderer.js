@@ -5,11 +5,24 @@ class GelRenderer {
   constructor(container, onDisplayChange) {
     this.onDisplayChange = onDisplayChange;
     this.colorSchemes = {
-      ethidium_bromide: { name: 'Ethidium Bromide', rgb: '255, 117, 68' },
-      gel_red: { name: 'Gel Red', rgb: '255, 77, 106' },
-      sybr_safe: { name: 'SYBR Safe', rgb: '102, 238, 159' },
-      methylene_blue: { name: 'Methylene Blue', rgb: '113, 160, 255' },
-      uv_default: { name: 'UV Default', rgb: '182, 146, 255' },
+      gel_green: { name: 'GelGreen', rgb: '82, 255, 108', group: 'Green fluorescence' },
+      sybr_green_i: { name: 'SYBR Green I', rgb: '136, 255, 59', group: 'Green fluorescence' },
+      sybr_green_ii: { name: 'SYBR Green II', rgb: '65, 245, 141', group: 'Green fluorescence' },
+      sybr_safe: { name: 'SYBR Safe', rgb: '102, 238, 159', group: 'Green fluorescence' },
+      midori_green_advance: { name: 'MIDORI Green Advance', rgb: '164, 251, 80', group: 'Green fluorescence' },
+      midori_green_direct: { name: 'MIDORI Green Direct', rgb: '123, 240, 87', group: 'Green fluorescence' },
+      gelstar: { name: 'GelStar', rgb: '183, 247, 92', group: 'Green fluorescence' },
+      diamond: { name: 'Diamond Nucleic Acid Dye', rgb: '110, 255, 126', group: 'Green fluorescence' },
+      safeview_classic: { name: 'SafeView Classic', rgb: '94, 233, 106', group: 'Green fluorescence' },
+      sybr_gold: { name: 'SYBR Gold', rgb: '232, 250, 79', group: 'Yellow, orange and red fluorescence' },
+      ethidium_bromide: { name: 'Ethidium Bromide', rgb: '255, 117, 68', group: 'Yellow, orange and red fluorescence' },
+      gel_red: { name: 'GelRed', rgb: '255, 77, 106', group: 'Yellow, orange and red fluorescence' },
+      methylene_blue: { name: 'Methylene Blue', rgb: '113, 160, 255', group: 'Visible stains' },
+      fast_blast: { name: 'Fast Blast', rgb: '86, 195, 255', group: 'Visible stains' },
+      dnazure: { name: 'DNAzure 2.0', rgb: '80, 153, 246', group: 'Visible stains' },
+      crystal_violet: { name: 'Crystal Violet', rgb: '166, 115, 255', group: 'Visible stains' },
+      uv_default: { name: 'UV Default', rgb: '182, 146, 255', group: 'Display modes' },
+      grayscale: { name: 'Grayscale', rgb: '245, 247, 250', group: 'Display modes' },
     };
     this.statusLabels = {
       in_gel: 'In gel',
@@ -181,14 +194,20 @@ class GelRenderer {
     this.fields['image-controls'].hidden = !this.ctx;
 
     this.scheme = this.fields.scheme;
-    this.scheme.replaceChildren(
-      ...Object.entries(this.colorSchemes).map(([value, { name }]) => {
-        const option = new Option(name, value);
-        option.dataset.i18nCopy = '';
-        return option;
-      })
-    );
+    const groups = new Map();
+    for (const [value, { name, group }] of Object.entries(this.colorSchemes)) {
+      if (!groups.has(group)) groups.set(group, document.createElement('optgroup'));
+      const option = new Option(name, value);
+      option.dataset.i18nCopy = '';
+      groups.get(group).append(option);
+    }
+    const translateGroups = () => {
+      for (const [name, group] of groups) group.label = this._copy(name);
+    };
+    translateGroups();
+    this.scheme.replaceChildren(...groups.values());
     window.addEventListener('app-language-changed', () => {
+      translateGroups();
       if (this.result && container.isConnected) this._updateImage();
     });
     const updateDisplay = () => {
@@ -384,6 +403,7 @@ class GelRenderer {
   }
 
   _updateImage() {
+    this.fields.swatch.style.backgroundColor = `rgb(${this.colorSchemes[this.scheme.value].rgb})`;
     const selected = this.sizes.get(this.selectedSize);
     this.fields.clear.hidden = !selected;
     if (selected) {
@@ -502,7 +522,7 @@ class GelRenderer {
     const { ctx, layout } = this;
     const { width, height, well, start, front, footerY } = layout;
     const showLadder = this.fields.ladder.checked;
-    const { rgb } = this.colorSchemes[this.scheme.value];
+    const { name, rgb } = this.colorSchemes[this.scheme.value];
     const sampleLanes = this._getSampleLanes();
     const totalLanes = (showLadder ? 1 : 0) + sampleLanes.length;
     const { gelLeft, gelRight, plotWidth } = this._getGelBounds(totalLanes);
@@ -562,7 +582,14 @@ class GelRenderer {
     if (!showLadder) ctx.fillText(this._copy('Well'), gelLeft - 10, start - 11);
     ctx.fillText(this._copy('Front'), gelLeft - 10, front);
     const concentration = this.result.gelPercentage;
-    ctx.fillText(this._copy('{{percent}}% agarose', { percent: concentration }), gelRight, footerY);
+    const agarose = this._copy('{{percent}}% agarose', { percent: concentration });
+    ctx.fillText(agarose, gelRight, footerY);
+    const available = plotWidth - this._measureTextWidth(agarose) - 12;
+    if (available > 30) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = `rgb(${rgb})`;
+      ctx.fillText(this._truncateText(this._copy(name), available), gelLeft, footerY);
+    }
   }
 
   _drawLane({ x, width, maxLabelWidth }, label) {
