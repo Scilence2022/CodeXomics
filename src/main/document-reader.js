@@ -1187,6 +1187,7 @@ const INTERNAL_DOCUMENT_LABELS = Object.freeze({
   enzymes: 'Enzyme panel',
   research: 'Research workbench',
   knowledge: 'Knowledge Base',
+  protocol: 'Protocol Manager',
   project: 'Project Manager',
   circos: 'Circos viewer',
 });

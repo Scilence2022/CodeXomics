@@ -1420,8 +1420,9 @@ class ConfigManager {
   /**
    * Add chat message to history
    */
-  addChatMessage(message, sender, timestamp = null, isError = false) {
+  addChatMessage(message, sender, timestamp = null, isError = false, protocolReferences = []) {
     const chatMessage = {
+      ...(protocolReferences.length ? { metadata: { protocolReferences } } : {}),
       ...(isError ? { type: 'error' } : {}),
       message,
       sender,

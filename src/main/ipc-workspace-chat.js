@@ -14,6 +14,7 @@ const {
   getProjectGenomeEntries,
 } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
+const { isSafeProtocolId } = require('../shared/protocol-schema');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const workspaceHostManager = require('./workspace-host-manager');
@@ -436,6 +437,42 @@ function registerWorkspaceChatIpcHandlers({
     return { kind, text, windowId, loadId };
   });
 
+  // A selection is UI-only. Keep it off the shared window inventory and turn snapshots.
+  const protocolSelections = new WeakMap();
+  const protocolDrafts = new WeakMap();
+  ipcMain.handle('workspace-chat:protocol', (event, { action, protocolId } = {}) => {
+    const doc = workspaceHostManager
+      .getToolDocuments()
+      .find(item => item.kind === 'protocol' && item.webContents === event.sender);
+    const host = doc?.workspace;
+    if (
+      !host ||
+      host.documents.get(doc.id) !== doc ||
+      !(isSafeProtocolId(protocolId) || (action === 'select' && protocolId === null))
+    ) {
+      return { success: false, error: 'Invalid workspace protocol reference.' };
+    }
+    if (action === 'select') {
+      protocolSelections.set(doc, protocolId);
+      if (host.agentReady && host.activeDocumentId === doc.id) {
+        host.chatView.webContents.send('workspace-chat:windows-updated');
+      }
+      return { success: true };
+    }
+    if (action !== 'ask' || host.activeDocumentId !== doc.id || protocolSelections.get(doc) !== protocolId) {
+      return { success: false, error: 'Select the protocol again before asking AI.' };
+    }
+    const opened = workspaceHostManager.setWorkspaceChatVisible(host, true, { focus: true });
+    if (!opened.success) return opened;
+    const chat = host.chatView.webContents;
+    if (host.agentReady) chat.send('workspace-chat:protocol-draft', protocolId);
+    else {
+      if (!protocolDrafts.has(chat)) protocolDrafts.set(chat, new Set());
+      protocolDrafts.get(chat).add(protocolId);
+    }
+    return { success: true };
+  });
+
   ipcMain.handle('workspace-chat:agent-ready', event => {
     const host = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
     if (!host) return false;
@@ -443,6 +480,8 @@ function registerWorkspaceChatIpcHandlers({
     for (const item of deliveries.values()) if (item.recipient === event.sender) item.notify();
     for (const draft of host.pendingCitations || []) event.sender.send('workspace-chat:citation', draft);
     host.pendingCitations = [];
+    for (const id of protocolDrafts.get(event.sender) || []) event.sender.send('workspace-chat:protocol-draft', id);
+    protocolDrafts.delete(event.sender);
     notifyWindowsUpdated();
     return true;
   });
@@ -691,6 +730,11 @@ function registerWorkspaceChatIpcHandlers({
 
   ipcMain.handle('workspace-chat:get-state', async event => {
     const state = buildWorkspaceState(event);
+    const host = workspaceHostManager.getWorkspaceForChatWebContents?.(event.sender);
+    const doc = host?.documents?.get(host.activeDocumentId);
+    if (doc?.kind === 'protocol' && state.activeContext?.contextId === doc.contextId) {
+      state.activeProtocolId = protocolSelections.get(doc) || null;
+    }
     // Queue drawer requests until a newly created chat has installed its listeners.
     const projectId = pendingProjects.get(event.sender);
     pendingProjects.delete(event.sender);
