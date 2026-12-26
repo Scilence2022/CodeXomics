@@ -332,120 +332,135 @@
               </button>
             </div>
           </div>
-          <div
-            class="selection-action-bar"
-            id="selectionActionBar"
-            role="toolbar"
-            aria-label="Selected file actions"
-            hidden
-          >
-            <label class="selection-master-check">
-              <input
-                type="checkbox"
-                id="selectAllCheckbox"
-                onchange="projectManagerWindow.toggleSelectAllVisible(this.checked)"
-                aria-label="Select all visible files"
-                data-i18n-copy-attrs="aria-label"
-              />
-              <span id="selectionBarSummary" data-i18n-copy>0 selected</span>
-            </label>
-            <div class="selection-bar-actions">
-              <button
-                class="btn btn-sm"
-                id="selectionMoveBtn"
-                onclick="projectManagerWindow.showBatchMoveDialog()"
-                title="Move selected files to folder"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-solid fa-folder-tree" aria-hidden="true"></i><span data-i18n-copy>Move</span>
-              </button>
-              <button
-                class="btn btn-sm"
-                id="selectionOpenBtn"
-                onclick="projectManagerWindow.openSelectedFiles()"
-                title="Open selected files in GenomeExplorer"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i
-                ><span data-i18n-copy>Open</span>
-              </button>
-              <button
-                class="btn btn-sm"
-                id="selectionCopyBtn"
-                onclick="projectManagerWindow.copySelectedFiles()"
-                title="Copy selected files (Ctrl/Cmd+C)"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-regular fa-copy" aria-hidden="true"></i><span data-i18n-copy>Copy</span>
-              </button>
-              <button
-                class="btn btn-sm"
-                id="selectionCutBtn"
-                onclick="projectManagerWindow.cutSelectedFiles()"
-                title="Cut selected files (Ctrl/Cmd+X)"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-solid fa-scissors" aria-hidden="true"></i><span data-i18n-copy>Cut</span>
-              </button>
-              <button
-                class="btn btn-sm"
-                id="selectionDuplicateBtn"
-                onclick="projectManagerWindow.duplicateSelectedFiles()"
-                title="Duplicate selected files"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-regular fa-clone" aria-hidden="true"></i><span data-i18n-copy>Duplicate</span>
-              </button>
-              <button
-                class="btn btn-sm"
-                id="selectionRenameBtn"
-                onclick="projectManagerWindow.renameSelectedFiles()"
-                title="Rename selected files (F2)"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-solid fa-pen" aria-hidden="true"></i><span data-i18n-copy>Rename</span>
-              </button>
-              <button
-                class="btn btn-sm btn-danger-outline"
-                id="selectionDeleteBtn"
-                onclick="projectManagerWindow.deleteSelectedFiles()"
-                title="Delete selected files (Delete)"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span data-i18n-copy>Delete</span>
-              </button>
-            </div>
-            <div class="selection-bar-meta">
-              <button
-                class="btn btn-sm"
-                id="selectionInvertBtn"
-                onclick="projectManagerWindow.invertSelection()"
-                title="Invert selection in current view"
-                data-i18n-copy-attrs="title"
-                data-i18n-copy
-              >
-                Invert
-              </button>
-              <button
-                class="icon-btn"
-                id="selectionCloseBtn"
-                onclick="projectManagerWindow.exitSelectionMode()"
-                title="Clear selection (Esc)"
-                data-i18n-copy-attrs="title"
-              >
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
           <div class="content-body">
-            <div id="fileViewContainer">
-              <div class="file-grid" id="fileGrid"></div>
-              <div class="file-list" id="fileList" style="display: none"></div>
-              <div class="file-details" id="fileDetails" style="display: none"></div>
+            <div class="file-view-pane">
+              <div id="fileViewContainer">
+                <div class="file-grid" id="fileGrid"></div>
+                <div class="file-list" id="fileList" style="display: none"></div>
+                <div class="file-details" id="fileDetails" style="display: none"></div>
+              </div>
+              <div
+                class="selection-action-bar"
+                id="selectionActionBar"
+                role="toolbar"
+                aria-label="Selected file actions"
+                hidden
+              >
+                <label class="selection-master-check">
+                  <input
+                    type="checkbox"
+                    id="selectAllCheckbox"
+                    onchange="projectManagerWindow.toggleSelectAllVisible(this.checked)"
+                    aria-label="Select all visible files"
+                    data-i18n-copy-attrs="aria-label"
+                  />
+                  <span id="selectionBarSummary" data-i18n-copy>0 selected</span>
+                </label>
+                <div class="selection-bar-actions">
+                  <button
+                    class="btn btn-sm"
+                    id="selectionMoveBtn"
+                    onclick="projectManagerWindow.showBatchMoveDialog()"
+                    title="Move selected files to folder"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fa-solid fa-folder-tree" aria-hidden="true"></i><span data-i18n-copy>Move</span>
+                  </button>
+                  <button
+                    class="btn btn-sm"
+                    id="selectionOpenBtn"
+                    onclick="projectManagerWindow.openSelectedFiles()"
+                    title="Open selected files in GenomeExplorer"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i
+                    ><span data-i18n-copy>Open</span>
+                  </button>
+                  <button
+                    class="btn btn-sm"
+                    id="selectionCopyBtn"
+                    onclick="projectManagerWindow.copySelectedFiles()"
+                    title="Copy selected files (Ctrl/Cmd+C)"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fa-regular fa-copy" aria-hidden="true"></i><span data-i18n-copy>Copy</span>
+                  </button>
+                  <button
+                    class="btn btn-sm"
+                    id="selectionCutBtn"
+                    onclick="projectManagerWindow.cutSelectedFiles()"
+                    title="Cut selected files (Ctrl/Cmd+X)"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fa-solid fa-scissors" aria-hidden="true"></i><span data-i18n-copy>Cut</span>
+                  </button>
+                  <button
+                    class="btn btn-sm"
+                    id="selectionDuplicateBtn"
+                    onclick="projectManagerWindow.duplicateSelectedFiles()"
+                    title="Duplicate selected files"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fa-regular fa-clone" aria-hidden="true"></i><span data-i18n-copy>Duplicate</span>
+                  </button>
+                  <button
+                    class="btn btn-sm"
+                    id="selectionRenameBtn"
+                    onclick="projectManagerWindow.renameSelectedFiles()"
+                    title="Rename selected files (F2)"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fa-solid fa-pen" aria-hidden="true"></i><span data-i18n-copy>Rename</span>
+                  </button>
+                  <button
+                    class="btn btn-sm btn-danger-outline"
+                    id="selectionDeleteBtn"
+                    onclick="projectManagerWindow.deleteSelectedFiles()"
+                    title="Delete selected files (Delete)"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fa-regular fa-trash-can" aria-hidden="true"></i><span data-i18n-copy>Delete</span>
+                  </button>
+                </div>
+                <div class="selection-bar-meta">
+                  <button
+                    class="btn btn-sm"
+                    id="selectionInvertBtn"
+                    onclick="projectManagerWindow.invertSelection()"
+                    title="Invert selection in current view"
+                    data-i18n-copy-attrs="title"
+                    data-i18n-copy
+                  >
+                    Invert
+                  </button>
+                  <button
+                    class="icon-btn"
+                    id="selectionCloseBtn"
+                    onclick="projectManagerWindow.exitSelectionMode()"
+                    title="Clear selection (Esc)"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
             </div>
+            <div
+              class="details-splitter"
+              id="detailsSplitter"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize details panel"
+              data-i18n-copy-attrs="aria-label"
+              tabindex="0"
+              hidden
+            ></div>
             <aside class="details-panel" id="detailsPanel" hidden>
               <div class="details-header">
-                <h3 data-i18n-copy>Details Panel</h3>
+                <div class="details-header-title">
+                  <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                  <h3 data-i18n-copy>Details Panel</h3>
+                </div>
                 <button
                   class="icon-btn"
                   onclick="projectManagerWindow.toggleDetailsPanel()"
@@ -455,71 +470,169 @@
                   <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                 </button>
               </div>
-              <section>
-                <h4 data-i18n-copy>Selection Info</h4>
-                <div id="selectionInfo"></div>
-                <div class="quick-actions">
-                  <button class="btn" onclick="projectManagerWindow.selectAllFiles()" data-i18n-copy>Select All</button>
-                  <button class="btn" onclick="projectManagerWindow.clearSelection()" data-i18n-copy>
-                    Clear Selection
+              <div class="details-sections">
+                <section class="details-section" data-section-id="selection">
+                  <button
+                    type="button"
+                    class="details-section-toggle"
+                    aria-expanded="true"
+                    onclick="projectManagerWindow.toggleDetailsSection('selection')"
+                  >
+                    <i class="fa-regular fa-square-check details-section-icon" aria-hidden="true"></i>
+                    <h4 data-i18n-copy>Selection Info</h4>
+                    <span class="details-section-badge" id="selectionCountBadge" hidden>0</span>
+                    <i class="fa-solid fa-chevron-down details-section-chevron" aria-hidden="true"></i>
                   </button>
-                </div>
-              </section>
-              <section>
-                <h4 data-i18n-copy>Project Statistics</h4>
-                <dl>
-                  <dt data-i18n-copy>Total Files</dt>
-                  <dd id="totalFilesCount"></dd>
-                  <dt data-i18n-copy>Total Size</dt>
-                  <dd id="totalSizeValue"></dd>
-                  <dt data-i18n-copy>File Types</dt>
-                  <dd id="fileTypesCount"></dd>
-                </dl>
-                <dl id="fileTypeDistribution"></dl>
-                <button class="btn" onclick="projectManagerWindow.analyzeProject()" data-i18n-copy>
-                  Analyze Project
-                </button>
-              </section>
-              <section id="projectKnowledgeSection">
-                <h4 data-i18n-copy>Project Knowledge Base</h4>
-                <div style="display: flex; gap: 6px; margin-bottom: 6px">
-                  <input
-                    type="search"
-                    id="projectKnowledgeSearchInput"
-                    class="form-input"
-                    style="flex: 1; font-size: 12px"
-                    placeholder="Search project knowledge..."
-                    data-i18n-copy-attrs="placeholder"
-                  />
-                </div>
-                <div id="projectKnowledgeList" style="max-height: 220px; overflow-y: auto"></div>
-                <div class="quick-actions" style="margin-top: 8px">
-                  <button class="btn" onclick="projectManagerWindow.openProjectKnowledgeManager()" data-i18n-copy>
-                    Open Knowledge Base
+                  <div class="details-section-body">
+                    <div id="selectionInfo"></div>
+                    <div class="quick-actions details-action-row">
+                      <button class="btn btn-sm" onclick="projectManagerWindow.selectAllFiles()" data-i18n-copy>
+                        <i class="fa-solid fa-check-double" aria-hidden="true"></i>Select All
+                      </button>
+                      <button
+                        class="btn btn-sm"
+                        id="detailsClearSelectionBtn"
+                        onclick="projectManagerWindow.clearSelection()"
+                        data-i18n-copy
+                      >
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>Clear Selection
+                      </button>
+                    </div>
+                  </div>
+                </section>
+                <section class="details-section" data-section-id="statistics">
+                  <button
+                    type="button"
+                    class="details-section-toggle"
+                    aria-expanded="true"
+                    onclick="projectManagerWindow.toggleDetailsSection('statistics')"
+                  >
+                    <i class="fa-solid fa-chart-simple details-section-icon" aria-hidden="true"></i>
+                    <h4 data-i18n-copy>Project Statistics</h4>
+                    <i class="fa-solid fa-chevron-down details-section-chevron" aria-hidden="true"></i>
                   </button>
-                  <button class="btn" onclick="projectManagerWindow.syncProjectKnowledgeFolderFromUI()" data-i18n-copy>
-                    Sync Folder
+                  <div class="details-section-body">
+                    <dl class="details-kpi-grid">
+                      <div class="details-kpi-tile">
+                        <dt data-i18n-copy>Total Files</dt>
+                        <dd id="totalFilesCount"></dd>
+                      </div>
+                      <div class="details-kpi-tile">
+                        <dt data-i18n-copy>Total Size</dt>
+                        <dd id="totalSizeValue"></dd>
+                      </div>
+                      <div class="details-kpi-tile">
+                        <dt data-i18n-copy>File Types</dt>
+                        <dd id="fileTypesCount"></dd>
+                      </div>
+                    </dl>
+                    <dl id="fileTypeDistribution" class="details-type-dist"></dl>
+                    <button
+                      class="btn btn-sm details-btn-full"
+                      onclick="projectManagerWindow.analyzeProject()"
+                      data-i18n-copy
+                    >
+                      <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>Analyze Project
+                    </button>
+                  </div>
+                </section>
+                <section class="details-section" id="projectKnowledgeSection" data-section-id="knowledge">
+                  <button
+                    type="button"
+                    class="details-section-toggle"
+                    aria-expanded="true"
+                    onclick="projectManagerWindow.toggleDetailsSection('knowledge')"
+                  >
+                    <i class="fa-solid fa-book-open details-section-icon" aria-hidden="true"></i>
+                    <h4 data-i18n-copy>Project Knowledge Base</h4>
+                    <span class="details-section-badge" id="projectKnowledgeCount" hidden>0</span>
+                    <i class="fa-solid fa-chevron-down details-section-chevron" aria-hidden="true"></i>
                   </button>
-                </div>
-              </section>
-              <section id="projectTimelineSection">
-                <h4 data-i18n-copy>Research Timeline</h4>
-                <div id="projectTimelineList"></div>
-                <div class="quick-actions" style="margin-top: 8px">
-                  <button class="btn" onclick="projectManagerWindow.openRevisionHistoryModal()" data-i18n-copy>
-                    Revision History
+                  <div class="details-section-body">
+                    <label class="details-search">
+                      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                      <input
+                        type="search"
+                        id="projectKnowledgeSearchInput"
+                        class="details-search-input"
+                        placeholder="Search project knowledge..."
+                        aria-label="Search project knowledge..."
+                        data-i18n-copy-attrs="placeholder aria-label"
+                      />
+                    </label>
+                    <div id="projectKnowledgeList" class="details-kb-list"></div>
+                    <div class="quick-actions details-action-grid">
+                      <button
+                        class="btn btn-sm"
+                        onclick="projectManagerWindow.openProjectKnowledgeManager()"
+                        data-i18n-copy
+                      >
+                        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>Open Knowledge Base
+                      </button>
+                      <button
+                        class="btn btn-sm"
+                        onclick="projectManagerWindow.syncProjectKnowledgeFolderFromUI()"
+                        data-i18n-copy
+                      >
+                        <i class="fa-solid fa-rotate" aria-hidden="true"></i>Sync Folder
+                      </button>
+                    </div>
+                  </div>
+                </section>
+                <section class="details-section" id="projectTimelineSection" data-section-id="timeline">
+                  <button
+                    type="button"
+                    class="details-section-toggle"
+                    aria-expanded="true"
+                    onclick="projectManagerWindow.toggleDetailsSection('timeline')"
+                  >
+                    <i class="fa-solid fa-timeline details-section-icon" aria-hidden="true"></i>
+                    <h4 data-i18n-copy>Research Timeline</h4>
+                    <span class="details-section-badge" id="projectTimelineCount" hidden>0</span>
+                    <i class="fa-solid fa-chevron-down details-section-chevron" aria-hidden="true"></i>
                   </button>
-                  <button class="btn" onclick="projectManagerWindow.openProjectHistoryModal()" data-i18n-copy>
-                    Linked History
-                  </button>
-                  <button class="btn" onclick="projectManagerWindow.openNotebookAssociationsModal()" data-i18n-copy>
-                    Local Notebook Associations
-                  </button>
-                  <button class="btn" onclick="projectManagerWindow.exportHandoffBundleFromUI()" data-i18n-copy>
-                    Export Handoff Bundle
-                  </button>
-                </div>
-              </section>
+                  <div class="details-section-body">
+                    <div
+                      class="details-timeline-filters"
+                      id="projectTimelineFilters"
+                      role="tablist"
+                      aria-label="Filter research timeline"
+                      hidden
+                    ></div>
+                    <div id="projectTimelineList" class="details-timeline-container"></div>
+                    <div class="quick-actions details-action-grid">
+                      <button
+                        class="btn btn-sm"
+                        onclick="projectManagerWindow.openRevisionHistoryModal()"
+                        data-i18n-copy
+                      >
+                        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Revision History
+                      </button>
+                      <button
+                        class="btn btn-sm"
+                        onclick="projectManagerWindow.openProjectHistoryModal()"
+                        data-i18n-copy
+                      >
+                        <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>Linked History
+                      </button>
+                      <button
+                        class="btn btn-sm"
+                        onclick="projectManagerWindow.openNotebookAssociationsModal()"
+                        data-i18n-copy
+                      >
+                        <i class="fa-regular fa-note-sticky" aria-hidden="true"></i>Local Notebook Associations
+                      </button>
+                      <button
+                        class="btn btn-sm"
+                        onclick="projectManagerWindow.exportHandoffBundleFromUI()"
+                        data-i18n-copy
+                      >
+                        <i class="fa-solid fa-box-archive" aria-hidden="true"></i>Export Handoff Bundle
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              </div>
             </aside>
           </div>
         </div>
