@@ -414,7 +414,11 @@ _The ChatBox can drive analyses such as AlphaFold structure lookup, opening an i
 
 #### Workspace AI context and scope
 
-Workspace AI separates the active tab from the scope used for a request. Choose **Active**, **Selected**, or **All** in the workspace scope bar. Active means the visible tab, not a previously visible genome hidden behind a document. Selected means the explicitly selected tab identities; an empty or missing selection is not silently replaced by another tab. All deliberately includes the eligible open contexts. A request keeps its captured scope; changing focus does not redirect an already submitted request.
+User conversations are unified in **Workspace Chat**, while each live genome tab runs its own isolated tool executor. On startup, Workspace AI defaults to the most recently worked project.
+
+Workspace AI separates the active tab from the scope used for a request. Choose **Active**, **Selected**, or **All** in the workspace scope bar (hover the scope icon for scope help). Active means the visible tab — including open **Markdown report tabs**, which ChatBox can read and write (`read_document`, `view_markdown_file`, `write_markdown_file`) — not a previously visible genome hidden behind another document. Selected means the explicitly selected tab identities; an empty or missing selection is not silently replaced by another tab. All deliberately includes the eligible open contexts. A request keeps its captured scope; changing focus does not redirect an already submitted request, while genomes opened mid-turn can be adopted into the active turn when needed.
+
+Type `@` (or click **+**) in the Workspace Chat input to reference **wet-lab protocols** from the [Protocol Manager](PROTOCOL_MANAGER.md) or **linked project files**. References pass only whitelisted bibliographic/catalog metadata and never change your lab preset or workspace scope.
 
 The scope bar differentiates an unqueried context, an unavailable context, a tab outside the selected scope, and an actual verified result (including a verified empty result). An unknown count is not zero. Opening a document or internal tool does not imply access to the associated genome; the owner reference is informational, not a permission grant.
 
@@ -424,7 +428,7 @@ Internal workbenches (including Project Manager, Knowledge Base, Research, Molec
 
 #### Progress and execution evidence
 
-Workspace AI and ChatBox show the observed request lifecycle separately from the conversational answer. The workflow summary distinguishes requests in progress, pending approval, blocked, cancelled, failed, ended and unknown outcomes. Its separate Request outcome field uses the same fixed vocabulary as the local debug report. A known incomplete response or unverified requested action is distinguished from an unknown termination; the underlying recorded state remains unchanged. Approval, individual tool-reported success and an overall request outcome have separate labels. A completed request or successful tool receipt is not a scientific validation or proof that the user's overall objective was achieved. The panel distinguishes tool/skill/plugin and agent-related records using the existing execution ledger, without exposing private inputs, result payloads or model reasoning. It does not change tool availability, permissions, scope, agent configuration or dispatch behavior.
+Workspace AI and ChatBox show the observed request lifecycle separately from the conversational answer. Workflow progress starts collapsed by default with aspect status blocks, and **Active Tasks** dock at the bottom of the chat panel. Tool approval dialogs remain visible until you explicitly approve or cancel them. The workflow summary distinguishes requests in progress, pending approval, blocked, cancelled, failed, ended and unknown outcomes. Its separate Request outcome field uses the same fixed vocabulary as the local debug report. A known incomplete response or unverified requested action is distinguished from an unknown termination; the underlying recorded state remains unchanged. Approval, individual tool-reported success and an overall request outcome have separate labels. A completed request or successful tool receipt is not a scientific validation or proof that the user's overall objective was achieved. The panel distinguishes tool/skill/plugin and agent-related records using the existing execution ledger, without exposing private inputs, result payloads or model reasoning. It does not change tool availability, permissions, scope, agent configuration or dispatch behavior.
 
 Review requested changes through the existing ChatBox approval dialog; use the existing Stop control to cancel a running request. A stopped request does not establish that previous operations were undone, and the panel does not automatically retry, resume or run tasks. The summary is local to the current conversation and current request; changing conversations clears the in-memory receipt. Historical chat and existing stored activity are unchanged.
 
@@ -566,7 +570,7 @@ The conversation also keeps a detailed status message for each run, updated in p
 
 ## External Tools
 
-For NVIDIA arc/evo2-40b sequence generation, see the [Evo 2 DNA Generation guide](EVO2.md). Open it from **Tools → Evo 2 DNA Generation**.
+External web tools open inside **workspace reader tabs** alongside your genomes and reports. For NVIDIA arc/evo2-40b sequence generation, see the [Evo 2 DNA Generation guide](EVO2.md) (**Tools → Evo 2 DNA Generation**). For closed-loop molecular cloning and wet-lab kit protocols, see [Autonomous Molecular Cloning](MOLECULAR_CLONING.md) and [Protocol Manager](PROTOCOL_MANAGER.md).
 
 CodeXomics integrates with several powerful external tools.
 

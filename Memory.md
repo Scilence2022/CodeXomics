@@ -38,6 +38,9 @@ Core entry points:
   - `tool-gateway.js` - the one main-process path into a genome window (MCP and CLI).
   - `cli-control-server.js` - the CLI's local socket; starts with the app.
   - `cli-console.js` - the in-app Command Line window.
+  - `protocol-registry-service.js` - main-process registry for built-in and user wet-lab protocols (`src/data/protocols/` + `<userData>/protocols/`).
+  - `skill-registry-service.js`, `skill-experiment-catalog.js` - main-process Agent Skills and read-only experiment catalog indexing/parsing.
+  - `ipc-workspace-chat.js`, `workspace-host-manager.js`, `workspace-projects.js` - unified Workspace Chat, multi-tab workspace host, and project catalog coordination.
 - `src/cli/` - the `codexomics` client (`codexomics-cli.js`) and command-line tokenizer; `bin/codexomics.js` is the entry point.
 - `src/shared/` - modules shared by main, renderer and CLI (`tool-side-effects.js`, `cli-control-paths.js`, …).
 - `src/renderer/modules/` - Renderer application logic.
@@ -54,7 +57,11 @@ Core entry points:
 - `src/renderer/modules/chat/`
   - `constants/ToolNames.js` - central tool-name constants.
   - `constants/DefaultSettings.js` - default app/LLM settings.
-  - `services/` - extracted services for tool execution, context, files, annotations, protein, BLAST, genome analysis, UI, tasks, and primer/digest/gel logic.
+  - `services/` - extracted services for tool execution (`ToolExecutionService`, `GenomeToolExecutor`), workspace conversations (`WorkspaceConversation`, `WorkspaceProtocolReferences`, `WorkspaceFileService`), context, files, annotations, protein, BLAST, genome analysis, cloning (`CloningService`), protocols (`ProtocolService`), UI, tasks, and primer/digest/gel logic.
+- `src/renderer/modules/cloning/` - closed-loop molecular cloning planner, 6-gate verifier, refiner, artifact store, and bench protocol/report generator.
+- `src/renderer/modules/protocol/` - deterministic `ProtocolRecipeEvaluator` for wet-lab reaction mix calculations.
+- `src/data/protocols/` - 29 built-in commercial kit and enzyme YAML protocols across 6 categories.
+- `.agent/skills/` - 4 built-in Agent Skills (`primer_design`, `molecular_cloning`, `protocol_catalog`, `protocol_reference_audit`) and 6 inactive experiment catalog templates under `templates/experiments/`.
 - `src/renderer/modules/core/` - VS Code-inspired extension infrastructure:
   - `ExtensionService.js`, `ExtensionHost.js`, `ExtensionContext.js`
   - `ContributionRegistry.js`, `CommandRegistry.js`
@@ -173,7 +180,7 @@ Modes:
 
 - Three entry points share one executor: ChatBox calls `executeToolByName()` directly; MCP and the CLI reach it through `ToolGateway` and the renderer's `InternalMCPServer`. See `docs/architecture/TOOL_ENTRY_POINTS.md`.
 - The CLI never needs the MCP server. `CliControlServer` listens on `~/.codexomics/cli.sock` (named pipe on Windows) with a per-launch token; over-long socket paths fall back to the user temp directory.
-- The CLI catalog is built-in tools whose YAML `surfaces` include `cli` (169). MCP still lists `src/mcp-tools/` (138).
+- The CLI catalog is built-in tools whose YAML `surfaces` include `cli` (189). MCP tools mode advertises 166 tools to an administrator (enforcing `surfaces` from the manifest and including `mcp_auto_expose: true` tools).
 - CLI calls are marked `source: 'cli'` and `mutating`; mutating ones are refused (`BUSY`) during a ChatBox turn.
 - Fixed alongside: `InternalMCPServer` started after a fixed 200 ms delay and could miss its script on a cold start, leaving every MCP genome call to time out; it now waits for the script. The preload bridge blocked `mcp-agent-progress`, so agent progress never reached MCP clients. The dead `tool-execution` / `execute-tool-request` IPC route was removed.
 
@@ -379,6 +386,21 @@ Recent regression tests added:
 - `CloningService.js` (`src/renderer/modules/chat/services/CloningService.js`) exposes 11 tools in `tools_registry/cloning/` (`mcp_auto_expose: true`) plus `check_primer_dimer` in `tools_registry/primer_design/`, routed through `ToolExecutionService`, `AnalysisAgent` / `MultiAgentSystem`, MCP `ToolsIntegrator`, and CLI.
 - Multi-lane diagnostic gel simulation (`GelElectrophoresisService.js` + `GelRenderer.js`) renders all `lanes[]` side-by-side with conformation factors (`supercoiled`/`nicked`/`linear`).
 - Built-in Agent Skill: `.agent/skills/molecular_cloning.md` (registered in `.agent/skills/SKILL_REGISTRY.yaml`). User documentation: `docs/user-guides/MOLECULAR_CLONING.md`.
+- Full experimental design reports (with embedded diagnostic gel SVG) are generated via `export_cloning_protocol` and opened directly in a workspace Markdown tab (`markdown-viewer.html`). Multi-CDS operons, flanked genes, and non-coding inserts are verified alongside coding constructs.
+
+## 14b. Structured Protocol Manager & Workspace References
+
+- Built-in wet-lab protocol catalog: 29 commercial kit & enzyme YAML definitions under `src/data/protocols/` across 6 categories (`cloning_assembly`, `pcr_polymerase`, `restriction_digest`, `mutagenesis`, `crispr_oligo`, `transformation_screening`), plus user custom protocols in `<userData>/protocols/`.
+- Main-process `ProtocolRegistryService` (`src/main/protocol-registry-service.js`) serves validated snapshots over `protocol-registry:*` IPC; `ProtocolManagerUI` (`src/protocol-manager.html`) provides browsing, active lab preset configuration, reaction mix calculation (`ProtocolRecipeEvaluator`), and custom protocol editing.
+- Five `protocol_management` tools (`list_protocols`, `get_protocol`, `select_experiment_protocols`, `calculate_protocol_mix`, `save_custom_protocol`) integrate protocols directly into Primer Designer, Autonomous Molecular Cloning, and ChatBox.
+- Workspace Chat supports `@` mentions (`WorkspaceProtocolReferences`) for both wet-lab protocols and linked project files, passing only whitelisted metadata/paths without mutating lab presets or workspace tab scope. Project Manager supports inserting versioned protocol references (`ProjectProtocolReferences`, `ProjectXMLHandler`).
+- Built-in protocol skills (`protocol_catalog`, `protocol_reference_audit`) and read-only experiment catalogs (`src/main/skill-experiment-catalog.js`, `experiment_catalog: true`, inherited protocol references) load experiment records on demand via `get_skill`.
+
+## 14c. Unified Workspace Chat & Project Manager Redesign
+
+- User conversations are unified in **Workspace Chat** (`WorkspaceChatHost`, `WorkspaceConversation`), retiring legacy floating genome chat panels. Each live genome tab owns an isolated `GenomeToolExecutor` and domain services; agent/benchmark runs stay isolated from user chat history.
+- Workspace AI defaults to the most recently worked project on startup, supports Markdown report tabs as the Active Tab with ChatBox content access (`write_markdown_file`, `view_markdown_file`, `read_document`), and enforces explicit multi-genome `windowId` targeting with confirmation dialogs and opt-in **Full Access** mode.
+- Project Manager supports file multi-select, drag-and-drop moves on disk, safe delete, auto-refresh of external file changes, versioned protocol references, and a redesigned Details Panel with a draggable splitter and bottom selection bar. External tools open in workspace readers, Plasmid View has four dedicated settings panes, and the Welcome Screen includes direct Plasmid and supporting file-type buttons.
 
 ## 15. Common Commands
 

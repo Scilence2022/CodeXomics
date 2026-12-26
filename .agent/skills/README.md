@@ -7,7 +7,7 @@ the CodeXomics tool suite.
 These skills are loaded at runtime by `SkillRegistryService` and surfaced to the in-app assistant
 through the `list_skills` and `get_skill` tools. Users can add their own skills — in this format or in
 the Anthropic `SKILL.md` bundle format — under the `skills/` folder in their userData directory, and
-manage them from **Multi-Agent Settings -> Skills**.
+manage them from **Settings → AI Assistant → Skills**.
 
 For the runtime architecture, formats, and limits, see
 [`docs/developer-guides/AGENT_SKILLS.md`](../../docs/developer-guides/AGENT_SKILLS.md).

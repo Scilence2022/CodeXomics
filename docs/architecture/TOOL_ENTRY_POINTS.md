@@ -5,7 +5,7 @@ CodeXomics tools can be started from three places. They differ in who calls them
 | Entry point  | Caller                                  | Connection                                                      | Tool list                                          | Guide                                                   |
 | ------------ | --------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------- |
 | ChatBox      | The model inside the app                | In-process                                                      | Selected per turn from the registry                | [User Guide](../user-guides/USER_GUIDE.md#ai-assistant) |
-| MCP server   | External AI clients (Claude, Cursor, …) | Authenticated HTTP on port 3002, started on demand              | `src/mcp-tools/`, filtered by key scope and mode   | [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)  |
+| MCP server   | External AI clients (Claude, Cursor, …) | Authenticated HTTP on port 3002, started on demand              | `src/mcp-tools/` + `mcp_auto_expose` manifest tools, filtered by key scope, `surfaces`, and mode | [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)  |
 | Command line | People, scripts, workflow managers      | Local socket, always on while the app runs (or MCP via `--url`) | Built-in tools whose YAML `surfaces` include `cli` | [Command-Line Interface](../user-guides/CLI.md)         |
 
 ## One Executor
@@ -30,7 +30,7 @@ flowchart TB
   chat --> exec
 ```
 
-Everything below `executeToolByName()` (services, the action manager, plugins) is the same for all three. A tool call from the CLI does what the same call from ChatBox does.
+Everything below `executeToolByName()` (services, per-genome `GenomeToolExecutor`, the action manager, plugins) is the same for all three. User conversations are unified in Workspace Chat (`WorkspaceChatHost`, `WorkspaceConversation`), while each live genome tab runs its own isolated `GenomeToolExecutor`. A tool call from the CLI does what the same call from ChatBox does.
 
 ## ToolGateway
 
@@ -49,7 +49,7 @@ The MCP server keeps its own per-session window pins and active window, then dis
 
 - It listens on `~/.codexomics/cli.sock` (a named pipe on Windows; `CODEXOMICS_CLI_DIR` moves it) as newline-delimited JSON-RPC 2.0.
 - Access: the directory is 0700, the socket and the per-launch token file 0600, and the first request must present the token.
-- Catalog: built-in registry tools whose `surfaces` include `cli` (162 today; MCP offers 134).
+- Catalog: built-in registry tools whose `surfaces` include `cli` (189 today; MCP tools mode offers 166 to an administrator).
 - Each call carries `executionContext.source = 'cli'` and `mutating` from `isReadOnlyToolName()` (`src/shared/tool-side-effects.js`). `InternalMCPServer.assertNotBusyForCli()` refuses mutating CLI calls while a ChatBox turn runs in that window (`BUSY`, exit 7).
 
 The client (`src/cli/codexomics-cli.js`) uses this socket by default and the MCP server with `--url`. Its `--json` envelope, error codes and exit statuses are a public contract.
@@ -58,7 +58,7 @@ The Command Line window (`src/main/cli-console.js`, `src/cli-console.*`) runs th
 
 ## Tool Surfaces
 
-A tool YAML may list `surfaces` (`chatbox`, `mcp`, `cli`). Without the key, a tool is offered wherever it can run; a list with no recognised name keeps the tool in-app only. Benchmark controls, the task checklist, `list_skills`, `get_skill` and `list_available_tools` are `chatbox` only. The MCP list does not read `surfaces` yet; it still comes from `src/mcp-tools/`.
+A tool YAML may list `surfaces` (`chatbox`, `mcp`, `cli`). Without the key, a tool is offered wherever it can run; a list with no recognised name keeps the tool in-app only. Benchmark controls, the task checklist, `list_skills`, `get_skill` and `list_available_tools` are `chatbox` only. Both the CLI and MCP (`ToolsIntegrator.combineAllTools()`) enforce `surfaces` from the manifest; standard `ToolGateway`-delegated tools can also opt into MCP exposure via `mcp_auto_expose: true` in their YAML.
 
 ## Policies That Stay With One Entry Point
 

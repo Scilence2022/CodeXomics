@@ -34,6 +34,37 @@ beyond its index line.
 Open the user folder from **Settings → AI Assistant → Skills → Open Folder**. A user skill may not reuse
 the id of a built-in skill; the loader reports an error diagnostic and keeps the built-in.
 
+### Built-in skills
+
+Four built-in skills ship in `.agent/skills/`:
+
+| Skill ID | Category | Purpose |
+| --- | --- | --- |
+| `primer_design` | `primer_design` | Validated PCR primer pair design with hairpin screening, genome-wide off-target scan, and Primers track save |
+| `molecular_cloning` | `cloning` | Closed-loop molecular cloning design, independent in-silico simulation, 6-gate verification, auto-repair, and diagnostic gel |
+| `protocol_catalog` | `protocol_management` | Search the live protocol library via `list_protocols` and distinguish built-in kits from user copies |
+| `protocol_reference_audit` | `protocol_management` | Audit saved protocol IDs or active lab presets against the current protocol catalog |
+
+Six inactive experiment-catalog parent templates also live under `.agent/skills/templates/experiments/`.
+
+## Read-only experiment catalogs
+
+For a family of related wet-lab experiments that share background notes and protocol references, you can
+create a **read-only experiment catalog** by copying one of the six category templates from
+`.agent/skills/templates/experiments/` (`pcr_polymerase`, `cloning_assembly`, `restriction_digest`,
+`mutagenesis`, `crispr_oligo`, `transformation_screening`) into `<userData>/skills/<name>.md` and
+keeping `experiment_catalog: true` (unquoted boolean) in its YAML frontmatter.
+
+- **Prompt cost**: Only the parent catalog appears in the `===AGENT SKILLS===` prompt index.
+- **On-demand lookup**: Calling `get_skill({ "skill_id": "<catalog>" })` returns child experiment IDs and
+  titles; calling `get_skill({ "skill_id": "<catalog>", "experiment_id": "<id>" })` returns that record
+  and its effective protocol references.
+- **Inherited references**: Each child inherits the parent's category, tags, skill version, and shared
+  **Protocol references** table; child rows with the same exact protocol ID override the parent rows,
+  while an empty child table inherits all parent rows (`inherited: true/false`).
+- **Read-only guarantee**: Catalog lookups never return executable workflows and never check referenced
+  IDs against the live protocol library automatically. Disabling the parent disables all child records.
+
 ## Supported formats
 
 Both layouts are discovered from either root.
@@ -152,13 +183,13 @@ LLMContextService                 ChatManager.executeLocalTool
 (prompt index)                    (list_skills / get_skill)
 ```
 
-| Layer       | File                                                      |
-| ----------- | --------------------------------------------------------- |
-| Main        | `src/main/skill-registry-service.js`                      |
-| IPC         | `src/main/ipc-handlers.js`, `src/preload.js`              |
-| Renderer    | `src/renderer/modules/chat/services/SkillService.js`      |
-| Prompt      | `src/renderer/modules/chat/services/LLMContextService.js` |
-| Settings UI | `src/renderer/modules/SkillsSettingsManager.js`           |
+| Layer       | File                                                                  |
+| ----------- | --------------------------------------------------------------------- |
+| Main        | `src/main/skill-registry-service.js`, `src/main/skill-experiment-catalog.js` |
+| IPC         | `src/main/ipc-handlers.js`, `src/main/ipc-registry.js`, `src/preload.js` |
+| Renderer    | `src/renderer/modules/chat/services/SkillService.js`                  |
+| Prompt      | `src/renderer/modules/chat/services/LLMContextService.js`             |
+| Settings UI | `src/renderer/modules/SkillsSettingsManager.js`                       |
 
 The renderer never reads skill directories directly. It consumes sanitized JSON snapshots from the main
 process, matching the boundary already used by the tool registry.

@@ -78,8 +78,11 @@ Load a genome with **File → Load File → Genome File**. To use the ChatBox, o
 
 ### AI-Assisted Analysis
 
-- Ask the ChatBox to navigate, search, design primers, run BLAST, or simulate restriction digest and gel electrophoresis. [User Guide](user-guides/USER_GUIDE.md#ai-assistant)
+- Ask unified **Workspace Chat** to navigate, search, design primers, run BLAST, or simulate restriction digest and gel electrophoresis. Type `@` to reference wet-lab protocols or linked project files directly in the prompt. [User Guide](user-guides/USER_GUIDE.md#ai-assistant) · [Protocol Manager](user-guides/PROTOCOL_MANAGER.md)
+- Run **Autonomous Molecular Cloning** with 6-gate in-silico simulation verification, automatic repair, and full experimental design reports with diagnostic gel SVGs opened in workspace Markdown tabs. [Autonomous Molecular Cloning](user-guides/MOLECULAR_CLONING.md)
+- Manage 29 built-in commercial wet-lab kit protocols across 6 categories, custom lab copies, and deterministic reaction mix calculations. [Protocol Manager](user-guides/PROTOCOL_MANAGER.md)
 - Track Deep Gene Research in the ChatBox and review evidence-backed annotation ChangeSets in the Review Center. [Deep Gene Research](user-guides/USER_GUIDE.md#deep-gene-research)
+- Organize projects with SQLite/FTS5 catalog history, provenance, portable handoff bundles, and separate persistent Memory vs. Knowledge Base domains. [Workspace Storage & Memory](user-guides/STORAGE_AND_MEMORY.md)
 - Run automatic benchmarks with your ChatBox settings. [Benchmark Methods](reference/BENCHMARK_METHODS.md)
 
 ### Extensibility
@@ -134,6 +137,10 @@ Designed primers rendered directly on the sequence view.
 | -------------------- | ------------------------------------------------------------------------------------------- |
 | New users            | [Getting Started](user-guides/GETTING_STARTED.md)                                           |
 | Daily usage          | [User Guide](user-guides/USER_GUIDE.md)                                                     |
+| Molecular cloning    | [Autonomous Molecular Cloning](user-guides/MOLECULAR_CLONING.md)                            |
+| Wet-lab protocols    | [Protocol Manager](user-guides/PROTOCOL_MANAGER.md)                                         |
+| Storage & memory     | [Workspace Storage & Memory](user-guides/STORAGE_AND_MEMORY.md)                             |
+| Approvals & scope    | [Confirmation Preferences](user-guides/CONFIRMATION_PREFERENCES.md)                         |
 | MCP clients          | [MCP Server Guide](user-guides/MCP_SERVER_GUIDE.md)                                         |
 | Shell and scripts    | [Command-Line Interface](user-guides/CLI.md)                                                |
 | Plugin users         | [Plugin Marketplace Guide](user-guides/PLUGIN_MARKETPLACE_GUIDE.md)                         |

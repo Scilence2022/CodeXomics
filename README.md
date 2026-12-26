@@ -32,10 +32,11 @@ Current source release: `0.800.0` (shown as `v0.800` in the app). See the [chang
 
 CodeXomics combines an interactive genome browser with executable AI analysis. Load a genome, ask a question in the ChatBox, and let the app navigate the view, call bioinformatics tools, and return results in the same workspace.
 
-- Browse FASTA and GenBank genomes, overlay annotations, variants, SAM/BAM alignments, WIG, BigWig, and BedGraph tracks and operons, and organize work in `.prj.GAI` projects. [Supported inputs](docs/user-guides/GETTING_STARTED.md#load-data)
-- Run BLAST, primer design, virtual restriction digest, gel simulation, and protein structure lookup from the ChatBox. [User Guide](docs/user-guides/USER_GUIDE.md)
+- Browse FASTA and GenBank genomes and circular plasmids, overlay annotations, variants, SAM/BAM alignments, WIG, BigWig, and BedGraph tracks and operons, and organize work in `.prj.GAI` projects with SQLite/FTS5 catalog history, provenance, and portable handoff bundles. [Supported inputs](docs/user-guides/GETTING_STARTED.md#load-data) · [Storage & Memory](docs/user-guides/STORAGE_AND_MEMORY.md)
+- Run BLAST, primer design, virtual restriction digest, gel simulation, protein structure lookup, and **Autonomous Molecular Cloning** (closed-loop design, 6-gate in-silico verification, auto-refinement, and full experimental design reports with gel SVG in workspace Markdown tabs) from unified Workspace Chat. [User Guide](docs/user-guides/USER_GUIDE.md) · [Molecular Cloning](docs/user-guides/MOLECULAR_CLONING.md)
+- Manage commercial wet-lab kits and lab presets in the **Protocol Manager** (29 built-in protocols across 6 categories plus custom lab copies), reference protocols and linked project files with `@` in Workspace Chat, and insert versioned protocol references in Project Manager. [Protocol Manager](docs/user-guides/PROTOCOL_MANAGER.md)
 - Queue sequence edits and export a separate GenBank file. Run Deep Gene Research to create evidence-backed annotation ChangeSets for curator review. [Sequence editing](docs/user-guides/USER_GUIDE.md#sequence-editing) · [Annotation review](docs/developer-guides/AUTONOMOUS_ANNOTATION.md)
-- Choose a cloud or OpenAI-compatible local model, run the in-app benchmark, or explore plugin metadata and connect MCP services. Downloaded plugin JavaScript execution remains blocked. [Benchmark testing](docs/user-guides/USER_GUIDE.md#benchmark-testing) · [MCP Server Guide](docs/user-guides/MCP_SERVER_GUIDE.md)
+- Choose a cloud or OpenAI-compatible local model with token streaming and thinking-level controls, separate persistent Memory from the Knowledge Base, run the in-app benchmark, script workflows via the `codexomics` CLI, or connect MCP services. Downloaded plugin JavaScript execution remains blocked. [CLI](docs/user-guides/CLI.md) · [MCP Server Guide](docs/user-guides/MCP_SERVER_GUIDE.md)
 
 The tool registry and agent runtime are implementation details that evolve with the release; see the [architecture guide](docs/architecture/CodeXomics_Multi_Agent_System_Technical_Specification.md) for current internals.
 
@@ -116,6 +117,8 @@ npm run build:all
 Find all DNA polymerase genes.
 Calculate GC content for the selected region.
 Design primers around lacZ.
+Clone lacZ into our loaded plasmid vector, verify all 6 gates, and export the bench report.
+Calculate a 25 uL PCR mix using @NEB Q5 2X Master Mix for @plasmid.gbk.
 Search AlphaFold for the selected protein.
 Create a local BLAST database from the current genome.
 Run a virtual restriction digest with EcoRI and simulate an agarose gel.
@@ -175,6 +178,7 @@ CodeXomics/
 │   ├── main/                      # Extracted main-process modules
 │   ├── preload.js                 # Context bridge and IPC surface
 │   ├── version.js                 # Centralized application version
+│   ├── data/protocols/            # 29 built-in commercial kit YAML protocols
 │   ├── mcp-server.js              # MCP server entry point
 │   ├── mcp-tools/                 # MCP tool modules
 │   ├── bioinformatics-tools/      # Standalone HTML analysis windows
@@ -185,11 +189,14 @@ CodeXomics/
 │       └── modules/
 │           ├── Agents/            # Multi-agent runtime
 │           ├── chat/              # Chat services and constants
+│           ├── cloning/           # Closed-loop molecular cloning engine
+│           ├── protocol/          # Deterministic wet-lab recipe evaluator
 │           ├── core/              # Extension host infrastructure
 │           ├── security/          # Sanitization and safety services
 │           ├── tracks/            # Shared renderer infrastructure
 │           └── benchmark-suites/  # AI benchmark suites
-├── tools_registry/                # Dynamic YAML tool registry
+├── .agent/skills/                 # Built-in Agent Skills & experiment templates
+├── tools_registry/                # Dynamic YAML tool registry (274 schemas)
 ├── packages/marketplace-server/   # Plugin marketplace server
 ├── docs/                          # MkDocs / GitHub Pages source
 ├── test/                          # Vitest unit and integration tests

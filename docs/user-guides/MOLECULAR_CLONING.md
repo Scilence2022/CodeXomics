@@ -48,6 +48,12 @@ When any verification gate fails or raises a repairable warning, `ClosedLoopRefi
 - `OVERLAP_TM_LOW` / `OVERLAP_TM_HIGH` / `OVERLAP_HAIRPIN_CRITICAL` → adjusts homology arm length or slides the junction coordinate to break secondary structure.
 - `OFF_TARGET_AMPLICON` / `PRIMER_DIMER_RISK` → excludes the failing primer pair, tightens minimum annealing length, and advances to the next ranked thermodynamic candidate.
 
+## Full Experimental Design Reports & Protocol Integration
+
+- **Full Experimental Design Report in Markdown Tab**: `export_cloning_protocol` generates a complete bench-ready Markdown report — including strategy summary, primer tables with annealing cores highlighted, stoichiometry & thermocycling tables, 6-gate verification receipts, and an embedded **diagnostic agarose gel SVG** — and opens it directly in a workspace **Markdown tab**. Workspace Chat can use an open Markdown report tab as its **Active Tab** (`read_document`, `view_markdown_file`, `write_markdown_file`) so you can inspect, annotate, or revise the report conversationally.
+- **Multi-CDS Operons, Flanked Genes & Non-Coding Inserts**: The verification engine handles multi-CDS operons, genes with upstream/downstream flanking regions, and non-coding inserts accurately without raising spurious reading-frame failures.
+- **Protocol Manager Integration**: Cloning design and protocol export automatically honor your active lab preset from the [Protocol Manager](PROTOCOL_MANAGER.md) (29 built-in commercial kits across 6 categories, plus custom lab protocols) or explicit protocol IDs referenced via `@` in Workspace Chat.
+
 ## Tool Reference
 
 All cloning tools are available across ChatBox, MCP (`tools` mode), and the [Command-Line Interface](CLI.md):

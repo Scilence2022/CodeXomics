@@ -52,18 +52,26 @@ API key 仅应填写在本机应用的配置中，不要提交到源码仓库。
 
 ## ChatBox 示例
 
-加载基因组后，可以直接用自然语言提出请求。
+用户对话统一在 **Workspace Chat** 中进行（启动时默认定位到最近使用的项目），并可在输入框中键入 `@` 引用**实验方案**或**项目关联文件**。加载基因组后，可以直接用自然语言提出请求：
 
 ```text
 查找所有 DNA polymerase 基因，并跳转到第一个结果。
 计算当前选中区域的 GC 含量。
 围绕 lacZ 设计引物，并在序列轨道上显示。
+将 lacZ 克隆到当前加载的质粒载体中，运行 6 项仿真验证并生成带凝胶电泳 SVG 的实验设计报告。
+使用 @NEB Q5 2X Master Mix 为 @plasmid.gbk 计算 25 uL PCR 体系。
 查询当前蛋白的 AlphaFold 结构。
 为当前基因组创建本地 BLAST 数据库。
 用 EcoRI 做虚拟酶切，并模拟琼脂糖凝胶电泳。
 ```
 
-助手会根据请求选择工具，更新当前视图，并在 ChatBox 中返回结果。复杂任务可以由多个专用 agent 协作完成。更多操作见英文 [User Guide](../user-guides/USER_GUIDE.md)。
+助手会根据请求选择工具，更新当前视图，并在 ChatBox 中返回结果。生成的 Markdown 实验报告会在工作区标签页中直接打开，并可作为 Active Tab 供 ChatBox 继续阅读和修改。复杂任务可以由多个专用 agent 协作完成。更多操作见英文 [User Guide](../user-guides/USER_GUIDE.md)。
+
+## 自主分子克隆与实验方案管理
+
+- **自主分子克隆（Autonomous Molecular Cloning）**：支持单片段酶切连接、Gibson / NEBuilder / In-Fusion 无缝组装、2–8 片段 Golden Gate、定点突变（SDM）、CRISPR sgRNA 退火克隆和 Gateway BP/LR；内置 6 道确定性仿真验证门控与自动修复闭环，并导出包含诊断凝胶 SVG 的完整 Markdown 实验设计报告。详见 [Autonomous Molecular Cloning](../user-guides/MOLECULAR_CLONING.md)。
+- **结构化实验方案管理（Protocol Manager）**：内置覆盖 6 大类共 29 个商业试剂盒与酶切方案（NEB、诺唯赞 Vazyme、Takara、Thermo、Agilent 等），支持实验室默认套装、自定义方案、确定性体系配比计算，以及在 Project Manager 中插入带版本号的方案引用。详见 [Protocol Manager](../user-guides/PROTOCOL_MANAGER.md)。
+- **存储、记忆与知识库**：基于 Electron 内置 `node:sqlite` 的混合存储层提供项目版本历史、溯源检查、便携式交接包（Handoff Bundle）、Workspace Chat FTS5 全文搜索，以及相互独立的持久化 **Memory** 与 **Knowledge Base**。详见 [Workspace Storage & Memory](../user-guides/STORAGE_AND_MEMORY.md)。
 
 ## 命令行（CLI）
 
@@ -107,9 +115,14 @@ Agent 模式提供 `codexomics_chat`、`list_genome_tabs` 和 `switch_genome_tab
 
 - [Getting Started](../user-guides/GETTING_STARTED.md)
 - [User Guide](../user-guides/USER_GUIDE.md)
+- [Autonomous Molecular Cloning](../user-guides/MOLECULAR_CLONING.md)
+- [Protocol Manager](../user-guides/PROTOCOL_MANAGER.md)
+- [Workspace Storage & Memory](../user-guides/STORAGE_AND_MEMORY.md)
+- [Confirmation Preferences](../user-guides/CONFIRMATION_PREFERENCES.md)
 - [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)
 - [Command-Line Interface](../user-guides/CLI.md)
 - [BLAST Guide](../reference/BLAST_GUIDE.md)
 - [Developer Guide](../developer-guides/DEVELOPER_GUIDE.md)
+- [Agent Skills](../developer-guides/AGENT_SKILLS.md)
 - [Benchmark Testing](../user-guides/USER_GUIDE.md#benchmark-testing)
 - [Release Notes v0.800.0](../release-notes/RELEASE_NOTES_v0.800.md)

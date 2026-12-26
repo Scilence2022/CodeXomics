@@ -66,7 +66,7 @@ Provider tabs include OpenAI, Anthropic, Google, DeepSeek, SiliconFlow, OpenRout
 
 ## Load Data
 
-Load the reference with **File → Load File → Genome File**, or with **Plasmid File** to open a plasmid straight in its circular map, then choose the corresponding **Load File** entry for each supporting dataset.
+From the **Welcome Screen**, you can click directly to load a **Genome File**, **Plasmid File**, or supporting annotation, variant, alignment, and quantitative track files — or use **File → Load File** from the menu bar. Loading a **Plasmid File** opens the sequence straight in its circular Plasmid View.
 
 | Data type           | Formats and entry points                                                                                                     |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -84,7 +84,7 @@ After loading data, use the browser controls to zoom, pan, search features, sele
 
 ## Ask The ChatBox
 
-Open the ChatBox and ask direct analysis questions:
+Open Workspace Chat and ask direct analysis questions — type `@` to reference linked project files or wet-lab protocols from the [Protocol Manager](PROTOCOL_MANAGER.md):
 
 ```text
 Find all ribosomal genes.
@@ -92,6 +92,8 @@ Zoom to dnaA.
 Calculate GC content in the visible region.
 Translate the selected CDS.
 Design primers for lacZ.
+Clone lacZ into our loaded plasmid vector and generate a full experimental design report.
+Calculate a 25 uL PCR mix using @NEB Q5 2X Master Mix.
 Search UniProt for the selected gene.
 Create a quick BLAST database from the current genome.
 List the currently loaded files.
@@ -151,15 +153,18 @@ Common workflows:
 
 ## Next Steps
 
-| Goal                          | Guide                                                     |
-| ----------------------------- | --------------------------------------------------------- |
-| Learn the main interface      | [User Guide](USER_GUIDE.md)                               |
-| Configure external clients    | [MCP Server Guide](MCP_SERVER_GUIDE.md)                   |
-| Script tools from a shell     | [Command-Line Interface](CLI.md)                          |
-| Run local alignment workflows | [BLAST Guide](../reference/BLAST_GUIDE.md)                |
-| Run AI benchmarks             | [Benchmark Testing](USER_GUIDE.md#benchmark-testing)      |
-| Install or develop plugins    | [Plugin Marketplace Guide](PLUGIN_MARKETPLACE_GUIDE.md)   |
-| Contribute to the codebase    | [Developer Guide](../developer-guides/DEVELOPER_GUIDE.md) |
+| Goal | Guide |
+| --- | --- |
+| Learn the main interface | [User Guide](USER_GUIDE.md) |
+| Run closed-loop cloning & simulation | [Autonomous Molecular Cloning](MOLECULAR_CLONING.md) |
+| Manage wet-lab kits & `@` references | [Protocol Manager](PROTOCOL_MANAGER.md) |
+| Configure storage, Memory & Knowledge Base | [Workspace Storage & Memory](STORAGE_AND_MEMORY.md) |
+| Configure external clients | [MCP Server Guide](MCP_SERVER_GUIDE.md) |
+| Script tools from a shell | [Command-Line Interface](CLI.md) |
+| Run local alignment workflows | [BLAST Guide](../reference/BLAST_GUIDE.md) |
+| Run AI benchmarks | [Benchmark Testing](USER_GUIDE.md#benchmark-testing) |
+| Install or develop plugins | [Plugin Marketplace Guide](PLUGIN_MARKETPLACE_GUIDE.md) |
+| Contribute to the codebase | [Developer Guide](../developer-guides/DEVELOPER_GUIDE.md) |
 
 ## Troubleshooting
 
