@@ -2,7 +2,7 @@
 /**
  * GelElectrophoresisService Tests
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
@@ -27,7 +27,11 @@ function loadDNAMarkerDatabase() {
 
 describe('GelElectrophoresisService - simulateGelElectrophoresis', () => {
   let service;
+  let originalWindow;
+  let originalDocument;
   beforeAll(() => {
+    originalWindow = global.window;
+    originalDocument = global.document;
     const DNAMarkerDatabase = loadDNAMarkerDatabase();
     global.window = { DNAMarkerDatabase };
     global.document = {
@@ -36,6 +40,12 @@ describe('GelElectrophoresisService - simulateGelElectrophoresis', () => {
       querySelectorAll: () => [],
     };
     service = createService();
+  });
+  afterAll(() => {
+    if (originalWindow === undefined) delete global.window;
+    else global.window = originalWindow;
+    if (originalDocument === undefined) delete global.document;
+    else global.document = originalDocument;
   });
 
   it('should simulate gel with basic fragments', async () => {

@@ -2,7 +2,7 @@
  * Unit tests for ProjectXMLHandler — serialization round-trip integrity of the
  * .prj.GAI / Project.GAI XML project format.
  */
-import { describe, it, expect } from 'vitest';
+import { afterAll, describe, it, expect } from 'vitest';
 import * as ProjectUtilsModule from '../../src/renderer/modules/ProjectUtils.js';
 import * as HandlerModule from '../../src/renderer/modules/ProjectXMLHandler.js';
 
@@ -10,9 +10,15 @@ const ProjectUtils = ProjectUtilsModule.default ?? ProjectUtilsModule;
 const ProjectXMLHandler = HandlerModule.default ?? HandlerModule;
 
 // Make ProjectUtils visible to the handler's optional integration
+const prevProjectUtils = typeof window !== 'undefined' ? window.ProjectUtils : undefined;
 if (typeof window !== 'undefined' && !window.ProjectUtils) {
   window.ProjectUtils = ProjectUtils;
 }
+afterAll(() => {
+  if (typeof window === 'undefined') return;
+  if (prevProjectUtils === undefined) delete window.ProjectUtils;
+  else window.ProjectUtils = prevProjectUtils;
+});
 
 function buildSampleProject() {
   return {

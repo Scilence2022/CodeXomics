@@ -73,18 +73,59 @@ class ExtensionService {
       ...options,
     };
 
+    // Resolve sibling components cleanly in both browser global and CommonJS environments
+    const hostMod =
+      typeof ExtensionHost === 'undefined' &&
+      !(typeof window !== 'undefined' && window.ExtensionHost) &&
+      typeof require === 'function'
+        ? require('./ExtensionHost')
+        : null;
+    const ExtensionHostClass =
+      typeof ExtensionHost !== 'undefined'
+        ? ExtensionHost
+        : (typeof window !== 'undefined' && window.ExtensionHost) || hostMod?.ExtensionHost;
+    const ExtensionHostKindEnum =
+      typeof ExtensionHostKind !== 'undefined'
+        ? ExtensionHostKind
+        : (typeof window !== 'undefined' && window.ExtensionHostKind) || hostMod?.ExtensionHostKind;
+    const ExtensionContextFactoryClass =
+      typeof ExtensionContextFactory !== 'undefined'
+        ? ExtensionContextFactory
+        : (typeof window !== 'undefined' && window.ExtensionContextFactory) ||
+          (typeof require === 'function' ? require('./ExtensionContext').ExtensionContextFactory : null);
+    const ContributionRegistryClass =
+      typeof ContributionRegistry !== 'undefined'
+        ? ContributionRegistry
+        : (typeof window !== 'undefined' && window.ContributionRegistry) ||
+          (typeof require === 'function' ? require('./ContributionRegistry').ContributionRegistry : null);
+    const ActivationEventsServiceClass =
+      typeof ActivationEventsService !== 'undefined'
+        ? ActivationEventsService
+        : (typeof window !== 'undefined' && window.ActivationEventsService) ||
+          (typeof require === 'function' ? require('./ActivationEventsService').ActivationEventsService : null);
+    const CommandRegistryClass =
+      typeof CommandRegistry !== 'undefined'
+        ? CommandRegistry
+        : (typeof window !== 'undefined' && window.CommandRegistry) ||
+          (typeof require === 'function' ? require('./CommandRegistry').CommandRegistry : null);
+    const ManifestParserClass =
+      typeof ManifestParser !== 'undefined'
+        ? ManifestParser
+        : (typeof window !== 'undefined' && window.ManifestParser) ||
+          (typeof require === 'function' ? require('./ExtensionManifest').ManifestParser : null);
+
     // Core components
-    this._extensionHost = new ExtensionHost({
-      kind: ExtensionHostKind.LocalWebWorker,
+    this._extensionHost = new ExtensionHostClass({
+      kind: ExtensionHostKindEnum.LocalWebWorker,
       enableSandbox: true,
       enableResourceMonitoring: true,
     });
 
-    this._contextFactory = new ExtensionContextFactory(this._options.storageBackend);
-    this._contributionRegistry = new ContributionRegistry();
-    this._activationService = new ActivationEventsService();
-    this._commandRegistry = new CommandRegistry();
-    this._manifestParser = new ManifestParser();
+    this._contextFactory = new ExtensionContextFactoryClass(this._options.storageBackend);
+    this._contributionRegistry = new ContributionRegistryClass();
+    this._activationService = new ActivationEventsServiceClass();
+    this._commandRegistry = new CommandRegistryClass();
+    this._manifestParser = new ManifestParserClass();
 
     // Extension tracking
     /** @type {Map<string, ExtensionDescriptor>} */
@@ -220,9 +261,14 @@ class ExtensionService {
     console.log(`Registering extension: ${extensionId}`);
 
     // Create extension context
+    const ExtensionModeEnum =
+      typeof ExtensionMode !== 'undefined'
+        ? ExtensionMode
+        : (typeof window !== 'undefined' && window.ExtensionMode) ||
+          (typeof require === 'function' ? require('./ExtensionContext').ExtensionMode : null);
     const context = this._contextFactory.create(manifest, {
       extensionPath: `/extensions/${extensionId}`,
-      extensionMode: ExtensionMode.Production,
+      extensionMode: ExtensionModeEnum.Production,
     });
 
     // Create extension descriptor
@@ -622,7 +668,7 @@ class ExtensionService {
 
     this._eventEmitter.dispatchEvent(event);
 
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(event);
     }
   }

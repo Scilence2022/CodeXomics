@@ -8,6 +8,7 @@ const originalAPI = window.electronAPI;
 afterEach(() => {
   window.electronAPI = originalAPI;
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 function workspace() {

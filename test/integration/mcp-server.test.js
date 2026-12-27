@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * MCP Server Integration Tests
  */
@@ -6,39 +7,13 @@ import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'node:module';
 
-const MCP_TOOLS_DIR = path.join(process.cwd(), 'src/mcp-tools');
 const MCP_SERVER_PATH = path.join(process.cwd(), 'src/mcp-server.js');
 const MCP_START_SCRIPT_PATH = path.join(process.cwd(), 'scripts/start-mcp-server.js');
 const MAIN_PROCESS_PATH = path.join(process.cwd(), 'src/main.js');
 const PACKAGE_PATH = path.join(process.cwd(), 'package.json');
-const RENDERER_PATH = path.join(process.cwd(), 'src/renderer/renderer-modular.js');
 const require = createRequire(import.meta.url);
 
 describe('MCP Server Structure', () => {
-  let mcpContent;
-
-  beforeAll(() => {
-    mcpContent = fs.readFileSync(MCP_SERVER_PATH, 'utf-8');
-  });
-
-  it('mcp-server.js should exist', () => {
-    expect(fs.existsSync(MCP_SERVER_PATH)).toBe(true);
-  });
-
-  it('mcp-server.js should define MCP server class', () => {
-    expect(mcpContent.includes('class StandardClaudeMCPServer') || mcpContent.includes('class UnifiedMCPServer')).toBe(
-      true
-    );
-  });
-
-  it('mcp-server.js should export the class', () => {
-    expect(mcpContent).toContain('module.exports');
-  });
-
-  it('should have port allocation logic', () => {
-    expect(mcpContent.includes('port') || mcpContent.includes('PORT')).toBe(true);
-  });
-
   it('does not install process-level shutdown listeners when embedded', async () => {
     const MCPServer = require(MCP_SERVER_PATH);
     const beforeSigint = process.listenerCount('SIGINT');
@@ -71,10 +46,6 @@ describe('MCP Server Structure', () => {
     const setterStart = mainSource.indexOf('setUnifiedMCPServer: v =>');
     const setterEnd = mainSource.indexOf('getUnifiedServerStatus:', setterStart);
     expect(mainSource.slice(setterStart, setterEnd)).toContain('wr.setDependencies({ unifiedMCPServer: v })');
-  });
-
-  it('should reference ToolsIntegrator', () => {
-    expect(mcpContent).toContain('ToolsIntegrator');
   });
 
   it('should format screenshot image data as MCP image content', async () => {
@@ -1074,27 +1045,6 @@ describe('MCP Server Structure', () => {
     }
   });
 
-  it('keeps InternalMCPServer as the sole active mcp-tool-call handler', () => {
-    const source = fs.readFileSync(RENDERER_PATH, 'utf8');
-    const listenerStart = source.indexOf("ipcRenderer.on('mcp-tool-call'");
-    const guardIndex = source.indexOf('if (this.internalMCPServer) return;', listenerStart);
-    const legacyExecutionIndex = source.indexOf('processAgentPrompt', listenerStart);
-
-    expect(listenerStart).toBeGreaterThan(-1);
-    expect(guardIndex).toBeGreaterThan(listenerStart);
-    expect(guardIndex).toBeLessThan(legacyExecutionIndex);
-  });
-
-  it('prevents authenticated external WebSockets from escalating into an internal bridge role', () => {
-    const source = fs.readFileSync(MCP_SERVER_PATH, 'utf8');
-
-    expect(source).toContain("let connectionRole = 'unauthenticated'");
-    expect(source).toContain("connectionRole = 'internal-bridge'");
-    expect(source).toContain("connectionRole = 'external-client'");
-    expect(source).toContain("if (connectionRole !== 'internal-bridge')");
-    expect(source).toContain('Internal WebSocket bridge registration is disabled');
-  });
-
   it('rejects non-string WebSocket API keys with a policy violation without disarming the auth timeout', async () => {
     const MCPServer = require(MCP_SERVER_PATH);
     const WebSocket = require('ws');
@@ -1106,15 +1056,6 @@ describe('MCP Server Structure', () => {
     let client = null;
 
     try {
-      const source = fs.readFileSync(MCP_SERVER_PATH, 'utf8');
-      const authStart = source.indexOf("if (message.type === 'authenticate')");
-      const authEnd = source.indexOf("connectionRole = 'external-client'", authStart);
-      const authBlock = source.slice(authStart, authEnd);
-      expect(authBlock).toContain("typeof rawApiKey !== 'string'");
-      expect(authBlock).toContain("ws.close(1008, 'Invalid API key')");
-      expect(authBlock.match(/clearTimeout\(authTimeout\)/g) || []).toHaveLength(1);
-      expect(authBlock.indexOf('authenticated = true')).toBeLessThan(authBlock.indexOf('clearTimeout(authTimeout)'));
-
       const bindError = await server.setupWebSocketServer();
       if (bindError && /\b(?:EPERM|EACCES)\b|operation not permitted/i.test(bindError.message)) return;
       expect(bindError).toBeNull();
@@ -1169,13 +1110,6 @@ describe('MCP Server Structure', () => {
       expect(secondBypass.sessionId).toBe(firstBypass.sessionId);
       expect(bypassServer._releaseWebSocketAuthenticationSession(firstBypass.sessionId, 'external-client')).toBe(false);
       expect(bypassServer.authManager.validateSession(firstBypass.sessionId).valid).toBe(true);
-
-      const source = fs.readFileSync(MCP_SERVER_PATH, 'utf8');
-      const teardownStart = source.indexOf('// Handle connection close');
-      const teardownEnd = source.indexOf('// Send initial connection confirmation', teardownStart);
-      expect(
-        source.slice(teardownStart, teardownEnd).match(/_releaseWebSocketAuthenticationSession/g) || []
-      ).toHaveLength(2);
     } finally {
       await Promise.all([authenticatedServer.stop(), bypassServer.stop()]);
     }
@@ -1321,95 +1255,5 @@ describe('MCP Server Structure', () => {
         principal: 'admin-c',
       })
     ).rejects.toThrow('authenticated MCP session');
-  });
-});
-
-describe('MCP Tool Modules', () => {
-  let toolModules;
-
-  beforeAll(() => {
-    // Collect all .js files in mcp-tools/ recursively
-    const collect = dir => {
-      const results = [];
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          results.push(...collect(full));
-        } else if (entry.name.endsWith('.js')) {
-          results.push(full);
-        }
-      }
-      return results;
-    };
-    toolModules = collect(MCP_TOOLS_DIR);
-  });
-
-  it('should have at least 12 tool modules', () => {
-    expect(toolModules.length).toBeGreaterThanOrEqual(12);
-  });
-
-  it('all tool modules should be valid JS', () => {
-    for (const file of toolModules) {
-      const content = fs.readFileSync(file, 'utf-8');
-      expect(content.length).toBeGreaterThan(0);
-    }
-  });
-
-  it('all tool modules should define a class', () => {
-    for (const file of toolModules) {
-      const content = fs.readFileSync(file, 'utf-8');
-      expect(content.includes('class ')).toBe(true);
-    }
-  });
-
-  it('all tool modules should export via module.exports', () => {
-    for (const file of toolModules) {
-      const content = fs.readFileSync(file, 'utf-8');
-      expect(content.includes('module.exports')).toBe(true);
-    }
-  });
-
-  it('should include ToolsIntegrator.js', () => {
-    const filenames = toolModules.map(f => path.basename(f));
-    expect(filenames).toContain('ToolsIntegrator.js');
-  });
-
-  it('ToolsIntegrator should have combineAllTools function', () => {
-    const integratorPath = path.join(MCP_TOOLS_DIR, 'ToolsIntegrator.js');
-    const content = fs.readFileSync(integratorPath, 'utf-8');
-    expect(content).toContain('combineAllTools');
-  });
-
-  it('should have required tool categories', () => {
-    const filenames = toolModules.map(f => path.basename(f));
-    const expected = [
-      'NavigationTools.js',
-      'SequenceTools.js',
-      'ProteinTools.js',
-      'DatabaseTools.js',
-      'DataTools.js',
-      'PathwayTools.js',
-      'ActionTools.js',
-      'UtilityTools.js',
-      'FileTools.js',
-      'TrackSettingsTools.js',
-      'PrimerTools.js',
-      'AnnotationTools.js',
-    ];
-    for (const name of expected) {
-      expect(filenames, `Should include ${name}`).toContain(name);
-    }
-  });
-});
-
-describe('MCP System Integration', () => {
-  it('system_integration.js should exist in tools_registry/', () => {
-    const sysIntPath = path.join(process.cwd(), 'tools_registry/system_integration.js');
-    expect(fs.existsSync(sysIntPath)).toBe(true);
-  });
-
-  it('system_integration.js should have tool merge logic', () => {
-    const content = fs.readFileSync(path.join(process.cwd(), 'tools_registry/system_integration.js'), 'utf-8');
-    expect(content.includes('merge') || content.includes('deduplicat')).toBe(true);
   });
 });

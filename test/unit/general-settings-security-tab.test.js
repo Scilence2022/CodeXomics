@@ -1,46 +1,75 @@
-import { describe, expect, it } from 'vitest';
-import fs from 'fs';
-import path from 'path';
+/**
+ * General Settings Security Tab Behavioral Tests
+ */
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
 
-const readSource = relativePath => fs.readFileSync(path.join(process.cwd(), relativePath), 'utf8');
+const require = createRequire(import.meta.url);
+const GeneralSettingsManager = require('../../src/renderer/modules/GeneralSettingsManager.js');
+
+const indexHtml = fs.readFileSync(path.resolve('src/renderer/index.html'), 'utf8');
+const parsedDoc = new DOMParser().parseFromString(indexHtml, 'text/html');
 
 describe('General Settings security tab', () => {
-  it('adds Security as a first-class General Settings tab', () => {
-    const html = readSource('src/renderer/index.html');
-
-    expect(html).toContain('data-tab="security"');
-    expect(html).toContain('id="security-tab"');
-    expect(html).toContain('Renderer Node.js Guard');
-    expect(html).toContain('File Permission Broker');
-    expect(html).toContain('HTML Sanitization');
+  beforeEach(() => {
+    const modal = parsedDoc.getElementById('generalSettingsModal');
+    document.body.innerHTML = modal.outerHTML;
   });
 
-  it('defines persistent security settings in ConfigManager defaults', () => {
-    const source = readSource('src/renderer/modules/ConfigManager.js');
-
-    expect(source).toContain("securityProfile: 'balanced'");
-    expect(source).toContain('disableAiSecurityRestrictions: false');
-    expect(source).toContain('warnBeforeAiFileWrites: true');
-    expect(source).toContain('warnBeforeInternetDownloads: true');
-    expect(source).toContain('showSecurityNotifications: true');
-    expect(source).toContain('enablePluginSecurityValidation: false');
-    expect(source).toContain('enablePluginSandboxMode: true');
-    expect(source).toContain('blockUntrustedPluginSources: true');
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
   });
 
-  it('loads, saves, and applies security settings through GeneralSettingsManager', () => {
-    const source = readSource('src/renderer/modules/GeneralSettingsManager.js');
+  it('renders Security as a first-class tab with guard descriptions', () => {
+    const button = document.querySelector('#generalSettingsModal .tab-button[data-tab="security"]');
+    const panel = document.getElementById('security-tab');
+    expect(button).not.toBeNull();
+    expect(panel).not.toBeNull();
+    expect(panel.textContent).toContain('Renderer Node.js Guard');
+    expect(panel.textContent).toContain('File Permission Broker');
+    expect(panel.textContent).toContain('HTML Sanitization');
+  });
 
-    expect(source).toContain('securityProfile');
-    expect(source).toContain('disableAiSecurityRestrictions');
-    expect(source).toContain('warnBeforeAiFileWrites');
-    expect(source).toContain('warnBeforeInternetDownloads');
-    expect(source).toContain('showSecurityNotifications');
-    expect(source).toContain('enablePluginSecurityValidation');
-    expect(source).toContain('enablePluginSandboxMode');
-    expect(source).toContain('blockUntrustedPluginSources');
-    expect(source).toContain('applySecuritySettings()');
-    expect(source).toContain('securitySettingsChanged');
-    expect(source).toContain('pluginManagerV2.options.enableSecurityValidation');
+  it('defines balanced security defaults in ConfigManager and applies them via GeneralSettingsManager', () => {
+    const vm = require('node:vm');
+    const source = fs.readFileSync(path.resolve('src/renderer/modules/ConfigManager.js'), 'utf8');
+    const ConfigManager = vm.runInNewContext(`${source}\nConfigManager`, { window: {}, console });
+    const cfg = Object.create(ConfigManager.prototype);
+    const defaults = cfg.getDefaultConfig();
+
+    expect(defaults.generalSettings).toMatchObject({
+      securityProfile: 'balanced',
+      disableAiSecurityRestrictions: false,
+      warnBeforeAiFileWrites: true,
+      warnBeforeInternetDownloads: true,
+      showSecurityNotifications: true,
+      enablePluginSecurityValidation: false,
+      enablePluginSandboxMode: true,
+      blockUntrustedPluginSources: true,
+    });
+
+    const dispatched = [];
+    const dispatchSpy = vi.spyOn(window, 'dispatchEvent').mockImplementation(ev => {
+      dispatched.push(ev);
+      return true;
+    });
+    const previousPluginManager = window.pluginManagerV2;
+    window.pluginManagerV2 = { options: { enableSecurityValidation: false } };
+    const manager = Object.create(GeneralSettingsManager.prototype);
+    manager.settings = { ...defaults.generalSettings, enablePluginSecurityValidation: true };
+
+    try {
+      manager.applySecuritySettings();
+      expect(window.pluginManagerV2.options.enableSecurityValidation).toBe(true);
+      expect(document.body.dataset.securityProfile).toBe('balanced');
+      expect(dispatchSpy).toHaveBeenCalled();
+      expect(dispatched.some(ev => ev.type === 'securitySettingsChanged')).toBe(true);
+    } finally {
+      if (previousPluginManager === undefined) delete window.pluginManagerV2;
+      else window.pluginManagerV2 = previousPluginManager;
+    }
   });
 });

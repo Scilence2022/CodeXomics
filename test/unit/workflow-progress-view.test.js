@@ -185,6 +185,17 @@ describe('Workflow receipt view', () => {
     expect(panel.dataset.status).toBe('failed');
   });
 
+  it('renders Full Access label for full_access permissionMode alongside legacy full', () => {
+    receipt = makeReceipt({
+      status: 'completed',
+      permissionMode: 'full_access',
+      totals: { completed: 1 },
+    });
+    update();
+    const panel = query('#workflowProgressPanel');
+    expect(panel.textContent).toContain('Full Access');
+  });
+
   it('renders the captured preference observation and recent confirmation summaries separately', () => {
     receipt = makeReceipt({
       preferenceObservation: { state: 'loaded', notification: 'not_observed', observedAt: '2026-12-25T00:00:00.000Z' },

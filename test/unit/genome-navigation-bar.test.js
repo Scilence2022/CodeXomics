@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -45,8 +45,10 @@ describe('GenomeNavigationBar ruler display mode', () => {
   let configManager;
   let trackRenderer;
   let navigationBar;
+  let originalResizeObserver;
 
   beforeEach(() => {
+    originalResizeObserver = globalThis.ResizeObserver;
     document.body.innerHTML = '<div id="genomeViewerSection"></div><div class="coordinate-ruler-bar"></div>';
     globalThis.ResizeObserver = class {
       observe() {}
@@ -76,6 +78,12 @@ describe('GenomeNavigationBar ruler display mode', () => {
       },
     };
     navigationBar = new GenomeNavigationBar({ configManager, trackRenderer });
+  });
+
+  afterEach(() => {
+    if (originalResizeObserver === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = originalResizeObserver;
+    vi.restoreAllMocks();
   });
 
   const rulerBar = () => document.querySelector('.coordinate-ruler-bar');

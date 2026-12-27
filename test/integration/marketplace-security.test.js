@@ -146,6 +146,24 @@ describe('marketplace publication', () => {
       expect((await fetch(endpoint + '/plugins/fixture-plugin/1.0.0/download')).status).toBe(422);
       await fs.rm(published);
       expect((await fetch(endpoint + '/plugins/fixture-plugin/1.0.0/download')).status).toBe(404);
+
+      // Public catalog, search, metadata, and missing-plugin 404 routes
+      for (const route of ['/health', '/categories', '/stats', '/config']) {
+        const res = await fetch(`${endpoint}${route}`);
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body).toBeTruthy();
+      }
+
+      const catalog = await fetch(`${endpoint}/plugins`).then(r => r.json());
+      expect(catalog.success).toBe(true);
+      expect(catalog.data.plugins.some(p => p.id === 'fixture-plugin')).toBe(true);
+
+      const filtered = await fetch(`${endpoint}/plugins?query=Fixture&category=visualization`).then(r => r.json());
+      expect(filtered.data.plugins.map(p => p.id)).toEqual(['fixture-plugin']);
+
+      expect((await fetch(`${endpoint}/plugins/nonexistent-id`)).status).toBe(404);
+      expect((await fetch(`${endpoint}/plugins/nonexistent-id/download`, { method: 'POST' })).status).toBe(404);
     } finally {
       if (child) {
         const exited = new Promise(resolve => child.once('exit', resolve));

@@ -173,7 +173,10 @@ function createWorkspace(screen) {
 }
 
 describe('Genome workspace window transitions', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('keeps readers outside the genome registry and restores the genome after closing', () => {
     const { add, hosts, WebContentsView, windowRegistry } = createWorkspace();

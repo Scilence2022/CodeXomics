@@ -757,3 +757,54 @@ describe('ProteinService - PDB search with no hits', () => {
     expect(result.error).toContain('500');
   });
 });
+
+describe('advanced_uniprot_search parameter normalization', () => {
+  const load = () => require('../../src/shared/protein-database');
+
+  it('flattens the nested snake_case shape models actually emit', () => {
+    const normalized = load().normalizeAdvancedUniprotParameters({
+      query_fields: { protein_name: 'beta-galactosidase', organism: 'Escherichia coli' },
+      boolean_operator: 'AND',
+      filters: { reviewed_only: true },
+      max_results: 10,
+    });
+
+    expect(normalized).toMatchObject({
+      proteinName: 'beta-galactosidase',
+      organism: 'Escherichia coli',
+      reviewedOnly: true,
+      limit: 10,
+    });
+  });
+
+  it('still accepts the declared camelCase schema', () => {
+    const normalized = load().normalizeAdvancedUniprotParameters({
+      proteinName: 'beta-galactosidase',
+      geneName: 'lacZ',
+      reviewedOnly: true,
+      limit: 5,
+    });
+
+    expect(normalized).toMatchObject({
+      proteinName: 'beta-galactosidase',
+      geneName: 'lacZ',
+      reviewedOnly: true,
+      limit: 5,
+    });
+  });
+
+  it('preserves separate keyword filters and defaults the limit', () => {
+    const normalized = load().normalizeAdvancedUniprotParameters({ keywords: ['hydrolase', 'glycosidase'] });
+
+    expect(normalized.keywords).toEqual(['hydrolase', 'glycosidase']);
+    expect(normalized.limit).toBe(20);
+  });
+
+  it('yields no query fields for an empty call so the caller still errors', () => {
+    const normalized = load().normalizeAdvancedUniprotParameters({});
+
+    expect(normalized.proteinName).toBeUndefined();
+    expect(normalized.geneName).toBeUndefined();
+    expect(normalized.organism).toBeUndefined();
+  });
+});

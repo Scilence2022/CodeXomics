@@ -1,11 +1,15 @@
 /* eslint-disable no-new-func */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import * as marked from 'marked';
 
 const REVIEW_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/AnnotationReviewManager.js');
 const RENDERER_INDEX_PATH = path.join(process.cwd(), 'src/renderer/index.html');
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function loadManager(mockWindow) {
   const code = fs.readFileSync(REVIEW_MANAGER_PATH, 'utf8');

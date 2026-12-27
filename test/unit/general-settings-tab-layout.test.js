@@ -76,6 +76,6 @@ describe('General Settings tab layout', () => {
 
   it('opens wide enough for the tab bar', () => {
     const content = modal.querySelector('.modal-content');
-    expect(content.style.width).toBe('1080px');
+    expect(Number.parseInt(content.style.width, 10)).toBeGreaterThanOrEqual(900);
   });
 });

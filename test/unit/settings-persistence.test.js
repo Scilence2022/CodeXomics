@@ -219,11 +219,14 @@ describe('General Settings fixes', () => {
 
   it('header Reset to Defaults restores the real defaults', async () => {
     const instance = manager();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await instance.resetToDefaults();
-    expect(instance.settings).toEqual(instance.defaultSettings);
-    expect(instance.configManager.set).toHaveBeenCalledWith('generalSettings', instance.defaultSettings);
-    window.confirm.mockRestore();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      await instance.resetToDefaults();
+      expect(instance.settings).toEqual(instance.defaultSettings);
+      expect(instance.configManager.set).toHaveBeenCalledWith('generalSettings', instance.defaultSettings);
+    } finally {
+      confirmSpy.mockRestore();
+    }
   });
 
   it('Clear Cache leaves settings and user data in localStorage', async () => {

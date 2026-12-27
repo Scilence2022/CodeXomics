@@ -1,39 +1,11 @@
 /**
  * Dynamic tools context coordinate tests
  */
-/* eslint-disable no-new-func */
 import { describe, it, expect } from 'vitest';
-import fs from 'fs';
-import path from 'path';
-
-function extractMethod(content, methodName) {
-  const start = content.indexOf(`  ${methodName}(`);
-  expect(start, `${methodName} method should be extractable`).toBeGreaterThanOrEqual(0);
-
-  const braceStart = content.indexOf('{', start);
-  let depth = 0;
-  for (let index = braceStart; index < content.length; index++) {
-    if (content[index] === '{') depth++;
-    if (content[index] === '}') depth--;
-    if (depth === 0) {
-      return content.slice(start, index + 1);
-    }
-  }
-
-  throw new Error(`${methodName} method body was not closed`);
-}
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
 
 function createChatManagerHarness() {
-  const managerPath = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
-  const content = fs.readFileSync(managerPath, 'utf-8');
-  const getCurrentContextForDynamicTools = extractMethod(content, 'getCurrentContextForDynamicTools');
-  const toExternalGenomePosition = extractMethod(content, 'toExternalGenomePosition');
-
-  const Harness = new Function(
-    `return class ChatManagerHarness {${getCurrentContextForDynamicTools}${toExternalGenomePosition}\n}`
-  )();
-
-  const manager = new Harness();
+  const manager = Object.create(ChatManager.prototype);
   manager.agentSystemEnabled = false;
   manager.getCurrentCategory = () => 'sequence';
   manager.llmConfigManager = {

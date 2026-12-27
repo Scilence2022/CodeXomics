@@ -5,7 +5,7 @@
  * picker that reports what Auto resolves to.
  */
 import LLMConfigManagerClass from '../../src/renderer/modules/LLMConfigManager.js';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
@@ -13,6 +13,10 @@ const read = relative => fs.readFileSync(path.join(process.cwd(), relative), 'ut
 
 new Function(read('src/renderer/modules/ChatModelSelector.js'))();
 const ChatModelSelector = window.ChatModelSelector;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function renderMarkup() {
   document.body.innerHTML = `

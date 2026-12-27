@@ -609,9 +609,9 @@ describe('ipc-workspace-chat handlers', () => {
       chatView: fakeWindow(),
       agentReady: true,
     });
-    const viewer = makeHost(1, 'CodeXomics v0.800 [win_1_1797911079037] - /Users/song/data/PBR322.gb');
-    const genomeHost = makeHost(2, 'CodeXomics v0.800 [win_2_1797911079037] - /Users/song/data/PBR322.gb');
-    const rawPathHost = makeHost(3, 'CodeXomics v0.800 [win_3_1797911079037] - /Users/song/data/ECOLI.gbk');
+    const viewer = makeHost(1, 'CodeXomics v0.800 [win_1_1797911079037] - /Users/example/data/PBR322.gb');
+    const genomeHost = makeHost(2, 'CodeXomics v0.800 [win_2_1797911079037] - /Users/example/data/PBR322.gb');
+    const rawPathHost = makeHost(3, 'CodeXomics v0.800 [win_3_1797911079037] - /Users/example/data/ECOLI.gbk');
     const emptyHost = makeHost(4, 'CodeXomics v0.800 [win_4_1797911079037]');
     const docHost = makeHost(5, 'Molecular Actions');
     const longDocHost = makeHost(6, 'CodeXomics');
@@ -943,6 +943,8 @@ describe('ipc-workspace-chat handlers', () => {
     workspaceHostManager.workspaces.set(host.workspaceId, host);
     workspaceHostManager.workspaces.set(detachedHost.workspaceId, detachedHost);
 
+    const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+    const prevWindow = globalThis.window;
     const prevIpc = globalThis.window?.ipcRenderer;
     try {
       // Record a finished benchmark on 'bench' in host.
@@ -1018,7 +1020,13 @@ describe('ipc-workspace-chat handlers', () => {
       expect(missingRes.success).toBe(false);
       expect(missingRes.error).toMatch(/No open genome window/i);
     } finally {
-      if (globalThis.window) globalThis.window.ipcRenderer = prevIpc;
+      if (!hadWindow) {
+        delete globalThis.window;
+      } else {
+        globalThis.window = prevWindow;
+        if (prevIpc === undefined) delete globalThis.window.ipcRenderer;
+        else globalThis.window.ipcRenderer = prevIpc;
+      }
       workspaceHostManager.workspaces.delete(host.workspaceId);
       workspaceHostManager.workspaces.delete(detachedHost.workspaceId);
     }
@@ -1522,16 +1530,16 @@ describe('Workspace Chat local file utility tools without a genome target', () =
 
   it('executes download_internet_file locally in workspace chat mode even when only a document tab is in scope', async () => {
     const ToolExecutionService = require('../../src/renderer/modules/chat/services/ToolExecutionService.js');
-    const approveWorkingDirectory = vi.fn().mockResolvedValue({ success: true, path: '/Users/song/Downloads' });
+    const approveWorkingDirectory = vi.fn().mockResolvedValue({ success: true, path: '/Users/example/Downloads' });
     const downloadInternetFile = vi.fn().mockResolvedValue({
       success: true,
-      filePath: '/Users/song/Downloads/paper.pdf',
+      filePath: '/Users/example/Downloads/paper.pdf',
       filename: 'paper.pdf',
       fileSize: 12345,
     });
     const openMarkdownViewer = vi.fn().mockResolvedValue({
       success: true,
-      filePath: '/Users/song/Downloads/report.md',
+      filePath: '/Users/example/Downloads/report.md',
       fileName: 'report.md',
       windowTitle: 'report.md',
     });
@@ -1547,7 +1555,7 @@ describe('Workspace Chat local file utility tools without a genome target', () =
     const chat = Object.create(ChatManager.prototype);
     chat.app = app;
     chat.services = {}; // workspace-chat.html does not load FileOperationService
-    chat.currentWorkingDirectory = '/Users/song/Downloads';
+    chat.currentWorkingDirectory = '/Users/example/Downloads';
     chat.workspaceScope = { mode: 'active', windowIds: ['doc-1'] };
     chat.workspaceActiveWindowId = 'doc-1';
     chat.workspaceWindows = [{ windowId: 'doc-1', title: 'Research Report', documentKind: 'research' }];
@@ -1563,39 +1571,40 @@ describe('Workspace Chat local file utility tools without a genome target', () =
     const service = new ToolExecutionService(app, chat);
     const result = await service.execute('download_internet_file', {
       url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC177421/pdf/jbacter177005930.pdf',
-      destinationPath: '/Users/song/Downloads',
+      destinationPath: '/Users/example/Downloads',
       filename: 'paper.pdf',
     });
 
     expect(gatewaySpy).not.toHaveBeenCalled();
-    expect(approveWorkingDirectory).toHaveBeenCalledWith('/Users/song/Downloads');
+    expect(approveWorkingDirectory).toHaveBeenCalledWith('/Users/example/Downloads');
     expect(downloadInternetFile).toHaveBeenCalledWith(
       expect.objectContaining({
         url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC177421/pdf/jbacter177005930.pdf',
-        destinationPath: '/Users/song/Downloads',
+        destinationPath: '/Users/example/Downloads',
         filename: 'paper.pdf',
       })
     );
     expect(result).toMatchObject({
       success: true,
-      filePath: '/Users/song/Downloads/paper.pdf',
+      filePath: '/Users/example/Downloads/paper.pdf',
       filename: 'paper.pdf',
       tool: 'download_internet_file',
     });
 
     const mdResult = await service.execute('view_markdown_file', {
-      filePath: '/Users/song/Downloads/report.md',
+      filePath: '/Users/example/Downloads/report.md',
     });
     expect(gatewaySpy).not.toHaveBeenCalled();
     expect(openMarkdownViewer).toHaveBeenCalledWith({
-      filePath: '/Users/song/Downloads/report.md',
+      filePath: '/Users/example/Downloads/report.md',
       title: undefined,
     });
     expect(mdResult).toMatchObject({
       success: true,
-      filePath: '/Users/song/Downloads/report.md',
+      filePath: '/Users/example/Downloads/report.md',
       tool: 'view_markdown_file',
     });
+    delete globalThis.window;
   });
 
   it('keeps kb_* and memory tools available and local in document-tab Workspace Chat scope', async () => {

@@ -8,7 +8,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],
-      include: ['src/**/*.js'],
+      include: ['src/**/*.js', 'packages/marketplace-server/plugin-marketplace-server.js'],
       exclude: ['node_modules/', 'test/', 'dist/'],
       // Use the lower coverage observed in Linux CI as the baseline for
       // the expanded source set across the supported Node test matrix.
