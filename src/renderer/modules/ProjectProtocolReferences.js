@@ -24,8 +24,9 @@ class ProjectProtocolReferences {
   references(records) {
     const refs = new Map();
     for (const record of Array.isArray(records) ? records : []) {
-      if (!window.ProtocolSchema.isSafeProtocolId(record?.id) || typeof record.name !== 'string' || !record.name)
+      if (!window.ProtocolSchema.isSafeProtocolId(record?.id) || typeof record.name !== 'string' || !record.name) {
         continue;
+      }
       const ref = {};
       for (const field of window.ProjectXMLHandler.protocolFields) {
         if (typeof record[field] === 'string') ref[field] = record[field];

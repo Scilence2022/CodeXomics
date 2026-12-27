@@ -75,6 +75,21 @@ describe('backup and recovery', () => {
     expect(() => verifyBackup(value)).toThrow('integrity');
   });
 
+  it.each([1, 10, 100])('preserves UTF-8 metadata across %i projects', async count => {
+    const { root, recovery } = await fixture();
+    const projects = Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        'p' + i,
+        { id: 'p' + i, name: '项目' + i, files: [], metadata: { label: '测'.repeat(1000 / count) } },
+      ])
+    );
+    await fs.writeFile(path.join(root, 'projects.json'), JSON.stringify({ projects }));
+    await recovery.configure({ scope: 'all', context: false, automatic: false, intervalDays: 1, retention: 2 });
+    const { preview } = await recovery.read((await recovery.run()).path);
+    expect(preview.projects).toHaveLength(count);
+    expect(preview.projects[0].name).toBe('项目0');
+  });
+
   it('runs only when opted in and prunes only unmodified owned automatic backups', async () => {
     const { recovery, directory, tick } = await fixture();
     expect(await recovery.run(true)).toBeNull();
@@ -196,7 +211,10 @@ describe('backup and recovery', () => {
         .spyOn(WorkspaceChatSessionStore.prototype, 'saveSession')
         .mockRejectedValueOnce(new Error('simulated disk write failure'));
       try {
-        await expect(recovery.restore(value)).rejects.toThrow(/Incomplete recovery copy.*simulated disk write failure/);
+        await expect(recovery.restore(value)).rejects.toMatchObject({
+          message: expect.stringMatching(/Incomplete recovery copy.*simulated disk write failure/),
+          progress: { completed: [], failed: 'p1', pending: [] },
+        });
       } finally {
         fail.mockRestore();
       }

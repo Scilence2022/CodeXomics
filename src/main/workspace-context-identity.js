@@ -54,8 +54,9 @@ function describeActiveContext(workspace, getViewHandle, getGenomeWindow = getVi
     };
   }
   const windowId = workspace.activeViewId;
-  if (typeof windowId !== 'string' || !workspace.viewIds?.includes(windowId) || !isLive(getGenomeWindow?.(windowId)))
+  if (typeof windowId !== 'string' || !workspace.viewIds?.includes(windowId) || !isLive(getGenomeWindow?.(windowId))) {
     return base;
+  }
   return {
     contextId: windowId,
     kind: 'genome',

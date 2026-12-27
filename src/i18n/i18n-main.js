@@ -180,7 +180,7 @@ function setupIPC({ onLanguageChange, persistLanguage }) {
   ipcMain.handle('i18n:changeLanguage', async (event, lang) => {
     const change = pendingChange.then(async () => {
       if (!SUPPORTED_LANGUAGES.includes(lang)) throw new Error('Unsupported interface language');
-      persistLanguage(event, lang);
+      await persistLanguage(event, lang);
       if (lang !== currentLanguage) {
         await changeLanguage(lang);
         for (const contents of readOnlyContents) publishReadOnlyLocale(contents);

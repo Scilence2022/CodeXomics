@@ -1701,7 +1701,13 @@ class LLMConfigManager {
    * Check if fallback should be attempted based on error type
    */
   shouldTryFallback(error) {
-    if (error?.isTimeout || error?.name === 'AbortError' || error?.code === 'LLM_CONTEXT_BUDGET') return false;
+    if (
+      error?.isTimeout ||
+      error?.name === 'AbortError' ||
+      ['LLM_CONTEXT_BUDGET', 'LLM_REQUEST_SIZE'].includes(error?.code)
+    ) {
+      return false;
+    }
     // Try fallback for service unavailable errors and rate limits
     return (
       error.message.includes('HTTP 503') ||
@@ -2001,6 +2007,7 @@ class LLMConfigManager {
       error?.name === 'AbortError' ||
       error?.isTimeout ||
       error?.code === 'LLM_CONTEXT_BUDGET' ||
+      error?.code === 'LLM_REQUEST_SIZE' ||
       options?.signal?.aborted
     ) {
       throw error;
@@ -2048,21 +2055,38 @@ class LLMConfigManager {
     // A fallback may change both provider and model after the transcript was trimmed.
     const budget = options.resolveContextBudget?.({ providerKey, model }) ?? options.contextTokenBudget;
     const collectEvidence = typeof options.onProviderRequest === 'function';
-    const inputBytes = budget > 0 || collectEvidence ? new TextEncoder().encode(body).length : 0;
-    const estimatedInputTokens = Math.ceil(inputBytes / 4);
-    if (budget > 0 && estimatedInputTokens + outputTokens > budget) {
-      const error = new Error(
-        `The request for ${model} needs about ${estimatedInputTokens + outputTokens} context tokens (${outputTokens} reserved for the response). ` +
-          `The effective limit is ${budget}. Shorten the request or adjust llm.maxContextTokens.`
-      );
-      error.code = 'LLM_CONTEXT_BUDGET';
-      throw error;
-    }
+    // Transport caps are deployment-specific. Count the actual JSON bytes,
+    // including binary attachments, independently of the model's context.
+    const byteLimit = options.maxRequestBytes ?? this.configManager?.get?.('llm.maxRequestBytes', 0);
+    const inputBytes = budget > 0 || byteLimit > 0 || collectEvidence ? new TextEncoder().encode(body).length : 0;
+    const transcript =
+      typeof module !== 'undefined' && module.exports
+        ? require('./chat/services/ConversationTranscriptService')
+        : window.ConversationTranscriptService;
+    const estimatedInputTokens =
+      inputBytes && transcript?.estimatePayloadTokens
+        ? transcript.estimatePayloadTokens(payload, inputBytes)
+        : Math.ceil(inputBytes / 4);
     const startedAt = performance.now();
     let outcome = 'completed';
     let tokenUsage;
     let failure;
     try {
+      if (byteLimit > 0 && inputBytes > byteLimit) {
+        const error = new Error(
+          'Request exceeds the configured byte limit. Remove attachments or shorten the request.'
+        );
+        error.code = 'LLM_REQUEST_SIZE';
+        throw error;
+      }
+      if (budget > 0 && estimatedInputTokens + outputTokens > budget) {
+        const error = new Error(
+          `The request for ${model} needs about ${estimatedInputTokens + outputTokens} context tokens (${outputTokens} reserved for the response). ` +
+            `The effective limit is ${budget}. Shorten the request or adjust llm.maxContextTokens.`
+        );
+        error.code = 'LLM_CONTEXT_BUDGET';
+        throw error;
+      }
       const result = await this.fetchWithGuards(url, { method: 'POST', headers, body }, options, consumeResponse);
       if (collectEvidence) {
         const usage = result?.usage ?? result?.usageMetadata;
@@ -2086,11 +2110,16 @@ class LLMConfigManager {
         : options.signal?.aborted || error?.name === 'AbortError'
           ? 'cancelled'
           : 'failed';
-      failure = this.isProviderTransportError(error)
-        ? { kind: 'network' }
-        : Number.isInteger(error?.status)
-          ? { kind: 'http', status: error.status }
-          : { kind: outcome === 'failed' ? 'request' : outcome };
+      failure =
+        error?.code === 'LLM_REQUEST_SIZE'
+          ? { kind: 'request_size' }
+          : error?.code === 'LLM_CONTEXT_BUDGET'
+            ? { kind: 'context_budget' }
+            : this.isProviderTransportError(error)
+              ? { kind: 'network' }
+              : Number.isInteger(error?.status)
+                ? { kind: 'http', status: error.status }
+                : { kind: outcome === 'failed' ? 'request' : outcome };
       throw error;
     } finally {
       if (collectEvidence) {

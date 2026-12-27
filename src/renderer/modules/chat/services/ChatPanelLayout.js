@@ -31,8 +31,9 @@ class ChatPanelLayout {
           });
         }
         if (ipc?.invoke) {
-          ipc
-            .invoke('workspace-chat:get-state')
+          // The initial state must reflect persisted preferences, even on a slow profile read.
+          Promise.resolve(chat.configManager?.waitForInit?.())
+            .then(() => ipc.invoke('workspace-chat:get-state'))
             .then(state => {
               if (!state || state.success === false) return;
               const isOpen = Boolean(state.chatVisible);

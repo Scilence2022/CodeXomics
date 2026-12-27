@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { ConfigStore } from '../../src/main/config-persistence.js';
+import { ConfigStore, pendingConfigOperations } from '../../src/main/config-persistence.js';
 
 describe('ConfigStore with two genome windows', () => {
   const first = {};
@@ -29,12 +29,12 @@ describe('ConfigStore with two genome windows', () => {
     await fs.mkdir(store.dir);
     await fs.writeFile(store.paths.main, JSON.stringify(legacy));
     expect(store.readGeneralSettings().uiStyle).toBe('pastel');
-    expect(store.load(registry, second).config.main.chat).toBeUndefined();
-    store.save(registry, second, { chat: { history: ['secondary'] } });
+    expect((await store.load(registry, second)).config.main.chat).toBeUndefined();
+    await store.save(registry, second, { chat: { history: ['secondary'] } });
     expect(JSON.parse(await fs.readFile(store.paths.main, 'utf8'))).toEqual(legacy);
-    store.save(registry, second, { version: '1.0', app: legacy.app, generalSettings: legacy.generalSettings });
-    expect(store.load(registry, first).config.chat.history).toEqual(['primary']);
-    expect(store.load(registry, second).config.chat.history).toEqual(['secondary']);
+    await store.save(registry, second, { version: '1.0', app: legacy.app, generalSettings: legacy.generalSettings });
+    expect((await store.load(registry, first)).config.chat.history).toEqual(['primary']);
+    expect((await store.load(registry, second)).config.chat.history).toEqual(['secondary']);
     expect(store.readGeneralSettings().uiStyle).toBe('pastel');
   });
 
@@ -42,8 +42,8 @@ describe('ConfigStore with two genome windows', () => {
     const legacy = { generalSettings: { uiStyle: 'pastel', fontSize: 'large', themeMode: 'dark' } };
     await fs.mkdir(store.dir);
     await fs.writeFile(store.paths.main, JSON.stringify(legacy));
-    store.persistAppearance({ uiStyle: 'macos', accentColor: null });
-    store.save(registry, second, {
+    await store.persistAppearance({ uiStyle: 'macos', accentColor: null });
+    await store.save(registry, second, {
       generalSettings: { uiStyle: 'pastel', fontSize: 'small', themeMode: 'dark' },
       editedFields: { generalSettings: { fontSize: true } },
     });
@@ -55,10 +55,13 @@ describe('ConfigStore with two genome windows', () => {
     });
   });
 
-  it('merges independently edited preferences and preserves an explicit language choice', () => {
-    store.save(registry, first, { app: { language: 'en', maxRecentFiles: 17 }, preferences: { tracks: { a: 1 } } });
-    store.persistLanguage('zh-CN');
-    store.save(
+  it('merges independently edited preferences and preserves an explicit language choice', async () => {
+    await store.save(registry, first, {
+      app: { language: 'en', maxRecentFiles: 17 },
+      preferences: { tracks: { a: 1 } },
+    });
+    await store.persistLanguage('zh-CN');
+    await store.save(
       registry,
       second,
       {
@@ -69,9 +72,57 @@ describe('ConfigStore with two genome windows', () => {
       { isReady: () => true, getCurrentLanguage: () => 'en' }
     );
     expect(store.readInterfaceLanguage()).toBe('zh-CN');
-    const { config } = store.load(registry, first);
+    const { config } = await store.load(registry, first);
     expect(config.app).toEqual({ language: 'zh-CN', maxRecentFiles: 17, autoBackup: true });
     expect(config.preferences.tracks).toEqual({ a: 1, b: 2 });
+  });
+
+  it('isolates broken sections and preserves them while saving healthy settings', async () => {
+    await fs.mkdir(store.dir);
+    await fs.writeFile(store.paths.preferences, '{broken');
+    await fs.writeFile(store.paths.chat, '{invalid');
+    await fs.writeFile(store.paths.app, '{"language":"en"}');
+    const result = await store.load(registry, first);
+    expect(result.config.app.language).toBe('en');
+    expect(result.diagnostics.map(x => x.section)).toEqual(['chat', 'preferences']);
+    const save = await store.save(registry, first, { preferences: {}, chat: {}, app: { language: 'zh-CN' } });
+    expect(save.failedSections).toEqual(['chat', 'preferences']);
+    expect(await fs.readFile(store.paths.preferences, 'utf8')).toBe('{broken');
+    expect(await fs.readFile(store.paths.chat, 'utf8')).toBe('{invalid');
+    expect(store.readInterfaceLanguage()).toBe('zh-CN');
+  });
+
+  it('serializes concurrent saves across stores for the same profile', async () => {
+    const next = new ConfigStore(profile);
+    await Promise.all([
+      store.save(registry, first, { preferences: { a: 1 } }),
+      next.save(registry, second, { preferences: { b: 2 }, editedFields: { preferences: { b: true } } }),
+    ]);
+    expect((await store.load(registry, first)).config.preferences).toEqual({ a: 1, b: 2 });
+  });
+
+  it('keeps malformed appearance settings and distinguishes inaccessible credentials', async () => {
+    await fs.mkdir(store.dir);
+    await fs.writeFile(store.paths.generalSettings, '{invalid');
+    await fs.writeFile(store.paths.llm, JSON.stringify({ apiKey: 'sfs:v1:invalid', model: 'example' }));
+    expect(store.readGeneralSettings()).toEqual({});
+    await expect(store.persistAppearance({ theme: 'light' })).rejects.toThrow(/Invalid configuration/);
+    const loaded = await store.load(registry, first);
+    expect(loaded.config.llm).toMatchObject({ apiKey: '', model: 'example' });
+    expect(loaded.diagnostics).toContainEqual({ section: 'llm', reason: 'credentials_unavailable' });
+    expect(await fs.readFile(store.paths.generalSettings, 'utf8')).toBe('{invalid');
+  });
+
+  it('drains the final queued profile update before shutdown', async () => {
+    const firstWrite = store.save(registry, first, { preferences: { a: 1 } });
+    const secondWrite = store.save(registry, second, {
+      preferences: { b: 2 },
+      editedFields: { preferences: { b: true } },
+    });
+    await pendingConfigOperations();
+    expect(JSON.parse(await fs.readFile(store.paths.preferences, 'utf8'))).toEqual({ a: 1, b: 2 });
+    await Promise.all([firstWrite, secondWrite]);
+    expect(pendingConfigOperations()).toBeNull();
   });
 
   it('rejects an unregistered sender before accessing profile data', async () => {

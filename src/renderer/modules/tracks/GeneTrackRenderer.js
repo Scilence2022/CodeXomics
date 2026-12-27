@@ -140,6 +140,61 @@ class GeneTrackRenderer {
     return track;
   }
 
+  // Each chromosome and imported track owns its own array. Arrays can also
+  // be edited in place, so verify numeric coordinates before trusting cached
+  // block bounds. Merges and undo replace arrays and get a fresh index.
+  static linearCandidates(annotations, viewport) {
+    if (annotations.length < 1024) return annotations;
+    const blocks = (GeneTrackRenderer.intervalBlocks ??= new WeakMap());
+    let index = blocks.get(annotations);
+    const size = 128;
+    if (!index || index.length !== annotations.length) {
+      index = { length: annotations.length, spans: new Float64Array(annotations.length * 2), ranges: [] };
+      blocks.set(annotations, index);
+    }
+    const { spans, ranges } = index;
+    const candidates = [];
+    for (let from = 0; from < annotations.length; from += size) {
+      const to = Math.min(from + size, annotations.length);
+      let range = ranges[from / size];
+      // A block already selected will be checked feature by feature below.
+      if (range && (range.left >= viewport.end || range.right <= viewport.start)) {
+        for (let i = from; i < to; i++) {
+          const feature = annotations[i];
+          if (feature.genbankLocalSegments || feature.start !== spans[2 * i] || feature.end !== spans[2 * i + 1]) {
+            range = null;
+            break;
+          }
+        }
+      }
+      if (!range) {
+        let left = Infinity;
+        let right = -Infinity;
+        for (let i = from; i < to; i++) {
+          const feature = annotations[i];
+          // Compound references need individual projection. Never prune
+          // their block using the outer (possibly remote) span.
+          if (feature.genbankLocalSegments || !Number.isFinite(feature.start) || !Number.isFinite(feature.end)) {
+            left = -Infinity;
+            right = Infinity;
+            break;
+          }
+          spans[2 * i] = feature.start;
+          spans[2 * i + 1] = feature.end;
+          left = Math.min(left, feature.start - 1);
+          right = Math.max(right, feature.end);
+        }
+        range = { left, right };
+        ranges[from / size] = range;
+      }
+      if (range.left >= viewport.end || range.right <= viewport.start) continue;
+      // Wide views are cheaper to scan directly than to copy.
+      if (candidates.length + to - from > annotations.length / 2) return annotations;
+      for (let i = from; i < to; i++) candidates.push(annotations[i]);
+    }
+    return candidates;
+  }
+
   /**
    * Filter gene annotations with type validation
    * Supports circular mode where viewport can wrap around sequence boundary
@@ -152,11 +207,17 @@ class GeneTrackRenderer {
         ? GeneShapeCreators.project(span, viewport, circleLength).length > 0
         : trackRenderer.overlapsLinearViewport(Number(span.start) - 1, Number(span.end), viewport, false);
     const visibleAnnotations = [];
-    for (const feature of annotations) {
+    const candidates = circleLength ? annotations : GeneTrackRenderer.linearCandidates(annotations, viewport);
+    for (const feature of candidates) {
       const { type } = feature;
       if (!type || ['source', 'primer', 'primer_bind', 'primer_binding'].includes(type.toLowerCase())) continue;
+      // Most features have one local span. Skip off-screen records before
+      // consulting display settings and avoid two temporary arrays per row.
+      if (!feature.genbankLocalSegments) {
+        if (overlaps(feature) && trackRenderer.genomeBrowser.shouldShowGeneType(type)) visibleAnnotations.push(feature);
+        continue;
+      }
       if (!trackRenderer.genomeBrowser.shouldShowGeneType(type)) continue;
-
       const localFeatures = trackRenderer.projectLocalGenBankFeature(feature).filter(overlaps);
       visibleAnnotations.push(...localFeatures);
     }
@@ -277,7 +338,7 @@ class GeneTrackRenderer {
     }
 
     // Add statistics and update operons panel
-    trackRenderer.addGeneTrackStatistics(trackContent, visibleGenes, operons, settings, layout);
+    trackRenderer.addGeneTrackStatistics(trackContent, visibleGenes, operons, settings, layout, geneRows);
 
     // Add the unified container to trackContent
     trackContent.appendChild(unifiedContainer);
@@ -830,26 +891,17 @@ class GeneTrackRenderer {
   /**
    * Add statistics and update sidebar with improved organization
    */
-  static addGeneTrackStatistics(trackRenderer, container, visibleGenes, operons, settings, layout) {
-    // If layout not provided, calculate it (for backward compatibility)
-    if (!layout) {
-      const geneRows = trackRenderer.arrangeGenesInRows(
+  static addGeneTrackStatistics(trackRenderer, container, visibleGenes, operons, settings, layout, rowsForRender) {
+    const geneRows =
+      rowsForRender ||
+      trackRenderer.arrangeGenesInRows(
         visibleGenes,
         trackRenderer.getCurrentViewport().start,
         trackRenderer.getCurrentViewport().end,
         operons,
         settings
       );
-      layout = trackRenderer.calculateGeneTrackLayout(geneRows, settings);
-    }
-
-    const geneRows = trackRenderer.arrangeGenesInRows(
-      visibleGenes,
-      trackRenderer.getCurrentViewport().start,
-      trackRenderer.getCurrentViewport().end,
-      operons,
-      settings
-    );
+    if (!layout) layout = trackRenderer.calculateGeneTrackLayout(geneRows, settings);
 
     // Count visible and hidden genes
 
@@ -1016,7 +1068,9 @@ class GeneTrackRenderer {
       sortedGenes.forEach(gene => {
         let placed = false;
         for (const row of idealRows) {
-          if (!row.some(existingGene => trackRenderer.genesOverlap(gene, existingGene))) {
+          // Starts are sorted and each row is non-overlapping, so only
+          // its last interval can extend into this one.
+          if (!trackRenderer.genesOverlap(gene, row[row.length - 1])) {
             row.push(gene);
             placed = true;
             break;

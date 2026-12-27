@@ -17,8 +17,9 @@ class FeatureSearchService {
       if (params.max_results !== undefined) options.maxResults = params.max_results;
       const outcome = chat.app.navigationManager.performSearch(query, options);
       if (outcome?.success === false) return outcome;
-      if (!Array.isArray(outcome?.results))
+      if (!Array.isArray(outcome?.results)) {
         return { success: false, error: 'Search did not complete', results: [], count: 0 };
+      }
       const searchResults = outcome.results;
 
       // Auto-scroll sidebar to search results panel (similar to Gene Details)

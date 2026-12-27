@@ -208,8 +208,9 @@ function registerWorkspaceChatIpcHandlers({
             !doc.isDestroyed() &&
             doc.contextId === id &&
             (!turn.documentHandles || turn.documentHandles.get(id) === doc)
-          )
+          ) {
             return doc;
+          }
         }
       }
       return null;
@@ -295,8 +296,9 @@ function registerWorkspaceChatIpcHandlers({
       const turn = turns.get(event?.sender);
       const doc = findDocumentByContextId(trimmedDocId, workspace, turn);
       if (trimmedDocId) {
-        if (!doc)
+        if (!doc) {
           return { success: false, error: 'Requested document is unavailable or outside the current workspace scope.' };
+        }
         if (getWorkspaceDocumentMetadata(doc).metadataOnly) return { success: false, error: INTERNAL_DOCUMENT_ERROR };
         if (trimmedFilePath) return { success: false, error: 'Specify either a documentId or a filePath, not both.' };
         const snapshot = await readWorkspaceDocumentTab(doc, queryOpts);
@@ -701,7 +703,7 @@ function registerWorkspaceChatIpcHandlers({
     const workspace = resolveWorkspaceForEvent(event, { strict: true });
     const activeContext = activeContextFor(workspace);
     const state = workspace ? workspaceHostManager.getWorkspaceChatState(workspace) : null;
-    if (!workspace)
+    if (!workspace) {
       return {
         success: false,
         error: 'Workspace context is unavailable',
@@ -714,6 +716,7 @@ function registerWorkspaceChatIpcHandlers({
         chatDetached: false,
         chatWidth: workspaceHostManager.CHAT_DEFAULT_WIDTH,
       };
+    }
     return {
       success: true,
       workspaceId: workspace.workspaceId || state?.workspaceId || null,
@@ -831,7 +834,7 @@ function registerWorkspaceChatIpcHandlers({
     if (!headlessGenomeService || typeof datasetId !== 'string') {
       return { success: false, unloaded: false };
     }
-    const unloaded = headlessGenomeService.unload(datasetId);
+    const unloaded = await headlessGenomeService.unload(datasetId);
     if (unloaded) notifyWindowsUpdated();
     return { success: true, unloaded };
   });

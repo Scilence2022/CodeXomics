@@ -38,10 +38,8 @@ When adding a new AI-callable tool, update every relevant registry. Missing one 
 
 Current local facts to keep in mind:
 
-- `tools_registry/` contains 274 tool schemas across 20 category directories (including `cloning` and `protocol_management`). `tool_categories.yaml` is category metadata.
-- `builtInToolsMap` maps 225 built-in tools.
-- MCP tools mode advertises 166 tools to an administrator (including manifest-derived `mcp_auto_expose: true` tools). Scoped credentials receive a filtered list.
-- The CLI offers 189 tools: the built-ins whose `surfaces` include `cli` (36 are ChatBox-only).
+- [Generated surface inventory](tools_registry/generated/tool-surfaces.json) lists shipped schema, category, mapping and distinct built-in counts, plus the CLI, ChatBox-only, administrative MCP and agent tool names. Regenerate and validate it with the manifest. Mapping counts include aliases and need not equal distinct schema counts.
+- Scoped MCP credentials receive a filtered list. The CLI offers built-ins whose `surfaces` include `cli`.
 - MCP agent mode exposes only `codexomics_chat`, `list_genome_tabs`, and `switch_genome_tab`.
 
 ## 3. Keyword Regex Rules

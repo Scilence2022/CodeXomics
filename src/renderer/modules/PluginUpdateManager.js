@@ -113,8 +113,9 @@ class PluginUpdateManager {
       installedPlugin.source === 'manual' ||
       !installedPlugin.sourceUrl ||
       !installedPlugin.source
-    )
+    ) {
       return { hasUpdate: false, unavailable: true, reason: 'Installed source is unverified or manual' };
+    }
     try {
       await this.marketplace.verifyInstalledPackage(installedPlugin);
     } catch {
@@ -145,8 +146,9 @@ class PluginUpdateManager {
       latestPlugin.version === installedPlugin.version &&
       (binding.packageSha256 !== installedPlugin.packageSha256 ||
         binding.archiveSha256 !== installedPlugin.archiveSha256)
-    )
+    ) {
       throw new Error('Immutable published version changed contents');
+    }
     const hasUpdate = this.compareVersions(latestPlugin.version, installedPlugin.version) > 0;
 
     if (!hasUpdate) {
@@ -331,8 +333,9 @@ class PluginUpdateManager {
       throw new Error('Plugin update installation failed');
     }
     const installed = this.marketplace.installedPlugins.get(pluginId);
-    if (installed?.version !== updateInfo.latestVersion || installed.verificationStatus !== 'verified')
+    if (installed?.version !== updateInfo.latestVersion || installed.verificationStatus !== 'verified') {
       throw new Error('Installed update receipt mismatch');
+    }
     return result;
   }
 
@@ -419,8 +422,9 @@ class PluginUpdateManager {
         currentPlugin.source !== rollbackPoint.metadata?.source ||
         currentPlugin.sourceUrl !== rollbackPoint.metadata?.sourceUrl ||
         rollbackPoint.installPath !== this.marketplace.pluginManager.pathResolver.getInstallPath(pluginId)
-      )
+      ) {
         throw new Error('Rollback source or target mismatch');
+      }
 
       if (
         !rollbackPoint.snapshotId ||
@@ -610,11 +614,13 @@ class PluginUpdateManager {
    * Save rollback points
    */
   async saveRollbackPoints() {
-    if (!this.marketplace.configManager?.setAndSaveImmediate)
+    if (!this.marketplace.configManager?.setAndSaveImmediate) {
       throw new Error('Durable rollback metadata persistence unavailable');
+    }
     const rollbackData = Object.fromEntries(this.rollbackPoints);
-    if (!(await this.marketplace.configManager.setAndSaveImmediate('updates.rollbacks', rollbackData)))
+    if (!(await this.marketplace.configManager.setAndSaveImmediate('updates.rollbacks', rollbackData))) {
       throw new Error('Failed to persist rollback metadata');
+    }
   }
 
   /**

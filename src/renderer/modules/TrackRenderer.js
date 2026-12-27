@@ -1513,14 +1513,15 @@ class TrackRenderer {
     return trackModules.GeneTrackRenderer.addGeneElementHandlers(this, geneElement, gene, operons);
   }
 
-  addGeneTrackStatistics(container, visibleGenes, operons, settings, layout) {
+  addGeneTrackStatistics(container, visibleGenes, operons, settings, layout, rowsForRender) {
     return trackModules.GeneTrackRenderer.addGeneTrackStatistics(
       this,
       container,
       visibleGenes,
       operons,
       settings,
-      layout
+      layout,
+      rowsForRender
     );
   }
 

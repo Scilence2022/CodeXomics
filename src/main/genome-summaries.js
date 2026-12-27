@@ -25,8 +25,9 @@ function normalizeSummary(input) {
     !Number.isSafeInteger(info.annotations?.totalFeatures) ||
     info.annotations.totalFeatures < 0 ||
     !info.annotations.featureCounts
-  )
+  ) {
     return null;
+  }
   const chromosomeStats = Object.create(null);
   let length = 0;
   for (const name of info.chromosomes) {
@@ -38,8 +39,9 @@ function normalizeSummary(input) {
       !Number.isFinite(row.gcPercent) ||
       row.gcPercent < 0 ||
       row.gcPercent > 100
-    )
+    ) {
       return null;
+    }
     chromosomeStats[name] = { length: row.length, gcPercent: row.gcPercent };
     length += row.length;
   }

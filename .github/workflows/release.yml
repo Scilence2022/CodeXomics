@@ -18,7 +18,56 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Verify tagged source
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - id: source
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci
+      - run: npm run version-validate
+      - run: npm run tool-registry:validate
+      - run: npm run lint
+      - run: npm run test:coverage
+      - name: Install Electron runtime libraries + xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            xvfb libnss3 libatk-bridge2.0-0 libatk1.0-0 libcups2 \
+            libgtk-3-0 libgbm1 libasound2t64 libxshmfence1 libxss1 || \
+          sudo apt-get install -y \
+            xvfb libnss3 libatk-bridge2.0-0 libatk1.0-0 libcups2 \
+            libgtk-3-0 libgbm1 libasound2 libxshmfence1 libxss1
+
+      - name: Run Electron smoke test (headless via xvfb)
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" npm run test:e2e
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+      - run: npm test
+      - name: Record verification evidence
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          {
+            echo "## Verified $RELEASE_TAG at $(git rev-parse HEAD)"
+            echo "- [x] Node 20 and 22 tests, coverage, lint, version and registry"
+            echo "- [x] Linux Electron E2E"
+            sha256sum tools_registry/generated/tool-{registry-manifest,surfaces}.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: verify
     name: Build ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -37,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ needs.verify.outputs.commit }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22.x
@@ -50,7 +99,10 @@ jobs:
         run: |
           node -e 'const p=require("./package.json"); if(process.env.RELEASE_TAG !== "v"+p.version) throw Error("Tag must match package.json version");'
           npm run version-validate
-          npm run tool-registry:generate
+          npm run tool-registry:validate
+      - name: Verify native Electron file and window lifecycle
+        if: matrix.platform != 'linux'
+        run: npm run test:e2e -- optimization.spec.js
       - name: Require signing credentials
         if: matrix.platform != 'linux'
         shell: bash
@@ -111,7 +163,7 @@ jobs:
 
   draft:
     name: Assemble draft release
-    needs: build
+    needs: [verify, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -130,6 +182,17 @@ jobs:
           path: dist
           merge-multiple: true
       - run: npm run updates:validate
+      - name: Check release source and record remaining QA
+        env:
+          VERIFIED_COMMIT: ${{ needs.verify.outputs.commit }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$VERIFIED_COMMIT"
+          {
+            echo "## Draft for $VERIFIED_COMMIT"
+            echo "- [x] macOS, Windows and Linux builds and checksums"
+            echo "- [x] macOS and Windows smoke tests and signing checks"
+            echo "- [ ] Manual upgrades on macOS, Windows and Linux before publication"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified files to a draft only
         env:
           GH_TOKEN: ${{ github.token }}

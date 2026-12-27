@@ -190,8 +190,12 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     await panel.locator('.aw-blank').click();
     await expect(panel.locator('.aw-name')).toHaveText('Session only');
     await expect(panel.locator('.action-notes')).toHaveValue('');
-    expect(await view.evaluate(() => window.actionReference.listReports().count)).toBe(0);
+    // The labels update before switchProject releases its busy guard.
+    await expect(panel.locator('.action-reference-layout')).toHaveJSProperty('inert', false);
+    const inventory = await view.evaluate(() => window.actionReference.listReports());
+    expect(inventory).toMatchObject({ success: true, count: 0, reports: [] });
     const state = await view.evaluate(() => window.actionReference.list({ include_workspace: true }));
+    expect(state.success).toBe(true);
     expect(JSON.stringify(state)).not.toMatch(/Private draft|Edited draft|local.csv|Local project/);
   } finally {
     await app?.close();

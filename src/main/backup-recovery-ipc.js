@@ -7,12 +7,13 @@ function registerBackupRecovery({ ipcMain, app, dialog, BrowserWindow, sessionSt
   const service = new BackupRecovery(app.getPath('userData'), { sessionStore, analysisRunStore });
   const register = (name, action) =>
     ipcMain.handle(`backup-recovery:${name}`, async (event, ...args) => {
-      if (!isMainFrameAtFile(event, path.join(__dirname, '../renderer/index.html')))
+      if (!isMainFrameAtFile(event, path.join(__dirname, '../renderer/index.html'))) {
         return { success: false, error: 'Untrusted settings request' };
+      }
       try {
         return { success: true, ...(await action(...args)) };
       } catch (error) {
-        return { success: false, error: error.message };
+        return { success: false, error: error.message, ...(error.progress && { progress: error.progress }) };
       }
     });
   register('status', () => service.status());

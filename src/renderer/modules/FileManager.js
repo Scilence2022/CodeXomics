@@ -700,6 +700,13 @@ class FileManager {
     const previousFile = this.currentFile;
     const previousWorkingDirectory = this.autoWorkingDirectory;
     const browser = this.genomeBrowser;
+    let annotationsPublished = false;
+    options = {
+      ...options,
+      onAnnotationsPublished: () => {
+        annotationsPublished = true;
+      },
+    };
     const previousGenome = {
       currentGenomeName: browser.currentGenomeName,
       loadedGenomeId: browser.loadedGenomeId,
@@ -708,6 +715,9 @@ class FileManager {
       loadedGenomeSourceSha256: browser.loadedGenomeSourceSha256,
       currentSequence: browser.currentSequence,
       currentAnnotations: browser.currentAnnotations,
+      loadedFiles: browser.loadedFiles,
+      annotationTracks: browser.annotationTracks,
+      visibleTracks: browser.visibleTracks,
       currentChromosome: browser.currentChromosome,
       sourceFeatures: browser.sourceFeatures,
       genbankRecords: browser.genbankRecords,
@@ -764,7 +774,8 @@ class FileManager {
 
       // Skip warning for SAM/BAM files since they use dynamic loading and can handle large files efficiently
       // Also skip for gzipped files as they will be decompressed
-      const usesDynamicLoading = extension === '.sam' || extension === '.bam' || isGzipped;
+      const usesDynamicLoading =
+        extension === '.bw' || extension === '.bigwig' || extension === '.sam' || extension === '.bam' || isGzipped;
 
       if (fileSizeMB > streamingThreshold && !usesDynamicLoading) {
         if (options.reportErrors === false) {
@@ -877,9 +888,17 @@ class FileManager {
       }
       return { success: true, status: 'loaded', filePath, warnings };
     } catch (error) {
+      if (annotationsPublished) {
+        // Committed data and the on-disk overlay agree. A display failure must
+        // not invite a second import of those same records.
+        const warning = 'Annotations imported, but the view could not refresh. ' + error.message;
+        console.warn(warning);
+        browser.showNotification?.(warning, 'warning');
+        return { success: true, status: 'loaded', filePath, warnings: [warning] };
+      }
       this.currentFile = previousFile;
       this.autoWorkingDirectory = previousWorkingDirectory;
-      Object.assign(browser, previousGenome);
+      if (browser.genomeLoadId === previousGenome.genomeLoadId) Object.assign(browser, previousGenome);
       const message = error?.message || String(error);
       if (options.signal?.aborted || error?.name === 'AbortError') {
         browser.updateStatus('File loading cancelled');
@@ -901,6 +920,10 @@ class FileManager {
   }
 
   async loadFileRegular(filePath, options = {}, extension = this.getInputExtension(this.currentFile.info)) {
+    if (extension === '.bw' || extension === '.bigwig') {
+      this.assertFileImportActive(options);
+      return this.parseBigWig(options);
+    }
     // Set up progress listener for streaming reads
     const progressHandler = (event, progressData) => {
       const { progress, totalRead, fileSize } = progressData;
@@ -922,18 +945,7 @@ class FileManager {
     }
     this.assertFileImportActive(options);
 
-    // Check if this is a BigWig file by extension
-    const isBigWigFile = filePath.toLowerCase().endsWith('.bw') || filePath.toLowerCase().endsWith('.bigwig');
-
-    if (isBigWigFile) {
-      this.genomeBrowser.updateStatus('BigWig file detected, switching to BigWig parsing mode...');
-      console.log(`BigWig file detected: ${filePath}`);
-
-      // Skip regular text file reading for BigWig files - they're binary
-      this.currentFile.data = null; // BigWig files don't use text data
-      await this.parseFile(options);
-      return;
-    } else if (!fileData.success) {
+    if (!fileData.success) {
       // Check if this is a BAM file
       if (fileData.isBamFile) {
         this.genomeBrowser.updateStatus('BAM file detected, switching to BAM parsing mode...');
@@ -1062,41 +1074,17 @@ class FileManager {
 
   async parseFasta(options = {}) {
     const data = this.currentFile.data;
-    const sequences = {};
-    let currentSeq = null;
-    let currentData = '';
-    const updateInterval = Math.max(64 * 1024, Math.floor(data.length / 100));
-    let nextCheck = updateInterval;
-
-    for (let offset = 0; offset < data.length; ) {
-      const newline = data.indexOf('\n', offset);
-      const lineEnd = newline === -1 ? data.length : newline;
-      const trimmed = data.slice(offset, lineEnd).trim();
-      offset = lineEnd + 1;
+    const sequences = Object.create(null);
+    const interval = Math.max(64 * 1024, Math.floor(data.length / 100));
+    let nextCheck = interval;
+    const fastaRecords = Object.create(null);
+    for (const offset of fileManagerGenomeFormats.fastaLines(data, sequences, fastaRecords)) {
       if (offset >= nextCheck) {
-        nextCheck = offset + updateInterval;
+        nextCheck = offset + interval;
         if (data.length >= 32 * 1024 * 1024) await new Promise(resolve => setTimeout(resolve, 0));
         this.assertFileImportActive(options);
       }
-      if (trimmed.startsWith('>')) {
-        // Save previous sequence
-        if (currentSeq) {
-          sequences[currentSeq] = currentData;
-        }
-        // Start new sequence
-        currentSeq = trimmed.substring(1).split(' ')[0];
-        currentData = '';
-      } else if (trimmed && currentSeq) {
-        currentData += trimmed.toUpperCase();
-      }
     }
-
-    // Save last sequence
-    if (currentSeq) {
-      sequences[currentSeq] = currentData;
-    }
-
-    if (!Object.values(sequences).some(Boolean)) throw new Error('No sequence records found in FASTA file');
     this.assertFileImportActive(options);
     this.genomeBrowser.currentAnnotations = {};
     this.genomeBrowser.sourceFeatures = {};
@@ -1106,6 +1094,7 @@ class FileManager {
     // parsed before GenomeViewManager exists, and onGenomeLoaded is then never called.
     this.genomeBrowser.loadedGenomePath = this.currentFile?.path || this.currentFile?.info?.path || null;
     this.genomeBrowser.loadedGenomeSourceSha256 = this.currentFile?.sourceSha256 || null;
+    this.currentFile.fastaRecords = fastaRecords;
     this.genomeBrowser.currentSequence = sequences;
     this.genomeBrowser.populateChromosomeSelect();
 
@@ -1548,35 +1537,12 @@ class FileManager {
   }
 
   parseGenBankLocation(feature, location) {
-    // Preserve the full genomic envelope of compound GenBank locations. A
-    // gene feature commonly spans the complete locus while its paired CDS is
-    // represented as join(...). Keeping only the first joined interval makes
-    // the normal gene/CDS pair appear to be two different loci.
-    const locationText = String(location || '').trim();
-    feature.strand = /\bcomplement\s*\(/i.test(locationText) ? -1 : 1;
-
-    // Remove remote accession prefixes before extracting coordinates so a
-    // location such as J00194.1:100..200 does not treat accession digits as
-    // genomic positions.
-    const localLocation = locationText.replace(/\b[A-Za-z][A-Za-z0-9_.]*:/g, '');
-    const segments = Array.from(localLocation.matchAll(/[<>]?(\d+)\s*(?:\.\.|\^)\s*[<>]?(\d+)/g), match => {
-      const left = Number.parseInt(match[1], 10);
-      const right = Number.parseInt(match[2], 10);
-      return { start: Math.min(left, right), end: Math.max(left, right) };
-    });
-
-    if (segments.length === 0) {
-      for (const match of localLocation.matchAll(/[<>]?(\d+)/g)) {
-        const position = Number.parseInt(match[1], 10);
-        segments.push({ start: position, end: position });
-      }
-    }
-
-    if (segments.length > 0) {
-      feature.start = Math.min(...segments.map(segment => segment.start));
-      feature.end = Math.max(...segments.map(segment => segment.end));
-      if (segments.length > 1) feature.segments = segments;
-    }
+    const parsed = fileManagerGenomeFormats.parseLocation(location);
+    if (!parsed) return;
+    feature.start = parsed.start;
+    feature.end = parsed.end;
+    feature.strand = parsed.strand;
+    if (parsed.segments.length > 1) feature.segments = parsed.segments;
   }
 
   async parseVCF() {
@@ -1802,10 +1768,27 @@ Original error: ${error.message}`;
     }
   }
 
+  parseAnnotationRange(left, right, lineNumber, bed = false) {
+    const start = Number(left);
+    const end = Number(right);
+    if (
+      !/^\d+$/.test(left) ||
+      !/^\d+$/.test(right) ||
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < (bed ? 0 : 1) ||
+      end < start ||
+      (bed && start === end)
+    ) {
+      throw new Error('Invalid or unsupported ' + (bed ? 'BED' : 'GFF') + ' interval at line ' + lineNumber);
+    }
+    return { start: bed ? start + 1 : start, end };
+  }
+
   async parseGFF(options = {}) {
     // Parse the GFF file first to get feature count
     const lines = this.currentFile.data.split('\n');
-    const newAnnotations = {};
+    const newAnnotations = Object.create(null);
     let featureCount = 0;
     const decodeGff = text => {
       try {
@@ -1816,7 +1799,7 @@ Original error: ${error.message}`;
       }
     };
 
-    for (const line of lines) {
+    for (const [index, line] of lines.entries()) {
       const trimmed = line.trim();
 
       // Nothing after the embedded FASTA section is an annotation row.
@@ -1824,7 +1807,7 @@ Original error: ${error.message}`;
       if (trimmed.startsWith('#') || !trimmed) continue;
 
       const fields = line.replace(/\r$/, '').split('\t');
-      if (fields.length < 9) continue;
+      if (fields.length < 9) throw new Error('Invalid GFF row at line ' + (index + 1));
 
       const [seqname, source, feature, start, end, score, strand, phase, attribute] = fields;
       const chromosome = decodeGff(seqname);
@@ -1863,8 +1846,7 @@ Original error: ${error.message}`;
         id: annotationId,
         name: annotationName,
         type: feature,
-        start: parseInt(start),
-        end: parseInt(end),
+        ...this.parseAnnotationRange(start, end, index + 1),
         strand: strand === '-' ? -1 : strand === '+' ? 1 : strand === '?' ? '?' : 0,
         score: score === '.' ? null : parseFloat(score),
         phase: phase === '.' ? null : Number.parseInt(phase, 10),
@@ -1877,6 +1859,8 @@ Original error: ${error.message}`;
       featureCount++;
     }
 
+    if (!featureCount) throw new Error('No GFF annotation records found');
+    this.assertFileImportActive(options);
     // Use mergeWithExisting option if provided, otherwise show dialog
     const mergeWithExisting = options.mergeWithExisting;
     let userChoice;
@@ -1890,11 +1874,7 @@ Original error: ${error.message}`;
 
     if (userChoice === 'merge') {
       // Merge with existing annotations instead of replacing
-      this.mergeAnnotations(newAnnotations);
-      const annotationService = this.genomeBrowser.chatManager?.services?.annotation;
-      if (typeof annotationService?.restoreCommittedAnnotationOverlay === 'function') {
-        await annotationService.restoreCommittedAnnotationOverlay();
-      }
+      await this.mergeAnnotations(newAnnotations, options, true);
       this.genomeBrowser.updateStatus(
         `Loaded GFF file with ${featureCount} features for ${Object.keys(newAnnotations).length} sequence(s). Merged with existing annotations.`
       );
@@ -1902,6 +1882,7 @@ Original error: ${error.message}`;
       // Create new annotation track
       const trackName = this.currentFile.info.name.replace(/\.[^/.]+$/, '');
       this.createNewAnnotationTrack(newAnnotations, trackName, 'gff');
+      options.onAnnotationsPublished?.();
       this.genomeBrowser.updateStatus(
         `Loaded GFF file with ${featureCount} features for ${Object.keys(newAnnotations).length} sequence(s). Created new track: ${trackName}`
       );
@@ -1916,18 +1897,18 @@ Original error: ${error.message}`;
 
   async parseBED(options = {}) {
     const lines = this.currentFile.data.split('\n');
-    const newAnnotations = {};
+    const newAnnotations = Object.create(null);
     let featureCount = 0;
     let trackInfo = null;
 
-    for (const line of lines) {
+    for (const [index, line] of lines.entries()) {
       const trimmed = line.trim();
 
       // Skip empty lines
       if (!trimmed) continue;
 
       // Parse track header line
-      if (trimmed.startsWith('track')) {
+      if (/^track(?:\s|$)/.test(trimmed)) {
         trackInfo = this.parseBEDTrackHeader(trimmed);
         continue;
       }
@@ -1936,11 +1917,13 @@ Original error: ${error.message}`;
       if (trimmed.startsWith('#')) continue;
 
       const fields = trimmed.split('\t');
-      if (fields.length < 3) continue;
+      if (/^browser\s/.test(trimmed)) continue;
+      if (fields.length < 3) throw new Error('Invalid BED row at line ' + (index + 1));
 
       const chrom = fields[0];
-      const start = parseInt(fields[1]);
-      const end = parseInt(fields[2]);
+      const range = this.parseAnnotationRange(fields[1], fields[2], index + 1, true);
+      const start = range.start - 1;
+      const end = range.end;
       const name = fields[3] || `BED_feature_${featureCount + 1}`;
       const score = fields[4] ? parseFloat(fields[4]) : null;
       const strand = fields[5] === '-' ? -1 : fields[5] === '+' ? 1 : 0;
@@ -1981,6 +1964,8 @@ Original error: ${error.message}`;
       featureCount++;
     }
 
+    if (!featureCount) throw new Error('No BED annotation records found');
+    this.assertFileImportActive(options);
     // Use mergeWithExisting option if provided, otherwise show dialog
     const mergeWithExisting = options.mergeWithExisting;
     let userChoice;
@@ -1995,7 +1980,7 @@ Original error: ${error.message}`;
 
     if (userChoice === 'merge') {
       // Merge with existing annotations instead of replacing
-      this.mergeAnnotations(newAnnotations);
+      await this.mergeAnnotations(newAnnotations, options);
       this.genomeBrowser.updateStatus(
         `Loaded BED file with ${featureCount} features for ${Object.keys(newAnnotations).length} chromosome(s). Merged with existing annotations.`
       );
@@ -2003,6 +1988,7 @@ Original error: ${error.message}`;
       // Create new annotation track
       const trackName = trackInfo?.name || this.currentFile.info.name.replace(/\.[^/.]+$/, '');
       this.createNewAnnotationTrack(newAnnotations, trackName, 'bed');
+      options.onAnnotationsPublished?.();
       this.genomeBrowser.updateStatus(
         `Loaded BED file with ${featureCount} features for ${Object.keys(newAnnotations).length} chromosome(s). Created new track: ${trackName}`
       );
@@ -2034,48 +2020,39 @@ Original error: ${error.message}`;
    * Merge new annotations with existing annotations
    * @param {Object} newAnnotations - New annotations to merge
    */
-  mergeAnnotations(newAnnotations) {
-    // Initialize currentAnnotations if it doesn't exist
-    if (!this.genomeBrowser.currentAnnotations) {
-      this.genomeBrowser.currentAnnotations = {};
+  async mergeAnnotations(newAnnotations, options = {}, restoreOverlay = false) {
+    const browser = this.genomeBrowser;
+    const original = browser.currentAnnotations;
+    const loadId = browser.genomeLoadId;
+    const merged = Object.assign(Object.create(null), original);
+    for (const [chr, records] of Object.entries(newAnnotations)) {
+      merged[chr] = (merged[chr] || []).concat(records);
     }
-
-    // Merge annotations for each chromosome
-    Object.keys(newAnnotations).forEach(chromosome => {
-      if (!this.genomeBrowser.currentAnnotations[chromosome]) {
-        this.genomeBrowser.currentAnnotations[chromosome] = [];
+    const check = () => {
+      this.assertFileImportActive(options);
+      if (browser.currentAnnotations !== original || browser.genomeLoadId !== loadId) {
+        throw new Error('Genome changed during annotation import');
       }
-
-      // Add new annotations to existing ones
-      const existingCount = this.genomeBrowser.currentAnnotations[chromosome].length;
-      this.genomeBrowser.currentAnnotations[chromosome].push(...newAnnotations[chromosome]);
-      const newCount = this.genomeBrowser.currentAnnotations[chromosome].length;
-
-      console.log(
-        `Merged ${newCount - existingCount} new annotations for chromosome ${chromosome} (total: ${newCount})`
-      );
-    });
-
-    // Update loaded files list
-    if (!this.genomeBrowser.loadedFiles) {
-      this.genomeBrowser.loadedFiles = [];
+    };
+    const service = browser.chatManager?.services?.annotation;
+    let published = false;
+    const stage = {
+      annotations: merged,
+      publish: () => {
+        check();
+        stage.apply?.();
+        browser.currentAnnotations = merged;
+        this.updateLoadedFilesList();
+        published = true;
+        options.onAnnotationsPublished?.();
+      },
+    };
+    if (restoreOverlay && service?.restoreCommittedAnnotationOverlay) {
+      const result = await service.restoreCommittedAnnotationOverlay(check, stage);
+      if (result?.success === false) throw new Error(result.error || 'Could not restore committed annotations');
     }
-
-    // Add file to loaded files if not already present
-    const fileName = this.currentFile.info.name;
-    const fileExtension = this.currentFile.info.extension.toLowerCase();
-    const fileType = this.getFileTypeFromExtension(fileExtension, fileName);
-
-    const existingFile = this.genomeBrowser.loadedFiles.find(file => file.name === fileName);
-    if (!existingFile) {
-      this.genomeBrowser.loadedFiles.push({
-        name: fileName,
-        type: fileType,
-        size: this.currentFile.info.size,
-        path: this.currentFile.info.path,
-        loadedAt: new Date().toISOString(),
-      });
-    }
+    // A workspace without a durable ledger has no lock to publish under.
+    if (!published) stage.publish();
   }
 
   /**
@@ -2101,7 +2078,7 @@ Original error: ${error.message}`;
 
     const existingFile = this.genomeBrowser.loadedFiles.find(file => file.name === fileName);
     if (!existingFile) {
-      this.genomeBrowser.loadedFiles.push({
+      this.genomeBrowser.loadedFiles = this.genomeBrowser.loadedFiles.concat({
         name: fileName,
         type: fileType,
         size: this.currentFile.info.size,
@@ -2137,10 +2114,11 @@ Original error: ${error.message}`;
     };
 
     // Add the new track to the annotation tracks list
-    this.genomeBrowser.annotationTracks.push(newTrack);
+    this.genomeBrowser.annotationTracks = this.genomeBrowser.annotationTracks.concat(newTrack);
 
     // Synchronize with the global visibility control system
     if (newTrack.visible) {
+      this.genomeBrowser.visibleTracks = new Set(this.genomeBrowser.visibleTracks);
       this.genomeBrowser.visibleTracks.add(`annotation_${newTrack.id}`);
     }
 
@@ -2466,20 +2444,8 @@ Original error: ${error.message}`;
     const filePath = this.currentFile.path;
 
     try {
-      // Import the BigWig parser and file handle
-      const { BigWig } = require('@gmod/bbi');
-      const { LocalFile } = require('generic-filehandle2');
-
       this.genomeBrowser.updateStatus('Loading BigWig file...');
-
-      // Initialize the BigWig file
-      const file = new BigWig({
-        filehandle: new LocalFile(filePath),
-      });
-
-      // Get header info to check available chromosomes
-      const header = await file.getHeader();
-      console.log('BigWig Header:', header);
+      await ipcRenderer.invoke('bigwig:read', filePath);
 
       // Create a new track for this BigWig file
       const fileName = this.currentFile.info.name.replace(/\.(bw|bigwig)$/i, '');
@@ -2790,8 +2756,9 @@ Original error: ${error.message}`;
     } catch (error) {
       console.error('Error loading multiple quantitative track files:', error);
       this.genomeBrowser.updateStatus(`Error: ${error.message}`);
-      if (options.reportErrors !== false)
+      if (options.reportErrors !== false) {
         this.genomeBrowser.showNotification?.(`Failed to load track files: ${error.message}`, 'error');
+      }
       return { success: false, status: 'failed', error: error.message };
     } finally {
       // Ensure flag is cleared even if an error occurs

@@ -584,6 +584,15 @@ class ConfigManager {
       this.configPath = result.configPath;
     }
 
+    this.configDiagnostics = result.diagnostics || [];
+    if (this.configDiagnostics.length) {
+      const sections = this.configDiagnostics.map(item => item.section).join(', ');
+      console.warn('Configuration sections could not be read:', sections);
+      window.genomeBrowser?.showNotification?.(
+        'Could not read settings: ' + sections + '. Original files have been preserved.',
+        'warning'
+      );
+    }
     const loadedConfig = result.config || {};
     if (loadedConfig.main) {
       this.config = this.mergeConfig(this.config, loadedConfig.main);
@@ -608,7 +617,8 @@ class ConfigManager {
     this.applyPreferencesSection(loadedConfig.preferences);
     // Capture the view before local migrations so imported settings are edits.
     this.persistedView = this.buildPersistableConfig();
-    if (!loadedConfig.llm) {
+    const llmUnavailable = this.configDiagnostics.some(item => item.section === 'llm');
+    if (!llmUnavailable && !loadedConfig.llm) {
       try {
         const legacy = JSON.parse(localStorage.getItem('llmConfiguration'));
         if (legacy) this.config.llm = this.mergeConfig(this.config.llm, legacy);
@@ -633,7 +643,7 @@ class ConfigManager {
       this.restoreBlastToolsToStorage();
     }
 
-    if (loadedConfig.llm?.localCustomConfigs === undefined) {
+    if (!llmUnavailable && loadedConfig.llm?.localCustomConfigs === undefined) {
       try {
         const legacy = JSON.parse(localStorage.getItem('localCustomConfigs'));
         if (legacy) this.config.llm.localCustomConfigs = legacy;
@@ -1064,6 +1074,14 @@ class ConfigManager {
         if (historyRevision !== this.savedHistoryRevision) cleanConfig.editedFields.chat = true;
       }
       const result = await window.electronAPI.saveConfigData(cleanConfig);
+      if (!result?.success && result?.failedSections?.length) {
+        const saved = result.savedSections.join(', ') || 'none';
+        window.genomeBrowser?.showNotification?.(
+          'Could not save ' + result.failedSections.join(', ') + '. Saved sections: ' + saved,
+          'warning'
+        );
+        return { ...result, credentialsPersisted: false };
+      }
       if (!result?.success) {
         throw new Error(result?.error || 'Failed to save configuration through main process');
       }

@@ -130,6 +130,7 @@ class ToolGateway {
     this.logger = logger;
     /** @type {Map<string, any>} */
     this.pending = new Map();
+    this.targetCalls = new WeakMap();
     this.workspaceTurns = new Map();
     /** Progress for requests that did not ask for it (MCP forwards these to its clients). */
     this.onUnroutedProgress = null;
@@ -244,7 +245,10 @@ class ToolGateway {
         throw new Error('Genome changed during this turn. Check the selection and submit again.');
       }
       return attachRoutingMeta(
-        headlessService.query(headlessDataset.windowId, request.toolName, request.parameters),
+        await headlessService.query(headlessDataset.windowId, request.toolName, request.parameters, {
+          signal: request.signal,
+          timeoutMs: request.timeoutMs,
+        }),
         headlessDataset.windowId,
         headlessDataset.genomeName
       );
@@ -358,7 +362,7 @@ class ToolGateway {
           if (!current || (expectedLoadId && current.loadId !== expectedLoadId)) {
             throw new Error('Genome changed during this turn. Check the selection and submit again.');
           }
-          result = headlessService.query(target.windowId, toolName, innerParams);
+          result = await headlessService.query(target.windowId, toolName, innerParams, { signal, timeoutMs });
         } else {
           result = await this.sendToWindow(target.window, {
             toolName,
@@ -376,6 +380,7 @@ class ToolGateway {
           windowId: target.windowId,
           genomeName: target.genomeName || null,
           success: ToolResult.status(result) === 'success',
+          ...(target.headlessDataset && typeof result?.result?.found === 'boolean' && { found: result.result.found }),
           result,
         };
       } catch (error) {
@@ -396,9 +401,53 @@ class ToolGateway {
       ...(failed && { error: `${failed} of ${results.length} tabs failed` }),
       tool: toolName,
       tabCount: results.length,
+      ...(results.some(row => typeof row.found === 'boolean') && {
+        found: results.filter(row => row.success && row.found === true).length,
+        notFound: results.filter(row => row.success && row.found === false).length,
+      }),
       succeeded,
       failed,
       results,
+    };
+  }
+
+  // Share listeners across concurrent requests, not across renderer lifetimes.
+  watchTarget(owner, requestId) {
+    if (!owner.once || !owner.removeListener) return () => {};
+    let group = this.targetCalls.get(owner);
+    if (!group) {
+      const ids = new Set();
+      const events = ['destroyed', 'render-process-gone'];
+      const close = () => {
+        for (const id of ids) {
+          const pending = this.pending.get(id);
+          if (pending) {
+            pending.reject(
+              Object.assign(new Error('Target window closed or reloaded. Check its state before retrying changes.'), {
+                code: 'WINDOW_TARGET_UNAVAILABLE',
+              })
+            );
+          }
+        }
+      };
+      // Loading a subframe or changing a fragment does not replace the
+      // renderer that owns a request. Only a new main document does.
+      const navigate = (details, _url, inPlace, mainFrame) => {
+        if ((details?.isMainFrame ?? mainFrame) && !(details?.isSameDocument ?? inPlace)) close();
+      };
+      group = { ids, events, close, navigate };
+      this.targetCalls.set(owner, group);
+      for (const event of events) owner.once(event, close);
+      owner.on?.('did-start-navigation', navigate);
+    }
+    group.ids.add(requestId);
+    return () => {
+      group.ids.delete(requestId);
+      if (!group.ids.size) {
+        for (const event of group.events) owner.removeListener(event, group.close);
+        owner.removeListener('did-start-navigation', group.navigate);
+        this.targetCalls.delete(owner);
+      }
     };
   }
 
@@ -430,7 +479,9 @@ class ToolGateway {
     const timeoutMessage = request.timeoutMessage || `Tool execution timeout for ${toolName}`;
 
     return new Promise((resolve, reject) => {
+      const unwatch = this.watchTarget(webContents, requestId);
       const cleanup = () => {
+        unwatch();
         clearTimeout(timer);
         signal?.removeEventListener('abort', onAbort);
         this.pending.delete(requestId);

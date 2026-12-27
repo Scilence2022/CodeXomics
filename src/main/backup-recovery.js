@@ -78,8 +78,9 @@ function verifyBackup(value) {
       unknown: files.length,
     };
     const counts = ['available', 'missing', 'unknown'].map(key => availability[key]);
-    if (!counts.every(n => Number.isInteger(n) && n >= 0) || counts.reduce((a, b) => a + b, 0) !== files.length)
+    if (!counts.every(n => Number.isInteger(n) && n >= 0) || counts.reduce((a, b) => a + b, 0) !== files.length) {
       throw new Error('Invalid file availability counts');
+    }
     return {
       projectId: bundle.sourceProjectId,
       name: String(bundle.payload.project.name || bundle.sourceProjectId),
@@ -99,12 +100,14 @@ async function readBounded(file) {
   const handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
   try {
     const opened = await handle.stat();
-    if (!opened.isFile() || opened.ino !== st.ino || opened.dev !== st.dev || opened.size > MAX_BYTES)
+    if (!opened.isFile() || opened.ino !== st.ino || opened.dev !== st.dev || opened.size > MAX_BYTES) {
       throw new Error('Backup file changed');
+    }
     const bytes = await handle.readFile();
     const after = await handle.stat();
-    if (after.size !== opened.size || after.mtimeMs !== opened.mtimeMs || bytes.length !== opened.size)
+    if (after.size !== opened.size || after.mtimeMs !== opened.mtimeMs || bytes.length !== opened.size) {
       throw new Error('Backup file changed during verification');
+    }
     return bytes;
   } finally {
     await handle.close();
@@ -139,8 +142,9 @@ class BackupRecovery {
   async _state() {
     try {
       const raw = JSON.parse(await readBounded(this.statePath));
-      if (raw.version !== 1 || typeof raw.automatic !== 'boolean' || !Array.isArray(raw.owned))
+      if (raw.version !== 1 || typeof raw.automatic !== 'boolean' || !Array.isArray(raw.owned)) {
         throw new Error('Invalid backup settings');
+      }
       return { ...defaults(), ...raw };
     } catch (error) {
       if (error.code === 'ENOENT') return defaults();
@@ -185,14 +189,16 @@ class BackupRecovery {
         !Number.isInteger(input.retention) ||
         input.retention < 1 ||
         input.retention > 30
-      )
+      ) {
         throw new Error('Invalid backup preferences');
+      }
       if (input.scope === 'project') {
         const catalog = await new ProjectRepository(this.userData).read();
         if (!Object.hasOwn(catalog.projects, input.projectId)) throw new Error('Select a valid project');
       }
-      if (input.automatic && !state.directory)
+      if (input.automatic && !state.directory) {
         throw new Error('Select a backup directory before enabling automatic backups');
+      }
       Object.assign(state, {
         scope: input.scope,
         projectId: input.scope === 'project' ? input.projectId : null,
@@ -212,8 +218,9 @@ class BackupRecovery {
         automatic &&
         (!state.automatic ||
           (state.lastAutomaticAttempt && this.clock() - state.lastAutomaticAttempt < state.intervalDays * 86400000))
-      )
+      ) {
         return null;
+      }
       if (!state.directory) throw new Error('Choose a backup directory first');
       state.lastAttempt = this.clock();
       if (automatic) state.lastAutomaticAttempt = state.lastAttempt;
@@ -221,9 +228,11 @@ class BackupRecovery {
         if ((await fs.realpath(state.directory)) !== state.directory) throw new Error('Backup directory changed');
         const catalog = await new ProjectRepository(this.userData).read();
         const ids = state.scope === 'project' ? [state.projectId] : Object.keys(catalog.projects).sort();
-        if (!ids.length || ids.some(id => !Object.hasOwn(catalog.projects, id)))
+        if (!ids.length || ids.some(id => !Object.hasOwn(catalog.projects, id))) {
           throw new Error('No matching project found');
+        }
         const bundles = [];
+        let bundleBytes = 2; // Array brackets, then one comma per additional project.
         const availability = Object.create(null);
         for (const id of ids) {
           const project = catalog.projects[id];
@@ -260,15 +269,18 @@ class BackupRecovery {
               analysisRunStore: this.analysisRunStore,
             })
           );
-          if (Buffer.byteLength(json(bundles)) > MAX_BYTES)
+          bundleBytes += Buffer.byteLength(json(bundles[bundles.length - 1])) + (bundles.length > 1 ? 1 : 0);
+          if (bundleBytes > MAX_BYTES) {
             throw new Error('Backup exceeds 100 MiB; select fewer projects or metadata only');
+          }
         }
         const after = await new ProjectRepository(this.userData).read();
         if (
           ids.some(id => json(catalog.projects[id]) !== json(after.projects[id])) ||
           (state.scope === 'all' && json(ids) !== json(Object.keys(after.projects).sort()))
-        )
+        ) {
           throw new Error('Project catalog changed during backup; retry');
+        }
         const payload = {
           format: FORMAT,
           version: 1,
@@ -284,8 +296,9 @@ class BackupRecovery {
         const name = 'codexomics-' + (automatic ? 'auto-' : 'manual-') + randomUUID() + '.backup.json';
         const file = path.join(state.directory, name);
         await publish(file, bytes);
-        if (automatic)
+        if (automatic) {
           state.owned.push({ directory: state.directory, name, digest: hash(bytes), createdAt: this.clock() });
+        }
         state.lastSuccess = this.clock();
         state.lastError = null;
         await this._save(state);
@@ -328,8 +341,9 @@ class BackupRecovery {
           before.size !== after.size ||
           before.mtimeMs !== after.mtimeMs ||
           after.nlink !== 1
-        )
+        ) {
           continue;
+        }
         await fs.unlink(file);
         state.owned = state.owned.filter(item => item !== record);
       } catch (error) {
@@ -351,10 +365,11 @@ class BackupRecovery {
         this.sessionStore ||
         new WorkspaceChatSessionStore({ storageFilePath: path.join(this.userData, 'workspace-chat-sessions.json') });
       const totalChats = preview.projects.reduce((count, project) => count + project.chats, 0);
-      if (totalChats && (await sessions.listSessions()).length + totalChats > 100)
+      if (totalChats && (await sessions.listSessions()).length + totalChats > 100) {
         throw new Error(
           'Restore would exceed chat capacity; no existing chat will be evicted. Restore metadata-only or free capacity manually.'
         );
+      }
       const restored = [];
       for (const bundle of value.bundles) {
         try {
@@ -362,8 +377,24 @@ class BackupRecovery {
             await importProjectHandoffBundle(this.userData, bundle, { recoveryCopy: true, sessionStore: sessions })
           );
         } catch (error) {
-          throw new Error(
-            `Restore stopped after ${restored.length}/${preview.projects.length} complete copied projects. Other partial copies may exist; original projects unchanged. ${error.message}`
+          const ids = preview.projects.map(project => project.projectId);
+          const progress = {
+            completed: ids.slice(0, restored.length),
+            failed: bundle.sourceProjectId,
+            pending: ids.slice(restored.length + 1),
+          };
+          throw Object.assign(
+            new Error(
+              'Restore stopped. Completed: ' +
+                (progress.completed.join(', ') || 'none') +
+                '. Failed: ' +
+                progress.failed +
+                '. Not started: ' +
+                (progress.pending.join(', ') || 'none') +
+                '. Partial copies may exist. Original projects unchanged. ' +
+                error.message
+            ),
+            { progress }
           );
         }
       }

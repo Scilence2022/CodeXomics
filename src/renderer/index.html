@@ -2258,10 +2258,10 @@
           <!-- Main Genome Viewer Section -->
           <div class="genome-viewer-section" id="genomeViewerSection">
             <div class="genome-navigation" id="genomeNavigation" style="display: none">
-              <button id="prevBtnGenome" class="nav-btn nav-btn-left">
+              <button id="prevBtnGenome" aria-label="Previous region" data-i18n-aria-label="common:workspace.previousRegion" class="nav-btn nav-btn-left">
                 <i class="fas fa-chevron-left"></i>
               </button>
-              <button id="nextBtnGenome" class="nav-btn nav-btn-right">
+              <button id="nextBtnGenome" aria-label="Next region" data-i18n-aria-label="common:workspace.nextRegion" class="nav-btn nav-btn-right">
                 <i class="fas fa-chevron-right"></i>
               </button>
             </div>
@@ -4977,11 +4977,11 @@
                   <i class="fas fa-file-import"></i> Import JSON
                 </button>
                 <div class="export-dropdown">
-                  <button id="exportJsonServersBtn" class="btn btn-secondary btn-sm" data-i18n-copy>
+                  <button id="exportJsonServersBtn" aria-controls="mcpExportDropdownMenu" aria-expanded="false" class="btn btn-secondary btn-sm" data-i18n-copy>
                     <i class="fas fa-file-export"></i> Export JSON
                     <i class="fas fa-chevron-down" style="margin-left: 5px"></i>
                   </button>
-                  <div class="export-dropdown-menu" id="exportDropdownMenu" style="display: none">
+                  <div class="export-dropdown-menu" id="mcpExportDropdownMenu" style="display: none">
                     <button class="export-option" data-format="mcpServers" data-i18n-copy>
                       <i class="fas fa-server"></i> MCP Servers Format
                     </button>
@@ -9172,6 +9172,7 @@ skills/
     <script defer src="modules/actions/workspace/ActionWorkspace.js"></script>
     <script defer src="modules/ActionReference.js"></script>
     <script defer src="../shared/genome-registry.js"></script>
+    <script defer src="modules/chat/services/ChatTurnRunner.js"></script>
     <script defer src="modules/ChatManager.js"></script>
 
     <!-- CrewAI Multi-Agent System - Removed -->

@@ -443,7 +443,8 @@ class AnnotationChangeSetService {
     if (
       !workspace ||
       this._genomePath() !== workspace.genomePath ||
-      (this.app?.currentAnnotations || null) !== workspace.annotations ||
+      (this.app?.currentAnnotations || null) !==
+        (workspace.stage ? workspace.liveAnnotations : workspace.annotations) ||
       (this.app?.sourceFeatures || null) !== workspace.sourceFeatures ||
       (this.app?.currentSequence || null) !== workspace.sequences
     ) {
@@ -463,7 +464,7 @@ class AnnotationChangeSetService {
     }
   }
 
-  async _withLedgerLock(operation) {
+  async _withLedgerLock(operation, publish) {
     const workspace = this._captureWorkspace();
     const key = workspace.key;
     const previous = this.ledgerLocks.get(key) || Promise.resolve();
@@ -478,6 +479,7 @@ class AnnotationChangeSetService {
       this._assertWorkspace(workspace);
       const result = await operation(workspace);
       this._assertWorkspace(workspace);
+      publish?.();
       return result;
     } finally {
       release();
@@ -1473,17 +1475,23 @@ class AnnotationChangeSetService {
     }
 
     this._assertWorkspace(workspace);
-    if (
-      pendingSwaps.some(pending => JSON.stringify(this._canonicalise(pending.liveAnnotation)) !== pending.liveSnapshot)
-    ) {
-      throw new Error(
-        'A live annotation changed while the committed overlay was being verified; retry the genome load'
-      );
-    }
-    for (const pending of pendingSwaps) {
-      Object.keys(pending.liveAnnotation).forEach(key => delete pending.liveAnnotation[key]);
-      Object.assign(pending.liveAnnotation, pending.workingAnnotation);
-    }
+    const apply = () => {
+      if (
+        pendingSwaps.some(
+          pending => JSON.stringify(this._canonicalise(pending.liveAnnotation)) !== pending.liveSnapshot
+        )
+      ) {
+        throw new Error(
+          'A live annotation changed while the committed overlay was being verified; retry the genome load'
+        );
+      }
+      for (const pending of pendingSwaps) {
+        Object.keys(pending.liveAnnotation).forEach(key => delete pending.liveAnnotation[key]);
+        Object.assign(pending.liveAnnotation, pending.workingAnnotation);
+      }
+    };
+    if (workspace.stage) workspace.stage.apply = apply;
+    else apply();
     if (orphanedChains.length > 0) {
       console.warn(
         `[AnnotationChangeSetService] ${orphanedChains.length} committed ChangeSet chain(s) target session-local ` +
@@ -3338,25 +3346,37 @@ class AnnotationChangeSetService {
     });
   }
 
-  async restoreCommittedAnnotationOverlay(beforePublish) {
-    return this._withLedgerLock(async workspace => {
-      beforePublish?.();
-      const ledger = await this._loadLedger(workspace);
-      beforePublish?.();
-      const restored = Object.values(ledger.changeSets).filter(
-        changeSet => changeSet?.status === 'committed' && changeSet.commitReceipt
-      ).length;
-      // Build the feature index while the genome is already loading rather than
-      // on the first review action, where it lands inside a click and reads as
-      // a stalled button. Reconciliation warms it whenever committed history
-      // exists, so this only does work for a pending-only queue.
-      if (Object.keys(ledger.changeSets || {}).length > 0) await this._featureIndex(workspace);
-      beforePublish?.();
-      // Genome load path: the freshly bound ledger may already carry a pending
-      // queue from an earlier session, so the badge is published right away.
-      this._broadcastLedgerState(ledger, workspace.genomePath, 'genome-loaded');
-      return { success: true, revision: ledger.revision, committedChangeSets: restored };
-    });
+  async restoreCommittedAnnotationOverlay(beforePublish, stage) {
+    let publishState;
+    return this._withLedgerLock(
+      async live => {
+        // Resolve against the proposed import without exposing it to other readers.
+        const workspace = stage
+          ? { ...live, liveAnnotations: live.annotations, annotations: stage.annotations, stage }
+          : live;
+        beforePublish?.();
+        const ledger = await this._loadLedger(workspace);
+        beforePublish?.();
+        const restored = Object.values(ledger.changeSets).filter(
+          changeSet => changeSet?.status === 'committed' && changeSet.commitReceipt
+        ).length;
+        // Build the feature index while the genome is already loading rather than
+        // on the first review action, where it lands inside a click and reads as
+        // a stalled button. Reconciliation warms it whenever committed history
+        // exists, so this only does work for a pending-only queue.
+        if (Object.keys(ledger.changeSets || {}).length > 0) await this._featureIndex(workspace);
+        beforePublish?.();
+        // Genome load path: the freshly bound ledger may already carry a pending
+        // queue from an earlier session, so the badge is published right away.
+        publishState = () => this._broadcastLedgerState(ledger, workspace.genomePath, 'genome-loaded');
+        return { success: true, revision: ledger.revision, committedChangeSets: restored };
+      },
+      () => {
+        beforePublish?.();
+        stage?.publish();
+        publishState();
+      }
+    );
   }
 
   async _resolveAnnotationTarget(params, ledger, workspace) {

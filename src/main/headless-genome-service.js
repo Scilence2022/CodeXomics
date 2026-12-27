@@ -28,6 +28,12 @@ const SUPPORTED_HEADLESS_TOOLS = Object.freeze([
   'search_sequence_motif',
 ]);
 
+function resultLimit(params, fallback = 50, maximum = MAX_SEARCH_RESULTS) {
+  const limit = Number(params.max_results ?? params.maxResults ?? fallback);
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Expected a positive integer result limit');
+  return Math.min(limit, maximum);
+}
+
 function firstQualifier(qualifiers, key) {
   const val = qualifiers?.[key];
   if (Array.isArray(val)) return val[0] ?? null;
@@ -124,7 +130,9 @@ class HeadlessGenomeService {
   async loadFromFile(filePath) {
     const format = getGenomeFileFormat(filePath);
     if (!format) {
-      throw new Error('Unsupported genome file format. Only FASTA (.fa/.fasta/.fna) and GenBank (.gb/.gbk/.gbff) files are supported.');
+      throw new Error(
+        'Unsupported genome file format. Only FASTA (.fa/.fasta/.fna) and GenBank (.gb/.gbk/.gbff) files are supported.'
+      );
     }
 
     const source = await this.readSource(filePath, { includeText: true });
@@ -141,18 +149,18 @@ class HeadlessGenomeService {
       }
     }
 
-    const parsed = parseGenomeText(source.text, format);
-    const estimatedBytes = estimateDatasetBytes(parsed);
-
-    const existingBytes = staleDatasetId ? this.datasets.get(staleDatasetId).estimatedBytes : 0;
     const projectedCount = staleDatasetId ? this.datasets.size : this.datasets.size + 1;
-    const projectedBytes = this.totalBytes - existingBytes + estimatedBytes;
-
     if (projectedCount > this.maxDatasets) {
       throw new Error(
         `Headless genome limit reached (${this.maxDatasets} datasets). Unload an unused background genome before loading another.`
       );
     }
+    const parsed = parseGenomeText(source.text, format);
+    const estimatedBytes = estimateDatasetBytes(parsed);
+
+    const existingBytes = staleDatasetId ? this.datasets.get(staleDatasetId).estimatedBytes : 0;
+    const projectedBytes = this.totalBytes - existingBytes + estimatedBytes;
+
     if (projectedBytes > this.maxTotalBytes) {
       const limitMiB = Math.round(this.maxTotalBytes / (1024 * 1024));
       throw new Error(
@@ -169,6 +177,7 @@ class HeadlessGenomeService {
       loadId: randomUUID(),
       genomeId: source.genomeId,
       sourceSha256: source.sha256,
+      sourceVersion: source.version,
       genomeName: path.basename(filePath),
       format,
       loadedAt: new Date().toISOString(),
@@ -201,6 +210,18 @@ class HeadlessGenomeService {
       throw new Error('A headless genome dataset has no live view.');
     }
 
+    for (const [canonical, alias] of [
+      ['max_results', 'maxResults'],
+      ['feature_type', 'featureType'],
+      ['case_sensitive', 'caseSensitive'],
+      ['exact_match', 'exactMatch'],
+      ['max_mismatches', 'maxMismatches'],
+      ['both_strands', 'bothStrands'],
+    ]) {
+      if (params[canonical] !== undefined && params[alias] !== undefined && params[canonical] !== params[alias]) {
+        throw new Error('Conflicting headless parameters: ' + canonical + ' and ' + alias);
+      }
+    }
     const provenance = {
       headlessGenome: true,
       loadedAt: dataset.loadedAt,
@@ -253,7 +274,7 @@ class HeadlessGenomeService {
     }
 
     return {
-      success: true,
+      success: result.success !== false,
       result: { ...result, ...provenance },
       executedVia: 'HeadlessGenomeService',
     };
@@ -333,9 +354,7 @@ class HeadlessGenomeService {
       throw new Error('get_sequence requires integer start and end coordinates (1-based inclusive).');
     }
     if (start < 1 || end < 1 || start > fullSeq.length || end > fullSeq.length || start > end) {
-      throw new Error(
-        `Region ${chromosome}:${start}-${end} is outside chromosome bounds (1-${fullSeq.length}).`
-      );
+      throw new Error(`Region ${chromosome}:${start}-${end} is outside chromosome bounds (1-${fullSeq.length}).`);
     }
     if (end - start + 1 > MAX_SEQUENCE_SLICE_BP) {
       throw new Error(
@@ -368,9 +387,7 @@ class HeadlessGenomeService {
       throw new Error('calc_region_gc requires integer start and end coordinates.');
     }
     if (start < 1 || end < 1 || start > fullSeq.length || end > fullSeq.length || start > end) {
-      throw new Error(
-        `Region ${chromosome}:${start}-${end} is outside chromosome bounds (1-${fullSeq.length}).`
-      );
+      throw new Error(`Region ${chromosome}:${start}-${end} is outside chromosome bounds (1-${fullSeq.length}).`);
     }
     const slice = fullSeq.slice(start - 1, end);
     const stats = computeGcStats(slice);
@@ -394,17 +411,20 @@ class HeadlessGenomeService {
     const caseSensitive = Boolean(params.caseSensitive ?? params.case_sensitive ?? false);
     const exactMatch = Boolean(params.exactMatch ?? params.exact_match ?? false);
     const featureType = params.featureType ?? params.feature_type ?? null;
-    const maxResults = Math.max(1, Math.min(MAX_SEARCH_RESULTS, Number(params.max_results ?? params.maxResults ?? 50)));
+    const maxResults = resultLimit(params, 50, 1000);
     const needle = caseSensitive ? query : query.toLowerCase();
 
-    const matches = (value) => {
+    const matches = value => {
       if (value === undefined || value === null) return false;
       const text = caseSensitive ? String(value) : String(value).toLowerCase();
       return exactMatch ? text === needle : text.includes(needle);
     };
 
     const results = [];
-    for (const chromosome of dataset.data.chromosomes) {
+    const chromosomes = params.chromosome
+      ? [this._resolveChromosome(dataset, params.chromosome)]
+      : dataset.data.chromosomes;
+    for (const chromosome of chromosomes) {
       for (const feature of dataset.data.annotations[chromosome] || []) {
         if (featureType && String(feature.type).toLowerCase() !== String(featureType).toLowerCase()) continue;
         const quals = feature.qualifiers || {};
@@ -430,20 +450,26 @@ class HeadlessGenomeService {
             },
           },
         });
-        if (results.length >= maxResults) break;
+        if (results.length > maxResults) break;
       }
-      if (results.length >= maxResults) break;
+      if (results.length > maxResults) break;
     }
 
     return {
       query,
       caseSensitive,
-      results,
-      count: results.length,
+      results: results.slice(0, maxResults),
+      truncated: results.length > maxResults,
+      limit: maxResults,
+      count: Math.min(maxResults, results.length),
     };
   }
 
-  _matchGenes(dataset, name, { exactMatch = false, caseSensitive = false, includeProduct = false, maxResults = 20 } = {}) {
+  _matchGenes(
+    dataset,
+    name,
+    { exactMatch = false, caseSensitive = false, includeProduct = false, maxResults = 20, chromosome: requested } = {}
+  ) {
     const raw = String(name || '').trim();
     if (!raw) throw new Error('Gene name is required.');
     const needle = caseSensitive ? raw : raw.toLowerCase();
@@ -453,7 +479,7 @@ class HeadlessGenomeService {
     };
 
     const hits = [];
-    for (const chromosome of dataset.data.chromosomes) {
+    for (const chromosome of requested ? [this._resolveChromosome(dataset, requested)] : dataset.data.chromosomes) {
       for (const feature of dataset.data.annotations[chromosome] || []) {
         const quals = feature.qualifiers || {};
         const geneMatch = qualifierValues(quals, 'gene').some(check);
@@ -466,7 +492,7 @@ class HeadlessGenomeService {
         hits.push({ chromosome, feature, score: exact ? 2 : geneMatch || locusMatch ? 1 : 0 });
       }
     }
-    hits.sort((a, b) => b.score - a.score || (a.feature.type === 'CDS' ? -1 : 1));
+    hits.sort((a, b) => b.score - a.score || Number(b.feature.type === 'CDS') - Number(a.feature.type === 'CDS'));
     return hits.slice(0, maxResults);
   }
 
@@ -476,6 +502,7 @@ class HeadlessGenomeService {
     }
     const name = params.name || params.geneName || params.gene;
     const hits = this._matchGenes(dataset, name, {
+      chromosome: params.chromosome,
       exactMatch: Boolean(params.exact_match),
       caseSensitive: Boolean(params.case_sensitive),
       maxResults: 1,
@@ -507,14 +534,15 @@ class HeadlessGenomeService {
 
   _searchGeneByName(dataset, params) {
     const name = params.name || params.geneName || params.query;
-    const maxResults = Math.max(1, Math.min(MAX_SEARCH_RESULTS, Number(params.max_results ?? 20)));
+    const maxResults = resultLimit(params, 20);
     const hits = this._matchGenes(dataset, name, {
+      chromosome: params.chromosome,
       exactMatch: Boolean(params.exact_match),
       caseSensitive: Boolean(params.case_sensitive),
       includeProduct: true,
-      maxResults,
+      maxResults: maxResults + 1,
     });
-    const genes = hits.map(({ chromosome, feature }) => ({
+    const genes = hits.slice(0, maxResults).map(({ chromosome, feature }) => ({
       chromosome,
       type: feature.type,
       start: feature.start,
@@ -527,6 +555,7 @@ class HeadlessGenomeService {
     return {
       success: true,
       query: name,
+      truncated: hits.length > maxResults,
       count: genes.length,
       genes,
     };
@@ -534,10 +563,15 @@ class HeadlessGenomeService {
 
   _getGeneDetails(dataset, params) {
     const name = params.geneName || params.name || params.locus_tag || params.gene;
-    const hits = this._matchGenes(dataset, name, { exactMatch: false, caseSensitive: false, maxResults: 1 });
+    const hits = this._matchGenes(dataset, name, {
+      chromosome: params.chromosome,
+      exactMatch: false,
+      caseSensitive: false,
+      maxResults: 1,
+    });
     const hit = hits[0];
     if (!hit) {
-      return { success: false, found: false, error: `Gene '${name}' not found in '${dataset.genomeName}'.` };
+      return { success: true, found: false, name };
     }
     const { chromosome, feature } = hit;
     return {
@@ -548,6 +582,7 @@ class HeadlessGenomeService {
       start: feature.start,
       end: feature.end,
       length: feature.end - feature.start + 1,
+      ...(feature.genbankLocalSegments && { location: feature.location, localSegments: feature.genbankLocalSegments }),
       strand: feature.strand === -1 || feature.strand === '-' ? '-' : '+',
       qualifiers: { ...feature.qualifiers },
     };
@@ -556,22 +591,28 @@ class HeadlessGenomeService {
   _getNearbyFeatures(dataset, params) {
     const chromosome = this._resolveChromosome(dataset, params.chromosome || params.chr || params.contig);
     const center =
-      params.position !== undefined
-        ? Number(params.position)
-        : params.start !== undefined
-          ? Number(params.start)
-          : NaN;
+      params.position !== undefined ? Number(params.position) : params.start !== undefined ? Number(params.start) : NaN;
     if (!Number.isFinite(center)) {
       throw new Error('get_nearby_features requires a numeric "position" (or "start") coordinate.');
     }
-    const distance = Math.max(0, Number(params.distance ?? 5000));
+    const distance = Number(params.distance ?? 5000);
+    if (
+      !Number.isSafeInteger(center) ||
+      center < 1 ||
+      !Number.isSafeInteger(distance) ||
+      distance < 0 ||
+      (params.end !== undefined && (!Number.isSafeInteger(Number(params.end)) || Number(params.end) < center))
+    ) {
+      throw new Error('Invalid headless proximity range');
+    }
     const rangeStart = Math.max(1, center - distance);
     const rangeEnd = (params.end !== undefined ? Number(params.end) : center) + distance;
-    const maxResults = Math.max(1, Math.min(MAX_SEARCH_RESULTS, Number(params.max_results ?? 50)));
+    const maxResults = resultLimit(params);
 
     const features = [];
     for (const feature of dataset.data.annotations[chromosome] || []) {
-      if (feature.end >= rangeStart && feature.start <= rangeEnd) {
+      const spans = feature.genbankLocalSegments || feature.segments || [feature];
+      if (spans.some(span => span.end >= rangeStart && span.start <= rangeEnd)) {
         features.push({
           type: feature.type,
           start: feature.start,
@@ -581,7 +622,7 @@ class HeadlessGenomeService {
           locus_tag: firstQualifier(feature.qualifiers, 'locus_tag'),
           product: firstQualifier(feature.qualifiers, 'product'),
         });
-        if (features.length >= maxResults) break;
+        if (features.length > maxResults) break;
       }
     }
     return {
@@ -589,65 +630,67 @@ class HeadlessGenomeService {
       chromosome,
       rangeStart,
       rangeEnd,
-      count: features.length,
-      features,
+      count: Math.min(maxResults, features.length),
+      truncated: features.length > maxResults,
+      features: features.slice(0, maxResults),
     };
   }
 
   _searchSequenceMotif(dataset, params) {
     const motif = String(params.motif || params.pattern || params.sequence || '').trim();
+    const both = params.both_strands ?? params.bothStrands;
+    const strand = params.strand ?? (both === false ? '+' : 'both');
+    if (
+      !['+', '-', 'both'].includes(strand) ||
+      (both !== undefined && (typeof both !== 'boolean' || strand !== (both ? 'both' : '+'))) ||
+      (params.max_mismatches ?? params.maxMismatches ?? 0) !== 0 ||
+      params.case_sensitive ||
+      params.caseSensitive
+    ) {
+      throw new Error('Unsupported or conflicting headless search options. Open the file in a tab for this request.');
+    }
     const regex = iupacToRegExp(motif);
-    const searchBothStrands = params.both_strands !== false && params.bothStrands !== false;
-    const rcMotif = searchBothStrands ? reverseComplement(motif.toUpperCase()) : null;
-    const rcRegex = rcMotif && rcMotif !== motif.toUpperCase() ? iupacToRegExp(rcMotif) : null;
-    const maxResults = Math.max(1, Math.min(MAX_SEARCH_RESULTS, Number(params.max_results ?? params.maxResults ?? 50)));
+    const rcMotif = strand === '+' ? null : reverseComplement(motif.toUpperCase());
+    const rcRegex = rcMotif && (strand === '-' || rcMotif !== motif.toUpperCase()) ? iupacToRegExp(rcMotif) : null;
+    const maxResults = resultLimit(params);
 
-    const chromosomes = params.chromosome
-      ? [this._resolveChromosome(dataset, params.chromosome)]
-      : dataset.data.chromosomes;
-
+    const bounded = params.start !== undefined || params.end !== undefined;
+    const chromosomes =
+      params.chromosome || bounded ? [this._resolveChromosome(dataset, params.chromosome)] : dataset.data.chromosomes;
     const matches = [];
-    for (const chr of chromosomes) {
-      const seq = dataset.data.sequences[chr];
-      regex.lastIndex = 0;
-      let m;
-      while ((m = regex.exec(seq)) !== null) {
-        matches.push({
-          chromosome: chr,
-          start: m.index + 1,
-          end: m.index + m[0].length,
-          strand: '+',
-          matched: m[0],
-        });
-        // Allow overlapping matches
-        regex.lastIndex = m.index + 1;
-        if (matches.length >= maxResults) break;
+    const patterns = [];
+    if (strand !== '-') patterns.push([regex, '+']);
+    if (rcRegex) patterns.push([rcRegex, '-']);
+    search: for (const chromosome of chromosomes) {
+      const full = dataset.data.sequences[chromosome];
+      const start = params.start ?? 1;
+      const end = params.end ?? full.length;
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end > full.length) {
+        throw new Error('Invalid headless search range');
       }
-      if (matches.length >= maxResults) break;
-
-      if (rcRegex) {
-        rcRegex.lastIndex = 0;
-        while ((m = rcRegex.exec(seq)) !== null) {
+      const region = full.slice(start - 1, end);
+      for (const [pattern, direction] of patterns) {
+        pattern.lastIndex = 0;
+        let m;
+        while ((m = pattern.exec(region)) !== null) {
           matches.push({
-            chromosome: chr,
-            start: m.index + 1,
-            end: m.index + m[0].length,
-            strand: '-',
+            chromosome,
+            start: start + m.index,
+            end: start + m.index + m[0].length - 1,
+            strand: direction,
             matched: m[0],
           });
-          rcRegex.lastIndex = m.index + 1;
-          if (matches.length >= maxResults) break;
+          if (matches.length > maxResults) break search;
+          pattern.lastIndex = m.index + 1;
         }
-        if (matches.length >= maxResults) break;
       }
     }
-
     return {
       success: true,
       motif: motif.toUpperCase(),
-      count: matches.length,
-      truncated: matches.length >= maxResults,
-      matches,
+      count: Math.min(matches.length, maxResults),
+      truncated: matches.length > maxResults,
+      matches: matches.slice(0, maxResults),
     };
   }
 }

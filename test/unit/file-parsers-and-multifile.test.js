@@ -149,6 +149,10 @@ describe('FileManager parsers', () => {
         'chr1\t30\t60\tfeat2\t100\t-\t35\t55\t255,0,0\t2\t10,10,\t0,20,',
       ].join('\n'),
     };
+    await expect(manager.parseBED({ mergeWithExisting: false })).rejects.toThrow('Invalid BED row at line 3');
+    expect(createdTracks).toHaveLength(0);
+    expect(browser.currentAnnotations.chr1 ?? []).toHaveLength(0);
+    manager.currentFile.data = manager.currentFile.data.replace('bad\trow\n', '');
     await manager.parseBED({ mergeWithExisting: false });
     expect(createdTracks).toHaveLength(1);
     expect(createdTracks[0].name).toBe('MyBed');
@@ -188,6 +192,10 @@ describe('FileManager parsers', () => {
         'chr1\tIgnored\tgene\t1\t5\t.\t+\t.\tID=after_fasta',
       ].join('\n'),
     };
+    await expect(manager.parseGFF({ mergeWithExisting: true })).rejects.toThrow('Invalid GFF row at line 4');
+    expect(restoreCommittedAnnotationOverlay).not.toHaveBeenCalled();
+    expect(browser.currentAnnotations.chr1 ?? []).toHaveLength(0);
+    manager.currentFile.data = manager.currentFile.data.replace('short\tline\n', '');
     await manager.parseGFF({ mergeWithExisting: true });
     expect(restoreCommittedAnnotationOverlay).toHaveBeenCalledTimes(1);
     expect(browser.currentAnnotations.chr1).toHaveLength(2);

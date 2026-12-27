@@ -49,7 +49,7 @@ The MCP server keeps its own per-session window pins and active window, then dis
 
 - It listens on `~/.codexomics/cli.sock` (a named pipe on Windows; `CODEXOMICS_CLI_DIR` moves it) as newline-delimited JSON-RPC 2.0.
 - Access: the directory is 0700, the socket and the per-launch token file 0600, and the first request must present the token.
-- Catalog: built-in registry tools whose `surfaces` include `cli` (189 today; MCP tools mode offers 166 to an administrator).
+- Catalog: built-in registry tools whose `surfaces` include `cli` (see the generated `tools_registry/generated/tool-surfaces.json` for counts and exact names by entry point).
 - Each call carries `executionContext.source = 'cli'` and `mutating` from `isReadOnlyToolName()` (`src/shared/tool-side-effects.js`). `InternalMCPServer.assertNotBusyForCli()` refuses mutating CLI calls while a ChatBox turn runs in that window (`BUSY`, exit 7).
 
 The client (`src/cli/codexomics-cli.js`) uses this socket by default and the MCP server with `--url`. Its `--json` envelope, error codes and exit statuses are a public contract.

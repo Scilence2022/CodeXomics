@@ -1,18 +1,9 @@
-/* eslint-disable no-new-func */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import fs from 'fs';
-import path from 'path';
-
-const CHANGESET_PATH = path.join(process.cwd(), 'src/renderer/modules/chat/services/AnnotationChangeSetService.js');
-const ANNOTATION_PATH = path.join(process.cwd(), 'src/renderer/modules/chat/services/AnnotationService.js');
+import { onTestFinished, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../src/renderer/modules/chat/services/AnnotationChangeSetService.js';
+import '../../src/renderer/modules/chat/services/AnnotationService.js';
 
 function loadServices() {
-  const mockWindow = {};
-  const changeSetCode = fs.readFileSync(CHANGESET_PATH, 'utf8');
-  new Function('window', changeSetCode)(mockWindow);
-  const annotationCode = fs.readFileSync(ANNOTATION_PATH, 'utf8');
-  new Function('window', annotationCode)(mockWindow);
-  return mockWindow;
+  return { AnnotationService: window.AnnotationService, AnnotationChangeSetService: window.AnnotationChangeSetService };
 }
 
 async function legacyRawHash(value) {
@@ -3362,10 +3353,9 @@ describe('annotation ledger change broadcast', () => {
   function broadcastingService() {
     const mockWindow = loadServices();
     const events = [];
-    mockWindow.dispatchEvent = event => {
-      events.push(event);
-      return true;
-    };
+    const collect = event => events.push(event);
+    window.addEventListener('annotation-ledger-changed', collect);
+    onTestFinished(() => window.removeEventListener('annotation-ledger-changed', collect));
     const sidecarData = {};
     const app = {
       loadedGenomePath: '/tmp/broadcast.gbk',

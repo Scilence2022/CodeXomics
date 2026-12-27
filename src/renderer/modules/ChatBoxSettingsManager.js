@@ -217,15 +217,17 @@ class ChatBoxSettingsManager {
       } else {
         chatbox[key] = this.settings[key];
         chatboxChanged = true;
-        if (key === 'customSystemPrompt')
+        if (key === 'customSystemPrompt') {
           updates.push(['llm.systemPrompt', this.settings[key], this.configManager.get('llm.systemPrompt')]);
+        }
       }
     }
     // Materialize the legacy-derived knowledge settings before updating either
     // memory counterpart: otherwise toggling memory would implicitly toggle KB.
     if (chatboxChanged) {
-      if (typeof chatbox.knowledgeBaseEnabled !== 'boolean')
+      if (typeof chatbox.knowledgeBaseEnabled !== 'boolean') {
         chatbox.knowledgeBaseEnabled = this.settings.knowledgeBaseEnabled;
+      }
       if (!['global_and_project', 'project_only', 'global_only'].includes(chatbox.knowledgeBaseScope)) {
         chatbox.knowledgeBaseScope = this.settings.knowledgeBaseScope;
       }

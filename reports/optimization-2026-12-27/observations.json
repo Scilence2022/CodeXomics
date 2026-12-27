@@ -1,0 +1,170 @@
+{
+  "inventory": {
+    "js": 467,
+    "lines": 358649,
+    "over2000": 36,
+    "schemas": 274,
+    "mappings": 239,
+    "builtIn": 234,
+    "cli": 198,
+    "mcp": 166,
+    "agent": ["codexomics_chat", "list_genome_tabs", "switch_genome_tab"]
+  },
+  "rollback": {
+    "status": "failed",
+    "error": "injected overlay failure",
+    "ids": ["original", "added"],
+    "files": ["sample.gff"]
+  },
+  "bigWig": {
+    "status": "failed",
+    "error": "Failed to parse BigWig file: Blocked renderer require('@gmod/bbi') after security hardening",
+    "calls": ["get-file-info", "read-file"]
+  },
+  "fasta": [
+    {
+      "input": ">chr1\tlabel\nAC GT\n",
+      "viewer": {
+        "chr1\tlabel": "AC GT"
+      },
+      "headless": {
+        "chr1": "ACGT"
+      }
+    },
+    {
+      "input": ">chr1\nAA\n>chr1\nTT\n",
+      "viewer": {
+        "chr1": "TT"
+      },
+      "headless": {
+        "chr1": "TT"
+      }
+    }
+  ],
+  "location": {
+    "input": "J00194.1:100..200",
+    "viewer": {
+      "strand": 1,
+      "start": 100,
+      "end": 200
+    },
+    "headless": {
+      "start": 1,
+      "end": 200,
+      "strand": 1,
+      "segments": [
+        {
+          "start": 194,
+          "end": 194
+        },
+        {
+          "start": 1,
+          "end": 1
+        },
+        {
+          "start": 100,
+          "end": 200
+        }
+      ]
+    }
+  },
+  "bed": {
+    "rows": [
+      ["1", "10"],
+      ["NaN", "7"],
+      ["10", "2"]
+    ]
+  },
+  "html": {
+    "scripts": 267,
+    "deferred": 265,
+    "styles": 54,
+    "modals": 26,
+    "menus": ["dropdown-menu", "export-dropdown-menu"],
+    "before": ["", "none"],
+    "after": ["none", "none"]
+  },
+  "gateway": {
+    "parameters": {
+      "chromosome": "chr1",
+      "motif": "AAA",
+      "start": 4,
+      "end": 7,
+      "strand": "+"
+    },
+    "success": true,
+    "matches": [
+      {
+        "chromosome": "chr1",
+        "start": 1,
+        "end": 3,
+        "strand": "+",
+        "matched": "AAA"
+      },
+      {
+        "chromosome": "chr1",
+        "start": 8,
+        "end": 10,
+        "strand": "-",
+        "matched": "TTT"
+      }
+    ],
+    "missingRecord": {
+      "executionStatus": "success",
+      "succeeded": 1,
+      "detailSuccess": false,
+      "found": false
+    }
+  },
+  "closedWindow": {
+    "afterDestroyed": 1,
+    "outcome": "Tool execution timeout for get_current_state",
+    "afterSettled": 0
+  },
+  "budgets": {
+    "estimatedInput": 1033,
+    "payloadEstimate": 131116,
+    "contextTokenBudget": 120000,
+    "code": "LLM_CONTEXT_BUDGET",
+    "reachedTransport": false
+  },
+  "layout": [
+    {
+      "n": 250,
+      "rows": 1,
+      "comparisons": 31125
+    },
+    {
+      "n": 500,
+      "rows": 1,
+      "comparisons": 124750
+    },
+    {
+      "n": 1000,
+      "rows": 1,
+      "comparisons": 499500
+    },
+    {
+      "n": 2000,
+      "rows": 1,
+      "comparisons": 1999000
+    }
+  ],
+  "parseTimes": [
+    {
+      "mib": 1,
+      "times": [5.74, 6.79, 5.36, 5.29, 5.29],
+      "medianMs": 5.36
+    },
+    {
+      "mib": 8,
+      "times": [45.94, 45.17, 47.04, 45.42, 46.12],
+      "medianMs": 45.94
+    },
+    {
+      "mib": 32,
+      "times": [191.17, 189.2, 190.16, 191.55, 191.99],
+      "medianMs": 191.17
+    }
+  ]
+}

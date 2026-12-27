@@ -572,8 +572,9 @@ function createDeepGeneResearchMenu(deepGeneResearchWindow) {
     menuDependencies,
     executeFocusedWorkspaceChatEditCommand
   );
-  if (deepGeneResearchWindow.kind)
+  if (deepGeneResearchWindow.kind) {
     return deepGeneResearchWindow.setMenu(createWindowMenu(deepGeneResearchWindow, template));
+  }
   // Store menu template
   toolMenuTemplates.set(deepGeneResearchWindow.id, { template, toolName: 'Deep Gene Research' });
 

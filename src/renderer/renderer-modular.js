@@ -1,4 +1,11 @@
 /* global ActionManager, AdvancedSearchManager, AnnotationReviewManager, BaseCompositionAnalyzer, BenchmarkManager, BlastManager, BookmarkPanelUI, ChatManager, CheckpointManager, ConfigManager, EnhancedCitationDisplay, ExportManager, ExternalToolsManager, FileManager, GeneAttachmentsManager, GeneNotesManager, GeneralSettingsManager, GenomeNavigationBar, HighlightManager, HighlightRegionsUI, InternalMCPServer, LLMConfigManager, MCPBridge, ModalDragManager, MultiAgentSettingsManager, MultiFileManager, NavigationManager, NotificationService, TrackStateManager, PluginManagementUI, PrimerDetailsPanel, PrimerManager, PrimerBindingService, PrimerLibraryUI, ReadsManager, ResizableModalManager, ScreenshotManager, SequenceUtils, SidecarManager, StorageMemorySettingsManager, GenomeViewManager, ThemeManager, TrackRenderer, UIManager, VERSION_INFO, GenomeTabManager, ipcRenderer */
+// User Timing entries are local to this view and contain no project data.
+function markGenomeStartup(phase) {
+  const timing = globalThis.performance;
+  const name = 'codexomics:' + phase;
+  if (timing?.mark && !timing.getEntriesByName?.(name)?.length) timing.mark(name);
+}
+markGenomeStartup('scripts-ready');
 console.log('Executing src/renderer/renderer-modular.js');
 /* global PlasmidView */
 // ipcRenderer is exposed globally by PluginManagementUI.js (window.ipcRenderer)
@@ -793,6 +800,13 @@ class GenomeBrowser {
 
             // Start the internal server
             this.internalMCPServer.start();
+            markGenomeStartup('tools-ready');
+            if (this.chatManager?.chatHistoryReady) {
+              Promise.resolve(this.chatManager.chatHistoryReady).then(
+                () => markGenomeStartup('chat-ready'),
+                () => markGenomeStartup('chat-failed')
+              );
+            }
 
             window.internalMCPServer = this.internalMCPServer; // Keep for debugging
             console.log('✅ Internal MCP Server initialized and started');
@@ -2791,6 +2805,7 @@ class GenomeBrowser {
       });
 
       container.replaceChildren(browserContainer);
+      markGenomeStartup('first-tracks');
       // The region the on-screen tracks were drawn for. A live drag keeps
       // panning while a render is in flight; NavigationManager offsets the new
       // DOM by the difference between this and the current position.
@@ -4002,11 +4017,12 @@ class GenomeBrowser {
 
     this.pluginManagementInitializationPromise = (async () => {
       try {
+        if (this.chatManager?.pluginInitializationError) await this.chatManager.initializePluginManager();
         if (this.chatManager?.waitForPluginManager) {
           await this.chatManager.waitForPluginManager();
         }
         if (!this.chatManager?.pluginManager) {
-          throw new Error('Plugin manager is not available');
+          throw new Error(this.chatManager?.pluginInitializationError || 'Plugin manager is not available');
         }
 
         await this.loadPluginDevelopmentModules();
@@ -4015,7 +4031,7 @@ class GenomeBrowser {
         return this.pluginManagementUI;
       } catch (error) {
         console.error('❌ Error initializing PluginManagementUI:', error);
-        this.showNotification('Plugin Management could not be initialized.', 'error');
+        this.showNotification('Plugin Management could not be initialized. ' + error.message, 'error');
         return null;
       } finally {
         this.pluginManagementInitializationPromise = null;
@@ -4182,28 +4198,15 @@ class GenomeBrowser {
 
 // Initialize the CodeXomics when the page loads
 document.addEventListener('DOMContentLoaded', () => {
-  // Wait for all scripts to be loaded before initializing
-  const waitForScriptsToLoad = () => {
-    return new Promise(resolve => {
-      const checkScriptsLoaded = () => {
-        // Only check if GenomeBrowser is available (defined in same file)
-        // Other modules will be loaded asynchronously
-        if (typeof GenomeBrowser !== 'undefined') {
-          resolve();
-        } else {
-          setTimeout(checkScriptsLoaded, 50);
-        }
-      };
-      checkScriptsLoaded();
-    });
-  };
-
-  // Initialize after all scripts are loaded
-  waitForScriptsToLoad()
+  // Deferred dependencies run before DOMContentLoaded. Construct once so a
+  // failure cannot install a second set of global event handlers.
+  Promise.resolve()
     .then(() => {
       console.log('✅ All required scripts loaded, initializing CodeXomics...');
       window.genomeBrowser = new GenomeBrowser();
       window.app = window.genomeBrowser; // Ensure app is available for benchmark system
+      markGenomeStartup('view-ready');
+      requestAnimationFrame(() => markGenomeStartup('first-frame'));
 
       // Initialize enhanced citation display after a delay to ensure modules are loaded
       const initializeEnhancedCitationDisplay = () => {
@@ -4240,11 +4243,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     })
     .catch(error => {
-      console.error('❌ Failed to wait for scripts to load:', error);
-      if (!window.genomeBrowser) {
-        // Fallback: initialize anyway if construction never reached the global assignment.
-        window.genomeBrowser = new GenomeBrowser();
-      }
+      console.error('Failed to initialize CodeXomics:', error);
     });
 });
 

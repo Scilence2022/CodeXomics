@@ -152,9 +152,12 @@ describe('ChatManager benchmark tool execution fixes', () => {
   });
 
   it('records benchmark tool calls into the request-local execution data', () => {
-    const content = fs.readFileSync(path.join(REPO_ROOT, 'src/renderer/modules/ChatManager.js'), 'utf8');
+    const content = fs.readFileSync(
+      path.join(REPO_ROOT, 'src/renderer/modules/chat/services/ChatTurnRunner.js'),
+      'utf8'
+    );
     expect(content).toContain('executionData.functionCalls.push');
-    expect(content).not.toContain('this.lastExecutionData.functionCalls.push');
+    expect(content).not.toContain('lastExecutionData.functionCalls.push');
   });
 });
 

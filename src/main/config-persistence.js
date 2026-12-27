@@ -2,7 +2,6 @@
 
 const path = require('node:path');
 const fs = require('node:fs');
-const crypto = require('node:crypto');
 const { prepareConfigForStorage, decryptSecretsInPlace } = require('./secret-store');
 const workspaceHostManager = require('./workspace-host-manager');
 
@@ -83,27 +82,33 @@ const CONFIG_FILES = Object.freeze({
 });
 
 function readConfigFileIfPresent(filePath) {
-  if (!fs.existsSync(filePath)) {
+  // Startup-only reads can fall back to defaults. Writes use strict readSection.
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
     return null;
   }
-  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
-function writeJsonFile(filePath, data) {
-  const payload = JSON.stringify(data || {}, null, 2);
-  const byteLength = Buffer.byteLength(payload, 'utf8');
-  if (byteLength > 100 * 1024 * 1024) {
-    throw new Error(
-      `Configuration section is too large to persist safely: ${(byteLength / 1024 / 1024).toFixed(1)} MB`
-    );
-  }
-  const temporaryPath = `${filePath}.${crypto.randomUUID()}.tmp`;
-  try {
-    fs.writeFileSync(temporaryPath, payload, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(temporaryPath, filePath);
-  } finally {
-    fs.rmSync(temporaryPath, { force: true });
-  }
+// A profile spans multiple renderer windows and ConfigStore instances.
+// Queue the complete read/merge/replace operation, including language/theme.
+const { WorkerClient } = require('./sqlite-worker-pool');
+const files = new WorkerClient(path.join(__dirname, 'config-file-worker.js'), { label: 'Configuration' });
+const queues = new Map();
+function serialize(directory, operation) {
+  const previous = queues.get(directory) || Promise.resolve();
+  const result = previous.catch(() => {}).then(operation);
+  queues.set(directory, result);
+  return result.finally(() => {
+    if (queues.get(directory) === result) queues.delete(directory);
+  });
+}
+
+function readSection(filePath) {
+  return files.run({ filePath, action: 'read' });
+}
+function writeSection(filePath, data) {
+  return files.run({ filePath, action: 'write', data });
 }
 
 // Resolve shared files from the application profile and the history file
@@ -132,43 +137,76 @@ class ConfigStore {
   }
 
   persistAppearance(appearance) {
-    const current = this.readGeneralSettings();
-    fs.mkdirSync(this.dir, { recursive: true });
-    writeJsonFile(this.paths.generalSettings, { ...current, ...appearance, themeMode: 'light' });
+    return serialize(this.dir, async () => {
+      const current =
+        (await readSection(this.paths.generalSettings)) ?? (await readSection(this.paths.main))?.generalSettings;
+      await writeSection(this.paths.generalSettings, { ...current, ...appearance, themeMode: 'light' });
+    });
   }
 
   persistLanguage(language) {
-    const current = readConfigFileIfPresent(this.paths.app) ?? readConfigFileIfPresent(this.paths.main)?.app;
-    fs.mkdirSync(this.dir, { recursive: true });
-    writeJsonFile(this.paths.app, { ...current, language });
+    return serialize(this.dir, async () => {
+      const current = (await readSection(this.paths.app)) ?? (await readSection(this.paths.main))?.app;
+      await writeSection(this.paths.app, { ...current, language });
+    });
   }
 
   load(registry, sender) {
-    const { file, legacy } = chatStorageForSender(this.dir, registry, sender);
+    const storage = chatStorageForSender(this.dir, registry, sender);
+    return serialize(this.dir, () => this.loadSections(storage));
+  }
+
+  async loadSections({ file, legacy }) {
     const paths = { ...this.paths, chat: file };
     const config = {};
+    const diagnostics = [];
     for (const [section, filePath] of Object.entries(paths)) {
-      const data = readConfigFileIfPresent(filePath);
-      if (data !== null) config[section] = decryptSecretsInPlace(data);
-    }
-    if (legacy && !config.chat) {
-      // Import only layout preferences on the first load after upgrading.
-      config.chat = viewerPreferences(
-        readConfigFileIfPresent(legacy) ?? (legacy === this.paths.chat && config.main?.chat)
-      );
+      try {
+        const data = await readSection(filePath);
+        if (data !== null) {
+          let unavailable = false;
+          config[section] = decryptSecretsInPlace(data, undefined, () => {
+            unavailable = true;
+          });
+          if (unavailable) diagnostics.push({ section, reason: 'credentials_unavailable' });
+        } else if (section === 'chat' && legacy) {
+          config.chat = viewerPreferences(
+            (await readSection(legacy)) ?? (legacy === this.paths.chat && config.main?.chat)
+          );
+        }
+      } catch (error) {
+        diagnostics.push({
+          section,
+          reason: error.message === 'Invalid configuration JSON' ? 'invalid' : 'unreadable',
+        });
+      }
     }
     if (paths.chat !== this.paths.chat && config.main) delete config.main.chat;
-    return { config, configPath: { dir: this.dir, ...paths } };
+    return { config, diagnostics, configPath: { dir: this.dir, ...paths } };
   }
 
   save(registry, sender, config, i18n) {
-    const { file, legacy } = chatStorageForSender(this.dir, registry, sender);
+    const storage = chatStorageForSender(this.dir, registry, sender);
+    return serialize(this.dir, () => this.saveSections(storage, config, i18n));
+  }
+
+  async saveSections({ file, legacy }, config, i18n) {
     const paths = { ...this.paths, chat: file };
-    fs.mkdirSync(this.dir, { recursive: true });
-    const legacyConfig = readConfigFileIfPresent(paths.main);
+    const failedSections = [];
+    const savedSections = [];
+    let legacyConfig;
+    try {
+      legacyConfig = await readSection(paths.main);
+    } catch {
+      failedSections.push('main');
+    }
     // A secondary window may be the first to migrate the old shared file.
     if (config.version && legacyConfig?.chat && !fs.existsSync(this.paths.chat)) {
-      writeJsonFile(this.paths.chat, legacyConfig.chat);
+      try {
+        await writeSection(this.paths.chat, legacyConfig.chat);
+      } catch {
+        return { success: false, failedSections: ['chat'], savedSections, error: 'Could not migrate chat history' };
+      }
     }
     let credentialsPersisted = true;
     for (const [section, filePath] of Object.entries(paths)) {
@@ -176,33 +214,58 @@ class ConfigStore {
       const changes = config.editedFields ? config.editedFields[section] : true;
       // Avoid parsing large, unchanged history files on unrelated saves.
       if (!changes && fs.existsSync(filePath)) continue;
-      if (section === 'chat' && legacy) {
-        writeJsonFile(filePath, viewerPreferences(config.chat));
-        continue;
+      try {
+        // A parse error keeps the original file intact, even on autosave.
+        const stored = await readSection(filePath);
+        if (section === 'chat' && legacy) {
+          await writeSection(filePath, viewerPreferences(config.chat));
+          savedSections.push(section);
+          continue;
+        }
+        const previous = stored ?? (section === 'chat' ? undefined : legacyConfig?.[section]);
+        // A save from another genome tab can carry an older language preference.
+        const incoming =
+          section === 'app' && i18n?.isReady()
+            ? { ...config.app, language: previous?.language ?? i18n.getCurrentLanguage() }
+            : config[section];
+        const result = prepareConfigForStorage(incoming, previous);
+        await writeSection(
+          filePath,
+          stored === null ? result.config : mergeEditedFields(stored, result.config, changes)
+        );
+        credentialsPersisted = credentialsPersisted && result.credentialsPersisted;
+        savedSections.push(section);
+      } catch {
+        failedSections.push(section);
       }
-      const stored = readConfigFileIfPresent(filePath);
-      const previous = stored ?? (section === 'chat' ? undefined : legacyConfig?.[section]);
-      // A save from another genome tab can carry an older language preference.
-      const incoming =
-        section === 'app' && i18n?.isReady()
-          ? { ...config.app, language: previous?.language ?? i18n.getCurrentLanguage() }
-          : config[section];
-      const result = prepareConfigForStorage(incoming, previous);
-      writeJsonFile(filePath, stored === null ? result.config : mergeEditedFields(stored, result.config, changes));
-      credentialsPersisted = credentialsPersisted && result.credentialsPersisted;
     }
 
     // A chat-only checkpoint must leave a legacy monolithic config intact
     // until the next full save has migrated its other sections.
-    if (config.version) {
-      writeJsonFile(paths.main, {
-        version: config.version,
-        lastModified: new Date().toISOString(),
-      });
+    if (config.version && !failedSections.length) {
+      try {
+        await writeSection(paths.main, { version: config.version, lastModified: new Date().toISOString() });
+      } catch {
+        failedSections.push('main');
+      }
     }
 
+    if (failedSections.length) {
+      return {
+        success: false,
+        error: 'Could not save configuration sections: ' + failedSections.join(', '),
+        failedSections,
+        savedSections,
+      };
+    }
     return { credentialsPersisted, configPath: { dir: this.dir, ...paths } };
   }
 }
 
-module.exports = { ConfigStore, chatFileForSender, mergeEditedFields };
+// After all windows have closed, no new renderer writes can be submitted.
+// The last queued operation in each directory includes its predecessors.
+function pendingConfigOperations() {
+  return queues.size ? Promise.allSettled([...queues.values()]) : null;
+}
+
+module.exports = { ConfigStore, chatFileForSender, mergeEditedFields, pendingConfigOperations };

@@ -54,8 +54,9 @@ async function readDirectory(root, { allowReceipt = false } = {}) {
     if (depth > 100) throw new Error('Plugin directory exceeds nesting limit');
     const directory = await fs.opendir(folder);
     for await (const entry of directory) {
-      if (++count > MAX_PACKAGE_FILES + (allowReceipt ? 1 : 0))
+      if (++count > MAX_PACKAGE_FILES + (allowReceipt ? 1 : 0)) {
         throw new Error('Plugin directory has too many entries');
+      }
       const name = prefix + entry.name;
       register(name, entry.isDirectory());
       const filename = path.join(folder, entry.name);
@@ -197,15 +198,17 @@ async function replaceDirectory(target, pluginId, files, expected, expectedInsta
 
 async function installPackage(options) {
   const { files, evidence } = readPackage({ ...options, version: options.manifest?.version });
-  if (options.packageSha256 && evidence.sha256 !== options.packageSha256)
+  if (options.packageSha256 && evidence.sha256 !== options.packageSha256) {
     throw new Error('Plugin package changed after validation');
+  }
   const target = options.installPath;
   const pluginId = options.pluginId;
   return withTarget(target, pluginId, async () => {
     await fs.mkdir(path.dirname(target), { recursive: true });
     files.set('plugin.json', Buffer.from(JSON.stringify(evidence.manifest, null, 2)));
-    if (!files.has('index.js'))
+    if (!files.has('index.js')) {
       files.set('index.js', Buffer.from(`module.exports = ${JSON.stringify(evidence.manifest)};\n`));
+    }
     const installedSha256 = digestFiles(evidence.manifest, files);
     files.set(
       RECEIPT_FILE,
@@ -265,8 +268,9 @@ async function backupPackage(installPath, backupRoot, pluginId, version) {
         packageSha256: current.packageSha256,
       };
       const verification = await inspectInstalled(path.join(destination, 'package'), pluginId);
-      if (verification.installedSha256 !== identity.installedSha256)
+      if (verification.installedSha256 !== identity.installedSha256) {
         throw new Error('Plugin backup integrity mismatch');
+      }
       await fs.writeFile(path.join(destination, 'identity.json'), JSON.stringify(identity), { flag: 'wx' });
       return { success: true, snapshotId, ...identity };
     } catch (error) {
@@ -277,8 +281,9 @@ async function backupPackage(installPath, backupRoot, pluginId, version) {
 }
 
 async function restorePackage(installPath, backupRoot, pluginId, snapshotId, expected = {}) {
-  if (typeof snapshotId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(snapshotId))
+  if (typeof snapshotId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(snapshotId)) {
     throw new Error('Invalid rollback snapshot');
+  }
   return withTarget(installPath, pluginId, async () => {
     const source = path.join(backupRoot, snapshotId);
     for (const folder of [backupRoot, source]) {

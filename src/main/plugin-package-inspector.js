@@ -127,8 +127,9 @@ function readPackage({ data, manifest, pluginId, version } = {}) {
       register(name);
       const bytes = Buffer.from(typeof content === 'string' ? content : JSON.stringify(content), 'utf8');
       totalBytes += bytes.length;
-      if (totalBytes > MAX_PACKAGE_BYTES || files.size >= MAX_PACKAGE_FILES)
+      if (totalBytes > MAX_PACKAGE_BYTES || files.size >= MAX_PACKAGE_FILES) {
         throw new Error('Plugin package exceeds inspection limits');
+      }
       files.set(name, bytes);
     }
   }

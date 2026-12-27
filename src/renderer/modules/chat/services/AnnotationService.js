@@ -77,8 +77,8 @@ class AnnotationService {
     return this._getChangeSetService().resolveAnnotationTarget(params);
   }
 
-  async restoreCommittedAnnotationOverlay(beforePublish) {
-    return this._getChangeSetService().restoreCommittedAnnotationOverlay(beforePublish);
+  async restoreCommittedAnnotationOverlay(beforePublish, stage) {
+    return this._getChangeSetService().restoreCommittedAnnotationOverlay(beforePublish, stage);
   }
 
   async createAnnotationChangeset(params) {

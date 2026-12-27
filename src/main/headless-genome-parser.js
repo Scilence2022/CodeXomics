@@ -7,6 +7,8 @@
  * compatible with renderer GenomeAnalysisService / FeatureSearchService queries.
  */
 
+const { fastaLines, parseLocation } = require('../shared/genome-file-formats');
+
 function computeGcStats(sequence) {
   let gcCount = 0;
   let a = 0;
@@ -43,37 +45,12 @@ function parseFastaText(text) {
     throw new Error('No sequence records found in FASTA file');
   }
   const sequences = Object.create(null);
-  let currentSeq = null;
-  let chunks = [];
-
-  for (let offset = 0; offset < text.length; ) {
-    const newline = text.indexOf('\n', offset);
-    const lineEnd = newline === -1 ? text.length : newline;
-    const trimmed = text.slice(offset, lineEnd).trim();
-    offset = lineEnd + 1;
-
-    if (trimmed.startsWith('>')) {
-      if (currentSeq) {
-        sequences[currentSeq] = chunks.join('');
-      }
-      const header = trimmed.slice(1).trim();
-      const name = header.split(/\s+/)[0];
-      if (!name) continue;
-      currentSeq = name;
-      chunks = [];
-    } else if (trimmed && currentSeq) {
-      chunks.push(trimmed.replace(/\s+/g, '').toUpperCase());
-    }
+  const fastaRecords = Object.create(null);
+  const lines = fastaLines(text, sequences, fastaRecords);
+  while (!lines.next().done) {
+    /* Drain without retaining offsets. */
   }
-
-  if (currentSeq) {
-    sequences[currentSeq] = chunks.join('');
-  }
-
-  const chromosomes = Object.keys(sequences).filter(chr => sequences[chr].length > 0);
-  if (chromosomes.length === 0) {
-    throw new Error('No sequence records found in FASTA file');
-  }
+  const chromosomes = Object.keys(sequences);
 
   const annotations = Object.create(null);
   const chromosomeStats = Object.create(null);
@@ -90,6 +67,7 @@ function parseFastaText(text) {
 
   return {
     format: 'fasta',
+    fastaRecords,
     chromosomes,
     sequences,
     annotations,
@@ -102,29 +80,9 @@ function parseFastaText(text) {
 }
 
 function parseGenBankLocation(locationStr) {
-  const raw = String(locationStr || '').replace(/\s+/g, '');
-  const isComplement = raw.startsWith('complement(');
-  const strand = isComplement ? -1 : 1;
-  const coords = [];
-  const rangePattern = /[<>]?(\d+)(?:\.\.[<>]?(\d+))?/g;
-  let match;
-  while ((match = rangePattern.exec(raw)) !== null) {
-    const start = Number.parseInt(match[1], 10);
-    const end = match[2] ? Number.parseInt(match[2], 10) : start;
-    if (Number.isFinite(start) && Number.isFinite(end)) {
-      coords.push({ start, end });
-    }
-  }
-  if (coords.length === 0) {
-    return { start: 1, end: 1, strand, segments: [] };
-  }
-  let minStart = coords[0].start;
-  let maxEnd = coords[0].end;
-  for (const seg of coords) {
-    if (seg.start < minStart) minStart = seg.start;
-    if (seg.end > maxEnd) maxEnd = seg.end;
-  }
-  return { start: minStart, end: maxEnd, strand, segments: coords };
+  const location = parseLocation(locationStr);
+  if (!location) throw new Error('Invalid GenBank location: ' + locationStr);
+  return location;
 }
 
 function appendQualifier(qualifiers, key, value) {
@@ -174,15 +132,23 @@ function parseGenBankText(text) {
     currentQualParts = [];
   };
 
+  const finishLocation = () => {
+    const raw = locationParts.join('');
+    const parsed = parseGenBankLocation(raw);
+    currentFeature.start = parsed.start;
+    currentFeature.end = parsed.end;
+    currentFeature.strand = parsed.strand;
+    currentFeature.location = raw;
+    if (parsed.segments.length > 1) currentFeature.segments = parsed.segments;
+    if (raw.includes(':')) currentFeature.genbankLocalSegments = parsed.segments.filter(part => !part.accession);
+    readingLocation = false;
+  };
+
   const flushFeature = () => {
     flushQualifier();
     if (currentFeature) {
       if (readingLocation && locationParts.length) {
-        const parsed = parseGenBankLocation(locationParts.join(''));
-        currentFeature.start = parsed.start;
-        currentFeature.end = parsed.end;
-        currentFeature.strand = parsed.strand;
-        if (parsed.segments.length > 1) currentFeature.segments = parsed.segments;
+        finishLocation();
       }
       features.push(currentFeature);
     }
@@ -286,12 +252,7 @@ function parseGenBankText(text) {
 
       if (trimmed.startsWith('/')) {
         if (readingLocation) {
-          const parsed = parseGenBankLocation(locationParts.join(''));
-          currentFeature.start = parsed.start;
-          currentFeature.end = parsed.end;
-          currentFeature.strand = parsed.strand;
-          if (parsed.segments.length > 1) currentFeature.segments = parsed.segments;
-          readingLocation = false;
+          finishLocation();
         }
         flushQualifier();
         const eqIdx = trimmed.indexOf('=');

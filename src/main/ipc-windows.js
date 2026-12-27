@@ -216,10 +216,10 @@ function registerWindowsIpcHandlers({
     return currentTheme;
   });
 
-  ipcMain.handle('publish-ui-theme', (event, appearance) => {
+  ipcMain.handle('publish-ui-theme', async (event, appearance) => {
     if (!isMainFrameAtFile(event, genomePage)) throw new Error('Untrusted appearance settings sender');
     const next = ThemeManager.normalize(appearance);
-    getConfigStore().persistAppearance(next);
+    await getConfigStore().persistAppearance(next);
     publishTheme(next);
     return next;
   });

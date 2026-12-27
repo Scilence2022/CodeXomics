@@ -128,8 +128,9 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
           typeof question === 'string' &&
           question.trim() &&
           this.peers.some(peer => peer.id === agentName)
-        )
+        ) {
           return true;
+        }
         trace.push({ invalid: true, toolName, agentName });
         return false;
       },

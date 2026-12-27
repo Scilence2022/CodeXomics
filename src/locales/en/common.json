@@ -162,6 +162,8 @@
     "gb": "Gb"
   },
   "workspace": {
+    "previousRegion": "Previous region",
+    "nextRegion": "Next region",
     "openBlast": "Open BLAST Search",
     "search": "Search",
     "searchHint": "Search gene names or sequences...",
