@@ -1178,15 +1178,19 @@ describe('Plasmid View sequence editing safeguards', () => {
     genomeBrowser.sourceFeatures = { chr1: { topology: 'circular' } };
     let capturedFeatures = null;
     const origExport = RealGenBankExporter.prototype.exportGenBank;
-    vi.spyOn(RealGenBankExporter.prototype, 'exportGenBank').mockImplementation(function (params) {
+    const exportSpy = vi.spyOn(RealGenBankExporter.prototype, 'exportGenBank').mockImplementation(function (params) {
       capturedFeatures = params.getFeatures('chr1');
       return origExport.call(this, params);
     });
 
-    await manager.functionCutSequence({ chromosome: 'chr1', start: 4, end: 11, strand: '+' });
-    await manager.functionPasteSequence({ chromosome: 'chr1', position: 21, reverse_complement: true });
-
-    const result = await manager.executeAllActionsInternal({ saveFile: '/tmp/plasmid-cut-rc-paste.gbk' });
+    let result;
+    try {
+      await manager.functionCutSequence({ chromosome: 'chr1', start: 4, end: 11, strand: '+' });
+      await manager.functionPasteSequence({ chromosome: 'chr1', position: 21, reverse_complement: true });
+      result = await manager.executeAllActionsInternal({ saveFile: '/tmp/plasmid-cut-rc-paste.gbk' });
+    } finally {
+      exportSpy.mockRestore();
+    }
 
     expect(result.success).toBe(true);
     expect(window.electronAPI.writeFile).toHaveBeenCalledOnce();

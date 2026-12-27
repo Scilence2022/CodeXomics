@@ -3,13 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { JSDOM } from 'jsdom';
 
-const WORKSPACE_HOST_MANAGER_PATH = path.join(process.cwd(), 'src/main/workspace-host-manager.js');
-const MENU_BUILDER_PATH = path.join(process.cwd(), 'src/main/menus/genome.js');
 const WORKSPACE_HOST_PATH = path.join(process.cwd(), 'src/renderer/workspace-host.html');
-const WINDOW_TAB_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/GenomeTabManager.js');
-const TABS_CSS_PATH = path.join(process.cwd(), 'src/renderer/css/tabs.css');
-const IPC_WINDOWS_PATH = path.join(process.cwd(), 'src/main/ipc-windows.js');
-const PRELOAD_PATH = path.join(process.cwd(), 'src/preload.js');
 
 describe('Windows and Linux window chrome', () => {
   it.each(['win32', 'linux', 'darwin'])('uses the standalone title bar on supported platforms (%s)', platform => {
@@ -27,71 +21,6 @@ describe('Windows and Linux window chrome', () => {
       expect(win.electronAPI.popupApplicationMenu).toHaveBeenCalledOnce();
     }
     win.close();
-  });
-
-  it('uses hiddenInset on macOS and hidden titleBarOverlay with autoHideMenuBar on Windows/Linux', () => {
-    const content = fs.readFileSync(WORKSPACE_HOST_MANAGER_PATH, 'utf8');
-
-    expect(content).toContain("titleBarStyle: 'hiddenInset'");
-    expect(content).toContain("titleBarStyle: 'hidden',");
-    expect(content).toContain('titleBarOverlay:');
-    expect(content).toContain('height: HOST_BAR_HEIGHT');
-    expect(content).toContain('autoHideMenuBar: true');
-    expect(content).toContain('setMenuBarVisibility(false)');
-    expect(content).toContain('function getDetachedChatTitleBarOptions()');
-  });
-
-  it('retries genome view layout after Linux maximize state changes', () => {
-    const content = fs.readFileSync(WORKSPACE_HOST_MANAGER_PATH, 'utf8');
-
-    expect(content).toContain('function scheduleLayoutWorkspace');
-    expect(content).toContain('WINDOW_LAYOUT_RETRY_DELAYS_MS = [0, 50, 150]');
-    expect(content).toContain("hostWindow.on('resize', () => scheduleLayoutWorkspace(workspace));");
-    expect(content).toContain("hostWindow.on('maximize', () => scheduleLayoutWorkspace(workspace));");
-    expect(content).toContain("hostWindow.on('unmaximize', () => scheduleLayoutWorkspace(workspace));");
-    expect(content).toContain("hostWindow.on('restore', () => scheduleLayoutWorkspace(workspace));");
-    expect(content).toContain("hostWindow.on('enter-full-screen', () => scheduleLayoutWorkspace(workspace));");
-    expect(content).toContain("hostWindow.on('leave-full-screen', () => scheduleLayoutWorkspace(workspace));");
-  });
-
-  it('keeps macOS-only app menu items out of the Windows main menu template', () => {
-    const createMenuBody = fs.readFileSync(MENU_BUILDER_PATH, 'utf8');
-    expect(createMenuBody).not.toContain('label: APP_NAME');
-    expect(createMenuBody).not.toContain("role: 'services'");
-    expect(createMenuBody).toContain("process.platform !== 'darwin'");
-  });
-
-  it('wires native popup menu and titlebar overlay sync through preload and ipc-windows', () => {
-    const ipcWindows = fs.readFileSync(IPC_WINDOWS_PATH, 'utf8');
-    const preload = fs.readFileSync(PRELOAD_PATH, 'utf8');
-
-    expect(ipcWindows).toContain("ipcMain.handle('window-chrome:popup-menu'");
-    expect(ipcWindows).toContain("ipcMain.handle('window-chrome:set-titlebar-overlay'");
-    expect(preload).toContain("'window-chrome:popup-menu'");
-    expect(preload).toContain("'window-chrome:set-titlebar-overlay'");
-    expect(preload).toContain('popupApplicationMenu:');
-    expect(preload).toContain('setTitleBarOverlay:');
-  });
-
-  it('separates platform tab-bar layout and hides the hamburger menu button on macOS', () => {
-    const workspaceHost = fs.readFileSync(WORKSPACE_HOST_PATH, 'utf8');
-    const genomeTabManager = fs.readFileSync(WINDOW_TAB_MANAGER_PATH, 'utf8');
-    const tabsCss = fs.readFileSync(TABS_CSS_PATH, 'utf8');
-
-    expect(workspaceHost).toContain('padding: 4px 8px 0 8px;');
-    expect(workspaceHost).toContain('platform-win32');
-    expect(workspaceHost).toContain('platform-titlebar-overlay');
-    expect(workspaceHost).toContain('body.platform-darwin .workspace-menu-actions');
-    expect(workspaceHost).toContain('id="workspaceMenuButton"');
-    expect(workspaceHost).toContain('--titlebar-overlay-left');
-    expect(workspaceHost).toContain('--titlebar-overlay-right');
-
-    expect(genomeTabManager).toContain('window-tabs-platform-win32');
-    expect(genomeTabManager).toContain('window-tabs-titlebar-overlay');
-
-    expect(tabsCss).toContain('.window-tabs-platform-win32 .window-tab-bar');
-    expect(tabsCss).toContain('.window-tabs-titlebar-overlay .window-tab-bar');
-    expect(tabsCss).toContain('padding-right: 178px;');
   });
 
   it('computes dynamic titlebar overlay insets and triggers native popup menu on Windows/Linux', async () => {

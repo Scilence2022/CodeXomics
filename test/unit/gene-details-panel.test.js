@@ -131,6 +131,16 @@ describe('GeneDetailsPanel in-place editing', () => {
     );
   });
 
+  it('renders note qualifier in the dedicated annotation note section instead of General attributes', () => {
+    GeneDetailsPanel.populateGeneDetails(browser, gene);
+
+    const generalText = document.querySelector('#geneDetailsContent .gene-attributes')?.textContent || '';
+    const noteSection = document.querySelector('#geneDetailsContent .gene-annotation-note-section');
+    expect(generalText).not.toContain('original note');
+    expect(noteSection).not.toBeNull();
+    expect(noteSection.textContent).toContain('original note');
+  });
+
   it('cancels in-place editing on Escape without modifying the gene', () => {
     GeneDetailsPanel.populateGeneDetails(browser, gene);
     const editBtn = document.getElementById('geneDetailsEditBtn');

@@ -601,6 +601,29 @@ class EnhancedCitationDisplay {
     }
   }
 
+  _escapeHtml(value) {
+    if (value === null || value === undefined) {
+      return '';
+    }
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  _safeUrl(url) {
+    if (typeof url !== 'string') {
+      return '#';
+    }
+    const trimmed = url.trim();
+    if (/^https?:\/\//i.test(trimmed)) {
+      return this._escapeHtml(trimmed);
+    }
+    return '#';
+  }
+
   /**
    * Generate HTML for a single citation item
    * @param {Object} citation - Citation object
@@ -622,7 +645,7 @@ class EnhancedCitationDisplay {
 
     return `
             <div class="citation-item">
-                <span class="citation-number">${citation.number}</span>
+                <span class="citation-number">${this._escapeHtml(citation.number)}</span>
                 <div class="citation-content">
                     ${content}
                 </div>
@@ -636,10 +659,12 @@ class EnhancedCitationDisplay {
    * @returns {string} HTML content
    */
   generatePMIDContent(citation) {
+    const safeId = this._escapeHtml(citation.id);
+    const safeUrl = this._safeUrl(citation.url);
     return `
-            <div class="citation-pmid">PMID: ${citation.id}</div>
+            <div class="citation-pmid">PMID: ${safeId}</div>
             <div class="citation-links">
-                <a href="${citation.url}" target="_blank" class="citation-link">View on PubMed</a>
+                <a href="${safeUrl}" target="_blank" class="citation-link">View on PubMed</a>
             </div>
         `;
   }
@@ -652,12 +677,15 @@ class EnhancedCitationDisplay {
    * @returns {string} HTML content
    */
   generateSummaryContent(citation, literatureInfo) {
+    const safeId = this._escapeHtml(citation.id);
+    const safeUrl = this._safeUrl(citation.url);
+
     // If no literature info at all, show loading state
     if (!literatureInfo) {
       return `
                 <div class="citation-text">
                     <span class="citation-loading">Loading citation data...</span>
-                    PMID: <a href="${citation.url}" target="_blank" class="citation-link">${citation.id}</a>
+                    PMID: <a href="${safeUrl}" target="_blank" class="citation-link">${safeId}</a>
                 </div>
             `;
     }
@@ -667,7 +695,7 @@ class EnhancedCitationDisplay {
       return `
                 <div class="citation-text">
                     <span class="citation-authors">Unable to load citation.</span>
-                    PMID: <a href="${citation.url}" target="_blank" class="citation-link">${citation.id}</a>
+                    PMID: <a href="${safeUrl}" target="_blank" class="citation-link">${safeId}</a>
                 </div>
             `;
     }
@@ -677,41 +705,49 @@ class EnhancedCitationDisplay {
     if (literatureInfo.authors.length > 0) {
       if (literatureInfo.authors.length === 1) {
         const author = literatureInfo.authors[0];
-        authorString = `${author.lastName}, ${author.initials}.`;
+        authorString = `${this._escapeHtml(author.lastName)}, ${this._escapeHtml(author.initials)}.`;
       } else if (literatureInfo.authors.length <= 6) {
         // Show all authors if 6 or fewer
-        authorString = literatureInfo.authors.map(a => `${a.lastName}, ${a.initials}.`).join(', ');
+        authorString = literatureInfo.authors
+          .map(a => `${this._escapeHtml(a.lastName)}, ${this._escapeHtml(a.initials)}.`)
+          .join(', ');
       } else {
         // Show first author et al. if more than 6
         const firstAuthor = literatureInfo.authors[0];
-        authorString = `${firstAuthor.lastName}, ${firstAuthor.initials}. et al.`;
+        authorString = `${this._escapeHtml(firstAuthor.lastName)}, ${this._escapeHtml(firstAuthor.initials)}. et al.`;
       }
     } else {
       authorString = 'Unknown authors.';
     }
 
     // Format journal citation: Journal Year;Volume(Issue):Pages
-    let journalCitation = literatureInfo.journal.title;
+    let journalCitation = this._escapeHtml(literatureInfo.journal.title);
     if (literatureInfo.journal.year) {
-      journalCitation += ` <b>${literatureInfo.journal.year}</b>`;
+      journalCitation += ` <b>${this._escapeHtml(literatureInfo.journal.year)}</b>`;
     }
     if (literatureInfo.journal.volume) {
-      journalCitation += `;${literatureInfo.journal.volume}`;
+      journalCitation += `;${this._escapeHtml(literatureInfo.journal.volume)}`;
     }
     if (literatureInfo.journal.issue) {
-      journalCitation += `(${literatureInfo.journal.issue})`;
+      journalCitation += `(${this._escapeHtml(literatureInfo.journal.issue)})`;
     }
     if (literatureInfo.journal.pages) {
-      journalCitation += `:${literatureInfo.journal.pages}`;
+      journalCitation += `:${this._escapeHtml(literatureInfo.journal.pages)}`;
     }
+
+    const safeTitle = this._escapeHtml(literatureInfo.title);
+    const safeDoi = literatureInfo.doi ? this._escapeHtml(literatureInfo.doi) : '';
+    const safeDoiUrl = literatureInfo.doi
+      ? this._safeUrl('https://doi.org/' + String(literatureInfo.doi).trim().replace(/[\s"'<>]/g, ''))
+      : '';
 
     // Nature-style citation format
     return `
             <div class="citation-text">
                 <span class="citation-authors">${authorString}</span> 
-                <span class="citation-title">${literatureInfo.title}</span> 
+                <span class="citation-title">${safeTitle}</span> 
                 <i>${journalCitation}</i>. 
-                PMID: <a href="${citation.url}" target="_blank" class="citation-link">${citation.id}</a>${literatureInfo.doi ? `, DOI: <a href="https://doi.org/${literatureInfo.doi}" target="_blank" class="citation-link">${literatureInfo.doi}</a>` : ''}.
+                PMID: <a href="${safeUrl}" target="_blank" class="citation-link">${safeId}</a>${literatureInfo.doi ? `, DOI: <a href="${safeDoiUrl}" target="_blank" class="citation-link">${safeDoi}</a>` : ''}.
             </div>
         `;
   }
@@ -723,13 +759,17 @@ class EnhancedCitationDisplay {
    * @returns {string} HTML content
    */
   generateDetailedContent(citation, literatureInfo) {
+    const safeId = this._escapeHtml(citation.id);
+    const safeJsId = this._escapeHtml(String(citation.id ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    const safeUrl = this._safeUrl(citation.url);
+
     // If no literature info at all, show loading state
     if (!literatureInfo) {
       return `
-                <div class="citation-pmid">PMID: ${citation.id}</div>
+                <div class="citation-pmid">PMID: ${safeId}</div>
                 <div class="citation-title">Loading citation data...</div>
                 <div class="citation-links">
-                    <a href="${citation.url}" target="_blank" class="citation-link">View on PubMed</a>
+                    <a href="${safeUrl}" target="_blank" class="citation-link">View on PubMed</a>
                 </div>
             `;
     }
@@ -737,55 +777,64 @@ class EnhancedCitationDisplay {
     // If there was an error loading, show error state
     if (literatureInfo.error) {
       return `
-                <div class="citation-pmid">PMID: ${citation.id}</div>
+                <div class="citation-pmid">PMID: ${safeId}</div>
                 <div class="citation-title">Unable to load literature information</div>
-                <div class="error-message">Error: ${literatureInfo.error}</div>
+                <div class="error-message">Error: ${this._escapeHtml(literatureInfo.error)}</div>
                 <div class="citation-links">
-                    <a href="${citation.url}" target="_blank" class="citation-link">View on PubMed</a>
+                    <a href="${safeUrl}" target="_blank" class="citation-link">View on PubMed</a>
                 </div>
             `;
     }
 
     const authors =
       literatureInfo.authors.length > 0
-        ? literatureInfo.authors.map(a => a.fullName || `${a.initials} ${a.lastName}`).join(', ')
+        ? literatureInfo.authors
+            .map(a => this._escapeHtml(a.fullName || `${a.initials} ${a.lastName}`))
+            .join(', ')
         : 'Unknown authors';
 
-    const abstract =
+    const abstractRaw =
       literatureInfo.abstract && literatureInfo.abstract !== 'No abstract available'
         ? literatureInfo.abstract
         : 'No abstract available';
+    const abstract = this._escapeHtml(abstractRaw);
 
     const keywords =
       literatureInfo.keywords && literatureInfo.keywords.length > 0
         ? literatureInfo.keywords.slice(0, 5) // Show only first 5 keywords
         : [];
 
+    const safeTitle = this._escapeHtml(literatureInfo.title);
+    const safeJournalCitation = this._escapeHtml(literatureInfo.journal.citation);
+    const safeDoiUrl = literatureInfo.doi
+      ? this._safeUrl('https://doi.org/' + String(literatureInfo.doi).trim().replace(/[\s"'<>]/g, ''))
+      : '';
+
     return `
-            <div class="citation-pmid">PMID: ${citation.id}</div>
-            <div class="citation-title">${literatureInfo.title}</div>
+            <div class="citation-pmid">PMID: ${safeId}</div>
+            <div class="citation-title">${safeTitle}</div>
             <div class="citation-authors">${authors}</div>
-            <div class="citation-journal">${literatureInfo.journal.citation}</div>
-            <div class="citation-abstract" id="abstract-${citation.id}">
+            <div class="citation-journal">${safeJournalCitation}</div>
+            <div class="citation-abstract" id="abstract-${safeId}">
                 ${abstract}
             </div>
             ${
-              abstract.length > 200
-                ? `<div class="citation-abstract-toggle"><span class="expand-abstract-btn" onclick="window.enhancedCitationDisplay.toggleAbstract('${citation.id}')">Show more</span></div>`
+              abstractRaw.length > 200
+                ? `<div class="citation-abstract-toggle"><span class="expand-abstract-btn" onclick="window.enhancedCitationDisplay.toggleAbstract('${safeJsId}')">Show more</span></div>`
                 : ''
             }
             ${
               keywords.length > 0
                 ? `
                 <div class="citation-keywords">
-                    ${keywords.map(keyword => `<span class="keyword-tag">${keyword}</span>`).join('')}
+                    ${keywords.map(keyword => `<span class="keyword-tag">${this._escapeHtml(keyword)}</span>`).join('')}
                 </div>
             `
                 : ''
             }
             <div class="citation-links">
-                <a href="${citation.url}" target="_blank" class="citation-link">PubMed</a>
-                ${literatureInfo.doi ? `<a href="https://doi.org/${literatureInfo.doi}" target="_blank" class="citation-link">DOI</a>` : ''}
+                <a href="${safeUrl}" target="_blank" class="citation-link">PubMed</a>
+                ${literatureInfo.doi ? `<a href="${safeDoiUrl}" target="_blank" class="citation-link">DOI</a>` : ''}
             </div>
         `;
   }

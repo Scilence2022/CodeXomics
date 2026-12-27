@@ -86,6 +86,7 @@ describe('Application updater', () => {
   afterEach(() => {
     service.dispose();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('initializes once, checks after startup and repeats for long-running sessions', async () => {

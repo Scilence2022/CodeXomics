@@ -51,6 +51,7 @@ describe('LLMConfigManager model list auto-refresh', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   describe('buildModelListRequest', () => {

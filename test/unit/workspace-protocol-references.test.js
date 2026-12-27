@@ -1,8 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const References = require('../../src/renderer/modules/chat/services/WorkspaceProtocolReferences');
 const Transcript = require('../../src/renderer/modules/chat/services/ConversationTranscriptService');
 const Schema = require('../../src/shared/protocol-schema');
+
+let prevProtocolSchema;
+let prevElectronAPI;
+beforeEach(() => {
+  prevProtocolSchema = window.ProtocolSchema;
+  prevElectronAPI = window.electronAPI;
+});
+afterEach(() => {
+  if (prevProtocolSchema === undefined) delete window.ProtocolSchema;
+  else window.ProtocolSchema = prevProtocolSchema;
+  if (prevElectronAPI === undefined) delete window.electronAPI;
+  else window.electronAPI = prevElectronAPI;
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
 
 function setup() {
   document.body.innerHTML =

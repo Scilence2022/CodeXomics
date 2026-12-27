@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -99,8 +99,16 @@ function createHost({ messages = [], windows = [], projects = [], recentProjectI
 }
 
 describe('WorkspaceProjectPicker autonomous project selection', () => {
+  let prevWorkspaceConversation;
   beforeEach(() => {
+    prevWorkspaceConversation = window.WorkspaceConversation;
     buildDom();
+  });
+  afterEach(() => {
+    if (prevWorkspaceConversation === undefined) delete window.WorkspaceConversation;
+    else window.WorkspaceConversation = prevWorkspaceConversation;
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
   });
 
   it('populates the main ChatBox project selector via refreshProjects without opening History', async () => {

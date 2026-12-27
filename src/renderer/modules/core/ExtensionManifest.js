@@ -413,15 +413,13 @@ class ExtensionManifest {
    * @returns {Object}
    */
   toJSON() {
-    return {
+    const json = {
       id: this.id,
       name: this.name,
       version: this.version,
       displayName: this.displayName,
       description: this.description,
       publisher: this.publisher,
-      main: this.main,
-      browser: this.browser,
       activationEvents: this.activationEvents,
       contributes: this.contributes,
       extensionDependencies: this.extensionDependencies,
@@ -432,6 +430,13 @@ class ExtensionManifest {
       priority: this.priority,
       enabled: this.enabled,
     };
+    if (this.main !== null && this.main !== undefined) {
+      json.main = this.main;
+    }
+    if (this.browser !== null && this.browser !== undefined) {
+      json.browser = this.browser;
+    }
+    return json;
   }
 }
 

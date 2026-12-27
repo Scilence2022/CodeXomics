@@ -252,6 +252,7 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
 
     afterEach(() => {
       document.body.innerHTML = '';
+      vi.restoreAllMocks();
     });
 
     it('gracefully skips pixel capture and returns structured UI context for non-vision models', async () => {

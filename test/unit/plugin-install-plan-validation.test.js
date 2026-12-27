@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadScript } from '../helpers/load-script';
 const { exported: Validator } = loadScript('src/renderer/modules/PluginSecurityValidator.js');
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 describe('plugin installation plan approval', () => {
   it.each(['low', 'medium', 'high', 'critical'])('blocks an individually rejected %s plugin', async severity => {
     const validator = new Validator({ strictMode: true });

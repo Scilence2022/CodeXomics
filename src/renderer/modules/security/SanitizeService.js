@@ -164,7 +164,6 @@ class SanitizeService {
         'select',
         'option',
         'textarea',
-        'form',
         'figure',
         'figcaption',
         'aside',
@@ -251,7 +250,6 @@ class SanitizeService {
         'ontouchend',
         'ontouchmove',
       ],
-      USE_PROFILES: { html: true },
     };
 
     // Markdown-specific config: allows slightly more for rendered markdown content

@@ -806,7 +806,7 @@ class ExtensionHost {
 
     this._eventEmitter.dispatchEvent(event);
 
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(event);
     }
   }

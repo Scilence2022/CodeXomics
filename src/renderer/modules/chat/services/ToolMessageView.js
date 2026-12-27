@@ -211,7 +211,7 @@ class ToolMessageView {
         if (typeof data[0] === 'object' && data[0] !== null) {
           return chat.formatArrayAsTable(data);
         } else {
-          return `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+          return `<pre>${chat.escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
         }
       }
 
@@ -221,10 +221,10 @@ class ToolMessageView {
       }
 
       // Show other types directly
-      return `<pre>${String(data)}</pre>`;
+      return `<pre>${chat.escapeHtml(String(data))}</pre>`;
     } catch (error) {
       console.warn('Error formatting tool result data:', error);
-      return `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+      return `<pre>${chat.escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
     }
   }
 
@@ -286,16 +286,21 @@ class ToolMessageView {
         if (Array.isArray(value)) {
           html += `<em>Array(${value.length})</em>: `;
           if (value.length <= 5) {
-            html += JSON.stringify(value);
+            html += chat.escapeHtml(JSON.stringify(value));
           } else {
-            html += `[${value
-              .slice(0, 3)
-              .map(v => JSON.stringify(v))
-              .join(', ')}, ... ${value.length - 3} more]`;
+            html += chat.escapeHtml(
+              `[${value
+                .slice(0, 3)
+                .map(v => JSON.stringify(v))
+                .join(', ')}, ... ${value.length - 3} more]`
+            );
           }
         } else {
           const keys = Object.keys(value);
-          html += `<em>Object(${keys.length} keys)</em>: {${keys.slice(0, 3).join(', ')}${keys.length > 3 ? ', ...' : ''}}`;
+          html += `<em>Object(${keys.length} keys)</em>: {${keys
+            .slice(0, 3)
+            .map(k => chat.escapeHtml(k))
+            .join(', ')}${keys.length > 3 ? ', ...' : ''}}`;
         }
         html += '</div>';
       } else if (typeof value === 'string' && value.length > 100) {
@@ -316,9 +321,15 @@ class ToolMessageView {
    * HTML escaping
    */
   static escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    if (text === null || text === undefined) {
+      return '';
+    }
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 }
 

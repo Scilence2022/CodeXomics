@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -18,9 +18,11 @@ let marketplace;
 let management;
 let marketplaceUI;
 let plugins;
+let originalElectronAPI;
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  originalElectronAPI = window.electronAPI;
   document.body.innerHTML = `<div id="pluginManagementModal"><div class="modal-body"></div></div><div id="functionPluginsList"></div><div id="visualizationPluginsList"></div><div id="utilityPluginsList"></div><button id="loadPluginBtn"></button><div id="marketplace-status"></div><div id="plugin-list"></div>`;
   plugins = new Map();
   const receipts = new Map();
@@ -46,6 +48,12 @@ beforeEach(() => {
     loadPluginList: vi.fn(),
   });
   vi.spyOn(window, 'confirm').mockReturnValue(true);
+});
+
+afterEach(() => {
+  if (originalElectronAPI === undefined) delete window.electronAPI;
+  else window.electronAPI = originalElectronAPI;
+  vi.restoreAllMocks();
 });
 
 function receipt(source = 'manual') {

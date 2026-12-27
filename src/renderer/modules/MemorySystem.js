@@ -33,8 +33,24 @@ class MemorySystem {
     // Event system
     this.eventBus = new EventTarget();
 
+    // Background interval handles for clean disposal
+    this._timers = [];
+
     console.log('🧠 MemorySystem initializing...');
     this.ready = this.start();
+  }
+
+  /**
+   * Stop background timers started by MemorySystem and its layers
+   */
+  dispose() {
+    for (const timer of this._timers) {
+      clearInterval(timer);
+    }
+    this._timers = [];
+    if (this.shortTermMemory && typeof this.shortTermMemory.dispose === 'function') {
+      this.shortTermMemory.dispose();
+    }
   }
 
   /**
@@ -615,21 +631,25 @@ class MemorySystem {
    */
   startCachePerformanceMonitoring() {
     // Monitor cache performance every 30 seconds
-    setInterval(async () => {
-      const stats = this.getCachePerformanceStats();
-      console.log('🧠 [Cache Monitor] Performance Stats:', {
-        hitRate: `${(stats.hitRate * 100).toFixed(1)}%`,
-        averageResponseTime: `${stats.averageResponseTime.toFixed(2)}ms`,
-        totalCacheSize: stats.totalCacheSize,
-        memoryUsage: stats.memoryUsage,
-      });
-    }, 30000);
+    this._timers.push(
+      setInterval(async () => {
+        const stats = this.getCachePerformanceStats();
+        console.log('🧠 [Cache Monitor] Performance Stats:', {
+          hitRate: `${(stats.hitRate * 100).toFixed(1)}%`,
+          averageResponseTime: `${stats.averageResponseTime.toFixed(2)}ms`,
+          totalCacheSize: stats.totalCacheSize,
+          memoryUsage: stats.memoryUsage,
+        });
+      }, 30000)
+    );
 
     // Generate cache performance report every 5 minutes
-    setInterval(async () => {
-      const report = this.generateCachePerformanceReport();
-      console.log('🧠 [Cache Report] Performance Report:', report);
-    }, 300000);
+    this._timers.push(
+      setInterval(async () => {
+        const report = this.generateCachePerformanceReport();
+        console.log('🧠 [Cache Report] Performance Report:', report);
+      }, 300000)
+    );
   }
 
   /**
@@ -1438,14 +1458,18 @@ class MemorySystem {
    */
   startBackgroundOptimization() {
     // Periodic memory optimization
-    setInterval(() => {
-      this.memoryOptimizer.performBackgroundOptimization();
-    }, 30000); // Every 30 seconds
+    this._timers.push(
+      setInterval(() => {
+        this.memoryOptimizer.performBackgroundOptimization();
+      }, 30000)
+    ); // Every 30 seconds
 
     // Memory cleanup
-    setInterval(() => {
-      this.performMemoryCleanup();
-    }, 60000); // Every minute
+    this._timers.push(
+      setInterval(() => {
+        this.performMemoryCleanup();
+      }, 60000)
+    ); // Every minute
 
     console.log('🔄 Background memory optimization started');
   }
@@ -2099,6 +2123,9 @@ class ShortTermMemory {
     // Predictive caching
     this.predictiveCache = new Map();
     this.accessPatterns = new Map();
+
+    // Background interval handles for clean disposal
+    this._timers = [];
   }
 
   /**
@@ -2507,14 +2534,28 @@ class ShortTermMemory {
    */
   startCacheMaintenance() {
     // Periodic cleanup
-    setInterval(() => {
-      this.performMaintenance();
-    }, 60000); // Every minute
+    this._timers.push(
+      setInterval(() => {
+        this.performMaintenance();
+      }, 60000)
+    ); // Every minute
 
     // Performance monitoring
-    setInterval(() => {
-      this.logPerformanceStats();
-    }, 300000); // Every 5 minutes
+    this._timers.push(
+      setInterval(() => {
+        this.logPerformanceStats();
+      }, 300000)
+    ); // Every 5 minutes
+  }
+
+  /**
+   * Stop background maintenance timers
+   */
+  dispose() {
+    for (const timer of this._timers) {
+      clearInterval(timer);
+    }
+    this._timers = [];
   }
 
   /**
@@ -2927,6 +2968,16 @@ class MediumTermMemory {
   }
 
   /**
+   * Clear all medium-term memory entries
+   */
+  async clear() {
+    this.userPreferences.clear();
+    this.workflowPatterns.clear();
+    this.performanceMetrics.clear();
+    this.errorPatterns.clear();
+  }
+
+  /**
    * Get stats
    */
   getStats() {
@@ -3153,6 +3204,16 @@ class LongTermMemory {
     }
 
     console.log('🧠 LongTermMemory cleanup completed');
+  }
+
+  /**
+   * Clear all long-term memory entries
+   */
+  async clear() {
+    this.knowledgeBase.clear();
+    this.historicalData.clear();
+    this.learnedPatterns.clear();
+    this.optimizationRules.clear();
   }
 
   /**
@@ -3419,6 +3480,15 @@ class SemanticMemory {
     }
 
     console.log('🧠 SemanticMemory cleanup completed');
+  }
+
+  /**
+   * Clear all semantic memory entries
+   */
+  async clear() {
+    this.conceptGraph.clear();
+    this.relationshipMap.clear();
+    this.contextualRules.clear();
   }
 
   /**

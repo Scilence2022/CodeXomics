@@ -1,7 +1,7 @@
 /**
  * NotificationService Unit Tests
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const NotificationService =
   (await import('../../src/renderer/modules/core/NotificationService.js')).default ||
@@ -11,13 +11,16 @@ describe('NotificationService', () => {
   let ns;
 
   beforeEach(() => {
-    // Mock DOM
+    vi.useFakeTimers();
     document.body.innerHTML = '';
-    ns = new NotificationService({ duration: 0 }); // 0 = no auto-dismiss
+    document.getElementById('notification-styles')?.remove();
+    ns = new NotificationService({ duration: 0 });
   });
 
   afterEach(() => {
     document.body.innerHTML = '';
+    document.getElementById('notification-styles')?.remove();
+    vi.useRealTimers();
   });
 
   describe('initialization', () => {
@@ -96,11 +99,12 @@ describe('NotificationService', () => {
       expect(btn.textContent).toContain('×');
     });
 
-    it('should remove toast on close button click', () => {
+    it('should remove toast on close button click after animation delay', () => {
       ns.toast('Close me', 'info');
       const btn = document.querySelector('.notification-close');
       btn.click();
-      // Toast removal is async (animation)
+      vi.advanceTimersByTime(300);
+      expect(document.querySelectorAll('.notification-toast').length).toBe(0);
     });
   });
 
@@ -110,62 +114,63 @@ describe('NotificationService', () => {
       ns.toast('Two', 'info');
       expect(document.querySelectorAll('.notification-toast').length).toBe(2);
       ns.dismissAll();
+      expect(document.querySelectorAll('.notification-toast').length).toBe(0);
     });
   });
 
   describe('confirm()', () => {
-    it('should create a confirm dialog', async () => {
+    it('should create a confirm dialog and resolve false on cancel', async () => {
       const promise = ns.confirm('Are you sure?', 'Delete');
       const dialog = document.querySelector('.notification-dialog');
       expect(dialog).not.toBeNull();
       expect(dialog.textContent).toContain('Are you sure?');
       expect(dialog.textContent).toContain('Delete');
 
-      // Clean up
-      const cancelBtn = document.querySelector('.notification-btn-cancel');
-      cancelBtn.click();
-      const result = await promise;
-      expect(result).toBe(false);
+      document.querySelector('.notification-btn-cancel').click();
+      await expect(promise).resolves.toBe(false);
     });
 
     it('should resolve true on confirm', async () => {
       const promise = ns.confirm('Proceed?', 'Confirm');
-      const confirmBtn = document.querySelector('.notification-btn-confirm');
-      confirmBtn.click();
-      const result = await promise;
-      expect(result).toBe(true);
+      document.querySelector('.notification-btn-confirm').click();
+      await expect(promise).resolves.toBe(true);
     });
 
-    it('should resolve false on cancel', async () => {
+    it('should resolve false on Escape key', async () => {
       const promise = ns.confirm('Proceed?', 'Confirm');
-      const cancelBtn = document.querySelector('.notification-btn-cancel');
-      cancelBtn.click();
-      const result = await promise;
-      expect(result).toBe(false);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await expect(promise).resolves.toBe(false);
+      vi.advanceTimersByTime(250);
+      expect(document.querySelector('.notification-overlay')).toBeNull();
+    });
+
+    it('should resolve false when clicking overlay backdrop', async () => {
+      const promise = ns.confirm('Proceed?', 'Confirm');
+      const overlay = document.querySelector('.notification-overlay');
+      overlay.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await expect(promise).resolves.toBe(false);
+      vi.advanceTimersByTime(250);
+      expect(document.querySelector('.notification-overlay')).toBeNull();
     });
   });
 
   describe('prompt()', () => {
-    it('should create a prompt dialog with default value', async () => {
+    it('should create a prompt dialog with default value and resolve null on cancel', async () => {
       const promise = ns.prompt('Enter name', 'John');
       const input = document.querySelector('.notification-input');
       expect(input).not.toBeNull();
       expect(input.value).toBe('John');
 
-      const cancelBtn = document.querySelector('.notification-btn-cancel');
-      cancelBtn.click();
-      const result = await promise;
-      expect(result).toBeNull();
+      document.querySelector('.notification-btn-cancel').click();
+      await expect(promise).resolves.toBeNull();
     });
 
     it('should resolve with input value on confirm', async () => {
       const promise = ns.prompt('Enter name', 'default');
       const input = document.querySelector('.notification-input');
       input.value = 'Alice';
-      const confirmBtn = document.querySelector('.notification-btn-confirm');
-      confirmBtn.click();
-      const result = await promise;
-      expect(result).toBe('Alice');
+      document.querySelector('.notification-btn-confirm').click();
+      await expect(promise).resolves.toBe('Alice');
     });
 
     it('should resolve with input value on Enter key', async () => {
@@ -173,8 +178,7 @@ describe('NotificationService', () => {
       const input = document.querySelector('.notification-input');
       input.value = 'Bob';
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-      const result = await promise;
-      expect(result).toBe('Bob');
+      await expect(promise).resolves.toBe('Bob');
     });
   });
 

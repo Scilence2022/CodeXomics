@@ -62,23 +62,29 @@ describe('restored ChatBox history', () => {
     manager.conversationState.historyMessageId = 'prior';
     manager.configManager.getChatHistory = () => [turn];
     manager.configManager.saveChatCheckpoint = vi.fn();
+    const previousSanitizer = window.SanitizeService;
     window.SanitizeService = sanitizeService;
-    const container = document.querySelector('#chatMessages');
-    const panel = document.createElement('div');
-    panel.className = 'message thinking-process';
-    panel.innerHTML =
-      '<div class="thinking-header"><span class="activity-summary"></span></div><details open><summary>Round 1</summary>Result</details>';
-    container.appendChild(panel);
-    manager.saveChatTurn();
-    container.replaceChildren();
-    manager.restoreChatActivity(container, turn);
-    expect(container.textContent).toContain('Interrupted');
-    expect(container.textContent).toContain('Result');
-    expect(container.querySelector('details').open).toBe(true);
-    expect(manager.configManager.saveChatCheckpoint).toHaveBeenCalledTimes(1);
-    manager.chatBoxSettingsManager.getSetting = () => false;
-    manager.saveChatTurn();
-    expect(turn.activityHtml).toBeUndefined();
-    expect(turn.toolRounds).toHaveLength(1);
+    try {
+      const container = document.querySelector('#chatMessages');
+      const panel = document.createElement('div');
+      panel.className = 'message thinking-process';
+      panel.innerHTML =
+        '<div class="thinking-header"><span class="activity-summary"></span></div><details open><summary>Round 1</summary>Result</details>';
+      container.appendChild(panel);
+      manager.saveChatTurn();
+      container.replaceChildren();
+      manager.restoreChatActivity(container, turn);
+      expect(container.textContent).toContain('Interrupted');
+      expect(container.textContent).toContain('Result');
+      expect(container.querySelector('details').open).toBe(true);
+      expect(manager.configManager.saveChatCheckpoint).toHaveBeenCalledTimes(1);
+      manager.chatBoxSettingsManager.getSetting = () => false;
+      manager.saveChatTurn();
+      expect(turn.activityHtml).toBeUndefined();
+      expect(turn.toolRounds).toHaveLength(1);
+    } finally {
+      if (previousSanitizer === undefined) delete window.SanitizeService;
+      else window.SanitizeService = previousSanitizer;
+    }
   });
 });

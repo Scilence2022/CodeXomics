@@ -5,6 +5,8 @@ const workspaceHostManager = require('./workspace-host-manager');
 const { createSecureWebPreferences, rememberApprovedDialogPaths } = require('./security-utils');
 
 function registerResourcesIpcHandlers({ ipcMain, BrowserWindow, getMainGenomeTarget }) {
+  const resourceManagerWindows = new Set();
+
   // Handle opening resource manager
   ipcMain.on('open-resource-manager', event => {
     try {
@@ -21,9 +23,12 @@ function registerResourcesIpcHandlers({ ipcMain, BrowserWindow, getMainGenomeTar
         show: false,
       });
 
+      resourceManagerWindows.add(resourceManagerWindow);
+
       const resourceManagerPath = path.join(__dirname, '..', 'resource-manager.html');
       resourceManagerWindow.loadFile(resourceManagerPath).catch(error => {
         console.error('Failed to load Resource Manager:', error);
+        resourceManagerWindows.delete(resourceManagerWindow);
         resourceManagerWindow.destroy();
       });
 
@@ -34,10 +39,18 @@ function registerResourcesIpcHandlers({ ipcMain, BrowserWindow, getMainGenomeTar
 
       // Handle window closed
       resourceManagerWindow.on('closed', () => {
+        resourceManagerWindows.delete(resourceManagerWindow);
         console.log('Resource Manager window closed');
       });
     } catch (error) {
       console.error('Failed to open Resource Manager:', error);
+    }
+  });
+
+  ipcMain.on('close-resource-manager', event => {
+    const senderWindow = BrowserWindow.fromWebContents?.(event.sender);
+    if (senderWindow && resourceManagerWindows.has(senderWindow) && !senderWindow.isDestroyed()) {
+      senderWindow.close();
     }
   });
 

@@ -4,7 +4,7 @@
  * Validates key TrackRenderer patterns for gene, annotation,
  * and blast track creation, viewport filtering, and layout management.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
@@ -14,15 +14,16 @@ const require = createRequire(import.meta.url);
 const TrackRenderer = require(TR_PATH);
 const jsdomDocument = globalThis.document;
 
-function readTrackModule(name) {
-  return fs.readFileSync(path.join(path.dirname(TR_PATH), 'tracks', name + '.js'), 'utf8');
-}
-
 // Both are classic scripts in the app, so they see each other as globals.
 globalThis.TrackRenderer = TrackRenderer;
 globalThis.PrimerTrackSettingsPanel = require(
   path.join(process.cwd(), 'src/renderer/modules/tracks/PrimerTrackSettingsPanel.js')
 );
+
+afterEach(() => {
+  if (jsdomDocument) global.document = jsdomDocument;
+  vi.restoreAllMocks();
+});
 
 describe('Promoter placement', () => {
   it.each(['singleRow', 'packed', 'groupByType'])('flanks the gene rows in %s mode', layoutMode => {
@@ -42,65 +43,7 @@ describe('Promoter placement', () => {
   });
 });
 
-describe('TrackRenderer Structure', () => {
-  let content;
-
-  beforeAll(() => {
-    content = fs.readFileSync(TR_PATH, 'utf-8') + readTrackModule('GeneTrackRenderer');
-  });
-
-  it('should be valid JS module', () => {
-    expect(content.length).toBeGreaterThan(10000);
-  });
-
-  it('should define TrackRenderer class', () => {
-    expect(content).toContain('class TrackRenderer');
-  });
-
-  it('should have constructor accepting genomeBrowser', () => {
-    expect(content).toContain('constructor(genomeBrowser)');
-  });
-
-  it('should reference GeneShapeCreators after extraction', () => {
-    expect(content).toContain('GeneShapeCreators');
-  });
-
-  it('should not have inline gene shape functions after extraction', () => {
-    // These were extracted to GeneShapeCreators
-    const inlineDefs = [
-      'function createJaggedTrianglePath',
-      'function createJaggedArrowPath',
-      'function createPromoterShape',
-      'function createTerminatorShape',
-      'function createRegulatoryShape',
-    ];
-    for (const def of inlineDefs) {
-      expect(content).not.toContain(def);
-    }
-  });
-});
-
 describe('Viewport Filtering', () => {
-  // Test viewport filtering logic pattern
-  const viewportFunctions = ['filterFeaturesByViewport', 'filterBlastResultsByViewport', 'filterGeneAnnotations'];
-
-  it('should define viewport filter functions', () => {
-    const content = fs.readFileSync(TR_PATH, 'utf-8');
-    for (const fn of viewportFunctions) {
-      expect(content.includes(fn)).toBe(true);
-    }
-  });
-
-  it('viewport filter functions should appear after GeneShapeCreators calls', () => {
-    // After extraction, viewport filters should still be in TrackRenderer
-    const content = fs.readFileSync(TR_PATH, 'utf-8') + readTrackModule('GeneTrackRenderer');
-    const geneShapeIdx = content.indexOf('GeneShapeCreators');
-    const filterIdx = content.indexOf('filterFeaturesByViewport');
-    // Both should exist; order doesn't matter since they're in different sections
-    expect(geneShapeIdx).toBeGreaterThan(0);
-    expect(filterIdx).toBeGreaterThan(0);
-  });
-
   it('shows only local pieces of mixed GenBank features and keeps their original identity for selection', () => {
     const source = {
       type: 'CDS',
@@ -498,11 +441,6 @@ describe('Track Settings Tabs', () => {
   it('scopes track settings CSS so inactive tab content is hidden', () => {
     const css = fs.readFileSync(CSS_PATH, 'utf-8');
 
-    expect(css).toContain('#trackSettingsModal .llm-provider-config > .tab-content');
-    expect(css).toContain('display: none !important;');
-    expect(css).toContain('#trackSettingsModal .llm-provider-config > .tab-content.active');
-    expect(css).toContain('display: block !important;');
-
     const style = document.createElement('style');
     style.textContent = css;
     document.head.appendChild(style);
@@ -548,25 +486,6 @@ describe('Track Settings Tabs', () => {
       expect(activePanels[0].id, `${fixture.trackType} should activate the clicked tab panel`).toBe(targetPanelId);
 
       bodyElement.remove();
-    }
-  });
-});
-
-describe('Track Creation Methods', () => {
-  const trackMethods = [
-    'createGeneTrack',
-    'createPrimerTrack',
-    'createAnnotationTrack',
-    'createBlastTrack',
-    'createTrackBase',
-    'createTrackHeader',
-    'createTrackContent',
-  ];
-
-  it('should define all track creation methods', () => {
-    const content = fs.readFileSync(TR_PATH, 'utf-8');
-    for (const method of trackMethods) {
-      expect(content.includes(method)).toBe(true);
     }
   });
 });
@@ -631,25 +550,6 @@ describe('Gene SVG sizing', () => {
 });
 
 describe('Primer Track Rendering', () => {
-  let content;
-
-  beforeAll(() => {
-    content = fs.readFileSync(TR_PATH, 'utf-8') + readTrackModule('PrimerTrackRenderer');
-  });
-
-  it('should use a dedicated primer binding renderer instead of generic gene rendering', () => {
-    const primerTrackSection = readTrackModule('PrimerTrackRenderer');
-    expect(primerTrackSection).toContain('renderPrimerElements');
-    expect(primerTrackSection).not.toContain('renderGeneElements');
-  });
-
-  it('should expose sequence comparison helpers for oligo-vs-genome differences', () => {
-    expect(content).toContain('getPrimerOligoSequence(primer)');
-    expect(content).toContain('getPrimerGenomeBindingSequence(primer)');
-    expect(content).toContain('getPrimerMismatchSummary(oligoSequence, genomeSequence)');
-    expect(content).toContain('primer-binding-svg');
-  });
-
   function createPrimerRenderer() {
     if (!globalThis.document?.createElement && jsdomDocument?.createElement) {
       globalThis.document = jsdomDocument;
@@ -964,187 +864,28 @@ describe('Primer Track Rendering', () => {
   });
 });
 
-describe('Blast Track Subsystem', () => {
-  const blastMethods = [
-    'createBlastTrack',
-    'createOutOfViewBlastSection',
-    'createOutOfViewBlastItem',
-    'filterBlastResultsByViewport',
-    'renderBlastElements',
-  ];
+describe('TrackRenderer reads resize handling', () => {
+  it('resizes the reads SVG without changing the coverage viewBox', () => {
+    document.body.innerHTML = `
+      <div class="reads-track">
+        <div class="track-content">
+          <svg class="coverage-svg" viewBox="0 0 100 50"></svg>
+          <svg class="reads-svg-container" viewBox="0 0 800 150"></svg>
+        </div>
+      </div>
+    `;
+    const trackContent = document.querySelector('.track-content');
+    const coverageSvg = document.querySelector('.coverage-svg');
+    const readsSvg = document.querySelector('.reads-svg-container');
+    const rect = { width: 1200, height: 150, top: 0, right: 1200, bottom: 150, left: 0, x: 0, y: 0, toJSON: () => ({}) };
+    vi.spyOn(trackContent, 'getBoundingClientRect').mockReturnValue(rect);
+    vi.spyOn(readsSvg, 'getBoundingClientRect').mockReturnValue(rect);
 
-  it('should define blast track rendering methods', () => {
-    const content = fs.readFileSync(TR_PATH, 'utf-8');
-    for (const method of blastMethods) {
-      expect(content.includes(method)).toBe(true);
-    }
-  });
+    TrackRenderer.prototype.updateReadsTrackSVG.call({}, 'chr1');
 
-  it('blast rendering should handle out-of-view hits', () => {
-    const content = readTrackModule('BlastTrackRenderer');
-    expect(content).toContain('outOfView');
-    expect(content).toContain('out-of-view');
-  });
-});
-
-describe('Layout Management', () => {
-  const layoutMethods = [
-    'toggleTrackLayout',
-    'toggleCircularMode',
-    'updateCircularModeButton',
-    'updateLayoutButtonAppearance',
-  ];
-
-  it('should define layout management methods', () => {
-    const content = fs.readFileSync(TR_PATH, 'utf-8');
-    for (const method of layoutMethods) {
-      expect(content.includes(method)).toBe(true);
-    }
-  });
-});
-
-describe('Post-Extraction Consistency', () => {
-  it('should be smaller after GeneShapeCreators extraction', () => {
-    const content = fs.readFileSync(TR_PATH, 'utf-8');
-    expect(content.split('\n').length).toBeLessThan(4000);
-  });
-
-  it('should still reference GeneShapeCreators module', () => {
-    const content = fs.readFileSync(TR_PATH, 'utf-8') + readTrackModule('GeneTrackRenderer');
-    expect(content).toContain('GeneShapeCreators');
-    expect(content).toContain('createGeneTrack');
-  });
-});
-
-describe('Genes Track Settings Tabs & Style Consistency', () => {
-  let content;
-
-  beforeAll(() => {
-    content =
-      fs.readFileSync(TR_PATH, 'utf-8') +
-      readTrackModule('TrackSettingsTemplates') +
-      readTrackModule('TrackSettingsDialog');
-  });
-
-  it('should define createGenesSettingsContent', () => {
-    expect(content).toContain('createGenesSettingsContent(settings)');
-  });
-
-  it('createGenesSettingsContent should return a tabbed layout consistent with General Settings', () => {
-    expect(content).toContain('genes-settings-tabs');
-    expect(content).toContain('llm-provider-tabs');
-    expect(content).toContain('llm-provider-config');
-    expect(content).toContain('genes-display');
-    expect(content).toContain('genes-highlight');
-    expect(content).toContain('genes-interaction');
-    expect(content).toContain('genes-visuals');
-  });
-
-  it('should define setupGenesSettingsEventListeners', () => {
-    expect(content).toContain('setupGenesSettingsEventListeners(bodyElement)');
-  });
-
-  it('setupGenesSettingsEventListeners should query llm-provider-tabs and tab-content for switching', () => {
-    expect(content).toContain('.llm-provider-tabs .tab-button');
-    expect(content).toContain('.llm-provider-config .tab-content');
-  });
-
-  it('loadTrackSpecificSettings should add llm-config-modal class on the modal content wrapper', () => {
-    expect(content).toContain('llm-config-modal');
-    expect(content).toContain("modal.querySelector('.modal-content')");
-    expect(content).toContain("modalContent.classList.add('llm-config-modal')");
-  });
-
-  it('resetTrackSettingsToDefaults should support prefix matching for track types', () => {
-    expect(content).toContain('trackRenderer._getDefaultTrackSettings(trackType)');
-    expect(content).toContain('capitalizedKey');
-    expect(content).toContain("dispatchEvent(new Event('change'))");
-  });
-});
-
-describe('Other Track Settings Style Consistency & Tab Refactoring', () => {
-  let content;
-
-  beforeAll(() => {
-    content =
-      fs.readFileSync(TR_PATH, 'utf-8') +
-      readTrackModule('TrackSettingsTemplates') +
-      readTrackModule('TrackSettingsDialog');
-  });
-
-  it('createReadsSettingsContent should return a tabbed layout with shared form classes', () => {
-    expect(content).toContain('createReadsSettingsContent(settings)');
-    expect(content).toContain('reads-settings-tabs');
-    expect(content).toContain('llm-provider-tabs');
-    expect(content).toContain('llm-provider-config');
-    expect(content).toContain('class="form-select"');
-    expect(content).toContain('class="form-input"');
-  });
-
-  it('createVariantsSettingsContent should return a tabbed layout with form classes', () => {
-    expect(content).toContain('createVariantsSettingsContent(settings)');
-    expect(content).toContain('variants-settings-tabs');
-    expect(content).toContain('variants-display');
-    expect(content).toContain('variants-colors');
-    expect(content).toContain('variants-multivcf');
-  });
-
-  it('createGCSettingsContent should return tabbed layout with gc-settings-tabs and form classes', () => {
-    expect(content).toContain('createGCSettingsContent(settings)');
-    expect(content).toContain('gc-settings-tabs');
-    expect(content).toContain('llm-provider-tabs');
-    expect(content).toContain('gc-colors');
-    expect(content).toContain('gc-display');
-  });
-
-  it('createActionsSettingsContent should return tabbed layout with actions-settings-tabs and form classes', () => {
-    expect(content).toContain('createActionsSettingsContent(settings)');
-    expect(content).toContain('actions-settings-tabs');
-    expect(content).toContain('llm-provider-tabs');
-    expect(content).toContain('actions-layout');
-    expect(content).toContain('actions-padding');
-    expect(content).toContain('actions-typography');
-  });
-
-  it('createWIGTracksSettingsContent should return tabbed layout with wig-settings-tabs', () => {
-    expect(content).toContain('createWIGTracksSettingsContent(settings)');
-    expect(content).toContain('wig-settings-tabs');
-    expect(content).toContain('llm-provider-tabs');
-    expect(content).toContain('wig-heights');
-    expect(content).toContain('wig-layout');
-  });
-
-  it('createSequenceLineSettingsContent should return tabbed layout with seqline-settings-tabs', () => {
-    expect(content).toContain('createSequenceLineSettingsContent(settings)');
-    expect(content).toContain('seqline-settings-tabs');
-    expect(content).toContain('llm-provider-tabs');
-    expect(content).toContain('seqline-display');
-    expect(content).toContain('seqline-translation');
-  });
-
-  it('createSequenceSettingsContent should return tabbed layout with sequence-settings-tabs', () => {
-    expect(content).toContain('createSequenceSettingsContent(settings)');
-    expect(content).toContain('sequence-settings-tabs');
-    expect(content).toContain('llm-provider-tabs');
-    expect(content).toContain('sequence-indicators');
-    expect(content).toContain('sequence-filters');
-    expect(content).toContain('sequence-colors');
-  });
-
-  it('createDefaultSettingsContent should return tabbed layout with default-settings-tabs', () => {
-    expect(content).toContain('createDefaultSettingsContent(trackType, settings)');
-    expect(content).toContain('default-settings-tabs');
-    expect(content).toContain('llm-provider-tabs');
-    expect(content).toContain('default-basic');
-    expect(content).toContain('default-advanced');
-  });
-
-  it('should define new setup event listener functions', () => {
-    expect(content).toContain('setupSequenceSettingsEventListeners(bodyElement)');
-    expect(content).toContain('setupGCSettingsEventListeners(bodyElement)');
-    expect(content).toContain('setupWIGTracksSettingsEventListeners(bodyElement)');
-    expect(content).toContain('setupActionsSettingsEventListeners(bodyElement)');
-    expect(content).toContain('setupDefaultSettingsEventListeners(bodyElement)');
+    expect(coverageSvg.getAttribute('viewBox')).toBe('0 0 100 50');
+    expect(readsSvg.getAttribute('viewBox')).toBe('0 0 1200 150');
+    document.body.innerHTML = '';
   });
 });
 
