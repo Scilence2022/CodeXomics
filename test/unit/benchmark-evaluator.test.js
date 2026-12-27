@@ -1,155 +1,80 @@
 /**
- * Benchmark Evaluator Base Pattern Tests
+ * BenchmarkEvaluatorBase Unit Tests
  *
- * Validates the BenchmarkEvaluatorBase pattern which has 4 subclasses
- * and follows the same inheritance pattern as the proposed ToolBase framework.
+ * Exercises the real src/renderer/modules/benchmark-suites/BenchmarkEvaluatorBase.js class.
  */
 import { describe, it, expect } from 'vitest';
+import '../../src/renderer/modules/benchmark-suites/BenchmarkEvaluatorBase.js';
 
-// Replicate the BenchmarkEvaluatorBase pattern from the codebase
-class BenchmarkEvaluatorBase {
-  constructor(config = {}) {
-    this.name = config.name || 'unnamed';
-    this.metrics = {};
-    this.results = [];
-    this._isRunning = false;
-  }
-
-  async run(tests) {
-    this._isRunning = true;
-    this.results = [];
-    try {
-      for (const test of tests) {
-        const result = await this.executeSingleTest(test);
-        this.results.push(result);
-      }
-      this.computeMetrics();
-      return { evaluator: this.name, metrics: this.metrics, results: this.results };
-    } finally {
-      this._isRunning = false;
-    }
-  }
-
-  async executeSingleTest(test) {
-    throw new Error('Must be implemented by subclass');
-  }
-
-  computeMetrics() {
-    const passed = this.results.filter(r => r.passed).length;
-    const failed = this.results.filter(r => !r.passed).length;
-    this.metrics = {
-      total: this.results.length,
-      passed,
-      failed,
-      passRate: this.results.length > 0 ? ((passed / this.results.length) * 100).toFixed(1) + '%' : '0%',
-    };
-  }
-
-  get isRunning() {
-    return this._isRunning;
-  }
-}
-
-// Create 4 subclasses matching the codebase pattern
-class LLMBenchmarkEvaluator extends BenchmarkEvaluatorBase {
-  constructor(config) {
-    super({ name: 'LLMBenchmark', ...config });
-  }
-  async executeSingleTest(test) {
-    return { testId: test.id, passed: test.expected === test.actual, evaluator: this.name };
-  }
-}
-
-class ToolBenchmarkEvaluator extends BenchmarkEvaluatorBase {
-  constructor(config) {
-    super({ name: 'ToolBenchmark', ...config });
-  }
-  async executeSingleTest(test) {
-    const passed = typeof test.output === 'object' && test.output !== null;
-    return { testId: test.id, passed, evaluator: this.name };
-  }
-}
-
-class PerformanceBenchmarkEvaluator extends BenchmarkEvaluatorBase {
-  constructor(config) {
-    super({ name: 'PerformanceBenchmark', ...config });
-  }
-  async executeSingleTest(test) {
-    const passed = test.duration < (test.timeout || 5000);
-    return { testId: test.id, passed, duration: test.duration, evaluator: this.name };
-  }
-}
-
-class AccuracyBenchmarkEvaluator extends BenchmarkEvaluatorBase {
-  constructor(config) {
-    super({ name: 'AccuracyBenchmark', ...config });
-  }
-  async executeSingleTest(test) {
-    const passed = test.score >= (test.threshold || 80);
-    return { testId: test.id, passed, score: test.score, evaluator: this.name };
-  }
-}
+const BenchmarkEvaluatorBase = window.BenchmarkEvaluatorBase;
 
 describe('BenchmarkEvaluatorBase', () => {
-  it('should track running state', async () => {
-    const evaluator = new LLMBenchmarkEvaluator();
-    expect(evaluator.isRunning).toBe(false);
-
-    // Use a test that takes time to verify running state
-    const task = evaluator.run([{ id: '1', expected: 'a', actual: 'a' }]);
-
-    // Immediately after starting, should be running (or already done in fast sync)
-    const runState = evaluator.isRunning;
-    expect(typeof runState).toBe('boolean');
-
-    await task;
-    expect(evaluator.isRunning).toBe(false);
+  it('normalizes tool names from camelCase and kebab-case to snake_case', () => {
+    const evaluator = new BenchmarkEvaluatorBase();
+    expect(evaluator.normalizeToolName('searchGeneByName')).toBe('search_gene_by_name');
+    expect(evaluator.normalizeToolName('find-gene-by-name')).toBe('find_gene_by_name');
+    expect(evaluator.normalizeToolName('')).toBe('');
+    expect(evaluator.normalizeToolName(null)).toBe('');
   });
 
-  it('should compute pass/fail metrics', async () => {
-    const evaluator = new LLMBenchmarkEvaluator();
-    const tests = [
-      { id: '1', expected: 'a', actual: 'a' },
-      { id: '2', expected: 'x', actual: 'y' },
-      { id: '3', expected: 'ok', actual: 'ok' },
-    ];
-    const result = await evaluator.run(tests);
-    expect(result.metrics.total).toBe(3);
-    expect(result.metrics.passed).toBe(2);
-    expect(result.metrics.failed).toBe(1);
+  it('canonicalizes legacy tool aliases', () => {
+    const evaluator = new BenchmarkEvaluatorBase();
+    expect(evaluator.canonicalizeToolName('captureScreenshot')).toBe('capture_snapshot');
+    expect(evaluator.canonicalizeToolName('load_fasta')).toBe('load_genome_file');
+    expect(evaluator.canonicalizeToolName('load_bed_file')).toBe('load_annotation_file');
+    expect(evaluator.canonicalizeToolName('load-wig')).toBe('load_wig_tracks');
+    expect(evaluator.canonicalizeToolName('get_current_state')).toBe('get_current_state');
   });
 
-  it('subclasses should throw on executeSingleTest without override', async () => {
-    const base = new BenchmarkEvaluatorBase({ name: 'base' });
-    await expect(() => base.executeSingleTest({})).rejects.toThrow('Must be implemented');
+  it('matches exact, normalized, alias, and array alternative tool names', () => {
+    const evaluator = new BenchmarkEvaluatorBase();
+    expect(evaluator.matchToolName('zoom_to_gene', 'zoom_to_gene')).toBe('exact');
+    expect(evaluator.matchToolName('zoomToGene', 'zoom_to_gene')).toBe('normalized');
+    expect(evaluator.matchToolName('load_gbk', 'load_genome_file')).toBe('alias');
+    expect(evaluator.matchToolName('zoom_to_gene', ['jump_to_gene', 'zoom_to_gene'])).toBe('exact');
+    expect(evaluator.matchToolName('get_sequence', 'zoom_to_gene')).toBe(false);
   });
 
-  it('4 subclasses should exist and extend base', () => {
-    const subclasses = [
-      LLMBenchmarkEvaluator,
-      ToolBenchmarkEvaluator,
-      PerformanceBenchmarkEvaluator,
-      AccuracyBenchmarkEvaluator,
-    ];
-    for (const Subclass of subclasses) {
-      const instance = new Subclass();
-      expect(instance).toBeInstanceOf(BenchmarkEvaluatorBase);
-      expect(typeof instance.executeSingleTest).toBe('function');
-      expect(typeof instance.run).toBe('function');
+  it('wraps and unwraps schemaDefault and anyOfParameters expectations', () => {
+    const evaluator = new BenchmarkEvaluatorBase();
+    const wrapped = evaluator.schemaDefault('blastn');
+    expect(evaluator.isSchemaDefaultExpectation(wrapped)).toBe(true);
+    expect(evaluator.unwrapExpectedValue(wrapped)).toBe('blastn');
+    expect(evaluator.isSchemaDefaultExpectation('blastn')).toBe(false);
+    expect(evaluator.unwrapExpectedValue('blastn')).toBe('blastn');
+
+    const anyOf = evaluator.anyOfParameters({ id: 'h1' }, { start: 10, end: 20 }, null);
+    expect(evaluator.isAnyOfExpectationKey('benchmarkAnyOf')).toBe(true);
+    expect(evaluator.isAnyOfExpectationKey('other')).toBe(false);
+    expect(anyOf.benchmarkAnyOf).toEqual([{ id: 'h1' }, { start: 10, end: 20 }]);
+  });
+
+  it('normalizes abbreviated organism names', () => {
+    const evaluator = new BenchmarkEvaluatorBase();
+    expect(evaluator.normalizeOrganismValue('E. coli')).toBe('escherichia coli');
+    expect(evaluator.normalizeOrganismValue('B. subtilis')).toBe('bacillus subtilis');
+    expect(evaluator.normalizeOrganismValue('S. cerevisiae')).toBe('saccharomyces cerevisiae');
+    expect(evaluator.normalizeOrganismValue('H. sapiens')).toBe('homo sapiens');
+    expect(evaluator.normalizeOrganismValue('M. musculus')).toBe('mus musculus');
+    expect(evaluator.normalizeOrganismValue(null)).toBe('');
+  });
+
+  it('orders tests by preferred order and stamps stable 1-based numbers', () => {
+    class OrderedEvaluator extends BenchmarkEvaluatorBase {
+      getPreferredTestOrder() {
+        return ['c', 'a'];
+      }
     }
-  });
+    const evaluator = new OrderedEvaluator();
+    const ordered = evaluator.orderTestsForStableExecution([{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }]);
+    expect(ordered.map(t => t.id)).toEqual(['c', 'a', 'b', 'd']);
 
-  it('each subclass should produce results with evaluator name', async () => {
-    const evaluator = new ToolBenchmarkEvaluator();
-    const result = await evaluator.run([{ id: '1', output: { data: 1 } }]);
-    expect(result.evaluator).toBe('ToolBenchmark');
-    expect(result.results[0].evaluator).toBe('ToolBenchmark');
-  });
-
-  it('should handle empty test list', async () => {
-    const evaluator = new LLMBenchmarkEvaluator();
-    const result = await evaluator.run([]);
-    expect(result.metrics.total).toBe(0);
-    expect(result.metrics.passRate).toBe('0%');
+    const numbered = evaluator.numberTests(ordered);
+    expect(numbered.map(t => [t.id, t.number])).toEqual([
+      ['c', 1],
+      ['a', 2],
+      ['b', 3],
+      ['d', 4],
+    ]);
   });
 });

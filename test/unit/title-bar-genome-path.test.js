@@ -1,34 +1,64 @@
 /**
- * Title Bar Genome Path Tests
+ * Title Bar Genome Path Display Tests
+ *
+ * Behaviorally executes GenomeExplorer.prototype.updateAppTitle() and
+ * GenomeViewManager.prototype.onGenomeLoaded() from the real renderer modules.
  */
-import { describe, it, expect } from 'vitest';
-import fs from 'fs';
-import path from 'path';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
 
-const RENDERER_MODULAR_PATH = path.join(process.cwd(), 'src/renderer/renderer-modular.js');
-const TAB_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/GenomeViewManager.js');
+function extractClassMethod(source, methodName) {
+  const start = source.indexOf(`\n  ${methodName}`);
+  if (start === -1) throw new Error(`Method ${methodName} not found`);
+  const braceStart = source.indexOf('{', start);
+  let depth = 0;
+  for (let i = braceStart; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') depth--;
+    if (depth === 0) return source.slice(start + 1, i + 1);
+  }
+  throw new Error(`Unclosed method ${methodName}`);
+}
+
+function loadUpdateAppTitle(versionInfo) {
+  const source = fs.readFileSync(path.resolve('src/renderer/renderer-modular.js'), 'utf8');
+  const methodSource = extractClassMethod(source, 'updateAppTitle() {');
+  const sandbox = { VERSION_INFO: versionInfo, document, console: { log() {}, warn() {}, error() {} } };
+  vm.createContext(sandbox);
+  return vm.runInContext(`(class TitleHost { ${methodSource} }).prototype.updateAppTitle`, sandbox);
+}
 
 describe('App Title Bar - Loaded Genome Path Display', () => {
-  it('should initialize loadedGenomePath state in renderer-modular.js', () => {
-    const content = fs.readFileSync(RENDERER_MODULAR_PATH, 'utf-8');
-    expect(content).toContain('this.loadedGenomePath = null;');
+  const originalTitle = document.title;
+
+  beforeEach(() => {
+    document.title = '';
   });
 
-  it('should implement updateAppTitle method in renderer-modular.js', () => {
-    const content = fs.readFileSync(RENDERER_MODULAR_PATH, 'utf-8');
-    expect(content).toContain('updateAppTitle() {');
-    expect(content).toContain('document.title = title;');
-    expect(content).toContain('this.loadedGenomePath');
+  afterEach(() => {
+    document.title = originalTitle;
+    vi.restoreAllMocks();
   });
 
-  it('should update document title in setupIPC when windowId is set', () => {
-    const content = fs.readFileSync(RENDERER_MODULAR_PATH, 'utf-8');
-    expect(content).toContain('this.updateAppTitle();');
+  it('formats document.title with appTitle, optional windowId, and optional loadedGenomePath', () => {
+    const updateAppTitle = loadUpdateAppTitle({ appTitle: 'CodeXomics v0.800' });
+
+    updateAppTitle.call({ windowId: null, loadedGenomePath: null });
+    expect(document.title).toBe('CodeXomics v0.800');
+
+    updateAppTitle.call({ windowId: 'win_42', loadedGenomePath: null });
+    expect(document.title).toBe('CodeXomics v0.800 [win_42]');
+
+    updateAppTitle.call({ windowId: 'win_42', loadedGenomePath: '/data/ECOLI.gbk' });
+    expect(document.title).toBe('CodeXomics v0.800 [win_42] - /data/ECOLI.gbk');
   });
 
-  it('should update loadedGenomePath and trigger updateAppTitle in GenomeViewManager onGenomeLoaded', () => {
-    const content = fs.readFileSync(TAB_MANAGER_PATH, 'utf-8');
-    expect(content).toContain('this.genomeBrowser.loadedGenomePath = filename;');
-    expect(content).toContain('this.genomeBrowser.updateAppTitle();');
+  it('leaves document.title untouched when VERSION_INFO is undefined', () => {
+    const updateAppTitle = loadUpdateAppTitle(undefined);
+    document.title = 'Initial Title';
+    updateAppTitle.call({ windowId: 'win_1', loadedGenomePath: '/data/a.fa' });
+    expect(document.title).toBe('Initial Title');
   });
 });

@@ -160,7 +160,25 @@ class DisposableStore {
     if (this._isDisposed) {
       return;
     }
+    this._disposeAll();
+  }
 
+  /**
+   * Dispose the store and all its disposables
+   */
+  dispose() {
+    if (this._isDisposed) {
+      return;
+    }
+
+    this._isDisposed = true;
+    this._disposeAll();
+  }
+
+  /**
+   * @private
+   */
+  _disposeAll() {
     const disposables = Array.from(this._disposables);
     this._disposables.clear();
 
@@ -173,18 +191,6 @@ class DisposableStore {
         console.error('Error disposing item in store:', error);
       }
     }
-  }
-
-  /**
-   * Dispose the store and all its disposables
-   */
-  dispose() {
-    if (this._isDisposed) {
-      return;
-    }
-
-    this._isDisposed = true;
-    this.clearAndDisposeAll();
   }
 
   /**

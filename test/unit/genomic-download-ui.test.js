@@ -30,6 +30,7 @@ describe('genomic download page', () => {
   afterEach(() => {
     document.body.replaceChildren();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('searches through the form, shows provider metadata as text and keeps preview and selection working', async () => {

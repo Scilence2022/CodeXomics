@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -13,6 +13,10 @@ const Policy = require('../../src/renderer/modules/chat/services/ToolExecutionPo
 const CapabilityPolicyClass = require('../../src/renderer/modules/chat/services/ToolCapabilityPolicy');
 const { isReadOnlyToolName } = require('../../src/shared/tool-side-effects');
 const { toolSurfaces } = require('../../src/main/tool-registry-service');
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 const names = ['get_circular_genome_settings', 'set_circular_genome_settings'];
 
 describe('Circos tool discovery and routing', () => {

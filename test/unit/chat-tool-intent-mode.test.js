@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -12,6 +12,10 @@ const move = { tool_name: 'set_panel_layout', parameters: { panel: 'chatbox', po
 const save = { tool_name: 'save_view_state', parameters: { name: 'example view' } };
 const unknown = { tool_name: 'unregistered_tool', parameters: {} };
 const signal = () => new AbortController().signal;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function harness(calls = [move], mode) {
   const cm = Object.create(ChatManager.prototype);
@@ -156,6 +160,27 @@ describe('tool intent modes', () => {
     cm.chatBoxSettingsManager.getSetting = key => (key === 'toolPermissionMode' ? 'full' : 'model');
     expect(cm.getChatToolPermission(save)).toBe('allow');
     expect((await review('How do I save the current view?')).toolCalls).toEqual([]);
+
+    cm.chatBoxSettingsManager.getSetting = key => (key === 'toolPermissionMode' ? 'full_access' : 'model');
+    expect(cm.getChatToolPermission(save)).toBe('allow');
+    expect(cm.getChatToolPermission(unknown)).toBe('allow');
+  });
+
+  it('supports all five permission modes in ChatBoxSettingsManager including full_access', async () => {
+    const state = {};
+    const config = {
+      get: (key, fallback) => state[key] ?? fallback,
+      set: vi.fn(async (key, val) => {
+        state[key] = val;
+      }),
+      saveConfig: vi.fn(async () => ({ success: true })),
+    };
+    const settings = new ChatBoxSettingsManager(config);
+    await settings.loadSettings();
+    for (const mode of ['read_only', 'ask', 'risk', 'full', 'full_access']) {
+      await settings.setToolPermissionMode(mode);
+      expect(settings.getSetting('toolPermissionMode')).toBe(mode);
+    }
   });
 
   it('keeps informational and negative requests safe without asking for approval', async () => {

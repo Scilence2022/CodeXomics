@@ -138,7 +138,9 @@ describe('ErrorHandler', () => {
 
   describe('global handler registration', () => {
     it('should define registerGlobalHandlers without throwing', () => {
+      const addSpy = vi.spyOn(window, 'addEventListener').mockImplementation(() => {});
       expect(() => handler.registerGlobalHandlers()).not.toThrow();
+      expect(addSpy).toHaveBeenCalled();
     });
   });
 

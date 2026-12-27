@@ -163,6 +163,7 @@ describe('MultiAgentSystem & Agent Runtime Regression Suite', () => {
       const mas = activeSystems.pop();
       await mas.shutdown();
     }
+    vi.restoreAllMocks();
   });
 
   describe('Startup, initialization idempotency, and per-agent settings', () => {
@@ -681,6 +682,48 @@ describe('MultiAgentSystem & Agent Runtime Regression Suite', () => {
         expect(entry.name).toBe('coordination_execution');
         expect(entry.policy.policy).toBe('parameter_based');
       }
+    });
+  });
+
+  describe('Specialist agent execution and error handling', () => {
+    it('routes and isolates errors for DataAgent, ExternalAgent, PluginAgent, and DeepResearchAgent', async () => {
+      const runtime = loadAgentRuntime();
+      const { mas } = createHarness(runtime);
+      activeSystems.push(mas);
+      await mas.initialize();
+
+      const dataAgent = mas.getAgent('DataAgent');
+      const externalAgent = mas.getAgent('ExternalAgent');
+      const pluginAgent = mas.getAgent('PluginAgent');
+      const deepResearchAgent = mas.getAgent('DeepResearchAgent');
+
+      // Override mapped handlers on instances to test dispatch + error propagation cleanly
+      const dataOk = vi.fn(async params => ({ success: true, sequence: 'ATGC', start: params.start }));
+      dataAgent.toolMapping.set('get_sequence', dataOk);
+      expect(await dataAgent.executeFunction('get_sequence', { start: 1, end: 4 })).toEqual({
+        success: true,
+        sequence: 'ATGC',
+        start: 1,
+      });
+      expect(dataOk).toHaveBeenCalledTimes(1);
+
+      externalAgent.toolMapping.set('blast_search', async () => {
+        throw new Error('BLAST service unreachable');
+      });
+      await expect(externalAgent.executeFunction('blast_search', { sequence: 'ATGC' })).rejects.toThrow(
+        'BLAST service unreachable'
+      );
+
+      const pluginOk = vi.fn(async () => ({ success: true, plugins: ['p1'] }));
+      pluginAgent.toolMapping.set('list_plugins', pluginOk);
+      expect(await pluginAgent.executeFunction('list_plugins', {})).toEqual({ success: true, plugins: ['p1'] });
+
+      deepResearchAgent.toolMapping.set('deep_research', async () => {
+        throw new Error('Research quota exceeded');
+      });
+      await expect(deepResearchAgent.executeFunction('deep_research', { query: 'lacZ' })).rejects.toThrow(
+        'Research quota exceeded'
+      );
     });
   });
 });

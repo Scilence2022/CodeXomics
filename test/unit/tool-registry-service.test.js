@@ -5,8 +5,15 @@ import os from 'os';
 import path from 'path';
 
 const require = createRequire(import.meta.url);
-const { ToolRegistryService } = require('../../src/main/tool-registry-service');
+const {
+  SNAPSHOT_SCHEMA_VERSION,
+  ToolRegistryService,
+  normalizeSurfaces,
+  toolSurfaces,
+} = require('../../src/main/tool-registry-service');
 const BuiltInToolsIntegration = require('../../tools_registry/builtin_tools_integration');
+
+const MANIFEST_PATH = path.join(process.cwd(), 'tools_registry', 'generated', 'tool-registry-manifest.json');
 
 const REGISTRY_ROOT = path.join(process.cwd(), 'tools_registry');
 
@@ -182,5 +189,54 @@ describe('ToolRegistryService', () => {
     expect(snapshot.tools).toEqual([]);
     expect(snapshot.diagnostics[0].message).toBe('Tool registry snapshot generation failed');
     expect(snapshot.diagnostics[0].error).toBe('synthetic registry failure');
+  });
+
+  it('generated manifest matches counts, hides absolute paths, and serves as fallback', async () => {
+    const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
+    const yamlToolCount = findToolYamlFiles(REGISTRY_ROOT).length;
+    const builtInCount = new BuiltInToolsIntegration().builtInToolsMap.size;
+
+    expect(manifest.success).toBe(true);
+    expect(manifest.schemaVersion).toBe(SNAPSHOT_SCHEMA_VERSION);
+    expect(manifest.counts.appTools).toBe(yamlToolCount);
+    expect(manifest.counts.tools).toBe(yamlToolCount);
+    expect(manifest.counts.builtInTools).toBe(builtInCount);
+    expect(JSON.stringify(manifest)).not.toContain(process.cwd());
+
+    const service = new ToolRegistryService({
+      registryRoot: path.join(process.cwd(), '.missing-tool-registry-root'),
+      userRegistryRoot: null,
+      generatedManifestPath: MANIFEST_PATH,
+      cacheTtlMs: 1,
+    });
+    const snapshot = await service.getSnapshot({ force: true });
+    expect(snapshot.success).toBe(true);
+    expect(snapshot.toolsByName.load_genome_file.isBuiltIn).toBe(true);
+    expect(snapshot.diagnostics.some(d => d.message.includes('manifest fallback'))).toBe(true);
+    expect(snapshot.diagnostics.every(d => d.severity !== 'error')).toBe(true);
+  });
+
+  it('normalizes tool surfaces and warns on unknown user surface names', async () => {
+    expect(toolSurfaces({ name: 'x' })).toEqual(['chatbox', 'mcp', 'cli']);
+    expect(normalizeSurfaces(['cli', 'chatbox'])).toEqual(['chatbox', 'cli']);
+    expect(normalizeSurfaces('mcp')).toEqual(['mcp']);
+    expect(normalizeSurfaces(['cil'])).toEqual(['chatbox']);
+
+    const snapshot = await new ToolRegistryService({ userRegistryRoot: null }).getSnapshot({ force: true });
+    for (const name of ['add_task', 'start_benchmark', 'list_skills', 'get_skill', 'list_available_tools']) {
+      expect(toolSurfaces(snapshot.toolsByName[name])).toEqual(['chatbox']);
+    }
+    expect(snapshot.toolsByName.navigate_to_position.surfaces).toBeUndefined();
+    expect(toolSurfaces(snapshot.toolsByName.navigate_to_position)).toContain('cli');
+
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cxreg-'));
+    tempDirs.push(root);
+    fs.writeFileSync(
+      path.join(root, 'user_probe.yaml'),
+      'name: user_probe\ndescription: probe\ncategory: utility\nsurfaces:\n  - cil\nparameters:\n  type: object\n  properties: {}\n'
+    );
+    const userSnapshot = await new ToolRegistryService({ userRegistryRoot: root }).getSnapshot({ force: true });
+    expect(userSnapshot.toolsByName.user_probe.surfaces).toEqual(['chatbox']);
+    expect(userSnapshot.diagnostics.some(d => /unknown surfaces: cil/.test(d.message))).toBe(true);
   });
 });

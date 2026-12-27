@@ -921,14 +921,14 @@ describe('AutomaticComplexSuite', () => {
           { tool_name: 'calc_region_gc', parameters: {}, success: true },
           {
             tool_name: 'export_bed_format',
-            parameters: { filePath: '/Users/song/Documents/exported_files/region_features.bed' },
+            parameters: { filePath: '/Users/example/Documents/exported_files/region_features.bed' },
             success: true,
           },
         ],
       };
       const expectedResult = {
         tool_sequence: ['calc_region_gc', 'export_bed_format'],
-        parameters: [{}, { filePath: '/Users/song/Documents/exported_files/region_features.bed' }],
+        parameters: [{}, { filePath: '/Users/example/Documents/exported_files/region_features.bed' }],
       };
       const testResult = { id: 'analysis_auto_01', category: 'sequence_analysis', maxScore: 10, bonusScore: 2 };
 

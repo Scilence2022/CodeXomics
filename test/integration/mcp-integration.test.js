@@ -1,125 +1,83 @@
+// @vitest-environment node
 /**
- * MCP Tool Modules Integration Test
+ * MCP Tool Modules Integration Tests
  *
- * Validates that all MCP tool modules follow the expected interface:
- * - constructor(server) pattern
- * - getTools() returns an array
- * - Each tool has required fields (name, description, inputSchema, handler)
+ * Dynamically requires and instantiates every module under src/mcp-tools/*\/*.js,
+ * invokes getTools(), and validates tool descriptors and uniqueness at runtime.
  */
-import { describe, it, expect } from 'vitest';
-import fs from 'fs';
-import path from 'path';
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
 
-const MCP_TOOLS_DIR = path.join(process.cwd(), 'src/mcp-tools');
+const require = createRequire(import.meta.url);
+const MCP_TOOLS_DIR = path.resolve('src/mcp-tools');
 
-// Find all tool module files in subdirectories
-function findToolModules() {
+function discoverToolModules() {
   const modules = [];
-  const entries = fs.readdirSync(MCP_TOOLS_DIR, { withFileTypes: true });
-
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      const subDir = path.join(MCP_TOOLS_DIR, entry.name);
-      const subEntries = fs.readdirSync(subDir, { withFileTypes: true });
-      for (const subEntry of subEntries) {
-        if (subEntry.isFile() && subEntry.name.endsWith('.js')) {
-          modules.push({
-            name: subEntry.name,
-            category: entry.name,
-            path: path.join(subDir, subEntry.name),
-          });
-        }
+  for (const entry of fs.readdirSync(MCP_TOOLS_DIR, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const categoryDir = path.join(MCP_TOOLS_DIR, entry.name);
+    for (const file of fs.readdirSync(categoryDir, { withFileTypes: true })) {
+      if (file.isFile() && file.name.endsWith('.js')) {
+        modules.push({
+          category: entry.name,
+          name: file.name,
+          fullPath: path.join(categoryDir, file.name),
+        });
       }
     }
   }
-
-  return modules;
+  return modules.sort((a, b) => a.fullPath.localeCompare(b.fullPath));
 }
 
-describe('MCP Tool Modules Integration', () => {
-  const modules = findToolModules();
+describe('MCP Tools Module Integration', () => {
+  const modules = discoverToolModules();
 
-  it('should find MCP tool module files', () => {
+  it('discovers all MCP tool category modules', () => {
     expect(modules.length).toBeGreaterThanOrEqual(10);
-  });
-
-  it('every tool module should export a class or module with getTools method', () => {
-    const issues = [];
-    for (const mod of modules) {
-      const content = fs.readFileSync(mod.path, 'utf-8');
-      const hasGetTools = content.includes('getTools') || content.includes('get_tools');
-      if (!hasGetTools) {
-        issues.push(`${mod.category}/${mod.name}: missing getTools method`);
-      }
-    }
-    expect(issues.length, `Modules missing getTools: ${issues.join('; ')}`).toBe(0);
-  });
-
-  it('every tool module should accept server in constructor or as parameter', () => {
-    const issues = [];
-    for (const mod of modules) {
-      const content = fs.readFileSync(mod.path, 'utf-8');
-      const acceptsServer =
-        content.includes('constructor(server)') ||
-        content.includes('constructor(options)') ||
-        content.includes('(server)');
-      if (!acceptsServer) {
-        issues.push(`${mod.category}/${mod.name}: doesn't accept server parameter`);
-      }
-    }
-    // Soft check - some utility modules might not need server
-    console.log(`Module constructor pattern check: ${issues.length} modules don't follow the standard pattern`);
-  });
-
-  it('tool definition objects should specify name, description, and input schema', () => {
-    const issues = [];
-    for (const mod of modules) {
-      const content = fs.readFileSync(mod.path, 'utf-8');
-      const hasName = content.includes('name:');
-      const hasDescription = content.includes('description:');
-      // MCP tools use various schema keywords: inputSchema, input, parameters
-      const hasInputSchema =
-        content.includes('inputSchema') ||
-        content.includes('input_schema') ||
-        content.includes('input:') ||
-        content.includes('parameters:');
-
-      if (!hasName) issues.push(`${mod.category}/${mod.name}: missing tool name`);
-      if (!hasDescription) issues.push(`${mod.category}/${mod.name}: missing tool description`);
-      if (!hasInputSchema) issues.push(`${mod.category}/${mod.name}: missing input schema`);
-    }
-    expect(issues.length, `Schema issues: ${issues.join('; ')}`).toBe(0);
-  });
-
-  it('tool handlers should exist for each tool definition', () => {
-    for (const mod of modules) {
-      const content = fs.readFileSync(mod.path, 'utf-8');
-      const hasHandler = content.includes('handler:') || content.includes('callback:');
-      if (!hasHandler) {
-        // Some modules use different patterns, just flag for review
-        console.warn(`${mod.category}/${mod.name}: no explicit handler pattern found`);
-      }
-    }
-  });
-
-  it('expected tool categories should exist', () => {
     const categories = new Set(modules.map(m => m.category));
-    const expectedCategories = [
-      'navigation',
-      'sequence',
-      'protein',
-      'database',
-      'data',
-      'pathway',
-      'action',
-      'utility',
-      'file',
-      'track',
-      'primer',
-      'annotation',
-    ];
-    for (const cat of expectedCategories) {
-      expect(categories.has(cat), `Expected category '${cat}' not found`).toBe(true);
+    for (const expected of ['action', 'annotation', 'data', 'database', 'file', 'navigation', 'sequence', 'utility']) {
+      expect(categories.has(expected)).toBe(true);
     }
+  });
+
+  it('instantiates every tool module and returns valid, uniquely named tool definitions', () => {
+    const mockServer = {
+      executeToolOnClient: vi.fn(),
+      getAvailableWindows: vi.fn(() => []),
+      resolveWindowId: vi.fn(),
+    };
+    const seenToolNames = new Map();
+
+    for (const mod of modules) {
+      const ToolClass = require(mod.fullPath);
+      expect(typeof ToolClass, `${mod.category}/${mod.name} should export a constructor`).toBe('function');
+
+      const instance = new ToolClass(mockServer);
+      expect(typeof instance.getTools, `${mod.category}/${mod.name} should implement getTools()`).toBe('function');
+
+      const tools = instance.getTools();
+      const entries = Array.isArray(tools) ? tools : Object.values(tools || {});
+      expect(entries.length, `${mod.category}/${mod.name} should return at least one tool`).toBeGreaterThan(0);
+
+      for (const tool of entries) {
+        expect(typeof tool.name, `${mod.category}/${mod.name} tool missing name`).toBe('string');
+        expect(tool.name.length).toBeGreaterThan(0);
+        expect(typeof tool.description, `${tool.name} missing description`).toBe('string');
+        expect(tool.description.length).toBeGreaterThan(0);
+        const schema = tool.inputSchema || tool.parameters;
+        expect(schema && typeof schema === 'object', `${tool.name} missing schema object`).toBe(true);
+
+        const source = `${mod.category}/${mod.name}`;
+        expect(
+          seenToolNames.has(tool.name),
+          `Duplicate tool '${tool.name}' in ${source} and ${seenToolNames.get(tool.name)}`
+        ).toBe(false);
+        seenToolNames.set(tool.name, source);
+      }
+    }
+
+    expect(seenToolNames.size).toBeGreaterThan(80);
   });
 });

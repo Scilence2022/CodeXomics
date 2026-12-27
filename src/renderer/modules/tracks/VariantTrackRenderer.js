@@ -237,18 +237,24 @@ class VariantTrackRenderer {
   static classifyVariantType(variant) {
     const ref = (variant.ref || '').toUpperCase();
     const alt = (variant.alt || '').toUpperCase();
-    if (alt.startsWith('<') || alt.includes('[') || alt.includes(']')) return 'SV';
+    if (alt.startsWith('<') || alt.includes('[') || alt.includes(']')) {
+      return 'SV';
+    }
 
-    // Check for structural variants
+    const refLen = ref.length;
+    const altLen = alt.length;
+    const isLargeAllele = Math.abs(refLen - altLen) > 50 || refLen > 50 || altLen > 50;
+
+    // Check explicit variant type metadata
     if (variant.type) {
       const type = variant.type.toUpperCase();
       if (
         type.includes('SV') ||
-        type.includes('DEL') ||
         type.includes('DUP') ||
         type.includes('INV') ||
         type.includes('BND') ||
-        type.includes('CNV')
+        type.includes('CNV') ||
+        (type.includes('DEL') && isLargeAllele)
       ) {
         return 'SV';
       }
@@ -260,9 +266,10 @@ class VariantTrackRenderer {
       }
     }
 
-    // Classify based on allele lengths
-    const refLen = ref.length;
-    const altLen = alt.length;
+    // Structural variant: large changes (>50 bp)
+    if (isLargeAllele) {
+      return 'SV';
+    }
 
     // SNP: single nucleotide substitution
     if (refLen === 1 && altLen === 1 && ref !== alt) {
@@ -277,11 +284,6 @@ class VariantTrackRenderer {
     // Multi-nucleotide substitution (MNP)
     if (refLen > 1 && refLen === altLen) {
       return 'SNP'; // Treat as SNP for coloring purposes
-    }
-
-    // Structural variant: large changes
-    if (Math.abs(refLen - altLen) > 50 || refLen > 50 || altLen > 50) {
-      return 'SV';
     }
 
     // Default to SNP

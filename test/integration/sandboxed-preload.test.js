@@ -12,6 +12,10 @@ function loadSandboxedPreload() {
   registerPluginVersionIpc({ on: (channel, listener) => listeners.set(channel, listener) });
   const ipcRenderer = {
     on: vi.fn(),
+    invoke: vi.fn(async (channel, ...args) => ({ ok: true, channel, args })),
+    send: vi.fn(),
+    removeListener: vi.fn(),
+    removeAllListeners: vi.fn(),
     sendSync: (channel, ...args) => {
       const event = {};
       listeners.get(channel)(event, ...args);
@@ -35,9 +39,41 @@ describe('sandboxed preload startup', () => {
     expect(typeof exposed.ipcRenderer.on).toBe('function');
     expect(typeof exposed.electronAPI.showOpenFileDialog).toBe('function');
     expect(typeof exposed.electronAPI.projectManagerAction).toBe('function');
+    expect(typeof exposed.electronAPI.readFile).toBe('function');
+    expect(typeof exposed.electronAPI.writeFile).toBe('function');
+    expect(typeof exposed.electronAPI.checkFileExists).toBe('function');
     expect(exposed.require('electron').ipcRenderer).toBe(exposed.ipcRenderer);
     expect(() => exposed.require('semver')).toThrow('Blocked renderer require');
     expect(exposed.ipcRenderer.sendSync).toBeUndefined();
+  });
+
+  it('enforces channel allowlists at runtime for invoke, on, send, and removeAllListeners', async () => {
+    const { exposed, ipcRenderer } = loadSandboxedPreload();
+
+    // Allowed channels pass through to Electron ipcRenderer.
+    await expect(exposed.ipcRenderer.invoke('get-app-paths')).resolves.toMatchObject({
+      ok: true,
+      channel: 'get-app-paths',
+    });
+    const handler = vi.fn();
+    exposed.ipcRenderer.on('mcp-server-status-changed', handler);
+    expect(ipcRenderer.on).toHaveBeenCalledWith('mcp-server-status-changed', handler);
+    exposed.ipcRenderer.send('close-resource-manager');
+    expect(ipcRenderer.send).toHaveBeenCalledWith('close-resource-manager');
+    exposed.ipcRenderer.removeAllListeners('get-app-paths');
+    expect(ipcRenderer.removeAllListeners).toHaveBeenCalledWith('get-app-paths');
+
+    // Unlisted channels are blocked at runtime.
+    await expect(exposed.ipcRenderer.invoke('unapproved:channel')).rejects.toThrow(/Blocked IPC invoke/);
+    ipcRenderer.on.mockClear();
+    exposed.ipcRenderer.on('unapproved:listen', handler);
+    expect(ipcRenderer.on).not.toHaveBeenCalled();
+    ipcRenderer.send.mockClear();
+    exposed.ipcRenderer.send('unapproved:send');
+    expect(ipcRenderer.send).not.toHaveBeenCalled();
+    ipcRenderer.removeAllListeners.mockClear();
+    exposed.ipcRenderer.removeAllListeners('unapproved:remove');
+    expect(ipcRenderer.removeAllListeners).not.toHaveBeenCalled();
   });
 
   it('preserves synchronous semver behavior through the sandbox bridge', () => {

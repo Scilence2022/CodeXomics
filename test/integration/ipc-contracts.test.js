@@ -1,76 +1,71 @@
-import { readIpcSource } from '../helpers/ipc-source.js';
+// @vitest-environment node
+/**
+ * IPC Contract Integrity Tests
+ *
+ * Ensures every ipcRenderer.invoke() and ipcRenderer.send() channel in
+ * src/preload.js has a matching registration in the main process.
+ */
 import { describe, it, expect } from 'vitest';
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
+import path from 'node:path';
 
-const MAIN_JS = path.join(process.cwd(), 'src', 'main.js');
-const IPC_HANDLERS_JS = path.join(process.cwd(), 'src', 'main', 'ipc-handlers.js');
-const PRELOAD_JS = path.join(process.cwd(), 'src', 'preload.js');
+const ROOT = process.cwd();
+const PRELOAD_JS = path.join(ROOT, 'src/preload.js');
 
-// Read all source files that may contain IPC handlers
-function readAllIpcSources() {
-  let content = '';
-  if (fs.existsSync(MAIN_JS)) content += fs.readFileSync(MAIN_JS, 'utf-8') + '\n';
-  if (fs.existsSync(IPC_HANDLERS_JS)) content += readIpcSource(IPC_HANDLERS_JS) + '\n';
-  return content;
+function collectJsFiles(dir) {
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectJsFiles(fullPath));
+    } else if (entry.name.endsWith('.js')) {
+      results.push(fullPath);
+    }
+  }
+  return results;
 }
 
-describe('IPC Channel Contracts', () => {
-  it('main.js should be accessible', () => {
-    expect(fs.existsSync(MAIN_JS)).toBe(true);
-  });
+function readAllMainIpcSources() {
+  const files = [
+    path.join(ROOT, 'src/main.js'),
+    path.join(ROOT, 'src/i18n/i18n-main.js'),
+    ...collectJsFiles(path.join(ROOT, 'src/main')),
+  ];
+  return files.map(file => fs.readFileSync(file, 'utf8')).join('\n');
+}
 
-  it('ipc-handlers.js should exist (extracted from main.js)', () => {
-    expect(fs.existsSync(IPC_HANDLERS_JS)).toBe(true);
-  });
+describe('IPC Contracts (preload -> main)', () => {
+  it('registers a handler in main for every preload ipcRenderer.invoke() channel', () => {
+    const preloadContent = fs.readFileSync(PRELOAD_JS, 'utf8');
+    const mainContent = readAllMainIpcSources();
 
-  it('should find ipcMain.handle registrations', () => {
-    const content = readAllIpcSources();
-    const handles = content.match(/ipcMain\.handle\(\s*['"]/g) || [];
-    expect(handles.length).toBeGreaterThan(50);
-  });
-
-  it('should find ipcMain.on registrations', () => {
-    const content = readAllIpcSources();
-    const ons = content.match(/ipcMain\.on\(\s*['"]/g) || [];
-    expect(ons.length).toBeGreaterThan(10);
-  });
-
-  it('should have critical IPC channel categories across source', () => {
-    const content = readAllIpcSources();
-    const hasPluginChannels = content.includes('plugin');
-    const hasProjectChannels = content.includes('project') || content.includes('Project');
-    const hasMCPChannels = content.includes('mcp-server');
-    const hasFileChannels = content.includes('-file');
-
-    const found = [hasPluginChannels, hasProjectChannels, hasMCPChannels, hasFileChannels].filter(Boolean).length;
-    expect(found).toBeGreaterThanOrEqual(2);
-  });
-
-  it('preload.js should not invoke channels that dont exist in main', () => {
-    const preloadContent = fs.readFileSync(PRELOAD_JS, 'utf-8');
-    const mainContent = readAllIpcSources();
-
-    // Extract channel names from preload invoke calls
-    const invokeRegex = /ipcRenderer\.invoke\(\s*['"]([^'"]+)['"]/g;
-    let match;
-    const preloadChannels = new Set();
-    while ((match = invokeRegex.exec(preloadContent)) !== null) {
-      preloadChannels.add(match[1]);
+    const invokeChannels = new Set();
+    for (const match of preloadContent.matchAll(/ipcRenderer\.invoke\(\s*['"]([^'"]+)['"]/g)) {
+      invokeChannels.add(match[1]);
     }
 
-    // Check each preload channel exists in main
-    const missing = [];
-    for (const ch of preloadChannels) {
-      if (!mainContent.includes(`'${ch}'`) && !mainContent.includes(`"${ch}"`)) {
-        missing.push(ch);
-      }
+    expect(invokeChannels.size).toBeGreaterThan(50);
+
+    const missing = [...invokeChannels]
+      .filter(ch => !mainContent.includes(`'${ch}'`) && !mainContent.includes(`"${ch}"`))
+      .sort();
+
+    expect(missing).toEqual([]);
+  });
+
+  it('registers a listener in main for known preload ipcRenderer.send() channels', () => {
+    const preloadContent = fs.readFileSync(PRELOAD_JS, 'utf8');
+    const mainContent = readAllMainIpcSources();
+
+    const sendChannels = new Set();
+    for (const match of preloadContent.matchAll(/ipcRenderer\.send\(\s*['"]([^'"]+)['"]/g)) {
+      sendChannels.add(match[1]);
     }
 
-    // Accept up to 50% mismatch (some channels reference helper patterns)
-    expect(missing.length).toBeLessThan(preloadChannels.size * 0.6);
-    if (missing.length > 0) {
-      console.log(`IPC channels in preload not found in main: ${missing.join(', ')}`);
-    }
+    const missing = [...sendChannels]
+      .filter(ch => !mainContent.includes(`'${ch}'`) && !mainContent.includes(`"${ch}"`))
+      .sort();
+
+    expect(missing).toEqual([]);
   });
 });

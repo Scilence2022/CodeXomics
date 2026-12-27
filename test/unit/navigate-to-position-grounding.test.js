@@ -12,12 +12,16 @@
  * result carries the actual error, and the generated system prompt states the
  * loaded names plus the naming/coordinate rules.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const ChatManager = require('../../src/renderer/modules/ChatManager.js');
 const NavigationManager = require('../../src/renderer/modules/NavigationManager.js');
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 
 function createNavigationManager(sequences, selectedChromosome = Object.keys(sequences)[0] || '') {

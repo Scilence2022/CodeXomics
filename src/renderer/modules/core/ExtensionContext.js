@@ -11,8 +11,19 @@
  * @see https://code.visualstudio.com/api/references/vscode-api#ExtensionContext
  */
 
-// Import Disposable utilities (will be loaded as global in browser)
-// const { Disposable, DisposableStore } = require('./Disposable');
+// Import Disposable utilities (resolved lazily to support both browser globals and CommonJS)
+function _resolveDisposable() {
+  if (typeof Disposable !== 'undefined') {
+    return Disposable;
+  }
+  if (typeof window !== 'undefined' && window.Disposable) {
+    return window.Disposable;
+  }
+  if (typeof require === 'function') {
+    return require('./Disposable').Disposable;
+  }
+  throw new Error('Disposable is not available');
+}
 
 /**
  * Represents the mode in which an extension is running
@@ -335,8 +346,9 @@ class SecretStorage {
   onDidChange(listener) {
     const handler = event => listener(event.detail);
     this._eventEmitter.addEventListener('secretChanged', handler);
+    const DisposableClass = _resolveDisposable();
 
-    return new Disposable(() => {
+    return new DisposableClass(() => {
       this._eventEmitter.removeEventListener('secretChanged', handler);
     });
   }

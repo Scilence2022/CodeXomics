@@ -1,10 +1,14 @@
 /* eslint-disable no-new-func */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import ThemeManager from '../../src/renderer/modules/ThemeManager.js';
 
 const VIEWER_PATH = path.join(process.cwd(), 'src/renderer/modules/ProteinStructureViewer.js');
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function loadProteinStructureViewer() {
   const code = fs.readFileSync(VIEWER_PATH, 'utf-8');

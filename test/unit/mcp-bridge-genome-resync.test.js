@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -40,8 +40,12 @@ function genomeMessages(ws) {
 
 describe('MCPBridge genome name resync', () => {
   let sockets;
+  let originalWebSocket;
+  let originalWindow;
 
   beforeEach(() => {
+    originalWebSocket = global.WebSocket;
+    originalWindow = global.window;
     sockets = [];
     global.WebSocket = vi.fn(function () {
       const ws = new MockWebSocket();
@@ -53,6 +57,13 @@ describe('MCPBridge genome name resync', () => {
     global.WebSocket.CONNECTING = MockWebSocket.CONNECTING;
     global.WebSocket.CLOSED = MockWebSocket.CLOSED;
     global.window = { dispatchEvent: () => {}, CustomEvent: function () {} };
+  });
+
+  afterEach(() => {
+    if (originalWebSocket === undefined) delete global.WebSocket;
+    else global.WebSocket = originalWebSocket;
+    if (originalWindow === undefined) delete global.window;
+    else global.window = originalWindow;
   });
 
   it('replays a genome loaded before the bridge connected', () => {

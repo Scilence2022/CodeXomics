@@ -256,6 +256,14 @@ describe('current ChatBox debug copy', () => {
     expect(result).not.toContain('private-error');
   });
 
+  it('preserves full_access in configured permission debug report text', () => {
+    const report = ChatDebugReport.receiptText({
+      ...chat().getRuntimeReceipt(),
+      permissionMode: 'full_access',
+    });
+    expect(report).toContain('Configured permission: full_access');
+  });
+
   it('exports a context consistency failure as fixed metadata, not an approval refusal', () => {
     const c = chat();
     c.getRuntimeReceipt.mockReturnValue({
