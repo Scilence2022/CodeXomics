@@ -820,7 +820,23 @@ class TurnRequirements {
       if (/\bactions\s+reference\b/.test(message)) {
         return requirement('find_action_topic', toolName => toolName === 'list_action_topics');
       }
-      return requirement('search', verbTool('search', 'find', 'locate', 'get'), 'search_features');
+      const searchVerbTool = verbTool('search', 'find', 'locate', 'get');
+      const projectSearchActions = new Set([
+        'list_files',
+        'find_files',
+        'find_duplicates',
+        'list_projects',
+        'list_folders',
+        'list_recent',
+      ]);
+      return requirement(
+        'search',
+        (name, record) =>
+          searchVerbTool(name) ||
+          (name === 'manage_project' &&
+            projectSearchActions.has((record?.normalizedParameters || record?.parameters)?.action)),
+        'search_features'
+      );
     }
     if (/\b(?:detect|identify)\b|(?:检测|识别|鉴定)/.test(message)) {
       return requirement('detect', verbTool('detect', 'identify'), 'blast_detect_sequence_type');

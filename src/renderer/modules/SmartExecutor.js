@@ -238,6 +238,34 @@ class SmartExecutor {
     return toolRequests.filter(req => phaseToolNames.includes(req.tool_name));
   }
 
+  _extractFailureMetadata(result, error = null) {
+    const metadata = {};
+    if (error) {
+      metadata.executionStatus = error.name === 'TimeoutError' || error.isTimeout ? 'timeout' : 'failed';
+      if (error.errorCode) metadata.errorCode = error.errorCode;
+      if (error.phase) metadata.phase = error.phase;
+      if (error.sideEffectsOccurred === false) metadata.sideEffectsOccurred = false;
+      return metadata;
+    }
+    const explicitFailure = result && typeof result === 'object' && result.success === false;
+    metadata.executionStatus = result?.executionStatus ?? (explicitFailure ? 'failed' : 'success');
+    if (explicitFailure) {
+      if (result.errorCode) metadata.errorCode = result.errorCode;
+      if (result.phase) metadata.phase = result.phase;
+      if (result.sideEffectsOccurred === false) metadata.sideEffectsOccurred = false;
+      if (result.phase === 'destination_validation') {
+        metadata.diagnostic = {
+          phase: result.phase,
+          resolvedPath: result.resolvedPath,
+          sideEffectsOccurred: result.sideEffectsOccurred,
+          suggestedTools: result.suggestedTools,
+          recoverable: result.recoverable,
+        };
+      }
+    }
+    return metadata;
+  }
+
   /**
    * Execute tools in parallel
    */
@@ -268,15 +296,26 @@ class SmartExecutor {
         result.value &&
         typeof result.value === 'object' &&
         result.value.success === false;
+      const metadata =
+        result.status === 'rejected'
+          ? this._extractFailureMetadata(null, result.reason)
+          : this._extractFailureMetadata(result.value);
       return this.buildResultRecord(tools[index], {
         success: result.status === 'fulfilled' && !explicitFailure,
-        result: result.status === 'fulfilled' && !explicitFailure ? result.value : null,
+        result:
+          result.status === 'fulfilled' && (!explicitFailure || result.value.executionStatus === 'partial')
+            ? result.value
+            : null,
         error:
           result.status === 'rejected'
             ? result.reason.message
             : explicitFailure
-              ? result.value.error || result.value.message || 'Tool reported an unsuccessful result'
+              ? result.value.error?.message ||
+                result.value.error ||
+                result.value.message ||
+                'Tool reported an unsuccessful result'
               : null,
+        ...metadata,
         executionTime: times.get(tools[index]) ?? 0,
         executionMode: 'parallel',
       });
@@ -299,8 +338,11 @@ class SmartExecutor {
         results.push(
           this.buildResultRecord(tool, {
             success: !explicitFailure,
-            result: explicitFailure ? null : result,
-            error: explicitFailure ? result.error || result.message || 'Tool reported an unsuccessful result' : null,
+            result: explicitFailure && result.executionStatus !== 'partial' ? null : result,
+            error: explicitFailure
+              ? result.error?.message || result.error || result.message || 'Tool reported an unsuccessful result'
+              : null,
+            ...this._extractFailureMetadata(result),
             executionTime: Date.now() - startedAt,
             executionMode: 'sequential',
           })
@@ -312,6 +354,7 @@ class SmartExecutor {
             success: false,
             result: null,
             error: error.message,
+            ...this._extractFailureMetadata(null, error),
             executionTime: Date.now() - startedAt,
             executionMode: 'sequential',
           })

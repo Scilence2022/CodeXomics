@@ -109,6 +109,20 @@ describe('Project Manager tool routing', () => {
     expect(createProjectManagerWindow).not.toHaveBeenCalled();
   });
 
+  it('tags empty find_files query validation errors as zero-side-effect and points to list_files', () => {
+    let caught;
+    try {
+      validateProjectInput({ action: 'find_files', query: '' });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect(caught.message).toContain('list_files');
+    expect(caught.errorCode).toBe('INVALID_PROJECT_INPUT');
+    expect(caught.phase).toBe('input_validation');
+    expect(caught.sideEffectsOccurred).toBe(false);
+  });
+
   function fixture() {
     const contents = Object.assign(new EventEmitter(), {
       isLoading: () => false,

@@ -30,7 +30,25 @@ class TurnRecovery {
       state.records.some(record => workspace(record) && record.status === 'success');
   }
 
+  static READ_ONLY_PROJECT_ACTIONS = new Set([
+    'describe_actions',
+    'state',
+    'list_projects',
+    'list_recent',
+    'list_folders',
+    'list_files',
+    'find_files',
+    'properties',
+    'statistics',
+    'validate_files',
+    'check_integrity',
+    'find_duplicates',
+  ]);
+
   static canAutomaticallyRetryToolFailures(chat, failedResults = []) {
+    const toolSideEffects =
+      (typeof window !== 'undefined' && window.ToolSideEffects) ||
+      (typeof require === 'function' ? require('../../../../shared/tool-side-effects') : null);
     const safePolicyNames = new Set([
       'feature_navigation',
       'position_navigation',
@@ -43,12 +61,18 @@ class TurnRecovery {
       'screenshot_operations',
       'display_operations',
       'multi_tab_operations',
+      'cloning_design',
+      'navigation_inventory',
+      'plugin_inspection',
+      'visual_observation',
     ]);
     const safePrimerTools = new Set([
       'design_primers',
       'calculate_primer_properties',
+      'check_primer_dimer',
       'find_primer_binding_sites',
       'list_primers',
+      'list_primer_annotations',
     ]);
     const safeFallbackTools = new Set([
       'select_gene',
@@ -63,11 +87,33 @@ class TurnRecovery {
       'read_document',
       'list_available_tools',
       'list_genome_tabs',
+      'list_views',
+      'list_analysis_runs',
       'run_on_tabs',
       'compare_genomes',
       'get_benchmark_results',
       'get_benchmark_status',
+      'plan_cloning_strategy',
+      'design_cloning_primers',
+      'design_verification_primers',
+      'simulate_cloning',
+      'verify_cloning_construct',
+      'design_and_verify_cloning',
+      'domesticate_sequence',
+      'list_cloning_constructs',
+      'get_cloning_construct',
+      'list_skills',
+      'get_skill',
+      'kb_search',
+      'kb_get',
+      'recall_memory',
+      'list_protocols',
+      'get_protocol',
+      'calculate_protocol_mix',
+      'observe_ui',
     ]);
+    const nonRetryableReadOnlyTools = new Set(['export_cloning_protocol']);
+    const readOnlyProjectActions = toolSideEffects?.READ_ONLY_PROJECT_ACTIONS || TurnRecovery.READ_ONLY_PROJECT_ACTIONS;
     const capabilityPolicy = chat.services?.context?.getToolExecutionPolicy?.()?.capabilityPolicy;
 
     return (
@@ -78,10 +124,16 @@ class TurnRecovery {
         // or consult another peer within the existing retry and assignment limits.
         if (toolName === 'assign_task_to_agent' && result.parameters?.task?.type === 'workspace_question') return true;
         if (toolName === 'download_internet_file') {
-          return result.errorCode === 'DOWNLOAD_SOURCE_FAILED' ||
-            (result.errorCode === 'INVALID_WORKING_DIRECTORY' && result.diagnostic?.sideEffectsOccurred === false);
+          return (
+            result.errorCode === 'DOWNLOAD_SOURCE_FAILED' ||
+            (result.errorCode === 'INVALID_WORKING_DIRECTORY' &&
+              (result.sideEffectsOccurred === false || result.diagnostic?.sideEffectsOccurred === false))
+          );
         }
+        if (result.sideEffectsOccurred === false || result.diagnostic?.sideEffectsOccurred === false) return true;
+        if (toolName === 'manage_project') return readOnlyProjectActions.has(result.parameters?.action);
         if (safePrimerTools.has(toolName) || safeFallbackTools.has(toolName)) return true;
+        if (toolSideEffects?.isReadOnlyToolName?.(toolName) && !nonRetryableReadOnlyTools.has(toolName)) return true;
         const policyName = capabilityPolicy?.getPolicyForTool?.(toolName)?.name;
         return safePolicyNames.has(policyName);
       })

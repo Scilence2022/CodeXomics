@@ -171,7 +171,8 @@ agent_notes: |
     (or simulate_cloning + verify_cloning_construct) so sequence algebra, reading frames, primer
     dimers, and off-target amplicons are computed and verified deterministically.
   - When vector and insert live in two separate project files (e.g. a bacterial genome .gbk and a
-    plasmid .gb), pass both files directly to plan_cloning_strategy / design_and_verify_cloning via
+    plasmid .gb), discover project file paths using `manage_project(action="list_files")` rather than
+    `find_files` with an empty query. Pass both files directly to plan_cloning_strategy / design_and_verify_cloning via
     SequenceRefs (`vector: { filePath: "/path/to/PBR322.gb" }`, `insert: { filePath: "/path/to/ECOLI.gbk",
     geneName: "lysC" }`) for fast in-silico computation WITHOUT loading multi-MB genomes into tabs first,
     and then call `open_construct_in_tab` with `openSourceFiles: true, newTab: true, openPlasmidView: true`

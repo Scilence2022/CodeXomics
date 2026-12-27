@@ -1081,7 +1081,11 @@ function registerProjectIpcHandlers(deps) {
       }
       return await dispatchProjectManagerAction(deps.createProjectManagerWindow, options);
     } catch (error) {
-      return { success: false, error: error.message };
+      const failure = { success: false, error: error.message };
+      if (error?.errorCode) failure.errorCode = error.errorCode;
+      if (error?.phase) failure.phase = error.phase;
+      if (error?.sideEffectsOccurred === false) failure.sideEffectsOccurred = false;
+      return failure;
     }
   });
 

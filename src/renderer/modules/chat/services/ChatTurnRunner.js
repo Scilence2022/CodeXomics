@@ -985,7 +985,7 @@ class ChatTurnRunner {
 
           toolExecutionState.consecutiveFailureRounds += 1;
           const automaticRetryAllowed = chat.canAutomaticallyRetryToolFailures(
-            toolsToExecute.map(tool => ({ tool: tool.tool_name }))
+            toolsToExecute.map(tool => ({ tool: tool.tool_name, parameters: tool.parameters }))
           );
           // Use a user-role protocol message so every provider retains the error;
           // Anthropic and Gemini adapters keep only the leading system message.

@@ -547,6 +547,7 @@ class ToolExecutionQueue {
         };
         if (explicitFailure && result.errorCode) toolResult.errorCode = result.errorCode;
         if (explicitFailure && result.phase) toolResult.phase = result.phase;
+        if (explicitFailure && result.sideEffectsOccurred === false) toolResult.sideEffectsOccurred = false;
         if (explicitFailure && result.phase === 'destination_validation') {
           toolResult.diagnostic = {
             phase: result.phase, resolvedPath: result.resolvedPath, sideEffectsOccurred: result.sideEffectsOccurred,
@@ -577,6 +578,7 @@ class ToolExecutionQueue {
         };
         if (error?.errorCode) failedResult.errorCode = error.errorCode;
         if (error?.phase) failedResult.phase = error.phase;
+        if (error?.sideEffectsOccurred === false) failedResult.sideEffectsOccurred = false;
         toolResults.push(failedResult);
       }
     }
