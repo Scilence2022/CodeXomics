@@ -95,11 +95,21 @@ function requestProjectResult(contents, parameters, deadline, defaultProjectId =
   });
 }
 
+function validationError(message) {
+  return Object.assign(new Error(message), {
+    errorCode: 'INVALID_PROJECT_INPUT',
+    phase: 'input_validation',
+    sideEffectsOccurred: false,
+  });
+}
+
 async function dispatchProjectTool(deps, existing, input, requestDeadline, defaultProjectId = null) {
   validateProjectInput(input);
   const { action, target, layout, windowAction } = input;
   for (const value of [input.location, input.filePath, ...(input.filePaths || [])]) {
-    if (value !== undefined && !path.isAbsolute(value)) throw new Error('Provide absolute filesystem paths');
+    if (value !== undefined && !path.isAbsolute(value)) {
+      throw validationError('Provide absolute filesystem paths');
+    }
   }
   const deadline = Math.min(Date.now() + 28000, Number.isFinite(requestDeadline) ? requestDeadline : Infinity);
   if (Date.now() >= deadline) throw new Error('Project Manager request expired');
@@ -138,12 +148,12 @@ async function dispatchProjectTool(deps, existing, input, requestDeadline, defau
       cascade: deps.arrangeWindowsCascade,
       reset: deps.resetWindowPositions,
     };
-    if (!layout || !layouts[layout]) throw new Error('Specify a window layout');
+    if (!layout || !layouts[layout]) throw validationError('Specify a window layout');
     await layouts[layout]();
     return { success: true, action, layout };
   }
   if (action === 'launch') {
-    if (!target) throw new Error('Specify a launch target');
+    if (!target) throw validationError('Specify a launch target');
     const created =
       target === 'blast_config'
         ? deps.createBlastConfigWindow()
@@ -154,7 +164,7 @@ async function dispatchProjectTool(deps, existing, input, requestDeadline, defau
     return { success: true, action, target, windowId: created.id };
   }
   if (action === 'window') {
-    if (!windowAction) throw new Error('Specify windowAction');
+    if (!windowAction) throw validationError('Specify windowAction');
     switch (windowAction) {
       case 'show':
         if (win.isMinimized()) win.restore();

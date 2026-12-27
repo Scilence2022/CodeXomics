@@ -132,6 +132,23 @@ function requiresStaticWindowTarget(name) {
   return requiresWindowTarget(name, {});
 }
 
+const READ_ONLY_PROJECT_ACTIONS = Object.freeze(
+  new Set([
+    'describe_actions',
+    'state',
+    'list_projects',
+    'list_recent',
+    'list_folders',
+    'list_files',
+    'find_files',
+    'properties',
+    'statistics',
+    'validate_files',
+    'check_integrity',
+    'find_duplicates',
+  ])
+);
+
 const toolSideEffects = {
   isWorkspaceBenchmark,
   requiresWindowTarget,
@@ -142,6 +159,7 @@ const toolSideEffects = {
   MUTATING_TOOL_PATTERN,
   READ_ONLY_TOOL_PREFIXES,
   READ_ONLY_TOOL_NAMES,
+  READ_ONLY_PROJECT_ACTIONS,
 };
 if (typeof window !== 'undefined') window.ToolSideEffects = toolSideEffects;
 if (typeof module !== 'undefined' && module.exports) module.exports = toolSideEffects;

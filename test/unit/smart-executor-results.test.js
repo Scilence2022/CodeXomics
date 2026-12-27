@@ -40,4 +40,91 @@ describe('SmartExecutor result normalization', () => {
 
     expect(result).toMatchObject({ success: false, result: null, error: 'Selection failed' });
   });
+
+  it('preserves failure metadata in parallel and sequential execution', async () => {
+    const executor = createExecutor(async tool => {
+      if (tool.tool_name === 'manage_project') {
+        return {
+          success: false,
+          error: 'Specify a non-empty query for find_files, or use action="list_files" to list all project files.',
+          errorCode: 'INVALID_PROJECT_INPUT',
+          phase: 'input_validation',
+          sideEffectsOccurred: false,
+        };
+      }
+      if (tool.tool_name === 'download_internet_file') {
+        return {
+          success: false,
+          error: 'Directory is not approved',
+          errorCode: 'INVALID_WORKING_DIRECTORY',
+          phase: 'destination_validation',
+          resolvedPath: '/private',
+          sideEffectsOccurred: false,
+          suggestedTools: ['get_working_directory'],
+          recoverable: true,
+        };
+      }
+      if (tool.tool_name === 'broken_tool') {
+        throw Object.assign(new Error('Validation failed'), {
+          errorCode: 'INVALID_PROJECT_INPUT',
+          phase: 'input_validation',
+          sideEffectsOccurred: false,
+        });
+      }
+      return { success: true };
+    });
+
+    const parallelResults = await executor.executeParallel([
+      { tool_name: 'manage_project', parameters: { action: 'find_files', query: '' } },
+      { tool_name: 'download_internet_file', parameters: { url: 'https://example.org/a.pdf' } },
+      { tool_name: 'broken_tool', parameters: {} },
+    ]);
+    expect(parallelResults[0]).toMatchObject({
+      success: false,
+      executionStatus: 'failed',
+      errorCode: 'INVALID_PROJECT_INPUT',
+      phase: 'input_validation',
+      sideEffectsOccurred: false,
+    });
+    expect(parallelResults[1]).toMatchObject({
+      success: false,
+      executionStatus: 'failed',
+      errorCode: 'INVALID_WORKING_DIRECTORY',
+      phase: 'destination_validation',
+      sideEffectsOccurred: false,
+      diagnostic: {
+        phase: 'destination_validation',
+        resolvedPath: '/private',
+        sideEffectsOccurred: false,
+        suggestedTools: ['get_working_directory'],
+        recoverable: true,
+      },
+    });
+    expect(parallelResults[2]).toMatchObject({
+      success: false,
+      executionStatus: 'failed',
+      errorCode: 'INVALID_PROJECT_INPUT',
+      phase: 'input_validation',
+      sideEffectsOccurred: false,
+    });
+
+    const sequentialResults = await executor.executeSequential([
+      { tool_name: 'manage_project', parameters: { action: 'find_files', query: '' } },
+      { tool_name: 'broken_tool', parameters: {} },
+    ]);
+    expect(sequentialResults[0]).toMatchObject({
+      success: false,
+      executionStatus: 'failed',
+      errorCode: 'INVALID_PROJECT_INPUT',
+      phase: 'input_validation',
+      sideEffectsOccurred: false,
+    });
+    expect(sequentialResults[1]).toMatchObject({
+      success: false,
+      executionStatus: 'failed',
+      errorCode: 'INVALID_PROJECT_INPUT',
+      phase: 'input_validation',
+      sideEffectsOccurred: false,
+    });
+  });
 });

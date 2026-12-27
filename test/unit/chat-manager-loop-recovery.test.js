@@ -647,6 +647,51 @@ describe('ChatManager bounded model-turn recovery', () => {
     expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'select_gene' }])).toBe(true);
     expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'delete_sequence' }])).toBe(false);
     expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'unknown_plugin_tool' }])).toBe(false);
+
+    // Parameter-scoped read-only manage_project actions are retryable; mutations are not unless zero side effects.
+    expect(
+      manager.canAutomaticallyRetryToolFailures([{ tool: 'manage_project', parameters: { action: 'find_files' } }])
+    ).toBe(true);
+    expect(
+      manager.canAutomaticallyRetryToolFailures([{ tool: 'manage_project', parameters: { action: 'list_files' } }])
+    ).toBe(true);
+    expect(
+      manager.canAutomaticallyRetryToolFailures([{ tool: 'manage_project', parameters: { action: 'state' } }])
+    ).toBe(true);
+    expect(
+      manager.canAutomaticallyRetryToolFailures([{ tool: 'manage_project', parameters: { action: 'delete_file' } }])
+    ).toBe(false);
+    expect(
+      manager.canAutomaticallyRetryToolFailures([{ tool: 'manage_project', parameters: { action: 'rename_file' } }])
+    ).toBe(false);
+
+    // Pre-execution failures that explicitly report no side effects are retryable.
+    expect(
+      manager.canAutomaticallyRetryToolFailures([
+        { tool: 'manage_project', parameters: { action: 'delete_file' }, sideEffectsOccurred: false },
+      ])
+    ).toBe(true);
+    expect(
+      manager.canAutomaticallyRetryToolFailures([{ tool: 'write_markdown_file', sideEffectsOccurred: false }])
+    ).toBe(true);
+
+    // Read-only cloning, skill, KB, and protocol tools are retryable; file/UI-writing ones stay guarded.
+    for (const tool of [
+      'plan_cloning_strategy',
+      'design_and_verify_cloning',
+      'get_cloning_construct',
+      'get_skill',
+      'list_skills',
+      'kb_search',
+      'kb_get',
+      'list_protocols',
+      'get_protocol',
+      'calculate_protocol_mix',
+    ]) {
+      expect(manager.canAutomaticallyRetryToolFailures([{ tool }]), `${tool} should be retryable`).toBe(true);
+    }
+    expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'export_cloning_protocol' }])).toBe(false);
+    expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'open_construct_in_tab' }])).toBe(false);
   });
 
   it('bounds repeated malformed-call recovery', () => {

@@ -448,6 +448,66 @@ describe('agent loop', () => {
       const feedback = harness.lastRequest.map(message => String(message.content ?? '')).join('\n');
       expect(feedback).toContain('renderer offline');
     });
+
+    it('lets the model recover from an empty find_files query with list_files', async () => {
+      const harness = createAgentLoopHarness({
+        advertisedTools: ['manage_project'],
+        responses: [
+          openAiToolCall('manage_project', { action: 'state' }),
+          openAiToolCall('manage_project', { action: 'find_files', query: '' }),
+          openAiToolCall('manage_project', { action: 'list_files' }),
+          'Found ECOLI.gbk and PBR322.gb.',
+        ],
+        tools: {
+          manage_project: params => {
+            if (params.action === 'state') return { success: true, projectId: 'pmw_1' };
+            if (params.action === 'find_files') {
+              return {
+                success: false,
+                error: 'Specify a non-empty query for find_files, or use action="list_files" to list all project files.',
+                errorCode: 'INVALID_PROJECT_INPUT',
+                phase: 'input_validation',
+                sideEffectsOccurred: false,
+              };
+            }
+            if (params.action === 'list_files') {
+              return { success: true, items: [{ name: 'ECOLI.gbk' }, { name: 'PBR322.gb' }] };
+            }
+            return { success: false, error: 'unexpected action' };
+          },
+        },
+      });
+
+      const answer = await harness.send('Find the E. coli and pBR322 files in the project');
+
+      expect(answer).toBe('Found ECOLI.gbk and PBR322.gb.');
+      expect(harness.toolCalls.map(call => call.parameters.action)).toEqual(['state', 'find_files', 'list_files']);
+    });
+
+    it('still terminates after two consecutive failed manage_project read rounds', async () => {
+      const harness = createAgentLoopHarness({
+        advertisedTools: ['manage_project'],
+        responses: [
+          openAiToolCall('manage_project', { action: 'find_files', query: '' }),
+          openAiToolCall('manage_project', { action: 'find_files', query: '' }),
+          openAiToolCall('manage_project', { action: 'list_files' }),
+        ],
+        tools: {
+          manage_project: () => ({
+            success: false,
+            error: 'Specify a non-empty query for find_files, or use action="list_files" to list all project files.',
+            errorCode: 'INVALID_PROJECT_INPUT',
+            phase: 'input_validation',
+            sideEffectsOccurred: false,
+          }),
+        },
+      });
+
+      const answer = await harness.send('Find the E. coli and pBR322 files in the project');
+
+      expect(answer).toContain('Tool Execution Failed');
+      expect(harness.toolCalls).toHaveLength(2);
+    });
   });
 
   describe('round budget', () => {

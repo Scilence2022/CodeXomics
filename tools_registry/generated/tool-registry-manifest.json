@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-26T15:22:37.537Z",
-  "registryHash": "54c02af25bb79ff2e186885f60c98ea395609ed251a2b41c295e5a6c0c7ded2d",
+  "generatedAt": "2026-12-27T03:32:27.614Z",
+  "registryHash": "3940556592ccecdf13f0f0b8404d1d3e20c47335be24069e19aa5029b430964d",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -33202,7 +33202,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "Choose one operation. state includes view preferences, active project, path and selection.",
+            "description": "Choose one operation. state includes view preferences, active project, path and selection. Use list_files to enumerate files (query optional); find_files requires a non-empty query substring and updates selection.",
             "enum": [
               "describe_actions",
               "state",
@@ -33342,7 +33342,7 @@
           },
           "query": {
             "type": "string",
-            "description": "File name substring for find_files (select matches), list_files or replace_names. For set_view sets the folder search box, empty clears it."
+            "description": "Non-empty file name substring required for find_files (selects matches) and replace_names; optional filter for list_files (omit query with list_files to list all files). For set_view sets the folder search box, empty clears it."
           },
           "replacement": {
             "type": "string",
@@ -66842,7 +66842,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "Choose one operation. state includes view preferences, active project, path and selection.",
+            "description": "Choose one operation. state includes view preferences, active project, path and selection. Use list_files to enumerate files (query optional); find_files requires a non-empty query substring and updates selection.",
             "enum": [
               "describe_actions",
               "state",
@@ -66982,7 +66982,7 @@
           },
           "query": {
             "type": "string",
-            "description": "File name substring for find_files (select matches), list_files or replace_names. For set_view sets the folder search box, empty clears it."
+            "description": "Non-empty file name substring required for find_files (selects matches) and replace_names; optional filter for list_files (omit query with list_files to list all files). For set_view sets the folder search box, empty clears it."
           },
           "replacement": {
             "type": "string",

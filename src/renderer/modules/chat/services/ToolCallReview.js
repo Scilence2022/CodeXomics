@@ -770,20 +770,23 @@ class ToolCallReview {
     const explicit = protocol?.getExplicitToolEffect?.(toolName);
     if (explicit) return explicit === 'read';
     if (toolName === 'manage_project') {
-      return new Set([
-        'describe_actions',
-        'state',
-        'list_projects',
-        'list_recent',
-        'list_folders',
-        'list_files',
-        'find_files',
-        'properties',
-        'statistics',
-        'validate_files',
-        'check_integrity',
-        'find_duplicates',
-      ]).has(parameters?.action);
+      const readOnlyProjectActions =
+        protocol?.READ_ONLY_PROJECT_ACTIONS ||
+        new Set([
+          'describe_actions',
+          'state',
+          'list_projects',
+          'list_recent',
+          'list_folders',
+          'list_files',
+          'find_files',
+          'properties',
+          'statistics',
+          'validate_files',
+          'check_integrity',
+          'find_duplicates',
+        ]);
+      return readOnlyProjectActions.has(parameters?.action);
     }
 
     const readOnlyPolicyNames = new Set(['search', 'analysis', 'state', 'external_api']);

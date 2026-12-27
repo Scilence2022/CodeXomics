@@ -127,20 +127,35 @@ function describeProjectActions({ operation, offset = 0, limit = 50 }) {
   };
 }
 
+function validationError(message) {
+  return Object.assign(new Error(message), {
+    errorCode: 'INVALID_PROJECT_INPUT',
+    phase: 'input_validation',
+    sideEffectsOccurred: false,
+  });
+}
+
 function validateProjectInput(input) {
-  if (!input || !Object.hasOwn(input, 'action')) throw new Error('A Project Manager action is required');
+  if (!input || !Object.hasOwn(input, 'action')) throw validationError('A Project Manager action is required');
   const { action } = input;
-  if (!parameters.properties.action.enum.includes(action)) throw new Error('Invalid Project Manager action');
+  if (!parameters.properties.action.enum.includes(action)) throw validationError('Invalid Project Manager action');
   const allowed = argumentsByAction[action] || [];
   for (const key of requiredByAction[action] || []) {
     if (!Object.hasOwn(input, key) || (key !== 'replacement' && typeof input[key] === 'string' && !input[key].trim())) {
-      throw new Error(`Specify ${key} for ${action}`);
+      if (action === 'find_files' && key === 'query') {
+        throw validationError(
+          'Specify a non-empty query for find_files, or use action="list_files" to list all project files.'
+        );
+      }
+      throw validationError(`Specify ${key} for ${action}`);
     }
   }
   for (const [key, value] of Object.entries(input)) {
-    if (!Object.hasOwn(parameters.properties, key)) throw new Error(`Unknown Project Manager parameter: ${key}`);
+    if (!Object.hasOwn(parameters.properties, key)) {
+      throw validationError(`Unknown Project Manager parameter: ${key}`);
+    }
     if (key !== 'action' && key !== 'projectId' && !allowed.includes(key)) {
-      throw new Error(key + ' does not apply to ' + action);
+      throw validationError(key + ' does not apply to ' + action);
     }
     const rule = parameters.properties[key];
     const valid =
@@ -149,7 +164,9 @@ function validateProjectInput(input) {
         : rule.type === 'integer'
           ? Number.isSafeInteger(value) && value >= rule.minimum && (rule.maximum == null || value <= rule.maximum)
           : typeof value === rule.type;
-    if (!valid || (rule.enum && !rule.enum.includes(value))) throw new Error(`Invalid Project Manager ${key}`);
+    if (!valid || (rule.enum && !rule.enum.includes(value))) {
+      throw validationError(`Invalid Project Manager ${key}`);
+    }
   }
 }
 
