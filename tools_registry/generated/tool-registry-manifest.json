@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-28T03:34:23.931Z",
-  "registryHash": "cc849e74d53b4a9cc1a00cd481565d30d49d83b90dab99f1ddc1d7ffdf858cae",
+  "generatedAt": "2026-12-28T05:21:22.969Z",
+  "registryHash": "84cbefc29428652a4a7974f4534972a6878f062ab43e26e978afcfcca4375a56",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -33389,7 +33389,15 @@
               "size",
               "type"
             ],
-            "description": "set_view file sorting."
+            "description": "Sort order for list_files, find_files, or set_view. On list_files and find_files this sorts only the returned results without changing the Project Manager UI setting."
+          },
+          "sortDirection": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "description": "Sort direction for list_files, find_files, or set_view. On list_files and find_files this applies only to the returned results without changing the UI setting; when sortBy is modified or size and sortDirection is omitted, defaults to desc (newest or largest first)."
           },
           "showHiddenFiles": {
             "type": "boolean",
@@ -67038,7 +67046,15 @@
               "size",
               "type"
             ],
-            "description": "set_view file sorting."
+            "description": "Sort order for list_files, find_files, or set_view. On list_files and find_files this sorts only the returned results without changing the Project Manager UI setting."
+          },
+          "sortDirection": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "description": "Sort direction for list_files, find_files, or set_view. On list_files and find_files this applies only to the returned results without changing the UI setting; when sortBy is modified or size and sortDirection is omitted, defaults to desc (newest or largest first)."
           },
           "showHiddenFiles": {
             "type": "boolean",

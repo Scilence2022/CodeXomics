@@ -290,4 +290,172 @@ describe('model-facing tool contracts', () => {
     expect(adapter.validateToolCall('set_working_directory', { use_home_directory: true }).valid).toBe(true);
     expect(adapter.validateToolCall('set_working_directory', { use_home_directory: false }).valid).toBe(false);
   });
+
+  it('compacts export_cloning_protocol and design_and_verify_cloning payloads under the 10KB feedback boundary', () => {
+    const { chatManager } = createAgentLoopHarness();
+    const transcript = chatManager.getTranscriptService();
+    const utf8Bytes = str => new TextEncoder().encode(str).length;
+
+    const oligoOrderSheet = [
+      { name: 'thrABC_clone_F', sequence: 'CACGAGGCCCTTTCGTCTTCAAGAATGCGAGTGTTGAAGTTCGG', lengthNt: 44, annealingTmC: 61.1, purification: 'Standard', purpose: 'NEBuilder F' },
+      { name: 'thrABC_clone_R', sequence: 'TGATAAGCTGTCAAACATGAGAATTTACTGATGATTCATCATCAATTTACGCA', lengthNt: 53, annealingTmC: 61.8, purification: 'PAGE', purpose: 'NEBuilder R' },
+      { name: 'ColPCR_F', sequence: 'GGCGACACGGAAATGTTG', lengthNt: 18, annealingTmC: 59.6, purification: 'Standard', purpose: 'Colony PCR' },
+      ...Array.from({ length: 12 }, (_, idx) => ({
+        name: `Seq_Walk_${idx + 1}_F`,
+        sequence: 'ATGCTGTCGGAATGGACGTT',
+        lengthNt: 20,
+        annealingTmC: 60.0,
+        purification: 'Standard',
+        purpose: `Sanger walk primer ${idx + 1}`,
+      })),
+    ];
+
+    // 1. Wrapped export_cloning_protocol payload (as returned via ToolGateway / InternalMCPServer)
+    const rawExport = {
+      success: true,
+      executionStatus: 'success',
+      executedVia: 'ChatManager',
+      _meta: { windowId: 'win_1', genomeName: 'PBR322.gb' },
+      result: {
+        success: true,
+        constructId: 'cst_demo_1',
+        constructName: 'pBR322-thrABC',
+        reportTitle: 'pBR322-thrABC Report',
+        constructLength: 9045,
+        topology: 'circular',
+        method: 'nebuilder',
+        verificationStatus: 'pass',
+        recommendedTaC: 64.1,
+        reportFilePath: '/projects/MC/reports/pBR322-thrABC_cloning_report.md',
+        gelSvgFilePath: '/projects/MC/reports/pBR322-thrABC_gel.svg',
+        oligoCsvFilePath: '/projects/MC/reports/pBR322-thrABC_oligos.csv',
+        openedInTab: true,
+        documentId: 7,
+        stoichiometry: { vectorMassNg: 50, insertMassNg: 107.4 },
+        oligoCount: oligoOrderSheet.length,
+        oligoOrderSheet,
+        steps: Array.from({ length: 4 }, (_, i) => ({
+          stepNumber: i + 1,
+          title: `Step ${i + 1}`,
+          reagents: Array.from({ length: 6 }, (__, j) => `Reagent ${j}: ${'detail '.repeat(25)}`),
+          thermocycler: Array.from({ length: 5 }, (__, j) => `Cycle ${j}: ${'temp '.repeat(25)}`),
+        })),
+        gelPercentage: 1,
+        gelLanes: [{ label: 'Construct', fragments: [7837, 1208], topology: 'linear', bands: new Array(20).fill({ y: 42 }) }],
+        gelSvg: '<svg>' + '<rect width="10" height="10"/>'.repeat(400) + '</svg>',
+        markdown: '# Full Report\n' + 'Section text '.repeat(900),
+        csvOligoSheet: 'Name,Sequence_5_to_3\n' + 'row,ACGT\n'.repeat(200),
+      },
+    };
+
+    const exportMsg = transcript.buildToolResultMessage(
+      { tool: 'export_cloning_protocol', tool_call_id: 'call_exp', success: true, parameters: {}, result: rawExport },
+      'These steps are done.'
+    );
+    expect(utf8Bytes(exportMsg.content)).toBeLessThanOrEqual(10000);
+    const parsedExport = JSON.parse(exportMsg.content);
+    expect(parsedExport.payloadOmitted).toBeUndefined();
+    expect(parsedExport.result.reportFilePath).toBe('/projects/MC/reports/pBR322-thrABC_cloning_report.md');
+    expect(parsedExport.result.oligoCsvFilePath).toBe('/projects/MC/reports/pBR322-thrABC_oligos.csv');
+    expect(parsedExport.result.constructId).toBe('cst_demo_1');
+    expect(parsedExport.result.gelSvg).toBeUndefined();
+    expect(parsedExport.result.markdown).toBeUndefined();
+    expect(parsedExport.result.oligoOrderSheet.some(o => o.name === 'thrABC_clone_F')).toBe(true);
+
+    // 2. Unsaved CSV-only export keeps csvOligoSheet
+    const csvOnly = chatManager.sanitizeResultForLLM(
+      { success: true, constructId: 'cst_demo_1', oligoCount: 2, csvOligoSheet: 'Name,Sequence_5_to_3\nF,ACGT' },
+      'export_cloning_protocol'
+    );
+    expect(csvOnly.csvOligoSheet).toBe('Name,Sequence_5_to_3\nF,ACGT');
+
+    // 3. Large wrapped design_and_verify_cloning result (> 12KB) compacts under 10KB without payloadOmitted
+    const rawDesign = {
+      success: true,
+      executionStatus: 'success',
+      executedVia: 'ChatManager',
+      _meta: { windowId: 'win_1', genomeName: 'PBR322.gb' },
+      result: {
+        success: true,
+        status: 'pass',
+        constructId: 'cst_demo_1',
+        constructName: 'pBR322-thrABC',
+        constructLength: 9045,
+        constructTopology: 'circular',
+        method: 'nebuilder',
+        totalIterations: 6,
+        iterations: Array.from({ length: 6 }, (_, i) => ({
+          iteration: i + 1,
+          method: 'nebuilder',
+          status: 'warn',
+          diagnostics: ['HAIRPIN_3P_CRITICAL'],
+          actionsTaken: ['Adjusted overlap arm length and re-evaluated thermodynamics. '.repeat(4)],
+        })),
+        primers: {
+          forward: { sequence: 'CACGAGGCCCTTTCGTCTTCAAGAATGCGAGTGTTGAAGTTCGG', tm: 61.1, length: 44 },
+          reverse: { sequence: 'TGATAAGCTGTCAAACATGAGAATTTACTGATGATTCATCATCAATTTACGCA', tm: 61.8, length: 53 },
+          recommendedTa: 64.1,
+        },
+        verificationPrimers: {
+          colonyPcrPairs: [
+            {
+              type: 'junction',
+              name: 'Junction_5p',
+              forward: { name: 'ColPCR_F', sequence: 'GGCGACACGGAAATGTTG', tm: 59.6, extraMetrics: 'x'.repeat(200) },
+              reverse: { name: 'ColPCR_R', sequence: 'GATGCTATCCGGGCACTG', tm: 60.1, extraMetrics: 'x'.repeat(200) },
+              expectedAmpliconBp: 588,
+              emptyVectorAmpliconBp: null,
+              clean: true,
+            },
+          ],
+          sangerPrimers: Array.from({ length: 12 }, (_, i) => ({
+            name: `Seq_Walk_${i + 1}_F`,
+            sequence: 'ATGCTGTCGGAATGGACGTT',
+            tm: 60.0,
+            position: 4200 + i * 450,
+            strand: '+',
+            penalty: 0.5,
+            extraDetails: 'detail '.repeat(40),
+          })),
+        },
+        verification: {
+          status: 'pass',
+          passed: true,
+          recommendedDigest: { enzymes: ['EcoRI', 'HindIII'], constructBands: [7837, 1208], emptyVectorBands: [4330, 31] },
+          checks: Array.from({ length: 6 }, (_, i) => ({
+            gate: `G${i + 1}`,
+            name: `Gate ${i + 1}`,
+            status: 'pass',
+            summary: `Gate ${i + 1} passed`,
+            metrics: { verboseBlob: 'm'.repeat(700) },
+          })),
+          diagnostics: Array.from({ length: 6 }, (_, i) => ({
+            code: `WARN_${i + 1}`,
+            severity: 'warn',
+            gate: 'G3',
+            message: `Warning ${i + 1}`,
+            repairHint: 'Long repair hint '.repeat(30),
+          })),
+        },
+      },
+    };
+
+    expect(utf8Bytes(JSON.stringify(rawDesign))).toBeGreaterThan(12000);
+    const designMsg = transcript.buildToolResultMessage(
+      { tool: 'design_and_verify_cloning', tool_call_id: 'call_des', success: true, parameters: {}, result: rawDesign },
+      'These steps are done.'
+    );
+    expect(utf8Bytes(designMsg.content)).toBeLessThanOrEqual(10000);
+    const parsedDesign = JSON.parse(designMsg.content);
+    expect(parsedDesign.payloadOmitted).toBeUndefined();
+    expect(parsedDesign.result.constructId).toBe('cst_demo_1');
+    expect(parsedDesign.result.primers.forward.sequence).toBe('CACGAGGCCCTTTCGTCTTCAAGAATGCGAGTGTTGAAGTTCGG');
+    expect(parsedDesign.result.verification.passed).toBe(true);
+    expect(parsedDesign.result.verification.recommendedDigest.enzymes).toEqual(['EcoRI', 'HindIII']);
+    expect(parsedDesign.result.verificationPrimers.colonyPcrPairs[0].expectedAmpliconBp).toBe(588);
+
+    // 4. Small design_and_verify_cloning payload passes through untouched
+    const smallDesign = { success: true, constructId: 'cst_small', verification: { passed: true, checks: [{ gate: 'G1', metrics: { bp: 500 } }] } };
+    expect(chatManager.sanitizeResultForLLM(smallDesign, 'design_and_verify_cloning')).toEqual(smallDesign);
+  });
 });

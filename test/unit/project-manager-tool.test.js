@@ -89,6 +89,8 @@ describe('Project Manager tool routing', () => {
       {},
       { action: 'eval' },
       { action: 'state', limit: 5, scope: 'selected' },
+      { action: 'state', sortBy: 'modified' },
+      { action: 'list_files', sortDirection: 'newest' },
       { action: 'state', limit: 101 },
       { action: 'add_files', filePaths: ['../relative'] },
       { action: 'window', windowAction: 'quit' },
@@ -542,5 +544,41 @@ describe('Project Manager tool actions on the live GUI model', () => {
     expect(project.hasUnsavedChanges).toBe(true);
     expect((await next).success).toBe(true);
     expect((await ok('state')).unsaved).toBe(true);
+  });
+
+  it('supports read-only sortBy and sortDirection on list_files and find_files without mutating UI view state', async () => {
+    project.files = [
+      { id: 'old', name: 'alpha.md', folder: ['work'], path: '/one/work/alpha.md', size: 100, modified: '2026-01-01T00:00:00.000Z' },
+      { id: 'mid', name: 'beta.md', folder: ['work'], path: '/one/work/beta.md', size: 500, modified: '2026-06-01T00:00:00.000Z' },
+      { id: 'new', name: 'gamma.md', folder: ['work'], path: '/one/work/gamma.md', size: 200, modified: '2026-12-01T00:00:00.000Z' },
+    ];
+    m.sortBy = 'name';
+    m.sortDirection = 'asc';
+
+    // Default direction for modified and size is desc (newest / largest first)
+    const byModified = await ok('list_files', { folder: 'work', sortBy: 'modified' });
+    expect(byModified.items.map(f => f.id)).toEqual(['new', 'mid', 'old']);
+
+    const byModifiedAsc = await ok('list_files', { folder: 'work', sortBy: 'modified', sortDirection: 'asc' });
+    expect(byModifiedAsc.items.map(f => f.id)).toEqual(['old', 'mid', 'new']);
+
+    const bySize = await ok('list_files', { folder: 'work', sortBy: 'size' });
+    expect(bySize.items.map(f => f.id)).toEqual(['mid', 'new', 'old']);
+
+    const foundByModified = await ok('find_files', { folder: 'work', query: '.md', sortBy: 'modified' });
+    expect(foundByModified.items.map(f => f.id)).toEqual(['new', 'mid', 'old']);
+
+    // UI sort preferences must remain unchanged after read-only list/find calls
+    expect(m.sortBy).toBe('name');
+    expect(m.sortDirection).toBe('asc');
+    expect((await ok('state')).settings).toMatchObject({ sortBy: 'name', sortDirection: 'asc' });
+
+    // set_view can explicitly persist sortDirection
+    expect((await ok('set_view', { sortBy: 'modified', sortDirection: 'desc' })).settings).toMatchObject({
+      sortBy: 'modified',
+      sortDirection: 'desc',
+    });
+    expect(m.sortBy).toBe('modified');
+    expect(m.sortDirection).toBe('desc');
   });
 });

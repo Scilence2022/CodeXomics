@@ -5853,6 +5853,247 @@ class ChatManager {
    * @param {string} toolName - Name of the tool that generated the result
    * @returns {Object} Sanitized result suitable for LLM context
    */
+  _measureUtf8JsonBytes(value) {
+    try {
+      const json = JSON.stringify(value);
+      return json ? new TextEncoder().encode(json).length : 0;
+    } catch {
+      return Infinity;
+    }
+  }
+
+  _sanitizeExportCloningProtocolForLLM(rawPayload, budgetBytes = 8200) {
+    if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
+      return rawPayload;
+    }
+    const payload = { ...rawPayload };
+    const omitted = [];
+
+    // Raw SVG XML is never needed inline in LLM context.
+    if (typeof payload.gelSvg === 'string') {
+      if (payload.gelSvg.length > 0) {
+        payload.gelSvgLength = payload.gelSvg.length;
+        omitted.push('gelSvg');
+      }
+      delete payload.gelSvg;
+    }
+
+    // When the report has been persisted to disk, keep file paths and structured
+    // metadata rather than inlining the full Markdown/CSV blobs that blow past
+    // the 10 KB tool feedback limit.
+    if (payload.reportFilePath) {
+      if (typeof payload.markdown === 'string') {
+        payload.markdownLength = payload.markdown.length;
+        delete payload.markdown;
+        omitted.push('markdown');
+      }
+      if (typeof payload.csvOligoSheet === 'string' && Array.isArray(payload.oligoOrderSheet)) {
+        delete payload.csvOligoSheet;
+        omitted.push('csvOligoSheet');
+      }
+    } else {
+      if (typeof payload.markdown === 'string') {
+        payload.markdown = payload.markdown.replace(
+          /data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+/g,
+          '[inline-gel-svg-omitted]'
+        );
+      }
+      if (typeof payload.csvOligoSheet === 'string' && Array.isArray(payload.oligoOrderSheet)) {
+        delete payload.csvOligoSheet;
+        omitted.push('csvOligoSheet');
+      }
+    }
+
+    if (Array.isArray(payload.gelLanes)) {
+      payload.gelLanes = payload.gelLanes.map(lane => ({
+        label: lane?.label,
+        fragments: lane?.fragments,
+        ...(lane?.topology ? { topology: lane.topology } : {}),
+      }));
+    }
+
+    if (Array.isArray(payload.oligoOrderSheet)) {
+      payload.oligoOrderSheet = payload.oligoOrderSheet.map(row => ({
+        name: row?.name,
+        sequence: row?.sequence,
+        lengthNt: row?.lengthNt,
+        ...(row?.annealingTmC != null ? { annealingTmC: row.annealingTmC } : {}),
+        ...(row?.purification ? { purification: row.purification } : {}),
+        ...(row?.purpose ? { purpose: row.purpose } : {}),
+      }));
+    }
+
+    if (omitted.length > 0) {
+      payload._omittedInlineFields = omitted;
+      payload._contentNote = payload.reportFilePath
+        ? 'Full Markdown report, gel SVG, and oligo CSV were saved to disk (see reportFilePath, gelSvgFilePath, oligoCsvFilePath). Use read_document on reportFilePath only if verbatim text is needed.'
+        : 'Large inline blobs were omitted to stay within the model feedback budget.';
+    }
+
+    // Progressive compaction if still above the LLM feedback budget.
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.steps)) {
+      payload.steps = payload.steps.map(step => ({
+        stepNumber: step?.stepNumber,
+        title: step?.title,
+        ...(step?.protocolId ? { protocolId: step.protocolId } : {}),
+      }));
+    }
+
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && typeof payload.markdown === 'string') {
+      const originalLen = payload.markdown.length;
+      const overhead = this._measureUtf8JsonBytes({ ...payload, markdown: '' });
+      const available = Math.max(0, budgetBytes - overhead - 160);
+      if (available < 300) {
+        payload.markdownLength = originalLen;
+        delete payload.markdown;
+        if (!omitted.includes('markdown')) omitted.push('markdown');
+        payload._omittedInlineFields = omitted;
+      } else {
+        payload.markdown =
+          payload.markdown.slice(0, available) + `\n...[truncated ${originalLen - available} chars]`;
+        payload.markdownLength = originalLen;
+      }
+    }
+
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.oligoOrderSheet)) {
+      const isSanger = row => /sanger|walk|seq_/i.test(`${row?.name || ''} ${row?.purpose || ''}`);
+      const primary = payload.oligoOrderSheet.filter(row => !isSanger(row));
+      const sanger = payload.oligoOrderSheet.filter(isSanger);
+      if (sanger.length > 2) {
+        payload.oligoOrderSheet = [...primary, sanger[0], sanger[sanger.length - 1]];
+        payload.sangerOligoSummary = {
+          totalSangerOligos: sanger.length,
+          shown: 2,
+          note: payload.oligoCsvFilePath
+            ? `Full ${sanger.length} Sanger walk oligos are saved in oligoCsvFilePath.`
+            : `Showing first and last of ${sanger.length} Sanger walk oligos.`,
+        };
+      }
+    }
+
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.warnings) && payload.warnings.length > 5) {
+      payload.warnings = payload.warnings.slice(0, 5);
+    }
+
+    return payload;
+  }
+
+  _sanitizeDesignAndVerifyCloningForLLM(rawPayload, budgetBytes = 8200) {
+    if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
+      return rawPayload;
+    }
+    if (this._measureUtf8JsonBytes(rawPayload) <= budgetBytes) {
+      return rawPayload;
+    }
+
+    const payload = { ...rawPayload };
+
+    // 1. Compact verification gate check objects while preserving status, diagnostics, and recommendedDigest.
+    if (payload.verification && typeof payload.verification === 'object') {
+      const v = { ...payload.verification };
+      if (Array.isArray(v.checks)) {
+        v.checks = v.checks.map(check => ({
+          gate: check?.gate,
+          name: check?.name,
+          status: check?.status,
+          ...(check?.summary ? { summary: check.summary } : {}),
+        }));
+      }
+      payload.verification = v;
+    }
+
+    // 2. Compact verificationPrimers (keep colony PCR pairs; trim long Sanger walk arrays).
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && payload.verificationPrimers && typeof payload.verificationPrimers === 'object') {
+      const vp = { ...payload.verificationPrimers };
+      if (Array.isArray(vp.colonyPcrPairs)) {
+        vp.colonyPcrPairs = vp.colonyPcrPairs.map(pair => ({
+          type: pair?.type,
+          name: pair?.name,
+          forward: pair?.forward
+            ? { name: pair.forward.name, sequence: pair.forward.sequence, tm: pair.forward.tm }
+            : null,
+          reverse: pair?.reverse
+            ? { name: pair.reverse.name, sequence: pair.reverse.sequence, tm: pair.reverse.tm }
+            : null,
+          expectedAmpliconBp: pair?.expectedAmpliconBp,
+          ...(pair?.emptyVectorAmpliconBp != null ? { emptyVectorAmpliconBp: pair.emptyVectorAmpliconBp } : {}),
+          ...(pair?.clean != null ? { clean: pair.clean } : {}),
+        }));
+      }
+      if (Array.isArray(vp.sangerPrimers) && vp.sangerPrimers.length > 4) {
+        const all = vp.sangerPrimers;
+        vp.sangerPrimerCount = all.length;
+        vp.sangerPrimers = [all[0], all[all.length - 1]].map(p => ({
+          name: p?.name,
+          sequence: p?.sequence,
+          tm: p?.tm,
+          position: p?.position,
+          strand: p?.strand,
+        }));
+        vp.sangerPrimersNote = `Showing first and last of ${all.length} Sanger walk primers; export_cloning_protocol writes all oligos to CSV.`;
+      }
+      payload.verificationPrimers = vp;
+    }
+
+    // 3. Compact iteration history.
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.iterations)) {
+      const iters = payload.iterations.map(it => ({
+        iteration: it?.iteration,
+        method: it?.method,
+        status: it?.status,
+        diagnostics: Array.isArray(it?.diagnostics) ? it.diagnostics.slice(0, 6) : it?.diagnostics,
+        actionsTaken: Array.isArray(it?.actionsTaken)
+          ? it.actionsTaken.slice(0, 3).map(a => (typeof a === 'string' && a.length > 120 ? a.slice(0, 120) + '...' : a))
+          : it?.actionsTaken,
+      }));
+      payload.iterations = iters.length > 6 ? [iters[0], ...iters.slice(-4)] : iters;
+    }
+
+    // 4. Compact verification diagnostics (drop verbose repairHint/details).
+    if (
+      this._measureUtf8JsonBytes(payload) > budgetBytes &&
+      payload.verification &&
+      Array.isArray(payload.verification.diagnostics)
+    ) {
+      payload.verification = {
+        ...payload.verification,
+        diagnostics: payload.verification.diagnostics.slice(0, 10).map(d => ({
+          code: d?.code,
+          severity: d?.severity,
+          gate: d?.gate,
+          message: typeof d?.message === 'string' && d.message.length > 180 ? d.message.slice(0, 180) + '...' : d?.message,
+        })),
+      };
+    }
+
+    // 5. Compact multi-part partPrimers if present.
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.partPrimers)) {
+      payload.partPrimers = payload.partPrimers.map(pp => ({
+        part: pp?.part,
+        forward: pp?.forward ? { sequence: pp.forward.sequence, length: pp.forward.length, tm: pp.forward.tm } : null,
+        reverse: pp?.reverse ? { sequence: pp.reverse.sequence, length: pp.reverse.length, tm: pp.reverse.tm } : null,
+      }));
+    }
+
+    // 6. Final fallback: summarize domestication / verificationPrimers if still above budget.
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.domestication) && payload.domestication.length > 3) {
+      payload.domestication = {
+        editCount: payload.domestication.length,
+        sample: payload.domestication.slice(0, 3),
+      };
+    }
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && payload.verificationPrimers) {
+      payload.verificationPrimers = {
+        colonyPcrPairCount: payload.verificationPrimers.colonyPcrPairs?.length || 0,
+        sangerPrimerCount:
+          payload.verificationPrimers.sangerPrimerCount || payload.verificationPrimers.sangerPrimers?.length || 0,
+        note: 'Detailed verification primers omitted to fit context budget; use export_cloning_protocol or design_verification_primers.',
+      };
+    }
+
+    return payload;
+  }
+
   sanitizeResultForLLM(result, toolName) {
     if (!result || typeof result !== 'object') {
       return result;
@@ -6014,6 +6255,27 @@ class ChatManager {
           sanitized.schema = compact;
           sanitized._schemaNormalized =
             'Descriptions stripped to reduce context size. Use get_track_settings for live values.';
+        }
+        break;
+      }
+
+      case 'export_cloning_protocol':
+      case 'design_and_verify_cloning': {
+        const isEnvelope =
+          sanitized.result &&
+          typeof sanitized.result === 'object' &&
+          !Array.isArray(sanitized.result) &&
+          Boolean(sanitized.executedVia || sanitized._meta);
+        const inner = isEnvelope ? sanitized.result : sanitized;
+        const budget = isEnvelope ? 8000 : 8200;
+        const compacted =
+          toolName === 'export_cloning_protocol'
+            ? this._sanitizeExportCloningProtocolForLLM(inner, budget)
+            : this._sanitizeDesignAndVerifyCloningForLLM(inner, budget);
+        if (isEnvelope) {
+          sanitized.result = compacted;
+        } else {
+          return compacted;
         }
         break;
       }
