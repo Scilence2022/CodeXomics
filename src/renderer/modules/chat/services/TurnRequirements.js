@@ -148,6 +148,7 @@ class TurnRequirements {
       (ChatRequestLanguage.panelPlacementRequests(originalMessage).length > 0 ||
         chat.getRequestedGelOperation(message) ||
         ChatRequestLanguage.isRestrictionDisplayAction(originalMessage) ||
+        this.experimentAction(message) ||
         this.reviewSubmissionEffect(message))
     ) {
       return true;
@@ -159,6 +160,23 @@ class TurnRequirements {
       (!knowledgeAction || (genomicsOrAppContext && !conceptualKnowledgeRequest)) &&
       !clarification
     );
+  }
+
+  static experimentAction(message) {
+    const text = message.replace(/^(?:please\s+|请帮我|请|帮我)?(?:在[^，。！？\n]{0,36}?项目\s*[\w-]*\s*(?:中|里)?)?/, '');
+    if (!/实验(?:记录|报告)|\bexperiment\s+(?:records?|reports?)\b/.test(text)) return null;
+    if (/^(?:create|open|add|edit|update)\s+(?:an?\s+|the\s+)?(?:project|file|folder)\b|^(?:新建|创建|打开)(?:项目|文件)/.test(text)) {
+      return null;
+    }
+    if (/^(?:创建|新建|添加|(?:create|add)\b)/.test(text)) return 'create_experiment';
+    if (/^(?:更新|修改|编辑|(?:revise|edit|update)\b)/.test(text)) return 'revise_experiment';
+    if (/^(?:提交|送审|submit\b)/.test(text) && /审核|送审|\breview\b/.test(text)) return 'submit_experiment_review';
+    if (/^(?:导出|export\b)/.test(text)) return 'export_experiment_report';
+    if (/^(?:打开|open\b)/.test(text)) return 'open_experiment';
+    if (/^(?:搜索|查找|列出|查看|(?:find|search|list|show|view)\b)/.test(text)) {
+      return /历史|\bhistory\b/.test(text) ? 'experiment_history' : 'list_experiments';
+    }
+    return null;
   }
 
   static reviewSubmissionEffect(message) {
@@ -411,6 +429,11 @@ class TurnRequirements {
       count: chat.getRequestedExecutionCountFallback(text, repeatToolName),
     });
 
+    const experiment = this.experimentAction(message);
+    if (experiment) {
+      return requirement(experiment, (name, record) => name === 'manage_project' &&
+        (record?.normalizedParameters || record?.parameters)?.action === experiment, 'manage_project');
+    }
     const workspaceTool = ChatRequestLanguage.workspaceAction(actionText);
     if (workspaceTool === 'toggle_track' && ChatRequestLanguage.isRestrictionDisplayAction(actionText)) {
       return requirement(
@@ -829,14 +852,16 @@ class TurnRequirements {
       if (fileSearch || folderSearch || projectSearch) {
         const actions = fileSearch ? ['list_files', 'find_files'] : folderSearch ? ['list_folders'] : ['list_projects'];
         if (fileSearch && /\bduplicates?\b|重复文件/.test(message)) actions.push('find_duplicates');
-        if (projectSearch && !fileSearch && !folderSearch && /\brecent\b|最近/.test(message))
+        if (projectSearch && !fileSearch && !folderSearch && /\brecent\b|最近/.test(message)) {
           actions.push('list_recent');
+        }
         const target = fileSearch ? 'file' : folderSearch ? 'folder' : 'project';
         return requirement(
           'search',
           (name, record) => {
-            if (name !== 'manage_project')
+            if (name !== 'manage_project') {
               return searchVerbTool(name) && name.split('_').some(part => part === target || part === target + 's');
+            }
             const args = record?.normalizedParameters || record?.parameters;
             if (!actions.includes(args?.action)) return false;
             if (args.action === 'find_files' && !String(args.query || '').trim()) return false;

@@ -31,6 +31,8 @@ describe('Project Manager tool routing', () => {
       'Create a subfolder',
       '预览选中的文件',
       'List visible files',
+      '查看实验记录',
+      'List experiments',
     ]) {
       expect(builtIns.analyzeBuiltInToolRelevance(query).map(t => t.name)).toContain('manage_project');
     }
@@ -54,6 +56,22 @@ describe('Project Manager tool routing', () => {
     }
   });
 
+  it('limits experiment discovery to metadata and requires an exact target for writes', () => {
+    const chat = Object.create(ChatManager.prototype);
+    for (const action of ['list_experiments', 'experiment_history', 'list_experiment_protocols']) {
+      expect(chat.isReadOnlyToolForInformationalRequest('manage_project', { action })).toBe(true);
+    }
+    for (const action of ['create_experiment', 'revise_experiment', 'submit_experiment_review', 'export_experiment_report']) {
+      expect(chat.isReadOnlyToolForInformationalRequest('manage_project', { action })).toBe(false);
+    }
+    const input = { action: 'revise_experiment', projectId: 'p', experimentId: 'e', experimentVersion: 1 };
+    expect(() => validateProjectInput({ ...input, review: 'Approved' })).toThrow();
+    expect(() => validateProjectInput({ ...input, experimentVersion: 0 })).toThrow();
+    expect(() => validateProjectInput({ ...input, title: 'x'.repeat(161) })).toThrow();
+    expect(() => validateProjectInput({ ...input, protocolIds: ['x', 'x'] })).toThrow();
+    expect(() => validateProjectInput({ ...input, action: 'experiment_history', results: 'draft' })).toThrow();
+  });
+
   it('describes every registered action without touching a window and enforces the advertised inputs', async () => {
     const describe = options => dispatchProjectTool({}, null, { action: 'describe_actions', ...options });
     const first = await describe({ limit: 20 });
@@ -65,7 +83,7 @@ describe('Project Manager tool routing', () => {
       const input = { action };
       for (const key of required) {
         const { type, enum: values } = projectTool.parameters.properties[key];
-        input[key] = values?.[0] ?? (type === 'array' ? ['a'] : 'a');
+        input[key] = values?.[0] ?? (type === 'integer' ? 1 : type === 'array' ? ['a'] : 'a');
       }
       expect(() => validateProjectInput(input)).not.toThrow();
       for (const key of required) {

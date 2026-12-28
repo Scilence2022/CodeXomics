@@ -112,3 +112,47 @@ it('filters project references and requires a reviewer for a decision', async ()
   ui.open();
   expect(ui.dialog.textContent).toContain('Request changes');
 });
+
+it('rejects unknown references, stale edits and failed persistence without overwriting records', async () => {
+  ui.close();
+  const create = { action: 'create_experiment', projectId: 'p', title: 'Entry', category: 'Survey' };
+  await expect(ui.handleAction({ ...create, fileIds: ['missing'] })).rejects.toThrow(/reference/);
+  await expect(ui.handleAction({ ...create, protocolIds: ['missing'] })).rejects.toThrow(/reference/);
+  expect(manager.persistProjectEdit).not.toHaveBeenCalled();
+  const saved = await ui.handleAction({ ...create, protocolIds: ['ref'], fileIds: ['f'], results: 'private' });
+  const version = { projectId: 'p', experimentId: saved.experimentId, experimentVersion: 1 };
+  const revise = { ...version, action: 'revise_experiment', title: 'Revised' };
+  manager.persistProjectEdit.mockResolvedValueOnce(false);
+  await expect(ui.handleAction(revise)).rejects.toThrow(/save/);
+  expect(project.experimentRecords).toHaveLength(1);
+  await ui.handleAction(revise);
+  await expect(ui.handleAction(revise)).rejects.toThrow(/Version changed/);
+  await expect(ui.handleAction({ ...version, action: 'submit_experiment_review' })).rejects.toThrow(/Version changed/);
+  const history = await ui.handleAction(
+    { projectId: 'p', action: 'experiment_history', experimentId: saved.experimentId },
+    values => values
+  );
+  expect(JSON.stringify(saved)).not.toContain('private');
+  expect(history).toHaveLength(2);
+  expect(project.experimentRecords[1].results).toBe('private');
+  expect(project.experimentRecords[1].protocols[0]).not.toHaveProperty('body');
+});
+
+it('does not claim success when the user cancels report export', async () => {
+  ui.close();
+  const saved = await ui.handleAction({
+    action: 'create_experiment',
+    projectId: 'p',
+    title: 'Entry',
+    category: 'Survey',
+  });
+  vi.stubGlobal('electronAPI', { saveFile: vi.fn().mockResolvedValue({ canceled: true }) });
+  await expect(
+    ui.handleAction({
+      action: 'export_experiment_report',
+      projectId: 'p',
+      experimentId: saved.experimentId,
+      experimentVersion: 1,
+    })
+  ).rejects.toThrow(/cancelled/);
+});

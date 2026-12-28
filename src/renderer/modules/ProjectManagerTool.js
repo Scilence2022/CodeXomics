@@ -288,6 +288,15 @@ class ProjectManagerTool {
       this.required(projectId, 'projectId');
     }
     switch (action) {
+      case 'list_experiments':
+      case 'experiment_history':
+      case 'list_experiment_protocols':
+      case 'create_experiment':
+      case 'revise_experiment':
+      case 'open_experiment':
+      case 'submit_experiment_review':
+      case 'export_experiment_report':
+        return m.experiments.handleAction(input, this.page.bind(this));
       case 'properties':
         return { project: this.projectInfo(project) };
       case 'close_project':

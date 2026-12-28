@@ -10,7 +10,14 @@ const { name, description, parameters } = require('../../tools_registry/generate
 // or silently fall back to the user's current selection.
 const page = ['offset', 'limit'];
 const files = ['fileIds'];
+const experimentFields = ['title', 'category', 'objective', 'results', 'protocolIds', 'fileIds'];
+const experimentTarget = ['projectId', 'experimentId', 'experimentVersion'];
 const argumentsByAction = {
+  list_experiments: [...page, 'query'],
+  experiment_history: page,
+  list_experiment_protocols: page,
+  create_experiment: experimentFields,
+  revise_experiment: experimentFields,
   describe_actions: ['operation', ...page],
   state: page,
   list_projects: page,
@@ -77,6 +84,14 @@ const argumentsByAction = {
 // Keep discovery and preflight validation on the same contract. An omitted
 // fileIds is permitted only where a command can use the live selection.
 const requiredByAction = {
+  list_experiments: ['projectId'],
+  list_experiment_protocols: ['projectId'],
+  experiment_history: ['projectId', 'experimentId'],
+  create_experiment: ['projectId', 'title', 'category'],
+  revise_experiment: experimentTarget,
+  open_experiment: experimentTarget,
+  submit_experiment_review: experimentTarget,
+  export_experiment_report: experimentTarget,
   create_project: ['name'],
   open_project: ['filePath'],
   select_project: ['projectId'],
@@ -179,10 +194,16 @@ function validateProjectInput(input) {
     if (!Object.hasOwn(parameters.properties, key)) {
       throw validationError(`Unknown Project Manager parameter: ${key}`);
     }
-    if (key !== 'action' && key !== 'projectId' && !allowed.includes(key)) {
+    if (key !== 'action' && key !== 'projectId' && !allowed.includes(key) && !requiredByAction[action]?.includes(key)) {
       throw validationError(key + ' does not apply to ' + action);
     }
     const rule = fieldForAction(action, key);
+    if (rule.maxLength && typeof value === 'string' && value.length > rule.maxLength) {
+      throw validationError('Exceeded maximum length for ' + key);
+    }
+    if (key === 'protocolIds' && Array.isArray(value) && new Set(value).size !== value.length) {
+      throw validationError('Specify distinct protocolIds');
+    }
     if (key === 'fileIds' && Array.isArray(value)) {
       if (rule.maxItems === 1 && value.length !== 1) {
         throw validationError(

@@ -1,5 +1,5 @@
 name: manage_project
-version: '1.1.0'
+version: '1.2.0'
 category: utility
 description: >-
   Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files.
@@ -13,12 +13,23 @@ description: >-
   save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references,
   not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants
   file content returned to AI. Use open_file to request the viewer.
+  For experiment records use list_experiments (latest metadata, optional query), experiment_history or
+  list_experiment_protocols. Use exact projectId and experimentId. create_experiment requires title and category.
+  revise_experiment appends a new unreviewed version, retaining omitted fields. Supply experimentVersion for revisions,
+  open_experiment, submit_experiment_review (opens manual review, never approves) and export_experiment_report
+  (local text report via Save dialog). Use only user-provided record content. No experiment execution.
   launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.
 keywords:
   [
     project,
     projects,
     project manager,
+    experiments,
+    experiment records,
+    experiment report,
+    实验记录,
+    实验审核,
+    实验报告,
     folder,
     subfolder,
     workspace files,
@@ -58,6 +69,14 @@ parameters:
         - state
         - list_projects
         - list_recent
+        - list_experiments
+        - experiment_history
+        - list_experiment_protocols
+        - create_experiment
+        - revise_experiment
+        - open_experiment
+        - submit_experiment_review
+        - export_experiment_report
         - clear_recent
         - create_project
         - open_project
@@ -117,6 +136,18 @@ parameters:
         - help
         - draft_feedback
         - draft_issue
+    experimentId: { type: string, description: 'Exact record ID from list_experiments.' }
+    experimentVersion: { type: integer, minimum: 1, description: 'Exact version from list_experiments or experiment_history. Use the latest for edits and review.' }
+    title: { type: string, maxLength: 160, description: 'Experiment record title.' }
+    category: { type: string, maxLength: 160, description: 'User-defined record category.' }
+    objective: { type: string, maxLength: 2000, description: 'User-supplied record objective.' }
+    results: { type: string, maxLength: 32000, description: 'Existing user-provided text or TSV summary. Saved with the project.' }
+    protocolIds:
+      type: array
+      items: { type: string }
+      minItems: 1
+      uniqueItems: true
+      description: 'Exact IDs from list_experiment_protocols. Replaces the protocol selection.'
     operation:
       {
         type: string,

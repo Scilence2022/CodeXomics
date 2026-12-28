@@ -58,6 +58,24 @@ describe('ChatManager bounded model-turn recovery', () => {
     expect(decision.action).toBe('complete');
   });
 
+  it('matches experiment record requests to the specific project operation', () => {
+    const manager = Object.create(ChatManager.prototype);
+    for (const [prompt, action] of [
+      ['在项目 alpha 创建实验记录 Survey A', 'create_experiment'],
+      ['查找当前项目的实验记录', 'list_experiments'],
+      ['Submit the experiment record for review', 'submit_experiment_review'],
+      ['Export the experiment report', 'export_experiment_report'],
+      ['查看实验记录的历史版本', 'experiment_history'],
+    ]) {
+      expect(manager.requestRequiresToolExecution(prompt), prompt).toBe(true);
+      const effect = manager.getRequestClauseEffectRequirement(prompt);
+      expect(effect.matcher('manage_project', { parameters: { action } }), prompt).toBe(true);
+      expect(effect.matcher('manage_project', { parameters: { action: 'list_projects' } })).toBe(false);
+    }
+    expect(manager.requestRequiresToolExecution('How do I create an experiment record?')).toBe(false);
+    expect(manager.requestRequiresToolExecution('不要创建实验记录')).toBe(false);
+  });
+
   it('does not classify generic knowledge prompts as app actions', () => {
     const manager = Object.create(ChatManager.prototype);
 
