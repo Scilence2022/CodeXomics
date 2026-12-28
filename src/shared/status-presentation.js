@@ -43,6 +43,7 @@ class StatusPresentation {
     }),
     toolError: Object.freeze({
       invalid_project_input: 'Invalid project input',
+      file_load_not_authorized: 'Tool not authorized to load files',
       unsupported_document_format: 'Unsupported document format',
       scope_target_missing: 'Scope target rejected',
       context_consistency_failed: 'Data context consistency check failed',

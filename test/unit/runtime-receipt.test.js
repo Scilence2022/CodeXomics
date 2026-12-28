@@ -191,6 +191,31 @@ describe('local runtime receipt contract', () => {
     expect(JSON.stringify(events)).not.toContain('private-');
   });
 
+  it('labels file authorization errors only for the exact verified caller and drops private details', () => {
+    const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
+    const source = { dynamicTools: { toolsByName: new Map([['neutral_tool', {}]]) } };
+    const error = 'Unsupported file-loading tool: neutral_tool';
+    receipt.ledger(
+      [
+        { tool: 'neutral_tool', status: 'failed', error },
+        { tool: 'neutral_tool', status: 'failed', error: error + '/private-marker' },
+        { tool: 'neutral_tool', status: 'failed', error: 'Unsupported file-loading tool: other' },
+        { tool: 'unknown_tool', status: 'failed', error: 'Unsupported file-loading tool: unknown_tool' },
+        { tool: 'neutral_tool', status: 'completed', error },
+      ],
+      source
+    );
+    const records = receipt.snapshot().records;
+    expect(records.map(record => record.errorCategory)).toEqual([
+      'file_load_not_authorized',
+      'unknown',
+      'unknown',
+      'unknown',
+      null,
+    ]);
+    expect(JSON.stringify(records)).not.toMatch(/private-marker|Unsupported file-loading tool/);
+  });
+
   it('classifies only the exact known document reader error and retains no exception payload', () => {
     const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
     const source = {

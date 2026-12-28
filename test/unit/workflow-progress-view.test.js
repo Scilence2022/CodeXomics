@@ -228,9 +228,10 @@ describe('Workflow receipt view', () => {
     receipt = makeReceipt({
       status: 'unknown',
       stopCode: 'requested_action_unverified',
-      totals: { completed: 2, failed: 1 },
+      totals: { completed: 2, failed: 2 },
       records: [
         { name: 'neutral_tool', domain: 'chatbox', status: 'completed', round: 1 },
+        { name: 'neutral_tool', status: 'failed', errorCategory: 'file_load_not_authorized', round: 2 },
         {
           name: 'read_document',
           domain: 'chatbox',
@@ -250,6 +251,7 @@ describe('Workflow receipt view', () => {
     expect(panel.textContent).toContain('Requested action completion not verified');
     expect(panel.textContent).toContain('Tool reported success: 2');
     expect(panel.textContent).toContain('neutral_tool · Tool reported success');
+    expect(panel.textContent).toContain('Error category: Tool not authorized to load files');
     expect(panel.textContent).toContain('Error category: Unsupported document format');
     expect(panel.textContent).toContain(
       'Tool-reported success is not requested action completion. Termination does not establish rollback.'
