@@ -204,10 +204,144 @@ class CloningService {
     };
   }
 
+  _recommendPcrGelConfig(ampliconLengthBp) {
+    const len = Number(ampliconLengthBp) || 0;
+    const gelPercentage = len > 0 && len < 300 ? 2.0 : len < 800 ? 1.5 : len <= 4000 ? 1.0 : 0.8;
+    const ladderType = len > 0 && len <= 1200 ? '100bp' : '1kb';
+    return { gelPercentage, ladderType };
+  }
+
+  _buildPcrVerificationReport(product, primerEntries, resolvedProtocols = null) {
+    const len = product?.sequence?.length || 0;
+    const gcMatches = (product?.sequence || '').match(/[GC]/gi) || [];
+    const gcPct = len ? Number(((gcMatches.length / len) * 100).toFixed(1)) : 0;
+    const offTargets = Number(product?.offTargetAmplicons) || 0;
+    const selfPriming = Number(product?.selfPrimingAmplicons) || 0;
+    const ampliconCount = Number(product?.ampliconCount) || 1;
+    const thermo = product?.thermodynamics || {};
+    const checks = [];
+    const diagnostics = [];
+
+    // G1: Amplicon Integrity
+    checks.push({
+      gate: 'G1_amplicon_integrity',
+      name: 'Amplicon Size & Sequence Integrity',
+      status: len > 0 ? 'pass' : 'fail',
+      summary: `${len} bp linear amplicon (GC ${gcPct}%, ${(product?.features || []).length} preserved feature(s))`,
+    });
+
+    // G2: PCR Specificity
+    const specStatus = offTargets > 0 || selfPriming > 0 ? 'warn' : 'pass';
+    checks.push({
+      gate: 'G2_pcr_specificity',
+      name: 'In-Silico PCR Specificity',
+      status: specStatus,
+      summary:
+        specStatus === 'pass'
+          ? `Unique ${len} bp amplicon (${ampliconCount} product, 0 off-target, 0 self-priming)`
+          : `${ampliconCount} product(s): ${offTargets} off-target, ${selfPriming} self-priming amplicon(s)`,
+    });
+    if (offTargets > 0) {
+      diagnostics.push({
+        gate: 'G2_pcr_specificity',
+        severity: 'warn',
+        code: 'PCR_OFF_TARGET_AMPLICON',
+        message: `Detected ${offTargets} additional off-target PCR amplicon(s) on the template.`,
+        hint: 'Raise annealing temperature (touchdown PCR), use high-fidelity hot-start polymerase, or redesign primers in a unique flanking region.',
+      });
+    }
+    if (selfPriming > 0) {
+      diagnostics.push({
+        gate: 'G2_pcr_specificity',
+        severity: 'warn',
+        code: 'PCR_SELF_PRIMING_AMPLICON',
+        message: `Detected ${selfPriming} single-primer self-priming amplicon(s).`,
+        hint: 'Shift primer binding site to eliminate inverted-repeat self-priming.',
+      });
+    }
+
+    // G3: Primer Thermodynamics & Dimer QC
+    const tmDiff = Number.isFinite(Number(thermo.tmDifference)) ? Number(thermo.tmDifference) : null;
+    const fwdHp = thermo.forwardHairpin || null;
+    const revHp = thermo.reverseHairpin || null;
+    const hd = thermo.heteroDimer || null;
+    let g3Status = 'pass';
+    if (tmDiff !== null && tmDiff > 4.0) {
+      g3Status = 'warn';
+      diagnostics.push({
+        gate: 'G3_primer_thermodynamics',
+        severity: 'warn',
+        code: 'PRIMER_TM_MISMATCH',
+        message: `Forward/reverse annealing Tm difference is ${tmDiff.toFixed(1)} °C (> 4.0 °C).`,
+        hint: 'Adjust primer lengths to bring ΔTm within ≤ 3 °C or run a gradient PCR.',
+      });
+    }
+    if (hd?.flagged) {
+      g3Status = hd.involves3Prime ? 'fail' : 'warn';
+      diagnostics.push({
+        gate: 'G3_primer_thermodynamics',
+        severity: hd.involves3Prime ? 'fail' : 'warn',
+        code: 'PRIMER_HETERO_DIMER',
+        message: `Predicted hetero-dimer ΔG = ${hd.deltaG} kcal/mol (3'-end involved: ${Boolean(hd.involves3Prime)}).`,
+        hint: 'Redesign one primer by shifting 2–5 nt to eliminate 3′-end complementarity.',
+      });
+    }
+    for (const [label, hp] of [
+      ['Forward', fwdHp],
+      ['Reverse', revHp],
+    ]) {
+      if (hp?.flagged) {
+        if (g3Status === 'pass') g3Status = 'warn';
+        diagnostics.push({
+          gate: 'G3_primer_thermodynamics',
+          severity: 'warn',
+          code: 'PRIMER_HAIRPIN_RISK',
+          message: `${label} primer hairpin ΔG = ${hp.deltaG} kcal/mol (3'-end involved: ${Boolean(hp.involves3Prime)}).`,
+          hint: 'Use hot-start polymerase / higher annealing temp or adjust primer length by 1–2 nt.',
+        });
+      }
+    }
+    const fTmStr = primerEntries[0]?.tm != null ? `${primerEntries[0].tm}°C` : '—';
+    const rTmStr = primerEntries[1]?.tm != null ? `${primerEntries[1].tm}°C` : '—';
+    checks.push({
+      gate: 'G3_primer_thermodynamics',
+      name: 'Primer Thermodynamics & Dimer QC',
+      status: g3Status,
+      summary: `F Tm ${fTmStr}, R Tm ${rTmStr}${tmDiff !== null ? `, ΔTm ${tmDiff.toFixed(1)}°C` : ''}${hd?.deltaG != null ? `, hetero-dimer ΔG ${hd.deltaG} kcal/mol` : ''}`,
+    });
+
+    // G4: Gel Resolvability
+    const { gelPercentage, ladderType } = this._recommendPcrGelConfig(len);
+    checks.push({
+      gate: 'G4_gel_resolvability',
+      name: 'Agarose Gel Resolvability',
+      status: len >= 50 ? 'pass' : 'warn',
+      summary: `Expected ${len} bp band cleanly resolved on ${gelPercentage}% agarose gel with ${ladderType === '100bp' ? '100 bp' : '1 kb'} ladder`,
+    });
+
+    const passCount = checks.filter(c => c.status === 'pass').length;
+    const warnCount = checks.filter(c => c.status === 'warn').length;
+    const failCount = checks.filter(c => c.status === 'fail').length;
+    const status = failCount > 0 ? 'fail' : warnCount > 0 ? 'warn' : 'pass';
+    return {
+      status,
+      passed: failCount === 0,
+      passCount,
+      warnCount,
+      failCount,
+      penaltyScore: failCount * 30 + warnCount * 10,
+      checks,
+      diagnostics,
+      recommendedGelPercentage: gelPercentage,
+      recommendedLadder: ladderType,
+      protocolId: resolvedProtocols?.pcr?.id || null,
+    };
+  }
+
   // --- simulate_cloning ---
 
   async simulateCloning(params = {}) {
-    const { CloningOperations } = this._getModules();
+    const { CloningOperations, PrimerDesigner } = this._getModules();
     const operation = String(params.operation || params.method || '').trim();
     if (!operation) {
       throw new Error(
@@ -218,11 +352,18 @@ class CloningService {
     const inputs = { ...(params.inputs || {}) };
     const parentIds = [];
     let ctx = { browser: this.app };
+    let templateSourceFilePath = null;
 
     // Resolve template / vector context cleanly from constructId, chromosome, filePath, or direct sequence
-    if (params.template || params.vector || params.chromosome || params.constructId) {
-      const ref = params.template || params.vector || { constructId: params.constructId, chromosome: params.chromosome };
+    if (params.template || params.vector || params.chromosome || params.constructId || params.templateFilePath) {
+      const ref =
+        params.template ||
+        params.vector ||
+        (params.templateFilePath
+          ? { filePath: params.templateFilePath }
+          : { constructId: params.constructId, chromosome: params.chromosome });
       const resolved = await this._resolveRef(ref, 'template/vector', 'simulate_cloning');
+      templateSourceFilePath = resolved.sourceFilePath || this.app?.loadedGenomePath || null;
       ctx = {
         ...ctx,
         sequence: resolved.sequence,
@@ -233,6 +374,7 @@ class CloningService {
       if (resolved.sourceType === 'artifact' && resolved.sourceId) parentIds.push(resolved.sourceId);
     } else if (this.app?.currentChromosome && this.app?.currentSequence?.[this.app.currentChromosome]) {
       const resolved = await this._resolveRef(null, 'active record', 'simulate_cloning');
+      templateSourceFilePath = resolved.sourceFilePath || this.app?.loadedGenomePath || null;
       ctx = {
         ...ctx,
         sequence: resolved.sequence,
@@ -243,8 +385,10 @@ class CloningService {
     }
 
     // Resolve insert if supplied as SequenceRef
+    let insertSourceFilePath = null;
     if (params.insert) {
       const resolvedIns = await this._resolveRef(params.insert, 'insert', 'simulate_cloning');
+      insertSourceFilePath = resolvedIns.sourceFilePath || null;
       inputs.insertSequence = resolvedIns.sequence;
       inputs.insertFeatures = resolvedIns.features;
       if (resolvedIns.topology === 'circular') inputs.insertTopology = 'circular';
@@ -311,16 +455,99 @@ class CloningService {
     }
 
     const product = CloningOperations.run(operation, inputs, ctx);
+    const resolvedProtocols =
+      operation === 'pcr' ? await this._resolveProtocols(params, { method: 'pcr', partCount: 1 }) : null;
+
+    // Build structured primer entries & PCR verification report when simulating PCR
+    const primerEntries = [];
+    let pcrVerification = null;
+    let pcrSelectionSource = null;
+    let pcrPinnedProtocol = null;
+    let pcrRecommendedTaC = null;
+    if (operation === 'pcr') {
+      const constructBase = params.name || product.name || 'pcr_amplicon';
+      const fwdSeq = String(inputs.forward || '').toUpperCase().replace(/[^ACGTN]/g, '');
+      const revSeq = String(inputs.reverse || '').toUpperCase().replace(/[^ACGTN]/g, '');
+      const fwdTail = String(inputs.forwardTail || '').toUpperCase().replace(/[^ACGTN]/g, '');
+      const revTail = String(inputs.reverseTail || '').toUpperCase().replace(/[^ACGTN]/g, '');
+      const calcGc = s => (s.length ? Number((((s.match(/[GC]/g) || []).length / s.length) * 100).toFixed(1)) : null);
+      const fwdTm =
+        product.thermodynamics?.forwardAnnealTm ??
+        (fwdSeq && PrimerDesigner?.calculateProperties ? PrimerDesigner.calculateProperties(fwdSeq).tm : null);
+      const revTm =
+        product.thermodynamics?.reverseAnnealTm ??
+        (revSeq && PrimerDesigner?.calculateProperties ? PrimerDesigner.calculateProperties(revSeq).tm : null);
+      if (fwdSeq) {
+        primerEntries.push({
+          role: 'forward',
+          name: params.forwardName || `${constructBase}_F`,
+          sequence: fwdSeq,
+          fivePrimeTail: fwdTail,
+          tm: fwdTm,
+          gcContent: calcGc(fwdSeq),
+        });
+      }
+      if (revSeq) {
+        primerEntries.push({
+          role: 'reverse',
+          name: params.reverseName || `${constructBase}_R`,
+          sequence: revSeq,
+          fivePrimeTail: revTail,
+          tm: revTm,
+          gcContent: calcGc(revSeq),
+        });
+      }
+      pcrVerification = this._buildPcrVerificationReport(product, primerEntries, resolvedProtocols);
+      if (resolvedProtocols?.explicitSlots?.pcr && resolvedProtocols.pcr) {
+        pcrSelectionSource =
+          resolvedProtocols.sources?.pcr === 'turn_reference' ? 'user_protocol_reference' : 'protocol_pinned';
+        pcrPinnedProtocol = {
+          id: resolvedProtocols.pcr.id,
+          name: resolvedProtocols.pcr.name,
+          category: resolvedProtocols.pcr.category,
+          method: 'pcr',
+          source: resolvedProtocols.sources?.pcr || 'explicit_param',
+        };
+      } else if (resolvedProtocols?.explicitSlots?.transformation && resolvedProtocols.transformation) {
+        pcrSelectionSource =
+          resolvedProtocols.sources?.transformation === 'turn_reference'
+            ? 'user_protocol_reference'
+            : 'protocol_pinned';
+        pcrPinnedProtocol = {
+          id: resolvedProtocols.transformation.id,
+          name: resolvedProtocols.transformation.name,
+          category: resolvedProtocols.transformation.category,
+          method: 'pcr',
+          source: resolvedProtocols.sources?.transformation || 'explicit_param',
+        };
+      } else {
+        pcrSelectionSource = 'auto_ranked';
+      }
+      const Evaluator =
+        typeof window !== 'undefined' && window.ProtocolRecipeEvaluator
+          ? window.ProtocolRecipeEvaluator
+          : typeof require === 'function'
+            ? require('../../protocol/ProtocolRecipeEvaluator')
+            : null;
+      const tms = [Number(fwdTm), Number(revTm)].filter(v => Number.isFinite(v) && v > 0);
+      pcrRecommendedTaC =
+        resolvedProtocols?.pcr && Evaluator && tms.length
+          ? Evaluator.calculateRecommendedTa(tms, resolvedProtocols.pcr)
+          : product.thermodynamics?.recommendedTa ?? null;
+    }
+
     const artifact = this.store.save({
       name: params.name || product.name || `${operation}_product`,
       sequence: product.sequence,
       topology: product.topology,
       operation,
       features: product.features || [],
+      primers: primerEntries,
       parentIds: [...new Set(parentIds)],
       summary: product.summary || [],
       detail: product.detail || [],
       warnings: product.warnings || [],
+      verificationReport: pcrVerification,
       metadata: {
         location: product.location,
         ampliconCount: product.ampliconCount,
@@ -336,6 +563,28 @@ class CloningService {
         leftEnd: product.leftEnd,
         rightEnd: product.rightEnd,
         residualSiteCount: product.residualSiteCount,
+        ...(operation === 'pcr'
+          ? {
+              ampliconLengthBp: product.sequence.length,
+              assayType: params.assayType || 'pcr',
+              initialMethod: 'pcr',
+              strategySelectionSource: pcrSelectionSource,
+              pinnedProtocol: pcrPinnedProtocol,
+              protocolIds: resolvedProtocols?.ids || null,
+            }
+          : {}),
+        ...(templateSourceFilePath || insertSourceFilePath
+          ? {
+              sourceFiles: {
+                ...(operation === 'pcr'
+                  ? { insertFilePath: templateSourceFilePath }
+                  : {
+                      vectorFilePath: templateSourceFilePath,
+                      insertFilePath: insertSourceFilePath,
+                    }),
+              },
+            }
+          : {}),
       },
     });
 
@@ -353,6 +602,25 @@ class CloningService {
       detail: artifact.detail,
       warnings: artifact.warnings,
       metadata: artifact.metadata,
+      ...(operation === 'pcr'
+        ? {
+            primers: primerEntries,
+            verification: pcrVerification,
+            strategySelectionSource: pcrSelectionSource,
+            pinnedProtocol: pcrPinnedProtocol,
+            recommendedTaC: pcrRecommendedTaC,
+            recommendedGelPercentage: pcrVerification?.recommendedGelPercentage ?? 1.0,
+            recommendedLadder: pcrVerification?.recommendedLadder ?? '1kb',
+            protocolUsed: resolvedProtocols?.pcr
+              ? {
+                  id: resolvedProtocols.pcr.id,
+                  name: resolvedProtocols.pcr.name,
+                  vendor: resolvedProtocols.pcr.vendor,
+                  source: resolvedProtocols.sources?.pcr || 'active_preset',
+                }
+              : null,
+          }
+        : {}),
       sequencePreview:
         artifact.sequence.length > 180
           ? `${artifact.sequence.slice(0, 90)}...${artifact.sequence.slice(-90)}`
@@ -1032,7 +1300,8 @@ class CloningService {
     const versioned = window.electronAPI.writeNewFile;
     const write = versioned || window.electronAPI.writeFile;
     const outputBase = versioned ? window.ProjectArtifacts.versionedBase(safeBase, record.constructId) : safeBase;
-    const reportFileName = `${outputBase}_cloning_report.md`;
+    const reportSuffix = record?.operation === 'pcr' ? '_pcr_report.md' : '_cloning_report.md';
+    const reportFileName = `${outputBase}${reportSuffix}`;
     const gelFileName = `${outputBase}_gel.svg`;
     const csvFileName = `${outputBase}_oligos.csv`;
 
@@ -1049,8 +1318,8 @@ class CloningService {
       if (lastSlash > 0) {
         const dir = normalized.slice(0, lastSlash);
         const targetDirs = [];
-        if (/\/(?:genomes|plasmids)$/i.test(dir)) {
-          targetDirs.push(`${dir.replace(/\/(?:genomes|plasmids)$/i, '')}/reports`);
+        if (/\/(?:genomes|plasmids|amplicons)$/i.test(dir)) {
+          targetDirs.push(`${dir.replace(/\/(?:genomes|plasmids|amplicons)$/i, '')}/reports`);
         }
         targetDirs.push(dir);
 
@@ -1301,8 +1570,8 @@ class CloningService {
     const write = versioned || window.electronAPI.writeFile;
     const stem = safeBase.replace(/\.gbk?$/i, '');
     const fileName = (versioned ? window.ProjectArtifacts.versionedBase(stem, record.constructId) : stem) + '.gbk';
-    // Prefer saving into the project's plasmids/ directory (sibling of genomes/) or the vector's directory
-    // so the constructed plasmid persists as a real project file rather than expiring after 5 minutes.
+    // Prefer saving into the project's plasmids/ (circular) or amplicons/ (linear PCR)
+    // directory (sibling of genomes/) so the artifact persists as a real project file.
     const refPath = record.metadata?.sourceFiles?.vectorFilePath || record.metadata?.sourceFiles?.insertFilePath || null;
     if (refPath && typeof write === 'function') {
       const normalized = String(refPath).replace(/\\/g, '/');
@@ -1311,7 +1580,8 @@ class CloningService {
         const dir = normalized.slice(0, lastSlash);
         const candidates = [];
         if (/\/genomes$/i.test(dir)) {
-          candidates.push(`${dir.slice(0, -'/genomes'.length)}/plasmids/${fileName}`);
+          const targetSubdir = record.operation === 'pcr' && record.topology !== 'circular' ? 'amplicons' : 'plasmids';
+          candidates.push(`${dir.slice(0, -'/genomes'.length)}/${targetSubdir}/${fileName}`);
         }
         candidates.push(`${dir}/${fileName}`);
         for (const destPath of candidates) {
@@ -1475,16 +1745,60 @@ class CloningService {
               record.primers?.length &&
               typeof this.chatManager.executeToolViaWorkspaceGateway === 'function'
             ) {
+              const { CloningOperations } = this._getModules();
+              const recSeq = String(record.sequence || '').toUpperCase();
+              const recChr = constructTab.chromosome || record.name;
               for (const p of record.primers) {
                 if (!p?.sequence) continue;
                 try {
+                  const fullSeq = String(p.sequence).toUpperCase().replace(/[^ACGTN]/g, '');
+                  const tailLen = String(p.fivePrimeTail || '').replace(/[^ACGTN]/gi, '').length;
+                  const coreSeq = tailLen > 0 && tailLen < fullSeq.length ? fullSeq.slice(tailLen) : fullSeq;
+                  const isRev = String(p.role || '').toLowerCase().includes('rev');
+                  let start = 1;
+                  let end = Math.min(recSeq.length, fullSeq.length || 1);
+                  let strand = isRev ? -1 : 1;
+                  if (record.operation === 'pcr' && recSeq.length >= fullSeq.length) {
+                    if (isRev) {
+                      start = Math.max(1, recSeq.length - fullSeq.length + 1);
+                      end = recSeq.length;
+                      strand = -1;
+                    } else {
+                      start = 1;
+                      end = fullSeq.length;
+                      strand = 1;
+                    }
+                  } else if (coreSeq) {
+                    const fwdIdx = recSeq.indexOf(coreSeq);
+                    const rcCore = CloningOperations?.reverseComplement?.(coreSeq) || '';
+                    const revIdx = rcCore ? recSeq.indexOf(rcCore) : -1;
+                    if (!isRev && fwdIdx >= 0) {
+                      start = fwdIdx + 1;
+                      end = fwdIdx + coreSeq.length;
+                      strand = 1;
+                    } else if (revIdx >= 0) {
+                      start = revIdx + 1;
+                      end = revIdx + rcCore.length;
+                      strand = -1;
+                    } else if (fwdIdx >= 0) {
+                      start = fwdIdx + 1;
+                      end = fwdIdx + coreSeq.length;
+                      strand = 1;
+                    }
+                  }
                   const pr = await this.chatManager.executeToolViaWorkspaceGateway('save_primer', {
                     windowId: constructTab.windowId,
+                    chromosome: recChr,
+                    start,
+                    end,
+                    strand,
                     name: p.name || `${record.name}_${p.role || 'primer'}`,
                     sequence: p.sequence,
                     fivePrimeTail: p.fivePrimeTail || '',
-                    tags: ['cloning', record.operation || 'construct'],
-                    notes: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
+                    tm: p.tm,
+                    gcContent: p.gcContent,
+                    tags: [record.operation === 'pcr' ? 'pcr' : 'cloning', record.operation || 'construct'],
+                    description: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
                   });
                   if ((pr?.result ?? pr)?.success !== false) savedPrimerCount++;
                 } catch {

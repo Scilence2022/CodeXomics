@@ -1,6 +1,6 @@
 name: export_cloning_protocol
 version: '1.1.0'
-description: 'Generate a complete experimental design report (Markdown with full provenance, 6-gate verification table, closed-loop refinement history, primer thermodynamics, embedded diagnostic agarose gel SVG figure, wet-lab stoichiometry & bench protocol) plus CSV oligo ordering sheet from a verified cloning constructId, persist the report files to the project reports/ folder, and open the rendered report in a new workspace Markdown reader tab.'
+description: 'Generate a complete experimental design report (Markdown with full provenance, verification table, primer thermodynamics, embedded diagnostic agarose gel SVG figure, wet-lab stoichiometry/PCR mix & bench protocol) plus CSV oligo ordering sheet from a verified cloning constructId or simulated PCR amplicon constructId, persist the report files to the project reports/ folder, and open the rendered report in a new workspace Markdown reader tab.'
 category: cloning
 subcategory: artifacts
 execution_type: client
@@ -53,7 +53,7 @@ parameters:
       description: 'Vector backbone input mass in ng for molar stoichiometry calculation (default 50 ng).'
     method:
       type: string
-      description: 'Optional override for cloning method (restriction_insertion, nebuilder, gibson, golden_gate, mutagenesis, oligo_annealing).'
+      description: 'Optional override for workflow method (pcr, restriction_insertion, nebuilder, gibson, in_fusion, golden_gate, mutagenesis, oligo_annealing).'
     includeGelFigure:
       type: boolean
       default: true

@@ -1,9 +1,12 @@
 ---
 name: primer_design
-version: 2.0.0
+version: 3.0.0
 description: |
-  Design a validated PCR primer pair for a gene or genomic region in the loaded genome, with
-  hairpin screening, genome-wide off-target checking, and the pair saved to the Primers track.
+  End-to-end PCR primer design and experimental workflow: design protocol-aware PCR primers for a
+  gene, gene cluster, or genomic region (honoring user `@`-referenced polymerase/screening protocols
+  or AI-selected kits), run independent in-silico PCR simulation and 4-gate verification, save
+  primers to the Primers track, open the designed PCR amplicon fragment in its own tab, and generate
+  and open the complete PCR experimental design report (with gel SVG, oligo CSV, and wet-lab mix).
 
 category: primer_design
 tags:
@@ -12,6 +15,8 @@ tags:
   - amplification
   - cloning
   - qpcr
+  - verification
+  - report
 
 triggers:
   - 'design primers for [gene]'
@@ -19,12 +24,14 @@ triggers:
   - 'I need primers for [gene]'
   - 'design qPCR primers for [region]'
   - 'primers covering [gene] with [N] bp upstream'
+  - 'design a PCR experiment for [gene]'
+  - '设计 [gene] 的 PCR 引物'
 
 preconditions:
   - condition: genome_loaded
-    description: A genome or sequence file must be loaded in CodeXomics
+    description: A genome or sequence file should be loaded in CodeXomics, or passed directly via project filePath
     check_tool: get_current_state
-    required: true
+    required: false
 
 # ─── Skill Inputs ─────────────────────────────────────────────────────────────
 inputs:
@@ -42,7 +49,7 @@ inputs:
     default: 0
   target_tm:
     type: number
-    description: Target melting temperature in °C (default 60)
+    description: Optional target melting temperature in °C (omit to use the selected PCR polymerase protocol default, typically 60°C)
     default: 60
   min_product_size:
     type: number
@@ -50,72 +57,75 @@ inputs:
     default: 100
   max_product_size:
     type: number
-    description: Maximum amplicon size in bp (default 1000)
-    default: 1000
+    description: Optional maximum amplicon size in bp (omit for full-gene amplification; set explicitly for qPCR or short internal amplicons)
+    default: 0
+  assay_type:
+    type: string
+    description: Assay goal (pcr, qpcr, colony_pcr, amplification)
+    default: pcr
   check_specificity:
     type: boolean
-    description: Scan the loaded genome for off-target binding sites (default true)
+    description: Scan the template chromosome for off-target binding sites (default true)
     default: true
   save_to_track:
     type: boolean
-    description: Save the pair to the Primers track (default true)
+    description: Save the designed primer pair to the source genome Primers track (default true)
+    default: true
+  open_amplicon:
+    type: boolean
+    description: Open the simulated linear PCR amplicon fragment in its own genome tab (default true)
+    default: true
+  generate_report:
+    type: boolean
+    description: Generate and open the complete PCR experimental design report with gel SVG and oligo CSV (default true)
     default: true
 
 # ─── Workflow Steps ────────────────────────────────────────────────────────────
 steps:
   - id: check_state
-    description: 'Confirm a genome is loaded and read the exact chromosome/contig names'
+    description: 'Inspect loaded records/chromosomes (or locate project sequence file via manage_project if no genome is loaded)'
     tool: get_current_state
-    on_error: abort
+    on_error: skip
     store_result_as: state
 
   - id: design_pair
     description: >-
-      Design the primer pair. design_primers resolves the gene itself and extracts the
-      sequence with primer-binding buffer, so no separate lookup or get_sequence call is needed.
+      Design the protocol-aware PCR primer pair. Honors user `@`-referenced PCR polymerase protocols
+      automatically (or AI-selected protocolIds) for salt conditions, annealing length, and target Tm.
+      Do not chain find_gene_by_name -> get_sequence -> design_primers.
     tool: design_primers
     parameters:
       geneName: '{{input.gene_or_region}}'
       upstreamBp: '{{input.upstream_bp}}'
       downstreamBp: '{{input.downstream_bp}}'
-      targetTm: '{{input.target_tm}}'
       minProductSize: '{{input.min_product_size}}'
-      maxProductSize: '{{input.max_product_size}}'
     depends_on: [check_state]
     on_error: abort
     store_result_as: pair
 
-  - id: navigate
-    description: 'Bring the amplicon into view so the user can see it in genomic context'
-    tool: jump_to_gene
+  - id: simulate_pcr
+    description: >-
+      Independently simulate PCR amplification with the designed primers to produce a persistent
+      linear PCR amplicon constructId with preserved CDS/feature annotations, 4-gate PCR verification
+      (amplicon integrity, off-target/self-priming specificity, primer thermodynamics/dimers, gel
+      resolvability), and bound wet-lab PCR protocol metadata.
+    tool: simulate_cloning
     parameters:
-      geneName: '{{input.gene_or_region}}'
+      operation: 'pcr'
+      name: '{{input.gene_or_region}}_PCR_amplicon'
+      forward: '{{steps.pair.forward.sequence}}'
+      reverse: '{{steps.pair.reverse.sequence}}'
+      forwardName: '{{input.gene_or_region}}_F'
+      reverseName: '{{input.gene_or_region}}_R'
+      assayType: '{{input.assay_type}}'
     depends_on: [design_pair]
-    on_error: skip
-
-  - id: hairpin_forward
-    description: 'Screen the forward primer for hairpin potential (not returned by design_primers)'
-    tool: calculate_primer_properties
-    parameters:
-      sequence: '{{steps.pair.forward.sequence}}'
-    depends_on: [design_pair]
-    on_error: skip
-    store_result_as: fwd_props
-
-  - id: hairpin_reverse
-    description: 'Screen the reverse primer for hairpin potential'
-    tool: calculate_primer_properties
-    parameters:
-      sequence: '{{steps.pair.reverse.sequence}}'
-    depends_on: [design_pair]
-    on_error: skip
-    store_result_as: rev_props
+    on_error: abort
+    store_result_as: pcr_result
 
   - id: specificity_forward
     description: >-
-      Scan the loaded chromosome for forward-primer binding sites. Pass chromosome (without
-      templateSequence or start/end) to search the full chromosome rather than only the current
-      viewport (±5 kb).
+      Scan the loaded chromosome for forward-primer binding sites (pass chromosome without
+      templateSequence or start/end to scan the full chromosome).
     tool: find_primer_binding_sites
     condition: '{{input.check_specificity}} == true'
     parameters:
@@ -143,7 +153,7 @@ steps:
     store_result_as: rev_sites
 
   - id: save_forward
-    description: 'Save the forward primer to the Primers track at its genomic binding site'
+    description: 'Save the forward primer to the source genome Primers track at its genomic binding site'
     tool: save_primer
     condition: '{{input.save_to_track}} == true'
     parameters:
@@ -158,7 +168,7 @@ steps:
     on_error: skip
 
   - id: save_reverse
-    description: 'Save the reverse primer to the Primers track'
+    description: 'Save the reverse primer to the source genome Primers track'
     tool: save_primer
     condition: '{{input.save_to_track}} == true'
     parameters:
@@ -172,15 +182,61 @@ steps:
     depends_on: [design_pair]
     on_error: skip
 
+  - id: simulate_diagnostic_gel
+    description: 'Visualize the expected PCR amplicon band alongside an appropriate DNA ladder'
+    tool: simulate_gel_electrophoresis
+    parameters:
+      fragments:
+        - '{{steps.pcr_result.length}}'
+      laneLabel: '{{input.gene_or_region}} PCR ({{steps.pcr_result.length}} bp)'
+      topology: 'linear'
+      gelPercentage: '{{steps.pcr_result.recommendedGelPercentage}}'
+      ladderType: '{{steps.pcr_result.recommendedLadder}}'
+      showLadder: true
+    depends_on: [simulate_pcr]
+    on_error: skip
+
+  - id: open_pcr_fragment
+    description: 'Open the designed linear PCR amplicon fragment in its own genome tab (with Primers track annotated) and companion source file if applicable'
+    tool: open_construct_in_tab
+    condition: '{{input.open_amplicon}} == true'
+    parameters:
+      constructId: '{{steps.pcr_result.constructId}}'
+      openPlasmidView: false
+      newTab: true
+      openSourceFiles: true
+    depends_on: [simulate_pcr]
+    on_error: skip
+
+  - id: generate_report
+    description: >-
+      Generate the complete PCR Experimental Design Report (Markdown with full provenance, 4-gate
+      PCR verification table, primer thermodynamics, embedded agarose gel SVG figure, wet-lab PCR
+      master mix & thermocycler protocol, and CSV oligo order sheet), persist to reports/, and open
+      in a new workspace Markdown reader tab.
+    tool: export_cloning_protocol
+    condition: '{{input.generate_report}} == true'
+    parameters:
+      constructId: '{{steps.pcr_result.constructId}}'
+      format: 'all'
+      includeGelFigure: true
+      openInTab: true
+    depends_on: [open_pcr_fragment]
+    on_error: skip
+
 parallel_groups:
-  - group_id: primer_quality_checks
-    steps: [hairpin_forward, hairpin_reverse, specificity_forward, specificity_reverse]
+  - group_id: specificity_checks
+    steps: [specificity_forward, specificity_reverse]
   - group_id: primer_track_writes
     steps: [save_forward, save_reverse]
 
 outputs:
   summary_template: |
-    ## 🧫 Primer pair for {{input.gene_or_region}}
+    ## 🧫 Verified PCR Primer & Experimental Design: {{input.gene_or_region}}
+
+    - **Amplicon ID:** `{{steps.pcr_result.constructId}}` (`{{steps.pcr_result.length}} bp`, linear)
+    - **Verification Status:** `{{steps.pcr_result.verification.status}}` (Pass: {{steps.pcr_result.verification.passCount}}, Warn: {{steps.pcr_result.verification.warnCount}}, Fail: {{steps.pcr_result.verification.failCount}})
+    - **PCR Protocol:** {{steps.pcr_result.protocolUsed.name}} (Recommended Ta: {{steps.pcr_result.recommendedTaC}} °C)
 
     | | Forward | Reverse |
     |---|---|---|
@@ -189,13 +245,11 @@ outputs:
     | Tm | {{steps.pair.forward.tm}}°C | {{steps.pair.reverse.tm}}°C |
     | GC | {{steps.pair.forward.gcContent}}% | {{steps.pair.reverse.gcContent}}% |
     | Position | {{steps.pair.forward.genomicStart}}–{{steps.pair.forward.genomicEnd}} ({{steps.pair.forward.strand}}) | {{steps.pair.reverse.genomicStart}}–{{steps.pair.reverse.genomicEnd}} ({{steps.pair.reverse.strand}}) |
-    | Hairpin risk | {{steps.fwd_props.hasHairpinPotential}} | {{steps.rev_props.hasHairpinPotential}} |
     | Genome binding sites | {{steps.fwd_sites.sites.length}} | {{steps.rev_sites.sites.length}} |
 
-    **Amplicon:** {{steps.pair.productSize}} bp ({{steps.pair.target.productStart}}–{{steps.pair.target.productEnd}}) · **ΔTm:** {{steps.pair.tmDifference}}°C
+    **Amplicon:** {{steps.pcr_result.length}} bp · **ΔTm:** {{steps.pair.tmDifference}}°C · **Gel:** {{steps.pcr_result.recommendedGelPercentage}}% agarose ({{steps.pcr_result.recommendedLadder}} ladder)
 
-    Report every entry in `{{steps.pair.warnings}}` verbatim — it states when the requested
-    upstream/downstream margin could not be met.
+    Report every entry in `{{steps.pair.warnings}}` and `{{steps.pcr_result.verification.diagnostics}}` verbatim, confirm the opened PCR amplicon tab, and provide the generated Markdown report & oligo CSV paths.
 
   actions_on_success:
     - navigate_to_result: true
@@ -203,94 +257,78 @@ outputs:
 expected_duration:
   min_seconds: 5
   max_seconds: 30
-  note: 'Runs entirely against the loaded genome. Optional BLAST validation adds 30–60s of network time.'
+  note: 'Runs locally with deterministic primer thermodynamics, in-silico PCR simulation, tab opening, and report export. Optional BLAST adds 30–60s.'
 
 agent_notes: |
-  - Call design_primers ONCE with geneName. It resolves the gene, extracts the region with
-    binding buffer, and designs the pair. Do NOT chain find_gene_by_name → get_sequence →
-    design_primers; get_sequence has no padding parameter and the manual chain drops the
-    genomic coordinate mapping that save_primer needs.
-  - For coordinates instead of a gene, pass chromosome/start/end to design_primers. Use an exact
-    name from the loaded chromosome list in get_current_state.
-  - Results are nested: forward/reverse are objects. Use pair.forward.sequence, not
-    pair.forwardPrimer. Genomic positions are genomicStart/genomicEnd, present only when the
-    design was anchored to a gene or coordinates.
-  - upstream/downstream are biological, not coordinate-based. On a reverse-strand gene,
-    upstream means HIGHER coordinates. design_primers already handles this; do not flip it.
-  - find_primer_binding_sites takes ONE primer per call, so the forward and reverse checks are
-    two separate calls. Pass chromosome (and omit templateSequence/start/end) to scan the entire
-    loaded chromosome for off-target binding sites; omitting both templateSequence and chromosome
-    only searches around the current viewing region (±5000 bp).
-  - Exactly one binding site per primer is the specific case. Two or more means possible
-    off-target amplification: report the extra sites with their coordinates and Tm, and offer to
-    redesign with a tighter Tm window or a shifted target interval.
-  - design_primers returns { error } rather than throwing when no pair satisfies the
-    constraints. Surface that message and suggest widening max_product_size or lowering
-    target_tm — do not retry silently with the same parameters.
-  - Only reach for blast_search when specificity must be checked against organisms outside the
-    loaded genome. It requires blastType ('blastn') and database ('nt'); maxTargets, not max_hits.
-    For "is this pair specific in this genome", find_primer_binding_sites is the correct tool.
-  - Warn when Tm difference exceeds 3°C, when either GC falls outside 40–60%, or when either
-    primer reports hasHairpinPotential.
+  - Protocol selection supports two general-purpose modes:
+    1. **User-specified via `@` protocol reference or named polymerase/kit**: When the user attaches
+       `@` protocol references (e.g. `@Vazyme 2x Phanta Max Master Mix`, `@NEB Q5 High-Fidelity 2X Master Mix`,
+       `@Takara PrimeSTAR Max`, `@Thermo DreamTaq Green`, `@E. coli Colony PCR 2X Taq`, `@Sanger Sequencing Prep`),
+       honor those protocols for this turn only (never mutate the user's persisted active lab preset).
+       Turn `@` references are automatically applied to `design_primers`, `simulate_cloning`, and
+       `export_cloning_protocol` and may also be passed explicitly via `protocolIds`.
+    2. **AI-decided (no `@` protocol specified)**: Choose the most suitable PCR polymerase/protocol
+       based on the user's experiment goal — e.g. high-fidelity cloning/full-gene PCR (`neb_q5_2x_master_mix`,
+       `vazyme_phanta_max_p525`, `takara_primestar_max`), fast routine/colony screening (`thermo_dreamtaq_green`,
+       `neb_onetaq_2x_master_mix`, `ecoli_colony_pcr_2x_taq`), or long/high-GC templates — via `list_protocols`
+       and `protocolIds`, or rely on the active lab preset.
+  - Call `design_primers` ONCE with `geneName` (or `filePath` + `geneName` / `geneNames` when working
+    directly from a project genome file discovered via `manage_project(action="list_files")`). Do NOT
+    chain `find_gene_by_name` -> `get_sequence` -> `design_primers`.
+  - Always omit `maxProductSize` when amplifying a full gene or gene cluster (it defaults to the full
+    target length). Set `maxProductSize` only for short internal amplicons or qPCR (e.g. 80–200 bp).
+  - Always run `simulate_cloning(operation='pcr', ...)` with the designed forward and reverse primers
+    against the same template (`chromosome` or `templateFilePath` / `template: { filePath }`) to
+    independently verify amplicon length, off-target/self-priming specificity, primer thermodynamics,
+    and to obtain a persistent `constructId` for the linear PCR fragment.
+  - Never hand-concatenate DNA sequences in prose or skip `open_construct_in_tab` /
+    `export_cloning_protocol` when the user asks for an end-to-end PCR experiment design:
+    1. Call `open_construct_in_tab(constructId, openPlasmidView=false, newTab=true, openSourceFiles=true)`
+       so the designed PCR amplicon fragment opens in its own tab with its primers annotated.
+    2. Call `export_cloning_protocol(constructId, format='all', includeGelFigure=true, openInTab=true)`
+       so the complete PCR experimental design report (with gel SVG, oligo ordering CSV, and wet-lab
+       PCR mix + thermocycler schedule) is saved to `reports/` and opened in a new Markdown reader tab.
+  - Note: session `constructId`s (`cst_*`) are ephemeral to the current run — always use the exact
+    `constructId` returned by `simulate_cloning` in the current turn.
+  - upstream/downstream are biological, not coordinate-based: on a reverse-strand gene, upstream
+    means HIGHER genomic coordinates. `design_primers` already handles this; do not flip it.
+  - When `save_primer` is called on a loaded source genome, pass `target.chromosome`, `genomicStart`,
+    `genomicEnd`, `strand`, and `sequence` from `design_primers`.
+  - Only reach for `blast_search` when cross-organism specificity outside the loaded genome is
+    explicitly requested (`blastType='blastn'`, `database='nt'`, `maxTargets`).
 ---
 
 ## Overview
 
-Designs a PCR primer pair against the genome currently loaded in CodeXomics, screens it, and
-writes it to the Primers track so the amplicon is visible in genomic context.
+End-to-end autonomous PCR primer design and experimental reporting workflow supporting both
+**AI-decided** polymerase/protocol selection and **user `@`-referenced protocols**:
 
-The design step is a single `design_primers` call. That tool already performs gene lookup,
-sequence extraction with primer-binding buffer, and coordinate mapping back to the genome — so
-the older pattern of resolving the gene and fetching sequence by hand is both unnecessary and
-lossy, because it discards the genomic mapping the later steps need.
+1. Inspects the loaded genome or project sequence file (`get_current_state` / `manage_project`).
+2. Designs protocol-aware primers (`design_primers`) honoring `@`-referenced or AI-selected PCR polymerase constraints.
+3. Independently simulates PCR amplification and runs 4-gate verification (`simulate_cloning(operation='pcr')`) to create a verified linear amplicon `constructId`.
+4. Scans genome-wide specificity (`find_primer_binding_sites`), pins primers to the source Primers track (`save_primer`), and renders a simulated gel (`simulate_gel_electrophoresis`).
+5. Opens the designed linear PCR amplicon fragment in its own genome tab (`open_construct_in_tab`).
+6. Generates and opens the complete PCR Experimental Design Report with embedded gel SVG, CSV oligo sheet, and wet-lab bench mix (`export_cloning_protocol`).
 
 ## Workflow
 
-| #   | Step                             | Purpose                                             |
-| --- | -------------------------------- | --------------------------------------------------- |
-| 1   | `get_current_state`              | Confirm a genome is loaded; read exact contig names |
-| 2   | `design_primers`                 | Resolve gene, extract region, design the pair       |
-| 3   | `jump_to_gene`                   | Show the amplicon in context                        |
-| 4   | `calculate_primer_properties` ×2 | Hairpin screening (parallel)                        |
-| 5   | `find_primer_binding_sites` ×2   | Genome-wide off-target scan (parallel)              |
-| 6   | `save_primer` ×2                 | Write both primers to the Primers track             |
+| #   | Step                           | Purpose                                                               |
+| --- | ------------------------------ | --------------------------------------------------------------------- |
+| 1   | `get_current_state`            | Confirm loaded genome/contigs (or locate project file via `manage_project`) |
+| 2   | `design_primers`               | Design protocol-aware F/R primer pair with genomic coordinate mapping |
+| 3   | `simulate_cloning(pcr)`        | Independent in-silico PCR simulation, 4-gate QC, persistent `constructId` |
+| 4   | `find_primer_binding_sites` ×2 | Full-chromosome thermodynamic off-target scan (parallel)              |
+| 5   | `save_primer` ×2               | Save both primers to the source genome Primers track (parallel)       |
+| 6   | `simulate_gel_electrophoresis` | Visualize expected PCR amplicon band vs DNA ladder                    |
+| 7   | `open_construct_in_tab`        | Open the verified linear PCR fragment in its own dedicated tab        |
+| 8   | `export_cloning_protocol`      | Persist & open full PCR design report (Markdown + gel SVG + oligo CSV) |
 
-Steps 4 and 5 are independent of each other and run as one parallel group.
+## Interpreting Results & Troubleshooting
 
-## What each step adds
-
-**`design_primers`** returns `forward` and `reverse` objects — each with `sequence`, `tm`,
-`gcContent`, `length`, and, when anchored to a gene or coordinates, `genomicStart`,
-`genomicEnd`, and `strand`. Alongside them: `productSize`, `tmDifference`, a `target` block
-describing the amplicon interval and how much upstream/downstream margin was achieved, and
-`warnings` when a requested margin could not be met.
-
-**`calculate_primer_properties`** is not a repeat of the design output. Tm, GC, and length are
-already known; the field worth having is `hasHairpinPotential`.
-
-**`find_primer_binding_sites`** answers the specificity question that matters for a loaded
-genome. With `scoringMode: 'thermodynamic'` each site carries a predicted binding Tm, so a weak
-partial match is distinguishable from a real off-target. One site per primer is the clean result.
-
-**`save_primer`** needs `name`, `chromosome`, `start`, `end` — which is why the design step must
-keep its genomic mapping. It writes to the Primers track and makes the track visible.
-
-## Interpreting results
-
-| Signal                     | Reading                                                      |
-| -------------------------- | ------------------------------------------------------------ |
-| `tmDifference` > 3°C       | Unequal annealing; redesign with a tighter Tm window         |
-| `gcContent` outside 40–60% | AT- or GC-rich region; expect weaker or non-specific binding |
-| `hasHairpinPotential` true | Primer may self-fold; prefer an alternative pair             |
-| `sites.length` > 1         | Off-target binding; report coordinates and Tm of extra sites |
-| `warnings` non-empty       | Requested upstream/downstream margin not fully met           |
-
-## Troubleshooting
-
-| Problem                              | Cause                              | Action                                                          |
-| ------------------------------------ | ---------------------------------- | --------------------------------------------------------------- |
-| `design_primers` returns `{ error }` | No pair satisfies the constraints  | Widen `max_product_size`, lower `target_tm`; don't retry as-is  |
-| Gene not found                       | Name/locus_tag mismatch            | Ask for the exact locus_tag, or pass chromosome/start/end       |
-| `save_primer` fails                  | Design lacked genomic coordinates  | Re-run `design_primers` with `geneName` or explicit coordinates |
-| Many binding sites                   | Repetitive region or short primers | Raise `minBindingTm`, or shift the target interval              |
-| Upstream margin not met              | Chromosome boundary reached        | Reported in `warnings`; relay it rather than silently accepting |
+| Signal / Problem                     | Reading / Action                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------- |
+| `tmDifference` > 3 °C                | Unequal annealing; tighten Tm tolerance or adjust primer lengths                |
+| `PCR_OFF_TARGET_AMPLICON`            | Extra predicted PCR products; shift binding window or raise annealing temp      |
+| `PRIMER_HETERO_DIMER` (3′-end)       | Extendable primer-dimer risk; redesign one primer shifted by 2–5 nt             |
+| `design_primers` returns `{ error }` | Constraints too tight; widen `maxProductSize` or relax `targetTm`               |
+| Gene not found                       | Verify exact `locus_tag` or pass `chromosome`/`start`/`end` or project `filePath` |

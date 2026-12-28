@@ -13,26 +13,33 @@ last_updated: '2026-12-26'
 skills:
   - id: primer_design
     file: primer_design.md
-    version: 2.0.0
+    version: 3.0.0
     category: primer_design
     complexity: moderate
     typical_duration_seconds: 20
     requires_genome: true
-    requires_network: false # runs against the loaded genome; BLAST is opt-in only
-    tags: [primers, pcr, amplification, cloning, qpcr]
+    requires_network: false # runs against the loaded genome or project file; BLAST is opt-in only
+    tags: [primers, pcr, amplification, cloning, qpcr, verification, report]
     triggers:
       - 'design primers'
       - 'PCR primers'
       - 'primer pair'
       - 'amplify'
       - 'qPCR primers'
+      - 'PCR experiment'
+      - '设计引物'
+      - 'PCR 引物'
+      - 'PCR 实验设计'
     mcp_tools_used:
       - get_current_state
       - design_primers
-      - jump_to_gene
+      - simulate_cloning
       - calculate_primer_properties
       - find_primer_binding_sites
       - save_primer
+      - simulate_gel_electrophoresis
+      - open_construct_in_tab
+      - export_cloning_protocol
 
   - id: molecular_cloning
     file: molecular_cloning.md

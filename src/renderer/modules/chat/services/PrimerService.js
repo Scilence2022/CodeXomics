@@ -75,10 +75,64 @@ class PrimerService {
 
   // --- design_primers ---
 
+  async _resolvePcrProtocol(params = {}) {
+    const protoSvc = this.chatManager?.services?.protocol;
+    if (!protoSvc || typeof protoSvc.resolveDesignProtocols !== 'function') return null;
+    const turnRefs =
+      Array.isArray(params.referencedProtocolIds) && params.referencedProtocolIds.length
+        ? params.referencedProtocolIds
+        : !this.chatManager?.isBenchmarkMode?.() && Array.isArray(this.chatManager?.activeTurnProtocolReferences)
+          ? this.chatManager.activeTurnProtocolReferences
+          : null;
+    try {
+      return await protoSvc.resolveDesignProtocols({
+        method: 'pcr',
+        partCount: 1,
+        protocolPreset: params.protocolPreset || null,
+        protocolIds: Array.isArray(params.protocolIds) ? params.protocolIds : null,
+        referencedProtocolIds: turnRefs,
+        pcrProtocolId: params.pcrProtocolId || null,
+        transformationProtocolId: params.transformationProtocolId || null,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  _attachProtocolMetadata(pair, resolvedProtocols) {
+    if (!pair || !resolvedProtocols?.pcr) return pair;
+    const pcrProto = resolvedProtocols.pcr;
+    const Evaluator =
+      typeof window !== 'undefined' && window.ProtocolRecipeEvaluator
+        ? window.ProtocolRecipeEvaluator
+        : typeof require === 'function'
+          ? require('../../protocol/ProtocolRecipeEvaluator')
+          : null;
+    const tms = [Number(pair.forward?.tm), Number(pair.reverse?.tm)].filter(v => Number.isFinite(v) && v > 0);
+    const recommendedTaC =
+      Evaluator && tms.length ? Evaluator.calculateRecommendedTa(tms, pcrProto) : undefined;
+    const pcrExplicit = Boolean(resolvedProtocols.explicitSlots?.pcr);
+    const pcrSource = resolvedProtocols.sources?.pcr || 'active_preset';
+    return {
+      ...pair,
+      protocolUsed: {
+        id: pcrProto.id,
+        name: pcrProto.name,
+        shortName: pcrProto.shortName || pcrProto.name,
+        vendor: pcrProto.vendor,
+        catalogNumber: pcrProto.catalogNumber || '',
+        source: pcrSource,
+        explicit: pcrExplicit,
+        ...(recommendedTaC !== undefined ? { recommendedTaC } : {}),
+      },
+    };
+  }
+
   async designPrimers(params) {
     await this._resolveTargetSequence(params);
     const Designer = this._getDesigner();
-    const options = this._getDesignOptions(params);
+    const resolvedProtocols = await this._resolvePcrProtocol(params);
+    const options = this._getDesignOptions(params, resolvedProtocols?.pcr || null);
     options.preserveCoordinates = Boolean(params.targetMetadata);
     const topN = this._getPositiveInteger(params.topN, 1);
     if (topN > 1 && typeof Designer.designPrimerCandidates === 'function') {
@@ -89,16 +143,20 @@ class PrimerService {
       const decorated = candidates.map(pair =>
         params.targetMetadata ? this._decoratePrimerPair(pair, params.targetMetadata) : pair
       );
-      return {
-        ...decorated[0],
-        candidates: decorated,
-      };
+      return this._attachProtocolMetadata(
+        {
+          ...decorated[0],
+          candidates: decorated,
+        },
+        resolvedProtocols
+      );
     }
     const pair = Designer.designPrimerPair(params.targetSequence, options);
     if (!pair) {
       return { error: 'Could not find a valid primer pair meeting the criteria in the given sequence' };
     }
-    return params.targetMetadata ? this._decoratePrimerPair(pair, params.targetMetadata) : pair;
+    const result = params.targetMetadata ? this._decoratePrimerPair(pair, params.targetMetadata) : pair;
+    return this._attachProtocolMetadata(result, resolvedProtocols);
   }
 
   // --- find_primer_binding_sites ---
@@ -358,6 +416,38 @@ class PrimerService {
 
   async _resolveTargetSequence(params) {
     if (params.targetSequence) return;
+
+    const filePath = params.filePath || params.templateFilePath;
+    if (typeof filePath === 'string' && filePath.trim()) {
+      const store = this.chatManager?.services?.cloning?.store;
+      if (store && typeof store.resolveSequenceRefAsync === 'function') {
+        const ref = {
+          filePath: filePath.trim(),
+          ...(params.geneName ? { geneName: params.geneName } : {}),
+          ...(Array.isArray(params.geneNames) && params.geneNames.length ? { geneNames: params.geneNames } : {}),
+          ...(params.start != null ? { start: params.start } : {}),
+          ...(params.end != null ? { end: params.end } : {}),
+          ...(this._getRequestedUpstreamBp(params) > 0 ? { upstreamBp: this._getRequestedUpstreamBp(params) } : {}),
+          ...(this._getRequestedDownstreamBp(params) > 0
+            ? { downstreamBp: this._getRequestedDownstreamBp(params) }
+            : {}),
+        };
+        const resolved = await store.resolveSequenceRefAsync(ref, this.app, { toolName: 'design_primers' });
+        if (resolved?.sequence) {
+          params.targetSequence = resolved.sequence;
+          params.targetMetadata = {
+            source: params.geneName || params.geneNames ? 'file_gene' : 'file_region',
+            filePath: resolved.sourceFilePath || filePath.trim(),
+            chromosome: resolved.name,
+            geneName: params.geneName || (Array.isArray(params.geneNames) ? params.geneNames.join('_') : undefined),
+            regionStart: 1,
+            regionEnd: resolved.sequence.length,
+            inputSequenceOrientation: 'genomic forward strand',
+          };
+          return;
+        }
+      }
+    }
 
     if (params.geneName) {
       try {
@@ -678,22 +768,37 @@ class PrimerService {
     );
   }
 
-  _getDesignOptions(params) {
+  _getDesignOptions(params, pcrProtocol = null) {
+    const protoPrimer = pcrProtocol?.designConstraints?.primer || {};
+    const protoSalt = pcrProtocol?.designConstraints?.saltConditions || null;
     const exactPrimerLength = this._getPositiveInteger(
       params.primerLength ?? params.primerLengthBp ?? params.primerSize,
       null
     );
+    const defaultMinLen =
+      exactPrimerLength || this._getPositiveInteger(protoPrimer.minAnnealingLength, 18);
+    const defaultMaxLen =
+      exactPrimerLength || this._getPositiveInteger(protoPrimer.maxAnnealingLength, 25);
     const minLen = this._getPositiveInteger(
       params.minPrimerLength ?? params.minLen ?? params.minLength,
-      exactPrimerLength || 18
+      defaultMinLen
     );
     const maxLen = this._getPositiveInteger(
       params.maxPrimerLength ?? params.maxLen ?? params.maxLength,
-      exactPrimerLength || 25
+      Math.max(minLen, defaultMaxLen)
     );
+    const defaultTargetTm = this._getNumberOption(protoPrimer.targetTmC, 60.0);
+    const conditions = protoSalt
+      ? {
+          naConcentration: protoSalt.naMolar ?? protoSalt.naConcentration,
+          mgConcentration: protoSalt.mgMolar ?? protoSalt.mgConcentration,
+          dntpConcentration: protoSalt.dntpMolar ?? protoSalt.dntpConcentration,
+          primerConcentration: protoSalt.primerMolar ?? protoSalt.primerConcentration,
+        }
+      : undefined;
 
     return {
-      targetTm: this._getNumberOption(params.targetTm, 60.0),
+      targetTm: this._getNumberOption(params.targetTm, defaultTargetTm),
       tmTolerance: this._getNumberOption(params.tmTolerance, 2.0),
       minLen,
       maxLen,
@@ -708,6 +813,7 @@ class PrimerService {
       excludeIntervals: Array.isArray(params.excludeIntervals) ? params.excludeIntervals : undefined,
       excludeSequences: Array.isArray(params.excludeSequences) ? params.excludeSequences : undefined,
       searchWindow: this._getPositiveInteger(params.searchWindow, undefined),
+      ...(conditions ? { conditions } : {}),
     };
   }
 
@@ -745,4 +851,5 @@ class PrimerService {
   }
 }
 
-window.PrimerService = PrimerService;
+if (typeof window !== 'undefined') window.PrimerService = PrimerService;
+if (typeof module !== 'undefined' && module.exports) module.exports = PrimerService;
