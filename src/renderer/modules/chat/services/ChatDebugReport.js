@@ -253,6 +253,7 @@ class ChatDebugReport {
     ];
     const errorCategories = [
       'invalid_project_input',
+      'file_load_not_authorized',
       'unsupported_document_format',
       'scope_target_missing',
       'context_consistency_failed',

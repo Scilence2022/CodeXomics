@@ -222,6 +222,7 @@ class RuntimeReceipt {
     // No error payload, scope repair, or execution action is performed here.
     if (name === 'manage_project' && record.errorCode === 'INVALID_PROJECT_INPUT') return 'invalid_project_input';
     if (name !== 'Unverified tool') {
+      if (record.error === `Unsupported file-loading tool: ${name}`) return 'file_load_not_authorized';
       if (
         record.errorCode === 'WINDOW_TARGET_REQUIRED' ||
         record.error === 'Multiple windows are in scope. This call requires an explicit windowId.'

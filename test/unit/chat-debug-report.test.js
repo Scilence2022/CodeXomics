@@ -195,9 +195,10 @@ describe('current ChatBox debug copy', () => {
       ...c.getRuntimeReceipt(),
       status: 'unknown',
       stopCode: 'requested_action_unverified',
-      totals: { completed: 2, failed: 2 },
+      totals: { completed: 2, failed: 3 },
       records: [
         { name: 'neutral_tool', status: 'completed', round: 1 },
+        { name: 'neutral_tool', status: 'failed', errorCategory: 'file_load_not_authorized', round: 2 },
         {
           name: 'read_document',
           status: 'failed',
@@ -215,6 +216,7 @@ describe('current ChatBox debug copy', () => {
     expect(result).toContain('Request outcome: Requested action completion not verified');
     expect(result).toContain('reported tool success: 2');
     expect(result).toContain('neutral_tool · reported tool success · round 1');
+    expect(result).toContain('error category file_load_not_authorized');
     expect(result).toContain('error category unsupported_document_format');
     expect(result).toContain('error category unknown');
     expect(result).toContain(
