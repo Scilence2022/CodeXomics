@@ -101,6 +101,30 @@ describe('ToolGateway', () => {
     await expect(pending).rejects.toThrow('boom');
   });
 
+  it('preserves pre-write failure metadata across IPC rejections', async () => {
+    const win = fakeWindow({ focused: true });
+    const { gateway, ipcMain } = setup([['w1', win]]);
+
+    const pending = gateway.execute({ toolName: 'save_primer', timeoutMs: 1000 });
+    const { requestId } = win.webContents.send.mock.calls[0][1];
+    ipcMain.emit(
+      'mcp-tool-response',
+      { sender: win.webContents },
+      {
+        requestId,
+        success: false,
+        error: 'Primer "lysC_F" already exists with a different sequence. Choose a unique name.',
+        errorCode: 'PRIMER_NAME_CONFLICT',
+        sideEffectsOccurred: false,
+      }
+    );
+    await expect(pending).rejects.toMatchObject({
+      message: expect.stringContaining('already exists with a different sequence'),
+      errorCode: 'PRIMER_NAME_CONFLICT',
+      sideEffectsOccurred: false,
+    });
+  });
+
   it('cancels in the renderer on timeout and on abort', async () => {
     const win = fakeWindow({ focused: true });
     const { gateway } = setup([['w1', win]]);

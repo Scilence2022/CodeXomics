@@ -539,7 +539,13 @@ class ToolGateway {
       return true;
     }
     if (response.success) pending.resolve(response.result);
-    else pending.reject(new Error(response.error || 'Unknown tool execution error'));
+    else {
+      const error = new Error(response.error || 'Unknown tool execution error');
+      if (response.errorCode) error.errorCode = response.errorCode;
+      if (response.phase) error.phase = response.phase;
+      if (response.sideEffectsOccurred === false) error.sideEffectsOccurred = false;
+      pending.reject(error);
+    }
     return true;
   }
 

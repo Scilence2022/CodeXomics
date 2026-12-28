@@ -215,8 +215,12 @@ class CloningService {
     const len = product?.sequence?.length || 0;
     const gcMatches = (product?.sequence || '').match(/[GC]/gi) || [];
     const gcPct = len ? Number(((gcMatches.length / len) * 100).toFixed(1)) : 0;
-    const offTargets = Number(product?.offTargetAmplicons) || 0;
-    const selfPriming = Number(product?.selfPrimingAmplicons) || 0;
+    const offTargets = Array.isArray(product?.offTargetAmplicons)
+      ? product.offTargetAmplicons.length
+      : Number(product?.offTargetAmplicons) || 0;
+    const selfPriming = Array.isArray(product?.selfPrimingAmplicons)
+      ? product.selfPrimingAmplicons.length
+      : Number(product?.selfPrimingAmplicons) || 0;
     const ampliconCount = Number(product?.ampliconCount) || 1;
     const thermo = product?.thermodynamics || {};
     const checks = [];

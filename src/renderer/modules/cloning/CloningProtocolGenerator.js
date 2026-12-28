@@ -739,6 +739,9 @@ class CloningProtocolGenerator {
         pcrCheckReagents.push(...formatEvaluatorReagents(sMix), ...sMix.mitigations);
         pcrCheckSteps.push(...sMix.incubationSteps);
       }
+      const offTargetCount = Array.isArray(construct?.metadata?.offTargetAmplicons)
+        ? construct.metadata.offTargetAmplicons.length
+        : Number(construct?.metadata?.offTargetAmplicons) || 0;
       steps.push({
         stepNumber: 2,
         title: `Agarose Gel Verification & Product Purification (${constructLength} bp)`,
@@ -747,8 +750,8 @@ class CloningProtocolGenerator {
         verificationCriteria: [
           `Expected amplicon size: ${constructLength} bp on ${pcrGelPct}% agarose gel (${pcrLadder})`,
           'NTC lane must show no amplification bands',
-          ...(construct?.metadata?.offTargetAmplicons > 0
-            ? [`Caution: ${construct.metadata.offTargetAmplicons} predicted off-target amplicon(s) — verify band size carefully or optimize Ta`]
+          ...(offTargetCount > 0
+            ? [`Caution: ${offTargetCount} predicted off-target amplicon(s) — verify band size carefully or optimize Ta`]
             : ['In-silico specificity check: unique amplicon, 0 predicted off-target products']),
         ],
       });

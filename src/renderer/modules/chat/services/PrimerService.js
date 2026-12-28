@@ -219,13 +219,16 @@ class PrimerService {
 
   async savePrimer(params) {
     if (!params.chromosome || !params.name) {
-      throw new Error('Primer name and chromosome are required');
+      throw Object.assign(new Error('Primer name and chromosome are required'), { sideEffectsOccurred: false });
     }
     const start = this._getNumber(params.start);
     const end = this._getNumber(params.end);
     if (!Number.isSafeInteger(start) || start < 1 || !Number.isSafeInteger(end) || end < 1) {
-      throw new Error(
-        'Primer start and end must be 1-based genomic coordinates. For designed primers, use genomicStart and genomicEnd.'
+      throw Object.assign(
+        new Error(
+          'Primer start and end must be 1-based genomic coordinates. For designed primers, use genomicStart and genomicEnd.'
+        ),
+        { sideEffectsOccurred: false }
       );
     }
     const strand = params.strand === '-' || params.strand === -1 ? -1 : 1;
@@ -333,7 +336,7 @@ class PrimerService {
     const chromosome = params.chromosome;
     const clearAll = params.confirm === true || params.confirm === 'true';
     if (!clearAll) {
-      throw new Error('Set confirm=true to delete primers');
+      throw Object.assign(new Error('Set confirm=true to delete primers'), { sideEffectsOccurred: false });
     }
 
     const manager = this._getPrimerManager();
@@ -421,28 +424,84 @@ class PrimerService {
     if (typeof filePath === 'string' && filePath.trim()) {
       const store = this.chatManager?.services?.cloning?.store;
       if (store && typeof store.resolveSequenceRefAsync === 'function') {
+        const hasGene = Boolean(params.geneName || (Array.isArray(params.geneNames) && params.geneNames.length));
+        const upstreamBp = this._getRequestedUpstreamBp(params);
+        const downstreamBp = this._getRequestedDownstreamBp(params);
+        const needsFlankingSequence = hasGene && (upstreamBp > 0 || downstreamBp > 0);
+        const upstreamPrimerBuffer = this._getNonNegativeInteger(
+          params.upstreamPrimerBuffer,
+          needsFlankingSequence ? 75 : 0
+        );
+        const downstreamPrimerBuffer = this._getNonNegativeInteger(
+          params.downstreamPrimerBuffer,
+          needsFlankingSequence ? 75 : 0
+        );
+        const totalUpstreamBp = hasGene ? upstreamBp + upstreamPrimerBuffer : 0;
+        const totalDownstreamBp = hasGene ? downstreamBp + downstreamPrimerBuffer : 0;
         const ref = {
           filePath: filePath.trim(),
           ...(params.geneName ? { geneName: params.geneName } : {}),
           ...(Array.isArray(params.geneNames) && params.geneNames.length ? { geneNames: params.geneNames } : {}),
           ...(params.start != null ? { start: params.start } : {}),
           ...(params.end != null ? { end: params.end } : {}),
-          ...(this._getRequestedUpstreamBp(params) > 0 ? { upstreamBp: this._getRequestedUpstreamBp(params) } : {}),
-          ...(this._getRequestedDownstreamBp(params) > 0
-            ? { downstreamBp: this._getRequestedDownstreamBp(params) }
-            : {}),
+          ...(totalUpstreamBp > 0 ? { upstreamBp: totalUpstreamBp } : {}),
+          ...(totalDownstreamBp > 0 ? { downstreamBp: totalDownstreamBp } : {}),
         };
         const resolved = await store.resolveSequenceRefAsync(ref, this.app, { toolName: 'design_primers' });
         if (resolved?.sequence) {
           params.targetSequence = resolved.sequence;
+          const regionStart = Number.isFinite(Number(resolved.genomicStart)) ? Number(resolved.genomicStart) : 1;
+          const regionEnd = Number.isFinite(Number(resolved.genomicEnd))
+            ? Number(resolved.genomicEnd)
+            : regionStart + resolved.sequence.length - 1;
+          const isReverse = resolved.geneStrand === '-' || resolved.geneStrand === -1;
+          const geneStart = Number.isFinite(Number(resolved.geneStart)) ? Number(resolved.geneStart) : undefined;
+          const geneEnd = Number.isFinite(Number(resolved.geneEnd)) ? Number(resolved.geneEnd) : undefined;
+          let availableUpstreamBp;
+          let availableDownstreamBp;
+          if (hasGene && geneStart !== undefined && geneEnd !== undefined && this._shouldUseGeneAmpliconContext(params)) {
+            const requiredGenomicStart = isReverse
+              ? Math.max(regionStart, geneStart - downstreamBp)
+              : Math.max(regionStart, geneStart - upstreamBp);
+            const requiredGenomicEnd = isReverse
+              ? Math.min(regionEnd, geneEnd + upstreamBp)
+              : Math.min(regionEnd, geneEnd + downstreamBp);
+            params.requiredAmpliconStart = isReverse
+              ? Math.max(0, regionEnd - requiredGenomicEnd)
+              : Math.max(0, requiredGenomicStart - regionStart);
+            params.requiredAmpliconEnd = isReverse
+              ? regionEnd - requiredGenomicStart + 1
+              : requiredGenomicEnd - regionStart + 1;
+            availableUpstreamBp = isReverse
+              ? Math.max(0, requiredGenomicEnd - geneEnd)
+              : Math.max(0, geneStart - requiredGenomicStart);
+            availableDownstreamBp = isReverse
+              ? Math.max(0, geneStart - requiredGenomicStart)
+              : Math.max(0, requiredGenomicEnd - geneEnd);
+          }
           params.targetMetadata = {
-            source: params.geneName || params.geneNames ? 'file_gene' : 'file_region',
+            source: hasGene ? 'file_gene' : 'file_region',
             filePath: resolved.sourceFilePath || filePath.trim(),
-            chromosome: resolved.name,
+            chromosome: resolved.chromosome || resolved.name,
             geneName: params.geneName || (Array.isArray(params.geneNames) ? params.geneNames.join('_') : undefined),
-            regionStart: 1,
-            regionEnd: resolved.sequence.length,
-            inputSequenceOrientation: 'genomic forward strand',
+            ...(geneStart !== undefined ? { geneStart } : {}),
+            ...(geneEnd !== undefined ? { geneEnd } : {}),
+            ...(resolved.geneStrand ? { geneStrand: isReverse ? '-' : '+' } : {}),
+            regionStart,
+            regionEnd,
+            inputSequenceOrientation: isReverse ? 'gene-oriented reverse complement' : 'genomic forward strand',
+            ...(hasGene && geneStart !== undefined && geneEnd !== undefined
+              ? {
+                  requestedUpstreamBp: upstreamBp,
+                  requestedDownstreamBp: downstreamBp,
+                  availableUpstreamBp: availableUpstreamBp ?? 0,
+                  availableDownstreamBp: availableDownstreamBp ?? 0,
+                  upstreamPrimerBuffer,
+                  downstreamPrimerBuffer,
+                  requiredAmpliconStart: params.requiredAmpliconStart,
+                  requiredAmpliconEnd: params.requiredAmpliconEnd,
+                }
+              : {}),
           };
           return;
         }
@@ -676,7 +735,10 @@ class PrimerService {
       reverse: { ...pair.reverse, ...reverseBinding },
       target: { ...metadata, productStart, productEnd },
     };
-    if (metadata.source !== 'geneName') return mappedPair;
+    const isGeneTarget =
+      metadata.source === 'geneName' ||
+      (metadata.source === 'file_gene' && metadata.geneStart != null && metadata.geneEnd != null);
+    if (!isGeneTarget) return mappedPair;
 
     const upstreamIncludedBp =
       metadata.geneStrand === '-'

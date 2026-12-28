@@ -917,7 +917,13 @@ class AnalysisAgent extends AgentBase {
       }
       return { success: true, annotation: { name, chromosome, start, end, strand: parameters.strand || '+' } };
     } catch (error) {
-      return { success: false, error: error.message };
+      return {
+        success: false,
+        error: error.message,
+        ...(error?.errorCode ? { errorCode: error.errorCode } : {}),
+        ...(error?.phase ? { phase: error.phase } : {}),
+        ...(error?.sideEffectsOccurred === false ? { sideEffectsOccurred: false } : {}),
+      };
     }
   }
 

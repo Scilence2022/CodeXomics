@@ -46,6 +46,9 @@ class InternalMCPServer {
           requestId,
           success: false,
           error: error.message,
+          ...(error?.errorCode ? { errorCode: error.errorCode } : {}),
+          ...(error?.phase ? { phase: error.phase } : {}),
+          ...(error?.sideEffectsOccurred === false ? { sideEffectsOccurred: false } : {}),
         });
       }
     });
@@ -173,6 +176,14 @@ class InternalMCPServer {
         return {
           success: result?.success !== false,
           executionStatus: result?.executionStatus,
+          ...(result?.success === false
+            ? {
+                ...(result.error !== undefined ? { error: result.error } : {}),
+                ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+                ...(result.phase ? { phase: result.phase } : {}),
+                ...(result.sideEffectsOccurred === false ? { sideEffectsOccurred: false } : {}),
+              }
+            : {}),
           result,
           // Public receipt consumed by existing workspace and CLI clients.
           executedVia: 'ChatManager',
