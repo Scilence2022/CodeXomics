@@ -224,6 +224,16 @@ class SequenceTools {
                 'Restriction enzyme name (e.g., EcoRI, BamHI, HindIII, NotI). Use list_restriction_enzymes to browse all available enzymes.',
             },
             chromosome: { type: 'string', description: 'Chromosome to search (defaults to current active chromosome)' },
+            filePath: {
+              type: 'string',
+              description:
+                'Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to scan directly without loading it into a browser tab.',
+            },
+            constructId: {
+              type: 'string',
+              description:
+                'Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to scan.',
+            },
             start: { type: 'number', description: 'Start position of region to analyze' },
             end: { type: 'number', description: 'End position of region to analyze' },
             sequence: {
@@ -252,7 +262,17 @@ class SequenceTools {
             chromosome: {
               type: 'string',
               description:
-                'Chromosome to digest (defaults to current chromosome). Priority should be given to chromosome-position mode over direct sequence mode.',
+                'Chromosome to digest (defaults to current chromosome). Priority should be given to chromosome/filePath/constructId mode over direct sequence mode.',
+            },
+            filePath: {
+              type: 'string',
+              description:
+                'Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to digest directly without loading it into a browser tab. Circular topology is auto-detected from file metadata.',
+            },
+            constructId: {
+              type: 'string',
+              description:
+                'Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to digest. Circular topology is auto-detected from construct metadata.',
             },
             start: { type: 'number', description: 'Start position of region to digest' },
             end: { type: 'number', description: 'End position of region to digest' },
