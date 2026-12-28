@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-28T13:26:41.221Z",
-  "registryHash": "bc3ebe4a2ec02872fb292698fde1c2df38589c4193aef6ffa5eb1b59bc9239f5",
+  "generatedAt": "2026-12-28T13:41:25.504Z",
+  "registryHash": "4bacf240450f9cb5444ca0a12fa57880916f9689014dba1ac0054b0c7b23656f",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -33353,6 +33353,18 @@
         "experiments",
         "experiment records",
         "experiment report",
+        "primers",
+        "oligos",
+        "strains",
+        "constructs",
+        "samples",
+        "isolates",
+        "引物",
+        "菌株",
+        "构建体",
+        "样本",
+        "分子克隆",
+        "微生物",
         "实验记录",
         "实验审核",
         "实验报告",
@@ -33406,6 +33418,21 @@
               "open_experiment",
               "submit_experiment_review",
               "export_experiment_report",
+              "list_primers",
+              "save_primer",
+              "delete_primer",
+              "list_primer_pairs",
+              "save_primer_pair",
+              "delete_primer_pair",
+              "list_strains",
+              "save_strain",
+              "delete_strain",
+              "list_constructs",
+              "save_construct",
+              "delete_construct",
+              "list_samples",
+              "save_sample",
+              "delete_sample",
               "clear_recent",
               "create_project",
               "open_project",
@@ -33504,6 +33531,233 @@
             "minItems": 1,
             "uniqueItems": true,
             "description": "Exact IDs from list_experiment_protocols. Replaces the protocol selection."
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "genomics",
+              "molecular-cloning",
+              "microbiology",
+              "protein-expression"
+            ],
+            "description": "Optional project folder template for create_project. Defaults to genomics."
+          },
+          "primerId": {
+            "type": "string",
+            "description": "Exact primer ID from list_primers."
+          },
+          "primerPairId": {
+            "type": "string",
+            "description": "Exact primer pair ID from list_primer_pairs."
+          },
+          "strainId": {
+            "type": "string",
+            "description": "Exact strain ID from list_strains."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Exact construct ID from list_constructs."
+          },
+          "sampleId": {
+            "type": "string",
+            "description": "Exact sample ID from list_samples."
+          },
+          "primerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct primer IDs from list_primers."
+          },
+          "primerPairIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct primer pair IDs from list_primer_pairs."
+          },
+          "strainIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct strain IDs from list_strains."
+          },
+          "constructIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct construct IDs from list_constructs."
+          },
+          "sampleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct sample IDs from list_samples."
+          },
+          "sequence": {
+            "type": "string",
+            "description": "Oligo sequence (5' to 3') for save_primer."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Primer or pair purpose (PCR, Sequencing, Cloning, qPCR, gRNA, Probe, Mutagenesis, Other)."
+          },
+          "fivePrimeTail": {
+            "type": "string",
+            "description": "Optional 5' tail or overhang sequence for save_primer."
+          },
+          "modification": {
+            "type": "string",
+            "description": "Optional chemical modification (e.g. 5'-Phos, 5'-FAM) for save_primer."
+          },
+          "stockLocation": {
+            "type": "string",
+            "description": "Freezer/box/well stock location for save_primer or save_strain."
+          },
+          "vendor": {
+            "type": "string",
+            "description": "Oligo vendor or synthesis batch for save_primer."
+          },
+          "orderStatus": {
+            "type": "string",
+            "description": "Primer order status (Designed, Ordered, In Stock, Depleted)."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Tags for save_primer."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "Free-text notes for registry entries."
+          },
+          "forwardPrimerId": {
+            "type": "string",
+            "description": "Forward primer ID for save_primer_pair."
+          },
+          "reversePrimerId": {
+            "type": "string",
+            "description": "Reverse primer ID for save_primer_pair."
+          },
+          "targetName": {
+            "type": "string",
+            "description": "Target gene or locus name for save_primer_pair."
+          },
+          "expectedAmpliconBp": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Expected amplicon length in bp for save_primer_pair."
+          },
+          "organism": {
+            "type": "string",
+            "description": "Organism or host species for save_strain or save_sample."
+          },
+          "genotype": {
+            "type": "string",
+            "description": "Genotype description for save_strain."
+          },
+          "resistanceMarkers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Antibiotic or selection markers for save_strain."
+          },
+          "parentStrainId": {
+            "type": "string",
+            "description": "Parent strain ID for lineage tracking in save_strain."
+          },
+          "plasmidFileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Carried plasmid file IDs from list_files for save_strain."
+          },
+          "plasmidNotes": {
+            "type": "string",
+            "description": "Plasmid notes for save_strain."
+          },
+          "storedDate": {
+            "type": "string",
+            "description": "Glycerol stock date (YYYY-MM-DD) for save_strain."
+          },
+          "status": {
+            "type": "string",
+            "description": "Strain status (Active, Glycerol Stock, Archived, Discarded)."
+          },
+          "plasmidFileId": {
+            "type": "string",
+            "description": "Construct sequence file ID from list_files for save_construct."
+          },
+          "backboneFileId": {
+            "type": "string",
+            "description": "Backbone sequence file ID from list_files for save_construct."
+          },
+          "backboneName": {
+            "type": "string",
+            "description": "Backbone vector name for save_construct."
+          },
+          "assemblyMethod": {
+            "type": "string",
+            "description": "Cloning assembly method for save_construct."
+          },
+          "insertDescription": {
+            "type": "string",
+            "description": "Insert or fragment description for save_construct."
+          },
+          "verificationStatus": {
+            "type": "string",
+            "description": "Construct verification status for save_construct."
+          },
+          "verificationFileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Verification file IDs (e.g. Sanger traces or gel images) for save_construct."
+          },
+          "sampleType": {
+            "type": "string",
+            "description": "Sample type (Isolate, Culture, Sequencing Library, Assay Sample, Tissue, Environmental, Other)."
+          },
+          "condition": {
+            "type": "string",
+            "description": "Experimental condition or treatment for save_sample."
+          },
+          "replicate": {
+            "type": "string",
+            "description": "Biological or technical replicate label for save_sample."
+          },
+          "collectionDate": {
+            "type": "string",
+            "description": "Collection date (YYYY-MM-DD) for save_sample."
+          },
+          "timepoint": {
+            "type": "string",
+            "description": "Sampling timepoint for save_sample."
           },
           "operation": {
             "type": "string",
@@ -67239,6 +67493,18 @@
         "experiments",
         "experiment records",
         "experiment report",
+        "primers",
+        "oligos",
+        "strains",
+        "constructs",
+        "samples",
+        "isolates",
+        "引物",
+        "菌株",
+        "构建体",
+        "样本",
+        "分子克隆",
+        "微生物",
         "实验记录",
         "实验审核",
         "实验报告",
@@ -67292,6 +67558,21 @@
               "open_experiment",
               "submit_experiment_review",
               "export_experiment_report",
+              "list_primers",
+              "save_primer",
+              "delete_primer",
+              "list_primer_pairs",
+              "save_primer_pair",
+              "delete_primer_pair",
+              "list_strains",
+              "save_strain",
+              "delete_strain",
+              "list_constructs",
+              "save_construct",
+              "delete_construct",
+              "list_samples",
+              "save_sample",
+              "delete_sample",
               "clear_recent",
               "create_project",
               "open_project",
@@ -67390,6 +67671,233 @@
             "minItems": 1,
             "uniqueItems": true,
             "description": "Exact IDs from list_experiment_protocols. Replaces the protocol selection."
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "genomics",
+              "molecular-cloning",
+              "microbiology",
+              "protein-expression"
+            ],
+            "description": "Optional project folder template for create_project. Defaults to genomics."
+          },
+          "primerId": {
+            "type": "string",
+            "description": "Exact primer ID from list_primers."
+          },
+          "primerPairId": {
+            "type": "string",
+            "description": "Exact primer pair ID from list_primer_pairs."
+          },
+          "strainId": {
+            "type": "string",
+            "description": "Exact strain ID from list_strains."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Exact construct ID from list_constructs."
+          },
+          "sampleId": {
+            "type": "string",
+            "description": "Exact sample ID from list_samples."
+          },
+          "primerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct primer IDs from list_primers."
+          },
+          "primerPairIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct primer pair IDs from list_primer_pairs."
+          },
+          "strainIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct strain IDs from list_strains."
+          },
+          "constructIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct construct IDs from list_constructs."
+          },
+          "sampleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Distinct sample IDs from list_samples."
+          },
+          "sequence": {
+            "type": "string",
+            "description": "Oligo sequence (5' to 3') for save_primer."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Primer or pair purpose (PCR, Sequencing, Cloning, qPCR, gRNA, Probe, Mutagenesis, Other)."
+          },
+          "fivePrimeTail": {
+            "type": "string",
+            "description": "Optional 5' tail or overhang sequence for save_primer."
+          },
+          "modification": {
+            "type": "string",
+            "description": "Optional chemical modification (e.g. 5'-Phos, 5'-FAM) for save_primer."
+          },
+          "stockLocation": {
+            "type": "string",
+            "description": "Freezer/box/well stock location for save_primer or save_strain."
+          },
+          "vendor": {
+            "type": "string",
+            "description": "Oligo vendor or synthesis batch for save_primer."
+          },
+          "orderStatus": {
+            "type": "string",
+            "description": "Primer order status (Designed, Ordered, In Stock, Depleted)."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Tags for save_primer."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "Free-text notes for registry entries."
+          },
+          "forwardPrimerId": {
+            "type": "string",
+            "description": "Forward primer ID for save_primer_pair."
+          },
+          "reversePrimerId": {
+            "type": "string",
+            "description": "Reverse primer ID for save_primer_pair."
+          },
+          "targetName": {
+            "type": "string",
+            "description": "Target gene or locus name for save_primer_pair."
+          },
+          "expectedAmpliconBp": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Expected amplicon length in bp for save_primer_pair."
+          },
+          "organism": {
+            "type": "string",
+            "description": "Organism or host species for save_strain or save_sample."
+          },
+          "genotype": {
+            "type": "string",
+            "description": "Genotype description for save_strain."
+          },
+          "resistanceMarkers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Antibiotic or selection markers for save_strain."
+          },
+          "parentStrainId": {
+            "type": "string",
+            "description": "Parent strain ID for lineage tracking in save_strain."
+          },
+          "plasmidFileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Carried plasmid file IDs from list_files for save_strain."
+          },
+          "plasmidNotes": {
+            "type": "string",
+            "description": "Plasmid notes for save_strain."
+          },
+          "storedDate": {
+            "type": "string",
+            "description": "Glycerol stock date (YYYY-MM-DD) for save_strain."
+          },
+          "status": {
+            "type": "string",
+            "description": "Strain status (Active, Glycerol Stock, Archived, Discarded)."
+          },
+          "plasmidFileId": {
+            "type": "string",
+            "description": "Construct sequence file ID from list_files for save_construct."
+          },
+          "backboneFileId": {
+            "type": "string",
+            "description": "Backbone sequence file ID from list_files for save_construct."
+          },
+          "backboneName": {
+            "type": "string",
+            "description": "Backbone vector name for save_construct."
+          },
+          "assemblyMethod": {
+            "type": "string",
+            "description": "Cloning assembly method for save_construct."
+          },
+          "insertDescription": {
+            "type": "string",
+            "description": "Insert or fragment description for save_construct."
+          },
+          "verificationStatus": {
+            "type": "string",
+            "description": "Construct verification status for save_construct."
+          },
+          "verificationFileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Verification file IDs (e.g. Sanger traces or gel images) for save_construct."
+          },
+          "sampleType": {
+            "type": "string",
+            "description": "Sample type (Isolate, Culture, Sequencing Library, Assay Sample, Tissue, Environmental, Other)."
+          },
+          "condition": {
+            "type": "string",
+            "description": "Experimental condition or treatment for save_sample."
+          },
+          "replicate": {
+            "type": "string",
+            "description": "Biological or technical replicate label for save_sample."
+          },
+          "collectionDate": {
+            "type": "string",
+            "description": "Collection date (YYYY-MM-DD) for save_sample."
+          },
+          "timepoint": {
+            "type": "string",
+            "description": "Sampling timepoint for save_sample."
           },
           "operation": {
             "type": "string",

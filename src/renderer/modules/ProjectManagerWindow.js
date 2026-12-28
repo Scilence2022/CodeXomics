@@ -534,6 +534,11 @@ class ProjectManagerWindow {
     const name = (input ? input.name : document.getElementById('projectName').value).trim();
     const description = (input ? input.description : document.getElementById('projectDescription').value).trim();
     const location = (input ? input.location : document.getElementById('projectLocation').value).trim();
+    const rawTemplate = input ? input.template : document.getElementById('projectTemplate')?.value;
+    const template =
+      typeof rawTemplate === 'string' && rawTemplate.trim() && ProjectUtils.PROJECT_TEMPLATES?.[rawTemplate.trim()]
+        ? rawTemplate.trim()
+        : 'genomics';
 
     if (!name) {
       this.showNotification('Project name is required', 'warning');
@@ -552,7 +557,7 @@ class ProjectManagerWindow {
       console.log(`🏗️ Creating project structure for "${name}" at "${location}"`);
 
       if (window.electronAPI && window.electronAPI.createNewProjectStructure) {
-        const structureResult = await window.electronAPI.createNewProjectStructure(location, name);
+        const structureResult = await window.electronAPI.createNewProjectStructure(location, name, template);
 
         if (!structureResult.success) {
           throw new Error(`Failed to create project structure: ${structureResult.error}`);
@@ -566,12 +571,16 @@ class ProjectManagerWindow {
           name: name,
           description: description,
           location: location,
+          ...(template !== 'genomics' ? { template } : {}),
           projectFilePath: structureResult.projectFilePath,
           dataFolderPath: structureResult.dataFolderPath,
           created: new Date().toISOString(),
           modified: new Date().toISOString(),
           files: [],
-          folders: ProjectUtils.createStandardFolders(),
+          folders:
+            typeof ProjectUtils.createTemplateFolders === 'function'
+              ? ProjectUtils.createTemplateFolders(template)
+              : ProjectUtils.createStandardFolders(),
           metadata: {
             totalFiles: 0,
             totalSize: 0,
@@ -901,6 +910,7 @@ class ProjectManagerWindow {
     if (!project) return;
     if (this.currentProject !== project) {
       this.experiments?.close();
+      this.registries?.close();
       if (this.currentProject) this.currentProject.isCurrentlyOpen = false;
       this.resetProjectSelection();
     }
@@ -984,6 +994,7 @@ class ProjectManagerWindow {
 
   renderProjectContent() {
     this.protocolReferences?.render(this.currentProject);
+    this.registries?.updateHeaderBadges(this.currentProject);
     const projectOverview = document.getElementById('projectOverview');
     const projectContent = document.getElementById('projectContent');
 
@@ -2231,13 +2242,16 @@ class ProjectManagerWindow {
   }
 
   static FILE_TYPE_FILTER_GROUPS = {
-    genomes: ['fasta', 'genbank'],
+    genomes: ['fasta', 'genbank', 'snapgene'],
     annotations: ['gff', 'bed'],
     variants: ['vcf'],
     reads: ['fastq'],
     alignments: ['sam', 'bam'],
     signal: ['wig'],
-    tables: ['csv', 'tsv'],
+    traces: ['trace'],
+    proteins: ['protein', 'structure'],
+    images: ['image'],
+    tables: ['csv', 'tsv', 'spreadsheet'],
     documents: ['txt', 'json', 'xml', 'html', 'pdf', 'log'],
   };
 
@@ -4570,6 +4584,7 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
 
   resetProjectSelection() {
     this.experiments?.close();
+    this.registries?.close();
     this.protocolReferences?.close();
     this.clearCatalogFileDrag();
     this.currentPath = [];

@@ -74,6 +74,11 @@ class ProjectManagerTool {
       unsaved: Boolean(project.hasUnsavedChanges),
       files: project.files?.length ?? 0,
       folders: project.folders?.length ?? 0,
+      ...(project.template ? { template: project.template } : {}),
+      ...(project.primers?.length ? { primers: project.primers.length } : {}),
+      ...(project.strains?.length ? { strains: project.strains.length } : {}),
+      ...(project.constructs?.length ? { constructs: project.constructs.length } : {}),
+      ...(project.samples?.length ? { samples: project.samples.length } : {}),
     };
   }
 
@@ -225,7 +230,12 @@ class ProjectManagerTool {
         const name = this.name(input.name);
         const location = input.location ?? m.defaultProjectsDir ?? (await api.getDocumentsPath());
         this.required(location, 'location');
-        const created = await m.createProject({ name, location, description: input.description ?? '' });
+        const created = await m.createProject({
+          name,
+          location,
+          description: input.description ?? '',
+          template: input.template,
+        });
         return { project: this.projectInfo(created) };
       }
       case 'open_project': {
@@ -297,6 +307,22 @@ class ProjectManagerTool {
       case 'submit_experiment_review':
       case 'export_experiment_report':
         return m.experiments.handleAction(input, this.page.bind(this));
+      case 'list_primers':
+      case 'save_primer':
+      case 'delete_primer':
+      case 'list_primer_pairs':
+      case 'save_primer_pair':
+      case 'delete_primer_pair':
+      case 'list_strains':
+      case 'save_strain':
+      case 'delete_strain':
+      case 'list_constructs':
+      case 'save_construct':
+      case 'delete_construct':
+      case 'list_samples':
+      case 'save_sample':
+      case 'delete_sample':
+        return m.registries.handleAction(input, this.page.bind(this));
       case 'properties':
         return { project: this.projectInfo(project) };
       case 'close_project':

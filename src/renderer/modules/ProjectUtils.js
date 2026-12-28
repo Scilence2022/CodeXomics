@@ -33,6 +33,47 @@
     { name: 'Documents', icon: '📄', path: ['documents'] },
   ];
 
+  const EXTRA_TEMPLATE_FOLDERS = {
+    traces: { name: 'Traces', icon: '📈', path: ['traces'] },
+    assays: { name: 'Assays', icon: '🧫', path: ['assays'] },
+    proteins: { name: 'Proteins', icon: '🧪', path: ['proteins'] },
+  };
+
+  /**
+   * Project templates tailored to common computational and wet-lab workflows.
+   * `genomics` preserves the exact 9 DEFAULT_PROJECT_FOLDERS for full backward compatibility.
+   */
+  const PROJECT_TEMPLATES = {
+    genomics: {
+      id: 'genomics',
+      name: 'Genomics / Bioinformatics',
+      description: 'Standard genome, plasmid, annotation, variant, read and alignment workspace',
+      folders: DEFAULT_PROJECT_FOLDERS.map(f => f.path[0]),
+      recommendedRegistries: ['primers', 'experiments'],
+    },
+    'molecular-cloning': {
+      id: 'molecular-cloning',
+      name: 'Molecular Cloning',
+      description: 'Plasmids, primers, constructs, Sanger traces, gel/plate assays and protocols',
+      folders: ['plasmids', 'genomes', 'traces', 'assays', 'analysis', 'documents'],
+      recommendedRegistries: ['primers', 'constructs', 'strains', 'experiments'],
+    },
+    microbiology: {
+      id: 'microbiology',
+      name: 'Microbiology / Strain Engineering',
+      description: 'Host genomes, strains, plasmids, primers, growth/phenotyping assays and isolates',
+      folders: ['genomes', 'plasmids', 'traces', 'assays', 'metadata', 'analysis', 'documents'],
+      recommendedRegistries: ['strains', 'primers', 'constructs', 'samples', 'experiments'],
+    },
+    'protein-expression': {
+      id: 'protein-expression',
+      name: 'Protein Expression & Purification',
+      description: 'Expression plasmids, protein sequences/structures, gels/assays and sequencing traces',
+      folders: ['plasmids', 'proteins', 'traces', 'assays', 'analysis', 'documents'],
+      recommendedRegistries: ['primers', 'strains', 'constructs', 'experiments'],
+    },
+  };
+
   const FOLDER_ICON_META = {
     genomes: { iconClass: 'fa-solid fa-dna', category: 'genomes' },
     genome: { iconClass: 'fa-solid fa-dna', category: 'genomes' },
@@ -46,6 +87,18 @@
     read: { iconClass: 'fa-solid fa-wave-square', category: 'reads' },
     alignments: { iconClass: 'fa-solid fa-bars-staggered', category: 'alignments' },
     alignment: { iconClass: 'fa-solid fa-bars-staggered', category: 'alignments' },
+    traces: { iconClass: 'fa-solid fa-chart-area', category: 'traces' },
+    trace: { iconClass: 'fa-solid fa-chart-area', category: 'traces' },
+    sanger: { iconClass: 'fa-solid fa-chart-area', category: 'traces' },
+    sequencing: { iconClass: 'fa-solid fa-chart-area', category: 'traces' },
+    assays: { iconClass: 'fa-solid fa-microscope', category: 'assays' },
+    assay: { iconClass: 'fa-solid fa-microscope', category: 'assays' },
+    gels: { iconClass: 'fa-solid fa-image', category: 'assays' },
+    plates: { iconClass: 'fa-solid fa-circle-dot', category: 'assays' },
+    images: { iconClass: 'fa-solid fa-image', category: 'assays' },
+    proteins: { iconClass: 'fa-solid fa-cubes', category: 'proteins' },
+    protein: { iconClass: 'fa-solid fa-cubes', category: 'proteins' },
+    structures: { iconClass: 'fa-solid fa-cubes', category: 'proteins' },
     metadata: { iconClass: 'fa-solid fa-table-list', category: 'metadata' },
     meta: { iconClass: 'fa-solid fa-table-list', category: 'metadata' },
     analysis: { iconClass: 'fa-solid fa-chart-line', category: 'analysis' },
@@ -81,6 +134,25 @@
     return DEFAULT_PROJECT_FOLDERS.map(folder => ({ ...folder, path: [...folder.path], files: [] }));
   }
 
+  function getProjectTemplate(templateId) {
+    if (typeof templateId === 'string' && Object.hasOwn(PROJECT_TEMPLATES, templateId)) {
+      return PROJECT_TEMPLATES[templateId];
+    }
+    return PROJECT_TEMPLATES.genomics;
+  }
+
+  function createTemplateFolders(templateId = 'genomics') {
+    const template = getProjectTemplate(templateId);
+    const catalog = new Map(DEFAULT_PROJECT_FOLDERS.map(folder => [folder.path[0], folder]));
+    for (const [key, folder] of Object.entries(EXTRA_TEMPLATE_FOLDERS)) {
+      catalog.set(key, folder);
+    }
+    return template.folders
+      .map(key => catalog.get(key))
+      .filter(Boolean)
+      .map(folder => ({ ...folder, path: [...folder.path], files: [] }));
+  }
+
   /** Additive catalog operation only. Case variants and existing user labels
    * are preserved, even on filesystems with case-insensitive directory names. */
   function missingStandardFolders(folders) {
@@ -105,7 +177,9 @@
   function isExplicitCategoryFolder(folderPath) {
     return (
       Array.isArray(folderPath) &&
-      ['plasmids', 'alignments', 'metadata', 'documents'].includes(String(folderPath[0] || '').toLowerCase())
+      ['plasmids', 'alignments', 'metadata', 'documents', 'traces', 'assays', 'proteins'].includes(
+        String(folderPath[0] || '').toLowerCase()
+      )
     );
   }
 
@@ -233,6 +307,48 @@
       title: 'Log File',
       color: '#6c757d',
       extensions: ['.log'],
+    },
+    trace: {
+      icon: 'AB1',
+      faIcon: 'fa-solid fa-chart-area',
+      title: 'Sanger Sequencing Trace',
+      color: '#0ea5e9',
+      extensions: ['.ab1', '.scf', '.seq'],
+    },
+    snapgene: {
+      icon: 'DNA',
+      faIcon: 'fa-solid fa-circle-notch',
+      title: 'SnapGene Sequence',
+      color: '#0891b2',
+      extensions: ['.dna'],
+    },
+    protein: {
+      icon: 'FAA',
+      faIcon: 'fa-solid fa-cubes',
+      title: 'Protein Sequence',
+      color: '#7c3aed',
+      extensions: ['.faa', '.pep'],
+    },
+    structure: {
+      icon: 'PDB',
+      faIcon: 'fa-solid fa-cubes',
+      title: '3D Protein Structure',
+      color: '#9333ea',
+      extensions: ['.pdb', '.cif', '.mmcif'],
+    },
+    spreadsheet: {
+      icon: 'XLS',
+      faIcon: 'fa-solid fa-file-excel',
+      title: 'Spreadsheet / Assay Table',
+      color: '#15803d',
+      extensions: ['.xlsx', '.xls', '.ods'],
+    },
+    image: {
+      icon: 'IMG',
+      faIcon: 'fa-regular fa-image',
+      title: 'Gel / Plate / Microscopy Image',
+      color: '#db2777',
+      extensions: ['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp', '.webp', '.svg'],
     },
   };
 
@@ -504,6 +620,11 @@
     if (!Array.isArray(project.files)) project.files = [];
     if (!Array.isArray(project.folders)) project.folders = [];
     if (!Array.isArray(project.history)) project.history = [];
+    if (project.primers !== undefined && !Array.isArray(project.primers)) project.primers = [];
+    if (project.primerPairs !== undefined && !Array.isArray(project.primerPairs)) project.primerPairs = [];
+    if (project.strains !== undefined && !Array.isArray(project.strains)) project.strains = [];
+    if (project.constructs !== undefined && !Array.isArray(project.constructs)) project.constructs = [];
+    if (project.samples !== undefined && !Array.isArray(project.samples)) project.samples = [];
     if (!project.settings || typeof project.settings !== 'object') {
       project.settings = { fileFilters: [], customAnnotations: [] };
     }
@@ -520,9 +641,13 @@
 
   return {
     DEFAULT_PROJECT_FOLDERS,
+    EXTRA_TEMPLATE_FOLDERS,
+    PROJECT_TEMPLATES,
     FOLDER_ICON_META,
     getFolderIconMeta,
     createStandardFolders,
+    getProjectTemplate,
+    createTemplateFolders,
     missingStandardFolders,
     isExplicitCategoryFolder,
     FILE_TYPES,
