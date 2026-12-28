@@ -31,11 +31,23 @@ const PRIMER_TOOL_SCHEMAS = {
         targetSequence: {
           type: 'string',
           description:
-            'The full DNA sequence region containing the desired amplicon. If not provided, use geneName or chromosome/start/end.',
+            'The full DNA sequence region containing the desired amplicon. If not provided, use geneName, filePath, or chromosome/start/end.',
+        },
+        filePath: {
+          type: 'string',
+          description:
+            'Optional absolute path to a local/project GenBank (.gb/.gbk) or FASTA file (combine with geneName, geneNames, or start/end to design primers directly without pre-loading a large genome tab).',
         },
         geneName: {
           type: 'string',
           description: 'Name of the gene to fetch the coding sequence for primer design',
+        },
+        geneNames: {
+          type: 'array',
+          items: {
+            type: 'string',
+          },
+          description: 'Optional contiguous gene cluster / operon names when designing primers against a filePath.',
         },
         upstreamBp: {
           type: 'number',
@@ -167,6 +179,23 @@ const PRIMER_TOOL_SCHEMAS = {
           description:
             'Advanced use with targetSequence: 0-based exclusive sequence offset that the primer product must end at or after.',
           minimum: 0,
+        },
+        protocolIds: {
+          type: 'array',
+          items: {
+            type: 'string',
+          },
+          description:
+            'Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols). A PCR polymerase protocol applies its salt conditions, target Tm, annealing length range, and recommended Ta for this call without mutating the active preset.',
+        },
+        protocolPreset: {
+          type: 'string',
+          description: 'Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast).',
+        },
+        pcrProtocolId: {
+          type: 'string',
+          description:
+            'Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max, thermo_dreamtaq_green).',
         },
       },
       required: [],

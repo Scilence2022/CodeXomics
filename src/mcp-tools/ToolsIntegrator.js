@@ -500,7 +500,12 @@ class ToolsIntegrator {
           case 'calculate_primer_properties':
             return this.primerTools.calculateProperties(parameters.sequence);
           case 'design_primers': {
-            if (!parameters.targetSequence && (parameters.geneName || parameters.chromosome)) {
+            if (
+              (!parameters.targetSequence && (parameters.geneName || parameters.chromosome || parameters.filePath)) ||
+              parameters.protocolIds ||
+              parameters.protocolPreset ||
+              parameters.pcrProtocolId
+            ) {
               return await this.primerTools.executeClientTool(toolName, parameters, clientId);
             }
             const toNumber = value => {
