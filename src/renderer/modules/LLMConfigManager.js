@@ -1203,6 +1203,7 @@ class LLMConfigManager {
       this.updateUI();
       this.hideConfigModal();
       this.notifyConfigurationSave(result, 'Configuration saved successfully!');
+      return result?.success !== false && result?.credentialsPersisted !== false;
     } catch (error) {
       console.error('Error saving LLM configuration:', error);
       this.showNotification('Error saving configuration: ' + error.message, 'error');

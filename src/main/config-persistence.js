@@ -26,6 +26,8 @@ function chatStorageForSender(directory, registry, sender) {
     const suffix = slot && slot !== '1' ? '-' + slot : '';
     return { file: path.join(directory, 'workspace-chat-history' + suffix + '.json') };
   }
+  // Settings shares preferences only. It must never read or checkpoint a transcript.
+  if (workspaceHostManager.settingsForSender?.(sender)) return { file: null };
   throw new Error('Cannot resolve chat storage for this genome window');
 }
 
@@ -158,6 +160,7 @@ class ConfigStore {
 
   async loadSections({ file, legacy }) {
     const paths = { ...this.paths, chat: file };
+    if (file === null) delete paths.chat;
     const config = {};
     const diagnostics = [];
     for (const [section, filePath] of Object.entries(paths)) {
@@ -192,6 +195,7 @@ class ConfigStore {
 
   async saveSections({ file, legacy }, config, i18n) {
     const paths = { ...this.paths, chat: file };
+    if (file === null) delete paths.chat;
     const failedSections = [];
     const savedSections = [];
     let legacyConfig;

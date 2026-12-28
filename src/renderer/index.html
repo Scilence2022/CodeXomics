@@ -1169,6 +1169,9 @@
           >
             <i class="fas fa-arrow-right" aria-hidden="true"></i>
           </button>
+          <button type="button" class="sidebar-rail-btn" id="configureSidebar" aria-label="Sidebar Panels"
+            data-i18n-aria-label="settings:panes.general.sidebar.title" data-tooltip="Sidebar Panels"
+            data-i18n-tooltip="settings:panes.general.sidebar.title"><i class="fas fa-gear" aria-hidden="true"></i></button>
           <div class="sidebar-rail-info" role="tablist" aria-label="Info" data-i18n-aria-label="common:workspace.info">
             <button
               type="button"
@@ -6091,6 +6094,9 @@ Supported formats:
               <i class="fas fa-save" aria-hidden="true"></i>
               <span data-i18n="settings:window.save">Save</span>
             </button>
+            <button type="button" id="settingsPlacement" hidden>
+              <i class="fas fa-up-right-from-square" aria-hidden="true"></i>
+            </button>
             <button
               type="button"
               class="settings-center-reset-position"
@@ -9240,6 +9246,7 @@ skills/
     <script defer src="../version.js"></script>
 
     <!-- Main application -->
+    <script defer src="modules/SidebarPreferences.js"></script>
     <script defer src="modules/SettingsCenter.js"></script>
     <script defer src="modules/browser/McpSettingsPanel.js"></script>
     <script defer src="modules/browser/McpServerImportExport.js"></script>

@@ -1,4 +1,6 @@
 'use strict';
+
+const settingsDocument = require('./settings-document');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
@@ -200,17 +202,18 @@ test('a sandboxed genome view reads BigWig ranges and keeps export menus indepen
       console.log('Synthetic track rendering', JSON.stringify(bench));
     }
     await view.evaluate(() => window.settingsCenter.open('ai.mcp'));
-    await expect(view.locator('#exportDropdownMenu')).toHaveCount(1);
-    const toggle = view.locator('#exportJsonServersBtn');
+    const settingsPage = await settingsDocument(app);
+    await expect(settingsPage.locator('#exportDropdownMenu')).toHaveCount(1);
+    const toggle = settingsPage.locator('#exportJsonServersBtn');
     await toggle.click();
-    await expect(view.locator('#mcpExportDropdownMenu')).toBeVisible();
-    await expect(view.locator('#exportDropdownMenu')).toBeHidden();
+    await expect(settingsPage.locator('#mcpExportDropdownMenu')).toBeVisible();
+    await expect(settingsPage.locator('#exportDropdownMenu')).toBeHidden();
     await toggle.press('Escape');
-    await expect(view.locator('#mcpExportDropdownMenu')).toBeHidden();
+    await expect(settingsPage.locator('#mcpExportDropdownMenu')).toBeHidden();
     await expect(toggle).toBeFocused();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await view.locator('#settingsCenterModal').click({ position: { x: 8, y: 8 } });
+    await settingsPage.locator('#settingsCenterModal').click({ position: { x: 8, y: 8 } });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     console.log(
       'First native window (ms from process start)',

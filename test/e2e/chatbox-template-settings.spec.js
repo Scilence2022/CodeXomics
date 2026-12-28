@@ -1,5 +1,7 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
+
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -30,6 +32,7 @@ test('existing template settings are a ChatBox subpage and preserve saved prefer
   };
   const openLegacy = async () => {
     await view.evaluate(() => window.settingsCenter.open('view.geneDetails'));
+    view = await settingsDocument(app);
     await expect(view.locator('#settingsCenterPaneTitle')).toHaveText('ChatBox');
     await expect(view.locator('#deepGeneResearchPrompt')).toBeVisible();
     await expect.poll(() => view.evaluate(() => !window.settingsCenter.loadingHosts.has('geneDetails'))).toBe(true);
@@ -49,6 +52,7 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
     await fs.writeFile(fixture, '>fixture\nACGT\n');
     await launch();
     await view.evaluate(() => window.settingsCenter.open('ai.chatbox'));
+    view = await settingsDocument(app);
     await expect(view.locator('#settingsCenterPaneTitle')).toHaveText('ChatBox');
     await expect(view.locator('#settingsCenterNav [data-pane="view.geneDetails"]')).toHaveCount(0);
     await expect(view.locator('#settingsCenterNav [data-pane="ai.promptTemplates"]')).toHaveCount(0);

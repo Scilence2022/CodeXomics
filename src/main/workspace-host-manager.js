@@ -386,7 +386,7 @@ function updateDocumentMenu(workspace) {
   host.__activeDocument = doc || null;
   host.__codexomicsPopupMenu = doc?.menu || null;
   if (!host.isFocused()) return;
-  if (!doc) {
+  if (!doc || doc.kind === 'settings') {
     workspace.restoreMenu?.();
   } else if (Menu) {
     const minimal = process.platform === 'darwin' ? [{ role: 'appMenu' }, { role: 'editMenu' }] : [];
@@ -456,6 +456,10 @@ function prepareDocumentCollection(anchor, genomeIds) {
 }
 
 function moveDocument(doc, target, point, index, focus = true, options = {}) {
+  if (doc.kind === 'settings' && target && target !== doc.workspace) {
+    const existing = settingsForWorkspace(target, doc);
+    if (existing) return existing.focus();
+  }
   const source = doc.workspace;
   if (source === target) {
     if (Number.isInteger(index)) {
@@ -480,6 +484,10 @@ function moveDocument(doc, target, point, index, focus = true, options = {}) {
   removeDocument(doc);
   doc.workspace = dest;
   dest.documents.set(doc.id, doc);
+  if (doc.kind === 'settings') {
+    if (dest.viewIds.length) doc.home = dest;
+    doc.webContents.send('settings-document:event', 'placement', dest !== doc.home);
+  }
   if (Number.isInteger(index)) placeTab(dest, doc.id, index);
   dest.window.contentView.addChildView(doc.view);
   if (options.dragging) {
@@ -587,6 +595,7 @@ function createDocument(source, view, title, kind, restoreMenu) {
   contents.setIgnoreMenuShortcuts(isReaderKind(kind));
   contents.on('page-title-updated', (_event, next) => {
     if (!next || next === 'about:blank') return;
+    if (kind === 'settings') return;
     doc.title = next;
     if (doc.isVisible()) doc.workspace.window.setTitle(next);
     publishDocuments(doc.workspace);
@@ -704,6 +713,61 @@ async function openMarkdownTab({ sender, title, webPreferences, htmlPath, payloa
     workspaceId: workspace.workspaceId,
     title: doc.title,
   };
+}
+
+// A detached Settings document still belongs to its original workspace.
+function settingsForWorkspace(home, except) {
+  for (const workspace of workspaces.values()) {
+    for (const doc of workspace.documents.values()) {
+      if (doc !== except && doc.kind === 'settings' && !doc.isDestroyed() &&
+          (doc.home === home || doc.workspace === home)) return doc;
+    }
+  }
+}
+
+function settingsForSender(sender) {
+  for (const workspace of workspaces.values()) {
+    const doc = workspace.documents.get(sender.id);
+    if (doc?.kind === 'settings' && doc.webContents === sender) return doc;
+  }
+}
+
+async function openSettingsDocument(sender, request) {
+  const handle = [...viewHandles.values()].find(item => item.webContents === sender && !item.isDestroyed());
+  const home = getWorkspaceForHandle(handle);
+  if (!home) return false;
+  let doc = settingsForWorkspace(home);
+  if (!doc) {
+    const view = new WebContentsView({ webPreferences: createSecureWebPreferences() });
+    doc = createDocument(handle, view, 'Settings', 'settings', home.restoreMenu);
+    doc.home = home;
+    doc.once('closed', () => {
+      if (!doc.source.isDestroyed()) doc.source.webContents.send('settings-document:event', 'host', null);
+    });
+    doc.close = () => {
+      if (!doc.isDestroyed()) {
+        doc.focus();
+        doc.webContents.send('settings-document:event', 'close');
+      }
+    };
+    doc.loading = doc.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'), {
+      query: { settingsDocument: '1' },
+    }).catch(error => {
+      if (!doc.isDestroyed()) doc.destroy();
+      throw error;
+    });
+  }
+  if (doc.source !== handle) {
+    if (!doc.source.isDestroyed()) doc.source.webContents.send('settings-document:event', 'host', null);
+    doc.source = handle;
+    if (doc.currentPane) sender.send('settings-document:event', 'host', doc.currentPane);
+  }
+  doc.focus();
+  await doc.loading;
+  if (!doc.isDestroyed()) {
+    doc.webContents.send('settings-document:event', 'open', { ...request, target: handle.windowId });
+  }
+  return true;
 }
 
 function getToolDocuments() {
@@ -2292,6 +2356,13 @@ function createHostWindow(options = {}) {
       activeHandle.webContents.focus();
     }
   });
+  hostWindow.on('close', event => {
+    const settings = [...workspace.documents.values()].find(doc => doc.kind === 'settings' && !doc.isDestroyed());
+    if (!settings || !settings.dirty) return;
+    event.preventDefault();
+    settings.closeHost = true;
+    settings.close();
+  });
   hostWindow.on('closed', () => {
     workspace._closingHostWindow = true;
     for (const { view } of workspace.documents.values()) {
@@ -2608,6 +2679,9 @@ module.exports = {
   openCitation,
   openMarkdownTab,
   createDocument,
+  openSettingsDocument,
+  settingsForSender,
+  settingsForWorkspace,
   documentAction,
   moveDocument,
   placeTab,

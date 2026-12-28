@@ -1,5 +1,7 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
+
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -48,12 +50,15 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
       .toBe(true);
     await genome.waitForFunction(() => Boolean(window.settingsCenter && window.genomeBrowser));
     await genome.evaluate(() => window.settingsCenter.open('projects.general'));
+    genome = await settingsDocument(app);
     await expect(genome.locator('#settingsCenterPaneTitle')).toHaveText('Projects');
     await expect(genome.locator('#settingsProjectDefaultDirectory')).toBeVisible();
     await genome.evaluate(() => window.settingsCenter.open('projects.storage'));
+    genome = await settingsDocument(app);
     await expect(genome.locator('#settingsCenterPaneTitle')).toHaveText('Storage');
     await expect(genome.locator('[data-group="projects"] .settings-center-nav-item')).toHaveCount(3);
     await genome.evaluate(() => window.settingsCenter.open('projects.backup-recovery'));
+    genome = await settingsDocument(app);
     await expect(genome.locator('#settingsCenterPaneTitle')).toHaveText('Backup & Recovery');
     await expect(genome.locator('#recoveryAutomatic')).not.toBeChecked();
     await expect(genome.locator('#recoveryContext')).not.toBeChecked();

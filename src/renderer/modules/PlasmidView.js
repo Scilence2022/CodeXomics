@@ -425,7 +425,11 @@ class PlasmidView {
       this.renderLegend();
       this.updateSelectionOverlay();
     }
-    if (save) this.browser.configManager?.set('plasmidDisplay', display);
+    if (save) {
+      const config = this.browser.configManager;
+      if (this.browser.isSettingsDocument) config.setAndSaveImmediate('plasmidDisplay', display);
+      else config?.set('plasmidDisplay', display);
+    }
   }
 
   _t(text, values) {

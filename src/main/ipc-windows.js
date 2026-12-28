@@ -224,6 +224,71 @@ function registerWindowsIpcHandlers({
     return next;
   });
 
+  // Keep the Settings draft until the originating genome has acknowledged the save.
+  const trackSaves = new Map();
+  ipcMain.handle('settings-document:action', async (event, action, payload) => {
+    if (!isMainFrameAtFile(event, genomePage)) return false;
+    if (action === 'open') {
+      const source = [...windowRegistry.values()].find(entry => entry.window?.webContents === event.sender);
+      return workspaceHostManager.openSettingsDocument(event.sender, { ...payload, loadId: source?.loadId });
+    }
+    if (action === 'applied') {
+      const pending = trackSaves.get(payload?.requestId);
+      if (pending?.sender !== event.sender) return false;
+      pending.finish(payload.success === true);
+      return true;
+    }
+    if (action === 'close-owned') {
+      const owner = [...workspaceHostManager.viewHandles.values()].find(handle => handle.webContents === event.sender);
+      if (!owner) return false;
+      workspaceHostManager.settingsForWorkspace(workspaceHostManager.getWorkspaceForWindowId(owner.windowId))?.close();
+      return true;
+    }
+    const doc = workspaceHostManager.settingsForSender(event.sender);
+    if (!doc) return false;
+    switch (action) {
+      case 'pane':
+        doc.currentPane = payload;
+        if (!doc.source.isDestroyed()) doc.source.webContents.send('settings-document:event', 'host', payload);
+        return true;
+      case 'dirty':
+        doc.dirty = payload === true;
+        return true;
+      case 'cancel':
+        doc.closeHost = false;
+        return true;
+      case 'close': {
+        const host = doc.workspace.window;
+        doc.dirty = false;
+        doc.destroy();
+        if (doc.closeHost && !host.isDestroyed()) host.close();
+        return true;
+      }
+      case 'placement':
+        if (doc.workspace !== doc.home && doc.home.viewIds.length) workspaceHostManager.moveDocument(doc, doc.home);
+        else workspaceHostManager.documentAction(doc.workspace, doc.workspace.viewIds.length ? 'detach' : 'return', doc.id);
+        return doc.workspace !== doc.home;
+      case 'apply': {
+        const target = workspaceHostManager.getViewHandle(payload?.target);
+        if (!target || target.isDestroyed() || target.workspaceId !== doc.home.workspaceId) return false;
+        if (windowRegistry.get(target.windowId)?.loadId !== payload.loadId) return false;
+        const requestId = require('node:crypto').randomUUID();
+        return new Promise(resolve => {
+          const finish = success => {
+            clearTimeout(timer);
+            trackSaves.delete(requestId);
+            resolve(success);
+          };
+          const timer = setTimeout(() => finish(false), 15000);
+          trackSaves.set(requestId, { sender: target.webContents, finish });
+          target.webContents.send('settings-document:event', 'apply', { ...payload, requestId });
+        });
+      }
+      default:
+        return false;
+    }
+  });
+
   ipcMain.handle('document-tabs:action', (event, action, id, payload) => {
     if (action === 'focus-panel') {
       for (const workspace of workspaceHostManager.workspaces.values()) {

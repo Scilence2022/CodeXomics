@@ -95,11 +95,18 @@ When you first launch CodeXomics, you'll see the main interface with:
 
 ### Settings
 
-Every preference lives in one **Settings** window. Click **Settings** at the far right of the
+Every preference lives in one **Settings** tab. Click **Settings** at the far right of the
 header, or press <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux.
 
-- The sidebar groups the sections: **General** (Appearance, Navigation, Features, Tabs),
-  **Genome View** (Visualization, Tracks, Gene Details, Search), **AI Assistant** (Model
+- Settings opens as a tab beside your genome tabs, one per workspace. Opening it again
+  switches to the existing tab, and switching back to a genome keeps the search text, scroll
+  position and unsaved edits. Settings is not a genome: it is never the active genome for
+  ChatBox, MCP or CLI tool routing.
+- The button beside the close button opens Settings in a separate window (useful on a second
+  display) and returns it to the workspace. Track settings opened from a genome apply only to
+  that genome and view; if it was closed in the meantime, saving reports an error and keeps your edits.
+- The sidebar groups the sections: **General** (Appearance, Toolbar, Sidebar Panels),
+  **Genome View** (Navigation, Sequence Features, Views, Visualization, Tracks, Search), **AI Assistant** (Model
   Providers, ChatBox, Agents, Skills, Memory, Knowledge Base, MCP Servers, Literature), **Tools** (External Tools,
   BLAST+, Plugins), **Projects & Storage** (Projects, Storage) and **System** (Security, Import & Export Settings, About).
 - The search box at the top of the sidebar finds individual settings across every section,
@@ -114,8 +121,13 @@ header, or press <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Li
 - Configuration export is not a project or research-data backup.
 - Configure built-in service URLs and custom menu entries together under **Tools → External Tools**.
   Former Service URLs links open this page, and resetting General settings does not reset these URLs.
-- Sections that have a **Save** button keep the window open after saving. Close the window
-  with its close button or <kbd>Esc</kbd>.
+- **General → Sidebar Panels** sets the sidebar position, width, startup visibility, default
+  panel and whether to remember the last layout and panel. Show, hide and reorder the rail
+  panels and Explore sections, choose whether the sidebar follows and opens on selection, or
+  restore the default layout. These changes save and apply to open genomes immediately.
+- General pages save automatically. Sections that have a **Save** button keep their edits until
+  you save (<kbd>⌘S</kbd> / <kbd>Ctrl+S</kbd>). Closing Settings with unsaved edits asks whether
+  to save, discard or keep editing.
 - Settings persist across restarts, including search options, track settings, agents, MCP
   servers, skills and external tools.
 - **System → Import & Export Settings → Export All Settings** writes portable configuration to a JSON

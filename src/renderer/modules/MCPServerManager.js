@@ -3,7 +3,7 @@
  * Now supports both legacy WebSocket servers and Claude MCP protocol servers
  */
 class MCPServerManager {
-  constructor(configManager = null) {
+  constructor(configManager = null, { autoConnect = true } = {}) {
     this.configManager = configManager;
     this.servers = new Map(); // serverId -> serverConfig
     this.connections = new Map(); // serverId -> WebSocket connection
@@ -25,12 +25,12 @@ class MCPServerManager {
     if (configLoading) {
       this.configReady = Promise.resolve(this.configManager.waitForInit()).then(() => {
         this.loadServerConfigurations();
-        this.setupAutoConnect();
+        if (autoConnect) this.setupAutoConnect();
         this.emit('serversReloaded', { serverCount: this.servers.size });
       });
     } else {
       this.configReady = Promise.resolve();
-      this.setupAutoConnect();
+      if (autoConnect) this.setupAutoConnect();
     }
   }
 

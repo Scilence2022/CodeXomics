@@ -301,7 +301,7 @@ function getFocusedAuxiliaryWebContents() {
   const focused = webContents?.getFocusedWebContents?.();
   if (!focused || focused.isDestroyed()) return null;
 
-  if (workspaceHostManager.getWorkspaceForChatWebContents?.(focused)) {
+  if (workspaceHostManager.settingsForSender?.(focused) || workspaceHostManager.getWorkspaceForChatWebContents?.(focused)) {
     return focused;
   }
 

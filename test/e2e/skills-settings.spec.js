@@ -1,5 +1,7 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
+
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -37,6 +39,7 @@ test('Skills is a peer settings page, survives restart, and retains both assista
     chat.evaluate(id => !window.workspaceChatHost.chatManager.services.skill.isEnabled(id), SKILL_ID);
   const open = async (pane, options = {}) => {
     await genome.evaluate(([id, opts]) => window.settingsCenter.open(id, opts), [pane, options]);
+    genome = await settingsDocument(app);
   };
   try {
     const folder = path.join(profile, 'skills', SKILL_ID);
@@ -95,11 +98,13 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
     await expect(genome.locator('#settingsCenterPaneTitle')).toHaveText('Skills');
     await expect(toggle()).not.toBeChecked();
     await expect.poll(disabled).toBe(true);
-    await genome.evaluate(() => window.settingsCenter.close());
+    await genome.locator('.settings-center-close').click();
+    await expect.poll(() => genome.isClosed()).toBe(true);
 
     // The Workspace Chat menu forwards the canonical Skills pane to the genome.
     await chat.locator('#chatMoreBtn').click();
     await chat.locator('#chatSkillsBtn').click();
+    genome = await settingsDocument(app);
     await expect(genome.locator('#settingsCenterPaneTitle')).toHaveText('Skills');
     await expect(genome.locator('#skillsSettingsSection')).toBeVisible();
     await toggle().check();
