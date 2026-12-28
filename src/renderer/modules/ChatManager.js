@@ -463,6 +463,92 @@ class ChatManager {
   }
 
   /**
+   * Build the Welcome to CodeXomics AI card markup.
+   */
+  buildWelcomeMessageHTML() {
+    return `
+                    <div class="welcome-message">
+                        <div class="message assistant-message">
+                            <div class="message-content">
+                                <div class="message-text">
+                                    <div class="welcome-hero">
+                                        <div class="welcome-hero-icon" aria-hidden="true"><i class="fas fa-dna"></i></div>
+                                        <div class="welcome-hero-text">
+                                            <h3 data-i18n="chat.welcome">Welcome to CodeXomics AI</h3>
+                                            <p data-i18n="chat.welcomeHelp">Your intelligent genomics assistant — click any example below to get started</p>
+                                        </div>
+                                        <button type="button" class="welcome-dismiss-btn"
+                                                title="Dismiss welcome guide" aria-label="Dismiss welcome guide"
+                                                data-i18n-title="chat.dismissWelcome" data-i18n-aria-label="chat.dismissWelcome">
+                                            <i class="fas fa-times" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                    <div class="welcome-cards-grid" id="welcomeCardsGrid">
+                                        <!-- Populated dynamically by ChatManager.renderWelcomeCards() -->
+                                    </div>
+                                    <div class="welcome-tip">
+                                        <i class="fas fa-lightbulb"></i>
+                                        <span><span data-i18n-copy>Ask anything in natural language — e.g.</span> <em data-i18n-copy>"Navigate to 2M"</em> <span data-i18n-copy>or</span> <em data-i18n-copy>"Design primers to amplify gene lysC"</em></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+  }
+
+  /**
+   * Show the welcome guide card on demand (or when explicitly requested).
+   */
+  showWelcomeMessage({ scroll = false } = {}) {
+    const messagesContainer = document.getElementById('chatMessages');
+    if (!messagesContainer) return null;
+
+    let welcomeMessage = messagesContainer.querySelector('.welcome-message');
+    if (!welcomeMessage) {
+      const template = document.createElement('template');
+      template.innerHTML = this.buildWelcomeMessageHTML().trim();
+      welcomeMessage = template.content.firstElementChild;
+      if (!welcomeMessage) return null;
+      messagesContainer.prepend(welcomeMessage);
+      window.i18nManager?.updateDOM(welcomeMessage);
+    }
+
+    this.renderWelcomeCards();
+    if (scroll) {
+      messagesContainer.scrollTop = 0;
+    }
+    return welcomeMessage;
+  }
+
+  /**
+   * Remove the welcome guide card from the chat messages container.
+   */
+  hideWelcomeMessage() {
+    const messagesContainer = document.getElementById('chatMessages');
+    messagesContainer?.querySelector('.welcome-message')?.remove();
+  }
+
+  /**
+   * Decide whether an empty chat on initial startup should keep the welcome guide visible.
+   * Shown only for first-time / empty-history users who have not dismissed it.
+   */
+  shouldShowInitialWelcome() {
+    if (this.configManager?.get?.('ui.chatWelcomeDismissed', false)) {
+      return false;
+    }
+    const allHistory = this.configManager?.getChatHistory?.();
+    if (Array.isArray(allHistory)) {
+      const hasPriorConversation = allHistory.some(
+        msg => msg && (msg.sender === 'user' || msg.sender === 'assistant')
+      );
+      if (hasPriorConversation) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Render (or re-render) the welcome screen example cards from WelcomeExamplesManager data.
    * Safe to call at any time; silently no-ops when the container is not yet in the DOM.
    */
@@ -4308,29 +4394,7 @@ class ChatManager {
                         </button>
                     </div>
                 </div>
-                <div class="chat-messages" id="chatMessages">
-                    <div class="welcome-message">
-                        <div class="message assistant-message">
-                            <div class="message-content">
-                                <div class="message-text">
-                                    <div class="welcome-hero">
-                                        <div class="welcome-hero-icon" aria-hidden="true"><i class="fas fa-dna"></i></div>
-                                        <div class="welcome-hero-text">
-                                            <h3 data-i18n="chat.welcome">Welcome to CodeXomics AI</h3>
-                                            <p data-i18n="chat.welcomeHelp">Your intelligent genomics assistant — click any example below to get started</p>
-                                        </div>
-                                    </div>
-                                    <div class="welcome-cards-grid" id="welcomeCardsGrid">
-                                        <!-- Populated dynamically by ChatManager.renderWelcomeCards() -->
-                                    </div>
-                                    <div class="welcome-tip">
-                                        <i class="fas fa-lightbulb"></i>
-                                        <span><span data-i18n-copy>Ask anything in natural language — e.g.</span> <em data-i18n-copy>"Navigate to 2M"</em> <span data-i18n-copy>or</span> <em data-i18n-copy>"Design primers to amplify gene lysC"</em></span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <div class="chat-messages" id="chatMessages">${this.buildWelcomeMessageHTML()}
                 </div>
                 <div class="chat-input-container">
                     <div class="chat-input-wrapper" id="chatInputWrapper">
@@ -4445,6 +4509,11 @@ class ChatManager {
                                 <button class="dropdown-item" id="mcpServerMgmtBtn" title="External MCP Servers" data-i18n="chat.mcpServers" data-i18n-title="chat.externalMcpServers">
                                     <i class="fas fa-server"></i>
                                     MCP Servers
+                                </button>
+                                <button type="button" class="dropdown-item" id="showWelcomeGuideBtn" data-i18n="chat.welcomeGuide"
+                                        title="Show welcome guide and example prompts" data-i18n-title="chat.welcomeGuideHelp">
+                                    <i class="fas fa-compass" aria-hidden="true"></i>
+                                    Welcome &amp; Examples
                                 </button>
                             </div>
                         </div>
@@ -4656,10 +4725,17 @@ class ChatManager {
       console.log('Context mode changed:', this.contextModeEnabled ? 'Current message only' : 'Full conversation');
     });
 
-    // Welcome example buttons - click to auto-fill and send
+    // Welcome example buttons & dismiss control
     const messagesContainer = document.getElementById('chatMessages');
     if (messagesContainer) {
       messagesContainer.addEventListener('click', e => {
+        if (e.target.closest('.welcome-dismiss-btn')) {
+          this.hideWelcomeMessage();
+          Promise.resolve(this.configManager?.setAndSaveImmediate?.('ui.chatWelcomeDismissed', true)).catch(
+            () => {}
+          );
+          return;
+        }
         const exampleBtn = e.target.closest('.welcome-example-btn');
         if (exampleBtn) {
           const prompt = exampleBtn.getAttribute('data-prompt');
@@ -4675,6 +4751,16 @@ class ChatManager {
         }
       });
     }
+
+    // On-demand Welcome & Examples toggle in More menu
+    document.getElementById('showWelcomeGuideBtn')?.addEventListener('click', () => {
+      const container = document.getElementById('chatMessages');
+      if (container?.querySelector('.welcome-message')) {
+        this.hideWelcomeMessage();
+      } else {
+        this.showWelcomeMessage({ scroll: true });
+      }
+    });
 
     // ChatBox settings event handler
     window.addEventListener('chatbox-settings', () => {
@@ -11010,17 +11096,16 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     return [...this.recentSessionTools];
   }
 
-  resetChatDisplay() {
+  resetChatDisplay({ showWelcome = false } = {}) {
     this.recentSessionTools = [];
     this.runtimeReceipt = null;
     this.runtimeReceiptLedgers = new WeakMap();
     this.notifyRuntimeReceipt?.();
     const messagesContainer = document.getElementById('chatMessages');
     if (messagesContainer) {
-      const welcomeMessage = messagesContainer.querySelector('.welcome-message');
       messagesContainer.innerHTML = '';
-      if (welcomeMessage) {
-        messagesContainer.appendChild(welcomeMessage);
+      if (showWelcome) {
+        this.showWelcomeMessage();
       }
     }
 
@@ -11063,6 +11148,9 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         this.displayChatHistory(history);
         console.log(`Successfully loaded and displayed ${history.length} chat messages`);
       } else {
+        if (!this.shouldShowInitialWelcome()) {
+          this.hideWelcomeMessage();
+        }
         console.log('No chat history found');
       }
     } catch (error) {
@@ -11142,11 +11230,11 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
 
     console.log('Displaying chat history with', history.length, 'messages');
 
-    // Preserve welcome message but clear other messages
-    messagesContainer.querySelector('.welcome-message');
+    // Remove welcome card when displaying a conversation
+    this.hideWelcomeMessage();
 
-    // Clear all messages except welcome
-    const existingMessages = messagesContainer.querySelectorAll('.message:not(.welcome-message .message)');
+    // Clear existing messages before rendering history
+    const existingMessages = messagesContainer.querySelectorAll('.message');
     existingMessages.forEach(msg => msg.remove());
 
     // Display historical messages
@@ -11178,6 +11266,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   displayChatMessage(message, sender, timestamp, messageId, attachments = [], refs = []) {
     const messagesContainer = document.getElementById('chatMessages');
     if (!messagesContainer) return;
+    this.hideWelcomeMessage();
     const messageDiv = document.createElement('div');
     messageDiv.className = `message ${sender}-message`;
 
