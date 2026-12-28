@@ -33,8 +33,8 @@ const argumentsByAction = {
   collapse: ['folder'],
   reveal_folder: ['folder'],
   add_files: ['filePaths', 'folder', 'handling'],
-  list_files: [...page, 'folder', 'query', 'scope'],
-  find_files: [...page, 'folder', 'query', 'scope'],
+  list_files: [...page, 'folder', 'query', 'scope', 'sortBy', 'sortDirection'],
+  find_files: [...page, 'folder', 'query', 'scope', 'sortBy', 'sortDirection'],
   validate_files: page,
   check_integrity: page,
   find_duplicates: page,
@@ -55,6 +55,7 @@ const argumentsByAction = {
   set_view: [
     'view',
     'sortBy',
+    'sortDirection',
     'query',
     'showHiddenFiles',
     'showFileExtensions',

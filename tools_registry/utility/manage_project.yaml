@@ -206,7 +206,18 @@ parameters:
         description: 'Page size, default 50. For action="state", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter).',
       }
     view: { type: string, enum: [grid, list, details], description: 'set_view file display.' }
-    sortBy: { type: string, enum: [name, modified, size, type], description: 'set_view file sorting.' }
+    sortBy:
+      {
+        type: string,
+        enum: [name, modified, size, type],
+        description: 'Sort order for list_files, find_files, or set_view. On list_files and find_files this sorts only the returned results without changing the Project Manager UI setting.',
+      }
+    sortDirection:
+      {
+        type: string,
+        enum: [asc, desc],
+        description: 'Sort direction for list_files, find_files, or set_view. On list_files and find_files this applies only to the returned results without changing the UI setting; when sortBy is modified or size and sortDirection is omitted, defaults to desc (newest or largest first).',
+      }
     showHiddenFiles: { type: boolean, description: 'set_view visibility of dotfiles.' }
     showFileExtensions: { type: boolean, description: 'set_view file extensions.' }
     sidebar: { type: boolean, description: 'set_view sidebar visibility.' }

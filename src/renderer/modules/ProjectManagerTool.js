@@ -133,6 +133,7 @@ class ProjectManagerTool {
     return {
       view: m.currentViewMode,
       sortBy: m.sortBy,
+      sortDirection: m.sortDirection,
       query: document.getElementById('searchBox').value,
       showHiddenFiles: m.showHiddenFiles,
       showFileExtensions: m.showFileExtensions,
@@ -174,6 +175,7 @@ class ProjectManagerTool {
     }
     if (input.view) m.setViewMode(input.view);
     if (input.sortBy) m.sortBy = input.sortBy;
+    if (input.sortDirection) m.sortDirection = input.sortDirection;
     if (input.showFileExtensions !== undefined) m.showFileExtensions = input.showFileExtensions;
     if (input.showHiddenFiles !== undefined) m.showHiddenFiles = input.showHiddenFiles;
     m.renderProjectContent();
@@ -422,11 +424,25 @@ class ProjectManagerTool {
             : input.scope === 'selected'
               ? project.files.filter(file => m.selectedFiles.has(file.id))
               : project.files;
+        const sortOptions =
+          input.sortBy || input.sortDirection
+            ? {
+                sortBy: input.sortBy || m.sortBy,
+                sortDirection:
+                  input.sortDirection ||
+                  (input.sortBy === 'modified' || input.sortBy === 'size'
+                    ? 'desc'
+                    : input.sortBy
+                      ? 'asc'
+                      : m.sortDirection),
+              }
+            : null;
         const files = m.sortFiles(
           candidates.filter(
             file =>
               (!path || m.arraysEqual(file.folder || [], path)) && (!term || file.name.toLowerCase().includes(term))
-          )
+          ),
+          sortOptions
         );
         if (action === 'find_files') this.select(files.map(file => file.id));
         const artifacts = window.ProjectArtifacts?.index(

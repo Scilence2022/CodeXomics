@@ -2337,17 +2337,20 @@ class ProjectManagerWindow {
   }
 
   /**
-   * Sort a file list according to the current sortBy and sortDirection settings
+   * Sort a file list according to the current sortBy and sortDirection settings,
+   * or optional per-call overrides without mutating UI state.
    */
-  sortFiles(files) {
+  sortFiles(files, options = null) {
     const sorted = [...files];
     const getTime = file => {
       const t = new Date(file.modified || file.added || file.created || 0).getTime();
       return Number.isNaN(t) ? 0 : t;
     };
-    const dir = this.sortDirection === 'desc' ? -1 : 1;
+    const sortBy = options?.sortBy || this.sortBy;
+    const sortDirection = options?.sortDirection || this.sortDirection;
+    const dir = sortDirection === 'desc' ? -1 : 1;
 
-    switch (this.sortBy) {
+    switch (sortBy) {
       case 'size':
         sorted.sort((a, b) => ((a.size || 0) - (b.size || 0)) * dir || a.name.localeCompare(b.name));
         break;
