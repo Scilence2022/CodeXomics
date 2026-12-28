@@ -12,6 +12,7 @@ const CloningProtocolGenerator = require('../../src/renderer/modules/cloning/Clo
 const CloningStrategyPlanner = require('../../src/renderer/modules/cloning/CloningStrategyPlanner');
 const ClosedLoopRefiner = require('../../src/renderer/modules/cloning/ClosedLoopRefiner');
 const CloningService = require('../../src/renderer/modules/chat/services/CloningService');
+const PrimerService = require('../../src/renderer/modules/chat/services/PrimerService');
 const ToolExecutionService = require('../../src/renderer/modules/chat/services/ToolExecutionService');
 
 describe('Protocol Registry & Experimental Design Integration', () => {
@@ -521,14 +522,193 @@ describe('Protocol Registry & Experimental Design Integration', () => {
       expect(forwarded).toHaveLength(1);
       expect(forwarded[0].params.referencedProtocolIds).toEqual(['neb_golden_gate_bsai_hfv2']);
 
-      // Non-cloning tools are untouched
+      // Primer design & PCR simulation also receive turn-scoped @ protocol references
+      await execSvc.execute('design_primers', { geneName: 'lacZ' });
+      expect(forwarded[1].params.referencedProtocolIds).toEqual(['neb_golden_gate_bsai_hfv2']);
+      await execSvc.execute('simulate_cloning', { operation: 'pcr', forward: 'ATGC', reverse: 'TTAA' });
+      expect(forwarded[2].params.referencedProtocolIds).toEqual(['neb_golden_gate_bsai_hfv2']);
+
+      // Non-cloning/primer tools are untouched
       await execSvc.execute('get_sequence', { start: 1, end: 10 });
-      expect(forwarded[1].params.referencedProtocolIds).toBeUndefined();
+      expect(forwarded[3].params.referencedProtocolIds).toBeUndefined();
 
       // Benchmark mode suppresses turn protocol reference injection
       benchmark = true;
       await execSvc.execute('design_and_verify_cloning', { insertGeneName: 'lacZ' });
-      expect(forwarded[2].params.referencedProtocolIds).toBeUndefined();
+      expect(forwarded[4].params.referencedProtocolIds).toBeUndefined();
+      await execSvc.execute('design_primers', { geneName: 'lacZ' });
+      expect(forwarded[5].params.referencedProtocolIds).toBeUndefined();
+    });
+
+    it('runs end-to-end PCR primer design -> in-silico PCR -> open amplicon tab -> PCR report honoring @ protocol references', async () => {
+      const mkSeq = (seed, len) => {
+        const bases = ['A', 'C', 'G', 'T'];
+        let x = seed;
+        let out = '';
+        for (let i = 0; i < len; i++) {
+          x = (x * 1664525 + 1013904223) >>> 0;
+          out += bases[(x >>> 24) & 3];
+        }
+        return out;
+      };
+      const chromosome = 'U00096';
+      const templateSeq = mkSeq(515, 2500);
+      const geneStart = 401;
+      const geneEnd = 1000;
+      const geneSeq = templateSeq.slice(geneStart - 1, geneEnd);
+
+      const store = { protocols: { activePresetId: 'neb_standard', favoriteIds: [], activeProtocols: {} } };
+      const savedPrimersOnTab = [];
+      const createdTabs = [];
+      const writtenFiles = [];
+      const prevElectronAPI = window.electronAPI;
+      const prevIpcRenderer = window.ipcRenderer;
+      const prevPrimerDesigner = window.PrimerDesigner;
+      const prevProjectArtifacts = window.ProjectArtifacts;
+      window.PrimerDesigner = PrimerDesigner;
+      window.ProjectArtifacts = { versionedBase: (stem, id) => `${stem}__${id}` };
+      window.ipcRenderer = {
+        invoke: async channel => {
+          if (channel === 'window-tabs:list') return { tabs: [] };
+          return { success: true };
+        },
+      };
+      window.electronAPI = {
+        writeNewFile: async (filePath, content) => {
+          writtenFiles.push({ filePath, content });
+          return { success: true, filePath };
+        },
+        openMarkdownViewer: async opts => ({ success: true, documentId: 91, windowTitle: opts.title }),
+      };
+
+      try {
+        const app = {
+          currentChromosome: chromosome,
+          currentSequence: { [chromosome]: templateSeq },
+          loadedGenomePath: '/proj/genomes/ECOLI.gbk',
+          visibleTracks: new Set(),
+        };
+        const fakeChatManager = {
+          isBenchmarkMode: () => false,
+          activeTurnProtocolReferences: ['vazyme_phanta_max_p525'],
+          configManager: {
+            waitForInit: async () => {},
+            get: (k, d) => (k === 'protocols' ? store.protocols : d),
+            set: async (k, v) => {
+              if (k === 'protocols') store.protocols = v;
+            },
+            saveConfig: async () => ({ success: true }),
+          },
+          MicrobeFns: {
+            getCodingSequence: async () => ({
+              chromosome,
+              start: geneStart,
+              end: geneEnd,
+              strand: '+',
+              geneName: 'demoGene',
+              codingSequence: geneSeq,
+            }),
+          },
+          getSequence: async ({ start, end }) => ({
+            chromosome,
+            start,
+            end,
+            sequence: templateSeq.slice(start - 1, end),
+          }),
+          createGenomeTab: async ({ filePath }) => {
+            const win = { success: true, windowId: `win_${createdTabs.length + 2}`, filePath, chromosome: 'demoGene_PCR' };
+            createdTabs.push(win);
+            return win;
+          },
+          executeToolViaWorkspaceGateway: async (toolName, params) => {
+            if (toolName === 'save_primer') savedPrimersOnTab.push(params);
+            return { success: true };
+          },
+          services: {},
+        };
+
+        const protoSvc = new ProtocolService(app, fakeChatManager);
+        protoSvc._localRegistry = registry;
+        await protoSvc.ensureSnapshot({ force: true });
+        fakeChatManager.services.protocol = protoSvc;
+
+        const primerSvc = new PrimerService(app, fakeChatManager);
+        const cloningSvc = new CloningService(app, fakeChatManager);
+        fakeChatManager.services.primer = primerSvc;
+        fakeChatManager.services.cloning = cloningSvc;
+
+        // 1. Design primers honoring @Vazyme Phanta Max
+        const pair = await primerSvc.designPrimers({ geneName: 'demoGene' });
+        expect(pair.forward?.sequence).toBeTruthy();
+        expect(pair.reverse?.sequence).toBeTruthy();
+        expect(pair.protocolUsed?.id).toBe('vazyme_phanta_max_p525');
+        expect(pair.protocolUsed?.source).toBe('turn_reference');
+        expect(pair.protocolUsed?.recommendedTaC).toBeTypeOf('number');
+        expect(store.protocols.activePresetId).toBe('neb_standard');
+
+        // 2. Independently simulate PCR -> verified linear constructId
+        const pcrSim = await cloningSvc.simulateCloning({
+          operation: 'pcr',
+          name: 'demoGene_PCR',
+          forward: pair.forward.sequence,
+          reverse: pair.reverse.sequence,
+          forwardName: 'demoGene_F',
+          reverseName: 'demoGene_R',
+        });
+        expect(pcrSim.success).toBe(true);
+        expect(pcrSim.topology).toBe('linear');
+        expect(pcrSim.length).toBe(pair.productSize);
+        expect(pcrSim.primers).toHaveLength(2);
+        expect(pcrSim.verification?.checks).toHaveLength(4);
+        expect(pcrSim.strategySelectionSource).toBe('user_protocol_reference');
+        expect(pcrSim.pinnedProtocol?.id).toBe('vazyme_phanta_max_p525');
+
+        // 3. Open the designed PCR fragment in a dedicated tab (saved under amplicons/, primers pinned)
+        const opened = await cloningSvc.openConstructInTab({
+          constructId: pcrSim.constructId,
+          openPlasmidView: false,
+          newTab: true,
+          openSourceFiles: false,
+        });
+        expect(opened.success).toBe(true);
+        expect(opened.topology).toBe('linear');
+        expect(opened.plasmidViewOpened).toBe(false);
+        expect(opened.filePath).toContain('/proj/amplicons/');
+        expect(savedPrimersOnTab).toHaveLength(2);
+        expect(savedPrimersOnTab[0]).toMatchObject({ chromosome: 'demoGene_PCR', start: 1, strand: 1 });
+        expect(savedPrimersOnTab[1]).toMatchObject({ chromosome: 'demoGene_PCR', end: pcrSim.length, strand: -1 });
+
+        // 4. Generate & open the complete PCR experimental design report (no NEBuilder/transformation!)
+        const report = await cloningSvc.exportCloningProtocol({
+          constructId: pcrSim.constructId,
+          format: 'all',
+          includeGelFigure: true,
+          openInTab: true,
+        });
+        expect(report.success).toBe(true);
+        expect(report.openedInTab).toBe(true);
+        expect(report.reportFilePath).toContain('/proj/reports/');
+        expect(report.reportFilePath).toContain('_pcr_report.md');
+        expect(report.markdown).toContain('## 2. Independent PCR Verification Results');
+        expect(report.markdown).toContain('Vazyme Phanta Max');
+        expect(report.markdown).toContain('User `@` protocol reference');
+        expect(report.markdown).toContain('Agarose Gel Verification & Product Purification');
+        expect(report.markdown).not.toContain('NEBuilder HiFi DNA Assembly');
+        expect(report.markdown).not.toContain('Transformation, Screening');
+        expect(report.gelSvg).toContain('NTC (No Template)');
+        expect(report.gelSvg).toContain('No band');
+        expect(report.csvOligoSheet).toContain('demoGene_F');
+        expect(report.csvOligoSheet).toContain('demoGene_R');
+      } finally {
+        if (prevElectronAPI === undefined) delete window.electronAPI;
+        else window.electronAPI = prevElectronAPI;
+        if (prevIpcRenderer === undefined) delete window.ipcRenderer;
+        else window.ipcRenderer = prevIpcRenderer;
+        if (prevPrimerDesigner === undefined) delete window.PrimerDesigner;
+        else window.PrimerDesigner = prevPrimerDesigner;
+        if (prevProjectArtifacts === undefined) delete window.ProjectArtifacts;
+        else window.ProjectArtifacts = prevProjectArtifacts;
+      }
     });
   });
 });

@@ -1,6 +1,6 @@
 name: open_construct_in_tab
 version: '1.0.0'
-description: 'Display a verified in-silico cloning construct (by constructId) in its own genome tab with Plasmid View enabled for circular constructs, and optionally open its source genome/plasmid files in companion tabs.'
+description: 'Display a verified in-silico cloning construct or linear PCR amplicon fragment (by constructId) in its own genome tab (with Plasmid View enabled automatically for circular plasmids and linear tracks + Primers view for PCR amplicons), and optionally open its source genome/plasmid files in companion tabs.'
 category: cloning
 subcategory: artifacts
 execution_type: client

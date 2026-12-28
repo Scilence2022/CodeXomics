@@ -202,6 +202,7 @@ class CloningProtocolGenerator {
     constructName = 'Construct',
     constructLength = 0,
     vectorLengthBp = 0,
+    method = null,
     verificationReport = null,
     verificationPrimers = null,
     customLanes = null,
@@ -215,12 +216,30 @@ class CloningProtocolGenerator {
             .map(v => Math.round(Number(typeof v === 'object' ? v?.length : v)))
             .filter(n => Number.isFinite(n) && n > 0)
             .sort((a, b) => b - a),
+          allowEmpty: Boolean(lane?.allowEmpty),
           note: lane?.note || '',
         }))
-        .filter(lane => lane.fragments.length > 0);
+        .filter(lane => lane.fragments.length > 0 || lane.allowEmpty);
     }
 
     const lanes = [];
+    if (String(method || '').toLowerCase() === 'pcr' && constructLength > 0) {
+      lanes.push({
+        label: `${constructName} (PCR)`,
+        assay: 'PCR Amplification Product',
+        fragments: [Math.round(constructLength)],
+        note: `Expected single PCR amplicon (${Math.round(constructLength)} bp)`,
+      });
+      lanes.push({
+        label: 'NTC (No Template)',
+        assay: 'Negative Control (NTC)',
+        fragments: [],
+        allowEmpty: true,
+        note: 'No-template negative control — expect zero bands',
+      });
+      return lanes;
+    }
+
     const diag = verificationReport?.recommendedDiagnosticDigest;
     const enzymesLabel = Array.isArray(diag?.enzymes) && diag.enzymes.length ? diag.enzymes.join('+') : 'Linear';
 
@@ -296,11 +315,11 @@ class CloningProtocolGenerator {
     digestEnzymes = [],
   } = {}) {
     const validLanes = (Array.isArray(lanes) ? lanes : []).filter(
-      lane => Array.isArray(lane?.fragments) && lane.fragments.length > 0
+      lane => (Array.isArray(lane?.fragments) && lane.fragments.length > 0) || lane?.allowEmpty
     );
-    if (!validLanes.length) return '';
+    const allSizes = validLanes.flatMap(l => (Array.isArray(l.fragments) ? l.fragments : []));
+    if (!validLanes.length || !allSizes.length) return '';
 
-    const allSizes = validLanes.flatMap(l => l.fragments);
     const maxFrag = Math.max(...allSizes);
     const chosenLadderType = ladderType || (maxFrag <= 1500 ? '100bp' : '1kb');
     const ladder = this._getStandardLadder(chosenLadderType);
@@ -435,7 +454,12 @@ class CloningProtocolGenerator {
       );
 
       // Bands
-      const sorted = [...lane.fragments].sort((a, b) => b - a);
+      const sorted = [...(lane.fragments || [])].sort((a, b) => b - a);
+      if (sorted.length === 0 && lane.allowEmpty) {
+        parts.push(
+          `<text x="${cx}" y="${(trackTop + trackHeight * 0.45).toFixed(1)}" text-anchor="middle" fill="#64748b" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="10" font-style="italic">No band</text>`
+        );
+      }
       let prevLabelY = -999;
       for (const bp of sorted) {
         const y = yForBp(bp);
@@ -684,9 +708,51 @@ class CloningProtocolGenerator {
       });
     }
 
-    // Step 2: Assembly / Ligation / KLD reaction with stoichiometry calculations
+    // Step 2: Assembly / Ligation / KLD / PCR Verification
     let stoichiometry = null;
-    if ((op === 'restriction_insertion' || op === 'linear_ligation') && hasCustomProtocols && digestProto) {
+    if (op === 'pcr') {
+      const pcrGelPct =
+        Number(verificationReport?.recommendedGelPercentage) ||
+        (constructLength > 0 && constructLength < 300
+          ? 2.0
+          : constructLength < 800
+            ? 1.5
+            : constructLength <= 4000
+              ? 1.0
+              : 0.8);
+      const pcrLadder =
+        verificationReport?.recommendedLadder === '100bp' || (constructLength > 0 && constructLength <= 1200)
+          ? '100 bp DNA Ladder'
+          : '1 kb DNA Ladder';
+      const pcrCheckReagents = [
+        `Load 5 µL PCR product + 1 µL 6X Loading Dye (omit dye if master mix contains tracking dye) alongside 5 µL ${pcrLadder} on a ${pcrGelPct}% agarose gel.`,
+        'Always include a No-Template Control (NTC) lane to verify absence of reagent contamination or primer-dimer artifacts.',
+        `Confirm a single sharp band at ${constructLength} bp, then purify the remaining reaction by spin-column cleanup (or gel extraction if minor non-specific bands appear).`,
+      ];
+      const pcrCheckSteps = [
+        `Run ${pcrGelPct}% agarose gel (1X TAE/TBE) at 100–120 V for 30–45 min and visualize under UV / blue light.`,
+        'Quantify purified amplicon by NanoDrop / Qubit (target A260/A280 ≈ 1.8–2.0).',
+      ];
+      if (hasCustomProtocols && transProto && /sanger|colony_pcr/i.test(transProto.id || '')) {
+        recordProto('screening', transProto);
+        const sMix = Evaluator.calculateMix(transProto, {});
+        pcrCheckReagents.push(...formatEvaluatorReagents(sMix), ...sMix.mitigations);
+        pcrCheckSteps.push(...sMix.incubationSteps);
+      }
+      steps.push({
+        stepNumber: 2,
+        title: `Agarose Gel Verification & Product Purification (${constructLength} bp)`,
+        reagents: pcrCheckReagents,
+        thermocycler: pcrCheckSteps,
+        verificationCriteria: [
+          `Expected amplicon size: ${constructLength} bp on ${pcrGelPct}% agarose gel (${pcrLadder})`,
+          'NTC lane must show no amplification bands',
+          ...(construct?.metadata?.offTargetAmplicons > 0
+            ? [`Caution: ${construct.metadata.offTargetAmplicons} predicted off-target amplicon(s) — verify band size carefully or optimize Ta`]
+            : ['In-silico specificity check: unique amplicon, 0 predicted off-target products']),
+        ],
+      });
+    } else if ((op === 'restriction_insertion' || op === 'linear_ligation') && hasCustomProtocols && digestProto) {
       recordProto('digest', digestProto);
       const mix = Evaluator.calculateMix(digestProto, {
         vectorLengthBp: effVectorBp,
@@ -921,65 +987,79 @@ class CloningProtocolGenerator {
       });
     }
 
-    // Step 3: Transformation & Colony Screening
-    const screeningNotes = [];
-    if (verificationPrimers?.colonyPcrPairs?.length) {
-      for (const pair of verificationPrimers.colonyPcrPairs) {
-        const emptyTxt =
-          pair.expectedEmptyVectorBandBp === 0
-            ? 'no band (0 bp) on empty vector'
-            : pair.expectedEmptyVectorBandBp
-              ? `${pair.expectedEmptyVectorBandBp} bp on empty vector`
-              : 'compare against negative control';
+    // Step 3: Transformation & Colony Screening (cloning / mutagenesis / oligo workflows only; skipped for standalone PCR)
+    const diagDigest = verificationReport?.recommendedDiagnosticDigest;
+    if (op !== 'pcr') {
+      const screeningNotes = [];
+      if (verificationPrimers?.colonyPcrPairs?.length) {
+        for (const pair of verificationPrimers.colonyPcrPairs) {
+          const emptyTxt =
+            pair.expectedEmptyVectorBandBp === 0
+              ? 'no band (0 bp) on empty vector'
+              : pair.expectedEmptyVectorBandBp
+                ? `${pair.expectedEmptyVectorBandBp} bp on empty vector`
+                : 'compare against negative control';
+          screeningNotes.push(
+            `${pair.label}: Ta = ${pair.recommendedTa}°C → positive clone = ${pair.expectedConstructBandBp} bp (${emptyTxt})`
+          );
+        }
+      }
+      if (diagDigest) {
         screeningNotes.push(
-          `${pair.label}: Ta = ${pair.recommendedTa}°C → positive clone = ${pair.expectedConstructBandBp} bp (${emptyTxt})`
+          `Diagnostic digest (${diagDigest.enzymes.join(' + ')}, ${diagDigest.gelPercentage}% agarose gel): ` +
+            `construct = [${diagDigest.constructBandsBp.join(', ')}] bp vs empty vector = [${diagDigest.emptyVectorBandsBp.join(', ')}] bp`
         );
       }
-    }
-    const diagDigest = verificationReport?.recommendedDiagnosticDigest;
-    if (diagDigest) {
-      screeningNotes.push(
-        `Diagnostic digest (${diagDigest.enzymes.join(' + ')}, ${diagDigest.gelPercentage}% agarose gel): ` +
-          `construct = [${diagDigest.constructBandsBp.join(', ')}] bp vs empty vector = [${diagDigest.emptyVectorBandsBp.join(', ')}] bp`
-      );
-    }
-    if (verificationPrimers?.sangerPrimers?.length) {
-      screeningNotes.push(
-        `Sanger sequencing (${verificationPrimers.sangerPrimers.length} primer${verificationPrimers.sangerPrimers.length > 1 ? 's' : ''}): ` +
-          verificationPrimers.sangerPrimers.map(p => p.name).join(', ')
-      );
+      if (verificationPrimers?.sangerPrimers?.length) {
+        screeningNotes.push(
+          `Sanger sequencing (${verificationPrimers.sangerPrimers.length} primer${verificationPrimers.sangerPrimers.length > 1 ? 's' : ''}): ` +
+            verificationPrimers.sangerPrimers.map(p => p.name).join(', ')
+        );
+      }
+
+      const transReagents =
+        hasCustomProtocols && transProto
+          ? (() => {
+              recordProto('transformation', transProto);
+              const tMix = Evaluator.calculateMix(transProto, {});
+              return [...formatEvaluatorReagents(tMix), ...tMix.incubationSteps, ...tMix.mitigations];
+            })()
+          : [
+              'Transform 2–5 µL reaction into 50 µL chemically competent E. coli (heat shock 42°C 30 s, recover 1 h at 37°C in SOC)',
+              'Plate on LB-agar with the plasmid selection antibiotic; incubate 37°C 14–16 h',
+              'Pick 4–8 isolated colonies for Colony PCR and/or miniprep diagnostic digest + Sanger confirmation',
+            ];
+
+      steps.push({
+        stepNumber: 3,
+        title: transProto
+          ? `Transformation, Screening & Verification (${transProto.shortName || transProto.name})`
+          : 'Transformation, Colony Screening & Sequence Verification',
+        ...(transProto ? { protocolId: transProto.id } : {}),
+        reagents: transReagents,
+        verificationCriteria: screeningNotes.length
+          ? screeningNotes
+          : ['Confirm construct size by diagnostic restriction digest and verify junctions + insert by Sanger sequencing.'],
+      });
     }
 
-    const transReagents =
-      hasCustomProtocols && transProto
-        ? (() => {
-            recordProto('transformation', transProto);
-            const tMix = Evaluator.calculateMix(transProto, {});
-            return [...formatEvaluatorReagents(tMix), ...tMix.incubationSteps, ...tMix.mitigations];
-          })()
-        : [
-            'Transform 2–5 µL reaction into 50 µL chemically competent E. coli (heat shock 42°C 30 s, recover 1 h at 37°C in SOC)',
-            'Plate on LB-agar with the plasmid selection antibiotic; incubate 37°C 14–16 h',
-            'Pick 4–8 isolated colonies for Colony PCR and/or miniprep diagnostic digest + Sanger confirmation',
-          ];
-
-    steps.push({
-      stepNumber: 3,
-      title: transProto
-        ? `Transformation, Screening & Verification (${transProto.shortName || transProto.name})`
-        : 'Transformation, Colony Screening & Sequence Verification',
-      ...(transProto ? { protocolId: transProto.id } : {}),
-      reagents: transReagents,
-      verificationCriteria: screeningNotes.length
-        ? screeningNotes
-        : ['Confirm construct size by diagnostic restriction digest and verify junctions + insert by Sanger sequencing.'],
-    });
-
-    const gelPercentage = Number(diagDigest?.gelPercentage) || 1.0;
+    const gelPercentage =
+      Number(diagDigest?.gelPercentage) ||
+      Number(verificationReport?.recommendedGelPercentage) ||
+      (op === 'pcr'
+        ? constructLength > 0 && constructLength < 300
+          ? 2.0
+          : constructLength < 800
+            ? 1.5
+            : constructLength <= 4000
+              ? 1.0
+              : 0.8
+        : 1.0);
     const computedGelLanes = this.buildDiagnosticGelLanes({
       constructName,
       constructLength,
-      vectorLengthBp: effVectorBp,
+      vectorLengthBp: op === 'pcr' ? 0 : effVectorBp,
+      method: op,
       verificationReport,
       verificationPrimers,
       customLanes: gelLanes,
@@ -989,12 +1069,17 @@ class CloningProtocolGenerator {
         ? this.renderDiagnosticGelSvg({
             constructName,
             gelPercentage,
+            ladderType: op === 'pcr' ? verificationReport?.recommendedLadder || (constructLength <= 1200 ? '100bp' : '1kb') : null,
             lanes: computedGelLanes,
             digestEnzymes: diagDigest?.enzymes || [],
           })
         : '';
     const gelImageSrc = gelSvg ? gelImageRef || this.svgToDataUri(gelSvg) : null;
-    const resolvedTitle = reportTitle || `${constructName} — Experimental Design Report`;
+    const resolvedTitle =
+      reportTitle ||
+      (op === 'pcr'
+        ? `${constructName} — PCR Primer & Experimental Design Report`
+        : `${constructName} — Experimental Design Report`);
 
     const markdown = this.formatMarkdown({
       reportTitle: resolvedTitle,
@@ -1098,33 +1183,39 @@ class CloningProtocolGenerator {
     lines.push('');
 
     // 1. Executive Summary
+    const isPcr = String(method || '').toLowerCase() === 'pcr';
     lines.push('## 1. Executive Summary & Provenance');
     lines.push('');
     lines.push('| Parameter | Value |');
     lines.push('| --- | --- |');
-    lines.push(`| **Construct Name** | \`${this._escapeMdCell(constructName)}\` |`);
-    lines.push(`| **Construct ID** | \`${this._escapeMdCell(constructId || 'unsaved')}\` |`);
+    lines.push(`| **${isPcr ? 'Amplicon Name' : 'Construct Name'}** | \`${this._escapeMdCell(constructName)}\` |`);
+    lines.push(`| **${isPcr ? 'Amplicon ID' : 'Construct ID'}** | \`${this._escapeMdCell(constructId || 'unsaved')}\` |`);
     lines.push(`| **Length & Topology** | ${constructLength} bp (${topology}) |`);
-    lines.push(`| **Cloning Strategy** | \`${method}\`${meta.initialMethod && meta.initialMethod !== method ? ` (escalated from \`${meta.initialMethod}\`)` : ''} |`);
+    lines.push(
+      `| **${isPcr ? 'Experiment Workflow' : 'Cloning Strategy'}** | \`${method}\`${meta.initialMethod && meta.initialMethod !== method ? ` (escalated from \`${meta.initialMethod}\`)` : ''} |`
+    );
     if (meta.pinnedProtocol?.id || meta.strategySelectionSource) {
       const sourceLabels = {
         user_protocol_reference: 'User `@` protocol reference',
         protocol_pinned: 'Explicit protocol parameter',
         explicit_method: 'Explicitly selected method',
-        auto_ranked: 'Auto-ranked by strategy planner',
+        auto_ranked: isPcr ? 'Auto-selected / active lab preset' : 'Auto-ranked by strategy planner',
       };
       const baseLabel = sourceLabels[meta.strategySelectionSource] || meta.strategySelectionSource || 'Auto-ranked';
       const pinDetail = meta.pinnedProtocol?.id
         ? ` — ${this._escapeMdCell(meta.pinnedProtocol.name || meta.pinnedProtocol.id)} (\`${this._escapeMdCell(meta.pinnedProtocol.id)}\`)`
         : '';
-      lines.push(`| **Strategy Selection** | ${baseLabel}${pinDetail} |`);
+      lines.push(`| **${isPcr ? 'Protocol Selection' : 'Strategy Selection'}** | ${baseLabel}${pinDetail} |`);
     }
     if (meta.strategyEscalated && meta.escalationReason) {
       lines.push(`| **Strategy Escalation** | ${this._escapeMdCell(meta.escalationReason)} |`);
     }
     lines.push(
-      `| **6-Gate Verification** | \`${verificationStatus}\`${verificationReport ? ` (${verificationReport.passCount ?? 0} pass, ${verificationReport.warnCount ?? 0} warn, ${verificationReport.failCount ?? 0} fail)` : ''} |`
+      `| **${isPcr ? 'PCR Verification' : '6-Gate Verification'}** | \`${verificationStatus}\`${verificationReport ? ` (${verificationReport.passCount ?? 0} pass, ${verificationReport.warnCount ?? 0} warn, ${verificationReport.failCount ?? 0} fail)` : ''} |`
     );
+    if (isPcr && meta.location) {
+      lines.push(`| **Source Coordinates** | \`${this._escapeMdCell(meta.location)}\` |`);
+    }
     if (iterations.length) {
       lines.push(`| **Closed-Loop Iterations** | ${iterations.length} |`);
     }
@@ -1179,10 +1270,10 @@ class CloningProtocolGenerator {
       for (const w of warnings) lines.push(`> - ${w}`);
     }
 
-    // 2. 6-Gate Verification & Diagnostics
+    // 2. Verification & Diagnostics
     if (checks.length || diagnostics.length) {
       lines.push('');
-      lines.push('## 2. Independent 6-Gate Verification Results');
+      lines.push(isPcr ? '## 2. Independent PCR Verification Results' : '## 2. Independent 6-Gate Verification Results');
       lines.push('');
       if (checks.length) {
         lines.push('| Gate | Check | Status | Summary |');

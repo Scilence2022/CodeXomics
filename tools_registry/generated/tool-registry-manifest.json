@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-28T09:55:21.269Z",
-  "registryHash": "c48ffad4f3bf2cc6317d5319deb7fa8bf51c22e0d14cbf3c698d5bb3b5361bb7",
+  "generatedAt": "2026-12-28T10:15:03.143Z",
+  "registryHash": "034a338459d4336ecb183c30aedbdab8a2777a4362a50da04fd7a7c47e454d3e",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4973,7 +4973,7 @@
     {
       "name": "export_cloning_protocol",
       "version": "1.1.0",
-      "description": "Generate a complete experimental design report (Markdown with full provenance, 6-gate verification table, closed-loop refinement history, primer thermodynamics, embedded diagnostic agarose gel SVG figure, wet-lab stoichiometry & bench protocol) plus CSV oligo ordering sheet from a verified cloning constructId, persist the report files to the project reports/ folder, and open the rendered report in a new workspace Markdown reader tab.",
+      "description": "Generate a complete experimental design report (Markdown with full provenance, verification table, primer thermodynamics, embedded diagnostic agarose gel SVG figure, wet-lab stoichiometry/PCR mix & bench protocol) plus CSV oligo ordering sheet from a verified cloning constructId or simulated PCR amplicon constructId, persist the report files to the project reports/ folder, and open the rendered report in a new workspace Markdown reader tab.",
       "category": "cloning",
       "subcategory": "artifacts",
       "execution_type": "built-in",
@@ -5035,7 +5035,7 @@
           },
           "method": {
             "type": "string",
-            "description": "Optional override for cloning method (restriction_insertion, nebuilder, gibson, golden_gate, mutagenesis, oligo_annealing)."
+            "description": "Optional override for workflow method (pcr, restriction_insertion, nebuilder, gibson, in_fusion, golden_gate, mutagenesis, oligo_annealing)."
           },
           "includeGelFigure": {
             "type": "boolean",
@@ -5278,7 +5278,7 @@
     {
       "name": "open_construct_in_tab",
       "version": "1.0.0",
-      "description": "Display a verified in-silico cloning construct (by constructId) in its own genome tab with Plasmid View enabled for circular constructs, and optionally open its source genome/plasmid files in companion tabs.",
+      "description": "Display a verified in-silico cloning construct or linear PCR amplicon fragment (by constructId) in its own genome tab (with Plasmid View enabled automatically for circular plasmids and linear tracks + Primers view for PCR amplicons), and optionally open its source genome/plasmid files in companion tabs.",
       "category": "cloning",
       "subcategory": "artifacts",
       "execution_type": "built-in",
@@ -5568,7 +5568,7 @@
             "description": "Molecular cloning operation to simulate."
           },
           "template": {
-            "description": "Template/vector SequenceRef ({ constructId, chromosome, or sequence + topology }).",
+            "description": "Template/vector SequenceRef ({ filePath, constructId, chromosome, or sequence + topology }).",
             "oneOf": [
               {
                 "type": "string"
@@ -5577,6 +5577,10 @@
                 "type": "object"
               }
             ]
+          },
+          "templateFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project GenBank (.gb/.gbk) or FASTA template file."
           },
           "insert": {
             "description": "Insert SequenceRef ({ constructId, geneName, chromosome, or sequence }).",
@@ -5623,7 +5627,38 @@
           },
           "name": {
             "type": "string",
-            "description": "Optional name for the derived construct."
+            "description": "Optional name for the derived construct or PCR amplicon."
+          },
+          "forwardName": {
+            "type": "string",
+            "description": "Optional label for the forward primer stored on a PCR amplicon artifact."
+          },
+          "reverseName": {
+            "type": "string",
+            "description": "Optional label for the reverse primer stored on a PCR amplicon artifact."
+          },
+          "assayType": {
+            "type": "string",
+            "description": "Optional PCR assay label (e.g., pcr, qpcr, colony_pcr, amplification) recorded in report provenance."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols) bound to a simulated PCR amplicon artifact for downstream report export."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast)."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max)."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Optional screening / sequencing protocol ID override (e.g., ecoli_colony_pcr_2x_taq, sanger_sequencing_prep)."
           }
         },
         "required": [
@@ -22574,11 +22609,22 @@
         "properties": {
           "targetSequence": {
             "type": "string",
-            "description": "The full DNA sequence region containing the desired amplicon. If not provided, use geneName or chromosome/start/end."
+            "description": "The full DNA sequence region containing the desired amplicon. If not provided, use geneName, filePath, or chromosome/start/end."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Optional absolute path to a local/project GenBank (.gb/.gbk) or FASTA file (combine with geneName, geneNames, or start/end to design primers directly without pre-loading a large genome tab)."
           },
           "geneName": {
             "type": "string",
             "description": "Name of the gene to fetch the coding sequence for primer design"
+          },
+          "geneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional contiguous gene cluster / operon names when designing primers against a filePath."
           },
           "upstreamBp": {
             "type": "number",
@@ -22699,6 +22745,21 @@
             "type": "number",
             "description": "Advanced use with targetSequence: 0-based exclusive sequence offset that the primer product must end at or after.",
             "minimum": 0
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols). A PCR polymerase protocol applies its salt conditions, target Tm, annealing length range, and recommended Ta for this call without mutating the active preset."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast)."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max, thermo_dreamtaq_green)."
           }
         },
         "required": []
@@ -38691,7 +38752,7 @@
     "export_cloning_protocol": {
       "name": "export_cloning_protocol",
       "version": "1.1.0",
-      "description": "Generate a complete experimental design report (Markdown with full provenance, 6-gate verification table, closed-loop refinement history, primer thermodynamics, embedded diagnostic agarose gel SVG figure, wet-lab stoichiometry & bench protocol) plus CSV oligo ordering sheet from a verified cloning constructId, persist the report files to the project reports/ folder, and open the rendered report in a new workspace Markdown reader tab.",
+      "description": "Generate a complete experimental design report (Markdown with full provenance, verification table, primer thermodynamics, embedded diagnostic agarose gel SVG figure, wet-lab stoichiometry/PCR mix & bench protocol) plus CSV oligo ordering sheet from a verified cloning constructId or simulated PCR amplicon constructId, persist the report files to the project reports/ folder, and open the rendered report in a new workspace Markdown reader tab.",
       "category": "cloning",
       "subcategory": "artifacts",
       "execution_type": "built-in",
@@ -38753,7 +38814,7 @@
           },
           "method": {
             "type": "string",
-            "description": "Optional override for cloning method (restriction_insertion, nebuilder, gibson, golden_gate, mutagenesis, oligo_annealing)."
+            "description": "Optional override for workflow method (pcr, restriction_insertion, nebuilder, gibson, in_fusion, golden_gate, mutagenesis, oligo_annealing)."
           },
           "includeGelFigure": {
             "type": "boolean",
@@ -38996,7 +39057,7 @@
     "open_construct_in_tab": {
       "name": "open_construct_in_tab",
       "version": "1.0.0",
-      "description": "Display a verified in-silico cloning construct (by constructId) in its own genome tab with Plasmid View enabled for circular constructs, and optionally open its source genome/plasmid files in companion tabs.",
+      "description": "Display a verified in-silico cloning construct or linear PCR amplicon fragment (by constructId) in its own genome tab (with Plasmid View enabled automatically for circular plasmids and linear tracks + Primers view for PCR amplicons), and optionally open its source genome/plasmid files in companion tabs.",
       "category": "cloning",
       "subcategory": "artifacts",
       "execution_type": "built-in",
@@ -39286,7 +39347,7 @@
             "description": "Molecular cloning operation to simulate."
           },
           "template": {
-            "description": "Template/vector SequenceRef ({ constructId, chromosome, or sequence + topology }).",
+            "description": "Template/vector SequenceRef ({ filePath, constructId, chromosome, or sequence + topology }).",
             "oneOf": [
               {
                 "type": "string"
@@ -39295,6 +39356,10 @@
                 "type": "object"
               }
             ]
+          },
+          "templateFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project GenBank (.gb/.gbk) or FASTA template file."
           },
           "insert": {
             "description": "Insert SequenceRef ({ constructId, geneName, chromosome, or sequence }).",
@@ -39341,7 +39406,38 @@
           },
           "name": {
             "type": "string",
-            "description": "Optional name for the derived construct."
+            "description": "Optional name for the derived construct or PCR amplicon."
+          },
+          "forwardName": {
+            "type": "string",
+            "description": "Optional label for the forward primer stored on a PCR amplicon artifact."
+          },
+          "reverseName": {
+            "type": "string",
+            "description": "Optional label for the reverse primer stored on a PCR amplicon artifact."
+          },
+          "assayType": {
+            "type": "string",
+            "description": "Optional PCR assay label (e.g., pcr, qpcr, colony_pcr, amplification) recorded in report provenance."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols) bound to a simulated PCR amplicon artifact for downstream report export."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast)."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max)."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Optional screening / sequencing protocol ID override (e.g., ecoli_colony_pcr_2x_taq, sanger_sequencing_prep)."
           }
         },
         "required": [
@@ -56292,11 +56388,22 @@
         "properties": {
           "targetSequence": {
             "type": "string",
-            "description": "The full DNA sequence region containing the desired amplicon. If not provided, use geneName or chromosome/start/end."
+            "description": "The full DNA sequence region containing the desired amplicon. If not provided, use geneName, filePath, or chromosome/start/end."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Optional absolute path to a local/project GenBank (.gb/.gbk) or FASTA file (combine with geneName, geneNames, or start/end to design primers directly without pre-loading a large genome tab)."
           },
           "geneName": {
             "type": "string",
             "description": "Name of the gene to fetch the coding sequence for primer design"
+          },
+          "geneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional contiguous gene cluster / operon names when designing primers against a filePath."
           },
           "upstreamBp": {
             "type": "number",
@@ -56417,6 +56524,21 @@
             "type": "number",
             "description": "Advanced use with targetSequence: 0-based exclusive sequence offset that the primer product must end at or after.",
             "minimum": 0
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols). A PCR polymerase protocol applies its salt conditions, target Tm, annealing length range, and recommended Ta for this call without mutating the active preset."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast)."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max, thermo_dreamtaq_green)."
           }
         },
         "required": []

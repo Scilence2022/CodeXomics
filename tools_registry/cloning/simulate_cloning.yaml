@@ -36,10 +36,13 @@ parameters:
       enum: ['restriction_insertion', 'golden_gate', 'pcr', 'gibson', 'nebuilder', 'in_fusion', 'overlap_pcr', 'mutagenesis', 'gateway', 'linear_ligation', 'ta_gc', 'topo', 'anneal']
       description: 'Molecular cloning operation to simulate.'
     template:
-      description: 'Template/vector SequenceRef ({ constructId, chromosome, or sequence + topology }).'
+      description: 'Template/vector SequenceRef ({ filePath, constructId, chromosome, or sequence + topology }).'
       oneOf:
         - type: string
         - type: object
+    templateFilePath:
+      type: string
+      description: 'Convenience alias: absolute path to a local/project GenBank (.gb/.gbk) or FASTA template file.'
     insert:
       description: 'Insert SequenceRef ({ constructId, geneName, chromosome, or sequence }).'
       oneOf:
@@ -69,7 +72,30 @@ parameters:
       description: 'Additional operation-specific parameters (mode, position, length, replacement, reaction, oligo1, oligo2, minOverlap, maxAmpliconLength, etc.).'
     name:
       type: string
-      description: 'Optional name for the derived construct.'
+      description: 'Optional name for the derived construct or PCR amplicon.'
+    forwardName:
+      type: string
+      description: 'Optional label for the forward primer stored on a PCR amplicon artifact.'
+    reverseName:
+      type: string
+      description: 'Optional label for the reverse primer stored on a PCR amplicon artifact.'
+    assayType:
+      type: string
+      description: 'Optional PCR assay label (e.g., pcr, qpcr, colony_pcr, amplification) recorded in report provenance.'
+    protocolIds:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols) bound to a simulated PCR amplicon artifact for downstream report export.'
+    protocolPreset:
+      type: string
+      description: 'Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast).'
+    pcrProtocolId:
+      type: string
+      description: 'Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max).'
+    transformationProtocolId:
+      type: string
+      description: 'Optional screening / sequencing protocol ID override (e.g., ecoli_colony_pcr_2x_taq, sanger_sequencing_prep).'
   required: ['operation']
 sample_usages:
   - user_query: 'Simulate PCR amplification with forward and reverse primers on the loaded plasmid'
