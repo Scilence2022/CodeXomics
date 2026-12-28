@@ -10,7 +10,7 @@ class StatusPresentation {
       running: 'Running',
       awaiting_approval: 'Awaiting approval',
       blocked: 'Blocked',
-      completed: 'Turn ended (reported)',
+      completed: 'Finished',
       failed: 'Failed',
       cancelled: 'Cancelled',
       unknown: 'Unknown',

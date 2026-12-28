@@ -4,7 +4,7 @@ import chinese from '../../src/locales/zh-CN/ui.json';
 
 describe('shared read-only status vocabulary', () => {
   it('does not conflate a turn end, individual tool success or approval', () => {
-    expect(StatusPresentation.label('turn', 'completed')).toBe('Turn ended (reported)');
+    expect(StatusPresentation.label('turn', 'completed')).toBe('Finished');
     expect(StatusPresentation.label('tool', 'completed')).toBe('Tool reported success');
     expect(StatusPresentation.label('approval', 'approved')).toBe('Approved');
     expect(StatusPresentation.label('requestOutcome', 'completion_evidence_reported')).toBe(
@@ -53,6 +53,7 @@ describe('shared read-only status vocabulary', () => {
 
   it('supports bilingual source and evidence presentations without reflecting arbitrary codes or accessing data', () => {
     const translate = value => chinese.messages[value];
+    expect(StatusPresentation.label('turn', 'completed', translate)).toBe('已完成');
     expect(StatusPresentation.label('source', 'unverified', translate)).toBe('未验证来源（仅预览）');
     expect(StatusPresentation.label('source', 'loading', translate)).toBe('正在加载来源');
     expect(StatusPresentation.label('evidenceComparison', 'matches_reference', translate)).toBe('与提供的参考一致');
