@@ -3,6 +3,7 @@ const chatModules =
     ? {
         AgentExecutionSettings: require('./chat/AgentExecutionSettings'),
         GenomeRegistry: require('../../shared/genome-registry'),
+        ProjectArtifacts: require('../../shared/project-artifacts'),
         ChatTurnRunner: require('./chat/services/ChatTurnRunner'),
         ToolCallReview: require('./chat/services/ToolCallReview'),
         ToolSideEffects: require('../../shared/tool-side-effects'),
@@ -1646,56 +1647,93 @@ class ChatManager {
     const guard = this._checkKnowledgeBaseAvailable();
     if (!guard.ok) return { success: false, error: guard.error, memories: [] };
     const opts = this._getKnowledgeRuntimeOptions(guard.settings);
+    const projectId = parameters.projectId || this.getBoundProjectId();
+    const configured = guard.settings.knowledgeBaseScope || guard.settings.longTermMemoryScope;
     const scopeMode =
-      parameters?.scopeMode ||
-      guard.settings.knowledgeBaseScope ||
-      guard.settings.longTermMemoryScope ||
-      'global_and_project';
-    const projectId = parameters?.projectId || this.getBoundProjectId();
-    const limit = Number.isSafeInteger(parameters?.limit) ? parameters.limit : 10;
-
-    let res;
-    if (parameters?.entityValue && typeof window.electronAPI.listLongTermMemories === 'function') {
-      res = await window.electronAPI.listLongTermMemories({
-        domain: 'knowledge',
-        projectId,
-        scopeMode,
-        entryType: parameters?.entryType,
-        tag: parameters?.tag,
-        entityType: parameters?.entityType,
-        entityValue: parameters?.entityValue,
-        limit,
-      });
-    } else {
-      res = await window.electronAPI.searchLongTermMemories({
-        domain: 'knowledge',
-        query: typeof parameters?.query === 'string' ? parameters.query : '',
-        projectId,
-        scopeMode,
-        entryType: parameters?.entryType,
-        tag: parameters?.tag,
-        searchMode: opts.searchMode,
-        embeddingConfig: opts.embeddingConfig,
-        limit,
-      });
+      parameters.scopeMode ||
+      (projectId && configured !== 'global_only' ? 'project_only' : configured || 'global_and_project');
+    const limit = Number.isSafeInteger(parameters.limit) ? Math.max(1, Math.min(parameters.limit, 50)) : 10;
+    const filters = {
+      domain: 'knowledge',
+      projectId,
+      scopeMode,
+      entryType: parameters.entryType,
+      tag: parameters.tag,
+      limit: limit + 1,
+    };
+    const queries = [parameters.query, ...(Array.isArray(parameters.queries) ? parameters.queries : [])]
+      .filter(q => typeof q === 'string' && q.trim())
+      .map(q => q.trim().replace(/\s+/g, ' ').toLowerCase());
+    const terms = [...new Set(queries)].slice(0, 6);
+    const entity = Boolean(parameters.entityValue);
+    if (entity && typeof window.electronAPI.listLongTermMemories !== 'function') {
+      return { success: false, error: 'Exact knowledge entity search unavailable' };
     }
-    if (!res?.success) return res;
+    const summarize = m => ({
+      id: m.id,
+      title: m.title,
+      summary: m.summary || m.content?.slice(0, 240),
+      entryType: m.entryType,
+      scope: m.scope,
+      projectIds: m.projectIds,
+      tags: m.tags,
+      status: m.status,
+      importance: m.importance,
+      provenance: m.provenance,
+      updatedAt: m.updatedAt,
+    });
+    const search = async query => {
+      const request = entity
+        ? { ...filters, entityType: parameters.entityType, entityValue: parameters.entityValue }
+        : {
+            ...filters,
+            query,
+            exactShortTerms: true,
+            searchMode: opts.searchMode,
+            embeddingConfig: opts.embeddingConfig,
+          };
+      const cache = this.conversationState?.knowledgeQueries;
+      const key = JSON.stringify([filters, query, request.entityType, request.entityValue, opts.searchMode]);
+      if (cache?.has(key)) return cache.get(key);
+      const fetchEntries = async () => {
+        const result = entity
+          ? await window.electronAPI.listLongTermMemories(request)
+          : await window.electronAPI.searchLongTermMemories(request);
+        if (!result?.success) return result || { success: false, error: 'Knowledge search unavailable' };
+        return { success: true, memories: (result.memories || []).map(summarize) };
+      };
+      const pending = fetchEntries();
+      // Keep compact results only, and share in-flight lookups within this turn.
+      if (cache?.size >= 32) cache.delete(cache.keys().next().value);
+      cache?.set(key, pending);
+      try {
+        const result = await pending;
+        if (!result?.success && cache?.get(key) === pending) cache.delete(key);
+        return result;
+      } catch (error) {
+        if (cache?.get(key) === pending) cache.delete(key);
+        throw error;
+      }
+    };
+    const responses = await Promise.all((entity || !terms.length ? [''] : terms).map(search));
+    const failure = responses.find(res => !res?.success);
+    if (failure) return failure;
+    const byId = new Map();
+    // Interleave ranked matches so a broad first term cannot starve the others.
+    for (let i = 0; i <= limit; i++) {
+      for (const res of responses) {
+        const entry = res.memories?.[i];
+        if (entry?.id && !byId.has(entry.id)) byId.set(entry.id, entry);
+      }
+    }
+    const matches = [...byId.values()];
     return {
       success: true,
-      count: (res.memories || []).length,
-      entries: (res.memories || []).map(m => ({
-        id: m.id,
-        title: m.title,
-        summary: m.summary || m.content?.slice(0, 240),
-        entryType: m.entryType,
-        scope: m.scope,
-        projectIds: m.projectIds,
-        tags: m.tags,
-        status: m.status,
-        importance: m.importance,
-        provenance: m.provenance,
-        updatedAt: m.updatedAt,
-      })),
+      scopeMode,
+      projectId,
+      count: Math.min(limit, matches.length),
+      hasMore: matches.length > limit,
+      entries: matches.slice(0, limit),
     };
   }
 
@@ -1733,6 +1771,12 @@ class ChatManager {
       ...(captured?.provenance || {}),
       ...(parameters?.provenance && typeof parameters.provenance === 'object' ? parameters.provenance : {}),
     };
+    const artifact = chatModules.ProjectArtifacts.identify(mergedProvenance.filePath);
+    if (artifact) {
+      mergedProvenance.artifactId = artifact.artifactId;
+      mergedProvenance.artifactVersion = artifact.artifactVersion;
+    }
+    if (this.sessionId) mergedProvenance.chatSessionId = this.sessionId;
     const mergedEntities = [
       ...(captured?.entities || []),
       ...(Array.isArray(parameters?.entities) ? parameters.entities : []),
@@ -1764,6 +1808,7 @@ class ChatManager {
       embeddingConfig: opts.embeddingConfig,
     });
     if (result?.success) {
+      this.conversationState?.knowledgeQueries?.clear();
       window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
     }
     return result;
@@ -1778,8 +1823,17 @@ class ChatManager {
       ? window.electronAPI?.restoreLongTermMemory
       : window.electronAPI?.archiveLongTermMemory;
     if (typeof fn !== 'function') return { success: false, error: 'Knowledge base archive IPC is unavailable' };
-    const result = await fn({ id, domain: 'knowledge' });
+    const reviewedAt = parameters.__executionContext?.reviewedAt;
+    const result = await fn({
+      id,
+      domain: 'knowledge',
+      ...(!parameters.restore && reviewedAt && { expectedUpdatedAt: reviewedAt }),
+    });
+    if (result?.archived === false || result?.restored === false) {
+      return { success: false, error: 'Knowledge entry missing or changed. Refresh before continuing.' };
+    }
     if (result?.success) {
+      this.conversationState?.knowledgeQueries?.clear();
       window.storageMemorySettingsManager?.refreshMemoryList?.().catch(() => {});
     }
     return result;
@@ -12765,6 +12819,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
    */
   startConversation(source = 'unknown') {
     this.conversationState.isProcessing = true;
+    this.conversationState.knowledgeQueries = new Map();
     this.conversationState.aborted = false;
     this.conversationState.abortController = new AbortController();
     // Unique even for two requests started in the same millisecond, because
@@ -12824,6 +12879,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     this.app?.onChatTurnComplete?.();
     this.conversationState.historyMessageId = null;
 
+    this.conversationState.knowledgeQueries = null;
     this.conversationState.isProcessing = false;
     this.conversationState.currentRequestId = null;
     this.conversationState.abortController = null;

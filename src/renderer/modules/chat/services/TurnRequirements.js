@@ -821,22 +821,35 @@ class TurnRequirements {
         return requirement('find_action_topic', toolName => toolName === 'list_action_topics');
       }
       const searchVerbTool = verbTool('search', 'find', 'locate', 'get');
-      const projectSearchActions = new Set([
-        'list_files',
-        'find_files',
-        'find_duplicates',
-        'list_projects',
-        'list_folders',
-        'list_recent',
-      ]);
-      return requirement(
-        'search',
-        (name, record) =>
-          searchVerbTool(name) ||
-          (name === 'manage_project' &&
-            projectSearchActions.has((record?.normalizedParameters || record?.parameters)?.action)),
-        'search_features'
+      const fileSearch = /\b(?:files?|filenames?)\b|文件(?!夹)|[.](?:txt|csv|md|pdf|json|gbk?|fasta|tsv|xlsx?)\b/i.test(
+        message
       );
+      const folderSearch = /\b(?:folders?|director(?:y|ies))\b|文件夹|目录/.test(message);
+      const projectSearch = /\bprojects?\b|项目/.test(message) && !chat.getRequestObjectDomain(message);
+      if (fileSearch || folderSearch || projectSearch) {
+        const actions = fileSearch ? ['list_files', 'find_files'] : folderSearch ? ['list_folders'] : ['list_projects'];
+        if (fileSearch && /\bduplicates?\b|重复文件/.test(message)) actions.push('find_duplicates');
+        if (projectSearch && !fileSearch && !folderSearch && /\brecent\b|最近/.test(message))
+          actions.push('list_recent');
+        const target = fileSearch ? 'file' : folderSearch ? 'folder' : 'project';
+        return requirement(
+          'search',
+          (name, record) => {
+            if (name !== 'manage_project')
+              return searchVerbTool(name) && name.split('_').some(part => part === target || part === target + 's');
+            const args = record?.normalizedParameters || record?.parameters;
+            if (!actions.includes(args?.action)) return false;
+            if (args.action === 'find_files' && !String(args.query || '').trim()) return false;
+            const query = String(args.query || '')
+              .toLowerCase()
+              .trim();
+            const filenames = text.toLowerCase().match(/[\w.-]+\.(?:txt|csv|md|pdf|json|gbk?|fasta|tsv|xlsx?)\b/g);
+            return !query || !filenames || filenames.some(filename => filename.includes(query));
+          },
+          'manage_project'
+        );
+      }
+      return requirement('search', searchVerbTool, 'search_features');
     }
     if (/\b(?:detect|identify)\b|(?:检测|识别|鉴定)/.test(message)) {
       return requirement('detect', verbTool('detect', 'identify'), 'blast_detect_sequence_type');

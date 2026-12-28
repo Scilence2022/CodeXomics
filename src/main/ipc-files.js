@@ -158,7 +158,7 @@ function registerFilesIpcHandlers({
   });
 
   // Handle direct file write requests
-  ipcMain.handle('write-file', async (event, filePath, content, commitNotAfter, sourceGenomePath) => {
+  ipcMain.handle('write-file', async (event, filePath, content, commitNotAfter, sourceGenomePath, exclusive = false) => {
     try {
       const access = { operation: 'write file', resolvePhysical: true };
       const destination = assertAllowedFileAccess(app, filePath, access);
@@ -191,11 +191,13 @@ function registerFilesIpcHandlers({
           if (error.code === 'ENOENT') return null;
           throw error;
         });
+        if (previous && exclusive) return { success: false, errorCode: 'FILE_EXISTS', error: 'File already exists' };
         if (previous && !previous.isFile()) throw new Error('The export destination is not a regular file');
         if (previous) await fs.promises.access(destination, fs.constants.W_OK);
         await writeFileAtomically(destination, content, commitNotAfter, {
           mode: previous ? previous.mode & 0o777 : 0o666 & ~process.umask(),
           validateTarget,
+          exclusive: exclusive === true,
         });
         const { size } = await fs.promises.stat(destination);
         return {

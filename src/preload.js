@@ -593,6 +593,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   showSaveDialog: options => ipcRenderer.invoke('show-save-dialog', options),
   writeFile: (filePath, content, commitNotAfter, sourceGenomePath) =>
     ipcRenderer.invoke('write-file', filePath, content, commitNotAfter, sourceGenomePath),
+  writeNewFile: (filePath, content) => ipcRenderer.invoke('write-file', filePath, content, undefined, undefined, true),
   captureScreenshot: options => ipcRenderer.invoke('screenshot:capture', options),
   openImageFile: options => ipcRenderer.invoke('open-image-file', options),
 

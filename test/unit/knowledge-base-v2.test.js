@@ -22,6 +22,45 @@ describe.runIf(isBuiltin('node:sqlite'))(
       await fs.rm(directory, { recursive: true, force: true });
     });
 
+    it('keeps short keywords exact, indexes project artifacts and refuses stale archive reviews', async () => {
+      const run = args => runLongTermMemoryDatabase(directory, { domain: 'knowledge', ...args });
+      const { memory } = await run({
+        action: 'upsert',
+        writeMode: 'full_auto',
+        actor: 'user',
+        scope: 'project',
+        projectId: 'p',
+        title: 'Three notes',
+        content: 'Release inventory',
+        provenance: { artifactId: 'job-4', artifactVersion: 'v1' },
+      });
+      const scope = { scopeMode: 'project_only', projectId: 'p' };
+      expect((await run({ action: 'search', ...scope, query: 'thr', exactShortTerms: true })).memories).toHaveLength(0);
+      expect((await run({ action: 'search', ...scope, query: 'three', exactShortTerms: true })).memories).toHaveLength(
+        1
+      );
+      const linked = await run({ action: 'list', ...scope, entityType: 'artifact_id', entityValue: 'job-4' });
+      expect(linked.memories[0].provenance.artifactVersion).toBe('v1');
+      const links = await run({ action: 'list', ...scope, artifactLinksOnly: true });
+      expect(links.memories).toEqual([
+        {
+          id: memory.id,
+          provenance: {
+            artifactId: 'job-4',
+            artifactVersion: 'v1',
+            filePath: null,
+            projectFileId: null,
+          },
+        },
+      ]);
+      expect((await run({ action: 'list', ...scope, projectId: 'other', artifactLinksOnly: true })).memories).toEqual(
+        []
+      );
+      const archive = { action: 'archive', id: memory.id };
+      expect((await run({ ...archive, expectedUpdatedAt: 'stale' })).archived).toBe(false);
+      expect((await run({ ...archive, expectedUpdatedAt: memory.updatedAt })).archived).toBe(true);
+    });
+
     it('supports multi-project linking, entity-boosted recall, CJK search, and project unlink strategies', async () => {
       const created = await runLongTermMemoryDatabase(directory, {
         action: 'upsert',

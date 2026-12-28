@@ -216,3 +216,22 @@ it('protects the loaded genome and aliases while writing a separate edit result'
     await fs.promises.rm(directory, { recursive: true, force: true });
   }
 });
+
+it('publishes versioned exports without overwriting an existing or concurrent writer', async () => {
+  const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'cx-export-versions-'));
+  try {
+    const { handlers } = registerHandlers(directory);
+    const output = path.join(directory, 'report.md');
+    const write = content => handlers.get('write-file')({}, output, content, undefined, undefined, true);
+    const results = await Promise.all([write('one'), write('two')]);
+    expect(results.filter(result => result.success)).toHaveLength(1);
+    expect(results.find(result => !result.success)).toMatchObject({ errorCode: 'FILE_EXISTS' });
+    const saved = await fs.promises.readFile(output, 'utf8');
+    expect(saved).toBe(results[0].success ? 'one' : 'two');
+    expect((await write('replacement')).success).toBe(false);
+    expect(await fs.promises.readFile(output, 'utf8')).toBe(saved);
+    expect(await fs.promises.readdir(directory)).not.toContainEqual(expect.stringMatching(/\.tmp$/));
+  } finally {
+    await fs.promises.rm(directory, { recursive: true, force: true });
+  }
+});

@@ -297,6 +297,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'list',
         domain: getDomain(options),
+        artifactLinksOnly: options?.artifactLinksOnly === true,
         scope: options?.scope,
         scopeMode: options?.scopeMode,
         projectId: options?.projectId,
@@ -468,7 +469,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
     try {
       const { id } = getEntryOptions(options);
       const domain = getDomain(options, { write: true });
-      const result = await runLongTermMemoryDatabase(userData(), { action: 'archive', id, domain });
+      const result = await runLongTermMemoryDatabase(userData(), { action: 'archive', id, domain, expectedUpdatedAt: options?.expectedUpdatedAt });
       broadcastKnowledgeChanged({ action: 'archive', id });
       return { success: true, ...result };
     } catch (error) {
@@ -701,6 +702,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
       const result = await runLongTermMemoryDatabase(userData(), {
         action: 'search',
         domain,
+        exactShortTerms: options?.exactShortTerms === true,
         query: options?.query || '',
         projectId: options?.projectId || null,
         scopeMode: options?.scopeMode || 'global_and_project',

@@ -94,7 +94,7 @@ parameters:
       description: 'Structured biological or citation entities (e.g. [{type:"gene", value:"lacZ"}, {type:"doi", value:"10.1038/..."}])'
     provenance:
       type: object
-      description: 'Optional explicit provenance fields (sourceKind, url, documentTitle, pageRange, quote, genomeName, geneName, locusTag, entityType, entityId)'
+      description: 'Optional explicit provenance fields (sourceKind, url, artifactId, artifactVersion, projectFileId, documentTitle, pageRange, quote, genomeName, geneName, locusTag, entityType, entityId)'
     captureActiveContext:
       type: boolean
       description: 'When true (default), automatically enriches provenance and entities from the active genome tab, webpage, or open PDF tab'

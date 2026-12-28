@@ -251,6 +251,13 @@ class ToolCallReview {
         targetGroup.append(label, select);
         row.append(targetGroup);
       }
+      if (tool.cleanupPreview) {
+        const preview = document.createElement('pre');
+        preview.style.whiteSpace = 'pre-wrap';
+        preview.style.overflowWrap = 'anywhere';
+        preview.textContent = JSON.stringify(tool.cleanupPreview, null, 2).replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
+        row.append(preview);
+      }
       const params = document.createElement('pre');
       params.style.whiteSpace = 'pre-wrap';
       params.style.overflowWrap = 'anywhere';

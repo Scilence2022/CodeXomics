@@ -1,3 +1,6 @@
+const cleanupReview = typeof module !== 'undefined' && module.exports
+  ? require('./ProjectCleanupReview') : window.ProjectCleanupReview;
+
 // One invocation owns the mutable state of one user turn. The ChatManager
 // retains workspace binding, cancellation ownership and receipt finalization.
 class ChatTurnRunner {
@@ -354,7 +357,10 @@ class ChatTurnRunner {
         toolExecutionState
       );
       const pendingToolExecutionQueue = pendingExecution.pendingTools;
-      if (pendingToolExecutionQueue.some(tool => tool.requiresIntentApproval)) {
+      // A malformed delete is a preflight failure. Withhold the entire batch
+      // before the approval dialog, including any dependent archive requests.
+      const cleanupError = cleanupReview.preflight(chat, pendingToolExecutionQueue);
+      if (!cleanupError && pendingToolExecutionQueue.some(tool => tool.requiresIntentApproval)) {
         let approvalTargetsResolved = true;
         for (const tool of pendingToolExecutionQueue.filter(item => item.requiresIntentApproval)) {
           if (!chat.toolParametersContainReferences(tool.parameters)) continue;
@@ -391,6 +397,22 @@ class ChatTurnRunner {
           chat.activeTurnTarget?.activeWindowId || chat.workspaceActiveWindowId || scopedWindows[0]?.windowId || null;
         if (needsWindowTarget && !scopedWindows.length) approvalTargetsResolved = false;
         let decision = 'unavailable';
+        if (approvalTargetsResolved && pendingToolExecutionQueue.some(tool => cleanupReview.applies(tool))) {
+          try {
+            await cleanupReview.prepare(chat, pendingToolExecutionQueue, message, requestAbortController.signal);
+            chat.throwIfConversationAborted(requestAbortController);
+          } catch (error) {
+            chat.throwIfConversationAborted(requestAbortController);
+            for (const tool of pendingToolExecutionQueue) {
+              chat.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
+                status: 'blocked', reason: 'Cleanup review failed', completedRound: currentRound,
+              });
+            }
+            toolExecutionState.terminationReason = 'action target unresolved before approval';
+            finalResponse = 'No actions in this batch ran. ' + error.message;
+            break;
+          }
+        }
         if (approvalTargetsResolved) {
           chat.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.approval('pending', reviewCount));
           try {
@@ -707,8 +729,19 @@ class ChatTurnRunner {
             chat.updateThinkingMessage(`🔗 Resolving tool result references sequentially`, { verbose: true });
           }
 
-          // Use Smart Executor if available and enabled
-          if (
+          if (cleanupError) {
+            toolResults = pendingToolExecutionQueue.splice(0).map(tool => ({
+              tool: tool.tool_name,
+              parameters: tool.parameters,
+              tool_call_id: tool.tool_call_id,
+              success: false,
+              executionStatus: 'failed',
+              errorCode: 'INVALID_PROJECT_INPUT',
+              phase: 'input_validation',
+              sideEffectsOccurred: false,
+              error: 'Batch withheld. ' + cleanupError,
+            }));
+          } else if (
             chat.smartExecutor &&
             chat.isSmartExecutionEnabled &&
             !hasToolParameterReferences &&
@@ -766,6 +799,7 @@ class ChatTurnRunner {
                 console.log('Execution time:', smartResult.executionTime, 'ms');
               }
             } else {
+              if (smartResult.mayHaveDispatched) throw new Error(smartResult.error || 'Unknown tool outcome');
               console.warn('Smart execution failed, falling back to standard execution:', smartResult.error);
               pendingToolExecutionQueue.push(...smartToolsToExecute);
               toolResults = await chat.executePendingToolExecutionQueue(
@@ -866,7 +900,7 @@ class ChatTurnRunner {
           console.log(`Tool round replayed into history using the ${replayProtocol} protocol`);
 
           if (successfulResults.length > 0) {
-            toolExecutionState.consecutiveFailureRounds = 0;
+            if (!failedResults.length) toolExecutionState.consecutiveFailureRounds = 0;
             // Clears the consecutive streak only. The cumulative count in
             // totalProtocolRecoveryAttempts is what bounds the turn, because a
             // repair that just re-runs an already-recorded tool is not progress.
@@ -885,6 +919,7 @@ class ChatTurnRunner {
             // A recording receipt proves submission only. Let the provider
             // inspect its arguments and finish the turn through normal replay.
             const shouldTerminateEarly =
+              !failedResults.length &&
               enableEarlyCompletion &&
               (chat.benchmarkAutomationActive !== true || !chat.callOnlyTools?.size) &&
               (!needsLocalizedReply || currentRound === maxRounds) &&
@@ -914,12 +949,14 @@ class ChatTurnRunner {
             const delegationExhausted = failedResults.some(result => result.errorCode === 'DELEGATION_LIMIT_REACHED');
             const canSummarize =
               currentRound < maxRounds && TurnRecovery.canSummarizeWorkspaceResults(toolExecutionState, failedResults);
-            if (successfulResults.length > 0) {
-              toolExecutionState.workspaceSummaryOnly = delegationExhausted && canSummarize;
+            // A successful sibling cannot establish whether a failed write took effect.
+            toolExecutionState.consecutiveFailureRounds += 1;
+            const automaticRetryAllowed = chat.canAutomaticallyRetryToolFailures(failedResults);
+            const exhausted = !automaticRetryAllowed || toolExecutionState.consecutiveFailureRounds >= 2 || delegationExhausted;
+            if (canSummarize && exhausted) {
+              toolExecutionState.workspaceSummaryOnly = true;
             } else {
-              toolExecutionState.consecutiveFailureRounds += 1;
-              const automaticRetryAllowed = chat.canAutomaticallyRetryToolFailures(failedResults);
-              console.log('=== ALL TOOLS FAILED ===');
+              console.log('=== TOOL FAILURES ===');
               console.log(
                 'Failed tools:',
                 failedResults.map(r => r.tool)
@@ -932,11 +969,7 @@ class ChatTurnRunner {
               console.log('Automatic retry allowed:', automaticRetryAllowed);
               console.log('========================');
 
-              const exhausted =
-                !automaticRetryAllowed || toolExecutionState.consecutiveFailureRounds >= 2 || delegationExhausted;
-              if (exhausted && canSummarize) {
-                toolExecutionState.workspaceSummaryOnly = true;
-              } else if (exhausted || currentRound >= maxRounds) {
+              if (exhausted || currentRound >= maxRounds) {
                 taskCompleted = true;
                 toolExecutionState.terminationReason = automaticRetryAllowed
                   ? 'repeated tool execution failure'
@@ -960,6 +993,7 @@ class ChatTurnRunner {
                   finalResponse =
                     `❌ **Tool Execution Failed**\n\n` +
                     `The following tool calls reported failure:\n` +
+                    (successfulResults.length ? 'Other calls reported success: ' + successfulResults.map(r => r.tool).join(', ') + '.\n' : '') +
                     failedResults.map(r => `- **${r.tool}**: ${r.error || 'Unknown error'}`).join('\n') +
                     `\n\n${retryDescription} Earlier tool outcomes and rollback are not established by this failure.`;
                 }

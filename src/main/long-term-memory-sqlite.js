@@ -78,7 +78,7 @@ const VALID_WRITE_MODES = new Set(['semi_auto', 'strict_preview', 'full_auto']);
 
 const workerClient = isMainThread ? new SqliteWorkerClient(__filename) : null;
 
-function buildFtsQuery(raw) {
+function buildFtsQuery(raw, exactShortTerms = false) {
   if (typeof raw !== 'string') return '';
   const terms = raw
     .trim()
@@ -87,7 +87,7 @@ function buildFtsQuery(raw) {
     .filter(Boolean)
     .slice(0, 12);
   if (!terms.length) return '';
-  return terms.map(term => `"${term}"*`).join(' AND ');
+  return terms.map(term => exactShortTerms && /^[a-z0-9]{1,3}$/i.test(term) ? `"${term}"` : `"${term}"*`).join(' AND ');
 }
 
 function safeJsonParse(raw, fallback) {
@@ -161,6 +161,9 @@ function normalizeProvenance(raw) {
     'entityId',
     'chatSessionId',
     'analysisRunId',
+    'artifactId',
+    'artifactVersion',
+    'projectFileId',
     'dgrTaskId',
     'capturedAt',
     'recoverySourceId',
@@ -211,6 +214,9 @@ function normalizeEntities(rawEntities, provenance = {}) {
   }
 
   // Auto-derive entities from structured provenance
+  if (provenance.artifactId) add('artifact_id', provenance.artifactId);
+  if (provenance.artifactVersion) add('artifact_version', provenance.artifactVersion);
+  if (provenance.projectFileId) add('project_file_id', provenance.projectFileId);
   if (provenance.geneName) add('gene', provenance.geneName);
   if (provenance.locusTag) add('locus_tag', provenance.locusTag);
   if (provenance.genomeId) add('genome_id', provenance.genomeId);
@@ -1260,10 +1266,13 @@ function execute(db, request) {
 
     case 'archive': {
       const { id } = request;
-      if (typeof id !== 'string' || !id || !getScopedRow(db, id, domain)) return { archived: false };
+      const entry = typeof id === 'string' && id && getScopedRow(db, id, domain);
+      if (!entry || (request.expectedUpdatedAt && request.expectedUpdatedAt !== entry.updated_at)) {
+        return { archived: false };
+      }
       const res = db
-        .prepare("UPDATE memories SET status='archived', updated_at=? WHERE id=?")
-        .run(new Date().toISOString(), id);
+        .prepare("UPDATE memories SET status='archived', updated_at=? WHERE id=? AND updated_at=?")
+        .run(new Date().toISOString(), id, entry.updated_at);
       return { archived: res.changes > 0, id };
     }
 
@@ -1491,6 +1500,21 @@ function execute(db, request) {
       else if (request.sortBy === 'accessed') orderBy = 'COALESCE(m.last_accessed_at, m.updated_at) DESC';
       else if (request.sortBy === 'title') orderBy = 'lower(m.title) ASC, m.updated_at DESC';
 
+      // Cleanup previews need links only. Avoid hydrating note contents,
+      // embeddings or revisions and keep the same scope and status filters.
+      if (!exporting && domain === 'knowledge' && request.artifactLinksOnly) {
+        const links = db.prepare(
+          `SELECT m.id, json_extract(m.provenance_json, '$.artifactId') AS artifactId,
+             json_extract(m.provenance_json, '$.artifactVersion') AS artifactVersion,
+             json_extract(m.provenance_json, '$.projectFileId') AS projectFileId,
+             json_extract(m.provenance_json, '$.filePath') AS filePath
+           FROM memories m ${where}
+           AND (artifactId IS NOT NULL OR projectFileId IS NOT NULL OR filePath IS NOT NULL)
+           ORDER BY m.id LIMIT ? OFFSET ?`
+        ).all(...params, limit, offset);
+        return { memories: links.map(({ id, ...provenance }) => ({ id, provenance })) };
+      }
+
       const sql = `SELECT m.* FROM memories m ${where} ORDER BY ${orderBy}, m.id`;
       const rows = exporting
         ? db.prepare(sql).all(...params)
@@ -1500,7 +1524,8 @@ function execute(db, request) {
 
     case 'search': {
       const limit = Number.isSafeInteger(request.limit) ? Math.min(Math.max(request.limit, 1), 200) : 20;
-      const ftsQuery = buildFtsQuery(request.query);
+      const exactShort = domain === 'knowledge' && request.exactShortTerms === true;
+      const ftsQuery = buildFtsQuery(request.query, exactShort);
       const { where, params } = scopeClause(
         request.scopeMode || 'global_and_project',
         request.projectId || null,
@@ -1563,14 +1588,14 @@ function execute(db, request) {
         if (rows.length < limit) {
           const rawQ = String(request.query || '').trim();
           const terms = rawQ.split(/\s+/).filter(Boolean).slice(0, 6);
-          if (terms.length > 0) {
+          if (terms.length > 0 && !(exactShort && terms.some(term => /^[a-z0-9]{1,3}$/i.test(term)))) {
             const seen = new Set(rows.map(r => r.id));
             const likeConds = terms.map(
-              () => '(m.title LIKE ? OR m.summary LIKE ? OR m.content LIKE ? OR m.tags_json LIKE ?)'
+              () => '(instr(lower(m.title), ?) OR instr(lower(m.summary), ?) OR instr(lower(m.content), ?) OR instr(lower(m.tags_json), ?))'
             );
             const likeParams = [];
             for (const t of terms) {
-              const pat = `%${t}%`;
+              const pat = t.toLowerCase();
               likeParams.push(pat, pat, pat, pat);
             }
             const fallbackRows = db

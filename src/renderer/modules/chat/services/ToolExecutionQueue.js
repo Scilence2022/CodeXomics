@@ -206,10 +206,9 @@ class ToolExecutionQueue {
       return false;
     }
 
-    conversationHistory.push({
-      role: 'user',
-      content: message,
-    });
+    const digest = { role: 'user', content: message };
+    Object.defineProperty(digest, '__codexomicsExecutionState', { value: true });
+    conversationHistory.push(digest);
     toolExecutionState.lastInjectedRecordCount = toolExecutionState.records.length;
     return true;
   }
@@ -508,6 +507,7 @@ class ToolExecutionQueue {
     const papers = new Map();
     const referenceContext = Array.isArray(referenceToolResults) ? referenceToolResults.slice() : [];
 
+    let cleanupFailed = false;
     while (pendingToolExecutionQueue.length > 0) {
       chat.throwIfConversationAborted(options.abortController || null);
 
@@ -516,6 +516,9 @@ class ToolExecutionQueue {
       let executionParameters;
 
       try {
+        if (cleanupFailed && tool.cleanupPreview) {
+          throw new Error('Cleanup stopped after a failed or cancelled action. This change was not attempted.');
+        }
         executionParameters = chat.resolveToolParameterReferences(recordedParameters, referenceContext);
         const resolvedParameters =
           chat.benchmarkAutomationActive && chat.toolParametersContainReferences(recordedParameters)
@@ -528,9 +531,11 @@ class ToolExecutionQueue {
           ? { ...prior, reused: true }
           : await chat.executeToolByName(tool.tool_name, executionParameters, {
               signal: options.abortController?.signal,
+              ...(tool.reviewedAt ? { reviewedAt: tool.reviewedAt } : {}),
             });
         if (key && result && result.errorCode !== 'DOWNLOAD_SOURCE_FAILED') papers.set(key, result);
         const explicitFailure = result && typeof result === 'object' && result.success === false;
+        if (explicitFailure && tool.cleanupPreview) cleanupFailed = true;
         const executionTime = Date.now() - executionStart;
         const toolResult = {
           tool: tool.tool_name,
@@ -565,6 +570,7 @@ class ToolExecutionQueue {
         }
       } catch (error) {
         if (error?.name === 'AbortError' || chat.isAbortError?.(error)) throw error;
+        if (tool.cleanupPreview) cleanupFailed = true;
         const failedResult = {
           tool: tool.tool_name,
           tool_name: tool.tool_name,

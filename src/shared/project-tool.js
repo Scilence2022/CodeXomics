@@ -1,5 +1,7 @@
 'use strict';
 
+const ProjectArtifacts = require('./project-artifacts');
+
 // Both the IPC boundary and MCP use the checked-in snapshot generated from the built-in YAML.
 const { name, description, parameters } = require('../../tools_registry/generated/tool-registry-manifest.json')
   .toolsByName.manage_project;
@@ -105,6 +107,26 @@ const requiredByAction = {
   draft_issue: ['description'],
 };
 
+const singleFileActions = new Set([
+  'rename_file',
+  'duplicate_file',
+  'delete_file',
+  'preview_file',
+  'open_file',
+  'open_external',
+]);
+
+function fieldForAction(action, key) {
+  const field = parameters.properties[key];
+  if (key !== 'fileIds' || !singleFileActions.has(action)) return field;
+  return {
+    ...field,
+    minItems: 1,
+    maxItems: 1,
+    description: `Exactly one ID from list_files for ${action}. Never submit a batch.`,
+  };
+}
+
 function describeProjectActions({ operation, offset = 0, limit = 50 }) {
   const actions = parameters.properties.action.enum;
   if (operation !== undefined && !actions.includes(operation)) throw new Error('Unknown project operation');
@@ -114,7 +136,7 @@ function describeProjectActions({ operation, offset = 0, limit = 50 }) {
     const optional = [...(argumentsByAction[action] || []), 'projectId'].filter(key => !required.includes(key));
     const result = { action, required, optional };
     if (operation) {
-      result.fields = Object.fromEntries([...required, ...optional].map(key => [key, parameters.properties[key]]));
+      result.fields = Object.fromEntries([...required, ...optional].map(key => [key, fieldForAction(action, key)]));
     }
     return result;
   });
@@ -139,6 +161,8 @@ function validateProjectInput(input) {
   if (!input || !Object.hasOwn(input, 'action')) throw validationError('A Project Manager action is required');
   const { action } = input;
   if (!parameters.properties.action.enum.includes(action)) throw validationError('Invalid Project Manager action');
+  const cleanupError = ProjectArtifacts.cleanupInputError(input);
+  if (cleanupError) throw validationError(cleanupError);
   const allowed = argumentsByAction[action] || [];
   for (const key of requiredByAction[action] || []) {
     if (!Object.hasOwn(input, key) || (key !== 'replacement' && typeof input[key] === 'string' && !input[key].trim())) {
@@ -157,7 +181,17 @@ function validateProjectInput(input) {
     if (key !== 'action' && key !== 'projectId' && !allowed.includes(key)) {
       throw validationError(key + ' does not apply to ' + action);
     }
-    const rule = parameters.properties[key];
+    const rule = fieldForAction(action, key);
+    if (key === 'fileIds' && Array.isArray(value)) {
+      if (rule.maxItems === 1 && value.length !== 1) {
+        throw validationError(
+          'Specify exactly one file ID in fileIds for ' +
+            action +
+            '. No files were changed. Review the intended targets before submitting individual actions.'
+        );
+      }
+      if (new Set(value).size !== value.length) throw validationError('Specify distinct fileIds from list_files');
+    }
     const valid =
       rule.type === 'array'
         ? Array.isArray(value) && value.length > 0 && value.every(item => typeof item === 'string' && item.trim())
