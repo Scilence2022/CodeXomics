@@ -943,14 +943,17 @@ class CloningArtifactStore {
       for (const p of record.primers) {
         if (!p?.sequence) continue;
         try {
-          await app.primerManager.addPrimer({
-            name: p.name || `${recordKey}_${p.role || 'primer'}`,
-            sequence: p.sequence,
-            fivePrimeTail: p.fivePrimeTail || '',
-            tags: ['cloning', record.operation || 'construct'],
-            description: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
-            source: 'cloning',
-          });
+          await app.primerManager.addPrimer(
+            {
+              name: p.name || `${recordKey}_${p.role || 'primer'}`,
+              sequence: p.sequence,
+              fivePrimeTail: p.fivePrimeTail || '',
+              tags: ['cloning', record.operation || 'construct'],
+              description: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
+              source: 'cloning',
+            },
+            { onNameConflict: 'rename' }
+          );
           savedPrimerCount++;
         } catch {
           /* Non-fatal if PrimerManager rejects a duplicate or uninitialized store. */

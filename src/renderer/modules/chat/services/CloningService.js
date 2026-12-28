@@ -147,6 +147,113 @@ class CloningService {
     });
   }
 
+  /**
+   * Run duplicate-name detection & disambiguation against the active PrimerManager
+   * (and within the current batch) for any primer list produced by cloning, PCR,
+   * mutagenesis, multi-part assembly, or verification workflows.
+   */
+  _resolvePrimerEntryNames(primerEntries = []) {
+    if (!Array.isArray(primerEntries) || !primerEntries.length) {
+      return { primers: primerEntries || [], conflicts: [], hasConflicts: false };
+    }
+    const manager = this.app?.primerManager;
+    if (manager && typeof manager.checkPrimerNames === 'function') {
+      const check = manager.checkPrimerNames(primerEntries);
+      const resolved = primerEntries.map((entry, idx) => {
+        const info = check.items[idx];
+        if (!info) return entry;
+        return {
+          ...entry,
+          name: info.name || entry.name,
+          ...(info.renamed ? { requestedName: info.requestedName, renamedFrom: info.requestedName } : {}),
+          ...(info.sameSequencePrimer ? { existingLibraryMatch: info.sameSequencePrimer } : {}),
+          ...(info.conflict ? { conflictingPrimer: info.conflictingPrimer } : {}),
+        };
+      });
+      return {
+        primers: resolved,
+        conflicts: check.conflicts,
+        hasConflicts: check.hasConflicts,
+      };
+    }
+
+    // Fallback when PrimerManager is not attached: guarantee in-batch uniqueness
+    const used = new Map();
+    const conflicts = [];
+    const resolved = primerEntries.map(entry => {
+      const requestedName = String(entry?.name || '').trim();
+      const seq = String(entry?.sequence || '').toUpperCase().replace(/[^ACGTN]/g, '');
+      const lower = requestedName.toLowerCase();
+      if (!lower || !used.has(lower) || (seq && used.get(lower) === seq)) {
+        if (lower) used.set(lower, seq);
+        return entry;
+      }
+      const match = requestedName.match(/^(.*)_(\d+)$/);
+      const stem = match ? match[1] : requestedName;
+      let idx = match ? Number.parseInt(match[2], 10) + 1 : 2;
+      while (used.has(`${stem}_${idx}`.toLowerCase())) idx += 1;
+      const nextName = `${stem}_${idx}`;
+      used.set(nextName.toLowerCase(), seq);
+      conflicts.push({
+        requestedName,
+        name: nextName,
+        renamed: true,
+        conflict: true,
+        role: entry?.role || null,
+      });
+      return { ...entry, name: nextName, requestedName, renamedFrom: requestedName };
+    });
+    return { primers: resolved, conflicts, hasConflicts: conflicts.length > 0 };
+  }
+
+  _resolveVerificationPrimerNames(verificationPrimers) {
+    if (!verificationPrimers || typeof verificationPrimers !== 'object') {
+      return { verificationPrimers, conflicts: [], hasConflicts: false };
+    }
+    const entries = [];
+    const refs = [];
+    if (Array.isArray(verificationPrimers.colonyPcrPairs)) {
+      verificationPrimers.colonyPcrPairs.forEach((pair, idx) => {
+        const base = String(pair?.type || pair?.label || `ColPCR_${idx + 1}`)
+          .replace(/[^a-zA-Z0-9._-]+/g, '_')
+          .replace(/^_+|_+$/g, '');
+        if (pair?.forward?.sequence) {
+          entries.push({ role: 'colony_pcr_forward', name: pair.forward.name || `${base}_F`, sequence: pair.forward.sequence });
+          refs.push({ target: pair.forward });
+        }
+        if (pair?.reverse?.sequence) {
+          entries.push({ role: 'colony_pcr_reverse', name: pair.reverse.name || `${base}_R`, sequence: pair.reverse.sequence });
+          refs.push({ target: pair.reverse });
+        }
+      });
+    }
+    if (Array.isArray(verificationPrimers.sangerPrimers)) {
+      verificationPrimers.sangerPrimers.forEach((sp, idx) => {
+        if (sp?.sequence) {
+          entries.push({ role: 'sanger', name: sp.name || `Seq_Primer_${idx + 1}`, sequence: sp.sequence });
+          refs.push({ target: sp });
+        }
+      });
+    }
+    if (!entries.length) {
+      return { verificationPrimers, conflicts: [], hasConflicts: false };
+    }
+    const resolved = this._resolvePrimerEntryNames(entries);
+    resolved.primers.forEach((item, idx) => {
+      const target = refs[idx]?.target;
+      if (!target) return;
+      target.name = item.name;
+      if (item.renamedFrom) target.renamedFrom = item.renamedFrom;
+      if (item.existingLibraryMatch) target.existingLibraryMatch = item.existingLibraryMatch;
+      if (item.conflictingPrimer) target.conflictingPrimer = item.conflictingPrimer;
+    });
+    return {
+      verificationPrimers,
+      conflicts: resolved.conflicts,
+      hasConflicts: resolved.hasConflicts,
+    };
+  }
+
   // --- design_cloning_primers ---
 
   async designCloningPrimers(params = {}) {
@@ -219,11 +326,37 @@ class CloningService {
       topN: params.topN || 5,
     });
 
+    const nameResolution = result.best
+      ? this._resolvePrimerEntryNames([
+          ...(result.best.forward?.sequence
+            ? [{ role: 'forward', name: params.forwardName || `${insert.name}_clone_F`, sequence: result.best.forward.sequence }]
+            : []),
+          ...(result.best.reverse?.sequence
+            ? [{ role: 'reverse', name: params.reverseName || `${insert.name}_clone_R`, sequence: result.best.reverse.sequence }]
+            : []),
+        ])
+      : { primers: [], conflicts: [], hasConflicts: false };
+    if (result.best && nameResolution.primers.length) {
+      const fwdResolved = nameResolution.primers.find(p => p.role === 'forward');
+      const revResolved = nameResolution.primers.find(p => p.role === 'reverse');
+      if (result.best.forward && fwdResolved) {
+        result.best.forward.suggestedName = fwdResolved.existingLibraryMatch?.name || fwdResolved.name;
+        if (fwdResolved.renamedFrom) result.best.forward.renamedFrom = fwdResolved.renamedFrom;
+        if (fwdResolved.existingLibraryMatch) result.best.forward.existingLibraryMatch = fwdResolved.existingLibraryMatch;
+      }
+      if (result.best.reverse && revResolved) {
+        result.best.reverse.suggestedName = revResolved.existingLibraryMatch?.name || revResolved.name;
+        if (revResolved.renamedFrom) result.best.reverse.renamedFrom = revResolved.renamedFrom;
+        if (revResolved.existingLibraryMatch) result.best.reverse.existingLibraryMatch = revResolved.existingLibraryMatch;
+      }
+    }
+
     return {
       success: Boolean(result.best),
       insertName: insert.name,
       insertLength: insert.sequence.length,
       ...result,
+      ...(nameResolution.hasConflicts ? { primerNameConflicts: nameResolution.conflicts } : {}),
     };
   }
 
@@ -524,6 +657,8 @@ class CloningService {
           gcContent: calcGc(revSeq),
         });
       }
+      const pcrNameResolution = this._resolvePrimerEntryNames(primerEntries);
+      primerEntries.splice(0, primerEntries.length, ...pcrNameResolution.primers);
       pcrVerification = this._buildPcrVerificationReport(product, primerEntries, resolvedProtocols);
       if (resolvedProtocols?.explicitSlots?.pcr && resolvedProtocols.pcr) {
         pcrSelectionSource =
@@ -765,7 +900,7 @@ class CloningService {
       let artifact = null;
       if (oligoRes.construct?.sequence) {
         const label = params.insertName || 'oligo';
-        const primerEntries = [
+        const rawPrimerEntries = [
           {
             role: 'top_oligo',
             name: `${label}_top`,
@@ -781,6 +916,7 @@ class CloningService {
             tm: oligoRes.primers.reverse.tm,
           },
         ];
+        const primerEntries = this._resolvePrimerEntryNames(rawPrimerEntries).primers;
         artifact = this.store.save({
           name: params.name || `${vector.name}_${label}_oligo`,
           sequence: oligoRes.construct.sequence,
@@ -891,12 +1027,13 @@ class CloningService {
       let artifact = null;
       if (sdm.construct?.sequence) {
         const mutLabel = sdm.mutation?.aaMutation || `pos${sdm.mutation?.position || 1}`;
-        const primerEntries = sdm.primers
+        const rawPrimerEntries = sdm.primers
           ? [
               { role: 'forward', name: `${vector.name}_${mutLabel}_F`, sequence: sdm.primers.forward.sequence, fivePrimeTail: sdm.primers.forward.fivePrimeTail || '', tm: sdm.primers.forward.tm },
               { role: 'reverse', name: `${vector.name}_${mutLabel}_R`, sequence: sdm.primers.reverse.sequence, fivePrimeTail: sdm.primers.reverse.fivePrimeTail || '', tm: sdm.primers.reverse.tm },
             ]
           : [];
+        const primerEntries = this._resolvePrimerEntryNames(rawPrimerEntries).primers;
         artifact = this.store.save({
           name: params.name || `${vector.name}_${mutLabel}`,
           sequence: sdm.construct.sequence,
@@ -1010,13 +1147,14 @@ class CloningService {
             });
           }
         }
+        const resolvedMultiPrimers = this._resolvePrimerEntryNames(primerEntries).primers;
         artifact = this.store.save({
           name: params.name || `${vector.name}_${resolvedParts.length}part_${multi.method}`,
           sequence: multi.construct.sequence,
           topology: multi.construct.topology,
           operation: multi.method,
           features: multi.construct.features || [],
-          primers: primerEntries,
+          primers: resolvedMultiPrimers,
           parentIds: vector.sourceId && this.store.get(vector.sourceId) ? [vector.sourceId] : [],
           summary: multi.construct.summary || [],
           detail: multi.construct.detail || [],
@@ -1165,6 +1303,10 @@ class CloningService {
           gcContent: loopResult.primers.reverse.gcContent,
         });
       }
+      const resolvedSinglePrimers = this._resolvePrimerEntryNames(primerEntries).primers;
+      if (loopResult.verificationPrimers) {
+        this._resolveVerificationPrimerNames(loopResult.verificationPrimers);
+      }
 
       artifact = this.store.save({
         name: params.name || `${vector.name}_${insert.name}_${loopResult.method}`,
@@ -1172,7 +1314,7 @@ class CloningService {
         topology: loopResult.construct.topology,
         operation: loopResult.method,
         features: loopResult.construct.features || [],
-        primers: primerEntries,
+        primers: resolvedSinglePrimers,
         parentIds,
         summary: loopResult.construct.summary || [],
         detail: loopResult.construct.detail || [],
@@ -1306,16 +1448,20 @@ class CloningService {
       artifact?.metadata?.insertInterval?.end ??
       Math.min(resolved.sequence.length, insertStart + 600);
 
+    const designed = CloningStrategyPlanner.designVerificationPrimers(resolved.sequence, {
+      insertStart,
+      insertEnd,
+      topology: params.topology || resolved.topology,
+      emptyVectorSeq: emptyVector?.sequence || null,
+      targetTm: params.targetTm || 60.0,
+      readLength: params.readLength || 600,
+    });
+    const resolvedVerification = this._resolveVerificationPrimerNames(designed);
+
     return {
       constructId: artifact?.constructId || null,
-      ...CloningStrategyPlanner.designVerificationPrimers(resolved.sequence, {
-        insertStart,
-        insertEnd,
-        topology: params.topology || resolved.topology,
-        emptyVectorSeq: emptyVector?.sequence || null,
-        targetTm: params.targetTm || 60.0,
-        readLength: params.readLength || 600,
-      }),
+      ...resolvedVerification.verificationPrimers,
+      ...(resolvedVerification.hasConflicts ? { primerNameConflicts: resolvedVerification.conflicts } : {}),
     };
   }
 
@@ -1840,6 +1986,7 @@ class CloningService {
                     gcContent: p.gcContent,
                     tags: [record.operation === 'pcr' ? 'pcr' : 'cloning', record.operation || 'construct'],
                     description: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
+                    onNameConflict: 'rename',
                   });
                   if ((pr?.result ?? pr)?.success !== false) savedPrimerCount++;
                 } catch {

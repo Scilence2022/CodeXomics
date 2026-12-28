@@ -405,21 +405,26 @@ class UserFeaturesPanel {
         return;
       }
 
-      await browser.primerManager.addPrimer({
-        name: featureName,
-        sequence: normalizedPrimerSequence,
-        description,
-        source: 'manual',
-        bindingSites: [
-          {
-            chromosome,
-            start,
-            end,
-            strand,
-            source: 'manual',
-          },
-        ],
-      });
+      try {
+        await browser.primerManager.addPrimer({
+          name: featureName,
+          sequence: normalizedPrimerSequence,
+          description,
+          source: 'manual',
+          bindingSites: [
+            {
+              chromosome,
+              start,
+              end,
+              strand,
+              source: 'manual',
+            },
+          ],
+        });
+      } catch (error) {
+        notify(error?.message || 'Failed to save primer');
+        return;
+      }
 
       browser.visibleTracks.add('primers');
       const checkbox = document.getElementById('trackPrimers');

@@ -925,28 +925,38 @@ class PrimerLibraryUI {
       return;
     }
     let savedPrimer = null;
-    if (id) {
-      savedPrimer = await this.manager.updatePrimer(id, {
-        name,
-        sequence,
-        fivePrimeTail,
-        color,
-        fivePrimePhosphate,
-        tags,
-        notes,
-      });
-      this.gb.refreshSelectedPrimer?.(savedPrimer);
-    } else {
-      savedPrimer = await this.manager.addPrimer({
-        name: name || undefined,
-        sequence,
-        fivePrimeTail,
-        color,
-        fivePrimePhosphate,
-        tags,
-        notes,
-        source: 'library',
-      });
+    try {
+      if (id) {
+        savedPrimer = await this.manager.updatePrimer(id, {
+          name,
+          sequence,
+          fivePrimeTail,
+          color,
+          fivePrimePhosphate,
+          tags,
+          notes,
+        });
+        this.gb.refreshSelectedPrimer?.(savedPrimer);
+      } else {
+        savedPrimer = await this.manager.addPrimer({
+          name: name || undefined,
+          sequence,
+          fivePrimeTail,
+          color,
+          fivePrimePhosphate,
+          tags,
+          notes,
+          source: 'library',
+        });
+      }
+    } catch (error) {
+      const msg = error?.message || 'Failed to save primer';
+      if (this.gb?.showNotification) {
+        this.gb.showNotification(msg, 'error');
+      } else {
+        alert(msg);
+      }
+      return;
     }
     onSaved?.(savedPrimer);
     this.refresh();

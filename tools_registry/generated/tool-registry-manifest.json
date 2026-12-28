@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-28T12:28:18.463Z",
-  "registryHash": "284f483bb86df548162f7396fd6ef78fd30be25f8ce4a4e4a502a22d142bdba3",
+  "generatedAt": "2026-12-28T13:26:41.221Z",
+  "registryHash": "bc3ebe4a2ec02872fb292698fde1c2df38589c4193aef6ffa5eb1b59bc9239f5",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -23093,7 +23093,7 @@
         "add_primer_annotation"
       ],
       "version": "1.1.0",
-      "description": "Save one primer oligo to the primer library and pin its genomic binding site. For a designed pair, call once per primer with target.chromosome and the corresponding genomicStart, genomicEnd, strand, and sequence from design_primers.",
+      "description": "Save one primer oligo to the primer library and pin its genomic binding site. Automatically detects duplicate primer names with different sequences and disambiguates them (default onNameConflict=\"rename\") while preserving existing records. For a designed pair, call once per primer with target.chromosome and the corresponding genomicStart, genomicEnd, strand, and sequence from design_primers.",
       "category": "primer_design",
       "keywords": [
         "add primer",
@@ -23166,6 +23166,14 @@
           "pairWith": {
             "type": "string",
             "description": "Optional ID or name of a saved partner primer to automatically register a primer pair in PrimerManager."
+          },
+          "onNameConflict": {
+            "type": "string",
+            "enum": [
+              "rename",
+              "error"
+            ],
+            "description": "How to handle a duplicate primer name whose existing library record has a different sequence. Defaults to \"rename\" (auto-disambiguate with a numeric suffix while preserving the existing primer); pass \"error\" to reject with PRIMER_NAME_CONFLICT."
           }
         },
         "required": [
@@ -56971,7 +56979,7 @@
         "add_primer_annotation"
       ],
       "version": "1.1.0",
-      "description": "Save one primer oligo to the primer library and pin its genomic binding site. For a designed pair, call once per primer with target.chromosome and the corresponding genomicStart, genomicEnd, strand, and sequence from design_primers.",
+      "description": "Save one primer oligo to the primer library and pin its genomic binding site. Automatically detects duplicate primer names with different sequences and disambiguates them (default onNameConflict=\"rename\") while preserving existing records. For a designed pair, call once per primer with target.chromosome and the corresponding genomicStart, genomicEnd, strand, and sequence from design_primers.",
       "category": "primer_design",
       "keywords": [
         "add primer",
@@ -57044,6 +57052,14 @@
           "pairWith": {
             "type": "string",
             "description": "Optional ID or name of a saved partner primer to automatically register a primer pair in PrimerManager."
+          },
+          "onNameConflict": {
+            "type": "string",
+            "enum": [
+              "rename",
+              "error"
+            ],
+            "description": "How to handle a duplicate primer name whose existing library record has a different sequence. Defaults to \"rename\" (auto-disambiguate with a numeric suffix while preserving the existing primer); pass \"error\" to reject with PRIMER_NAME_CONFLICT."
           }
         },
         "required": [
