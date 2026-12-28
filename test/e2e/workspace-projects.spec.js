@@ -1003,3 +1003,108 @@ test('Experiment records preserve references, results and review history after r
     expect(text).not.toContain(profile);
   });
 });
+
+test('ChatBox experiment actions share version history and manual review with Project Manager', async () => {
+  await withWorkspace(async ({ launch, profile, getApp }) => {
+    const folder = path.join(profile, 'records');
+    await fs.mkdir(folder);
+    await fs.writeFile(path.join(folder, 'survey.txt'), 'private attachment');
+    const project = {
+      id: 'alpha',
+      name: 'Survey',
+      dataFolderPath: folder,
+      files: [{ id: 'f1', name: 'survey.txt', path: 'survey.txt' }],
+      protocolReferences: [{ id: 'form', name: 'Survey form', source: 'user', version: '2' }],
+      folders: [],
+      metadata: {},
+    };
+    await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects: { alpha: project } }));
+    let chat = await launch();
+    const run = (action, params = {}) =>
+      chat.evaluate(
+        parameters => window.workspaceChatHost.chatManager.executeToolByName('manage_project', parameters),
+        { projectId: 'alpha', action, ...params }
+      );
+    expect(await run('select_project')).toMatchObject({ success: true });
+    expect(await run('list_experiment_protocols')).toMatchObject({ items: [{ id: 'form', version: '2' }] });
+    // Stub the provider and intent classifier. Exercise real retrieval, approval and tool dispatch.
+    await chat.evaluate(() => {
+      const cm = window.workspaceChatHost.chatManager;
+      cm.llmConfigManager.isConfigured = () => true;
+      cm.llmConfigManager.classifyToolIntent = async () => [0];
+      let sent = false;
+      cm.llmConfigManager.sendMessageWithHistory = async messages => {
+        if (messages[0]?.content?.startsWith('Rewrite the user message')) return 'Create an experiment record';
+        if (sent) return 'Record created.';
+        sent = true;
+        const parameters = {
+          action: 'create_experiment',
+          projectId: 'alpha',
+          title: 'Survey A',
+          category: 'Field',
+          results: 'private results',
+          protocolIds: ['form'],
+          fileIds: ['f1'],
+        };
+        return {
+          role: 'assistant',
+          provider: 'openai',
+          content: null,
+          finish_reason: 'tool_calls',
+          tool_calls: [
+            {
+              id: 'record_create',
+              type: 'function',
+              function: { name: 'manage_project', arguments: JSON.stringify(parameters) },
+            },
+          ],
+        };
+      };
+      window.recordTurn = cm.sendMessageProgrammatically(
+        '在项目 alpha 创建实验记录 Survey A，分类 Field，结果 private results，关联方案 form 和文件 f1。'
+      );
+    });
+    const approval = chat.locator('dialog.chat-tool-authorization');
+    await expect(approval).toContainText('Survey A');
+    await approval.getByRole('button', { name: 'Approve once' }).click();
+    await chat.evaluate(() => window.recordTurn);
+    const listed = await run('list_experiments');
+    expect(listed.total).toBe(1);
+    const created = listed.items[0];
+    expect(created).toMatchObject({ experimentVersion: 1, status: 'Unreviewed' });
+    const target = { experimentId: created.experimentId, experimentVersion: 1 };
+    expect(await run('submit_experiment_review', target)).toMatchObject({ submitted: true, status: 'Pending review' });
+    const manager = getApp()
+      .windows()
+      .find(p => new URL(p.url()).pathname.endsWith('/project-manager.html'));
+    const dialog = manager.locator('.experiment-dialog');
+    await expect(dialog).toContainText('private results');
+    await dialog.getByLabel('Reviewer', { exact: true }).fill('Local person');
+    expect(await run('revise_experiment', { ...target, title: 'Overwrite' })).toMatchObject({ success: false });
+    await dialog.getByRole('button', { name: 'Approved' }).click();
+    await expect(dialog.getByLabel('Reviewer', { exact: true })).toHaveCount(0);
+    expect(await run('revise_experiment', { ...target, title: 'Survey B' })).toMatchObject({
+      experimentVersion: 2,
+      status: 'Unreviewed',
+    });
+    expect(await run('revise_experiment', { ...target, title: 'Stale' })).toMatchObject({ success: false });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await getApp().close();
+    chat = await launch();
+    await run('select_project');
+    const history = await run('experiment_history', { experimentId: created.experimentId });
+    expect(history.items).toMatchObject([
+      { status: 'Approved' },
+      { status: 'Unreviewed', fileIds: ['f1'], protocolIds: ['form'] },
+    ]);
+    expect(JSON.stringify(history)).not.toMatch(/private|Local person/);
+    expect(await run('list_experiments', { query: 'survey b' })).toMatchObject({ total: 1 });
+    expect(await run('open_experiment', target)).toMatchObject({ opened: true });
+    const report = path.join(profile, 'export.txt');
+    await getApp().evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, report);
+    expect(await run('export_experiment_report', target)).toMatchObject({ exported: true });
+    expect(await fs.readFile(report, 'utf8')).toContain('Local person');
+  });
+});

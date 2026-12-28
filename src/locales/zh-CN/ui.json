@@ -4169,6 +4169,7 @@
     "Replace summary from TXT or TSV (32 KB)": "从 TXT 或 TSV 替换摘要（32 KB）",
     "Choose a TXT or TSV file up to 32 KB.": "请选择不超过 32 KB 的 TXT 或 TSV 文件。",
     "Invalid text file": "无效的文本文件",
+    "Pending review": "待人工审核",
     "Enter a reviewer name.": "请填写审核人姓名。",
     "Title and category are required.": "请填写标题和类别。",
     "Review applies only to this record version. Reviewer names are self-reported.": "审核仅适用于当前记录版本。审核人姓名由本人填写。",

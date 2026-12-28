@@ -25,27 +25,185 @@ class ProjectExperiments {
     this.project = null;
   }
 
-  open() {
-    this.project = this.manager.currentProject;
-    if (!this.project) return;
-    const records = this.project.experimentRecords ?? [];
+  async persist(project, original, next, replace = false) {
+    if (this.saving || this.manager.currentProject !== project || project.experimentRecords !== original) {
+      throw new Error(this.copy('Reopen the record to refresh.'));
+    }
+    const records = original || [];
+    const updated = replace
+      ? records.map(item => (item.id === next.id && item.version === next.version ? next : item))
+      : [...records, next];
+    this.saving = true;
+    project.experimentRecords = updated;
+    try {
+      if (!(await this.manager.persistProjectEdit(this.copy('Experiment record saved'), project))) {
+        throw new Error(this.copy('Could not save experiment record.'));
+      }
+    } catch (error) {
+      if (project.experimentRecords === updated) project.experimentRecords = original;
+      throw error;
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  validateRecords(project) {
+    const records = project.experimentRecords ?? [];
     if (
       !Array.isArray(records) ||
       records.some(
         item =>
-          !item?.id ||
+          typeof item?.id !== 'string' ||
+          !item.id ||
+          item.version < 1 ||
           !Number.isSafeInteger(item.version) ||
+          (item.review && !['Approved', 'Request changes'].includes(item.review.decision)) ||
           !Array.isArray(item.files) ||
           !Array.isArray(item.protocols) ||
           [...item.files, ...item.protocols].some(ref => !ref?.id || typeof ref.name !== 'string') ||
           ![item.title, item.category, item.results, item.objective].every(value => typeof value === 'string')
       )
     ) {
+      throw new Error(this.copy('Invalid experiment records'));
+    }
+  }
+
+  decision(record) {
+    return record.review?.decision || (record.submittedAt ? 'Pending review' : 'Unreviewed');
+  }
+
+  // The caller gets metadata only. Free text, reviewer names and paths stay in Project Manager.
+  async handleAction(input, page) {
+    const project = this.manager.currentProject;
+    if (!project || !input.projectId || project.id !== input.projectId || this.saving) {
+      throw new Error('Check the active project and retry.');
+    }
+    this.validateRecords(project);
+    const original = project.experimentRecords;
+    const records = original || [];
+    const latest = new Map(records.map(item => [item.id, item]));
+    const protocol = ({ id, name, source, version }) => ({ id, name, source, version });
+    const file = ({ id, name }) => ({ id, name });
+    const summary = item => ({
+      experimentId: item.id,
+      experimentVersion: item.version,
+      title: item.title,
+      category: item.category,
+      savedAt: item.savedAt,
+      status: this.decision(item),
+      submittedAt: item.submittedAt,
+      protocolIds: item.protocols.map(ref => ref.id),
+      fileIds: item.files.map(ref => ref.id),
+    });
+    const { action, experimentId, experimentVersion } = input;
+    if (action === 'list_experiment_protocols') return page(project.protocolReferences || [], input, protocol);
+    if (action === 'list_experiments') {
+      const query = (input.query || '').trim().toLowerCase();
+      return page(
+        [...latest.values()]
+          .reverse()
+          .filter(item => [item.title, item.category].some(value => value.toLowerCase().includes(query))),
+        input,
+        summary
+      );
+    }
+    const current = latest.get(experimentId);
+    if (action !== 'create_experiment' && !current) throw new Error('Unknown experimentId. Use list_experiments.');
+    if (action === 'experiment_history') {
+      return page(
+        records.filter(item => item.id === experimentId),
+        input,
+        summary
+      );
+    }
+    const record = records.find(item => item.id === experimentId && item.version === experimentVersion);
+    if (action !== 'create_experiment' && !record) throw new Error('Unknown experiment version.');
+    if (action === 'export_experiment_report') {
+      const result = await this.exportReport(project, record);
+      if (!result?.success) throw new Error(result?.error || 'Report export cancelled.');
+      return { ...summary(record), exported: true };
+    }
+    if (this.dialog.open && (this.dirty || this.dialog.inert)) {
+      throw new Error('Finish the open experiment edit first.');
+    }
+    if (action === 'open_experiment') {
+      this.open(record);
+      return { ...summary(record), opened: true };
+    }
+    if (record !== current) throw new Error('Version changed. Check list_experiments before continuing.');
+    if (action === 'submit_experiment_review') {
+      if (record.review) throw new Error('Version already reviewed.');
+      const next = record.submittedAt ? record : { ...record, submittedAt: new Date().toISOString() };
+      if (next !== record) await this.persist(project, original, next, true);
+      if (this.manager.currentProject === project && (!this.dialog.open || !this.dirty)) this.open(next);
+      return { ...summary(next), submitted: true };
+    }
+    if (!['create_experiment', 'revise_experiment'].includes(action)) throw new Error('Unknown experiment action');
+    const refs = (ids, available, format, previous) => {
+      if (!ids) return previous || [];
+      return ids.map(id => {
+        const matches = (available || []).filter(item => item.id === id);
+        if (matches.length !== 1) throw new Error('Unknown or ambiguous project reference.');
+        return format(matches[0]);
+      });
+    };
+    const next = {
+      id: record?.id || crypto.randomUUID(),
+      version: (record?.version || 0) + 1,
+      savedAt: new Date().toISOString(),
+      title: (input.title ?? record?.title ?? '').trim(),
+      category: (input.category ?? record?.category ?? '').trim(),
+      objective: input.objective ?? record?.objective ?? '',
+      results: input.results ?? record?.results ?? '',
+      files: refs(input.fileIds, project.files, file, record?.files),
+      protocols: refs(input.protocolIds, project.protocolReferences, protocol, record?.protocols),
+    };
+    if (!next.title || !next.category) throw new Error(this.copy('Title and category are required.'));
+    if (
+      record &&
+      ['title', 'category', 'objective', 'results', 'files', 'protocols'].every(
+        key => JSON.stringify(next[key]) === JSON.stringify(record[key])
+      )
+    ) {
+      throw new Error('No changes to save.');
+    }
+    await this.persist(project, original, next);
+    if (this.dialog.open && this.project === project && !this.dirty) this.render(next);
+    return { ...summary(next), saved: true };
+  }
+
+  exportReport(project, record) {
+    const report = [
+      project.name,
+      record.title,
+      record.category,
+      'v' + record.version + ' · ' + record.savedAt,
+      this.copy('Objective'),
+      record.objective,
+      this.copy('@ Protocols'),
+      ...record.protocols.map(item => [item.name, item.id, item.version, item.source].join(' · ')),
+      this.copy('Project files'),
+      ...record.files.map(item => [item.name, item.id].join(' · ')),
+      this.copy('Result summary'),
+      record.results,
+      this.copy('Review'),
+      this.copy(this.decision(record)),
+      ...(record.review ? [record.review.by, record.review.at, record.review.note] : []),
+    ].join('\n');
+    return window.electronAPI.saveFile('experiment-report.txt', report);
+  }
+
+  open(record = null) {
+    this.project = this.manager.currentProject;
+    if (!this.project) return;
+    try {
+      this.validateRecords(this.project);
+    } catch {
       this.manager.showNotification(this.copy('Invalid experiment records'), 'error');
       return;
     }
-    this.render();
-    this.dialog.showModal();
+    this.render(record);
+    if (!this.dialog.open) this.dialog.showModal();
   }
 
   render(record = null, editing = false) {
@@ -114,18 +272,7 @@ class ProjectExperiments {
     };
     const persist = next =>
       run(async () => {
-        const previous = project.experimentRecords;
-        if (previous !== original) throw new Error(this.copy('Reopen the record to refresh.'));
-        const updated = next.review ? records.map(item => (item === record ? next : item)) : [...records, next];
-        project.experimentRecords = updated;
-        try {
-          if (!(await this.manager.persistProjectEdit(this.copy('Experiment record saved'), project))) {
-            throw new Error(this.copy('Could not save experiment record.'));
-          }
-        } catch (error) {
-          if (project.experimentRecords === updated) project.experimentRecords = previous;
-          throw error;
-        }
+        await this.persist(project, original, next, Boolean(next.review));
         if (this.project === project && dialog.open) this.render(next);
       });
 
@@ -139,11 +286,7 @@ class ProjectExperiments {
         for (const item of [...latest.values()].reverse()) {
           if (!(item.title + ' ' + item.category).toLowerCase().includes(query)) continue;
           const row = button(list, item.title, () => this.render(item));
-          el(
-            row,
-            'small',
-            [item.category, 'v' + item.version, this.copy(item.review?.decision || 'Unreviewed')].join(' · ')
-          );
+          el(row, 'small', [item.category, 'v' + item.version, this.copy(this.decision(item))].join(' · '));
         }
         if (!list.childElementCount) el(list, 'p', this.copy('No matching records'));
       };
@@ -253,7 +396,7 @@ class ProjectExperiments {
       else versions.selectedIndex = history.indexOf(record);
     };
     el(body, 'h2', record.title);
-    el(body, 'p', record.category + ' · ' + this.copy(record.review?.decision || 'Unreviewed'));
+    el(body, 'p', record.category + ' · ' + this.copy(this.decision(record)));
     const section = (label, value) => {
       el(body, 'h4', this.copy(label));
       el(body, 'pre', value || '—');
@@ -279,23 +422,6 @@ class ProjectExperiments {
         for (const cell of line.split('\t')) el(row, 'td', cell);
       }
     } else section('Result summary', record.results);
-    const report = [
-      project.name,
-      record.title,
-      record.category,
-      'v' + record.version + ' · ' + record.savedAt,
-      this.copy('Objective'),
-      record.objective,
-      this.copy('@ Protocols'),
-      ...record.protocols.map(item => [item.name, item.id, item.version, item.source].join(' · ')),
-      this.copy('Project files'),
-      ...record.files.map(item => [item.name, item.id].join(' · ')),
-      this.copy('Result summary'),
-      record.results,
-      this.copy('Review'),
-      this.copy(record.review?.decision || 'Unreviewed'),
-      ...(record.review ? [record.review.by, record.review.at, record.review.note] : []),
-    ].join('\n');
     if (record.review) section('Review', [record.review.by, record.review.at, record.review.note].join('\n'));
     else if (latest.get(record.id) === record) {
       el(body, 'p', this.copy('Review applies only to this record version. Reviewer names are self-reported.'));
@@ -314,7 +440,7 @@ class ProjectExperiments {
     }
     button(footer, 'Export report', () =>
       run(async () => {
-        const result = await window.electronAPI.saveFile('experiment-report.txt', report);
+        const result = await this.exportReport(project, record);
         if (!result?.success && !result?.canceled) throw new Error(result?.error || this.copy('Export failed'));
       })
     );

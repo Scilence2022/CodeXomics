@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-28T10:15:03.143Z",
-  "registryHash": "034a338459d4336ecb183c30aedbdab8a2777a4362a50da04fd7a7c47e454d3e",
+  "generatedAt": "2026-12-28T12:05:01.688Z",
+  "registryHash": "01e39b0d9f28a02f5dbb72b704186eec823b089caefec9ec948d10ce0df5dd6c",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -33288,13 +33288,19 @@
     },
     {
       "name": "manage_project",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "utility",
-      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. For cleanup, inventory the project first. Preserve current versions, sources and unrelated work. Never infer supersession from age alone. Review exact targets with the user and re-list after changes. remove_files removes one or more project references and keeps files on disk. delete_file requires exactly one file ID and can permanently delete the physical file. Never substitute one operation for the other. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
+      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. For cleanup, inventory the project first. Preserve current versions, sources and unrelated work. Never infer supersession from age alone. Review exact targets with the user and re-list after changes. remove_files removes one or more project references and keeps files on disk. delete_file requires exactly one file ID and can permanently delete the physical file. Never substitute one operation for the other. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. For experiment records use list_experiments (latest metadata, optional query), experiment_history or list_experiment_protocols. Use exact projectId and experimentId. create_experiment requires title and category. revise_experiment appends a new unreviewed version, retaining omitted fields. Supply experimentVersion for revisions, open_experiment, submit_experiment_review (opens manual review, never approves) and export_experiment_report (local text report via Save dialog). Use only user-provided record content. No experiment execution. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
       "keywords": [
         "project",
         "projects",
         "project manager",
+        "experiments",
+        "experiment records",
+        "experiment report",
+        "实验记录",
+        "实验审核",
+        "实验报告",
         "folder",
         "subfolder",
         "workspace files",
@@ -33337,6 +33343,14 @@
               "state",
               "list_projects",
               "list_recent",
+              "list_experiments",
+              "experiment_history",
+              "list_experiment_protocols",
+              "create_experiment",
+              "revise_experiment",
+              "open_experiment",
+              "submit_experiment_review",
+              "export_experiment_report",
               "clear_recent",
               "create_project",
               "open_project",
@@ -33397,6 +33411,44 @@
               "draft_feedback",
               "draft_issue"
             ]
+          },
+          "experimentId": {
+            "type": "string",
+            "description": "Exact record ID from list_experiments."
+          },
+          "experimentVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Exact version from list_experiments or experiment_history. Use the latest for edits and review."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "Experiment record title."
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "User-defined record category."
+          },
+          "objective": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "User-supplied record objective."
+          },
+          "results": {
+            "type": "string",
+            "maxLength": 32000,
+            "description": "Existing user-provided text or TSV summary. Saved with the project."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Exact IDs from list_experiment_protocols. Replaces the protocol selection."
           },
           "operation": {
             "type": "string",
@@ -67067,13 +67119,19 @@
     },
     "manage_project": {
       "name": "manage_project",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "utility",
-      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. For cleanup, inventory the project first. Preserve current versions, sources and unrelated work. Never infer supersession from age alone. Review exact targets with the user and re-list after changes. remove_files removes one or more project references and keeps files on disk. delete_file requires exactly one file ID and can permanently delete the physical file. Never substitute one operation for the other. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
+      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. For cleanup, inventory the project first. Preserve current versions, sources and unrelated work. Never infer supersession from age alone. Review exact targets with the user and re-list after changes. remove_files removes one or more project references and keeps files on disk. delete_file requires exactly one file ID and can permanently delete the physical file. Never substitute one operation for the other. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. For experiment records use list_experiments (latest metadata, optional query), experiment_history or list_experiment_protocols. Use exact projectId and experimentId. create_experiment requires title and category. revise_experiment appends a new unreviewed version, retaining omitted fields. Supply experimentVersion for revisions, open_experiment, submit_experiment_review (opens manual review, never approves) and export_experiment_report (local text report via Save dialog). Use only user-provided record content. No experiment execution. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
       "keywords": [
         "project",
         "projects",
         "project manager",
+        "experiments",
+        "experiment records",
+        "experiment report",
+        "实验记录",
+        "实验审核",
+        "实验报告",
         "folder",
         "subfolder",
         "workspace files",
@@ -67116,6 +67174,14 @@
               "state",
               "list_projects",
               "list_recent",
+              "list_experiments",
+              "experiment_history",
+              "list_experiment_protocols",
+              "create_experiment",
+              "revise_experiment",
+              "open_experiment",
+              "submit_experiment_review",
+              "export_experiment_report",
               "clear_recent",
               "create_project",
               "open_project",
@@ -67176,6 +67242,44 @@
               "draft_feedback",
               "draft_issue"
             ]
+          },
+          "experimentId": {
+            "type": "string",
+            "description": "Exact record ID from list_experiments."
+          },
+          "experimentVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Exact version from list_experiments or experiment_history. Use the latest for edits and review."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "Experiment record title."
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "User-defined record category."
+          },
+          "objective": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "User-supplied record objective."
+          },
+          "results": {
+            "type": "string",
+            "maxLength": 32000,
+            "description": "Existing user-provided text or TSV summary. Saved with the project."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Exact IDs from list_experiment_protocols. Replaces the protocol selection."
           },
           "operation": {
             "type": "string",

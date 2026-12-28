@@ -132,6 +132,7 @@ async function dispatchProjectTool(deps, existing, input, requestDeadline, defau
   }
   if (
     input.includeText ||
+    ['open_experiment', 'submit_experiment_review', 'export_experiment_report'].includes(action) ||
     ['archive', 'delete_project', 'delete_folder', 'remove_files', 'delete_file', 'open_external'].includes(action)
   ) {
     if (win.isMinimized()) win.restore();
