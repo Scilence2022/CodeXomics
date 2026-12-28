@@ -60,6 +60,9 @@ class WorkspaceConversation {
       !checkpoint.genomeSummaries
     )
       {return;}
+    if (messages.length) {
+      config.recordPromptHistoryFromMessages?.(messages);
+    }
     WorkspaceConversation.detach(checkpoint);
     // Keep older delimited legacy history intact. The current segment is now empty.
     config.setChatHistory(history.slice(0, start));

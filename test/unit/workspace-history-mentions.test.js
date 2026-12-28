@@ -1,17 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 
 const ChatManager = require('../../src/renderer/modules/ChatManager');
 const ConfigManager = runInNewContext(
   `${readFileSync(join(process.cwd(), 'src/renderer/modules/ConfigManager.js'), 'utf8')}\nConfigManager`,
-  { console, Date, Math, Object, Array, queueMicrotask }
+  { window, localStorage, Blob, console, Date, Math, Object, Array, queueMicrotask }
 );
+const ConversationTranscriptService = require('../../src/renderer/modules/chat/services/ConversationTranscriptService');
 const MessageHistoryNavigation = require('../../src/renderer/modules/chat/services/MessageHistoryNavigation');
 const References = require('../../src/renderer/modules/chat/services/WorkspaceProtocolReferences');
 const Schema = require('../../src/shared/protocol-schema');
-const { normalizeMessages } = require('../../src/main/workspace-chat-session-store');
+const { normalizeMessages, WorkspaceChatSessionStore } = require('../../src/main/workspace-chat-session-store');
+const { ConfigStore } = require('../../src/main/config-persistence');
+const workspaceHostManager = require('../../src/main/workspace-host-manager');
+
+const WorkspaceConversation = runInNewContext(
+  `${readFileSync(join(process.cwd(), 'src/renderer/modules/chat/services/WorkspaceConversation.js'), 'utf8')}\nwindow.WorkspaceConversation`,
+  { window: {}, crypto: globalThis.crypto, ConversationTranscriptService, console }
+);
 
 let prevProtocolSchema;
 let prevMessageHistoryNavigation;
@@ -372,5 +381,186 @@ describe('Workspace AI history recall with @ mentions', () => {
     expect(chat.pendingAttachments).toHaveLength(1);
     expect(chat.pendingAttachments[0].status).toBe('ready');
     expect(chat.pendingAttachments[0].textContent).toBe('draft content');
+  });
+
+  it('persists @protocol and @file recall across app restarts and WorkspaceConversation.startFresh()', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cx-history-restart-'));
+    const sender = { id: 'ws-chat-sender', isDestroyed: () => false };
+    workspaceHostManager.workspaces.set('workspace_host_1_1', {
+      workspaceId: 'workspace_host_1_1',
+      chatView: { webContents: sender },
+    });
+    const registry = new Map();
+    const configStore = new ConfigStore(dir);
+    const sessionStore = new WorkspaceChatSessionStore({
+      storageFilePath: join(dir, 'workspace-chat-sessions.json'),
+    });
+    const sessionIpc = {
+      invoke: async (channel, ...args) => {
+        if (channel === 'workspace-chat:sessions:save') {
+          const saved = await sessionStore.saveSession(args[0]);
+          return { success: true, session: saved };
+        }
+        if (channel === 'workspace-chat:sessions:get') {
+          const session = await sessionStore.getSession(args[0], args[1]);
+          return { success: Boolean(session), session };
+        }
+        return { success: false };
+      },
+    };
+    const prevElectronAPI = window.electronAPI;
+    window.electronAPI = {
+      saveConfigData: async payload => ({ success: true, ...(await configStore.save(registry, sender, payload)) }),
+      loadConfigData: async () => ({ success: true, ...(await configStore.load(registry, sender)) }),
+    };
+
+    try {
+      const invoke = vi.fn(async (_, projectId, key) => ({
+        success: true,
+        data: new TextEncoder().encode(`reloaded:${projectId}:${key}`),
+      }));
+
+      // --- Run 1: user has an older legacy pre-separator message without @ metadata, then sends a new @ message ---
+      const run1 = createHarness(invoke);
+      run1.configManager.config.llm.autoSave = true;
+      run1.configManager.saveChatCheckpoint = ConfigManager.prototype.saveChatCheckpoint;
+      run1.configManager.writeChatCheckpoint = ConfigManager.prototype.writeChatCheckpoint;
+      run1.configManager.config.chat.history = [
+        { id: 'legacy-1', sender: 'user', message: 'Legacy prompt without mentions', timestamp: '2026-01-01T00:00:00Z' },
+        { id: 'sep-1', sender: 'system', message: '--- CONVERSATION_SEPARATOR ---', timestamp: '2026-01-01T00:01:00Z' },
+      ];
+
+      run1.input.value = 'Analyze with references';
+      run1.refs.add('alpha');
+      run1.chat.handleComposerFiles([
+        {
+          name: 'notes.txt',
+          projectFile: {
+            key: 'docs/notes.txt',
+            name: 'notes.txt',
+            folder: 'docs',
+            projectId: 'p1',
+            projectName: 'Study',
+          },
+        },
+      ]);
+      await vi.waitFor(() => expect(run1.chat.getReadyAttachments()).toHaveLength(1));
+      await run1.chat.sendMessage();
+
+      // Persist session & checkpoint as WorkspaceChatHost does before app quit
+      const conv = new WorkspaceConversation();
+      const currentMsgs = run1.configManager.getChatHistory().slice(2);
+      conv.projects = [{ id: 'p1', name: 'Study' }];
+      conv.markDirty(run1.configManager.config.chat, { mode: 'active', windowIds: [], bindings: [] });
+      await conv.save(sessionIpc, {
+        messages: currentMsgs,
+        projects: conv.projects,
+        scope: { mode: 'active', windowIds: [], genomeNames: [] },
+        checkpointId: run1.configManager.config.chat.pendingCheckpointId,
+      });
+      conv.acknowledge(run1.configManager.config.chat, run1.configManager.config.chat.pendingCheckpointId);
+      await run1.configManager.writeChatCheckpoint();
+
+      // --- Run 2: app restarts! Load config from disk and run WorkspaceConversation.startFresh() ---
+      document.body.innerHTML = '';
+      const run2 = createHarness(invoke);
+      run2.configManager.config.llm.autoSave = true;
+      run2.configManager.saveChatCheckpoint = ConfigManager.prototype.saveChatCheckpoint;
+      run2.configManager.writeChatCheckpoint = ConfigManager.prototype.writeChatCheckpoint;
+      await run2.configManager.loadFromMainConfig();
+      await WorkspaceConversation.startFresh(run2.configManager, sessionIpc);
+
+      // startFresh() archived the Run 1 session and cleared it from chat.history, leaving only legacy history
+      expect(run2.configManager.getChatHistory().map(m => m.id)).toEqual(['legacy-1', 'sep-1']);
+      expect(run2.configManager.getPromptHistory()).toHaveLength(1);
+
+      // Re-link default project as WorkspaceProjectPicker does on startup
+      run2.configManager.config.chat.workspaceProjects = [{ id: 'p1', name: 'Study' }];
+      invoke.mockClear();
+
+      // ArrowUp #1 in the fresh chat immediately after restart restores Run 1 prompt WITH @protocol and @file!
+      run2.chat.browseHistoryUp();
+      expect(run2.input.value).toBe('Analyze with references');
+      expect([...run2.refs.draft.keys()]).toEqual(['alpha']);
+      expect(invoke).toHaveBeenCalledWith('workspace-chat:project-files', 'p1', 'docs/notes.txt', false);
+      await vi.waitFor(() => expect(run2.chat.getReadyAttachments()).toHaveLength(1));
+      expect(run2.chat.getReadyAttachments()[0].textContent).toBe('reloaded:p1:docs/notes.txt');
+
+      // ArrowUp #2 moves back to the older legacy message (clearing @ chips)
+      run2.chat.browseHistoryUp();
+      expect(run2.input.value).toBe('Legacy prompt without mentions');
+      expect([...run2.refs.draft.keys()]).toEqual([]);
+      expect(run2.chat.pendingAttachments).toEqual([]);
+
+      // Loading a saved session puts that session's @ prompts first while keeping other promptHistory entries
+      const reloadedSession = await sessionStore.getSession(conv.id);
+      run2.configManager.addChatMessage('Later prompt', 'user', null, false, [run2.refs.reference(run2.protocols[1])]);
+      run2.configManager.setChatHistory(reloadedSession.messages);
+      run2.chat.exitHistoryBrowsing();
+
+      run2.chat.browseHistoryUp();
+      expect(run2.input.value).toBe('Analyze with references');
+      expect([...run2.refs.draft.keys()]).toEqual(['alpha']);
+
+      run2.chat.browseHistoryUp();
+      expect(run2.input.value).toBe('Later prompt');
+      expect([...run2.refs.draft.keys()]).toEqual(['beta']);
+    } finally {
+      workspaceHostManager.workspaces.delete('workspace_host_1_1');
+      if (prevElectronAPI === undefined) delete window.electronAPI;
+      else window.electronAPI = prevElectronAPI;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('backfills promptHistory from archived messages on startFresh and skips benchmark messages', async () => {
+    const invoke = vi.fn(async () => ({
+      success: true,
+      data: new TextEncoder().encode('body'),
+    }));
+    const { chat, refs, configManager, protocols, input } = createHarness(invoke);
+
+    // Simulate a pre-upgrade checkpoint with no promptHistory yet
+    const protoRef = refs.reference(protocols[0]);
+    const fileRef = { key: 'f1', name: 'gene.gb', folder: '', projectId: 'p1', projectName: 'Study' };
+    configManager.config.chat.workspaceSessionId = 'ws_prev';
+    configManager.config.chat.sessionRevision = 1;
+    configManager.config.chat.history = [
+      {
+        id: 'u1',
+        sender: 'user',
+        message: 'Pre-upgrade @ prompt',
+        timestamp: '2026-01-02T00:00:00Z',
+        metadata: { protocolReferences: [protoRef], projectFileReferences: [fileRef] },
+      },
+    ];
+    delete configManager.config.chat.promptHistory;
+
+    await WorkspaceConversation.startFresh(configManager, {
+      invoke: async () => ({
+        session: {
+          id: 'ws_prev',
+          revision: 1,
+          messages: configManager.config.chat.history,
+          projects: [{ id: 'p1', name: 'Study' }],
+          scope: { mode: 'active', windowIds: [] },
+        },
+      }),
+    });
+
+    expect(configManager.getChatHistory()).toEqual([]);
+    expect(configManager.getPromptHistory()).toHaveLength(1);
+    configManager.config.chat.workspaceProjects = [{ id: 'p1', name: 'Study' }];
+
+    chat.browseHistoryUp();
+    expect(input.value).toBe('Pre-upgrade @ prompt');
+    expect([...refs.draft.keys()]).toEqual(['alpha']);
+    expect(chat.pendingAttachments).toHaveLength(1);
+    expect(chat.pendingAttachments[0].name).toBe('gene.gb');
+
+    // Benchmark turns must not pollute promptHistory
+    chat.isBenchmarkMode = () => true;
+    chat.addMessageToChat('Benchmark prompt', 'user');
+    expect(configManager.getPromptHistory().map(item => item.message)).toEqual(['Pre-upgrade @ prompt']);
   });
 });
