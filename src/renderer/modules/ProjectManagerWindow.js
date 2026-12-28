@@ -900,6 +900,7 @@ class ProjectManagerWindow {
     const project = this.projects.get(projectId);
     if (!project) return;
     if (this.currentProject !== project) {
+      this.experiments?.close();
       if (this.currentProject) this.currentProject.isCurrentlyOpen = false;
       this.resetProjectSelection();
     }
@@ -4568,6 +4569,7 @@ ${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${clas
   }
 
   resetProjectSelection() {
+    this.experiments?.close();
     this.protocolReferences?.close();
     this.clearCatalogFileDrag();
     this.currentPath = [];

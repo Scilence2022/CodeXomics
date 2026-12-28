@@ -51,6 +51,10 @@ class ProjectXMLHandler {
       root.appendChild(references);
     }
 
+    if (project.experimentRecords?.length) {
+      root.appendChild(this.createTextElement(doc, 'ExperimentRecords', JSON.stringify(project.experimentRecords)));
+    }
+
     // Project settings
     const settings = doc.createElement('Settings');
     if (project.settings) {
@@ -278,6 +282,12 @@ class ProjectXMLHandler {
         }
         project.created = this.getElementText(projectInfo, 'Created');
         project.modified = this.getElementText(projectInfo, 'Modified');
+      }
+
+      const records = root.querySelector('ExperimentRecords');
+      if (records) {
+        project.experimentRecords = JSON.parse(records.textContent);
+        if (!Array.isArray(project.experimentRecords)) throw new Error('Invalid experiment records');
       }
 
       const references = root.querySelector('ProtocolReferences');
