@@ -331,6 +331,22 @@ class CloningArtifactStore {
   }
 
   /**
+   * Look up an already-authorized, cached parsed sequence file by its record/chromosome name
+   * (e.g. "U00096" after design_primers or simulate_cloning parsed ECOLI.gbk).
+   * Returns null if not cached; never performs disk I/O.
+   */
+  findCachedParsedFileByName(name) {
+    const target = String(name || '').trim();
+    if (!target) return null;
+    for (const [filePath, parsed] of this._parsedFileCache.entries()) {
+      if (parsed && parsed.name === target) {
+        return { ...parsed, sourceFilePath: filePath };
+      }
+    }
+    return null;
+  }
+
+  /**
    * Async SequenceRef resolver that additionally supports reading GenBank (.gb/.gbk/.genbank)
    * and FASTA (.fa/.fasta/.fna) files directly from `ref.filePath` (or a file-path string)
    * without overwriting or needing to open another browser tab.

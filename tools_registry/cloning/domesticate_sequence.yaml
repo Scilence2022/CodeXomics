@@ -26,9 +26,12 @@ parameters:
     sequence:
       type: string
       description: 'DNA coding sequence to domesticate.'
+    filePath:
+      type: string
+      description: 'Optional path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file containing the coding sequence (combine with geneName or start/end).'
     geneName:
       type: string
-      description: 'Gene name in loaded annotations to domesticate.'
+      description: 'Gene name in loaded annotations or filePath to domesticate.'
     chromosome:
       type: string
     constructId:

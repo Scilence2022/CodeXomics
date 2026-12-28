@@ -26,13 +26,21 @@ parameters:
   type: object
   properties:
     insert:
-      description: 'Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).'
+      description: 'Insert SequenceRef ({ filePath + geneName/geneNames/start/end, geneName, geneNames, chromosome, constructId, or sequence }).'
       oneOf:
         - type: string
         - type: object
+    filePath:
+      type: string
+      description: 'Optional path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file containing the insert.'
     geneName:
       type: string
       description: 'Convenience alias for target gene name.'
+    geneNames:
+      type: array
+      items:
+        type: string
+      description: 'Optional contiguous gene cluster / operon names when designing cloning primers against a filePath or loaded chromosome.'
     insertSequence:
       type: string
       description: 'Direct DNA sequence of the insert.'

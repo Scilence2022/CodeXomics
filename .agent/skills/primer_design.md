@@ -124,13 +124,15 @@ steps:
 
   - id: specificity_forward
     description: >-
-      Scan the loaded chromosome for forward-primer binding sites (pass chromosome without
+      Scan the loaded chromosome or project filePath for forward-primer binding sites (pass
+      chromosome — plus filePath when working from an unloaded project file — without
       templateSequence or start/end to scan the full chromosome).
     tool: find_primer_binding_sites
     condition: '{{input.check_specificity}} == true'
     parameters:
       sequence: '{{steps.pair.forward.sequence}}'
       chromosome: '{{steps.pair.target.chromosome}}'
+      filePath: '{{steps.pair.target.filePath}}'
       scoringMode: 'thermodynamic'
       maxMismatches: 3
       max3PrimeMismatches: 1
@@ -139,12 +141,13 @@ steps:
     store_result_as: fwd_sites
 
   - id: specificity_reverse
-    description: 'Scan the loaded chromosome for reverse-primer binding sites'
+    description: 'Scan the loaded chromosome or project filePath for reverse-primer binding sites'
     tool: find_primer_binding_sites
     condition: '{{input.check_specificity}} == true'
     parameters:
       sequence: '{{steps.pair.reverse.sequence}}'
       chromosome: '{{steps.pair.target.chromosome}}'
+      filePath: '{{steps.pair.target.filePath}}'
       scoringMode: 'thermodynamic'
       maxMismatches: 3
       max3PrimeMismatches: 1

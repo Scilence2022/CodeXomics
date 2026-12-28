@@ -434,6 +434,79 @@ describe('RestrictionDigestService Integration', () => {
     expect(singleCut.totalFragments).toBe(1);
     expect(singleCut.fragmentSizesBp).toEqual([seq.length]);
   });
+
+  it('supports filePath, constructId, and cached parsed chromosome when no genome tab is loaded', async () => {
+    const os = requireService('os');
+    const CloningArtifactStore = requireService(
+      path.join(process.cwd(), 'src/renderer/modules/cloning/CloningArtifactStore.js')
+    );
+    const store = new CloningArtifactStore();
+    const plasmidSeq = `${'A'.repeat(40)}GAATTC${'C'.repeat(60)}GGATCC${'T'.repeat(40)}`;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-digest-file-'));
+    const gbPath = path.join(tmpDir, 'pTEST.gb');
+    const gbText = [
+      `LOCUS       pTEST                    ${plasmidSeq.length} bp    DNA     circular SYN 01-JAN-2026`,
+      'FEATURES             Location/Qualifiers',
+      'ORIGIN',
+      `        1 ${plasmidSeq.toLowerCase()}`,
+      '//',
+      '',
+    ].join('\n');
+    fs.writeFileSync(gbPath, gbText, 'utf8');
+
+    try {
+      const emptyApp = {
+        currentChromosome: null,
+        currentSequence: {},
+        cloningArtifactStore: store,
+      };
+      const emptyChat = { services: { cloning: { store } } };
+      const RestrictionDigestService = requireService(path.join(SERVICES_DIR, 'RestrictionDigestService.js'));
+      const unloadedService = new RestrictionDigestService(emptyApp, emptyChat);
+
+      // 1. find_restriction_sites directly from filePath
+      const sites = await unloadedService.findRestrictionSites({ enzyme: 'EcoRI', filePath: gbPath });
+      expect(sites.chromosome).toBe('pTEST');
+      expect(sites.sitesFound).toBe(1);
+      expect(sites.sites[0].position).toBe(40);
+
+      // 2. virtual_digest directly from circular GenBank filePath auto-detects circular topology
+      const fileDigest = await unloadedService.virtualDigest({ enzymes: ['EcoRI', 'BamHI'], filePath: gbPath });
+      expect(fileDigest.chromosome).toBe('pTEST');
+      expect(fileDigest.topology).toBe('circular');
+      expect(fileDigest.totalFragments).toBe(2);
+      expect(fileDigest.fragmentSizesBp.reduce((a, b) => a + b, 0)).toBe(plasmidSeq.length);
+
+      // 3. Follow-up chromosome call uses cached parsed file
+      const cachedDigest = await unloadedService.virtualDigest({ enzymes: ['EcoRI'], chromosome: 'pTEST' });
+      expect(cachedDigest.topology).toBe('circular');
+      expect(cachedDigest.totalFragments).toBe(1);
+      expect(cachedDigest.fragmentSizesBp).toEqual([plasmidSeq.length]);
+
+      // 4. constructId works for both find_restriction_sites and virtual_digest
+      const artifact = store.save({
+        name: 'pTEST_recombinant',
+        sequence: plasmidSeq,
+        topology: 'circular',
+        operation: 'restriction_insertion',
+      });
+      const constructSites = await unloadedService.findRestrictionSites({
+        enzyme: 'BamHI',
+        constructId: artifact.constructId,
+      });
+      expect(constructSites.chromosome).toBe('pTEST_recombinant');
+      expect(constructSites.sitesFound).toBe(1);
+
+      const constructDigest = await unloadedService.virtualDigest({
+        enzymes: ['EcoRI', 'BamHI'],
+        constructId: artifact.constructId,
+      });
+      expect(constructDigest.topology).toBe('circular');
+      expect(constructDigest.totalFragments).toBe(2);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('Restriction Digest Tool Registry Integration', () => {

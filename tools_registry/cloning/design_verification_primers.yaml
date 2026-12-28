@@ -28,15 +28,21 @@ parameters:
       type: string
       description: 'Construct ID returned by simulate_cloning or design_and_verify_cloning.'
     construct:
-      description: 'Alternative direct SequenceRef if not referencing a constructId.'
+      description: 'Alternative direct SequenceRef ({ filePath, chromosome, constructId, or sequence }) if not referencing a constructId.'
       oneOf:
         - type: string
         - type: object
+    filePath:
+      type: string
+      description: 'Optional path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) construct file.'
     emptyVector:
-      description: 'Optional empty vector SequenceRef to simulate negative-control band sizes.'
+      description: 'Optional empty vector SequenceRef ({ filePath, chromosome, constructId, or sequence }) to simulate negative-control band sizes.'
       oneOf:
         - type: string
         - type: object
+    emptyVectorFilePath:
+      type: string
+      description: 'Optional path to a local GenBank/FASTA empty vector file for negative-control Colony PCR simulation.'
     insertStart:
       type: integer
       description: '1-based start coordinate of the insert in the construct.'

@@ -31,6 +31,44 @@ class RestrictionDigestService {
     return this._enzymeDb;
   }
 
+  _getCloningStore() {
+    if (this.chatManager?.services?.cloning?.store) {
+      return this.chatManager.services.cloning.store;
+    }
+    if (this.app?.cloningArtifactStore) {
+      return this.app.cloningArtifactStore;
+    }
+    const CloningArtifactStore =
+      typeof window !== 'undefined' && window.CloningArtifactStore
+        ? window.CloningArtifactStore
+        : typeof require !== 'undefined'
+          ? require('../../cloning/CloningArtifactStore')
+          : null;
+    if (CloningArtifactStore) {
+      const store = new CloningArtifactStore({ sidecarManager: this.app?.sidecarManager || null });
+      if (this.app) this.app.cloningArtifactStore = store;
+      return store;
+    }
+    return null;
+  }
+
+  async _resolveExternalSequenceRecord(params, toolName) {
+    const filePath = params?.filePath || params?.templateFilePath;
+    const constructId = params?.constructId;
+    if ((!filePath || !String(filePath).trim()) && !constructId) {
+      return null;
+    }
+    const store = this._getCloningStore();
+    if (!store || typeof store.resolveSequenceRefAsync !== 'function') {
+      throw new Error('Sequence file/construct resolver is unavailable');
+    }
+    const ref =
+      typeof filePath === 'string' && filePath.trim()
+        ? { filePath: filePath.trim() }
+        : { constructId: String(constructId).trim() };
+    return await store.resolveSequenceRefAsync(ref, this.app, { toolName });
+  }
+
   async findRestrictionSites(params) {
     const { enzyme, chromosome, start, end, sequence } = params;
 
@@ -39,23 +77,61 @@ class RestrictionDigestService {
     let regionStart = start;
     let regionEnd = end;
 
+    const externalRecord =
+      sequence === undefined || sequence === null
+        ? await this._resolveExternalSequenceRecord(params, 'find_restriction_sites')
+        : null;
+
     const hasExplicitCoords = !!(
       chromosome &&
       chromosome !== 'direct_sequence' &&
       (start !== undefined || end !== undefined)
     );
-    const useCoords = hasExplicitCoords || sequence === undefined || sequence === null;
+    const useCoords = !externalRecord && (hasExplicitCoords || sequence === undefined || sequence === null);
 
-    if (useCoords) {
+    if (externalRecord) {
+      const fullSeq = String(externalRecord.sequence || '').toUpperCase();
+      chr = chromosome || externalRecord.name || 'file_sequence';
+      regionStart = Math.max(0, Math.min(fullSeq.length, start ?? 0));
+      regionEnd = Math.max(regionStart, Math.min(fullSeq.length, end ?? fullSeq.length));
+      seq = fullSeq.slice(regionStart, regionEnd);
+      if (!seq || seq.length === 0) {
+        throw new Error(`No sequence available for ${chr}:${regionStart}-${regionEnd}`);
+      }
+    } else if (useCoords) {
       chr = chromosome || this.app.currentChromosome;
       if (!chr) {
         throw new Error('No chromosome specified and none currently selected');
       }
 
-      regionStart = start ?? this.app.currentPosition?.start ?? 0;
-      regionEnd = end ?? this.app.currentPosition?.end ?? this.app.currentSequence?.[chr]?.length ?? 0;
+      const loadedSeq = this.app.currentSequence?.[chr];
+      if (!loadedSeq && typeof this.app.getSequenceForRegion !== 'function') {
+        const cached = this._getCloningStore()?.findCachedParsedFileByName?.(chr);
+        if (cached?.sequence) {
+          regionStart = Math.max(0, Math.min(cached.sequence.length, start ?? 0));
+          regionEnd = Math.max(regionStart, Math.min(cached.sequence.length, end ?? cached.sequence.length));
+          seq = cached.sequence.slice(regionStart, regionEnd);
+        }
+      }
 
-      seq = await this.app.getSequenceForRegion(chr, regionStart, regionEnd);
+      if (!seq) {
+        regionStart = start ?? this.app.currentPosition?.start ?? 0;
+        regionEnd = end ?? this.app.currentPosition?.end ?? loadedSeq?.length ?? 0;
+        try {
+          seq = await this.app.getSequenceForRegion(chr, regionStart, regionEnd);
+        } catch {
+          seq = '';
+        }
+        if (!seq || seq.length === 0) {
+          const cached = this._getCloningStore()?.findCachedParsedFileByName?.(chr);
+          if (cached?.sequence) {
+            regionStart = Math.max(0, Math.min(cached.sequence.length, start ?? 0));
+            regionEnd = Math.max(regionStart, Math.min(cached.sequence.length, end ?? cached.sequence.length));
+            seq = cached.sequence.slice(regionStart, regionEnd);
+          }
+        }
+      }
+
       if (!seq || seq.length === 0) {
         throw new Error(`No sequence available for ${chr}:${regionStart}-${regionEnd}`);
       }
@@ -101,25 +177,55 @@ class RestrictionDigestService {
 
     let seq = sequence;
     let chr = chromosome;
-    const regionStart = start ?? 0;
+    let regionStart = start ?? 0;
     let regionEnd = end;
+
+    const externalRecord =
+      sequence === undefined || sequence === null
+        ? await this._resolveExternalSequenceRecord(params, 'virtual_digest')
+        : null;
 
     const hasExplicitCoords = !!(
       chromosome &&
       chromosome !== 'direct_sequence' &&
       (start !== undefined || end !== undefined)
     );
-    const useCoords = hasExplicitCoords || sequence === undefined || sequence === null;
+    const useCoords = !externalRecord && (hasExplicitCoords || sequence === undefined || sequence === null);
     let fullRecordLength = 0;
+    let resolvedRecordTopology = null;
 
-    if (useCoords) {
+    if (externalRecord) {
+      const fullSeq = String(externalRecord.sequence || '').toUpperCase();
+      chr = chromosome || externalRecord.name || 'file_sequence';
+      fullRecordLength = fullSeq.length;
+      regionStart = Math.max(0, Math.min(fullRecordLength, start ?? 0));
+      regionEnd = Math.max(regionStart, Math.min(fullRecordLength, end || fullRecordLength));
+      seq = fullSeq.slice(regionStart, regionEnd);
+      resolvedRecordTopology = externalRecord.topology || null;
+    } else if (useCoords) {
       chr = chromosome || this.app.currentChromosome;
       if (!chr) {
         throw new Error('No chromosome specified and none currently selected');
       }
       fullRecordLength = this.app.currentSequence?.[chr]?.length || 0;
       regionEnd = end || fullRecordLength || 0;
-      seq = await this.app.getSequenceForRegion(chr, regionStart, regionEnd);
+      try {
+        seq = typeof this.app.getSequenceForRegion === 'function'
+          ? await this.app.getSequenceForRegion(chr, regionStart, regionEnd)
+          : '';
+      } catch {
+        seq = '';
+      }
+      if (!seq) {
+        const cached = this._getCloningStore()?.findCachedParsedFileByName?.(chr);
+        if (cached?.sequence) {
+          fullRecordLength = cached.sequence.length;
+          regionStart = Math.max(0, Math.min(fullRecordLength, start ?? 0));
+          regionEnd = Math.max(regionStart, Math.min(fullRecordLength, end || fullRecordLength));
+          seq = cached.sequence.slice(regionStart, regionEnd);
+          resolvedRecordTopology = cached.topology || null;
+        }
+      }
     } else {
       seq = seq.replace(/\s/g, '').toUpperCase();
       if (!chr) {
@@ -138,13 +244,14 @@ class RestrictionDigestService {
     }
 
     // Resolve topology: explicit 'circular'/'linear', or auto-detect from loaded circular plasmid
-    // when digesting the full record.
+    // or file/construct metadata when digesting the full record.
     const isFullRecord = regionStart === 0 && regionEnd === fullRecordLength;
-    const recordCircular = this.app?.sourceFeatures?.[chr]?.topology === 'circular';
+    const recordCircular =
+      resolvedRecordTopology === 'circular' || this.app?.sourceFeatures?.[chr]?.topology === 'circular';
     const topology =
       requestedTopology === 'circular' || requestedTopology === 'linear'
         ? requestedTopology
-        : useCoords && isFullRecord && recordCircular
+        : (externalRecord || useCoords) && isFullRecord && recordCircular
           ? 'circular'
           : 'linear';
     const circular = topology === 'circular';
