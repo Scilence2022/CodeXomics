@@ -58,6 +58,7 @@ class SmartExecutor {
       // Execute according to the strategy, then report in call order. The
       // strategy regroups calls into phases, but the round transcript binds
       // each result to its call by tool_call_id and reads them in call order.
+      execution.dispatched = true;
       const results = this.orderResultsLikeRequests(
         await this.executeWithStrategy(toolRequests, optimization.strategy, abortController),
         toolRequests
@@ -86,6 +87,7 @@ class SmartExecutor {
       return {
         success: false,
         error: error.message,
+        mayHaveDispatched: execution.dispatched === true,
         executionTime: Date.now() - startTime,
       };
     } finally {

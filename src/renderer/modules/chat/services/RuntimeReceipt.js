@@ -220,6 +220,7 @@ class RuntimeReceipt {
     if (record.status !== 'failed') return null;
     // Classify only exact, fixed application errors from identified tools.
     // No error payload, scope repair, or execution action is performed here.
+    if (name === 'manage_project' && record.errorCode === 'INVALID_PROJECT_INPUT') return 'invalid_project_input';
     if (name !== 'Unverified tool') {
       if (
         record.errorCode === 'WINDOW_TARGET_REQUIRED' ||
@@ -251,7 +252,7 @@ class RuntimeReceipt {
   }
 
   static recordPhase(record) {
-    return record?.phase === 'before_dispatch' ? 'before_dispatch' : null;
+    return ['before_dispatch', 'input_validation'].includes(record?.phase) ? 'before_dispatch' : null;
   }
 
   static emptyTotals() {

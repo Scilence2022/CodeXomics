@@ -252,6 +252,7 @@ class ChatDebugReport {
           .join('; '),
     ];
     const errorCategories = [
+      'invalid_project_input',
       'unsupported_document_format',
       'scope_target_missing',
       'context_consistency_failed',

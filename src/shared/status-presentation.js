@@ -42,6 +42,7 @@ class StatusPresentation {
       unknown: 'Unknown',
     }),
     toolError: Object.freeze({
+      invalid_project_input: 'Invalid project input',
       unsupported_document_format: 'Unsupported document format',
       scope_target_missing: 'Scope target rejected',
       context_consistency_failed: 'Data context consistency check failed',

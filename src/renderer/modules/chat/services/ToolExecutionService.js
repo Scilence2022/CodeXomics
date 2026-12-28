@@ -211,6 +211,9 @@ class ToolExecutionService {
           ['download_internet_file', 'utility_download_internet_file'].includes(toolName)) {
         Object.defineProperty(parameters, '__executionContext', { value: { source: 'chatbox', signal: options.signal } });
       }
+      if (toolName === 'kb_archive' && options.reviewedAt && !parameters.__executionContext) {
+        Object.defineProperty(parameters, '__executionContext', { value: { reviewedAt: options.reviewedAt } });
+      }
       const aliases = ToolExecutionService.legacyAliases;
       if (Object.hasOwn(aliases, toolName)) {
         console.log(`[ToolExecutionService] Legacy alias: '${toolName}' → '${aliases[toolName]}'`);

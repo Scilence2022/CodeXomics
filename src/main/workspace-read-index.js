@@ -5,6 +5,10 @@ const { Worker } = require('node:worker_threads');
 
 // The on-disk index is disposable. Worker startup failure (including a runtime
 // without node:sqlite), timeout or a failed refresh uses the original readers.
+// A worker crash or transient refresh error retries once before falling back,
+// so concurrent clients sharing one workspace do not lose the fast path.
+const MAX_ATTEMPTS = 2;
+
 class WorkspaceReadIndex {
   constructor(directory, { timeoutMs = 15000, idleMs = 60000 } = {}) {
     this.directory = directory;
@@ -23,20 +27,51 @@ class WorkspaceReadIndex {
       if (this.worker !== worker) return;
       const pending = this.requests.get(id);
       if (!pending) return;
-      clearTimeout(pending.timer);
-      this.requests.delete(id);
-      pending.resolve(error ? null : value);
+      if (error && pending.tries + 1 < MAX_ATTEMPTS) {
+        pending.tries += 1;
+        worker.postMessage({ id, kind: pending.kind, filter: pending.filter });
+        return;
+      }
+      this.settle(pending, error ? null : value);
       if (!this.requests.size) {
         this.idleTimer = setTimeout(() => this.close(), this.idleMs);
         this.idleTimer.unref?.();
       }
     });
     const stop = () => {
-      if (this.worker === worker) this.close();
+      if (this.worker !== worker) return;
+      this.worker = null;
+      const retryable = [];
+      for (const pending of this.requests.values()) {
+        if (pending.tries + 1 < MAX_ATTEMPTS) {
+          pending.tries += 1;
+          retryable.push(pending);
+        } else {
+          this.settle(pending, null);
+        }
+      }
+      if (!retryable.length) {
+        this.close();
+        return;
+      }
+      try {
+        this.start();
+        for (const pending of retryable) {
+          this.worker.postMessage({ id: pending.id, kind: pending.kind, filter: pending.filter });
+        }
+      } catch {
+        this.close();
+      }
     };
     worker.once('error', stop);
     worker.once('exit', stop);
     worker.unref();
+  }
+
+  settle(pending, value) {
+    clearTimeout(pending.timer);
+    this.requests.delete(pending.id);
+    pending.resolve(value);
   }
 
   query(kind, filter = {}) {
@@ -46,7 +81,7 @@ class WorkspaceReadIndex {
         if (!this.worker) this.start();
         const id = ++this.nextId;
         const timer = setTimeout(() => this.close(), this.timeoutMs);
-        this.requests.set(id, { resolve, timer });
+        this.requests.set(id, { id, resolve, timer, kind, filter, tries: 0 });
         this.worker.postMessage({ id, kind, filter });
       } catch {
         this.close();

@@ -195,7 +195,31 @@ describe('conversation token budget', () => {
     expect(recent.content).toBe('x'.repeat(300));
   });
 
-  it('is disabled by a non-positive configured budget', () => {
+  it.each([-1, '', '   ', 'NaN', false, []])('does not disable limits for invalid value %j', value => {
+    expect(createManager(value).getConversationTokenBudget()).toBe(120000);
+  });
+
+  it.each(['native', 'text'])('protects the latest %s results together with their state digest', protocol => {
+    const manager = createManager(4000);
+    const transcript = manager.getTranscriptService();
+    const latest =
+      protocol === 'native'
+        ? toolRound('latest', 6600)
+        : [{ role: 'assistant', content: 'call' }, transcript.createToolExecutionFeedbackMessage('y'.repeat(6600))];
+    const history = [{ role: 'system', content: 'prompt' }, ...toolRound('old', 20000), ...latest];
+    manager.appendToolExecutionStateMessage(history, {
+      originalMessage: 'request',
+      records: [{ tool: 'read', id: 'r', status: 'success' }],
+    });
+    const before = latest[1].content;
+    expect(transcript.buildTranscriptGroups(history).at(-1)).toEqual({ start: 3, end: 5 });
+    manager.enforceConversationTokenBudget(history, { outputTokens: 2600 });
+    expect(history.at(-2).content).toBe(before);
+    expect(history.at(-1).content).toContain('Tool Execution State');
+    expect(JSON.stringify(history)).not.toContain('__codexomicsExecutionState');
+  });
+
+  it('is disabled by explicit zero', () => {
     const manager = createManager(0);
     const history = [{ role: 'system', content: 'system' }, ...toolRound('call_1', 500000)];
 

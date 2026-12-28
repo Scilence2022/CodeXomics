@@ -583,7 +583,7 @@ function registerIpcHandlers(deps) {
     destinationPath,
     content,
     commitNotAfter,
-    { mode = 0o600, validateTarget, commit } = {}
+    { mode = 0o600, validateTarget, commit, exclusive = false } = {}
   ) => {
     assertWriteDeadline(commitNotAfter);
     const tempPath = path.join(
@@ -604,7 +604,13 @@ function registerIpcHandlers(deps) {
         handle = null;
         validateTarget?.();
         assertWriteDeadline(commitNotAfter);
-        await fs.promises.rename(tempPath, destinationPath);
+        if (exclusive) {
+          // Publish without replacing a concurrent writer between stat and commit.
+          await fs.promises.link(tempPath, destinationPath);
+          await fs.promises.unlink(tempPath).catch(error => console.warn('Temporary file cleanup failed', error));
+        } else {
+          await fs.promises.rename(tempPath, destinationPath);
+        }
       };
       if (commit) await commit(publish);
       else await publish(mode);

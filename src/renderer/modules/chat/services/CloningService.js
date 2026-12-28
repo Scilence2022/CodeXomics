@@ -898,9 +898,12 @@ class CloningService {
       String(record?.name || record?.constructId || 'construct')
         .replace(/[^a-zA-Z0-9._-]+/g, '_')
         .replace(/^_+|_+$/g, '') || 'construct';
-    const reportFileName = `${safeBase}_cloning_report.md`;
-    const gelFileName = `${safeBase}_gel.svg`;
-    const csvFileName = `${safeBase}_oligos.csv`;
+    const versioned = window.electronAPI.writeNewFile;
+    const write = versioned || window.electronAPI.writeFile;
+    const outputBase = versioned ? window.ProjectArtifacts.versionedBase(safeBase, record.constructId) : safeBase;
+    const reportFileName = `${outputBase}_cloning_report.md`;
+    const gelFileName = `${outputBase}_gel.svg`;
+    const csvFileName = `${outputBase}_oligos.csv`;
 
     const refPath =
       record?.metadata?.sourceFiles?.vectorFilePath || record?.metadata?.sourceFiles?.insertFilePath || null;
@@ -909,7 +912,7 @@ class CloningService {
     let gelSvgFilePath = null;
     let oligoCsvFilePath = null;
 
-    if (refPath && typeof window.electronAPI.writeFile === 'function') {
+    if (refPath && typeof write === 'function') {
       const normalized = String(refPath).replace(/\\/g, '/');
       const lastSlash = normalized.lastIndexOf('/');
       if (lastSlash > 0) {
@@ -924,7 +927,7 @@ class CloningService {
           try {
             let localGelWritten = false;
             if (gelSvg) {
-              const svgRes = await window.electronAPI.writeFile(`${targetDir}/${gelFileName}`, gelSvg);
+              const svgRes = await write(`${targetDir}/${gelFileName}`, gelSvg);
               if (svgRes?.success) {
                 gelSvgFilePath = svgRes.filePath || `${targetDir}/${gelFileName}`;
                 localGelWritten = true;
@@ -932,13 +935,13 @@ class CloningService {
             }
             const mdText = localGelWritten && markdownForFile ? markdownForFile(`./${gelFileName}`) : markdownForFile ? markdownForFile(null) : '';
             if (mdText) {
-              const mdRes = await window.electronAPI.writeFile(`${targetDir}/${reportFileName}`, mdText);
+              const mdRes = await write(`${targetDir}/${reportFileName}`, mdText);
               if (mdRes?.success) {
                 reportFilePath = mdRes.filePath || `${targetDir}/${reportFileName}`;
               }
             }
             if (csvOligoSheet && reportFilePath) {
-              const csvRes = await window.electronAPI.writeFile(`${targetDir}/${csvFileName}`, csvOligoSheet);
+              const csvRes = await write(`${targetDir}/${csvFileName}`, csvOligoSheet);
               if (csvRes?.success) {
                 oligoCsvFilePath = csvRes.filePath || `${targetDir}/${csvFileName}`;
               }
@@ -1161,16 +1164,19 @@ class CloningService {
     const safeBase = String(record.name || record.constructId || 'construct')
       .replace(/[^a-zA-Z0-9._-]+/g, '_')
       .replace(/^_+|_+$/g, '') || 'construct';
-    const fileName = /\.gbk?$/i.test(safeBase) ? safeBase : `${safeBase}.gbk`;
 
     if (typeof window === 'undefined' || !window.electronAPI) {
       return null;
     }
 
+    const versioned = window.electronAPI.writeNewFile;
+    const write = versioned || window.electronAPI.writeFile;
+    const stem = safeBase.replace(/\.gbk?$/i, '');
+    const fileName = (versioned ? window.ProjectArtifacts.versionedBase(stem, record.constructId) : stem) + '.gbk';
     // Prefer saving into the project's plasmids/ directory (sibling of genomes/) or the vector's directory
     // so the constructed plasmid persists as a real project file rather than expiring after 5 minutes.
     const refPath = record.metadata?.sourceFiles?.vectorFilePath || record.metadata?.sourceFiles?.insertFilePath || null;
-    if (refPath && typeof window.electronAPI.writeFile === 'function') {
+    if (refPath && typeof write === 'function') {
       const normalized = String(refPath).replace(/\\/g, '/');
       const lastSlash = normalized.lastIndexOf('/');
       if (lastSlash > 0) {
@@ -1182,7 +1188,7 @@ class CloningService {
         candidates.push(`${dir}/${fileName}`);
         for (const destPath of candidates) {
           try {
-            const written = await window.electronAPI.writeFile(destPath, gbkText);
+            const written = await write(destPath, gbkText);
             if (written?.success) {
               return written.filePath || destPath;
             }

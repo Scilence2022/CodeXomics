@@ -863,3 +863,42 @@ test('Agent Execution Policy saves validated limits, syncs windows and resets af
     await expect.poll(() => chat.evaluate(() => window.workspaceChatHost.chatManager.configManager.get('llm.functionCallRounds'))).toBe(10);
   });
 });
+
+test('cleanup preview protects the current version and cancellation leaves both files intact', async () => {
+  await withWorkspace(async ({ launch, profile }) => {
+    const files = ['1700000000000', '1700000000100'].map((stamp, i) => {
+      const name = 'review__cxv-' + stamp + '-abcdef12-task' + i + '__.md';
+      return { name, id: 'f' + i, path: name };
+    });
+    for (const file of files) await fs.writeFile(path.join(profile, file.path), 'original-' + file.id);
+    const project = { id: 'alpha', name: 'Review', dataFolderPath: profile, files, folders: [], metadata: {} };
+    await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects: { alpha: project } }));
+    const chat = await launch();
+    const summary = await chat.evaluate(async () => {
+      const cm = window.workspaceChatHost.chatManager;
+      cm.activeProjectId = 'alpha';
+      const malformed = await cm.manageProject({ action: 'delete_file', projectId: 'alpha', fileIds: ['f0', 'f1'] });
+      const list = await cm.manageProject({ action: 'list_files', projectId: 'alpha' });
+      return { malformed, list };
+    });
+    expect(summary.malformed).toMatchObject({ success: false, errorCode: 'INVALID_PROJECT_INPUT', sideEffectsOccurred: false });
+    expect(summary.list.success, summary.list.error).toBe(true);
+    expect(summary.list.items.find(item => item.id === 'f1')?.artifact?.status).toBe('current');
+    const review = chat.evaluate(async () => {
+      const cm = window.workspaceChatHost.chatManager;
+      const tools = [{ tool_name: 'manage_project', parameters: { action: 'delete_file', projectId: 'alpha', fileIds: ['f0'] } }];
+      const { signal } = new AbortController();
+      const message = 'Clean up old files and keep the latest report.';
+      window.ProjectCleanupReview.preflight(cm, tools);
+      await window.ProjectCleanupReview.prepare(cm, tools, message, signal);
+      return cm.reviewChatToolApproval(tools, signal, message);
+    });
+    const dialog = chat.locator('dialog.chat-tool-authorization');
+    await expect(dialog).toContainText(files[0].name);
+    await expect(dialog).toContainText(files[1].name);
+    await expect(dialog).toContainText('permanently delete');
+    await dialog.locator('.btn-secondary').click();
+    expect(await review).toBe(false);
+    for (const file of files) expect(await fs.readFile(path.join(profile, file.path), 'utf8')).toBe('original-' + file.id);
+  });
+});

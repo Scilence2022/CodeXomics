@@ -115,6 +115,15 @@ describe('Workspace read index', () => {
     }
   });
 
+  it.runIf(isBuiltin('node:sqlite'))('recovers a query when the worker dies before answering', async () => {
+    const peer = new WorkspaceReadIndex(directory);
+    await original.saveRun({ projectIds: ['p'] });
+    const pending = peer.query('runs', { limit: 5 });
+    peer.worker?.terminate();
+    expect(await pending).toEqual(await original.listRuns());
+    peer.close();
+  });
+
   it.runIf(isBuiltin('node:sqlite'))('preserves future or damaged databases and falls back to JSON', async () => {
     const { DatabaseSync } = require('node:sqlite');
     const folder = path.join(directory, 'workspace-storage');

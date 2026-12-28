@@ -429,7 +429,20 @@ class ProjectManagerTool {
           )
         );
         if (action === 'find_files') this.select(files.map(file => file.id));
-        return this.page(files, input, file => this.fileInfo(file));
+        const artifacts = window.ProjectArtifacts?.index(
+          project.files.map(file => ({
+            id: file.id,
+            name: file.name,
+            path: file.absolutePath || file.path,
+            folder: file.folder?.join('/') || '/',
+          }))
+        );
+        return this.page(files, input, file => {
+          const info = this.fileInfo(file);
+          const artifact = artifacts?.get(file.id);
+          if (artifact) info.artifact = artifact;
+          return info;
+        });
       }
       case 'add_files': {
         if (!input.filePaths?.length) throw new Error('Specify filePaths');
@@ -527,7 +540,11 @@ class ProjectManagerTool {
       this.select(ids);
       if (action === 'cut') m.cutSelectedFiles();
       if (action === 'copy') m.copySelectedFiles();
-      if (action === 'remove_files') this.saved(await m.batchDeleteFiles(deadline));
+      if (action === 'remove_files') {
+        this.saved(await m.batchDeleteFiles(deadline));
+        if (project.files.some(file => wanted.has(file.id))) throw new Error('Project removal could not be verified');
+        return { count: ids.length, removedFileIds: ids, deletedFromDisk: false };
+      }
       if (action === 'batch_rename') this.saved(await m.batchRenameFiles(input.pattern));
       if (action === 'move_files') this.saved(await m.moveSelectedFiles({ name: folder, path: target }));
       return { count: ids.length };
@@ -541,8 +558,11 @@ class ProjectManagerTool {
         return { file: this.fileInfo(file, project) };
       case 'duplicate_file':
         return { file: this.fileInfo(this.saved(await m.duplicateFile(file.id)), project) };
-      case 'delete_file':
-        return this.saved(await m.deleteFile(file.id, deadline));
+      case 'delete_file': {
+        const result = this.saved(await m.deleteFile(file.id, deadline));
+        if (project.files.some(entry => entry.id === file.id)) throw new Error('Project deletion could not be verified');
+        return { ...result, removedFileIds: [file.id] };
+      }
       case 'preview_file': {
         const preview = await m.previewProjectFile(file, deadline);
         const info = this.fileInfo(file);

@@ -370,17 +370,67 @@ class ConversationTranscriptService {
     return prefix + this.toolFeedbackOmission('size_limit', bytes, limitUtf8Bytes);
   }
 
+  // Keep a bounded, structured receipt for known local records. Never take
+  // excerpts, names, arbitrary paths or error strings through the size cap.
+  compactToolReceipt(result) {
+    if (!result?.success) return null;
+    const data = result.result;
+    const receipt = {};
+    const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,96}$/.test(value);
+    if (result.tool === 'manage_project' || result.tool === 'kb_search') {
+      const fileList = result.tool === 'manage_project';
+      if (fileList && !['list_files', 'find_files'].includes(result.parameters?.action)) return null;
+      if (identifier(data?.projectId)) receipt.projectId = data.projectId;
+      for (const key of ['count', 'total', 'nextOffset']) {
+        if (Number.isSafeInteger(data?.[key]) && data[key] >= 0) receipt[key] = data[key];
+      }
+      if (!fileList && typeof data?.hasMore === 'boolean') receipt.hasMore = data.hasMore;
+      const items = fileList ? data?.items : data?.entries;
+      if (Array.isArray(items)) {
+        receipt[fileList ? 'fileIds' : 'entryIds'] = items
+          .slice(0, 20)
+          .map(item => item?.id)
+          .filter(identifier);
+        receipt.returned = items.length;
+        receipt.detailsOmitted = true;
+        if (fileList) receipt.suggestedPageSize = 5;
+      }
+    }
+    if (
+      this.chatManager.builtInToolsMap?.has?.(result.tool) ||
+      this.chatManager.dynamicTools?.toolsByName?.get?.(result.tool)?.source === 'app_registry'
+    ) {
+      for (const key of ['artifactId', 'constructId', 'runId', 'reportId']) {
+        const value = data?.[key] ?? data?.result?.[key];
+        if (identifier(value)) receipt[key] = value;
+      }
+    }
+    return Object.keys(receipt).length ? { ...receipt, executionStatus: 'success', payloadOmitted: true } : null;
+  }
+
+  sanitizedToolPayload(result) {
+    const payload = this.chatManager.sanitizeResultForLLM(result.result, result.tool);
+    // The earlier per-field sanitizer may already have removed a large
+    // nested record before the final UTF-8 check. Recover only its receipt.
+    if (payload?.result?._truncated || payload?.items?._truncated || payload?.entries?._truncated) {
+      return this.compactToolReceipt(result) || payload;
+    }
+    return payload;
+  }
+
   buildToolResultMessage(result, trailingGuidance = '') {
     const limitUtf8Bytes = this.toolFeedbackLimitBytes(result?.tool);
     let body;
     try {
       const payload =
         result.success || result.executionStatus === 'partial'
-          ? this.chatManager.sanitizeResultForLLM(result.result, result.tool)
+          ? this.sanitizedToolPayload(result)
           : {
               success: false,
               executionStatus: result.executionStatus,
               error: result.error || 'Unknown error',
+              ...(result.sideEffectsOccurred === false ? { sideEffectsOccurred: false } : {}),
+              ...(result.phase === 'input_validation' ? { phase: result.phase } : {}),
               ...(result.errorCode ? { errorCode: result.errorCode, ...result.diagnostic } : {}),
             };
       let content = payload;
@@ -391,7 +441,9 @@ class ConversationTranscriptService {
             : { result: payload };
         content = { ...fields, _toolGuidance: trailingGuidance };
       }
-      body = this.boundToolFeedbackContent(JSON.stringify(content) || 'null', 'native', limitUtf8Bytes);
+      const serialized = JSON.stringify(content) || 'null';
+      const receipt = new TextEncoder().encode(serialized).length > limitUtf8Bytes && this.compactToolReceipt(result);
+      body = this.boundToolFeedbackContent(receipt ? JSON.stringify(receipt) : serialized, 'native', limitUtf8Bytes);
     } catch {
       // A failed serializer is not a failed tool: preserve the local execution
       // record and never attempt an alternate raw-payload serialization.
@@ -568,8 +620,7 @@ class ConversationTranscriptService {
       let feedbackContent;
       try {
         const successMessages = successfulResults.map(result => {
-          const sanitizedStr =
-            JSON.stringify(this.chatManager.sanitizeResultForLLM(result.result, result.tool)) || 'null';
+          const sanitizedStr = JSON.stringify(this.sanitizedToolPayload(result)) || 'null';
           return `${result.tool} executed successfully with parameters: ${JSON.stringify(result.parameters || {})}: ${sanitizedStr}`;
         });
         feedbackContent = `[Tool Result]\n${successMessages.join('; ')}\n${this.buildToolRoundGuidance(queuedResearchTask)}`;
@@ -581,6 +632,10 @@ class ConversationTranscriptService {
       const feedbackLimit = successfulResults.every(result => result.tool === 'get_skill')
         ? MAX_SKILL_FEEDBACK_UTF8_BYTES
         : MAX_TOOL_FEEDBACK_UTF8_BYTES;
+      if (new TextEncoder().encode(TOOL_FEEDBACK_PREFIX + feedbackContent).length > feedbackLimit) {
+        const receipts = successfulResults.map(result => this.compactToolReceipt(result));
+        if (receipts.some(Boolean)) feedbackContent = JSON.stringify({ payloadOmitted: true, receipts });
+      }
       const feedbackMessage = this.attachToolExecutionRecords(
         this.createToolExecutionFeedbackMessage(feedbackContent, feedbackLimit),
         successfulResults.map(result => ({ tool: result.tool, parameters: result.parameters, success: true }))
@@ -686,11 +741,10 @@ class ConversationTranscriptService {
       const info = this.chatManager?.llmConfigManager?.getModelContextWindow?.(selection?.providerKey, selection?.model);
       return info?.tokens ?? DEFAULT_MAX_CONTEXT_TOKENS;
     }
+    if (typeof raw !== 'number' && (typeof raw !== 'string' || !raw.trim())) return DEFAULT_MAX_CONTEXT_TOKENS;
     const configured = Number(raw);
-    // A garbage value is a misconfiguration, not a request to disable the
-    // budget; only an explicit zero or negative turns enforcement off.
-    if (!Number.isFinite(configured)) return DEFAULT_MAX_CONTEXT_TOKENS;
-    if (configured <= 0) return 0;
+    if (!Number.isFinite(configured) || configured < 0) return DEFAULT_MAX_CONTEXT_TOKENS;
+    if (configured === 0) return 0;
     return Math.max(MIN_MAX_CONTEXT_TOKENS, Math.trunc(configured));
   }
 
@@ -716,9 +770,16 @@ class ConversationTranscriptService {
     const groups = [];
     for (let index = 0; index < conversationHistory.length; index++) {
       const message = conversationHistory[index];
-      if (message?.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
+      if (message?.role === 'assistant') {
         let end = index;
-        while (end + 1 < conversationHistory.length && conversationHistory[end + 1]?.role === 'tool') end++;
+        if (message.tool_calls?.length) {
+          while (conversationHistory[end + 1]?.role === 'tool') end++;
+        } else {
+          while (conversationHistory[end + 1]?.__codexomicsToolFeedback) end++;
+        }
+        // The loop appends a synthetic digest after the actual results. Keep
+        // it in their exchange, including for the text-only fallback protocol.
+        while (conversationHistory[end + 1]?.__codexomicsExecutionState) end++;
         groups.push({ start: index, end });
         index = end;
         continue;

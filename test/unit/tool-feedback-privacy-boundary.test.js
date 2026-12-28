@@ -222,7 +222,9 @@ describe('final tool feedback privacy boundary', () => {
       {
         role: 'assistant',
         content: null,
-        tool_calls: [{ id: 'skill-call', function: { name: 'get_skill', arguments: '{"skill_id":"molecular_cloning"}' } }],
+        tool_calls: [
+          { id: 'skill-call', function: { name: 'get_skill', arguments: '{"skill_id":"molecular_cloning"}' } },
+        ],
       },
       { role: 'tool', tool_call_id: 'skill-call', name: 'get_skill', content: serialized },
     ]);
@@ -237,4 +239,62 @@ describe('final tool feedback privacy boundary', () => {
     // Non-skill tools keep the strict 10KB privacy boundary.
     assertOmitted(service.buildToolResultMessage(toolResult({ tool: 'neutral_lookup', result: skillPayload })));
   });
+});
+
+describe('compact metadata for oversized local feedback', () => {
+  it('retains only structured identifiers and pagination in both protocols', () => {
+    const service = transcript();
+    const source = toolResult({
+      tool: 'manage_project',
+      parameters: { action: 'list_files' },
+      result: {
+        items: [{ id: 'file_1', name: largeText(), path: '/private/report' }, { id: 'invalid id' }],
+        nextOffset: 2,
+        projectId: 'p',
+        total: 10,
+      },
+    });
+    const message = service.buildToolResultMessage(source);
+    expect(JSON.parse(message.content)).toMatchObject({
+      executionStatus: 'success',
+      payloadOmitted: true,
+      fileIds: ['file_1'],
+      projectId: 'p',
+      nextOffset: 2,
+      total: 10,
+    });
+    const fallback = [];
+    service.appendToolRoundToHistory(fallback, {
+      toolsToExecute: [{ tool_name: 'manage_project' }],
+      toolResults: [{ ...source, tool_call_id: null }],
+    });
+    expect(fallback[1].content).toContain('file_1');
+    for (const result of [message, fallback[1]]) expect(result.content).not.toMatch(/private|invalid id/);
+  });
+
+  it('allows opaque handles only for registered built-ins', () => {
+    const service = transcript();
+    const source = toolResult({ result: { result: { artifactId: 'job_42', data: largeText() } } });
+    assertOmitted(service.buildToolResultMessage(source));
+    service.chatManager.builtInToolsMap = new Map([[source.tool, {}]]);
+    const message = service.buildToolResultMessage(source);
+    expect(JSON.parse(message.content)).toEqual({
+      executionStatus: 'success',
+      payloadOmitted: true,
+      artifactId: 'job_42',
+    });
+    expect(message.content).not.toContain('private-marker');
+  });
+});
+
+it('keeps a local receipt when the field sanitizer collapses an oversized nested object first', () => {
+  const { chatManager } = createAgentLoopHarness();
+  chatManager.builtInToolsMap = new Map([['local_export', {}]]);
+  const result = toolResult({
+    tool: 'local_export',
+    result: { result: { artifactId: 'record_1', body: 'z'.repeat(70000) } },
+  });
+  const message = chatManager.getTranscriptService().buildToolResultMessage(result);
+  expect(JSON.parse(message.content)).toMatchObject({ artifactId: 'record_1', payloadOmitted: true });
+  expect(bytes(message.content)).toBeLessThan(LIMIT);
 });
