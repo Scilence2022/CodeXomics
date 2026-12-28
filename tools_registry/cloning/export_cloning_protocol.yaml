@@ -65,6 +65,11 @@ parameters:
     reportTitle:
       type: string
       description: 'Optional custom title for the experimental design report and viewer tab.'
+    protocolIds:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols) applied to the matching wet-lab step categories.'
     protocolPreset:
       type: string
       description: 'Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) for wet-lab recipe generation.'
@@ -77,6 +82,15 @@ parameters:
     digestProtocolId:
       type: string
       description: 'Optional restriction digest protocol ID override.'
+    mutagenesisProtocolId:
+      type: string
+      description: 'Optional mutagenesis kit protocol ID override.'
+    crisprProtocolId:
+      type: string
+      description: 'Optional CRISPR/oligo annealing protocol ID override.'
+    transformationProtocolId:
+      type: string
+      description: 'Optional transformation/screening protocol ID override.'
   required:
     - constructId
 sample_usages:

@@ -11,6 +11,8 @@ const PrimerDesigner = require('../../src/renderer/modules/PrimerDesigner');
 const CloningProtocolGenerator = require('../../src/renderer/modules/cloning/CloningProtocolGenerator');
 const CloningStrategyPlanner = require('../../src/renderer/modules/cloning/CloningStrategyPlanner');
 const ClosedLoopRefiner = require('../../src/renderer/modules/cloning/ClosedLoopRefiner');
+const CloningService = require('../../src/renderer/modules/chat/services/CloningService');
+const ToolExecutionService = require('../../src/renderer/modules/chat/services/ToolExecutionService');
 
 describe('Protocol Registry & Experimental Design Integration', () => {
   let tmpUserDir;
@@ -318,6 +320,215 @@ describe('Protocol Registry & Experimental Design Integration', () => {
       benchmark = true;
       expect(service.getProtocolsContextForPrompt()).toBe('');
       expect(await service.resolveDesignProtocols({ method: 'nebuilder' })).toBeNull();
+    });
+
+    it('honors user @ protocol references & protocolIds to pin Golden Gate (BsmBI), In-Fusion, Gibson, and Restriction Digest without mutating active preset', async () => {
+      const mkSeq = (seed, len) => {
+        const bases = ['A', 'C', 'G', 'T'];
+        let x = seed;
+        let out = '';
+        for (let i = 0; i < len; i++) {
+          x = (x * 1664525 + 1013904223) >>> 0;
+          out += bases[(x >>> 24) & 3];
+        }
+        return out;
+      };
+      // Scrub common Type IIS & EcoRI/XhoI motifs so tests are deterministic
+      const scrub = (s, motifs) => {
+        let out = s;
+        for (const m of motifs) {
+          let idx = out.indexOf(m);
+          while (idx !== -1) {
+            out = out.slice(0, idx) + (m[0] === 'A' ? 'C' : 'A') + out.slice(idx + 1);
+            idx = out.indexOf(m);
+          }
+        }
+        return out;
+      };
+      const motifs = ['GAATTC', 'CTCGAG', 'GGTCTC', 'GAGACC', 'CGTCTC', 'GAGACG', 'GAAGAC', 'GTCTTC'];
+      const vectorSeq = scrub(mkSeq(77, 2200), motifs);
+      const insertSeq = 'ATG' + scrub(mkSeq(88, 450), motifs) + 'TAA';
+
+      const store = { protocols: { activePresetId: 'neb_standard', favoriteIds: [], activeProtocols: {} } };
+      const fakeChatManager = {
+        isBenchmarkMode: () => false,
+        activeTurnProtocolReferences: [],
+        configManager: {
+          waitForInit: async () => {},
+          get: (k, d) => (k === 'protocols' ? store.protocols : d),
+          set: async (k, v) => {
+            if (k === 'protocols') store.protocols = v;
+          },
+          saveConfig: async () => ({ success: true }),
+        },
+        services: {},
+      };
+      const protoSvc = new ProtocolService({}, fakeChatManager);
+      protoSvc._localRegistry = registry;
+      await protoSvc.ensureSnapshot({ force: true });
+      fakeChatManager.services.protocol = protoSvc;
+      const cloningSvc = new CloningService({}, fakeChatManager);
+
+      // 1. User @-references NEB Golden Gate BsmBI-v2 + Vazyme Phanta Max PCR:
+      //    method='auto' must select golden_gate with BsmBI (not default NEBuilder 92!)
+      fakeChatManager.activeTurnProtocolReferences = ['neb_golden_gate_bsmbi_v2', 'vazyme_phanta_max_p525'];
+      const ggPlan = await cloningSvc.planCloningStrategy({
+        vector: { name: 'pVec', sequence: vectorSeq, topology: 'circular' },
+        insert: { name: 'targetGene', sequence: insertSeq },
+      });
+      expect(ggPlan.strategySelectionMode).toBe('protocol_pinned');
+      expect(ggPlan.recommended.method).toBe('golden_gate');
+      expect(ggPlan.recommended.enzyme).toBe('BsmBI');
+      expect(ggPlan.pinnedProtocol.id).toBe('neb_golden_gate_bsmbi_v2');
+      expect(ggPlan.pinnedProtocol.source).toBe('turn_reference');
+
+      const ggRun = await cloningSvc.designAndVerifyCloning({
+        vector: { name: 'pVec', sequence: vectorSeq, topology: 'circular' },
+        insert: { name: 'targetGene', sequence: insertSeq },
+        method: 'auto',
+        maxIterations: 2,
+      });
+      expect(ggRun.method).toBe('golden_gate');
+      expect(ggRun.strategySelectionSource).toBe('user_protocol_reference');
+      expect(ggRun.pinnedProtocol.id).toBe('neb_golden_gate_bsmbi_v2');
+
+      const ggReport = await cloningSvc.exportCloningProtocol({
+        constructId: ggRun.constructId,
+        saveToFile: false,
+        openInTab: false,
+      });
+      expect(ggReport.markdown).toContain('| **Cloning Strategy** | `golden_gate` |');
+      expect(ggReport.markdown).toContain('User `@` protocol reference');
+      expect(ggReport.markdown).toContain('NEB Golden Gate BsmBI-v2');
+      expect(ggReport.markdown).toContain('Vazyme Phanta Max');
+
+      // Persisted active preset must NEVER be mutated by @ references
+      expect(store.protocols.activePresetId).toBe('neb_standard');
+      expect(store.protocols.activeProtocols).toEqual({});
+
+      // 2. User @-references Takara In-Fusion Snap: method='auto' selects in_fusion with 15 bp initial tails
+      fakeChatManager.activeTurnProtocolReferences = ['takara_infusion_snap_638947'];
+      const infRun = await cloningSvc.designAndVerifyCloning({
+        vector: { name: 'pVec', sequence: vectorSeq, topology: 'circular' },
+        insert: { name: 'targetGene', sequence: insertSeq },
+        method: 'auto',
+        maxIterations: 1,
+      });
+      expect(infRun.method).toBe('in_fusion');
+      expect(infRun.primers.forward.fivePrimeTail.length).toBe(15);
+      expect(infRun.primers.reverse.fivePrimeTail.length).toBe(15);
+
+      // 3. Explicit protocolIds (AI-selected kit): NEB Gibson Assembly selects gibson with 25 bp initial tails
+      fakeChatManager.activeTurnProtocolReferences = [];
+      const gibRun = await cloningSvc.designAndVerifyCloning({
+        vector: { name: 'pVec', sequence: vectorSeq, topology: 'circular' },
+        insert: { name: 'targetGene', sequence: insertSeq },
+        method: 'auto',
+        protocolIds: ['neb_gibson_assembly_e2611'],
+        maxIterations: 1,
+      });
+      expect(gibRun.method).toBe('gibson');
+      expect(gibRun.strategySelectionSource).toBe('protocol_pinned');
+      expect(gibRun.primers.forward.fivePrimeTail.length).toBe(25);
+
+      // 4. PCR-only @ reference does NOT constrain cloning strategy; active preset remains intact
+      fakeChatManager.activeTurnProtocolReferences = ['vazyme_phanta_max_p525'];
+      const pcrOnlyPlan = await cloningSvc.planCloningStrategy({
+        vector: { name: 'pVec', sequence: vectorSeq, topology: 'circular' },
+        insert: { name: 'targetGene', sequence: insertSeq },
+      });
+      expect(pcrOnlyPlan.strategySelectionMode).toBe('auto_ranked');
+      expect(pcrOnlyPlan.pinnedProtocol).toBeNull();
+
+      // 5. Pairing @ Restriction Digest + @ Seamless Assembly keeps seamless assembly while honoring digest slot
+      fakeChatManager.activeTurnProtocolReferences = ['neb_rcutsmart_t4_ligation', 'vazyme_clonexpress_ii_c112'];
+      const pairedPlan = await cloningSvc.planCloningStrategy({
+        vector: { name: 'pVec', sequence: vectorSeq, topology: 'circular' },
+        insert: { name: 'targetGene', sequence: insertSeq },
+      });
+      expect(pairedPlan.strategySelectionMode).toBe('protocol_pinned');
+      expect(pairedPlan.pinnedProtocol.id).toBe('vazyme_clonexpress_ii_c112');
+      expect(pairedPlan.recommended.overlapLength).toBe(18);
+
+      // 6a. Feasible pinned Restriction Digest: vector with clean EcoRI + XhoI MCS
+      const mcsVec = vectorSeq.slice(0, 1000) + 'GAATTC' + 'ACGTTGCATGCA' + 'CTCGAG' + vectorSeq.slice(1000);
+      fakeChatManager.activeTurnProtocolReferences = ['neb_rcutsmart_t4_ligation'];
+      const feasibleDigestPlan = await cloningSvc.planCloningStrategy({
+        vector: { name: 'pMcs', sequence: mcsVec, topology: 'circular' },
+        insert: { name: 'targetGene', sequence: insertSeq },
+      });
+      expect(feasibleDigestPlan.strategySelectionMode).toBe('protocol_pinned');
+      expect(feasibleDigestPlan.recommended.method).toBe('restriction_insertion');
+      expect(feasibleDigestPlan.pinnedProtocol.feasible).toBe(true);
+
+      // 6b. Infeasible pinned Restriction Digest (no usable unique cutters outside essential features):
+      //     strict mode fails with PINNED_PROTOCOL_INFEASIBLE; fallback escalates transparently
+      const noCutterVec = {
+        name: 'pNoCutter',
+        sequence: vectorSeq,
+        topology: 'circular',
+        features: [{ type: 'rep_origin', name: 'ori', start: 1, end: vectorSeq.length, strand: 1 }],
+      };
+      const strictFail = await cloningSvc.designAndVerifyCloning({
+        vector: noCutterVec,
+        insert: { name: 'targetGene', sequence: insertSeq },
+        method: 'auto',
+        allowStrategyFallback: false,
+      });
+      expect(strictFail.success).toBe(false);
+      expect(strictFail.verification.diagnostics.some(d => d.code === 'PINNED_PROTOCOL_INFEASIBLE')).toBe(true);
+
+      const fallbackRun = await cloningSvc.designAndVerifyCloning({
+        vector: noCutterVec,
+        insert: { name: 'targetGene', sequence: insertSeq },
+        method: 'auto',
+        allowStrategyFallback: true,
+        maxIterations: 2,
+      });
+      expect(fallbackRun.strategyEscalated).toBe(true);
+      expect(fallbackRun.escalationReason).toContain('NEB rCutSmart');
+      expect(fallbackRun.method).toBe('nebuilder');
+
+      // 7. AI-decided explicit method (no @ reference): picks method directly with strategySelectionSource='explicit_method'
+      fakeChatManager.activeTurnProtocolReferences = [];
+      const aiExplicit = await cloningSvc.designAndVerifyCloning({
+        vector: { name: 'pVec', sequence: vectorSeq, topology: 'circular' },
+        insert: { name: 'targetGene', sequence: insertSeq },
+        method: 'golden_gate',
+        maxIterations: 2,
+      });
+      expect(aiExplicit.method).toBe('golden_gate');
+      expect(aiExplicit.strategySelectionSource).toBe('explicit_method');
+      expect(aiExplicit.pinnedProtocol).toBeNull();
+    });
+
+    it('propagates activeTurnProtocolReferences across workspace gateway dispatch in ToolExecutionService (and suppresses in benchmark mode)', async () => {
+      const forwarded = [];
+      let benchmark = false;
+      const chat = {
+        isWorkspaceChatMode: () => true,
+        isBenchmarkMode: () => benchmark,
+        activeTurnProtocolReferences: ['neb_golden_gate_bsai_hfv2'],
+        executeToolViaWorkspaceGateway: async (toolName, params) => {
+          forwarded.push({ toolName, params });
+          return { success: true };
+        },
+        resolveScopedWindowIds: () => ['win_1'],
+      };
+      const execSvc = new ToolExecutionService({}, chat);
+
+      await execSvc.execute('plan_cloning_strategy', { insertGeneName: 'lacZ' });
+      expect(forwarded).toHaveLength(1);
+      expect(forwarded[0].params.referencedProtocolIds).toEqual(['neb_golden_gate_bsai_hfv2']);
+
+      // Non-cloning tools are untouched
+      await execSvc.execute('get_sequence', { start: 1, end: 10 });
+      expect(forwarded[1].params.referencedProtocolIds).toBeUndefined();
+
+      // Benchmark mode suppresses turn protocol reference injection
+      benchmark = true;
+      await execSvc.execute('design_and_verify_cloning', { insertGeneName: 'lacZ' });
+      expect(forwarded[2].params.referencedProtocolIds).toBeUndefined();
     });
   });
 });

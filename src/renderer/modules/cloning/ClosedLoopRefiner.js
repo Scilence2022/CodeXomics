@@ -95,13 +95,90 @@ class ClosedLoopRefiner {
       insert: { sequence: rawInsSeq },
       goal,
       insertionSite: insertionPosition,
+      protocols,
       database: db,
     });
 
-    const initialMethod =
-      method && method !== 'auto'
-        ? method
-        : plan.recommended?.method || 'nebuilder';
+    const pinned = Planner.deriveProtocolStrategyConstraint(protocols);
+    const seamlessMethods = Planner.SEAMLESS_METHODS || ['nebuilder', 'gibson', 'in_fusion'];
+    const fallbackSeamlessMethod =
+      (Array.isArray(protocols?.assembly?.compatibility?.cloningMethods)
+        ? protocols.assembly.compatibility.cloningMethods
+            .map(m => String(m).toLowerCase())
+            .find(m => seamlessMethods.includes(m))
+        : null) || 'nebuilder';
+
+    let initialMethod;
+    let workingMethod;
+    let strategySelectionSource = 'auto_ranked';
+    let initialEscalated = false;
+    let initialEscalationReason = null;
+
+    if (method && method !== 'auto') {
+      initialMethod = method;
+      workingMethod = method;
+      strategySelectionSource = 'explicit_method';
+    } else if (pinned) {
+      strategySelectionSource = pinned.source === 'turn_reference' ? 'user_protocol_reference' : 'protocol_pinned';
+      if (plan.pinnedProtocol?.feasible === false) {
+        if (!allowStrategyFallback) {
+          const reason =
+            plan.pinnedProtocol.warning ||
+            `Referenced protocol "${pinned.protocol.name}" (${pinned.method}) is infeasible for this vector/insert.`;
+          return {
+            success: false,
+            status: 'fail',
+            method: pinned.method,
+            initialMethod: pinned.method,
+            strategySelectionSource,
+            pinnedProtocol: plan.pinnedProtocol,
+            strategyEscalated: false,
+            escalationReason: null,
+            repaired: false,
+            totalIterations: 0,
+            iterations: [],
+            construct: null,
+            primers: null,
+            verificationPrimers: null,
+            pcrAmplicon: null,
+            domestication: [],
+            verification: {
+              status: 'fail',
+              passed: false,
+              passCount: 0,
+              warnCount: 0,
+              failCount: 1,
+              penaltyScore: 100,
+              checks: [],
+              diagnostics: [
+                {
+                  gate: 'G0_strategy_planning',
+                  severity: 'fail',
+                  code: 'PINNED_PROTOCOL_INFEASIBLE',
+                  message: reason,
+                  repairHint:
+                    plan.recommended?.feasible
+                      ? `Enable allowStrategyFallback=true or switch to ${plan.recommended.method}.`
+                      : 'Adjust vector/insert or choose another cloning protocol.',
+                },
+              ],
+            },
+            strategyPlan: plan,
+          };
+        }
+        initialMethod = pinned.method;
+        workingMethod = plan.recommended?.method || fallbackSeamlessMethod;
+        initialEscalated = workingMethod !== initialMethod;
+        initialEscalationReason = `${plan.pinnedProtocol.warning} Escalated to ${workingMethod}.`;
+      } else {
+        initialMethod = plan.recommended?.method || pinned.method;
+        workingMethod = initialMethod;
+      }
+    } else {
+      initialMethod = plan.recommended?.method || fallbackSeamlessMethod;
+      workingMethod = initialMethod;
+      strategySelectionSource = 'auto_ranked';
+    }
 
     const restrictionStrategy = plan.strategies.find(s => s.method === 'restriction_insertion');
     const candidateEnzymePairs = [];
@@ -116,13 +193,13 @@ class ClosedLoopRefiner {
     }
 
     const ggStrategy = plan.strategies.find(s => s.method === 'golden_gate');
-    const fallbackGgEnzymes = [ggEnzyme, ggStrategy?.enzyme, 'BsaI', 'BsmBI', 'BbsI', 'SapI', 'PaqCI']
+    const fallbackGgEnzymes = [ggEnzyme, pinned?.ggEnzyme, ggStrategy?.enzyme, 'BsaI', 'BsmBI', 'BbsI', 'SapI', 'PaqCI']
       .filter(Boolean)
       .filter((v, i, arr) => arr.indexOf(v) === i);
 
     // Working mutable refinement state
     const state = {
-      method: initialMethod,
+      method: workingMethod,
       enzymePairIdx: 0,
       enzymes: candidateEnzymePairs[0] || ['EcoRI', 'XhoI'],
       ggEnzymeIdx: 0,
@@ -134,7 +211,7 @@ class ClosedLoopRefiner {
       insertionPosition:
         Number.isFinite(Number(insertionPosition))
           ? Number(insertionPosition)
-          : plan.strategies.find(s => s.method === 'nebuilder' || s.method === 'gibson')?.insertionPosition ||
+          : plan.strategies.find(s => seamlessMethods.includes(s.method))?.insertionPosition ||
             Math.floor(vecSeq.length / 2),
       overlapLength: Math.max(15, Math.min(45, effOverlapLength)),
       overlapShift: 0,
@@ -150,8 +227,8 @@ class ClosedLoopRefiner {
       minPrimerLength: Math.max(15, effMinPrimerLen),
       maxPrimerLength: Math.max(22, effMaxPrimerLen),
       targetTm: effTargetTm,
-      strategyEscalated: false,
-      escalationReason: null,
+      strategyEscalated: initialEscalated,
+      escalationReason: initialEscalationReason,
     };
 
     const visitedStates = new Set();
@@ -306,11 +383,11 @@ class ClosedLoopRefiner {
       });
 
       if (!repaired || visitedStates.has(stateSignature())) {
-        // Attempt strategy escalation if allowed and not yet escalated
-        if (allowStrategyFallback && state.method !== 'nebuilder') {
-          state.method = 'nebuilder';
+        // Attempt strategy escalation if allowed and not yet on seamless assembly
+        if (allowStrategyFallback && !seamlessMethods.includes(state.method)) {
+          state.method = fallbackSeamlessMethod;
           state.strategyEscalated = true;
-          state.escalationReason = `Escalated from ${initialMethod} to NEBuilder HiFi seamless assembly due to unresolved diagnostics: ${diagCodes.join(', ')}`;
+          state.escalationReason = `Escalated from ${initialMethod} to ${fallbackSeamlessMethod} seamless assembly due to unresolved diagnostics: ${diagCodes.join(', ')}`;
           state.excludePrimerPairs = [];
           actionsTaken.push(state.escalationReason);
           if (!visitedStates.has(stateSignature())) continue;
@@ -360,6 +437,14 @@ class ClosedLoopRefiner {
       status: final.verification.status,
       method: final.method,
       initialMethod,
+      strategySelectionSource,
+      pinnedProtocol: plan.pinnedProtocol || null,
+      enzymes:
+        final.method === 'restriction_insertion'
+          ? state.enzymes
+          : final.method === 'golden_gate'
+            ? [state.ggEnzyme]
+            : [],
       strategyEscalated: state.strategyEscalated,
       escalationReason: state.escalationReason,
       repaired: iterations.length > 1 && Boolean(final.verification.passed),
@@ -1076,15 +1161,16 @@ class ClosedLoopRefiner {
   static runMultiPart({
     vector,
     parts = [],
-    method = 'golden_gate',
-    ggEnzyme = 'BsaI',
+    method = 'auto',
+    ggEnzyme = null,
     insertionPosition = null,
-    overlapLength = 24,
+    overlapLength = null,
     allowDomestication = true,
     allowStrategyFallback = true,
     host = 'ecoli',
     maxIterations = 6,
-    targetTm = 60.0,
+    targetTm = null,
+    protocols = null,
     database = null,
   } = {}) {
     if (!Array.isArray(parts) || parts.length < 2) {
@@ -1092,6 +1178,12 @@ class ClosedLoopRefiner {
     }
     const { Cloning, Designer, Planner, Verifier } = this._getDeps();
     const db = database || Cloning.enzymeDatabase();
+
+    const pinned = Planner.deriveProtocolStrategyConstraint(protocols);
+    const seamlessMethods = Planner.SEAMLESS_METHODS || ['nebuilder', 'gibson', 'in_fusion'];
+    const assemblyDC = protocols?.assembly?.designConstraints || {};
+    const pcrDC = protocols?.pcr?.designConstraints || {};
+    const hasNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
 
     const vecSeq = Cloning.cleanSequence(vector?.sequence || vector, 'Vector');
     const vecTopology = vector?.topology || 'circular';
@@ -1104,17 +1196,46 @@ class ClosedLoopRefiner {
       features: Array.isArray(p?.features) ? p.features.map(f => ({ ...f })) : [],
     }));
 
+    const multiPartAllowed = ['golden_gate', ...seamlessMethods];
+    let initialMethod;
+    let strategySelectionSource = 'auto_ranked';
+    if (method && method !== 'auto') {
+      initialMethod = method;
+      strategySelectionSource = 'explicit_method';
+    } else if (pinned && multiPartAllowed.includes(pinned.method)) {
+      initialMethod = pinned.method;
+      strategySelectionSource = pinned.source === 'turn_reference' ? 'user_protocol_reference' : 'protocol_pinned';
+    } else {
+      initialMethod = 'golden_gate';
+      strategySelectionSource = 'auto_ranked';
+    }
+
+    const effGgEnzyme = ggEnzyme || pinned?.ggEnzyme || 'BsaI';
+    const effOverlapLength = hasNum(overlapLength)
+      ? Number(overlapLength)
+      : Number(assemblyDC.overlapLength?.multiPartRecommended || assemblyDC.overlapLength?.recommended) || 24;
+    const effTargetTm = hasNum(targetTm)
+      ? Number(targetTm)
+      : Number(pcrDC.primer?.targetTmC || assemblyDC.primer?.targetTmC) || 60.0;
+    const fallbackSeamless =
+      (Array.isArray(protocols?.assembly?.compatibility?.cloningMethods)
+        ? protocols.assembly.compatibility.cloningMethods
+            .map(m => String(m).toLowerCase())
+            .find(m => seamlessMethods.includes(m))
+        : null) || 'nebuilder';
+
     const state = {
-      method: method === 'auto' ? 'golden_gate' : method,
-      ggEnzyme,
+      method: initialMethod,
+      ggEnzyme: effGgEnzyme,
       insertionPosition: Number.isFinite(Number(insertionPosition))
         ? Number(insertionPosition)
         : Math.floor(vecSeq.length / 2),
-      overlapLength: Math.max(18, Math.min(40, Number(overlapLength) || 24)),
+      overlapLength: Math.max(15, Math.min(40, effOverlapLength)),
       domesticationLog: [],
       strategyEscalated: false,
       escalationReason: null,
     };
+    targetTm = effTargetTm;
 
     const iterations = [];
     let best = null;
@@ -1302,9 +1423,9 @@ class ClosedLoopRefiner {
           }
         }
         if (!repaired && allowStrategyFallback) {
-          state.method = 'nebuilder';
+          state.method = fallbackSeamless;
           state.strategyEscalated = true;
-          state.escalationReason = 'Escalated multi-part assembly from Golden Gate to NEBuilder HiFi.';
+          state.escalationReason = `Escalated multi-part assembly from Golden Gate to ${fallbackSeamless}.`;
           actionsTaken.push(state.escalationReason);
           repaired = true;
         }
@@ -1337,6 +1458,18 @@ class ClosedLoopRefiner {
       success: Boolean(final.construct && final.verification.passed),
       status: final.verification.status,
       method: final.method,
+      initialMethod,
+      strategySelectionSource,
+      pinnedProtocol: pinned
+        ? {
+            id: pinned.protocol.id,
+            name: pinned.protocol.name,
+            category: pinned.protocol.category,
+            method: pinned.method,
+            source: pinned.source,
+          }
+        : null,
+      ggEnzyme: state.ggEnzyme,
       partCount: workingParts.length,
       repaired: iterations.length > 1 && Boolean(final.verification.passed),
       strategyEscalated: state.strategyEscalated,

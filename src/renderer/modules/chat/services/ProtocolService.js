@@ -235,55 +235,156 @@ class ProtocolService {
   }
 
   /**
+   * Bucket a flat list of protocol IDs (from `protocolIds` or turn `@` references)
+   * into category slots using the loaded registry snapshot.
+   */
+  _bucketProtocolIdsByCategory(ids) {
+    const out = {};
+    if (!Array.isArray(ids) || !ids.length) return out;
+    const byId = this.snapshot?.protocolsById || {};
+    const categoryToSlot = {
+      pcr_polymerase: 'pcr',
+      cloning_assembly: 'assembly',
+      restriction_digest: 'digest',
+      mutagenesis: 'mutagenesis',
+      crispr_oligo: 'crispr',
+      transformation_screening: 'transformation',
+    };
+    const seen = new Set();
+    for (const raw of ids) {
+      const id = typeof raw === 'string' ? raw.trim() : '';
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const meta = Object.hasOwn(byId, id) ? byId[id] : null;
+      const slot = meta ? categoryToSlot[meta.category] : null;
+      if (slot && !out[slot]) {
+        out[slot] = id;
+      }
+    }
+    return out;
+  }
+
+  /**
    * Resolve the full protocol objects for a cloning / experimental design run.
-   * Respects explicit per-call overrides first, then active user preset.
-   * In benchmark mode, returns null so benchmark runs remain deterministic.
+   * Priority per category slot:
+   *   1. Explicit per-slot ID parameter (`pcrProtocolId`, `assemblyProtocolId`, ...)
+   *   2. Unified `protocolIds` list (auto-classified by protocol category)
+   *   3. Turn-scoped `@`-referenced protocols (`referencedProtocolIds`, current turn only)
+   *   4. Explicit `protocolPreset`
+   *   5. Active user preset (never mutated by `@` references or per-call overrides)
+   * In benchmark mode, returns null when no explicit overrides are provided.
    */
   async resolveDesignProtocols({
     method = null,
     partCount = 1,
     protocolPreset = null,
+    protocolIds = null,
+    referencedProtocolIds = null,
     pcrProtocolId = null,
     assemblyProtocolId = null,
     digestProtocolId = null,
     mutagenesisProtocolId = null,
+    crisprProtocolId = null,
     transformationProtocolId = null,
     useActivePreset = true,
   } = {}) {
-    if (this.chatManager?.isBenchmarkMode?.() && !protocolPreset && !pcrProtocolId && !assemblyProtocolId && !digestProtocolId) {
+    const cleanProtocolIds = Array.isArray(protocolIds)
+      ? protocolIds.map(id => (typeof id === 'string' ? id.trim() : '')).filter(Boolean)
+      : [];
+    const cleanReferencedIds =
+      !this.chatManager?.isBenchmarkMode?.() && Array.isArray(referencedProtocolIds)
+        ? referencedProtocolIds.map(id => (typeof id === 'string' ? id.trim() : '')).filter(Boolean)
+        : [];
+    const hasExplicitOverride = Boolean(
+      protocolPreset ||
+        pcrProtocolId ||
+        assemblyProtocolId ||
+        digestProtocolId ||
+        mutagenesisProtocolId ||
+        crisprProtocolId ||
+        transformationProtocolId ||
+        cleanProtocolIds.length > 0 ||
+        cleanReferencedIds.length > 0
+    );
+    if (this.chatManager?.isBenchmarkMode?.() && !hasExplicitOverride) {
       return null;
     }
     await this.ensureSnapshot();
 
     let baseMap = {};
+    let baseSource = 'default';
     if (typeof protocolPreset === 'string' && protocolPreset.trim()) {
       const found = this.getAllPresets().find(p => p.id === protocolPreset.trim());
-      if (found?.protocols) baseMap = { ...found.protocols };
+      if (found?.protocols) {
+        baseMap = { ...found.protocols };
+        baseSource = 'preset';
+      }
     } else if (protocolPreset && typeof protocolPreset === 'object') {
       baseMap = { ...protocolPreset };
+      baseSource = 'preset';
     } else if (useActivePreset) {
       baseMap = { ...this.getActiveProtocolSelection().protocols };
+      baseSource = 'active_preset';
     }
 
+    const fromProtocolIds = this._bucketProtocolIdsByCategory(cleanProtocolIds);
+    const fromTurnRefs = this._bucketProtocolIdsByCategory(cleanReferencedIds);
+    const byId = this.snapshot?.protocolsById || {};
+
     const op = String(method || '').toLowerCase();
+    const pickBaseAssembly = () => {
+      if (baseMap.assembly) return baseMap.assembly;
+      if (op === 'golden_gate') return baseMap.golden_gate || 'neb_golden_gate_bsai_hfv2';
+      if (op === 'gateway_bp' || op === 'gateway') return 'gateway_bp_clonase_ii';
+      if (op === 'gateway_lr') return 'gateway_lr_clonase_ii';
+      const baseAsmId =
+        partCount > 1 && baseMap.cloning_assembly_multipart
+          ? baseMap.cloning_assembly_multipart
+          : baseMap.cloning_assembly;
+      const baseAsmMeta = baseAsmId && Object.hasOwn(byId, baseAsmId) ? byId[baseAsmId] : null;
+      const basePrimaryMethod = baseAsmMeta?.cloningMethods?.[0] || null;
+      if (op === 'gibson' && basePrimaryMethod !== 'gibson' && baseSource !== 'preset') {
+        return 'neb_gibson_assembly_e2611';
+      }
+      if (op === 'in_fusion' && basePrimaryMethod !== 'in_fusion' && baseSource !== 'preset') {
+        return 'takara_infusion_snap_638947';
+      }
+      return baseAsmId || 'neb_nebuilder_hifi_e2621';
+    };
+
+    const pickSlot = (slot, explicitParam, fallbackId) => {
+      if (typeof explicitParam === 'string' && explicitParam.trim()) {
+        return { id: explicitParam.trim(), explicit: true, source: 'explicit_param' };
+      }
+      if (fromProtocolIds[slot]) {
+        return { id: fromProtocolIds[slot], explicit: true, source: 'protocol_ids' };
+      }
+      if (fromTurnRefs[slot]) {
+        return { id: fromTurnRefs[slot], explicit: true, source: 'turn_reference' };
+      }
+      return { id: fallbackId, explicit: false, source: baseSource };
+    };
+
+    const slots = {
+      pcr: pickSlot('pcr', pcrProtocolId, baseMap.pcr || baseMap.pcr_polymerase || 'neb_q5_2x_master_mix'),
+      assembly: pickSlot('assembly', assemblyProtocolId, pickBaseAssembly()),
+      digest: pickSlot('digest', digestProtocolId, baseMap.digest || baseMap.restriction_digest || 'neb_rcutsmart_t4_ligation'),
+      mutagenesis: pickSlot('mutagenesis', mutagenesisProtocolId, baseMap.mutagenesis || 'neb_q5_sdm_kld_e0554'),
+      crispr: pickSlot('crispr', crisprProtocolId, baseMap.crispr || baseMap.crispr_oligo || 'crispr_sgrna_oligo_annealing_bbsi'),
+      transformation: pickSlot(
+        'transformation',
+        transformationProtocolId,
+        baseMap.transformation || baseMap.transformation_screening || 'ecoli_dh5a_heat_shock'
+      ),
+    };
+
     const resolvedIds = {
-      pcr: pcrProtocolId || baseMap.pcr || baseMap.pcr_polymerase || 'neb_q5_2x_master_mix',
-      assembly:
-        assemblyProtocolId ||
-        baseMap.assembly ||
-        (op === 'golden_gate'
-          ? baseMap.golden_gate || 'neb_golden_gate_bsai_hfv2'
-          : op === 'gateway_bp' || op === 'gateway'
-            ? 'gateway_bp_clonase_ii'
-            : op === 'gateway_lr'
-              ? 'gateway_lr_clonase_ii'
-              : partCount > 1 && baseMap.cloning_assembly_multipart
-                ? baseMap.cloning_assembly_multipart
-                : baseMap.cloning_assembly || 'neb_nebuilder_hifi_e2621'),
-      digest: digestProtocolId || baseMap.digest || baseMap.restriction_digest || 'neb_rcutsmart_t4_ligation',
-      mutagenesis: mutagenesisProtocolId || baseMap.mutagenesis || 'neb_q5_sdm_kld_e0554',
-      crispr: baseMap.crispr || baseMap.crispr_oligo || 'crispr_sgrna_oligo_annealing_bbsi',
-      transformation: transformationProtocolId || baseMap.transformation || baseMap.transformation_screening || 'ecoli_dh5a_heat_shock',
+      pcr: slots.pcr.id,
+      assembly: slots.assembly.id,
+      digest: slots.digest.id,
+      mutagenesis: slots.mutagenesis.id,
+      crispr: slots.crispr.id,
+      transformation: slots.transformation.id,
     };
 
     const [pcr, assembly, digest, mutagenesis, crispr, transformation] = await Promise.all([
@@ -303,6 +404,23 @@ class ProtocolService {
       crispr,
       transformation,
       ids: resolvedIds,
+      explicitSlots: {
+        pcr: Boolean(slots.pcr.explicit && pcr),
+        assembly: Boolean(slots.assembly.explicit && assembly),
+        digest: Boolean(slots.digest.explicit && digest),
+        mutagenesis: Boolean(slots.mutagenesis.explicit && mutagenesis),
+        crispr: Boolean(slots.crispr.explicit && crispr),
+        transformation: Boolean(slots.transformation.explicit && transformation),
+      },
+      sources: {
+        pcr: slots.pcr.source,
+        assembly: slots.assembly.source,
+        digest: slots.digest.source,
+        mutagenesis: slots.mutagenesis.source,
+        crispr: slots.crispr.source,
+        transformation: slots.transformation.source,
+      },
+      referencedProtocolIds: cleanReferencedIds,
     };
   }
 

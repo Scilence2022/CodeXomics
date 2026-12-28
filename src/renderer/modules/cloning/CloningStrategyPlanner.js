@@ -193,6 +193,126 @@ class CloningStrategyPlanner {
     };
   }
 
+  static SEAMLESS_METHODS = Object.freeze(['nebuilder', 'gibson', 'in_fusion']);
+
+  static _normalizeEnzymeBaseName(name) {
+    if (!name || typeof name !== 'string') return null;
+    return name.trim().replace(/-(?:HFv\d+|HF|v\d+)$/i, '');
+  }
+
+  /**
+   * Derive a deterministic cloning strategy constraint when one or more
+   * cloning-method protocols were explicitly specified (via `@` protocol
+   * reference, `protocolIds`, or explicit `*ProtocolId` parameters).
+   *
+   * Background active lab presets (where `explicitSlots[slot]` is false) never
+   * pin the strategy so AI / `auto` mode stays general-purpose.
+   */
+  static deriveProtocolStrategyConstraint(protocols, { hasSpacer = false, hasMutation = false } = {}) {
+    if (!protocols || typeof protocols !== 'object') return null;
+    const explicit = protocols.explicitSlots;
+    if (!explicit || typeof explicit !== 'object') return null;
+    const sources = protocols.sources || {};
+
+    if (
+      explicit.crispr &&
+      protocols.crispr &&
+      (hasSpacer || (!explicit.assembly && !explicit.digest && !explicit.mutagenesis))
+    ) {
+      const compat = protocols.crispr.compatibility || {};
+      const enzymes = Array.isArray(compat.compatibleEnzymes)
+        ? compat.compatibleEnzymes.map(e => this._normalizeEnzymeBaseName(e)).filter(Boolean)
+        : [];
+      return {
+        slot: 'crispr',
+        method: 'oligo_annealing',
+        allowedMethods: ['oligo_annealing'],
+        enzymes,
+        ggEnzyme: this._normalizeEnzymeBaseName(protocols.crispr.designConstraints?.typeIIsEnzyme) || enzymes[0] || null,
+        overlapLength: null,
+        protocol: protocols.crispr,
+        source: sources.crispr || 'explicit_param',
+      };
+    }
+
+    if (
+      explicit.mutagenesis &&
+      protocols.mutagenesis &&
+      (hasMutation || (!explicit.assembly && !explicit.digest))
+    ) {
+      return {
+        slot: 'mutagenesis',
+        method: 'mutagenesis',
+        allowedMethods: ['mutagenesis'],
+        enzymes: [],
+        ggEnzyme: null,
+        overlapLength: null,
+        protocol: protocols.mutagenesis,
+        source: sources.mutagenesis || 'explicit_param',
+      };
+    }
+
+    if (explicit.assembly && protocols.assembly) {
+      const proto = protocols.assembly;
+      const compat = proto.compatibility || {};
+      const dc = proto.designConstraints || {};
+      const methods = Array.isArray(compat.cloningMethods)
+        ? compat.cloningMethods.map(m => String(m).toLowerCase()).filter(Boolean)
+        : [];
+      const normalizedMethods = methods.map(m => (m === 'gateway' ? 'gateway_bp' : m));
+      let primaryMethod =
+        hasSpacer && normalizedMethods.includes('oligo_annealing')
+          ? 'oligo_annealing'
+          : normalizedMethods[0] || 'nebuilder';
+      const ggEnzyme =
+        this._normalizeEnzymeBaseName(dc.typeIIsEnzyme) ||
+        (primaryMethod === 'golden_gate' && Array.isArray(compat.compatibleEnzymes)
+          ? this._normalizeEnzymeBaseName(compat.compatibleEnzymes[0])
+          : null);
+      const overlapLength = Number.isFinite(Number(dc.overlapLength?.recommended))
+        ? Number(dc.overlapLength.recommended)
+        : null;
+      return {
+        slot: 'assembly',
+        method: primaryMethod,
+        allowedMethods: normalizedMethods.length ? normalizedMethods : [primaryMethod],
+        enzymes: [],
+        ggEnzyme,
+        overlapLength,
+        partCountRange: Array.isArray(compat.partCountRange) ? compat.partCountRange : null,
+        protocol: proto,
+        source: sources.assembly || 'explicit_param',
+      };
+    }
+
+    if (explicit.digest && protocols.digest) {
+      const proto = protocols.digest;
+      const compat = proto.compatibility || {};
+      const methods = Array.isArray(compat.cloningMethods)
+        ? compat.cloningMethods.map(m => String(m).toLowerCase()).filter(Boolean)
+        : ['restriction_insertion'];
+      const primaryMethod = methods.includes('restriction_insertion')
+        ? 'restriction_insertion'
+        : methods[0] || 'restriction_insertion';
+      const enzymes = Array.isArray(compat.compatibleEnzymes)
+        ? compat.compatibleEnzymes.map(e => this._normalizeEnzymeBaseName(e)).filter(Boolean)
+        : [];
+      return {
+        slot: 'digest',
+        method: primaryMethod,
+        allowedMethods: methods.length ? methods : ['restriction_insertion'],
+        enzymes,
+        ggEnzyme: null,
+        overlapLength: null,
+        protocol: proto,
+        source: sources.digest || 'explicit_param',
+      };
+    }
+
+    // PCR-only or transformation-only explicit protocols do not constrain the cloning method
+    return null;
+  }
+
   /**
    * Plan and rank cloning strategies for inserting `insert` into `vector`.
    */
@@ -219,7 +339,9 @@ class CloningStrategyPlanner {
       database: db,
     });
 
-    const allow = method => !Array.isArray(preferredMethods) || preferredMethods.length === 0 || preferredMethods.includes(method);
+    const pinned = this.deriveProtocolStrategyConstraint(protocols);
+    const hasExplicitPreferred = Array.isArray(preferredMethods) && preferredMethods.length > 0;
+    const allow = method => !hasExplicitPreferred || preferredMethods.includes(method);
     const strategies = [];
 
     // 1. Classic directional double-enzyme restriction cloning
@@ -280,14 +402,26 @@ class CloningStrategyPlanner {
           score: 0,
           enzymes: [],
           rationale:
-            'No directional pair of unique vector cutters is free of internal sites in the insert; consider NEBuilder/Gibson seamless assembly or Golden Gate with domestication.',
+            'No directional pair of unique vector cutters is free of internal sites in the insert; consider seamless assembly (NEBuilder/Gibson/In-Fusion) or Golden Gate with domestication.',
         });
       }
     }
 
-    // 2. NEBuilder HiFi / Gibson seamless assembly (almost always feasible & scarless!)
-    if (allow('nebuilder') || allow('gibson')) {
-      const method = allow('nebuilder') ? 'nebuilder' : 'gibson';
+    // 2. Seamless homologous recombination assembly (NEBuilder HiFi / Gibson / In-Fusion / ClonExpress)
+    if (this.SEAMLESS_METHODS.some(m => allow(m))) {
+      let method = null;
+      if (hasExplicitPreferred) {
+        method = preferredMethods.find(m => this.SEAMLESS_METHODS.includes(m)) || 'nebuilder';
+      } else if (pinned && this.SEAMLESS_METHODS.includes(pinned.method)) {
+        method = pinned.method;
+      } else {
+        const asmMethods = Array.isArray(protocols?.assembly?.compatibility?.cloningMethods)
+          ? protocols.assembly.compatibility.cloningMethods.map(m => String(m).toLowerCase())
+          : [];
+        method = asmMethods.find(m => this.SEAMLESS_METHODS.includes(m)) || 'nebuilder';
+      }
+      const methodLabel =
+        method === 'in_fusion' ? 'In-Fusion' : method === 'gibson' ? 'Gibson' : 'NEBuilder HiFi';
       const anchorPos =
         Number.isFinite(Number(insertionSite))
           ? Number(insertionSite)
@@ -298,21 +432,32 @@ class CloningStrategyPlanner {
         vectorProfile.usableUniqueCutters.find(
           e => Math.abs(e.cutPosition - anchorPos) <= 150
         )?.name || null;
+      const asmProto = protocols?.assembly;
+      const asmSupportsSeamless =
+        !asmProto?.compatibility?.cloningMethods?.length ||
+        asmProto.compatibility.cloningMethods.some(m => this.SEAMLESS_METHODS.includes(String(m).toLowerCase()));
+      const recOverlap =
+        asmSupportsSeamless && Number.isFinite(Number(asmProto?.designConstraints?.overlapLength?.recommended))
+          ? Number(asmProto.designConstraints.overlapLength.recommended)
+          : method === 'in_fusion'
+            ? 15
+            : 24;
       const shortInsertPenalty = insSeq.length < 200 ? 15 : 0;
       const score = 92 - shortInsertPenalty;
       strategies.push({
         method,
+        compatibleSeamlessMethods: [...this.SEAMLESS_METHODS],
         feasible: true,
         score,
         insertionPosition: anchorPos,
         linearizationEnzyme: linearizeEnzyme,
         linearizationMode: linearizeEnzyme ? 'single_digest' : 'inverse_pcr',
-        overlapLength: 24,
+        overlapLength: recOverlap,
         directional: true,
         scarless: true,
         requiresDomestication: false,
         rationale:
-          `Scarless directional ${method === 'nebuilder' ? 'NEBuilder HiFi' : 'Gibson'} assembly at vector position ${anchorPos}` +
+          `Scarless directional ${methodLabel} seamless assembly at vector position ${anchorPos} (${recOverlap} bp overlaps)` +
           (linearizeEnzyme
             ? ` (linearize vector with unique cutter ${linearizeEnzyme}).`
             : ' (linearize vector by inverse PCR).'),
@@ -321,13 +466,17 @@ class CloningStrategyPlanner {
 
     // 3. Golden Gate / Type IIS scarless assembly
     if (allow('golden_gate')) {
+      const preferredGgEnzyme = pinned?.method === 'golden_gate' ? pinned.ggEnzyme : null;
       const ggCandidates = [];
       for (const item of vectorProfile.typeIIsProfile) {
         const insertCuts = Cloning.findCuts(insSeq, [item.name], db, { topology: 'linear' });
         const vecCuts = item.cutCount;
         const needsDomestication = insertCuts.length > 0;
         const feasible = vecCuts === 2 || vecCuts === 0;
-        if (!feasible && insertCuts.length > 3) continue;
+        const isPreferredEnzyme = Boolean(
+          preferredGgEnzyme && item.name.toLowerCase() === preferredGgEnzyme.toLowerCase()
+        );
+        if (!feasible && insertCuts.length > 3 && !isPreferredEnzyme) continue;
         let score = 88;
         if (vecCuts === 2) score += 6; // ready-made Golden Gate acceptor
         else if (vecCuts > 2) score -= 25;
@@ -339,9 +488,13 @@ class CloningStrategyPlanner {
           needsDomestication,
           overhangs: Cloning.HIGH_FIDELITY_4BP_OVERHANGS.slice(0, 2),
           score,
+          isPreferredEnzyme,
         });
       }
-      ggCandidates.sort((a, b) => b.score - a.score);
+      ggCandidates.sort((a, b) => {
+        if (a.isPreferredEnzyme !== b.isPreferredEnzyme) return a.isPreferredEnzyme ? -1 : 1;
+        return b.score - a.score;
+      });
       if (ggCandidates.length > 0) {
         const bestGG = ggCandidates[0];
         strategies.push({
@@ -363,14 +516,49 @@ class CloningStrategyPlanner {
       }
     }
 
+    // 4. Gateway BP / LR recombination (evaluated when requested or pinned by protocol)
+    for (const gwMethod of ['gateway_bp', 'gateway_lr']) {
+      const requested =
+        (hasExplicitPreferred && preferredMethods.includes(gwMethod)) || pinned?.method === gwMethod;
+      if (!requested) continue;
+      const isBp = gwMethod === 'gateway_bp';
+      const hasAtt = isBp
+        ? /ACAAGTTTGTACAAAAAAGCTGAAC/i.test(vecSeq) || /attP1/i.test(vecFeatures.map(f => f.name || '').join(' '))
+        : /ACAAGTTTGTACAAAAAAGCAGGCT/i.test(vecSeq) || /attR1/i.test(vecFeatures.map(f => f.name || '').join(' '));
+      strategies.push({
+        method: gwMethod,
+        feasible: hasAtt,
+        score: hasAtt ? 90 : 0,
+        directional: true,
+        scarless: false,
+        requiresDomestication: false,
+        rationale: hasAtt
+          ? `Directional Gateway ${isBp ? 'BP (attB × attP)' : 'LR (attL × attR)'} site-specific recombination.`
+          : `Vector lacks required Gateway ${isBp ? 'attP1/attP2 (pDONR)' : 'attR1/attR2 (pDEST)'} recombination sites.`,
+      });
+    }
+
     // Annotate strategies with matched commercial protocols & lab-favorite bonus
     const favSet = new Set(Array.isArray(favoriteProtocolIds) ? favoriteProtocolIds : []);
     if (protocols && typeof protocols === 'object') {
+      const asmMethods = Array.isArray(protocols.assembly?.compatibility?.cloningMethods)
+        ? protocols.assembly.compatibility.cloningMethods.map(m => String(m).toLowerCase())
+        : [];
       for (const s of strategies) {
         let matched = null;
-        if (s.method === 'restriction_insertion') matched = protocols.digest || null;
-        else if (s.method === 'golden_gate') matched = protocols.assembly?.compatibility?.cloningMethods?.includes('golden_gate') ? protocols.assembly : null;
-        else if (s.method === 'nebuilder' || s.method === 'gibson' || s.method === 'in_fusion') matched = protocols.assembly || null;
+        if (s.method === 'restriction_insertion') {
+          matched = protocols.digest || null;
+        } else if (s.method === 'golden_gate') {
+          matched = asmMethods.includes('golden_gate') ? protocols.assembly : null;
+        } else if (this.SEAMLESS_METHODS.includes(s.method)) {
+          matched =
+            !asmMethods.length || asmMethods.some(m => this.SEAMLESS_METHODS.includes(m))
+              ? protocols.assembly || null
+              : null;
+        } else if (s.method === 'gateway_bp' || s.method === 'gateway_lr') {
+          matched =
+            asmMethods.includes(s.method) || asmMethods.includes('gateway') ? protocols.assembly : null;
+        }
 
         if (matched) {
           s.matchedProtocol = {
@@ -387,12 +575,57 @@ class CloningStrategyPlanner {
       }
     }
 
-    strategies.sort((a, b) => (b.feasible === a.feasible ? b.score - a.score : b.feasible ? 1 : -1));
+    // Apply explicit protocol pinning (from `@` references, `protocolIds`, or explicit `*ProtocolId`)
+    let pinnedStrategy = null;
+    let pinnedProtocolWarning = null;
+    if (pinned) {
+      pinnedStrategy =
+        strategies.find(s => s.method === pinned.method) ||
+        strategies.find(s => pinned.allowedMethods.includes(s.method)) ||
+        null;
+      if (pinnedStrategy) {
+        pinnedStrategy.pinnedByProtocol = {
+          id: pinned.protocol.id,
+          name: pinned.protocol.name,
+          category: pinned.protocol.category,
+          source: pinned.source,
+        };
+        if (!pinnedStrategy.feasible) {
+          pinnedProtocolWarning = `Referenced protocol "${pinned.protocol.name}" (${pinned.method}) is infeasible for this vector/insert: ${pinnedStrategy.rationale}`;
+        }
+      }
+    }
+
+    strategies.sort((a, b) => {
+      const aPinnedFeasible = Boolean(a.pinnedByProtocol && a.feasible);
+      const bPinnedFeasible = Boolean(b.pinnedByProtocol && b.feasible);
+      if (aPinnedFeasible !== bPinnedFeasible) return aPinnedFeasible ? -1 : 1;
+      return b.feasible === a.feasible ? b.score - a.score : b.feasible ? 1 : -1;
+    });
     const recommended = strategies.find(s => s.feasible) || strategies[0] || null;
+    const strategySelectionMode = pinned
+      ? 'protocol_pinned'
+      : hasExplicitPreferred
+        ? 'explicit_method'
+        : 'auto_ranked';
 
     return {
       success: Boolean(recommended?.feasible),
       goal,
+      strategySelectionMode,
+      pinnedProtocol: pinned
+        ? {
+            id: pinned.protocol.id,
+            name: pinned.protocol.name,
+            category: pinned.protocol.category,
+            method: pinned.method,
+            source: pinned.source,
+            ggEnzyme: pinned.ggEnzyme || null,
+            overlapLength: pinned.overlapLength || null,
+            feasible: pinnedStrategy ? Boolean(pinnedStrategy.feasible) : null,
+            warning: pinnedProtocolWarning,
+          }
+        : null,
       recommended,
       strategies,
       vectorProfile: {

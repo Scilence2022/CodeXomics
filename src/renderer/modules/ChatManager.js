@@ -5659,6 +5659,14 @@ class ChatManager {
     console.log('User message:', message);
 
     let turnTarget;
+    const turnProtocolRefs =
+      !this.isBenchmarkMode?.() && Array.isArray(options.protocolReferences)
+        ? options.protocolReferences
+            .map(ref => (typeof ref === 'string' ? ref.trim() : typeof ref?.id === 'string' ? ref.id.trim() : ''))
+            .filter(Boolean)
+        : [];
+    const prevTurnProtocolRefs = this.activeTurnProtocolReferences;
+    this.activeTurnProtocolReferences = turnProtocolRefs;
     try {
       // Lock the workspace scope + active window for the entire turn so mid-turn
       // tab switches never redirect tools to a different genome.
@@ -5911,6 +5919,9 @@ class ChatManager {
       return errorMessage;
     } finally {
       if (this.activeTurnTarget === turnTarget) this.activeTurnTarget = null;
+      if (this.activeTurnProtocolReferences === turnProtocolRefs) {
+        this.activeTurnProtocolReferences = prevTurnProtocolRefs || [];
+      }
       if (turnTarget?.turnId) {
         try {
           await window.ipcRenderer.invoke('workspace-chat:end-turn', turnTarget.turnId);

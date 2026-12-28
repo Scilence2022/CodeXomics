@@ -568,6 +568,12 @@ class CloningProtocolGenerator {
         return `${c.name}: ${vol}${c.finalConc ? ` (${c.finalConc})` : ''}`;
       });
 
+    const asmCompatibleWithOp = Boolean(
+      asmProto &&
+        (!Array.isArray(asmProto.compatibility?.cloningMethods) ||
+          asmProto.compatibility.cloningMethods.length === 0 ||
+          asmProto.compatibility.cloningMethods.map(m => String(m).toLowerCase()).includes(op))
+    );
     const steps = [];
 
     // Step 1: Fragment / Oligo preparation
@@ -736,7 +742,7 @@ class CloningProtocolGenerator {
           'Heat-inactivate T4 DNA Ligase at 65°C for 10 min before electroporation (optional for chemical transformation)',
         ],
       });
-    } else if (op === 'golden_gate' && hasCustomProtocols && asmProto) {
+    } else if (op === 'golden_gate' && hasCustomProtocols && asmProto && asmCompatibleWithOp) {
       recordProto('assembly', asmProto);
       const effVecNg =
         vectorMassNg === 50 ? Number(asmProto.designConstraints?.stoichiometry?.vectorMassNgDefault) || 75 : vectorMassNg;
@@ -849,7 +855,15 @@ class CloningProtocolGenerator {
         ],
         thermocycler: ['Incubate at room temperature (22°C) for 30 min (or 16°C overnight)'],
       });
-    } else if (hasCustomProtocols && asmProto && op !== 'oligo_annealing' && op !== 'gateway_bp' && op !== 'gateway' && op !== 'gateway_lr') {
+    } else if (
+      hasCustomProtocols &&
+      asmProto &&
+      asmCompatibleWithOp &&
+      op !== 'oligo_annealing' &&
+      op !== 'gateway_bp' &&
+      op !== 'gateway' &&
+      op !== 'gateway_lr'
+    ) {
       recordProto('assembly', asmProto);
       const effVecNg =
         op === 'golden_gate' && vectorMassNg === 50
@@ -1092,6 +1106,19 @@ class CloningProtocolGenerator {
     lines.push(`| **Construct ID** | \`${this._escapeMdCell(constructId || 'unsaved')}\` |`);
     lines.push(`| **Length & Topology** | ${constructLength} bp (${topology}) |`);
     lines.push(`| **Cloning Strategy** | \`${method}\`${meta.initialMethod && meta.initialMethod !== method ? ` (escalated from \`${meta.initialMethod}\`)` : ''} |`);
+    if (meta.pinnedProtocol?.id || meta.strategySelectionSource) {
+      const sourceLabels = {
+        user_protocol_reference: 'User `@` protocol reference',
+        protocol_pinned: 'Explicit protocol parameter',
+        explicit_method: 'Explicitly selected method',
+        auto_ranked: 'Auto-ranked by strategy planner',
+      };
+      const baseLabel = sourceLabels[meta.strategySelectionSource] || meta.strategySelectionSource || 'Auto-ranked';
+      const pinDetail = meta.pinnedProtocol?.id
+        ? ` — ${this._escapeMdCell(meta.pinnedProtocol.name || meta.pinnedProtocol.id)} (\`${this._escapeMdCell(meta.pinnedProtocol.id)}\`)`
+        : '';
+      lines.push(`| **Strategy Selection** | ${baseLabel}${pinDetail} |`);
+    }
     if (meta.strategyEscalated && meta.escalationReason) {
       lines.push(`| **Strategy Escalation** | ${this._escapeMdCell(meta.escalationReason)} |`);
     }

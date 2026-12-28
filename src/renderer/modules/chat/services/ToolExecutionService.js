@@ -601,6 +601,20 @@ class ToolExecutionService {
       return response.handled ? response.result : { success: false, error: 'Coordinator agent is disabled.' };
     }
 
+    // Propagate turn-scoped `@` protocol references to cloning tools (for this turn
+    // only, never mutating persisted lab presets) so both local and gateway-routed
+    // genome-window executions honor user-referenced protocols automatically.
+    const turnProtocolIds = this.chatManager?.activeTurnProtocolReferences;
+    if (
+      ['plan_cloning_strategy', 'design_and_verify_cloning', 'export_cloning_protocol'].includes(toolName) &&
+      Array.isArray(turnProtocolIds) &&
+      turnProtocolIds.length > 0 &&
+      !this.chatManager?.isBenchmarkMode?.() &&
+      !parameters?.referencedProtocolIds
+    ) {
+      parameters = { ...parameters, referencedProtocolIds: [...turnProtocolIds] };
+    }
+
     // Workspace Chat Mode & explicit cross-window targeting:
     // Any non-ChatBox-local tool targeting another genome window (or originating
     // from the docked Workspace ChatBox sidebar) executes through ToolGateway on
