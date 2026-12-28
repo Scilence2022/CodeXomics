@@ -252,18 +252,8 @@ class SmartExecutor {
     const explicitFailure = result && typeof result === 'object' && result.success === false;
     metadata.executionStatus = result?.executionStatus ?? (explicitFailure ? 'failed' : 'success');
     if (explicitFailure) {
-      if (result.errorCode) metadata.errorCode = result.errorCode;
-      if (result.phase) metadata.phase = result.phase;
-      if (result.sideEffectsOccurred === false) metadata.sideEffectsOccurred = false;
-      if (result.phase === 'destination_validation') {
-        metadata.diagnostic = {
-          phase: result.phase,
-          resolvedPath: result.resolvedPath,
-          sideEffectsOccurred: result.sideEffectsOccurred,
-          suggestedTools: result.suggestedTools,
-          recoverable: result.recoverable,
-        };
-      }
+      const protocol = (typeof window !== 'undefined' && window.ToolResult) || require('../../shared/tool-result');
+      Object.assign(metadata, protocol.failureMetadata(result));
     }
     return metadata;
   }

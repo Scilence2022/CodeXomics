@@ -157,6 +157,7 @@ describe('LLMConfigManager model list auto-refresh', () => {
     );
     await manager.refreshProviderModels(key, { silent: true, persist: false });
     expect(manager.getModelContextWindow(key, 'test')).toEqual({ tokens: 32768, source: 'provider' });
+    expect(manager.providers[key].modelOutputLimits).toEqual(['google', 'anthropic'].includes(key) ? { test: 1024 } : {});
   });
 
   describe('fetchProviderModels', () => {

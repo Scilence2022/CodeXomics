@@ -33,7 +33,7 @@ class ProviderModelCatalog {
     return tokens ? { tokens, source: 'model specification' } : null;
   }
 
-  static extractContextWindows(providerKey, data) {
+  static extractContextWindows(providerKey, data, output = false) {
     const entries = providerKey === 'google' ? data?.models : (data?.data ?? data);
     const windows = new Map();
     if (!Array.isArray(entries)) return windows;
@@ -42,12 +42,17 @@ class ProviderModelCatalog {
         providerKey === 'google' ? String(entry?.name || '').replace(/^models\//, '') : entry?.id || entry?.name;
       if (typeof id !== 'string' || !id.trim()) continue;
       // Input-only limits are conservative ceilings since we also reserve output.
-      const value =
-        entry.context_length ??
-        entry.context_window ??
-        entry.max_model_len ??
-        entry.inputTokenLimit ??
-        entry.max_input_tokens;
+      const value = output
+        ? (entry.outputTokenLimit ??
+          entry.max_output_tokens ??
+          entry.max_completion_tokens ??
+          entry.top_provider?.max_completion_tokens ??
+          (providerKey === 'anthropic' ? entry.max_tokens : undefined))
+        : (entry.context_length ??
+          entry.context_window ??
+          entry.max_model_len ??
+          entry.inputTokenLimit ??
+          entry.max_input_tokens);
       const tokens = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
       if (Number.isSafeInteger(tokens) && tokens > 0) windows.set(id.trim(), tokens);
     }
@@ -292,6 +297,7 @@ class ProviderModelCatalog {
       ? {
           models,
           windows: this.extractContextWindows(providerKey, data),
+          outputLimits: this.extractContextWindows(providerKey, data, true),
           visionCapabilities: this.extractVisionCapabilities(providerKey, data),
         }
       : models;
@@ -379,7 +385,7 @@ class ProviderModelCatalog {
       manager.setModelRefreshBusy(providerKey, true);
 
       try {
-        const { models, windows, visionCapabilities } = await manager.fetchProviderModels(providerKey, config, true);
+        const { models, windows, outputLimits, visionCapabilities } = await manager.fetchProviderModels(providerKey, config, true);
         // Order before truncating so the curated models the provider reported
         // survive the cap even when the listing endpoint is huge.
         const ordered = manager.orderFetchedModels(providerKey, models);
@@ -388,6 +394,9 @@ class ProviderModelCatalog {
         provider.remoteModels = ordered.slice(0, manager.maxAvailableModels);
         provider.modelContextWindows = Object.fromEntries(
           provider.remoteModels.filter(id => windows.has(id)).map(id => [id, windows.get(id)])
+        );
+        provider.modelOutputLimits = Object.fromEntries(
+          provider.remoteModels.filter(id => outputLimits?.has(id)).map(id => [id, outputLimits.get(id)])
         );
         if (visionCapabilities && visionCapabilities.size > 0) {
           provider.modelVisionCapabilities = Object.fromEntries(

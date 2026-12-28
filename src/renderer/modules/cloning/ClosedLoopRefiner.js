@@ -234,6 +234,7 @@ class ClosedLoopRefiner {
     const visitedStates = new Set();
     const iterations = [];
     let bestOutcome = null;
+    let lastFailure = null;
 
     const stateSignature = () =>
       JSON.stringify([
@@ -321,6 +322,9 @@ class ClosedLoopRefiner {
         };
       }
 
+      // Retain the failure for reporting only. It must never compete with
+      // candidates or change how the next attempt is selected.
+      if (!attempt.construct) lastFailure = attempt.verification;
       const diagCodes = attempt.verification.diagnostics.map(d => d.code);
 
       if (attempt.construct && isBetter(attempt, bestOutcome)) {
@@ -401,7 +405,7 @@ class ClosedLoopRefiner {
       primers: null,
       pcrResult: null,
       method: state.method,
-      verification: {
+      verification: lastFailure || {
         status: 'fail',
         passed: false,
         failCount: 1,
@@ -1239,6 +1243,7 @@ class ClosedLoopRefiner {
 
     const iterations = [];
     let best = null;
+    let lastFailure = null;
     const cap = Math.max(1, Math.min(10, Number(maxIterations) || 6));
 
     for (let iter = 1; iter <= cap; iter++) {
@@ -1397,6 +1402,7 @@ class ClosedLoopRefiner {
         };
       }
 
+      if (!attempt.construct) lastFailure = attempt.verification;
       if (attempt.construct && (!best || attempt.verification.penaltyScore < best.verification.penaltyScore)) {
         best = { ...attempt, method: state.method };
       }
@@ -1451,7 +1457,7 @@ class ClosedLoopRefiner {
     const final = best || {
       construct: null,
       partPrimers: [],
-      verification: { status: 'fail', passed: false, checks: [], diagnostics: [] },
+      verification: lastFailure || { status: 'fail', passed: false, checks: [], diagnostics: [] },
       method: state.method,
     };
     return {

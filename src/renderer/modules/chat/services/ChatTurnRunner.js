@@ -19,28 +19,39 @@ class ChatTurnRunner {
   ) {
     // Keep the payload inside the context budget. Per-result sanitization
     // bounds one tool result; only this bounds their sum across a long turn.
-    const summaryOnly = toolExecutionState.workspaceSummaryOnly;
+    const recovery = toolExecutionState.truncationRetry;
+    const summaryOnly = toolExecutionState.workspaceSummaryOnly || recovery?.answerOnly;
     const roundTools = summaryOnly ? [] : chat.currentNativeTools;
     const nativeFunctionCalling = chat.configManager.get('chatboxSettings.enableNativeFunctionCalling', true);
     const modelSelection = chat.getChatboxModelSelection();
     const provider = chat.llmConfigManager.providers?.[modelSelection?.providerKey];
     const requestOverrides = chat.getBenchmarkRequestOverrides();
-    const reasoningEffort = chat.chatBoxSettingsManager?.getSetting('chatboxReasoningEffort', 'default');
+    const configuredEffort = chat.chatBoxSettingsManager?.getSetting('chatboxReasoningEffort', 'default');
     const contextTokenBudget = chat.getConversationTokenBudget(modelSelection);
+    const retryOptions =
+      recovery && !chat.isBenchmarkMode?.()
+        ? chat.llmConfigManager.getTruncationRetryOptions?.(
+            modelSelection,
+            configuredEffort,
+            recovery.stop,
+            contextTokenBudget
+          )
+        : undefined;
+    const reasoningEffort = retryOptions?.reasoningEffort ?? configuredEffort;
+    const outputTokens =
+      chat.llmConfigManager.getRequestOutputTokens?.(
+        modelSelection?.providerKey,
+        modelSelection?.model,
+        reasoningEffort,
+        provider,
+        retryOptions
+      ) ?? chat.llmConfigManager.getMaxTokens?.(provider);
     const budgetReport = chat.enforceConversationTokenBudget(conversationHistory, {
       contextTokenBudget,
       originalMessage: message,
       tools: nativeFunctionCalling ? roundTools : [],
-      // Thinking raises the output limit; reserve what will actually be asked for.
-      outputTokens:
-        typeof chat.llmConfigManager.getRequestOutputTokens === 'function'
-          ? chat.llmConfigManager.getRequestOutputTokens(
-              modelSelection?.providerKey,
-              modelSelection?.model,
-              reasoningEffort,
-              provider
-            )
-          : chat.llmConfigManager.getMaxTokens?.(provider),
+      outputTokens,
+      contextExceeded: recovery?.stop === 'model_context_window_exceeded',
     });
     if (budgetReport && chat.showThinkingProcess) {
       chat.updateThinkingMessage(
@@ -87,6 +98,9 @@ class ChatTurnRunner {
         toolChoice: 'auto',
         parallelToolCalls: true,
         reasoningEffort,
+        ...retryOptions,
+        ...(recovery && { recoveryMode: recovery.answerOnly ? 'answer-only' : 'resume' }),
+        ...(retryOptions && { recoveryStop: recovery.stop, configuredEffort }),
         ...requestOverrides,
       });
     } finally {
@@ -168,19 +182,54 @@ class ChatTurnRunner {
         });
       const review = ToolCallReview;
       const analyzed = review.analyzeProviderResponse(chat, response, message);
-      const modelIntent = analyzed
-        ? await review.getModelIntent(chat, ChatRequestLanguage, message, analyzed, {
-            selection: modelSelection,
-            signal: requestAbortController.signal,
-            cache: modelIntentCache,
-          })
-        : null;
+      const modelIntent =
+        analyzed && !summaryOnly && !TurnRecovery.isTruncated(analyzed)
+          ? await review.getModelIntent(chat, ChatRequestLanguage, message, analyzed, {
+              selection: modelSelection,
+              signal: requestAbortController.signal,
+              cache: modelIntentCache,
+            })
+          : null;
       chat.throwIfConversationAborted(requestAbortController);
       const responseAnalysis = chat.analyzeLLMResponse(response, message, { analyzed, modelIntent });
       chat.observeRuntimeReceipt?.(receiptTurnId, receipt =>
         receipt.response(currentRound, responseAnalysis, responseWaitMs)
       );
       const responseText = responseAnalysis.text;
+      // Handle truncation before catalog expansion, queueing, approval or
+      // protocol repair. Never replay partial prose or partial tool arguments.
+      const retry = toolExecutionState.truncationRetry;
+      if (
+        !toolExecutionState.workspaceSummaryOnly &&
+        (TurnRecovery.isTruncated(responseAnalysis) || (retry?.answerOnly && TurnRecovery.isRefusal(responseAnalysis)))
+      ) {
+        const decision = chat.getModelTurnRecoveryDecision(
+          responseAnalysis,
+          toolExecutionState,
+          currentRound,
+          maxRounds
+        );
+        if (decision.action === 'retry') {
+          conversationHistory.push(chat.getTranscriptService().createRecoveryMessage(decision.prompt));
+          if (chat.showThinkingProcess) {
+            const answerOnly = toolExecutionState.truncationRetry.answerOnly;
+            const zh = /\p{Script=Han}/u.test(message);
+            chat.updateThinkingMessage(
+              answerOnly
+                ? zh
+                  ? '🔁 回复被截断。将基于已有结果简短补答，不再调用工具。'
+                  : '🔁 Response truncated. Retrying once without tools.'
+                : zh
+                  ? '🔁 回复被截断。将根据已有执行记录重试一次。'
+                  : '🔁 Response truncated. Retrying once from recorded results.'
+            );
+          }
+          continue;
+        }
+        finalResponse = decision.finalResponse;
+        toolExecutionState.terminationReason = decision.reason;
+        break;
+      }
       // A final evidence summary is still a counted, parsed round. Reject
       // textual tool requests too, even if the provider ignored the empty list.
       if (summaryOnly) {
@@ -190,7 +239,16 @@ class ChatTurnRunner {
           !responseAnalysis.toolCalls.length &&
           !responseAnalysis.invalidToolCalls?.length &&
           !responseAnalysis.hasToolCallIntent &&
+          !responseAnalysis.suppressedToolCalls?.length &&
+          !responseAnalysis.targetBlocks?.length &&
           !chat.isInterimActionResponse(responseText);
+        if (retry?.answerOnly) {
+          toolExecutionState.terminationReason = complete
+            ? 'final conversational response'
+            : `truncated model response (${retry.stop})`;
+          finalResponse = complete ? responseText : TurnRecovery.truncationNotice(toolExecutionState, retry.stop);
+          break;
+        }
         toolExecutionState.terminationReason = complete ? 'workspace summary' : 'incomplete workspace summary';
         finalResponse = complete ? responseText : 'Unable to summarize the workspace results. No further tools ran.';
         break;
@@ -616,9 +674,7 @@ class ChatTurnRunner {
         // consecutive cleanly-stopped empty rounds end the turn with a
         // deterministic message instead of being misread as a finished
         // conversational reply. Truncated rounds (stop_reason length) are
-        // intentionally excluded: while a thinking model is mid-reasoning
-        // the visible answer is empty by design, and truncation is repaired
-        // by the protocol-recovery path below.
+        // handled before queueing so clipped calls cannot run.
         if ((responseAnalysis.isEmpty || responseText.trim() === '') && chat.isCleanCompletionStop(responseAnalysis)) {
           consecutiveEmptyResponseRounds += 1;
           if (consecutiveEmptyResponseRounds >= 2) {
@@ -905,6 +961,7 @@ class ChatTurnRunner {
             // totalProtocolRecoveryAttempts is what bounds the turn, because a
             // repair that just re-runs an already-recorded tool is not progress.
             toolExecutionState.protocolRecoveryAttempts = 0;
+            toolExecutionState.truncationRetry = null;
             successfulResults.forEach(result => {
               const toolKey = chat.getToolExecutionKey(result.tool, result.parameters);
               successfulToolExecutionCounts.set(toolKey, (successfulToolExecutionCounts.get(toolKey) || 0) + 1);

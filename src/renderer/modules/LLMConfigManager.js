@@ -910,6 +910,7 @@ class LLMConfigManager {
       // Never refreshed from the API: the shipped list wins
       delete provider.remoteModels;
       delete provider.modelContextWindows;
+      delete provider.modelOutputLimits;
       delete provider.modelsSource;
       delete provider.modelsUpdatedAt;
       delete provider.modelsFingerprint;
@@ -1629,12 +1630,25 @@ class LLMConfigManager {
             // failed provider already streamed into the view.
             options?.onStreamReset?.();
 
+            // Recovery overrides belong to the deployment that was truncated.
+            // Recompute against the fallback's model and advertised limits.
+            let fallbackOptions = options;
+            if (options.recoveryStop) {
+              const selection = { providerKey: fallbackProvider, model: this.providers[fallbackProvider].model };
+              const budget = options.resolveContextBudget?.(selection) ?? options.contextTokenBudget;
+              fallbackOptions = {
+                ...options,
+                maxOutputTokensOverride: undefined,
+                reasoningEffort: options.configuredEffort,
+                ...this.getTruncationRetryOptions(selection, options.configuredEffort, options.recoveryStop, budget),
+              };
+            }
             const result = await this.sendMessageWithProvider(
               fallbackProvider,
               conversationHistory,
               context,
               memoryContext,
-              options
+              fallbackOptions
             );
 
             // Notify user of successful fallback
@@ -1889,10 +1903,50 @@ class LLMConfigManager {
    * thinking is on so the reasoning does not consume the whole answer. The
    * context-budget trimmer reserves this much.
    */
-  getRequestOutputTokens(providerKey, model, reasoningEffort, provider = null) {
-    const base = this.getMaxTokens(provider || this.providers?.[providerKey]);
+  getRequestOutputTokens(providerKey, model, reasoningEffort, provider = null, options = {}) {
+    const base = this.getMaxTokens(provider || this.providers?.[providerKey], options);
     const profiles = this.getReasoningProfiles();
     return profiles ? profiles.getOutputTokens(providerKey, model, reasoningEffort, base) : base;
+  }
+
+  // Recovery is request-local. A large context window says nothing about a
+  // deployment's completion cap. Never synthesize thinking flags for aliases.
+  getTruncationRetryOptions(selection, configuredEffort, stop, contextBudget) {
+    const { providerKey, model } = selection || {};
+    const provider = this.providers?.[providerKey];
+    if (!provider || !model) return {};
+    const levels = this.getReasoningProfile(providerKey, model)?.levels || [];
+    const base = this.getMaxTokens(provider);
+    const reported = provider.modelOutputLimits?.[model];
+    const cap =
+      Number.isSafeInteger(reported) &&
+      reported > 0 &&
+      provider.modelsFingerprint === this.getProviderCredentialFingerprint(provider)
+        ? reported
+        : Infinity;
+    const contextExceeded = stop === 'model_context_window_exceeded';
+    const ceiling = Math.min(cap, contextBudget > 0 ? Math.floor(contextBudget / 2) : Infinity);
+    const defaultSize = base === 4000 || base === 4096;
+    const lowCeiling = contextExceeded || !defaultSize ? Math.min(ceiling, base) : ceiling;
+    const retry = {};
+    if (levels.includes('off') || this.isLocalOllamaEndpoint(provider)) {
+      retry.reasoningEffort = 'off';
+    } else if (
+      levels.includes('low') &&
+      configuredEffort !== 'off' &&
+      this.getRequestOutputTokens(providerKey, model, 'low', provider) <= lowCeiling
+    ) {
+      retry.reasoningEffort = 'low';
+    } else if (contextExceeded || levels.length) {
+      retry.reasoningEffort = 'default';
+    }
+    // Only grow default-sized requests when the model or its deployment
+    // supports a larger response. Leave custom limits and unknown endpoints alone.
+    const canGrow = !contextExceeded && defaultSize && (levels.length || cap !== Infinity);
+    const target = canGrow ? Math.max(base, Math.min(8192, ceiling)) : base;
+    const output = Math.min(cap, target);
+    if (output !== base) retry.maxOutputTokensOverride = output;
+    return retry;
   }
 
   getCurrentTurnStart(conversationHistory) {
@@ -2093,11 +2147,16 @@ class LLMConfigManager {
         const usage = result?.usage ?? result?.usageMetadata;
         const promptTokens = usage?.prompt_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount;
         const completionTokens = usage?.completion_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount;
+        const reasoningTokens =
+          usage?.completion_tokens_details?.reasoning_tokens ??
+          usage?.output_tokens_details?.reasoning_tokens ??
+          usage?.thoughtsTokenCount;
         if (Number.isFinite(promptTokens) && Number.isFinite(completionTokens)) {
           const input = promptTokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
           tokenUsage = {
             promptTokens: input,
             completionTokens,
+            ...(Number.isSafeInteger(reasoningTokens) && reasoningTokens >= 0 && { reasoningTokens }),
             totalTokens: usage.total_tokens ?? usage.totalTokenCount ?? input + completionTokens,
           };
         }
@@ -2136,6 +2195,9 @@ class LLMConfigManager {
             streaming,
             temperature: payload.temperature ?? payload.generationConfig?.temperature ?? null,
             outputTokens,
+            contextTokenBudget: budget,
+            reasoningEffort: options.reasoningEffort ?? 'default',
+            recoveryMode: options.recoveryMode,
             inputBytes,
             estimatedInputTokens,
             ...(tokenUsage && { tokenUsage }),

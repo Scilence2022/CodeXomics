@@ -1873,11 +1873,13 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     // bare gene name like "thrA" or "do another one") when the current message
     // alone matched almost no non-resident domain tools.
     const recentSessionTools = Array.isArray(context.recentSessionTools) ? context.recentSessionTools : [];
-    if (recentSessionTools.length > 0 && selectedTools.length <= 2) {
+    const explanation = ToolRetrievalLanguage.isExplanation(userQuery);
+    const continuing = ToolRetrievalLanguage.isWorkflowContinuation(userQuery);
+    if (recentSessionTools.length > 0 && !explanation && (continuing || selectedTools.length <= 2)) {
       const existing = new Set([...required, ...selectedTools.map(tool => tool.name)]);
       let carried = 0;
       for (const name of recentSessionTools) {
-        if (carried >= 12) break;
+        if (carried >= 12 || selectedTools.length >= options.selectionLimit) break;
         if (typeof name !== 'string' || !name || existing.has(name) || !this.isToolAvailable(name, context)) continue;
         const candidate = this.toolsByName.get(name);
         if (!candidate) continue;
@@ -1903,6 +1905,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
       .filter(Boolean);
     return {
       systemPrompt: this.buildPrompt(selectedTools, context, options.nativeFunctionCalling ? nativeTools : []) +
+        (explanation ? '\nAnswer the current question directly. Distinguish observed facts from possible causes. Do not resume earlier actions.' : '') +
         (required.has('list_available_tools') ? '\n' + this.getToolDiscoveryGuidance(context) : '') +
         (context.applicationTools ? ' No genome is in scope. File operations do not require a genome.' : '') +
         (directoryQuery || downloadQuery || followUp ?

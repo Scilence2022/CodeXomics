@@ -214,6 +214,24 @@ describe('mid-turn tool expansion', () => {
     expect(manager.getRecentSessionTools()).toEqual([]);
   });
 
+  it('carries recent tools on explicit continuations with multiple matches, but not why questions', async () => {
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
+    const recent = 'open_new_view';
+    adapter.selectRelevantTools = () => ['get_current_state', 'get_genome_info', 'list_genome_tabs']
+      .map(name => adapter.toolsByName.get(name));
+    const context = { hasData: true, recentSessionTools: [recent] };
+    const select = (message, selectionLimit = 8) =>
+      adapter.generateDynamicSystemPrompt(message, context, { selectionLimit, nativeFunctionCalling: true });
+    expect((await select('用这个实验方法构建一个新的版本')).toolsUsed).toContain(recent);
+    expect((await select('Make another one using the same method')).toolsUsed).toContain(recent);
+    expect((await select('Make another one', 3)).toolsUsed).not.toContain(recent);
+    adapter.selectRelevantTools = () => [];
+    const question = await select('为什么不能通过其他方式处理吗？');
+    expect(question.toolsUsed).not.toContain(recent);
+    expect(question.systemPrompt).toContain('Distinguish observed facts');
+    expect((await select('Why did it fail? Then open a new view.')).systemPrompt).not.toContain('Do not resume');
+  });
+
   it('does nothing when no call was rejected as unadvertised', () => {
     const harness = createAgentLoopHarness({ advertisedTools: ['find_gene_by_name'], registryTools: REGISTRY });
     const manager = harness.chatManager;

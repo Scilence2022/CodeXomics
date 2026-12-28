@@ -362,6 +362,8 @@ class RuntimeReceipt {
     round.responseObserved = true;
     round.responseWaitMs = RuntimeReceipt.count(waitMs);
     round.stopReason = RuntimeReceipt.stopReason(analysis.stopReason);
+    if (typeof analysis.text === 'string') round.answerChars = analysis.text.length;
+    if (typeof analysis.reasoningText === 'string') round.reasoningChars = analysis.reasoningText.length;
     round.acceptedCalls = countCalls(analysis.toolCalls);
     round.invalidCalls = countCalls(analysis.invalidToolCalls);
     round.suppressedCalls = countCalls(analysis.suppressedToolCalls);
@@ -445,7 +447,12 @@ class RuntimeReceipt {
         request.failure.status <= 599
           ? request.failure.status
           : null,
+      ...(request.outputTokens != null && { outputTokens: count(request.outputTokens) }),
+      ...(request.contextTokenBudget != null && { contextTokenBudget: count(request.contextTokenBudget) }),
+      ...(request.reasoningEffort && { reasoningEffort: RuntimeReceipt.pick(request.reasoningEffort, ['default', 'off', 'low', 'medium', 'high']) }),
+      ...(request.recoveryMode && { recoveryMode: RuntimeReceipt.pick(request.recoveryMode, ['answer-only', 'resume']) }),
       usage: {
+        ...(usage?.reasoningTokens != null && { reasoningTokens: count(usage.reasoningTokens) }),
         promptTokens: count(usage?.promptTokens),
         completionTokens: count(usage?.completionTokens),
         totalTokens: count(usage?.totalTokens),
