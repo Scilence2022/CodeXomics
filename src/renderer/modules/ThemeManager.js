@@ -450,9 +450,9 @@ class ThemeManager {
       description: 'White surfaces, soft gray borders, and a blue accent',
       icon: 'fa-sun',
       variables: {
-        '--primary-color': '#0067d9',
-        '--primary-hover': '#0055b3',
-        '--primary-rgb': '0, 103, 217',
+        '--primary-color': '#325c84',
+        '--primary-hover': '#264869',
+        '--primary-rgb': '50, 92, 132',
         '--secondary-color': '#54545a',
         '--bg-primary': '#ffffff',
         '--bg-secondary': '#f5f5f7',

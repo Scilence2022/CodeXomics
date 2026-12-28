@@ -41,7 +41,7 @@ describe('ThemeManager', () => {
     expect(ThemeManager.readHint()).toEqual({ uiStyle: 'default', accentColor: '#225588' });
 
     await manager.switchStyle('macos');
-    expect(root.style.getPropertyValue('--primary-rgb')).toBe('0, 103, 217');
+    expect(root.style.getPropertyValue('--primary-rgb')).toBe('50, 92, 132');
     expect(root.style.getPropertyValue('--chrome-text')).toBe('var(--text-primary)');
     await manager.switchStyle('midnight');
     expect(root.style.getPropertyValue('--chrome-text')).toBe('#ffffff');
@@ -96,7 +96,7 @@ describe('ThemeManager', () => {
 
   it('ships complete macOS Light contrast, chrome, and load-order overrides', () => {
     const macosCss = readFileSync('src/renderer/css/themes/macos.css', 'utf8');
-    expect(macosCss).toContain('--macos-banner-bg: linear-gradient(180deg, #f3f7fd 0%, #eaf1fb 100%)');
+    expect(macosCss).toContain('--macos-banner-bg: linear-gradient(180deg, #f3f5f8 0%, #eaedf3 100%)');
     expect(macosCss).toContain("[data-ui-style='macos'] .welcome-screen .welcome-drop-zone");
     expect(macosCss).toContain("[data-ui-style='macos'] .welcome-screen .welcome-or-hint");
     expect(macosCss).toContain("[data-ui-style='macos'] .btn-secondary");
@@ -104,7 +104,7 @@ describe('ThemeManager', () => {
 
     const hostHtml = readFileSync('src/renderer/workspace-host.html', 'utf8');
     expect(hostHtml).toContain(":root[data-ui-style='macos']");
-    expect(hostHtml).toContain('--tab-active-bg: #f3f7fd');
+    expect(hostHtml).toContain('--tab-active-bg: #f3f5f8');
 
     const chatHtml = readFileSync('src/renderer/workspace-chat.html', 'utf8');
     expect(chatHtml.indexOf('css/workspace-chat.css')).toBeLessThan(chatHtml.indexOf('css/themes/macos.css'));
