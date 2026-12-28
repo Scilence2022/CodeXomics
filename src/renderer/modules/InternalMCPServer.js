@@ -178,7 +178,6 @@ class InternalMCPServer {
           executionStatus: result?.executionStatus,
           ...(result?.success === false
             ? {
-                ...(result.error !== undefined ? { error: result.error } : {}),
                 ...(result.errorCode ? { errorCode: result.errorCode } : {}),
                 ...(result.phase ? { phase: result.phase } : {}),
                 ...(result.sideEffectsOccurred === false ? { sideEffectsOccurred: false } : {}),
