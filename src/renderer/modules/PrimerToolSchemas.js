@@ -294,7 +294,7 @@ const PRIMER_TOOL_SCHEMAS = {
     name: 'save_primer',
     aliases: ['add_primer_annotation'],
     description:
-      'Save one primer oligo to the primer library and pin its genomic binding site. For a designed pair, call once per primer with target.chromosome and the corresponding genomicStart, genomicEnd, strand, and sequence from design_primers.',
+      'Save one primer oligo to the primer library and pin its genomic binding site. Automatically detects duplicate primer names with different sequences and disambiguates them (default onNameConflict="rename") while preserving existing records. For a designed pair, call once per primer with target.chromosome and the corresponding genomicStart, genomicEnd, strand, and sequence from design_primers.',
     parameters: {
       type: 'object',
       properties: {
@@ -348,6 +348,12 @@ const PRIMER_TOOL_SCHEMAS = {
         pairWith: {
           type: 'string',
           description: 'Optional ID or name of a saved partner primer to automatically register a primer pair in PrimerManager.',
+        },
+        onNameConflict: {
+          type: 'string',
+          enum: ['rename', 'error'],
+          description:
+            'How to handle a duplicate primer name whose existing library record has a different sequence. Defaults to "rename" (auto-disambiguate with a numeric suffix while preserving the existing primer); pass "error" to reject with PRIMER_NAME_CONFLICT.',
         },
       },
       required: ['name', 'chromosome', 'start', 'end'],
