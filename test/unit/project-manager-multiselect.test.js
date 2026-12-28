@@ -638,4 +638,124 @@ describe('Project Manager multi-select and file management UX', () => {
     expect(fileList.style.getPropertyValue('--list-col-size')).toBe('84px');
     expect(localStorage.getItem('projectManager_listColumnWidths')).toBeNull();
   });
+
+  it('supports resizable Details View table columns with drag, keyboard, reset, and persistence', () => {
+    localStorage.removeItem('projectManager_detailsColumnWidths');
+    manager.detailsColumnWidths = {};
+    manager.setViewMode('details');
+
+    const fileDetails = document.getElementById('fileDetails');
+    const table = fileDetails.querySelector('.file-details-table');
+    expect(table).not.toBeNull();
+    expect(table.querySelectorAll('.details-col-resizer[data-resize-col]')).toHaveLength(6);
+    expect(table.style.width).toBe('100%');
+
+    // Drag Type column resizer wider and verify persistence + sort click suppression
+    const typeTh = table.querySelector('th[data-details-col="type"]');
+    const typeResizer = typeTh.querySelector('.details-col-resizer[data-resize-col="type"]');
+    const typeCol = table.querySelector('col[data-details-col="type"]');
+    vi.spyOn(typeTh, 'getBoundingClientRect').mockReturnValue({
+      width: 82,
+      height: 32,
+      left: 300,
+      top: 0,
+      right: 382,
+      bottom: 32,
+    });
+
+    const sortSpy = vi.spyOn(manager, 'sortByColumn');
+    typeResizer.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 382 }));
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 442 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 442 }));
+
+    expect(typeCol.style.width).toBe('142px');
+    expect(typeResizer.getAttribute('aria-valuenow')).toBe('142');
+    expect(JSON.parse(localStorage.getItem('projectManager_detailsColumnWidths'))).toEqual({ type: 142 });
+    manager.handleDetailsHeaderSort('type');
+    expect(sortSpy).not.toHaveBeenCalled();
+
+    // Drag Name column switches table to explicit pixel width
+    const nameTh = table.querySelector('th[data-details-col="name"]');
+    const nameResizer = nameTh.querySelector('.details-col-resizer[data-resize-col="name"]');
+    const nameCol = table.querySelector('col[data-details-col="name"]');
+    vi.spyOn(nameTh, 'getBoundingClientRect').mockReturnValue({
+      width: 260,
+      height: 32,
+      left: 100,
+      top: 0,
+      right: 360,
+      bottom: 32,
+    });
+    nameResizer.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 360 }));
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 460 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 460 }));
+    expect(nameCol.style.width).toBe('360px');
+    expect(table.style.width).not.toBe('100%');
+
+    // Keyboard resize on Size column
+    const sizeResizer = table.querySelector('.details-col-resizer[data-resize-col="size"]');
+    const sizeCol = table.querySelector('col[data-details-col="size"]');
+    sizeResizer.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
+    expect(sizeCol.style.width).toBe('94px');
+    sizeResizer.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight', shiftKey: true }));
+    expect(sizeCol.style.width).toBe('118px');
+    sizeResizer.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' }));
+    expect(sizeCol.style.width).toBe('106px');
+
+    // Restores persisted Details column widths in a new instance
+    const restored = new window.ProjectManagerWindow();
+    expect(restored.detailsColumnWidths).toEqual({ type: 142, name: 360, size: 106 });
+
+    // Double-click and Home reset columns back to defaults and clean up localStorage
+    nameResizer.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(nameCol.style.width).toBe('');
+    expect(table.style.width).toBe('100%');
+    sizeResizer.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Home' }));
+    expect(sizeCol.style.width).toBe('82px');
+    typeResizer.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(typeCol.style.width).toBe('82px');
+    expect(localStorage.getItem('projectManager_detailsColumnWidths')).toBeNull();
+  });
+
+  it('renders distinct professional icons and labels for bioinformatics and document file types', () => {
+    expect(ProjectUtils.getFileIconMeta({ name: 'ecoli.fasta', folder: ['genomes'] })).toMatchObject({
+      type: 'fasta',
+      iconClass: 'fa-solid fa-dna',
+      label: 'FA',
+      missing: false,
+    });
+    expect(ProjectUtils.getFileIconMeta({ name: 'pBR322.gbk', folder: ['plasmids'] })).toMatchObject({
+      type: 'genbank',
+      iconClass: 'fa-solid fa-circle-notch',
+      label: 'GB',
+      title: 'Plasmid Construct',
+    });
+    expect(ProjectUtils.getFileIconMeta({ name: 'genes.gff3' })).toMatchObject({
+      iconClass: 'fa-solid fa-tags',
+      label: 'GFF',
+    });
+    expect(ProjectUtils.getFileIconMeta({ name: 'calls.vcf' })).toMatchObject({
+      iconClass: 'fa-solid fa-code-branch',
+      label: 'VCF',
+    });
+    expect(ProjectUtils.getFileIconMeta({ name: 'reads.fastq' })).toMatchObject({
+      iconClass: 'fa-solid fa-wave-square',
+      label: 'FQ',
+    });
+    expect(ProjectUtils.getFileIconMeta({ name: 'notes.md' })).toMatchObject({
+      iconClass: 'fa-regular fa-file-lines',
+      label: 'MD',
+    });
+    expect(ProjectUtils.getFileIconMeta({ name: 'missing.vcf', fileExists: false })).toMatchObject({
+      iconClass: 'fa-solid fa-triangle-exclamation',
+      label: '!',
+      missing: true,
+    });
+
+    manager.setViewMode('details');
+    const badges = document.querySelectorAll('#fileDetails .file-icon-small');
+    expect(badges.length).toBeGreaterThan(0);
+    expect(badges[0].querySelector('i.fa-dna')).not.toBeNull();
+    expect(badges[0].querySelector('.file-badge-label').textContent).toBe('FA');
+  });
 });
