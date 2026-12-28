@@ -96,6 +96,7 @@ describe('ThemeManager', () => {
 
   it('ships complete macOS Light contrast, chrome, and load-order overrides', () => {
     const macosCss = readFileSync('src/renderer/css/themes/macos.css', 'utf8');
+    expect(macosCss).toContain('--macos-banner-bg: linear-gradient(180deg, #f3f7fd 0%, #eaf1fb 100%)');
     expect(macosCss).toContain("[data-ui-style='macos'] .welcome-screen .welcome-drop-zone");
     expect(macosCss).toContain("[data-ui-style='macos'] .welcome-screen .welcome-or-hint");
     expect(macosCss).toContain("[data-ui-style='macos'] .btn-secondary");
@@ -103,6 +104,7 @@ describe('ThemeManager', () => {
 
     const hostHtml = readFileSync('src/renderer/workspace-host.html', 'utf8');
     expect(hostHtml).toContain(":root[data-ui-style='macos']");
+    expect(hostHtml).toContain('--tab-active-bg: #f3f7fd');
 
     const chatHtml = readFileSync('src/renderer/workspace-chat.html', 'utf8');
     expect(chatHtml.indexOf('css/workspace-chat.css')).toBeLessThan(chatHtml.indexOf('css/themes/macos.css'));
