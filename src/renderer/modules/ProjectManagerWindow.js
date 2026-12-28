@@ -25,6 +25,8 @@ class ProjectManagerWindow {
     this.detailsOpen = false;
     this.currentViewMode = 'grid'; // Add view mode tracking
     this.viewMode = 'grid'; // For compatibility
+    this.listColumnWidths = this.loadListColumnWidths();
+    this.listColumnJustResized = false;
 
     // Enhanced project management features
     this.fileRelationships = new Map(); // Track file relationships
@@ -83,6 +85,7 @@ class ProjectManagerWindow {
     // Initialize the sidebar and details panel splitters
     this.initializeSidebarSplitter();
     this.initializeDetailsSplitter();
+    this.initializeListColumnResizers();
     this.restoreDetailsSectionStates();
 
     // A virtual grid needs new column sizes after resizing either pane.
@@ -263,7 +266,9 @@ class ProjectManagerWindow {
     container.addEventListener('mousedown', event => {
       if (event.button !== 0 || !this.currentProject) return;
       if (
-        event.target.closest?.('[data-file-id], [data-project-folder-drop], button, input, select, a, th, .empty-state')
+        event.target.closest?.(
+          '[data-file-id], [data-project-folder-drop], button, input, select, a, th, .file-list-header, .list-col-resizer, .empty-state'
+        )
       ) {
         return;
       }
@@ -2394,7 +2399,7 @@ class ProjectManagerWindow {
     const allSelected = visibleFiles.length > 0 && selectedVisibleCount === visibleFiles.length;
     const someSelected = selectedVisibleCount > 0 && selectedVisibleCount < visibleFiles.length;
 
-    for (const checkId of ['selectAllCheckbox', 'detailsSelectAllCheckbox']) {
+    for (const checkId of ['selectAllCheckbox', 'listSelectAllCheckbox', 'detailsSelectAllCheckbox']) {
       const checkbox = document.getElementById(checkId);
       if (checkbox) {
         checkbox.checked = allSelected;
@@ -3208,6 +3213,245 @@ class ProjectManagerWindow {
   }
 
   /**
+   * Column width definitions for Project Manager List View.
+   */
+  getListColumnSpecs() {
+    return {
+      badge: { defaultWidth: 44, min: 31, max: 160, label: 'Type' },
+      name: { defaultWidth: null, fallbackMin: 160, min: 120, max: 1200, label: 'Name' },
+      size: { defaultWidth: 84, min: 56, max: 360, label: 'File Size' },
+      modified: { defaultWidth: 100, min: 72, max: 360, label: 'Modified' },
+      actions: { defaultWidth: 84, min: 60, max: 240, label: 'Actions' },
+    };
+  }
+
+  clampListColumnWidth(colKey, width) {
+    const spec = this.getListColumnSpecs()[colKey];
+    if (!spec) return null;
+    const numeric = Number(width);
+    if (!Number.isFinite(numeric)) return spec.defaultWidth;
+    return Math.round(Math.min(spec.max, Math.max(spec.min, numeric)));
+  }
+
+  loadListColumnWidths() {
+    const specs = this.getListColumnSpecs();
+    const widths = {};
+    if (typeof localStorage === 'undefined') return widths;
+    try {
+      const raw = localStorage.getItem('projectManager_listColumnWidths');
+      if (!raw) return widths;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return widths;
+      for (const key of Object.keys(specs)) {
+        if (parsed[key] === null || parsed[key] === undefined) continue;
+        const clamped = this.clampListColumnWidth(key, parsed[key]);
+        if (Number.isFinite(clamped)) {
+          widths[key] = clamped;
+        }
+      }
+    } catch {
+      // Ignore malformed persisted column widths
+    }
+    return widths;
+  }
+
+  saveListColumnWidths() {
+    if (typeof localStorage === 'undefined') return;
+    const entries = Object.entries(this.listColumnWidths || {}).filter(([, value]) => Number.isFinite(value));
+    if (!entries.length) {
+      localStorage.removeItem('projectManager_listColumnWidths');
+      return;
+    }
+    localStorage.setItem('projectManager_listColumnWidths', JSON.stringify(Object.fromEntries(entries)));
+  }
+
+  setListColumnWidth(colKey, width, persist = true) {
+    const clamped = this.clampListColumnWidth(colKey, width);
+    if (!Number.isFinite(clamped)) return null;
+    if (!this.listColumnWidths) this.listColumnWidths = {};
+    this.listColumnWidths[colKey] = clamped;
+    this.applyListColumnWidths();
+    if (persist) this.saveListColumnWidths();
+    return clamped;
+  }
+
+  resetListColumnWidth(colKey, persist = true) {
+    if (this.listColumnWidths && Object.prototype.hasOwnProperty.call(this.listColumnWidths, colKey)) {
+      delete this.listColumnWidths[colKey];
+    }
+    this.applyListColumnWidths();
+    if (persist) this.saveListColumnWidths();
+  }
+
+  applyListColumnWidths() {
+    const fileList = document.getElementById('fileList');
+    if (!fileList) return;
+    const specs = this.getListColumnSpecs();
+    const widths = this.listColumnWidths || {};
+
+    const badgeWidth = Number.isFinite(widths.badge) ? widths.badge : specs.badge.defaultWidth;
+    const nameWidth = Number.isFinite(widths.name) ? widths.name : null;
+    const sizeWidth = Number.isFinite(widths.size) ? widths.size : specs.size.defaultWidth;
+    const modifiedWidth = Number.isFinite(widths.modified) ? widths.modified : specs.modified.defaultWidth;
+    const actionsWidth = Number.isFinite(widths.actions) ? widths.actions : specs.actions.defaultWidth;
+
+    fileList.style.setProperty('--list-col-badge', `${badgeWidth}px`);
+    fileList.style.setProperty(
+      '--list-col-name',
+      nameWidth ? `${nameWidth}px` : `minmax(${specs.name.fallbackMin}px, 1fr)`
+    );
+    fileList.style.setProperty('--list-col-size', `${sizeWidth}px`);
+    fileList.style.setProperty('--list-col-modified', `${modifiedWidth}px`);
+    fileList.style.setProperty('--list-col-actions', `${actionsWidth}px`);
+
+    // 15px checkbox + 5 gaps (10px each) + 16px horizontal padding
+    const minRowWidth =
+      15 + badgeWidth + (nameWidth || specs.name.fallbackMin) + sizeWidth + modifiedWidth + actionsWidth + 66;
+    fileList.style.setProperty('--list-row-min-width', `${minRowWidth}px`);
+
+    const resolvedValues = {
+      badge: badgeWidth,
+      name: nameWidth || specs.name.fallbackMin,
+      size: sizeWidth,
+      modified: modifiedWidth,
+      actions: actionsWidth,
+    };
+    fileList.querySelectorAll('.list-col-resizer[data-resize-col]').forEach(resizer => {
+      const colKey = resizer.dataset.resizeCol;
+      if (colKey && Number.isFinite(resolvedValues[colKey])) {
+        resizer.setAttribute('aria-valuenow', String(resolvedValues[colKey]));
+      }
+    });
+  }
+
+  handleListHeaderSort(column) {
+    if (this.listColumnJustResized) {
+      this.listColumnJustResized = false;
+      return;
+    }
+    this.sortByColumn(column);
+  }
+
+  initializeListColumnResizers() {
+    const fileList = document.getElementById('fileList');
+    if (!fileList || fileList.dataset.listResizeBound === '1') return;
+    fileList.dataset.listResizeBound = '1';
+
+    const specs = this.getListColumnSpecs();
+    const getClientX = event =>
+      typeof event.clientX === 'number' ? event.clientX : (event.touches?.[0]?.clientX ?? 0);
+
+    const startColumnResize = event => {
+      const resizer = event.target?.closest?.('.list-col-resizer[data-resize-col]');
+      if (!resizer) return;
+      if (event.type === 'mousedown' && event.button !== 0) return;
+
+      const colKey = resizer.dataset.resizeCol;
+      const spec = specs[colKey];
+      if (!spec) return;
+
+      const headerCell = resizer.closest('.file-list-header-cell');
+      const measuredWidth =
+        headerCell?.getBoundingClientRect?.().width ||
+        headerCell?.offsetWidth ||
+        this.listColumnWidths?.[colKey] ||
+        spec.defaultWidth ||
+        spec.fallbackMin ||
+        160;
+
+      const startX = getClientX(event);
+      const startWidth = Math.round(measuredWidth);
+      let moved = false;
+
+      resizer.classList.add('active');
+      fileList.classList.add('is-resizing-columns');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+      event.preventDefault();
+      event.stopPropagation();
+
+      const onMove = moveEvent => {
+        const deltaX = getClientX(moveEvent) - startX;
+        if (Math.abs(deltaX) > 0) moved = true;
+        this.setListColumnWidth(colKey, startWidth + deltaX, false);
+        moveEvent.preventDefault();
+      };
+
+      const onEnd = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onEnd);
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('touchend', onEnd);
+
+        resizer.classList.remove('active');
+        fileList.classList.remove('is-resizing-columns');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+
+        if (moved) {
+          this.saveListColumnWidths();
+          this.listColumnJustResized = true;
+          setTimeout(() => {
+            this.listColumnJustResized = false;
+          }, 0);
+        }
+      };
+
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onEnd);
+      document.addEventListener('touchmove', onMove, { passive: false });
+      document.addEventListener('touchend', onEnd);
+    };
+
+    fileList.addEventListener('mousedown', startColumnResize);
+    fileList.addEventListener('touchstart', startColumnResize, { passive: false });
+
+    fileList.addEventListener('click', event => {
+      if (event.target?.closest?.('.list-col-resizer')) {
+        event.stopPropagation();
+      }
+    });
+
+    fileList.addEventListener('dblclick', event => {
+      const resizer = event.target?.closest?.('.list-col-resizer[data-resize-col]');
+      if (!resizer) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.resetListColumnWidth(resizer.dataset.resizeCol, true);
+    });
+
+    fileList.addEventListener('keydown', event => {
+      const resizer = event.target?.closest?.('.list-col-resizer[data-resize-col]');
+      if (!resizer) return;
+      const colKey = resizer.dataset.resizeCol;
+      const spec = specs[colKey];
+      if (!spec) return;
+
+      const step = event.shiftKey ? 24 : 12;
+      if (event.key === 'Home') {
+        event.preventDefault();
+        this.resetListColumnWidth(colKey, true);
+        return;
+      }
+
+      let delta = 0;
+      if (event.key === 'ArrowRight') delta = step;
+      else if (event.key === 'ArrowLeft') delta = -step;
+      else return;
+
+      event.preventDefault();
+      const headerCell = resizer.closest('.file-list-header-cell');
+      const currentWidth =
+        this.listColumnWidths?.[colKey] ||
+        Math.round(headerCell?.getBoundingClientRect?.().width || headerCell?.offsetWidth || 0) ||
+        spec.defaultWidth ||
+        spec.fallbackMin ||
+        160;
+      this.setListColumnWidth(colKey, currentWidth + delta, true);
+    });
+  }
+
+  /**
    * Render files in list view
    */
   renderFileList() {
@@ -3221,7 +3465,62 @@ class ProjectManagerWindow {
 
     if (!filteredFiles.length) return this.renderEmptyFolder(fileList);
 
-    let html = '';
+    const allSelected = filteredFiles.length > 0 && filteredFiles.every(file => this.selectedFiles?.has(file.id));
+    const specs = this.getListColumnSpecs();
+    const ariaSort = col => {
+      const normalized = this.sortBy === 'date' ? 'modified' : this.sortBy || 'name';
+      if (normalized !== col) return 'none';
+      return this.sortDirection === 'desc' ? 'descending' : 'ascending';
+    };
+    const renderResizer = colKey => {
+      const spec = specs[colKey];
+      const currentVal = this.listColumnWidths?.[colKey] || spec.defaultWidth || spec.fallbackMin;
+      return `<span class="list-col-resizer"
+                    role="separator"
+                    tabindex="0"
+                    aria-orientation="vertical"
+                    aria-label="Resize ${spec.label} column"
+                    aria-valuemin="${spec.min}"
+                    aria-valuemax="${spec.max}"
+                    aria-valuenow="${currentVal}"
+                    title="Drag to resize column (double-click to reset)"
+                    data-resize-col="${colKey}"></span>`;
+    };
+
+    let html = `
+      <div class="file-list-header" role="row">
+        <div class="file-list-header-check">
+          <input type="checkbox" id="listSelectAllCheckbox" class="details-master-check"
+                 ${allSelected ? 'checked' : ''}
+                 aria-label="Select all visible files"
+                 onchange="projectManagerWindow.toggleSelectAllVisible(this.checked)" />
+        </div>
+        <div class="file-list-header-cell sortable" data-list-col="badge" role="columnheader"
+             aria-sort="${ariaSort('type')}" onclick="projectManagerWindow.handleListHeaderSort('type')">
+          <span class="file-list-header-label" data-i18n-copy>Type</span>${this.renderSortChevron('type')}
+          ${renderResizer('badge')}
+        </div>
+        <div class="file-list-header-cell sortable" data-list-col="name" role="columnheader"
+             aria-sort="${ariaSort('name')}" onclick="projectManagerWindow.handleListHeaderSort('name')">
+          <span class="file-list-header-label" data-i18n-copy>Name</span>${this.renderSortChevron('name')}
+          ${renderResizer('name')}
+        </div>
+        <div class="file-list-header-cell sortable" data-list-col="size" role="columnheader"
+             aria-sort="${ariaSort('size')}" onclick="projectManagerWindow.handleListHeaderSort('size')">
+          <span class="file-list-header-label" data-i18n-copy>File Size</span>${this.renderSortChevron('size')}
+          ${renderResizer('size')}
+        </div>
+        <div class="file-list-header-cell sortable" data-list-col="modified" role="columnheader"
+             aria-sort="${ariaSort('modified')}" onclick="projectManagerWindow.handleListHeaderSort('modified')">
+          <span class="file-list-header-label" data-i18n-copy>Modified</span>${this.renderSortChevron('modified')}
+          ${renderResizer('modified')}
+        </div>
+        <div class="file-list-header-cell" data-list-col="actions" role="columnheader">
+          <span class="file-list-header-label" data-i18n-copy>Actions</span>
+          ${renderResizer('actions')}
+        </div>
+      </div>
+    `;
     if (
       !this.isCrossFolderViewActive() &&
       !this.searchTerm &&
@@ -3283,6 +3582,8 @@ class ProjectManagerWindow {
     });
 
     fileList.innerHTML = html;
+    this.initializeListColumnResizers();
+    this.applyListColumnWidths();
     this.updateFileCountDisplay(filteredFiles.length);
   }
 

@@ -884,13 +884,124 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
 #saveStateIndicator {
   color: var(--pm-danger);
 }
-.file-list-item {
+.file-list {
+  --list-col-badge: 44px;
+  --list-col-name: minmax(160px, 1fr);
+  --list-col-size: 84px;
+  --list-col-modified: 100px;
+  --list-col-actions: 84px;
+  --list-row-min-width: 100%;
+}
+.file-list-header,
+.file-list-item,
+.subfolder-list-item {
   display: grid;
   align-items: center;
-  grid-template-columns: auto auto minmax(0, 1fr) 78px 95px auto;
+  grid-template-columns:
+    15px
+    var(--list-col-badge, 44px)
+    var(--list-col-name, minmax(160px, 1fr))
+    var(--list-col-size, 84px)
+    var(--list-col-modified, 100px)
+    var(--list-col-actions, 84px);
   gap: 10px;
   padding: 8px;
   border-bottom: 1px solid var(--pm-border);
+  min-width: var(--list-row-min-width, 100%);
+}
+.file-list-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--pm-bg-light);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--pm-text-secondary);
+  user-select: none;
+}
+.file-list-header-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.file-list-header .details-master-check {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.file-list-header-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 8px;
+}
+.file-list-header-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.file-list-header-cell.sortable {
+  cursor: pointer;
+}
+.file-list-header-cell.sortable:hover {
+  color: var(--pm-accent);
+}
+.file-list-header-cell .sort-chevron {
+  margin-left: 5px;
+  font-size: 10px;
+  color: var(--pm-accent);
+  flex-shrink: 0;
+}
+.list-col-resizer {
+  position: absolute;
+  top: -4px;
+  right: -7px;
+  bottom: -4px;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.list-col-resizer::after {
+  content: '';
+  width: 2px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--pm-border-strong);
+  opacity: 0.45;
+  transition:
+    opacity 0.12s ease,
+    height 0.12s ease,
+    background-color 0.12s ease;
+}
+.list-col-resizer:is(:hover, .active, :focus-visible)::after {
+  opacity: 1;
+  height: 18px;
+  background: var(--pm-active);
+}
+.list-col-resizer:focus-visible {
+  outline: none;
+}
+.file-list.is-resizing-columns,
+.file-list.is-resizing-columns * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+.file-list-item :is(.file-size, .file-date),
+.subfolder-list-item :is(.file-size, .file-date) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.file-list-item .file-actions {
+  overflow: hidden;
+  min-width: 0;
 }
 .file-list-name-wrap {
   display: flex;
@@ -983,12 +1094,6 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
   color: var(--pm-text-secondary);
 }
 .subfolder-list-item {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 15px 31px minmax(0, 1fr) 78px 95px auto;
-  gap: 10px;
-  padding: 8px;
-  border-bottom: 1px solid var(--pm-border);
   background: color-mix(in srgb, var(--pm-bg-light) 65%, var(--pm-surface));
   cursor: pointer;
   user-select: none;
@@ -1993,11 +2098,14 @@ dialog::backdrop {
   #contentTitle {
     flex-basis: 100%;
   }
+  .file-list-header,
   .file-list-item,
   .subfolder-list-item {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: 15px 31px minmax(0, 1fr) auto;
     gap: 6px;
+    min-width: 0;
   }
+  .file-list-header :is([data-list-col='size'], [data-list-col='modified']),
   .file-list-item :is(.file-date, .file-size),
   .subfolder-list-item :is(.file-date, .file-size) {
     display: none;
@@ -2140,9 +2248,12 @@ dialog::backdrop {
   .file-card {
     padding: 10px;
   }
+  .file-list-header,
   .file-list-item {
     grid-template-columns: minmax(0, 1fr) auto;
+    min-width: 0;
   }
+  .file-list-header :is(.file-list-header-check, [data-list-col='badge']),
   .file-list-item .file-icon-small {
     display: none;
   }
