@@ -78,7 +78,9 @@ describe('Workspace context display describes scope, not inferred data access', 
     host.chatManager.chatBoxSettingsManager = {
       getSetting: () => 'ask',
       getPermissionPreferenceObservation: () => ({
-        state: 'saved', notification: 'unconfirmed', observedAt: '2026-12-25T00:00:00.000Z',
+        state: 'saved',
+        notification: 'unconfirmed',
+        observedAt: '2026-12-25T00:00:00.000Z',
       }),
     };
     host.renderScopePermission();
@@ -351,5 +353,90 @@ describe('Workspace context display describes scope, not inferred data access', 
       vi.unstubAllGlobals();
       document.body.innerHTML = '';
     }
+  });
+
+  it('starts collapsed with a compact scope summary and toggles the scope drawer and context menu cleanly', () => {
+    const longTab = {
+      windowId: 'long-genome',
+      contextKind: 'genome',
+      genomeName: 'pBR322-thrA__cxv-1798467362826-b3c7518d-cst_my7d11as_1_jcgrd___.gbk',
+    };
+    scope.windows = [longTab, inactive];
+    scope.activeWindowId = longTab.windowId;
+    scope.activeContext = { kind: 'genome', contextId: longTab.windowId, status: 'not_queried' };
+    host.renderScopeBar();
+
+    const scopeBar = q('#workspaceScopeBar');
+    const toggleBtn = q('#workspaceScopeToggleBtn');
+    expect(scopeBar.dataset.scopeExpanded).toBe('false');
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(q('#workspaceScopeSummaryMode').textContent).toBe('Active Tab');
+    expect(q('#workspaceScopeSummaryTarget').textContent).toContain('…');
+    expect(q('#workspaceScopeSummaryTarget').textContent.endsWith('.gbk')).toBe(true);
+    expect(q('#workspaceScopeSummaryCount').hidden).toBe(false);
+    expect(q('#workspaceScopeSummaryCount').textContent).toBe('1/2');
+    expect(toggleBtn.title).toContain(longTab.genomeName);
+
+    // Toggle open and closed
+    toggleBtn.click();
+    expect(scopeBar.dataset.scopeExpanded).toBe('true');
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    toggleBtn.click();
+    expect(scopeBar.dataset.scopeExpanded).toBe('false');
+
+    // Context actions menu toggles open, closes on Escape and outside click
+    const actionsBtn = q('#workspaceContextActionsBtn');
+    const actionsMenu = q('#workspaceContextActionsMenu');
+    expect(actionsMenu.hidden).toBe(true);
+    actionsBtn.click();
+    expect(actionsMenu.hidden).toBe(false);
+    expect(actionsBtn.getAttribute('aria-expanded')).toBe('true');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(actionsMenu.hidden).toBe(true);
+    expect(actionsBtn.getAttribute('aria-expanded')).toBe('false');
+
+    actionsBtn.click();
+    expect(actionsMenu.hidden).toBe(false);
+    document.body.click();
+    expect(actionsMenu.hidden).toBe(true);
+  });
+
+  it('surfaces permission alerts outside the collapsed drawer only when sync or save fails', () => {
+    host._permissionSettingsReady = true;
+    let obs = { state: 'loaded', observedAt: '2026-12-28T00:00:00.000Z' };
+    host.chatManager.chatBoxSettingsManager = {
+      getSetting: () => 'full_access',
+      getPermissionPreferenceObservation: () => obs,
+    };
+
+    host.renderScopePermission();
+    expect(q('#workspacePermissionAlert').hidden).toBe(true);
+    expect(q('#workspaceScopeAlertDot').hidden).toBe(true);
+
+    obs = { state: 'save_failed', observedAt: '2026-12-28T00:01:00.000Z' };
+    host.renderScopePermission();
+    expect(q('#workspacePermissionAlert').hidden).toBe(false);
+    expect(q('#workspacePermissionAlert').dataset.severity).toBe('error');
+    expect(q('#workspacePermissionAlert').textContent).toContain('Save failed');
+    expect(q('#workspaceScopeAlertDot').hidden).toBe(false);
+
+    obs = { state: 'saved', notification: 'unconfirmed', observedAt: '2026-12-28T00:02:00.000Z' };
+    host.renderScopePermission();
+    expect(q('#workspacePermissionAlert').hidden).toBe(false);
+    expect(q('#workspacePermissionAlert').dataset.severity).toBe('warning');
+    expect(q('#workspacePermissionAlert').textContent).toContain('Notification not confirmed');
+  });
+
+  it('auto-collapses the expanded scope drawer when sending a chat message', () => {
+    document.body.innerHTML =
+      '<div id="llmChatPanel"><div id="chatHeader"><div class="chat-title"></div></div><textarea id="chatInput"></textarea><button id="sendChatBtn"></button></div>';
+    host.mountScopeBar();
+    host.renderScopeBar();
+
+    q('#workspaceScopeToggleBtn').click();
+    expect(q('#workspaceScopeBar').dataset.scopeExpanded).toBe('true');
+
+    q('#sendChatBtn').click();
+    expect(q('#workspaceScopeBar').dataset.scopeExpanded).toBe('false');
   });
 });

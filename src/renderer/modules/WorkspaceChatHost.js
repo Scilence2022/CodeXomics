@@ -20,6 +20,7 @@ class WorkspaceChatHost {
     this.conversation = null;
     this._sessionRevision = 0;
     this._saveSessionTimer = null;
+    this._scopeDrawerExpanded = false;
     this.isDetached = false;
     this._state = {
       workspaceId: null,
@@ -392,14 +393,35 @@ class WorkspaceChatHost {
     const scopeBar = document.createElement('div');
     scopeBar.id = 'workspaceScopeBar';
     scopeBar.className = 'workspace-scope-bar';
+    scopeBar.dataset.scopeExpanded = 'false';
     scopeBar.innerHTML = `
       <div class="workspace-project-bar" id="workspaceProjectBar">
         <div class="workspace-project-row">
-          <span class="workspace-project-label">
+          <span class="workspace-project-label" title="Project">
             <i class="fas fa-folder-open" aria-hidden="true"></i>
-            <span data-i18n-copy>Project</span>
+            <span class="sr-only" data-i18n-copy>Project</span>
           </span>
           <select id="workspaceActiveProjectSelect" class="workspace-project-select" aria-label="Chat project"></select>
+          <div class="workspace-context-menu-wrap" id="workspaceContextMenuWrap">
+            <button
+              type="button"
+              id="workspaceContextActionsBtn"
+              class="workspace-scope-refresh-btn workspace-context-menu-trigger"
+              title="Add context"
+              aria-label="Add context"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="workspaceContextActionsMenu"
+            >
+              <i class="fas fa-plus" aria-hidden="true"></i>
+              <span class="workspace-context-actions-dot" id="workspaceContextActionsDot" hidden aria-hidden="true"></span>
+            </button>
+            <div id="workspaceContextActionsMenu" class="workspace-context-actions-menu" role="menu" hidden>
+              <button type="button" id="workspaceLoadProjectGenomesBtn" class="workspace-context-menu-item workspace-project-load-btn" role="menuitem" hidden></button>
+              <button type="button" id="loadHeadlessGenomeBtn" class="workspace-context-menu-item" role="menuitem"></button>
+              <button type="button" id="saveGenomeSummary" class="workspace-context-menu-item" role="menuitem" hidden></button>
+            </div>
+          </div>
           <button type="button" id="workspaceExtractKnowledgeBtn" class="workspace-scope-refresh-btn" title="Extract current genome/webpage/PDF to Knowledge Base">
             <i class="fas fa-magic" aria-hidden="true"></i>
           </button>
@@ -412,56 +434,71 @@ class WorkspaceChatHost {
         </div>
         <div class="workspace-project-meta-row">
           <div id="workspaceChatProjects" class="workspace-project-chips" hidden></div>
-          <button type="button" id="workspaceLoadProjectGenomesBtn" class="workspace-project-load-btn" hidden></button>
         </div>
       </div>
-      <div class="workspace-context-card" id="workspaceContextCard">
-        <div class="workspace-context-row">
-          <span class="workspace-context-label" id="workspaceCurrentTabLabel"></span>
-          <span class="workspace-context-value" id="workspaceCurrentTab"></span>
-        </div>
-        <div class="workspace-context-row" id="workspaceAssociatedTabRow" hidden>
-          <span class="workspace-context-label" id="workspaceAssociatedTabLabel"></span>
-          <span class="workspace-context-value" id="workspaceAssociatedTab"></span>
-        </div>
-        <div class="workspace-context-row">
-          <span class="workspace-context-label" id="workspacePermissionLabel"></span>
-          <span class="workspace-context-value" id="workspacePermissionStatus"></span>
-        </div>
-        <div class="workspace-context-row" id="workspacePermissionObservationRow" hidden>
-          <span class="workspace-context-label" id="workspacePermissionObservationLabel"></span>
-          <span class="workspace-context-value" id="workspacePermissionObservationStatus" role="status"></span>
-        </div>
-      </div>
-      <div class="workspace-scope-header">
-        <span class="workspace-scope-label">
-          <i class="fas fa-dna" aria-hidden="true"></i>
-          <span id="workspaceScopeLabelText">Scope</span>
-          <span class="workspace-scope-help-wrap">
-            <button
-              type="button"
-              class="workspace-scope-help-trigger"
-              id="workspaceScopeHelpBtn"
-              aria-describedby="workspaceScopeSelectionHelp"
-            >
-              <i class="fas fa-circle-info" aria-hidden="true"></i>
-            </button>
-            <span class="workspace-scope-selection-help" id="workspaceScopeSelectionHelp" role="tooltip"></span>
-          </span>
-        </span>
-        <div class="workspace-scope-modes" role="tablist" aria-label="Workspace chat scope">
-          <button type="button" class="workspace-scope-mode-btn active" data-scope-mode="active" title="Follow active tab">Active Tab</button>
-          <button type="button" class="workspace-scope-mode-btn" data-scope-mode="all" title="Include all open tabs">All Open</button>
-          <button type="button" class="workspace-scope-mode-btn" data-scope-mode="selected" title="Choose tabs to include">Select</button>
-        </div>
+      <div class="workspace-scope-summary-row" id="workspaceScopeSummaryRow">
+        <button
+          type="button"
+          id="workspaceScopeToggleBtn"
+          class="workspace-scope-summary-btn"
+          aria-expanded="false"
+          aria-controls="workspaceScopeDrawer"
+        >
+          <span class="workspace-scope-summary-dot" id="workspaceScopeSummaryDot" aria-hidden="true"></span>
+          <span class="workspace-scope-summary-mode" id="workspaceScopeSummaryMode"></span>
+          <span class="workspace-scope-summary-sep" aria-hidden="true">·</span>
+          <span class="workspace-scope-summary-target" id="workspaceScopeSummaryTarget"></span>
+          <span class="workspace-scope-summary-count" id="workspaceScopeSummaryCount" hidden></span>
+          <span class="workspace-scope-summary-alert-dot" id="workspaceScopeAlertDot" hidden aria-hidden="true"></span>
+          <i class="fas fa-chevron-down workspace-scope-summary-chevron" aria-hidden="true"></i>
+        </button>
         <button type="button" id="workspaceScopeRefreshBtn" class="workspace-scope-refresh-btn" title="Refresh open tabs">
           <i class="fas fa-sync-alt" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="workspace-scope-pills" id="workspaceScopePills"></div>
-      <div class="workspace-scope-actions">
-        <button type="button" id="loadHeadlessGenomeBtn"></button>
-        <button type="button" id="saveGenomeSummary" hidden></button>
+      <div class="workspace-permission-alert" id="workspacePermissionAlert" role="status" hidden></div>
+      <div class="workspace-scope-drawer" id="workspaceScopeDrawer">
+        <div class="workspace-scope-header">
+          <span class="workspace-scope-label">
+            <i class="fas fa-dna" aria-hidden="true"></i>
+            <span id="workspaceScopeLabelText">Scope</span>
+            <span class="workspace-scope-help-wrap">
+              <button
+                type="button"
+                class="workspace-scope-help-trigger"
+                id="workspaceScopeHelpBtn"
+                aria-describedby="workspaceScopeSelectionHelp"
+              >
+                <i class="fas fa-circle-info" aria-hidden="true"></i>
+              </button>
+              <span class="workspace-scope-selection-help" id="workspaceScopeSelectionHelp" role="tooltip"></span>
+            </span>
+          </span>
+          <div class="workspace-scope-modes" role="tablist" aria-label="Workspace chat scope">
+            <button type="button" class="workspace-scope-mode-btn active" data-scope-mode="active" title="Follow active tab">Active Tab</button>
+            <button type="button" class="workspace-scope-mode-btn" data-scope-mode="all" title="Include all open tabs">All Open</button>
+            <button type="button" class="workspace-scope-mode-btn" data-scope-mode="selected" title="Choose tabs to include">Select</button>
+          </div>
+        </div>
+        <div class="workspace-scope-pills" id="workspaceScopePills"></div>
+        <div class="workspace-context-card" id="workspaceContextCard">
+          <div class="workspace-context-row">
+            <span class="workspace-context-label" id="workspaceCurrentTabLabel"></span>
+            <span class="workspace-context-value" id="workspaceCurrentTab"></span>
+          </div>
+          <div class="workspace-context-row" id="workspaceAssociatedTabRow" hidden>
+            <span class="workspace-context-label" id="workspaceAssociatedTabLabel"></span>
+            <span class="workspace-context-value" id="workspaceAssociatedTab"></span>
+          </div>
+          <div class="workspace-context-row">
+            <span class="workspace-context-label" id="workspacePermissionLabel"></span>
+            <span class="workspace-context-value" id="workspacePermissionStatus"></span>
+          </div>
+          <div class="workspace-context-row" id="workspacePermissionObservationRow" hidden>
+            <span class="workspace-context-label" id="workspacePermissionObservationLabel"></span>
+            <span class="workspace-context-value" id="workspacePermissionObservationStatus" role="status"></span>
+          </div>
+        </div>
       </div>
       <div id="workspaceAgents" hidden>
         <select id="workspacePeer" aria-label="Workspace agent"></select>
@@ -471,6 +508,37 @@ class WorkspaceChatHost {
     `;
 
     chatHeader.insertAdjacentElement('afterend', scopeBar);
+    this._scopeDrawerExpanded = false;
+    document.getElementById('workspaceScopeToggleBtn')?.addEventListener('click', () => {
+      this.closeContextActionsMenu();
+      this.setScopeDrawerExpanded(!this._scopeDrawerExpanded);
+    });
+    const contextMenuWrap = document.getElementById('workspaceContextMenuWrap');
+    const contextMenuBtn = document.getElementById('workspaceContextActionsBtn');
+    contextMenuBtn?.addEventListener('click', event => {
+      event.stopPropagation();
+      this.toggleContextActionsMenu();
+    });
+    document.addEventListener('click', event => {
+      const menu = document.getElementById('workspaceContextActionsMenu');
+      if (!menu || menu.hidden) return;
+      if (!contextMenuWrap?.contains(event.target)) this.closeContextActionsMenu();
+    });
+    document.addEventListener('keydown', event => {
+      const menu = document.getElementById('workspaceContextActionsMenu');
+      if (event.key === 'Escape' && menu && !menu.hidden) {
+        this.closeContextActionsMenu();
+        contextMenuBtn?.focus();
+      }
+    });
+    const collapseOnSend = () => {
+      this.closeContextActionsMenu();
+      if (this._scopeDrawerExpanded) this.setScopeDrawerExpanded(false);
+    };
+    document.getElementById('sendChatBtn')?.addEventListener('click', collapseOnSend);
+    document.getElementById('chatInput')?.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) collapseOnSend();
+    });
     document.getElementById('askWorkspaceAgent').addEventListener('click', () => this.askAgent());
     const refreshPermissionDisplay = () => {
       if (scopeBar.isConnected) this.renderScopePermission();
@@ -495,8 +563,17 @@ class WorkspaceChatHost {
       });
     });
 
-    document.getElementById('loadHeadlessGenomeBtn')?.addEventListener('click', () => this.loadHeadlessGenomes());
-    document.getElementById('saveGenomeSummary').addEventListener('click', () => this.captureGenomeSummary());
+    document.getElementById('loadHeadlessGenomeBtn')?.addEventListener('click', () => {
+      this.closeContextActionsMenu();
+      this.loadHeadlessGenomes();
+    });
+    document.getElementById('saveGenomeSummary').addEventListener('click', () => {
+      this.closeContextActionsMenu();
+      this.captureGenomeSummary();
+    });
+    document.getElementById('workspaceLoadProjectGenomesBtn')?.addEventListener('click', () => {
+      this.closeContextActionsMenu();
+    });
     document.getElementById('workspaceScopeRefreshBtn')?.addEventListener('click', () => {
       this.refreshWorkspaceState();
     });
@@ -778,6 +855,61 @@ class WorkspaceChatHost {
     return 'not_queried';
   }
 
+  setScopeDrawerExpanded(expanded) {
+    this._scopeDrawerExpanded = Boolean(expanded);
+    const scopeBar = document.getElementById('workspaceScopeBar');
+    if (scopeBar) scopeBar.dataset.scopeExpanded = String(this._scopeDrawerExpanded);
+    const toggleBtn = document.getElementById('workspaceScopeToggleBtn');
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(this._scopeDrawerExpanded));
+  }
+
+  toggleContextActionsMenu() {
+    const menu = document.getElementById('workspaceContextActionsMenu');
+    const btn = document.getElementById('workspaceContextActionsBtn');
+    if (!menu || !btn) return;
+    const willOpen = menu.hidden;
+    menu.hidden = !willOpen;
+    btn.setAttribute('aria-expanded', String(willOpen));
+  }
+
+  closeContextActionsMenu() {
+    const menu = document.getElementById('workspaceContextActionsMenu');
+    const btn = document.getElementById('workspaceContextActionsBtn');
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  updateContextActionsBadge() {
+    const dot = document.getElementById('workspaceContextActionsDot');
+    const loadProjectBtn = document.getElementById('workspaceLoadProjectGenomesBtn');
+    if (dot) dot.hidden = !loadProjectBtn || loadProjectBtn.hidden;
+    const btn = document.getElementById('workspaceContextActionsBtn');
+    if (btn) {
+      const label = this.scopeText('Add context');
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+    }
+  }
+
+  truncateMiddleLabel(text, maxLength = 34) {
+    const str = String(text || '');
+    if (str.length <= maxLength) return str;
+    const keepStart = Math.ceil((maxLength - 1) * 0.56);
+    const keepEnd = Math.max(4, maxLength - 1 - keepStart);
+    return `${str.slice(0, keepStart)}…${str.slice(-keepEnd)}`;
+  }
+
+  scopeKindIconClass(kind) {
+    return (
+      {
+        document: 'fas fa-file-lines',
+        summary: 'fas fa-bookmark',
+        background: 'fas fa-database',
+        genome: 'fas fa-dna',
+      }[kind] || 'fas fa-window-maximize'
+    );
+  }
+
   renderScopePermission() {
     const label = document.getElementById('workspacePermissionLabel');
     const value = document.getElementById('workspacePermissionStatus');
@@ -794,16 +926,28 @@ class WorkspaceChatHost {
     label.textContent = this.scopeText('Confirmation preference');
     const known = Object.hasOwn(permissionLabels, mode);
     value.textContent = this.scopeText(known ? permissionLabels[mode] : 'Not loaded');
-    value.title = this.scopeText(mode === 'full_access'
-      ? 'Full Access skips ChatBox prompts, intent checks and execution limits across all open tabs. System and service permissions still apply.'
-      : 'Confirmation preference does not change record scope or tool safeguards.');
+    value.title = this.scopeText(
+      mode === 'full_access'
+        ? 'Full Access skips ChatBox prompts, intent checks and execution limits across all open tabs. System and service permissions still apply.'
+        : 'Confirmation preference does not change record scope or tool safeguards.'
+    );
     value.dataset.permissionMode = known ? mode : 'unknown';
     const row = document.getElementById('workspacePermissionObservationRow');
+    const alertEl = document.getElementById('workspacePermissionAlert');
     const observation = settings?.getPermissionPreferenceObservation?.();
     if (!row) return;
     row.hidden = !this._permissionSettingsReady || !observation;
-    if (row.hidden) return;
-    document.getElementById('workspacePermissionObservationLabel').textContent = this.scopeText('Preference observation');
+    if (row.hidden) {
+      this._permissionHasAlert = false;
+      if (alertEl) {
+        alertEl.hidden = true;
+        alertEl.textContent = '';
+      }
+      this.syncScopeAlertDot();
+      return;
+    }
+    document.getElementById('workspacePermissionObservationLabel').textContent =
+      this.scopeText('Preference observation');
     const output = document.getElementById('workspacePermissionObservationStatus');
     const labels = {
       loaded: 'Configuration loaded',
@@ -817,11 +961,111 @@ class WorkspaceChatHost {
       unconfirmed: 'Notification not confirmed',
     };
     const messages = [this.scopeText(Object.hasOwn(labels, observation.state) ? labels[observation.state] : 'Unknown')];
-    if (this._permissionReloadUnconfirmed) messages.push(this.scopeText('Configuration reload not confirmed'));
-    else if (Object.hasOwn(notificationLabels, observation.notification)) messages.push(this.scopeText(notificationLabels[observation.notification]));
-    output.textContent = messages.join(' · ');
+    if (this._permissionReloadUnconfirmed) {
+      messages.push(this.scopeText('Configuration reload not confirmed'));
+    } else if (Object.hasOwn(notificationLabels, observation.notification)) {
+      messages.push(this.scopeText(notificationLabels[observation.notification]));
+    }
+    const summaryText = messages.join(' · ');
+    output.textContent = summaryText;
     const observedDate = new Date(observation.observedAt || NaN);
     output.title = Number.isFinite(observedDate.getTime()) ? observedDate.toLocaleString() : '';
+
+    const isAlert =
+      observation.state === 'save_failed' ||
+      Boolean(this._permissionReloadUnconfirmed) ||
+      observation.notification === 'unconfirmed';
+    this._permissionHasAlert = isAlert;
+    if (alertEl) {
+      alertEl.hidden = !isAlert;
+      alertEl.textContent = isAlert ? summaryText : '';
+      alertEl.dataset.severity = observation.state === 'save_failed' ? 'error' : 'warning';
+    }
+    this.syncScopeAlertDot();
+  }
+
+  syncScopeAlertDot() {
+    const dot = document.getElementById('workspaceScopeAlertDot');
+    if (!dot) return;
+    dot.hidden = !(this._permissionHasAlert || this._scopeHasAlert);
+  }
+
+  renderScopeSummary(scope, windows, scoped, labels, activeWindowId, hintStatus, hint) {
+    const toggleBtn = document.getElementById('workspaceScopeToggleBtn');
+    const dotEl = document.getElementById('workspaceScopeSummaryDot');
+    const modeEl = document.getElementById('workspaceScopeSummaryMode');
+    const targetEl = document.getElementById('workspaceScopeSummaryTarget');
+    const countEl = document.getElementById('workspaceScopeSummaryCount');
+    if (!toggleBtn || !modeEl || !targetEl) return;
+
+    const modeNames = {
+      active: this.scopeText('Active Tab'),
+      all: this.scopeText('All Open'),
+      selected: this.scopeText('Select'),
+    };
+    modeEl.textContent = modeNames[scope.mode] || modeNames.active;
+
+    let targetFull = '';
+    let targetDisplay = '';
+    let countText = '';
+    let stateKind = 'ready';
+
+    if (this._inventoryUnavailable) {
+      stateKind = 'unavailable';
+      targetFull = this.scopeText('Context unavailable');
+      targetDisplay = targetFull;
+    } else if (scope.unresolvedCount && scope.mode === 'selected') {
+      stateKind = 'unavailable';
+      targetFull = `${this.scopeText('Selection unavailable')} (${scope.unresolvedCount})`;
+      targetDisplay = targetFull;
+    } else if (scope.mode === 'active') {
+      const activeWin = windows.find(win => win.windowId === activeWindowId);
+      if (!activeWin) {
+        stateKind = 'unavailable';
+        targetFull = this.scopeText('No active context');
+        targetDisplay = targetFull;
+      } else {
+        stateKind = 'active';
+        targetFull = labels.get(activeWin.windowId) || '';
+        targetDisplay = this.truncateMiddleLabel(targetFull, 34);
+        if (windows.length > 1) countText = `1/${windows.length}`;
+      }
+    } else if (scope.mode === 'all') {
+      stateKind = scoped.length > 0 ? 'multi' : 'empty';
+      targetFull =
+        scoped.length === 1
+          ? labels.get(scoped[0].win.windowId) || ''
+          : `${scoped.length} ${this.scopeText('records in scope')}`;
+      targetDisplay = scoped.length === 1 ? this.truncateMiddleLabel(targetFull, 34) : targetFull;
+    } else {
+      if (scoped.length === 0) {
+        stateKind = 'empty';
+        targetFull = this.scopeText('No tabs selected');
+        targetDisplay = targetFull;
+      } else if (scoped.length === 1) {
+        stateKind = 'multi';
+        targetFull = labels.get(scoped[0].win.windowId) || '';
+        targetDisplay = this.truncateMiddleLabel(targetFull, 34);
+        if (windows.length > 1) countText = `1/${windows.length}`;
+      } else {
+        stateKind = 'multi';
+        targetFull = `${scoped.length}/${windows.length} ${this.scopeText('records in scope')}`;
+        targetDisplay = targetFull;
+      }
+    }
+
+    targetEl.textContent = targetDisplay;
+    if (countEl) {
+      countEl.hidden = !countText;
+      countEl.textContent = countText;
+    }
+    if (dotEl) dotEl.dataset.summaryState = stateKind;
+    toggleBtn.dataset.summaryState = stateKind;
+    const tooltipParts = [modeEl.textContent, targetFull];
+    if (hint && hint !== targetFull) tooltipParts.push(hint);
+    toggleBtn.title = tooltipParts.filter(Boolean).join(' · ');
+    this._scopeHasAlert = hintStatus === 'unavailable' || (scope.mode === 'selected' && scoped.length === 0);
+    this.syncScopeAlertDot();
   }
 
   renderWorkspaceContextCard(scope, windows, labels, current, statusText, kindText) {
@@ -1017,13 +1261,16 @@ class WorkspaceChatHost {
       icon.className =
         scope.mode === 'selected' ? (isInScope ? 'fas fa-check-square' : 'far fa-square') : 'workspace-genome-pill-dot';
       icon.setAttribute('aria-hidden', 'true');
+      const kindIcon = document.createElement('i');
+      kindIcon.className = `workspace-genome-pill-kind-icon ${this.scopeKindIconClass(kind)}`;
+      kindIcon.setAttribute('aria-hidden', 'true');
       const nameSpan = document.createElement('span');
       nameSpan.className = 'workspace-genome-pill-name';
       nameSpan.textContent = displayName;
       const badge = document.createElement('span');
       badge.className = 'workspace-context-state';
       badge.textContent = details;
-      pill.append(icon, nameSpan, badge);
+      pill.append(icon, kindIcon, nameSpan, badge);
       if (win.savedSummary) pill.classList.add('saved-summary');
       if (win.headlessGenome) pill.classList.add('headless-genome');
       pill.addEventListener('click', async () => {
@@ -1125,6 +1372,8 @@ class WorkspaceChatHost {
     );
     hintEl.dataset.contextStatus = hintStatus;
     hintEl.textContent = hint;
+    this.renderScopeSummary(scope, windows, scoped, labels, activeWindowId, hintStatus, hint);
+    this.updateContextActionsBadge();
   }
 
   // The chat view never loads renderer-modular.js, so the data-selectable-text
@@ -1883,10 +2132,12 @@ class WorkspaceChatHost {
       const sending = kind === 'send';
       const scope = chat.getWorkspaceScope();
       const busy = () => chat.conversationState.isProcessing || chat.peerRequest || this._benchmarkRunning;
-      const error = sending && (busy() || this.acceptingPrompt)
-        ? 'Workspace Chat is busy. Try again when the response finishes.'
-        : sending && scope.mode === 'selected' && !scope.windowIds.includes(windowId)
-          ? 'Select the source tab in Workspace Chat before sending.' : null;
+      const error =
+        sending && (busy() || this.acceptingPrompt)
+          ? 'Workspace Chat is busy. Try again when the response finishes.'
+          : sending && scope.mode === 'selected' && !scope.windowIds.includes(windowId)
+            ? 'Select the source tab in Workspace Chat before sending.'
+            : null;
       if (sending && !error) this.acceptingPrompt = true;
       try {
         const item = await this.ipc.invoke('workspace-chat:accept', { id, error });

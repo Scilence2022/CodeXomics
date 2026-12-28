@@ -524,4 +524,27 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     await emptyPicker.refreshProjects({ applyDefaultProject: true });
     expect(emptyHost.conversation).toBeNull();
   });
+
+  it('annotates project chip count and missing status for compact single-project header display', async () => {
+    const projects = [
+      { id: 'p1', name: 'Alpha Project', genomeIds: ['g1', 'g2'] },
+      { id: 'p2', name: 'Beta Project', genomeIds: ['g3'] },
+    ];
+    const { host } = createHost({ projects });
+    host.updateContextActionsBadge = vi.fn();
+    const picker = new WorkspaceProjectPicker(host);
+    host.projectPicker = picker;
+    await picker.refreshProjects();
+
+    await picker.selectProjectForCurrentChat('p1');
+    const badge = document.getElementById('workspaceChatProjects');
+    expect(badge.dataset.projectCount).toBe('1');
+    expect(badge.classList.contains('has-missing')).toBe(false);
+    expect(host.updateContextActionsBadge).toHaveBeenCalled();
+
+    host.conversation.projects.push({ id: 'missing_p', name: 'Deleted Project' });
+    picker.renderProjectBar();
+    expect(badge.dataset.projectCount).toBe('2');
+    expect(badge.classList.contains('has-missing')).toBe(true);
+  });
 });

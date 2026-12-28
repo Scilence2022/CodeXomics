@@ -224,6 +224,11 @@ class WorkspaceProjectPicker {
     const badge = document.getElementById('workspaceChatProjects');
     if (badge) {
       badge.hidden = refs.length === 0;
+      badge.dataset.projectCount = String(refs.length);
+      badge.classList.toggle(
+        'has-missing',
+        refs.some(ref => Boolean(this.projects.get(ref.id)?.missing))
+      );
       badge.replaceChildren();
       if (refs.length > 0) {
         for (const ref of refs) {
@@ -265,6 +270,7 @@ class WorkspaceProjectPicker {
         this.copy('+ Load and include project records') + (missingCount > 0 ? ` (${missingCount})` : '');
       this.loadProjectGenomesBtn.title = this.copy('Load and include project records in scope');
     }
+    this.host.updateContextActionsBadge?.();
 
     if (this.projectHistoryBtn) {
       this.projectHistoryBtn.title = primaryProject

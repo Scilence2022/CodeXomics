@@ -779,25 +779,38 @@
 
 [data-ui-style='macos'] .workspace-project-bar {
   gap: 4px;
-  padding-bottom: 5px;
-  border-bottom-color: #e6e6ec;
 }
 
-[data-ui-style='macos'] .workspace-project-label,
 [data-ui-style='macos'] .workspace-scope-label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.045em;
   color: #636366;
 }
 
-[data-ui-style='macos'] .workspace-project-select {
+[data-ui-style='macos'] .workspace-project-select,
+[data-ui-style='macos'] .workspace-scope-summary-btn {
   height: 25px;
-  padding: 0 7px;
   font-size: 11.5px;
   border-radius: 6px;
   border-color: var(--macos-hairline-strong);
   box-shadow: var(--macos-control-shadow);
+}
+
+[data-ui-style='macos'] .workspace-project-select {
+  padding: 0 7px;
+}
+
+[data-ui-style='macos'] .workspace-scope-drawer {
+  background: var(--macos-surface-elevated, #ffffff);
+  border-color: #e2e2e8;
+  border-radius: 8px;
+}
+
+[data-ui-style='macos'] .workspace-context-actions-menu {
+  background: var(--macos-surface-elevated, #ffffff);
+  border-color: var(--macos-hairline-strong);
+  border-radius: 8px;
 }
 
 /* Native macOS segmented control look */
@@ -836,13 +849,14 @@
 
 [data-ui-style='macos'] .workspace-context-card {
   gap: 2px;
-  padding: 2px 0;
+  padding: 6px 2px 0;
   background: transparent;
   border: 0;
+  border-top: 1px solid #e6e6ec;
 }
 
 [data-ui-style='macos'] .workspace-context-row {
-  font-size: 11.5px;
+  font-size: 10.5px;
   line-height: 1.35;
 }
 
@@ -852,10 +866,10 @@
 }
 
 [data-ui-style='macos'] .workspace-genome-pill {
-  padding: 3px 8px;
-  border-radius: 7px;
-  border-color: #dcdce2;
-  background: var(--macos-surface-elevated);
+  padding: 4px 8px;
+  border-radius: 6px;
+  border-color: transparent;
+  background: #f6f6f9;
   font-size: 11px;
 }
 
@@ -1277,11 +1291,11 @@
 }
 
 [data-ui-style='macos'] .workspace-context-row {
-  grid-template-columns: min(138px, 38%) minmax(0, 1fr);
+  grid-template-columns: min(130px, 38%) minmax(0, 1fr);
 }
 
 [data-ui-style='macos'] .workspace-context-state {
-  font-size: 11px;
+  font-size: 10px;
 }
 
 [data-ui-style='macos'] #llmChatPanel .welcome-tip i {
