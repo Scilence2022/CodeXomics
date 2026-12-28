@@ -905,3 +905,101 @@ test('cleanup preview protects the current version and cancellation leaves both 
     for (const file of files) expect(await fs.readFile(path.join(profile, file.path), 'utf8')).toBe('original-' + file.id);
   });
 });
+
+test('Experiment records preserve references, results and review history after restart', async () => {
+  await withWorkspace(async ({ launch, profile, getApp }) => {
+    const folder = path.join(profile, 'survey');
+    await fs.mkdir(folder);
+    const project = {
+      id: 'alpha',
+      name: 'Field survey',
+      dataFolderPath: folder,
+      files: [{ id: 'file1', name: 'summary.tsv', path: 'summary.tsv' }],
+      protocolReferences: [{ id: 'survey_form', name: 'Survey form', source: 'user', version: '1' }],
+      folders: [],
+      metadata: {},
+    };
+    const summary = path.join(folder, 'summary.tsv');
+    const report = path.join(profile, 'experiment-report.txt');
+    await fs.writeFile(summary, 'Location\tCount\nNorth\t14');
+    await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects: { alpha: project } }));
+    const open = async () => {
+      await launch();
+      const app = getApp();
+      await app.evaluate(({ Menu, BrowserWindow }) => {
+        const group = Menu.getApplicationMenu().items.find(item => item.label === 'Project');
+        const item = group.submenu.items.find(entry => entry.label === 'Project Manager');
+        item.click(item, BrowserWindow.getFocusedWindow(), {});
+      });
+      let page;
+      await expect
+        .poll(() => {
+          page = app.windows().find(p => new URL(p.url()).pathname.endsWith('/project-manager.html'));
+          return Boolean(page);
+        })
+        .toBe(true);
+      await page.locator('[data-project-id="alpha"] .tree-label').click();
+      await page.locator('#projectExperiments').click();
+      return page.locator('.experiment-dialog');
+    };
+    let dialog = await open();
+    const click = name => dialog.getByRole('button', { name, exact: true }).click();
+    await click('Add record');
+    await click('Save version');
+    await expect(dialog.getByRole('alert')).toBeInViewport();
+    await expect(dialog.getByLabel('Record title')).toBeFocused();
+    await dialog.getByLabel('Record title').fill('Survey A');
+    await dialog.getByLabel('Category').fill('Field notes');
+    await dialog.getByLabel('Objective').fill('Check total');
+    await dialog.getByLabel('Survey form').check();
+    await dialog.getByLabel('summary.tsv').check();
+    await dialog.locator('input[type=file]').setInputFiles(summary);
+    await expect(dialog.getByLabel('Result summary')).toHaveValue(/North/);
+    await click('Save version');
+    await expect(dialog.locator('td')).toHaveCount(4);
+    const cell = dialog.getByRole('cell', { name: 'North' });
+    await cell.scrollIntoViewIfNeeded();
+    await expect(cell).toBeInViewport({ ratio: 0.9 });
+    await click('Approved');
+    await expect(dialog.getByRole('alert')).toContainText('Enter a reviewer name.');
+    await expect(dialog.getByLabel('Reviewer', { exact: true })).toBeFocused();
+    await dialog.getByLabel('Reviewer', { exact: true }).fill('Reviewer A');
+    await expect(dialog.getByRole('alert')).toBeEmpty();
+    await dialog.getByLabel('Review notes').fill('Checked totals');
+    await click('Approved');
+    await expect(dialog).toContainText('Checked totals');
+    await click('New version');
+    await dialog.getByLabel('Result summary').fill('Updated');
+    await click('Save version');
+    await expect(dialog.locator('select')).toHaveValue(/v2/);
+    await click('Close');
+    await getApp().close();
+    dialog = await open();
+    await dialog.getByText('Survey A').click();
+    await expect(dialog).toContainText('Unreviewed');
+    const notes = dialog.getByLabel('Review notes');
+    await notes.fill('Pending review');
+    await dialog.page().evaluate(() => {
+      window.confirm = () => false;
+    });
+    await dialog.locator('select').selectOption({ index: 0 });
+    await expect(dialog.locator('select')).toHaveValue(/v2/);
+    await expect(notes).toHaveValue('Pending review');
+    await dialog.page().evaluate(() => {
+      window.confirm = () => true;
+    });
+    await dialog.locator('select').selectOption({ index: 0 });
+    await expect(dialog).toContainText('Checked totals');
+    // Supply only the native picker response. The IPC handler still writes the report to disk.
+    await getApp().evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, report);
+    await click('Export report');
+    await expect.poll(() => fs.readFile(report, 'utf8').catch(() => '')).toContain('North\t14');
+    const text = await fs.readFile(report, 'utf8');
+    expect(text).toContain('Checked totals');
+    expect(text).toContain('Survey form');
+    expect(text).toContain('summary.tsv');
+    expect(text).not.toContain(profile);
+  });
+});
