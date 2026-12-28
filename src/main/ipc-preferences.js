@@ -75,6 +75,24 @@ function registerPreferencesIpcHandlers({
     }
   });
 
+  ipcMain.handle('config:recent-genomes', async (event, filePath) => {
+    if (!isMainFrameAtFile(event, genomePage)) return { success: false, error: 'Untrusted configuration IPC sender' };
+    try {
+      const recent = await getConfigStore().updateRecentGenomes(filePath);
+      for (const { window } of windowRegistry.values()) {
+        if (!window || window.isDestroyed()) continue;
+        try {
+          window.webContents.send('recent-genomes-changed', recent);
+        } catch (error) {
+          console.warn('Could not refresh recent genomes in a closing tab:', error.message);
+        }
+      }
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   ipcMain.handle('config:save', async (event, config = {}) => {
     if (!isMainFrameAtFile(event, genomePage) && !isMainFrameAtFile(event, workspaceChatPage)) {
       return { success: false, error: 'Untrusted configuration IPC sender' };

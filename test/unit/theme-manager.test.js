@@ -94,9 +94,31 @@ describe('ThemeManager', () => {
     expect(dynamic.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('previews each shipped palette independently and keeps white action text readable', async () => {
+    const page = new DOMParser().parseFromString(readFileSync('src/renderer/index.html', 'utf8'), 'text/html');
+    document.body.replaceChildren(page.querySelector('#stylePresetCards'));
+    const manager = new ThemeManager(null, null);
+    await manager.init();
+    await manager.switchStyle('macos');
+    for (const [key, { variables }] of Object.entries(ThemeManager.stylePresets)) {
+      const card = document.querySelector(`[data-style="${key}"]`);
+      expect(card.style.getPropertyValue('--preview-header')).toBe(variables['--header-gradient']);
+      expect(card.style.getPropertyValue('--preview-accent')).toBe(variables['--primary-color']);
+      const [red, green, blue] = variables['--button-primary-bg'].slice(1).match(/../g).map(hex => {
+        const channel = Number.parseInt(hex, 16) / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      expect(1.05 / (luminance + 0.05), key).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('ships complete macOS Light contrast, chrome, and load-order overrides', () => {
     const macosCss = readFileSync('src/renderer/css/themes/macos.css', 'utf8');
-    expect(macosCss).toContain('--macos-banner-bg: linear-gradient(180deg, #f3f5f8 0%, #eaedf3 100%)');
+    expect(macosCss).toContain('--macos-banner-bg: var(--header-gradient)');
+    expect(ThemeManager.stylePresets.macos.variables['--header-gradient']).toBe(
+      'linear-gradient(180deg, #f3f5f8 0%, #eaedf3 100%)'
+    );
     expect(macosCss).toContain("[data-ui-style='macos'] .welcome-screen .welcome-drop-zone");
     expect(macosCss).toContain("[data-ui-style='macos'] .welcome-screen .welcome-or-hint");
     expect(macosCss).toContain("[data-ui-style='macos'] .btn-secondary");

@@ -4,6 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { prepareConfigForStorage, decryptSecretsInPlace } = require('./secret-store');
 const workspaceHostManager = require('./workspace-host-manager');
+const { getGenomeFileFormat } = require('../shared/genome-file-formats');
 
 // Match the renderer fallback's stable launch slot. Keep the first window's
 // legacy file, and never use a renderer-provided path or timestamp.
@@ -143,6 +144,24 @@ class ConfigStore {
       const current =
         (await readSection(this.paths.generalSettings)) ?? (await readSection(this.paths.main))?.generalSettings;
       await writeSection(this.paths.generalSettings, { ...current, ...appearance, themeMode: 'light' });
+    });
+  }
+
+  // Multiple tabs can finish opening files before the next settings autosave.
+  // Merge with the latest profile inside the same queue as preference writes.
+  updateRecentGenomes(filePath) {
+    return serialize(this.dir, async () => {
+      const current = (await readSection(this.paths.app)) ?? (await readSection(this.paths.main))?.app ?? {};
+      const recent = Array.isArray(current.recentFiles) ? current.recentFiles : [];
+      const limit = Number.isSafeInteger(current.maxRecentFiles) ? Math.max(0, current.maxRecentFiles) : 10;
+      if (filePath !== null && (!getGenomeFileFormat(filePath) || !path.isAbsolute(filePath))) {
+        throw new Error('Invalid recent genome path');
+      }
+      const recentFiles = filePath === null
+        ? recent.filter(item => !getGenomeFileFormat(item))
+        : [filePath, ...recent.filter(item => item !== filePath)].slice(0, limit);
+      await writeSection(this.paths.app, { ...current, recentFiles });
+      return recentFiles;
     });
   }
 

@@ -67,11 +67,63 @@ class FileManager {
     return fileManagerImportExtensions.track.includes(extension) || bedGraphExtension.test(filePath);
   }
 
+  async setupRecentGenomes() {
+    const panel = document.getElementById('welcomeRecents');
+    if (!panel) return;
+    const config = this.genomeBrowser.configManager;
+    await config.waitForInit();
+    const list = panel.querySelector('#recentGenomeList');
+    const recent = config.get('app.recentFiles', []);
+    if (!Array.isArray(recent)) return;
+    const paths = [...new Set(recent.filter(fileManagerGenomeFormats.getGenomeFileFormat))].slice(0, 3);
+    const path = this.getPathModule();
+    list.replaceChildren();
+    for (const filePath of paths) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.title = filePath;
+      const icon = document.createElement('i');
+      icon.className = 'fas fa-file-lines';
+      icon.setAttribute('aria-hidden', 'true');
+      const name = document.createElement('span');
+      name.textContent = path.basename(filePath);
+      const folder = document.createElement('small');
+      folder.textContent = path.basename(path.dirname(filePath));
+      button.append(icon, name, folder);
+      button.addEventListener('click', () => this.openRecentGenome(filePath));
+      list.appendChild(button);
+    }
+    panel.hidden = !paths.length;
+    panel.querySelector('#clearRecentGenomes').onclick = async () => {
+      try {
+        await config.updateRecentGenomes(null);
+        list.replaceChildren();
+        panel.hidden = true;
+        document.getElementById('welcomeOpenGenomeBtn')?.focus();
+      } catch (error) {
+        this.genomeBrowser.updateStatus(error.message, 'error');
+      }
+    };
+  }
+
+  async openRecentGenome(filePath) {
+    try {
+      // History is not a read grant. Reconfirm missing or expired access in the native picker.
+      const result = await ipcRenderer.invoke('get-file-info', filePath);
+      if (!result?.success || !result.info?.isFile) {
+        return await this.openSpecificFileType('genome', { defaultPath: filePath });
+      }
+      if (!(await this.tryOpenInNewTab(filePath))) await this.loadFile(filePath, { expectedGenomeFormat: 'auto' });
+    } catch (error) {
+      this.genomeBrowser.updateStatus(error.message, 'error');
+    }
+  }
+
   async openFile() {
     await this.openSpecificFileType('any');
   }
 
-  getOpenDialogOptions(fileType, { multiple = true } = {}) {
+  getOpenDialogOptions(fileType, { multiple = true, defaultPath } = {}) {
     const filtersByType = {
       genome: [
         { name: 'Genome Sequence Files', extensions: ['fasta', 'fa', 'fas', 'fna', 'gb', 'gbk', 'gbff', 'genbank'] },
@@ -147,6 +199,7 @@ class FileManager {
           : `Open ${normalizedType.charAt(0).toUpperCase()}${normalizedType.slice(1)} File`,
       properties: normalizedType === 'tracks' && multiple ? ['openFile', 'multiSelections'] : ['openFile'],
       filters: filtersByType[normalizedType],
+      ...(defaultPath ? { defaultPath } : {}),
     };
   }
 
@@ -879,6 +932,12 @@ class FileManager {
         browser.loadedGenomeId = this.currentFile.genomeId || null;
         browser.genomeLoadId = crypto.randomUUID();
         browser.currentGenomeName = this.currentFile.info.name || this.getPathModule().basename(filePath);
+        if (browser.configManager?.updateRecentGenomes && !browser.chatManager?.isBenchmarkMode?.()) {
+          // A history write failure must not turn a completed import into a failure.
+          browser.configManager
+            .updateRecentGenomes(filePath)
+            .catch(error => console.warn('Could not update recent genomes:', error.message));
+        }
         ipcRenderer.send?.('update-window-genome-name', {
           genomeName: browser.currentGenomeName,
           genomeId: browser.loadedGenomeId,

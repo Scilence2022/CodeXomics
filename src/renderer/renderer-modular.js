@@ -1256,6 +1256,7 @@ class GenomeBrowser {
 
     // Welcome screen drag & drop zone
     this.setupWelcomeDropZone();
+    this.fileManager.setupRecentGenomes().catch(error => console.warn('Could not show recent genomes:', error.message));
 
     // Close dropdown when clicking outside
     document.addEventListener('click', e => {
@@ -1876,6 +1877,20 @@ class GenomeBrowser {
         .catch(err => {
           console.warn('[GenomeBrowser] Failed to sync config update:', err.message);
         });
+    });
+
+    ipcRenderer.on('recent-genomes-changed', async (_event, recent) => {
+      try {
+        await this.configManager.waitForInit();
+        this.configManager.rememberRecentFiles(recent);
+        if (!this.fileManager.hasLoadedGenome()) await this.fileManager.setupRecentGenomes();
+      } catch (error) {
+        console.warn('Could not refresh recent genomes:', error.message);
+      }
+    });
+
+    ipcRenderer.on('workspace-window-focus', (_event, focused) => {
+      document.documentElement.toggleAttribute('data-window-inactive', !focused);
     });
 
     // Handle file opened from main process

@@ -35,6 +35,47 @@ function createImportFixture(ipc) {
 describe('file import outcomes', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('shows distinct recent genomes only after initialization and clears just the history', async () => {
+    const { browser, manager } = createImportFixture();
+    document.body.innerHTML = `<section id="welcomeRecents" hidden>
+      <button id="clearRecentGenomes"></button><div id="recentGenomeList"></div></section>`;
+    const recent = ['/work/<tag>.gbk', '/work/<tag>.gbk', '/reads.bam', '/ref/a.fa.gz', '/b.gb', '/c.fa'];
+    const config = { waitForInit: vi.fn(), get: vi.fn(() => recent), updateRecentGenomes: vi.fn() };
+    browser.configManager = config;
+    const setup = manager.setupRecentGenomes();
+    expect(config.get).not.toHaveBeenCalled();
+    await setup;
+    expect(document.querySelector('#welcomeRecents').hidden).toBe(false);
+    expect([...document.querySelectorAll('#recentGenomeList span')].map(el => el.textContent)).toEqual([
+      '<tag>.gbk', 'a.fa.gz', 'b.gb',
+    ]);
+    expect(document.querySelector('#recentGenomeList tag')).toBeNull();
+    document.querySelector('#clearRecentGenomes').click();
+    await Promise.resolve();
+    expect(config.updateRecentGenomes).toHaveBeenCalledWith(null);
+    expect(document.querySelector('#welcomeRecents').hidden).toBe(true);
+    document.body.replaceChildren();
+  });
+
+  it('reconfirms expired access with the file picker and never loads on cancellation', async () => {
+    const { manager } = createImportFixture(async () => ({ success: false }));
+    const showOpenFileDialog = vi.fn(async () => ({ canceled: true }));
+    vi.stubGlobal('electronAPI', { showOpenFileDialog });
+    manager.loadFile = vi.fn();
+    await manager.openRecentGenome('/old.gbk');
+    expect(showOpenFileDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: '/old.gbk' }));
+    expect(manager.loadFile).not.toHaveBeenCalled();
+    expect(ipcRenderer.invoke.mock.calls).toEqual([['get-file-info', '/old.gbk']]);
+  });
+
+  it('uses the normal genome loader for an accessible recent file', async () => {
+    const { manager } = createImportFixture(async () => ({ success: true, info: { isFile: true } }));
+    manager.tryOpenInNewTab = vi.fn(async () => false);
+    manager.loadFile = vi.fn();
+    await manager.openRecentGenome('/current.gbk');
+    expect(manager.loadFile).toHaveBeenCalledWith('/current.gbk', { expectedGenomeFormat: 'auto' });
+  });
+
   it('activates an existing plasmid without reading it or changing the requesting view', async () => {
     const { browser, manager } = createImportFixture();
     browser.plasmidView = { openLoadedPlasmid: vi.fn() };

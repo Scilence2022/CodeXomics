@@ -10,7 +10,7 @@
   --font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
   --panel-divider-color: #d6d6dc;
   --macos-surface-chrome: #f5f5f7;
-  --macos-banner-bg: linear-gradient(180deg, #f3f5f8 0%, #eaedf3 100%);
+  --macos-banner-bg: var(--header-gradient);
   --macos-banner-border: #d5dce6;
   --macos-surface-elevated: #ffffff;
   --macos-surface-recessed: #ededf1;
@@ -53,13 +53,15 @@
 
 /* Crisp 1px macOS pane dividers */
 [data-ui-style='macos'] .workspace-chat-body::before,
-[data-ui-style='macos'] :is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical'])::before {
+[data-ui-style='macos']
+  :is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical'])::before {
   width: 1px;
   background: var(--panel-divider-color);
 }
 
 [data-ui-style='macos'] .workspace-chat-body.workspace-splitter-active::before,
-[data-ui-style='macos'] :is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical']):is(
+[data-ui-style='macos']
+  :is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical']):is(
     :hover,
     :focus-visible,
     .resizing
@@ -105,32 +107,20 @@
   box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.08);
 }
 
-[data-ui-style='macos'] .btn-primary,
-[data-ui-style='macos'] #blastBtn,
-[data-ui-style='macos'] #openFileBtn,
-[data-ui-style='macos'] .search-btn,
-[data-ui-style='macos'] .goto-btn {
+[data-ui-style='macos'] .btn-primary {
   box-shadow:
     inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
     0 0.5px 1.5px rgba(var(--primary-rgb), 0.28);
 }
 
-[data-ui-style='macos'] .btn-primary:hover,
-[data-ui-style='macos'] #blastBtn:hover,
-[data-ui-style='macos'] #openFileBtn:hover,
-[data-ui-style='macos'] .search-btn:hover,
-[data-ui-style='macos'] .goto-btn:hover {
+[data-ui-style='macos'] .btn-primary:hover {
   transform: none;
   box-shadow:
     inset 0 0.5px 0 rgba(255, 255, 255, 0.18),
     0 2px 6px rgba(var(--primary-rgb), 0.26) !important;
 }
 
-[data-ui-style='macos'] .btn-primary:active,
-[data-ui-style='macos'] #blastBtn:active,
-[data-ui-style='macos'] #openFileBtn:active,
-[data-ui-style='macos'] .search-btn:active,
-[data-ui-style='macos'] .goto-btn:active {
+[data-ui-style='macos'] .btn-primary:active {
   transform: none;
   filter: brightness(0.95);
 }
@@ -173,6 +163,9 @@
 
 [data-ui-style='macos'] .header {
   --header-control-height: 30px;
+  --button-toolbar-bg: transparent;
+  --button-toolbar-hover: var(--macos-hover-tint);
+  --button-toolbar-fg: #414750;
   background: var(--macos-banner-bg) !important;
   color: var(--text-primary);
   padding: 7px 14px;
@@ -218,78 +211,31 @@
   min-width: 30px;
 }
 
-[data-ui-style='macos'] .header .btn-secondary {
-  color: #2c2c2e;
-  border-color: rgba(15, 42, 85, 0.15);
-  box-shadow:
-    0 1px 2px rgba(15, 42, 85, 0.06),
-    0 0 0 0.5px rgba(15, 42, 85, 0.04);
-}
-
-[data-ui-style='macos'] .header .btn-secondary:hover {
-  background: #f6f8fb;
-  border-color: rgba(var(--primary-rgb), 0.34);
-}
-
-[data-ui-style='macos'] .header .btn-secondary i {
-  color: #48484a;
-  font-size: 12.5px;
-}
-
-[data-ui-style='macos'] .header .btn-secondary:hover i {
+[data-ui-style='macos'] .header #blastBtn {
   color: var(--text-primary);
+  background: var(--macos-surface-elevated) !important;
+  border-color: var(--macos-hairline) !important;
+  box-shadow: var(--macos-control-shadow);
+}
+
+[data-ui-style='macos'] .header #blastBtn i {
+  color: var(--primary-color);
+}
+
+[data-ui-style='macos'] .header #blastBtn:hover {
+  background: #f8fafc !important;
+  box-shadow: var(--macos-control-shadow) !important;
+}
+
+[data-ui-style='macos'] .header-right > .file-menu-container:has(#openFileBtn) {
+  padding-inline-start: 10px;
+  margin-inline-start: 4px;
+  border-inline-start: 1px solid var(--macos-hairline);
 }
 
 [data-ui-style='macos'] .header .dropdown-toggle .fa-chevron-down {
   font-size: 9px;
   opacity: 0.72;
-}
-
-[data-ui-style='macos'] .search-container,
-[data-ui-style='macos'] .position-container {
-  gap: 0;
-}
-
-[data-ui-style='macos'] .search-input,
-[data-ui-style='macos'] .position-input {
-  height: var(--header-control-height);
-  padding: 0 9px;
-  border: 1px solid rgba(15, 42, 85, 0.15);
-  border-right: 0;
-  border-radius: 7px 0 0 7px;
-  background: var(--macos-surface-elevated);
-  color: var(--text-primary);
-  font-size: 12.5px;
-  box-shadow:
-    inset 0 0.5px 1px rgba(15, 42, 85, 0.05),
-    0 0.5px 1px rgba(255, 255, 255, 0.65);
-}
-
-[data-ui-style='macos'] .search-input {
-  width: clamp(112px, 13.5vw, 188px);
-}
-
-[data-ui-style='macos'] .position-input {
-  width: clamp(106px, 11vw, 146px);
-}
-
-[data-ui-style='macos'] .search-btn,
-[data-ui-style='macos'] .goto-btn {
-  height: var(--header-control-height);
-  border-radius: 0 7px 7px 0;
-  font-size: 12.5px;
-  padding: 0 10px;
-}
-
-[data-ui-style='macos'] .search-btn {
-  min-width: 30px;
-  padding: 0 9px;
-}
-
-[data-ui-style='macos'] .search-input:focus,
-[data-ui-style='macos'] .position-input:focus {
-  position: relative;
-  z-index: 1;
 }
 
 /* ==========================================================================
@@ -342,7 +288,7 @@
   border: 1px solid rgba(var(--primary-rgb), 0.22);
   background: rgba(var(--primary-rgb), 0.09);
   color: var(--primary-color);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 
@@ -413,16 +359,9 @@
    Genome Toolbar (#genomeToolbar)
    ========================================================================== */
 
-[data-ui-style='macos'] .toolbar {
+[data-ui-style='macos'] #genomeToolbar {
   background: #fbfbfd;
-  border-bottom: 1px solid #dcdce2;
-  padding: 5px 10px;
-  column-gap: 4px;
-  row-gap: 4px;
-}
-
-[data-ui-style='macos'] .toolbar-section {
-  gap: 3px;
+  border-bottom-color: #dcdce2;
 }
 
 [data-ui-style='macos'] :is(.welcome-content p, .welcome-note, .toolbar-text, .toolbar-section label) {
@@ -431,7 +370,7 @@
 
 [data-ui-style='macos'] #chromosomeSelect.select {
   height: 26px;
-  max-width: 152px;
+  max-width: 169px;
   padding: 0 22px 0 9px;
   font-size: 12px;
   font-weight: 500;
@@ -473,7 +412,8 @@
   color: var(--text-primary);
 }
 
-[data-ui-style='macos'] .genome-toolbar-icons-only
+[data-ui-style='macos']
+  .genome-toolbar-icons-only
   .genome-toolbar-button:not(:where(.sequence-controls:not(.genome-toolbar-icons-only) *)) {
   width: 26px;
   padding-inline: 0;
@@ -488,7 +428,9 @@
   background: var(--macos-hover-tint);
 }
 
-[data-ui-style='macos'] .btn.genome-toolbar-button:hover:not(:disabled) > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
+[data-ui-style='macos']
+  .btn.genome-toolbar-button:hover:not(:disabled)
+  > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
   color: var(--text-primary);
 }
 
@@ -497,7 +439,9 @@
   border-color: rgba(var(--primary-rgb), 0.28);
 }
 
-[data-ui-style='macos'] .genome-toolbar-button:is(.active, [aria-pressed='true']) > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
+[data-ui-style='macos']
+  .genome-toolbar-button:is(.active, [aria-pressed='true'])
+  > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
   color: var(--primary-color);
 }
 
@@ -606,16 +550,14 @@
 }
 
 [data-ui-style='macos'] .welcome-screen .welcome-content {
-  width: min(540px, calc(100% - 48px));
-  max-width: 540px !important;
   padding: clamp(28px, 4.5vh, 52px) 24px 36px !important;
 }
 
 [data-ui-style='macos'] .welcome-screen .welcome-drop-zone {
-  padding: 26px 24px;
+  padding: 24px 20px;
   gap: 7px;
-  background: #f6f7fb;
-  border: 1.5px dashed #c7c7d2;
+  background: #f5f7fa;
+  border: 1px dashed #bdc8d5;
   border-radius: 14px;
   color: var(--text-primary) !important;
   text-shadow: none !important;
@@ -661,7 +603,7 @@
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.45;
-  max-width: 410px;
+  max-width: 440px;
 }
 
 [data-ui-style='macos'] .welcome-screen .welcome-or-hint {
@@ -685,16 +627,10 @@
 }
 
 [data-ui-style='macos'] .welcome-screen .welcome-buttons {
-  gap: 10px;
   margin: 14px auto 0 !important;
-  max-width: 540px;
 }
 
 [data-ui-style='macos'] .welcome-screen .welcome-buttons .btn {
-  padding: 13px 12px;
-  gap: 5px;
-  border-radius: 12px;
-  border-width: 1px;
   backdrop-filter: none;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   transition:
@@ -704,11 +640,6 @@
     transform 0.15s ease;
 }
 
-[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn i {
-  font-size: 1.3rem;
-  margin-bottom: 2px;
-}
-
 [data-ui-style='macos'] .welcome-screen .welcome-buttons .btn span {
   font-size: 13px;
   font-weight: 500;
@@ -716,42 +647,23 @@
 }
 
 [data-ui-style='macos'] .welcome-screen .welcome-buttons .btn-primary {
-  box-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
-    0 2px 8px rgba(var(--primary-rgb), 0.22);
+  background: var(--control-selected) !important;
+  border-color: rgba(var(--primary-rgb), 0.24) !important;
 }
 
-[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn-primary:hover {
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.18),
-    0 5px 14px rgba(var(--primary-rgb), 0.28) !important;
+[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn-primary :is(span, i) {
+  color: var(--primary-hover);
 }
 
 [data-ui-style='macos'] .welcome-screen .welcome-buttons .btn-secondary {
   background: var(--macos-surface-elevated);
-  color: var(--text-primary);
-  border: 1px solid #e1e1e8;
+  border-color: var(--macos-hairline);
 }
 
-[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn-secondary i {
-  color: var(--primary-color);
-}
-
-[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn-secondary:hover {
-  background: #f4f6f9;
-  color: var(--text-primary);
-  border-color: rgba(var(--primary-rgb), 0.38);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-}
-
-[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn-secondary:hover span {
-  color: var(--text-primary);
-}
-
-[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn-secondary:hover i {
-  color: var(--primary-hover);
+[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn:is(:hover, :focus-visible) {
+  background: #edf2f7 !important;
+  border-color: rgba(var(--primary-rgb), 0.38) !important;
+  box-shadow: 0 2px 5px rgba(30, 50, 70, 0.07) !important;
 }
 
 /* ==========================================================================
@@ -873,7 +785,7 @@
 
 [data-ui-style='macos'] .workspace-project-label,
 [data-ui-style='macos'] .workspace-scope-label {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.045em;
   color: #636366;
@@ -923,15 +835,14 @@
 }
 
 [data-ui-style='macos'] .workspace-context-card {
-  gap: 1px;
-  padding: 5px 8px;
-  background: var(--macos-surface-elevated);
-  border: 1px solid #e4e4ea;
-  border-radius: 8px;
+  gap: 2px;
+  padding: 2px 0;
+  background: transparent;
+  border: 0;
 }
 
 [data-ui-style='macos'] .workspace-context-row {
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.35;
 }
 
@@ -976,7 +887,7 @@
   font-weight: 400;
 }
 
-[data-ui-style='macos'] .assistant-message .message-text {
+[data-ui-style='macos'] .assistant-message:not(.welcome-message *) .message-text {
   background: var(--macos-surface-elevated);
   color: var(--text-primary);
   border: 1px solid #e5e5eb;
@@ -993,144 +904,6 @@
 [data-ui-style='macos'] .thinking-process.thinking-completed {
   background: #f3faf6 !important;
   border: 1px solid rgba(16, 185, 129, 0.22);
-}
-
-/* Refined macOS Welcome Card inside Workspace AI */
-[data-ui-style='macos'] .welcome-message .message-text {
-  padding: 10px;
-  background: var(--macos-surface-elevated);
-  border: 1px solid #e2e2e8;
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-[data-ui-style='macos'] .welcome-hero {
-  gap: 8px;
-  margin-bottom: 7px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid #ececf0;
-}
-
-[data-ui-style='macos'] .welcome-hero-text h3 {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  letter-spacing: -0.015em;
-}
-
-[data-ui-style='macos'] .welcome-hero-text p {
-  font-size: 10.5px;
-  color: var(--text-secondary);
-}
-
-[data-ui-style='macos'] .welcome-cards-grid {
-  gap: 6px;
-  margin-bottom: 7px;
-}
-
-[data-ui-style='macos'] .welcome-card {
-  background: #f7f7fa;
-  border: 1px solid #e8e8ee;
-  border-radius: 8px;
-  padding: 6px;
-  box-shadow: none;
-}
-
-[data-ui-style='macos'] .welcome-card:hover {
-  transform: none;
-  border-color: #d6d6df;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-}
-
-[data-ui-style='macos'] .welcome-card-header {
-  gap: 4px;
-  margin-bottom: 4px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid #e5e5ec;
-}
-
-[data-ui-style='macos'] .welcome-card-title {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #3a3a3c;
-}
-
-[data-ui-style='macos'] .welcome-card-search .welcome-card-header {
-  border-bottom-color: rgba(var(--primary-rgb), 0.24);
-}
-
-[data-ui-style='macos'] .welcome-card-search .welcome-card-title {
-  color: var(--primary-color);
-}
-
-[data-ui-style='macos'] .welcome-card-molbio .welcome-card-header {
-  border-bottom-color: rgba(16, 185, 129, 0.28);
-}
-
-[data-ui-style='macos'] .welcome-card-molbio .welcome-card-title {
-  color: #0f7651;
-}
-
-[data-ui-style='macos'] .welcome-card-analysis .welcome-card-header {
-  border-bottom-color: rgba(217, 119, 6, 0.28);
-}
-
-[data-ui-style='macos'] .welcome-card-analysis .welcome-card-title {
-  color: #9a5b08;
-}
-
-[data-ui-style='macos'] .welcome-card-export .welcome-card-header {
-  border-bottom-color: rgba(124, 58, 237, 0.24);
-}
-
-[data-ui-style='macos'] .welcome-card-export .welcome-card-title {
-  color: #6338b8;
-}
-
-[data-ui-style='macos'] .welcome-card-examples {
-  gap: 3px;
-}
-
-[data-ui-style='macos'] .welcome-example-btn {
-  background: var(--macos-surface-elevated);
-  border: 1px solid #e5e5ec;
-  border-radius: 6px;
-  padding: 4px 6px;
-  font-size: 10.5px;
-  font-weight: 450;
-  color: #2c2c2e;
-  line-height: 1.25;
-  transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    color 0.14s ease;
-}
-
-[data-ui-style='macos'] .welcome-example-btn::before {
-  display: none;
-}
-
-[data-ui-style='macos'] .welcome-example-btn:hover {
-  background: rgba(var(--primary-rgb), 0.08);
-  border-color: rgba(var(--primary-rgb), 0.34);
-  color: var(--primary-hover);
-  transform: none;
-  box-shadow: none;
-}
-
-[data-ui-style='macos'] .welcome-tip {
-  padding: 7px 9px;
-  background: #f5f6fa;
-  border-radius: 7px;
-  border-left: 2.5px solid var(--primary-color);
-  color: var(--text-secondary);
-  font-size: 11px;
-}
-
-[data-ui-style='macos'] .welcome-tip em {
-  color: var(--primary-color);
-  font-style: normal;
-  font-weight: 500;
 }
 
 /* Chat Composer & Footer Action Bar */
@@ -1273,7 +1046,8 @@
    Popovers, Dropdowns, Sheets & Modals
    ========================================================================== */
 
-[data-ui-style='macos'] :is(
+[data-ui-style='macos']
+  :is(
     .dropdown-menu,
     .actions-dropdown,
     .add-features-dropdown,
@@ -1327,7 +1101,10 @@
 }
 
 [data-ui-style='macos'] #chatboxSettingsModal .modal-header :is(h3, .modal-close),
-[data-ui-style='macos'] .llm-config-modal .modal-header :is(h3, .modal-close, .reset-position-btn, .modal-controls button) {
+[data-ui-style='macos']
+  .llm-config-modal
+  .modal-header
+  :is(h3, .modal-close, .reset-position-btn, .modal-controls button) {
   color: var(--text-primary);
 }
 
@@ -1351,6 +1128,152 @@
 /* Appearance preset preview swatch */
 .style-preview-swatch.macos-swatch {
   color: #325c84;
-  background: linear-gradient(180deg, #f3f5f8 0%, #eaedf3 100%);
+  background: #f3f5f8;
   box-shadow: inset 0 0 0 1px #cfd7e3;
+}
+
+/* Settings pages use grouped surfaces, independent of the adopted modal. */
+[data-ui-style='macos'] #settingsCenterModal .settings-center-main {
+  background: var(--macos-surface-chrome);
+}
+
+[data-ui-style='macos'] #settingsCenterModal .settings-center-nav-item.active {
+  box-shadow: none;
+  background: rgba(var(--primary-rgb), 0.13);
+}
+
+[data-ui-style='macos'] #settingsCenterModal .settings-center-embedded > .modal-content {
+  border: 0;
+}
+
+[data-ui-style='macos'] #settingsCenterModal .settings-center-pane-header {
+  border: 0;
+  padding-bottom: 4px;
+}
+
+[data-ui-style='macos'] #settingsCenterModal :is(.settings-section, .settings-group, .form-section) {
+  padding: 16px 18px;
+  background: var(--macos-surface-elevated);
+  border-color: var(--border-subtle);
+  border-radius: 12px;
+}
+
+[data-ui-style='macos'] #settingsCenterModal .settings-section > .form-group:last-child {
+  margin-bottom: 0;
+}
+
+[data-ui-style='macos'] #settingsCenterModal .style-preset-card {
+  border-width: 1px;
+  border-radius: 9px;
+  transform: none;
+  box-shadow: none;
+}
+
+[data-ui-style='macos'] #settingsCenterModal .style-preset-card.active {
+  box-shadow: inset 0 0 0 1px var(--primary-color);
+}
+
+@container settings-content (min-width: 530px) {
+  [data-ui-style='macos'] #settingsCenterModal #appearance-tab .settings-center-field-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  [data-ui-style='macos'] #settingsCenterModal #appearance-tab .form-group:has(> select.input-full) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 45%);
+    gap: 4px 14px;
+    align-items: center;
+  }
+
+  [data-ui-style='macos'] #settingsCenterModal #appearance-tab .form-group > label {
+    margin: 0;
+  }
+
+  [data-ui-style='macos'] #settingsCenterModal #appearance-tab .form-group > .help-text {
+    grid-column: 1 / -1;
+  }
+
+  [data-ui-style='macos'] #settingsCenterModal #appearance-tab select.input-full {
+    min-height: 30px;
+    padding-block: 4px;
+  }
+}
+
+[data-ui-style='macos'] #llmChatPanel .chat-actions :is(#newChatBtn, .workspace-new-chat-caret) {
+  color: var(--primary-hover) !important;
+  background: var(--control-selected) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: none !important;
+}
+
+[data-ui-style='macos'] #llmChatPanel .chat-actions :is(#newChatBtn, .workspace-new-chat-caret):hover {
+  background: rgba(var(--primary-rgb), 0.18) !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui-style='macos'] .header .dropdown-menu.show {
+    animation: macos-menu-in 120ms ease-out;
+  }
+
+  @keyframes macos-menu-in {
+    from {
+      opacity: 0;
+      translate: 0 -3px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+}
+
+[data-ui-style='macos'][data-window-inactive] .header {
+  --button-primary-bg: #687788;
+}
+
+/* A saved drag position still takes precedence over the initial placement. */
+[data-ui-style='macos'] .genome-navigation {
+  top: 41%;
+}
+
+[data-ui-style='macos'] .gene-stats {
+  margin-inline-end: 30px;
+}
+
+[data-ui-style='macos'] .genome-navigation .nav-btn {
+  width: 26px;
+  height: 32px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--primary-color);
+  border: 1px solid var(--macos-hairline);
+  border-radius: 8px;
+  box-shadow: var(--macos-control-shadow);
+}
+
+[data-ui-style='macos'] .genome-navigation .nav-btn:is(:hover, :focus-visible) {
+  background: var(--primary-color);
+  color: white;
+  transform: translateY(-50%);
+}
+
+[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn-secondary:hover :is(span, i) {
+  color: var(--primary-hover);
+}
+
+[data-ui-style='macos'] .welcome-screen .welcome-buttons .btn:active {
+  background: #dfe8f1 !important;
+}
+
+[data-ui-style='macos'] .workspace-context-row {
+  grid-template-columns: min(138px, 38%) minmax(0, 1fr);
+}
+
+[data-ui-style='macos'] .workspace-context-state {
+  font-size: 11px;
+}
+
+[data-ui-style='macos'] #llmChatPanel .welcome-tip i {
+  color: var(--primary-color);
 }

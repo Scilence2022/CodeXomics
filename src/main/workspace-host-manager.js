@@ -2331,13 +2331,27 @@ function createHostWindow(options = {}) {
   hostWindow.on('restore', () => scheduleLayoutWorkspace(workspace));
   hostWindow.on('enter-full-screen', () => scheduleLayoutWorkspace(workspace));
   hostWindow.on('leave-full-screen', () => scheduleLayoutWorkspace(workspace));
+  // Renderer focus also moves between child views within a single active window.
+  const updateWindowFocus = focused => {
+    for (const id of workspace.viewIds) {
+      const handle = viewHandles.get(id);
+      if (!handle || handle.isDestroyed()) continue;
+      try {
+        handle.webContents.send('workspace-window-focus', focused);
+      } catch (error) {
+        console.warn('Could not update window focus in a closing tab:', error.message);
+      }
+    }
+  };
   hostWindow.on('blur', () => {
+    updateWindowFocus(false);
     finishDevToolsSplitterDrag(workspace, { restoreFocus: false });
     finishChatSplitterDrag(workspace);
     setChatSplitterActive(workspace, false);
   });
   hostWindow.webContents.on('did-finish-load', () => publishDocuments(workspace));
   hostWindow.on('focus', () => {
+    updateWindowFocus(true);
     updateDocumentMenu(workspace);
     if (workspace.activeDocumentId) {
       workspace.documents.get(workspace.activeDocumentId).view.webContents.focus();

@@ -228,6 +228,10 @@ function sanitizeOpenFileDialogOptions(options = {}) {
   return {
     title: typeof options.title === 'string' && options.title.trim() ? options.title.trim().slice(0, 120) : 'Open File',
     properties,
+    // This only selects the initial location. Access still requires a confirmed dialog result.
+    ...(typeof options.defaultPath === 'string' && path.isAbsolute(options.defaultPath) &&
+      !options.defaultPath.includes('\0') && !/^[\\/]{2}/.test(options.defaultPath)
+      ? { defaultPath: options.defaultPath } : {}),
     filters: filters.length > 0 ? filters : [{ name: 'All Files', extensions: ['*'] }],
   };
 }
