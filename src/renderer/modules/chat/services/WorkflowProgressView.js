@@ -129,7 +129,7 @@ class WorkflowProgressView {
     const blocksEl = panel.querySelector('.workflow-progress-blocks');
     if (blocksEl) {
       blocksEl.setAttribute('aria-label', this.text('Progress overview'));
-      const aspects = this.aspectProgress(receipt, status, suppression, { labelFor, scopeLabels });
+      const aspects = this.aspectProgress(receipt, status, suppression, { labelFor, modeLabels, scopeLabels });
       const blockNodes = aspects.map(aspect => {
         const block = this.make('span', 'workflow-progress-block');
         block.dataset.aspect = aspect.key;
@@ -201,14 +201,15 @@ class WorkflowProgressView {
           ? receipt.omittedConfirmationObservations
           : 0;
       const earlier = receipt.confirmationObservations.length - confirmations.length + omitted;
-      if (earlier > 0)
-        {fragments.push(
+      if (earlier > 0) {
+        fragments.push(
           this.make(
             'p',
             'workflow-progress-note',
             `${this.text('Earlier confirmation observations not shown')}: ${earlier}`
           )
-        );}
+        );
+      }
     } else {
       fragments.push(this.make('p', 'workflow-progress-note', this.text('No confirmation observations recorded.')));
     }
@@ -279,7 +280,9 @@ class WorkflowProgressView {
         this.make(
           'p',
           'workflow-progress-note',
-          this.text('The application reported withholding proposed calls. This does not establish that earlier calls did not run.')
+          this.text(
+            'The application reported withholding proposed calls. This does not establish that earlier calls did not run.'
+          )
         )
       );
     }
@@ -327,30 +330,135 @@ class WorkflowProgressView {
     body.replaceChildren(...fragments);
   }
 
-  static aspectProgress(receipt, status, suppression, { labelFor, scopeLabels }) {
+  static aspectProgress(receipt, status, suppression, { labelFor, modeLabels = {}, scopeLabels }) {
     const statuses = this.statuses();
+    const records = Array.isArray(receipt.records) ? receipt.records : [];
+    const rounds = Array.isArray(receipt.rounds) ? receipt.rounds : [];
+    const attempts = Array.isArray(receipt.providerAttempts) ? receipt.providerAttempts : [];
+
+    // 1. Confirmation preference observation
     const prefState = receipt.preferenceObservation?.state;
     const prefNotification = receipt.preferenceObservation?.notification;
-    const scopeMode = receipt.scope?.mode;
-    let contextState = 'idle';
-    let contextDetail = this.text('Unknown');
-    if (receipt.stopCode === 'workspace_target_blocked' || receipt.stopCode === 'action_target_mismatch') {
-      contextState = 'blocked';
-      contextDetail = this.stopReason(receipt.stopCode);
-    } else if (prefState === 'save_failed') {
-      contextState = 'failed';
-      contextDetail = labelFor('preferenceObservation', 'save_failed');
+    let preferenceState = 'idle';
+    let preferenceDetail = this.text('Unknown');
+    if (prefState === 'save_failed') {
+      preferenceState = 'failed';
+      preferenceDetail = labelFor('preferenceObservation', 'save_failed');
     } else if (prefNotification === 'unconfirmed' || prefNotification === 'pending') {
-      contextState = 'warning';
-      contextDetail = labelFor('preferenceNotification', prefNotification);
+      preferenceState = 'warning';
+      preferenceDetail = labelFor('preferenceNotification', prefNotification);
     } else if (prefState === 'loaded' || prefState === 'saved' || prefState === 'default_displayed') {
-      contextState = 'completed';
-      contextDetail = labelFor('preferenceObservation', prefState);
-    } else if (['active', 'selected', 'all', 'local'].includes(scopeMode)) {
-      contextState = 'completed';
-      contextDetail = `${this.choice(scopeLabels, scopeMode)} / ${this.number(receipt.scope?.targetCount)}`;
+      preferenceState = 'completed';
+      preferenceDetail = labelFor('preferenceObservation', prefState);
+    } else if (['read_only', 'ask', 'risk', 'full', 'full_access'].includes(receipt.permissionMode)) {
+      preferenceState = 'completed';
+      preferenceDetail = this.choice(modeLabels, receipt.permissionMode);
     }
 
+    // 2. Scope & targets
+    const scopeMode = receipt.scope?.mode;
+    const hasContextFailure = records.some(record => record?.errorCategory === 'context_consistency_failed');
+    const scopeBlockedRecord = records.find(record =>
+      ['scope_target_missing', 'window_target_required', 'window_target_unavailable'].includes(record?.errorCategory)
+    );
+    let scopeState = 'idle';
+    let scopeDetail = this.text('Unknown');
+    if (receipt.stopCode === 'workspace_target_blocked' || receipt.stopCode === 'action_target_mismatch') {
+      scopeState = 'blocked';
+      scopeDetail = this.stopReason(receipt.stopCode);
+    } else if (hasContextFailure) {
+      scopeState = 'failed';
+      scopeDetail = labelFor('toolError', 'context_consistency_failed');
+    } else if (scopeBlockedRecord) {
+      scopeState = 'blocked';
+      scopeDetail = labelFor('toolError', scopeBlockedRecord.errorCategory);
+    } else if (['active', 'selected', 'all', 'local'].includes(scopeMode)) {
+      scopeState = 'completed';
+      scopeDetail = `${this.choice(scopeLabels, scopeMode)} / ${this.number(receipt.scope?.targetCount)}`;
+    }
+
+    // 3. Round progress
+    const hasRound = Number.isSafeInteger(receipt.round) && receipt.round > 0;
+    const roundText = `${this.number(receipt.round)} / ${this.number(receipt.maxRounds)}`;
+    let roundsState = 'idle';
+    let roundsDetail = hasRound ? roundText : this.text('Unknown');
+    if (receipt.stopCode === 'round_limit') {
+      roundsState = 'blocked';
+      roundsDetail = this.stopReason('round_limit');
+    } else if (status === 'completed') {
+      roundsState = 'completed';
+      roundsDetail = hasRound ? roundText : labelFor('turn', 'completed');
+    } else if (status === 'running' || status === 'pending') {
+      roundsState = hasRound ? 'running' : 'idle';
+      roundsDetail = hasRound ? roundText : labelFor('turn', status);
+    } else if (status === 'awaiting_approval') {
+      roundsState = 'running';
+      roundsDetail = hasRound ? roundText : labelFor('turn', 'awaiting_approval');
+    } else if (status === 'blocked') {
+      roundsState = 'blocked';
+      roundsDetail = hasRound ? roundText : labelFor('turn', 'blocked');
+    } else if (status === 'failed') {
+      roundsState = 'failed';
+      roundsDetail = hasRound ? roundText : labelFor('turn', 'failed');
+    } else if (status === 'cancelled') {
+      roundsState = 'cancelled';
+      roundsDetail = hasRound ? roundText : labelFor('turn', 'cancelled');
+    } else if (status === 'incomplete' || status === 'incomplete_response') {
+      roundsState = 'warning';
+      roundsDetail = hasRound ? roundText : labelFor('turn', status);
+    }
+
+    // 4. Model response
+    const observedResponses = rounds.filter(round => round?.responseObserved === true).length;
+    const completedAttempts = attempts.filter(attempt => attempt?.transport === 'completed').length;
+    const lastAttempt = attempts.at(-1);
+    const currentRoundEntry = Number.isSafeInteger(receipt.round)
+      ? rounds.find(round => round?.round === receipt.round)
+      : null;
+    let providerState = 'idle';
+    let providerDetail = this.text('Unknown');
+    if (receipt.stopCode === 'provider_unconfigured' || receipt.stopCode === 'provider_refusal') {
+      providerState = 'blocked';
+      providerDetail = this.stopReason(receipt.stopCode);
+    } else if (
+      ['empty_response', 'provider_truncated', 'provider_protocol', 'provider_stop', 'request_failed'].includes(
+        receipt.stopCode
+      )
+    ) {
+      providerState = 'failed';
+      providerDetail = this.stopReason(receipt.stopCode);
+    } else if (
+      ['incomplete_summary', 'final_answer_missing', 'provider_continuation_unfinished'].includes(receipt.stopCode)
+    ) {
+      providerState = 'warning';
+      providerDetail = this.stopReason(receipt.stopCode);
+    } else if (lastAttempt && ['failed', 'timeout', 'model-unavailable'].includes(lastAttempt.transport)) {
+      providerState = 'failed';
+      providerDetail = labelFor('turn', 'failed');
+    } else if (
+      status === 'running' &&
+      (currentRoundEntry ? !currentRoundEntry.responseObserved : observedResponses === 0 && completedAttempts === 0)
+    ) {
+      providerState = 'running';
+      providerDetail = labelFor('turn', 'running');
+    } else if (observedResponses > 0 || completedAttempts > 0) {
+      providerState = 'completed';
+      providerDetail = `${this.text('Observed responses')}: ${Math.max(observedResponses, completedAttempts)}`;
+    } else if (status === 'completed') {
+      providerState = 'completed';
+      providerDetail = labelFor('requestOutcome', statuses.requestOutcome(receipt.status, receipt.stopCode));
+    } else if (status === 'cancelled') {
+      providerState = 'cancelled';
+      providerDetail = labelFor('turn', 'cancelled');
+    } else if (status === 'failed') {
+      providerState = 'failed';
+      providerDetail = labelFor('turn', 'failed');
+    } else if (status === 'pending' || status === 'running') {
+      providerState = 'running';
+      providerDetail = labelFor('turn', status);
+    }
+
+    // 5. Confirmation
     const approvalStatus = receipt.approval?.status;
     let approvalState = 'idle';
     let approvalDetail = labelFor('approval', approvalStatus);
@@ -383,6 +491,7 @@ class WorkflowProgressView {
       approvalDetail = labelFor('approval', 'not_requested');
     }
 
+    // 6. Tool execution
     const totals = receipt.totals || {};
     const pos = key => (Number.isSafeInteger(totals[key]) && totals[key] > 0 ? totals[key] : 0);
     const failed = pos('failed');
@@ -432,6 +541,37 @@ class WorkflowProgressView {
       executionDetail = labelFor('turn', 'cancelled');
     }
 
+    // 7. Safeguards & policy checks
+    const guardStopCodes = [
+      'action_not_authorized',
+      'action_target_mismatch',
+      'workspace_target_blocked',
+      'tool_policy',
+      'duplicate_limit',
+      'budget_limit',
+    ];
+    let safeguardsState = 'idle';
+    let safeguardsDetail = this.text('No blocks observed');
+    if (suppressed > 0 || blocked > 0 || guardStopCodes.includes(receipt.stopCode)) {
+      safeguardsState = 'blocked';
+      if (guardStopCodes.includes(receipt.stopCode)) {
+        safeguardsDetail = this.stopReason(receipt.stopCode);
+      } else if (blocked > 0) {
+        safeguardsDetail = `${labelFor('tool', 'blocked')}: ${blocked}`;
+      } else {
+        safeguardsDetail = `${this.text('Suppressed call candidates (retained rounds)')}: ${suppressed}`;
+      }
+    } else if (status === 'completed') {
+      safeguardsState = 'completed';
+    } else if (status === 'cancelled') {
+      safeguardsState = 'cancelled';
+      safeguardsDetail = labelFor('turn', 'cancelled');
+    } else if (status === 'failed') {
+      safeguardsState = 'failed';
+      safeguardsDetail = labelFor('turn', 'failed');
+    }
+
+    // 8. Request outcome
     let outcomeState = 'idle';
     if (status === 'completed') outcomeState = 'completed';
     else if (status === 'running' || status === 'pending') outcomeState = 'running';
@@ -442,9 +582,13 @@ class WorkflowProgressView {
     const outcomeDetail = labelFor('requestOutcome', statuses.requestOutcome(receipt.status, receipt.stopCode));
 
     return [
-      { key: 'context', label: 'Context & preference', state: contextState, detail: contextDetail },
+      { key: 'preference', label: 'Confirmation preference', state: preferenceState, detail: preferenceDetail },
+      { key: 'scope', label: 'Scope & targets', state: scopeState, detail: scopeDetail },
+      { key: 'rounds', label: 'Round progress', state: roundsState, detail: roundsDetail },
+      { key: 'provider', label: 'Model response', state: providerState, detail: providerDetail },
       { key: 'approval', label: 'Confirmation', state: approvalState, detail: approvalDetail },
       { key: 'execution', label: 'Tool execution', state: executionState, detail: executionDetail },
+      { key: 'safeguards', label: 'Safeguards', state: safeguardsState, detail: safeguardsDetail },
       { key: 'outcome', label: 'Request outcome', state: outcomeState, detail: outcomeDetail },
     ];
   }
