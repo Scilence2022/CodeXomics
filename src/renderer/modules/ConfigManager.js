@@ -1440,9 +1440,21 @@ class ConfigManager {
   /**
    * Add chat message to history
    */
-  addChatMessage(message, sender, timestamp = null, isError = false, protocolReferences = []) {
+  addChatMessage(message, sender, timestamp = null, isError = false, protocolReferences = [], extraMetadata = null) {
+    const metadata = {};
+    if (Array.isArray(protocolReferences) && protocolReferences.length) {
+      metadata.protocolReferences = protocolReferences;
+    }
+    if (extraMetadata && typeof extraMetadata === 'object') {
+      if (Array.isArray(extraMetadata.projectFileReferences) && extraMetadata.projectFileReferences.length) {
+        metadata.projectFileReferences = extraMetadata.projectFileReferences;
+      }
+      if (typeof extraMetadata.composerText === 'string') {
+        metadata.composerText = extraMetadata.composerText;
+      }
+    }
     const chatMessage = {
-      ...(protocolReferences.length ? { metadata: { protocolReferences } } : {}),
+      ...(Object.keys(metadata).length ? { metadata } : {}),
       ...(isError ? { type: 'error' } : {}),
       message,
       sender,
