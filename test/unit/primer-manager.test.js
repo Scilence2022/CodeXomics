@@ -56,7 +56,11 @@ describe('PrimerManager', () => {
         tags: ['new'],
         bindingSites: [{ chromosome: 'chr1', start: 1, end: 4, strand: '+' }],
       })
-    ).rejects.toThrow(/different sequence/);
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/different sequence/),
+      errorCode: 'PRIMER_NAME_CONFLICT',
+      sideEffectsOccurred: false,
+    });
     expect(manager.listPrimers()).toEqual(before);
     expect(sidecar.set).not.toHaveBeenCalled();
     expect(sidecar.store).toEqual(persisted);

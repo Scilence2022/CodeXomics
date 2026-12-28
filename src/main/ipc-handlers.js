@@ -53,6 +53,7 @@ const FILE_LOAD_TOOLS = new Set([
   'load_reads_file',
   'load_wig_tracks',
   'load_operon_file',
+  'design_primers',
   'plan_cloning_strategy',
   'design_cloning_primers',
   'design_verification_primers',

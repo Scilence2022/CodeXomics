@@ -2487,7 +2487,11 @@ class ChatManager {
             `${response.error} Tip: pass windowId for one genome, or use run_on_tabs to query all scoped genomes in parallel.`
           );
         }
-        throw new Error(response?.error || `Failed to execute '${toolName}' via workspace gateway`);
+        const gatewayError = new Error(response?.error || `Failed to execute '${toolName}' via workspace gateway`);
+        if (response?.errorCode) gatewayError.errorCode = response.errorCode;
+        if (response?.phase) gatewayError.phase = response.phase;
+        if (response?.sideEffectsOccurred === false) gatewayError.sideEffectsOccurred = false;
+        throw gatewayError;
       }
 
       if (toolName === 'load_genome_file' && this.isWorkspaceChatMode?.()) {

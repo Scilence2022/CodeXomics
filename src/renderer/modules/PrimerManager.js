@@ -323,7 +323,9 @@ class PrimerManager {
   async addPrimer(rawPrimer, options = {}) {
     const primer = this.normalizePrimer(rawPrimer);
     if (!primer) {
-      throw new Error('Primer sequence or at least one binding site is required');
+      throw Object.assign(new Error('Primer sequence or at least one binding site is required'), {
+        sideEffectsOccurred: false,
+      });
     }
 
     if (!primer.pinnedSites.length && rawPrimer.chromosome && rawPrimer.start && rawPrimer.end) {
@@ -538,7 +540,10 @@ class PrimerManager {
       if (sequence && existing.sequence && existing.sequence !== sequence) {
         // Legacy annotation migration must retain distinct records without aborting the import.
         if (rejectNameConflict) {
-          throw new Error(`Primer "${primer.name}" already exists with a different sequence. Choose a unique name.`);
+          throw Object.assign(
+            new Error(`Primer "${primer.name}" already exists with a different sequence. Choose a unique name.`),
+            { errorCode: 'PRIMER_NAME_CONFLICT', sideEffectsOccurred: false }
+          );
         }
         continue;
       }

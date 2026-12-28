@@ -93,10 +93,68 @@ describe('ChatBox primer design and saving', () => {
 
   it('reports a coordinate error before saving a template offset of zero', async () => {
     const { chromosome, persistence, service } = setup();
-    await expect(service.savePrimer({ chromosome, name: 'forward', start: 0, end: 21 })).rejects.toThrow(
-      'use genomicStart and genomicEnd'
-    );
+    await expect(service.savePrimer({ chromosome, name: 'forward', start: 0, end: 21 })).rejects.toMatchObject({
+      message: expect.stringContaining('use genomicStart and genomicEnd'),
+      sideEffectsOccurred: false,
+    });
     expect(persistence.set).not.toHaveBeenCalled();
+  });
+
+  it('preserves strand-aware genomic coordinates and upstream coverage when designing primers via filePath', async () => {
+    const { chromosome, geneStart, geneEnd, app } = setup('-');
+    const fullSeq = app.currentSequence[chromosome];
+    // Replace flanking regions with deterministic non-homopolymer sequence so primers can bind upstream
+    const flankSeed = Array.from(createHash('sha512').update('primer filePath upstream flank').digest(), byte =>
+      [6, 4, 2, 0].map(shift => 'ACGT'[(byte >> shift) & 3]).join('')
+    ).join('');
+    const chrSeq = flankSeed.slice(0, geneStart - 1) + fullSeq.slice(geneStart - 1, geneEnd) + flankSeed;
+    const CloningArtifactStore = require('../../src/renderer/modules/cloning/CloningArtifactStore.js');
+    const store = new CloningArtifactStore();
+    const resolveSpy = vi.fn(async (ref, _app, opts) => {
+      expect(opts).toEqual({ toolName: 'design_primers' });
+      const virtualApp = {
+        currentChromosome: chromosome,
+        currentSequence: { [chromosome]: chrSeq },
+        currentAnnotations: {
+          [chromosome]: [{ type: 'CDS', name: 'lysC', start: geneStart, end: geneEnd, strand: -1, qualifiers: { gene: 'lysC' } }],
+        },
+      };
+      return {
+        ...store._resolveGeneFeature(virtualApp, ref.geneName, chromosome, {
+          upstreamBp: ref.upstreamBp || 0,
+          downstreamBp: ref.downstreamBp || 0,
+        }),
+        sourceFilePath: ref.filePath,
+      };
+    });
+    const chat = {
+      services: { cloning: { store: { resolveSequenceRefAsync: resolveSpy } } },
+    };
+    const service = new PrimerService({}, chat);
+
+    const pair = await service.designPrimers({
+      filePath: '/tmp/ECOLI.gbk',
+      geneName: 'lysC',
+      upstreamBp: 50,
+    });
+
+    expect(pair.error).toBeUndefined();
+    expect(pair.target).toMatchObject({
+      source: 'file_gene',
+      chromosome,
+      geneStart,
+      geneEnd,
+      geneStrand: '-',
+      coversRequestedUpstream: true,
+      coversGene: true,
+    });
+    expect(pair.target.upstreamIncludedBp).toBeGreaterThanOrEqual(50);
+    expect(pair.forward.strand).toBe('-');
+    expect(pair.reverse.strand).toBe('+');
+    const fwdSlice = chrSeq.slice(pair.forward.genomicStart - 1, pair.forward.genomicEnd);
+    const revSlice = chrSeq.slice(pair.reverse.genomicStart - 1, pair.reverse.genomicEnd);
+    expect(PrimerDesigner.reverseComplement(fwdSlice)).toBe(pair.forward.sequence);
+    expect(revSlice).toBe(pair.reverse.sequence);
   });
 
   it.each(['+', '-'])(

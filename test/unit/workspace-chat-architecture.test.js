@@ -1765,4 +1765,94 @@ describe('Workspace Chat local file utility tools without a genome target', () =
     expect((await chat.kbSearch({ query: 'note' })).success).toBe(false);
     expect((await chat.kbGet({ id: 'demo-entry' })).success).toBe(false);
   });
+
+  it('preserves pre-write sideEffectsOccurred=false from save_primer across gateway IPC so TurnRecovery allows retry', async () => {
+    const handlers = new Map();
+    const sender = fakeWindow().webContents;
+    const w1 = fakeWindow({ focused: true });
+    const workspace = { activeViewId: 'win_1', viewIds: ['win_1'] };
+    const registry = registryOf([['win_1', w1, 'ECOLI.gbk']]);
+    const getWsSpy = vi
+      .spyOn(workspaceHostManager, 'getWorkspaceForChatWebContents')
+      .mockImplementation(wc => (wc === sender ? workspace : null));
+    const getStateSpy = vi
+      .spyOn(workspaceHostManager, 'getWorkspaceChatState')
+      .mockImplementation(() => ({ activeWindowId: workspace.activeViewId }));
+    const gatewayIpc = new EventEmitter();
+    const gateway = new ToolGateway({ getWindowRegistry: () => registry, logger: { warn: vi.fn() } });
+    gateway.attachIpc(gatewayIpc);
+    w1.webContents.send.mockImplementation((channel, call) => {
+      if (channel === 'mcp-tool-call') {
+        queueMicrotask(() => {
+          gatewayIpc.emit(
+            'mcp-tool-response',
+            { sender: w1.webContents },
+            {
+              requestId: call.requestId,
+              success: false,
+              error: 'Primer "lysC_F" already exists with a different sequence. Choose a unique name.',
+              errorCode: 'PRIMER_NAME_CONFLICT',
+              sideEffectsOccurred: false,
+            }
+          );
+        });
+      }
+    });
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) },
+      windowRegistry: registry,
+      toolGateway: gateway,
+      sessionStore: {},
+      logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
+    });
+
+    const ipcInvoke = (channel, payload) => handlers.get(channel)({ sender }, payload);
+    const chat = Object.assign(Object.create(ChatManager.prototype), {
+      app: { __isWorkspaceChat: true },
+      emit: vi.fn(),
+      workspaceScope: { mode: 'active', windowIds: [] },
+    });
+    vi.stubGlobal('ipcRenderer', { invoke: ipcInvoke });
+    globalThis.window = { ipcRenderer: { invoke: ipcInvoke } };
+
+    try {
+      chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+      let caught = null;
+      try {
+        await chat.executeToolViaWorkspaceGateway('save_primer', {
+          name: 'lysC_F',
+          chromosome: 'U00096',
+          start: 4233273,
+          end: 4233291,
+          strand: '-',
+          sequence: 'GTCTTCCGCTCTTCCCTTG',
+        });
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught).toMatchObject({
+        message: expect.stringContaining('already exists with a different sequence'),
+        errorCode: 'PRIMER_NAME_CONFLICT',
+        sideEffectsOccurred: false,
+      });
+
+      const TurnRecovery = require('../../src/renderer/modules/chat/services/TurnRecovery.js');
+      expect(
+        TurnRecovery.canAutomaticallyRetryToolFailures(chat, [
+          {
+            tool: 'save_primer',
+            error: caught.message,
+            errorCode: caught.errorCode,
+            sideEffectsOccurred: caught.sideEffectsOccurred,
+          },
+        ])
+      ).toBe(true);
+    } finally {
+      getWsSpy.mockRestore();
+      getStateSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 });

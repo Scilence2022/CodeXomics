@@ -1408,6 +1408,9 @@ function registerWorkspaceChatIpcHandlers({
         requestId,
         error: error?.message || String(error),
         aborted: controller.signal.aborted || error?.name === 'AbortError',
+        ...(error?.errorCode ? { errorCode: error.errorCode } : {}),
+        ...(error?.phase ? { phase: error.phase } : {}),
+        ...(error?.sideEffectsOccurred === false ? { sideEffectsOccurred: false } : {}),
       };
     } finally {
       activeToolControllers.delete(requestId);
@@ -1569,6 +1572,9 @@ function registerWorkspaceChatIpcHandlers({
         requestId,
         error: error?.message || String(error),
         aborted: controller.signal.aborted || error?.name === 'AbortError',
+        ...(error?.errorCode ? { errorCode: error.errorCode } : {}),
+        ...(error?.phase ? { phase: error.phase } : {}),
+        ...(error?.sideEffectsOccurred === false ? { sideEffectsOccurred: false } : {}),
       };
     } finally {
       activeToolControllers.delete(requestId);

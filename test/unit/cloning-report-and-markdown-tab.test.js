@@ -202,6 +202,51 @@ describe('CloningProtocolGenerator complete experimental design report and diagn
     expect(report.markdown).toContain('### Sanger Sequencing Walk Coverage');
     expect(report.markdown).toContain('## 6. Wet-Lab Bench Protocol');
   });
+
+  it('accurately reports array-valued off-target and self-priming amplicons in PCR verification and bench protocol', () => {
+    const service = new CloningService({}, null);
+    const offTargetAmplicons = [
+      { pairLabel: 'F+R', start: 1240520, end: 1250155, length: 9654, score: 100, mismatches: 0 },
+    ];
+    const verification = service._buildPcrVerificationReport(
+      {
+        sequence: 'ATGC'.repeat(350),
+        features: [{ type: 'CDS', name: 'lysC', start: 59, end: 1408, strand: 1 }],
+        ampliconCount: 2,
+        offTargetAmplicons,
+        selfPrimingAmplicons: [],
+        thermodynamics: { tmDifference: 0.1 },
+      },
+      []
+    );
+
+    const g2 = verification.checks.find(c => c.gate === 'G2_pcr_specificity');
+    expect(g2.status).toBe('warn');
+    expect(g2.summary).toContain('2 product(s): 1 off-target, 0 self-priming');
+    expect(verification.diagnostics.some(d => d.code === 'PCR_OFF_TARGET_AMPLICON')).toBe(true);
+
+    const report = CloningProtocolGenerator.generate({
+      construct: {
+        constructId: 'cst_pcr_offtarget',
+        name: 'lysC_PCR_amplicon',
+        operation: 'pcr',
+        topology: 'linear',
+        length: 1400,
+        sequence: 'ATGC'.repeat(350),
+        sha256: 'b'.repeat(64),
+        metadata: { ampliconLengthBp: 1400, offTargetAmplicons },
+        primers: [],
+        verificationReport: verification,
+      },
+      method: 'pcr',
+      ampliconLengthBp: 1400,
+      primers: [],
+      verificationReport: verification,
+    });
+
+    expect(report.markdown).toContain('Caution: 1 predicted off-target amplicon(s)');
+    expect(report.markdown).not.toContain('0 predicted off-target products');
+  });
 });
 
 describe('CloningService.exportCloningProtocol persistence and workspace Markdown tab opening', () => {
