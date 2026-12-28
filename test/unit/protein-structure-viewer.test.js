@@ -129,7 +129,7 @@ describe('ProteinStructureViewer Theme Propagation', () => {
 
     expect(mockDoc.body.classList.contains('style-macos')).toBe(true);
     expect(mockDoc.documentElement.dataset.uiStyle).toBe('macos');
-    expect(mockDoc.documentElement.style.getPropertyValue('--primary-color')).toBe('#0067d9');
+    expect(mockDoc.documentElement.style.getPropertyValue('--primary-color')).toBe('#325c84');
     expect(mockDoc.documentElement.style.getPropertyValue('--bg-primary')).toBe('#ffffff');
     expect(updateProteinViewerBackground).toHaveBeenCalledOnce();
   });
