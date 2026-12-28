@@ -182,6 +182,9 @@
             >
               <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>New Folder
             </button>
+            <button class="btn" id="projectExperiments" aria-haspopup="dialog" data-i18n-copy>
+              <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>Experiments
+            </button>
             <button class="btn" id="insertProjectProtocol" aria-haspopup="dialog" data-i18n-copy>
               <i class="fa-solid fa-flask" aria-hidden="true"></i>Insert Protocol
             </button>
@@ -1616,6 +1619,7 @@
 
         // Create the ProjectManagerWindow UI instance
         projectManagerWindow = new ProjectManagerWindow();
+        projectManagerWindow.experiments = new ProjectExperiments(projectManagerWindow);
         projectManagerWindow.protocolReferences = new ProjectProtocolReferences(projectManagerWindow);
 
         const projectTool = new ProjectManagerTool(projectManagerWindow);
@@ -1994,6 +1998,7 @@
     <script src="shared/status-presentation.js"></script>
     <script src="renderer/modules/actions/workspace/ActionNotebookAssociationIndex.js"></script>
     <script src="shared/protocol-schema.js"></script>
+    <script src="renderer/modules/ProjectExperiments.js"></script>
     <script src="renderer/modules/ProjectProtocolReferences.js"></script>
     <script src="renderer/modules/ProjectManagerWindow.js"></script>
     <script src="renderer/modules/ProjectManagerTool.js"></script>

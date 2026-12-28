@@ -1457,13 +1457,15 @@ function registerProjectIpcHandlers(deps) {
     try {
       const { dialog } = require('electron');
       const json = /\.json$/i.test(fileName);
+      const report = fileName === 'experiment-report.txt';
       const result = await dialog.showSaveDialog(null, {
         defaultPath: fileName,
         filters: [
-          json ? { name: 'JSON Files', extensions: ['json'] } : { name: 'XML Files', extensions: ['xml'] },
+          report ? { name: 'Text Files', extensions: ['txt'] } :
+            json ? { name: 'JSON Files', extensions: ['json'] } : { name: 'XML Files', extensions: ['xml'] },
           { name: 'All Files', extensions: ['*'] },
         ],
-        title: 'Save Project File',
+        title: report ? 'Save Experiment Report' : 'Save Project File',
       });
 
       if (!result.canceled && result.filePath) {

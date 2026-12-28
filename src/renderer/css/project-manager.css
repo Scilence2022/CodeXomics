@@ -2544,3 +2544,56 @@ dialog::backdrop {
   background: color-mix(in srgb, var(--pm-danger) 14%, var(--pm-surface));
   color: var(--pm-danger);
 }
+
+/* Project experiment register */
+.experiment-dialog {
+  width: min(740px, 95vw);
+  padding: 0;
+}
+.experiment-dialog::backdrop {
+  background: rgb(0 0 0 / 32%);
+}
+.experiment-dialog :is(header, footer) {
+  position: sticky;
+  background: var(--pm-surface);
+  z-index: 1;
+  display: flex;
+  gap: 10px;
+}
+.experiment-dialog header { top: 0; }
+.experiment-dialog footer { bottom: 0; }
+.experiment-dialog :is(h3, footer button:first-child) { margin-right: auto; }
+.experiment-dialog .modal-body {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.experiment-dialog :is(h2, h4, figure, pre, p) { margin: 0; }
+.experiment-dialog :is(p, small, legend) { color: var(--pm-text-secondary); }
+.experiment-dialog label:not([hidden]) { display: block; }
+.experiment-dialog :is(input:not([type=checkbox]), textarea, select, fieldset, pre) {
+  background: var(--pm-bg-light);
+  color: inherit;
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 4px 0 0;
+  border: 1px solid var(--pm-border);
+  border-radius: 7px;
+  padding: 9px;
+}
+.experiment-dialog textarea { min-height: 80px; resize: vertical; }
+.experiment-dialog pre { white-space: pre-wrap; }
+.experiment-dialog fieldset div, .experiment-dialog figure { max-height: 200px; overflow: auto; }
+.experiment-dialog fieldset label { margin: 6px 0; }
+.experiment-dialog fieldset input[type=checkbox] { margin-right: 8px; }
+.experiment-dialog section button {
+  width: 100%;
+  justify-content: space-between;
+  white-space: normal;
+  margin-bottom: 6px;
+}
+.experiment-dialog td { border-bottom: 1px solid var(--pm-border); padding: 6px 12px; }
+.experiment-dialog [role=alert]:not(:empty) { padding: 12px 20px; color: var(--pm-danger); }
