@@ -151,15 +151,38 @@ class CloningService {
 
   async designCloningPrimers(params = {}) {
     const { PrimerDesigner, CloningOperations } = this._getModules();
+    const insertFilePath = params.filePath || params.insertFilePath;
     const insertRef =
       params.insert ||
-      (params.geneName
-        ? { geneName: params.geneName, chromosome: params.chromosome }
-        : params.insertSequence
-          ? { sequence: params.insertSequence }
-          : null);
+      (insertFilePath
+        ? {
+            filePath: insertFilePath,
+            ...(Array.isArray(params.geneNames) && params.geneNames.length ? { geneNames: params.geneNames } : {}),
+            ...(params.geneName ? { geneName: params.geneName } : {}),
+            ...(params.start !== undefined ? { start: params.start } : {}),
+            ...(params.end !== undefined ? { end: params.end } : {}),
+            ...(params.upstreamBp !== undefined ? { upstreamBp: params.upstreamBp } : {}),
+            ...(params.downstreamBp !== undefined ? { downstreamBp: params.downstreamBp } : {}),
+          }
+        : Array.isArray(params.geneNames) && params.geneNames.length
+          ? {
+              geneNames: params.geneNames,
+              chromosome: params.chromosome,
+              ...(params.upstreamBp !== undefined ? { upstreamBp: params.upstreamBp } : {}),
+              ...(params.downstreamBp !== undefined ? { downstreamBp: params.downstreamBp } : {}),
+            }
+          : params.geneName
+            ? {
+                geneName: params.geneName,
+                chromosome: params.chromosome,
+                ...(params.upstreamBp !== undefined ? { upstreamBp: params.upstreamBp } : {}),
+                ...(params.downstreamBp !== undefined ? { downstreamBp: params.downstreamBp } : {}),
+              }
+            : params.insertSequence
+              ? { sequence: params.insertSequence }
+              : null);
     if (!insertRef) {
-      throw new Error('insert (or geneName / insertSequence) is required.');
+      throw new Error('insert (or geneName / geneNames / filePath / insertSequence) is required.');
     }
     const insert = await this._resolveRef(insertRef, 'insert', 'design_cloning_primers');
     const db = CloningOperations.enzymeDatabase();
@@ -1265,11 +1288,16 @@ class CloningService {
 
   async designVerificationPrimers(params = {}) {
     const { CloningStrategyPlanner } = this._getModules();
-    const constructRef = params.constructId ? { constructId: params.constructId } : params.construct || null;
+    const constructFilePath = params.filePath || params.constructFilePath;
+    const constructRef = params.constructId
+      ? { constructId: params.constructId }
+      : params.construct || (constructFilePath ? { filePath: constructFilePath } : null);
     const resolved = await this._resolveRef(constructRef, 'construct', 'design_verification_primers');
     const artifact = params.constructId ? this.store.get(params.constructId) : null;
-    const emptyVector = params.emptyVector
-      ? await this._resolveRef(params.emptyVector, 'emptyVector', 'design_verification_primers')
+    const emptyVectorRef =
+      params.emptyVector || (params.emptyVectorFilePath ? { filePath: params.emptyVectorFilePath } : null);
+    const emptyVector = emptyVectorRef
+      ? await this._resolveRef(emptyVectorRef, 'emptyVector', 'design_verification_primers')
       : null;
 
     const insertStart = params.insertStart ?? artifact?.metadata?.insertInterval?.start ?? 1;
@@ -1496,14 +1524,23 @@ class CloningService {
 
   async domesticateSequence(params = {}) {
     const { CloningStrategyPlanner } = this._getModules();
+    const filePath = params.filePath || params.templateFilePath;
     const seqRef = params.sequence
       ? { sequence: params.sequence }
-      : params.geneName
-        ? { geneName: params.geneName, chromosome: params.chromosome }
-        : params.constructId
-          ? { constructId: params.constructId }
-          : null;
-    if (!seqRef) throw new Error('sequence, geneName, or constructId is required.');
+      : filePath
+        ? {
+            filePath,
+            ...(Array.isArray(params.geneNames) && params.geneNames.length ? { geneNames: params.geneNames } : {}),
+            ...(params.geneName ? { geneName: params.geneName } : {}),
+            ...(params.start !== undefined ? { start: params.start } : {}),
+            ...(params.end !== undefined ? { end: params.end } : {}),
+          }
+        : params.geneName
+          ? { geneName: params.geneName, chromosome: params.chromosome }
+          : params.constructId
+            ? { constructId: params.constructId }
+            : null;
+    if (!seqRef) throw new Error('sequence, filePath, geneName, or constructId is required.');
     const resolved = await this._resolveRef(seqRef, 'coding sequence', 'domesticate_sequence');
     const enzymes = Array.isArray(params.enzymes)
       ? params.enzymes

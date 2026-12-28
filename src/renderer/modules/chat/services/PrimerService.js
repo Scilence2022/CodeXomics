@@ -660,6 +660,44 @@ class PrimerService {
   async _resolveTemplateSequence(params) {
     if (params.templateSequence) return;
 
+    const store = this.chatManager?.services?.cloning?.store || this.app?.cloningArtifactStore || null;
+    const applyResolvedRecord = resolved => {
+      const fullSeq = String(resolved?.sequence || '');
+      if (!fullSeq) return false;
+      const seqLen = fullSeq.length;
+      const start = Math.min(seqLen, Math.max(1, this._getPositiveInteger(params.start, 1)));
+      const end = Math.min(seqLen, Math.max(start, this._getPositiveInteger(params.end, seqLen)));
+      params.templateSequence = fullSeq.slice(start - 1, end);
+      params.sequenceOffset = start;
+      if (!params.chromosome && resolved.name) {
+        params.chromosome = resolved.name;
+      }
+      return true;
+    };
+
+    const filePath = params.filePath || params.templateFilePath;
+    if (typeof filePath === 'string' && filePath.trim() && store && typeof store.resolveSequenceRefAsync === 'function') {
+      try {
+        const resolved = await store.resolveSequenceRefAsync({ filePath: filePath.trim() }, this.app, {
+          toolName: 'find_primer_binding_sites',
+        });
+        if (applyResolvedRecord(resolved)) return;
+      } catch (e) {
+        throw new Error(`Failed to load file sequence as template: ${e.message}`);
+      }
+    }
+
+    if (params.constructId && store && typeof store.resolveSequenceRefAsync === 'function') {
+      try {
+        const resolved = await store.resolveSequenceRefAsync({ constructId: params.constructId }, this.app, {
+          toolName: 'find_primer_binding_sites',
+        });
+        if (applyResolvedRecord(resolved)) return;
+      } catch (e) {
+        throw new Error(`Failed to load construct sequence as template: ${e.message}`);
+      }
+    }
+
     if (params.chromosome) {
       const chromosomeLength = this._getChromosomeLength(params.chromosome);
       let start = Math.max(1, this._getPositiveInteger(params.start, 1));
@@ -682,6 +720,13 @@ class PrimerService {
           return;
         }
       } catch (e) {
+        const cached =
+          store && typeof store.findCachedParsedFileByName === 'function'
+            ? store.findCachedParsedFileByName(params.chromosome)
+            : null;
+        if (cached && applyResolvedRecord(cached)) {
+          return;
+        }
         throw new Error('Failed to load chromosome sequence as template');
       }
     }

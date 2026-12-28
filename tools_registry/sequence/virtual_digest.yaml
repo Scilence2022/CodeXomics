@@ -10,7 +10,13 @@ parameters:
       description: 'Array of restriction enzyme names to include in the digestion (e.g. ["EcoRI", "HindIII"]). Supports 80+ enzymes from the built-in database.'
     chromosome:
       type: 'string'
-      description: 'The chromosome to digest (defaults to the currently loaded chromosome). Priority should be given to chromosome-position mode over direct sequence mode to avoid bloating LLM context.'
+      description: 'The chromosome to digest (defaults to the currently loaded chromosome). Priority should be given to chromosome/filePath/constructId mode over direct sequence mode to avoid bloating LLM context.'
+    filePath:
+      type: 'string'
+      description: 'Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to digest directly without loading it into a browser tab. Circular topology is auto-detected from file metadata.'
+    constructId:
+      type: 'string'
+      description: 'Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to digest. Circular topology is auto-detected from construct metadata.'
     start:
       type: 'integer'
       description: 'Start position of the region to digest (defaults to 0).'

@@ -407,4 +407,93 @@ describe('ChatBox primer binding site search', () => {
       end: chromosomeLength,
     });
   });
+
+  it('scans a GenBank filePath, constructId, or cached parsed chromosome when no genome tab is loaded', async () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const CloningArtifactStore = require(path.join(process.cwd(), 'src/renderer/modules/cloning/CloningArtifactStore.js'));
+    const store = new CloningArtifactStore();
+
+    const primerSeq = 'AAGTGGTGGAGCACTTCTGG';
+    const seq = `${'GCTAGCTAGC'.repeat(5)}${primerSeq}${'TTGACCTGAC'.repeat(5)}`;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-primer-bind-'));
+    const gbkPath = path.join(tmpDir, 'ECOLI_MINI.gbk');
+    const gbk = [
+      `LOCUS       U00096                   ${seq.length} bp    DNA     circular BCT 01-JAN-2026`,
+      'FEATURES             Location/Qualifiers',
+      'ORIGIN',
+      `        1 ${seq.toLowerCase()}`,
+      '//',
+      '',
+    ].join('\n');
+    fs.writeFileSync(gbkPath, gbk, 'utf8');
+
+    try {
+      const emptyApp = {
+        currentChromosome: null,
+        currentSequence: {},
+        cloningArtifactStore: store,
+      };
+      const emptyChat = {
+        app: emptyApp,
+        services: { cloning: { store } },
+        getCurrentState: vi.fn(() => ({ currentChromosome: null })),
+        getSequence: vi.fn(async () => {
+          throw new Error('No chromosome loaded');
+        }),
+      };
+      const service = new PrimerService(emptyApp, emptyChat);
+
+      // 1. Explicit filePath on an empty tab
+      const byFile = await service.findPrimerBindingSites({
+        sequence: primerSeq,
+        filePath: gbkPath,
+        maxMismatches: 0,
+      });
+      expect(byFile.sites).toHaveLength(1);
+      expect(byFile.sites[0]).toMatchObject({
+        chromosome: 'U00096',
+        start: 51,
+        end: 70,
+        strand: '+',
+      });
+
+      // 2. Follow-up chromosome call without filePath hits the already-cached parsed file
+      const byCachedChr = await service.findPrimerBindingSites({
+        sequence: primerSeq,
+        chromosome: 'U00096',
+        maxMismatches: 0,
+      });
+      expect(byCachedChr.sites).toHaveLength(1);
+      expect(byCachedChr.sites[0]).toMatchObject({
+        chromosome: 'U00096',
+        start: 51,
+        end: 70,
+        strand: '+',
+      });
+
+      // 3. Persistent constructId on an empty tab
+      const saved = store.save({
+        name: 'lysC_amplicon',
+        sequence: seq,
+        topology: 'linear',
+        operation: 'pcr',
+      });
+      const byConstruct = await service.findPrimerBindingSites({
+        sequence: primerSeq,
+        constructId: saved.constructId,
+        maxMismatches: 0,
+      });
+      expect(byConstruct.sites).toHaveLength(1);
+      expect(byConstruct.sites[0]).toMatchObject({
+        chromosome: 'lysC_amplicon',
+        start: 51,
+        end: 70,
+        strand: '+',
+      });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

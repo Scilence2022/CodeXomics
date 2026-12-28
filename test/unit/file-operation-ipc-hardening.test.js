@@ -86,11 +86,21 @@ describe('file operation IPC hardening', () => {
     await expect(service.writeFileDirectly('/approved/out.txt', 'data')).rejects.toThrow(/unavailable/i);
   });
 
-  it('authorizes design_primers in main-process FILE_LOAD_TOOLS for read-only file loading', () => {
+  it('authorizes experiment sequence tools in main-process FILE_LOAD_TOOLS for read-only file loading', () => {
     const fs = require('fs');
     const source = fs.readFileSync('src/main/ipc-handlers.js', 'utf8');
     const match = source.match(/const FILE_LOAD_TOOLS = new Set\(\[([\s\S]*?)\]\);/);
     expect(match).toBeTruthy();
-    expect(match[1]).toContain("'design_primers'");
+    for (const toolName of [
+      'design_primers',
+      'find_primer_binding_sites',
+      'find_restriction_sites',
+      'virtual_digest',
+      'design_cloning_primers',
+      'design_verification_primers',
+      'domesticate_sequence',
+    ]) {
+      expect(match[1]).toContain(`'${toolName}'`);
+    }
   });
 });

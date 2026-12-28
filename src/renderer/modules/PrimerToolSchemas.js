@@ -220,12 +220,22 @@ const PRIMER_TOOL_SCHEMAS = {
         templateSequence: {
           type: 'string',
           description:
-            'Optional. A custom template DNA sequence to search within. Omit when searching the current view — by default (when neither templateSequence nor chromosome is provided), the tool automatically searches around the current viewing region (viewingRegion ± 5000 bp) without needing a prior get_sequence call.',
+            'Optional. A custom template DNA sequence to search within. Omit when searching a loaded chromosome, filePath, constructId, or the current view — by default (when none of templateSequence, filePath, constructId, or chromosome is provided), the tool automatically searches around the current viewing region (viewingRegion ± 5000 bp) without needing a prior get_sequence call.',
+        },
+        filePath: {
+          type: 'string',
+          description:
+            'Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to scan directly without loading it into a browser tab.',
+        },
+        constructId: {
+          type: 'string',
+          description:
+            'Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to scan.',
         },
         chromosome: {
           type: 'string',
           description:
-            'Optional. Exact chromosome/contig name from the loaded genome to search. When provided without start/end, searches the entire chromosome for off-target binding sites.',
+            'Optional. Exact chromosome/contig name from the loaded genome (or a recently parsed project file) to search. When provided without start/end, searches the entire chromosome for off-target binding sites.',
         },
         start: {
           type: 'number',

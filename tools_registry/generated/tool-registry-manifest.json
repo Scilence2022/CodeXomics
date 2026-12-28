@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-28T12:05:01.688Z",
-  "registryHash": "01e39b0d9f28a02f5dbb72b704186eec823b089caefec9ec948d10ce0df5dd6c",
+  "generatedAt": "2026-12-28T12:28:18.463Z",
+  "registryHash": "284f483bb86df548162f7396fd6ef78fd30be25f8ce4a4e4a502a22d142bdba3",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4647,7 +4647,7 @@
         "type": "object",
         "properties": {
           "insert": {
-            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "description": "Insert SequenceRef ({ filePath + geneName/geneNames/start/end, geneName, geneNames, chromosome, constructId, or sequence }).",
             "oneOf": [
               {
                 "type": "string"
@@ -4657,9 +4657,20 @@
               }
             ]
           },
+          "filePath": {
+            "type": "string",
+            "description": "Optional path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file containing the insert."
+          },
           "geneName": {
             "type": "string",
             "description": "Convenience alias for target gene name."
+          },
+          "geneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional contiguous gene cluster / operon names when designing cloning primers against a filePath or loaded chromosome."
           },
           "insertSequence": {
             "type": "string",
@@ -4786,7 +4797,7 @@
             "description": "Construct ID returned by simulate_cloning or design_and_verify_cloning."
           },
           "construct": {
-            "description": "Alternative direct SequenceRef if not referencing a constructId.",
+            "description": "Alternative direct SequenceRef ({ filePath, chromosome, constructId, or sequence }) if not referencing a constructId.",
             "oneOf": [
               {
                 "type": "string"
@@ -4796,8 +4807,12 @@
               }
             ]
           },
+          "filePath": {
+            "type": "string",
+            "description": "Optional path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) construct file."
+          },
           "emptyVector": {
-            "description": "Optional empty vector SequenceRef to simulate negative-control band sizes.",
+            "description": "Optional empty vector SequenceRef ({ filePath, chromosome, constructId, or sequence }) to simulate negative-control band sizes.",
             "oneOf": [
               {
                 "type": "string"
@@ -4806,6 +4821,10 @@
                 "type": "object"
               }
             ]
+          },
+          "emptyVectorFilePath": {
+            "type": "string",
+            "description": "Optional path to a local GenBank/FASTA empty vector file for negative-control Colony PCR simulation."
           },
           "insertStart": {
             "type": "integer",
@@ -4900,9 +4919,13 @@
             "type": "string",
             "description": "DNA coding sequence to domesticate."
           },
+          "filePath": {
+            "type": "string",
+            "description": "Optional path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file containing the coding sequence (combine with geneName or start/end)."
+          },
           "geneName": {
             "type": "string",
-            "description": "Gene name in loaded annotations to domesticate."
+            "description": "Gene name in loaded annotations or filePath to domesticate."
           },
           "chromosome": {
             "type": "string"
@@ -22864,11 +22887,19 @@
           },
           "templateSequence": {
             "type": "string",
-            "description": "Optional. A custom template DNA sequence to search within. Omit when searching the current view — by default (when neither templateSequence nor chromosome is provided), the tool automatically searches around the current viewing region (viewingRegion ± 5000 bp) without needing a prior get_sequence call."
+            "description": "Optional. A custom template DNA sequence to search within. Omit when searching a loaded chromosome, filePath, constructId, or the current view — by default (when none of templateSequence, filePath, constructId, or chromosome is provided), the tool automatically searches around the current viewing region (viewingRegion ± 5000 bp) without needing a prior get_sequence call."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to scan directly without loading it into a browser tab."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to scan."
           },
           "chromosome": {
             "type": "string",
-            "description": "Optional. Exact chromosome/contig name from the loaded genome to search. When provided without start/end, searches the entire chromosome for off-target binding sites."
+            "description": "Optional. Exact chromosome/contig name from the loaded genome (or a recently parsed project file) to search. When provided without start/end, searches the entire chromosome for off-target binding sites."
           },
           "start": {
             "type": "number",
@@ -25175,6 +25206,14 @@
             "type": "string",
             "description": "The chromosome to search (defaults to current active chromosome)."
           },
+          "filePath": {
+            "type": "string",
+            "description": "Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to scan directly without loading it into a browser tab."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to scan."
+          },
           "start": {
             "type": "integer",
             "description": "Start position of region to analyze (defaults to current start position)."
@@ -26682,7 +26721,15 @@
           },
           "chromosome": {
             "type": "string",
-            "description": "The chromosome to digest (defaults to the currently loaded chromosome). Priority should be given to chromosome-position mode over direct sequence mode to avoid bloating LLM context."
+            "description": "The chromosome to digest (defaults to the currently loaded chromosome). Priority should be given to chromosome/filePath/constructId mode over direct sequence mode to avoid bloating LLM context."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to digest directly without loading it into a browser tab. Circular topology is auto-detected from file metadata."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to digest. Circular topology is auto-detected from construct metadata."
           },
           "start": {
             "type": "integer",
@@ -38478,7 +38525,7 @@
         "type": "object",
         "properties": {
           "insert": {
-            "description": "Insert SequenceRef ({ geneName, chromosome, constructId, or sequence }).",
+            "description": "Insert SequenceRef ({ filePath + geneName/geneNames/start/end, geneName, geneNames, chromosome, constructId, or sequence }).",
             "oneOf": [
               {
                 "type": "string"
@@ -38488,9 +38535,20 @@
               }
             ]
           },
+          "filePath": {
+            "type": "string",
+            "description": "Optional path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file containing the insert."
+          },
           "geneName": {
             "type": "string",
             "description": "Convenience alias for target gene name."
+          },
+          "geneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional contiguous gene cluster / operon names when designing cloning primers against a filePath or loaded chromosome."
           },
           "insertSequence": {
             "type": "string",
@@ -38617,7 +38675,7 @@
             "description": "Construct ID returned by simulate_cloning or design_and_verify_cloning."
           },
           "construct": {
-            "description": "Alternative direct SequenceRef if not referencing a constructId.",
+            "description": "Alternative direct SequenceRef ({ filePath, chromosome, constructId, or sequence }) if not referencing a constructId.",
             "oneOf": [
               {
                 "type": "string"
@@ -38627,8 +38685,12 @@
               }
             ]
           },
+          "filePath": {
+            "type": "string",
+            "description": "Optional path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) construct file."
+          },
           "emptyVector": {
-            "description": "Optional empty vector SequenceRef to simulate negative-control band sizes.",
+            "description": "Optional empty vector SequenceRef ({ filePath, chromosome, constructId, or sequence }) to simulate negative-control band sizes.",
             "oneOf": [
               {
                 "type": "string"
@@ -38637,6 +38699,10 @@
                 "type": "object"
               }
             ]
+          },
+          "emptyVectorFilePath": {
+            "type": "string",
+            "description": "Optional path to a local GenBank/FASTA empty vector file for negative-control Colony PCR simulation."
           },
           "insertStart": {
             "type": "integer",
@@ -38731,9 +38797,13 @@
             "type": "string",
             "description": "DNA coding sequence to domesticate."
           },
+          "filePath": {
+            "type": "string",
+            "description": "Optional path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file containing the coding sequence (combine with geneName or start/end)."
+          },
           "geneName": {
             "type": "string",
-            "description": "Gene name in loaded annotations to domesticate."
+            "description": "Gene name in loaded annotations or filePath to domesticate."
           },
           "chromosome": {
             "type": "string"
@@ -56695,11 +56765,19 @@
           },
           "templateSequence": {
             "type": "string",
-            "description": "Optional. A custom template DNA sequence to search within. Omit when searching the current view — by default (when neither templateSequence nor chromosome is provided), the tool automatically searches around the current viewing region (viewingRegion ± 5000 bp) without needing a prior get_sequence call."
+            "description": "Optional. A custom template DNA sequence to search within. Omit when searching a loaded chromosome, filePath, constructId, or the current view — by default (when none of templateSequence, filePath, constructId, or chromosome is provided), the tool automatically searches around the current viewing region (viewingRegion ± 5000 bp) without needing a prior get_sequence call."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to scan directly without loading it into a browser tab."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to scan."
           },
           "chromosome": {
             "type": "string",
-            "description": "Optional. Exact chromosome/contig name from the loaded genome to search. When provided without start/end, searches the entire chromosome for off-target binding sites."
+            "description": "Optional. Exact chromosome/contig name from the loaded genome (or a recently parsed project file) to search. When provided without start/end, searches the entire chromosome for off-target binding sites."
           },
           "start": {
             "type": "number",
@@ -59006,6 +59084,14 @@
             "type": "string",
             "description": "The chromosome to search (defaults to current active chromosome)."
           },
+          "filePath": {
+            "type": "string",
+            "description": "Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to scan directly without loading it into a browser tab."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to scan."
+          },
           "start": {
             "type": "integer",
             "description": "Start position of region to analyze (defaults to current start position)."
@@ -60513,7 +60599,15 @@
           },
           "chromosome": {
             "type": "string",
-            "description": "The chromosome to digest (defaults to the currently loaded chromosome). Priority should be given to chromosome-position mode over direct sequence mode to avoid bloating LLM context."
+            "description": "The chromosome to digest (defaults to the currently loaded chromosome). Priority should be given to chromosome/filePath/constructId mode over direct sequence mode to avoid bloating LLM context."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Optional. Path to a local GenBank (.gb/.gbk/.genbank) or FASTA (.fa/.fasta/.fna) project file to digest directly without loading it into a browser tab. Circular topology is auto-detected from file metadata."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Optional. Persistent constructId returned by simulate_cloning or design_and_verify_cloning to digest. Circular topology is auto-detected from construct metadata."
           },
           "start": {
             "type": "integer",
