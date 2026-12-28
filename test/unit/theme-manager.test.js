@@ -93,4 +93,21 @@ describe('ThemeManager', () => {
     expect(macos.getAttribute('aria-pressed')).toBe('false');
     expect(dynamic.getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('ships complete macOS Light contrast, chrome, and load-order overrides', () => {
+    const macosCss = readFileSync('src/renderer/css/themes/macos.css', 'utf8');
+    expect(macosCss).toContain("[data-ui-style='macos'] .welcome-screen .welcome-drop-zone");
+    expect(macosCss).toContain("[data-ui-style='macos'] .welcome-screen .welcome-or-hint");
+    expect(macosCss).toContain("[data-ui-style='macos'] .btn-secondary");
+    expect(macosCss).toContain("[data-ui-style='macos'] #llmChatPanel .chat-actions .btn-secondary");
+
+    const hostHtml = readFileSync('src/renderer/workspace-host.html', 'utf8');
+    expect(hostHtml).toContain(":root[data-ui-style='macos']");
+
+    const chatHtml = readFileSync('src/renderer/workspace-chat.html', 'utf8');
+    expect(chatHtml.indexOf('css/workspace-chat.css')).toBeLessThan(chatHtml.indexOf('css/themes/macos.css'));
+
+    const sidebarCss = readFileSync('src/renderer/css/sidebar.css', 'utf8');
+    expect(sidebarCss).toContain('body.no-genome-loaded #sidebarSplitter');
+  });
 });

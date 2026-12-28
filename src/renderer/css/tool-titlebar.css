@@ -44,3 +44,15 @@ body.has-tool-titlebar {
 .tool-titlebar button:hover {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
+
+[data-ui-style='macos'] .tool-titlebar {
+  background: #ebebf0;
+  color: #1d1d1f;
+  border-bottom: 1px solid #d5d5dc;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-ui-style='macos'] .tool-titlebar button:hover {
+  background: rgba(0, 0, 0, 0.065);
+}
