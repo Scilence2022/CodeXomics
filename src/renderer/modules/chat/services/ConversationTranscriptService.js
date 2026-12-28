@@ -503,13 +503,50 @@ class ConversationTranscriptService {
     return messages.slice(ConversationTranscriptService.sessionStart(messages));
   }
 
+  formatSavedUserMessage(msg) {
+    const baseText = typeof msg?.message === 'string' ? msg.message.trim() : '';
+    const pastes = Array.isArray(msg?.metadata?.pastedTextAttachments)
+      ? msg.metadata.pastedTextAttachments.filter(
+          item => item && typeof item === 'object' && typeof item.textContent === 'string'
+        )
+      : [];
+    if (pastes.length === 0) {
+      return typeof msg?.message === 'string' ? msg.message : String(msg?.message ?? '');
+    }
+    const blocks = pastes.map(att => {
+      if (typeof this.chatManager?.formatPastedTextBlock === 'function') {
+        return this.chatManager.formatPastedTextBlock(att);
+      }
+      const sizeBytes = Number(att.size || 0);
+      const sizeLabel =
+        sizeBytes >= 1024 * 1024
+          ? `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
+          : sizeBytes >= 1024
+            ? `${(sizeBytes / 1024).toFixed(1)} KB`
+            : sizeBytes > 0
+              ? `${sizeBytes} B`
+              : '';
+      const attrs = [
+        `name="${String(att.name || 'Pasted text').replace(/"/g, '&quot;')}"`,
+        sizeLabel ? `size="${sizeLabel}"` : '',
+        Number.isFinite(att.lineCount) && att.lineCount > 0 ? `lines="${att.lineCount}"` : '',
+        att.truncated ? 'truncated="true"' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return `<pasted_text ${attrs}>\n${att.textContent}\n</pasted_text>`;
+    });
+    const lead = baseText || 'Please review the pasted text below.';
+    return `${lead}\n\n${blocks.join('\n\n')}`;
+  }
+
   appendSavedHistory(history, currentMessageId) {
     const config = this.chatManager.configManager;
     const previous = this.currentSessionMessages().filter(msg => !currentMessageId || msg.id !== currentMessageId);
     const memory = config.get('llm.conversationMemory', 10);
     for (const msg of previous.slice(-memory * 2)) {
       if (msg.sender === 'user') {
-        history.push({ role: 'user', content: msg.message });
+        history.push({ role: 'user', content: this.formatSavedUserMessage(msg) });
         if (!Array.isArray(msg.toolRounds)) continue;
         for (const round of msg.toolRounds) {
           history.push(...this.restoreToolRound(round));

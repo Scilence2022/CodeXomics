@@ -1550,6 +1550,29 @@ class ConfigManager {
       if (Array.isArray(extraMetadata.projectFileReferences) && extraMetadata.projectFileReferences.length) {
         metadata.projectFileReferences = extraMetadata.projectFileReferences;
       }
+      if (Array.isArray(extraMetadata.pastedTextAttachments) && extraMetadata.pastedTextAttachments.length) {
+        const sanitizedPastes = extraMetadata.pastedTextAttachments
+          .filter(item => item && typeof item === 'object' && typeof item.textContent === 'string')
+          .slice(0, 10)
+          .map(item => ({
+            ...(item.id ? { id: String(item.id) } : {}),
+            kind: 'pasted_text',
+            name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Pasted text',
+            downloadName:
+              typeof item.downloadName === 'string' && item.downloadName.trim()
+                ? item.downloadName.trim()
+                : 'pasted-text.txt',
+            mimeType: 'text/plain',
+            size: Number.isFinite(item.size) && item.size >= 0 ? item.size : 0,
+            ...(Number.isFinite(item.lineCount) && item.lineCount > 0 ? { lineCount: item.lineCount } : {}),
+            ...(Number.isFinite(item.charCount) && item.charCount > 0 ? { charCount: item.charCount } : {}),
+            textContent: item.textContent.slice(0, 120000),
+            ...(item.truncated ? { truncated: true } : {}),
+          }));
+        if (sanitizedPastes.length) {
+          metadata.pastedTextAttachments = sanitizedPastes;
+        }
+      }
       if (typeof extraMetadata.composerText === 'string') {
         metadata.composerText = extraMetadata.composerText;
       }
