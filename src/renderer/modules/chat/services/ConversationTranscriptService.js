@@ -419,6 +419,17 @@ class ConversationTranscriptService {
     return payload;
   }
 
+  failureEvidence(result) {
+    const diagnostic = result.diagnostic;
+    if (!['planning', 'simulation', 'verification'].includes(diagnostic?.phase)) {
+      return result.errorCode && diagnostic ? diagnostic : {};
+    }
+    return {
+      ...diagnostic,
+      evidenceNote: 'Report only observed failures. Distinguish later hypotheses from confirmed causes. An iteration limit is not an execution count.',
+    };
+  }
+
   buildToolResultMessage(result, trailingGuidance = '') {
     const limitUtf8Bytes = this.toolFeedbackLimitBytes(result?.tool);
     let body;
@@ -432,7 +443,8 @@ class ConversationTranscriptService {
               error: result.error || 'Unknown error',
               ...(result.sideEffectsOccurred === false ? { sideEffectsOccurred: false } : {}),
               ...(result.phase === 'input_validation' ? { phase: result.phase } : {}),
-              ...(result.errorCode ? { errorCode: result.errorCode, ...result.diagnostic } : {}),
+              ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+              ...this.failureEvidence(result),
             };
       let content = payload;
       if (trailingGuidance) {
@@ -695,7 +707,9 @@ class ConversationTranscriptService {
             const payload = this.chatManager.sanitizeResultForLLM(result.result, result.tool);
             return `${result.tool} partially completed: ${JSON.stringify(payload)}`;
           }
-          return `${result.tool} ${result.executionStatus || 'failed'}: ${result.error || 'Unknown error'}`;
+          const evidence = this.failureEvidence(result);
+          const detail = evidence.evidenceNote ? ' ' + JSON.stringify(evidence) : '';
+          return `${result.tool} ${result.executionStatus || 'failed'}: ${result.error || 'Unknown error'}${detail}`;
         });
         feedbackContent = `[Tool Execution Error]\n${errorMessages.join('; ')}`;
       } catch {
@@ -804,6 +818,12 @@ class ConversationTranscriptService {
     return true;
   }
 
+  createRecoveryMessage(content) {
+    const message = { role: 'user', content };
+    Object.defineProperty(message, '__codexomicsRecovery', { value: true });
+    return message;
+  }
+
   buildTranscriptGroups(conversationHistory = []) {
     const groups = [];
     for (let index = 0; index < conversationHistory.length; index++) {
@@ -818,6 +838,8 @@ class ConversationTranscriptService {
         // The loop appends a synthetic digest after the actual results. Keep
         // it in their exchange, including for the text-only fallback protocol.
         while (conversationHistory[end + 1]?.__codexomicsExecutionState) end++;
+        // A retry instruction must not displace the last tool exchange from protection.
+        while (conversationHistory[end + 1]?.__codexomicsRecovery) end++;
         groups.push({ start: index, end });
         index = end;
         continue;
@@ -828,13 +850,16 @@ class ConversationTranscriptService {
   }
 
   enforceConversationTokenBudget(conversationHistory, options = {}) {
-    const budget = options.contextTokenBudget ?? this.getConversationTokenBudget();
+    let budget = options.contextTokenBudget ?? this.getConversationTokenBudget();
     if (!budget || !Array.isArray(conversationHistory) || conversationHistory.length === 0) return null;
 
     const schemas = Array.isArray(options.tools) && options.tools.length ? JSON.stringify(options.tools) : '';
     const output = Number.isFinite(options.outputTokens) ? Math.max(0, options.outputTokens) : 0;
     const reserved = this.estimateTextTokens(schemas) + output;
     let used = this.estimateConversationTokens(conversationHistory) + reserved;
+    // A provider-reported overflow can mean our input estimate was low.
+    // Make space in older exchanges only, without changing the configured window.
+    if (options.contextExceeded) budget = Math.min(budget, reserved + Math.floor((used - reserved) * 0.8));
     if (used <= budget) return null;
 
     const originalMessage = options.originalMessage;

@@ -841,6 +841,26 @@ class CloningService {
 
   // --- design_and_verify_cloning (Autonomous Closed-Loop Tool: Single-Insert, Multi-Part, or SDM) ---
 
+  // A simulation exception is not evidence that verification ran. Keep
+  // exception bodies and repair data out of the model-facing failure message.
+  static failureFields(outcome) {
+    if (outcome.success) return {};
+    const phase = outcome.construct ? 'verification' : outcome.totalIterations === 0 ? 'planning' : 'simulation';
+    const codes = (outcome.verification?.diagnostics || [])
+      .filter(
+        item => item?.severity === 'fail' && typeof item.code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(item.code)
+      )
+      .map(item => item.code)
+      .slice(0, 8);
+    return {
+      phase,
+      errorCode: codes[0] || `${phase.toUpperCase()}_FAILED`,
+      error:
+        `Failed during ${phase}. ${codes.join(', ') || 'No diagnostic code reported.'}` +
+        (Number.isSafeInteger(outcome.totalIterations) ? ` Iterations performed: ${outcome.totalIterations}.` : ''),
+    };
+  }
+
   async designAndVerifyCloning(params = {}) {
     const { ClosedLoopRefiner, CloningProtocolGenerator, CloningStrategyPlanner } = this._getModules();
     const vectorRef =
@@ -969,6 +989,7 @@ class CloningService {
 
       return {
         success: oligoRes.success,
+        ...CloningService.failureFields(oligoRes),
         status: oligoRes.status,
         constructId: artifact?.constructId || null,
         sha256: artifact?.sha256 || null,
@@ -1070,6 +1091,7 @@ class CloningService {
 
       return {
         success: sdm.success,
+        ...CloningService.failureFields(sdm),
         status: sdm.status,
         constructId: artifact?.constructId || null,
         sha256: artifact?.sha256 || null,
@@ -1181,6 +1203,7 @@ class CloningService {
 
       return {
         success: multi.success,
+        ...CloningService.failureFields(multi),
         status: multi.status,
         constructId: artifact?.constructId || null,
         sha256: artifact?.sha256 || null,
@@ -1347,16 +1370,9 @@ class CloningService {
       });
     }
 
-    const failureSummary = !loopResult.success
-      ? (loopResult.verification?.diagnostics || [])
-          .filter(d => d.severity === 'fail')
-          .map(d => `${d.code}: ${d.message}`)
-          .join('; ') || `Verification did not pass (${loopResult.status}).`
-      : null;
-
     return {
       success: loopResult.success,
-      ...(failureSummary ? { error: failureSummary } : {}),
+      ...CloningService.failureFields(loopResult),
       status: loopResult.status,
       constructId: artifact?.constructId || null,
       sha256: artifact?.sha256 || null,

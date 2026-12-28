@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import fs from 'fs';
+import '../../src/shared/tool-result.js';
 import path from 'path';
 
 let SmartExecutor;
@@ -39,6 +40,18 @@ describe('SmartExecutor result normalization', () => {
     ]);
 
     expect(result).toMatchObject({ success: false, result: null, error: 'Selection failed' });
+  });
+
+  it.each(['executeParallel', 'executeSequential'])('keeps bounded diagnostics through %s', async mode => {
+    const executor = createExecutor(async () => ({
+      success: false, phase: 'verification', errorCode: 'CHECK_FAILED', totalIterations: 2,
+      verification: { diagnostics: [{ code: 'CHECK_FAILED', gate: 'G2_mock', severity: 'fail', message: 'private' }] },
+    }));
+    const [result] = await executor[mode]([{ tool_name: 'test_tool', parameters: {} }]);
+    expect(result.result).toBeNull();
+    expect(result.diagnostic).toEqual({
+      phase: 'verification', actualIterations: 2, diagnostics: [{ code: 'CHECK_FAILED', gate: 'G2_mock' }],
+    });
   });
 
   it('preserves failure metadata in parallel and sequential execution', async () => {

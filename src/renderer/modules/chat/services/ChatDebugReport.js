@@ -371,6 +371,9 @@ class ChatDebugReport {
           ', suppressed ' +
           count(round.suppressedCalls)
       );
+      if (round.answerChars != null || round.reasoningChars != null) {
+        lines.push('    Characters: answer ' + count(round.answerChars) + ', reasoning ' + count(round.reasoningChars));
+      }
       const activityEvents = Array.isArray(round.activityEvents) ? round.activityEvents.slice(-3) : [];
       for (const event of activityEvents) {
         switch (event?.kind) {
@@ -480,8 +483,20 @@ class ChatDebugReport {
           ', completion ' +
           count(attempt.usage?.completionTokens) +
           ', total ' +
-          count(attempt.usage?.totalTokens)
+          count(attempt.usage?.totalTokens) +
+          (attempt.usage?.reasoningTokens != null ? ', reasoning ' + count(attempt.usage.reasoningTokens) : '')
       );
+      if (attempt.outputTokens != null || attempt.recoveryMode) {
+        lines.push(
+          '    Request limits: context ' +
+            count(attempt.contextTokenBudget) +
+            ', output ' +
+            count(attempt.outputTokens) +
+            ', requested effort ' +
+            pick(attempt.reasoningEffort, ['default', 'off', 'low', 'medium', 'high']) +
+            (attempt.recoveryMode ? ', recovery ' + pick(attempt.recoveryMode, ['answer-only', 'resume']) : '')
+        );
+      }
     }
     const omittedAttempts =
       Number.isSafeInteger(receipt.omittedProviderAttempts) && receipt.omittedProviderAttempts > 0

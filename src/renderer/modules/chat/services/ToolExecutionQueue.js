@@ -550,14 +550,9 @@ class ToolExecutionQueue {
             : null,
           executionTime,
         };
-        if (explicitFailure && result.errorCode) toolResult.errorCode = result.errorCode;
-        if (explicitFailure && result.phase) toolResult.phase = result.phase;
-        if (explicitFailure && result.sideEffectsOccurred === false) toolResult.sideEffectsOccurred = false;
-        if (explicitFailure && result.phase === 'destination_validation') {
-          toolResult.diagnostic = {
-            phase: result.phase, resolvedPath: result.resolvedPath, sideEffectsOccurred: result.sideEffectsOccurred,
-            suggestedTools: result.suggestedTools, recoverable: result.recoverable,
-          };
+        if (explicitFailure) {
+          const protocol = (typeof window !== 'undefined' && window.ToolResult) || require('../../../../shared/tool-result');
+          Object.assign(toolResult, protocol.failureMetadata(result));
         }
         if (resolvedParameters) {
           // Preserve just the effective arguments of reference calls for benchmark scoring.

@@ -133,6 +133,8 @@ describe('local runtime receipt contract', () => {
       round: 103,
       responseObserved: true,
       responseWaitMs: 103,
+      answerChars: 12,
+      reasoningChars: 17,
       stopReason: 'length',
       acceptedCalls: 1,
       invalidCalls: 1,

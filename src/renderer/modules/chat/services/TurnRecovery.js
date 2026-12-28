@@ -1,4 +1,6 @@
 class TurnRecovery {
+  static MAX_TOTAL_REPAIRS = 4;
+
   static hasUnresolvedScopeBlock(chat, toolExecutionState) {
     const records = toolExecutionState?.records;
     if (!Array.isArray(records) || records.length === 0) return false;
@@ -194,6 +196,8 @@ class TurnRecovery {
   static isAppGeneratedNotice(message) {
     const text = String(message || '').trim();
     return (
+      text.startsWith('The model response was cut short') ||
+      text.startsWith('模型回复被截断') ||
       text.startsWith('I could not complete the requested action because the model repeatedly returned') ||
       text.startsWith('I did not run the tool calls that did not match the requested panel and position.') ||
       text.startsWith('The requested action was not carried out because the request was read as informational') ||
@@ -210,16 +214,91 @@ class TurnRecovery {
       text.startsWith('Sorry, I encountered an error. Please try again.')
     );
   }
+
+  static isRefusal(analysis) {
+    return (
+      analysis?.refusal ||
+      analysis?.isRefusal ||
+      /refusal|safety|content_filter|blocked|prohibited|recitation|blocklist|spii/i.test(analysis?.stopReason || '')
+    );
+  }
+
+  static isTruncated(analysis) {
+    return /^(?:length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete)$/i.test(
+      String(analysis?.stopReason || analysis?.finishReason || '').trim()
+    );
+  }
+
+  static truncationNotice(state, stopReason) {
+    const count = state?.records?.filter(record => record.status === 'success').length || 0;
+    const context = stopReason === 'model_context_window_exceeded';
+    const length = ['length', 'max_tokens', 'max_output_tokens'].includes(stopReason);
+    if (/\p{Script=Han}/u.test(state?.originalMessage || '')) {
+      return (
+        '模型回复被截断，' +
+        (context ? '上下文窗口不足。' : length ? '已达到生成长度限制。' : '未能生成完整答复。') +
+        (count ? `已有 ${count} 次工具调用报告成功，整体任务是否完成尚未确认。` : '')
+      );
+    }
+    return (
+      'The model response was cut short' +
+      (context
+        ? ' by the context window limit.'
+        : length
+          ? ' at the generation limit.'
+          : ' before a complete answer was available.') +
+      (count ? ` Successful tool calls reported: ${count}. Overall completion is unverified.` : '')
+    );
+  }
+
+  static recoverTruncation(chat, analysis, state, currentRound, maxRounds, requiresToolExecution) {
+    const stop = String(analysis.stopReason || analysis.finishReason)
+      .trim()
+      .toLowerCase();
+    const reason = `truncated model response (${stop})`;
+    const outstandingSteps = chat.getOutstandingRequestSteps(state);
+    // Never treat a clipped call as an answer, or an unrelated successful read
+    // as evidence of completion for an unrecognized action.
+    const hasCall =
+      analysis.toolCalls?.length ||
+      analysis.invalidToolCalls?.length ||
+      analysis.suppressedToolCalls?.length ||
+      analysis.hasToolCallIntent;
+    const answerOnly =
+      !hasCall &&
+      !outstandingSteps.length &&
+      (!requiresToolExecution ||
+        (chat.getSequentialActionRequirements(state.originalMessage).requirements.length > 0 &&
+          chat.hasSuccessfulExecutionForRequest(state))) &&
+      !(chat.benchmarkAutomationActive && chat.callOnlyTools?.size);
+    // A retry must change the request. Allow one per exchange and retain the
+    // turn-wide ceiling even when an intervening tool succeeds.
+    if (
+      currentRound >= maxRounds ||
+      state.truncationRetry ||
+      (state.totalProtocolRecoveryAttempts || 0) >= this.MAX_TOTAL_REPAIRS
+    ) {
+      return { action: 'fail', reason, outstandingSteps, finalResponse: this.truncationNotice(state, stop) };
+    }
+    state.totalProtocolRecoveryAttempts = (state.totalProtocolRecoveryAttempts || 0) + 1;
+    state.truncationRetry = { answerOnly, stop };
+    const prompt = answerOnly
+      ? 'Answer the original question directly in the user’s language in a few sentences. Use the available evidence. ' +
+        'Do not call tools, repeat actions or speculate. State any uncertainty.'
+      : 'The previous response was cut short. No call from that response ran. ' +
+        'Use the recorded results. Do not repeat completed actions. Return only the next necessary complete call, ' +
+        'or a concise final answer if nothing remains.' +
+        (outstandingSteps.length
+          ? ' Outstanding steps: ' + outstandingSteps.map(step => step.capability).join(', ')
+          : '');
+    return { action: 'retry', reason, prompt, outstandingSteps };
+  }
+
   static getModelTurnRecoveryDecision(chat, responseAnalysis, toolExecutionState, currentRound, maxRounds) {
-    const stopReason = String(responseAnalysis?.stopReason || '').toLowerCase();
+    const stopReason = String(responseAnalysis?.stopReason || '').trim().toLowerCase();
     const responseText = String(responseAnalysis?.text || '');
     const invalidToolCalls = responseAnalysis?.invalidToolCalls || [];
-    const refusal =
-      responseAnalysis?.refusal ||
-      responseAnalysis?.isRefusal ||
-      /refusal|safety|content_filter|blocked|prohibited|recitation|blocklist|spii/.test(stopReason);
-
-    if (refusal) {
+    if (this.isRefusal(responseAnalysis)) {
       return {
         action: 'fail',
         reason: 'provider refusal or safety stop',
@@ -230,10 +309,13 @@ class TurnRecovery {
 
     let reason = null;
     let missingAnswer = false;
+    // A clipped fragment that happens to look like a clarification cannot
+    // waive an action in the actual user request.
+    const intentText = this.isTruncated(responseAnalysis) ? '' : responseText;
     const requiresToolExecution =
       typeof chat.requestRequiresToolExecutionAnywhere === 'function'
-        ? chat.requestRequiresToolExecutionAnywhere(toolExecutionState?.originalMessage, responseText)
-        : chat.requestRequiresToolExecution(toolExecutionState?.originalMessage, responseText);
+        ? chat.requestRequiresToolExecutionAnywhere(toolExecutionState?.originalMessage, intentText)
+        : chat.requestRequiresToolExecution(toolExecutionState?.originalMessage, intentText);
     const hasSuppressedCalls = (responseAnalysis?.suppressedToolCalls || []).length > 0;
     const suppressedPlacementMismatch =
       hasSuppressedCalls &&
@@ -254,8 +336,8 @@ class TurnRecovery {
       this.hasUnresolvedScopeBlock(chat, toolExecutionState) &&
       this.isCleanCompletionStop(responseAnalysis) &&
       responseText.trim().length > 0;
-    if (/length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete/.test(stopReason)) {
-      reason = `truncated model response (${stopReason})`;
+    if (this.isTruncated(responseAnalysis)) {
+      return this.recoverTruncation(chat, responseAnalysis, toolExecutionState, currentRound, maxRounds, requiresToolExecution);
     } else if (stopReason === 'pause_turn') {
       reason = 'provider requested continuation';
     } else if (/malformed_function_call|unexpected_tool_call|tool_(?:use_)?error/.test(stopReason)) {
@@ -321,13 +403,12 @@ class TurnRecovery {
     // used to alternate repair, re-run, repair forever without either budget
     // running out, and the turn only ended when it hit the round cap or the clock.
     // The cumulative count is not cleared, so that alternation terminates.
-    const maxTotalRepairRounds = 4;
     const attemptedRepairs = toolExecutionState?.protocolRecoveryAttempts || 0;
     const totalAttemptedRepairs = toolExecutionState?.totalProtocolRecoveryAttempts || 0;
     if (
       currentRound >= maxRounds ||
       attemptedRepairs >= maxRepairRounds ||
-      totalAttemptedRepairs >= maxTotalRepairRounds
+      totalAttemptedRepairs >= this.MAX_TOTAL_REPAIRS
     ) {
       if (answerOnly) {
         return { action: 'report', reason: 'missing final answer after tool execution' };

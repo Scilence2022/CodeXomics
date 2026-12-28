@@ -359,6 +359,33 @@ const RequestLanguage = (() => {
     return action?.[0] || null;
   }
 
+  // Retrieval hints only. Neither a reference nor a continuation authorizes
+  // a tool call or carries a previous target into the current turn.
+  function isExplanation(value) {
+    const text = normalizeChinese(maskQuoted(value)).trim();
+    return (
+      /^(?:(?:请问|请解释(?:一下)?|解释一下)\s*)?(?:为什么|为何|怎么回事)|^(?:please\s+)?(?:why\b|explain\s+why\b)/i.test(
+        text
+      ) &&
+      !/(?:[,，。;；？?]|然后|并且?|接着|\bthen\b|\band\b)\s*(?:请|帮我|再|打开|执行|导出|保存|修改|创建|删除|运行|(?:please\s+)?(?:open|run|export|save|change|create|delete)\b)/i.test(
+        text
+      )
+    );
+  }
+
+  function isWorkflowContinuation(value) {
+    const text = normalizeChinese(maskQuoted(value)).trim();
+    if (text.length > 160 || isNegative(text) || /[?？]/.test(text)) return false;
+    return (
+      /^(?:请|帮我|请帮我)?(?:用|按|使用|沿用)(?:这|那|同一|相同|上次|之前).{0,24}?(?:方案|方法|流程|设置|参数).{0,16}?(?:构建|生成|创建|重做|再做|再跑|重新)/.test(
+        text
+      ) ||
+      /^(?:please\s+)?(?:(?:do|make|build|create|generate|run)\s+(?:it again|another one|(?:a\s+)?new version)\b|(?:use|using)\s+(?:this|that|the same|the previous)\s+(?:method|workflow|configuration|settings)\b)/i.test(
+        text
+      )
+    );
+  }
+
   function isInstructional(value) {
     const text = normalizeChinese(maskQuoted(value)).trim();
     return chineseInstruction.test(text) || foreignInstruction.test(text);
@@ -397,6 +424,8 @@ const RequestLanguage = (() => {
     mentionsGenomeFile,
     joinNewTabLoad,
     isInstructional,
+    isExplanation,
+    isWorkflowContinuation,
     isNegative,
     hasNonEnglishText,
     maskTranslationValues,
