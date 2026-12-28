@@ -771,13 +771,53 @@
   [data-ui-style] .header:not(.collapsed) {
     padding-inline: 8px;
   }
-  [data-ui-style] .header-center {
+  [data-ui-style] .header .header-center {
     margin-inline: 6px;
   }
-  [data-ui-style] :is(.header-center, .header-right) {
+  [data-ui-style] .header :is(.header-center, .header-right) {
     gap: 3px;
   }
-  [data-ui-style] .header .btn {
+  [data-ui-style] .header button.btn {
     padding-inline: 6px;
+  }
+}
+
+/* The docked AI panel can leave only 440px for the genome renderer. */
+@media (max-width: 675px) {
+  [data-ui-style] .header:not(.collapsed) {
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    row-gap: 6px;
+  }
+
+  [data-ui-style] .header .app-name {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+  }
+
+  [data-ui-style] .header .header-center {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  [data-ui-style] .header-center :is(.search-container, .position-container) {
+    flex: 1;
+  }
+
+  [data-ui-style] .header-center :is(.search-input, .position-input) {
+    width: 100%;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+
+  [data-ui-style] .header-center .search-container {
+    flex-grow: 1.15;
+  }
+
+  [data-ui-style] .header .app-title {
+    font-size: 15px;
   }
 }
