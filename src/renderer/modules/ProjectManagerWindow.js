@@ -27,6 +27,8 @@ class ProjectManagerWindow {
     this.viewMode = 'grid'; // For compatibility
     this.listColumnWidths = this.loadListColumnWidths();
     this.listColumnJustResized = false;
+    this.detailsColumnWidths = this.loadDetailsColumnWidths();
+    this.detailsColumnJustResized = false;
 
     // Enhanced project management features
     this.fileRelationships = new Map(); // Track file relationships
@@ -86,6 +88,7 @@ class ProjectManagerWindow {
     this.initializeSidebarSplitter();
     this.initializeDetailsSplitter();
     this.initializeListColumnResizers();
+    this.initializeDetailsColumnResizers();
     this.restoreDetailsSectionStates();
 
     // A virtual grid needs new column sizes after resizing either pane.
@@ -267,7 +270,7 @@ class ProjectManagerWindow {
       if (event.button !== 0 || !this.currentProject) return;
       if (
         event.target.closest?.(
-          '[data-file-id], [data-project-folder-drop], button, input, select, a, th, .file-list-header, .list-col-resizer, .empty-state'
+          '[data-file-id], [data-project-folder-drop], button, input, select, a, th, .file-list-header, .list-col-resizer, .details-col-resizer, .empty-state'
         )
       ) {
         return;
@@ -1298,10 +1301,19 @@ class ProjectManagerWindow {
   }
 
   fileBadge(file) {
-    const type = this.fileTypes[this.detectFileType(file.name)];
+    if (typeof ProjectUtils?.getFileIconMeta === 'function') {
+      const meta = ProjectUtils.getFileIconMeta(file);
+      const safeType = ProjectUtils.escapeHtml(meta.type);
+      const safeTitle = ProjectUtils.escapeHtml(meta.title);
+      const safeLabel = ProjectUtils.escapeHtml(meta.label);
+      return `<span class="file-icon-small file-type-${safeType}${meta.missing ? ' is-missing' : ''}" style="--file-color: ${meta.color}" title="${safeTitle}"><i class="${meta.iconClass}" aria-hidden="true"></i><span class="file-badge-label">${safeLabel}</span></span>`;
+    }
+    const type = this.fileTypes?.[this.detectFileType(file.name)];
     const missing = file.fileExists === false;
     const color = missing ? 'var(--pm-danger)' : type?.color || 'var(--pm-text-secondary)';
-    return `<span class="file-icon-small" style="--file-color: ${color}">${missing ? '!' : type?.icon || 'FILE'}</span>`;
+    const iconClass = missing ? 'fa-solid fa-triangle-exclamation' : type?.faIcon || 'fa-regular fa-file';
+    const label = missing ? '!' : type?.icon || 'FILE';
+    return `<span class="file-icon-small" style="--file-color: ${color}"><i class="${iconClass}" aria-hidden="true"></i><span class="file-badge-label">${label}</span></span>`;
   }
 
   fileActions(safeFileIdJs, missing) {
@@ -3220,7 +3232,7 @@ class ProjectManagerWindow {
    */
   getListColumnSpecs() {
     return {
-      badge: { defaultWidth: 44, min: 31, max: 160, label: 'Type' },
+      badge: { defaultWidth: 58, min: 36, max: 160, label: 'Type' },
       name: { defaultWidth: null, fallbackMin: 160, min: 120, max: 1200, label: 'Name' },
       size: { defaultWidth: 84, min: 56, max: 360, label: 'File Size' },
       modified: { defaultWidth: 100, min: 72, max: 360, label: 'Modified' },
@@ -3597,6 +3609,272 @@ class ProjectManagerWindow {
   }
 
   /**
+   * Column width definitions for Project Manager Details View.
+   */
+  getDetailsColumnSpecs() {
+    return {
+      badge: { defaultWidth: 64, min: 38, max: 160, label: 'Icon' },
+      name: { defaultWidth: null, fallbackMin: 180, min: 120, max: 1200, label: 'Name' },
+      type: { defaultWidth: 82, min: 56, max: 320, label: 'Type' },
+      size: { defaultWidth: 82, min: 56, max: 360, label: 'File Size' },
+      modified: { defaultWidth: 106, min: 72, max: 360, label: 'Modified' },
+      actions: { defaultWidth: 106, min: 68, max: 240, label: 'Actions' },
+    };
+  }
+
+  clampDetailsColumnWidth(colKey, width) {
+    const spec = this.getDetailsColumnSpecs()[colKey];
+    if (!spec) return null;
+    const numeric = Number(width);
+    if (!Number.isFinite(numeric)) return spec.defaultWidth;
+    return Math.round(Math.min(spec.max, Math.max(spec.min, numeric)));
+  }
+
+  loadDetailsColumnWidths() {
+    const specs = this.getDetailsColumnSpecs();
+    const widths = {};
+    if (typeof localStorage === 'undefined') return widths;
+    try {
+      const raw = localStorage.getItem('projectManager_detailsColumnWidths');
+      if (!raw) return widths;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return widths;
+      for (const key of Object.keys(specs)) {
+        if (parsed[key] === null || parsed[key] === undefined) continue;
+        const clamped = this.clampDetailsColumnWidth(key, parsed[key]);
+        if (Number.isFinite(clamped)) {
+          widths[key] = clamped;
+        }
+      }
+    } catch {
+      // Ignore malformed persisted column widths
+    }
+    return widths;
+  }
+
+  saveDetailsColumnWidths() {
+    if (typeof localStorage === 'undefined') return;
+    const entries = Object.entries(this.detailsColumnWidths || {}).filter(([, value]) => Number.isFinite(value));
+    if (!entries.length) {
+      localStorage.removeItem('projectManager_detailsColumnWidths');
+      return;
+    }
+    localStorage.setItem('projectManager_detailsColumnWidths', JSON.stringify(Object.fromEntries(entries)));
+  }
+
+  setDetailsColumnWidth(colKey, width, persist = true) {
+    const clamped = this.clampDetailsColumnWidth(colKey, width);
+    if (!Number.isFinite(clamped)) return null;
+    if (!this.detailsColumnWidths) this.detailsColumnWidths = {};
+    this.detailsColumnWidths[colKey] = clamped;
+    this.applyDetailsColumnWidths();
+    if (persist) this.saveDetailsColumnWidths();
+    return clamped;
+  }
+
+  resetDetailsColumnWidth(colKey, persist = true) {
+    if (this.detailsColumnWidths && Object.prototype.hasOwnProperty.call(this.detailsColumnWidths, colKey)) {
+      delete this.detailsColumnWidths[colKey];
+    }
+    this.applyDetailsColumnWidths();
+    if (persist) this.saveDetailsColumnWidths();
+  }
+
+  applyDetailsColumnWidths() {
+    const fileDetails = document.getElementById('fileDetails');
+    if (!fileDetails) return;
+    const table = fileDetails.querySelector('.file-details-table');
+    if (!table) return;
+
+    const specs = this.getDetailsColumnSpecs();
+    const widths = this.detailsColumnWidths || {};
+
+    const checkWidth = 34;
+    const badgeWidth = Number.isFinite(widths.badge) ? widths.badge : specs.badge.defaultWidth;
+    const nameWidth = Number.isFinite(widths.name) ? widths.name : null;
+    const typeWidth = Number.isFinite(widths.type) ? widths.type : specs.type.defaultWidth;
+    const sizeWidth = Number.isFinite(widths.size) ? widths.size : specs.size.defaultWidth;
+    const modifiedWidth = Number.isFinite(widths.modified) ? widths.modified : specs.modified.defaultWidth;
+    const actionsWidth = Number.isFinite(widths.actions) ? widths.actions : specs.actions.defaultWidth;
+
+    const colMap = {
+      check: `${checkWidth}px`,
+      badge: `${badgeWidth}px`,
+      name: nameWidth ? `${nameWidth}px` : '',
+      type: `${typeWidth}px`,
+      size: `${sizeWidth}px`,
+      modified: `${modifiedWidth}px`,
+      actions: `${actionsWidth}px`,
+    };
+
+    table.querySelectorAll('col[data-details-col]').forEach(col => {
+      const key = col.dataset.detailsCol;
+      if (key && Object.prototype.hasOwnProperty.call(colMap, key)) {
+        col.style.width = colMap[key];
+      }
+    });
+
+    const totalMinWidth =
+      checkWidth +
+      badgeWidth +
+      (nameWidth || specs.name.fallbackMin) +
+      typeWidth +
+      sizeWidth +
+      modifiedWidth +
+      actionsWidth;
+
+    if (nameWidth) {
+      table.style.width = `${totalMinWidth}px`;
+      table.style.minWidth = `${totalMinWidth}px`;
+    } else {
+      table.style.width = '100%';
+      table.style.minWidth = `${Math.max(580, totalMinWidth)}px`;
+    }
+
+    const resolvedValues = {
+      badge: badgeWidth,
+      name: nameWidth || specs.name.fallbackMin,
+      type: typeWidth,
+      size: sizeWidth,
+      modified: modifiedWidth,
+      actions: actionsWidth,
+    };
+    table.querySelectorAll('.details-col-resizer[data-resize-col]').forEach(resizer => {
+      const colKey = resizer.dataset.resizeCol;
+      if (colKey && Number.isFinite(resolvedValues[colKey])) {
+        resizer.setAttribute('aria-valuenow', String(resolvedValues[colKey]));
+      }
+    });
+  }
+
+  handleDetailsHeaderSort(column) {
+    if (this.detailsColumnJustResized) {
+      this.detailsColumnJustResized = false;
+      return;
+    }
+    this.sortByColumn(column);
+  }
+
+  initializeDetailsColumnResizers() {
+    const fileDetails = document.getElementById('fileDetails');
+    if (!fileDetails || fileDetails.dataset.detailsResizeBound === '1') return;
+    fileDetails.dataset.detailsResizeBound = '1';
+
+    const specs = this.getDetailsColumnSpecs();
+    const getClientX = event =>
+      typeof event.clientX === 'number' ? event.clientX : (event.touches?.[0]?.clientX ?? 0);
+
+    const startColumnResize = event => {
+      const resizer = event.target?.closest?.('.details-col-resizer[data-resize-col]');
+      if (!resizer) return;
+      if (event.type === 'mousedown' && event.button !== 0) return;
+
+      const colKey = resizer.dataset.resizeCol;
+      const spec = specs[colKey];
+      if (!spec) return;
+
+      const headerCell = resizer.closest('th');
+      const measuredWidth =
+        headerCell?.getBoundingClientRect?.().width ||
+        headerCell?.offsetWidth ||
+        this.detailsColumnWidths?.[colKey] ||
+        spec.defaultWidth ||
+        spec.fallbackMin ||
+        180;
+
+      const startX = getClientX(event);
+      const startWidth = Math.round(measuredWidth);
+      let moved = false;
+
+      resizer.classList.add('active');
+      fileDetails.classList.add('is-resizing-columns');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+      event.preventDefault();
+      event.stopPropagation();
+
+      const onMove = moveEvent => {
+        const deltaX = getClientX(moveEvent) - startX;
+        if (Math.abs(deltaX) > 0) moved = true;
+        this.setDetailsColumnWidth(colKey, startWidth + deltaX, false);
+        moveEvent.preventDefault();
+      };
+
+      const onEnd = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onEnd);
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('touchend', onEnd);
+
+        resizer.classList.remove('active');
+        fileDetails.classList.remove('is-resizing-columns');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+
+        if (moved) {
+          this.saveDetailsColumnWidths();
+          this.detailsColumnJustResized = true;
+          setTimeout(() => {
+            this.detailsColumnJustResized = false;
+          }, 0);
+        }
+      };
+
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onEnd);
+      document.addEventListener('touchmove', onMove, { passive: false });
+      document.addEventListener('touchend', onEnd);
+    };
+
+    fileDetails.addEventListener('mousedown', startColumnResize);
+    fileDetails.addEventListener('touchstart', startColumnResize, { passive: false });
+
+    fileDetails.addEventListener('click', event => {
+      if (event.target?.closest?.('.details-col-resizer')) {
+        event.stopPropagation();
+      }
+    });
+
+    fileDetails.addEventListener('dblclick', event => {
+      const resizer = event.target?.closest?.('.details-col-resizer[data-resize-col]');
+      if (!resizer) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.resetDetailsColumnWidth(resizer.dataset.resizeCol, true);
+    });
+
+    fileDetails.addEventListener('keydown', event => {
+      const resizer = event.target?.closest?.('.details-col-resizer[data-resize-col]');
+      if (!resizer) return;
+      const colKey = resizer.dataset.resizeCol;
+      const spec = specs[colKey];
+      if (!spec) return;
+
+      const step = event.shiftKey ? 24 : 12;
+      if (event.key === 'Home') {
+        event.preventDefault();
+        this.resetDetailsColumnWidth(colKey, true);
+        return;
+      }
+
+      let delta = 0;
+      if (event.key === 'ArrowRight') delta = step;
+      else if (event.key === 'ArrowLeft') delta = -step;
+      else return;
+
+      event.preventDefault();
+      const headerCell = resizer.closest('th');
+      const currentWidth =
+        this.detailsColumnWidths?.[colKey] ||
+        Math.round(headerCell?.getBoundingClientRect?.().width || headerCell?.offsetWidth || 0) ||
+        spec.defaultWidth ||
+        spec.fallbackMin ||
+        180;
+      this.setDetailsColumnWidth(colKey, currentWidth + delta, true);
+    });
+  }
+
+  /**
    * Render files in details view
    */
   renderFileDetails() {
@@ -3611,15 +3889,39 @@ class ProjectManagerWindow {
     if (!filteredFiles.length) return this.renderEmptyFolder(fileDetails);
 
     const allSelected = filteredFiles.length > 0 && filteredFiles.every(file => this.selectedFiles?.has(file.id));
+    const specs = this.getDetailsColumnSpecs();
     const ariaSort = col => {
       const normalized = this.sortBy === 'date' ? 'modified' : this.sortBy || 'name';
       if (normalized !== col) return 'none';
       return this.sortDirection === 'desc' ? 'descending' : 'ascending';
     };
+    const renderResizer = colKey => {
+      const spec = specs[colKey];
+      const currentVal = this.detailsColumnWidths?.[colKey] || spec.defaultWidth || spec.fallbackMin;
+      return `<span class="details-col-resizer"
+                    role="separator"
+                    tabindex="0"
+                    aria-orientation="vertical"
+                    aria-label="Resize ${spec.label} column"
+                    aria-valuemin="${spec.min}"
+                    aria-valuemax="${spec.max}"
+                    aria-valuenow="${currentVal}"
+                    title="Drag to resize column (double-click to reset)"
+                    data-resize-col="${colKey}"></span>`;
+    };
 
     let html = `
             <div class="file-details-table-container">
                 <table class="file-details-table">
+                    <colgroup>
+                        <col data-details-col="check" style="width: 34px" />
+                        <col data-details-col="badge" />
+                        <col data-details-col="name" />
+                        <col data-details-col="type" />
+                        <col data-details-col="size" />
+                        <col data-details-col="modified" />
+                        <col data-details-col="actions" />
+                    </colgroup>
                     <thead>
                         <tr>
                             <th>
@@ -3628,12 +3930,27 @@ class ProjectManagerWindow {
                                      aria-label="Select all visible files"
                                      onchange="projectManagerWindow.toggleSelectAllVisible(this.checked)" />
                             </th>
-                            <th></th>
-                            <th class="sortable" aria-sort="${ariaSort('name')}" onclick="projectManagerWindow.sortByColumn('name')"><span data-i18n-copy>Name</span>${this.renderSortChevron('name')}</th>
-                            <th class="sortable" aria-sort="${ariaSort('type')}" onclick="projectManagerWindow.sortByColumn('type')"><span data-i18n-copy>Type</span>${this.renderSortChevron('type')}</th>
-                            <th class="sortable" aria-sort="${ariaSort('size')}" onclick="projectManagerWindow.sortByColumn('size')"><span data-i18n-copy>File Size</span>${this.renderSortChevron('size')}</th>
-                            <th class="sortable" aria-sort="${ariaSort('modified')}" onclick="projectManagerWindow.sortByColumn('modified')"><span data-i18n-copy>Modified</span>${this.renderSortChevron('modified')}</th>
-                            <th data-i18n-copy>Actions</th>
+                            <th data-details-col="badge">${renderResizer('badge')}</th>
+                            <th class="sortable" data-details-col="name" aria-sort="${ariaSort('name')}" onclick="projectManagerWindow.handleDetailsHeaderSort('name')">
+                              <span class="details-th-content"><span data-i18n-copy>Name</span>${this.renderSortChevron('name')}</span>
+                              ${renderResizer('name')}
+                            </th>
+                            <th class="sortable" data-details-col="type" aria-sort="${ariaSort('type')}" onclick="projectManagerWindow.handleDetailsHeaderSort('type')">
+                              <span class="details-th-content"><span data-i18n-copy>Type</span>${this.renderSortChevron('type')}</span>
+                              ${renderResizer('type')}
+                            </th>
+                            <th class="sortable" data-details-col="size" aria-sort="${ariaSort('size')}" onclick="projectManagerWindow.handleDetailsHeaderSort('size')">
+                              <span class="details-th-content"><span data-i18n-copy>File Size</span>${this.renderSortChevron('size')}</span>
+                              ${renderResizer('size')}
+                            </th>
+                            <th class="sortable" data-details-col="modified" aria-sort="${ariaSort('modified')}" onclick="projectManagerWindow.handleDetailsHeaderSort('modified')">
+                              <span class="details-th-content"><span data-i18n-copy>Modified</span>${this.renderSortChevron('modified')}</span>
+                              ${renderResizer('modified')}
+                            </th>
+                            <th data-details-col="actions">
+                              <span class="details-th-content"><span data-i18n-copy>Actions</span></span>
+                              ${renderResizer('actions')}
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -3710,6 +4027,8 @@ class ProjectManagerWindow {
         `;
 
     fileDetails.innerHTML = html;
+    this.initializeDetailsColumnResizers();
+    this.applyDetailsColumnWidths();
     this.updateFileCountDisplay(filteredFiles.length);
   }
 

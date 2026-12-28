@@ -115,28 +115,166 @@
    * `detectFileType` — omitting them used to silently break type detection.
    */
   const FILE_TYPES = {
-    fasta: { icon: 'FA', color: '#28a745', extensions: ['.fasta', '.fa', '.fas', '.fna', '.ffn'] },
-    genbank: { icon: 'GB', color: '#17a2b8', extensions: ['.gb', '.gbk', '.gbff', '.genbank'] },
-    gff: { icon: 'GFF', color: '#007bff', extensions: ['.gff', '.gff3', '.gtf'] },
-    bed: { icon: 'BED', color: '#fd7e14', extensions: ['.bed'] },
-    vcf: { icon: 'VCF', color: '#6f42c1', extensions: ['.vcf', '.bcf'] },
-    sam: { icon: 'SAM', color: '#e83e8c', extensions: ['.sam'] },
-    bam: { icon: 'BAM', color: '#dc3545', extensions: ['.bam', '.cram'] },
-    fastq: { icon: 'FQ', color: '#20c997', extensions: ['.fastq', '.fq'] },
+    fasta: {
+      icon: 'FA',
+      faIcon: 'fa-solid fa-dna',
+      title: 'FASTA Sequence',
+      color: '#28a745',
+      extensions: ['.fasta', '.fa', '.fas', '.fna', '.ffn'],
+    },
+    genbank: {
+      icon: 'GB',
+      faIcon: 'fa-solid fa-dna',
+      title: 'GenBank Annotated Sequence',
+      color: '#17a2b8',
+      extensions: ['.gb', '.gbk', '.gbff', '.genbank'],
+    },
+    gff: {
+      icon: 'GFF',
+      faIcon: 'fa-solid fa-tags',
+      title: 'GFF / GTF Annotation',
+      color: '#007bff',
+      extensions: ['.gff', '.gff3', '.gtf'],
+    },
+    bed: {
+      icon: 'BED',
+      faIcon: 'fa-solid fa-sliders',
+      title: 'BED Genomic Intervals',
+      color: '#fd7e14',
+      extensions: ['.bed'],
+    },
+    vcf: {
+      icon: 'VCF',
+      faIcon: 'fa-solid fa-code-branch',
+      title: 'VCF / BCF Variants',
+      color: '#6f42c1',
+      extensions: ['.vcf', '.bcf'],
+    },
+    sam: {
+      icon: 'SAM',
+      faIcon: 'fa-solid fa-bars-staggered',
+      title: 'SAM Alignment',
+      color: '#e83e8c',
+      extensions: ['.sam'],
+    },
+    bam: {
+      icon: 'BAM',
+      faIcon: 'fa-solid fa-bars-staggered',
+      title: 'BAM / CRAM Alignment',
+      color: '#dc3545',
+      extensions: ['.bam', '.cram'],
+    },
+    fastq: {
+      icon: 'FQ',
+      faIcon: 'fa-solid fa-wave-square',
+      title: 'FASTQ Sequencing Reads',
+      color: '#20c997',
+      extensions: ['.fastq', '.fq'],
+    },
     wig: {
       icon: 'WIG',
+      faIcon: 'fa-solid fa-chart-area',
+      title: 'WIG / BigWig Signal Track',
       color: '#6610f2',
       extensions: ['.wig', '.bw', '.bigwig', '.bedgraph', '.bdg', '.bedgraph.gz', '.bdg.gz'],
     },
-    txt: { icon: 'TXT', color: '#6c757d', extensions: ['.txt', '.md'] },
-    csv: { icon: 'CSV', color: '#198754', extensions: ['.csv'] },
-    tsv: { icon: 'TSV', color: '#198754', extensions: ['.tsv', '.tab'] },
-    json: { icon: 'JS', color: '#ffc107', extensions: ['.json'] },
-    xml: { icon: 'XML', color: '#0d6efd', extensions: ['.xml'] },
-    html: { icon: 'HTM', color: '#fd7e14', extensions: ['.html', '.htm'] },
-    pdf: { icon: 'PDF', color: '#dc3545', extensions: ['.pdf'] },
-    log: { icon: 'LOG', color: '#6c757d', extensions: ['.log'] },
+    txt: {
+      icon: 'TXT',
+      faIcon: 'fa-regular fa-file-lines',
+      title: 'Text / Markdown Document',
+      color: '#6c757d',
+      extensions: ['.txt', '.md'],
+    },
+    csv: {
+      icon: 'CSV',
+      faIcon: 'fa-solid fa-table',
+      title: 'CSV Table',
+      color: '#198754',
+      extensions: ['.csv'],
+    },
+    tsv: {
+      icon: 'TSV',
+      faIcon: 'fa-solid fa-table-columns',
+      title: 'TSV Table',
+      color: '#198754',
+      extensions: ['.tsv', '.tab'],
+    },
+    json: {
+      icon: 'JSON',
+      faIcon: 'fa-solid fa-file-code',
+      title: 'JSON Data',
+      color: '#d97706',
+      extensions: ['.json'],
+    },
+    xml: {
+      icon: 'XML',
+      faIcon: 'fa-solid fa-file-code',
+      title: 'XML Document',
+      color: '#0d6efd',
+      extensions: ['.xml'],
+    },
+    html: {
+      icon: 'HTM',
+      faIcon: 'fa-solid fa-file-code',
+      title: 'HTML Document',
+      color: '#fd7e14',
+      extensions: ['.html', '.htm'],
+    },
+    pdf: {
+      icon: 'PDF',
+      faIcon: 'fa-regular fa-file-pdf',
+      title: 'PDF Document',
+      color: '#dc3545',
+      extensions: ['.pdf'],
+    },
+    log: {
+      icon: 'LOG',
+      faIcon: 'fa-solid fa-terminal',
+      title: 'Log File',
+      color: '#6c757d',
+      extensions: ['.log'],
+    },
   };
+
+  /**
+   * Resolve professional icon class, short label, color, and tooltip title for a project file.
+   */
+  function getFileIconMeta(file) {
+    const fileName = typeof file === 'string' ? file : file?.name || '';
+    const type = detectFileType(fileName);
+    const config = FILE_TYPES[type];
+    const missing = typeof file === 'object' && file !== null && file.fileExists === false;
+    if (missing) {
+      return {
+        type,
+        iconClass: 'fa-solid fa-triangle-exclamation',
+        label: '!',
+        color: 'var(--pm-danger)',
+        title: 'File missing on disk',
+        missing: true,
+      };
+    }
+
+    const folderRoot =
+      typeof file === 'object' && Array.isArray(file?.folder) && file.folder.length > 0
+        ? String(file.folder[0] || '').toLowerCase()
+        : '';
+    const isPlasmidSequence = folderRoot === 'plasmids' && (type === 'genbank' || type === 'fasta');
+    const isMarkdown = type === 'txt' && getExtension(fileName) === '.md';
+
+    return {
+      type,
+      iconClass: isPlasmidSequence ? 'fa-solid fa-circle-notch' : config?.faIcon || 'fa-regular fa-file',
+      label: isMarkdown ? 'MD' : config?.icon || 'FILE',
+      color: config?.color || 'var(--pm-text-secondary)',
+      title: isPlasmidSequence
+        ? 'Plasmid Construct'
+        : isMarkdown
+          ? 'Markdown Document'
+          : config?.title || 'Project File',
+      missing: false,
+    };
+  }
 
   /** Paired-end read token pairs, forward token first. */
   const PAIRED_READ_TOKENS = [
@@ -388,6 +526,7 @@
     missingStandardFolders,
     isExplicitCategoryFolder,
     FILE_TYPES,
+    getFileIconMeta,
     PAIRED_READ_TOKENS,
     getExtension,
     detectFileType,

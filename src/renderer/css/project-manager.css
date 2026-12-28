@@ -835,25 +835,53 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
   background: var(--pm-tint);
 }
 .file-icon-small {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   font-weight: 650;
-  font-size: 10px;
-  width: 31px;
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  min-width: 34px;
+  max-width: 100%;
   height: 23px;
+  padding: 0 6px;
   flex-shrink: 0;
   border-radius: 6px;
-  color: color-mix(in srgb, var(--file-color) 56%, var(--pm-text));
+  border: 1px solid color-mix(in srgb, var(--file-color) 24%, transparent);
+  color: color-mix(in srgb, var(--file-color) 62%, var(--pm-text));
   background: color-mix(in srgb, var(--file-color) 12%, var(--pm-surface));
+  overflow: hidden;
+  white-space: nowrap;
+}
+.file-icon-small i {
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.file-icon-small .file-badge-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .file-card .file-icon-small {
-  font-size: 11px;
-  width: 36px;
-  height: 29px;
+  font-size: 10.5px;
+  min-width: 44px;
+  height: 28px;
+  padding: 0 8px;
+  gap: 5px;
+}
+.file-card .file-icon-small i {
+  font-size: 12px;
 }
 .file .file-icon-small {
   height: min(20px, var(--row));
+  min-width: 28px;
+  padding: 0 5px;
+  gap: 3px;
+  font-size: 9px;
   margin-left: 10px;
+}
+.file .file-icon-small i {
+  font-size: 10px;
 }
 .file-name {
   font-weight: 500;
@@ -885,7 +913,7 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
   color: var(--pm-danger);
 }
 .file-list {
-  --list-col-badge: 44px;
+  --list-col-badge: 58px;
   --list-col-name: minmax(160px, 1fr);
   --list-col-size: 84px;
   --list-col-modified: 100px;
@@ -899,7 +927,7 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
   align-items: center;
   grid-template-columns:
     15px
-    var(--list-col-badge, 44px)
+    var(--list-col-badge, 58px)
     var(--list-col-name, minmax(160px, 1fr))
     var(--list-col-size, 84px)
     var(--list-col-modified, 100px)
@@ -1021,12 +1049,72 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
   border-bottom: 1px solid var(--pm-border);
   white-space: nowrap;
 }
+.file-details-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .file-details-table th {
   background: var(--pm-bg-light);
   font-weight: 500;
   position: sticky;
   top: 0;
   z-index: 1;
+}
+.file-details-table th[data-details-col] {
+  padding-right: 12px;
+}
+.details-th-content {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.details-th-content > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.details-col-resizer {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.details-col-resizer::after {
+  content: '';
+  width: 2px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--pm-border-strong);
+  opacity: 0.45;
+  transition:
+    opacity 0.12s ease,
+    height 0.12s ease,
+    background-color 0.12s ease;
+}
+.details-col-resizer:is(:hover, .active, :focus-visible)::after {
+  opacity: 1;
+  height: 18px;
+  background: var(--pm-active);
+}
+.details-col-resizer:focus-visible {
+  outline: none;
+}
+.file-details.is-resizing-columns,
+.file-details.is-resizing-columns * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 .file-details-table th.sortable {
   cursor: pointer;
@@ -1039,20 +1127,7 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
   margin-left: 5px;
   font-size: 10px;
   color: var(--pm-accent);
-}
-.file-details-table th:first-child {
-  width: 34px;
-}
-.file-details-table th:nth-child(2) {
-  width: 45px;
-}
-.file-details-table th:nth-child(4),
-.file-details-table th:nth-child(5) {
-  width: 82px;
-}
-.file-details-table th:nth-child(6),
-.file-details-table th:last-child {
-  width: 106px;
+  flex-shrink: 0;
 }
 .file-details-table .details-master-check {
   width: 15px;
