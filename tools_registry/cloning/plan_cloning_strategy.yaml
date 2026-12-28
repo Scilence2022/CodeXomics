@@ -1,6 +1,6 @@
 name: plan_cloning_strategy
 version: '1.0.0'
-description: 'Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, NEBuilder HiFi / Gibson seamless assembly, and Golden Gate Type IIS assembly). Profiles unique vector cutters, MCS cluster, essential backbone markers, and internal insert cut sites.'
+description: 'Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, seamless assembly such as NEBuilder HiFi / Gibson / In-Fusion / ClonExpress, Golden Gate Type IIS assembly, and Gateway when applicable). Profiles unique vector cutters, MCS cluster, essential backbone markers, internal insert cut sites, and honors user-referenced (`@`) or explicit protocol IDs.'
 category: cloning
 subcategory: planning
 execution_type: client
@@ -60,10 +60,27 @@ parameters:
       type: array
       items:
         type: string
-      description: 'Optional subset of methods to evaluate.'
+      description: 'Optional subset of methods to evaluate (e.g., restriction_insertion, nebuilder, gibson, in_fusion, golden_gate, gateway_bp, gateway_lr).'
     insertionSite:
       type: integer
       description: 'Optional 1-based insertion site coordinate in the vector.'
+    protocolIds:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols). Cloning-method protocols (assembly, restriction digest, etc.) pin strategy ranking for this call without changing the active lab preset.'
+    protocolPreset:
+      type: string
+      description: 'Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast).'
+    pcrProtocolId:
+      type: string
+      description: 'Optional PCR polymerase protocol ID override.'
+    assemblyProtocolId:
+      type: string
+      description: 'Optional assembly kit protocol ID override (pins strategy ranking to that kit method, e.g., Golden Gate, Gibson, In-Fusion, NEBuilder, ClonExpress, Gateway).'
+    digestProtocolId:
+      type: string
+      description: 'Optional restriction digest/ligation protocol ID override (pins restriction_insertion when no assembly protocol is pinned).'
   required: []
 sample_usages:
   - user_query: 'Recommend the best cloning strategy to insert gfp into the loaded plasmid'

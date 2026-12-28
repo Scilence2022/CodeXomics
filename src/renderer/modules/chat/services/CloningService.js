@@ -75,15 +75,24 @@ class CloningService {
   async _resolveProtocols(params = {}, { method = null, partCount = 1 } = {}) {
     const protoSvc = this.chatManager?.services?.protocol;
     if (!protoSvc || typeof protoSvc.resolveDesignProtocols !== 'function') return null;
+    const turnRefs =
+      Array.isArray(params.referencedProtocolIds) && params.referencedProtocolIds.length
+        ? params.referencedProtocolIds
+        : !this.chatManager?.isBenchmarkMode?.() && Array.isArray(this.chatManager?.activeTurnProtocolReferences)
+          ? this.chatManager.activeTurnProtocolReferences
+          : null;
     try {
       return await protoSvc.resolveDesignProtocols({
         method: method || params.method || null,
         partCount,
         protocolPreset: params.protocolPreset || null,
+        protocolIds: Array.isArray(params.protocolIds) ? params.protocolIds : null,
+        referencedProtocolIds: turnRefs,
         pcrProtocolId: params.pcrProtocolId || null,
         assemblyProtocolId: params.assemblyProtocolId || null,
         digestProtocolId: params.digestProtocolId || null,
         mutagenesisProtocolId: params.mutagenesisProtocolId || null,
+        crisprProtocolId: params.crisprProtocolId || null,
         transformationProtocolId: params.transformationProtocolId || null,
       });
     } catch {
@@ -403,7 +412,7 @@ class CloningService {
   // --- design_and_verify_cloning (Autonomous Closed-Loop Tool: Single-Insert, Multi-Part, or SDM) ---
 
   async designAndVerifyCloning(params = {}) {
-    const { ClosedLoopRefiner, CloningProtocolGenerator } = this._getModules();
+    const { ClosedLoopRefiner, CloningProtocolGenerator, CloningStrategyPlanner } = this._getModules();
     const vectorRef =
       params.vector ||
       (params.vectorFilePath
@@ -413,18 +422,51 @@ class CloningService {
           : null);
     const vector = await this._resolveRef(vectorRef, 'vector', 'design_and_verify_cloning');
 
+    const partCountHint = Array.isArray(params.parts) && params.parts.length >= 2 ? params.parts.length : 1;
+    const preResolvedProtocols = await this._resolveProtocols(params, {
+      method: params.method && params.method !== 'auto' ? params.method : null,
+      partCount: partCountHint,
+    });
+    const prePinned = CloningStrategyPlanner.deriveProtocolStrategyConstraint(preResolvedProtocols, {
+      hasSpacer: Boolean(params.spacerSequence),
+      hasMutation: Boolean(params.mutationSpec || params.aaMutation),
+    });
+
     // Mode 0: Closed-loop Oligo Annealing (CRISPR sgRNA / shRNA / short linker duplex cloning)
-    if (params.method === 'oligo_annealing' || params.spacerSequence) {
+    if (
+      params.method === 'oligo_annealing' ||
+      params.spacerSequence ||
+      ((!params.method || params.method === 'auto') &&
+        prePinned?.method === 'oligo_annealing' &&
+        (params.insertSequence || params.insert?.sequence))
+    ) {
       const spacer = params.spacerSequence || params.insertSequence || params.insert?.sequence;
       if (!spacer) throw new Error('spacerSequence (or insertSequence) is required for oligo_annealing.');
+      const defaultOligoEnzymes =
+        params.enzymes ||
+        (params.ggEnzyme
+          ? [params.ggEnzyme]
+          : prePinned?.ggEnzyme
+            ? [prePinned.ggEnzyme]
+            : prePinned?.enzymes?.length
+              ? [prePinned.enzymes[0]]
+              : ['BbsI']);
       const oligoRes = ClosedLoopRefiner.runOligoAnnealing({
         vector,
         spacerSequence: spacer,
         insertName: params.insertName || params.name || 'sgRNA_insert',
-        enzymes: params.enzymes || (params.ggEnzyme ? [params.ggEnzyme] : ['BbsI']),
+        enzymes: defaultOligoEnzymes,
         prependGForU6: Boolean(params.prependGForU6),
       });
 
+      const oligoSelectionSource =
+        params.method === 'oligo_annealing'
+          ? 'explicit_method'
+          : prePinned?.method === 'oligo_annealing'
+            ? prePinned.source === 'turn_reference'
+              ? 'user_protocol_reference'
+              : 'protocol_pinned'
+            : 'auto_ranked';
       let artifact = null;
       if (oligoRes.construct?.sequence) {
         const label = params.insertName || 'oligo';
@@ -459,6 +501,18 @@ class CloningService {
             insertInterval: oligoRes.construct.insertInterval || null,
             enzymes: oligoRes.enzymes,
             vectorLengthBp: vector.sequence.length,
+            initialMethod: 'oligo_annealing',
+            strategySelectionSource: oligoSelectionSource,
+            pinnedProtocol: prePinned
+              ? {
+                  id: prePinned.protocol.id,
+                  name: prePinned.protocol.name,
+                  category: prePinned.protocol.category,
+                  method: prePinned.method,
+                  source: prePinned.source,
+                }
+              : null,
+            protocolIds: preResolvedProtocols?.ids || null,
             sourceFiles: {
               vectorFilePath: vector.sourceFilePath || null,
               insertFilePath: null,
@@ -478,6 +532,7 @@ class CloningService {
             primers: artifact.primers,
             verificationReport: oligoRes.verification,
             enzymes: oligoRes.enzymes,
+            protocols: preResolvedProtocols,
           })
         : null;
 
@@ -490,6 +545,8 @@ class CloningService {
         constructLength: artifact?.length || null,
         constructTopology: artifact?.topology || null,
         method: 'oligo_annealing',
+        strategySelectionSource: oligoSelectionSource,
+        pinnedProtocol: artifact?.metadata?.pinnedProtocol || null,
         enzymes: oligoRes.enzymes,
         prependedG: oligoRes.prependedG,
         repaired: oligoRes.repaired,
@@ -518,14 +575,24 @@ class CloningService {
         length: params.length,
         replacement: params.replacement,
       };
+      const sdmTargetTm =
+        params.targetTm || Number(preResolvedProtocols?.mutagenesis?.designConstraints?.primer?.targetTmC) || 62.0;
       const sdm = ClosedLoopRefiner.runMutagenesis({
         template: vector,
         mutationSpec,
         host: params.host || 'ecoli',
-        targetTm: params.targetTm || 62.0,
+        targetTm: sdmTargetTm,
         maxIterations: params.maxIterations || 5,
       });
 
+      const sdmSelectionSource =
+        params.method === 'mutagenesis'
+          ? 'explicit_method'
+          : prePinned?.method === 'mutagenesis'
+            ? prePinned.source === 'turn_reference'
+              ? 'user_protocol_reference'
+              : 'protocol_pinned'
+            : 'auto_ranked';
       let artifact = null;
       if (sdm.construct?.sequence) {
         const mutLabel = sdm.mutation?.aaMutation || `pos${sdm.mutation?.position || 1}`;
@@ -547,6 +614,18 @@ class CloningService {
           metadata: {
             vectorLengthBp: vector.sequence.length,
             mutation: sdm.mutation,
+            initialMethod: 'mutagenesis',
+            strategySelectionSource: sdmSelectionSource,
+            pinnedProtocol: prePinned
+              ? {
+                  id: prePinned.protocol.id,
+                  name: prePinned.protocol.name,
+                  category: prePinned.protocol.category,
+                  method: prePinned.method,
+                  source: prePinned.source,
+                }
+              : null,
+            protocolIds: preResolvedProtocols?.ids || null,
             sourceFiles: {
               vectorFilePath: vector.sourceFilePath || null,
               insertFilePath: null,
@@ -566,6 +645,8 @@ class CloningService {
         constructLength: artifact?.length || null,
         constructTopology: artifact?.topology || null,
         method: 'mutagenesis',
+        strategySelectionSource: sdmSelectionSource,
+        pinnedProtocol: artifact?.metadata?.pinnedProtocol || null,
         mutation: sdm.mutation,
         exactMutantMatch: sdm.exactMutantMatch,
         repaired: sdm.repaired,
@@ -592,16 +673,24 @@ class CloningService {
       const multi = ClosedLoopRefiner.runMultiPart({
         vector,
         parts: resolvedParts,
-        method: params.method || 'golden_gate',
-        ggEnzyme: params.ggEnzyme || 'BsaI',
+        method: params.method || 'auto',
+        ggEnzyme: params.ggEnzyme || null,
         insertionPosition: params.insertionPosition,
-        overlapLength: params.overlapLength || 24,
+        overlapLength: params.overlapLength,
         allowDomestication: params.allowDomestication !== false,
         allowStrategyFallback: params.allowStrategyFallback !== false,
         host: params.host || 'ecoli',
         maxIterations: params.maxIterations || 6,
-        targetTm: params.targetTm || 60.0,
+        targetTm: params.targetTm,
+        protocols: preResolvedProtocols,
       });
+
+      const finalMultiProtocols = multi.strategyEscalated
+        ? await this._resolveProtocols(
+            { ...params, assemblyProtocolId: null, protocolIds: null, referencedProtocolIds: null },
+            { method: multi.method, partCount: multi.partCount }
+          )
+        : preResolvedProtocols;
 
       let artifact = null;
       if (multi.construct?.sequence) {
@@ -640,7 +729,13 @@ class CloningService {
           metadata: {
             vectorLengthBp: vector.sequence.length,
             partCount: multi.partCount,
-            enzymes: multi.method === 'golden_gate' ? [params.ggEnzyme || 'BsaI'] : [],
+            enzymes: multi.method === 'golden_gate' ? [multi.ggEnzyme || params.ggEnzyme || 'BsaI'] : [],
+            initialMethod: multi.initialMethod,
+            strategyEscalated: multi.strategyEscalated,
+            escalationReason: multi.escalationReason,
+            strategySelectionSource: multi.strategySelectionSource,
+            pinnedProtocol: multi.pinnedProtocol,
+            protocolIds: finalMultiProtocols?.ids || null,
             sourceFiles: {
               vectorFilePath: vector.sourceFilePath || null,
               insertFilePath: resolvedParts.find(p => p.sourceFilePath)?.sourceFilePath || null,
@@ -660,6 +755,9 @@ class CloningService {
         constructLength: artifact?.length || null,
         constructTopology: artifact?.topology || null,
         method: multi.method,
+        initialMethod: multi.initialMethod,
+        strategySelectionSource: multi.strategySelectionSource,
+        pinnedProtocol: multi.pinnedProtocol,
         partCount: multi.partCount,
         repaired: multi.repaired,
         strategyEscalated: multi.strategyEscalated,
@@ -699,7 +797,7 @@ class CloningService {
     const pcrTemplate = params.pcrTemplate
       ? await this._resolveRef(params.pcrTemplate, 'pcrTemplate', 'design_and_verify_cloning')
       : null;
-    const resolvedProtocols = await this._resolveProtocols(params, { method: params.method, partCount: 1 });
+    const resolvedProtocols = preResolvedProtocols;
 
     const loopResult = ClosedLoopRefiner.run({
       vector,
@@ -725,6 +823,28 @@ class CloningService {
       maxPrimerLength: params.maxPrimerLength,
       protocols: resolvedProtocols,
     });
+
+    // Ensure stored assembly protocol matches the final method if strategy escalated or auto-switched
+    let finalProtocols = resolvedProtocols;
+    if (finalProtocols) {
+      const asmMethods = (finalProtocols.assembly?.compatibility?.cloningMethods || []).map(m => String(m).toLowerCase());
+      const finalOp = String(loopResult.method || '').toLowerCase();
+      const asmCompatible = !asmMethods.length || asmMethods.includes(finalOp);
+      if (loopResult.strategyEscalated || (!finalProtocols.explicitSlots?.assembly && !asmCompatible)) {
+        finalProtocols =
+          (await this._resolveProtocols(
+            {
+              protocolPreset: params.protocolPreset,
+              pcrProtocolId: finalProtocols.ids?.pcr,
+              digestProtocolId: finalProtocols.ids?.digest,
+              mutagenesisProtocolId: finalProtocols.ids?.mutagenesis,
+              crisprProtocolId: finalProtocols.ids?.crispr,
+              transformationProtocolId: finalProtocols.ids?.transformation,
+            },
+            { method: loopResult.method, partCount: 1 }
+          )) || finalProtocols;
+      }
+    }
 
     let artifact = null;
     if (loopResult.construct?.sequence) {
@@ -768,9 +888,18 @@ class CloningService {
           vectorLengthBp: vector.sequence.length,
           insertLengthBp: insert.sequence.length,
           ampliconLengthBp: loopResult.pcrAmplicon?.length || insert.sequence.length,
-          enzymes: params.enzymes || (params.ggEnzyme ? [params.ggEnzyme] : []),
+          enzymes:
+            loopResult.enzymes?.length
+              ? loopResult.enzymes
+              : params.enzymes || (params.ggEnzyme ? [params.ggEnzyme] : []),
+          initialMethod: loopResult.initialMethod,
+          strategyEscalated: loopResult.strategyEscalated,
+          escalationReason: loopResult.escalationReason,
+          strategySelectionSource: loopResult.strategySelectionSource,
+          pinnedProtocol: loopResult.pinnedProtocol,
+          domestication: loopResult.domestication || [],
           verificationPrimers: loopResult.verificationPrimers || null,
-          protocolIds: resolvedProtocols?.ids || null,
+          protocolIds: finalProtocols?.ids || null,
           sourceFiles: {
             vectorFilePath: vector.sourceFilePath || null,
             insertFilePath: insert.sourceFilePath || pcrTemplate?.sourceFilePath || null,
@@ -799,6 +928,8 @@ class CloningService {
       constructTopology: artifact?.topology || null,
       method: loopResult.method,
       initialMethod: loopResult.initialMethod,
+      strategySelectionSource: loopResult.strategySelectionSource,
+      pinnedProtocol: loopResult.pinnedProtocol,
       repaired: loopResult.repaired,
       strategyEscalated: loopResult.strategyEscalated,
       escalationReason: loopResult.escalationReason,
@@ -985,14 +1116,11 @@ class CloningService {
     const effPartCount =
       Number(params.partCount) || record.metadata?.partCount || Math.max(1, Math.floor((record.primers?.length || 2) / 2));
     const storedProtoIds = record.metadata?.protocolIds || {};
+    const hasStoredProtoIds = Object.keys(storedProtoIds).length > 0;
     const resolvedProtocols = await this._resolveProtocols(
       {
         ...params,
-        pcrProtocolId: params.pcrProtocolId || storedProtoIds.pcr,
-        assemblyProtocolId: params.assemblyProtocolId || storedProtoIds.assembly,
-        digestProtocolId: params.digestProtocolId || storedProtoIds.digest,
-        mutagenesisProtocolId: params.mutagenesisProtocolId || storedProtoIds.mutagenesis,
-        transformationProtocolId: params.transformationProtocolId || storedProtoIds.transformation,
+        protocolPreset: params.protocolPreset || (hasStoredProtoIds ? storedProtoIds : null),
       },
       { method: effMethod, partCount: effPartCount }
     );

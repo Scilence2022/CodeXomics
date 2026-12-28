@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-28T05:21:22.969Z",
-  "registryHash": "84cbefc29428652a4a7974f4534972a6878f062ab43e26e978afcfcca4375a56",
+  "generatedAt": "2026-12-28T09:55:21.269Z",
+  "registryHash": "c48ffad4f3bf2cc6317d5319deb7fa8bf51c22e0d14cbf3c698d5bb3b5361bb7",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4441,7 +4441,7 @@
               "oligo_annealing"
             ],
             "default": "auto",
-            "description": "Preferred cloning method (\"gateway_bp\"/\"gateway_lr\" for Gateway, \"oligo_annealing\" for CRISPR sgRNA/linkers, \"mutagenesis\" for SDM, or \"auto\" to select the highest-scoring feasible strategy)."
+            "description": "Cloning method (\"auto\" honors any user `@`-referenced or explicitly passed cloning protocol first, otherwise picks the highest-scoring feasible strategy; or specify an explicit method chosen by the AI/user such as restriction_insertion, golden_gate, gibson, in_fusion, nebuilder, gateway_bp, gateway_lr, mutagenesis, or oligo_annealing)."
           },
           "spacerSequence": {
             "type": "string",
@@ -4539,6 +4539,13 @@
             "type": "string",
             "description": "Optional name for the generated recombinant construct."
           },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs of any category (e.g. from user `@` protocol references or list_protocols). Automatically matched by category to PCR, assembly, restriction digest, mutagenesis, CRISPR oligo, and transformation steps; cloning-method protocols also guide method, Type IIS enzyme, and overlap length when method is \"auto\"."
+          },
           "protocolPreset": {
             "type": "string",
             "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) to apply kit-specific overlap lengths, primer constraints, and wet-lab recipes."
@@ -4549,11 +4556,23 @@
           },
           "assemblyProtocolId": {
             "type": "string",
-            "description": "Optional cloning assembly kit protocol ID override (e.g., neb_nebuilder_hifi_e2621, vazyme_clonexpress_ii_c112, takara_infusion_snap_638947)."
+            "description": "Optional cloning assembly kit protocol ID override (e.g., neb_nebuilder_hifi_e2621, neb_gibson_assembly_e2611, neb_golden_gate_bsai_hfv2, vazyme_clonexpress_ii_c112, takara_infusion_snap_638947)."
           },
           "digestProtocolId": {
             "type": "string",
             "description": "Optional restriction digest/ligation protocol ID override (e.g., neb_rcutsmart_t4_ligation, thermo_fastdigest_t4_ligation)."
+          },
+          "mutagenesisProtocolId": {
+            "type": "string",
+            "description": "Optional site-directed mutagenesis kit protocol ID override (e.g., neb_q5_sdm_kld_e0554, vazyme_mut_express_ii_c214, agilent_quikchange_lightning)."
+          },
+          "crisprProtocolId": {
+            "type": "string",
+            "description": "Optional CRISPR/oligo annealing protocol ID override (e.g., crispr_sgrna_oligo_annealing_bbsi)."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Optional transformation/screening protocol ID override (e.g., ecoli_dh5a_heat_shock, ecoli_electroporation)."
           }
         },
         "required": []
@@ -5032,6 +5051,13 @@
             "type": "string",
             "description": "Optional custom title for the experimental design report and viewer tab."
           },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols) applied to the matching wet-lab step categories."
+          },
           "protocolPreset": {
             "type": "string",
             "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) for wet-lab recipe generation."
@@ -5047,6 +5073,18 @@
           "digestProtocolId": {
             "type": "string",
             "description": "Optional restriction digest protocol ID override."
+          },
+          "mutagenesisProtocolId": {
+            "type": "string",
+            "description": "Optional mutagenesis kit protocol ID override."
+          },
+          "crisprProtocolId": {
+            "type": "string",
+            "description": "Optional CRISPR/oligo annealing protocol ID override."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Optional transformation/screening protocol ID override."
           }
         },
         "required": [
@@ -5329,7 +5367,7 @@
     {
       "name": "plan_cloning_strategy",
       "version": "1.0.0",
-      "description": "Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, NEBuilder HiFi / Gibson seamless assembly, and Golden Gate Type IIS assembly). Profiles unique vector cutters, MCS cluster, essential backbone markers, and internal insert cut sites.",
+      "description": "Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, seamless assembly such as NEBuilder HiFi / Gibson / In-Fusion / ClonExpress, Golden Gate Type IIS assembly, and Gateway when applicable). Profiles unique vector cutters, MCS cluster, essential backbone markers, internal insert cut sites, and honors user-referenced (`@`) or explicit protocol IDs.",
       "category": "cloning",
       "subcategory": "planning",
       "execution_type": "built-in",
@@ -5411,11 +5449,34 @@
             "items": {
               "type": "string"
             },
-            "description": "Optional subset of methods to evaluate."
+            "description": "Optional subset of methods to evaluate (e.g., restriction_insertion, nebuilder, gibson, in_fusion, golden_gate, gateway_bp, gateway_lr)."
           },
           "insertionSite": {
             "type": "integer",
             "description": "Optional 1-based insertion site coordinate in the vector."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols). Cloning-method protocols (assembly, restriction digest, etc.) pin strategy ranking for this call without changing the active lab preset."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast)."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Optional assembly kit protocol ID override (pins strategy ranking to that kit method, e.g., Golden Gate, Gibson, In-Fusion, NEBuilder, ClonExpress, Gateway)."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Optional restriction digest/ligation protocol ID override (pins restriction_insertion when no assembly protocol is pinned)."
           }
         },
         "required": []
@@ -38098,7 +38159,7 @@
               "oligo_annealing"
             ],
             "default": "auto",
-            "description": "Preferred cloning method (\"gateway_bp\"/\"gateway_lr\" for Gateway, \"oligo_annealing\" for CRISPR sgRNA/linkers, \"mutagenesis\" for SDM, or \"auto\" to select the highest-scoring feasible strategy)."
+            "description": "Cloning method (\"auto\" honors any user `@`-referenced or explicitly passed cloning protocol first, otherwise picks the highest-scoring feasible strategy; or specify an explicit method chosen by the AI/user such as restriction_insertion, golden_gate, gibson, in_fusion, nebuilder, gateway_bp, gateway_lr, mutagenesis, or oligo_annealing)."
           },
           "spacerSequence": {
             "type": "string",
@@ -38196,6 +38257,13 @@
             "type": "string",
             "description": "Optional name for the generated recombinant construct."
           },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs of any category (e.g. from user `@` protocol references or list_protocols). Automatically matched by category to PCR, assembly, restriction digest, mutagenesis, CRISPR oligo, and transformation steps; cloning-method protocols also guide method, Type IIS enzyme, and overlap length when method is \"auto\"."
+          },
           "protocolPreset": {
             "type": "string",
             "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) to apply kit-specific overlap lengths, primer constraints, and wet-lab recipes."
@@ -38206,11 +38274,23 @@
           },
           "assemblyProtocolId": {
             "type": "string",
-            "description": "Optional cloning assembly kit protocol ID override (e.g., neb_nebuilder_hifi_e2621, vazyme_clonexpress_ii_c112, takara_infusion_snap_638947)."
+            "description": "Optional cloning assembly kit protocol ID override (e.g., neb_nebuilder_hifi_e2621, neb_gibson_assembly_e2611, neb_golden_gate_bsai_hfv2, vazyme_clonexpress_ii_c112, takara_infusion_snap_638947)."
           },
           "digestProtocolId": {
             "type": "string",
             "description": "Optional restriction digest/ligation protocol ID override (e.g., neb_rcutsmart_t4_ligation, thermo_fastdigest_t4_ligation)."
+          },
+          "mutagenesisProtocolId": {
+            "type": "string",
+            "description": "Optional site-directed mutagenesis kit protocol ID override (e.g., neb_q5_sdm_kld_e0554, vazyme_mut_express_ii_c214, agilent_quikchange_lightning)."
+          },
+          "crisprProtocolId": {
+            "type": "string",
+            "description": "Optional CRISPR/oligo annealing protocol ID override (e.g., crispr_sgrna_oligo_annealing_bbsi)."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Optional transformation/screening protocol ID override (e.g., ecoli_dh5a_heat_shock, ecoli_electroporation)."
           }
         },
         "required": []
@@ -38689,6 +38769,13 @@
             "type": "string",
             "description": "Optional custom title for the experimental design report and viewer tab."
           },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols) applied to the matching wet-lab step categories."
+          },
           "protocolPreset": {
             "type": "string",
             "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast) for wet-lab recipe generation."
@@ -38704,6 +38791,18 @@
           "digestProtocolId": {
             "type": "string",
             "description": "Optional restriction digest protocol ID override."
+          },
+          "mutagenesisProtocolId": {
+            "type": "string",
+            "description": "Optional mutagenesis kit protocol ID override."
+          },
+          "crisprProtocolId": {
+            "type": "string",
+            "description": "Optional CRISPR/oligo annealing protocol ID override."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Optional transformation/screening protocol ID override."
           }
         },
         "required": [
@@ -38986,7 +39085,7 @@
     "plan_cloning_strategy": {
       "name": "plan_cloning_strategy",
       "version": "1.0.0",
-      "description": "Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, NEBuilder HiFi / Gibson seamless assembly, and Golden Gate Type IIS assembly). Profiles unique vector cutters, MCS cluster, essential backbone markers, and internal insert cut sites.",
+      "description": "Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, seamless assembly such as NEBuilder HiFi / Gibson / In-Fusion / ClonExpress, Golden Gate Type IIS assembly, and Gateway when applicable). Profiles unique vector cutters, MCS cluster, essential backbone markers, internal insert cut sites, and honors user-referenced (`@`) or explicit protocol IDs.",
       "category": "cloning",
       "subcategory": "planning",
       "execution_type": "built-in",
@@ -39068,11 +39167,34 @@
             "items": {
               "type": "string"
             },
-            "description": "Optional subset of methods to evaluate."
+            "description": "Optional subset of methods to evaluate (e.g., restriction_insertion, nebuilder, gibson, in_fusion, golden_gate, gateway_bp, gateway_lr)."
           },
           "insertionSite": {
             "type": "integer",
             "description": "Optional 1-based insertion site coordinate in the vector."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of protocol IDs (e.g. from user `@` protocol references or list_protocols). Cloning-method protocols (assembly, restriction digest, etc.) pin strategy ranking for this call without changing the active lab preset."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional Protocol Preset ID (e.g., neb_standard, vazyme_routine, takara_fast)."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Optional assembly kit protocol ID override (pins strategy ranking to that kit method, e.g., Golden Gate, Gibson, In-Fusion, NEBuilder, ClonExpress, Gateway)."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Optional restriction digest/ligation protocol ID override (pins restriction_insertion when no assembly protocol is pinned)."
           }
         },
         "required": []
