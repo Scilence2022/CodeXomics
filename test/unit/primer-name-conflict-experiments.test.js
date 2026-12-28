@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
