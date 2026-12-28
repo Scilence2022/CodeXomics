@@ -1000,7 +1000,8 @@ body:has(#tracksSection[hidden]) .toolbar-section[data-control='tracks'] {
 }
 
 /* Nothing to switch between before a genome is loaded */
-body.no-genome-loaded .sidebar-rail {
+body.no-genome-loaded .sidebar-rail,
+body.no-genome-loaded #sidebarSplitter {
   display: none;
 }
 

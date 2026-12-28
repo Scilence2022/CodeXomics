@@ -716,7 +716,7 @@
 
 /* Icon buttons retain their localized title as a tooltip and accessible name. */
 @media (max-width: 1440px) {
-  .header-right > .btn > span[data-i18n] {
+  .header-right > .btn > :is(span[data-i18n], span[data-i18n-copy]) {
     display: none;
   }
 
