@@ -309,7 +309,9 @@ class ConfigManager {
       },
       chat: {
         history: [],
+        promptHistory: [],
         maxHistoryLength: 1000,
+        maxPromptHistoryLength: 200,
         autoExport: false,
         exportFormat: 'json',
         showTimestamps: true,
@@ -897,6 +899,13 @@ class ConfigManager {
         }
       }
 
+      if (cleanData.promptHistory && Array.isArray(cleanData.promptHistory)) {
+        const maxPromptHistory = cleanData.maxPromptHistoryLength || 200;
+        if (cleanData.promptHistory.length > maxPromptHistory) {
+          cleanData.promptHistory = cleanData.promptHistory.slice(-maxPromptHistory);
+        }
+      }
+
       // Test if the cleaned data can be stringified
       const testString = JSON.stringify(cleanData);
       const dataSizeBytes = new Blob([testString]).size;
@@ -1167,6 +1176,16 @@ class ConfigManager {
       this.config.chat.history = JSON.parse(chatHistory);
       console.log(`Chat history loaded from localStorage: ${this.config.chat.history.length} messages`);
     }
+    const promptHistoryKey = this.getPromptHistoryKey();
+    const promptHistory = localStorage.getItem(promptHistoryKey);
+    if (promptHistory) {
+      try {
+        const parsed = JSON.parse(promptHistory);
+        if (Array.isArray(parsed)) this.config.chat.promptHistory = parsed;
+      } catch (e) {
+        /* non-fatal */
+      }
+    }
   }
 
   /**
@@ -1176,6 +1195,11 @@ class ConfigManager {
   getChatHistoryKey() {
     const windowId = this.resolveWindowId();
     return windowId ? `chatHistory::${windowId}` : 'chatHistory';
+  }
+
+  getPromptHistoryKey() {
+    const windowId = this.resolveWindowId();
+    return windowId ? `promptHistory::${windowId}` : 'promptHistory';
   }
 
   /**
@@ -1242,8 +1266,11 @@ class ConfigManager {
     saveSetting('preferences', this.buildPreferencesSection());
 
     if (this.isGenomeView || this.isSettingsDocument) return { success: true, credentialsPersisted };
-    const cleanChatHistory = this.validateAndCleanData(this.config.chat).history;
-    localStorage.setItem(this.getChatHistoryKey(), this.safeStringify(cleanChatHistory));
+    const cleanChat = this.validateAndCleanData(this.config.chat);
+    localStorage.setItem(this.getChatHistoryKey(), this.safeStringify(cleanChat.history));
+    if (Array.isArray(cleanChat.promptHistory)) {
+      localStorage.setItem(this.getPromptHistoryKey(), this.safeStringify(cleanChat.promptHistory));
+    }
     this.pruneOrphanChatHistories();
     return { success: true, credentialsPersisted };
   }
@@ -1264,6 +1291,14 @@ class ConfigManager {
           const oldLength = this.config.chat.history.length;
           this.config.chat.history = this.config.chat.history.slice(-maxChatHistory);
           console.log(`🧹 Cleaned chat history: ${oldLength} → ${this.config.chat.history.length} messages`);
+          cleaned = true;
+        }
+      }
+
+      if (this.config.chat && Array.isArray(this.config.chat.promptHistory)) {
+        const maxPromptHistory = this.config.chat.maxPromptHistoryLength || 200;
+        if (this.config.chat.promptHistory.length > maxPromptHistory) {
+          this.config.chat.promptHistory = this.config.chat.promptHistory.slice(-maxPromptHistory);
           cleaned = true;
         }
       }
@@ -1426,7 +1461,7 @@ class ConfigManager {
   // belong solely to the automation run and must never reach user storage.
   forAutomation() {
     const owner = this;
-    const chat = { history: [], maxHistoryLength: 1000 };
+    const chat = { history: [], promptHistory: [], maxHistoryLength: 1000, maxPromptHistoryLength: 200 };
     const runtime = Object.create(this);
     Object.defineProperty(runtime, 'config', {
       get: () => ({ ...owner.config, chat }),
@@ -1435,6 +1470,72 @@ class ConfigManager {
     runtime.writeChatCheckpoint = async () => {};
     runtime.saveConfig = (...args) => owner.saveConfig(...args);
     return runtime;
+  }
+
+  normalizePromptHistoryEntry(msg) {
+    if (!msg || typeof msg !== 'object') return null;
+    if (msg.sender && msg.sender !== 'user') return null;
+    if (msg.type === 'error') return null;
+    const message = typeof msg.message === 'string' ? msg.message : String(msg.message ?? '');
+    const rawMeta = msg.metadata && typeof msg.metadata === 'object' ? msg.metadata : null;
+    const metadata = {};
+    if (Array.isArray(rawMeta?.protocolReferences) && rawMeta.protocolReferences.length) {
+      metadata.protocolReferences = rawMeta.protocolReferences;
+    }
+    if (Array.isArray(rawMeta?.projectFileReferences) && rawMeta.projectFileReferences.length) {
+      metadata.projectFileReferences = rawMeta.projectFileReferences;
+    }
+    if (typeof rawMeta?.composerText === 'string') {
+      metadata.composerText = rawMeta.composerText;
+    }
+    return {
+      ...(msg.id ? { id: String(msg.id) } : {}),
+      message,
+      timestamp: msg.timestamp || new Date().toISOString(),
+      ...(Object.keys(metadata).length ? { metadata } : {}),
+    };
+  }
+
+  recordPromptHistoryEntry(msg) {
+    const entry = this.normalizePromptHistoryEntry(msg);
+    if (!entry) return;
+    if (!Array.isArray(this.config.chat.promptHistory)) {
+      this.config.chat.promptHistory = [];
+    }
+    const list = this.config.chat.promptHistory;
+    if (entry.id) {
+      const existingIndex = list.findIndex(item => item && String(item.id) === entry.id);
+      if (existingIndex >= 0) {
+        const existing = list[existingIndex];
+        const mergedMetadata = {
+          ...(existing?.metadata || {}),
+          ...(entry.metadata || {}),
+        };
+        list[existingIndex] = {
+          ...existing,
+          ...entry,
+          ...(Object.keys(mergedMetadata).length ? { metadata: mergedMetadata } : {}),
+        };
+        return;
+      }
+    }
+    list.push(entry);
+    const maxPromptHistory = this.config.chat.maxPromptHistoryLength || 200;
+    if (list.length > maxPromptHistory) {
+      this.config.chat.promptHistory = list.slice(-maxPromptHistory);
+    }
+  }
+
+  recordPromptHistoryFromMessages(messages) {
+    if (!Array.isArray(messages)) return;
+    for (const msg of messages) {
+      if (msg?.sender === 'user') this.recordPromptHistoryEntry(msg);
+    }
+  }
+
+  getPromptHistory(limit = null) {
+    const list = Array.isArray(this.config?.chat?.promptHistory) ? this.config.chat.promptHistory : [];
+    return limit ? list.slice(-limit) : list;
   }
 
   /**
@@ -1469,6 +1570,10 @@ class ConfigManager {
       this.config.chat.history = this.config.chat.history.slice(-this.config.chat.maxHistoryLength);
     }
 
+    if (sender === 'user' && !isError && !extraMetadata?.skipPromptHistory) {
+      this.recordPromptHistoryEntry(chatMessage);
+    }
+
     this.saveChatCheckpoint();
     return chatMessage.id;
   }
@@ -1497,6 +1602,9 @@ class ConfigManager {
     }
     try {
       localStorage.setItem(this.getChatHistoryKey(), JSON.stringify(this.config.chat.history));
+      if (Array.isArray(this.config.chat.promptHistory)) {
+        localStorage.setItem(this.getPromptHistoryKey(), JSON.stringify(this.config.chat.promptHistory));
+      }
       this.pruneOrphanChatHistories();
     } catch (error) {
       console.error('Error saving chat checkpoint:', error);

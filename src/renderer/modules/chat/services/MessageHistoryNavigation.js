@@ -9,11 +9,72 @@ class MessageHistoryNavigation {
     const projectFileReferences = Array.isArray(metadata?.projectFileReferences) ? metadata.projectFileReferences : [];
     const composerText = typeof metadata?.composerText === 'string' ? metadata.composerText : undefined;
     return {
+      id: msg?.id ? String(msg.id) : null,
       message: typeof msg?.message === 'string' ? msg.message : String(msg?.message ?? ''),
       composerText,
       protocolReferences,
       projectFileReferences,
     };
+  }
+
+  static findSessionStart(messages) {
+    if (!Array.isArray(messages) || messages.length === 0) return 0;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.sender === 'system' && messages[i]?.message === '--- CONVERSATION_SEPARATOR ---') {
+        return i + 1;
+      }
+    }
+    return 0;
+  }
+
+  static mergeEntryMetadata(existing, incoming) {
+    return {
+      id: incoming.id || existing.id,
+      message: incoming.message,
+      composerText: incoming.composerText !== undefined ? incoming.composerText : existing.composerText,
+      protocolReferences: incoming.protocolReferences.length
+        ? incoming.protocolReferences
+        : existing.protocolReferences,
+      projectFileReferences: incoming.projectFileReferences.length
+        ? incoming.projectFileReferences
+        : existing.projectFileReferences,
+    };
+  }
+
+  static collectUserEntries(chat) {
+    const fullHistory = chat.configManager?.getChatHistory?.() || [];
+    const promptHistory = chat.configManager?.getPromptHistory?.() || [];
+    const sessionStart = this.findSessionStart(fullHistory);
+    const legacyHistory = fullHistory.slice(0, sessionStart).filter(msg => msg?.sender === 'user');
+    const currentSessionHistory = fullHistory.slice(sessionStart).filter(msg => msg?.sender === 'user');
+
+    // Preserve chronological recall across restarts:
+    // older delimited legacy history -> persistent promptHistory -> active session messages.
+    const ordered = [];
+    const indexById = new Map();
+    const append = rawMsg => {
+      const entry = this.buildUserEntry(rawMsg);
+      if (entry.id && indexById.has(entry.id)) {
+        const existingIdx = indexById.get(entry.id);
+        const merged = this.mergeEntryMetadata(ordered[existingIdx], entry);
+        ordered.splice(existingIdx, 1);
+        indexById.clear();
+        ordered.forEach((item, idx) => {
+          if (item.id) indexById.set(item.id, idx);
+        });
+        indexById.set(merged.id, ordered.length);
+        ordered.push(merged);
+        return;
+      }
+      if (entry.id) indexById.set(entry.id, ordered.length);
+      ordered.push(entry);
+    };
+
+    for (const msg of legacyHistory) append(msg);
+    for (const msg of promptHistory) append(msg);
+    for (const msg of currentSessionHistory) append(msg);
+
+    return ordered;
   }
 
   /**
@@ -22,8 +83,7 @@ class MessageHistoryNavigation {
   static updateUserMessageHistory(chat) {
     if (!chat?.messageHistory) return;
     try {
-      const fullHistory = chat.configManager?.getChatHistory() || [];
-      const userEntries = fullHistory.filter(msg => msg.sender === 'user').map(msg => this.buildUserEntry(msg));
+      const userEntries = this.collectUserEntries(chat);
       chat.messageHistory.userEntries = userEntries;
       chat.messageHistory.userMessages = userEntries.map(entry => entry.message);
 

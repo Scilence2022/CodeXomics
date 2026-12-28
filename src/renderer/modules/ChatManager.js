@@ -10473,11 +10473,13 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     // Add to configuration manager for persistence (existing ChatBox feature)
     const refs = extra?.protocolReferences || [];
     const projectFileReferences = Array.isArray(extra?.projectFileReferences) ? extra.projectFileReferences : [];
+    const skipPromptHistory = Boolean(this.isBenchmarkMode?.());
     const extraMetadata =
-      projectFileReferences.length || typeof extra?.composerText === 'string'
+      projectFileReferences.length || typeof extra?.composerText === 'string' || skipPromptHistory
         ? {
             ...(projectFileReferences.length ? { projectFileReferences } : {}),
             ...(typeof extra?.composerText === 'string' ? { composerText: extra.composerText } : {}),
+            ...(skipPromptHistory ? { skipPromptHistory: true } : {}),
           }
         : null;
     const messageId = this.configManager.addChatMessage(message, sender, timestamp, isError, refs, extraMetadata);
