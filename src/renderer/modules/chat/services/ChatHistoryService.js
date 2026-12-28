@@ -39,11 +39,23 @@ class ChatHistoryService {
 
       // Get conversation preview (first user message or first 100 chars of first message)
       const firstUserMessage = conversation.messages.find(m => m.sender === 'user');
-      const preview = firstUserMessage
-        ? firstUserMessage.message.length > 80
-          ? firstUserMessage.message.substring(0, 80) + '...'
-          : firstUserMessage.message
-        : conversation.messages[0].message.substring(0, 80) + '...';
+      const getMessagePreviewText = msg => {
+        if (!msg) return '';
+        if (typeof msg.message === 'string' && msg.message.trim()) return msg.message;
+        const pastes = msg.metadata?.pastedTextAttachments;
+        if (Array.isArray(pastes) && pastes.length > 0) {
+          return pastes
+            .map(att => {
+              const label = att?.name || 'Pasted text';
+              const size = this.chatManager.formatAttachmentSize?.(att?.size);
+              return size ? `${label} (${size})` : label;
+            })
+            .join(', ');
+        }
+        return '';
+      };
+      const rawPreview = getMessagePreviewText(firstUserMessage || conversation.messages[0]);
+      const preview = rawPreview.length > 80 ? rawPreview.substring(0, 80) + '...' : rawPreview;
 
       historyHTML += `
                 <div class="conversation-item" onclick="chatManager.showConversationDetails(${index})">
@@ -157,7 +169,18 @@ class ChatHistoryService {
           content = history
             .map(msg => {
               const time = new Date(msg.timestamp).toLocaleString();
-              return `[${time}] ${msg.sender.toUpperCase()}: ${msg.message}`;
+              const pastes = Array.isArray(msg.metadata?.pastedTextAttachments)
+                ? msg.metadata.pastedTextAttachments
+                : [];
+              const pasteBlocks = pastes
+                .map(att => {
+                  const size = this.chatManager.formatAttachmentSize?.(att?.size);
+                  const header = `[${att?.name || 'Pasted text'}${size ? ` (${size})` : ''}]`;
+                  return att?.textContent ? `${header}\n${att.textContent}` : header;
+                })
+                .join('\n\n');
+              const body = [msg.message, pasteBlocks].filter(Boolean).join('\n\n');
+              return `[${time}] ${msg.sender.toUpperCase()}: ${body}`;
             })
             .join('\n\n');
           filename = `chat-history-${new Date().toISOString().split('T')[0]}.txt`;

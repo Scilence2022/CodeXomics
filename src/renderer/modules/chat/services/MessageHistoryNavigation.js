@@ -7,6 +7,7 @@ class MessageHistoryNavigation {
     const metadata = msg?.metadata && typeof msg.metadata === 'object' ? msg.metadata : null;
     const protocolReferences = Array.isArray(metadata?.protocolReferences) ? metadata.protocolReferences : [];
     const projectFileReferences = Array.isArray(metadata?.projectFileReferences) ? metadata.projectFileReferences : [];
+    const pastedTextAttachments = Array.isArray(metadata?.pastedTextAttachments) ? metadata.pastedTextAttachments : [];
     const composerText = typeof metadata?.composerText === 'string' ? metadata.composerText : undefined;
     return {
       id: msg?.id ? String(msg.id) : null,
@@ -14,6 +15,7 @@ class MessageHistoryNavigation {
       composerText,
       protocolReferences,
       projectFileReferences,
+      pastedTextAttachments,
     };
   }
 
@@ -38,6 +40,9 @@ class MessageHistoryNavigation {
       projectFileReferences: incoming.projectFileReferences.length
         ? incoming.projectFileReferences
         : existing.projectFileReferences,
+      pastedTextAttachments: incoming.pastedTextAttachments?.length
+        ? incoming.pastedTextAttachments
+        : existing.pastedTextAttachments || [],
     };
   }
 
@@ -112,11 +117,22 @@ class MessageHistoryNavigation {
     chat.protocolReferences?.restoreDraft?.(entry.protocolReferences);
 
     let restoredFileChips = 0;
+    const shouldManageAttachments =
+      Boolean(chat.protocolReferences?.restoreFileReferences) ||
+      (Array.isArray(entry.pastedTextAttachments) && entry.pastedTextAttachments.length > 0) ||
+      (Array.isArray(chat.pendingAttachments) && chat.pendingAttachments.length > 0);
+    if (shouldManageAttachments && Array.isArray(chat.pendingAttachments)) {
+      chat.clearPendingAttachments?.();
+    }
     if (chat.protocolReferences?.restoreFileReferences) {
-      if (Array.isArray(chat.pendingAttachments)) {
-        chat.clearPendingAttachments?.();
-      }
-      restoredFileChips = chat.protocolReferences.restoreFileReferences(entry.projectFileReferences);
+      restoredFileChips += chat.protocolReferences.restoreFileReferences(entry.projectFileReferences);
+    }
+    if (
+      Array.isArray(entry.pastedTextAttachments) &&
+      entry.pastedTextAttachments.length > 0 &&
+      typeof chat.restorePastedTextAttachments === 'function'
+    ) {
+      restoredFileChips += chat.restorePastedTextAttachments(entry.pastedTextAttachments);
     }
 
     const useComposerText =

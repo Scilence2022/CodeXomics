@@ -4981,6 +4981,327 @@ class ChatManager {
     });
   }
 
+  getUtf8ByteLength(text) {
+    if (typeof text !== 'string' || !text) return 0;
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(text).length;
+    }
+    return text.length;
+  }
+
+  shouldConvertPastedText(text) {
+    if (typeof text !== 'string') return false;
+    if (!text.trim()) return false;
+    const normalized = text.replace(/\r\n/g, '\n');
+    const charCount = normalized.length;
+    const byteSize = this.getUtf8ByteLength(normalized);
+    const lineCount = normalized.split('\n').length;
+    return charCount >= 1500 || byteSize >= 2048 || lineCount >= 25;
+  }
+
+  addPastedTextAttachment(rawText, options = {}) {
+    if (typeof rawText !== 'string' || !rawText.trim()) return null;
+
+    if (!options?.fromHistory && this.messageHistory?.isBrowsing) {
+      this.exitHistoryBrowsing();
+    }
+
+    const maxAttachments = 10;
+    if (this.pendingAttachments.length >= maxAttachments) {
+      this.showNotification?.(`Up to ${maxAttachments} files can be attached per message.`, 'warning');
+      return null;
+    }
+
+    const maxTextChars = 120000;
+    const normalized = rawText.replace(/\r\n/g, '\n');
+    const size = Number.isFinite(options?.size) && options.size > 0 ? options.size : this.getUtf8ByteLength(normalized);
+    const lineCount =
+      Number.isFinite(options?.lineCount) && options.lineCount > 0
+        ? options.lineCount
+        : normalized.split('\n').length;
+    const charCount =
+      Number.isFinite(options?.charCount) && options.charCount > 0 ? options.charCount : normalized.length;
+    const truncated = Boolean(options?.truncated) || normalized.length > maxTextChars;
+    const textContent = normalized.length > maxTextChars ? normalized.slice(0, maxTextChars) : normalized;
+    const existingPasteCount = this.pendingAttachments.filter(item => item.kind === 'pasted_text').length;
+    const id = options?.id || `att-${Date.now()}-${++this._attachmentSeq}`;
+    const downloadName =
+      typeof options?.downloadName === 'string' && options.downloadName.trim()
+        ? options.downloadName.trim()
+        : existingPasteCount > 0
+          ? `pasted-text-${existingPasteCount + 1}.txt`
+          : 'pasted-text.txt';
+
+    const record = {
+      id,
+      kind: 'pasted_text',
+      name: typeof options?.name === 'string' && options.name.trim() ? options.name.trim() : 'Pasted text',
+      downloadName,
+      mimeType: 'text/plain',
+      size,
+      lineCount,
+      charCount,
+      projectFile: undefined,
+      path: null,
+      status: 'ready',
+      dataUrl: null,
+      textContent,
+      fullText: normalized,
+      documentId: null,
+      documentFormat: null,
+      pageCount: null,
+      sheetNames: null,
+      isScanned: false,
+      totalChars: charCount,
+      note: null,
+      truncated,
+      error: null,
+    };
+
+    this.pendingAttachments.push(record);
+    this.renderPendingAttachments();
+    this.updateSendButtonState();
+    return record;
+  }
+
+  restorePastedTextAttachments(entries = []) {
+    if (!Array.isArray(entries) || entries.length === 0) return 0;
+    let restored = 0;
+    for (const item of entries) {
+      if (!item || typeof item.textContent !== 'string' || !item.textContent.trim()) continue;
+      const added = this.addPastedTextAttachment(item.textContent, {
+        fromHistory: true,
+        name: item.name,
+        downloadName: item.downloadName,
+        size: item.size,
+        lineCount: item.lineCount,
+        charCount: item.charCount,
+        truncated: item.truncated,
+      });
+      if (added) restored++;
+    }
+    return restored;
+  }
+
+  formatPastedTextBlock(att) {
+    const sizeLabel = this.formatAttachmentSize(att?.size);
+    const attrs = [
+      `name="${String(att?.name || 'Pasted text').replace(/"/g, '&quot;')}"`,
+      sizeLabel ? `size="${sizeLabel}"` : '',
+      Number.isFinite(att?.lineCount) && att.lineCount > 0 ? `lines="${att.lineCount}"` : '',
+      att?.truncated ? 'truncated="true"' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const content = typeof att?.textContent === 'string' ? att.textContent : '';
+    return `<pasted_text ${attrs}>\n${content}\n</pasted_text>`;
+  }
+
+  downloadPastedTextAttachment(att) {
+    const content = typeof att?.fullText === 'string' ? att.fullText : String(att?.textContent ?? '');
+    if (!content) return false;
+    const filename =
+      typeof att?.downloadName === 'string' && att.downloadName.trim() ? att.downloadName.trim() : 'pasted-text.txt';
+    try {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+      return true;
+    } catch (error) {
+      console.error('Failed to download pasted text attachment:', error);
+      this.showNotification?.('Could not download pasted text.', 'error');
+      return false;
+    }
+  }
+
+  showPastedTextPreviewModal(att) {
+    if (typeof document === 'undefined' || !document.body) return;
+    const content = typeof att?.fullText === 'string' ? att.fullText : String(att?.textContent ?? '');
+    const existing = document.getElementById('chatPastedTextModal');
+    if (existing) existing.remove();
+
+    const copyText = key => window.i18nManager?.copy(key) ?? key;
+    const titleLabel = copyText(att?.name || 'Pasted text');
+    const sizeLabel = this.formatAttachmentSize(att?.size || this.getUtf8ByteLength(content));
+    const lines = Number.isFinite(att?.lineCount) && att.lineCount > 0 ? att.lineCount : content.split('\n').length;
+    const chars = Number.isFinite(att?.charCount) && att.charCount > 0 ? att.charCount : content.length;
+    const metaParts = [sizeLabel, `${lines.toLocaleString()} ${copyText('lines')}`, `${chars.toLocaleString()} ${copyText('chars')}`].filter(Boolean);
+    if (att?.truncated) {
+      metaParts.push(copyText('Truncated for model context'));
+    }
+
+    const overlay = document.createElement('div');
+    overlay.id = 'chatPastedTextModal';
+    overlay.className = 'chat-pasted-text-modal-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', titleLabel);
+
+    const dialog = document.createElement('div');
+    dialog.className = 'chat-pasted-text-modal';
+
+    const header = document.createElement('div');
+    header.className = 'chat-pasted-text-modal-header';
+
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'chat-pasted-text-modal-title-group';
+    const titleEl = document.createElement('h4');
+    titleEl.className = 'chat-pasted-text-modal-title';
+    titleEl.textContent = titleLabel;
+    const subtitleEl = document.createElement('span');
+    subtitleEl.className = 'chat-pasted-text-modal-meta';
+    subtitleEl.textContent = metaParts.join(' · ');
+    titleGroup.append(titleEl, subtitleEl);
+
+    const actions = document.createElement('div');
+    actions.className = 'chat-pasted-text-modal-actions';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-sm btn-secondary';
+    copyBtn.textContent = copyText('Copy');
+    copyBtn.addEventListener('click', () => {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard
+          .writeText(content)
+          .then(() => {
+            copyBtn.textContent = copyText('Copied');
+            setTimeout(() => {
+              if (copyBtn.isConnected) copyBtn.textContent = copyText('Copy');
+            }, 1200);
+          })
+          .catch(() => {});
+      }
+    });
+
+    const downloadBtn = document.createElement('button');
+    downloadBtn.type = 'button';
+    downloadBtn.className = 'btn btn-sm btn-secondary';
+    downloadBtn.textContent = copyText('Download');
+    downloadBtn.addEventListener('click', () => this.downloadPastedTextAttachment(att));
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn btn-sm btn-secondary chat-pasted-text-modal-close';
+    closeBtn.setAttribute('aria-label', copyText('Close'));
+    closeBtn.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
+
+    const close = () => {
+      document.removeEventListener('keydown', onKeydown);
+      overlay.remove();
+    };
+    const onKeydown = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    };
+    closeBtn.addEventListener('click', close);
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay) close();
+    });
+    document.addEventListener('keydown', onKeydown);
+
+    actions.append(copyBtn, downloadBtn, closeBtn);
+    header.append(titleGroup, actions);
+
+    const body = document.createElement('pre');
+    body.className = 'chat-pasted-text-modal-body';
+    body.textContent = content;
+
+    dialog.append(header, body);
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+    closeBtn.focus();
+  }
+
+  createPastedTextCardElement(att, { removable = false, onRemove = null } = {}) {
+    const copyText = key => window.i18nManager?.copy(key) ?? key;
+    const titleLabel = copyText(att?.name || 'Pasted text');
+    const byteSize =
+      Number.isFinite(att?.size) && att.size > 0
+        ? att.size
+        : this.getUtf8ByteLength(typeof att?.fullText === 'string' ? att.fullText : att?.textContent || '');
+    const sizeLabel = this.formatAttachmentSize(byteSize) || '0 B';
+
+    const card = document.createElement('div');
+    card.className = `chat-pasted-text-card${removable ? ' is-composer-card' : ' is-message-card'}`;
+    if (att?.id) card.dataset.attachmentId = att.id;
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+    card.title = `${titleLabel} (${sizeLabel}) — ${copyText('Click to preview')}`;
+
+    const openPreview = () => this.showPastedTextPreviewModal(att);
+    card.addEventListener('click', openPreview);
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openPreview();
+      }
+    });
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'chat-pasted-text-icon';
+    iconWrap.setAttribute('aria-hidden', 'true');
+    iconWrap.innerHTML =
+      '<svg width="18" height="18" viewBox="0 0 20 20" fill="none">' +
+      '<path d="M5.5 2.5h5.25L15.5 7.25V16a1.5 1.5 0 0 1-1.5 1.5h-8.5A1.5 1.5 0 0 1 4 16V4a1.5 1.5 0 0 1 1.5-1.5Z" fill="currentColor" fill-opacity="0.32"/>' +
+      '<path d="M10.75 2.5V6a1.25 1.25 0 0 0 1.25 1.25h3.5L10.75 2.5Z" fill="currentColor" fill-opacity="0.58"/>' +
+      '<path d="M7 10.75h6M7 13.5h4.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+      '</svg>';
+
+    const meta = document.createElement('div');
+    meta.className = 'chat-pasted-text-meta';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'chat-pasted-text-title';
+    titleEl.textContent = titleLabel;
+    const sizeEl = document.createElement('span');
+    sizeEl.className = 'chat-pasted-text-size';
+    sizeEl.textContent = sizeLabel;
+    meta.append(titleEl, sizeEl);
+
+    const actions = document.createElement('div');
+    actions.className = 'chat-pasted-text-actions';
+
+    const downloadBtn = document.createElement('button');
+    downloadBtn.type = 'button';
+    downloadBtn.className = 'chat-pasted-text-action chat-pasted-text-download';
+    downloadBtn.title = copyText('Download pasted text');
+    downloadBtn.setAttribute('aria-label', copyText('Download pasted text'));
+    downloadBtn.innerHTML =
+      '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
+      '<path d="M10 3.25v9.25m0 0-3.25-3.25M10 12.5l3.25-3.25M3.75 13.75v1.5A1.5 1.5 0 0 0 5.25 16.75h9.5a1.5 1.5 0 0 0 1.5-1.5v-1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>';
+    downloadBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      this.downloadPastedTextAttachment(att);
+    });
+    actions.appendChild(downloadBtn);
+
+    if (removable && typeof onRemove === 'function') {
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'chat-pasted-text-action chat-pasted-text-remove';
+      removeBtn.title = copyText('Remove attachment');
+      removeBtn.setAttribute('aria-label', `Remove ${titleLabel}`);
+      removeBtn.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
+      removeBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        onRemove();
+      });
+      actions.appendChild(removeBtn);
+    }
+
+    card.append(iconWrap, meta, actions);
+    return card;
+  }
+
   handleComposerPaste(event) {
     const clipboard = event?.clipboardData;
     if (!clipboard) return;
@@ -5001,7 +5322,14 @@ class ChatManager {
       }
     }
 
-    if (imageFiles.length === 0) return;
+    if (imageFiles.length === 0) {
+      const plainText = typeof clipboard.getData === 'function' ? clipboard.getData('text/plain') : '';
+      if (this.shouldConvertPastedText(plainText)) {
+        event.preventDefault?.();
+        this.addPastedTextAttachment(plainText);
+      }
+      return;
+    }
 
     const hasPlainText = Boolean(clipboard.getData && clipboard.getData('text/plain'));
     if (!hasPlainText) {
@@ -5240,6 +5568,16 @@ class ChatManager {
     bar.innerHTML = '';
 
     for (const item of this.pendingAttachments) {
+      if (item.kind === 'pasted_text') {
+        bar.appendChild(
+          this.createPastedTextCardElement(item, {
+            removable: true,
+            onRemove: () => this.removePendingAttachment(item.id),
+          })
+        );
+        continue;
+      }
+
       const chip = document.createElement('div');
       chip.className = `chat-attachment-chip chat-attachment-${item.kind} status-${item.status}`;
       chip.dataset.attachmentId = item.id;
@@ -5329,6 +5667,25 @@ class ChatManager {
     const displayAttachments = [];
 
     for (const att of ready) {
+      if (att.kind === 'pasted_text') {
+        displayAttachments.push({
+          id: att.id,
+          kind: 'pasted_text',
+          name: att.name || 'Pasted text',
+          downloadName: att.downloadName || 'pasted-text.txt',
+          mimeType: att.mimeType || 'text/plain',
+          size: att.size,
+          lineCount: att.lineCount,
+          charCount: att.charCount,
+          textContent: att.textContent,
+          fullText: att.fullText,
+          truncated: Boolean(att.truncated),
+          dataUrl: null,
+        });
+        fileBlocks.push(this.formatPastedTextBlock(att));
+        continue;
+      }
+
       displayAttachments.push({
         kind: att.kind,
         name: att.name,
@@ -5400,14 +5757,17 @@ class ChatManager {
       }
     }
 
+    const onlyPastedText = ready.every(att => att.kind === 'pasted_text');
     const baseText =
       trimmed ||
-      (imageAttachments.length > 0 && fileBlocks.length === 0
-        ? 'Please analyze the attached image(s).'
-        : 'Please review the attached file(s).');
+      (onlyPastedText
+        ? 'Please review the pasted text below.'
+        : imageAttachments.length > 0 && fileBlocks.length === 0
+          ? 'Please analyze the attached image(s).'
+          : 'Please review the attached file(s).');
 
     const llmMessage = fileBlocks.length > 0 ? `${baseText}\n\n${fileBlocks.join('\n\n')}` : baseText;
-    const displayMessage = trimmed || ready.map(att => `[${att.name}]`).join(' ');
+    const displayMessage = trimmed || (onlyPastedText ? '' : ready.map(att => `[${att.name}]`).join(' '));
 
     return { displayMessage, llmMessage, imageAttachments, displayAttachments };
   }
@@ -5438,15 +5798,31 @@ class ChatManager {
     const projectFileReferences = this.protocolReferences?.extractFileReferences
       ? this.protocolReferences.extractFileReferences(readyAttachments)
       : [];
-    const composerText =
-      !message && readyAttachments.length > 0 && projectFileReferences.length === readyAttachments.length
-        ? ''
-        : undefined;
     const sources = new Map(refs.map(ref => [ref.id, ref]));
     const { displayMessage, llmMessage, imageAttachments, displayAttachments } = this.buildComposedPrompt(
       message,
       readyAttachments
     );
+    const pastedTextAttachments = displayAttachments
+      .filter(att => att.kind === 'pasted_text')
+      .map(att => ({
+        id: att.id,
+        kind: 'pasted_text',
+        name: att.name || 'Pasted text',
+        downloadName: att.downloadName || 'pasted-text.txt',
+        mimeType: att.mimeType || 'text/plain',
+        size: Number(att.size || 0),
+        lineCount: Number.isFinite(att.lineCount) ? att.lineCount : null,
+        charCount: Number.isFinite(att.charCount) ? att.charCount : null,
+        textContent: typeof att.textContent === 'string' ? att.textContent : '',
+        truncated: Boolean(att.truncated),
+      }));
+    const composerText =
+      !message &&
+      readyAttachments.length > 0 &&
+      projectFileReferences.length + pastedTextAttachments.length === readyAttachments.length
+        ? ''
+        : undefined;
 
     // Initialize the conversation state
     this.startConversation('chatbox');
@@ -5465,6 +5841,7 @@ class ChatManager {
       attachments: displayAttachments,
       protocolReferences: refs,
       projectFileReferences,
+      ...(pastedTextAttachments.length ? { pastedTextAttachments } : {}),
       ...(composerText !== undefined ? { composerText } : {}),
     });
 
@@ -10492,11 +10869,16 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     // Add to configuration manager for persistence (existing ChatBox feature)
     const refs = extra?.protocolReferences || [];
     const projectFileReferences = Array.isArray(extra?.projectFileReferences) ? extra.projectFileReferences : [];
+    const pastedTextAttachments = Array.isArray(extra?.pastedTextAttachments) ? extra.pastedTextAttachments : [];
     const skipPromptHistory = Boolean(this.isBenchmarkMode?.());
     const extraMetadata =
-      projectFileReferences.length || typeof extra?.composerText === 'string' || skipPromptHistory
+      projectFileReferences.length ||
+      pastedTextAttachments.length ||
+      typeof extra?.composerText === 'string' ||
+      skipPromptHistory
         ? {
             ...(projectFileReferences.length ? { projectFileReferences } : {}),
+            ...(pastedTextAttachments.length ? { pastedTextAttachments } : {}),
             ...(typeof extra?.composerText === 'string' ? { composerText: extra.composerText } : {}),
             ...(skipPromptHistory ? { skipPromptHistory: true } : {}),
           }
@@ -10754,7 +11136,17 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     // Display historical messages
     history.forEach((msg, index) => {
       console.log(`Displaying message ${index + 1}:`, msg.message.substring(0, 50) + '...');
-      this.displayChatMessage(msg.message, msg.sender, msg.timestamp, msg.id, [], msg.metadata?.protocolReferences);
+      const restoredAttachments = Array.isArray(msg.metadata?.pastedTextAttachments)
+        ? msg.metadata.pastedTextAttachments
+        : [];
+      this.displayChatMessage(
+        msg.message,
+        msg.sender,
+        msg.timestamp,
+        msg.id,
+        restoredAttachments,
+        msg.metadata?.protocolReferences
+      );
       this.restoreChatActivity(messagesContainer, msg);
     });
 
@@ -10785,10 +11177,15 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     if (Array.isArray(attachments) && attachments.length > 0) {
       const textEl = messageDiv.querySelector('.message-text');
       if (textEl) {
+        if (!String(message || '').trim()) {
+          textEl.classList.add('has-attachments-only');
+        }
         const attachWrap = document.createElement('div');
         attachWrap.className = 'message-attachments';
         for (const att of attachments) {
-          if (att.kind === 'image' && att.dataUrl) {
+          if (att.kind === 'pasted_text') {
+            attachWrap.appendChild(this.createPastedTextCardElement(att, { removable: false }));
+          } else if (att.kind === 'image' && att.dataUrl) {
             const img = document.createElement('img');
             img.className = 'message-attachment-image';
             img.src = att.dataUrl;

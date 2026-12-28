@@ -61,6 +61,13 @@ function normalizeMessages(messages) {
     }));
 }
 
+function formatPastedByteSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function deriveTitle(session) {
   if (typeof session.title === 'string' && session.title.trim()) {
     return session.title.trim().slice(0, 120);
@@ -69,6 +76,15 @@ function deriveTitle(session) {
   if (firstUser) {
     const clean = firstUser.message.trim().replace(/\s+/g, ' ');
     return clean.length > 72 ? `${clean.slice(0, 72)}...` : clean;
+  }
+  const firstUserPaste = (session.messages || []).find(
+    m => m.sender === 'user' && Array.isArray(m.metadata?.pastedTextAttachments) && m.metadata.pastedTextAttachments.length
+  );
+  if (firstUserPaste) {
+    const firstAtt = firstUserPaste.metadata.pastedTextAttachments[0];
+    const name = typeof firstAtt?.name === 'string' && firstAtt.name.trim() ? firstAtt.name.trim() : 'Pasted text';
+    const size = formatPastedByteSize(firstAtt?.size);
+    return size ? `${name} (${size})` : name;
   }
   return 'New Workspace Chat';
 }
