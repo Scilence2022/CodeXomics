@@ -128,6 +128,55 @@ class PrimerService {
     };
   }
 
+  _attachNameCheckMetadata(pair, params = {}) {
+    const manager = this.app?.primerManager;
+    if (!pair || !manager || typeof manager.checkPrimerNames !== 'function') return pair;
+
+    const baseName =
+      String(params.namePrefix || params.geneName || pair.target?.geneName || pair.target?.chromosome || 'primer')
+        .trim()
+        .replace(/[^a-zA-Z0-9._-]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'primer';
+    const fwdRequested = params.forwardName || `${baseName}_F`;
+    const revRequested = params.reverseName || `${baseName}_R`;
+
+    const check = manager.checkPrimerNames([
+      { role: 'forward', name: fwdRequested, sequence: pair.forward?.sequence || '' },
+      { role: 'reverse', name: revRequested, sequence: pair.reverse?.sequence || '' },
+    ]);
+    const [fwdInfo, revInfo] = check.items;
+
+    const decorateSide = (side, info) => {
+      if (!side || !info) return side;
+      const suggestedName = info.sameSequencePrimer ? info.sameSequencePrimer.name : info.name;
+      return {
+        ...side,
+        suggestedName,
+        ...(info.sameSequencePrimer ? { existingLibraryMatch: info.sameSequencePrimer } : {}),
+        ...(info.conflict
+          ? {
+              nameConflict: {
+                requestedName: info.requestedName,
+                conflictingPrimer: info.conflictingPrimer,
+                suggestedName: info.name,
+              },
+            }
+          : {}),
+      };
+    };
+
+    return {
+      ...pair,
+      forward: decorateSide(pair.forward, fwdInfo),
+      reverse: decorateSide(pair.reverse, revInfo),
+      primerNameCheck: {
+        hasConflicts: check.hasConflicts,
+        forward: fwdInfo,
+        reverse: revInfo,
+      },
+    };
+  }
+
   async designPrimers(params) {
     await this._resolveTargetSequence(params);
     const Designer = this._getDesigner();
@@ -143,12 +192,15 @@ class PrimerService {
       const decorated = candidates.map(pair =>
         params.targetMetadata ? this._decoratePrimerPair(pair, params.targetMetadata) : pair
       );
-      return this._attachProtocolMetadata(
-        {
-          ...decorated[0],
-          candidates: decorated,
-        },
-        resolvedProtocols
+      return this._attachNameCheckMetadata(
+        this._attachProtocolMetadata(
+          {
+            ...decorated[0],
+            candidates: decorated,
+          },
+          resolvedProtocols
+        ),
+        params
       );
     }
     const pair = Designer.designPrimerPair(params.targetSequence, options);
@@ -156,7 +208,7 @@ class PrimerService {
       return { error: 'Could not find a valid primer pair meeting the criteria in the given sequence' };
     }
     const result = params.targetMetadata ? this._decoratePrimerPair(pair, params.targetMetadata) : pair;
-    return this._attachProtocolMetadata(result, resolvedProtocols);
+    return this._attachNameCheckMetadata(this._attachProtocolMetadata(result, resolvedProtocols), params);
   }
 
   // --- find_primer_binding_sites ---
@@ -233,27 +285,37 @@ class PrimerService {
     }
     const strand = params.strand === '-' || params.strand === -1 ? -1 : 1;
     const primerSequence = params.sequence || params.primerSequence || params.oligoSequence;
+    const onNameConflict = params.onNameConflict === 'error' ? 'error' : 'rename';
     const manager = this._getPrimerManager();
-    const primer = await manager.addPrimer({
-      name: params.name,
-      sequence: primerSequence,
-      fivePrimeTail: params.fivePrimeTail || '',
-      fivePrimePhosphate: params.fivePrimePhosphate === true || params.fivePrimePhosphate === 'true',
-      tags: Array.isArray(params.tags) ? params.tags : [],
-      description: params.description || `Tm: ${params.tm || '?'}, GC: ${params.gcContent || '?'}%`,
-      source: 'chatbox',
-      bindingSites: [
-        {
-          chromosome: params.chromosome,
-          start,
-          end,
-          strand,
-          tm: params.tm,
-          gcContent: params.gcContent,
-          source: 'chatbox',
-        },
-      ],
-    });
+    const saveResult = await manager.addPrimer(
+      {
+        name: params.name,
+        sequence: primerSequence,
+        fivePrimeTail: params.fivePrimeTail || '',
+        fivePrimePhosphate: params.fivePrimePhosphate === true || params.fivePrimePhosphate === 'true',
+        tags: Array.isArray(params.tags) ? params.tags : [],
+        description: params.description || `Tm: ${params.tm || '?'}, GC: ${params.gcContent || '?'}%`,
+        source: 'chatbox',
+        bindingSites: [
+          {
+            chromosome: params.chromosome,
+            start,
+            end,
+            strand,
+            tm: params.tm,
+            gcContent: params.gcContent,
+            source: 'chatbox',
+          },
+        ],
+      },
+      { onNameConflict, returnMeta: true }
+    );
+    const primer = saveResult?.primer || saveResult;
+    const savedName = saveResult?.savedName || primer?.name || params.name;
+    const reusedExisting = Boolean(saveResult?.reusedExisting);
+    const nameConflictDetected = Boolean(saveResult?.nameConflictDetected);
+    const renamedFrom = saveResult?.renamedFrom || null;
+    const conflictingPrimer = saveResult?.conflictingPrimer || null;
 
     let pairRecord = null;
     if (params.pairWith && typeof manager.addPair === 'function') {
@@ -271,12 +333,27 @@ class PrimerService {
     }
 
     this._showPrimerTrack(params.chromosome);
+    let message = `Added primer "${savedName}" to the Primers track`;
+    if (reusedExisting) {
+      message = nameConflictDetected
+        ? `Primer name "${params.name}" belonged to a different sequence; reused existing primer "${savedName}" with matching sequence on the Primers track`
+        : `Reused existing primer "${savedName}" (matching sequence) on the Primers track`;
+    } else if (renamedFrom) {
+      message = `Primer name "${renamedFrom}" already existed with a different sequence; saved as "${savedName}" on the Primers track`;
+    }
+
     return {
       success: true,
       primer,
+      requestedName: params.name,
+      savedName,
+      reusedExisting,
+      nameConflictDetected,
+      ...(renamedFrom ? { renamedFrom } : {}),
+      ...(conflictingPrimer ? { conflictingPrimer } : {}),
       ...(pairRecord ? { pair: pairRecord } : {}),
       track: 'primers',
-      message: `Added primer "${params.name}" to the Primers track`,
+      message,
     };
   }
 

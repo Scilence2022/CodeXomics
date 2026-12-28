@@ -260,6 +260,83 @@ describe('ChatBox primer design and saving', () => {
       })
     ).rejects.toThrow(/maxProductSize \(500bp\) is smaller than the required amplicon span/);
   });
+
+  it('annotates designed primers with duplicate-name conflicts and existing library matches', async () => {
+    const { app, service } = setup('+');
+    await app.primerManager.addPrimer({ name: 'example_F', sequence: 'AAAAAAAAAAAAAAAAAAAA' });
+
+    const pair = await service.designPrimers({ geneName: 'example' });
+    expect(pair.primerNameCheck.hasConflicts).toBe(true);
+    expect(pair.forward.suggestedName).toBe('example_F_2');
+    expect(pair.forward.nameConflict).toMatchObject({
+      requestedName: 'example_F',
+      suggestedName: 'example_F_2',
+      conflictingPrimer: expect.objectContaining({ name: 'example_F' }),
+    });
+    expect(pair.reverse.suggestedName).toBe('example_R');
+  });
+
+  it('auto-disambiguates conflicting names on save_primer by default and supports strict onNameConflict="error"', async () => {
+    const { chromosome, app, service } = setup('+');
+    const pair = await service.designPrimers({ geneName: 'example' });
+    const existing = await app.primerManager.addPrimer({
+      name: 'lysC_RBS_F',
+      sequence: 'AAAAAAAAAAAAAAAAAAAA',
+    });
+
+    // Strict mode still throws PRIMER_NAME_CONFLICT with suggestedName
+    await expect(
+      service.savePrimer({
+        chromosome,
+        name: 'lysC_RBS_F',
+        start: pair.forward.genomicStart,
+        end: pair.forward.genomicEnd,
+        strand: pair.forward.strand,
+        sequence: pair.forward.sequence,
+        onNameConflict: 'error',
+      })
+    ).rejects.toMatchObject({
+      errorCode: 'PRIMER_NAME_CONFLICT',
+      sideEffectsOccurred: false,
+      suggestedName: 'lysC_RBS_F_2',
+    });
+
+    // Default mode auto-disambiguates and preserves the existing record untouched
+    const saved = await service.savePrimer({
+      chromosome,
+      name: 'lysC_RBS_F',
+      start: pair.forward.genomicStart,
+      end: pair.forward.genomicEnd,
+      strand: pair.forward.strand,
+      sequence: pair.forward.sequence,
+    });
+    expect(saved).toMatchObject({
+      success: true,
+      requestedName: 'lysC_RBS_F',
+      savedName: 'lysC_RBS_F_2',
+      renamedFrom: 'lysC_RBS_F',
+      nameConflictDetected: true,
+      reusedExisting: false,
+    });
+    expect(app.primerManager.getPrimer(existing.id).sequence).toBe('AAAAAAAAAAAAAAAAAAAA');
+
+    // Saving the exact same sequence again under another conflicting name reuses the existing match accurately
+    const reused = await service.savePrimer({
+      chromosome,
+      name: 'lysC_RBS_F',
+      start: pair.forward.genomicStart,
+      end: pair.forward.genomicEnd,
+      strand: pair.forward.strand,
+      sequence: pair.forward.sequence,
+    });
+    expect(reused).toMatchObject({
+      success: true,
+      savedName: 'lysC_RBS_F_2',
+      reusedExisting: true,
+      nameConflictDetected: true,
+    });
+    expect(reused.message).toContain('reused existing primer "lysC_RBS_F_2"');
+  });
 });
 
 describe('ChatBox primer listing', () => {

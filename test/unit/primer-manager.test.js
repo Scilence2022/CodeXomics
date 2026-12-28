@@ -265,4 +265,71 @@ describe('PrimerManager', () => {
     expect(renderable.fivePrimePhosphate).toBe(true);
     expect(renderable.qualifiers.five_prime_phosphate).toBe(true);
   });
+
+  it('detects duplicate names, increments numeric suffixes, and resolves batch conflicts', async () => {
+    const manager = new PrimerManager(createGenomeBrowser(), null, createSidecar());
+    await manager.loadPrimers();
+    await manager.addPrimer({ name: 'lysC_RBS_F', sequence: 'AAAAAAAAAAAAAAAAAAAA' });
+    await manager.addPrimer({ name: 'lysC_RBS_F_2', sequence: 'CCCCCCCCCCCCCCCCCCCC' });
+    await manager.addPrimer({ name: 'lysC_F (existing)', sequence: 'TTTTTTTTTTTTTTTTTTTT' });
+
+    const conflict = manager.checkNameConflict('lysC_RBS_F', 'GGGGGGGGGGGGGGGGGGGG');
+    expect(conflict).toMatchObject({
+      status: 'name_conflict',
+      conflict: true,
+      suggestedName: 'lysC_RBS_F_3',
+      existingPrimer: expect.objectContaining({ name: 'lysC_RBS_F' }),
+    });
+
+    const sameSeq = manager.checkNameConflict('lysC_RBS_F', 'TTTTTTTTTTTTTTTTTTTT');
+    expect(sameSeq).toMatchObject({
+      status: 'name_conflict',
+      conflict: true,
+      suggestedName: 'lysC_RBS_F_3',
+      sameSequencePrimer: expect.objectContaining({ name: 'lysC_F (existing)' }),
+    });
+
+    const batch = manager.checkPrimerNames([
+      { role: 'forward', name: 'lysC_RBS_F', sequence: 'GGGGGGGGGGGGGGGGGGGG' },
+      { role: 'forward_alt', name: 'lysC_RBS_F', sequence: 'ACGTACGTACGTACGTACGT' },
+      { role: 'reverse', name: 'lysC_RBS_R', sequence: 'TGCATGCATGCATGCATGCA' },
+    ]);
+    expect(batch.hasConflicts).toBe(true);
+    expect(batch.items.map(i => i.name)).toEqual(['lysC_RBS_F_3', 'lysC_RBS_F_4', 'lysC_RBS_R']);
+  });
+
+  it('auto-disambiguates conflicting names when onNameConflict="rename" while preserving existing records', async () => {
+    const manager = new PrimerManager(createGenomeBrowser(), null, createSidecar());
+    await manager.loadPrimers();
+    const original = await manager.addPrimer({ name: 'lysC_RBS_F', sequence: 'AAAAAAAAAAAAAAAAAAAA' });
+
+    const renamed = await manager.addPrimer(
+      { name: 'lysC_RBS_F', sequence: 'GGGGGGGGGGGGGGGGGGGG' },
+      { onNameConflict: 'rename', returnMeta: true }
+    );
+    expect(renamed).toMatchObject({
+      reusedExisting: false,
+      requestedName: 'lysC_RBS_F',
+      savedName: 'lysC_RBS_F_2',
+      nameConflictDetected: true,
+      renamedFrom: 'lysC_RBS_F',
+      conflictingPrimer: expect.objectContaining({ id: original.id, name: 'lysC_RBS_F' }),
+    });
+    expect(manager.getPrimer(original.id).sequence).toBe('AAAAAAAAAAAAAAAAAAAA');
+    expect(manager.listPrimers()).toHaveLength(2);
+  });
+
+  it('rejects renaming an existing primer in updatePrimer to a conflicting name', async () => {
+    const manager = new PrimerManager(createGenomeBrowser(), null, createSidecar());
+    await manager.loadPrimers();
+    await manager.addPrimer({ name: 'Primer_A', sequence: 'AAAAAAAAAAAAAAAAAAAA' });
+    const b = await manager.addPrimer({ name: 'Primer_B', sequence: 'CCCCCCCCCCCCCCCCCCCC' });
+
+    await expect(manager.updatePrimer(b.id, { name: 'primer_a' })).rejects.toMatchObject({
+      errorCode: 'PRIMER_NAME_CONFLICT',
+      sideEffectsOccurred: false,
+      suggestedName: 'primer_a_2',
+    });
+    expect(manager.getPrimer(b.id).name).toBe('Primer_B');
+  });
 });

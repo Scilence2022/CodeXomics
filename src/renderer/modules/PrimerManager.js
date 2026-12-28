@@ -333,6 +333,16 @@ class PrimerManager {
       if (site) primer.pinnedSites.push(site);
     }
 
+    const onNameConflict = options.onNameConflict === 'rename' ? 'rename' : 'error';
+    const requestedName = primer.name;
+    let nameResolution = null;
+    if (options.mergeDuplicates !== false && onNameConflict === 'rename') {
+      nameResolution = this.resolveUniqueName(primer.name, primer.sequence);
+      if (nameResolution.renamed) {
+        primer.name = nameResolution.name;
+      }
+    }
+
     const existingId =
       options.mergeDuplicates === false ? null : this.findDuplicatePrimerId(primer, { rejectNameConflict: true });
     if (existingId) {
@@ -350,6 +360,17 @@ class PrimerManager {
       await this.savePrimers();
       this.invalidateBindingCache(existingId);
       this.refreshPrimerViews();
+      if (options.returnMeta) {
+        return {
+          primer: existing,
+          reusedExisting: true,
+          requestedName,
+          savedName: existing.name,
+          nameConflictDetected: Boolean(nameResolution?.conflict),
+          renamedFrom: null,
+          conflictingPrimer: nameResolution?.conflictingPrimer || null,
+        };
+      }
       return existing;
     }
 
@@ -357,14 +378,43 @@ class PrimerManager {
     await this.savePrimers();
     this.invalidateBindingCache(primer.id);
     this.refreshPrimerViews();
+    if (options.returnMeta) {
+      return {
+        primer,
+        reusedExisting: false,
+        requestedName,
+        savedName: primer.name,
+        nameConflictDetected: Boolean(nameResolution?.conflict),
+        renamedFrom: nameResolution?.renamed ? requestedName : null,
+        conflictingPrimer: nameResolution?.conflictingPrimer || null,
+      };
+    }
     return primer;
   }
 
   async updatePrimer(primerId, updates = {}) {
     const primer = this.primers.get(primerId);
     if (!primer) throw new Error(`Primer not found: ${primerId}`);
+    const nextName = updates.name !== undefined ? updates.name : primer.name;
+    const nextSequence = updates.sequence !== undefined ? this.normalizeSequence(updates.sequence) : primer.sequence;
+    if (updates.name !== undefined || updates.sequence !== undefined) {
+      const conflictCheck = this.checkNameConflict(nextName, nextSequence, { excludePrimerId: primerId });
+      if (conflictCheck.conflict) {
+        throw Object.assign(
+          new Error(
+            `Primer "${String(nextName).trim()}" already exists with a different sequence. Choose a unique name (e.g. "${conflictCheck.suggestedName}").`
+          ),
+          {
+            errorCode: 'PRIMER_NAME_CONFLICT',
+            sideEffectsOccurred: false,
+            conflictingPrimer: conflictCheck.existingPrimer,
+            suggestedName: conflictCheck.suggestedName,
+          }
+        );
+      }
+    }
     if (updates.name !== undefined) primer.name = updates.name;
-    if (updates.sequence !== undefined) primer.sequence = this.normalizeSequence(updates.sequence);
+    if (updates.sequence !== undefined) primer.sequence = nextSequence;
     if (updates.notes !== undefined || updates.description !== undefined) {
       primer.notes = updates.notes ?? updates.description ?? primer.notes;
       primer.description = primer.notes;
@@ -529,6 +579,153 @@ class PrimerManager {
 
   // --- Duplicate detection -------------------------------------------------
 
+  _toPrimerSummary(primer) {
+    if (!primer) return null;
+    return {
+      id: primer.id,
+      name: primer.name,
+      sequence: primer.sequence || '',
+    };
+  }
+
+  _collectUsedPrimerNames({ excludePrimerId = null, reservedNames = null } = {}) {
+    const used = new Set();
+    for (const [id, existing] of this.primers) {
+      if (excludePrimerId && id === excludePrimerId) continue;
+      const lower = String(existing.name || '').trim().toLowerCase();
+      if (lower) used.add(lower);
+    }
+    if (reservedNames) {
+      for (const name of reservedNames) {
+        const lower = String(name || '').trim().toLowerCase();
+        if (lower) used.add(lower);
+      }
+    }
+    return used;
+  }
+
+  _buildNextUniqueName(requestedName, usedLowerNames) {
+    const baseTrimmed = String(requestedName || '').trim() || this.generatePrimerName();
+    if (!usedLowerNames.has(baseTrimmed.toLowerCase())) {
+      return baseTrimmed;
+    }
+    const suffixMatch = baseTrimmed.match(/^(.*)_(\d+)$/);
+    const stem = suffixMatch ? suffixMatch[1] : baseTrimmed;
+    let index = suffixMatch ? Number.parseInt(suffixMatch[2], 10) + 1 : 2;
+    while (usedLowerNames.has(`${stem}_${index}`.toLowerCase())) {
+      index += 1;
+    }
+    return `${stem}_${index}`;
+  }
+
+  /**
+   * Check whether a primer name conflicts with an existing saved primer (or a
+   * reserved name in the same batch) that has a different sequence.
+   */
+  checkNameConflict(requestedName, sequence = '', { excludePrimerId = null, reservedNames = null } = {}) {
+    const trimmedName = String(requestedName || '').trim();
+    const lowerName = trimmedName.toLowerCase();
+    const normalizedSequence = this.normalizeSequence(sequence);
+    let sameSequencePrimer = null;
+    let sameNamePrimer = null;
+    let conflictingPrimer = null;
+
+    for (const [id, existing] of this.primers) {
+      if (excludePrimerId && id === excludePrimerId) continue;
+      if (normalizedSequence && existing.sequence === normalizedSequence) {
+        sameSequencePrimer ??= existing;
+      }
+      if (!lowerName || String(existing.name || '').trim().toLowerCase() !== lowerName) continue;
+      sameNamePrimer ??= existing;
+      if (normalizedSequence && existing.sequence && existing.sequence !== normalizedSequence) {
+        conflictingPrimer ??= existing;
+      }
+    }
+
+    const reservedConflict = Boolean(
+      lowerName &&
+        reservedNames &&
+        Array.from(reservedNames).some(n => String(n || '').trim().toLowerCase() === lowerName)
+    );
+    const conflict = Boolean(conflictingPrimer || reservedConflict);
+    const usedNames = this._collectUsedPrimerNames({ excludePrimerId, reservedNames });
+    const suggestedName = conflict ? this._buildNextUniqueName(trimmedName, usedNames) : trimmedName;
+
+    let status = 'available';
+    if (conflict) {
+      status = 'name_conflict';
+    } else if (sameSequencePrimer || sameNamePrimer) {
+      status = 'same_sequence';
+    }
+
+    return {
+      requestedName: trimmedName,
+      status,
+      conflict,
+      existingPrimer: this._toPrimerSummary(conflictingPrimer || sameNamePrimer),
+      sameSequencePrimer: this._toPrimerSummary(sameSequencePrimer),
+      suggestedName,
+    };
+  }
+
+  /**
+   * Resolve a primer name to a guaranteed non-conflicting name while preserving
+   * existing records with different sequences.
+   */
+  resolveUniqueName(requestedName, sequence = '', options = {}) {
+    const check = this.checkNameConflict(requestedName, sequence, options);
+    const resolvedName = check.conflict ? check.suggestedName : check.requestedName || this.generatePrimerName();
+    return {
+      name: resolvedName,
+      requestedName: check.requestedName,
+      renamed: Boolean(check.conflict && resolvedName !== check.requestedName),
+      conflict: check.conflict,
+      status: check.status,
+      conflictingPrimer: check.conflict ? check.existingPrimer : null,
+      sameSequencePrimer: check.sameSequencePrimer,
+    };
+  }
+
+  /**
+   * Batch duplicate-name check & resolution for all primers in a design experiment
+   * (PCR, cloning, SDM, multi-part assembly, colony PCR, Sanger sequencing, etc.).
+   */
+  checkPrimerNames(primers = []) {
+    const reservedByLower = new Map();
+    const items = [];
+    const conflicts = [];
+
+    for (const entry of primers || []) {
+      const requestedName = String(entry?.name || '').trim();
+      const normalizedSequence = this.normalizeSequence(entry?.sequence || '');
+      const reservedNames = new Set();
+      for (const [lower, seq] of reservedByLower.entries()) {
+        if (!normalizedSequence || !seq || seq !== normalizedSequence) {
+          reservedNames.add(lower);
+        }
+      }
+      const resolution = this.resolveUniqueName(requestedName, normalizedSequence, { reservedNames });
+      if (resolution.name) {
+        reservedByLower.set(resolution.name.toLowerCase(), normalizedSequence);
+      }
+      const item = {
+        ...resolution,
+        sequence: normalizedSequence,
+        role: entry?.role || null,
+      };
+      items.push(item);
+      if (item.conflict) {
+        conflicts.push(item);
+      }
+    }
+
+    return {
+      hasConflicts: conflicts.length > 0,
+      conflicts,
+      items,
+    };
+  }
+
   findDuplicatePrimerId(primer, { rejectNameConflict = false } = {}) {
     const sequence = primer.sequence;
     const name = String(primer.name || '').trim().toLowerCase();
@@ -540,9 +737,18 @@ class PrimerManager {
       if (sequence && existing.sequence && existing.sequence !== sequence) {
         // Legacy annotation migration must retain distinct records without aborting the import.
         if (rejectNameConflict) {
+          const usedNames = this._collectUsedPrimerNames();
+          const suggestedName = this._buildNextUniqueName(primer.name, usedNames);
           throw Object.assign(
-            new Error(`Primer "${primer.name}" already exists with a different sequence. Choose a unique name.`),
-            { errorCode: 'PRIMER_NAME_CONFLICT', sideEffectsOccurred: false }
+            new Error(
+              `Primer "${primer.name}" already exists with a different sequence. Choose a unique name (e.g. "${suggestedName}").`
+            ),
+            {
+              errorCode: 'PRIMER_NAME_CONFLICT',
+              sideEffectsOccurred: false,
+              conflictingPrimer: this._toPrimerSummary(existing),
+              suggestedName,
+            }
           );
         }
         continue;

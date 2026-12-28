@@ -3901,28 +3901,40 @@ class ChatManager {
     const requestedType = type ? type.trim().toLowerCase() : 'gene';
 
     if (requestedType === 'primer' && this.app?.primerManager) {
-      const primer = await this.app.primerManager.addPrimer({
-        name,
-        sequence,
-        description,
-        source: 'create_annotation',
-        bindingSites: [
-          {
-            chromosome,
-            start: parsedStart,
-            end: parsedEnd,
-            strand: parsedStrand,
-            source: 'create_annotation',
-          },
-        ],
-      });
+      const saveResult = await this.app.primerManager.addPrimer(
+        {
+          name,
+          sequence,
+          description,
+          source: 'create_annotation',
+          bindingSites: [
+            {
+              chromosome,
+              start: parsedStart,
+              end: parsedEnd,
+              strand: parsedStrand,
+              source: 'create_annotation',
+            },
+          ],
+        },
+        { onNameConflict: 'rename', returnMeta: true }
+      );
+      const primer = saveResult?.primer || saveResult;
+      const savedName = saveResult?.savedName || primer?.name || name;
 
       return {
         success: true,
         primerId: primer.id,
         primer,
+        requestedName: name,
+        savedName,
+        reusedExisting: Boolean(saveResult?.reusedExisting),
+        nameConflictDetected: Boolean(saveResult?.nameConflictDetected),
+        ...(saveResult?.renamedFrom ? { renamedFrom: saveResult.renamedFrom } : {}),
         track: 'primers',
-        message: `Created primer: ${name} (${parsedStart}-${parsedEnd})`,
+        message: saveResult?.renamedFrom
+          ? `Primer "${saveResult.renamedFrom}" already existed with a different sequence; created primer "${savedName}" (${parsedStart}-${parsedEnd})`
+          : `Created primer: ${savedName} (${parsedStart}-${parsedEnd})`,
       };
     }
 

@@ -296,11 +296,11 @@ agent_notes: |
   - upstream/downstream are biological, not coordinate-based: on a reverse-strand gene, upstream
     means HIGHER genomic coordinates. `design_primers` already handles this; do not flip it.
   - When `save_primer` is called on a loaded source genome, pass `target.chromosome`, `genomicStart`,
-    `genomicEnd`, `strand`, and `sequence` from `design_primers`. When designing a flanking or
-    assay variant for a gene that may already have saved primers (e.g. retaining an upstream RBS),
-    choose a descriptive unique primer name (such as `<gene>_RBS_F` / `<gene>_RBS_R`); if
-    `save_primer` reports a name conflict with an existing primer sequence, retry with a distinct
-    name and continue the workflow.
+    `genomicEnd`, `strand`, and `sequence` from `design_primers`. Prefer `suggestedName` from
+    `design_primers` when provided; duplicate-name detection is built into both `design_primers`
+    and `save_primer` (preserving existing primers with different sequences and auto-disambiguating
+    conflicting names unless `onNameConflict='error'` is requested). If `save_primer` reports
+    `renamedFrom` or `reusedExisting: true`, report the actual `savedName` in the final summary.
   - Only reach for `blast_search` when cross-organism specificity outside the loaded genome is
     explicitly requested (`blastType='blastn'`, `database='nt'`, `maxTargets`).
 ---
