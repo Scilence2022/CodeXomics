@@ -56,7 +56,6 @@ class ProjectExperiments {
     const dialog = this.dialog;
     this.dirty = false;
     dialog.replaceChildren();
-    dialog.scrollTop = 0;
     const el = (parent, tag, text = '') => {
       const node = document.createElement(tag);
       node.textContent = text;
@@ -83,12 +82,21 @@ class ProjectExperiments {
     status.setAttribute('role', 'alert');
     const footer = el(dialog, 'footer');
     footer.className = 'modal-footer';
+    const invalid = (input, message) => {
+      status.textContent = this.copy(message);
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+    };
     const field = (label, value = '', multi = false, limit = 160) => {
       const wrapper = el(body, 'label', this.copy(label));
       const input = el(wrapper, multi ? 'textarea' : 'input');
       input.maxLength = limit;
       input.value = value;
       input.oninput = () => {
+        if (input.hasAttribute('aria-invalid')) {
+          input.removeAttribute('aria-invalid');
+          status.textContent = '';
+        }
         this.dirty = true;
       };
       return input;
@@ -215,8 +223,7 @@ class ProjectExperiments {
         'Save version',
         () => {
           if (!title.value.trim() || !category.value.trim()) {
-            status.textContent = this.copy('Title and category are required.');
-            return;
+            return invalid(!title.value.trim() ? title : category, 'Title and category are required.');
           }
           return persist({
             id: record?.id || crypto.randomUUID(),
@@ -297,7 +304,7 @@ class ProjectExperiments {
       const actions = el(body, 'div');
       for (const decision of ['Request changes', 'Approved']) {
         button(actions, decision, () => {
-          if (!by.value.trim()) return by.focus();
+          if (!by.value.trim()) return invalid(by, 'Enter a reviewer name.');
           return persist({
             ...record,
             review: { by: by.value.trim(), decision, note: note.value, at: new Date().toISOString() },

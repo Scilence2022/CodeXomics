@@ -2553,18 +2553,22 @@ dialog::backdrop {
 .experiment-dialog::backdrop {
   background: rgb(0 0 0 / 32%);
 }
+.experiment-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .experiment-dialog :is(header, footer) {
-  position: sticky;
-  background: var(--pm-surface);
-  z-index: 1;
+  flex: none;
   display: flex;
   gap: 10px;
 }
-.experiment-dialog header { top: 0; }
-.experiment-dialog footer { bottom: 0; }
 .experiment-dialog :is(h3, footer button:first-child) { margin-right: auto; }
 .experiment-dialog .modal-body {
+  overflow: auto;
+  min-height: 0;
   display: grid;
+  grid-auto-rows: max-content;
   gap: 14px;
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
@@ -2596,4 +2600,11 @@ dialog::backdrop {
   margin-bottom: 6px;
 }
 .experiment-dialog td { border-bottom: 1px solid var(--pm-border); padding: 6px 12px; }
-.experiment-dialog [role=alert]:not(:empty) { padding: 12px 20px; color: var(--pm-danger); }
+.experiment-dialog [role=alert]:not(:empty) {
+  flex: none;
+  max-height: 20vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 12px 20px;
+  color: var(--pm-danger);
+}
