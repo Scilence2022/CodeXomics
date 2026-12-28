@@ -1,5 +1,7 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
+
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -31,6 +33,7 @@ test('legacy Service URLs links open External Tools, whose settings persist acro
   };
   const open = async (id, options = {}) => {
     await genome.evaluate(([pane, opts]) => window.settingsCenter.open(pane, opts), [id, options]);
+    genome = await settingsDocument(app);
     await expect(genome.locator('#settingsCenterPaneTitle')).toHaveText('External Tools');
     await expect(genome.locator('#extToolDeepGeneUrl')).toBeVisible();
     await expect.poll(() => genome.evaluate(() => !window.settingsCenter.loadingHosts.has('external'))).toBe(true);

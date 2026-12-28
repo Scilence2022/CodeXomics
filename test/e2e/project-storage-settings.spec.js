@@ -1,4 +1,6 @@
 'use strict';
+
+const settingsDocument = require('./settings-document');
 /* global projectManagerWindow */
 
 const fs = require('node:fs/promises');
@@ -33,6 +35,7 @@ test('project defaults persist and apply to new projects; storage retains one ma
   };
   const settings = async pane => {
     await genome.evaluate(id => window.settingsCenter.open(id), pane);
+    genome = await settingsDocument(app);
     await expect(genome.locator('#settingsCenterPaneTitle')).toHaveText(
       pane === 'projects.general' ? 'Projects' : 'Storage'
     );

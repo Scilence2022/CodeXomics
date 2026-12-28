@@ -8,7 +8,7 @@ class UIManager {
 
     // UIManager is also instantiated by headless/unit-test consumers. Avoid
     // touching the DOM when the renderer document is not available.
-    if (typeof document === 'undefined') {
+    if (typeof document === 'undefined' || genomeBrowser?.isSettingsDocument) {
       return;
     }
 
@@ -280,6 +280,7 @@ class UIManager {
     }
 
     this.initializeSidebarPlacement();
+    document.getElementById('configureSidebar')?.addEventListener('click', () => window.settingsCenter?.open('general.sidebar'));
 
     const lockButton = document.getElementById('toggleSidebarFollowLock');
     if (lockButton) {
@@ -289,6 +290,7 @@ class UIManager {
         this.updateSidebarFollowLockButton(lockButton);
         try {
           localStorage.setItem('sidebarFollowLocked', String(this.sidebarFollowLocked));
+          this.rememberSidebar({ follow: !this.sidebarFollowLocked });
         } catch (error) {
           console.warn('Unable to persist sidebar follow lock:', error);
         }
@@ -362,6 +364,7 @@ class UIManager {
     if (persist) {
       try {
         localStorage.setItem('sidebarSide', side);
+        this.rememberSidebar({ side });
       } catch (error) {
         console.warn('Unable to persist sidebar placement:', error);
       }
@@ -411,7 +414,7 @@ class UIManager {
   }
 
   isSidebarSectionOpen(section) {
-    return Boolean(section) && !section.hidden && section.style.display !== 'none';
+    return Boolean(section) && !section.classList.contains('sidebar-section-disabled') && !section.hidden && section.style.display !== 'none';
   }
 
   setActiveSidebarView(view, options = {}) {
@@ -437,7 +440,7 @@ class UIManager {
 
     // Transient views (Inspect) follow the selection, so they are never the
     // view a fresh start opens on.
-    if (persist && target.dataset.transient !== 'true') {
+    if (persist && this.sidebarPrefs?.lastPanel !== false && target.dataset.transient !== 'true') {
       try {
         localStorage.setItem('sidebarActiveView', view);
       } catch (error) {
@@ -464,9 +467,14 @@ class UIManager {
    * Does not change whether the panel itself is open.
    */
   revealSidebarPanel(panelId, { automatic = false } = {}) {
-    if (automatic && this.sidebarFollowLocked) return false;
+    if (automatic && (this.sidebarFollowLocked ||
+        (this.sidebarPrefs?.autoOpen === false && document.getElementById('sidebar')?.classList.contains('collapsed')))) return false;
 
     const view = this.getSidebarViewForPanel(panelId);
+    if (automatic && (this.sidebarPrefs?.hidden.includes(view) || this.sidebarPrefs?.sections.includes(panelId))) return false;
+    if (!automatic && this.sidebarPrefs?.sections.includes(panelId)) {
+      document.getElementById(panelId)?.classList.remove('sidebar-section-disabled');
+    }
     if (view) {
       const navigation = this.genomeBrowser.navigationManager;
       if (view === 'inspect' && navigation?.searchInspectionPanel && navigation.searchInspectionPanel !== panelId) {
@@ -522,7 +530,7 @@ class UIManager {
       const restore = view.querySelector(':scope > .sidebar-view-restore');
       if (restore) {
         const closedSections = sections.filter(
-          section => section.dataset.restorable === 'true' && !section.hidden && !this.isSidebarSectionOpen(section)
+          section => section.dataset.restorable === 'true' && !section.classList.contains('sidebar-section-disabled') && !section.hidden && !this.isSidebarSectionOpen(section)
         );
         this.renderSidebarRestoreChips(restore, closedSections);
       }
@@ -695,6 +703,50 @@ class UIManager {
     this.toggleSidebar();
   }
 
+  rememberSidebar(changes) {
+    if (!this.sidebarPrefs || (!this.sidebarPrefs.remember && !('follow' in changes))) return;
+    Object.assign(this.sidebarPrefs, changes);
+    window.SidebarPreferences.save(this.genomeBrowser.configManager, this.sidebarPrefs).catch(console.error);
+  }
+
+  applySidebarPreferences(prefs, startup = false) {
+    const previous = this.sidebarPrefs;
+    this.sidebarPrefs = prefs;
+    const rail = document.querySelector('#sidebarRail .sidebar-rail-tabs');
+    const sidebar = document.getElementById('sidebar');
+    if (!rail || !sidebar) return;
+    for (const id of prefs.order) {
+      const button = document.querySelector('#sidebarRail [data-view="' + id + '"]');
+      if (!button) continue;
+      button.hidden = prefs.hidden.includes(id);
+      const info = document.querySelector('#sidebarRail .sidebar-rail-info');
+      const parent = id === 'info' && prefs.order.at(-1) === id && info ? info : rail;
+      parent.append(button);
+    }
+    for (const id of window.SidebarPreferences.sections) {
+      document.getElementById(id)?.classList.toggle('sidebar-section-disabled', prefs.sections.includes(id));
+    }
+    this.sidebarFollowLocked = !prefs.follow;
+    const lock = document.getElementById('toggleSidebarFollowLock');
+    if (lock) this.updateSidebarFollowLockButton(lock);
+    if (previous?.side !== prefs.side) this.setSidebarSide(prefs.side, { persist: false });
+    if (previous?.width !== prefs.width) {
+      const width = Math.max(200, Math.min(prefs.width, Math.floor(window.innerWidth / 2))) + 'px';
+      sidebar.dataset.previousWidth = width;
+      if (!sidebar.classList.contains('collapsed')) sidebar.style.width = width;
+      window.dispatchEvent(new Event('resize'));
+    }
+    const current = this.getActiveSidebarView();
+    if (startup || prefs.hidden.includes(current) || previous?.active !== prefs.active) {
+      const last = startup && prefs.lastPanel && localStorage.getItem('sidebarActiveView');
+      this.setActiveSidebarView(last && prefs.order.includes(last) && !prefs.hidden.includes(last) ? last : prefs.active, { persist: false });
+    } else this.refreshSidebarViews();
+    if (!startup && (previous?.startup !== prefs.startup || previous?.remember !== prefs.remember)) {
+      this.startupSidebarVisible = prefs.startup;
+      if (!document.body.classList.contains('no-genome-loaded')) this.setSidebarCollapsed(!prefs.startup, { persist: false });
+    }
+  }
+
   async applySavedSidebarVisibility() {
     const configManager = this.genomeBrowser?.configManager;
     if (configManager?.waitForInitialization) {
@@ -708,7 +760,13 @@ class UIManager {
       : false;
     const sidebarVisible =
       hasConfiguredSidebarVisibility && configManager?.get ? configManager.get('ui.sidebarVisible', false) : false;
-    this.setSidebarCollapsed(sidebarVisible !== true, { persist: false });
+    if (window.SidebarPreferences && configManager?.get && !this.genomeBrowser.isSettingsDocument) {
+      this.initializeSidebarViews();
+      this.applySidebarPreferences(window.SidebarPreferences.read(configManager), true);
+    }
+    this.startupSidebarVisible = this.sidebarPrefs && (!this.sidebarPrefs.remember || !hasConfiguredSidebarVisibility)
+      ? this.sidebarPrefs.startup : sidebarVisible === true;
+    this.setSidebarCollapsed(!this.startupSidebarVisible, { persist: false });
 
     // Empty state: the sidebar has no data to show until a file is loaded, so
     // collapse it rather than showing a blank strip. The saved preference
@@ -720,6 +778,8 @@ class UIManager {
   }
 
   persistSidebarVisibility(visible) {
+    if (this.sidebarPrefs?.remember === false) return;
+    this.startupSidebarVisible = visible;
     const configManager = this.genomeBrowser?.configManager;
     if (configManager?.set) {
       configManager.set('ui.sidebarVisible', visible);
@@ -1470,9 +1530,7 @@ class UIManager {
     }
     // A file was loaded: clear the empty-state marker
     document.body.classList.remove('no-genome-loaded');
-    // The empty state force-collapses the sidebar; now that panels have
-    // content, expand it again without touching the user's persisted preference.
-    this.setSidebarCollapsed(false, { persist: false });
+    this.setSidebarCollapsed(this.startupSidebarVisible === false, { persist: false });
   }
 
   /**
@@ -2020,6 +2078,7 @@ class UIManager {
     const saveWidth = () => {
       sidebar.dataset.previousWidth = sidebar.style.width;
       localStorage.setItem('sidebarWidth', sidebar.style.width);
+      this.rememberSidebar({ width: parseInt(sidebar.style.width, 10) });
       window.dispatchEvent(new Event('resize'));
     };
 
@@ -2062,7 +2121,7 @@ class UIManager {
       event.preventDefault();
     });
 
-    this.restoreSidebarWidth();
+    if (!this.sidebarPrefs && !this.genomeBrowser.isSettingsDocument) this.restoreSidebarWidth();
 
     window.addEventListener('resize', () => {
       if (splitter.classList.contains('resizing') || sidebar.classList.contains('collapsed')) return;

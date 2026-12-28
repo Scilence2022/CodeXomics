@@ -47,6 +47,7 @@ class SettingsCenter {
     memory: { modalId: 'memorySettingsModal', saveButton: '#saveMemorySettingsBtn' },
     knowledge: { modalId: 'knowledgeSettingsModal', saveButton: '#saveKnowledgeSettingsBtn' },
     mcp: { modalId: 'mcpSettingsModal', saveButton: '#saveMCPSettingsBtn' },
+    sidebar: { native: true },
     projects: { native: true },
     literature: { native: true, aliasModalId: 'literatureSettingsModal' },
     external: { modalId: 'externalToolsModal', saveButton: '#saveExternalTools' },
@@ -79,6 +80,15 @@ class SettingsCenter {
       icon: 'fa-screwdriver-wrench',
       description: 'Choose and arrange genome toolbar controls. Changes are saved automatically.',
       keywords: ['genome toolbar', 'icons only', 'buttons', 'density', 'reorder', '工具栏', '图标', '按钮', '排序'],
+    },
+    {
+      id: 'general.sidebar',
+      group: 'general',
+      host: 'sidebar',
+      label: 'Sidebar Panels',
+      icon: 'fa-table-columns',
+      description: 'Choose panels, arrange the sidebar and control how it follows selections. Changes save automatically.',
+      keywords: ['sidebar', 'panels', 'width', 'position', 'dock', 'auto-follow', 'inspect', 'explore', 'bookmarks', '侧栏', '侧边栏', '面板', '宽度', '跟随', '排序', '停靠'],
     },
     {
       id: 'general.navigation',
@@ -519,10 +529,185 @@ class SettingsCenter {
     this.listen(window, 'app-language-changed', () => this.updateLanguage());
     this.updateLanguage();
     this.updateSaveButtonState();
-    this.registerWindowBehavior();
+    this.documentMode = new URLSearchParams(window.location.search).has('settingsDocument');
+    if (!this.documentMode) this.registerWindowBehavior();
+    if (window.electronAPI?.settingsDocument) this.bindDocument();
 
     this.initialized = true;
     return this;
+  }
+
+  bindDocument() {
+    const api = window.electronAPI;
+    if (this.documentMode) {
+      document.body.classList.add('settings-document');
+      document.getElementById('app').inert = true;
+      this.modal.setAttribute('role', 'main');
+      this.modal.removeAttribute('aria-modal');
+      this.modal.querySelector('.settings-center-close').classList.remove('modal-close');
+
+      const button = this.modal.querySelector('#settingsPlacement');
+      button.hidden = false;
+      button.onclick = () => api.settingsDocument('placement');
+      this.setPlacement(false);
+    }
+    this.documentQueue = Promise.resolve();
+    window.ipcRenderer.on('settings-document:event', (_event, action, data) => {
+      this.documentQueue = this.documentQueue.then(async () => {
+        const gb = window.genomeBrowser;
+        await gb?.settingsReady;
+        if (this.documentMode) await gb?.chatManager?.chatSettingsReady;
+        if (action === 'host') this.remoteHost = data;
+        if (action === 'preferences') await this.syncPreferences(data);
+        if (action === 'apply') {
+          const { type, fileId, settings, requestId } = data;
+          let success = false;
+          try {
+            if (data.viewId !== gb.viewManager?.activeViewId) return;
+            const saved = await gb.trackRenderer.saveTrackSettings(type, settings, fileId);
+            if (saved?.success === false || data.viewId !== gb.viewManager?.activeViewId) return;
+            if (type === 'genes') gb.navigationManager.setCircularMode(Boolean(settings.circularMode));
+            gb.trackRenderer.applySettingsToTrack(type, settings, fileId);
+            success = true;
+          } finally {
+            await api.settingsDocument('applied', { requestId, success });
+          }
+        }
+        if (!this.documentMode) return;
+        if (action === 'placement') this.setPlacement(data);
+        if (action === 'close') return this.requestClose();
+        if (action !== 'open') return;
+        if (this.isOpen && !data.paneId) return;
+        if (!this.trackTarget || (!this.dirtyHosts.has('tracks') && data.paneId === 'view.tracks')) {
+          this.trackTarget = { target: data.target, loadId: data.loadId, viewId: data.viewId };
+          if (data.trackType && data.trackSettings) {
+            const renderer = gb.trackRenderer;
+            renderer.trackSettings[renderer._instanceSettingsKey(data.trackType, data.fileId)] = data.trackSettings;
+          }
+        } else if (data.paneId === 'view.tracks') {
+          this.open('view.tracks');
+          return;
+        }
+        if (this.isOpen) this.clearSearch();
+        this.open(data.paneId, data);
+      }).catch(error => console.error('Settings document action failed', error));
+    });
+  }
+
+  setPlacement(detached) {
+    const button = this.modal.querySelector('#settingsPlacement');
+    button.title = button.ariaLabel = detached ? this.t('sidebar.dock', 'Return to workspace') : this.t('sidebar.detach', 'Open in separate window');
+    button.querySelector('i').className = detached ? 'fas fa-down-left-and-up-right-to-center' : 'fas fa-up-right-from-square';
+    this.detached = detached;
+  }
+
+  async syncPreferences(changed) {
+    const gb = window.genomeBrowser;
+    const manager = gb.configManager;
+    await manager.waitForInit();
+    const result = await window.electronAPI.loadConfigData();
+    if (!result?.success) return;
+    const config = result.config;
+    // Merge only shared preferences. A tab may have unsaved state of its own.
+    for (const key of ['sidebarPanels', 'sidebarVisibilityConfigured', 'sidebarVisible', 'viewSettings']) {
+      if (changed.ui?.[key] && config.ui?.[key] !== undefined) {
+        manager.config.ui[key] = config.ui[key];
+        if (manager.persistedView?.ui) manager.persistedView.ui[key] = structuredClone(config.ui[key]);
+      }
+    }
+    if (changed.ui?.sidebarPanels) {
+      if (this.documentMode) this.renderSidebar();
+      else gb.uiManager.applySidebarPreferences(window.SidebarPreferences.read(manager));
+    }
+    if (changed.ui?.viewSettings && !this.documentMode) {
+      gb.viewManager?.applyStoredViewSettings(manager.config.ui.viewSettings);
+      gb.viewManager?.applyPositionIndicatorSettings();
+    }
+    if (changed.generalSettings && !this.documentMode) {
+      Object.assign(manager.config.generalSettings, config.generalSettings);
+      if (manager.persistedView?.generalSettings) Object.assign(manager.persistedView.generalSettings, structuredClone(config.generalSettings));
+      await gb.generalSettingsManager.loadSettings();
+      gb.generalSettingsManager.applySettings();
+    }
+    if (changed.preferences && !this.documentMode) {
+      for (const key of Object.keys(changed.preferences)) {
+        if (key === 'tracks' || !manager.constructor.PREFERENCE_SECTIONS.includes(key)) continue;
+        if (Object.hasOwn(config.preferences || {}, key)) {
+          manager.config[key] = config.preferences[key];
+          if (manager.persistedView?.preferences) manager.persistedView.preferences[key] = structuredClone(config.preferences[key]);
+        }
+      }
+      if (changed.preferences.externalTools) await gb.externalToolsManager?.loadSettings();
+      if (changed.preferences.geneDetailSettings) gb.loadGeneDetailSettings();
+      if (changed.preferences.plasmidDisplay) gb.plasmidView?.applyDisplaySettings(manager.config.plasmidDisplay);
+      if (changed.preferences.literature) {
+        window.literatureSettings?.loadSettings();
+        window.enhancedCitationDisplay?.onSettingsChanged?.();
+      }
+      if (changed.preferences.mcpSettings) {
+        const options = manager.config.mcpSettings;
+        if (options.allowAutoActivation && options.autoConnect && !gb.chatManager.isConnected) gb.chatManager.setupMCPConnection();
+        if (!options.autoConnect && gb.chatManager.isConnected) gb.chatManager.disconnectMCP();
+      }
+    }
+  }
+
+  async saveDocumentHost(hostId, modal) {
+    const gb = window.genomeBrowser;
+    if (hostId === 'llm') return gb.llmConfigManager.saveConfiguration();
+    if (hostId === 'chatbox') return window.chatBoxSettingsManager.saveSettingsFromForm(modal);
+    if (hostId === 'mcp') return gb.saveMCPSettings();
+    const type = modal.dataset.trackType;
+    const fileId = modal.dataset.fileId || null;
+    const settings = gb.trackRenderer.collectSettingsFromModal(type, modal);
+    const ok = await window.electronAPI.settingsDocument('apply', { ...this.trackTarget, type, fileId, settings });
+    if (ok) gb.trackRenderer.trackSettings[gb.trackRenderer._instanceSettingsKey(type, fileId)] = settings;
+    if (!ok) window.alert(this.t('sidebar.unavailable', 'The source genome is no longer available.'));
+    return ok;
+  }
+
+  async requestClose() {
+    if (this.confirming) return;
+    if (this.saving) {
+      this.closeAfterSave = true;
+      return;
+    }
+    this.confirming = true;
+    const api = window.electronAPI;
+    try {
+      await this.sidebarSave;
+      if (this.dirtyHosts.size) {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'settings-confirm';
+        const title = document.createElement('h3');
+        title.textContent = this.t('sidebar.confirm', 'Save changes before closing Settings?');
+        dialog.append(title);
+        const choice = new Promise(resolve => dialog.onclose = () => resolve(dialog.returnValue));
+        for (const action of ['cancel', 'discard', 'save']) {
+          const button = document.createElement('button');
+          button.className = 'btn ' + (action === 'save' ? 'btn-primary' : 'btn-secondary');
+          button.textContent = this.t('sidebar.' + action, action);
+          button.onclick = () => dialog.close(action);
+          dialog.append(button);
+        }
+        document.body.append(dialog);
+        dialog.showModal();
+        const answer = await choice;
+        dialog.remove();
+        if (answer !== 'discard' && (answer !== 'save' || !await this.saveAllDirtyHosts() || this.dirtyHosts.size)) {
+          return api.settingsDocument('cancel');
+        }
+      }
+      // Flush debounced immediate preferences, including the last selected page.
+      const saved = await window.genomeBrowser.configManager.saveConfig({ requireMain: true });
+      if (!saved?.success) {
+        window.genomeBrowser.showNotification(this.t('saveFailed', 'Could not save settings.'), 'error');
+        return api.settingsDocument('cancel');
+      }
+      await api.settingsDocument('close');
+    } finally {
+      this.confirming = false;
+    }
   }
 
   renderNav() {
@@ -571,6 +756,8 @@ class SettingsCenter {
   }
 
   updateLanguage() {
+    if (this.documentMode) this.setPlacement(this.detached);
+    if (this.activeHost === 'sidebar') this.renderSidebar();
     for (const group of SettingsCenter.GROUPS) {
       const label = this.t(`groups.${group.id}`, group.label);
       const section = this.nav.querySelector(`[data-group="${group.id}"]`);
@@ -775,7 +962,10 @@ class SettingsCenter {
     // Generic modal code (a shared `.modal-close` handler, "close all dialogs")
     // may hide the window directly; treat that as closing it.
     const windowObserver = new MutationObserver(() => {
-      if (this.isOpen && !this.modal.classList.contains('show')) this.close();
+      if (this.isOpen && !this.modal.classList.contains('show')) {
+        if (this.documentMode) this.modal.classList.add('show');
+        this.close();
+      }
     });
     windowObserver.observe(this.modal, { attributes: true, attributeFilter: ['class'] });
     this.observers.push(windowObserver);
@@ -852,6 +1042,19 @@ class SettingsCenter {
     const pane =
       this.getPane(paneId) || this.getPane(this.getLastPaneId()) || this.getPane(SettingsCenter.DEFAULT_PANE);
 
+    if (!this.documentMode && window.electronAPI?.settingsDocument && !options.inline) {
+      const { tab, trackType, fileId, focusSearch } = options;
+      const request = { paneId: paneId ? pane.id : null, tab, trackType, fileId, focusSearch,
+        viewId: window.genomeBrowser?.viewManager?.activeViewId };
+      if (trackType) request.trackSettings = window.genomeBrowser?.trackRenderer?.getTrackSettings?.(trackType, fileId);
+      window.electronAPI.settingsDocument('open', request).then(opened => {
+        if (!opened) this.open(paneId, { ...options, inline: true });
+      }).catch(error => {
+        console.error('Could not open Settings tab', error);
+        this.open(paneId, { ...options, inline: true });
+      });
+      return true;
+    }
     const opening = !this.isOpen;
     if (opening) {
       this.lastFocused = document.activeElement;
@@ -873,7 +1076,14 @@ class SettingsCenter {
   }
 
   close() {
-    if (!this.isOpen) return;
+    if (this.documentMode) {
+      void this.requestClose();
+      return;
+    }
+    if (!this.isOpen) {
+      if (this.remoteHost) window.electronAPI.settingsDocument('close-owned');
+      return;
+    }
     this.closing = true;
     this.selection++;
     try {
@@ -910,7 +1120,7 @@ class SettingsCenter {
 
   /** Whether the panel hosting this modal is on screen. */
   isModalShown(modalId) {
-    return this.isOpen && this.activeHost === this.modalToHost.get(modalId);
+    return (this.isOpen ? this.activeHost : this.remoteHost) === this.modalToHost.get(modalId) && this.managesModal(modalId);
   }
 
   paneForModal(modalId) {
@@ -956,6 +1166,7 @@ class SettingsCenter {
       section.hidden = section.dataset.settingsPane !== pane.id;
     }
     this.rememberPane(pane.id);
+    if (this.documentMode) window.electronAPI.settingsDocument('pane', hostId);
 
     if (this.loadingHosts.has(hostId)) {
       await this.loadingHosts.get(hostId);
@@ -975,6 +1186,7 @@ class SettingsCenter {
       this.visitedHosts.add(hostId);
       this.markShown(hostId);
       if (!this.hostSnapshots.has(hostId)) this.captureBaseline(hostId);
+      if (hostId === 'sidebar') this.renderSidebar();
       if (hostId === 'literature') this.renderLiterature();
       if (hostId === 'blast') this.renderBlastStatus();
       if (hostId === 'memory') window.storageMemorySettingsManager?.refreshMemoryList?.();
@@ -1051,6 +1263,10 @@ class SettingsCenter {
           await pluginUI?.showPluginModal?.();
           break;
         }
+        case 'sidebar':
+          await gb?.configManager?.waitForInit?.();
+          this.renderSidebar();
+          break;
         case 'projects':
           await this.renderProjectDefaults();
           break;
@@ -1123,7 +1339,12 @@ class SettingsCenter {
         this.updateUnavailableNotice(hostId);
         const paneId = this.defaultPaneForHost(hostId);
         // The caller already loaded the values; do not load them again
-        this.open(paneId, { alreadyLoaded: true });
+        this.open(paneId, { alreadyLoaded: true, trackType: modal.dataset.trackType, fileId: modal.dataset.fileId });
+        if (!this.documentMode && window.electronAPI?.settingsDocument) {
+          modal.classList.remove('show');
+          modal.style.display = '';
+          this.leaveHost(hostId);
+        }
       }
       return;
     }
@@ -1247,6 +1468,8 @@ class SettingsCenter {
     }
     if (element.closest('.settings-center-hidden')) return false;
     if (host.saveScope && !element.closest(host.saveScope)) return false;
+    // GeneralSettingsManager persists each control on input or change.
+    if (this.documentMode && hostId === 'general') return false;
     if (hostId === 'general' && (element.id === 'languageSelect' || element.closest('#toolbar-tab, #about-tab'))) {
       return false;
     }
@@ -1388,7 +1611,11 @@ class SettingsCenter {
   updateSaveButtonState() {
     if (!this.saveButton) return;
     const dirty = this.dirtyHosts.size > 0;
-    this.saveButton.disabled = !dirty || this.saving;
+    if (this.documentMode && this.reportedDirty !== dirty) {
+      this.reportedDirty = dirty;
+      window.electronAPI.settingsDocument('dirty', dirty);
+    }
+    this.saveButton.disabled = !dirty;
     this.saveButton.setAttribute('aria-busy', String(this.saving));
     this.saveButton.classList.toggle('has-changes', dirty);
     const titleKey = dirty ? 'window.saveTitle' : 'window.saveDisabled';
@@ -1412,7 +1639,12 @@ class SettingsCenter {
           allSaved = false;
           continue;
         }
-        if (hostId === 'agents') {
+        if (this.documentMode && ['llm', 'chatbox', 'tracks', 'mcp'].includes(hostId)) {
+          if (!(await this.saveDocumentHost(hostId, modal))) {
+            allSaved = false;
+            continue;
+          }
+        } else if (hostId === 'agents') {
           const saved = await window.multiAgentSettingsManager?.saveCurrentSettings?.();
           if (saved !== true) {
             allSaved = false;
@@ -1445,9 +1677,23 @@ class SettingsCenter {
           this.markHostClean(hostId);
         }
       }
+      if (this.documentMode && allSaved) {
+        const result = await window.genomeBrowser.configManager.saveConfig({ requireMain: true });
+        if (!result?.success) {
+          for (const hostId of targets) this.dirtyHosts.add(hostId);
+          allSaved = false;
+        }
+      }
+    } catch (error) {
+      console.error('Failed to save settings', error);
+      allSaved = false;
     } finally {
       this.saving = false;
       this.updateSaveButtonState();
+      if (this.closeAfterSave) {
+        this.closeAfterSave = false;
+        void this.requestClose();
+      }
     }
     return allSaved;
   }
@@ -1457,7 +1703,7 @@ class SettingsCenter {
   // ---------------------------------------------------------------------------
 
   onDocumentKeydown(event) {
-    if (!this.isOpen || event.defaultPrevented || event.isComposing) return;
+    if (!this.isOpen || event.defaultPrevented || event.isComposing || this.confirming) return;
     const isSaveShortcut = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's';
     if (!isSaveShortcut && !['Escape', 'Tab'].includes(event.key)) return;
     if (
@@ -1958,6 +2204,7 @@ class SettingsCenter {
   selectTrackType(type, fileId = null) {
     const trackRenderer = window.genomeBrowser?.trackRenderer;
     if (!trackRenderer?.openTrackSettings) return;
+    if (this.documentMode && this.dirtyHosts.has('tracks') && !window.confirm(this.t('sidebar.switchTrack', 'Discard changes to this track?'))) return;
     this.trackType = type || 'genes';
     trackRenderer.openTrackSettings(this.trackType, fileId);
     this.adoptAvailableModals();
@@ -1996,6 +2243,14 @@ class SettingsCenter {
   // ---------------------------------------------------------------------------
   // Panels rendered here
   // ---------------------------------------------------------------------------
+
+  renderSidebar() {
+    const root = this.hostElements.get('sidebar')?.querySelector('.settings-center-native-body');
+    if (root && window.SidebarPreferences && window.genomeBrowser?.configManager) {
+      window.SidebarPreferences.render(root, this);
+      this.searchIndex = null;
+    }
+  }
 
   buildNativeHost(hostId) {
     const body = document.createElement('div');
@@ -2267,7 +2522,7 @@ class SettingsCenter {
     } else if (action === 'databases') {
       const blastManager = window.genomeBrowser?.blastManager;
       if (!blastManager?.showBlastModal) return;
-      this.close();
+      if (!this.documentMode) this.close();
       blastManager.showBlastModal();
       blastManager.switchModalTab?.('db-management');
     }

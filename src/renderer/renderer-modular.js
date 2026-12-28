@@ -224,6 +224,7 @@ if (typeof window !== 'undefined') {
  */
 class GenomeBrowser {
   constructor() {
+    this.isSettingsDocument = new URLSearchParams(window.location.search).has('settingsDocument');
     // Initialize ConfigManager first
     this.configManager = new ConfigManager();
     window.i18nManager = new window.I18nManager(this.configManager);
@@ -286,14 +287,14 @@ class GenomeBrowser {
     this.enhancedCitationDisplay = null;
 
     // Initialize View Management System (for multi-genome analysis) - delayed to ensure DOM is ready
-    this.initializeGenomeViewManager();
-    this.initializeGenomeTabManager();
-
-    // Initialize Internal MCP Server for direct communication with main process MCP server
-    this.initializeInternalMCPServer();
-
-    // Initialize Action Management System
-    this.initializeActionSystem();
+    if (this.isSettingsDocument) {
+      this.viewManager = new GenomeViewManager(this);
+    } else {
+      this.initializeGenomeViewManager();
+      this.initializeGenomeTabManager();
+      this.initializeInternalMCPServer();
+      this.initializeActionSystem();
+    }
 
     // State
     this.currentChromosome = null;
@@ -446,9 +447,11 @@ class GenomeBrowser {
     console.log('📝 Setting up event listeners...');
     this.setupEventListeners();
     this.plasmidView = new PlasmidView(this);
-    this.uiManager.applySavedSidebarVisibility?.().catch(error => {
-      console.error('❌ Failed to apply saved sidebar visibility:', error);
-    });
+    if (!this.isSettingsDocument) {
+      this.uiManager.applySavedSidebarVisibility?.().catch(error => {
+        console.error('❌ Failed to apply saved sidebar visibility:', error);
+      });
+    }
 
     // Step 2: Setup feature filters
     console.log('🔧 Setting up feature filter listeners...');
@@ -567,7 +570,7 @@ class GenomeBrowser {
         }
       };
 
-      initSequence().catch(error => {
+      this.settingsReady = initSequence().catch(error => {
         console.error('❌ Error in settings initialization sequence:', error);
         this.globalDraggingEnabled = true; // Default to true when settings can't be loaded
       });
@@ -704,6 +707,7 @@ class GenomeBrowser {
 
     // Step 6: Setup IPC communication
     console.log('📡 Setting up IPC communication...');
+    if (this.isSettingsDocument) return;
     this.setupIPC();
     this.updateStatus('Ready');
 
@@ -4205,6 +4209,7 @@ document.addEventListener('DOMContentLoaded', () => {
       console.log('✅ All required scripts loaded, initializing CodeXomics...');
       window.genomeBrowser = new GenomeBrowser();
       window.app = window.genomeBrowser; // Ensure app is available for benchmark system
+      if (window.genomeBrowser.isSettingsDocument) return;
       markGenomeStartup('view-ready');
       requestAnimationFrame(() => markGenomeStartup('first-frame'));
 

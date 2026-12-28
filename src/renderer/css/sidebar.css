@@ -1357,3 +1357,8 @@ body.no-genome-loaded .sidebar-rail {
   flex: 1 1 0;
   justify-content: center;
 }
+
+#sidebarRail .sidebar-rail-btn[hidden],
+#sidebar .sidebar-section-disabled {
+  display: none !important;
+}

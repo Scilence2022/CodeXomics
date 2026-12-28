@@ -64,6 +64,8 @@ class ConfigManager {
     this.isElectron = this.detectElectron();
     this.isGenomeView = typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('workspaceView') === '1';
 
+    this.isSettingsDocument = typeof window !== 'undefined' && new URLSearchParams(window.location?.search).has('settingsDocument');
+
     // Then get config path based on environment
     this.configPath = this.getConfigPath();
     this.config = this.getDefaultConfig();
@@ -693,7 +695,7 @@ class ConfigManager {
         console.log('UI preferences loaded from localStorage');
       }
 
-      if (!this.isGenomeView) this.loadLocalChatHistory();
+      if (!this.isGenomeView && !this.isSettingsDocument) this.loadLocalChatHistory();
 
       // Load app settings
       const appSettings = localStorage.getItem('appSettings');
@@ -1239,7 +1241,7 @@ class ConfigManager {
     saveSetting('marketplaceSettings', this.config.marketplace);
     saveSetting('preferences', this.buildPreferencesSection());
 
-    if (this.isGenomeView) return { success: true, credentialsPersisted };
+    if (this.isGenomeView || this.isSettingsDocument) return { success: true, credentialsPersisted };
     const cleanChatHistory = this.validateAndCleanData(this.config.chat).history;
     localStorage.setItem(this.getChatHistoryKey(), this.safeStringify(cleanChatHistory));
     this.pruneOrphanChatHistories();
@@ -1471,7 +1473,7 @@ class ConfigManager {
   }
 
   async writeChatCheckpoint() {
-    if (this.isGenomeView) return;
+    if (this.isGenomeView || this.isSettingsDocument) return;
     try {
       if (window.electronAPI?.saveConfigData) {
         const result = await window.electronAPI.saveConfigData({ chat: this.config.chat });

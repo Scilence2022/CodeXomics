@@ -1,5 +1,7 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
+
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -39,6 +41,7 @@ test('Memory and Knowledge Base remain independent through migration, settings, 
   };
   const openPane = async (pane, visible, options = {}) => {
     await genome.evaluate(([id, opts]) => window.settingsCenter.open(id, opts), [pane, options]);
+    genome = await settingsDocument(app);
     await expect(genome.locator(visible)).toBeVisible();
   };
   const call = (method, args = {}) =>
@@ -176,9 +179,9 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
     await app.close();
     app = null;
     await launch();
-    save = genome.locator('#settingsCenterSaveBtn');
     await expect.poll(settings).toEqual([true, 'global_only', false, 'project_only']);
     await openPane('ai.memory', '#longTermMemorySection');
+    save = genome.locator('#settingsCenterSaveBtn');
     await expect(genome.locator('#longTermMemoryEnabled')).toBeChecked();
     await expect(genome.locator('#longTermMemoryScope')).toHaveValue('global_only');
     genome.on('dialog', dialog => dialog.accept());

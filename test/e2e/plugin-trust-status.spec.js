@@ -1,5 +1,7 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
+
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -45,6 +47,7 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
       })
       .toBe(true);
     await genome.evaluate(() => window.settingsCenter.open('tools.plugins'));
+    genome = await settingsDocument(app);
     await expect.poll(() => genome.evaluate(() => Boolean(window.pluginManagementUI?.pluginManager))).toBe(true);
     // Synthetic runtime metadata fixture, not an install or a verified disk receipt.
     // No source module, executor, actual researcher data or provider is involved.
@@ -152,6 +155,7 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
       })
       .toBe(true);
     await view.evaluate(() => window.settingsCenter.open('tools.plugins'));
+    view = await settingsDocument(app);
     await expect
       .poll(() => view.evaluate(() => Boolean(window.pluginManagementUI?.pluginManager?.isInitialized)))
       .toBe(true);

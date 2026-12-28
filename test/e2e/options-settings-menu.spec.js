@@ -1,5 +1,7 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
+
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -55,6 +57,8 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
         item.click(item, BrowserWindow.getFocusedWindow(), {});
       }, label);
     await click('Settings…');
+    const source = genome;
+    genome = await settingsDocument(app);
     await expect(genome.locator('#settingsCenterPaneTitle')).toHaveText('Appearance');
     const original = await genome.locator('#settingsCenterModal').elementHandle();
     try {
@@ -78,6 +82,38 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
     } finally {
       await original.dispose();
     }
+    await genome.locator('.settings-center-nav-item[data-pane="general.sidebar"]').click();
+    await genome.locator('#sidebarPref-side').selectOption('right');
+    await expect(source.locator('#mainContent')).toHaveAttribute('data-sidebar-side', 'right');
+    await genome.locator('.sidebar-pref-row[data-panel="inspect"] button').first().click();
+    await expect(source.locator('#sidebarRail [data-view]').first()).toHaveAttribute('data-view', 'inspect');
+    await genome.locator('.sidebar-pref-row[data-panel="info"] input').uncheck();
+    await expect(source.locator('#sidebarRail [data-view="info"]')).toBeHidden();
+
+    const host = app.windows().find(page => page.url().endsWith('/workspace-host.html'));
+    await genome.locator('#settingsCenterSearch').fill('sidebar');
+    await host.locator('.workspace-tab:not([data-document-id])').first().click();
+    await source.evaluate(() => window.settingsCenter.open());
+    await expect(host.locator('.workspace-tab[data-document-id].active')).toHaveCount(1);
+    await expect(genome.locator('#settingsCenterSearch')).toHaveValue('sidebar');
+    await genome.locator('#settingsPlacement').click();
+    await expect.poll(() => genome.evaluate(() => window.settingsCenter.detached)).toBe(true);
+    await source.evaluate(() => window.settingsCenter.open('ai.promptTemplates'));
+    await expect(genome.locator('#deepGeneResearchPrompt')).toBeVisible();
+    await genome.locator('#deepGeneResearchPrompt').fill('Unsaved template');
+    await genome.locator('#settingsPlacement').click();
+    await expect.poll(() => genome.evaluate(() => window.settingsCenter.detached)).toBe(false);
+    await expect(genome.locator('#deepGeneResearchPrompt')).toHaveValue('Unsaved template');
+    await host.locator('.workspace-tab[data-document-id] .workspace-tab-close').click();
+    await genome.locator('.settings-confirm button').first().click();
+    await expect(genome.locator('#deepGeneResearchPrompt')).toHaveValue('Unsaved template');
+    await genome.locator('.settings-center-close').click();
+    await genome.locator('.settings-confirm button').nth(1).click();
+    await expect.poll(() => genome.isClosed()).toBe(true);
+    await source.evaluate(() => window.settingsCenter.open('general.sidebar'));
+    genome = await settingsDocument(app);
+    await expect(genome.locator('#sidebarPref-side')).toHaveValue('right');
+    await expect(genome.locator('.sidebar-pref-row[data-panel="info"] input')).not.toBeChecked();
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

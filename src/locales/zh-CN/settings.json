@@ -329,6 +329,10 @@
       "views": {
         "title": "视图",
         "description": "视图外观、位置指示器与缓存。"
+      },
+      "sidebar": {
+        "title": "侧边栏面板",
+        "description": "选择面板、调整侧边栏布局并设置跟随行为。更改将自动保存。"
       }
     },
     "plasmid": {
@@ -498,5 +502,43 @@
     "importHelp": "适用于项目管理器文件选择及拖放导入。每次导入可覆盖此选择。助手工具调用保留原默认行为。",
     "saved": "项目默认设置已保存。",
     "defaultLocation": "文档 / CodeXomics Projects（或旧目录）"
+  },
+  "sidebar": {
+    "layout": "布局",
+    "side": "侧边栏位置",
+    "left": "左侧",
+    "right": "右侧",
+    "width": "宽度（200–1200 像素）",
+    "startup": "打开基因组时显示侧边栏",
+    "remember": "记住显示状态、位置和宽度",
+    "active": "默认面板",
+    "lastPanel": "记住上次使用的面板",
+    "hint": "记住的状态优先于启动默认值。侧边栏宽度最多为窗口的一半。",
+    "panels": "面板管理",
+    "display": "显示",
+    "inspect": "检查",
+    "explore": "探索",
+    "addFeature": "添加特征",
+    "info": "信息",
+    "sections": "探索子面板",
+    "searchResultsSection": "搜索结果",
+    "proteinStructuresSection": "蛋白质结构",
+    "operonsSection": "操纵子",
+    "bookmarksSection": "书签",
+    "behavior": "交互",
+    "follow": "自动跟随选择",
+    "autoOpen": "选择时自动展开侧边栏",
+    "reset": "恢复默认布局",
+    "up": "上移",
+    "down": "下移",
+    "error": "无法保存侧边栏偏好设置。",
+    "dock": "返回工作区",
+    "detach": "在独立窗口中打开",
+    "switchTrack": "放弃此轨道尚未保存的更改吗？",
+    "unavailable": "无法应用轨道设置，请确认原基因组及视图仍处于打开状态。",
+    "confirm": "关闭设置前保存更改吗？",
+    "cancel": "取消",
+    "discard": "放弃更改",
+    "save": "保存"
   }
 }

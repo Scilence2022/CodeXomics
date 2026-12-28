@@ -329,6 +329,10 @@
       "views": {
         "title": "Views",
         "description": "View appearance, position indicator and cache."
+      },
+      "sidebar": {
+        "title": "Sidebar Panels",
+        "description": "Choose panels, arrange the sidebar and control how it follows selections. Changes save automatically."
       }
     },
     "plasmid": {
@@ -498,5 +502,43 @@
     "importHelp": "Applies to file-picker and drag-and-drop imports in Project Manager. You can override the choice in each Add Files dialog. Assistant tool calls retain their existing defaults.",
     "saved": "Project defaults saved.",
     "defaultLocation": "Documents / CodeXomics Projects (or legacy folder)"
+  },
+  "sidebar": {
+    "layout": "Layout",
+    "side": "Sidebar position",
+    "left": "Left",
+    "right": "Right",
+    "width": "Width (200–1200 px)",
+    "startup": "Show when a genome opens",
+    "remember": "Remember visibility, position and width",
+    "active": "Default panel",
+    "lastPanel": "Remember last active panel",
+    "hint": "Remembered choices take precedence over startup defaults. Width is limited to half the window.",
+    "panels": "Panel management",
+    "display": "Display",
+    "inspect": "Inspect",
+    "explore": "Explore",
+    "addFeature": "Add Feature",
+    "info": "Info",
+    "sections": "Explore sections",
+    "searchResultsSection": "Search results",
+    "proteinStructuresSection": "Protein structures",
+    "operonsSection": "Operons",
+    "bookmarksSection": "Bookmarks",
+    "behavior": "Interaction",
+    "follow": "Follow selections automatically",
+    "autoOpen": "Open collapsed sidebar on selection",
+    "reset": "Restore default layout",
+    "up": "Move up",
+    "down": "Move down",
+    "error": "Could not save sidebar preferences.",
+    "dock": "Return to workspace",
+    "detach": "Open in separate window",
+    "switchTrack": "Discard unsaved changes to this track?",
+    "unavailable": "Could not apply track settings. Check that the original genome and view are still open.",
+    "confirm": "Save changes before closing Settings?",
+    "cancel": "Cancel",
+    "discard": "Discard",
+    "save": "Save"
   }
 }

@@ -151,8 +151,28 @@ class ChatManager {
       return;
     }
 
+    // The viewer needs preferences for settings, even before an agent runs.
+    this.multiAgentSystem = null;
+    this.memorySystem = null;
+    this.agentSystemEnabled = false;
+    this.agentSystemSettings = {
+      enabled: false,
+      autoOptimize: true,
+      showAgentInfo: true,
+      memoryEnabled: true,
+      cacheEnabled: true,
+    };
+
     // Initialize MCP Server Manager
-    this.mcpServerManager = new MCPServerManager(this.configManager);
+    this.mcpServerManager = new MCPServerManager(this.configManager, { autoConnect: !app?.isSettingsDocument });
+    if (app?.isSettingsDocument) {
+      // The preferences UI needs the catalogs, but owns no conversation or tool executor.
+      window.chatManager = this;
+      this.services = { skill: new window.SkillService(app, this) };
+      this._pluginManagerReady = this.initializePluginManager();
+      this.chatHistoryReady = this.chatSettingsReady;
+      return;
+    }
     this.setupMCPServerEventHandlers();
 
     // Initialize MicrobeGenomicsFunctions
@@ -169,18 +189,6 @@ class ChatManager {
 
     // Initialize Plugin Function Calls Integrator
     this.pluginFunctionCallsIntegrator = null;
-
-    // The viewer needs preferences for settings, even before an agent runs.
-    this.multiAgentSystem = null;
-    this.memorySystem = null;
-    this.agentSystemEnabled = false;
-    this.agentSystemSettings = {
-      enabled: false,
-      autoOptimize: true,
-      showAgentInfo: true,
-      memoryEnabled: true,
-      cacheEnabled: true,
-    };
 
     this.initializePluginFunctionCallsIntegrator();
 

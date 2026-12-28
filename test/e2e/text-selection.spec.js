@@ -1,5 +1,7 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
+
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -258,15 +260,18 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     await expect.poll(clipboardText).toBe(reverseComplement);
 
     await view.evaluate(() => window.settingsCenter.open('blast'));
-    const settingsTitle = view.locator('#settingsCenterTitle');
-    await dragBetween(view, settingsTitle, settingsTitle);
-    await expect.poll(selectedText).toBe('');
-    const settingsSearch = view.locator('#settingsCenterSearch');
+    const settingsPage = await settingsDocument(app);
+    const settingsTitle = settingsPage.locator('#settingsCenterTitle');
+    await dragBetween(settingsPage, settingsTitle, settingsTitle);
+    await expect.poll(() => selectedText(settingsPage)).toBe('');
+    const settingsSearch = settingsPage.locator('#settingsCenterSearch');
+    await focusView(settingsPage);
     await settingsSearch.fill('BLAST');
     await settingsSearch.evaluate(input => input.setSelectionRange(0, 0));
     await edit('Select All');
     await expect.poll(() => settingsSearch.evaluate(input => input.selectionEnd)).toBe(5);
-    await view.evaluate(() => window.settingsCenter.close());
+    await settingsPage.locator('.settings-center-close').click();
+    await expect.poll(() => settingsPage.isClosed()).toBe(true);
 
     const configOpened = app.waitForEvent('window', page =>
       new URL(page.url()).pathname.endsWith('/blast-config.html')

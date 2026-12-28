@@ -73,6 +73,10 @@ class GenomeViewManager {
     this.initializeEventListeners();
     this.initializeViewSettings();
     this.initializeModalManagers();
+    if (this.genomeBrowser.isSettingsDocument) {
+      this.configManager.waitForInit().then(async () => this.applyStoredViewSettings(await this.configManager.getViewSettings()));
+      return;
+    }
     this.initializePersistence();
 
     // Initialize drag-and-drop functionality for track reordering

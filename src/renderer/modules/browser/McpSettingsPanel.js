@@ -247,6 +247,8 @@ class McpSettingsPanel {
     // Show confirmation
     browser.updateStatus('MCP settings saved successfully');
 
+    if (browser.isSettingsDocument) return true;
+
     // If auto-connect is now enabled and not currently connected, try to connect (only if auto-activation is allowed)
     if (
       mcpSettings.allowAutoActivation &&
@@ -261,6 +263,7 @@ class McpSettingsPanel {
     if (!mcpSettings.autoConnect && browser.chatManager && browser.chatManager.isConnected) {
       browser.chatManager.disconnectMCP();
     }
+    return true;
   }
 
   // External MCP Servers Methods

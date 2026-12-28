@@ -1,5 +1,7 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
+
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -818,6 +820,7 @@ test('Agent Execution Policy saves validated limits, syncs windows and resets af
       }).toBe(true);
       await genome.waitForFunction(() => Boolean(window.settingsCenter && window.chatManager?.chatBoxSettingsManager));
       await genome.evaluate(() => window.settingsCenter.open('ai.agents', { tab: 'execution' }));
+      genome = await settingsDocument(getApp());
       await expect(genome.locator('#execution-tab')).toBeVisible();
       return genome;
     };

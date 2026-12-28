@@ -334,6 +334,7 @@ const allowedListenChannels = [
 
   'general-settings',
   'open-settings',
+  'settings-document:event',
   'chatbox-settings',
   'check-file-status',
   'load-file',
@@ -742,6 +743,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('window-tabs:drag-state', wrapped);
     return () => ipcRenderer.removeListener('window-tabs:drag-state', wrapped);
   },
+  settingsDocument: (action, payload) => ipcRenderer.invoke('settings-document:action', action, payload),
   documentTabAction: (action, id, payload) => ipcRenderer.invoke('document-tabs:action', action, id, payload),
   onDocumentTabsUpdated: listener => ipcRenderer.on('document-tabs-updated', (_event, tabs) => listener(tabs)),
   popupApplicationMenu: position => ipcRenderer.invoke('window-chrome:popup-menu', position),
