@@ -3,18 +3,82 @@ class MessageHistoryNavigation {
    * Message History Browsing Methods
    */
 
+  static buildUserEntry(msg) {
+    const metadata = msg?.metadata && typeof msg.metadata === 'object' ? msg.metadata : null;
+    const protocolReferences = Array.isArray(metadata?.protocolReferences) ? metadata.protocolReferences : [];
+    const projectFileReferences = Array.isArray(metadata?.projectFileReferences) ? metadata.projectFileReferences : [];
+    const composerText = typeof metadata?.composerText === 'string' ? metadata.composerText : undefined;
+    return {
+      message: typeof msg?.message === 'string' ? msg.message : String(msg?.message ?? ''),
+      composerText,
+      protocolReferences,
+      projectFileReferences,
+    };
+  }
+
   /**
    * Update user message history array
    */
   static updateUserMessageHistory(chat) {
+    if (!chat?.messageHistory) return;
     try {
       const fullHistory = chat.configManager?.getChatHistory() || [];
-      chat.messageHistory.userMessages = fullHistory.filter(msg => msg.sender === 'user').map(msg => msg.message);
+      const userEntries = fullHistory.filter(msg => msg.sender === 'user').map(msg => this.buildUserEntry(msg));
+      chat.messageHistory.userEntries = userEntries;
+      chat.messageHistory.userMessages = userEntries.map(entry => entry.message);
 
       console.log(`Updated user message history: ${chat.messageHistory.userMessages.length} messages`);
     } catch (error) {
       console.warn('Failed to update user message history:', error);
+      chat.messageHistory.userEntries = [];
       chat.messageHistory.userMessages = [];
+    }
+  }
+
+  static captureOriginalDraft(chat, chatInput) {
+    chat.messageHistory.originalContent = chatInput.value;
+    chat.messageHistory.originalDraftState = {
+      protocolReferences: chat.protocolReferences?.snapshotDraft?.() ?? null,
+      attachments: Array.isArray(chat.pendingAttachments) ? [...chat.pendingAttachments] : null,
+    };
+  }
+
+  static applyHistoryEntry(chat, chatInput, entry) {
+    if (!entry) {
+      chatInput.value = '';
+      return;
+    }
+
+    chat.protocolReferences?.restoreDraft?.(entry.protocolReferences);
+
+    let restoredFileChips = 0;
+    if (chat.protocolReferences?.restoreFileReferences) {
+      if (Array.isArray(chat.pendingAttachments)) {
+        chat.clearPendingAttachments?.();
+      }
+      restoredFileChips = chat.protocolReferences.restoreFileReferences(entry.projectFileReferences);
+    }
+
+    const useComposerText =
+      typeof entry.composerText === 'string' && (entry.composerText !== '' || restoredFileChips > 0);
+    chatInput.value = useComposerText ? entry.composerText : entry.message;
+  }
+
+  static restoreOriginalDraft(chat, chatInput) {
+    chatInput.value = chat.messageHistory.originalContent ?? '';
+    const draft = chat.messageHistory.originalDraftState;
+    if (!draft) return;
+
+    if (Array.isArray(draft.protocolReferences)) {
+      chat.protocolReferences?.restoreDraft?.(draft.protocolReferences);
+    }
+    if (Array.isArray(draft.attachments) && Array.isArray(chat.pendingAttachments)) {
+      if (typeof chat.restorePendingAttachments === 'function') {
+        chat.restorePendingAttachments(draft.attachments);
+      } else {
+        chat.pendingAttachments = [...draft.attachments];
+        chat.renderPendingAttachments?.();
+      }
     }
   }
 
@@ -23,7 +87,7 @@ class MessageHistoryNavigation {
    */
   static browseHistoryUp(chat) {
     const chatInput = document.getElementById('chatInput');
-    if (!chatInput) return;
+    if (!chatInput || !chat?.messageHistory) return;
 
     // Update history array first
     chat.updateUserMessageHistory();
@@ -35,7 +99,7 @@ class MessageHistoryNavigation {
 
     // If not currently browsing, save original content and start browsing
     if (!chat.messageHistory.isBrowsing) {
-      chat.messageHistory.originalContent = chatInput.value;
+      this.captureOriginalDraft(chat, chatInput);
       chat.messageHistory.isBrowsing = true;
       chat.messageHistory.currentIndex = chat.messageHistory.userMessages.length - 1;
     } else {
@@ -48,9 +112,13 @@ class MessageHistoryNavigation {
       }
     }
 
-    // Set input to current history message
-    const currentMessage = chat.messageHistory.userMessages[chat.messageHistory.currentIndex];
-    chatInput.value = currentMessage;
+    // Set input and @ references to current history entry
+    const currentEntry = chat.messageHistory.userEntries?.[chat.messageHistory.currentIndex] || {
+      message: chat.messageHistory.userMessages[chat.messageHistory.currentIndex],
+      protocolReferences: [],
+      projectFileReferences: [],
+    };
+    this.applyHistoryEntry(chat, chatInput, currentEntry);
 
     // Auto-resize textarea
     chatInput.style.height = 'auto';
@@ -70,18 +138,22 @@ class MessageHistoryNavigation {
    */
   static browseHistoryDown(chat) {
     const chatInput = document.getElementById('chatInput');
-    if (!chatInput || !chat.messageHistory.isBrowsing) return;
+    if (!chatInput || !chat?.messageHistory?.isBrowsing) return;
 
     // Move down in history (newer messages)
     if (chat.messageHistory.currentIndex < chat.messageHistory.userMessages.length - 1) {
       chat.messageHistory.currentIndex++;
 
-      // Set input to current history message
-      const currentMessage = chat.messageHistory.userMessages[chat.messageHistory.currentIndex];
-      chatInput.value = currentMessage;
+      // Set input and @ references to current history entry
+      const currentEntry = chat.messageHistory.userEntries?.[chat.messageHistory.currentIndex] || {
+        message: chat.messageHistory.userMessages[chat.messageHistory.currentIndex],
+        protocolReferences: [],
+        projectFileReferences: [],
+      };
+      this.applyHistoryEntry(chat, chatInput, currentEntry);
     } else {
       // At newest message, restore original content and exit browse mode
-      chatInput.value = chat.messageHistory.originalContent;
+      this.restoreOriginalDraft(chat, chatInput);
       chat.exitHistoryBrowsing();
     }
 
@@ -107,9 +179,9 @@ class MessageHistoryNavigation {
    */
   static cancelHistoryBrowsing(chat) {
     const chatInput = document.getElementById('chatInput');
-    if (!chatInput || !chat.messageHistory.isBrowsing) return;
+    if (!chatInput || !chat?.messageHistory?.isBrowsing) return;
 
-    chatInput.value = chat.messageHistory.originalContent;
+    this.restoreOriginalDraft(chat, chatInput);
     chat.exitHistoryBrowsing();
 
     // Auto-resize textarea
@@ -124,9 +196,11 @@ class MessageHistoryNavigation {
    * Exit history browsing mode
    */
   static exitHistoryBrowsing(chat) {
+    if (!chat?.messageHistory) return;
     chat.messageHistory.isBrowsing = false;
     chat.messageHistory.currentIndex = -1;
     chat.messageHistory.originalContent = '';
+    chat.messageHistory.originalDraftState = null;
   }
 }
 

@@ -4155,6 +4155,7 @@
     "Project files and protocols": "项目文件和实验方案",
     "Search project files…": "搜索项目文件…",
     "Link a project to reference its files.": "请先关联项目，再引用项目文件。",
+    "Link the project to attach this file.": "请先关联对应项目以附加此文件。",
     "Loading project files…": "正在加载项目文件…",
     "Could not list project files.": "无法获取项目文件列表。",
     "Project file exceeds 30 MB.": "项目文件超过 30 MB。",

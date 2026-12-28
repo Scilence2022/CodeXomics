@@ -86,6 +86,91 @@ class WorkspaceProtocolReferences {
     return { id, name, version, source, vendor, catalogNumber, category, officialUrl, basedOn };
   }
 
+  // Whitelist catalog metadata for linked project file mentions. Never persist paths or file bytes.
+  fileReference(file) {
+    if (
+      !file ||
+      typeof file.key !== 'string' ||
+      !file.key ||
+      typeof file.projectId !== 'string' ||
+      !file.projectId ||
+      typeof file.name !== 'string' ||
+      !file.name
+    ) {
+      return null;
+    }
+    return {
+      key: file.key,
+      name: file.name,
+      folder: typeof file.folder === 'string' ? file.folder : '',
+      projectId: file.projectId,
+      projectName: typeof file.projectName === 'string' ? file.projectName : '',
+    };
+  }
+
+  extractFileReferences(attachments) {
+    const seen = new Set();
+    const refs = [];
+    for (const item of Array.isArray(attachments) ? attachments : []) {
+      const ref = this.fileReference(item?.projectFile);
+      if (!ref) continue;
+      const dedupeKey = `${ref.projectId}\0${ref.key}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      refs.push(ref);
+    }
+    return refs;
+  }
+
+  snapshotDraft() {
+    return [...this.draft.values()].map(ref => this.reference(ref));
+  }
+
+  restoreDraft(refs = []) {
+    this.close();
+    this.draft.clear();
+    const isSafeId = window.ProtocolSchema?.isSafeProtocolId;
+    for (const ref of Array.isArray(refs) ? refs : []) {
+      if (!ref || typeof ref.id !== 'string' || !ref.id || typeof ref.name !== 'string') continue;
+      if (isSafeId && !isSafeId(ref.id)) continue;
+      this.draft.set(ref.id, this.reference(ref));
+    }
+    this.renderBar();
+  }
+
+  restoreFileReferences(fileRefs = []) {
+    const linkedIds = new Set(
+      this.projects()
+        .map(project => project?.id)
+        .filter(Boolean)
+    );
+    const toLoad = [];
+    const unlinked = [];
+    for (const raw of Array.isArray(fileRefs) ? fileRefs : []) {
+      const file = this.fileReference(raw);
+      if (!file) continue;
+      if (linkedIds.has(file.projectId)) {
+        toLoad.push({ name: file.name, projectFile: file });
+      } else {
+        unlinked.push(file);
+      }
+    }
+    let chipCount = 0;
+    if (toLoad.length && typeof this.chat.handleComposerFiles === 'function') {
+      if (this.chat.handleComposerFiles(toLoad, { silentError: true, fromHistory: true })) {
+        chipCount += toLoad.length;
+      }
+    }
+    if (unlinked.length && typeof this.chat.addUnavailableProjectFileAttachment === 'function') {
+      const reason = this.copy('Link the project to attach this file.');
+      for (const file of unlinked) {
+        this.chat.addUnavailableProjectFileAttachment(file, reason);
+        chipCount++;
+      }
+    }
+    return chipCount;
+  }
+
   refresh() {
     this.renderBar();
     if (this.results) this.filter();
@@ -102,6 +187,9 @@ class WorkspaceProtocolReferences {
     if (!item) {
       this.chat.showNotification(this.copy('Protocol unavailable. Refresh the library and try again.'), 'warning');
       return;
+    }
+    if (this.chat.messageHistory?.isBrowsing) {
+      this.chat.exitHistoryBrowsing?.();
     }
     this.draft.set(id, this.reference(item));
     this.finishSelection(mention);
@@ -146,6 +234,9 @@ class WorkspaceProtocolReferences {
       const valid = this.matchesVersion(ref);
       const label = ref.name + ' · v' + ref.version;
       const remove = this.button('protocol-remove', '', () => {
+        if (this.chat.messageHistory?.isBrowsing) {
+          this.chat.exitHistoryBrowsing?.();
+        }
         this.draft.delete(ref.id);
         this.renderBar();
         this.input.focus();

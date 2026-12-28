@@ -233,8 +233,10 @@ class ChatManager {
     // Message history browsing state
     this.messageHistory = {
       userMessages: [], // Filtered user messages for browsing
+      userEntries: [], // Structured user messages including @ references
       currentIndex: -1, // Current position in history (-1 means not browsing)
       originalContent: '', // Original input content before browsing
+      originalDraftState: null, // Original @ protocol references & attachments before browsing
       isBrowsing: false, // Whether currently browsing history
     };
 
@@ -5014,9 +5016,19 @@ class ChatManager {
     this.handleComposerFiles(normalizedFiles);
   }
 
-  handleComposerFiles(fileList) {
+  isAttachmentActive(record) {
+    if (Array.isArray(this.pendingAttachments) && this.pendingAttachments.includes(record)) return true;
+    const saved = this.messageHistory?.originalDraftState?.attachments;
+    return Array.isArray(saved) && saved.includes(record);
+  }
+
+  handleComposerFiles(fileList, options = {}) {
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
+
+    if (!options?.fromHistory && this.messageHistory?.isBrowsing) {
+      this.exitHistoryBrowsing();
+    }
 
     const maxAttachments = 10;
     const remaining = Math.max(0, maxAttachments - this.pendingAttachments.length);
@@ -5057,12 +5069,43 @@ class ChatManager {
       this.pendingAttachments.push(record);
       this.renderPendingAttachments();
       this.updateSendButtonState();
-      this.processAttachmentFile(record, file);
+      this.processAttachmentFile(record, file, options);
     }
     return true;
   }
 
-  async processAttachmentFile(record, file) {
+  addUnavailableProjectFileAttachment(projectFile, errorMessage) {
+    if (!projectFile || !Array.isArray(this.pendingAttachments)) return;
+    const maxAttachments = 10;
+    if (this.pendingAttachments.length >= maxAttachments) return;
+    const id = `att-${Date.now()}-${++this._attachmentSeq}`;
+    const kind = this.classifyAttachmentKind({ name: projectFile.name });
+    this.pendingAttachments.push({
+      id,
+      kind,
+      name: projectFile.name || 'attachment',
+      mimeType: kind === 'image' ? 'image/png' : 'application/octet-stream',
+      size: 0,
+      projectFile,
+      path: null,
+      status: 'error',
+      dataUrl: null,
+      textContent: null,
+      documentId: null,
+      documentFormat: null,
+      pageCount: null,
+      sheetNames: null,
+      isScanned: false,
+      totalChars: null,
+      note: null,
+      truncated: false,
+      error: errorMessage,
+    });
+    this.renderPendingAttachments();
+    this.updateSendButtonState();
+  }
+
+  async processAttachmentFile(record, file, options = {}) {
     const maxImageBytes = 20 * 1024 * 1024;
     const maxDocumentBytes = 30 * 1024 * 1024;
     const maxTextChars = 120000;
@@ -5071,7 +5114,7 @@ class ChatManager {
       if (record.projectFile) {
         const { projectId, key } = record.projectFile;
         const result = await window.ipcRenderer.invoke('workspace-chat:project-files', projectId, key, record.kind === 'file');
-        if (!this.pendingAttachments.includes(record)) return;
+        if (!this.isAttachmentActive(record)) return;
         if (!result?.success) {
           const reason = result?.tooLarge ? 'Project file exceeds 30 MB.' : 'Check file access in Project Manager.';
           throw new Error(window.i18nManager?.copy(reason) ?? reason);
@@ -5139,19 +5182,25 @@ class ChatManager {
         record.status = 'ready';
       }
     } catch (error) {
+      if (!this.isAttachmentActive(record)) return;
       record.status = 'error';
       record.error = error?.message || 'Failed to process file';
-      this.showNotification?.(`Could not attach "${record.name}": ${record.error}`, 'error');
+      if (!options?.silentError) {
+        this.showNotification?.(`Could not attach "${record.name}": ${record.error}`, 'error');
+      }
     } finally {
       // Only re-render if the attachment wasn't removed while processing
       if (this.pendingAttachments.some(item => item.id === record.id)) {
         this.renderPendingAttachments();
+        this.updateSendButtonState();
       }
-      this.updateSendButtonState();
     }
   }
 
   removePendingAttachment(id) {
+    if (this.messageHistory?.isBrowsing) {
+      this.exitHistoryBrowsing();
+    }
     this.pendingAttachments = this.pendingAttachments.filter(item => item.id !== id);
     this.renderPendingAttachments();
     this.updateSendButtonState();
@@ -5159,6 +5208,12 @@ class ChatManager {
 
   clearPendingAttachments() {
     this.pendingAttachments = [];
+    this.renderPendingAttachments();
+    this.updateSendButtonState();
+  }
+
+  restorePendingAttachments(attachments = []) {
+    this.pendingAttachments = Array.isArray(attachments) ? [...attachments] : [];
     this.renderPendingAttachments();
     this.updateSendButtonState();
   }
@@ -5372,6 +5427,13 @@ class ChatManager {
 
     const refs = this.protocolReferences ? this.protocolReferences.prepare() : [];
     if (!refs) return;
+    const projectFileReferences = this.protocolReferences?.extractFileReferences
+      ? this.protocolReferences.extractFileReferences(readyAttachments)
+      : [];
+    const composerText =
+      !message && readyAttachments.length > 0 && projectFileReferences.length === readyAttachments.length
+        ? ''
+        : undefined;
     const sources = new Map(refs.map(ref => [ref.id, ref]));
     const { displayMessage, llmMessage, imageAttachments, displayAttachments } = this.buildComposedPrompt(
       message,
@@ -5391,7 +5453,12 @@ class ChatManager {
     this.protocolReferences?.clear();
 
     // Add user message to chat
-    this.addMessageToChat(displayMessage, 'user', false, { attachments: displayAttachments, protocolReferences: refs });
+    this.addMessageToChat(displayMessage, 'user', false, {
+      attachments: displayAttachments,
+      protocolReferences: refs,
+      projectFileReferences,
+      ...(composerText !== undefined ? { composerText } : {}),
+    });
 
     // Show typing indicator and thinking process
     this.showThinkingProcess && this.addThinkingMessage('Analyzing your question...');
@@ -10405,7 +10472,15 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
 
     // Add to configuration manager for persistence (existing ChatBox feature)
     const refs = extra?.protocolReferences || [];
-    const messageId = this.configManager.addChatMessage(message, sender, timestamp, isError, refs);
+    const projectFileReferences = Array.isArray(extra?.projectFileReferences) ? extra.projectFileReferences : [];
+    const extraMetadata =
+      projectFileReferences.length || typeof extra?.composerText === 'string'
+        ? {
+            ...(projectFileReferences.length ? { projectFileReferences } : {}),
+            ...(typeof extra?.composerText === 'string' ? { composerText: extra.composerText } : {}),
+          }
+        : null;
+    const messageId = this.configManager.addChatMessage(message, sender, timestamp, isError, refs, extraMetadata);
 
     if (sender === 'user' && this.conversationState?.currentRequestId) {
       this.conversationState.historyMessageId = messageId;
@@ -10543,6 +10618,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       chatInput.value = '';
       chatInput.style.height = 'auto'; // Reset height for auto-resize
     }
+    this.exitHistoryBrowsing?.();
     this.clearPendingAttachments();
     this.protocolReferences?.clear();
   }
