@@ -555,4 +555,87 @@ describe('Project Manager multi-select and file management UX', () => {
     kbCards[0].click();
     expect(api.openKnowledgeBaseManager).toHaveBeenCalledWith({ projectId: project.id, itemId: 'kb-1' });
   });
+
+  it('renders resizable List View column headers with mouse drag, keyboard resize, double-click reset, and persistence', () => {
+    localStorage.removeItem('projectManager_listColumnWidths');
+    manager.listColumnWidths = {};
+    manager.setViewMode('list');
+
+    const fileList = document.getElementById('fileList');
+    const header = fileList.querySelector('.file-list-header');
+    expect(header).not.toBeNull();
+    expect(header.querySelectorAll('.list-col-resizer[data-resize-col]')).toHaveLength(5);
+
+    // Master checkbox syncs with selection state
+    const listCheckAll = document.getElementById('listSelectAllCheckbox');
+    expect(listCheckAll).not.toBeNull();
+    expect(listCheckAll.checked).toBe(false);
+    manager.selectFile('f1', false, false);
+    expect(listCheckAll.indeterminate).toBe(true);
+    manager.toggleSelectAllVisible(true);
+    expect(listCheckAll.checked).toBe(true);
+    expect(listCheckAll.indeterminate).toBe(false);
+
+    // Dragging the Size column resizer updates CSS variable and persists to localStorage
+    const sizeCell = header.querySelector('.file-list-header-cell[data-list-col="size"]');
+    const sizeResizer = sizeCell.querySelector('.list-col-resizer[data-resize-col="size"]');
+    vi.spyOn(sizeCell, 'getBoundingClientRect').mockReturnValue({
+      width: 84,
+      height: 32,
+      left: 300,
+      top: 0,
+      right: 384,
+      bottom: 32,
+    });
+
+    const sortSpy = vi.spyOn(manager, 'sortByColumn');
+    sizeResizer.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 384 }));
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 434 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 434 }));
+
+    expect(fileList.style.getPropertyValue('--list-col-size')).toBe('134px');
+    expect(sizeResizer.getAttribute('aria-valuenow')).toBe('134');
+    expect(JSON.parse(localStorage.getItem('projectManager_listColumnWidths'))).toEqual({ size: 134 });
+    // Post-drag click does not accidentally trigger sort
+    manager.handleListHeaderSort('size');
+    expect(sortSpy).not.toHaveBeenCalled();
+
+    // Dragging Name column switches it from minmax(160px, 1fr) to explicit pixels and clamps to bounds
+    const nameCell = header.querySelector('.file-list-header-cell[data-list-col="name"]');
+    const nameResizer = nameCell.querySelector('.list-col-resizer[data-resize-col="name"]');
+    vi.spyOn(nameCell, 'getBoundingClientRect').mockReturnValue({
+      width: 240,
+      height: 32,
+      left: 60,
+      top: 0,
+      right: 300,
+      bottom: 32,
+    });
+    nameResizer.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 300 }));
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 380 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 380 }));
+    expect(fileList.style.getPropertyValue('--list-col-name')).toBe('320px');
+
+    // Keyboard ArrowRight / ArrowLeft / Shift+ArrowRight adjust column width
+    const modifiedResizer = header.querySelector('.list-col-resizer[data-resize-col="modified"]');
+    modifiedResizer.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
+    expect(fileList.style.getPropertyValue('--list-col-modified')).toBe('112px');
+    modifiedResizer.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight', shiftKey: true }));
+    expect(fileList.style.getPropertyValue('--list-col-modified')).toBe('136px');
+    modifiedResizer.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' }));
+    expect(fileList.style.getPropertyValue('--list-col-modified')).toBe('124px');
+
+    // New instance restores persisted widths from localStorage
+    const restored = new window.ProjectManagerWindow();
+    expect(restored.listColumnWidths).toEqual({ size: 134, name: 320, modified: 124 });
+
+    // Double-click and Home key reset individual columns back to defaults
+    nameResizer.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(fileList.style.getPropertyValue('--list-col-name')).toBe('minmax(160px, 1fr)');
+    modifiedResizer.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Home' }));
+    expect(fileList.style.getPropertyValue('--list-col-modified')).toBe('100px');
+    sizeResizer.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(fileList.style.getPropertyValue('--list-col-size')).toBe('84px');
+    expect(localStorage.getItem('projectManager_listColumnWidths')).toBeNull();
+  });
 });
