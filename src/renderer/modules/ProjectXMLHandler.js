@@ -36,6 +36,9 @@ class ProjectXMLHandler {
     projectInfo.appendChild(this.createTextElement(doc, 'DataFolderPath', project.dataFolderPath || ''));
     projectInfo.appendChild(this.createTextElement(doc, 'Created', project.created));
     projectInfo.appendChild(this.createTextElement(doc, 'Modified', project.modified));
+    if (typeof project.template === 'string' && project.template) {
+      projectInfo.appendChild(this.createTextElement(doc, 'Template', project.template));
+    }
     root.appendChild(projectInfo);
 
     if (Array.isArray(project.protocolReferences) && project.protocolReferences.length) {
@@ -53,6 +56,19 @@ class ProjectXMLHandler {
 
     if (project.experimentRecords?.length) {
       root.appendChild(this.createTextElement(doc, 'ExperimentRecords', JSON.stringify(project.experimentRecords)));
+    }
+
+    const structuredRegistries = [
+      ['primers', 'Primers'],
+      ['primerPairs', 'PrimerPairs'],
+      ['strains', 'Strains'],
+      ['constructs', 'Constructs'],
+      ['samples', 'Samples'],
+    ];
+    for (const [key, tag] of structuredRegistries) {
+      if (Array.isArray(project[key]) && project[key].length) {
+        root.appendChild(this.createTextElement(doc, tag, JSON.stringify(project[key])));
+      }
     }
 
     // Project settings
@@ -282,12 +298,32 @@ class ProjectXMLHandler {
         }
         project.created = this.getElementText(projectInfo, 'Created');
         project.modified = this.getElementText(projectInfo, 'Modified');
+        const template = this.getElementText(projectInfo, 'Template');
+        if (template) {
+          project.template = template;
+        }
       }
 
       const records = root.querySelector('ExperimentRecords');
       if (records) {
         project.experimentRecords = JSON.parse(records.textContent);
         if (!Array.isArray(project.experimentRecords)) throw new Error('Invalid experiment records');
+      }
+
+      const structuredRegistries = [
+        ['primers', 'Primers'],
+        ['primerPairs', 'PrimerPairs'],
+        ['strains', 'Strains'],
+        ['constructs', 'Constructs'],
+        ['samples', 'Samples'],
+      ];
+      for (const [key, tag] of structuredRegistries) {
+        const el = root.querySelector(tag);
+        if (el) {
+          const parsed = JSON.parse(el.textContent);
+          if (!Array.isArray(parsed)) throw new Error(`Invalid project ${key}`);
+          project[key] = parsed;
+        }
       }
 
       const references = root.querySelector('ProtocolReferences');
@@ -556,15 +592,19 @@ class ProjectXMLHandler {
   /**
    * Generate a project XML template
    */
-  generateProjectTemplate(name, description = '') {
+  generateProjectTemplate(name, description = '', templateId = 'genomics') {
     const folderUtils = typeof ProjectUtils !== 'undefined' ? ProjectUtils : require('./ProjectUtils');
-    const defaultFolders = folderUtils.createStandardFolders();
+    const defaultFolders =
+      typeof folderUtils.createTemplateFolders === 'function'
+        ? folderUtils.createTemplateFolders(templateId)
+        : folderUtils.createStandardFolders();
 
     const project = {
       id: `project_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
       name: name,
       description: description,
       location: '',
+      ...(templateId && templateId !== 'genomics' ? { template: templateId } : {}),
       created: new Date().toISOString(),
       modified: new Date().toISOString(),
       files: [],

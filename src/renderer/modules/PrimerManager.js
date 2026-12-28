@@ -20,6 +20,9 @@ class PrimerManager {
     this.sidecarManager = sidecarManager;
     this.primers = new Map(); // id -> oligo
     this.pairs = new Map(); // id -> primer pair
+    this.projectPrimerIds = new Set(); // ids overlaid from active project registry (not persisted to per-file sidecar)
+    this.projectPairIds = new Set();
+    this.activeProjectMeta = null;
     this.storageKey = 'primers';
     this.pairStorageKey = 'primerPairs';
 
@@ -109,6 +112,8 @@ class PrimerManager {
     }
 
     this.primers.clear();
+    this.projectPrimerIds.clear();
+    this.activeProjectMeta = null;
     const primerArray = Array.isArray(data) ? data : Object.values(data || {});
     primerArray.forEach(rawPrimer => {
       const primer = this.normalizePrimer(rawPrimer);
@@ -117,11 +122,44 @@ class PrimerManager {
       }
     });
 
+    await this.overlayProjectPrimers(currentFilePath);
+
     console.log(`📂 Loaded ${this.primers.size} primer${this.primers.size === 1 ? '' : 's'}`);
   }
 
+  async overlayProjectPrimers(filePath = this.getCurrentFilePath()) {
+    if (!filePath || typeof window === 'undefined' || typeof window.electronAPI?.getProjectPrimersForFile !== 'function') {
+      return 0;
+    }
+    try {
+      const res = await window.electronAPI.getProjectPrimersForFile(filePath);
+      if (!res?.success || !Array.isArray(res.primers)) return 0;
+      if (res.projectId) {
+        this.activeProjectMeta = { projectId: res.projectId, projectName: res.projectName || '' };
+      }
+      let added = 0;
+      for (const rawPrimer of res.primers) {
+        const primer = this.normalizePrimer({
+          ...rawPrimer,
+          source: 'project',
+        });
+        if (primer && !this.primers.has(primer.id)) {
+          primer.projectId = res.projectId;
+          primer.projectName = res.projectName || '';
+          this.primers.set(primer.id, primer);
+          this.projectPrimerIds.add(primer.id);
+          added++;
+        }
+      }
+      return added;
+    } catch (error) {
+      console.warn('Could not load project-level primers:', error?.message || error);
+      return 0;
+    }
+  }
+
   async savePrimers() {
-    const data = this.listPrimers();
+    const data = this.listPrimers().filter(p => !this.projectPrimerIds.has(p.id));
     const currentFilePath = this.getCurrentFilePath();
 
     if (this.sidecarManager && currentFilePath) {
@@ -146,15 +184,35 @@ class PrimerManager {
     }
 
     this.pairs.clear();
+    this.projectPairIds.clear();
     const pairArray = Array.isArray(data) ? data : Object.values(data || {});
     pairArray.forEach(rawPair => {
       const pair = this.normalizePair(rawPair);
       if (pair) this.pairs.set(pair.id, pair);
     });
+
+    if (currentFilePath && typeof window !== 'undefined' && typeof window.electronAPI?.getProjectPrimersForFile === 'function') {
+      try {
+        const res = await window.electronAPI.getProjectPrimersForFile(currentFilePath);
+        if (res?.success && Array.isArray(res.primerPairs)) {
+          for (const rawPair of res.primerPairs) {
+            const pair = this.normalizePair(rawPair);
+            if (pair && !this.pairs.has(pair.id)) {
+              pair.source = 'project';
+              pair.projectId = res.projectId;
+              this.pairs.set(pair.id, pair);
+              this.projectPairIds.add(pair.id);
+            }
+          }
+        }
+      } catch (error) {
+        console.warn('Could not load project-level primer pairs:', error?.message || error);
+      }
+    }
   }
 
   async savePairs() {
-    const data = this.listPairs();
+    const data = this.listPairs().filter(p => !this.projectPairIds.has(p.id));
     const currentFilePath = this.getCurrentFilePath();
 
     if (this.sidecarManager && currentFilePath) {

@@ -2545,26 +2545,27 @@ dialog::backdrop {
   color: var(--pm-danger);
 }
 
-/* Project experiment register */
-.experiment-dialog {
+/* Project experiment & lab registry dialogs */
+.experiment-dialog,
+.registry-dialog {
   width: min(740px, 95vw);
   padding: 0;
 }
-.experiment-dialog::backdrop {
+:is(.experiment-dialog, .registry-dialog)::backdrop {
   background: rgb(0 0 0 / 32%);
 }
-.experiment-dialog[open] {
+:is(.experiment-dialog, .registry-dialog)[open] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.experiment-dialog :is(header, footer) {
+:is(.experiment-dialog, .registry-dialog) :is(header, footer) {
   flex: none;
   display: flex;
   gap: 10px;
 }
-.experiment-dialog :is(h3, footer button:first-child) { margin-right: auto; }
-.experiment-dialog .modal-body {
+:is(.experiment-dialog, .registry-dialog) :is(h3, footer button:first-child) { margin-right: auto; }
+:is(.experiment-dialog, .registry-dialog) .modal-body {
   overflow: auto;
   min-height: 0;
   display: grid;
@@ -2573,10 +2574,10 @@ dialog::backdrop {
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
-.experiment-dialog :is(h2, h4, figure, pre, p) { margin: 0; }
-.experiment-dialog :is(p, small, legend) { color: var(--pm-text-secondary); }
-.experiment-dialog label:not([hidden]) { display: block; }
-.experiment-dialog :is(input:not([type=checkbox]), textarea, select, fieldset, pre) {
+:is(.experiment-dialog, .registry-dialog) :is(h2, h4, figure, pre, p) { margin: 0; }
+:is(.experiment-dialog, .registry-dialog) :is(p, small, legend) { color: var(--pm-text-secondary); }
+:is(.experiment-dialog, .registry-dialog) label:not([hidden]) { display: block; }
+:is(.experiment-dialog, .registry-dialog) :is(input:not([type=checkbox]), textarea, select, fieldset, pre) {
   background: var(--pm-bg-light);
   color: inherit;
   font: inherit;
@@ -2588,23 +2589,86 @@ dialog::backdrop {
   border-radius: 7px;
   padding: 9px;
 }
-.experiment-dialog textarea { min-height: 80px; resize: vertical; }
-.experiment-dialog pre { white-space: pre-wrap; }
-.experiment-dialog fieldset div, .experiment-dialog figure { max-height: 200px; overflow: auto; }
-.experiment-dialog fieldset label { margin: 6px 0; }
-.experiment-dialog fieldset input[type=checkbox] { margin-right: 8px; }
-.experiment-dialog section button {
+:is(.experiment-dialog, .registry-dialog) textarea { min-height: 80px; resize: vertical; }
+:is(.experiment-dialog, .registry-dialog) pre { white-space: pre-wrap; }
+:is(.experiment-dialog, .registry-dialog) fieldset div, :is(.experiment-dialog, .registry-dialog) figure { max-height: 200px; overflow: auto; }
+:is(.experiment-dialog, .registry-dialog) fieldset label { margin: 6px 0; }
+:is(.experiment-dialog, .registry-dialog) fieldset input[type=checkbox] { margin-right: 8px; }
+:is(.experiment-dialog, .registry-dialog) section button {
   width: 100%;
   justify-content: space-between;
   white-space: normal;
   margin-bottom: 6px;
 }
-.experiment-dialog td { border-bottom: 1px solid var(--pm-border); padding: 6px 12px; }
-.experiment-dialog [role=alert]:not(:empty) {
+:is(.experiment-dialog, .registry-dialog) td { border-bottom: 1px solid var(--pm-border); padding: 6px 12px; }
+:is(.experiment-dialog, .registry-dialog) [role=alert]:not(:empty) {
   flex: none;
   max-height: 20vh;
   overflow: auto;
   overflow-wrap: anywhere;
   padding: 12px 20px;
   color: var(--pm-danger);
+}
+
+/* Lab registries (Primers, Strains, Constructs, Samples) */
+.btn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--pm-accent) 18%, transparent);
+  color: var(--pm-accent);
+}
+.registry-dialog {
+  width: min(820px, 95vw);
+}
+.registry-tabs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--pm-border);
+  background: var(--pm-surface);
+}
+.registry-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  background: transparent;
+  color: var(--pm-text-secondary);
+  cursor: pointer;
+}
+.registry-tab:hover {
+  color: var(--pm-text);
+  background: var(--pm-bg-light);
+}
+.registry-tab.active {
+  color: var(--pm-accent);
+  background: var(--pm-bg-light);
+  border-color: var(--pm-border);
+  font-weight: 600;
+}
+.registry-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  padding: 10px 12px;
+}
+.registry-row small {
+  font-family: var(--pm-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  word-break: break-all;
 }

@@ -182,6 +182,14 @@
             >
               <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>New Folder
             </button>
+            <button class="btn" id="projectPrimers" aria-haspopup="dialog" data-i18n-copy>
+              <i class="fa-solid fa-vials" aria-hidden="true"></i>Primers
+              <span class="btn-badge" id="projectPrimersCount" hidden></span>
+            </button>
+            <button class="btn" id="projectLabRegistries" aria-haspopup="dialog" data-i18n-copy>
+              <i class="fa-solid fa-bacterium" aria-hidden="true"></i>Lab Registries
+              <span class="btn-badge" id="projectLabRegistriesCount" hidden></span>
+            </button>
             <button class="btn" id="projectExperiments" aria-haspopup="dialog" data-i18n-copy>
               <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>Experiments
             </button>
@@ -238,7 +246,10 @@
                 <option value="reads" data-i18n-copy>Reads (FASTQ)</option>
                 <option value="alignments" data-i18n-copy>Alignments (BAM / SAM)</option>
                 <option value="signal" data-i18n-copy>Signal (WIG / BigWig)</option>
-                <option value="tables" data-i18n-copy>Tables (CSV / TSV)</option>
+                <option value="traces" data-i18n-copy>Traces (AB1 / SCF)</option>
+                <option value="proteins" data-i18n-copy>Proteins &amp; Structures (FAA / PDB)</option>
+                <option value="images" data-i18n-copy>Images &amp; Gels (PNG / TIF)</option>
+                <option value="tables" data-i18n-copy>Tables (CSV / TSV / XLSX)</option>
                 <option value="documents" data-i18n-copy>Documents &amp; Text</option>
                 <option value="missing" data-i18n-copy>Missing Files</option>
               </select>
@@ -729,6 +740,15 @@
               placeholder="Enter project description (optional)"
               data-i18n-copy-attrs="placeholder"
             ></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="projectTemplate" data-i18n-copy>Project Template</label>
+            <select class="form-input" id="projectTemplate">
+              <option value="genomics" data-i18n-copy>Genomics / Bioinformatics (Default)</option>
+              <option value="molecular-cloning" data-i18n-copy>Molecular Cloning (Plasmids, Primers, Traces, Assays)</option>
+              <option value="microbiology" data-i18n-copy>Microbiology / Strain Engineering (Genomes, Strains, Assays)</option>
+              <option value="protein-expression" data-i18n-copy>Protein Expression &amp; Purification (Plasmids, Proteins, Assays)</option>
+            </select>
           </div>
           <div class="form-group">
             <label class="form-label" for="projectLocation" data-i18n-copy>Location</label>
@@ -1620,6 +1640,7 @@
         // Create the ProjectManagerWindow UI instance
         projectManagerWindow = new ProjectManagerWindow();
         projectManagerWindow.experiments = new ProjectExperiments(projectManagerWindow);
+        projectManagerWindow.registries = new ProjectRegistries(projectManagerWindow);
         projectManagerWindow.protocolReferences = new ProjectProtocolReferences(projectManagerWindow);
 
         const projectTool = new ProjectManagerTool(projectManagerWindow);
@@ -1999,6 +2020,7 @@
     <script src="renderer/modules/actions/workspace/ActionNotebookAssociationIndex.js"></script>
     <script src="shared/protocol-schema.js"></script>
     <script src="renderer/modules/ProjectExperiments.js"></script>
+    <script src="renderer/modules/ProjectRegistries.js"></script>
     <script src="renderer/modules/ProjectProtocolReferences.js"></script>
     <script src="renderer/modules/ProjectManagerWindow.js"></script>
     <script src="renderer/modules/ProjectManagerTool.js"></script>

@@ -60,7 +60,17 @@ class ProjectExperiments {
           (item.review && !['Approved', 'Request changes'].includes(item.review.decision)) ||
           !Array.isArray(item.files) ||
           !Array.isArray(item.protocols) ||
-          [...item.files, ...item.protocols].some(ref => !ref?.id || typeof ref.name !== 'string') ||
+          ['primers', 'strains', 'constructs', 'samples'].some(
+            key => item[key] !== undefined && !Array.isArray(item[key])
+          ) ||
+          [
+            ...item.files,
+            ...item.protocols,
+            ...(item.primers || []),
+            ...(item.strains || []),
+            ...(item.constructs || []),
+            ...(item.samples || []),
+          ].some(ref => !ref?.id || typeof ref.name !== 'string') ||
           ![item.title, item.category, item.results, item.objective].every(value => typeof value === 'string')
       )
     ) {
@@ -84,6 +94,10 @@ class ProjectExperiments {
     const latest = new Map(records.map(item => [item.id, item]));
     const protocol = ({ id, name, source, version }) => ({ id, name, source, version });
     const file = ({ id, name }) => ({ id, name });
+    const primerRef = ({ id, name, purpose }) => (purpose ? { id, name, purpose } : { id, name });
+    const strainRef = ({ id, name, organism }) => (organism ? { id, name, organism } : { id, name });
+    const constructRef = ({ id, name, assemblyMethod }) => (assemblyMethod ? { id, name, assemblyMethod } : { id, name });
+    const sampleRef = ({ id, name, sampleType }) => (sampleType ? { id, name, sampleType } : { id, name });
     const summary = item => ({
       experimentId: item.id,
       experimentVersion: item.version,
@@ -94,6 +108,10 @@ class ProjectExperiments {
       submittedAt: item.submittedAt,
       protocolIds: item.protocols.map(ref => ref.id),
       fileIds: item.files.map(ref => ref.id),
+      ...(item.primers?.length ? { primerIds: item.primers.map(ref => ref.id) } : {}),
+      ...(item.strains?.length ? { strainIds: item.strains.map(ref => ref.id) } : {}),
+      ...(item.constructs?.length ? { constructIds: item.constructs.map(ref => ref.id) } : {}),
+      ...(item.samples?.length ? { sampleIds: item.samples.map(ref => ref.id) } : {}),
     });
     const { action, experimentId, experimentVersion } = input;
     if (action === 'list_experiment_protocols') return page(project.protocolReferences || [], input, protocol);
@@ -147,6 +165,10 @@ class ProjectExperiments {
         return format(matches[0]);
       });
     };
+    const nextPrimers = refs(input.primerIds, project.primers, primerRef, record?.primers);
+    const nextStrains = refs(input.strainIds, project.strains, strainRef, record?.strains);
+    const nextConstructs = refs(input.constructIds, project.constructs, constructRef, record?.constructs);
+    const nextSamples = refs(input.sampleIds, project.samples, sampleRef, record?.samples);
     const next = {
       id: record?.id || crypto.randomUUID(),
       version: (record?.version || 0) + 1,
@@ -157,11 +179,15 @@ class ProjectExperiments {
       results: input.results ?? record?.results ?? '',
       files: refs(input.fileIds, project.files, file, record?.files),
       protocols: refs(input.protocolIds, project.protocolReferences, protocol, record?.protocols),
+      ...(nextPrimers.length ? { primers: nextPrimers } : {}),
+      ...(nextStrains.length ? { strains: nextStrains } : {}),
+      ...(nextConstructs.length ? { constructs: nextConstructs } : {}),
+      ...(nextSamples.length ? { samples: nextSamples } : {}),
     };
     if (!next.title || !next.category) throw new Error(this.copy('Title and category are required.'));
     if (
       record &&
-      ['title', 'category', 'objective', 'results', 'files', 'protocols'].every(
+      ['title', 'category', 'objective', 'results', 'files', 'protocols', 'primers', 'strains', 'constructs', 'samples'].every(
         key => JSON.stringify(next[key]) === JSON.stringify(record[key])
       )
     ) {
@@ -184,6 +210,21 @@ class ProjectExperiments {
       ...record.protocols.map(item => [item.name, item.id, item.version, item.source].join(' · ')),
       this.copy('Project files'),
       ...record.files.map(item => [item.name, item.id].join(' · ')),
+      ...(record.primers?.length
+        ? [this.copy('Primers'), ...record.primers.map(item => [item.name, item.purpose, item.id].filter(Boolean).join(' · '))]
+        : []),
+      ...(record.strains?.length
+        ? [this.copy('Strains'), ...record.strains.map(item => [item.name, item.organism, item.id].filter(Boolean).join(' · '))]
+        : []),
+      ...(record.constructs?.length
+        ? [
+            this.copy('Constructs'),
+            ...record.constructs.map(item => [item.name, item.assemblyMethod, item.id].filter(Boolean).join(' · ')),
+          ]
+        : []),
+      ...(record.samples?.length
+        ? [this.copy('Samples'), ...record.samples.map(item => [item.name, item.sampleType, item.id].filter(Boolean).join(' · '))]
+        : []),
       this.copy('Result summary'),
       record.results,
       this.copy('Review'),
@@ -343,6 +384,22 @@ class ProjectExperiments {
       };
       const protocols = select('@ Protocols', project.protocolReferences || [], record?.protocols, true);
       const files = select('Project files', project.files || [], record?.files);
+      const primers =
+        (project.primers?.length || record?.primers?.length)
+          ? select('Primers', project.primers || [], record?.primers)
+          : () => [];
+      const strains =
+        (project.strains?.length || record?.strains?.length)
+          ? select('Strains', project.strains || [], record?.strains)
+          : () => [];
+      const constructs =
+        (project.constructs?.length || record?.constructs?.length)
+          ? select('Constructs', project.constructs || [], record?.constructs)
+          : () => [];
+      const samples =
+        (project.samples?.length || record?.samples?.length)
+          ? select('Samples', project.samples || [], record?.samples)
+          : () => [];
       const results = field('Result summary', record?.results, true, 32000);
       const upload = el(el(body, 'label', this.copy('Replace summary from TXT or TSV (32 KB)')), 'input');
       upload.type = 'file';
@@ -368,6 +425,14 @@ class ProjectExperiments {
           if (!title.value.trim() || !category.value.trim()) {
             return invalid(!title.value.trim() ? title : category, 'Title and category are required.');
           }
+          const selectedPrimers = primers().map(({ id, name, purpose }) => (purpose ? { id, name, purpose } : { id, name }));
+          const selectedStrains = strains().map(({ id, name, organism }) => (organism ? { id, name, organism } : { id, name }));
+          const selectedConstructs = constructs().map(({ id, name, assemblyMethod }) =>
+            assemblyMethod ? { id, name, assemblyMethod } : { id, name }
+          );
+          const selectedSamples = samples().map(({ id, name, sampleType }) =>
+            sampleType ? { id, name, sampleType } : { id, name }
+          );
           return persist({
             id: record?.id || crypto.randomUUID(),
             version: (record?.version || 0) + 1,
@@ -378,6 +443,10 @@ class ProjectExperiments {
             results: results.value,
             files: files().map(({ id, name }) => ({ id, name })),
             protocols: protocols().map(({ id, name, source, version }) => ({ id, name, source, version })),
+            ...(selectedPrimers.length ? { primers: selectedPrimers } : {}),
+            ...(selectedStrains.length ? { strains: selectedStrains } : {}),
+            ...(selectedConstructs.length ? { constructs: selectedConstructs } : {}),
+            ...(selectedSamples.length ? { samples: selectedSamples } : {}),
           });
         },
         true
@@ -414,6 +483,54 @@ class ProjectExperiments {
         )
         .join('\n')
     );
+    if (record.primers?.length) {
+      section(
+        'Primers',
+        record.primers
+          .map(
+            item =>
+              [item.name, item.purpose].filter(Boolean).join(' · ') +
+              ((project.primers || []).some(p => p.id === item.id) ? '' : ' · ' + this.copy('Unavailable'))
+          )
+          .join('\n')
+      );
+    }
+    if (record.strains?.length) {
+      section(
+        'Strains',
+        record.strains
+          .map(
+            item =>
+              [item.name, item.organism].filter(Boolean).join(' · ') +
+              ((project.strains || []).some(s => s.id === item.id) ? '' : ' · ' + this.copy('Unavailable'))
+          )
+          .join('\n')
+      );
+    }
+    if (record.constructs?.length) {
+      section(
+        'Constructs',
+        record.constructs
+          .map(
+            item =>
+              [item.name, item.assemblyMethod].filter(Boolean).join(' · ') +
+              ((project.constructs || []).some(c => c.id === item.id) ? '' : ' · ' + this.copy('Unavailable'))
+          )
+          .join('\n')
+      );
+    }
+    if (record.samples?.length) {
+      section(
+        'Samples',
+        record.samples
+          .map(
+            item =>
+              [item.name, item.sampleType].filter(Boolean).join(' · ') +
+              ((project.samples || []).some(s => s.id === item.id) ? '' : ' · ' + this.copy('Unavailable'))
+          )
+          .join('\n')
+      );
+    }
     if (record.results.includes('\t') && record.results.split(/[\t\n]/).length <= 2000) {
       el(body, 'h4', this.copy('Result summary'));
       const table = el(el(body, 'figure'), 'table');

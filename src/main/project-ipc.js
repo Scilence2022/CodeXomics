@@ -21,7 +21,7 @@ const {
 } = require('./project-defaults');
 const path = require('path');
 const fs = require('fs');
-const { DEFAULT_PROJECT_FOLDERS } = require('../renderer/modules/ProjectUtils');
+const { DEFAULT_PROJECT_FOLDERS, createTemplateFolders } = require('../renderer/modules/ProjectUtils');
 const { updateRecentProjectsMenu, updateProjectManagerMenuState } = require('./menu-builder');
 const { dispatchProjectManagerAction, dispatchProjectTool } = require('./project-manager-dispatch');
 const { ProjectDirectoryWatcher } = require('./project-directory-watcher');
@@ -182,6 +182,16 @@ function registerProjectIpcHandlers(deps) {
       return readDefaults();
     } catch (error) {
       return { success: false, error: error.message };
+    }
+  });
+  ipcMain.handle('project:get-primers-for-file', async (event, filePath) => {
+    try {
+      if (!projectDefaultsSender(event)) throw new Error('Project primers unavailable in this window');
+      const { findProjectPrimersForFile } = require('./workspace-projects');
+      const result = await findProjectPrimersForFile(app.getPath('userData'), filePath);
+      return { success: true, ...(result || { projectId: null, projectName: null, primers: [], primerPairs: [] }) };
+    } catch (error) {
+      return { success: false, error: error.message, primers: [], primerPairs: [] };
     }
   });
   ipcMain.handle('project-defaults:choose-directory', async event => {
@@ -1800,7 +1810,7 @@ function registerProjectIpcHandlers(deps) {
   });
 
   // Handle creating new project structure
-  ipcMain.handle('createNewProjectStructure', async (event, location, projectName) => {
+  ipcMain.handle('createNewProjectStructure', async (event, location, projectName, templateId = 'genomics') => {
     try {
       const safeLocation =
         isMainFrameAtFile(event, path.join(__dirname, '..', 'project-manager.html')) &&
@@ -1828,7 +1838,9 @@ function registerProjectIpcHandlers(deps) {
       fs.mkdirSync(projectDir);
 
       // Create the subfolder structure
-      const subFolders = DEFAULT_PROJECT_FOLDERS.map(folder => folder.path[0]);
+      const templateFolders =
+        typeof createTemplateFolders === 'function' ? createTemplateFolders(templateId) : DEFAULT_PROJECT_FOLDERS;
+      const subFolders = templateFolders.map(folder => folder.path[0]);
       console.log(`📂 Creating subdirectories: ${subFolders.join(', ')}`);
 
       subFolders.forEach(folderName => {

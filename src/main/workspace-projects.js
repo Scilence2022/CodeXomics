@@ -245,6 +245,37 @@ async function projectHistory(
   return { backend: 'json', linked, matching };
 }
 
+async function findProjectPrimersForFile(directory, filePath) {
+  if (typeof filePath !== 'string' || !filePath.trim()) return null;
+  const target = path.resolve(filePath);
+  const summaries = await listWorkspaceProjects(directory);
+  for (const summary of summaries || []) {
+    const project = await readWorkspaceProject(directory, summary.id);
+    if (!project) continue;
+    const root = project.dataFolderPath;
+    const matchesFile = (project.files || []).some(file => {
+      const resolved = resolveProjectFilePath(root, file?.absolutePath || file?.path);
+      return resolved && path.resolve(resolved) === target;
+    });
+    const insideRoot =
+      typeof root === 'string' &&
+      path.isAbsolute(root) &&
+      (() => {
+        const rel = path.relative(path.resolve(root), target);
+        return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
+      })();
+    if (matchesFile || insideRoot) {
+      return {
+        projectId: project.id,
+        projectName: project.name,
+        primers: Array.isArray(project.primers) ? project.primers : [],
+        primerPairs: Array.isArray(project.primerPairs) ? project.primerPairs : [],
+      };
+    }
+  }
+  return null;
+}
+
 module.exports = {
   workspaceOverview,
   projectHistory,
@@ -254,5 +285,6 @@ module.exports = {
   touchRecentProject,
   getProjectGenomeEntries,
   getProjectFileEntries,
+  findProjectPrimersForFile,
   projectSummaries,
 };
