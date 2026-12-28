@@ -2545,26 +2545,27 @@ dialog::backdrop {
   color: var(--pm-danger);
 }
 
-/* Project experiment register */
-.experiment-dialog {
+/* Project experiment & lab registry dialogs */
+.experiment-dialog,
+.registry-dialog {
   width: min(740px, 95vw);
   padding: 0;
 }
-.experiment-dialog::backdrop {
+:is(.experiment-dialog, .registry-dialog)::backdrop {
   background: rgb(0 0 0 / 32%);
 }
-.experiment-dialog[open] {
+:is(.experiment-dialog, .registry-dialog)[open] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.experiment-dialog :is(header, footer) {
+:is(.experiment-dialog, .registry-dialog) :is(header, footer) {
   flex: none;
   display: flex;
   gap: 10px;
 }
-.experiment-dialog :is(h3, footer button:first-child) { margin-right: auto; }
-.experiment-dialog .modal-body {
+:is(.experiment-dialog, .registry-dialog) :is(h3, footer button:first-child) { margin-right: auto; }
+:is(.experiment-dialog, .registry-dialog) .modal-body {
   overflow: auto;
   min-height: 0;
   display: grid;
@@ -2573,10 +2574,10 @@ dialog::backdrop {
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
-.experiment-dialog :is(h2, h4, figure, pre, p) { margin: 0; }
-.experiment-dialog :is(p, small, legend) { color: var(--pm-text-secondary); }
-.experiment-dialog label:not([hidden]) { display: block; }
-.experiment-dialog :is(input:not([type=checkbox]), textarea, select, fieldset, pre) {
+:is(.experiment-dialog, .registry-dialog) :is(h2, h4, figure, pre, p) { margin: 0; }
+:is(.experiment-dialog, .registry-dialog) :is(p, small, legend) { color: var(--pm-text-secondary); }
+:is(.experiment-dialog, .registry-dialog) label:not([hidden]) { display: block; }
+:is(.experiment-dialog, .registry-dialog) :is(input:not([type=checkbox]), textarea, select, fieldset, pre) {
   background: var(--pm-bg-light);
   color: inherit;
   font: inherit;
@@ -2588,19 +2589,19 @@ dialog::backdrop {
   border-radius: 7px;
   padding: 9px;
 }
-.experiment-dialog textarea { min-height: 80px; resize: vertical; }
-.experiment-dialog pre { white-space: pre-wrap; }
-.experiment-dialog fieldset div, .experiment-dialog figure { max-height: 200px; overflow: auto; }
-.experiment-dialog fieldset label { margin: 6px 0; }
-.experiment-dialog fieldset input[type=checkbox] { margin-right: 8px; }
-.experiment-dialog section button {
+:is(.experiment-dialog, .registry-dialog) textarea { min-height: 80px; resize: vertical; }
+:is(.experiment-dialog, .registry-dialog) pre { white-space: pre-wrap; }
+:is(.experiment-dialog, .registry-dialog) fieldset div, :is(.experiment-dialog, .registry-dialog) figure { max-height: 200px; overflow: auto; }
+:is(.experiment-dialog, .registry-dialog) fieldset label { margin: 6px 0; }
+:is(.experiment-dialog, .registry-dialog) fieldset input[type=checkbox] { margin-right: 8px; }
+:is(.experiment-dialog, .registry-dialog) section button {
   width: 100%;
   justify-content: space-between;
   white-space: normal;
   margin-bottom: 6px;
 }
-.experiment-dialog td { border-bottom: 1px solid var(--pm-border); padding: 6px 12px; }
-.experiment-dialog [role=alert]:not(:empty) {
+:is(.experiment-dialog, .registry-dialog) td { border-bottom: 1px solid var(--pm-border); padding: 6px 12px; }
+:is(.experiment-dialog, .registry-dialog) [role=alert]:not(:empty) {
   flex: none;
   max-height: 20vh;
   overflow: auto;

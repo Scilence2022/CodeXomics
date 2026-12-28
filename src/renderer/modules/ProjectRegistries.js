@@ -478,7 +478,7 @@ class ProjectRegistries {
     this.project = null;
     if (typeof document !== 'undefined') {
       this.dialog = document.createElement('dialog');
-      this.dialog.className = 'modal-content experiment-dialog registry-dialog';
+      this.dialog.className = 'modal-content registry-dialog';
       this.dialog.setAttribute('aria-labelledby', 'registryDialogTitle');
       document.body.append(this.dialog);
       this.dialog.oncancel = event => {
