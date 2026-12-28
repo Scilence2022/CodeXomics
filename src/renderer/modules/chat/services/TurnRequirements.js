@@ -163,17 +163,39 @@ class TurnRequirements {
   }
 
   static experimentAction(message) {
-    const text = message.replace(/^(?:please\s+|请帮我|请|帮我)?(?:在[^，。！？\n]{0,36}?项目\s*[\w-]*\s*(?:中|里)?)?/, '');
-    if (!/实验(?:记录|报告)|\bexperiment\s+(?:records?|reports?)\b/.test(text)) return null;
-    if (/^(?:create|open|add|edit|update)\s+(?:an?\s+|the\s+)?(?:project|file|folder)\b|^(?:新建|创建|打开)(?:项目|文件)/.test(text)) {
+    const text = message
+      .replace(/^(?:please\s+|请帮我|请|帮我)?\s*(?:在[^，。！？\n]{0,36}?项目\s*[\w-]*\s*(?:中|里)?)?\s*/, '')
+      .trim();
+    const hasRecord = /实验记录|\bexperiment\s+records?\b/.test(text);
+    const hasReport = /实验(?:记录)?报告|\bexperiment\s+(?:record\s+)?reports?\b/.test(text);
+    if (!hasRecord && !hasReport) return null;
+    if (
+      /^(?:create|open|add|edit|update)\s+(?:an?\s+|the\s+)?(?:project|file|folder)\b|^(?:新建|创建|打开)(?:项目|文件)/.test(
+        text
+      )
+    ) {
       return null;
     }
-    if (/^(?:创建|新建|添加|(?:create|add)\b)/.test(text)) return 'create_experiment';
-    if (/^(?:更新|修改|编辑|(?:revise|edit|update)\b)/.test(text)) return 'revise_experiment';
-    if (/^(?:提交|送审|submit\b)/.test(text) && /审核|送审|\breview\b/.test(text)) return 'submit_experiment_review';
-    if (/^(?:导出|export\b)/.test(text)) return 'export_experiment_report';
-    if (/^(?:打开|open\b)/.test(text)) return 'open_experiment';
-    if (/^(?:搜索|查找|列出|查看|(?:find|search|list|show|view)\b)/.test(text)) {
+    // Require the leading verb to directly target the experiment record (or
+    // report for export) instead of matching a compound clause such as
+    // "打开构建体标签页并导出完整实验报告" whose leading verb opens a construct tab.
+    const zhGap =
+      '(?:(?!(?:标签页|页签|视图|构建体|质粒|基因组|文件|文件夹|导出|打开|查看|创建|新建|提交|编辑|更新|修改|删除|保存|设计|模拟|运行|并|并且|以及|然后|接着|再|[，。！？；,;\\n]))[\\s\\S]){0,18}?';
+    const enGap =
+      "(?:(?:an?|the|this|that|these|those|my|our|all|current|active|latest|new|full|complete|detailed|saved|selected|versioned|project(?:'s)?|history\\s+of)\\s+){0,5}";
+    const targetsRecord = verb =>
+      new RegExp(`^(?:${verb})(?:\\s+${enGap}\\bexperiment\\s+records?\\b|${zhGap}实验记录)`).test(text);
+    const targetsReportOrRecord = verb =>
+      new RegExp(
+        `^(?:${verb})(?:\\s+${enGap}\\bexperiment\\s+(?:record\\s+)?(?:reports?|records?)\\b|${zhGap}实验(?:记录)?(?:报告|记录))`
+      ).test(text);
+
+    if (targetsRecord('创建|新建|添加|(?:create|add)\\b')) return 'create_experiment';
+    if (targetsRecord('更新|修改|编辑|(?:revise|edit|update)\\b')) return 'revise_experiment';
+    if (targetsRecord('提交|送审|submit\\b') && /审核|送审|\breview\b/.test(text)) return 'submit_experiment_review';
+    if (targetsReportOrRecord('导出|export\\b')) return 'export_experiment_report';
+    if (targetsRecord('打开|open\\b')) return 'open_experiment';
+    if (targetsRecord('搜索|查找|列出|查看|(?:find|search|list|show|view)\\b')) {
       return /历史|\bhistory\b/.test(text) ? 'experiment_history' : 'list_experiments';
     }
     return null;
@@ -431,8 +453,14 @@ class TurnRequirements {
 
     const experiment = this.experimentAction(message);
     if (experiment) {
-      return requirement(experiment, (name, record) => name === 'manage_project' &&
-        (record?.normalizedParameters || record?.parameters)?.action === experiment, 'manage_project');
+      return requirement(
+        experiment,
+        (name, record) =>
+          (name === 'manage_project' &&
+            (record?.normalizedParameters || record?.parameters)?.action === experiment) ||
+          (experiment === 'export_experiment_report' && name === 'export_cloning_protocol'),
+        'manage_project'
+      );
     }
     const workspaceTool = ChatRequestLanguage.workspaceAction(actionText);
     if (workspaceTool === 'toggle_track' && ChatRequestLanguage.isRestrictionDisplayAction(actionText)) {

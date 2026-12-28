@@ -63,8 +63,11 @@ describe('ChatManager bounded model-turn recovery', () => {
     for (const [prompt, action] of [
       ['在项目 alpha 创建实验记录 Survey A', 'create_experiment'],
       ['查找当前项目的实验记录', 'list_experiments'],
+      ['打开实验记录 Survey A', 'open_experiment'],
+      ['Open the experiment record Survey A', 'open_experiment'],
       ['Submit the experiment record for review', 'submit_experiment_review'],
       ['Export the experiment report', 'export_experiment_report'],
+      ['导出完整实验报告', 'export_experiment_report'],
       ['查看实验记录的历史版本', 'experiment_history'],
     ]) {
       expect(manager.requestRequiresToolExecution(prompt), prompt).toBe(true);
@@ -74,6 +77,55 @@ describe('ChatManager bounded model-turn recovery', () => {
     }
     expect(manager.requestRequiresToolExecution('How do I create an experiment record?')).toBe(false);
     expect(manager.requestRequiresToolExecution('不要创建实验记录')).toBe(false);
+  });
+
+  it('does not misclassify cloning construct tab and report export workflows as open_experiment', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const cloningPrompts = [
+      '请使用我  引用的实验方案，把大肠杆菌 thrA 基因克隆到 PBR322 质粒中，完成设计、6 门验证，打开构建体标签页并导出完整实验报告。',
+      '请使用我引用的实验方案，把大肠杆菌 thrA 基因克隆到 PBR322 质粒中，完成设计、6 门验证，打开构建体标签页，导出完整实验报告。',
+      'Clone E. coli thrA into pBR322 using the referenced protocol, complete design and 6-gate verification, open the construct tab and export the complete experiment report.',
+    ];
+
+    for (const prompt of cloningPrompts) {
+      const state = manager.createToolExecutionState(prompt);
+      manager.recordToolExecutionState(state, { tool_name: 'plan_cloning_strategy', parameters: {} }, 'success', {
+        round: 1,
+      });
+      manager.recordToolExecutionState(state, { tool_name: 'design_and_verify_cloning', parameters: {} }, 'success', {
+        round: 2,
+      });
+      manager.recordToolExecutionState(state, { tool_name: 'open_construct_in_tab', parameters: {} }, 'success', {
+        round: 3,
+      });
+      manager.recordToolExecutionState(state, { tool_name: 'export_cloning_protocol', parameters: {} }, 'success', {
+        round: 4,
+      });
+
+      expect(manager.getOutstandingRequestSteps(state), prompt).toEqual([]);
+      expect(manager.hasSuccessfulExecutionForRequest(state), prompt).toBe(true);
+
+      const decision = manager.getModelTurnRecoveryDecision(
+        {
+          text: '已完成 pBR322-thrA 克隆设计、6 门验证，并已打开构建体标签页及导出完整实验报告。',
+          toolCalls: [],
+          invalidToolCalls: [],
+          isEmpty: false,
+          stopReason: 'stop',
+        },
+        state,
+        5,
+        20
+      );
+      expect(decision.action, prompt).toBe('complete');
+    }
+
+    // Opening a non-record report or compound tab+record clause must not require open_experiment.
+    expect(manager.getRequestClauseEffectRequirement('打开构建体标签页并导出完整实验报告')?.capability).not.toBe(
+      'open_experiment'
+    );
+    expect(manager.getRequestClauseEffectRequirement('打开完整实验报告')?.capability).toBe('open');
+    expect(manager.getRequestClauseEffectRequirement('Open the experiment report')?.capability).toBe('open');
   });
 
   it('does not classify generic knowledge prompts as app actions', () => {
