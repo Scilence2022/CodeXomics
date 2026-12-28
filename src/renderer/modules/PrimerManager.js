@@ -331,7 +331,8 @@ class PrimerManager {
       if (site) primer.pinnedSites.push(site);
     }
 
-    const existingId = options.mergeDuplicates === false ? null : this.findDuplicatePrimerId(primer);
+    const existingId =
+      options.mergeDuplicates === false ? null : this.findDuplicatePrimerId(primer, { rejectNameConflict: true });
     if (existingId) {
       const existing = this.primers.get(existingId);
       existing.pinnedSites.push(...primer.pinnedSites.filter(site => !this.hasDuplicateSite(existing, site)));
@@ -526,14 +527,24 @@ class PrimerManager {
 
   // --- Duplicate detection -------------------------------------------------
 
-  findDuplicatePrimerId(primer) {
+  findDuplicatePrimerId(primer, { rejectNameConflict = false } = {}) {
     const sequence = primer.sequence;
-    const name = String(primer.name || '').toLowerCase();
+    const name = String(primer.name || '').trim().toLowerCase();
+    let sequenceMatch = null;
+    let nameMatch = null;
     for (const [id, existing] of this.primers) {
-      if (sequence && existing.sequence === sequence) return id;
-      if (name && String(existing.name || '').toLowerCase() === name) return id;
+      if (sequence && existing.sequence === sequence) sequenceMatch ??= id;
+      if (!name || String(existing.name || '').trim().toLowerCase() !== name) continue;
+      if (sequence && existing.sequence && existing.sequence !== sequence) {
+        // Legacy annotation migration must retain distinct records without aborting the import.
+        if (rejectNameConflict) {
+          throw new Error(`Primer "${primer.name}" already exists with a different sequence. Choose a unique name.`);
+        }
+        continue;
+      }
+      nameMatch ??= id;
     }
-    return null;
+    return sequenceMatch ?? nameMatch;
   }
 
   hasDuplicateSite(primer, site) {

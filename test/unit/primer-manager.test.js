@@ -38,6 +38,40 @@ describe('PrimerManager', () => {
     };
   }
 
+  it.each(['CCCC', 'GGGG'])('rejects a conflicting name for %s without modifying stored records', async sequence => {
+    const sidecar = createSidecar();
+    const manager = new PrimerManager(createGenomeBrowser(), null, sidecar);
+    await manager.loadPrimers();
+    // A prior sequence match must not hide a later name conflict.
+    await manager.addPrimer({ name: 'Other', sequence: 'CCCC' });
+    await manager.addPrimer({ name: 'Saved', sequence: 'AAAA' });
+    const before = structuredClone(manager.listPrimers());
+    const persisted = structuredClone(sidecar.store);
+    sidecar.set.mockClear();
+
+    await expect(
+      manager.addPrimer({
+        name: ' saved ',
+        sequence,
+        tags: ['new'],
+        bindingSites: [{ chromosome: 'chr1', start: 1, end: 4, strand: '+' }],
+      })
+    ).rejects.toThrow(/different sequence/);
+    expect(manager.listPrimers()).toEqual(before);
+    expect(sidecar.set).not.toHaveBeenCalled();
+    expect(sidecar.store).toEqual(persisted);
+  });
+
+  it('keeps duplicate saves idempotent and preserves distinct sequences during migration', async () => {
+    const manager = new PrimerManager(createGenomeBrowser(), null, createSidecar());
+    await manager.loadPrimers();
+    const saved = await manager.addPrimer({ name: 'Saved', sequence: 'AAAA' });
+    const again = await manager.addPrimer({ name: 'saved', sequence: 'aaaa' });
+    expect(again.id).toBe(saved.id);
+    expect(manager.listPrimers()).toHaveLength(1);
+    expect(manager.findDuplicatePrimerId({ name: 'Saved', sequence: 'CCCC' })).toBeNull();
+  });
+
   it('stores primer oligos and binding sites in sidecar data', async () => {
     const genomeBrowser = createGenomeBrowser();
     const sidecar = createSidecar();
