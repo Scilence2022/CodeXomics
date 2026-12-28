@@ -52,7 +52,6 @@
 }
 
 [data-ui-style] .btn-gradient,
-[data-ui-style] #blastBtn,
 [data-ui-style] #newChatBtn,
 [data-ui-style] .toolbar-section #toggleChatBtn,
 [data-ui-style] .welcome-buttons .btn-primary {
@@ -61,7 +60,6 @@
 }
 
 [data-ui-style] .btn-gradient:hover,
-[data-ui-style] #blastBtn:hover,
 [data-ui-style] #newChatBtn:hover,
 [data-ui-style] .toolbar-section #toggleChatBtn:hover,
 [data-ui-style] .welcome-buttons .btn-primary:hover {
@@ -78,7 +76,11 @@
 [data-ui-style] #sendChatBtn.processing,
 [data-ui-style] .copy-button,
 [data-ui-style] .scroll-to-gene-btn,
-[data-ui-style] .minimize-benchmark-btn,
+[data-ui-style] .minimize-benchmark-btn {
+  background: var(--button-primary-bg) !important;
+  border-color: var(--button-primary-bg) !important;
+}
+
 [data-ui-style] .progress-bar,
 [data-ui-style] .badge-primary,
 [data-ui-style] .pagination-item.active {
@@ -92,8 +94,8 @@
 [data-ui-style] .chat-send-btn:hover,
 [data-ui-style] #sendChatBtn:hover,
 [data-ui-style] .minimize-benchmark-btn:hover {
-  background: var(--primary-hover) !important;
-  border-color: var(--primary-hover) !important;
+  background: color-mix(in srgb, var(--button-primary-bg) 88%, black) !important;
+  border-color: transparent !important;
   box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.28) !important;
 }
 
@@ -272,4 +274,550 @@
 
 [data-ui-style] .style-preset-card.active::after {
   color: var(--primary-color) !important;
+}
+
+/* Keep action prominence independent of the palette used for tracks and status. */
+:root[data-ui-style] {
+  --button-toolbar-bg: var(--chrome-control);
+  --button-toolbar-hover: var(--chrome-control-hover);
+  --button-toolbar-fg: var(--chrome-text);
+  --control-selected: color-mix(in srgb, var(--primary-color) 10%, var(--bg-primary));
+  --border-subtle: color-mix(in srgb, var(--text-primary) 13%, transparent);
+}
+
+/* The header uses stroked symbols at a consistent optical size. */
+.header-symbol {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+[data-ui-style] .header .btn-secondary {
+  color: var(--button-toolbar-fg);
+  background: var(--button-toolbar-bg);
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+[data-ui-style] .header .btn-secondary:is(:hover, :focus-visible, [aria-expanded='true']):enabled {
+  background: var(--button-toolbar-hover);
+  color: var(--button-toolbar-fg);
+  box-shadow: none;
+  transform: none;
+}
+
+[data-ui-style] .header button:active:enabled {
+  filter: brightness(0.92);
+}
+
+[data-ui-style] .header button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+[data-ui-style] :is(.header, .welcome-screen, .welcome-message, .chat-actions) button:focus-visible {
+  outline: 2px solid var(--button-primary-bg);
+  outline-offset: 2px;
+}
+
+[data-ui-style]:not([data-ui-style='macos']) .header #blastBtn {
+  background: var(--button-toolbar-bg) !important;
+  border-color: var(--chrome-border) !important;
+  color: var(--chrome-text);
+  box-shadow: none !important;
+  transform: none;
+}
+
+[data-ui-style]:not([data-ui-style='macos']) .header #blastBtn:hover {
+  background: var(--button-toolbar-hover) !important;
+}
+
+[data-ui-style] .welcome-screen {
+  min-height: 0;
+}
+
+[data-ui-style] .welcome-screen .welcome-drop-zone small {
+  text-wrap: balance;
+}
+
+[data-ui-style] .welcome-screen .welcome-content {
+  margin-block: auto;
+  width: min(600px, 100%);
+  max-width: 600px !important;
+}
+
+[data-ui-style] .welcome-screen .welcome-buttons {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 9px;
+  max-width: 560px;
+}
+
+[data-ui-style] .welcome-screen .welcome-buttons .btn {
+  flex-direction: row;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  font-size: 14px;
+  border-width: 1px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
+  gap: 10px;
+  border-radius: 10px;
+  text-align: start;
+  white-space: normal;
+  transform: none;
+  line-height: 1.35;
+}
+
+[data-ui-style] .welcome-screen .welcome-buttons .btn:last-child {
+  justify-content: center;
+}
+
+[data-ui-style] .welcome-screen .welcome-buttons .btn i {
+  width: 20px;
+  flex: none;
+  margin: 0;
+  font-size: 16px;
+  text-align: center;
+}
+
+[data-ui-style]:not([data-ui-style='macos']) .welcome-screen .welcome-buttons .btn-primary,
+[data-ui-style]:not([data-ui-style='macos']) .welcome-screen .welcome-buttons .btn-secondary:hover {
+  background: var(--button-primary-bg) !important;
+  border-color: transparent !important;
+}
+
+[data-ui-style] .welcome-screen .welcome-buttons .btn-secondary:hover :is(i, span) {
+  color: inherit;
+}
+
+.welcome-recents {
+  margin-top: 20px;
+  text-align: start;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 6px;
+}
+
+.recent-heading,
+.welcome-recents button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.recent-heading {
+  justify-content: space-between;
+  padding-inline: 8px 0;
+}
+
+.recent-heading h3 {
+  font-size: 13px;
+  margin: 0;
+}
+
+.welcome-recents button {
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 7px 8px;
+}
+
+.welcome-recents button:hover {
+  background: var(--control-selected);
+}
+
+#clearRecentGenomes,
+#recentGenomeList i {
+  font-size: 12px;
+  color: var(--button-primary-bg);
+}
+
+#recentGenomeList button {
+  width: 100%;
+}
+
+#recentGenomeList span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#recentGenomeList small {
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  min-width: 0;
+  max-width: 40%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-ui-style] .welcome-hero-icon,
+[data-ui-style] .welcome-card-icon {
+  color: var(--button-primary-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-style]
+    :is(
+      .header,
+      .header *,
+      .welcome-screen *,
+      .welcome-message *,
+      .dropdown-menu,
+      .settings-center-window,
+      .settings-center-window *,
+      .chat-actions *,
+      .workspace-scope-bar *
+    ) {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Preserve the status announcement without repeating the active pill visually. */
+.workspace-scope-hint.scope-hint-repeated {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+[data-ui-style] .header :is(.search-input, .position-input) {
+  text-overflow: ellipsis;
+}
+
+/* Keep miniature windows in sync with the shipped palettes. */
+#settingsCenterModal .style-preset-card.has-style-preview .style-preview-swatch {
+  width: 52px;
+  height: 40px;
+  align-self: flex-start;
+  margin-top: 2px;
+  border-radius: 6px;
+  background:
+    var(--preview-header) top / 100% 9px no-repeat,
+    linear-gradient(var(--preview-accent) 0 0) 20px 15px / 22px 3px no-repeat,
+    repeating-linear-gradient(to bottom, #8793a44d 0 2px, transparent 2px 5px) 20px 22px / 26px 12px no-repeat,
+    linear-gradient(to right, var(--preview-sidebar) 27%, var(--preview-surface) 27%);
+  box-shadow: inset 0 0 0 1px rgba(20, 34, 57, 0.16);
+}
+
+#settingsCenterModal .style-preset-card.has-style-preview .style-preview-swatch i {
+  display: none;
+}
+
+[data-ui-style] .header-center :is(.search-container, .position-container) {
+  gap: 0;
+  border-radius: 9px;
+  background: var(--bg-primary);
+  box-shadow:
+    inset 0 0 0 1px rgba(15, 42, 85, 0.17),
+    0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+[data-ui-style] .header-center :is(.search-container, .position-container):focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--button-primary-bg),
+    0 0 0 3px var(--focus-ring);
+}
+
+[data-ui-style] .header-center :is(.search-input, .position-input, .search-btn, .goto-btn) {
+  padding-inline: 9px;
+  border: 0;
+  font-size: 12.5px;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none !important;
+  color: var(--text-primary);
+  transform: none;
+}
+
+[data-ui-style] .header .search-input {
+  width: clamp(120px, 16vw, 240px);
+}
+
+[data-ui-style] .header .position-input {
+  width: clamp(106px, 12vw, 170px);
+}
+
+[data-ui-style] .header-center :is(.search-btn, .goto-btn) {
+  color: var(--button-primary-bg);
+  height: calc(var(--header-control-height) - 6px);
+  min-width: 26px;
+  margin-inline-end: 3px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+[data-ui-style] .header-center :is(.search-btn, .goto-btn):is(:hover, :focus-visible) {
+  background: var(--control-selected);
+}
+
+[data-ui-style] .header-center :is(.search-btn, .goto-btn):active {
+  background: var(--bg-tertiary);
+}
+
+[data-ui-style] #genomeToolbar {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  padding: 5px 10px;
+  column-gap: 4px;
+  row-gap: 4px;
+}
+
+[data-ui-style] #genomeToolbar .toolbar-section {
+  gap: 3px;
+}
+
+/* The suggestions are actions on one canvas, with a single group heading. */
+[data-ui-style] .welcome-message .message-text {
+  padding: 5px 2px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+[data-ui-style] .welcome-hero {
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 0;
+  border: 0;
+}
+
+[data-ui-style] .welcome-hero-text h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+[data-ui-style] .welcome-hero-text p {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+[data-ui-style] .welcome-cards-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr));
+  gap: 14px 10px;
+  margin-bottom: 12px;
+}
+
+[data-ui-style] .welcome-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  transform: none;
+}
+
+[data-ui-style] .welcome-card-header {
+  gap: 6px;
+  margin-bottom: 4px;
+  padding: 0 4px 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+[data-ui-style] .welcome-card .welcome-card-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--button-primary-bg);
+}
+
+[data-ui-style] .welcome-card-examples {
+  gap: 1px;
+}
+
+[data-ui-style] .welcome-example-btn {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-primary);
+  line-height: 1.35;
+  transition: background-color 0.14s ease;
+}
+
+[data-ui-style] .welcome-example-btn::before {
+  display: none;
+}
+
+[data-ui-style] .welcome-card .welcome-example-btn:is(:hover, :focus-visible) {
+  background: rgba(var(--primary-rgb), 0.08);
+  border-color: rgba(var(--primary-rgb), 0.34);
+  color: var(--button-primary-bg);
+  transform: none;
+  box-shadow: none;
+}
+
+[data-ui-style] .welcome-tip {
+  padding: 7px 9px;
+  background: var(--bg-secondary);
+  border-radius: 7px;
+  border-left: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+[data-ui-style] .welcome-tip em {
+  color: var(--button-primary-bg);
+  font-style: normal;
+  font-weight: 500;
+}
+
+/* Dense genome controls keep the data canvas available when Chat is docked. */
+[data-ui-style] #genomeToolbar.genome-toolbar-icons-only .genome-toolbar-button {
+  min-width: 26px;
+  width: 26px;
+  min-height: 26px;
+  padding-inline: 0;
+}
+
+[data-ui-style] #genomeToolbar .toolbar-section :is(.btn, .select) {
+  font-size: 12px;
+  height: 27px;
+  padding-block: 0;
+}
+
+[data-ui-style] #genomeToolbar .toolbar-section .btn {
+  padding-inline: 6px;
+}
+
+[data-ui-style]:not([data-ui-style='macos']) .header:not(.collapsed) {
+  padding-block: 9px;
+  box-shadow: none;
+}
+
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight']) .welcome-screen {
+  background: linear-gradient(160deg, var(--bg-primary), var(--control-selected)) !important;
+}
+
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight']) .welcome-screen .welcome-drop-zone {
+  background: var(--bg-primary);
+  color: var(--text-primary) !important;
+  text-shadow: none;
+  border: 1px dashed color-mix(in srgb, var(--primary-color) 48%, var(--border-color));
+}
+
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight']) .welcome-screen .welcome-drop-zone i {
+  color: var(--button-primary-bg);
+}
+
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight']) .welcome-screen .welcome-drop-zone.dragover {
+  background: var(--control-selected);
+  border: 1px solid var(--primary-color);
+}
+
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'])
+  .welcome-screen
+  :is(.welcome-drop-zone small, .welcome-or-hint) {
+  color: var(--text-secondary) !important;
+  text-shadow: none;
+}
+
+[data-ui-style='midnight'] .welcome-screen .welcome-buttons .btn-secondary:not(:hover) {
+  background: #1c3447;
+  border: 1px solid #436077;
+}
+
+[data-ui-style='midnight'] .welcome-screen .welcome-buttons .btn-secondary:not(:hover) span {
+  color: #ecf4fa;
+}
+
+[data-ui-style='midnight'] .welcome-screen .welcome-buttons .btn-secondary:not(:hover) i {
+  color: #72dcf0;
+}
+
+[data-ui-style]:not([data-ui-style='macos']) .welcome-screen .welcome-buttons .btn-secondary:hover {
+  color: white;
+}
+
+[data-ui-style] .welcome-screen .welcome-buttons .btn span {
+  font-size: 13px;
+}
+
+[data-ui-style] .welcome-tip i {
+  color: var(--button-primary-bg);
+}
+
+[data-ui-style]:not([data-ui-style='macos']) .header button:focus-visible {
+  outline-color: #fff;
+}
+
+[data-ui-style] .header-center :is(.search-input, .position-input)::placeholder {
+  color: var(--text-secondary);
+}
+
+@media (max-width: 840px) {
+  [data-ui-style] .header:not(.collapsed) {
+    padding-inline: 8px;
+  }
+  [data-ui-style] .header .header-center {
+    margin-inline: 6px;
+  }
+  [data-ui-style] .header :is(.header-center, .header-right) {
+    gap: 3px;
+  }
+  [data-ui-style] .header button.btn {
+    padding-inline: 6px;
+  }
+}
+
+/* The docked AI panel can leave only 440px for the genome renderer. */
+@media (max-width: 675px) {
+  [data-ui-style] .header:not(.collapsed) {
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    row-gap: 6px;
+  }
+
+  [data-ui-style] .header .app-name {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+  }
+
+  [data-ui-style] .header .header-center {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  [data-ui-style] .header-center :is(.search-container, .position-container) {
+    flex: 1;
+  }
+
+  [data-ui-style] .header-center :is(.search-input, .position-input) {
+    width: 100%;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+
+  [data-ui-style] .header-center .search-container {
+    flex-grow: 1.15;
+  }
+
+  [data-ui-style] .header .app-title {
+    font-size: 15px;
+  }
 }

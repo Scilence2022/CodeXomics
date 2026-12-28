@@ -12,6 +12,7 @@ class ThemeManager {
       variables: {
         // Primary accent colors
         '--primary-color': '#3b82f6',
+        '--button-primary-bg': '#2861c7',
         '--primary-hover': '#2563eb',
         '--primary-rgb': '59, 130, 246',
 
@@ -33,7 +34,7 @@ class ThemeManager {
         '--border-hover': '#d1d5db',
 
         // Header gradient
-        '--header-gradient': 'linear-gradient(135deg, #2c3e50 0%, #3498db 50%, #667eea 80%)',
+        '--header-gradient': 'linear-gradient(110deg, #293e64, #4e56ab)',
         '--welcome-gradient': 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
         '--modal-header-gradient': 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
 
@@ -67,6 +68,7 @@ class ThemeManager {
       variables: {
         // Primary accent colors - deep teal
         '--primary-color': '#0d7377',
+        '--button-primary-bg': '#0d7377',
         '--primary-hover': '#095456',
         '--primary-rgb': '13, 115, 119',
 
@@ -88,7 +90,7 @@ class ThemeManager {
         '--border-hover': '#b8c0cc',
 
         // Header gradient - deep professional navy-teal
-        '--header-gradient': 'linear-gradient(135deg, #1a2332 0%, #2c3e50 60%, #0d7377 100%)',
+        '--header-gradient': 'linear-gradient(110deg, #1a2332, #145b60)',
         '--welcome-gradient': 'linear-gradient(135deg, #1a2332 0%, #0d7377 100%)',
         '--modal-header-gradient': 'linear-gradient(135deg, #1a2332 0%, #0d7377 100%)',
 
@@ -122,6 +124,7 @@ class ThemeManager {
       variables: {
         // Primary accent - warm amber
         '--primary-color': '#c87d2f',
+        '--button-primary-bg': '#985917',
         '--primary-hover': '#a86520',
         '--primary-rgb': '200, 125, 47',
 
@@ -143,7 +146,7 @@ class ThemeManager {
         '--border-hover': '#ccc8c0',
 
         // Header gradient - warm charcoal to amber
-        '--header-gradient': 'linear-gradient(135deg, #3c3c3c 0%, #5a534a 60%, #c87d2f 100%)',
+        '--header-gradient': 'linear-gradient(110deg, #383635, #645344)',
         '--welcome-gradient': 'linear-gradient(135deg, #3c3c3c 0%, #c87d2f 100%)',
         '--modal-header-gradient': 'linear-gradient(135deg, #3c3c3c 0%, #c87d2f 100%)',
 
@@ -177,6 +180,7 @@ class ThemeManager {
       variables: {
         // Primary accent - cool silver
         '--primary-color': '#6b6b6b',
+        '--button-primary-bg': '#595959',
         '--primary-hover': '#4a4a4a',
         '--primary-rgb': '107, 107, 107',
 
@@ -198,7 +202,7 @@ class ThemeManager {
         '--border-hover': '#c0c0c0',
 
         // Header gradient - deep charcoal to silver
-        '--header-gradient': 'linear-gradient(135deg, #1a1a1a 0%, #3a3a3a 60%, #6b6b6b 100%)',
+        '--header-gradient': 'linear-gradient(110deg, #25262a, #535458)',
         '--welcome-gradient': 'linear-gradient(135deg, #2a2a2a 0%, #6b6b6b 100%)',
         '--modal-header-gradient': 'linear-gradient(135deg, #2a2a2a 0%, #6b6b6b 100%)',
 
@@ -232,6 +236,7 @@ class ThemeManager {
       variables: {
         // Primary accent - icy cyan-blue
         '--primary-color': '#0891b2',
+        '--button-primary-bg': '#0e718a',
         '--primary-hover': '#0e7490',
         '--primary-rgb': '8, 145, 178',
 
@@ -253,8 +258,8 @@ class ThemeManager {
         '--border-hover': '#94a3b8',
 
         // Header gradient - navy to cyan
-        '--header-gradient': 'linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #22d3ee 100%)',
-        '--welcome-gradient': 'linear-gradient(135deg, #0f172a 0%, #22d3ee 100%)',
+        '--header-gradient': 'linear-gradient(110deg, #0e1729, #16475c)',
+        '--welcome-gradient': 'linear-gradient(135deg, #0f172a, #19394b)',
         '--modal-header-gradient': 'linear-gradient(135deg, #0f172a 0%, #22d3ee 100%)',
 
         // Accent highlights
@@ -287,6 +292,7 @@ class ThemeManager {
       variables: {
         // Primary accent - soft rose
         '--primary-color': '#b07fb0',
+        '--button-primary-bg': '#815680',
         '--primary-hover': '#966896',
         '--primary-rgb': '176, 127, 176',
 
@@ -308,7 +314,7 @@ class ThemeManager {
         '--border-hover': '#cec2d8',
 
         // Header gradient - soft lavender to rose
-        '--header-gradient': 'linear-gradient(135deg, #5c4d6d 0%, #8b6f9a 50%, #b07fb0 100%)',
+        '--header-gradient': 'linear-gradient(110deg, #574866, #805885)',
         '--welcome-gradient': 'linear-gradient(135deg, #6d5880 0%, #b07fb0 100%)',
         '--modal-header-gradient': 'linear-gradient(135deg, #6d5880 0%, #b07fb0 100%)',
 
@@ -342,6 +348,7 @@ class ThemeManager {
       variables: {
         // Primary accent - cheerful pink
         '--primary-color': '#df5fa1',
+        '--button-primary-bg': '#af376f',
         '--primary-hover': '#c7478a',
         '--primary-rgb': '223, 95, 161',
 
@@ -363,7 +370,7 @@ class ThemeManager {
         '--border-hover': '#b9d4ec',
 
         // Header gradients - clear blue into pink
-        '--header-gradient': 'linear-gradient(135deg, #324a7a 0%, #4aa3df 52%, #df5fa1 100%)',
+        '--header-gradient': 'linear-gradient(110deg, #354f78, #93476e)',
         '--welcome-gradient': 'linear-gradient(135deg, #4aa3df 0%, #df5fa1 100%)',
         '--modal-header-gradient': 'linear-gradient(135deg, #4aa3df 0%, #df5fa1 100%)',
 
@@ -397,6 +404,7 @@ class ThemeManager {
       variables: {
         // Primary accent - balanced crimson
         '--primary-color': '#dc2626',
+        '--button-primary-bg': '#a62c3a',
         '--primary-hover': '#b91c1c',
         '--primary-rgb': '220, 38, 38',
 
@@ -418,7 +426,7 @@ class ThemeManager {
         '--border-hover': '#e79b9b',
 
         // Header gradients - charcoal into crimson
-        '--header-gradient': 'linear-gradient(135deg, #2b1717 0%, #7f1d1d 58%, #dc2626 100%)',
+        '--header-gradient': 'linear-gradient(110deg, #3c2028, #842b3c)',
         '--welcome-gradient': 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 100%)',
         '--modal-header-gradient': 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 100%)',
 
@@ -451,6 +459,7 @@ class ThemeManager {
       icon: 'fa-sun',
       variables: {
         '--primary-color': '#325c84',
+        '--button-primary-bg': '#325c84',
         '--primary-hover': '#264869',
         '--primary-rgb': '50, 92, 132',
         '--secondary-color': '#54545a',
@@ -466,7 +475,7 @@ class ThemeManager {
         '--chrome-border': 'var(--border-color)',
         '--chrome-control': 'var(--bg-primary)',
         '--chrome-control-hover': 'color-mix(in srgb, var(--bg-tertiary) 70%, var(--border-color))',
-        '--header-gradient': 'var(--bg-secondary)',
+        '--header-gradient': 'linear-gradient(180deg, #f3f5f8 0%, #eaedf3 100%)',
         '--welcome-gradient': 'var(--bg-primary)',
         '--modal-header-gradient': 'var(--bg-secondary)',
         '--accent-indigo': 'var(--primary-color)',
@@ -558,6 +567,7 @@ class ThemeManager {
         .join('');
       Object.assign(variables, {
         '--primary-color': accentColor,
+        '--button-primary-bg': accentColor,
         '--primary-hover': `#${hover}`,
         '--primary-rgb': rgb.join(', '),
         '--btn-gradient': accentColor,
@@ -587,6 +597,16 @@ class ThemeManager {
   }
 
   async init() {
+    // The settings document may host a different preset than the one being previewed.
+    for (const card of document.querySelectorAll('.style-preset-card[data-style]')) {
+      const palette = ThemeManager.stylePresets[card.dataset.style]?.variables;
+      if (!palette) continue;
+      card.classList.add('has-style-preview');
+      card.style.setProperty('--preview-header', palette['--header-gradient']);
+      card.style.setProperty('--preview-surface', palette['--bg-primary']);
+      card.style.setProperty('--preview-sidebar', palette['--bg-tertiary']);
+      card.style.setProperty('--preview-accent', palette['--primary-color']);
+    }
     await this.configManager?.waitForInit?.();
     this.apply(this.configManager?.get('generalSettings') || this.appearance);
     await ThemeManager.connect(this.ipc, appearance => this.apply(appearance, true), this.appearance);

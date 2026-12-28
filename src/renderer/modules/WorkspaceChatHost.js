@@ -1113,6 +1113,16 @@ class WorkspaceChatHost {
       const verified = scoped.filter(item => ['verified', 'verified_empty'].includes(item.status)).length;
       hint = `${scoped.length} / ${windows.length} ${this.scopeText('records in scope')} · ${verified} ${this.scopeText('verified')}`;
     }
+    // A single active tab already has the same name, kind and status above.
+    // Keep the live region available to assistive technology and retain all warnings.
+    hintEl.classList.toggle(
+      'scope-hint-repeated',
+      scope.mode === 'active' &&
+        scoped.length === 1 &&
+        scoped[0].win.windowId === activeWindowId &&
+        hintStatus !== 'unavailable' &&
+        hintStatus !== 'out_of_scope'
+    );
     hintEl.dataset.contextStatus = hintStatus;
     hintEl.textContent = hint;
   }

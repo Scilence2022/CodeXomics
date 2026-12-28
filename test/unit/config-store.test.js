@@ -24,6 +24,20 @@ describe('ConfigStore with two genome windows', () => {
     await fs.rm(profile, { recursive: true, force: true });
   });
 
+  it('merges simultaneous recent genomes and clears them without losing other preferences', async () => {
+    const a = path.join(profile, 'alpha.fa.gz');
+    const b = path.join(profile, 'beta.gbk');
+    await store.save(registry, first, { app: { language: 'en', recentFiles: ['reads.bam'], maxRecentFiles: 3 } });
+    await Promise.all([store.updateRecentGenomes(a), store.persistLanguage('zh-CN'), store.updateRecentGenomes(b)]);
+    expect((await store.load(registry, second)).config.app.recentFiles).toEqual([b, a, 'reads.bam']);
+    expect(await store.updateRecentGenomes(a)).toEqual([a, b, 'reads.bam']);
+    await expect(store.updateRecentGenomes('relative.fa')).rejects.toThrow('Invalid recent genome path');
+    await store.updateRecentGenomes(null);
+    expect((await store.load(registry, first)).config.app).toEqual({
+      language: 'zh-CN', recentFiles: ['reads.bam'], maxRecentFiles: 3,
+    });
+  });
+
   it('preserves legacy primary history when the second window migrates first', async () => {
     const legacy = { chat: { history: ['primary'] }, app: { language: 'en' }, generalSettings: { uiStyle: 'pastel' } };
     await fs.mkdir(store.dir);

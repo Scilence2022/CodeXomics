@@ -42,6 +42,8 @@ describe('Workspace context display describes scope, not inferred data access', 
     expect(q('[data-window-id="document-fixture"]').dataset.contextStatus).toBe('not_queried');
     expect(q('[data-window-id="inactive-fixture"]').dataset.contextStatus).toBe('out_of_scope');
     expect(q('#workspaceScopeHint').textContent).toContain('Read-only document');
+    expect(q('#workspaceScopeHint').classList.contains('scope-hint-repeated')).toBe(true);
+    expect(q('#workspaceScopeHint').getAttribute('aria-live')).toBe('polite');
     expect(q('#workspaceScopeHint').textContent).not.toContain('Cached context: empty result');
     q('[data-window-id="document-fixture"]').click();
     expect(host.chatManager.setWorkspaceScope).not.toHaveBeenCalled();
@@ -177,6 +179,7 @@ describe('Workspace context display describes scope, not inferred data access', 
     expect(q('#workspaceScopeHint').dataset.contextStatus).toBe('unavailable');
     expect(document.querySelectorAll('.workspace-genome-pill.in-scope')).toHaveLength(0);
     expect(q('#workspaceScopeHint').textContent).toContain('No active context');
+    expect(q('#workspaceScopeHint').classList.contains('scope-hint-repeated')).toBe(false);
   });
 
   it('starts Select empty, then permits deselecting the last explicitly chosen source', () => {

@@ -475,16 +475,24 @@ class ChatManager {
     if (!manager) return;
 
     const categories = manager.getAll();
+    const symbols = new Map([
+      ['nav-search', 'fa-magnifying-glass'],
+      ['mol-bio', 'fa-flask'],
+      ['seq-analysis', 'fa-chart-column'],
+      ['org-export', 'fa-bookmark'],
+    ]);
     const defaults = typeof WelcomeExamplesManager === 'undefined' ? [] : WelcomeExamplesManager.DEFAULT_EXAMPLES;
     const escapeAttr = value => this.escapeHtml(String(value || '')).replace(/"/g, '&quot;');
 
     container.innerHTML = categories
       .map(cat => {
         const builtIn = defaults.find(entry => entry.id === cat.id);
+        const symbol = builtIn && cat.icon === builtIn.icon && symbols.get(cat.id);
+        const icon = symbol ? `<i class="fas ${symbol}"></i>` : this.escapeHtml(cat.icon || '💬');
         return `
       <div class="welcome-card ${escapeAttr(cat.cssClass || 'welcome-card-search')}">
         <div class="welcome-card-header">
-          <span class="welcome-card-icon">${this.escapeHtml(cat.icon || '💬')}</span>
+          <span class="welcome-card-icon" aria-hidden="true">${icon}</span>
           <span class="welcome-card-title"${builtIn?.title === cat.title ? ' data-i18n-copy' : ''}>${this.escapeHtml(cat.title || '')}</span>
         </div>
         <div class="welcome-card-examples">
@@ -4290,7 +4298,7 @@ class ChatManager {
                             <div class="message-content">
                                 <div class="message-text">
                                     <div class="welcome-hero">
-                                        <div class="welcome-hero-icon">🧬</div>
+                                        <div class="welcome-hero-icon" aria-hidden="true"><i class="fas fa-dna"></i></div>
                                         <div class="welcome-hero-text">
                                             <h3 data-i18n="chat.welcome">Welcome to CodeXomics AI</h3>
                                             <p data-i18n="chat.welcomeHelp">Your intelligent genomics assistant — click any example below to get started</p>

@@ -1662,6 +1662,18 @@ class ConfigManager {
     }
   }
 
+  // Mirror the main process's committed list so unrelated settings saves leave it alone.
+  rememberRecentFiles(recentFiles) {
+    this.config.app.recentFiles = recentFiles;
+    if (this.persistedView?.app) this.persistedView.app.recentFiles = [...recentFiles];
+  }
+
+  async updateRecentGenomes(filePath) {
+    await this.waitForInit();
+    const result = await window.ipcRenderer.invoke('config:recent-genomes', filePath);
+    if (!result?.success) throw new Error(result?.error || 'Could not save recent genomes');
+  }
+
   /**
    * Sections a settings export carries: the preference files plus
    * PREFERENCE_SECTIONS. Chat history, conversation-evolution data, BLAST
