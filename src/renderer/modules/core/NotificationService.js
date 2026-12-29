@@ -217,10 +217,7 @@ class NotificationService {
     toast.className = `notification-toast notification-${type}`;
     toast.setAttribute('role', 'alert');
 
-    const cleanMessage = String(message ?? '').replace(
-      /^(?:[\u2705\u2713\u2714\u274C\u26A0\u2139\uFE0F]|🧪|📭|🔍)+\s*/u,
-      ''
-    );
+    const cleanMessage = String(message ?? '').replace(/^(?:✅|✓|✔|❌|⚠️|⚠|ℹ️|ℹ|🧪|📭|🔍)+\s*/u, '');
     const icon = this._getIcon(type);
     toast.innerHTML = `
       <span class="notification-icon">${icon}</span>

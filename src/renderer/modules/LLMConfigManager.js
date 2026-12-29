@@ -3337,10 +3337,7 @@ Current context summary:
     const rawType = String(type || 'info').toLowerCase();
     const normalizedType =
       rawType === 'warn' ? 'warning' : ['success', 'error', 'warning', 'info'].includes(rawType) ? rawType : 'info';
-    const cleanMessage = String(message ?? '').replace(
-      /^(?:[\u2705\u2713\u2714\u274C\u26A0\u2139\uFE0F]|🧪|📭|🔍)+\s*/u,
-      ''
-    );
+    const cleanMessage = String(message ?? '').replace(/^(?:✅|✓|✔|❌|⚠️|⚠|ℹ️|ℹ|🧪|📭|🔍)+\s*/u, '');
     const iconName =
       normalizedType === 'success'
         ? 'check-circle'

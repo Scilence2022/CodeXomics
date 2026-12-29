@@ -3982,10 +3982,7 @@ class GenomeBrowser {
 
     // Strip leading status emojis/symbols so messages never render a second icon
     // alongside the notification's FontAwesome status icon (e.g. duplicate checkmarks).
-    const cleanMessage = String(message ?? '').replace(
-      /^(?:[\u2705\u2713\u2714\u274C\u26A0\u2139\uFE0F]|🧪|📭|🔍)+\s*/u,
-      ''
-    );
+    const cleanMessage = String(message ?? '').replace(/^(?:✅|✓|✔|❌|⚠️|⚠|ℹ️|ℹ|🧪|📭|🔍)+\s*/u, '');
 
     const now = Date.now();
     if (!this._recentNotifications) this._recentNotifications = new Map();
