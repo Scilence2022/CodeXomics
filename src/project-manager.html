@@ -331,6 +331,16 @@
                 >
                   <i class="fa-solid fa-table-list" aria-hidden="true"></i>
                 </button>
+                <button
+                  class="icon-btn view-mode-btn"
+                  onclick="projectManagerWindow.setViewMode('gallery')"
+                  data-mode="gallery"
+                  title="Gallery View"
+                  aria-pressed="false"
+                  data-i18n-copy-attrs="title"
+                >
+                  <i class="fa-regular fa-images" aria-hidden="true"></i>
+                </button>
               </div>
               <button
                 class="icon-btn"
@@ -350,6 +360,7 @@
                 <div class="file-grid" id="fileGrid"></div>
                 <div class="file-list" id="fileList" style="display: none"></div>
                 <div class="file-details" id="fileDetails" style="display: none"></div>
+                <div class="file-gallery" id="fileGallery" style="display: none"></div>
               </div>
               <div
                 class="selection-action-bar"
