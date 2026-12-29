@@ -581,13 +581,25 @@ class ProjectRegistries {
     const query = String(input.query || '').trim().toLowerCase();
     const matchText = parts => !query || parts.filter(Boolean).join(' ').toLowerCase().includes(query);
 
-    switch (input.action) {
-      case 'list_primers': {
-        const items = (project.primers || []).filter(p =>
-          matchText([p.name, p.sequence, p.purpose, p.stockLocation, p.vendor, p.notes, ...(p.tags || [])])
+    // Filter only fields that the caller may see, including for empty-result counts.
+    const list = (records, fields, detailFields) => {
+      const details = input.includeDetails === true;
+      const visible = details ? [...fields, ...detailFields] : fields;
+      const items = (records || []).filter(item =>
+        matchText(visible.map(key => details || typeof item[key] === 'string' ? item[key] : null))
+      );
+      const result = page(items, input);
+      if (!details) {
+        result.items = result.items.map(item =>
+          Object.fromEntries(fields.filter(key => typeof item[key] === 'string').map(key => [key, item[key]]))
         );
-        return page(items, input);
       }
+      return { ...result, includeDetails: details };
+    };
+
+    switch (input.action) {
+      case 'list_primers':
+        return list(project.primers, ['id', 'name', 'purpose', 'orderStatus'], ['sequence', 'stockLocation', 'vendor', 'notes', 'tags']);
       case 'save_primer': {
         const current = project.primers || [];
         const existing = input.primerId ? current.find(p => p.id === input.primerId) : null;
@@ -628,12 +640,8 @@ class ProjectRegistries {
         return { deletedPrimerId: input.primerId, deleted: true };
       }
 
-      case 'list_primer_pairs': {
-        const items = (project.primerPairs || []).filter(pair =>
-          matchText([pair.name, pair.targetName, pair.purpose, pair.notes])
-        );
-        return page(items, input);
-      }
+      case 'list_primer_pairs':
+        return list(project.primerPairs, ['id', 'name', 'purpose'], ['targetName', 'notes']);
       case 'save_primer_pair': {
         const current = project.primerPairs || [];
         const existing = input.primerPairId ? current.find(p => p.id === input.primerPairId) : null;
@@ -667,12 +675,8 @@ class ProjectRegistries {
         return { deletedPrimerPairId: input.primerPairId, deleted: true };
       }
 
-      case 'list_strains': {
-        const items = (project.strains || []).filter(s =>
-          matchText([s.name, s.organism, s.genotype, s.stockLocation, s.status, s.notes, ...(s.resistanceMarkers || [])])
-        );
-        return page(items, input);
-      }
+      case 'list_strains':
+        return list(project.strains, ['id', 'name', 'status'], ['organism', 'genotype', 'stockLocation', 'notes', 'resistanceMarkers']);
       case 'save_strain': {
         const current = project.strains || [];
         const existing = input.strainId ? current.find(s => s.id === input.strainId) : null;
@@ -719,12 +723,8 @@ class ProjectRegistries {
         return { deletedStrainId: input.strainId, deleted: true };
       }
 
-      case 'list_constructs': {
-        const items = (project.constructs || []).filter(c =>
-          matchText([c.name, c.backboneName, c.assemblyMethod, c.insertDescription, c.verificationStatus, c.notes])
-        );
-        return page(items, input);
-      }
+      case 'list_constructs':
+        return list(project.constructs, ['id', 'name', 'assemblyMethod', 'verificationStatus'], ['backboneName', 'insertDescription', 'notes']);
       case 'save_construct': {
         const current = project.constructs || [];
         const existing = input.constructId ? current.find(c => c.id === input.constructId) : null;
@@ -764,12 +764,8 @@ class ProjectRegistries {
         return { deletedConstructId: input.constructId, deleted: true };
       }
 
-      case 'list_samples': {
-        const items = (project.samples || []).filter(s =>
-          matchText([s.name, s.sampleType, s.organism, s.condition, s.replicate, s.timepoint, s.notes])
-        );
-        return page(items, input);
-      }
+      case 'list_samples':
+        return list(project.samples, ['id', 'name', 'sampleType'], ['organism', 'condition', 'replicate', 'timepoint', 'notes']);
       case 'save_sample': {
         const current = project.samples || [];
         const existing = input.sampleId ? current.find(s => s.id === input.sampleId) : null;

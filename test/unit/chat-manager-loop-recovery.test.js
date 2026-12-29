@@ -721,7 +721,7 @@ describe('ChatManager bounded model-turn recovery', () => {
     // Parameter-scoped read-only manage_project actions are retryable; mutations are not unless zero side effects.
     expect(
       manager.canAutomaticallyRetryToolFailures([{ tool: 'manage_project', parameters: { action: 'find_files' } }])
-    ).toBe(true);
+    ).toBe(false);
     expect(
       manager.canAutomaticallyRetryToolFailures([{ tool: 'manage_project', parameters: { action: 'list_files' } }])
     ).toBe(true);

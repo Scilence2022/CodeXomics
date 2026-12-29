@@ -10,7 +10,7 @@
 
   // Both loaders consume the same records. Yield offsets so the UI can
   // periodically check cancellation without splitting the entire input.
-  function* fastaLines(text, sequences, records) {
+  function* fastaLines(text, sequences, records, checkpoint = 0) {
     let name;
     let chunks = [];
     const headers = new Map();
@@ -21,6 +21,8 @@
       chunks = [];
     };
     let lineNumber = 0;
+    const chunkSize = checkpoint > 0 ? checkpoint : Infinity;
+    let nextCheckpoint = checkpoint;
     for (let offset = 0; offset < text.length; ) {
       const next = text.indexOf('\n', offset);
       const end = next < 0 ? text.length : next;
@@ -39,9 +41,22 @@
         headers.set(name, lineNumber);
         if (records) records[name] = { title: line.slice(1), line: lineNumber };
       } else if (line && name) {
-        chunks.push(line.replace(/\s+/g, '').toUpperCase());
+        // Unwrapped records can be millions of bases on a single physical line.
+        if (line.length <= chunkSize) {
+          chunks.push(line.replace(/\s+/g, '').toUpperCase());
+        } else {
+          let normalized = '';
+          for (let start = 0; start < line.length; start += chunkSize) {
+            normalized += line.slice(start, start + chunkSize).replace(/\s+/g, '').toUpperCase();
+            if (start + chunkSize < line.length) yield end - line.length + start + chunkSize;
+          }
+          chunks.push(normalized);
+        }
       }
-      yield offset;
+      if (offset >= nextCheckpoint) {
+        yield offset;
+        nextCheckpoint = offset + checkpoint;
+      }
     }
     flush();
     if (!name) throw new Error('No sequence records found in FASTA file');

@@ -1,7 +1,17 @@
 name: manage_project
-version: '1.2.0'
+version: '1.3.0'
 category: utility
 description: >-
+  Project Manager. Start with state or list_projects. Run one action at a time. Use describe_actions(operation)
+  for exact fields. Use returned projectId and fileIds. Search with list_files(query). Only find_files and
+  find_duplicates select matches among these queries. Registry lists return summaries. Request includeDetails
+  or preview_file includeText only for explicitly requested content. Before cleanup inventory sources and
+  versions, review targets with the user and re-list afterward. remove_files keeps files on disk. delete_file
+  can permanently delete ONE physical file. Never substitute them. Use list_experiments for experimentId
+  and experimentVersion. Revise or submit only the latest version. submit_experiment_review opens manual
+  review and never approves. Use only user-provided content. Omitted links stay unchanged. Empty fileIds
+  clears links only in revise_experiment or save_sample with sampleId.
+
   Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files.
   The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state.
   Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only.
@@ -276,6 +286,9 @@ parameters:
         enum: [all, visible, selected],
         description: 'Only for list_files or find_files. Never pass scope to state. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all.',
       }
+    includeDetails:
+      type: boolean
+      description: 'Registry list actions only. Default false returns summaries. Explicit true requests full records including notes and sequences.'
     includeText:
       {
         type: boolean,
@@ -327,10 +340,9 @@ parameters:
     fileIds:
       {
         type: array,
-        minItems: 1,
         uniqueItems: true,
         items: { type: string },
-        description: 'Distinct IDs from list_files. Exactly one for delete_file, rename_file, duplicate_file, preview_file, open_file or open_external. Required for select_files, remove_files and delete_file. Batch actions can use current selection.',
+        description: 'Distinct IDs from list_files. Empty only to clear links on revise_experiment or save_sample with sampleId. Exactly one for delete_file, rename_file, duplicate_file, preview_file, open_file or open_external. Required for select_files, remove_files and delete_file. Batch actions can use current selection.',
       }
     query:
       {
