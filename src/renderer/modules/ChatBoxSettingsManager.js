@@ -1914,7 +1914,7 @@ class ChatBoxSettingsManager {
     }
 
     // Create detailed message
-    let message = '✅ Settings saved successfully!\n\n';
+    let message = 'Settings saved successfully!\n\n';
     message += 'Updated settings:\n';
 
     changedSettings.forEach(setting => {

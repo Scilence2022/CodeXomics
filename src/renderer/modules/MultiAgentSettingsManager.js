@@ -713,7 +713,12 @@ class MultiAgentSettingsManager {
   }
 
   showSuccessMessage(message) {
-    // Create temporary success message
+    if (typeof window !== 'undefined' && typeof window.genomeBrowser?.showNotification === 'function') {
+      window.genomeBrowser.showNotification(message, 'success');
+      return;
+    }
+
+    // Fallback temporary success message
     const successDiv = document.createElement('div');
     successDiv.className = 'success-message';
     successDiv.textContent = message;
@@ -737,7 +742,12 @@ class MultiAgentSettingsManager {
   }
 
   showErrorMessage(message) {
-    // Create temporary error message
+    if (typeof window !== 'undefined' && typeof window.genomeBrowser?.showNotification === 'function') {
+      window.genomeBrowser.showNotification(message, 'error');
+      return;
+    }
+
+    // Fallback temporary error message
     const errorDiv = document.createElement('div');
     errorDiv.className = 'error-message';
     errorDiv.textContent = message;

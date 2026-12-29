@@ -382,14 +382,14 @@ class SequenceTrackRenderer {
     trackRenderer.genomeBrowser.updateCopyButtonState();
 
     const rangeLabel = trackRenderer.formatManualSelectionRange(selection);
-    trackRenderer.genomeBrowser.showNotification(
-      `Reference selected: ${selection.chromosome}:${rangeLabel} (${selection.length} bp)`,
-      'success'
-    );
-
     const statusMessage = `🔵 Aligned Reads Reference Selection: ${selection.chromosome}:${rangeLabel} (${selection.length.toLocaleString()} bp)`;
     if (trackRenderer.genomeBrowser.uiManager) {
-      trackRenderer.genomeBrowser.uiManager.updateStatus(statusMessage);
+      trackRenderer.genomeBrowser.uiManager.updateStatus(statusMessage, {
+        highlight: true,
+        color: '#3b82f6',
+        duration: 4000,
+        restore: true,
+      });
     } else {
       const statusElement = document.getElementById('statusText');
       if (statusElement) statusElement.textContent = statusMessage;

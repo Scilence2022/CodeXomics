@@ -3971,8 +3971,10 @@ class SequenceUtils {
       console.error('❌ [SequenceUtils] Failed to copy to system clipboard:', err);
 
       // Show error notification
-      const errorMessage = '❌ Failed to copy to clipboard';
-      if (this.genomeBrowser && this.genomeBrowser.uiManager) {
+      const errorMessage = 'Failed to copy to clipboard';
+      if (typeof this.genomeBrowser?.showNotification === 'function') {
+        this.genomeBrowser.showNotification(errorMessage, 'error');
+      } else if (this.genomeBrowser && this.genomeBrowser.uiManager) {
         this.genomeBrowser.uiManager.updateStatus(errorMessage, {
           highlight: true,
           color: '#ef4444',

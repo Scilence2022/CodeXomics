@@ -1614,14 +1614,32 @@ class UIManager {
   }
 
   updateStatus(message, options = {}) {
+    const normalizedOptions =
+      typeof options === 'string'
+        ? {
+            highlight: options === 'error' || options === 'warning' || options === 'warn' || options === 'success',
+            color:
+              options === 'error'
+                ? '#ef4444'
+                : options === 'warning' || options === 'warn'
+                  ? '#d97706'
+                  : options === 'success'
+                    ? '#10b981'
+                    : undefined,
+            duration: options === 'error' ? 5000 : 3500,
+          }
+        : options && typeof options === 'object'
+          ? options
+          : {};
+
     // Wait for DOM to be ready if not available immediately
     const tryUpdateStatus = () => {
       const statusElement = document.getElementById('statusText');
       if (statusElement) {
         const previous = this.statusMessage;
-        const current = { source: String(message ?? ''), values: options.values };
+        const current = { source: String(message ?? ''), values: normalizedOptions.values };
         const original = previous?.restoreTo ?? previous ?? { source: 'Ready' };
-        if (options.restore && options.highlight) current.restoreTo = original;
+        if (normalizedOptions.restore && normalizedOptions.highlight) current.restoreTo = original;
         const render = entry => {
           this.statusMessage = entry;
           const i18n = window.i18nManager;
@@ -1635,14 +1653,14 @@ class UIManager {
         render(current);
 
         // Handle highlighting options
-        if (options.highlight) {
+        if (normalizedOptions.highlight) {
           // Apply bright color styling for highlighted messages
-          statusElement.style.color = options.color || '#4CAF50'; // Default to bright green
+          statusElement.style.color = normalizedOptions.color || '#4CAF50'; // Default to bright green
           statusElement.style.fontWeight = 'bold';
           statusElement.style.transition = 'color 0.3s ease, font-weight 0.3s ease';
 
           // Auto-remove highlighting after specified duration
-          const duration = options.duration || 3000;
+          const duration = normalizedOptions.duration || 3000;
           setTimeout(() => {
             if (statusElement.parentNode && this.statusMessage === current) {
               // Check if element still exists

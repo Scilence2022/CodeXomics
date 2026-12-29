@@ -585,10 +585,6 @@ class ChatSelectionService {
       });
     }
 
-    if (typeof chat.app.showNotification === 'function') {
-      chat.app.showNotification(statusMessage, 'info');
-    }
-
     return {
       success: true,
       message: `Selected region: ${regionStart}-${regionEnd} on ${targetChromosome}`,

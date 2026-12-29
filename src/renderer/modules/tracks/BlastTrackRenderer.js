@@ -1317,7 +1317,11 @@ class BlastTrackRenderer {
    */
   static toggleBlastTrack(trackRenderer, visible) {
     if (!trackRenderer.genomeBrowser.blastManager || !trackRenderer.genomeBrowser.blastManager.searchResults) {
-      trackRenderer.genomeBrowser.updateStatus('No BLAST results to display', 'warning');
+      if (typeof trackRenderer.genomeBrowser.showNotification === 'function') {
+        trackRenderer.genomeBrowser.showNotification('No BLAST results to display', 'warning');
+      } else {
+        trackRenderer.genomeBrowser.updateStatus('No BLAST results to display', 'warning');
+      }
       return;
     }
 

@@ -86,14 +86,18 @@ class GeneDetailsSettings {
         console.log(`Sent Deep Gene Research prompt for ${geneName} to ChatBox`);
       } catch (error) {
         console.error('Error sending Deep Gene Research prompt to ChatBox:', error);
-        if (browser.uiManager) {
-          browser.uiManager.updateStatus(`Error sending Deep Gene Research request`);
+        if (typeof browser.showNotification === 'function') {
+          browser.showNotification('Error sending Deep Gene Research request', 'error');
+        } else if (browser.uiManager) {
+          browser.uiManager.updateStatus('Error sending Deep Gene Research request', 'error');
         }
       }
     } else {
       console.warn('ChatManager not available for Deep Gene Research');
-      if (browser.uiManager) {
-        browser.uiManager.updateStatus(`ChatBox not available`);
+      if (typeof browser.showNotification === 'function') {
+        browser.showNotification('ChatBox not available', 'warning');
+      } else if (browser.uiManager) {
+        browser.uiManager.updateStatus('ChatBox not available', 'warning');
       }
     }
   }

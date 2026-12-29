@@ -76,7 +76,12 @@ class ReadSelection {
     const readName = read.id || read.qname || 'Unknown Read';
     const position = `${read.start.toLocaleString()}-${read.end.toLocaleString()}`;
 
-    browser.showNotification(`Selected read: ${readName} at ${position}`, 'info');
+    browser.updateStatus(`Selected read: ${readName} at ${position}`, {
+      highlight: true,
+      color: '#3b82f6',
+      duration: 3000,
+      restore: true,
+    });
   }
   static highlightSelectedRead(read) {
     // Remove previous selection highlights

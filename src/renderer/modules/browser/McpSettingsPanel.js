@@ -244,8 +244,12 @@ class McpSettingsPanel {
     // Close modal
     document.getElementById('mcpSettingsModal').classList.remove('show');
 
-    // Show confirmation
-    browser.updateStatus('MCP settings saved successfully');
+    // Show confirmation (visible in both Settings Center and main window)
+    if (typeof browser.showNotification === 'function') {
+      browser.showNotification('MCP settings saved successfully', 'success');
+    } else {
+      browser.updateStatus('MCP settings saved successfully');
+    }
 
     if (browser.isSettingsDocument) return true;
 
@@ -522,7 +526,9 @@ class McpSettingsPanel {
       browser.populateMCPServersList();
       browser.updateMCPConnectionStatus();
 
-      browser.updateStatus(serverId ? 'Server updated successfully' : 'Server added successfully');
+      const msg = serverId ? 'Server updated successfully' : 'Server added successfully';
+      if (typeof browser.showNotification === 'function') browser.showNotification(msg, 'success');
+      else browser.updateStatus(msg);
     } catch (error) {
       notify(`Error saving server: ${error.message}`);
     }
@@ -538,7 +544,9 @@ class McpSettingsPanel {
       mcpManager.updateServer(serverId, { enabled: !server.enabled });
       browser.populateMCPServersList();
       browser.updateMCPConnectionStatus();
-      browser.updateStatus(`Server ${server.enabled ? 'disabled' : 'enabled'}`);
+      const msg = `Server ${server.enabled ? 'disabled' : 'enabled'}`;
+      if (typeof browser.showNotification === 'function') browser.showNotification(msg, 'info');
+      else browser.updateStatus(msg);
     } catch (error) {
       notify(`Error toggling server: ${error.message}`);
     }
@@ -555,7 +563,8 @@ class McpSettingsPanel {
         mcpManager.removeServer(serverId);
         browser.populateMCPServersList();
         browser.updateMCPConnectionStatus();
-        browser.updateStatus('Server removed successfully');
+        if (typeof browser.showNotification === 'function') browser.showNotification('Server removed successfully', 'success');
+        else browser.updateStatus('Server removed successfully');
       } catch (error) {
         notify(`Error removing server: ${error.message}`);
       }
@@ -593,10 +602,20 @@ class McpSettingsPanel {
     mcpManager
       .testConnection(serverId)
       .then(result => {
-        browser.updateStatus(result.success ? 'Connection test successful' : `Connection test failed: ${result.error}`);
+        const msg = result.success ? 'Connection test successful' : `Connection test failed: ${result.error}`;
+        if (typeof browser.showNotification === 'function') {
+          browser.showNotification(msg, result.success ? 'success' : 'error');
+        } else {
+          browser.updateStatus(msg);
+        }
       })
       .catch(error => {
-        browser.updateStatus(`Connection test error: ${error.message}`);
+        const msg = `Connection test error: ${error.message}`;
+        if (typeof browser.showNotification === 'function') {
+          browser.showNotification(msg, 'error');
+        } else {
+          browser.updateStatus(msg);
+        }
       });
   }
   static testMCPServerConnectionFromForm(browser) {
@@ -645,14 +664,18 @@ class McpSettingsPanel {
           testStatus.textContent = `${transportType.toUpperCase()} connection successful!`;
           testStatus.className = 'test-status success';
         }
-        browser.updateStatus(`${transportType.toUpperCase()} connection test successful`);
+        const msg = `${transportType.toUpperCase()} connection test successful`;
+        if (typeof browser.showNotification === 'function') browser.showNotification(msg, 'success');
+        else browser.updateStatus(msg);
       })
       .catch(error => {
         if (testStatus) {
           testStatus.textContent = `${transportType.toUpperCase()} connection failed: ${error.message}`;
           testStatus.className = 'test-status error';
         }
-        browser.updateStatus(`${transportType.toUpperCase()} connection test failed: ${error.message}`);
+        const msg = `${transportType.toUpperCase()} connection test failed: ${error.message}`;
+        if (typeof browser.showNotification === 'function') browser.showNotification(msg, 'error');
+        else browser.updateStatus(msg);
       });
   }
 }
