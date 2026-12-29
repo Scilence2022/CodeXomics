@@ -126,6 +126,23 @@
         </div>
         <div class="sidebar-content">
           <div id="projectTree"></div>
+          <div hidden id="resourceParking">
+            <details open id="resourceNavigation" class="project-group">
+              <summary data-i18n-copy>Lab resources</summary>
+              <div class="resource-branch">
+                <button class="tree-icon" aria-expanded="false" aria-controls="primerChildren" aria-label="Primers" data-i18n-copy-attrs="aria-label"><i class="fa-solid fa-chevron-right"></i></button>
+                <button id="projectPrimers" data-resource="primers"><i class="fa-solid fa-vials"></i><span data-i18n-copy>Primers</span><small id="projectPrimersCount"></small></button>
+              </div>
+              <div id="primerChildren" hidden></div>
+              <div class="resource-branch">
+                <button class="tree-icon" aria-expanded="false" aria-controls="registryChildren" aria-label="Lab Registries" data-i18n-copy-attrs="aria-label"><i class="fa-solid fa-chevron-right"></i></button>
+                <button id="projectLabRegistries" data-resource="registries"><i class="fa-solid fa-bacterium"></i><span data-i18n-copy>Lab Registries</span><small id="projectLabRegistriesCount"></small></button>
+              </div>
+              <div id="registryChildren" hidden></div>
+              <button id="projectExperiments" data-resource="experiments"><i class="fa-solid fa-clipboard-list"></i><span data-i18n-copy>Experiment records</span><small></small></button>
+              <button data-resource="protocols"><i class="fa-solid fa-flask"></i><span data-i18n-copy>Protocols</span><small></small></button>
+            </details>
+          </div>
         </div>
       </aside>
       <div class="sidebar-splitter" id="sidebarSplitter"></div>
@@ -170,6 +187,7 @@
           </div>
         </div>
 
+        <section id="resourceContent" hidden></section>
         <div id="projectContent" style="display: none">
           <div class="content-header">
             <nav id="contentTitle"></nav>
@@ -182,31 +200,10 @@
             >
               <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>New Folder
             </button>
-            <button class="btn" id="projectPrimers" aria-haspopup="dialog" data-i18n-copy>
-              <i class="fa-solid fa-vials" aria-hidden="true"></i>Primers
-              <span class="btn-badge" id="projectPrimersCount" hidden></span>
-            </button>
-            <button class="btn" id="projectLabRegistries" aria-haspopup="dialog" data-i18n-copy>
-              <i class="fa-solid fa-bacterium" aria-hidden="true"></i>Lab Registries
-              <span class="btn-badge" id="projectLabRegistriesCount" hidden></span>
-            </button>
-            <button class="btn" id="projectExperiments" aria-haspopup="dialog" data-i18n-copy>
-              <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>Experiments
-            </button>
-            <button class="btn" id="insertProjectProtocol" aria-haspopup="dialog" data-i18n-copy>
-              <i class="fa-solid fa-flask" aria-hidden="true"></i>Insert Protocol
-            </button>
             <button class="btn btn-primary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>
               <i class="fa-solid fa-file-import" aria-hidden="true"></i>Add Files
             </button>
           </div>
-          <div
-            id="projectProtocols"
-            role="group"
-            aria-label="Project protocols"
-            data-i18n-copy-attrs="aria-label"
-            hidden
-          ></div>
           <div class="toolbar">
             <div class="search-group">
               <label class="search">
@@ -1657,6 +1654,7 @@
         projectManagerWindow.registries = new ProjectRegistries(projectManagerWindow);
         projectManagerWindow.protocolReferences = new ProjectProtocolReferences(projectManagerWindow);
 
+        projectManagerWindow.resources = new ProjectResources(projectManagerWindow);
         const projectTool = new ProjectManagerTool(projectManagerWindow);
         window.electronAPI?.onProjectManagerAction(async request => {
           if (request.action === 'manage_project') {
@@ -2038,6 +2036,7 @@
     <script src="renderer/modules/ProjectExperiments.js"></script>
     <script src="renderer/modules/ProjectRegistries.js"></script>
     <script src="renderer/modules/ProjectProtocolReferences.js"></script>
+    <script src="renderer/modules/ProjectResources.js"></script>
     <script src="renderer/modules/ProjectManagerWindow.js"></script>
     <script src="renderer/modules/ProjectManagerTool.js"></script>
   </body>

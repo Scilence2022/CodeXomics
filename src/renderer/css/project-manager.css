@@ -554,26 +554,6 @@ kbd {
 .content-header {
   padding: 20px var(--pm-content-px) 16px;
 }
-#projectProtocols:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 var(--pm-content-px);
-  max-height: 96px;
-  overflow: auto;
-}
-#projectProtocols .btn {
-  max-width: 100%;
-  color: var(--pm-accent);
-  background: var(--pm-tint);
-}
-#projectProtocols .btn:hover {
-  border-color: var(--pm-active);
-}
-#projectProtocols span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 #contentTitle {
   flex: 1;
   display: flex;
@@ -3018,7 +2998,7 @@ dialog::backdrop {
 .registry-dialog {
   width: min(820px, 95vw);
 }
-.registry-tabs {
+.registry-tabs:not([hidden]) {
   flex: none;
   display: flex;
   gap: 6px;
@@ -3061,4 +3041,150 @@ dialog::backdrop {
   font-family: var(--pm-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   word-break: break-all;
+}
+
+/* Project resources and disk folders share a sidebar, but only folders accept drops. */
+.project-group > summary {
+  cursor: pointer;
+  color: var(--pm-text-secondary);
+  font-weight: 600;
+  font-size: 12px;
+  padding: 10px 4px 6px;
+}
+.project-group + .project-group {
+  margin-top: 6px;
+  border-top: 1px solid var(--pm-border);
+}
+.resource-branch, [data-resource] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+}
+.resource-branch .tree-icon {
+  width: 18px;
+}
+[data-resource] {
+  width: 100%;
+  padding: 0 12px 0 23px;
+  min-height: var(--row);
+  text-align: left;
+}
+.resource-branch [data-resource] {
+  flex: 1;
+  padding-left: 0;
+}
+#primerChildren button, #registryChildren button {
+  padding-left: 48px;
+}
+[data-resource] i {
+  color: var(--pm-accent);
+  width: 15px;
+  text-align: center;
+}
+[data-resource] small {
+  margin-left: auto;
+  color: var(--pm-text-secondary);
+}
+[data-resource]:hover, .resource-split button:hover {
+  background: var(--pm-bg-hover);
+}
+[data-resource][aria-current=page], .resource-controls [aria-pressed=true], .resource-split button[aria-current] {
+  color: var(--pm-accent);
+  background: var(--pm-tint);
+}
+#resourceContent:not([hidden]) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: auto;
+}
+#resourceContent header, .resource-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 20px;
+}
+#resourceContent header {
+  padding-bottom: 0;
+}
+.resource-home {
+  color: var(--pm-text-secondary);
+  max-width: 40%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.resource-home:hover {
+  color: var(--pm-accent);
+}
+#resourceContent h2 {
+  font-size: 17px;
+  margin-right: auto;
+}
+.resource-controls input {
+  flex: 1 1 145px;
+  min-width: 0;
+}
+#resourceContent :is(input,select) {
+  border: 1px solid var(--pm-border);
+  background: var(--pm-surface);
+  padding: 6px 10px;
+  border-radius: 6px;
+  max-width: 100%;
+}
+.resource-split {
+  border-top: 1px solid var(--pm-border);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 36%);
+  flex: 1;
+  min-height: 180px;
+  overflow-wrap: anywhere;
+}
+.resource-split > * {
+  overflow: auto;
+  padding: 12px;
+}
+.resource-split > div button {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.resource-split small, .resource-split h4 {
+  color: var(--pm-text-secondary);
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.resource-split aside {
+  border-left: 1px solid var(--pm-border);
+  background: var(--pm-bg-light);
+  padding: 18px;
+}
+.resource-split aside :is(button,select) {
+  margin: 8px 5px 0 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.resource-split h4 {
+  margin-top: 16px;
+}
+.resource-split p {
+  white-space: pre-wrap;
+}
+@container (max-width: 480px) {
+  .resource-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 45% 55%;
+    min-height: 320px;
+  }
+  .resource-split aside {
+    border-left: 0;
+    border-top: 1px solid var(--pm-border);
+  }
 }

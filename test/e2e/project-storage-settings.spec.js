@@ -173,7 +173,7 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
     expect(await manager.evaluate(() => projectManagerWindow.currentProject.files.length)).toBe(initialFileCount);
     await expect(gridFile).toBeVisible();
     await expect(
-      manager.locator(`.tree-item.project.active > .tree-children > [data-file-id="${fileId}"]`)
+      manager.locator(`.tree-item.project.active > .tree-children > .file-group > [data-file-id="${fileId}"]`)
     ).toBeVisible();
     expect(await fs.readFile(notePath, 'utf8')).toBe('neutral catalog fixture');
     expect(await fs.stat(movedNotePath).catch(() => null)).toBeNull();

@@ -4,17 +4,14 @@
 class ProjectProtocolReferences {
   constructor(manager) {
     this.manager = manager;
-    this.strip = document.getElementById('projectProtocols');
     this.dialog = document.getElementById('projectProtocolDialog');
     this.search = document.getElementById('projectProtocolSearch');
     this.options = document.getElementById('projectProtocolOptions');
     this.error = document.getElementById('projectProtocolError');
     this.count = document.getElementById('projectProtocolCount');
     this.apply = document.getElementById('applyProjectProtocols');
-    document.getElementById('insertProjectProtocol').addEventListener('click', () => this.open());
     this.search.addEventListener('input', () => this.filter());
     this.apply.addEventListener('click', () => this.save());
-    window.addEventListener('app-language-changed', () => this.render(manager.currentProject));
   }
 
   copy(text) {
@@ -43,25 +40,6 @@ class ProjectProtocolReferences {
   describe(ref) {
     const source = this.copy(ref.source === 'user' ? 'Custom' : 'Built-in');
     return [ref.version && 'v' + ref.version, source, ref.vendor, ref.catalogNumber].filter(Boolean).join(' · ');
-  }
-
-  render(project) {
-    const refs = this.references(project?.protocolReferences);
-    this.strip.replaceChildren();
-    this.strip.hidden = !refs.size;
-    for (const ref of refs.values()) {
-      const button = document.createElement('button');
-      button.className = 'btn btn-sm';
-      button.title = [this.copy('Open in Protocol Manager'), ref.name, this.describe(ref)].join(' · ');
-      const label = document.createElement('span');
-      label.textContent = ref.name;
-      const icon = document.createElement('i');
-      icon.className = 'fa-solid fa-flask';
-      icon.setAttribute('aria-hidden', 'true');
-      button.append(icon, label, ref.version ? 'v' + ref.version : '');
-      button.addEventListener('click', () => this.openReference(project, ref));
-      this.strip.append(button);
-    }
   }
 
   async catalog() {
@@ -189,9 +167,19 @@ class ProjectProtocolReferences {
           throw new Error(this.copy('Protocol library changed. Reopen the picker to refresh.'));
         }
       }
-      project.protocolReferences = [...selected.values()];
-      this.close();
-      await this.manager.persistProjectEdit(this.copy('Project protocols saved'), project);
+      const original = project.protocolReferences;
+      const updated = [...selected.values()];
+      project.protocolReferences = updated;
+      try {
+        if (!(await this.manager.persistProjectEdit(this.copy('Project protocols saved'), project))) {
+          throw new Error(this.copy('Could not save project protocols.'));
+        }
+      } catch (error) {
+        if (project.protocolReferences === updated) project.protocolReferences = original;
+        this.manager.resources?.refresh(project);
+        throw error;
+      }
+      if (this.session === session) this.close();
     } catch (error) {
       if (this.session === session && this.dialog.open) {
         this.error.textContent = error.message;

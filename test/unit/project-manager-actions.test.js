@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
+import ProjectResources from '../../src/renderer/modules/ProjectResources.js';
+import ProjectRegistries from '../../src/renderer/modules/ProjectRegistries.js';
+import ProjectExperiments from '../../src/renderer/modules/ProjectExperiments.js';
 import ProjectUtils from '../../src/renderer/modules/ProjectUtils.js';
 import ProjectProtocolReferences from '../../src/renderer/modules/ProjectProtocolReferences.js';
 import ProjectXMLHandler from '../../src/renderer/modules/ProjectXMLHandler.js';
@@ -122,6 +125,79 @@ describe('Project Manager actions', () => {
       manager.renderProjectContent();
     });
 
+    function setupResources() {
+      vi.stubGlobal('ProtocolSchema', ProtocolSchema);
+      vi.stubGlobal('ProjectXMLHandler', ProjectXMLHandler);
+      manager.registries = new ProjectRegistries(manager);
+      manager.experiments = new ProjectExperiments(manager);
+      manager.protocolReferences = new ProjectProtocolReferences(manager);
+      manager.resources = new ProjectResources(manager);
+      manager.renderProjectTree();
+      return document.getElementById('resourceContent');
+    }
+
+    it('keeps resource navigation separate from disk paths, selections and folder expansion', () => {
+      project.primers = [{ id: 'p', name: 'One' }, { id: 'q', name: 'Two' }];
+      project.primerPairs = [{ id: 'pair', name: 'Pair', forwardPrimerId: 'p', reversePrimerId: 'q' }];
+      project.samples = [{ id: 's', name: 'Sample' }];
+      const before = JSON.stringify(project);
+      const panel = setupResources();
+      const nav = document.querySelector('#projectTree #resourceNavigation');
+      document.querySelector('.file-group').open = false;
+      nav.querySelector('#projectPrimers').click();
+      expect(panel.hidden).toBe(false);
+      expect(manager.selectedFiles.size).toBe(0);
+      expect(manager.currentPath).toEqual(['data', 'child', 'deep']);
+      expect(nav.querySelector('[data-folder-path]')).toBeNull();
+      expect(nav.querySelector('#projectPrimersCount').textContent).toBe('2');
+      expect(nav.querySelector('#projectLabRegistriesCount').textContent).toBe('1');
+      expect(panel.querySelector('aside').textContent).toContain('One');
+      const search = panel.querySelector('input[type=search]');
+      search.value = 'Two';
+      search.oninput();
+      expect(panel.querySelector('aside').textContent).toContain('Two');
+      nav.querySelector('[aria-controls=primerChildren]').click();
+      nav.querySelector('[data-resource=primerPairs]').click();
+      expect(panel.querySelector('aside').textContent).toContain('Reverse primerTwo');
+      nav.querySelector('[data-resource=samples]').click();
+      expect(panel.querySelector('aside').textContent).toContain('Sample');
+      expect(document.querySelector('.file-group').open).toBe(false);
+      expect(JSON.stringify(project)).toBe(before);
+      manager.navigateToFolder(['data']);
+      expect(panel.hidden).toBe(true);
+      expect(document.getElementById('projectContent').style.display).toBe('flex');
+      manager.isCompactMode = true;
+      manager.registries.open = vi.fn();
+      nav.querySelector('#projectPrimers').click();
+      expect(manager.registries.open).toHaveBeenCalledWith('primers');
+      expect(panel.hidden).toBe(true);
+    });
+
+    it('counts unique experiments and browses archived snapshots without opening the editor', () => {
+      const base = { id: 'x', category: 'Group', objective: '', results: '', files: [], protocols: [] };
+      project.experimentRecords = [
+        { ...base, title: 'Current', version: 2 },
+        { ...base, title: 'Old', version: 1 },
+      ];
+      const panel = setupResources();
+      document.querySelector('#projectExperiments').click();
+      expect(document.querySelector('#projectExperiments small').textContent).toBe('1');
+      expect(panel.querySelector('h3').textContent).toBe('Current');
+      const versions = panel.querySelector('aside select');
+      versions.value = '1';
+      versions.onchange();
+      expect(panel.querySelector('h3').textContent).toBe('Old');
+      expect(manager.experiments.dialog.open).toBe(false);
+      project.protocolReferences = [{ id: 'ref_a', name: '<img>', version: '1', source: 'user', body: 'private' }];
+      manager.resources.refresh(project);
+      document.querySelector('[data-resource=protocols]').click();
+      expect(panel.querySelector('aside').textContent).toContain('<img>');
+      expect(panel.querySelector('img')).toBeNull();
+      expect(panel.textContent).not.toContain('private');
+      manager.selectProject('a', { saveRecent: false });
+      expect(panel.hidden).toBe(true);
+    });
+
     it('keeps a missing protocol and replaces an older version only on explicit selection', async () => {
       vi.stubGlobal('ProtocolSchema', ProtocolSchema);
       vi.stubGlobal('ProjectXMLHandler', ProjectXMLHandler);
@@ -149,12 +225,19 @@ describe('Project Manager actions', () => {
       await picker.save();
       expect(project.protocolReferences).toEqual([latest, missing]);
       expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledWith(project);
-      expect(picker.strip.childElementCount).toBe(2);
+      expect(picker.references(project.protocolReferences).size).toBe(2);
 
       await picker.open();
       picker.options.querySelector('input').click();
       await picker.save();
       expect(project.protocolReferences).toEqual([missing]);
+
+      await picker.open();
+      picker.options.querySelector('input').click();
+      manager.saveProjectAndAutoUpdateFile.mockResolvedValueOnce(false);
+      await picker.save();
+      expect(project.protocolReferences).toEqual([missing]);
+      expect(picker.error.hidden).toBe(false);
     });
 
     afterEach(() => {

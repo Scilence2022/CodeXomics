@@ -26,7 +26,7 @@ beforeEach(() => {
   ui.dialog.close = () => {
     ui.dialog.open = false;
   };
-  document.getElementById('projectExperiments').click();
+  ui.open();
   button('Add record').click();
   input('Record title').value = 'A & <Study>';
   input('Category').value = 'Survey';

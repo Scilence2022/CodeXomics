@@ -11,7 +11,6 @@ class ProjectExperiments {
     this.dialog.className = 'modal-content experiment-dialog';
     this.dialog.setAttribute('aria-labelledby', 'experimentTitle');
     document.body.append(this.dialog);
-    document.getElementById('projectExperiments').onclick = () => this.open();
     this.dialog.oncancel = event => {
       if (this.dialog.inert || (this.dirty && !window.confirm(this.copy('Discard unsaved changes?')))) {
         event.preventDefault();
@@ -48,6 +47,7 @@ class ProjectExperiments {
       }
     } catch (error) {
       if (project.experimentRecords === updated) project.experimentRecords = original;
+      this.manager.resources?.refresh(project);
       throw error;
     } finally {
       this.saving = false;
@@ -232,7 +232,7 @@ class ProjectExperiments {
     return window.electronAPI.saveFile('experiment-report.txt', report);
   }
 
-  open(record = null) {
+  open(record = null, editing = false) {
     this.project = this.manager.currentProject;
     if (!this.project) return;
     try {
@@ -241,7 +241,7 @@ class ProjectExperiments {
       this.manager.showNotification(this.copy(error.message), 'error');
       return;
     }
-    this.render(record);
+    this.render(record, editing);
     if (!this.dialog.open) this.dialog.showModal();
   }
 
@@ -267,7 +267,7 @@ class ProjectExperiments {
     };
     const header = el(dialog, 'header');
     header.className = 'modal-header';
-    el(header, 'h3', this.copy('Experiments')).id = 'experimentTitle';
+    el(header, 'h3', this.copy('Experiment records')).id = 'experimentTitle';
     const leave = () => !this.dirty || window.confirm(this.copy('Discard unsaved changes?'));
     button(header, 'Close', () => {
       if (leave()) this.close();

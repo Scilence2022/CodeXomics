@@ -168,6 +168,12 @@ class ProjectManagerWindow {
       if (e.target.closest?.('input, textarea, select, [contenteditable], dialog, .modal') || e.defaultPrevented) {
         return;
       }
+      // Keep project and window shortcuts, but don't operate on the hidden file view.
+      if (this.resources?.active) {
+        const modified = e.ctrlKey || e.metaKey;
+        if (modified && (['1', '2', '3', '4'].includes(e.key) || (e.shiftKey && e.key.toLowerCase() === 'n'))) return;
+        if (!modified && e.key.startsWith('Arrow')) return;
+      }
       if (e.key === 'Escape' && document.getElementById('viewOptions')?.matches(':popover-open')) return;
       if (e.ctrlKey || e.metaKey) {
         switch (e.key.toLowerCase()) {
@@ -738,7 +744,7 @@ class ProjectManagerWindow {
       this.projects.forEach((project, projectId) => {
         const isActive = this.currentProject?.id === projectId;
         const isExpanded = this.expandedProjects && this.expandedProjects.has(projectId);
-        const hasChildren = Boolean(project.folders?.length || project.files?.length);
+        const hasChildren = Boolean(this.resources || project.folders?.length || project.files?.length);
 
         // Project names/descriptions/ids are user- or file-controlled —
         // escape them before interpolating into markup. Ids embedded in
@@ -764,9 +770,11 @@ class ProjectManagerWindow {
                 `;
 
         // Show the project content (if the project is selected and expanded)
-        if (isActive && isExpanded && project.folders) {
+        if (isActive && isExpanded) {
           html += '<div class="tree-children">';
-          html += this.renderFolderTree(project.folders, project.files.filter(file => !this.isProjectManifest(file, project)));
+          if (this.resources) html += '<details class="project-group file-group"><summary data-i18n-copy>Project files</summary>';
+          html += this.renderFolderTree(project.folders || [], (project.files || []).filter(file => !this.isProjectManifest(file, project)));
+          if (this.resources) html += '</details>';
           html += '</div>';
         }
 
@@ -774,7 +782,9 @@ class ProjectManagerWindow {
       });
     }
 
+    this.resources?.park();
     projectTree.innerHTML = html;
+    this.resources?.mount(projectTree);
   }
 
   renderRecentProjects() {
@@ -817,7 +827,7 @@ class ProjectManagerWindow {
     let html = '';
     // Render folders first
     (index.children.get(parent) || []).forEach(folder => {
-      const isCurrentPath = this.arraysEqual(this.currentPath, folder.path);
+      const isCurrentPath = !this.resources?.active && this.arraysEqual(this.currentPath, folder.path);
       const folderId = folder.path.join('/');
       const isExpanded = this.expandedFolders && this.expandedFolders.has(folderId);
 
@@ -988,6 +998,7 @@ class ProjectManagerWindow {
       if (this.currentProject) this.currentProject.isCurrentlyOpen = false;
       this.resetProjectSelection();
     }
+    this.resources?.reset();
     this.currentProject = project;
     project.isCurrentlyOpen = true;
     this.selectedFiles.clear();
@@ -1053,6 +1064,7 @@ class ProjectManagerWindow {
   }
 
   navigateToFolder(path) {
+    this.resources?.reset();
     this.selectedFiles.clear();
     this.lastSelectedFileId = null;
     this.currentPath = path;
@@ -1067,15 +1079,16 @@ class ProjectManagerWindow {
   }
 
   renderProjectContent() {
-    this.protocolReferences?.render(this.currentProject);
-    this.registries?.updateHeaderBadges(this.currentProject);
+    if (!this.currentProject) this.resources?.reset();
+    this.resources?.render();
+
     const projectOverview = document.getElementById('projectOverview');
     const projectContent = document.getElementById('projectContent');
 
     const active = Boolean(this.currentProject);
     if (projectContent) {
       document.body.classList.toggle('has-project', active);
-      projectContent.style.display = active ? 'flex' : 'none';
+      projectContent.style.display = active && !this.resources?.active ? 'flex' : 'none';
     }
     if (projectOverview) projectOverview.hidden = active;
     if (!active) {
@@ -1083,6 +1096,10 @@ class ProjectManagerWindow {
       return;
     }
 
+    if (this.resources?.active) {
+      this.updateSelectionToolbar();
+      return;
+    }
     this.updateContentTitle();
     this.syncToolbarControls();
     this.renderFiles();
@@ -1691,6 +1708,7 @@ class ProjectManagerWindow {
   }
 
   createFolder() {
+    if (this.resources?.active) return;
     this.showCreateSubfolderModal();
   }
 
@@ -1765,6 +1783,11 @@ class ProjectManagerWindow {
   }
 
   selectFile(fileId, ctrlKey = false, shiftKey = false) {
+    if (this.resources?.active) {
+      const file = this.currentProject.files.find(entry => entry.id === fileId);
+      if (!file) return;
+      this.navigateToFolder(file.folder || []);
+    }
     if (shiftKey && this.lastSelectedFileId && this.currentProject) {
       const visible = this.getVisibleOrderedFiles();
       const fromIndex = visible.findIndex(file => file.id === this.lastSelectedFileId);
@@ -1865,6 +1888,7 @@ class ProjectManagerWindow {
    * Select all files in the current folder view (Ctrl+A)
    */
   selectAllFiles({ silent = false } = {}) {
+    if (this.resources?.active) return;
     if (!this.currentProject) {
       this.showNotification('Please select a project first', 'warning');
       return;
@@ -2648,6 +2672,7 @@ class ProjectManagerWindow {
     const fileCountElement = document.getElementById('fileCount');
     if (!fileCountElement) return;
 
+    if (this.resources?.active) count = this.resources.visibleCount;
     if (count === null && this.currentProject) {
       count = this.getActiveScopeFiles().filter(file => this.matchesFileFilter(file)).length;
     }
@@ -3172,6 +3197,7 @@ class ProjectManagerWindow {
   }
 
   async pasteFiles(targetPathOverride = null) {
+    if (this.resources?.active && !targetPathOverride) return;
     if (!this.clipboard || !this.clipboard.files || this.clipboard.files.length === 0) {
       this.showNotification('No files in clipboard to paste', 'warning');
       return;
@@ -6980,6 +7006,11 @@ System Information:
     });
 
     dropZone.addEventListener('drop', async e => {
+      if (e.target.closest?.('#resourceNavigation, #resourceContent') || (this.resources?.active && !this.isCatalogFileDrag(e.dataTransfer))) {
+        e.preventDefault();
+        this.clearCatalogFileDrag();
+        return;
+      }
       if (this.isCatalogFileDrag(e.dataTransfer)) {
         await this.finishCatalogFileDrag(e, dropZone);
         return;
@@ -8013,6 +8044,7 @@ Built with ❤️ for the bioinformatics community.
   // ====== Minimal-mode management ======
 
   toggleCompactMode() {
+    if (this.resources?.active) this.navigateToFolder(this.currentPath);
     this.isCompactMode = !this.isCompactMode;
     document.body.classList.toggle('compact-mode', this.isCompactMode);
     document.getElementById('compactModeToggle').checked = this.isCompactMode;
