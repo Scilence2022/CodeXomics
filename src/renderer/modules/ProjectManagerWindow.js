@@ -746,7 +746,7 @@ class ProjectManagerWindow {
         // Show the project content (if the project is selected and expanded)
         if (isActive && isExpanded && project.folders) {
           html += '<div class="tree-children">';
-          html += this.renderFolderTree(project.folders, project.files);
+          html += this.renderFolderTree(project.folders, project.files.filter(file => !this.isProjectManifest(file, project)));
           html += '</div>';
         }
 
@@ -2340,6 +2340,7 @@ class ProjectManagerWindow {
     if (!this.currentProject) return [];
 
     return this.currentProject.files.filter(file => {
+      if (this.isProjectManifest(file, this.currentProject)) return false;
       if (this.currentPath.length === 0) {
         return !file.folder || file.folder.length === 0;
       }
@@ -2350,7 +2351,7 @@ class ProjectManagerWindow {
   getActiveScopeFiles() {
     if (!this.currentProject) return [];
     if (this.isCrossFolderViewActive()) {
-      return this.currentProject.files || [];
+      return (this.currentProject.files || []).filter(file => !this.isProjectManifest(file, this.currentProject));
     }
     return this.getCurrentFolderFiles();
   }
@@ -4868,6 +4869,103 @@ ${Object.entries(stats.fileTypes)
     }
   }
 
+  // Only hide the descriptor owned by this project. Other projects can be linked as files.
+  isProjectManifest(file, project) {
+    const root = project.dataFolderPath;
+    if (!root) return false;
+    if (!/(?:^|[\\/])project[.]gai$/i.test(file?.absolutePath || file?.path)) return false;
+    const absolute = this.getFileAbsolutePath(file, project).replace(/\\/g, '/');
+    return ProjectUtils.getParentPath(absolute) === root.replace(/\\/g, '/').replace(/\/+$/, '') &&
+      ProjectUtils.getBaseName(absolute).toLowerCase() === 'project.gai';
+  }
+
+  async createProjectCopy(project, copyMembers) {
+    const location = this.defaultProjectsDir || (await window.electronAPI.getDocumentsPath());
+    ProjectUtils.normalizeProject(project);
+    const sourceRoot = project.dataFolderPath;
+    const prefix = sourceRoot && sourceRoot.replace(/\\/g, '/').replace(/\/+$/, '') + '/';
+    const members = new Set();
+    project.files = project.files.filter(file => !this.isProjectManifest(file, project));
+    for (const file of project.files) {
+      delete file.lockInfo;
+      const absolute = this.getFileAbsolutePath(file, project);
+      const normalized = absolute.replace(/\\/g, '/');
+      if (copyMembers && this.isPathInsideProjectDir(absolute, project) && file.locationKind !== 'external') {
+        file.path = normalized.slice(prefix.length);
+        file.locationKind = 'internal';
+        delete file.absolutePath;
+        members.add(file.path);
+      } else if (sourceRoot || file.absolutePath || /^(?:\/|[A-Za-z]:)/.test(file.path)) {
+        // Metadata backups contain references only. Never copy arbitrary paths from a backup.
+        file.path = absolute;
+        file.locationKind = 'external';
+      }
+    }
+    const structure = await window.electronAPI.createNewProjectStructure(location, project.name, project.template, {
+      unique: !copyMembers,
+      sourceRoot,
+      members: [...members],
+    });
+    if (!structure?.success) throw new Error(structure?.error || 'Could not create project directory');
+    project.location = location;
+    project.dataFolderPath = structure.dataFolderPath;
+    project.metadata.totalFiles = project.files.length;
+    project.metadata.totalSize = project.files.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+    ProjectUtils.relocateMembers(project, sourceRoot);
+    return this.persistence.saveProjectAsXML(true, false, project, structure.projectFilePath);
+  }
+
+  async createMissingManifest(projectId = this.currentContextProjectId || this.currentProject?.id) {
+    this.hideContextMenus();
+    const project = this.projects.get(projectId);
+    if (!project) return false;
+    try {
+      const root = project.dataFolderPath;
+      const shared = root && [...this.projects.values()].some(other => other !== project && other.dataFolderPath === root);
+      let saved;
+      if (root && !shared) {
+        const destination = ProjectUtils.joinPath(root, 'Project.GAI');
+        const check = await window.electronAPI.checkFilesExist([root, destination]);
+        if (check.success && !check.results[root]) throw new Error('Project directory is unavailable');
+        if (!check.success) throw new Error(check.error);
+        if (check.results[destination]) {
+          this.showNotification(`Project.GAI already exists in ${root}`, 'info');
+          return false;
+        }
+        saved = await this.persistence.saveProjectAsXML(true, false, project, destination);
+      } else {
+        const copy = ProjectUtils.deepClone(project);
+        const originalFiles = JSON.stringify(project.files);
+        this.detachProjectFile(copy);
+        saved = await this.createProjectCopy(copy, false);
+        if (saved) {
+          // A newer edit may have arrived while the directory was being created.
+          project.location = copy.location;
+          project.dataFolderPath = copy.dataFolderPath;
+          project.projectFilePath = project.xmlFilePath = copy.projectFilePath;
+          project.xmlFileName = copy.xmlFileName;
+          if (project.filePath) project.filePath = copy.projectFilePath;
+          if (JSON.stringify(project.files) === originalFiles) project.files = copy.files;
+          if (project.modified === copy.modified) project.hasUnsavedChanges = false;
+          else if (!(await this.saveProjectAndAutoUpdateFile(project))) return false;
+          if (this.currentProject === project) {
+            await this.notifyProjectChange(project);
+            await this.watchProjectDirectory(project);
+          }
+        }
+      }
+      if (saved) {
+        this.renderProjectTree();
+        this.updateSaveButtonState();
+        this.showNotification(`Created ${saved}`, 'success');
+      }
+      return Boolean(saved);
+    } catch (error) {
+      this.showNotification(`Could not create Project.GAI: ${error.message}`, 'error');
+      return false;
+    }
+  }
+
   detachProjectFile(project) {
     for (const key of ['projectFilePath', 'filePath', 'xmlFilePath', 'xmlFileName', 'justLoaded', 'loadedFromFile']) {
       delete project[key];
@@ -4891,7 +4989,7 @@ ${Object.entries(stats.fileTypes)
               await this.restoreProjectData(projectData);
             } catch (error) {
               console.error('Error parsing backup file:', error);
-              this.showNotification(`Invalid backup file: ${error.message}`, 'error');
+              this.showNotification(`Could not restore backup: ${error.message}`, 'error');
             }
           };
           reader.readAsText(file);
@@ -4924,13 +5022,15 @@ ${Object.entries(stats.fileTypes)
     ProjectUtils.normalizeProject(projectData);
     projectData.metadata.lastOpened = new Date().toISOString();
 
+    const saved = await this.createProjectCopy(projectData, false);
+    if (!saved) return false;
     this.projects.set(newId, projectData);
     this.addToRecentProjects(newId);
-    const saved = await this.saveProjects(projectData);
+    if (!(await this.persistence.saveProjects(null, true))) return false;
     this.renderProjectTree();
     await this.selectProject(newId, { saveRecent: false });
-    if (saved) this.showNotification('Project restored from backup', 'success');
-    return saved;
+    this.showNotification('Project restored from backup', 'success');
+    return true;
   }
 
   async archiveProject(destination, deadline = Infinity) {
@@ -7759,6 +7859,7 @@ System Information:
     await this.loadProjects();
     if (res.projectId && this.projects.has(res.projectId)) {
       await this.selectProject(res.projectId);
+      if (!(await this.createMissingManifest(res.projectId))) return res;
     }
     this.showNotification?.(
       `Imported "${res.projectName}" (${res.importedChats ?? 0} chats, ${res.importedMemories ?? 0} memories) as a new catalog copy. Local notebook associations are not transferred.`,
@@ -8796,16 +8897,22 @@ Built with ❤️ for the bioinformatics community.
       const newProject = ProjectUtils.deepClone(project);
       newProject.id = this.generateId();
       newProject.name = newName.trim();
-      // A duplicate must choose its own destination before its first write.
+      // The original descriptor must never be a save target for this copy.
       this.detachProjectFile(newProject);
       newProject.created = new Date().toISOString();
       newProject.modified = new Date().toISOString();
 
+      try {
+        if (!(await this.createProjectCopy(newProject, true))) return false;
+      } catch (error) {
+        if (requestedName) throw error;
+        this.showNotification(`Could not duplicate project: ${error.message}`, 'error');
+        return false;
+      }
       this.projects.set(newProject.id, newProject);
-      const saved = await this.saveProjects(newProject);
       this.renderProjectTree();
-      if (saved) this.showNotification(`Project duplicated as "${newName}"`, 'success');
-      return saved && newProject;
+      this.showNotification(`Project duplicated as "${newName}"`, 'success');
+      return newProject;
     }
   }
 

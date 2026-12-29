@@ -439,6 +439,92 @@ describe('Project Manager file import and persistence', () => {
     expect(fs.readdirSync(appPaths.userData)).toEqual(['project-settings.json']);
   });
 
+  it('copies tracked internal files once and keeps external links and the original manifest intact', async () => {
+    const project = await openFileProject();
+    manager.defaultProjectsDir = appPaths.documents;
+    const source = path.join(project.dataFolderPath, 'reads', 'a.fa');
+    fs.writeFileSync(source, 'original');
+    const descriptor = path.join(project.dataFolderPath, 'Project.GAI');
+    fs.writeFileSync(descriptor, 'original descriptor');
+    project.files = [
+      { path: 'reads/a.fa', absolutePath: source },
+      { path: source, locationKind: 'internal' },
+      { path: '/external/data', locationKind: 'external' },
+      { path: 'Project.GAI' },
+    ];
+    expect(manager.getCurrentFolderFiles()).toHaveLength(3);
+    const copy = await manager.duplicateProject(project.id, 'Independent');
+    const target = path.join(appPaths.documents, 'Independent', 'reads', 'a.fa');
+    expect(copy.files.map(file => manager.getFileAbsolutePath(file, copy))).toEqual([target, target, '/external/data']);
+    expect(fs.readFileSync(copy.projectFilePath, 'utf8')).toBe('Independent');
+    expect(fs.readFileSync(target, 'utf8')).toBe('original');
+    fs.writeFileSync(target, 'changed');
+    expect(fs.readFileSync(source, 'utf8')).toBe('original');
+    expect(fs.readFileSync(descriptor, 'utf8')).toBe('original descriptor');
+    await expect(manager.duplicateProject(project.id, 'Independent')).rejects.toThrow(/already exists/);
+    expect(fs.readFileSync(target, 'utf8')).toBe('changed');
+    expect(project.files).toHaveLength(4);
+  });
+
+  it('repairs a missing descriptor exclusively and syncs subsequent changes', async () => {
+    const project = await openFileProject();
+    delete project.projectFilePath;
+    const destination = path.join(project.dataFolderPath, 'Project.GAI');
+    expect(await manager.createMissingManifest()).toBe(true);
+    expect(project.projectFilePath).toBe(destination);
+    project.name = 'Updated';
+    expect(await manager.createMissingManifest()).toBe(false);
+    expect(fs.readFileSync(destination, 'utf8')).toBe('Renamed Project');
+    expect(await manager.saveProjectAndAutoUpdateFile()).toBe(true);
+    expect(fs.readFileSync(destination, 'utf8')).toBe('Updated');
+  });
+
+  it('rejects traversal and symlinks before creating a copy', async () => {
+    const project = await openFileProject();
+    const sourceRoot = project.dataFolderPath;
+    fs.symlinkSync(appPaths.documents, path.join(sourceRoot, 'outside'), 'junction');
+    fs.writeFileSync(path.join(appPaths.documents, 'file'), 'private');
+    for (const member of ['../file', 'outside/file', 'Project.GAI']) {
+      const result = await window.electronAPI.createNewProjectStructure(appPaths.documents, 'Copy', 'genomics', {
+        sourceRoot, members: [member],
+      });
+      expect(result.success).toBe(false);
+    }
+    expect(fs.existsSync(path.join(appPaths.documents, 'Copy'))).toBe(false);
+  });
+
+  it('restores repeated backups as separate descriptors without reading or moving source data', async () => {
+    const original = await openFileProject();
+    original.files.push({ path: 'reads/missing.fa', locationKind: 'internal' });
+    manager.defaultProjectsDir = appPaths.documents;
+    manager.selectProject = vi.fn();
+    const name = original.name + ' (Restored)';
+    for (const directory of [name, name + ' (2)']) {
+      expect(await manager.restoreProjectData(structuredClone(original))).toBe(true);
+      const copy = manager.projects.get(manager.recentProjects[0]);
+      expect(copy.projectFilePath).toBe(path.join(appPaths.documents, directory, 'Project.GAI'));
+      expect(fs.readFileSync(copy.projectFilePath, 'utf8')).toBe(name);
+      expect(copy.files[0]).toMatchObject({
+        locationKind: 'external',
+        path: path.join(original.dataFolderPath, 'reads/missing.fa'),
+      });
+    }
+  });
+
+  it('gives a catalog-only project its own folder and keeps relative handoff references', async () => {
+    const project = await openFileProject();
+    manager.defaultProjectsDir = appPaths.documents;
+    delete project.dataFolderPath;
+    delete project.projectFilePath;
+    project.files.push({ path: 'reads/missing.fa', locationKind: 'internal' });
+    manager.watchProjectDirectory = vi.fn();
+    expect(await manager.createMissingManifest()).toBe(true);
+    expect(project.dataFolderPath).toBe(path.join(appPaths.documents, project.name));
+    expect(manager.getFileAbsolutePath(project.files[0])).toBe(path.join(project.dataFolderPath, 'reads/missing.fa'));
+    expect(fs.readFileSync(project.projectFilePath, 'utf8')).toBe(project.name);
+    expect(manager.watchProjectDirectory).toHaveBeenCalledWith(project);
+  });
+
   async function openFileProject() {
     const project = await createExternalProject();
     project.projectFilePath = path.join(appPaths.documents, 'old.GAI');

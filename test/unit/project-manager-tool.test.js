@@ -290,20 +290,20 @@ describe('Project Manager tool actions on the live GUI model', () => {
     expect(m.recentProjects).toEqual([]);
   });
 
-  it('creates and opens projects, writes exclusive copies and restores a detached record', async () => {
+  it('creates and opens projects, writes exclusive copies and restores into an independent directory', async () => {
     api.getDocumentsPath = vi.fn().mockResolvedValue('/docs');
     api.createNewProjectStructure = vi
       .fn()
-      .mockResolvedValue({ success: true, projectFilePath: '/docs/A/Project.GAI', dataFolderPath: '/docs/A' });
+      .mockImplementation(async (dir, name) => ({ success: true, projectFilePath: `${dir}/${name}/Project.GAI`, dataFolderPath: `${dir}/${name}` }));
     api.saveProjectToSpecificFile = vi.fn().mockResolvedValue({ success: true });
     const created = await ok('create_project', { name: 'A' });
     expect(created.project.name).toBe('A');
     await ok('rename_project', { name: 'Updated' });
     await ok('save');
     const { duplicate } = await ok('duplicate_project', { name: 'Separate' });
-    expect(duplicate.projectFilePath).toBeNull();
+    expect(duplicate.projectFilePath).toBe('/docs/Separate/Project.GAI');
     await ok('select_project', { projectId: duplicate.id });
-    expect((await call('save')).success).toBe(false);
+    await ok('save');
     await ok('save_as', { filePath: '/docs/another.GAI' });
     expect(api.saveProjectFileDirect).toHaveBeenLastCalledWith('/docs/another.GAI', '<project/>', true);
     await ok('export', { filePath: '/docs/copy.xml' });
@@ -315,7 +315,7 @@ describe('Project Manager tool actions on the live GUI model', () => {
     await ok('open_project', { filePath: '/docs/backup.json' });
     expect((await ok('properties')).project.name).toBe('Separate');
     const restored = await ok('restore', { filePath: '/docs/backup.json' });
-    expect(restored.project.projectFilePath).toBeNull();
+    expect(restored.project.projectFilePath).toBe('/docs/Separate (Restored)/Project.GAI');
     expect(restored.projectId).not.toBe(duplicate.id);
     await ok('archive', { projectId: restored.projectId, filePath: '/docs/archive.json' });
     expect(m.projects.has(restored.projectId)).toBe(false);

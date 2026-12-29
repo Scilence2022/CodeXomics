@@ -785,8 +785,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('copyFileToProject', sourcePath, projectId, folderPath),
 
   // New project structure APIs
-  createNewProjectStructure: (location, projectName, templateId) =>
-    ipcRenderer.invoke('createNewProjectStructure', location, projectName, templateId),
+  createNewProjectStructure: (location, projectName, templateId, options) =>
+    ipcRenderer.invoke('createNewProjectStructure', location, projectName, templateId, options),
   getProjectPrimersForFile: filePath => ipcRenderer.invoke('project:get-primers-for-file', filePath),
   saveProjectToSpecificFile: (filePath, content) => ipcRenderer.invoke('saveProjectToSpecificFile', filePath, content),
   saveProjectAs: defaultProjectName => ipcRenderer.invoke('saveProjectAs', defaultProjectName),
