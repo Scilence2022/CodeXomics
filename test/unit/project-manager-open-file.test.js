@@ -248,15 +248,19 @@ describe('Project Manager double-click and genome tab selection', () => {
     expect(pm.loadProjectFromFile).toHaveBeenCalledExactlyOnceWith('/proj/Project.GAI');
   });
 
-  it('ships dedicated SVG and text/table viewers with strict CSP and SVG icon metadata', () => {
+  it('ships dedicated SVG and text/table viewers with strict CSP, hidden-state CSS, buffered preloads, and SVG icon metadata', () => {
     const svgHtml = read('src/svg-viewer.html');
+    const svgCss = read('src/svg-viewer.css');
     const textHtml = read('src/text-viewer.html');
+    const textCss = read('src/text-viewer.css');
     expect(svgHtml).toContain("default-src 'none'");
     expect(svgHtml).toContain("object-src 'none'");
     expect(svgHtml).toContain('svg-viewer.js');
+    expect(svgCss).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
     expect(textHtml).toContain("default-src 'none'");
     expect(textHtml).toContain('papaparse.min.js');
     expect(textHtml).toContain('text-viewer.js');
+    expect(textCss).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
 
     const ProjectUtils = require('../../src/renderer/modules/ProjectUtils');
     expect(ProjectUtils.getFileIconMeta({ name: 'plasmid_map.svg' })).toMatchObject({
@@ -264,5 +268,72 @@ describe('Project Manager double-click and genome tab selection', () => {
       label: 'SVG',
       title: 'SVG Vector Graphic',
     });
+  });
+
+  it('delivers buffered SVG and CSV payloads even when IPC arrives before onData subscribes', async () => {
+    const testPreload = async (rel, globalName, channel, samplePayload) => {
+      const listeners = new Map();
+      const exposed = {};
+      const fakeRequire = mod => {
+        if (mod === 'electron') {
+          return {
+            contextBridge: { exposeInMainWorld: (name, api) => (exposed[name] = api) },
+            ipcRenderer: {
+              on: (ch, fn) => listeners.set(ch, fn),
+              removeListener: vi.fn(),
+              invoke: vi.fn(),
+            },
+          };
+        }
+        return require(mod);
+      };
+      const ctx = vm.createContext({ require: fakeRequire, console, Promise });
+      vm.runInContext(read(rel), ctx);
+      // Emit data BEFORE renderer registers onData()
+      listeners.get(channel)({}, samplePayload);
+      const received = await new Promise(resolve => exposed[globalName].onData(resolve));
+      return received;
+    };
+
+    const svgData = await testPreload('src/svg-viewer-preload.js', 'svgViewer', 'svg-viewer:data', {
+      mode: 'svg',
+      dataUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+      svgText: '<svg></svg>',
+      fileName: 'map.svg',
+      size: 11,
+    });
+    expect(svgData).toMatchObject({ mode: 'svg', fileName: 'map.svg', svgText: '<svg></svg>' });
+
+    const csvData = await testPreload('src/text-viewer-preload.js', 'textViewer', 'text-viewer:data', {
+      mode: 'table',
+      content: 'a,b\n1,2\n',
+      fileName: 'data.csv',
+      delimiter: ',',
+      size: 8,
+    });
+    expect(csvData).toMatchObject({ mode: 'table', fileName: 'data.csv', delimiter: ',', content: 'a,b\n1,2\n' });
+  });
+
+  it('supports opening single or multiple files with the system default app', async () => {
+    const openFileInExternalEditor = vi.fn(async () => ({ success: true }));
+    const { Cls: ProjectManagerWindow } = loadClass('src/renderer/modules/ProjectManagerWindow.js', 'ProjectManagerWindow', {
+      ProjectUtils: { escapeHtml: s => String(s ?? ''), escapeJsString: s => String(s ?? '') },
+      window: { electronAPI: { openFileInExternalEditor } },
+      document: { addEventListener: vi.fn() },
+    });
+
+    const pm = Object.create(ProjectManagerWindow.prototype);
+    pm.selectedFiles = new Set(['f1', 'f2']);
+    pm.findFileById = id => ({ f1: { id: 'f1', name: 'chart.svg' }, f2: { id: 'f2', name: 'table.csv' } })[id] || null;
+    pm.getFileAbsolutePath = f => `/proj/${f.name}`;
+    pm.showNotification = vi.fn();
+
+    await pm.openInExternalEditor();
+    expect(openFileInExternalEditor).toHaveBeenCalledTimes(2);
+    expect(openFileInExternalEditor).toHaveBeenNthCalledWith(1, '/proj/chart.svg');
+    expect(openFileInExternalEditor).toHaveBeenNthCalledWith(2, '/proj/table.csv');
+
+    const actionsHtml = pm.fileActions('f1', false);
+    expect(actionsHtml).toContain(`projectManagerWindow.openFileWithSystemApp('f1')`);
   });
 });

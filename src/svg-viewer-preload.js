@@ -2,7 +2,27 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-let hasSubscription = false;
+let subscriber = null;
+let bufferedPayload = null;
+
+function sanitizePayload(payload) {
+  return Object.freeze({
+    mode: payload?.mode === 'image' ? 'image' : 'svg',
+    dataUrl: typeof payload?.dataUrl === 'string' ? payload.dataUrl : '',
+    svgText: typeof payload?.svgText === 'string' ? payload.svgText : '',
+    fileName: typeof payload?.fileName === 'string' ? payload.fileName.slice(0, 512) : '',
+    filePath: typeof payload?.filePath === 'string' ? payload.filePath : '',
+    mimeType: typeof payload?.mimeType === 'string' ? payload.mimeType.slice(0, 64) : 'image/svg+xml',
+    size: Number.isFinite(Number(payload?.size)) ? Number(payload.size) : 0,
+    title: typeof payload?.title === 'string' ? payload.title.slice(0, 256) : '',
+  });
+}
+
+ipcRenderer.on('svg-viewer:data', (_event, payload) => {
+  const safePayload = sanitizePayload(payload);
+  bufferedPayload = safePayload;
+  if (subscriber) subscriber(safePayload);
+});
 
 contextBridge.exposeInMainWorld(
   'svgViewer',
@@ -11,27 +31,16 @@ contextBridge.exposeInMainWorld(
       if (typeof callback !== 'function') {
         throw new TypeError('SVG viewer onData requires a callback');
       }
-      if (hasSubscription) {
-        throw new Error('SVG viewer data listener is already registered');
-      }
-
-      hasSubscription = true;
-      const listener = (_event, payload) => {
-        const safePayload = Object.freeze({
-          mode: payload?.mode === 'image' ? 'image' : 'svg',
-          dataUrl: typeof payload?.dataUrl === 'string' ? payload.dataUrl : '',
-          svgText: typeof payload?.svgText === 'string' ? payload.svgText : '',
-          fileName: typeof payload?.fileName === 'string' ? payload.fileName.slice(0, 512) : '',
-          filePath: typeof payload?.filePath === 'string' ? payload.filePath : '',
-          mimeType: typeof payload?.mimeType === 'string' ? payload.mimeType.slice(0, 64) : 'image/svg+xml',
-          size: Number.isFinite(Number(payload?.size)) ? Number(payload.size) : 0,
-          title: typeof payload?.title === 'string' ? payload.title.slice(0, 256) : '',
+      subscriber = callback;
+      if (bufferedPayload) {
+        const initial = bufferedPayload;
+        Promise.resolve().then(() => {
+          if (subscriber === callback) callback(initial);
         });
-        callback(safePayload);
+      }
+      return () => {
+        if (subscriber === callback) subscriber = null;
       };
-
-      ipcRenderer.once('svg-viewer:data', listener);
-      return () => ipcRenderer.removeListener('svg-viewer:data', listener);
     },
     openExternal(filePath) {
       if (typeof filePath !== 'string' || !filePath) {

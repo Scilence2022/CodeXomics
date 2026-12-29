@@ -1331,6 +1331,7 @@ class ProjectManagerWindow {
   fileActions(safeFileIdJs, missing) {
     return `<div class="file-actions" ondblclick="event.stopPropagation()">
       <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showFilePreview('${safeFileIdJs}')" title="Preview" data-i18n-copy-attrs="title" ${missing ? 'disabled' : ''}><i class="fa-regular fa-eye"></i></button>
+      <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.openFileWithSystemApp('${safeFileIdJs}')" title="Open with System App" data-i18n-copy-attrs="title" ${missing ? 'disabled' : ''}><i class="fa-solid fa-up-right-from-square"></i></button>
       <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.renameFile('${safeFileIdJs}')" title="Rename" data-i18n-copy-attrs="title"><i class="fa-solid fa-pen"></i></button>
       <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.deleteFile('${safeFileIdJs}')" title="Delete" data-i18n-copy-attrs="title"><i class="fa-regular fa-trash-can"></i></button>
     </div>`;
@@ -5442,15 +5443,8 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     }
   }
 
-  async openInExternalEditor() {
-    if (this.selectedFiles.size === 0) {
-      this.showNotification('Please select a file to open', 'warning');
-      return;
-    }
-
-    const fileId = Array.from(this.selectedFiles)[0];
+  async openFileWithSystemApp(fileId) {
     const file = this.findFileById(fileId);
-
     if (!file) {
       this.showNotification('File not found', 'error');
       return;
@@ -5463,20 +5457,32 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     }
 
     if (!window.electronAPI || !window.electronAPI.openFileInExternalEditor) {
-      this.showNotification('External editor not available in browser mode', 'warning');
+      this.showNotification('System app opening not available in browser mode', 'warning');
       return;
     }
 
     try {
       const result = await window.electronAPI.openFileInExternalEditor(filePath);
       if (result && result.success) {
-        this.showNotification(`Opening "${file.name}" in external editor`, 'info');
+        this.showNotification(`Opened "${file.name}" with system default app`, 'info');
       } else {
-        this.showNotification(`Failed to open externally: ${(result && result.error) || 'unknown error'}`, 'error');
+        this.showNotification(`Failed to open with system app: ${(result && result.error) || 'unknown error'}`, 'error');
       }
     } catch (error) {
-      console.error('Error opening file in external editor:', error);
-      this.showNotification('Failed to open file in external editor', 'error');
+      console.error('Error opening file with system app:', error);
+      this.showNotification('Failed to open file with system app', 'error');
+    }
+  }
+
+  async openInExternalEditor() {
+    if (this.selectedFiles.size === 0) {
+      this.showNotification('Please select a file to open', 'warning');
+      return;
+    }
+
+    const ids = Array.from(this.selectedFiles);
+    for (const id of ids) {
+      await this.openFileWithSystemApp(id);
     }
   }
 
@@ -7977,6 +7983,7 @@ Built with ❤️ for the bioinformatics community.
     const singleFile = !isMulti ? this.findFileById(fileId) : null;
     const openLabel = singleFile ? this.getFileOpenDescriptor(singleFile).actionLabel : 'Open in Genome Viewer';
     setLabel('fileContextOpenItem', openLabel, 'Open {{count}} Files');
+    setLabel('fileContextExternalItem', 'Open with System App', 'Open {{count}} Files with System App');
     setLabel('fileContextMoveItem', 'Move to Folder...', 'Move {{count}} Files to...');
     setLabel('fileContextCutItem', 'Cut', 'Cut {{count}} Files');
     setLabel('fileContextCopyItem', 'Copy', 'Copy {{count}} Files');
@@ -8038,8 +8045,9 @@ Built with ❤️ for the bioinformatics community.
   }
 
   openContextFileExternal() {
-    if (!this.currentContextFileId) return;
-    this.selectedFiles = new Set([this.currentContextFileId]);
+    const ids = this.getContextFileIds();
+    if (!ids.length) return;
+    this.selectedFiles = new Set(ids);
     return this.openInExternalEditor();
   }
 
@@ -8645,7 +8653,19 @@ Modified: ${this.formatDate(project.modified)}
     closeModalBtn.className = 'btn';
     closeModalBtn.onclick = () => modal.remove();
 
-    buttonSection.append(closeModalBtn, openInMainBtn);
+    if (openDescriptor.target !== 'external') {
+      const openSystemBtn = document.createElement('button');
+      openSystemBtn.textContent = 'Open with System App';
+      openSystemBtn.setAttribute('data-i18n-copy', '');
+      openSystemBtn.className = 'btn';
+      openSystemBtn.onclick = () => {
+        this.openFileWithSystemApp(file.id);
+        modal.remove();
+      };
+      buttonSection.append(closeModalBtn, openSystemBtn, openInMainBtn);
+    } else {
+      buttonSection.append(closeModalBtn, openInMainBtn);
+    }
 
     // Assemble the modal
     modalContent.appendChild(header);
