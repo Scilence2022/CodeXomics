@@ -118,4 +118,151 @@ describe('Project Manager double-click and genome tab selection', () => {
     await loader.openSpecificFileType('annotation');
     expect(loader.loadFile).toHaveBeenCalledExactlyOnceWith('/other/features.gff3', {});
   });
+
+  it('classifies all project file types to their adapted viewers and handlers', () => {
+    const { classifyProjectFileOpen } = require('../../src/shared/project-file-opener');
+
+    expect(classifyProjectFileOpen('/proj/genomes/ecoli.gbk')).toMatchObject({
+      target: 'genome',
+      viewer: 'genome-viewer',
+      openPlasmidView: false,
+      actionLabel: 'Open in Genome Viewer',
+    });
+    expect(classifyProjectFileOpen('/proj/genomes/ecoli.fasta.gz')).toMatchObject({
+      target: 'genome',
+      isGzipped: true,
+    });
+    expect(classifyProjectFileOpen({ name: 'pUC19.gbk', folder: ['plasmids'] })).toMatchObject({
+      target: 'genome',
+      viewer: 'plasmid-viewer',
+      openPlasmidView: true,
+      actionLabel: 'Open in Plasmid View',
+    });
+    expect(classifyProjectFileOpen('/proj/annotations/genes.gff3')).toMatchObject({
+      target: 'genome-track',
+      actionLabel: 'Load Track in Genome Viewer',
+    });
+    expect(classifyProjectFileOpen('/proj/variants/calls.vcf.gz')).toMatchObject({
+      target: 'genome-track',
+      isGzipped: true,
+    });
+    expect(classifyProjectFileOpen('/proj/analysis/signal.bedgraph.gz')).toMatchObject({
+      target: 'genome-track',
+      isGzipped: true,
+    });
+    expect(classifyProjectFileOpen('/proj/documents/report.md')).toMatchObject({
+      target: 'markdown',
+      viewer: 'markdown-viewer',
+      actionLabel: 'Open in Markdown Viewer',
+    });
+    expect(classifyProjectFileOpen('/proj/analysis/plasmid_map.svg')).toMatchObject({
+      target: 'svg',
+      viewer: 'svg-viewer',
+      mimeType: 'image/svg+xml',
+      actionLabel: 'Open in SVG Viewer',
+    });
+    expect(classifyProjectFileOpen('/proj/assays/gel.png')).toMatchObject({
+      target: 'image',
+      viewer: 'svg-viewer',
+      mimeType: 'image/png',
+      actionLabel: 'Open in Image Viewer',
+    });
+    expect(classifyProjectFileOpen('/proj/analysis/metrics.json')).toMatchObject({
+      target: 'json',
+      viewer: 'json-viewer',
+      actionLabel: 'Open in JSON Viewer',
+    });
+    expect(classifyProjectFileOpen('/proj/metadata/samples.csv')).toMatchObject({
+      target: 'table',
+      viewer: 'text-viewer',
+      delimiter: ',',
+      actionLabel: 'Open in Table Viewer',
+    });
+    expect(classifyProjectFileOpen('/proj/metadata/counts.tsv')).toMatchObject({
+      target: 'table',
+      viewer: 'text-viewer',
+      delimiter: '\t',
+    });
+    expect(classifyProjectFileOpen('/proj/reads/sample_R1.fastq')).toMatchObject({
+      target: 'text',
+      viewer: 'text-viewer',
+      actionLabel: 'Open in Text Viewer',
+    });
+    expect(classifyProjectFileOpen('/proj/Project.GAI')).toMatchObject({
+      target: 'project',
+      actionLabel: 'Open Project',
+    });
+    expect(classifyProjectFileOpen('/proj/documents/paper.pdf')).toMatchObject({
+      target: 'external',
+      actionLabel: 'Open with Default App',
+    });
+    expect(classifyProjectFileOpen('/proj/proteins/1crn.pdb')).toMatchObject({
+      target: 'external',
+    });
+  });
+
+  it('ProjectManagerWindow.openFileInMainWindow dispatches via openProjectFile with type-aware feedback', async () => {
+    const openProjectFile = vi.fn(async filePath => {
+      if (filePath.endsWith('.svg')) return { success: true, target: 'svg', viewerName: 'SVG Viewer', openedInTab: true };
+      if (filePath.endsWith('.vcf')) {
+        return { success: true, target: 'genome-track', loadedIntoActiveTab: true, reused: true };
+      }
+      if (filePath.endsWith('.pdf')) return { success: true, target: 'external', openedExternally: true };
+      return { success: true, target: 'markdown', viewerName: 'Markdown Viewer', reused: true };
+    });
+    const ProjectFileOpener = require('../../src/shared/project-file-opener');
+
+    const { Cls: ProjectManagerWindow } = loadClass('src/renderer/modules/ProjectManagerWindow.js', 'ProjectManagerWindow', {
+      ProjectFileOpener,
+      window: { electronAPI: { openProjectFile }, ProjectFileOpener },
+      document: { addEventListener: vi.fn() },
+    });
+
+    const pm = Object.create(ProjectManagerWindow.prototype);
+    const files = {
+      svg1: { id: 'svg1', name: 'map.svg', folder: ['analysis'] },
+      vcf1: { id: 'vcf1', name: 'snps.vcf', folder: ['variants'] },
+      pdf1: { id: 'pdf1', name: 'paper.pdf', folder: ['documents'] },
+      md1: { id: 'md1', name: 'notes.md', folder: ['documents'] },
+      prj1: { id: 'prj1', name: 'Project.GAI', folder: [] },
+    };
+    pm.findFileById = id => files[id] || null;
+    pm.getFileAbsolutePath = f => `/proj/${f.name}`;
+    pm.showNotification = vi.fn();
+    pm.loadProjectFromFile = vi.fn(async () => {});
+
+    await pm.openFileInMainWindow('svg1');
+    expect(openProjectFile).toHaveBeenCalledWith('/proj/map.svg', { folder: ['analysis'] });
+    expect(pm.showNotification).toHaveBeenLastCalledWith('Opened "map.svg" in SVG Viewer', 'success');
+
+    await pm.openFileInMainWindow('vcf1');
+    expect(pm.showNotification).toHaveBeenLastCalledWith('Loaded "snps.vcf" into active GenomeExplorer tab', 'success');
+
+    await pm.openFileInMainWindow('pdf1');
+    expect(pm.showNotification).toHaveBeenLastCalledWith('Opened "paper.pdf" with default application', 'success');
+
+    await pm.openFileInMainWindow('md1');
+    expect(pm.showNotification).toHaveBeenLastCalledWith('Switched to "notes.md"', 'success');
+
+    await pm.openFileInMainWindow('prj1');
+    expect(pm.loadProjectFromFile).toHaveBeenCalledExactlyOnceWith('/proj/Project.GAI');
+  });
+
+  it('ships dedicated SVG and text/table viewers with strict CSP and SVG icon metadata', () => {
+    const svgHtml = read('src/svg-viewer.html');
+    const textHtml = read('src/text-viewer.html');
+    expect(svgHtml).toContain("default-src 'none'");
+    expect(svgHtml).toContain("object-src 'none'");
+    expect(svgHtml).toContain('svg-viewer.js');
+    expect(textHtml).toContain("default-src 'none'");
+    expect(textHtml).toContain('papaparse.min.js');
+    expect(textHtml).toContain('text-viewer.js');
+
+    const ProjectUtils = require('../../src/renderer/modules/ProjectUtils');
+    expect(ProjectUtils.getFileIconMeta({ name: 'plasmid_map.svg' })).toMatchObject({
+      type: 'image',
+      label: 'SVG',
+      title: 'SVG Vector Graphic',
+    });
+  });
 });

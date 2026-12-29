@@ -683,9 +683,81 @@ function resolveWorkspaceForSender(sender) {
   return null;
 }
 
+function findExistingViewerDocument(workspace, kind, filePath) {
+  if (!workspace || !kind || !filePath) return null;
+  const target = path.resolve(filePath);
+  for (const doc of workspace.documents.values()) {
+    if (!doc.isDestroyed() && doc.kind === kind && typeof doc.filePath === 'string' && doc.filePath) {
+      if (path.resolve(doc.filePath) === target) {
+        return doc;
+      }
+    }
+  }
+  return null;
+}
+
+async function openViewerTab({ sender, kind, filePath, title, webPreferences, htmlPath, channel, payload } = {}) {
+  const workspace = resolveWorkspaceForSender(sender);
+  if (!workspace || !isUsableWindow(workspace.window)) return null;
+
+  const existing = findExistingViewerDocument(workspace, kind, filePath);
+  if (existing) {
+    existing.focus();
+    return {
+      reused: true,
+      documentId: existing.id,
+      contextId: existing.contextId,
+      workspaceId: workspace.workspaceId,
+      title: existing.title,
+    };
+  }
+
+  const activeHandle =
+    (workspace.activeViewId && viewHandles.get(workspace.activeViewId)) ||
+    (workspace.viewIds[0] && viewHandles.get(workspace.viewIds[0])) ||
+    null;
+  const source = activeHandle && !activeHandle.isDestroyed() ? activeHandle : { workspace, source: { windowId: null } };
+  const view = new WebContentsView({ webPreferences });
+  const explicitTitle = title || payload?.title || payload?.fileName || 'Viewer';
+  const doc = createDocument(source, view, explicitTitle, kind || 'viewer', workspace.restoreMenu);
+  doc.filePath = typeof filePath === 'string' && filePath ? filePath : null;
+  doc.fileName = typeof payload?.fileName === 'string' && payload.fileName ? payload.fileName : null;
+  if (channel && payload !== undefined) {
+    doc.webContents.once('did-finish-load', () => {
+      if (!doc.isDestroyed()) {
+        doc.webContents.send(channel, payload);
+      }
+    });
+  }
+  await doc.loadFile(htmlPath);
+  if (explicitTitle) {
+    doc.title = explicitTitle;
+  }
+  doc.focus();
+  return {
+    reused: false,
+    documentId: doc.id,
+    contextId: doc.contextId,
+    workspaceId: workspace.workspaceId,
+    title: doc.title,
+  };
+}
+
 async function openMarkdownTab({ sender, title, webPreferences, htmlPath, payload } = {}) {
   const workspace = resolveWorkspaceForSender(sender);
   if (!workspace || !isUsableWindow(workspace.window)) return null;
+  const targetFilePath = typeof payload?.filePath === 'string' && payload.filePath ? payload.filePath : null;
+  const existing = findExistingViewerDocument(workspace, 'markdown', targetFilePath);
+  if (existing) {
+    existing.focus();
+    return {
+      reused: true,
+      documentId: existing.id,
+      contextId: existing.contextId,
+      workspaceId: workspace.workspaceId,
+      title: existing.title,
+    };
+  }
   const activeHandle =
     (workspace.activeViewId && viewHandles.get(workspace.activeViewId)) ||
     (workspace.viewIds[0] && viewHandles.get(workspace.viewIds[0])) ||
@@ -695,7 +767,7 @@ async function openMarkdownTab({ sender, title, webPreferences, htmlPath, payloa
   const explicitTitle = title || payload?.title || payload?.fileName || null;
   const doc = createDocument(source, view, explicitTitle || 'Markdown Viewer', 'markdown', workspace.restoreMenu);
   doc.markdownContent = typeof payload?.content === 'string' ? payload.content : '';
-  doc.filePath = typeof payload?.filePath === 'string' && payload.filePath ? payload.filePath : null;
+  doc.filePath = targetFilePath;
   doc.fileName = typeof payload?.fileName === 'string' && payload.fileName ? payload.fileName : null;
   doc.webContents.once('did-finish-load', () => {
     if (!doc.isDestroyed()) {
@@ -708,6 +780,7 @@ async function openMarkdownTab({ sender, title, webPreferences, htmlPath, payloa
   }
   doc.focus();
   return {
+    reused: false,
     documentId: doc.id,
     contextId: doc.contextId,
     workspaceId: workspace.workspaceId,
@@ -2692,6 +2765,7 @@ module.exports = {
   getGenomeWindowTitleBarOptions,
   openCitation,
   openMarkdownTab,
+  openViewerTab,
   createDocument,
   openSettingsDocument,
   settingsForSender,

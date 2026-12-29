@@ -1903,6 +1903,22 @@ class ProjectManagerWindow {
     return this.showBatchRenameDialog();
   }
 
+  getFileOpenDescriptor(file) {
+    const opener =
+      (typeof window !== 'undefined' && window.ProjectFileOpener) ||
+      (typeof globalThis !== 'undefined' ? globalThis.ProjectFileOpener : null);
+    if (opener && typeof opener.classifyProjectFileOpen === 'function') {
+      return opener.classifyProjectFileOpen(file);
+    }
+    return {
+      target: 'genome',
+      viewer: 'genome-viewer',
+      actionLabel: 'Open in Genome Viewer',
+      viewerName: 'GenomeExplorer',
+      openPlasmidView: false,
+    };
+  }
+
   async openFileInMainWindow(fileId) {
     const file = this.findFileById(fileId);
     if (!file) return;
@@ -1911,8 +1927,32 @@ class ProjectManagerWindow {
       if (window.electronAPI) {
         // Get the absolute path for file operations
         const filePath = this.getFileAbsolutePath(file);
+        const descriptor = this.getFileOpenDescriptor(file);
 
-        if (window.electronAPI.createNewMainWindow) {
+        if (descriptor.target === 'project' && typeof this.loadProjectFromFile === 'function') {
+          await this.loadProjectFromFile(filePath);
+          return;
+        }
+
+        if (window.electronAPI.openProjectFile) {
+          const openOptions = {};
+          if (file.folder) openOptions.folder = file.folder;
+          const result = await window.electronAPI.openProjectFile(filePath, openOptions);
+          if (result.success) {
+            if (result.loadedIntoActiveTab) {
+              this.showNotification(`Loaded "${file.name}" into active GenomeExplorer tab`, 'success');
+            } else if (result.reused) {
+              this.showNotification(`Switched to "${file.name}"`, 'success');
+            } else if (result.openedExternally) {
+              this.showNotification(`Opened "${file.name}" with default application`, 'success');
+            } else {
+              const viewerLabel = result.viewerName || descriptor.viewerName || 'GenomeExplorer';
+              this.showNotification(`Opened "${file.name}" in ${viewerLabel}`, 'success');
+            }
+          } else {
+            throw new Error(result.error || 'Failed to open file');
+          }
+        } else if (window.electronAPI.createNewMainWindow) {
           const result = await window.electronAPI.createNewMainWindow(filePath);
           if (result.success) {
             this.showNotification(
@@ -1937,7 +1977,7 @@ class ProjectManagerWindow {
       }
     } catch (error) {
       console.error('Error opening file in main window:', error);
-      this.showNotification('Failed to open file in main window', 'error');
+      this.showNotification(`Failed to open "${file.name}": ${error.message || 'Unknown error'}`, 'error');
     }
   }
 
@@ -7934,7 +7974,9 @@ Built with ❤️ for the bioinformatics community.
         ? (window.i18nManager?.copy?.(multiSource, { count }) ?? multiSource.replace('{{count}}', count))
         : (window.i18nManager?.copy?.(singleText) ?? singleText);
     };
-    setLabel('fileContextOpenItem', 'Open in Genome Viewer', 'Open {{count}} Files');
+    const singleFile = !isMulti ? this.findFileById(fileId) : null;
+    const openLabel = singleFile ? this.getFileOpenDescriptor(singleFile).actionLabel : 'Open in Genome Viewer';
+    setLabel('fileContextOpenItem', openLabel, 'Open {{count}} Files');
     setLabel('fileContextMoveItem', 'Move to Folder...', 'Move {{count}} Files to...');
     setLabel('fileContextCutItem', 'Cut', 'Cut {{count}} Files');
     setLabel('fileContextCopyItem', 'Copy', 'Copy {{count}} Files');
@@ -8564,6 +8606,16 @@ Modified: ${this.formatDate(project.modified)}
 
     if (!preview) {
       this.generatePreviewContent(fileType, previewContent);
+    } else if (preview.imageDataUrl) {
+      const imgWrap = document.createElement('div');
+      imgWrap.style.cssText =
+        'display:flex;justify-content:center;align-items:center;padding:12px;background:var(--pm-bg-secondary,#f8fafc);border-radius:6px;max-height:360px;overflow:auto;';
+      const img = document.createElement('img');
+      img.src = preview.imageDataUrl;
+      img.alt = file.name;
+      img.style.cssText = 'max-width:100%;max-height:320px;object-fit:contain;display:block;';
+      imgWrap.appendChild(img);
+      previewContent.appendChild(imgWrap);
     } else if (preview.binary) {
       previewContent.textContent = 'Text preview unavailable for binary or non-UTF-8 files.';
     } else {
@@ -8577,8 +8629,9 @@ Modified: ${this.formatDate(project.modified)}
     const buttonSection = document.createElement('div');
     buttonSection.className = 'modal-footer';
 
+    const openDescriptor = this.getFileOpenDescriptor(file);
     const openInMainBtn = document.createElement('button');
-    openInMainBtn.textContent = 'Open in Main Window';
+    openInMainBtn.textContent = openDescriptor.actionLabel || 'Open in Main Window';
     openInMainBtn.setAttribute('data-i18n-copy', '');
     openInMainBtn.className = 'btn btn-primary';
     openInMainBtn.onclick = () => {

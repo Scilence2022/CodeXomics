@@ -22,11 +22,14 @@ const {
 const path = require('path');
 const fs = require('fs');
 const { DEFAULT_PROJECT_FOLDERS, createTemplateFolders } = require('../renderer/modules/ProjectUtils');
+const { classifyProjectFileOpen } = require('../shared/project-file-opener');
+const workspaceHostManager = require('./workspace-host-manager');
 const { updateRecentProjectsMenu, updateProjectManagerMenuState } = require('./menu-builder');
 const { dispatchProjectManagerAction, dispatchProjectTool } = require('./project-manager-dispatch');
 const { ProjectDirectoryWatcher } = require('./project-directory-watcher');
 const {
   FILE_CAPABILITIES,
+  createSecureWebPreferences,
   rememberApprovedPath,
   rememberApprovedDialogPaths,
   assertAllowedFileAccess,
@@ -512,6 +515,382 @@ function registerProjectIpcHandlers(deps) {
     });
     return { ...result, message: result.reused ? 'Existing genome tab activated' : 'New genome tab created with file' };
   };
+
+  const MAX_SVG_VIEWER_BYTES = 25 * 1024 * 1024;
+  const MAX_IMAGE_VIEWER_BYTES = 50 * 1024 * 1024;
+  const MAX_JSON_VIEWER_BYTES = 30 * 1024 * 1024;
+  const MAX_TEXT_VIEWER_BYTES = 2 * 1024 * 1024;
+  const MAX_PREVIEW_IMAGE_BYTES = 5 * 1024 * 1024;
+
+  const openFileInActiveOrNewGenomeTab = async (safeFilePath, options = {}) => {
+    const activeWindow =
+      (typeof deps.getCurrentMainWindow === 'function' && deps.getCurrentMainWindow()) ||
+      (typeof deps.getCurrentActiveWindow === 'function' && deps.getCurrentActiveWindow()) ||
+      null;
+    if (activeWindow && !activeWindow.isDestroyed() && activeWindow.webContents && !activeWindow.webContents.isDestroyed()) {
+      const sendTrack = () => {
+        if (activeWindow.isDestroyed()) return;
+        if (options && Object.keys(options).length > 0) {
+          activeWindow.webContents.send('load-file', safeFilePath, options);
+        } else {
+          activeWindow.webContents.send('load-file', safeFilePath);
+        }
+        activeWindow.focus();
+        setActiveMainWindow(activeWindow);
+        deps.createMenu();
+      };
+      if (activeWindow.webContents.isLoading()) {
+        activeWindow.webContents.once('did-finish-load', sendTrack);
+      } else {
+        sendTrack();
+      }
+      return {
+        success: true,
+        reused: true,
+        loadedIntoActiveTab: true,
+        windowId: activeWindow.windowId || null,
+        message: 'Track loaded into active genome tab',
+      };
+    }
+    return await openFileInNewGenomeTab(safeFilePath, options);
+  };
+
+  const openViewerWindowFallback = async ({ htmlPath, preloadPath, title, channel, payload, width = 1040, height = 760 }) => {
+    const webPreferences = preloadPath
+      ? createSecureWebPreferences({ preload: preloadPath })
+      : createSecureWebPreferences();
+    const viewerWindow = new BrowserWindow({
+      width,
+      height,
+      minWidth: 680,
+      minHeight: 460,
+      title,
+      icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      resizable: true,
+      minimizable: true,
+      maximizable: true,
+      show: false,
+      webPreferences,
+    });
+    viewerWindow.setMenuBarVisibility(false);
+    viewerWindow.webContents.once('did-finish-load', () => {
+      if (!viewerWindow.isDestroyed() && channel && payload !== undefined) {
+        viewerWindow.webContents.send(channel, payload);
+      }
+    });
+    viewerWindow.once('ready-to-show', () => viewerWindow.show());
+    await viewerWindow.loadFile(htmlPath);
+    return viewerWindow;
+  };
+
+  const openMarkdownProjectFile = async (event, safeFilePath) => {
+    const content = await fs.promises.readFile(safeFilePath, 'utf8');
+    const fileName = path.basename(safeFilePath);
+    const htmlPath = path.join(__dirname, '..', 'markdown-viewer.html');
+    const payload = {
+      content,
+      filePath: safeFilePath,
+      fileName,
+      title: fileName,
+      resolvedImages: {},
+    };
+    if (typeof workspaceHostManager?.openMarkdownTab === 'function') {
+      const tabInfo = await workspaceHostManager.openMarkdownTab({
+        sender: event?.sender,
+        title: fileName,
+        webPreferences: createSecureWebPreferences(),
+        htmlPath,
+        payload,
+      });
+      if (tabInfo) {
+        return {
+          success: true,
+          openedInTab: true,
+          reused: Boolean(tabInfo.reused),
+          documentId: tabInfo.documentId,
+          contextId: tabInfo.contextId,
+          workspaceId: tabInfo.workspaceId,
+          filePath: safeFilePath,
+          fileName,
+        };
+      }
+    }
+    await openViewerWindowFallback({
+      htmlPath,
+      title: `${fileName} — Markdown Viewer`,
+      channel: 'load-markdown',
+      payload,
+      width: 980,
+      height: 760,
+    });
+    return { success: true, openedInTab: false, reused: false, filePath: safeFilePath, fileName };
+  };
+
+  const openSvgOrImageProjectFile = async (event, safeFilePath, descriptor) => {
+    const stat = await fs.promises.stat(safeFilePath);
+    if (!stat.isFile()) throw new Error('Expected a regular file');
+    const isSvg = descriptor.target === 'svg';
+    const limit = isSvg ? MAX_SVG_VIEWER_BYTES : MAX_IMAGE_VIEWER_BYTES;
+    if (stat.size > limit) {
+      throw new Error(`File exceeds the ${Math.round(limit / (1024 * 1024))} MB built-in viewer limit`);
+    }
+    const buffer = await fs.promises.readFile(safeFilePath);
+    const fileName = path.basename(safeFilePath);
+    const mimeType = descriptor.mimeType || (isSvg ? 'image/svg+xml' : 'image/png');
+    const payload = {
+      mode: isSvg ? 'svg' : 'image',
+      dataUrl: `data:${mimeType};base64,${buffer.toString('base64')}`,
+      svgText: isSvg ? buffer.toString('utf8') : '',
+      fileName,
+      filePath: safeFilePath,
+      mimeType,
+      size: stat.size,
+      title: fileName,
+    };
+    const htmlPath = path.join(__dirname, '..', 'svg-viewer.html');
+    const preloadPath = path.join(__dirname, '..', 'svg-viewer-preload.js');
+    if (typeof workspaceHostManager?.openViewerTab === 'function') {
+      const tabInfo = await workspaceHostManager.openViewerTab({
+        sender: event?.sender,
+        kind: isSvg ? 'svg' : 'image',
+        filePath: safeFilePath,
+        title: fileName,
+        webPreferences: createSecureWebPreferences({ preload: preloadPath }),
+        htmlPath,
+        channel: 'svg-viewer:data',
+        payload,
+      });
+      if (tabInfo) {
+        return {
+          success: true,
+          openedInTab: true,
+          reused: Boolean(tabInfo.reused),
+          documentId: tabInfo.documentId,
+          contextId: tabInfo.contextId,
+          workspaceId: tabInfo.workspaceId,
+          filePath: safeFilePath,
+          fileName,
+        };
+      }
+    }
+    await openViewerWindowFallback({
+      htmlPath,
+      preloadPath,
+      title: `${fileName} — ${isSvg ? 'SVG Viewer' : 'Image Viewer'}`,
+      channel: 'svg-viewer:data',
+      payload,
+    });
+    return { success: true, openedInTab: false, reused: false, filePath: safeFilePath, fileName };
+  };
+
+  const openJsonProjectFile = async (event, safeFilePath) => {
+    const stat = await fs.promises.stat(safeFilePath);
+    if (!stat.isFile()) throw new Error('Expected a regular file');
+    if (stat.size > MAX_JSON_VIEWER_BYTES) {
+      throw new Error(`JSON file exceeds the ${Math.round(MAX_JSON_VIEWER_BYTES / (1024 * 1024))} MB viewer limit`);
+    }
+    const content = await fs.promises.readFile(safeFilePath, 'utf8');
+    const fileName = path.basename(safeFilePath);
+    const payload = {
+      content,
+      fileName,
+      sha256: '',
+      size: stat.size,
+      title: fileName,
+      eyebrow: 'Project JSON document',
+    };
+    const htmlPath = path.join(__dirname, '..', 'json-viewer.html');
+    const preloadPath = path.join(__dirname, '..', 'json-viewer-preload.js');
+    if (typeof workspaceHostManager?.openViewerTab === 'function') {
+      const tabInfo = await workspaceHostManager.openViewerTab({
+        sender: event?.sender,
+        kind: 'json',
+        filePath: safeFilePath,
+        title: fileName,
+        webPreferences: createSecureWebPreferences({ preload: preloadPath }),
+        htmlPath,
+        channel: 'json-viewer:data',
+        payload,
+      });
+      if (tabInfo) {
+        return {
+          success: true,
+          openedInTab: true,
+          reused: Boolean(tabInfo.reused),
+          documentId: tabInfo.documentId,
+          contextId: tabInfo.contextId,
+          workspaceId: tabInfo.workspaceId,
+          filePath: safeFilePath,
+          fileName,
+        };
+      }
+    }
+    await openViewerWindowFallback({
+      htmlPath,
+      preloadPath,
+      title: `${fileName} — JSON Viewer`,
+      channel: 'json-viewer:data',
+      payload,
+      width: 1100,
+      height: 780,
+    });
+    return { success: true, openedInTab: false, reused: false, filePath: safeFilePath, fileName };
+  };
+
+  const openTextOrTableProjectFile = async (event, safeFilePath, descriptor) => {
+    const handle = await fs.promises.open(safeFilePath, 'r');
+    let stat;
+    let bytesRead = 0;
+    let sample;
+    try {
+      stat = await handle.stat();
+      if (!stat.isFile()) throw new Error('Expected a regular file');
+      const toRead = Math.min(stat.size, MAX_TEXT_VIEWER_BYTES);
+      const buffer = Buffer.alloc(toRead);
+      const readRes = await handle.read(buffer, 0, toRead, 0);
+      bytesRead = readRes.bytesRead;
+      sample = buffer.subarray(0, bytesRead);
+    } finally {
+      await handle.close();
+    }
+
+    const truncated = stat.size > bytesRead;
+    const content = new TextDecoder('utf-8', { fatal: false }).decode(sample, { stream: truncated });
+    const fileName = path.basename(safeFilePath);
+    const isTable = descriptor.target === 'table';
+    const payload = {
+      mode: isTable ? 'table' : 'text',
+      content,
+      fileName,
+      filePath: safeFilePath,
+      extension: descriptor.extension || path.extname(safeFilePath).toLowerCase(),
+      delimiter: descriptor.delimiter || '',
+      size: stat.size,
+      displayedBytes: bytesRead,
+      truncated,
+      title: fileName,
+    };
+    const htmlPath = path.join(__dirname, '..', 'text-viewer.html');
+    const preloadPath = path.join(__dirname, '..', 'text-viewer-preload.js');
+    if (typeof workspaceHostManager?.openViewerTab === 'function') {
+      const tabInfo = await workspaceHostManager.openViewerTab({
+        sender: event?.sender,
+        kind: isTable ? 'table' : 'text',
+        filePath: safeFilePath,
+        title: fileName,
+        webPreferences: createSecureWebPreferences({ preload: preloadPath }),
+        htmlPath,
+        channel: 'text-viewer:data',
+        payload,
+      });
+      if (tabInfo) {
+        return {
+          success: true,
+          openedInTab: true,
+          reused: Boolean(tabInfo.reused),
+          documentId: tabInfo.documentId,
+          contextId: tabInfo.contextId,
+          workspaceId: tabInfo.workspaceId,
+          filePath: safeFilePath,
+          fileName,
+        };
+      }
+    }
+    await openViewerWindowFallback({
+      htmlPath,
+      preloadPath,
+      title: `${fileName} — ${isTable ? 'Table Viewer' : 'Text Viewer'}`,
+      channel: 'text-viewer:data',
+      payload,
+    });
+    return { success: true, openedInTab: false, reused: false, filePath: safeFilePath, fileName };
+  };
+
+  // Adaptive project file opener: routes each file type to the matching viewer or OS handler
+  ipcMain.handle('openProjectFile', async (event, filePath, options = {}) => {
+    try {
+      const safeFilePath = assertAllowedFileAccess(app, filePath, {
+        operation: 'open project file',
+        mustExist: true,
+      });
+      const descriptor = classifyProjectFileOpen(safeFilePath, options);
+      let result;
+      switch (descriptor.target) {
+        case 'genome': {
+          const genomeOpts = descriptor.openPlasmidView ? { ...options, openPlasmidView: true } : options;
+          result = await openFileInNewGenomeTab(safeFilePath, genomeOpts);
+          break;
+        }
+        case 'genome-track':
+          result = await openFileInActiveOrNewGenomeTab(safeFilePath, options);
+          break;
+        case 'markdown':
+          result = await openMarkdownProjectFile(event, safeFilePath);
+          break;
+        case 'svg':
+        case 'image':
+          result = await openSvgOrImageProjectFile(event, safeFilePath, descriptor);
+          break;
+        case 'json':
+          result = await openJsonProjectFile(event, safeFilePath);
+          break;
+        case 'table':
+        case 'text':
+          result = await openTextOrTableProjectFile(event, safeFilePath, descriptor);
+          break;
+        case 'external':
+        default: {
+          const openError = await shell.openPath(safeFilePath);
+          if (openError) throw new Error(openError);
+          result = {
+            success: true,
+            openedExternally: true,
+            filePath: safeFilePath,
+            fileName: path.basename(safeFilePath),
+          };
+          break;
+        }
+      }
+      return {
+        ...result,
+        target: descriptor.target,
+        viewer: descriptor.viewer,
+        viewerName: descriptor.viewerName,
+      };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Allow the built-in SVG Viewer to export a rendered PNG via native Save dialog
+  ipcMain.handle('svg-viewer:export-png', async (event, payload = {}) => {
+    try {
+      if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'svg-viewer.html'))) {
+        throw new Error('Only the SVG Viewer may export PNG snapshots');
+      }
+      const dataUrl = typeof payload?.dataUrl === 'string' ? payload.dataUrl : '';
+      const prefix = 'data:image/png;base64,';
+      if (!dataUrl.startsWith(prefix)) {
+        throw new Error('Invalid PNG payload');
+      }
+      const rawName = typeof payload?.defaultName === 'string' ? path.basename(payload.defaultName) : 'export.png';
+      const defaultPath = rawName.toLowerCase().endsWith('.png') ? rawName : `${rawName}.png`;
+      const { canceled, filePath: targetPath } = await dialog.showSaveDialog({
+        title: 'Export PNG',
+        defaultPath,
+        filters: [{ name: 'PNG Image', extensions: ['png'] }],
+      });
+      if (canceled || !targetPath) {
+        return { success: false, canceled: true };
+      }
+      const pngBuffer = Buffer.from(dataUrl.slice(prefix.length), 'base64');
+      await fs.promises.writeFile(targetPath, pngBuffer);
+      rememberApprovedPath(targetPath);
+      return { success: true, filePath: targetPath, fileName: path.basename(targetPath) };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
 
   // Handle opening file in main window
   ipcMain.handle('openFileInMainWindow', async (event, filePath, options = {}) => {
@@ -1605,6 +1984,14 @@ function registerProjectIpcHandlers(deps) {
       try {
         const stat = await handle.stat();
         if (!stat.isFile()) throw new Error('Select a regular file to preview');
+        const descriptor = classifyProjectFileOpen(source);
+        let imageDataUrl;
+        let mimeType;
+        if ((descriptor.target === 'svg' || descriptor.target === 'image') && stat.size <= MAX_PREVIEW_IMAGE_BYTES) {
+          const fullBuffer = await fs.promises.readFile(source);
+          mimeType = descriptor.mimeType || 'image/svg+xml';
+          imageDataUrl = `data:${mimeType};base64,${fullBuffer.toString('base64')}`;
+        }
         const buffer = Buffer.alloc(4096);
         const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
         const truncated = stat.size > bytesRead;
@@ -1617,7 +2004,14 @@ function registerProjectIpcHandlers(deps) {
             // Non-UTF-8 files get a metadata-only preview.
           }
         }
-        return { success: true, size: stat.size, truncated, binary: text === undefined, text };
+        return {
+          success: true,
+          size: stat.size,
+          truncated,
+          binary: text === undefined,
+          text,
+          ...(imageDataUrl ? { imageDataUrl, mimeType } : {}),
+        };
       } finally {
         await handle.close();
       }

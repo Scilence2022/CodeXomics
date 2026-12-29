@@ -466,8 +466,16 @@
       elements.rawOutput.replaceChildren();
 
       const title = payload.title || payload.fileName || 'DGR research report';
+      const eyebrowEl = document.querySelector('.eyebrow');
+      if (eyebrowEl && payload.eyebrow) {
+        eyebrowEl.textContent = payload.eyebrow;
+      }
       elements.reportTitle.textContent = title;
-      message(document.querySelector('title'), '{{title}} — DGR JSON Viewer', { title });
+      message(
+        document.querySelector('title'),
+        payload.eyebrow ? '{{title}} — JSON Viewer' : '{{title}} — DGR JSON Viewer',
+        { title }
+      );
       elements.fileMetadata.replaceChildren();
       addMetadataItem(payload.fileName || 'Archived JSON');
       addMetadataItem(formatBytes(payload.size));

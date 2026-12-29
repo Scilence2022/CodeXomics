@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
+    <title data-i18n-copy>SVG Viewer</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
+    <link rel="stylesheet" href="svg-viewer.css" />
+    <script src="svg-viewer.js" defer></script>
+  </head>
+  <body>
+    <div id="loadingState" class="center-state" role="status" aria-live="polite">
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <p data-i18n-copy>Loading graphic…</p>
+    </div>
+
+    <div id="errorState" class="center-state error-state" role="alert" hidden>
+      <h1 data-i18n-copy>Unable to display this file</h1>
+      <p id="errorMessage"></p>
+    </div>
+
+    <div id="appShell" class="app-shell" hidden>
+      <header class="app-header">
+        <div class="title-block">
+          <p id="eyebrowLabel" class="eyebrow" data-i18n-copy>SVG Vector Graphic</p>
+          <h1 id="viewerTitle">Untitled</h1>
+          <div id="fileMetadata" class="file-metadata" aria-label="File metadata"></div>
+        </div>
+
+        <div class="header-actions">
+          <div id="viewSwitcher" class="segmented-group" role="tablist" aria-label="Viewer mode">
+            <button
+              id="previewTabBtn"
+              class="seg-btn active"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="previewPane"
+              data-i18n-copy
+            >
+              Preview
+            </button>
+            <button
+              id="sourceTabBtn"
+              class="seg-btn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="sourcePane"
+              data-i18n-copy
+            >
+              Source
+            </button>
+          </div>
+
+          <div id="zoomControls" class="control-group" aria-label="Zoom controls">
+            <button id="zoomOutBtn" class="tool-btn" type="button" title="Zoom Out (-)" aria-label="Zoom Out">−</button>
+            <span id="zoomDisplay" class="zoom-display" aria-live="polite">100%</span>
+            <button id="zoomInBtn" class="tool-btn" type="button" title="Zoom In (+)" aria-label="Zoom In">+</button>
+            <button id="fitBtn" class="tool-btn" type="button" title="Fit to Window (F)" data-i18n-copy>Fit</button>
+            <button id="actualSizeBtn" class="tool-btn" type="button" title="Actual Size (1)">100%</button>
+          </div>
+
+          <div id="bgControls" class="segmented-group" role="group" aria-label="Canvas background">
+            <button id="bgCheckerBtn" class="seg-btn active" type="button" data-bg="checker" title="Checkerboard" data-i18n-copy>
+              Grid
+            </button>
+            <button id="bgLightBtn" class="seg-btn" type="button" data-bg="light" title="Light background" data-i18n-copy>
+              Light
+            </button>
+            <button id="bgDarkBtn" class="seg-btn" type="button" data-bg="dark" title="Dark background" data-i18n-copy>
+              Dark
+            </button>
+          </div>
+
+          <button id="exportPngBtn" class="tool-btn accent" type="button" data-i18n-copy>Export PNG</button>
+          <button id="revealBtn" class="tool-btn" type="button" title="Reveal in File Manager" data-i18n-copy>
+            Reveal
+          </button>
+          <button id="externalBtn" class="tool-btn" type="button" title="Open with Default App" data-i18n-copy>
+            External
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section
+          id="previewPane"
+          class="preview-pane bg-checker"
+          role="tabpanel"
+          aria-labelledby="previewTabBtn"
+          tabindex="0"
+        >
+          <div id="canvasStage" class="canvas-stage">
+            <img id="graphicImage" class="graphic-image" alt="Graphic preview" draggable="false" />
+          </div>
+          <div id="statusToast" class="status-toast" role="status" aria-live="polite" hidden></div>
+        </section>
+
+        <section
+          id="sourcePane"
+          class="source-pane"
+          role="tabpanel"
+          aria-labelledby="sourceTabBtn"
+          hidden
+        >
+          <div class="source-toolbar">
+            <span id="sourceStats" class="source-stats"></span>
+            <div class="source-actions">
+              <label class="wrap-toggle">
+                <input id="sourceWrapCheckbox" type="checkbox" />
+                <span data-i18n-copy>Wrap lines</span>
+              </label>
+              <button id="copySourceBtn" class="tool-btn" type="button" data-i18n-copy>Copy SVG</button>
+            </div>
+          </div>
+          <pre id="sourceCode" class="source-code" tabindex="0"></pre>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
