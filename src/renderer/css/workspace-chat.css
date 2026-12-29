@@ -1732,6 +1732,12 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   cursor: default;
 }
 
+.protocol-chip small {
+  flex-shrink: 0;
+  color: var(--protocol-accent);
+  font-weight: 600;
+}
+
 .protocol-chip.invalid {
   --protocol-accent: var(--danger-color, #dc2626);
   border: 1px solid var(--protocol-accent);

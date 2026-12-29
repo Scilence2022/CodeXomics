@@ -6199,6 +6199,10 @@ class ChatManager {
       if (turnTarget && typeof turnTarget === 'object') turnTarget.originalMessage = message;
       this.activeTurnTarget = turnTarget;
       if (!turnTarget?.collaboration && this.isWorkspaceChatMode()) {
+        if (turnTarget && this.protocolReferences?.forTurn && !this.isBenchmarkMode?.()) {
+          turnTarget.projectProtocols = await this.protocolReferences.forTurn();
+          this.throwIfConversationAborted(requestAbortController);
+        }
         const messageRecord = this.getActiveHistoryMessage();
         if (messageRecord) {
           messageRecord.scope = {

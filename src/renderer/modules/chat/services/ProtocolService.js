@@ -424,6 +424,33 @@ class ProtocolService {
     };
   }
 
+  // Resolve catalog preferences independently per category. Keep tied records
+  // together so a project manifest's insertion order cannot decide a preference.
+  workspacePreferences() {
+    const chat = this.chatManager;
+    const projects = chat?.activeTurnTarget?.projectProtocols;
+    if (!Array.isArray(projects) || chat.isBenchmarkMode?.()) return null;
+    const catalog = this.snapshot?.protocolsById || {};
+    const groups = new Map();
+    const ranks = new Map();
+    const add = (id, source, rank) => {
+      if (ranks.has(id) || !Object.hasOwn(catalog, id)) return;
+      const { category, name, version } = catalog[id];
+      ranks.set(id, rank);
+      if (!groups.has(category)) groups.set(category, { category, source, candidates: [] });
+      const group = groups.get(category);
+      if (group.source === source) group.candidates.push({ id, name, version });
+    };
+    for (const id of chat.activeTurnProtocolReferences || []) add(id, 'message', 3);
+    for (const { id, source, version } of projects) {
+      const item = catalog[id];
+      if (item && item.source === source && item.version === version) add(id, 'project', 2);
+    }
+    for (const id of Object.values(this.getActiveProtocolSelection().protocols)) add(id, 'lab', 1);
+    const preferred = [...groups.values()];
+    return { groups: preferred, ranks, hasOverrides: preferred.some(group => group.source !== 'lab') };
+  }
+
   /**
    * Compact, low-token prompt hint advertising the user's active Lab Protocol Preset.
    * Suppressed during benchmark runs to avoid changing benchmark prompt baselines.
@@ -431,6 +458,10 @@ class ProtocolService {
   getProtocolsContextForPrompt() {
     if (this.chatManager?.isBenchmarkMode?.()) return '';
     if (!this.snapshot?.protocols?.length) return '';
+    if (this.workspacePreferences()?.hasOverrides) {
+      return '\nUse the current message’s protocol preferences by category. Message references take precedence ' +
+        'over project links, then lab defaults. Ask for clarification if several project records match equally.\n';
+    }
 
     const active = this.getActiveProtocolSelection();
     const byId = this.snapshot.protocolsById || {};
@@ -484,6 +515,10 @@ class ProtocolService {
     }
 
     const active = this.getActiveProtocolSelection();
+    const preferences = this.workspacePreferences();
+    if (preferences) {
+      list = [...list].sort((a, b) => (preferences.ranks.get(b.id) || 0) - (preferences.ranks.get(a.id) || 0));
+    }
     return {
       success: true,
       count: list.length,

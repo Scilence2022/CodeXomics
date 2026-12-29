@@ -245,7 +245,12 @@ class WorkspaceProtocolReferences {
       remove.setAttribute('aria-label', this.copy('Remove protocol reference') + ' ' + ref.name);
       chip.title = valid ? label : this.copy('Protocol changed or missing. Remove and reselect it.');
       chip.classList.toggle('invalid', !valid);
-      chip.append(this.icon(valid ? 'flask' : 'exclamation-triangle'), this.element('span', '', label), remove);
+      chip.append(
+        this.icon(valid ? 'flask' : 'exclamation-triangle'),
+        this.element('small', '', this.copy('This message')),
+        this.element('span', '', label),
+        remove
+      );
       this.bar.append(chip);
     }
   }
@@ -310,6 +315,48 @@ class WorkspaceProtocolReferences {
     return this.chat.configManager?.config?.chat?.workspaceProjects || [];
   }
 
+  syncProjects(force = false) {
+    const ids = this.projects().map(p => p?.id).filter(Boolean);
+    const key = JSON.stringify(ids);
+    if (!force && key === this.projectKey) return this.projectLoad;
+    if (key !== this.projectKey) {
+      this.projectRefs = [];
+      this.projectKey = key;
+      if (this.results) this.filter();
+    }
+    const load = window.ipcRenderer
+      .invoke('workspace-chat:project-protocols', ids)
+      .catch(error => {
+        console.warn('[Workspace AI] Could not refresh project protocols:', error.message);
+        return [];
+      })
+      .then(refs => {
+        if (this.projectLoad !== load) return this.projectLoad;
+        this.projectRefs = Array.isArray(refs) ? refs : [];
+        if (this.results) this.filter();
+        return this.projectRefs;
+      });
+    this.projectLoad = load;
+    return load;
+  }
+
+  projectProtocolIds() {
+    if (!this.projectRefs?.length) return new Set();
+    return window.ProtocolSchema.matchingProjectProtocolIds(this.registry.snapshot, this.projectRefs);
+  }
+
+  async forTurn() {
+    if (this.chat.isBenchmarkMode?.() || !this.projects().length) return [];
+    const load = this.syncProjects();
+    const key = this.projectKey;
+    await Promise.all([this.registry.ensureSnapshot(), load]);
+    if (key !== this.projectKey) return [];
+    return [...this.projectProtocolIds()].map(id => {
+      const { version, source } = this.lookup(id);
+      return { id, version, source };
+    });
+  }
+
   async loadFiles() {
     const results = this.results;
     const projects = this.projects();
@@ -368,6 +415,9 @@ class WorkspaceProtocolReferences {
   filter() {
     const words = (this.mention?.query ?? this.search.value).trim().toLowerCase().split(/\s+/);
     const favorites = new Set(this.registry.getFavoriteIds());
+    const project = this.projectProtocolIds();
+    const lab = new Set(Object.values(this.registry.getActiveProtocolSelection?.().protocols || {}));
+    const rank = id => (project.has(id) ? 2 : lab.has(id) ? 1 : 0);
     const protocols = this.mode === 'file' || this.loadingFiles ? [] : this.registry.snapshot?.protocols || [];
     const items = protocols
       .filter(p => {
@@ -385,7 +435,7 @@ class WorkspaceProtocolReferences {
           .toLowerCase();
         return !this.draft.has(p.id) && words.every(word => text.includes(word));
       })
-      .sort((a, b) => Number(favorites.has(b.id)) - Number(favorites.has(a.id)));
+      .sort((a, b) => rank(b.id) - rank(a.id) || Number(favorites.has(b.id)) - Number(favorites.has(a.id)));
     this.results.replaceChildren();
     const attached = new Set(this.chat.pendingAttachments?.map(item => item.projectFile?.key));
     const files = this.files.filter(file => {
@@ -421,7 +471,10 @@ class WorkspaceProtocolReferences {
       row.tabIndex = -1;
       row.setAttribute('role', 'option');
       row.title = item.name + ' · ' + item.id;
-      row.append(this.icon(favorites.has(item.id) ? 'star' : 'flask'), this.label(item));
+      const badges = [];
+      if (project.has(item.id)) badges.push(this.copy('Project linked'));
+      if (lab.has(item.id)) badges.push(this.copy('Lab Default'));
+      row.append(this.icon(favorites.has(item.id) ? 'star' : 'flask'), this.label(item, badges));
       this.results.append(row);
     });
     if (!items.length && !files.length && !this.fileStatus) {
@@ -468,12 +521,12 @@ class WorkspaceProtocolReferences {
     return true;
   }
 
-  label(item) {
+  label(item, badges = []) {
     const label = this.element('span', 'protocol-label');
     const origin = this.copy(item.source === 'user' ? 'Custom' : 'Built-in');
     label.append(
       this.element('span', '', item.name),
-      this.element('small', '', [origin, item.vendor, 'v' + item.version].filter(Boolean).join(' · '))
+      this.element('small', '', [...badges, origin, item.vendor, 'v' + item.version].filter(Boolean).join(' · '))
     );
     return label;
   }

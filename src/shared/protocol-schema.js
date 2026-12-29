@@ -123,6 +123,16 @@ function isSafeProtocolId(id) {
   return typeof id === 'string' && id.length >= 2 && id.length <= 80 && /^[a-z0-9][a-z0-9_-]*$/.test(id);
 }
 
+function matchingProjectProtocolIds(snapshot, refs) {
+  const ids = new Set();
+  for (const ref of Array.isArray(refs) ? refs : []) {
+    if (!isSafeProtocolId(ref?.id)) continue;
+    const item = snapshot?.protocolsById?.[ref.id];
+    if (item && item.version === ref.version && item.source === ref.source) ids.add(ref.id);
+  }
+  return ids;
+}
+
 function normalizeProtocolId(rawValue) {
   if (typeof rawValue !== 'string') return null;
   const normalized = rawValue
@@ -292,6 +302,7 @@ const protocolSchemaExports = {
   VALID_CATEGORIES,
   BUILTIN_PRESETS,
   isSafeProtocolId,
+  matchingProjectProtocolIds,
   normalizeProtocolId,
   validateProtocolDefinition,
   summarizeProtocol,

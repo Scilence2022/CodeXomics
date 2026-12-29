@@ -436,6 +436,13 @@ button {
   font-weight: 600;
 }
 
+.pm-pill-project {
+  background: var(--pm-accent-soft);
+  border-color: var(--pm-accent-border);
+  color: var(--pm-accent);
+  font-weight: 600;
+}
+
 .pm-pill-custom {
   background: var(--pm-warning-soft);
   border-color: color-mix(in srgb, var(--pm-warning) 40%, var(--pm-border));
