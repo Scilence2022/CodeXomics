@@ -278,6 +278,7 @@
 
 /* Keep action prominence independent of the palette used for tracks and status. */
 :root[data-ui-style] {
+  --icon-btn-size-md: 26px;
   --button-toolbar-bg: var(--chrome-control);
   --button-toolbar-hover: var(--chrome-control-hover);
   --button-toolbar-fg: var(--chrome-text);
@@ -288,8 +289,8 @@
 /* The header uses stroked symbols at a consistent optical size. */
 .header-symbol {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-svg-md);
+  height: var(--icon-size-svg-md);
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -686,20 +687,25 @@
 
 /* Dense genome controls keep the data canvas available when Chat is docked. */
 [data-ui-style] #genomeToolbar.genome-toolbar-icons-only .genome-toolbar-button {
-  min-width: 26px;
-  width: 26px;
-  min-height: 26px;
+  min-width: var(--icon-btn-size-md);
+  width: var(--icon-btn-size-md);
+  min-height: var(--icon-btn-size-md);
+  height: var(--icon-btn-size-md);
   padding-inline: 0;
 }
 
 [data-ui-style] #genomeToolbar .toolbar-section :is(.btn, .select) {
   font-size: 12px;
-  height: 27px;
+  height: var(--icon-btn-size-md);
   padding-block: 0;
 }
 
 [data-ui-style] #genomeToolbar .toolbar-section .btn {
   padding-inline: 6px;
+}
+
+[data-ui-style] #genomeToolbar :is(.toolbar-navigation-section, .toolbar-zoom-section) .btn {
+  padding-inline: 0;
 }
 
 [data-ui-style]:not([data-ui-style='macos']) .header:not(.collapsed) {
@@ -779,6 +785,9 @@
   }
   [data-ui-style] .header button.btn {
     padding-inline: 6px;
+  }
+  [data-ui-style] .header :is(.header-right > .btn, #advancedSearchBtn) {
+    padding-inline: 0;
   }
 }
 

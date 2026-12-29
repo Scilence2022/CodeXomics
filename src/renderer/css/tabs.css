@@ -293,7 +293,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: var(--icon-size-xs);
   color: #666;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -337,7 +337,8 @@
 }
 
 .new-view-button i {
-  font-size: 14px;
+  font-size: var(--icon-size-sm);
+  line-height: 1;
   color: #666;
 }
 
@@ -367,7 +368,8 @@
 }
 
 .view-settings-button i {
-  font-size: 12px;
+  font-size: var(--icon-size-sm);
+  line-height: 1;
   color: #666;
 }
 
@@ -397,7 +399,8 @@
 }
 
 .banner-toggle-button i {
-  font-size: 12px;
+  font-size: var(--icon-size-sm);
+  line-height: 1;
   color: #666;
   transition: transform 0.3s ease;
 }

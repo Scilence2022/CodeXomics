@@ -14,6 +14,11 @@
     <style>
       :root {
         --titlebar-height: 38px;
+        --icon-size-caret: 10px;
+        --icon-size-sm: 13px;
+        --icon-size-md: 14px;
+        --icon-size-svg-md: 15px;
+        --icon-btn-size-md: 26px;
         --primary-color: #3b82f6;
         --bg-primary: #ffffff;
         --bg-secondary: #f8fafc;
@@ -207,8 +212,9 @@
       }
 
       .workspace-tab-icon {
-        flex: 0 0 18px;
-        width: 18px;
+        flex: 0 0 16px;
+        width: 16px;
+        height: 16px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -216,7 +222,8 @@
         fill: currentColor;
         --fa-primary-color: currentColor;
         --fa-secondary-color: currentColor;
-        font-size: 14px;
+        font-size: var(--icon-size-md);
+        line-height: 1;
       }
 
       :root[data-ui-style='macos'] .workspace-tab:not(.active) .workspace-tab-icon {
@@ -367,8 +374,8 @@
       }
 
       .workspace-plus-icon {
-        width: 12px;
-        height: 12px;
+        width: var(--icon-size-sm);
+        height: var(--icon-size-sm);
         fill: none;
         stroke: currentColor;
         stroke-width: 1.65;
@@ -376,8 +383,8 @@
       }
 
       .workspace-chevron-icon {
-        width: 9px;
-        height: 9px;
+        width: var(--icon-size-caret);
+        height: var(--icon-size-caret);
         fill: none;
         stroke: currentColor;
         stroke-width: 1.5;
@@ -386,11 +393,11 @@
       }
 
       #workspaceMenuButton {
-        width: 26px;
-        height: 26px;
+        width: var(--icon-btn-size-md);
+        height: var(--icon-btn-size-md);
         background: transparent;
         border: 0;
-        font-size: 13px;
+        font-size: var(--icon-size-md);
         color: var(--tab-muted);
       }
 
@@ -405,18 +412,28 @@
       #workspaceChatToggleButton,
       #workspaceDevToolsToggleButton {
         position: relative;
-        width: 26px;
-        height: 26px;
+        width: var(--icon-btn-size-md);
+        height: var(--icon-btn-size-md);
         padding: 0;
         border-radius: 6px;
         background: transparent;
         border: 0;
-        font-size: 13.5px;
+        font-size: var(--icon-size-md);
+        line-height: 1;
         color: var(--tab-muted);
       }
 
-      #referenceLibrary {
-        font-size: 12.5px;
+      #referenceLibrary > i,
+      #workspaceChatToggleButton > i,
+      #workspaceDevToolsToggleButton > i,
+      #workspaceMenuButton > i {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--icon-size-md);
+        height: var(--icon-size-md);
+        font-size: inherit;
+        line-height: 1;
       }
 
       #referenceLibrary:hover,
@@ -430,13 +447,31 @@
 
       /* Tabbed window with inward-gathering chevrons: distinct from the save (floppy disk) glyph. */
       .workspace-collect-icon {
-        width: 15px;
-        height: 15px;
+        width: var(--icon-size-svg-md);
+        height: var(--icon-size-svg-md);
+        display: block;
         fill: none;
         stroke: currentColor;
         stroke-width: 1.5;
         stroke-linecap: round;
         stroke-linejoin: round;
+      }
+
+      @media (max-width: 1280px) {
+        :root {
+          --icon-size-sm: 12.5px;
+          --icon-size-md: 13.5px;
+          --icon-size-svg-md: 14.5px;
+        }
+      }
+
+      @media (max-width: 960px) {
+        :root {
+          --icon-size-sm: 12px;
+          --icon-size-md: 13px;
+          --icon-size-svg-md: 14px;
+          --icon-btn-size-md: 24px;
+        }
       }
 
       #workspaceChatToggleButton.active,

@@ -187,7 +187,7 @@
 
 [data-ui-style='macos'] .app-title i {
   color: var(--primary-color);
-  font-size: 15px;
+  font-size: var(--icon-size-lg);
   text-shadow: none;
 }
 
@@ -208,7 +208,7 @@
 }
 
 [data-ui-style='macos'] .header-right > .btn {
-  min-width: 30px;
+  min-width: var(--header-control-height);
 }
 
 [data-ui-style='macos'] .header #blastBtn {
@@ -234,7 +234,7 @@
 }
 
 [data-ui-style='macos'] .header .dropdown-toggle .fa-chevron-down {
-  font-size: 9px;
+  font-size: var(--icon-size-caret);
   opacity: 0.72;
 }
 
@@ -325,8 +325,8 @@
 [data-ui-style='macos'] .new-view-button,
 [data-ui-style='macos'] .view-settings-button,
 [data-ui-style='macos'] .banner-toggle-button {
-  width: 26px;
-  height: 26px;
+  width: var(--icon-btn-size-md);
+  height: var(--icon-btn-size-md);
   border-radius: 6px;
   background: transparent;
   border: 1px solid transparent;
@@ -337,7 +337,8 @@
 [data-ui-style='macos'] .new-view-button i,
 [data-ui-style='macos'] .view-settings-button i,
 [data-ui-style='macos'] .banner-toggle-button i {
-  font-size: 12px;
+  font-size: var(--icon-size-sm);
+  line-height: 1;
   color: inherit;
 }
 
@@ -369,7 +370,7 @@
 }
 
 [data-ui-style='macos'] #chromosomeSelect.select {
-  height: 26px;
+  height: var(--icon-btn-size-md);
   max-width: 169px;
   padding: 0 22px 0 9px;
   font-size: 12px;
@@ -382,12 +383,12 @@
 
 [data-ui-style='macos'] .toolbar-navigation-section .btn,
 [data-ui-style='macos'] .toolbar-zoom-section .btn {
-  min-width: 24px;
-  height: 26px;
-  padding: 0 5px;
+  min-width: var(--icon-btn-size-md);
+  width: var(--icon-btn-size-md);
+  height: var(--icon-btn-size-md);
+  padding: 0;
   border-radius: 6px;
   color: #3a3a3c;
-  font-size: 11.5px;
 }
 
 [data-ui-style='macos'] .toolbar-navigation-section .btn:hover,
@@ -403,9 +404,9 @@
 }
 
 [data-ui-style='macos'] .btn.genome-toolbar-button {
-  min-width: 26px;
-  min-height: 26px;
-  height: 26px;
+  min-width: var(--icon-btn-size-md);
+  min-height: var(--icon-btn-size-md);
+  height: var(--icon-btn-size-md);
   padding: 0 6px;
   border-radius: 6px;
   font-size: 12px;
@@ -414,14 +415,15 @@
 
 [data-ui-style='macos']
   .genome-toolbar-icons-only
-  .genome-toolbar-button:not(:where(.sequence-controls:not(.genome-toolbar-icons-only) *)) {
-  width: 26px;
+  .genome-toolbar-button:not(.sequence-restriction-menu-btn):not(
+    :where(.sequence-controls:not(.genome-toolbar-icons-only) *)
+  ) {
+  width: var(--icon-btn-size-md);
   padding-inline: 0;
 }
 
 [data-ui-style='macos'] .genome-toolbar-button > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
   color: #48484a;
-  font-size: 12.5px;
 }
 
 [data-ui-style='macos'] .btn.genome-toolbar-button:hover:not(:disabled) {
@@ -456,8 +458,8 @@
 }
 
 [data-ui-style='macos'] #viewerLayouts svg {
-  width: 15px;
-  height: 15px;
+  width: var(--icon-size-svg-md);
+  height: var(--icon-size-svg-md);
 }
 
 [data-ui-style='macos'] .toolbar-section #toggleChatBtn {
@@ -749,8 +751,8 @@
 
 [data-ui-style='macos'] .chat-header .chat-btn,
 [data-ui-style='macos'] body.workspace-chat-body #chatHeader .chat-controls .chat-btn {
-  width: 26px;
-  height: 26px;
+  width: var(--icon-btn-size-md);
+  height: var(--icon-btn-size-md);
   border-radius: 6px;
   color: #54545a;
   background: transparent;
@@ -789,12 +791,23 @@
 }
 
 [data-ui-style='macos'] .workspace-project-select,
-[data-ui-style='macos'] .workspace-scope-summary-btn {
+[data-ui-style='macos'] .workspace-scope-summary-btn,
+[data-ui-style='macos'] .workspace-search-bar :is(select, button:not(:has(> i:only-child))) {
   height: 25px;
   font-size: 11.5px;
   border-radius: 6px;
   border-color: var(--macos-hairline-strong);
   box-shadow: var(--macos-control-shadow);
+}
+
+[data-ui-style='macos'] .workspace-search-bar button:has(> i:only-child) {
+  border-radius: 6px;
+  color: #54545a;
+}
+
+[data-ui-style='macos'] .workspace-search-bar button:has(> i:only-child):hover {
+  background: var(--macos-hover-tint);
+  color: var(--text-primary);
 }
 
 [data-ui-style='macos'] .workspace-project-select {
@@ -957,12 +970,13 @@
 }
 
 [data-ui-style='macos'] #llmChatPanel .chat-attach-btn {
-  width: 26px;
-  height: 26px;
+  width: var(--icon-btn-size-md);
+  height: var(--icon-btn-size-md);
   border-radius: 7px;
   border-color: var(--macos-hairline-strong);
   background: var(--macos-surface-elevated);
   color: #48484a;
+  font-size: var(--icon-size-md);
   box-shadow: var(--macos-control-shadow);
 }
 
@@ -972,9 +986,11 @@
   color: var(--text-primary);
 }
 
-[data-ui-style='macos'] #llmChatPanel #sendChatBtn {
-  width: 28px;
-  height: 28px;
+[data-ui-style='macos'] #llmChatPanel #sendChatBtn,
+[data-ui-style='macos'] #llmChatPanel #abortChatBtn {
+  width: calc(var(--icon-btn-size-md) + 2px);
+  height: calc(var(--icon-btn-size-md) + 2px);
+  font-size: var(--icon-size-md);
   border-radius: 8px;
 }
 

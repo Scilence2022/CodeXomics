@@ -962,8 +962,8 @@ body:has(#tracksSection[hidden]) .toolbar-section[data-control='tracks'] {
  * =================================================================== */
 
 .sidebar-rail {
-  width: 40px;
-  flex: 0 0 40px;
+  width: calc(var(--icon-btn-size-lg) + 8px);
+  flex: 0 0 calc(var(--icon-btn-size-lg) + 8px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1017,8 +1017,8 @@ body.no-genome-loaded #sidebarSplitter {
 
 .sidebar-rail-btn {
   position: relative;
-  width: 32px;
-  height: 32px;
+  width: var(--icon-btn-size-lg);
+  height: var(--icon-btn-size-lg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1027,11 +1027,21 @@ body.no-genome-loaded #sidebarSplitter {
   border-radius: var(--radius-sm, 6px);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 15px;
+  font-size: var(--icon-size-lg);
+  line-height: 1;
   cursor: pointer;
   transition:
     background-color 0.15s ease,
     color 0.15s ease;
+}
+
+.sidebar-rail-btn > i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
+  line-height: 1;
 }
 
 .sidebar-rail-btn:hover {
