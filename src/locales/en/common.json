@@ -383,5 +383,19 @@
     "toolCallsSuppressed": "State-changing calls withheld because the request did not authorize them: {{tools}}",
     "toolTargetBlocked": "A window target was missing or outside the current scope. No calls in this batch ran ({{count}} withheld).",
     "toolEarlierResults": "Earlier calls reported success ({{count}}). The request is incomplete. Rollback is unverified."
+  },
+  "projectFolders": {
+    "genomes": "Genomes",
+    "plasmids": "Plasmids",
+    "annotations": "Annotations",
+    "variants": "Variants",
+    "reads": "Reads",
+    "alignments": "Alignments",
+    "metadata": "Metadata",
+    "analysis": "Analysis",
+    "documents": "Documents",
+    "traces": "Traces",
+    "assays": "Assays",
+    "proteins": "Proteins"
   }
 }

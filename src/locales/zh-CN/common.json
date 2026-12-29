@@ -383,5 +383,19 @@
     "toolCallsSuppressed": "请求未授权以下操作，调用已拦截：{{tools}}",
     "toolTargetBlocked": "缺少窗口目标或目标超出当前范围。本批次未执行任何调用（已拦截 {{count}} 项）。",
     "toolEarlierResults": "先前调用报告成功（{{count}} 项）。请求未完成，且无法证明已回滚。"
+  },
+  "projectFolders": {
+    "genomes": "基因组",
+    "plasmids": "质粒",
+    "annotations": "注释",
+    "variants": "变异",
+    "reads": "测序读段",
+    "alignments": "比对",
+    "metadata": "元数据",
+    "analysis": "分析",
+    "documents": "文档",
+    "traces": "测序峰图",
+    "assays": "实验数据",
+    "proteins": "蛋白质"
   }
 }
