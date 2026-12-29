@@ -215,34 +215,24 @@ button {
 }
 
 .pm-splitter {
-  flex: 0 0 8px;
-  display: grid;
-  place-items: center;
+  flex: 0 0 1px;
   position: relative;
+  z-index: 1;
+  background: var(--panel-divider-color, color-mix(in srgb, var(--pm-border) 68%, var(--pm-text)));
   cursor: col-resize;
   touch-action: none;
   user-select: none;
 }
 
+/* Extend the drag target over both panes without widening the line. */
 .pm-splitter::before {
   content: '';
   position: absolute;
-  inset-block: 0;
-  width: 1px;
-  background: var(--pm-border);
+  inset: 0 -2px 0 -3px;
 }
 
-.pm-splitter::after {
-  content: '';
-  position: relative;
-  width: 3px;
-  height: 28px;
-  border-radius: 3px;
-  background: var(--pm-border-strong);
-}
-
-.pm-splitter:is(:hover, :focus-visible, .dragging)::before,
-.pm-splitter:is(:hover, :focus-visible, .dragging)::after {
+.pm-splitter:is(:hover, :focus-visible, .dragging) {
+  outline: none;
   background: var(--pm-accent);
 }
 
