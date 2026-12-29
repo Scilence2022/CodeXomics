@@ -10,6 +10,7 @@ const SUITE_FILES = ['BenchmarkEvaluatorBase.js', 'AutomaticSimpleSuite.js', 'Au
 const SUITE_CLASSES = ['AutomaticSimpleSuite', 'AutomaticComplexSuite'];
 
 const BUILTIN_TOOL_EXEMPTIONS = {
+  search_workspace: 'Requires interactive workspace source grants and is disabled during benchmarks.',
   get_working_directory: 'Requires host-specific Electron directory grants. Covered by workspace directory tests.',
   search_uniprot_database: 'Live remote database results vary. See interactive QA.',
   analyze_interpro_domains: 'Requires a remote job. See interactive QA.',

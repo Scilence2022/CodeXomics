@@ -1417,6 +1417,7 @@ class ChatManager {
       benchmarkMode,
       allowVisualTools: !benchmarkMode && this.isCurrentModelVisionCapable(),
       allowMemoryTools: !benchmarkMode && this._checkLongTermMemoryAvailable().ok,
+      workspaceSearchMode: workspaceMode && !benchmarkMode ? this.searchSession?.mode : null,
       allowKnowledgeTools: !benchmarkMode && this._checkKnowledgeBaseAvailable().ok,
     };
   }
@@ -1747,6 +1748,11 @@ class ChatManager {
     return result;
   }
 
+  async searchWorkspace(parameters = {}) {
+    if (!this.searchSession || this.isBenchmarkMode()) return { success: false, error: 'Search unavailable' };
+    return this.searchSession.run(parameters, this.activeTurnTarget?.turnId, this.conversationState.abortController?.signal);
+  }
+
   async kbSearch(parameters = {}) {
     const guard = this._checkKnowledgeBaseAvailable();
     if (!guard.ok) return { success: false, error: guard.error, memories: [] };
@@ -1793,11 +1799,11 @@ class ChatManager {
             ...filters,
             query,
             exactShortTerms: true,
-            searchMode: opts.searchMode,
+            searchMode: parameters.localLexical === true ? 'fts_entity' : opts.searchMode,
             embeddingConfig: opts.embeddingConfig,
           };
       const cache = this.conversationState?.knowledgeQueries;
-      const key = JSON.stringify([filters, query, request.entityType, request.entityValue, opts.searchMode]);
+      const key = JSON.stringify([filters, query, request.entityType, request.entityValue, request.searchMode]);
       if (cache?.has(key)) return cache.get(key);
       const fetchEntries = async () => {
         const result = entity
@@ -2298,6 +2304,7 @@ class ChatManager {
           : undefined;
       const state = await ipc.invoke('workspace-chat:begin-turn', {
         mode, windowIds, bindings, summaries, ...(origin && { origin }),
+        ...(this.searchSession && { searchMode: this.searchSession.mode, searchProject: this.searchSession.projectId }),
       });
       if (!state?.turnId || !state.targetIds?.length) {
         const error = new Error(state?.error || 'Could not pin genome scope for this turn.');
@@ -6265,6 +6272,7 @@ class ChatManager {
         protocolReferences: options.protocolReferences,
       });
       this.throwIfConversationAborted(requestAbortController);
+      if (this.searchSession && !this.isBenchmarkMode()) this.searchSession.instruct(conversationHistory);
       await this.displayAvailableToolsInThinking();
       console.log('Initial conversation history length:', conversationHistory.length);
 
@@ -6318,6 +6326,10 @@ class ChatManager {
       console.log('=== ChatManager.sendToLLM DEBUG END (RESPONSE RETURNED) ===');
       const activityStatus = { completed: 'success', failed: 'failed', cancelled: 'cancelled' }[outcome[0]] || 'warning';
       activity?.record('chat', activityStatus, turn);
+      if (finalResponse && this.searchSession?.log.length) {
+        if (toolExecutionState.terminationReason === 'final conversational response') return this.searchSession.finish(finalResponse);
+        return this.searchSession.formatCitations(finalResponse);
+      }
       return finalResponse || 'No final response was provided. Check the observed tool results and request status.';
     } catch (error) {
       const aborted = this.isAbortError(error);
@@ -10028,6 +10040,7 @@ ${coreTools}
       remember_memory: () => this.rememberMemory(parameters),
       recall_memory: () => this.recallMemory(parameters),
       forget_memory: () => this.forgetMemory(parameters),
+      search_workspace: () => this.searchWorkspace(parameters),
       kb_search: () => this.kbSearch(parameters),
       kb_get: () => this.kbGet(parameters),
       kb_upsert: () => this.kbUpsert(parameters),
@@ -11097,6 +11110,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   }
 
   resetChatDisplay({ showWelcome = false } = {}) {
+    this.workspaceSearch?.clear();
+    this.searchSession = null;
     this.recentSessionTools = [];
     this.runtimeReceipt = null;
     this.runtimeReceiptLedgers = new WeakMap();
@@ -13688,6 +13703,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
    */
   startConversation(source = 'unknown') {
     this.conversationState.isProcessing = true;
+    this.searchSession = this.workspaceSearch && !this.isBenchmarkMode() ? this.workspaceSearch.begin(this) : null;
     this.conversationState.knowledgeQueries = new Map();
     this.conversationState.aborted = false;
     this.conversationState.abortController = new AbortController();

@@ -324,6 +324,7 @@ class ToolExecutionService {
       'remember_memory',
       'forget_memory',
       'recall_memory',
+      'search_workspace',
       'kb_search',
       'kb_get',
       'kb_upsert',

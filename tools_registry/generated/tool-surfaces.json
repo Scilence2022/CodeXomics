@@ -1,12 +1,12 @@
 {
   "counts": {
-    "schemas": 274,
+    "schemas": 275,
     "categories": 20,
-    "mappings": 239,
-    "builtin": 234,
+    "mappings": 240,
+    "builtin": 235,
     "cli": 198,
     "mcp": 166,
-    "chatboxOnly": 36,
+    "chatboxOnly": 37,
     "agent": 3
   },
   "surfaces": {
@@ -412,6 +412,7 @@
       "remember_memory",
       "resume_benchmark",
       "run_action_safety_test",
+      "search_workspace",
       "start_benchmark",
       "stop_benchmark",
       "update_task"

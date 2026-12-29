@@ -533,6 +533,8 @@ class BuiltInToolsIntegration {
     });
 
     // System Tools - Project-Aware Knowledge Base (SQLite + FTS5 + Entities + Revisions)
+    this.builtInToolsMap.set('search_workspace', { method: 'searchWorkspace', category: 'system', type: 'built-in', priority: 2 });
+
     this.builtInToolsMap.set('kb_search', {
       method: 'kbSearch',
       category: 'system',

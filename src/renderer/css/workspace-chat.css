@@ -1725,3 +1725,41 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
 .protocol-card .protocol-open {
   flex: 1;
 }
+
+.workspace-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.workspace-search-bar span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.workspace-search-bar :is(select,button), .workspace-search-panel button {
+  color: inherit;
+  background: var(--bg-secondary, transparent);
+  border: 1px solid var(--border-color, #adb5bd);
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.workspace-search-panel {
+  width: min(470px, 90vw);
+  max-height: 80vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border-color, #adb5bd);
+  background: var(--bg-primary, white);
+  color: var(--text-primary, #212529);
+  border-radius: 12px;
+  padding: 16px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.workspace-search-panel::backdrop {background: #15253755;}
+.workspace-search-panel form button {float: right;}
+.workspace-search-panel .search-options {display:grid;grid-template-columns:1fr 1fr;margin-top:14px;}
+.workspace-search-panel summary {cursor:pointer;padding:6px 0;}

@@ -577,6 +577,7 @@ class WorkspaceChatHost {
     document.getElementById('workspaceScopeRefreshBtn')?.addEventListener('click', () => {
       this.refreshWorkspaceState();
     });
+    if (window.WorkspaceSearch) this.chatManager.workspaceSearch = new window.WorkspaceSearch(this);
     document.getElementById('workspaceKnowledgeBtn')?.addEventListener('click', () => this.openKnowledgeView());
     document
       .getElementById('workspaceExtractKnowledgeBtn')
