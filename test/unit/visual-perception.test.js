@@ -8,6 +8,10 @@ const ProviderModelCatalog = require('../../src/renderer/modules/llm/ProviderMod
 const ProviderTranscript = require('../../src/renderer/modules/llm/ProviderTranscript.js');
 const ConversationTranscriptService = require('../../src/renderer/modules/chat/services/ConversationTranscriptService.js');
 const VisualPerceptionService = require('../../src/renderer/modules/chat/services/VisualPerceptionService.js');
+const ChatManager = require('../../src/renderer/modules/ChatManager.js');
+const ToolExecutionService = require('../../src/renderer/modules/chat/services/ToolExecutionService.js');
+const Adapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
+const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
 const ToolCapabilityPolicy = require('../../src/renderer/modules/chat/services/ToolCapabilityPolicy.js');
 const ToolExecutionPolicy = require('../../src/renderer/modules/chat/services/ToolExecutionPolicy.js');
 const BuiltInToolsIntegration = require('../../tools_registry/builtin_tools_integration.js');
@@ -20,6 +24,24 @@ const SAMPLE_DATA_URL = `data:image/jpeg;base64,${SAMPLE_BASE64}`;
 
 describe('Phase 1 Visual Perception (observe_ui)', () => {
   describe('ProviderModelCatalog.supportsVision', () => {
+    it('recognizes Flash vision deployments without overriding advertised text-only endpoints', () => {
+      const supports = (model, provider = 'deepseek', config) =>
+        ProviderModelCatalog.supportsVision({}, provider, model, config);
+      expect(supports('deepseek-v4.1-flash-1214')).toBe(true);
+      expect(supports('deepseek-ai/DeepSeek-V4.1-Flash-1017', 'local')).toBe(true);
+      expect(supports('deepseek-flash')).toBe(true);
+      expect(supports('deepseek-v4-flash', 'deepseek', { baseUrl: 'https://api.deepseek.com/v1' })).toBe(true);
+      expect(supports('deepseek-v4-flash', 'deepseek', { baseUrl: 'https://example.invalid' })).toBe(false);
+      expect(supports('deepseek-v4-flash-0731')).toBe(false);
+      expect(supports('deepseek-v4-pro')).toBe(false);
+      const model = 'deepseek-v4.1-flash-1214';
+      const manager = {
+        providers: { deepseek: { modelVisionCapabilities: { [model]: false }, modelsFingerprint: 'current' } },
+        getProviderCredentialFingerprint: () => 'current',
+      };
+      expect(ProviderModelCatalog.supportsVision(manager, 'deepseek', model)).toBe(false);
+    });
+
     it('identifies vision-capable and text-only models across major providers', () => {
       const mockManager = {
         providers: {},
@@ -78,6 +100,67 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
   });
 
   describe('ConversationTranscriptService & ProviderTranscript multimodal tool results', () => {
+    it.each(['active', 'all'])('delivers preview pixels to the next DeepSeek request in %s scope', async mode => {
+      const id = 'document-preview';
+      const windows = [{ windowId: id, documentKind: 'svg', metadataOnly: true }];
+      if (mode === 'all') windows.push({ windowId: 'genome-1' }, { windowId: 'genome-2' });
+      const chat = Object.assign(Object.create(ChatManager.prototype), {
+        app: { __isWorkspaceChat: true },
+        services: {},
+        configManager: { get: (_key, fallback) => fallback },
+        activeTurnTarget: {
+          turnId: 'pinned',
+          activeWindowId: id,
+          previewDocumentId: id,
+          scope: { mode },
+          targetIds: windows.map(w => w.windowId),
+          windows,
+          documentContext: [{ id, kind: 'svg', metadataOnly: true }],
+        },
+        llmConfigManager: {
+          getRequestModelSelection: () => ({ providerKey: 'deepseek', model: 'deepseek-v4.1-flash-1214' }),
+          supportsVision: (provider, model) => ProviderModelCatalog.supportsVision({}, provider, model),
+        },
+      });
+      chat.services.execution = new ToolExecutionService(chat.app, chat);
+      const adapter = new Adapter(manifest, chat);
+      const context = chat.getToolAvailabilityContext();
+      const prompt = await adapter.generateDynamicSystemPrompt('can you see the picture?', context);
+      expect(prompt.toolsUsed).toContain('observe_ui');
+      const call = { tool_name: 'observe_ui', tool_call_id: 'call_p', parameters: {} };
+      expect(ToolExecutionService.workspaceTargetBlocks(chat, [call])).toBeNull();
+      expect(ToolExecutionService.isWindowTool('observe_ui', { windowId: 'genome-1' }, chat)).toBe(true);
+      const invoke = vi.fn().mockResolvedValue({ success: true, imageData: SAMPLE_BASE64, mimeType: 'image/jpeg' });
+      const original = window.ipcRenderer;
+      window.ipcRenderer = { invoke };
+      try {
+        const visual = chat.getVisualPerceptionService();
+        vi.spyOn(visual, 'compressObservationImage').mockResolvedValue({ dataUrl: SAMPLE_DATA_URL });
+        const result = await chat.executeToolByName('observe_ui', {});
+        expect(invoke).toHaveBeenCalledWith('workspace-chat:observe-preview', 'pinned');
+        expect(result.resolvedTarget).toBe('image_preview');
+        const transcript = chat.getTranscriptService();
+        const history = [transcript.createTurnStartMessage('can you see the picture?')];
+        expect(history[0].content).toContain('SVG viewer');
+        transcript.appendToolRoundToHistory(history, {
+          assistantText: '',
+          toolsToExecute: [call],
+          toolResults: [{ tool: 'observe_ui', tool_call_id: 'call_p', success: true, result, parameters: {} }],
+        });
+        const messages = ProviderTranscript.toOpenAICompatibleMessages({}, {}, 'deepseek', history);
+        expect(messages.at(-1).content[1].image_url.url).toBe(SAMPLE_DATA_URL);
+        expect(JSON.stringify(history)).not.toContain(SAMPLE_BASE64);
+        // An unsupported active document must never fall through to a
+        // different genome just because the turn includes All Open.
+        chat.activeTurnTarget.previewDocumentId = null;
+        windows[0].documentKind = 'project';
+        await expect(chat.executeToolByName('observe_ui', {})).rejects.toThrow('active tab');
+        expect(invoke).toHaveBeenCalledTimes(1);
+      } finally {
+        window.ipcRenderer = original;
+      }
+    });
+
     const createMockChat = () => ({
       sanitizeResultForLLM: res => {
         const copy = { ...res };

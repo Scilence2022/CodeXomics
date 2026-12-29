@@ -62,6 +62,8 @@ function handlers() {
 
 describe('workspace internal document privacy', () => {
   it.each([
+    'svg',
+    'image',
     'actions',
     'project',
     'knowledge',
@@ -80,6 +82,43 @@ describe('workspace internal document privacy', () => {
     expect(doc.webContents.getURL).not.toHaveBeenCalled();
     expect(doc.webContents.executeJavaScript).not.toHaveBeenCalled();
     expect(doc.webContents.session.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['svg', 'image'])('limits on-demand %s pixels to the pinned visible preview', async kind => {
+    const preview = document('preview', kind);
+    const other = document('other', 'project');
+    const workspace = host(35, [preview, other]);
+    const call = handlers();
+    preview.isVisible = () => true;
+    preview.webContents.mainFrame = { url: new URL('../../src/svg-viewer.html', import.meta.url).href };
+    const pixels = { width: 20, height: 10, imageData: 'synthetic' };
+    const capture = preview.webContents.executeJavaScript.mockResolvedValue(pixels);
+    const observe = id => call(workspace, 'workspace-chat:observe-preview', id);
+    const begin = scope => call(workspace, 'workspace-chat:begin-turn', scope);
+
+    const excluded = await begin({ mode: 'selected', windowIds: [other.contextId] });
+    expect((await observe(excluded.turnId)).success).toBe(false);
+    const turn = await begin({ mode: 'all' });
+    expect(turn.previewDocumentId).toBe(preview.contextId);
+    expect(JSON.stringify(turn)).not.toContain(secret);
+    expect((await call(workspace, 'read-document', { documentId: preview.contextId })).success).toBe(false);
+    expect(capture).not.toHaveBeenCalled();
+    expect(await observe(turn.turnId)).toMatchObject({ success: true, ...pixels });
+    expect(capture).toHaveBeenCalledWith('window.captureVisibleGraphic()');
+
+    capture.mockImplementationOnce(() => {
+      workspace.activeDocumentId = other.id;
+      return pixels;
+    });
+    expect(await observe(turn.turnId)).toMatchObject({ success: false });
+    expect((await observe(turn.turnId)).success).toBe(false);
+    expect(other.webContents.executeJavaScript).not.toHaveBeenCalled();
+    workspace.activeDocumentId = preview.id;
+    preview.webContents.mainFrame.url = 'https://example.invalid/svg-viewer.html';
+    expect((await observe(turn.turnId)).success).toBe(false);
+    expect(capture).toHaveBeenCalledTimes(2);
+    await call(workspace, 'workspace-chat:end-turn', turn.turnId);
+    expect((await observe(turn.turnId)).success).toBe(false);
   });
 
   it('allows citation excerpts but refuses a non-external citation navigation', async () => {

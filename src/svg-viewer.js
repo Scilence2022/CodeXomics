@@ -163,6 +163,36 @@
     });
   }
 
+  // Workspace Chat can request only the visible part of the decoded image.
+  // Draw synchronously so switching to Source cannot expose markup or paths.
+  window.captureVisibleGraphic = () => {
+    const { graphicImage: img, previewPane: pane } = elements;
+    if (elements.appShell.hidden || pane.hidden || !img.complete || !img.naturalWidth) return null;
+    const bounds = img.getBoundingClientRect();
+    const viewport = pane.getBoundingClientRect();
+    const x = Math.max(bounds.left, viewport.left);
+    const y = Math.max(bounds.top, viewport.top);
+    const width = Math.min(bounds.right, viewport.right) - x;
+    const height = Math.min(bounds.bottom, viewport.bottom) - y;
+    if (width < 1 || height < 1) return null;
+
+    const scale = Math.min(window.devicePixelRatio || 1, 1920 / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = getComputedStyle(pane).backgroundColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(canvas.width / width, canvas.height / height);
+    ctx.drawImage(img, bounds.left - x, bounds.top - y, bounds.width, bounds.height);
+    return {
+      width: canvas.width,
+      height: canvas.height,
+      imageData: canvas.toDataURL('image/jpeg', 0.92).split(',')[1],
+    };
+  };
+
   async function exportAsPng() {
     const img = elements.graphicImage;
     const w = state.naturalWidth || img.naturalWidth || 800;

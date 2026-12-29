@@ -1162,17 +1162,21 @@ class WorkspaceChatHost {
           verified: 'Cached context: verified result',
         }[status] || 'Not queried'
       );
-    const kindText = (kind, win) =>
-      this.scopeText(
-        kind === 'document' && win?.metadataOnly
-          ? 'Internal workbench (metadata only)'
-          : {
-              document: 'Read-only document',
-              summary: 'Read-only summary',
-              background: 'Read-only background',
-              genome: 'Genome tab',
-            }[kind] || 'Tab'
-      );
+    const kindText = (kind, win) => {
+      if (kind === 'document' && win?.metadataOnly) {
+        return this.scopeText(
+          ['svg', 'image'].includes(win.documentKind)
+            ? 'Vision models can inspect the active preview on request'
+            : 'Internal workbench (metadata only)'
+        );
+      }
+      return this.scopeText({
+        document: 'Read-only document',
+        summary: 'Read-only summary',
+        background: 'Read-only background',
+        genome: 'Genome tab',
+      }[kind] || 'Tab');
+    };
     const loadHeadless = document.getElementById('loadHeadlessGenomeBtn');
     if (loadHeadless) {
       const count = windows.filter(tab => tab.headlessGenome).length;

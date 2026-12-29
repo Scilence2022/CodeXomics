@@ -149,6 +149,7 @@ const allowedInvokeChannels = [
   'workspace-chat:analysis-runs:delete',
   'workspace-chat:analysis-runs:export',
   'workspace-chat:capture-summary',
+  'workspace-chat:observe-preview',
   'workspace-chat:begin-turn',
   'workspace-chat:adopt-turn-target',
   'workspace-chat:end-turn',

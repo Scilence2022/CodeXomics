@@ -126,6 +126,15 @@ class ProviderModelCatalog {
       return false;
     }
 
+    // DeepSeek V4.1 Flash accepts images, including dated deployments. Only
+    // the official endpoint redirects the original V4 Flash alias to it.
+    // https://api-docs.deepseek.com/guides/vision/
+    if (/^deepseek-(flash|v4\.1-flash(-\d{4})?)$/.test(id)) return true;
+    if (id === 'deepseek-v4-flash') {
+      return normalizedProvider === 'deepseek' &&
+        (!config?.baseUrl || /^https:\/\/api\.deepseek\.com(\/v1)?\/?$/i.test(config.baseUrl));
+    }
+
     // Anthropic: Claude 3+ and Claude 4+ all accept image inputs.
     if (normalizedProvider === 'anthropic' || /^claude-(3|4|opus-4|sonnet-4|haiku-4)/.test(id)) {
       return /^claude-(3|4|opus-4|sonnet-4|haiku-4)/.test(id);

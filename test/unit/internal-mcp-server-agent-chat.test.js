@@ -24,6 +24,45 @@ describe('InternalMCPServer agent chat routing', () => {
     delete window.chatManager;
   });
 
+  it('transports observation pixels only for a vision-enabled Workspace Chat and restores a private result', async () => {
+    const InternalMCPServer = require(modulePath);
+    const ChatManager = require('../../src/renderer/modules/ChatManager');
+    const image = { dataUrl: 'data:image/jpeg;base64,private-frame' };
+    const server = new InternalMCPServer();
+    server.initialize({
+      chatManager: {
+        executeToolByName: async () => Object.defineProperty(
+          { success: true, executionStatus: 'success', visionAttached: true },
+          '__codexomicsVisualObservation',
+          { value: image }
+        ),
+      },
+    });
+    const receive = ipcRenderer.on.mock.calls.find(([name]) => name === 'mcp-tool-call')[1];
+    const relay = async executionContext => {
+      await receive(null, { method: 'observeUi', toolName: 'observe_ui', requestId: 'frame', executionContext });
+      return structuredClone(ipcRenderer.send.mock.calls.at(-1)[1]);
+    };
+    expect(JSON.stringify(await relay({ source: 'mcp', workspaceVision: true }))).not.toContain('private-frame');
+    expect(JSON.stringify(await relay({ source: 'workspace-chat' }))).not.toContain('private-frame');
+
+    ipcRenderer.invoke = vi.fn((_channel, request) =>
+      relay({ source: 'workspace-chat', workspaceVision: request.requestImage })
+    );
+    const chat = Object.assign(Object.create(ChatManager.prototype), {
+      app: { __isWorkspaceChat: true },
+      activeTurnTarget: {
+        turnId: 'live', scope: { mode: 'active' }, windows: [{ windowId: 'w' }], targetIds: ['w'],
+      },
+      isCurrentModelVisionCapable: () => true,
+    });
+    const result = await chat.executeToolViaWorkspaceGateway('observe_ui');
+    expect(result.__codexomicsVisualObservation).toEqual(image);
+    expect(JSON.stringify(result)).not.toContain('private-frame');
+    chat.isCurrentModelVisionCapable = () => false;
+    await expect(chat.executeToolViaWorkspaceGateway('observe_ui')).rejects.toThrow('did not reach');
+  });
+
   it('routes codexomicsChat directly to processAgentPrompt', async () => {
     const InternalMCPServer = require(modulePath);
     const executeToolByName = vi.fn(async () => {
