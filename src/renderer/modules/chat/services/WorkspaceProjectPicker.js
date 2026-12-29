@@ -194,6 +194,7 @@ class WorkspaceProjectPicker {
 
   renderProjectBar() {
     const host = this.host;
+    host.chatManager?.protocolReferences?.syncProjects?.();
     const refs = host.conversation?.projects || [];
     const primaryId = refs[0]?.id || '';
     const primaryProject = primaryId ? this.projects.get(primaryId) : null;

@@ -13,6 +13,7 @@ class ProtocolManagerUI {
     this.api = typeof window !== 'undefined' ? window.electronAPI : null;
     this.Evaluator = typeof window !== 'undefined' ? window.ProtocolRecipeEvaluator : null;
     this.snapshot = null;
+    this.projectRefs = [];
     this.fullCache = new Map();
     this.prefs = {
       favoriteIds: [],
@@ -74,6 +75,14 @@ class ProtocolManagerUI {
   }
 
   bindEvents() {
+    if (this.inWorkspace) {
+      window.ipcRenderer?.on?.('workspace-chat:project-protocols-updated', (_event, refs) => {
+        this.setProjectRefs(refs);
+      });
+      window.addEventListener('focus', () => this.refreshProjectRefs());
+      this.refreshProjectRefs();
+    }
+
     document.getElementById('pmSidebarToggleBtn')?.addEventListener('click', () => {
       const ws = document.getElementById('pmWorkspace');
       const btn = document.getElementById('pmSidebarToggleBtn');
@@ -109,7 +118,7 @@ class ProtocolManagerUI {
       this.renderActiveSummary();
       this.renderList();
       if (this.selectedId && !this.isNewMode) this.renderDetail();
-      this.setStatus(`Activated preset: ${presetId}`);
+      this.setStatus(`Lab suite: ${presetId}`);
     });
 
     document.querySelectorAll('[data-detail-tab]').forEach(btn => {
@@ -191,6 +200,27 @@ class ProtocolManagerUI {
       if (opts?.tab) this.detailTab = opts.tab;
       this.renderAll();
     });
+  }
+
+  setProjectRefs(refs) {
+    this.projectRequest = null;
+    const next = Array.isArray(refs) ? refs : [];
+    if (JSON.stringify(next) === JSON.stringify(this.projectRefs)) return;
+    this.projectRefs = next;
+    // A binding update must leave unsaved edits in the detail pane intact.
+    if (this.snapshot) this.renderList();
+  }
+
+  async refreshProjectRefs() {
+    const request = Symbol();
+    this.projectRequest = request;
+    try {
+      const refs = await window.ipcRenderer.invoke('workspace-chat:project-protocols');
+      if (this.projectRequest === request) this.setProjectRefs(refs);
+    } catch (error) {
+      if (this.projectRequest === request) this.setProjectRefs([]);
+      console.warn('[Protocol Manager] Could not load project links:', error.message);
+    }
   }
 
   async loadPrefs() {
@@ -405,6 +435,7 @@ class ProtocolManagerUI {
 
     const favSet = new Set(this.prefs.favoriteIds || []);
     const activeIds = new Set(Object.values(this.getActiveProtocolMap()));
+    const projectIds = window.ProtocolSchema.matchingProjectProtocolIds(this.snapshot, this.projectRefs);
 
     container.innerHTML = list
       .map(p => {
@@ -425,7 +456,8 @@ class ProtocolManagerUI {
           <div class="pm-card-meta">
             <span class="pm-pill">${this.esc(p.vendor)}</span>
             ${p.catalogNumber ? `<span class="pm-pill">${this.esc(p.catalogNumber)}</span>` : ''}
-            ${isActive ? '<span class="pm-pill pm-pill-active"><i class="fas fa-check"></i> Active</span>' : ''}
+            ${projectIds.has(p.id) ? '<span class="pm-pill pm-pill-project"><i class="fas fa-folder" aria-hidden="true"></i> <span data-i18n-copy>Project linked</span></span>' : ''}
+            ${isActive ? '<span class="pm-pill pm-pill-active"><i class="fas fa-check" aria-hidden="true"></i> <span data-i18n-copy>Lab Default</span></span>' : ''}
             ${p.source === 'user' ? '<span class="pm-pill pm-pill-custom">Custom</span>' : ''}
             ${highlights}
           </div>
@@ -434,6 +466,7 @@ class ProtocolManagerUI {
       })
       .join('');
 
+    window.i18nManager?.updateDOM(container);
     container.querySelectorAll('[data-protocol-id]').forEach(card => {
       card.addEventListener('click', e => {
         if (e.target.closest('[data-star-id]')) return;
@@ -516,7 +549,7 @@ class ProtocolManagerUI {
     quick.innerHTML = `
       ${this.inWorkspace ? '<button type="button" class="pm-btn pm-btn-sm" id="pmAskAiBtn" data-i18n-copy-attrs="title" title="Reference this saved protocol in Workspace AI"><i class="fas fa-comment" aria-hidden="true"></i> <span data-i18n-copy>Ask AI</span></button>' : ''}
       <button type="button" class="pm-btn pm-btn-sm ${isActive ? '' : 'pm-btn-primary'}" id="pmUseInDesignBtn">
-        <i class="fas fa-check-circle"></i> ${isActive ? 'Active Default' : 'Set as Design Default'}
+        <i class="fas fa-check-circle"></i> <span data-i18n-copy>${isActive ? 'Lab Default' : 'Set as Lab Default'}</span>
       </button>
       <button type="button" class="pm-btn pm-btn-sm" id="pmForkBtn" title="Fork a customizable laboratory copy">
         <i class="fas fa-code-branch"></i> Fork
@@ -527,9 +560,9 @@ class ProtocolManagerUI {
       ${proto.source === 'user' ? '<button type="button" class="pm-btn pm-btn-sm pm-btn-danger" id="pmDeleteBtn" title="Delete custom protocol"><i class="fas fa-trash"></i></button>' : ''}
     `;
 
+    window.i18nManager?.updateDOM(quick);
     const ask = document.getElementById('pmAskAiBtn');
     if (ask) {
-      window.i18nManager?.updateDOM(ask);
       ask.addEventListener('click', () => this.updateWorkspaceProtocol(proto.id, 'ask'));
     }
     document.getElementById('pmUseInDesignBtn')?.addEventListener('click', async () => {
@@ -540,7 +573,7 @@ class ProtocolManagerUI {
       this.renderActiveSummary();
       this.renderList();
       this.renderDetail();
-      this.setStatus(`Assigned "${proto.name}" as active default for ${slot}.`);
+      this.setStatus(`Assigned "${proto.name}" as lab default for ${slot}.`);
     });
 
     document.getElementById('pmForkBtn')?.addEventListener('click', async () => {

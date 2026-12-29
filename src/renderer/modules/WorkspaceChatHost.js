@@ -2192,6 +2192,7 @@ class WorkspaceChatHost {
     });
 
     this.ipc.on('workspace-chat:projects-updated', () => {
+      this.chatManager?.protocolReferences?.syncProjects?.(true);
       this.projectPicker
         ?.refreshProjects()
         .then(() => {

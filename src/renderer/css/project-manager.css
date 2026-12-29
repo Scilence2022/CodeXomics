@@ -2306,6 +2306,12 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
   margin-right: auto;
   color: var(--pm-text-secondary);
 }
+#projectProtocolDialog .search + p {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--pm-text-secondary);
+}
 #projectProtocolOptions {
   margin-top: 12px;
   height: min(360px, 48vh);

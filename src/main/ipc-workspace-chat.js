@@ -13,6 +13,7 @@ const {
   touchRecentProject,
   getProjectGenomeEntries,
   getProjectFileEntries,
+  getProjectProtocolReferences,
 } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
 const { isSafeProtocolId } = require('../shared/protocol-schema');
@@ -449,6 +450,40 @@ function registerWorkspaceChatIpcHandlers({
   // A selection is UI-only. Keep it off the shared window inventory and turn snapshots.
   const protocolSelections = new WeakMap();
   const protocolDrafts = new WeakMap();
+  // Only the chat can set its project binding. A protocol tab can read
+  // the current result in its own workspace, including when opened later.
+  const projectProtocols = new WeakMap();
+  ipcMain.handle('workspace-chat:project-protocols', async (event, ids) => {
+    const host = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
+    if (!host) {
+      const doc = workspaceHostManager
+        .getToolDocuments()
+        .find(item => item.kind === 'protocol' && item.webContents === event.sender);
+      if (!doc || ids !== undefined || !isMainFrameAtFile(event, path.join(__dirname, '..', 'protocol-manager.html'))) {
+        return [];
+      }
+      return projectProtocols.get(doc.workspace.chatView?.webContents) || [];
+    }
+    if (
+      !isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'workspace-chat.html')) ||
+      !Array.isArray(ids) ||
+      !ids.every(id => typeof id === 'string' && id)
+    ) return [];
+    const pending = getProjectProtocolReferences(app.getPath('userData'), ids).catch(error => {
+      console.warn('[WorkspaceChat] Could not load project protocol references:', error.message);
+      return [];
+    });
+    projectProtocols.set(event.sender, pending);
+    const refs = await pending;
+    if (projectProtocols.get(event.sender) !== pending || host.chatView?.webContents !== event.sender) return [];
+    for (const doc of host.documents.values()) {
+      if (doc.kind === 'protocol' && !doc.isDestroyed()) {
+        doc.webContents.send('workspace-chat:project-protocols-updated', refs);
+      }
+    }
+    return refs;
+  });
+
   ipcMain.handle('workspace-chat:protocol', (event, { action, protocolId } = {}) => {
     const doc = workspaceHostManager
       .getToolDocuments()

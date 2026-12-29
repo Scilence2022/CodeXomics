@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { isSafeProtocolId } = require('../shared/protocol-schema');
 const { activeDatabase } = require('./project-storage-route');
 const { runCatalogDatabase } = require('./project-catalog-sqlite');
 const { resolveProjectFilePath, collectProjectGenomeEntries, projectSummaries } = require('./project-references');
@@ -103,6 +104,31 @@ async function readWorkspaceProject(directory, projectId) {
     : (await readProjectsFile(directory))?.projects?.[projectId];
   if (!project || typeof project.name !== 'string' || !project.name.trim()) return null;
   return project;
+}
+
+// A project link identifies a version in the local catalog. Names, categories
+// and other display data must come from that catalog, never the manifest.
+async function getProjectProtocolReferences(directory, projectIds) {
+  const refs = [];
+  const seen = new Set();
+  for (const projectId of new Set(projectIds)) {
+    const project = await readWorkspaceProject(directory, projectId);
+    if (!Array.isArray(project?.protocolReferences)) continue;
+    for (const ref of project.protocolReferences) {
+      if (
+        !isSafeProtocolId(ref?.id) ||
+        !['builtin', 'user'].includes(ref.source) ||
+        typeof ref.version !== 'string' ||
+        !ref.version.trim()
+      ) continue;
+      const { id, version, source } = ref;
+      const key = JSON.stringify([id, version, source]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      refs.push({ id, version, source });
+    }
+  }
+  return refs;
 }
 
 async function getProjectFileEntries(directory, projectId) {
@@ -285,6 +311,7 @@ module.exports = {
   touchRecentProject,
   getProjectGenomeEntries,
   getProjectFileEntries,
+  getProjectProtocolReferences,
   findProjectPrimersForFile,
   projectSummaries,
 };
