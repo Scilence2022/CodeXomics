@@ -33,6 +33,25 @@ describe('ThemeManager', () => {
     expect(ThemeManager.stylePresets.macos.variables['--bg-primary']).toBe('#ffffff');
   });
 
+  it('offers Glacier separately from Midnight and restores the default chrome when switching back', async () => {
+    const manager = new ThemeManager(null, null);
+    expect(manager.getCurrentStyle()).toBe('midnight');
+    await manager.switchStyle('glacier');
+    expect(ThemeManager.readHint()).toEqual({ uiStyle: 'glacier', accentColor: null });
+    expect(root.style.getPropertyValue('--welcome-gradient')).not.toBe(
+      ThemeManager.stylePresets.midnight.variables['--welcome-gradient']
+    );
+    await manager.switchStyle('midnight');
+    expect(root.style.getPropertyValue('--chrome-control')).toBe('rgba(255, 255, 255, 0.14)');
+    expect(document.body.classList.contains('style-glacier')).toBe(false);
+  });
+
+  it('exposes the same presets in ChatBox and the theme manager', () => {
+    const registry = JSON.parse(readFileSync('tools_registry/generated/tool-registry-manifest.json', 'utf8'));
+    const styles = registry.toolsByName.switch_ui_style.parameters.properties.style_name.enum;
+    expect([...styles].sort()).toEqual(Object.keys(ThemeManager.stylePresets).sort());
+  });
+
   it('restores cached custom accent at startup and clears its effects when switching palettes', async () => {
     const manager = new ThemeManager(null, null);
     await manager.setAppearance({ uiStyle: 'default', accentColor: '#225588' });
