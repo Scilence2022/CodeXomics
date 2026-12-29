@@ -173,6 +173,32 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     });
     const reply = chat.locator('#selection-reply p');
     const strong = reply.locator('strong');
+    await chat.evaluate(() => {
+      const chatManager = window.genomeBrowser.chatManager;
+      chatManager.showThinkingProcess = true;
+      chatManager.addThinkingMessage('Layout comparison');
+    });
+    const messageLayout = await chat.locator('#selection-reply').evaluate(messageText => {
+      const messageBounds = messageText.getBoundingClientRect();
+      const activityBounds = document.querySelector('.thinking-process').getBoundingClientRect();
+      const copyButton = messageText.parentElement.querySelector('.copy-message-btn');
+      const copyBounds = copyButton.getBoundingClientRect();
+      return {
+        widthDifference: Math.abs(messageBounds.width - activityBounds.width),
+        copyPosition: getComputedStyle(copyButton.parentElement).position,
+        copyInsideMessage:
+          copyBounds.left >= messageBounds.left &&
+          copyBounds.top >= messageBounds.top &&
+          copyBounds.right <= messageBounds.right &&
+          copyBounds.bottom <= messageBounds.bottom,
+      };
+    });
+    expect(messageLayout.widthDifference).toBeLessThan(1);
+    expect(messageLayout.copyPosition).toBe('absolute');
+    expect(messageLayout.copyInsideMessage).toBe(true);
+    await chat.locator('#selection-reply').hover();
+    await chat.locator('#selection-reply').locator('..').locator('.copy-message-btn').click();
+    await expect.poll(() => clipboardText(chat)).toBe('A copyable reply with formatted text.');
     await reply.scrollIntoViewIfNeeded();
     // A wrapped paragraph's bounding-box midpoint can land on the second line.
     const dragStart = await reply.evaluate(paragraph => {
