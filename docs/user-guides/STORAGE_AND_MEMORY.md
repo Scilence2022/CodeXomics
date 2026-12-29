@@ -22,6 +22,14 @@ Open **Settings → Projects & Storage → Storage** (`Workspace SQLite Storage`
 - Switch **Chat Sessions** between `JSON` and `SQLite` with confirmation.
 - Open **Project Manager Maintenance…** to switch the project catalog backend or compact project revisions using existing controls.
 
+## Project files and copies
+
+New projects store a `Project.GAI` descriptor in the project folder. Project Manager hides this file from its file lists. Normal file and folder edits update it automatically. To create a missing descriptor, right-click the project and choose **Create Missing Project.GAI**. This leaves an existing file untouched. For projects without their own directory, the manager creates a folder in the default projects directory and retains links to the original data.
+
+**Duplicate Project** creates a separate directory under the default projects directory and copies tracked internal files. External links still point to their original locations. Allow enough space for the copy. Choose another name if the destination already exists.
+
+Restoring a JSON backup or importing a handoff bundle in Project Manager creates a new folder and descriptor. These formats contain references only. Keep the original data available or supply missing files separately. To transfer a project with its internal data, copy the whole folder and open `Project.GAI` at the destination. Transfer external files separately.
+
 ## Project Manager: standard project folders
 
 New projects use one shared folder catalog: **Genomes**, **Plasmids**, **Annotations**, **Variants**, **Reads**, **Alignments**, **Metadata**, **Analysis**, and **Documents**. Plasmids is a separate user-chosen category, because a file extension alone does not establish whether a record is a plasmid. Alignments separates SAM/BAM/CRAM files from raw reads; Metadata is for sample records and manifests; Documents is for notes, papers and reports.

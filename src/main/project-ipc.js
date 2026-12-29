@@ -45,7 +45,7 @@ function assertSafeProjectSegment(value, label = 'name') {
 
   const trimmed = value.trim();
   const hasControlCharacter = [...trimmed].some(char => char.charCodeAt(0) < 32);
-  if (trimmed !== path.basename(trimmed) || /[<>:"/\\|?*]/.test(trimmed) || hasControlCharacter) {
+  if (trimmed === '.' || trimmed === '..' || trimmed !== path.basename(trimmed) || /[<>:"/\\|?*]/.test(trimmed) || hasControlCharacter) {
     throw new Error(`Invalid project ${label}`);
   }
   return trimmed;
@@ -2204,7 +2204,7 @@ function registerProjectIpcHandlers(deps) {
   });
 
   // Handle creating new project structure
-  ipcMain.handle('createNewProjectStructure', async (event, location, projectName, templateId = 'genomics') => {
+  ipcMain.handle('createNewProjectStructure', async (event, location, projectName, templateId = 'genomics', options = {}) => {
     try {
       const safeLocation =
         isMainFrameAtFile(event, path.join(__dirname, '..', 'project-manager.html')) &&
@@ -2214,22 +2214,39 @@ function registerProjectIpcHandlers(deps) {
       const safeProjectName = assertSafeProjectSegment(projectName, 'name');
       console.log(`🏗️ Creating project structure: "${safeProjectName}" at "${safeLocation}"`);
 
-      // New directory structure: all files live inside the project directory
-      const projectDir = path.join(safeLocation, safeProjectName);
-      const projectFilePath = path.join(projectDir, 'Project.GAI'); // fixed file name
-
-      // Check whether the project directory already exists
-      if (fs.existsSync(projectDir)) {
-        return {
-          success: false,
-          error: `Project directory "${safeProjectName}" already exists at this location`,
-        };
+      // Resolve and validate the entire copy list before creating a directory.
+      if (options.members?.length && !isMainFrameAtFile(event, path.join(__dirname, '..', 'project-manager.html'))) {
+        throw new Error('Only Project Manager can duplicate project files');
+      }
+      const sources = new Map();
+      for (const member of options.members || []) {
+        const relative = assertSafeProjectRelativePath(member, 'member path');
+        if (!relative || /^project[.]gai$/i.test(relative)) throw new Error('Invalid project member');
+        const source = assertInsideRoot(options.sourceRoot, path.join(options.sourceRoot, relative), 'project member');
+        const approved = assertAllowedFileAccess(app, source, {
+          operation: 'duplicate project member',
+          capability: FILE_CAPABILITIES.READ,
+          mustExist: true,
+          resolvePhysical: true,
+        });
+        if (!(await fs.promises.lstat(source)).isFile()) throw new Error('Expected a regular project file');
+        sources.set(relative, approved);
       }
 
-      // Create the project directory
-      console.log(`📁 Creating project directory: ${projectDir}`);
-      fs.mkdirSync(safeLocation, { recursive: true });
-      fs.mkdirSync(projectDir);
+      await fs.promises.mkdir(safeLocation, { recursive: true });
+      let projectDir = path.join(safeLocation, safeProjectName);
+      for (let suffix = 2; ; suffix++) {
+        try {
+          await fs.promises.mkdir(projectDir);
+          break;
+        } catch (error) {
+          if (error.code !== 'EEXIST') throw error;
+          if (!options.unique) throw new Error(`Project directory "${safeProjectName}" already exists at this location`);
+          projectDir = path.join(safeLocation, `${safeProjectName} (${suffix})`);
+        }
+      }
+      const projectFilePath = path.join(projectDir, 'Project.GAI');
+      rememberApprovedPath(projectDir);
 
       // Create the subfolder structure
       const templateFolders =
@@ -2237,16 +2254,14 @@ function registerProjectIpcHandlers(deps) {
       const subFolders = templateFolders.map(folder => folder.path[0]);
       console.log(`📂 Creating subdirectories: ${subFolders.join(', ')}`);
 
-      subFolders.forEach(folderName => {
-        const subFolderPath = path.join(projectDir, folderName);
-        fs.mkdirSync(subFolderPath, { recursive: true });
-        console.log(`  ✅ Created: ${folderName}/`);
-      });
-
-      console.log(`✅ Project structure created successfully`);
-      console.log(`📁 Project directory: ${projectDir}`);
-      console.log(`📄 Project file will be: ${projectFilePath}`);
-      rememberApprovedPath(projectDir);
+      for (const folder of subFolders) {
+        await fs.promises.mkdir(path.join(projectDir, folder));
+      }
+      for (const [relative, source] of sources) {
+        const target = assertProjectDestination(projectDir, relative);
+        await fs.promises.mkdir(path.dirname(target), { recursive: true });
+        await fs.promises.copyFile(source, target, fs.constants.COPYFILE_EXCL);
+      }
 
       return {
         success: true,
@@ -2269,7 +2284,7 @@ function registerProjectIpcHandlers(deps) {
       const safeFilePath = assertAllowedFileAccess(app, filePath, { operation: 'save project to specific file' });
       console.log(`💾 Saving project file to: ${safeFilePath}`);
 
-      await writeProjectMetadata(safeFilePath, content);
+      await writeProjectMetadata(safeFilePath, content, true);
 
       const stats = await fs.promises.stat(safeFilePath);
       return { success: true, filePath: safeFilePath, size: stats.size };
