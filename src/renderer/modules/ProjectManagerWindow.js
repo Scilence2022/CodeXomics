@@ -4428,10 +4428,18 @@ ${Object.entries(stats.fileTypes)
     input.click();
   }
 
+  validateImportedHistory(project) {
+    if (project?.experimentRecords === undefined) return;
+    const indexHistory = typeof module !== 'undefined' && module.exports
+      ? require('./ProjectExperimentHistory') : window.indexExperimentHistory;
+    indexHistory(project.experimentRecords);
+  }
+
   async restoreProjectData(projectData) {
     if (!projectData || typeof projectData.name !== 'string' || !projectData.name.trim()) {
       throw new Error('Not a project backup file');
     }
+    this.validateImportedHistory(projectData);
     const newId = this.generateId();
     projectData.id = newId;
     projectData.name += ' (Restored)';
@@ -5798,6 +5806,7 @@ System Information:
           } else {
             // JSON format (backward compatible)
             project = JSON.parse(content);
+            this.validateImportedHistory(project);
           }
 
           // Validate project data

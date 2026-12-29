@@ -1108,3 +1108,90 @@ test('ChatBox experiment actions share version history and manual review with Pr
     expect(await fs.readFile(report, 'utf8')).toContain('Local person');
   });
 });
+
+test('a project save finishing after a GUI switch reports the original project and survives restart', async () => {
+  await withWorkspace(async ({ launch, profile, getApp }) => {
+    const projects = {};
+    for (const id of ['alpha', 'beta']) {
+      const dataFolderPath = path.join(profile, id);
+      await fs.mkdir(dataFolderPath);
+      projects[id] = { id, name: id, dataFolderPath, files: [], folders: [], metadata: {} };
+    }
+    await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects }));
+    let chat = await launch();
+    const run = (projectId, action, params = {}) =>
+      chat.evaluate(
+        parameters => window.workspaceChatHost.chatManager.executeToolByName('manage_project', parameters),
+        { projectId, action, ...params }
+      );
+    expect(await run('alpha', 'select_project')).toMatchObject({ success: true });
+    const manager = getApp()
+      .windows()
+      .find(page => new URL(page.url()).pathname.endsWith('/project-manager.html'));
+    await manager.evaluate(() => {
+      // eslint-disable-next-line no-undef
+      const m = projectManagerWindow;
+      const persist = m.persistProjectEdit;
+      m.persistProjectEdit = async (...args) => {
+        m.persistProjectEdit = persist;
+        await new Promise(resolve => {
+          window.resumeProjectSave = resolve;
+        });
+        return persist.apply(m, args);
+      };
+    });
+    const saving = run('alpha', 'save_sample', { name: 'Only in alpha', notes: 'private registry marker' });
+    await manager.waitForFunction(() => Boolean(window.resumeProjectSave));
+    await manager.locator('[data-project-id="beta"] .tree-label').click();
+    await manager.evaluate(() => window.resumeProjectSave());
+    expect(await saving).toMatchObject({ success: true, projectId: 'alpha', activeProjectId: 'beta' });
+    expect(await run('beta', 'list_samples')).toMatchObject({ success: true, total: 0 });
+    await getApp().close();
+    chat = await launch();
+    expect(await run('alpha', 'select_project')).toMatchObject({ success: true });
+    const summary = await run('alpha', 'list_samples');
+    expect(summary).toMatchObject({ total: 1, items: [{ name: 'Only in alpha' }] });
+    expect(JSON.stringify(summary)).not.toContain('private registry marker');
+    expect(await run('alpha', 'list_samples', { includeDetails: true })).toMatchObject({
+      items: [{ notes: 'private registry marker' }],
+    });
+    expect(await chat.evaluate(() =>
+      window.workspaceChatHost.chatManager.dynamicTools.validateToolCall('manage_project', { action: 'save_sample' }).errors
+    )).toContain('Specify projectId for save_sample');
+  });
+});
+
+test('a queued cancel interrupts a compressed FASTA import before it replaces the active genome', async () => {
+  await withWorkspace(async ({ launch, profile, getApp }) => {
+    const file = path.join(profile, 'cancel.fa.gz');
+    const { gzipSync } = require('node:zlib');
+    await fs.writeFile(file, gzipSync('>other\n' + ('N'.repeat(80) + '\n').repeat(360000)));
+    await launch();
+    const app = getApp();
+    const view = app.windows().find(page => new URL(page.url()).pathname.endsWith('/renderer/index.html'));
+    await view.waitForFunction(() => window.genomeBrowser?.currentSequence?.fixture && !window.genomeBrowser.fileManager.isLoadingFile);
+    const result = await view.evaluate(async file => {
+      const genome = window.genomeBrowser;
+      const manager = genome.fileManager;
+      const original = manager.parseFasta;
+      const before = genome.currentSequence;
+      const loadId = genome.genomeLoadId;
+      const controller = new AbortController();
+      let entered = false;
+      let timer;
+      manager.parseFasta = function (options) {
+        entered = true;
+        timer = setTimeout(() => controller.abort(), 0);
+        return original.call(this, options);
+      };
+      try {
+        const response = await manager.loadFile(file, { reportErrors: false, signal: controller.signal });
+        return { entered, status: response.status, unchanged: genome.currentSequence === before && loadId === genome.genomeLoadId };
+      } finally {
+        clearTimeout(timer);
+        manager.parseFasta = original;
+      }
+    }, file);
+    expect(result).toEqual({ entered: true, status: 'cancelled', unchanged: true });
+  });
+});

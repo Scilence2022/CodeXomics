@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-29T02:54:16.261Z",
-  "registryHash": "00c0ecb556634c4d99cc2845b923c44b8c50d9d319f9821c18c75901bd1aa7e5",
+  "generatedAt": "2026-12-29T03:09:53.421Z",
+  "registryHash": "178c9fdd5a4e39ca17d0445ab9f547b0e4409e747dcbe79d1424a889abda7840",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -33455,9 +33455,9 @@
     },
     {
       "name": "manage_project",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "category": "utility",
-      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. For cleanup, inventory the project first. Preserve current versions, sources and unrelated work. Never infer supersession from age alone. Review exact targets with the user and re-list after changes. remove_files removes one or more project references and keeps files on disk. delete_file requires exactly one file ID and can permanently delete the physical file. Never substitute one operation for the other. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. For experiment records use list_experiments (latest metadata, optional query), experiment_history or list_experiment_protocols. Use exact projectId and experimentId. create_experiment requires title and category. revise_experiment appends a new unreviewed version, retaining omitted fields. Supply experimentVersion for revisions, open_experiment, submit_experiment_review (opens manual review, never approves) and export_experiment_report (local text report via Save dialog). Use only user-provided record content. No experiment execution. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
+      "description": "Project Manager. Start with state or list_projects. Run one action at a time. Use describe_actions(operation) for exact fields. Use returned projectId and fileIds. Search with list_files(query). Only find_files and find_duplicates select matches among these queries. Registry lists return summaries. Request includeDetails or preview_file includeText only for explicitly requested content. Before cleanup inventory sources and versions, review targets with the user and re-list afterward. remove_files keeps files on disk. delete_file can permanently delete ONE physical file. Never substitute them. Use list_experiments for experimentId and experimentVersion. Revise or submit only the latest version. submit_experiment_review opens manual review and never approves. Use only user-provided content. Omitted links stay unchanged. Empty fileIds clears links only in revise_experiment or save_sample with sampleId.\nOperate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. For cleanup, inventory the project first. Preserve current versions, sources and unrelated work. Never infer supersession from age alone. Review exact targets with the user and re-list after changes. remove_files removes one or more project references and keeps files on disk. delete_file requires exactly one file ID and can permanently delete the physical file. Never substitute one operation for the other. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. For experiment records use list_experiments (latest metadata, optional query), experiment_history or list_experiment_protocols. Use exact projectId and experimentId. create_experiment requires title and category. revise_experiment appends a new unreviewed version, retaining omitted fields. Supply experimentVersion for revisions, open_experiment, submit_experiment_review (opens manual review, never approves) and export_experiment_report (local text report via Save dialog). Use only user-provided record content. No experiment execution. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
       "keywords": [
         "project",
         "projects",
@@ -33884,6 +33884,10 @@
             ],
             "description": "Only for list_files or find_files. Never pass scope to state. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all."
           },
+          "includeDetails": {
+            "type": "boolean",
+            "description": "Registry list actions only. Default false returns summaries. Explicit true requests full records including notes and sequences."
+          },
           "includeText": {
             "type": "boolean",
             "description": "preview_file only. Ask the user in the app before returning up to 4096 bytes of UTF-8 text to the caller. Default false."
@@ -33937,12 +33941,11 @@
           },
           "fileIds": {
             "type": "array",
-            "minItems": 1,
             "uniqueItems": true,
             "items": {
               "type": "string"
             },
-            "description": "Distinct IDs from list_files. Exactly one for delete_file, rename_file, duplicate_file, preview_file, open_file or open_external. Required for select_files, remove_files and delete_file. Batch actions can use current selection."
+            "description": "Distinct IDs from list_files. Empty only to clear links on revise_experiment or save_sample with sampleId. Exactly one for delete_file, rename_file, duplicate_file, preview_file, open_file or open_external. Required for select_files, remove_files and delete_file. Batch actions can use current selection."
           },
           "query": {
             "type": "string",
@@ -67707,9 +67710,9 @@
     },
     "manage_project": {
       "name": "manage_project",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "category": "utility",
-      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. For cleanup, inventory the project first. Preserve current versions, sources and unrelated work. Never infer supersession from age alone. Review exact targets with the user and re-list after changes. remove_files removes one or more project references and keeps files on disk. delete_file requires exactly one file ID and can permanently delete the physical file. Never substitute one operation for the other. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. For experiment records use list_experiments (latest metadata, optional query), experiment_history or list_experiment_protocols. Use exact projectId and experimentId. create_experiment requires title and category. revise_experiment appends a new unreviewed version, retaining omitted fields. Supply experimentVersion for revisions, open_experiment, submit_experiment_review (opens manual review, never approves) and export_experiment_report (local text report via Save dialog). Use only user-provided record content. No experiment execution. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
+      "description": "Project Manager. Start with state or list_projects. Run one action at a time. Use describe_actions(operation) for exact fields. Use returned projectId and fileIds. Search with list_files(query). Only find_files and find_duplicates select matches among these queries. Registry lists return summaries. Request includeDetails or preview_file includeText only for explicitly requested content. Before cleanup inventory sources and versions, review targets with the user and re-list afterward. remove_files keeps files on disk. delete_file can permanently delete ONE physical file. Never substitute them. Use list_experiments for experimentId and experimentVersion. Revise or submit only the latest version. submit_experiment_review opens manual review and never approves. Use only user-provided content. Omitted links stay unchanged. Empty fileIds clears links only in revise_experiment or save_sample with sampleId.\nOperate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. For cleanup, inventory the project first. Preserve current versions, sources and unrelated work. Never infer supersession from age alone. Review exact targets with the user and re-list after changes. remove_files removes one or more project references and keeps files on disk. delete_file requires exactly one file ID and can permanently delete the physical file. Never substitute one operation for the other. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. For experiment records use list_experiments (latest metadata, optional query), experiment_history or list_experiment_protocols. Use exact projectId and experimentId. create_experiment requires title and category. revise_experiment appends a new unreviewed version, retaining omitted fields. Supply experimentVersion for revisions, open_experiment, submit_experiment_review (opens manual review, never approves) and export_experiment_report (local text report via Save dialog). Use only user-provided record content. No experiment execution. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
       "keywords": [
         "project",
         "projects",
@@ -68136,6 +68139,10 @@
             ],
             "description": "Only for list_files or find_files. Never pass scope to state. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all."
           },
+          "includeDetails": {
+            "type": "boolean",
+            "description": "Registry list actions only. Default false returns summaries. Explicit true requests full records including notes and sequences."
+          },
           "includeText": {
             "type": "boolean",
             "description": "preview_file only. Ask the user in the app before returning up to 4096 bytes of UTF-8 text to the caller. Default false."
@@ -68189,12 +68196,11 @@
           },
           "fileIds": {
             "type": "array",
-            "minItems": 1,
             "uniqueItems": true,
             "items": {
               "type": "string"
             },
-            "description": "Distinct IDs from list_files. Exactly one for delete_file, rename_file, duplicate_file, preview_file, open_file or open_external. Required for select_files, remove_files and delete_file. Batch actions can use current selection."
+            "description": "Distinct IDs from list_files. Empty only to clear links on revise_experiment or save_sample with sampleId. Exactly one for delete_file, rename_file, duplicate_file, preview_file, open_file or open_external. Required for select_files, remove_files and delete_file. Batch actions can use current selection."
           },
           "query": {
             "type": "string",

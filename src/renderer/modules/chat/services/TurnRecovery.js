@@ -32,24 +32,6 @@ class TurnRecovery {
       state.records.some(record => workspace(record) && record.status === 'success');
   }
 
-  static READ_ONLY_PROJECT_ACTIONS = new Set([
-    'describe_actions',
-    'state',
-    'list_projects',
-    'list_recent',
-    'list_folders',
-    'list_experiments',
-    'experiment_history',
-    'list_experiment_protocols',
-    'list_files',
-    'find_files',
-    'properties',
-    'statistics',
-    'validate_files',
-    'check_integrity',
-    'find_duplicates',
-  ]);
-
   static canAutomaticallyRetryToolFailures(chat, failedResults = []) {
     const toolSideEffects =
       (typeof window !== 'undefined' && window.ToolSideEffects) ||
@@ -119,7 +101,6 @@ class TurnRecovery {
       'observe_ui',
     ]);
     const nonRetryableReadOnlyTools = new Set(['export_cloning_protocol']);
-    const readOnlyProjectActions = toolSideEffects?.READ_ONLY_PROJECT_ACTIONS || TurnRecovery.READ_ONLY_PROJECT_ACTIONS;
     const capabilityPolicy = chat.services?.context?.getToolExecutionPolicy?.()?.capabilityPolicy;
 
     return (
@@ -137,7 +118,7 @@ class TurnRecovery {
           );
         }
         if (result.sideEffectsOccurred === false || result.diagnostic?.sideEffectsOccurred === false) return true;
-        if (toolName === 'manage_project') return readOnlyProjectActions.has(result.parameters?.action);
+        if (toolName === 'manage_project') return toolSideEffects?.isReadOnlyProjectAction?.(result.parameters) === true;
         if (safePrimerTools.has(toolName) || safeFallbackTools.has(toolName)) return true;
         if (toolSideEffects?.isReadOnlyToolName?.(toolName) && !nonRetryableReadOnlyTools.has(toolName)) return true;
         const policyName = capabilityPolicy?.getPolicyForTool?.(toolName)?.name;

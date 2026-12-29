@@ -1,0 +1,142 @@
+[
+  {
+    "mib": 8,
+    "medianParseMs": 26.2,
+    "medianFirstTimerMs": 26.3,
+    "runs": [
+      {
+        "elapsed": 25.3,
+        "timer": 25.3
+      },
+      {
+        "elapsed": 25.9,
+        "timer": 25.9
+      },
+      {
+        "elapsed": 26.8,
+        "timer": 26.9
+      },
+      {
+        "elapsed": 26.2,
+        "timer": 26.3
+      },
+      {
+        "elapsed": 27.1,
+        "timer": 27.2
+      },
+      {
+        "elapsed": 24.6,
+        "timer": 24.6
+      },
+      {
+        "elapsed": 26.5,
+        "timer": 26.6
+      }
+    ]
+  },
+  {
+    "mib": 31,
+    "medianParseMs": 114.8,
+    "medianFirstTimerMs": 114.9,
+    "runs": [
+      {
+        "elapsed": 114.6,
+        "timer": 114.7
+      },
+      {
+        "elapsed": 114.8,
+        "timer": 114.9
+      },
+      {
+        "elapsed": 121.6,
+        "timer": 121.7
+      },
+      {
+        "elapsed": 120.2,
+        "timer": 120.3
+      },
+      {
+        "elapsed": 109.5,
+        "timer": 109.5
+      },
+      {
+        "elapsed": 115.1,
+        "timer": 115.2
+      },
+      {
+        "elapsed": 112.9,
+        "timer": 113
+      }
+    ]
+  },
+  {
+    "mib": 32,
+    "medianParseMs": 222.3,
+    "medianFirstTimerMs": 1.4,
+    "runs": [
+      {
+        "elapsed": 219.2,
+        "timer": 2
+      },
+      {
+        "elapsed": 227.4,
+        "timer": 1
+      },
+      {
+        "elapsed": 219.7,
+        "timer": 1.9
+      },
+      {
+        "elapsed": 223.1,
+        "timer": 1
+      },
+      {
+        "elapsed": 222.3,
+        "timer": 1.4
+      },
+      {
+        "elapsed": 231.9,
+        "timer": 12.4
+      },
+      {
+        "elapsed": 214.3,
+        "timer": 0.8
+      }
+    ]
+  },
+  {
+    "mib": 48,
+    "medianParseMs": 270.3,
+    "medianFirstTimerMs": 1.2,
+    "runs": [
+      {
+        "elapsed": 278,
+        "timer": 6.6
+      },
+      {
+        "elapsed": 266.4,
+        "timer": 1.2
+      },
+      {
+        "elapsed": 270.3,
+        "timer": 1.2
+      },
+      {
+        "elapsed": 269.9,
+        "timer": 1.2
+      },
+      {
+        "elapsed": 266.9,
+        "timer": 1.2
+      },
+      {
+        "elapsed": 278.4,
+        "timer": 1.3
+      },
+      {
+        "elapsed": 279.5,
+        "timer": 5.7
+      }
+    ]
+  }
+]

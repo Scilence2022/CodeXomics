@@ -132,25 +132,34 @@ function requiresStaticWindowTarget(name) {
   return requiresWindowTarget(name, {});
 }
 
-const READ_ONLY_PROJECT_ACTIONS = Object.freeze(
-  new Set([
-    'describe_actions',
-    'state',
-    'list_projects',
-    'list_recent',
-    'list_folders',
-    'list_experiments',
-    'experiment_history',
-    'list_experiment_protocols',
-    'list_files',
-    'find_files',
-    'properties',
-    'statistics',
-    'validate_files',
-    'check_integrity',
-    'find_duplicates',
-  ])
-);
+// Only metadata reads qualify for unattended queries and automatic retries.
+// Keep actions that select files or refresh project state out of this group.
+const PROJECT_ACTION_EFFECTS = Object.freeze(Object.fromEntries(Object.entries({
+  read: [
+    'describe_actions', 'state', 'list_projects', 'list_recent', 'list_folders', 'list_experiments',
+    'experiment_history', 'list_experiment_protocols', 'list_files', 'properties', 'statistics', 'check_integrity',
+    'list_primers', 'list_primer_pairs', 'list_strains', 'list_constructs', 'list_samples',
+  ],
+  ui: [
+    'open_experiment', 'select_project', 'close_project', 'navigate', 'expand', 'collapse', 'find_files',
+    'select_files', 'select_all', 'clear_selection', 'cut', 'copy', 'find_duplicates', 'preview_file',
+    'close_preview', 'open_file', 'open_external', 'reveal_folder', 'set_view', 'window', 'layout', 'launch',
+    'help', 'draft_feedback', 'draft_issue', 'analyze', 'validate_files',
+  ],
+  write: [
+    'create_experiment', 'revise_experiment', 'submit_experiment_review', 'export_experiment_report',
+    'save_primer', 'delete_primer', 'save_primer_pair', 'delete_primer_pair', 'save_strain', 'delete_strain',
+    'save_construct', 'delete_construct', 'save_sample', 'delete_sample', 'clear_recent', 'create_project',
+    'open_project', 'rename_project', 'duplicate_project', 'delete_project', 'save', 'save_as', 'export',
+    'backup', 'restore', 'archive', 'refresh', 'create_folder', 'rename_folder', 'delete_folder', 'add_files',
+    'replace_names', 'paste', 'rename_file', 'duplicate_file', 'remove_files', 'delete_file', 'batch_rename',
+    'move_files', 'organize_by_type', 'group_by_date', 'clean_empty_folders',
+  ],
+}).flatMap(([effect, actions]) => actions.map(action => [action, effect]))));
+
+function isReadOnlyProjectAction(parameters) {
+  return PROJECT_ACTION_EFFECTS[parameters?.action] === 'read' && !parameters?.includeDetails;
+}
 
 const toolSideEffects = {
   isWorkspaceBenchmark,
@@ -162,7 +171,8 @@ const toolSideEffects = {
   MUTATING_TOOL_PATTERN,
   READ_ONLY_TOOL_PREFIXES,
   READ_ONLY_TOOL_NAMES,
-  READ_ONLY_PROJECT_ACTIONS,
+  PROJECT_ACTION_EFFECTS,
+  isReadOnlyProjectAction,
 };
 if (typeof window !== 'undefined') window.ToolSideEffects = toolSideEffects;
 if (typeof module !== 'undefined' && module.exports) module.exports = toolSideEffects;

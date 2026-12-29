@@ -9,6 +9,11 @@ const SnapshotPluginCatalog =
 const SnapshotToolSideEffects =
   typeof module !== 'undefined' && module.exports ? require('../../shared/tool-side-effects') : window.ToolSideEffects;
 
+const snapshotProjectContract = typeof module !== 'undefined' && module.exports
+  ? require('../../shared/project-tool').createProjectContract : window.createProjectContract;
+const snapshotProjectArtifacts = typeof module !== 'undefined' && module.exports
+  ? require('../../shared/project-artifacts') : window.ProjectArtifacts;
+
 const DYNAMIC_TOOL_STOP_WORDS = new Set([
   'the',
   'and',
@@ -182,6 +187,10 @@ class DynamicToolsSnapshotAdapter {
     this.toolsByName = new Map(
       this.snapshot.tools.map(tool => [this.getToolName(tool), tool]).filter(([name]) => name)
     );
+    const projectSchema = this.toolsByName.get('manage_project')?.parameters;
+    if (projectSchema?.properties?.action?.enum) {
+      this.projectContract = snapshotProjectContract(projectSchema, snapshotProjectArtifacts);
+    }
     this.retrievalIndex = this.buildRetrievalIndex(this.snapshot.tools);
     this.usageStats = new Map();
     this.pluginManager = null;
@@ -1094,6 +1103,16 @@ class DynamicToolsSnapshotAdapter {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return null;
     const baseParameters = this.getAdvertisedParameterSchema(tool);
     const parameters = this.applyWindowRoutingParams(name, baseParameters, Boolean(options.includeWindowRoutingParams));
+    let description = String(tool?.description || `${name} CodeXomics tool`);
+    if (name === 'manage_project' && this.projectContract) {
+      // Keep every operation and constraint. Full field documentation is available
+      // through describe_actions, independently of the selected conversation scope.
+      description = description.split('\n')[0];
+      const documented = new Set(['action', 'scope', 'includeDetails', 'includeText', 'filePath', 'fileIds', 'projectId']);
+      for (const [key, field] of Object.entries(parameters.properties)) {
+        if (!documented.has(key)) delete field.description;
+      }
+    }
     const propertyNames = Object.keys(parameters.properties || {});
     const requiredNames = new Set(parameters.required || []);
     const strictCompatible =
@@ -1102,7 +1121,7 @@ class DynamicToolsSnapshotAdapter {
       type: 'function',
       function: {
         name,
-        description: String(tool?.description || `${name} CodeXomics tool`).slice(0, 1024),
+        description: description.slice(0, 1024),
         parameters,
         strict: strictCompatible,
       },
@@ -1216,6 +1235,13 @@ class DynamicToolsSnapshotAdapter {
       Boolean(options.includeWindowRoutingParams)
     );
     const errors = this.validateSchemaValue(parameters, schema);
+    if (toolName === 'manage_project' && this.projectContract && !errors.length) {
+      try {
+        this.projectContract.validateProjectInput(parameters);
+      } catch (error) {
+        errors.push(error.message);
+      }
+    }
     return { valid: errors.length === 0, errors, schema };
   }
 
