@@ -185,6 +185,7 @@
     "Verified context": "已验证上下文",
     "Read-only document": "只读文档",
     "Internal workbench (metadata only)": "内部工作台（仅元数据）",
+    "Vision models can inspect the active preview on request": "视觉模型可按需查看当前图片预览",
     "Visible tab": "当前可见标签",
     "Associated tab": "关联标签",
     "Chat approval mode": "聊天授权模式",

@@ -1389,6 +1389,13 @@ class ChatManager {
     return chatModules.WorkspaceFileService.getLoadedFilesList(this, parameters);
   }
 
+  getWorkspacePreviewId() {
+    const turn = this.activeTurnTarget;
+    if (!this.isWorkspaceChatMode() || !turn?.turnId || this.peerRequest || this.isUnattendedTurn()) return null;
+    const id = turn.previewDocumentId;
+    return id && id === turn.activeWindowId && turn.targetIds?.includes(id) ? id : null;
+  }
+
   getDocumentScopeTools() {
     const windows = this.activeTurnTarget?.windows || this.workspaceWindows;
     if (
@@ -1399,7 +1406,10 @@ class ChatManager {
       return null;
     }
     const local = this.services?.execution?.constructor.chatboxLocalTools;
-    return local ? [...local].filter(name => !['run_on_tabs', 'compare_genomes'].includes(name)) : null;
+    if (!local) return null;
+    const tools = [...local].filter(name => !['run_on_tabs', 'compare_genomes'].includes(name));
+    if (this.getWorkspacePreviewId()) tools.push('observe_ui');
+    return tools;
   }
 
   getToolAvailabilityContext() {
@@ -2316,6 +2326,7 @@ class ChatManager {
         mode,
         scope: { mode, windowIds: state.targetIds },
         activeWindowId: state.activeWindowId,
+        previewDocumentId: state.previewDocumentId,
         windows: state.windows,
         turnId: state.turnId,
         targetIds: state.targetIds,
@@ -2510,6 +2521,13 @@ class ChatManager {
     };
 
     const isBenchmarkTool = chatModules.ToolSideEffects.isWorkspaceBenchmark(toolName);
+    const visualTool = toolName === 'observe_ui' || toolName === 'interact_ui';
+    const requestImage =
+      visualTool && this.isWorkspaceChatMode() && !this.isBenchmarkMode() &&
+      !this.peerRequest && !this.isUnattendedTurn() && this.isCurrentModelVisionCapable();
+    if (visualTool && !explicitWindowId && turn.windows?.some(w => w.windowId === turn.activeWindowId && w.documentKind)) {
+      throw new Error('The active tab does not support this visual operation. Select a genome tab to inspect its interface.');
+    }
     const scopedWindowIds = this.resolveScopedWindowIds();
     if (!isBenchmarkTool && !scopedWindowIds.length && turn.windows?.some(tab => tab.documentKind)) {
       throw Object.assign(new Error('This scope has no genome target. Select a genome tab to use genome tools.'), {
@@ -2553,6 +2571,7 @@ class ChatManager {
       const response = await ipc.invoke('workspace-chat:execute-tool', {
         toolName,
         parameters: paramsCopy,
+        ...(requestImage && { requestImage: true }),
         turnId: turn.turnId,
         windowId: isBenchmarkTool ? explicitWindowId : multiGenomeScope && !explicitWindowId ? null : resolvedWindowId,
         fallbackWindowId: resolvedWindowId,
@@ -2585,6 +2604,17 @@ class ChatManager {
         if (response?.phase) gatewayError.phase = response.phase;
         if (response?.sideEffectsOccurred === false) gatewayError.sideEffectsOccurred = false;
         throw gatewayError;
+      }
+
+      if (visualTool && response.result?.executedVia === 'ChatManager' && response.result.result) {
+        const { result, _meta, visualObservation } = response.result;
+        if (requestImage && visualObservation?.dataUrl && turn.turnId === this.activeTurnTarget?.turnId) {
+          Object.defineProperty(result, '__codexomicsVisualObservation', { value: visualObservation });
+        } else if (result.visionAttached) {
+          throw new Error('The visual observation did not reach this ChatBox turn.');
+        }
+        if (_meta) result._meta = _meta;
+        return result;
       }
 
       if (toolName === 'load_genome_file' && this.isWorkspaceChatMode?.()) {

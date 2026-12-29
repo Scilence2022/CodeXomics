@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-29T03:09:53.421Z",
-  "registryHash": "178c9fdd5a4e39ca17d0445ab9f547b0e4409e747dcbe79d1424a889abda7840",
+  "generatedAt": "2026-12-29T09:08:10.330Z",
+  "registryHash": "ed6061ea00f8b3411f3d7deb559a501083e3df70b0545b096c2cdbf1b623f51a",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -30052,7 +30052,7 @@
     {
       "name": "observe_ui",
       "version": "1.0.0",
-      "description": "Capture an in-memory visual observation of the rendered CodeXomics interface (current view, genome tracks, a single track, plasmid view, active dialog, sidebar, local region, or full application) together with compact structured UI state. Use this on demand when visual inspection is needed to check readability, label overlap, layout clarity, rendering issues, or whether a UI change looks right. Never writes to disk; use capture_snapshot when the user asks to save or export a screenshot file.",
+      "description": "Inspect the visible picture or rendered CodeXomics interface in memory. For an active SVG or image preview, use current_view without windowId to see the visible part of the picture. Genome views also support tracks, a single track, plasmid view, active dialog, sidebar, local region, or full application with structured UI state. Check readability, label overlap, layout and rendering on demand. Use capture_snapshot to save a screenshot file.",
       "category": "system",
       "subcategory": "interface_controls",
       "surfaces": [
@@ -30063,6 +30063,9 @@
         "inspect ui",
         "look at screen",
         "look at view",
+        "see the picture",
+        "image preview",
+        "SVG preview",
         "visual check",
         "visual inspection",
         "see the interface",
@@ -30074,6 +30077,9 @@
         "crowded",
         "publication figure",
         "看看界面",
+        "看到图片",
+        "看这张图",
+        "图片预览",
         "看一下界面",
         "视觉检查",
         "检查界面",
@@ -30097,7 +30103,7 @@
         "properties": {
           "target": {
             "type": "string",
-            "description": "Rendered UI area to observe. Defaults to \"current_view\" (active genome tracks or plasmid map) to minimize noise and protect privacy.",
+            "description": "Rendered UI area to observe. Defaults to \"current_view\" (active image preview, genome tracks or plasmid map). Image previews support only current_view without annotations.",
             "enum": [
               "current_view",
               "tracks",
@@ -64307,7 +64313,7 @@
     "observe_ui": {
       "name": "observe_ui",
       "version": "1.0.0",
-      "description": "Capture an in-memory visual observation of the rendered CodeXomics interface (current view, genome tracks, a single track, plasmid view, active dialog, sidebar, local region, or full application) together with compact structured UI state. Use this on demand when visual inspection is needed to check readability, label overlap, layout clarity, rendering issues, or whether a UI change looks right. Never writes to disk; use capture_snapshot when the user asks to save or export a screenshot file.",
+      "description": "Inspect the visible picture or rendered CodeXomics interface in memory. For an active SVG or image preview, use current_view without windowId to see the visible part of the picture. Genome views also support tracks, a single track, plasmid view, active dialog, sidebar, local region, or full application with structured UI state. Check readability, label overlap, layout and rendering on demand. Use capture_snapshot to save a screenshot file.",
       "category": "system",
       "subcategory": "interface_controls",
       "surfaces": [
@@ -64318,6 +64324,9 @@
         "inspect ui",
         "look at screen",
         "look at view",
+        "see the picture",
+        "image preview",
+        "SVG preview",
         "visual check",
         "visual inspection",
         "see the interface",
@@ -64329,6 +64338,9 @@
         "crowded",
         "publication figure",
         "看看界面",
+        "看到图片",
+        "看这张图",
+        "图片预览",
         "看一下界面",
         "视觉检查",
         "检查界面",
@@ -64352,7 +64364,7 @@
         "properties": {
           "target": {
             "type": "string",
-            "description": "Rendered UI area to observe. Defaults to \"current_view\" (active genome tracks or plasmid map) to minimize noise and protect privacy.",
+            "description": "Rendered UI area to observe. Defaults to \"current_view\" (active image preview, genome tracks or plasmid map). Image previews support only current_view without annotations.",
             "enum": [
               "current_view",
               "tracks",

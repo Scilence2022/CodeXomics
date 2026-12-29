@@ -350,8 +350,11 @@ class ToolExecutionService {
     ])
   );
 
-  static isWindowTool(name, parameters) {
+  static isWindowTool(name, parameters, chat) {
     if (ToolExecutionService.chatboxLocalTools.has(name)) return false;
+    // An untargeted observation follows the pinned image preview even when
+    // All Open also includes genomes. Explicit genome targets use ToolGateway.
+    if (name === 'observe_ui' && parameters?.windowId === undefined && chat?.getWorkspacePreviewId?.()) return false;
     if (name === 'set_panel_layout' && parameters?.panel === 'chatbox') return false;
     if (name === 'assign_task_to_agent' && parameters?.task?.type === 'workspace_question') return false;
     return name !== 'get_agent_status';
@@ -369,7 +372,7 @@ class ToolExecutionService {
     const blocks = calls.map(call => {
       const { tool_name: name, parameters = {} } = call;
       const tool = Object.hasOwn(this.legacyAliases, name) ? this.legacyAliases[name] : name;
-      if (!this.isWindowTool(tool, parameters) || effects.isWorkspaceBenchmark(tool) ||
+      if (!this.isWindowTool(tool, parameters, chat) || effects.isWorkspaceBenchmark(tool) ||
           chat.services?.execution?.isRecordingOnly?.(tool)) return null;
       const id = parameters?.windowId;
       if (!targets.size) return 'WINDOW_TARGET_UNAVAILABLE';
@@ -626,7 +629,7 @@ class ToolExecutionService {
     // Any non-ChatBox-local tool targeting another genome window (or originating
     // from the docked Workspace ChatBox sidebar) executes through ToolGateway on
     // the target genome window's InternalMCPServer so every genome stays isolated.
-    if (ToolExecutionService.isWindowTool(toolName, parameters)) {
+    if (ToolExecutionService.isWindowTool(toolName, parameters, chat)) {
       const requestedWindowId =
         typeof parameters?.windowId === 'string' && parameters.windowId.trim() ? parameters.windowId.trim() : null;
       // Automation inherits the gateway's receiving tab. Direct dispatch

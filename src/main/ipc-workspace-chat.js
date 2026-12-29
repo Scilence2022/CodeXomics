@@ -22,7 +22,13 @@ const workspaceHostManager = require('./workspace-host-manager');
 const { describeActiveContext, describeDocumentContext, withPinnedMetadata } = require('./workspace-context-identity');
 const { isReadOnlyToolCall, isWorkspaceBenchmark, requiresWindowTarget } = require('../shared/tool-side-effects');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
-const { FILE_CAPABILITIES, rememberApprovedDialogPaths, assertAllowedFileAccess, isMainFrameAtFile } = require('./security-utils');
+const {
+  FILE_CAPABILITIES,
+  rememberApprovedDialogPaths,
+  assertAllowedFileAccess,
+  isMainFrameAtFile,
+  isWindowAtFile,
+} = require('./security-utils');
 const {
   readWorkspaceDocumentTab,
   getWorkspaceDocumentMetadata,
@@ -971,6 +977,10 @@ function registerWorkspaceChatIpcHandlers({
     turn.peers = new Set(state.agents.map(agent => agent.id));
     turn.delegations = 0;
     turn.delegated = Boolean(pendingQuestions.get(incoming.get(event.sender))?.turnId);
+    const activeDoc = turn.documentHandles.get(state.activeWindowId);
+    if (!turn.delegated && ['svg', 'image'].includes(activeDoc?.kind)) {
+      turn.preview = activeDoc;
+    }
     if (toolGateway?.reserveWorkspaceTurn?.(event.sender, turn.id, genomeIds) === false) {
       return { success: false, error: 'A CLI operation is changing this genome. Try again when it finishes.' };
     }
@@ -999,8 +1009,30 @@ function registerWorkspaceChatIpcHandlers({
       },
       turnId: turn.id,
       targetIds: ids,
+      ...(turn.preview && { previewDocumentId: turn.preview.contextId }),
       documentContext,
     };
+  });
+
+  // A preview is separate from read_document. The caller cannot supply a
+  // path, script, region or target, even when the turn includes other tabs.
+  ipcMain.handle('workspace-chat:observe-preview', async (event, turnId) => {
+    const workspace = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
+    const turn = turns.get(event.sender);
+    const doc = turn?.preview;
+    const stillActive = () =>
+      workspace && doc && turn.id === turnId && turns.get(event.sender) === turn &&
+      workspace.documents.get(workspace.activeDocumentId) === doc && doc.isVisible() &&
+      isWindowAtFile(doc, 'svg-viewer.html');
+    const unavailable = { success: false, error: 'Open the image in Preview and ask again while that tab is active.' };
+    try {
+      if (!stillActive()) return unavailable;
+      const image = await doc.webContents.executeJavaScript('window.captureVisibleGraphic()');
+      if (!stillActive() || !image?.imageData) return unavailable;
+      return { success: true, width: image.width, height: image.height, imageData: image.imageData, mimeType: 'image/jpeg' };
+    } catch {
+      return unavailable;
+    }
   });
 
   // Adopt a genome tab opened explicitly by this turn (e.g. via manage_project
@@ -1371,6 +1403,12 @@ function registerWorkspaceChatIpcHandlers({
           mutating: !readOnly,
           workspaceId: workspace?.workspaceId || null,
           ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
+          // Only a direct, pinned Workspace Chat request may carry pixels back
+          // through the gateway. Never infer this from tool arguments.
+          workspaceVision: Boolean(
+            activeTurn && !activeTurn.delegated && !executionContext?.unattended &&
+            request.requestImage === true && (toolName === 'observe_ui' || toolName === 'interact_ui')
+          ),
           expectedGenomeLoadId:
             isBenchmarkTool || activeTurn?.pendingLoads?.has(targetWindowId)
               ? undefined

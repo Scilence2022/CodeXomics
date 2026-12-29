@@ -1,6 +1,6 @@
 name: observe_ui
 version: 1.0.0
-description: 'Capture an in-memory visual observation of the rendered CodeXomics interface (current view, genome tracks, a single track, plasmid view, active dialog, sidebar, local region, or full application) together with compact structured UI state. Use this on demand when visual inspection is needed to check readability, label overlap, layout clarity, rendering issues, or whether a UI change looks right. Never writes to disk; use capture_snapshot when the user asks to save or export a screenshot file.'
+description: 'Inspect the visible picture or rendered CodeXomics interface in memory. For an active SVG or image preview, use current_view without windowId to see the visible part of the picture. Genome views also support tracks, a single track, plasmid view, active dialog, sidebar, local region, or full application with structured UI state. Check readability, label overlap, layout and rendering on demand. Use capture_snapshot to save a screenshot file.'
 category: system
 subcategory: interface_controls
 surfaces:
@@ -10,6 +10,9 @@ keywords:
   - inspect ui
   - look at screen
   - look at view
+  - see the picture
+  - image preview
+  - SVG preview
   - visual check
   - visual inspection
   - see the interface
@@ -21,6 +24,9 @@ keywords:
   - crowded
   - publication figure
   - 看看界面
+  - 看到图片
+  - 看这张图
+  - 图片预览
   - 看一下界面
   - 视觉检查
   - 检查界面
@@ -42,7 +48,7 @@ parameters:
   properties:
     target:
       type: string
-      description: 'Rendered UI area to observe. Defaults to "current_view" (active genome tracks or plasmid map) to minimize noise and protect privacy.'
+      description: 'Rendered UI area to observe. Defaults to "current_view" (active image preview, genome tracks or plasmid map). Image previews support only current_view without annotations.'
       enum:
         - current_view
         - tracks

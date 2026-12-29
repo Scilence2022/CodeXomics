@@ -32,6 +32,13 @@ class InternalMCPServer {
       try {
         const result = await this.executeRequest(request);
 
+        // Structured clone drops non-enumerable properties. Carry the image
+        // beside the tool result only on the live Workspace Chat IPC reply.
+        if (request.executionContext?.source === 'workspace-chat' && request.executionContext.workspaceVision &&
+            ['observe_ui', 'interact_ui'].includes(request.toolName) && result.result?.__codexomicsVisualObservation) {
+          result.visualObservation = result.result.__codexomicsVisualObservation;
+        }
+
         // Send success response back to main process
         mcpServerIpc.send('mcp-tool-response', {
           requestId,

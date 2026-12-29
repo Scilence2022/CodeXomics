@@ -37,6 +37,13 @@ beforeEach(() => {
 });
 
 describe('Workspace context display describes scope, not inferred data access', () => {
+  it('distinguishes on-demand preview inspection from automatic context extraction', () => {
+    scope.windows = [{ ...doc, documentKind: 'svg', metadataOnly: true, title: 'SVG viewer' }];
+    host.renderScopeBar();
+    expect(q('#workspaceCurrentTab').textContent).toContain('Vision models can inspect the active preview on request');
+    expect(host.ipc.invoke).not.toHaveBeenCalled();
+  });
+
   it('displays the active read-only document and leaves a cached inactive record outside scope', () => {
     expect(q('[data-window-id="document-fixture"]').dataset.contextKind).toBe('document');
     expect(q('[data-window-id="document-fixture"]').dataset.contextStatus).toBe('not_queried');

@@ -109,6 +109,8 @@ class ConversationTranscriptService {
       protocol: 'Protocol Manager',
       project: 'Project Manager',
       circos: 'Circos viewer',
+      svg: 'SVG viewer',
+      image: 'Image viewer',
     };
     const safeDocuments = Array.isArray(documents)
       ? documents.filter(Boolean).map(doc => {
