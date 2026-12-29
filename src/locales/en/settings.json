@@ -76,6 +76,8 @@
     "elegantDescription": "Sophisticated monochrome with silver accents",
     "midnight": "Midnight",
     "midnightDescription": "Deep navy with icy cyan-blue accents",
+    "glacier": "Glacier",
+    "glacierDescription": "Navy fading to clear cyan with ice-white panels",
     "chooseStyle": "Choose the overall interface style preset",
     "typography": "Typography",
     "baseFontSize": "Base Font Size:",

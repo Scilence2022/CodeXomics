@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-29T09:08:10.330Z",
-  "registryHash": "ed6061ea00f8b3411f3d7deb559a501083e3df70b0545b096c2cdbf1b623f51a",
+  "generatedAt": "2026-12-29T10:54:43.813Z",
+  "registryHash": "fb21578d67eb2c47d4b96b4399f687595301aa92fd95e1e4b82eacf21cae38f0",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -31885,7 +31885,7 @@
     {
       "name": "switch_ui_style",
       "version": "1.0.0",
-      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 9 light-mode preset styles.",
+      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 10 light-mode preset styles.",
       "category": "system",
       "keywords": [
         "ui style",
@@ -31894,6 +31894,8 @@
         "appearance",
         "light mode",
         "macos light",
+        "glacier theme",
+        "冰川主题",
         "color scheme",
         "visual style",
         "switch style",
@@ -31917,13 +31919,14 @@
         "properties": {
           "style_name": {
             "type": "string",
-            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent).",
+            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'glacier' (classic navy-to-cyan gradient, ice-white panels), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent).",
             "enum": [
               "default",
               "professional",
               "minimal",
               "elegant",
               "midnight",
+              "glacier",
               "pastel",
               "amy",
               "red",
@@ -66146,7 +66149,7 @@
     "switch_ui_style": {
       "name": "switch_ui_style",
       "version": "1.0.0",
-      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 9 light-mode preset styles.",
+      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 10 light-mode preset styles.",
       "category": "system",
       "keywords": [
         "ui style",
@@ -66155,6 +66158,8 @@
         "appearance",
         "light mode",
         "macos light",
+        "glacier theme",
+        "冰川主题",
         "color scheme",
         "visual style",
         "switch style",
@@ -66178,13 +66183,14 @@
         "properties": {
           "style_name": {
             "type": "string",
-            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent).",
+            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'glacier' (classic navy-to-cyan gradient, ice-white panels), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent).",
             "enum": [
               "default",
               "professional",
               "minimal",
               "elegant",
               "midnight",
+              "glacier",
               "pastel",
               "amy",
               "red",

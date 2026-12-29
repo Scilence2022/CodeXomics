@@ -713,27 +713,27 @@
   box-shadow: none;
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight']) .welcome-screen {
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier']) .welcome-screen {
   background: linear-gradient(160deg, var(--bg-primary), var(--control-selected)) !important;
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight']) .welcome-screen .welcome-drop-zone {
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier']) .welcome-screen .welcome-drop-zone {
   background: var(--bg-primary);
   color: var(--text-primary) !important;
   text-shadow: none;
   border: 1px dashed color-mix(in srgb, var(--primary-color) 48%, var(--border-color));
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight']) .welcome-screen .welcome-drop-zone i {
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier']) .welcome-screen .welcome-drop-zone i {
   color: var(--button-primary-bg);
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight']) .welcome-screen .welcome-drop-zone.dragover {
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier']) .welcome-screen .welcome-drop-zone.dragover {
   background: var(--control-selected);
   border: 1px solid var(--primary-color);
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'])
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'])
   .welcome-screen
   :is(.welcome-drop-zone small, .welcome-or-hint) {
   color: var(--text-secondary) !important;

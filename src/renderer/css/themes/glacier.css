@@ -1,0 +1,85 @@
+/* Glacier keeps the saturated gradient outside the data and reading surfaces. */
+[data-ui-style='glacier'] .header .btn-secondary {
+  border-color: var(--chrome-border);
+}
+
+[data-ui-style='glacier'] .header #openFileBtn,
+[data-ui-style='glacier'] #welcomeOpenGenomeBtn {
+  background: #9aebf1 !important;
+  color: #10374b;
+  border-color: #baeff3 !important;
+}
+
+[data-ui-style='glacier'] .header #openFileBtn:hover,
+[data-ui-style='glacier'] #welcomeOpenGenomeBtn:hover {
+  background: #c1f6fa !important;
+}
+
+[data-ui-style='glacier'] :is(#openFileBtn, #welcomeOpenGenomeBtn) :is(i, span) {
+  color: inherit;
+}
+
+[data-ui-style='glacier'] .view-bar {
+  background: var(--bg-tertiary);
+  border-color: var(--border-color);
+}
+
+[data-ui-style='glacier'] .genome-view.active {
+  border-color: var(--border-hover);
+  box-shadow: none;
+}
+
+[data-ui-style='glacier'] .genome-view.active .view-index-badge {
+  background: var(--control-selected);
+  border-color: var(--border-color);
+  color: var(--primary-color);
+}
+
+[data-ui-style='glacier'] .genome-view.active .view-title {
+  color: var(--primary-hover);
+}
+
+[data-ui-style='glacier'] .track-header {
+  background: linear-gradient(to right, var(--bg-secondary), var(--bg-tertiary));
+  color: var(--text-primary);
+}
+
+[data-ui-style='glacier'] .welcome-screen .welcome-drop-zone {
+  background: rgba(12, 45, 68, 0.28);
+  border: 1px dashed rgba(195, 246, 255, 0.82);
+  color: white !important;
+  text-shadow: none;
+}
+
+[data-ui-style='glacier'] .welcome-screen .welcome-drop-zone.dragover {
+  background: rgba(12, 45, 68, 0.65);
+  border: 1px solid white;
+}
+
+[data-ui-style='glacier'] .welcome-drop-zone i {
+  color: #94edf5;
+}
+
+[data-ui-style='glacier'] .welcome-screen :is(.welcome-drop-zone small, .welcome-or-hint) {
+  color: #f0fcff !important;
+  text-shadow: none;
+}
+
+[data-ui-style='glacier'] .welcome-screen .welcome-buttons .btn-secondary:not(:hover),
+[data-ui-style='glacier'] .welcome-recents {
+  background: rgba(247, 253, 255, 0.94);
+  border-color: rgba(255, 255, 255, 0.75);
+}
+
+[data-ui-style='glacier'] .welcome-buttons .btn-secondary:not(:hover) i {
+  color: var(--primary-color);
+}
+
+[data-ui-style='glacier'] .welcome-screen .welcome-buttons .btn {
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+[data-ui-style='glacier'] :is(.header .btn, .welcome-buttons button):focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
