@@ -723,7 +723,7 @@ async function openViewerTab({ sender, kind, filePath, title, webPreferences, ht
   doc.filePath = typeof filePath === 'string' && filePath ? filePath : null;
   doc.fileName = typeof payload?.fileName === 'string' && payload.fileName ? payload.fileName : null;
   if (channel && payload !== undefined) {
-    doc.webContents.once('did-finish-load', () => {
+    doc.webContents.on('did-finish-load', () => {
       if (!doc.isDestroyed()) {
         doc.webContents.send(channel, payload);
       }

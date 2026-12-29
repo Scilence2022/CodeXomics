@@ -1119,6 +1119,17 @@
       </div>
       <div
         class="context-menu-item"
+        id="fileContextExternalItem"
+        onclick="
+          projectManagerWindow.openContextFileExternal();
+          projectManagerWindow.hideFileContextMenu();
+        "
+      >
+        <i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i>
+        <span data-i18n-copy>Open with System App</span>
+      </div>
+      <div
+        class="context-menu-item"
         id="fileContextPreviewItem"
         data-single-only
         onclick="
@@ -1186,18 +1197,6 @@
         <span data-i18n-copy>Rename</span>
       </div>
       <div class="context-menu-separator"></div>
-      <div
-        class="context-menu-item"
-        id="fileContextExternalItem"
-        data-single-only
-        onclick="
-          projectManagerWindow.openContextFileExternal();
-          projectManagerWindow.hideFileContextMenu();
-        "
-      >
-        <i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i>
-        <span data-i18n-copy>Open in External Editor</span>
-      </div>
       <div
         class="context-menu-item"
         id="fileContextRevealItem"

@@ -2,7 +2,29 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-let hasSubscription = false;
+let subscriber = null;
+let bufferedPayload = null;
+
+function sanitizePayload(payload) {
+  return Object.freeze({
+    mode: payload?.mode === 'table' ? 'table' : 'text',
+    content: typeof payload?.content === 'string' ? payload.content : '',
+    fileName: typeof payload?.fileName === 'string' ? payload.fileName.slice(0, 512) : '',
+    filePath: typeof payload?.filePath === 'string' ? payload.filePath : '',
+    extension: typeof payload?.extension === 'string' ? payload.extension.slice(0, 32) : '',
+    delimiter: typeof payload?.delimiter === 'string' ? payload.delimiter.slice(0, 4) : '',
+    size: Number.isFinite(Number(payload?.size)) ? Number(payload.size) : 0,
+    displayedBytes: Number.isFinite(Number(payload?.displayedBytes)) ? Number(payload.displayedBytes) : 0,
+    truncated: payload?.truncated === true,
+    title: typeof payload?.title === 'string' ? payload.title.slice(0, 256) : '',
+  });
+}
+
+ipcRenderer.on('text-viewer:data', (_event, payload) => {
+  const safePayload = sanitizePayload(payload);
+  bufferedPayload = safePayload;
+  if (subscriber) subscriber(safePayload);
+});
 
 contextBridge.exposeInMainWorld(
   'textViewer',
@@ -11,29 +33,16 @@ contextBridge.exposeInMainWorld(
       if (typeof callback !== 'function') {
         throw new TypeError('Text viewer onData requires a callback');
       }
-      if (hasSubscription) {
-        throw new Error('Text viewer data listener is already registered');
-      }
-
-      hasSubscription = true;
-      const listener = (_event, payload) => {
-        const safePayload = Object.freeze({
-          mode: payload?.mode === 'table' ? 'table' : 'text',
-          content: typeof payload?.content === 'string' ? payload.content : '',
-          fileName: typeof payload?.fileName === 'string' ? payload.fileName.slice(0, 512) : '',
-          filePath: typeof payload?.filePath === 'string' ? payload.filePath : '',
-          extension: typeof payload?.extension === 'string' ? payload.extension.slice(0, 32) : '',
-          delimiter: typeof payload?.delimiter === 'string' ? payload.delimiter.slice(0, 4) : '',
-          size: Number.isFinite(Number(payload?.size)) ? Number(payload.size) : 0,
-          displayedBytes: Number.isFinite(Number(payload?.displayedBytes)) ? Number(payload.displayedBytes) : 0,
-          truncated: payload?.truncated === true,
-          title: typeof payload?.title === 'string' ? payload.title.slice(0, 256) : '',
+      subscriber = callback;
+      if (bufferedPayload) {
+        const initial = bufferedPayload;
+        Promise.resolve().then(() => {
+          if (subscriber === callback) callback(initial);
         });
-        callback(safePayload);
+      }
+      return () => {
+        if (subscriber === callback) subscriber = null;
       };
-
-      ipcRenderer.once('text-viewer:data', listener);
-      return () => ipcRenderer.removeListener('text-viewer:data', listener);
     },
     openExternal(filePath) {
       if (typeof filePath !== 'string' || !filePath) {

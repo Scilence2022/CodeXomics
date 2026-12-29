@@ -224,11 +224,30 @@
         elements.sourceStats.textContent = `${lineCount.toLocaleString()} lines · ${formatBytes(payload.size)}`;
       }
 
+      elements.graphicImage.style.width = '';
+      elements.graphicImage.style.height = '';
+      if (isSvg && svgMeta?.viewBox) {
+        const parts = svgMeta.viewBox
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number);
+        if (parts.length === 4 && Number.isFinite(parts[2]) && Number.isFinite(parts[3]) && parts[2] > 0 && parts[3] > 0) {
+          svgMeta.vbWidth = parts[2];
+          svgMeta.vbHeight = parts[3];
+        }
+      }
+
       elements.graphicImage.onload = () => {
-        state.naturalWidth = elements.graphicImage.naturalWidth || 0;
-        state.naturalHeight = elements.graphicImage.naturalHeight || 0;
+        const natW = elements.graphicImage.naturalWidth || 0;
+        const natH = elements.graphicImage.naturalHeight || 0;
+        state.naturalWidth = natW || svgMeta?.vbWidth || 800;
+        state.naturalHeight = natH || svgMeta?.vbHeight || 600;
+        if (isSvg && (natW === 0 || natH === 0)) {
+          elements.graphicImage.style.width = `${state.naturalWidth}px`;
+          elements.graphicImage.style.height = `${state.naturalHeight}px`;
+        }
         if (state.naturalWidth > 0 && state.naturalHeight > 0) {
-          addMeta(`${state.naturalWidth} × ${state.naturalHeight} px`);
+          addMeta(`${Math.round(state.naturalWidth)} × ${Math.round(state.naturalHeight)} px`);
         }
         elements.loadingState.hidden = true;
         elements.errorState.hidden = true;
