@@ -486,10 +486,6 @@ class ProjectRegistries {
           event.preventDefault();
         }
       };
-      const primersBtn = document.getElementById('projectPrimers');
-      if (primersBtn) primersBtn.onclick = () => this.open('primers');
-      const registriesBtn = document.getElementById('projectLabRegistries');
-      if (registriesBtn) registriesBtn.onclick = () => this.open('strains');
     }
   }
 
@@ -525,10 +521,11 @@ class ProjectRegistries {
         if (value === undefined) delete project[key];
         else project[key] = value;
       }
+      this.manager.resources?.refresh(project);
       throw error;
     } finally {
       this.saving = false;
-      if (this.manager.currentProject === project) this.updateHeaderBadges(project);
+      if (this.manager.currentProject === project) this.updateTreeCounts(project);
     }
   }
 
@@ -552,13 +549,12 @@ class ProjectRegistries {
     await this.persistChanges(project, changes, message);
   }
 
-  updateHeaderBadges(project = this.manager?.currentProject) {
+  updateTreeCounts(project = this.manager?.currentProject) {
     if (typeof document === 'undefined') return;
     const primersCount = document.getElementById('projectPrimersCount');
     if (primersCount) {
       const n = Array.isArray(project?.primers) ? project.primers.length : 0;
-      primersCount.textContent = n ? String(n) : '';
-      primersCount.hidden = !n;
+      primersCount.textContent = String(n);
     }
     const registriesCount = document.getElementById('projectLabRegistriesCount');
     if (registriesCount) {
@@ -566,8 +562,7 @@ class ProjectRegistries {
         (Array.isArray(project?.strains) ? project.strains.length : 0) +
         (Array.isArray(project?.constructs) ? project.constructs.length : 0) +
         (Array.isArray(project?.samples) ? project.samples.length : 0);
-      registriesCount.textContent = n ? String(n) : '';
-      registriesCount.hidden = !n;
+      registriesCount.textContent = String(n);
     }
   }
 
@@ -810,13 +805,14 @@ class ProjectRegistries {
 
   // --- Dialog UI -----------------------------------------------------------
 
-  open(tab = 'primers', record = null) {
+  open(tab = 'primers', record = null, editing = false, subMode = null) {
     this.project = this.manager.currentProject;
     if (!this.project || !this.dialog) return;
     if (['primers', 'strains', 'constructs', 'samples'].includes(tab)) {
       this.activeTab = tab;
     }
-    this.render(record, false);
+    this.directEdit = editing;
+    this.render(record, editing, subMode);
     if (!this.dialog.open) this.dialog.showModal();
   }
 
@@ -824,6 +820,7 @@ class ProjectRegistries {
     const project = this.project;
     const dialog = this.dialog;
     if (!project || !dialog) return;
+    if (this.directEdit && !isForm) return this.close();
     this.dirty = false;
     dialog.replaceChildren();
 
@@ -844,7 +841,7 @@ class ProjectRegistries {
 
     const header = el(dialog, 'header');
     header.className = 'modal-header';
-    const titleEl = el(header, 'h3', this.copy('Lab Registries'));
+    const titleEl = el(header, 'h3', this.copy(this.activeTab === 'primers' ? 'Primers' : 'Lab Registries'));
     titleEl.id = 'registryDialogTitle';
     btn(header, 'Close', () => {
       if (leave()) this.close();
@@ -853,6 +850,7 @@ class ProjectRegistries {
     // Tab bar
     const tabs = el(dialog, 'nav');
     tabs.className = 'registry-tabs';
+    tabs.hidden = this.directEdit;
     tabs.setAttribute('role', 'tablist');
     const tabDefs = [
       { id: 'primers', label: 'Primers', count: (project.primers || []).length },
@@ -980,6 +978,51 @@ class ProjectRegistries {
     }
   }
 
+  primerTransfers({ project, body, footer, el, btn, run }, onImport) {
+    // Hidden file input for CSV/FASTA import
+    const fileInput = el(body, 'input');
+    fileInput.type = 'file';
+    fileInput.accept = '.csv,.tsv,.fa,.fasta,.txt';
+    fileInput.hidden = true;
+    fileInput.onchange = () =>
+      run(async () => {
+        const file = fileInput.files[0];
+        if (!file) return;
+        fileInput.value = '';
+        const text = await file.text();
+        const imported = ProjectRegistries.importPrimersText(text);
+        if (!imported.length) throw new Error(this.copy('No valid primers found in file.'));
+        const existing = project.primers || [];
+        const byName = new Map(existing.map(p => [p.name.toLowerCase(), p]));
+        const merged = [...existing];
+        for (const p of imported) {
+          const prev = byName.get(p.name.toLowerCase());
+          if (prev) {
+            const idx = merged.indexOf(prev);
+            merged[idx] = { ...p, id: prev.id, createdAt: prev.createdAt };
+          } else {
+            merged.push(p);
+          }
+        }
+        await this.persistCollection(project, 'primers', merged, `Imported ${imported.length} primers`);
+        onImport();
+      });
+
+    btn(footer, 'Import CSV / FASTA', () => fileInput.click());
+    btn(footer, 'Export CSV', () =>
+      run(async () => {
+        const csv = ProjectRegistries.exportPrimersCSV(project.primers || []);
+        await window.electronAPI?.saveFile(`${project.name || 'project'}-primers.csv`, csv);
+      })
+    );
+    btn(footer, 'Export FASTA', () =>
+      run(async () => {
+        const fasta = ProjectRegistries.exportPrimersFASTA(project.primers || []);
+        await window.electronAPI?.saveFile(`${project.name || 'project'}-primers.fasta`, fasta);
+      })
+    );
+  }
+
   _renderPrimersList({ project, body, footer, el, btn, run }) {
     const search = el(body, 'input');
     search.type = 'search';
@@ -1037,48 +1080,7 @@ class ProjectRegistries {
     search.oninput = renderItems;
     renderItems();
 
-    // Hidden file input for CSV/FASTA import
-    const fileInput = el(body, 'input');
-    fileInput.type = 'file';
-    fileInput.accept = '.csv,.tsv,.fa,.fasta,.txt';
-    fileInput.hidden = true;
-    fileInput.onchange = () =>
-      run(async () => {
-        const file = fileInput.files[0];
-        if (!file) return;
-        fileInput.value = '';
-        const text = await file.text();
-        const imported = ProjectRegistries.importPrimersText(text);
-        if (!imported.length) throw new Error(this.copy('No valid primers found in file.'));
-        const existing = project.primers || [];
-        const byName = new Map(existing.map(p => [p.name.toLowerCase(), p]));
-        const merged = [...existing];
-        for (const p of imported) {
-          const prev = byName.get(p.name.toLowerCase());
-          if (prev) {
-            const idx = merged.indexOf(prev);
-            merged[idx] = { ...p, id: prev.id, createdAt: prev.createdAt };
-          } else {
-            merged.push(p);
-          }
-        }
-        await this.persistCollection(project, 'primers', merged, `Imported ${imported.length} primers`);
-        this.render(null, false);
-      });
-
-    btn(footer, 'Import CSV / FASTA', () => fileInput.click());
-    btn(footer, 'Export CSV', () =>
-      run(async () => {
-        const csv = ProjectRegistries.exportPrimersCSV(project.primers || []);
-        await window.electronAPI?.saveFile(`${project.name || 'project'}-primers.csv`, csv);
-      })
-    );
-    btn(footer, 'Export FASTA', () =>
-      run(async () => {
-        const fasta = ProjectRegistries.exportPrimersFASTA(project.primers || []);
-        await window.electronAPI?.saveFile(`${project.name || 'project'}-primers.fasta`, fasta);
-      })
-    );
+    this.primerTransfers({ project, body, footer, el, btn, run }, () => this.render(null, false));
     if ((project.primers || []).length >= 2) {
       btn(footer, 'Add Pair', () => this.render(null, true, 'pair'));
     }

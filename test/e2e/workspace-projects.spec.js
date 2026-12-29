@@ -939,12 +939,23 @@ test('Experiment records preserve references, results and review history after r
         })
         .toBe(true);
       await page.locator('[data-project-id="alpha"] .tree-label').click();
+      const panel = page.locator('#resourceContent');
+      await page.locator('#projectPrimers').click();
+      await expect(page.locator('#projectContent')).toBeHidden();
+      await panel.getByRole('button', { name: 'Add Primer' }).click();
+      await expect(page.locator('.registry-dialog')).toBeVisible();
+      await page.locator('.registry-dialog').getByRole('button', { name: 'Close' }).click();
+      await page.locator('#projectLabRegistries').click();
+      await panel.getByRole('button', { name: 'Samples', exact: true }).click();
+      await expect(panel.getByRole('button', { name: 'Add Sample' })).toBeVisible();
+      await page.locator('[data-resource="protocols"]').click();
+      await expect(panel.locator('aside')).toContainText('Survey form');
       await page.locator('#projectExperiments').click();
       return page.locator('.experiment-dialog');
     };
     let dialog = await open();
     const click = name => dialog.getByRole('button', { name, exact: true }).click();
-    await click('Add record');
+    await dialog.page().locator('#resourceContent').getByRole('button', { name: 'Add record' }).click();
     await click('Save version');
     await expect(dialog.getByRole('alert')).toBeInViewport();
     await expect(dialog.getByLabel('Record title')).toBeFocused();
@@ -975,7 +986,7 @@ test('Experiment records preserve references, results and review history after r
     await click('Close');
     await getApp().close();
     dialog = await open();
-    await dialog.getByText('Survey A').click();
+    await dialog.page().locator('#resourceContent aside').getByRole('button', { name: 'Open', exact: true }).click();
     await expect(dialog).toContainText('Unreviewed');
     const notes = dialog.getByLabel('Review notes');
     await notes.fill('Pending review');
