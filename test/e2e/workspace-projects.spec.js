@@ -1108,3 +1108,47 @@ test('ChatBox experiment actions share version history and manual review with Pr
     expect(await fs.readFile(report, 'utf8')).toContain('Local person');
   });
 });
+
+test('a project save finishing after a GUI switch reports the original project and survives restart', async () => {
+  await withWorkspace(async ({ launch, profile, getApp }) => {
+    const projects = {};
+    for (const id of ['alpha', 'beta']) {
+      const dataFolderPath = path.join(profile, id);
+      await fs.mkdir(dataFolderPath);
+      projects[id] = { id, name: id, dataFolderPath, files: [], folders: [], metadata: {} };
+    }
+    await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects }));
+    let chat = await launch();
+    const run = (projectId, action, params = {}) =>
+      chat.evaluate(
+        parameters => window.workspaceChatHost.chatManager.executeToolByName('manage_project', parameters),
+        { projectId, action, ...params }
+      );
+    expect(await run('alpha', 'select_project')).toMatchObject({ success: true });
+    const manager = getApp()
+      .windows()
+      .find(page => new URL(page.url()).pathname.endsWith('/project-manager.html'));
+    await manager.evaluate(() => {
+      // eslint-disable-next-line no-undef
+      const m = projectManagerWindow;
+      const persist = m.persistProjectEdit;
+      m.persistProjectEdit = async (...args) => {
+        m.persistProjectEdit = persist;
+        await new Promise(resolve => {
+          window.resumeProjectSave = resolve;
+        });
+        return persist.apply(m, args);
+      };
+    });
+    const saving = run('alpha', 'save_sample', { name: 'Only in alpha' });
+    await manager.waitForFunction(() => Boolean(window.resumeProjectSave));
+    await manager.locator('[data-project-id="beta"] .tree-label').click();
+    await manager.evaluate(() => window.resumeProjectSave());
+    expect(await saving).toMatchObject({ success: true, projectId: 'alpha', activeProjectId: 'beta' });
+    expect(await run('beta', 'list_samples')).toMatchObject({ success: true, total: 0 });
+    await getApp().close();
+    chat = await launch();
+    expect(await run('alpha', 'select_project')).toMatchObject({ success: true });
+    expect(await run('alpha', 'list_samples')).toMatchObject({ total: 1, items: [{ name: 'Only in alpha' }] });
+  });
+});

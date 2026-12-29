@@ -503,23 +503,53 @@ class ProjectRegistries {
     this.dirty = false;
   }
 
-  async persistCollection(project, key, updated, message) {
+  persistCollection(project, key, updated, message) {
+    return this.persistChanges(project, { [key]: updated }, message);
+  }
+
+  async persistChanges(project, changes, message) {
     if (this.saving || this.manager.currentProject !== project) {
       throw new Error(this.copy('Reopen the registry to refresh.'));
     }
-    const previous = project[key];
+    // Publish all related collections together so the catalog and manifest
+    // never receive an intermediate snapshot containing dangling references.
+    const previous = new Map(Object.keys(changes).map(key => [key, project[key]]));
     this.saving = true;
-    project[key] = updated;
     try {
+      Object.assign(project, changes);
       const ok = await this.manager.persistProjectEdit(this.copy(message), project);
       if (ok === false) throw new Error(this.copy('Could not save registry changes.'));
-      this.updateHeaderBadges(project);
     } catch (error) {
-      project[key] = previous;
+      for (const [key, value] of previous) {
+        if (project[key] !== changes[key]) continue;
+        if (value === undefined) delete project[key];
+        else project[key] = value;
+      }
       throw error;
     } finally {
       this.saving = false;
+      if (this.manager.currentProject === project) this.updateHeaderBadges(project);
     }
+  }
+
+  // Only live links change. Experiment versions keep their reference snapshots.
+  async removePrimerLinks(project, primerId, pairIds, message) {
+    const changes = {};
+    if (primerId) changes.primers = project.primers.filter(item => item.id !== primerId);
+    if (pairIds.size) changes.primerPairs = project.primerPairs.filter(item => !pairIds.has(item.id));
+    if (project.constructs?.length) {
+      changes.constructs = project.constructs.map(item => {
+        const update = {};
+        if (primerId && item.primerIds?.includes(primerId)) {
+          update.primerIds = item.primerIds.filter(id => id !== primerId);
+        }
+        if (item.primerPairIds?.some(id => pairIds.has(id))) {
+          update.primerPairIds = item.primerPairIds.filter(id => !pairIds.has(id));
+        }
+        return Object.keys(update).length ? { ...item, ...update, updatedAt: new Date().toISOString() } : item;
+      });
+    }
+    await this.persistChanges(project, changes, message);
   }
 
   updateHeaderBadges(project = this.manager?.currentProject) {
@@ -589,16 +619,12 @@ class ProjectRegistries {
         if (!input.primerId || !current.some(p => p.id === input.primerId)) {
           throw new Error('Unknown primerId.');
         }
-        const updated = current.filter(p => p.id !== input.primerId);
-        await this.persistCollection(project, 'primers', updated, 'Project primer deleted');
-        if (Array.isArray(project.primerPairs) && project.primerPairs.length) {
-          const keptPairs = project.primerPairs.filter(
-            pair => pair.forwardPrimerId !== input.primerId && pair.reversePrimerId !== input.primerId
-          );
-          if (keptPairs.length !== project.primerPairs.length) {
-            await this.persistCollection(project, 'primerPairs', keptPairs, 'Primer pairs updated');
-          }
-        }
+        const pairIds = new Set(
+          (project.primerPairs || [])
+            .filter(pair => pair.forwardPrimerId === input.primerId || pair.reversePrimerId === input.primerId)
+            .map(pair => pair.id)
+        );
+        await this.removePrimerLinks(project, input.primerId, pairIds, 'Project primer deleted');
         return { deletedPrimerId: input.primerId, deleted: true };
       }
 
@@ -637,8 +663,7 @@ class ProjectRegistries {
         if (!input.primerPairId || !current.some(p => p.id === input.primerPairId)) {
           throw new Error('Unknown primerPairId.');
         }
-        const updated = current.filter(p => p.id !== input.primerPairId);
-        await this.persistCollection(project, 'primerPairs', updated, 'Primer pair deleted');
+        await this.removePrimerLinks(project, null, new Set([input.primerPairId]), 'Primer pair deleted');
         return { deletedPrimerPairId: input.primerPairId, deleted: true };
       }
 
@@ -680,6 +705,14 @@ class ProjectRegistries {
         const current = project.strains || [];
         if (!input.strainId || !current.some(s => s.id === input.strainId)) {
           throw new Error('Unknown strainId.');
+        }
+        const dependents = [
+          ...current.filter(item => item.parentStrainId === input.strainId),
+          ...(project.constructs || []).filter(item => item.strainId === input.strainId),
+          ...(project.samples || []).filter(item => item.strainId === input.strainId),
+        ];
+        if (dependents.length) {
+          throw new Error(`Strain is referenced by ${dependents.length} record(s). Unlink them before deleting.`);
         }
         const updated = current.filter(s => s.id !== input.strainId);
         await this.persistCollection(project, 'strains', updated, 'Project strain deleted');
