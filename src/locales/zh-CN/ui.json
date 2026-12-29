@@ -4319,6 +4319,12 @@
     "Save Sample": "保存样本",
     "Import CSV / FASTA": "导入 CSV / FASTA",
     "Export CSV": "导出 CSV",
-    "Export FASTA": "导出 FASTA"
+    "Export FASTA": "导出 FASTA",
+    "Opened: {{name}}": "已打开：{{name}}",
+    "Refreshed: {{count}} projects | Active: {{name}}": "已刷新：{{count}} 个项目 | 当前：{{name}}",
+    "Validating files...": "正在校验文件…",
+    "Select a project to inspect its timeline.": "选择一个项目以查看其科研时间线。",
+    "Loading timeline...": "正在加载时间线…",
+    "{{name}} (Root)": "{{name}}（根目录）"
   }
 }

@@ -299,6 +299,26 @@ class ProjectManagerWindow {
         }
       });
     });
+
+    // Re-render localized folder names and dynamic labels when the interface language initializes or switches
+    window.addEventListener('app-language-changed', () => {
+      this.renderProjectTree();
+      if (this.currentProject) {
+        this.updateContentTitle();
+        this.renderFiles();
+        if (Array.isArray(this._timelineEntries)) {
+          this._renderTimelineEntries(this._timelineEntries);
+        } else {
+          this.renderProjectTimeline();
+        }
+      } else {
+        this.renderProjectTimeline();
+      }
+      const batchMoveModal = document.getElementById('batchMoveModal');
+      if (batchMoveModal && batchMoveModal.style.display && batchMoveModal.style.display !== 'none') {
+        this.renderBatchMoveFolderList();
+      }
+    });
   }
 
   setupMarqueeSelection() {
@@ -494,7 +514,7 @@ class ProjectManagerWindow {
       if (!refreshed || this.currentProject !== project) return false;
       this.renderProjectTree();
       this.renderProjectContent();
-      this.updateStatusBar(`Opened: ${project.name}`);
+      this.updateStatusBar('Opened: {{name}}', { name: project.name });
       return true;
     })();
     this.projectRefreshPromise = task;
@@ -814,7 +834,7 @@ class ProjectManagerWindow {
       // in inline handler strings get JS-string + HTML escaping.
       const folderPathJson = ProjectUtils.escapeHtml(JSON.stringify(folder.path));
       const safeFolderIdJs = ProjectUtils.escapeHtml(ProjectUtils.escapeJsString(folderId));
-      const safeFolderName = ProjectUtils.escapeHtml(folder.name);
+      const safeFolderName = ProjectUtils.escapeHtml(this.getFolderDisplayName(folder));
 
       html += `
                 <div class="tree-item folder ${isCurrentPath ? 'active' : ''}" 
@@ -858,6 +878,20 @@ class ProjectManagerWindow {
       for (const file of index.files.get(parent) || []) html += this.renderTreeFileRow(file);
     }
     return html;
+  }
+
+  getFolderDisplayName(folder) {
+    return ProjectUtils.getFolderDisplayName(folder, window.i18nManager);
+  }
+
+  getFolderDisplayPath(folderPath = []) {
+    if (!Array.isArray(folderPath) || folderPath.length === 0) return [];
+    const folders = this.currentProject?.folders || [];
+    return folderPath.map((segment, i) => {
+      const prefix = folderPath.slice(0, i + 1);
+      const matched = folders.find(folder => this.arraysEqual(folder.path, prefix));
+      return this.getFolderDisplayName(matched || { name: segment, path: prefix });
+    });
   }
 
   renderFolderIcon(folder, isExpanded = false) {
@@ -1104,11 +1138,12 @@ class ProjectManagerWindow {
       return;
     }
     for (const folder of this.getImmediateSubfolders()) {
+      const displayName = this.getFolderDisplayName(folder);
       const button = document.createElement('button');
       button.className = 'btn';
       button.innerHTML = `${this.renderFolderIcon(folder, false)}<span class="file-name"></span>`;
-      button.querySelector('span').textContent = folder.name;
-      button.title = folder.name;
+      button.querySelector('span').textContent = displayName;
+      button.title = displayName;
       button.dataset.projectFolderDrop = JSON.stringify(folder.path);
       button.onclick = () => this.navigateToFolder(folder.path);
       button.oncontextmenu = event => this.showFolderContextMenu(event, folder.path);
@@ -1118,7 +1153,7 @@ class ProjectManagerWindow {
 
   generateSubfolderCardHTML(folder) {
     const folderPathJson = ProjectUtils.escapeHtml(JSON.stringify(folder.path));
-    const safeName = ProjectUtils.escapeHtml(folder.name);
+    const safeName = ProjectUtils.escapeHtml(this.getFolderDisplayName(folder));
     const count = this.getFolderFileCount(folder.path);
     const countLabel =
       window.i18nManager?.copy?.('{{count}} files', { count }) ?? `${count} ${count === 1 ? 'file' : 'files'}`;
@@ -1381,7 +1416,8 @@ class ProjectManagerWindow {
     if (!this.isCrossFolderViewActive()) return '';
     const folderPath = Array.isArray(file.folder) ? file.folder : [];
     const folderPathJson = ProjectUtils.escapeHtml(JSON.stringify(folderPath));
-    const label = folderPath.length ? folderPath.join(' / ') : '/';
+    const displayPath = this.getFolderDisplayPath(folderPath);
+    const label = displayPath.length ? displayPath.join(' / ') : '/';
     const safeLabel = ProjectUtils.escapeHtml(label);
     return `<button type="button" class="file-folder-badge" onclick="event.stopPropagation(); projectManagerWindow.navigateToFolder(${folderPathJson})" title="${safeLabel}"><i class="fa-regular fa-folder" aria-hidden="true"></i>${safeLabel}</button>`;
   }
@@ -2574,14 +2610,7 @@ class ProjectManagerWindow {
     if (!titleElement || !this.currentProject) return;
 
     titleElement.replaceChildren();
-    const names = [
-      this.currentProject.name,
-      ...this.currentPath.map(
-        (segment, i) =>
-          this.currentProject.folders.find(folder => this.arraysEqual(folder.path, this.currentPath.slice(0, i + 1)))
-            ?.name || segment
-      ),
-    ];
+    const names = [this.currentProject.name, ...this.getFolderDisplayPath(this.currentPath)];
     names.forEach((name, index) => {
       if (index) {
         const arrow = document.createElement('i');
@@ -2598,11 +2627,18 @@ class ProjectManagerWindow {
     });
   }
 
-  updateStatusBar(message = 'Ready') {
+  updateStatusBar(message = 'Ready', values = {}) {
     const statusText = document.getElementById('statusText');
     if (statusText) {
-      statusText.setAttribute('data-i18n-copy', '');
-      statusText.textContent = message;
+      const i18n = window.i18nManager;
+      if (i18n?.bindMessage) {
+        i18n.bindMessage(statusText, message, values || {});
+      } else {
+        statusText.setAttribute('data-i18n-copy', '');
+        statusText.textContent = String(message).replace(/\{\{(\w+)\}\}/g, (match, key) =>
+          String(values?.[key] ?? match)
+        );
+      }
     }
 
     this.updateFileCountDisplay();
@@ -2759,7 +2795,10 @@ class ProjectManagerWindow {
     // Update the status bar
     const projectCount = this.projects.size;
     const activeProjectName = this.currentProject ? this.currentProject.name : 'None';
-    this.updateStatusBar(`Refreshed: ${projectCount} projects | Active: ${activeProjectName}`);
+    this.updateStatusBar('Refreshed: {{count}} projects | Active: {{name}}', {
+      count: projectCount,
+      name: activeProjectName,
+    });
 
     // Notify the user that the refresh is complete
     console.log('✅ Projects & Workspaces refreshed successfully');
@@ -2767,7 +2806,7 @@ class ProjectManagerWindow {
     // Restore the normal status bar after 3 seconds
     setTimeout(() => {
       if (this.currentProject) {
-        this.updateStatusBar(`Opened: ${this.currentProject.name}`);
+        this.updateStatusBar('Opened: {{name}}', { name: this.currentProject.name });
       } else {
         this.updateStatusBar('Ready');
       }
@@ -3653,7 +3692,7 @@ class ProjectManagerWindow {
     ) {
       for (const folder of this.getImmediateSubfolders()) {
         const folderPathJson = ProjectUtils.escapeHtml(JSON.stringify(folder.path));
-        const safeName = ProjectUtils.escapeHtml(folder.name);
+        const safeName = ProjectUtils.escapeHtml(this.getFolderDisplayName(folder));
         const count = this.getFolderFileCount(folder.path);
         const countLabel =
           window.i18nManager?.copy?.('{{count}} files', { count }) ?? `${count} ${count === 1 ? 'file' : 'files'}`;
@@ -4073,7 +4112,7 @@ class ProjectManagerWindow {
     ) {
       for (const folder of this.getImmediateSubfolders()) {
         const folderPathJson = ProjectUtils.escapeHtml(JSON.stringify(folder.path));
-        const safeName = ProjectUtils.escapeHtml(folder.name);
+        const safeName = ProjectUtils.escapeHtml(this.getFolderDisplayName(folder));
         const count = this.getFolderFileCount(folder.path);
         const countLabel =
           window.i18nManager?.copy?.('{{count}} files', { count }) ?? `${count} ${count === 1 ? 'file' : 'files'}`;
@@ -5114,7 +5153,7 @@ ${Object.entries(stats.fileTypes)
 • Folders: ${stats.folderCount}
 
 🧬 Content Classification:
-${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${folder.name}: ${classification[folder.path[0]].length}`).join('\n')}
+${ProjectUtils.DEFAULT_PROJECT_FOLDERS.map(folder => `• ${this.getFolderDisplayName(folder)}: ${classification[folder.path[0]].length}`).join('\n')}
 • Others: ${classification.others.length}
 
 📂 Organization:
@@ -5615,7 +5654,7 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
         return;
       }
       const folderOptions = this.currentProject.folders
-        .map(folder => `${folder.name} (${folder.path.join('/')})`)
+        .map(folder => `${this.getFolderDisplayName(folder)} (${folder.path.join('/')})`)
         .join('\n');
       const choice = await this.requestText(
         `Batch Move ${this.selectedFiles.size} files\n\n` +
@@ -5652,9 +5691,13 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     if (!list || !this.currentProject) return;
     const query = (document.getElementById('batchMoveFolderSearch')?.value || '').trim().toLowerCase();
     const rootCount = this.currentProject.files.filter(f => !f.folder || f.folder.length === 0).length;
+    const rootLabel =
+      window.i18nManager?.copy?.('{{name}} (Root)', { name: this.currentProject.name }) ??
+      `${this.currentProject.name} (Root)`;
     const entries = [
       {
-        name: `${this.currentProject.name} (Root)`,
+        name: rootLabel,
+        rawName: this.currentProject.name,
         path: [],
         depth: 0,
         iconHtml: '<i class="fa-solid fa-layer-group" aria-hidden="true"></i>',
@@ -5665,14 +5708,19 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
         .slice()
         .sort((a, b) => a.path.join('/').localeCompare(b.path.join('/')))
         .map(folder => ({
-          name: folder.name,
+          name: this.getFolderDisplayName(folder),
+          rawName: folder.name || '',
           path: folder.path,
           depth: folder.path.length,
           iconHtml: this.renderFolderIcon(folder, false),
           count: this.getFolderFileCount(folder.path),
         })),
     ].filter(
-      entry => !query || entry.name.toLowerCase().includes(query) || entry.path.join('/').toLowerCase().includes(query)
+      entry =>
+        !query ||
+        entry.name.toLowerCase().includes(query) ||
+        entry.rawName.toLowerCase().includes(query) ||
+        entry.path.join('/').toLowerCase().includes(query)
     );
 
     list.innerHTML = entries
@@ -7637,12 +7685,14 @@ System Information:
     if (!container) return;
     const targetId = projectId || this.currentProject?.id;
     if (!targetId) {
-      container.textContent = 'Select a project to inspect its timeline.';
+      container.textContent =
+        window.i18nManager?.copy?.('Select a project to inspect its timeline.') ??
+        'Select a project to inspect its timeline.';
       return;
     }
     const api = window.electronAPI;
     if (!api) return;
-    container.textContent = 'Loading timeline...';
+    container.textContent = window.i18nManager?.copy?.('Loading timeline...') ?? 'Loading timeline...';
 
     const [revsRes, histRes, memRes, knowledgeRes] = await Promise.all([
       api.listProjectRevisions ? api.listProjectRevisions(targetId, 5).catch(() => null) : null,

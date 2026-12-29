@@ -277,5 +277,32 @@ describe('ProjectUtils', () => {
       expect(expanded.isTyped).toBe(false);
       expect(expanded.iconClass).toContain('fa-folder-open');
     });
+
+    it('resolves canonical folder keys and localized display names without altering custom or renamed folders', () => {
+      const zhMap = {
+        'common:projectFolders.genomes': '基因组',
+        'common:projectFolders.plasmids': '质粒',
+        'common:projectFolders.annotations': '注释',
+        'common:projectFolders.traces': '测序峰图',
+      };
+      const i18n = {
+        t: (key, opts) => zhMap[key] || opts?.defaultValue || key,
+      };
+
+      expect(ProjectUtils.getCanonicalFolderKey({ name: 'Genomes', path: ['genomes'] })).toBe('genomes');
+      expect(ProjectUtils.getCanonicalFolderKey({ name: 'genomes', path: ['genomes'] })).toBe('genomes');
+      expect(ProjectUtils.getCanonicalFolderKey({ name: 'Traces', path: ['traces'] })).toBe('traces');
+      expect(ProjectUtils.getCanonicalFolderKey({ name: 'My Genomes', path: ['genomes'] })).toBeNull();
+      expect(ProjectUtils.getCanonicalFolderKey({ name: 'reports', path: ['reports'] })).toBeNull();
+      expect(ProjectUtils.getCanonicalFolderKey({ name: 'Genomes', path: ['custom', 'genomes'] })).toBeNull();
+
+      expect(ProjectUtils.getFolderDisplayName({ name: 'Genomes', path: ['genomes'] }, i18n)).toBe('基因组');
+      expect(ProjectUtils.getFolderDisplayName({ name: 'Plasmids', path: ['plasmids'] }, i18n)).toBe('质粒');
+      expect(ProjectUtils.getFolderDisplayName({ name: 'Annotations', path: ['annotations'] }, i18n)).toBe('注释');
+      expect(ProjectUtils.getFolderDisplayName({ name: 'Traces', path: ['traces'] }, i18n)).toBe('测序峰图');
+      expect(ProjectUtils.getFolderDisplayName({ name: 'My Genomes', path: ['genomes'] }, i18n)).toBe('My Genomes');
+      expect(ProjectUtils.getFolderDisplayName({ name: 'reports', path: ['reports'] }, i18n)).toBe('reports');
+      expect(ProjectUtils.getFolderDisplayName({ name: 'Genomes', path: ['genomes'] }, null)).toBe('Genomes');
+    });
   });
 });

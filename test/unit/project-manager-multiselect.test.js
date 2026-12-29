@@ -341,7 +341,7 @@ describe('Project Manager multi-select and file management UX', () => {
     manager.setFileTypeFilter('missing');
     const cards = [...document.querySelectorAll('#fileGrid [data-file-id]')];
     expect(cards.map(el => el.dataset.fileId)).toEqual(['f4']);
-    expect(cards[0].querySelector('.file-folder-badge').textContent).toContain('variants');
+    expect(cards[0].querySelector('.file-folder-badge').textContent).toContain('Variants');
 
     // Reset filter and sort descending by size in Details View
     manager.toggleSearchAllFolders(false);

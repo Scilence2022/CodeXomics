@@ -39,6 +39,43 @@
     proteins: { name: 'Proteins', icon: '🧪', path: ['proteins'] },
   };
 
+  const CANONICAL_FOLDER_NAMES = new Map([
+    ...DEFAULT_PROJECT_FOLDERS.map(folder => [folder.path[0], folder.name]),
+    ...Object.entries(EXTRA_TEMPLATE_FOLDERS).map(([key, folder]) => [key, folder.name]),
+  ]);
+
+  function getCanonicalFolderKey(folder) {
+    if (!folder || typeof folder !== 'object') return null;
+    const pathKey =
+      Array.isArray(folder.path) && folder.path.length === 1
+        ? String(folder.path[0] || '')
+            .trim()
+            .toLowerCase()
+        : '';
+    if (!pathKey || !CANONICAL_FOLDER_NAMES.has(pathKey)) return null;
+    const defaultName = CANONICAL_FOLDER_NAMES.get(pathKey);
+    const rawName = typeof folder.name === 'string' ? folder.name.trim() : '';
+    if (!rawName || rawName.toLowerCase() === defaultName.toLowerCase() || rawName.toLowerCase() === pathKey) {
+      return pathKey;
+    }
+    return null;
+  }
+
+  function getFolderDisplayName(folder, i18n = null) {
+    if (!folder || typeof folder !== 'object') return '';
+    const fallback =
+      typeof folder.name === 'string' && folder.name.trim()
+        ? folder.name
+        : Array.isArray(folder.path) && folder.path.length > 0
+          ? String(folder.path[folder.path.length - 1] || '')
+          : '';
+    const canonicalKey = getCanonicalFolderKey(folder);
+    if (!canonicalKey) return fallback;
+    const translationKey = `common:projectFolders.${canonicalKey}`;
+    const translated = typeof i18n?.t === 'function' ? i18n.t(translationKey, { defaultValue: fallback }) : fallback;
+    return translated && translated !== translationKey ? translated : fallback;
+  }
+
   /**
    * Project templates tailored to common computational and wet-lab workflows.
    * `genomics` preserves the exact 9 DEFAULT_PROJECT_FOLDERS for full backward compatibility.
@@ -651,6 +688,8 @@
     EXTRA_TEMPLATE_FOLDERS,
     PROJECT_TEMPLATES,
     FOLDER_ICON_META,
+    getCanonicalFolderKey,
+    getFolderDisplayName,
     getFolderIconMeta,
     createStandardFolders,
     getProjectTemplate,
