@@ -641,17 +641,16 @@ class TrackRuler {
 
     const rangeLabel = trackRenderer.formatManualSelectionRange(selection);
 
-    // Show notification
-    trackRenderer.genomeBrowser.showNotification(
-      `Sequence selected: ${selection.chromosome}:${rangeLabel} (${selection.length} bp)`,
-      'success'
-    );
-
     // Update status bar with selection information
     const statusMessage = `🔴 Secondary Ruler Selection: ${selection.chromosome}:${rangeLabel} (${selection.length.toLocaleString()} bp)`;
 
     if (trackRenderer.genomeBrowser.uiManager) {
-      trackRenderer.genomeBrowser.uiManager.updateStatus(statusMessage);
+      trackRenderer.genomeBrowser.uiManager.updateStatus(statusMessage, {
+        highlight: true,
+        color: '#ef4444',
+        duration: 4000,
+        restore: true,
+      });
     } else {
       const statusElement = document.getElementById('statusText');
       if (statusElement) {

@@ -11207,7 +11207,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       }
     } catch (error) {
       console.error('Error loading chat history:', error);
-      this.showNotification('⚠️ Could not load chat history', 'warning');
+      this.showNotification('Could not load chat history', 'warning');
     }
   }
 
@@ -12559,7 +12559,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     console.log('Chat History:', history.length, 'messages');
 
     // Test 3: Show notification
-    this.showNotification('🧪 Chat functionality test completed', 'success');
+    this.showNotification('Chat functionality test completed', 'success');
 
     return {
       uiElements: {

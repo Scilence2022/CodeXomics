@@ -3321,31 +3321,52 @@ Current context summary:
     }, 10);
   }
 
-  showNotification(message, type = 'info') {
-    // Create notification element
+  showNotification(message, type = 'info', duration) {
+    const target =
+      typeof this.app?.showNotification === 'function'
+        ? this.app
+        : typeof window !== 'undefined' && typeof window.genomeBrowser?.showNotification === 'function'
+          ? window.genomeBrowser
+          : null;
+    if (target) {
+      target.showNotification(message, type, duration);
+      return;
+    }
+
+    if (typeof document === 'undefined' || !document.body) return;
+    const rawType = String(type || 'info').toLowerCase();
+    const normalizedType =
+      rawType === 'warn' ? 'warning' : ['success', 'error', 'warning', 'info'].includes(rawType) ? rawType : 'info';
+    const cleanMessage = String(message ?? '').replace(/^(?:✅|✓|✔|❌|⚠️|⚠|ℹ️|ℹ|🧪|📭|🔍)+\s*/u, '');
+    const iconName =
+      normalizedType === 'success'
+        ? 'check-circle'
+        : normalizedType === 'error'
+          ? 'exclamation-circle'
+          : normalizedType === 'warning'
+            ? 'exclamation-triangle'
+            : 'info-circle';
+
     const notification = document.createElement('div');
-    notification.className = `notification notification-${type}`;
-    notification.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    notification.className = `notification notification-${normalizedType}`;
+    notification.setAttribute('role', normalizedType === 'error' ? 'alert' : 'status');
     notification.innerHTML = `
             <div class="notification-content">
-                <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle'}"></i>
+                <i class="fas fa-${iconName}" aria-hidden="true"></i>
                 <span></span>
             </div>
         `;
 
-    notification.querySelector('span').textContent = message;
-
-    // Add to page
+    notification.querySelector('span').textContent = cleanMessage;
     document.body.appendChild(notification);
 
-    // Animate in
-    setTimeout(() => notification.classList.add('show'), 100);
-
-    // Remove after 3 seconds
+    setTimeout(() => notification.classList.add('show'), 20);
     setTimeout(() => {
       notification.classList.remove('show');
-      setTimeout(() => document.body.removeChild(notification), 300);
-    }, 3000);
+      setTimeout(() => {
+        if (notification.parentElement) document.body.removeChild(notification);
+      }, 300);
+    }, typeof duration === 'number' && duration > 0 ? duration : 3000);
   }
 
   getConfiguration() {

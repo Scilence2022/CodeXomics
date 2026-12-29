@@ -1417,13 +1417,23 @@ class GeneralSettingsManager {
    * Show notification
    */
   showNotification(message, type = 'info') {
-    // Create notification element
+    const target =
+      typeof this.genomeBrowser?.showNotification === 'function'
+        ? this.genomeBrowser
+        : typeof window !== 'undefined' && typeof window.genomeBrowser?.showNotification === 'function'
+          ? window.genomeBrowser
+          : null;
+    if (target) {
+      target.showNotification(message, type);
+      return;
+    }
+
+    // Fallback when rendered outside the main genome browser
     const notification = document.createElement('div');
     notification.className = `notification notification-${type} show`;
     notification.setAttribute('role', type === 'error' ? 'alert' : 'status');
     notification.textContent = message;
 
-    // Style the notification
     Object.assign(notification.style, {
       position: 'fixed',
       top: '20px',
@@ -1441,7 +1451,6 @@ class GeneralSettingsManager {
 
     document.body.appendChild(notification);
 
-    // Remove after 3 seconds
     setTimeout(() => {
       if (notification.parentNode) {
         notification.parentNode.removeChild(notification);

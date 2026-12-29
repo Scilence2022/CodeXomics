@@ -102,6 +102,7 @@ class FileManager {
         document.getElementById('welcomeOpenGenomeBtn')?.focus();
       } catch (error) {
         this.genomeBrowser.updateStatus(error.message, 'error');
+        this.genomeBrowser.showNotification?.(error.message, 'error');
       }
     };
   }
@@ -116,6 +117,7 @@ class FileManager {
       if (!(await this.tryOpenInNewTab(filePath))) await this.loadFile(filePath, { expectedGenomeFormat: 'auto' });
     } catch (error) {
       this.genomeBrowser.updateStatus(error.message, 'error');
+      this.genomeBrowser.showNotification?.(error.message, 'error');
     }
   }
 
@@ -256,7 +258,9 @@ class FileManager {
       }
     } catch (error) {
       console.error('Error selecting file:', error);
-      this.genomeBrowser.updateStatus(`Failed to select file: ${error.message}`, 'error');
+      const msg = `Failed to select file: ${error.message}`;
+      this.genomeBrowser.updateStatus(msg, 'error');
+      this.genomeBrowser.showNotification?.(msg, 'error');
     }
   }
 
@@ -332,7 +336,9 @@ class FileManager {
     } catch (error) {
       this.genomeBrowser.activityLog?.file(filePath, 'failed');
       console.error('❌ Error loading Blast results file:', error);
-      this.genomeBrowser.updateStatus('❌ Failed to load Blast results: ' + error.message, 'error');
+      const msg = `Failed to load Blast results: ${error.message}`;
+      this.genomeBrowser.updateStatus(msg, 'error');
+      this.genomeBrowser.showNotification?.(msg, 'error');
     } finally {
       this.genomeBrowser.showLoading(false);
     }
@@ -419,9 +425,12 @@ class FileManager {
         data: operonData,
       };
 
-      // Update UI
-      this.genomeBrowser.updateStatus(`Loaded ${operonData.length} operons from ${fileInfo.info.name}`);
-      this.genomeBrowser.showNotification(`Successfully loaded ${operonData.length} operons`, 'success');
+      // Update UI (consistent with other file loaders: report normal completion in the status bar)
+      this.genomeBrowser.updateStatus(`Loaded ${operonData.length} operons from ${fileInfo.info.name}`, {
+        highlight: true,
+        color: '#10b981',
+        duration: 4000,
+      });
 
       // Refresh genome view to show operons
       const currentChr = this.genomeBrowser.currentChromosome;

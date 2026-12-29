@@ -9,6 +9,7 @@ class ScreenshotManager {
     '#benchmarkInterface',
     '#genomeNavigation',
     '.notification-container .notification-toast',
+    '.global-notification-container .notification',
   ].join(', ');
 
   // Known live workbench/operation surfaces. Do not collect their pixels,

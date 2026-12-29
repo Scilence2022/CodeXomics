@@ -19,19 +19,24 @@ console.log('Executing src/renderer/renderer-modular.js');
 };
 
 // Toast notification helper — replaces alert() with non-blocking notifications
-// Uses NotificationService if available, falls back to alert
+// Prefers the unified GenomeBrowser top-right notification renderer when available
 const notify = (function () {
   let _ns = null;
-  return function (message, type = 'warn') {
+  return function (message, type = 'warning') {
+    const normalizedType = type === 'warn' ? 'warning' : type;
+    if (typeof window !== 'undefined' && typeof window.genomeBrowser?.showNotification === 'function') {
+      window.genomeBrowser.showNotification(message, normalizedType);
+      return;
+    }
     if (!_ns && typeof NotificationService !== 'undefined') {
       _ns = new NotificationService();
       window._notificationService = _ns;
     }
     if (_ns) {
-      _ns.toast(message, type);
+      _ns.toast(message, normalizedType === 'warning' ? 'warn' : normalizedType);
     } else {
       // Fallback: use alert for critical messages only
-      if (type === 'error') alert(message);
+      if (normalizedType === 'error') alert(message);
     }
   };
 })();
@@ -1358,8 +1363,13 @@ class GenomeBrowser {
         if (this.sequenceSelection && this.sequenceSelection.active && this.sequenceSelection.source === 'gene') {
           this.showSelectionFeedback();
         } else {
-          // Manual selection feedback
-          this.showNotification('Sequence is selected. Click "Copy" button to copy.', 'info');
+          // Manual selection feedback belongs in the status bar
+          this.updateStatus('Sequence is selected. Click "Copy" button to copy.', {
+            highlight: true,
+            color: '#3b82f6',
+            duration: 3000,
+            restore: true,
+          });
         }
       }
     });
@@ -2240,7 +2250,12 @@ class GenomeBrowser {
           if (projectManagerWindow && projectManagerWindow.projectManagerWindow) {
             // Load the project from the file
             await projectManagerWindow.projectManagerWindow.loadProjectFromFile(project.filePath);
-            this.showNotification(`Requested project opening: ${project.name}`, 'info');
+            this.updateStatus(`Opening project: ${project.name}`, {
+              highlight: true,
+              color: '#3b82f6',
+              duration: 3000,
+              restore: true,
+            });
           } else {
             this.showNotification('Failed to open Project Manager window', 'error');
           }
@@ -2261,7 +2276,12 @@ class GenomeBrowser {
         if (projectManagerWindow && projectManagerWindow.projectManagerWindow) {
           // Clear recent projects in ProjectManager
           await projectManagerWindow.projectManagerWindow.clearRecentProjects();
-          this.showNotification('Requested recent-project list clearing', 'info');
+          this.updateStatus('Requested recent-project list clearing', {
+            highlight: true,
+            color: '#3b82f6',
+            duration: 3000,
+            restore: true,
+          });
         } else {
           this.showNotification('Failed to open Project Manager window', 'warning');
         }
@@ -3066,6 +3086,7 @@ class GenomeBrowser {
     const filePaths = files.map(file => this.getDroppedFilePath(file)).filter(Boolean);
     if (filePaths.length === 0) {
       this.updateStatus('Could not resolve dropped file path(s)');
+      this.showNotification('Could not resolve dropped file path(s)', 'warning');
       return;
     }
 
@@ -3073,7 +3094,9 @@ class GenomeBrowser {
     // equally explicit user gesture, so request the read grant up front.
     const authorization = await ipcRenderer.invoke('authorize-file-drop', filePaths);
     if (!authorization?.success) {
-      this.updateStatus(`Dropped file not authorized: ${authorization?.error || 'unknown error'}`, 'error');
+      const errorMsg = `Dropped file not authorized: ${authorization?.error || 'unknown error'}`;
+      this.updateStatus(errorMsg, 'error');
+      this.showNotification(errorMsg, 'error');
       return;
     }
 
@@ -3088,7 +3111,9 @@ class GenomeBrowser {
       }
     } catch (error) {
       console.error('Error loading dropped files:', error);
-      this.updateStatus(`Failed to load dropped file: ${error.message}`, 'error');
+      const errorMsg = `Failed to load dropped file: ${error.message}`;
+      this.updateStatus(errorMsg, 'error');
+      this.showNotification(errorMsg, 'error');
     }
   }
 
@@ -3287,10 +3312,6 @@ class GenomeBrowser {
   showPrimerSelectionFeedback(primer) {
     const primerName = primer.name || primer.qualifiers?.label || primer.qualifiers?.gene || 'Unnamed Primer';
     const message = `Selected primer: ${primerName}`;
-
-    if (typeof this.showNotification === 'function') {
-      this.showNotification(message, 'info');
-    }
 
     this.updateStatus(message, {
       highlight: true,
@@ -3528,19 +3549,7 @@ class GenomeBrowser {
       })
       .catch(err => {
         console.error('Failed to copy: ', err);
-        const errorMessage = '❌ Failed to copy to clipboard';
-        if (this.uiManager) {
-          this.uiManager.updateStatus(errorMessage, {
-            highlight: true,
-            color: '#f44336',
-            duration: 4000,
-          });
-        } else {
-          const statusElement = document.getElementById('statusText');
-          if (statusElement) {
-            statusElement.textContent = errorMessage;
-          }
-        }
+        this.showNotification('Failed to copy sequence to clipboard', 'error');
       });
   }
 
@@ -3959,35 +3968,85 @@ class GenomeBrowser {
     return window.McpStatusPanel.toggleLocalMCPServer(this);
   }
 
-  // Global notification method
-  showNotification(message, type = 'info') {
+  // Global top-right notification method (single unified toast renderer)
+  showNotification(message, type = 'info', duration) {
+    if (typeof document === 'undefined' || !document.body) return;
+
+    const rawType = String(type || 'info').toLowerCase();
+    const normalizedType =
+      rawType === 'warn'
+        ? 'warning'
+        : ['success', 'error', 'warning', 'info'].includes(rawType)
+          ? rawType
+          : 'info';
+
+    // Strip leading status emojis/symbols so messages never render a second icon
+    // alongside the notification's FontAwesome status icon (e.g. duplicate checkmarks).
+    const cleanMessage = String(message ?? '').replace(/^(?:✅|✓|✔|❌|⚠️|⚠|ℹ️|ℹ|🧪|📭|🔍)+\s*/u, '');
+
+    const now = Date.now();
+    if (!this._recentNotifications) this._recentNotifications = new Map();
+    const dedupKey = `${normalizedType}:${cleanMessage}`;
+    const lastShown = this._recentNotifications.get(dedupKey);
+    if (lastShown && now - lastShown < 800) return;
+    this._recentNotifications.set(dedupKey, now);
+
+    let container = document.getElementById('globalNotificationContainer');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'globalNotificationContainer';
+      container.className = 'notification-container global-notification-container';
+      document.body.appendChild(container);
+    }
+
+    // Cap visible toasts to avoid flooding the viewport
+    while (container.children.length >= 5) {
+      container.firstElementChild?.remove();
+    }
+
+    const iconName =
+      normalizedType === 'success'
+        ? 'check-circle'
+        : normalizedType === 'error'
+          ? 'exclamation-circle'
+          : normalizedType === 'warning'
+            ? 'exclamation-triangle'
+            : 'info-circle';
+
     // Create notification element
     const notification = document.createElement('div');
-    notification.className = `notification notification-${type}`;
-    notification.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    notification.className = `notification notification-${normalizedType}`;
+    notification.setAttribute('role', normalizedType === 'error' ? 'alert' : 'status');
     notification.innerHTML = `
             <div class="notification-content">
-                <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle'}"></i>
+                <i class="fas fa-${iconName}" aria-hidden="true"></i>
                 <span></span>
             </div>
         `;
-    notification.querySelector('span').textContent = message;
+    notification.querySelector('span').textContent = cleanMessage;
 
-    // Add to page
-    document.body.appendChild(notification);
+    container.appendChild(notification);
 
     // Animate in
-    setTimeout(() => notification.classList.add('show'), 100);
+    setTimeout(() => notification.classList.add('show'), 20);
 
-    // Remove after 3 seconds
+    const resolvedDuration =
+      typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+        ? duration
+        : typeof duration === 'object' && duration !== null && Number.isFinite(duration.duration) && duration.duration > 0
+          ? duration.duration
+          : normalizedType === 'error'
+            ? 4500
+            : 3000;
+
     setTimeout(() => {
       notification.classList.remove('show');
       setTimeout(() => {
         if (notification.parentElement) {
-          document.body.removeChild(notification);
+          notification.parentElement.removeChild(notification);
         }
       }, 300);
-    }, 3000);
+    }, resolvedDuration);
   }
 
   /**
@@ -3998,7 +4057,12 @@ class GenomeBrowser {
       // Use IPC to request opening the Resource Manager from main process
       ipcRenderer.send('open-resource-manager');
 
-      this.showNotification('Resource Manager window is opening...', 'info');
+      this.updateStatus('Opening Resource Manager window...', {
+        highlight: true,
+        color: '#3b82f6',
+        duration: 2500,
+        restore: true,
+      });
     } catch (error) {
       console.error('Failed to open Resource Manager:', error);
       this.showNotification('Unable to open Resource Manager window', 'error');
@@ -4125,7 +4189,7 @@ class GenomeBrowser {
       }
     } catch (error) {
       console.error('Error in handleMenuCopy:', error);
-      this.showNotification('❌ Error copying content', 'error');
+      this.showNotification('Error copying content', 'error');
     }
   }
 
@@ -4145,7 +4209,7 @@ class GenomeBrowser {
           .readText()
           .then(text => {
             if (!text.trim()) {
-              this.showNotification('⚠️ Clipboard is empty', 'warning');
+              this.showNotification('Clipboard is empty', 'warning');
               return;
             }
 
@@ -4169,20 +4233,20 @@ class GenomeBrowser {
             // Trigger input event for any listeners
             activeElement.dispatchEvent(new Event('input', { bubbles: true }));
 
-            this.showNotification(`✅ Pasted ${text.length} characters`, 'success');
+            this.showNotification(`Pasted ${text.length} characters`, 'success');
           })
           .catch(err => {
             console.error('Failed to paste text:', err);
-            this.showNotification('❌ Failed to paste from clipboard', 'error');
+            this.showNotification('Failed to paste from clipboard', 'error');
           });
         return;
       }
 
       // No suitable target for pasting
-      this.showNotification('⚠️ No input field selected for pasting', 'warning');
+      this.showNotification('No input field selected for pasting', 'warning');
     } catch (error) {
       console.error('Error in handleMenuPaste:', error);
-      this.showNotification('❌ Error pasting content', 'error');
+      this.showNotification('Error pasting content', 'error');
     }
   }
 

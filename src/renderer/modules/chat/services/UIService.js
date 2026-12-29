@@ -391,7 +391,7 @@ class UIService {
       };
     } catch (error) {
       console.error('Error showing metabolic pathway:', error);
-      this.chatManager.showNotification('❌ Error showing metabolic pathway', 'error');
+      this.chatManager.showNotification('Error showing metabolic pathway', 'error');
       return {
         success: false,
         error: error.message,

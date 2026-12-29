@@ -40,7 +40,7 @@ body.settings-center-open .literature-settings-modal-overlay {
   z-index: 10020 !important;
 }
 
-body.settings-center-open > :is(.notification, .success-message, .error-message) {
+body.settings-center-open > :is(.notification, .global-notification-container, .success-message, .error-message) {
   z-index: 10030 !important;
   max-width: min(400px, calc(100vw - 32px));
   min-width: 0;

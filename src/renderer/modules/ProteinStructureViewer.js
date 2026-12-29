@@ -622,8 +622,18 @@ class ProteinStructureViewer {
     link.click();
     document.body.removeChild(link);
 
-    // Show success message
-    this.showNotification(`Downloading PDB file for ${proteinName} (${pdbId})`, 'info');
+    // Transient download-start feedback belongs in the status bar when available
+    const statusMsg = `Downloading PDB file for ${proteinName} (${pdbId})`;
+    if (typeof window !== 'undefined' && typeof window.genomeBrowser?.updateStatus === 'function') {
+      window.genomeBrowser.updateStatus(statusMsg, {
+        highlight: true,
+        color: '#3b82f6',
+        duration: 3000,
+        restore: true,
+      });
+    } else {
+      this.showNotification(statusMsg, 'info');
+    }
   }
 
   /**

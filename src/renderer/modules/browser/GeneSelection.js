@@ -41,12 +41,7 @@ class GeneSelection {
     const geneName = gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type;
     const message = `Selected gene: ${geneName}`;
 
-    // Show notification if available
-    if (typeof browser.showNotification === 'function') {
-      browser.showNotification(message, 'info');
-    }
-
-    // Update status bar using unified updateStatus method
+    // Selection feedback is ambient and belongs in the bottom status bar
     browser.updateStatus(message, {
       highlight: true,
       color: '#3b82f6',
@@ -365,9 +360,14 @@ class GeneSelection {
   }
   static showSelectionFeedback(browser) {
     if (browser.sequenceSelection && browser.sequenceSelection.active && browser.sequenceSelection.source === 'gene') {
-      // Show a brief tooltip or notification
+      // Show a brief status bar hint
       const message = `${browser.sequenceSelection.geneName} sequence is selected. Click "Copy" button to copy.`;
-      browser.showNotification(message, 'info');
+      browser.updateStatus(message, {
+        highlight: true,
+        color: '#3b82f6',
+        duration: 3000,
+        restore: true,
+      });
     }
   }
   static clearSequenceHighlights() {

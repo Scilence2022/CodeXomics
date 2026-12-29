@@ -13,7 +13,7 @@ class ChatHistoryService {
     const history = this.chatManager.configManager.getChatHistory();
 
     if (history.length === 0) {
-      this.chatManager.showNotification('📭 No chat history found', 'info');
+      this.chatManager.showNotification('No chat history found', 'info');
       return;
     }
 
@@ -322,7 +322,7 @@ class ChatHistoryService {
   showConversationDetails(conversationIndex) {
     const conversation = this.cachedConversations[conversationIndex];
     if (!conversation) {
-      this.chatManager.showNotification('❌ Conversation not found', 'error');
+      this.chatManager.showNotification('Conversation not found', 'error');
       return;
     }
 
@@ -397,7 +397,7 @@ class ChatHistoryService {
   copyConversation(conversationIndex) {
     const conversation = this.cachedConversations[conversationIndex];
     if (!conversation) {
-      this.chatManager.showNotification('❌ Conversation not found', 'error');
+      this.chatManager.showNotification('Conversation not found', 'error');
       return;
     }
 
@@ -420,7 +420,7 @@ class ChatHistoryService {
       })
       .catch(err => {
         console.error('Failed to copy conversation:', err);
-        this.chatManager.showNotification('❌ Failed to copy conversation', 'error');
+        this.chatManager.showNotification('Failed to copy conversation', 'error');
       });
   }
 
@@ -430,7 +430,7 @@ class ChatHistoryService {
   exportConversation(conversationIndex) {
     const conversation = this.cachedConversations[conversationIndex];
     if (!conversation) {
-      this.chatManager.showNotification('❌ Conversation not found', 'error');
+      this.chatManager.showNotification('Conversation not found', 'error');
       return;
     }
 
@@ -463,7 +463,7 @@ class ChatHistoryService {
   deleteConversation(conversationIndex) {
     const conversation = this.cachedConversations[conversationIndex];
     if (!conversation) {
-      this.chatManager.showNotification('❌ Conversation not found', 'error');
+      this.chatManager.showNotification('Conversation not found', 'error');
       return;
     }
 
@@ -490,7 +490,7 @@ class ChatHistoryService {
       setTimeout(() => this.showChatHistoryModal(), 100);
     } catch (error) {
       console.error('Error deleting conversation:', error);
-      this.chatManager.showNotification('❌ Failed to delete conversation', 'error');
+      this.chatManager.showNotification('Failed to delete conversation', 'error');
     }
   }
 
@@ -522,7 +522,7 @@ class ChatHistoryService {
     const message = history.find(msg => msg.id === messageId);
 
     if (!message) {
-      this.chatManager.showNotification('❌ Message not found', 'error');
+      this.chatManager.showNotification('Message not found', 'error');
       return;
     }
 
@@ -566,7 +566,7 @@ class ChatHistoryService {
     const message = history.find(msg => msg.id === messageId);
 
     if (!message) {
-      this.chatManager.showNotification('❌ Message not found', 'error');
+      this.chatManager.showNotification('Message not found', 'error');
       return;
     }
 
@@ -577,7 +577,7 @@ class ChatHistoryService {
       })
       .catch(err => {
         console.error('Failed to copy message:', err);
-        this.chatManager.showNotification('❌ Failed to copy message', 'error');
+        this.chatManager.showNotification('Failed to copy message', 'error');
       });
   }
 
@@ -593,7 +593,7 @@ class ChatHistoryService {
       const messageIndex = history.findIndex(msg => msg.id === messageId);
 
       if (messageIndex === -1) {
-        this.chatManager.showNotification('❌ Message not found', 'error');
+        this.chatManager.showNotification('Message not found', 'error');
         return;
       }
 
@@ -611,7 +611,7 @@ class ChatHistoryService {
       setTimeout(() => this.showChatHistoryModal(), 100);
     } catch (error) {
       console.error('Error deleting message:', error);
-      this.chatManager.showNotification('❌ Failed to delete message', 'error');
+      this.chatManager.showNotification('Failed to delete message', 'error');
     }
   }
 
@@ -638,7 +638,7 @@ class ChatHistoryService {
       this.chatManager.clearChat();
     } catch (error) {
       console.error('Error clearing history:', error);
-      this.chatManager.showNotification('❌ Failed to clear history', 'error');
+      this.chatManager.showNotification('Failed to clear history', 'error');
     }
   }
 
@@ -653,7 +653,7 @@ class ChatHistoryService {
     const results = history.filter(msg => msg.message.toLowerCase().includes(searchTerm.toLowerCase()));
 
     if (results.length === 0) {
-      this.chatManager.showNotification(`🔍 No messages found containing "${searchTerm}"`, 'info');
+      this.chatManager.showNotification(`No messages found containing "${searchTerm}"`, 'info');
       return;
     }
 

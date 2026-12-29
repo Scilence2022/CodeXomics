@@ -217,10 +217,11 @@ class NotificationService {
     toast.className = `notification-toast notification-${type}`;
     toast.setAttribute('role', 'alert');
 
+    const cleanMessage = String(message ?? '').replace(/^(?:✅|✓|✔|❌|⚠️|⚠|ℹ️|ℹ|🧪|📭|🔍)+\s*/u, '');
     const icon = this._getIcon(type);
     toast.innerHTML = `
       <span class="notification-icon">${icon}</span>
-      <span class="notification-message">${this._escapeHtml(message)}</span>
+      <span class="notification-message">${this._escapeHtml(cleanMessage)}</span>
       <button class="notification-close" aria-label="Close">&times;</button>
     `;
 

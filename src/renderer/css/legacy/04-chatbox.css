@@ -1327,6 +1327,28 @@
   }
 }
 
+.global-notification-container {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 10030;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+  max-width: min(400px, calc(100vw - 32px));
+}
+
+.global-notification-container > .notification {
+  position: relative;
+  top: auto;
+  right: auto;
+  left: auto;
+  z-index: auto;
+  pointer-events: auto;
+  width: 100%;
+}
+
 .notification {
   position: fixed;
   top: 20px;
@@ -1378,11 +1400,17 @@
 }
 
 .notification-warning {
+  background: #fffbeb;
   border-color: var(--warning-color, #d97706);
 }
 
+.notification-warning i {
+  color: var(--warning-color, #d97706);
+}
+
+.notification-warning span,
 .notification-warning .notification-content {
-  color: var(--text-primary, #0f172a);
+  color: #92400e;
 }
 
 .notification-error {

@@ -437,11 +437,12 @@ class BookmarkPanelUI {
   }
 
   _notify(message, type = 'info') {
-    if (typeof window._notificationService?.toast === 'function') {
-      window._notificationService.toast(message, type);
-    } else if (typeof this.gb?.showNotification === 'function') {
-      this.gb.showNotification(message, type);
-    } else if (type === 'error') {
+    const normalizedType = type === 'warn' ? 'warning' : type;
+    if (typeof this.gb?.showNotification === 'function') {
+      this.gb.showNotification(message, normalizedType);
+    } else if (typeof window._notificationService?.toast === 'function') {
+      window._notificationService.toast(message, normalizedType === 'warning' ? 'warn' : normalizedType);
+    } else if (normalizedType === 'error') {
       alert(message);
     }
   }

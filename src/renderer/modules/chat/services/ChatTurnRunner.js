@@ -821,31 +821,25 @@ class ChatTurnRunner {
                 // Show quick feedback for different categories
                 for (const category of categorySummary) {
                   if (category.successful > 0) {
-                    let icon;
                     let message;
                     switch (category.name) {
                       case 'browserActions':
-                        icon = '✓';
                         message = 'Browser actions completed';
                         break;
                       case 'dataRetrieval':
-                        icon = '📊';
                         message = 'Data retrieved';
                         break;
                       case 'sequenceAnalysis':
-                        icon = '🧬';
                         message = 'Analysis completed';
                         break;
                       case 'blastSearch':
-                        icon = '🔍';
                         message = 'BLAST search completed';
                         break;
                       default:
-                        icon = '✓';
                         message = 'Operations completed';
                     }
                     chat.showNotification(
-                      `${icon} ${message} (${category.successful}/${category.successful + category.failed})`,
+                      `${message} (${category.successful}/${category.successful + category.failed})`,
                       'success'
                     );
                   }
