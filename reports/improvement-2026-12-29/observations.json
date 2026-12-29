@@ -1,0 +1,93 @@
+{
+  "switch": {
+    "target": "A",
+    "success": true,
+    "replyProject": "B",
+    "active": "B",
+    "rowsInTarget": 1,
+    "rowsInActive": 0
+  },
+  "splitSave": {
+    "writes": [
+      {
+        "ids": ["p2"],
+        "pairs": ["pair"]
+      },
+      {
+        "ids": ["p2"],
+        "pairs": []
+      }
+    ],
+    "error": "Could not save registry changes.",
+    "remaining": ["p2"],
+    "stillReferenced": ["p1"],
+    "diskIds": ["p2"],
+    "diskReferences": ["p1"],
+    "retryError": "Unknown primerId."
+  },
+  "reference": {
+    "success": true,
+    "referenced": "s",
+    "available": []
+  },
+  "version": {
+    "listed": 1,
+    "success": true,
+    "after": [2, 1, 2]
+  },
+  "actionCount": 86,
+  "policy": {
+    "list_files": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "find_files": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "list_experiments": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "list_primers": {
+      "risk": "ask",
+      "readOnly": "block",
+      "retryIfNoEffectInfo": false
+    },
+    "list_primer_pairs": {
+      "risk": "ask",
+      "readOnly": "block",
+      "retryIfNoEffectInfo": false
+    },
+    "list_strains": {
+      "risk": "ask",
+      "readOnly": "block",
+      "retryIfNoEffectInfo": false
+    },
+    "list_constructs": {
+      "risk": "ask",
+      "readOnly": "block",
+      "retryIfNoEffectInfo": false
+    },
+    "list_samples": {
+      "risk": "ask",
+      "readOnly": "block",
+      "retryIfNoEffectInfo": false
+    },
+    "save_sample": {
+      "risk": "ask",
+      "readOnly": "block",
+      "retryIfNoEffectInfo": false
+    }
+  },
+  "selection": {
+    "before": ["old"],
+    "afterList": ["old"],
+    "afterFind": ["new"]
+  },
+  "clearError": "Invalid Project Manager fileIds",
+  "listReturnsNotes": true
+}
