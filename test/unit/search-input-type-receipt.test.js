@@ -48,6 +48,17 @@ afterEach(() => {
 });
 
 describe('feature search handles malformed metadata without inventing searchable data', () => {
+  it('keeps banner search working across a valueless GenBank /note without indexing the flag', () => {
+    const { navigation } = setup([entry({ note: true }), entry({ gene: 'lysC', note: [true] }, 8)]);
+    document.getElementById('searchInput').value = 'lysC';
+    navigation.quickSearch();
+
+    expect(navigation.populateSearchResults).toHaveBeenCalledWith([expect.objectContaining({ name: 'lysC' })], 'lysC');
+    expect(navigation.navigateToSearchResult).toHaveBeenCalledWith(0);
+    expect(navigation.genomeBrowser.showNotification).not.toHaveBeenCalled();
+    expect(navigation.performSearch('true', { searchFeatures: true })).toEqual({ success: true, results: [] });
+  });
+
   it.each([
     ['numeric first value', { gene: [42] }],
     ['nested array', { gene: [['marker']] }],

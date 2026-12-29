@@ -1404,6 +1404,8 @@ class NavigationManager {
             // real absent/empty text from present false/zero numeric values.
             const raw = annotation.qualifiers[key];
             const first = Array.isArray(raw) ? raw[0] : raw;
+            // FileManager represents a bare GenBank /note as true. It has no text to match.
+            if (key === 'note' && first === true) return '';
             if (first != null && typeof first !== 'string') return first;
             return this.genomeBrowser.getQualifierValue(annotation.qualifiers, key) ?? '';
           };

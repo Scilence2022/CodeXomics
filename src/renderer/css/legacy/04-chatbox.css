@@ -1377,6 +1377,14 @@
   color: #15803d;
 }
 
+.notification-warning {
+  border-color: var(--warning-color, #d97706);
+}
+
+.notification-warning .notification-content {
+  color: var(--text-primary, #0f172a);
+}
+
 .notification-error {
   background: #fef2f2;
   border-color: #ef4444;
