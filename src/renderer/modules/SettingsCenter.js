@@ -45,6 +45,7 @@ class SettingsCenter {
     agents: { modalId: 'multiAgentSettingsModal', saveButton: '#saveMultiAgentSettingsBtn' },
     skills: { modalId: 'skillsSettingsModal' },
     memory: { modalId: 'memorySettingsModal', saveButton: '#saveMemorySettingsBtn' },
+    aiSearch: { modalId: 'aiSearchModal', saveButton: '#saveAiSearch' },
     knowledge: { modalId: 'knowledgeSettingsModal', saveButton: '#saveKnowledgeSettingsBtn' },
     mcp: { modalId: 'mcpSettingsModal', saveButton: '#saveMCPSettingsBtn' },
     sidebar: { native: true },
@@ -303,6 +304,15 @@ class SettingsCenter {
       icon: 'fa-note-sticky',
       description: 'Long-term user preferences, decisions, workflow rules and memory management.',
       keywords: ['memory', 'long-term memory', 'preferences', 'legacy records', '记忆', '偏好', '长期记忆', '未分类'],
+    },
+    {
+      id: 'ai.search',
+      group: 'ai',
+      host: 'aiSearch',
+      label: 'AI Search',
+      icon: 'fa-binoculars',
+      description: 'Workspace document, web and literature search.',
+      keywords: ['PubMed', 'Brave', '搜索', '文献', '联网'],
     },
     {
       id: 'ai.knowledge',
@@ -1248,6 +1258,12 @@ class SettingsCenter {
           if (!window.skillsSettingsManager) throw new Error('Skills settings are still starting up');
           await window.skillsSettingsManager.render();
           break;
+        case 'aiSearch':
+          await this.aiSearchSettings(false);
+          document.getElementById('saveAiSearch').onclick = async () => {
+            if (await this.aiSearchSettings(true)) this.markHostClean('aiSearch');
+          };
+          break;
         case 'memory':
         case 'knowledge':
           await window.storageMemorySettingsManager?.showDomainSettings?.(hostId);
@@ -1588,7 +1604,7 @@ class SettingsCenter {
 
     if (button.matches(host.saveButton)) {
       // Domain settings mark the host clean only after an awaited persistence.
-      if (['memory', 'knowledge', 'external', 'geneDetails'].includes(hostId)) return;
+      if (['aiSearch', 'memory', 'knowledge', 'external', 'geneDetails'].includes(hostId)) return;
       queueMicrotask(() => {
         if (!this.hasInvalidControls(hostId)) this.markHostClean(hostId);
       });
@@ -1650,6 +1666,11 @@ class SettingsCenter {
             allSaved = false;
             continue;
           }
+        } else if (hostId === 'aiSearch') {
+          if (!await this.aiSearchSettings(true)) {
+            allSaved = false;
+            continue;
+          }
         } else if (hostId === 'memory' || hostId === 'knowledge') {
           const saved = await window.storageMemorySettingsManager?.saveDomainSettings?.(hostId);
           if (saved !== true) {
@@ -1701,6 +1722,29 @@ class SettingsCenter {
   // ---------------------------------------------------------------------------
   // Keyboard
   // ---------------------------------------------------------------------------
+
+  async aiSearchSettings(save) {
+    const field = name => document.getElementById('aiSearch' + name);
+    try {
+      const data = await window.ipcRenderer.invoke('workspace-search:settings', save ? {
+        online: field('Online').checked,
+        history: field('History').checked,
+        embedding: field('Embedding').value,
+        key: field('Key').value,
+        clear: field('Clear').checked,
+      } : null);
+      field('Online').checked = data.online;
+      field('History').checked = data.history;
+      field('Embedding').value = data.embedding;
+      field('Key').value = '';
+      field('Clear').checked = false;
+      field('Status').textContent = data.hasKey ? 'Brave key configured' : 'No Brave key configured';
+      return true;
+    } catch (error) {
+      field('Status').textContent = error.message;
+      return false;
+    }
+  }
 
   onDocumentKeydown(event) {
     if (!this.isOpen || event.defaultPrevented || event.isComposing || this.confirming) return;

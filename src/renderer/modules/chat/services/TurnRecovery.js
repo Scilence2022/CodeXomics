@@ -91,6 +91,7 @@ class TurnRecovery {
       'get_cloning_construct',
       'list_skills',
       'get_skill',
+      'search_workspace',
       'kb_search',
       'kb_get',
       'recall_memory',

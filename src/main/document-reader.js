@@ -1292,6 +1292,9 @@ async function readWorkspaceDocumentTab(doc, options = {}) {
         parsed = cached.parsed;
       } else {
         let fetched = capturedPdf;
+        if (!fetched && options.cachedOnly) {
+          return { ...baseSnapshot, note: 'Document bytes are not cached.' };
+        }
         if (!fetched) {
           const fromPage = await fetchDocumentBytesFromPageContext(webContents, tabUrl);
           if (fromPage && (!expectsPdf || hasPdfMagic(fromPage.buffer))) {

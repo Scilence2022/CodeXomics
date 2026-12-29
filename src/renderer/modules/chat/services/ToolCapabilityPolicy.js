@@ -159,6 +159,7 @@ class ToolCapabilityPolicy {
           'remember_memory',
           'recall_memory',
           'forget_memory',
+          'search_workspace',
           'kb_search',
           'kb_get',
           'kb_upsert',

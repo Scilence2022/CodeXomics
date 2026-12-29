@@ -307,6 +307,7 @@ const TOOL_NAMES = {
     REMEMBER_MEMORY: 'remember_memory',
     RUN_ACTION_SAFETY_TEST: 'run_action_safety_test',
     RUN_UI_ACTION: 'run_ui_action',
+    SEARCH_WORKSPACE: 'search_workspace',
     SET_CHATBOX_LAYOUT: 'set_chatbox_layout',
     SET_CHATBOX_MINIMIZED: 'set_chatbox_minimized',
     SET_CIRCULAR_GENOME_SETTINGS: 'set_circular_genome_settings',

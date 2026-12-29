@@ -8852,6 +8852,29 @@ skills/
     </div>
 
     <!-- Independent Knowledge Base Settings -->
+    <div id="aiSearchModal" class="modal">
+      <div class="modal-content multi-agent-settings-modal">
+        <div class="modal-header"><h3>AI Search</h3></div>
+        <div class="modal-body multi-agent-content">
+          <div class="form-section">
+            <h4>Workspace sources</h4>
+            <label><input type="checkbox" id="aiSearchOnline"> Allow online queries after review</label>
+            <p class="help-text">Review the public keywords before sharing with Brave, PubMed, Crossref or Europe PMC. Retrieved excerpts may reach your model provider, including in Local only mode.</p>
+            <label><input type="checkbox" id="aiSearchHistory"> Allow searches of chats linked to the bound project</label>
+            <p class="help-text">Also select history in Workspace AI → Sources.</p>
+            <label for="aiSearchEmbedding">Optional local Ollama embedding model</label>
+            <input class="form-control" id="aiSearchEmbedding" placeholder="Leave empty for keyword search">
+            <p class="help-text">Send a bounded sample of selected files to Ollama at 127.0.0.1:11434 for semantic ranking. The model must already be installed.</p>
+            <label for="aiSearchKey">Brave Search API key</label>
+            <input class="form-control" type="password" id="aiSearchKey" autocomplete="new-password" placeholder="Leave blank to keep saved key">
+            <label><input type="checkbox" id="aiSearchClear"> Remove saved key</label>
+            <p id="aiSearchStatus" role="status"></p>
+          </div>
+        </div>
+        <div class="modal-footer"><button id="saveAiSearch" class="btn btn-primary">Save</button></div>
+      </div>
+    </div>
+
     <div id="knowledgeSettingsModal" class="modal">
       <div class="modal-content multi-agent-settings-modal">
         <div class="modal-header"><h3 data-i18n-copy>Knowledge Base</h3></div>

@@ -1120,6 +1120,15 @@ class ChatTurnRunner {
             `No further action was taken; please rephrase or retry the request.`;
           toolExecutionState.terminationReason = `abnormal provider stop (${abnormalStop})`;
         } else {
+          if (currentRound + 2 <= maxRounds && !summaryOnly && !TurnRecovery.isRefusal(responseAnalysis)
+            && chat.searchSession?.needsVerification?.()) {
+            conversationHistory.push({ role: 'assistant', content: responseText });
+            conversationHistory.push({
+              role: 'user',
+              content: 'Deep search verification: use search_workspace with a different query to check the main claim, then synthesize a cited Markdown report. Respect declined sources. Do not perform any writes.',
+            });
+            continue;
+          }
           finalResponse = responseText;
           toolExecutionState.terminationReason = 'final conversational response';
         }

@@ -108,6 +108,7 @@
     "@gmod/bam": "^6.0.4",
     "@gmod/bbi": "^8.1.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@xmldom/xmldom": "^0.8.15",
     "adm-zip": "^0.6.1",
     "call-bind-apply-helpers": "^1.0.2",
     "cors": "^2.8.5",

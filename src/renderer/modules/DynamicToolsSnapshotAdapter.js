@@ -1030,6 +1030,7 @@ class DynamicToolsSnapshotAdapter {
       'remember_memory',
       'forget_memory',
       'recall_memory',
+      'search_workspace',
       'kb_search',
       'kb_get',
       'kb_upsert',
@@ -1252,6 +1253,9 @@ class DynamicToolsSnapshotAdapter {
   }
 
   getToolUnavailabilityReason(name, context = {}) {
+    if (name === 'search_workspace' && (!context.workspaceSearchMode || context.workspaceSearchMode === 'off' || context.benchmarkMode)) {
+      return 'Workspace search is disabled or unavailable in this context.';
+    }
     if (typeof name === 'string' && name.includes('.') && this.getPluginCatalogDecision(name).collision) {
       return 'Ambiguous tool identity; resolve the plugin catalog name collision before calling this tool.';
     }
@@ -1292,6 +1296,9 @@ class DynamicToolsSnapshotAdapter {
 
   getRequiredToolNames(context = {}, options = {}, query = '') {
     const required = [];
+    if (context.workspaceSearchMode && context.workspaceSearchMode !== 'off' && !context.benchmarkMode) {
+      required.push('search_workspace');
+    }
     const scoped = this.getScopedWindows(context);
     const genomes = scoped.filter(w => !w.documentKind);
     const hasData = context.hasData || context.genomeBrowser?.currentChromosome;

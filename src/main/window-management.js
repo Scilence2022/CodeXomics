@@ -1566,6 +1566,7 @@ function setCurrentActiveWindow(win) {
 }
 
 module.exports = {
+  openCitationReader,
   showReferenceLibrary: (source, position) => readerActions().library(source, undefined, position),
   getReferenceLibraryMenuTemplate: (source, reference) => readerActions().buildLibraryTemplate(source, reference),
   createWindow,

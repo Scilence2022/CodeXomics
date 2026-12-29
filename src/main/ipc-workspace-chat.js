@@ -919,6 +919,9 @@ function registerWorkspaceChatIpcHandlers({
   // Pin targets to the sending ChatBox. A focus change or a newly opened tab
   // must not change the meaning of an already submitted question.
   const turns = new WeakMap();
+  const captureSearch = require('./workspace-search').registerSearch({
+    ipcMain, app, dialog, turns, store, runStore, findDocumentByContextId, hostManager: workspaceHostManager,
+  });
   ipcMain.handle('workspace-chat:begin-turn', async (event, scope = {}) => {
     if (!workspaceHostManager.getWorkspaceForChatWebContents(event.sender)) {
       return { success: false, error: 'Workspace ChatBox is unavailable.' };
@@ -955,6 +958,7 @@ function registerWorkspaceChatIpcHandlers({
       ids.map(id => [id, windowRegistry.get(id)?.loadId || headlessGenomeService?.get(id)?.loadId || null])
     );
     const turn = {
+      ...captureSearch(event.sender, scope),
       id: randomUUID(),
       scopeMode: scope?.mode || 'active',
       targets: new Set(genomeIds),
@@ -1054,7 +1058,10 @@ function registerWorkspaceChatIpcHandlers({
 
   function releaseTurn(sender, turnId) {
     cancelDelegations(sender, turnId);
-    if (turns.get(sender)?.id === turnId) turns.delete(sender);
+    if (turns.get(sender)?.id === turnId) {
+      turns.get(sender)?.searchAbort?.abort();
+      turns.delete(sender);
+    }
     toolGateway?.releaseWorkspaceTurn?.(sender, turnId);
   }
   ipcMain.handle('workspace-chat:end-turn', (event, turnId) => releaseTurn(event.sender, turnId));
