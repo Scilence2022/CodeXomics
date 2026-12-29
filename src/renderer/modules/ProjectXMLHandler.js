@@ -307,7 +307,9 @@ class ProjectXMLHandler {
       const records = root.querySelector('ExperimentRecords');
       if (records) {
         project.experimentRecords = JSON.parse(records.textContent);
-        if (!Array.isArray(project.experimentRecords)) throw new Error('Invalid experiment records');
+        const indexHistory = typeof module !== 'undefined' && module.exports
+          ? require('./ProjectExperimentHistory') : window.indexExperimentHistory;
+        indexHistory(project.experimentRecords);
       }
 
       const structuredRegistries = [

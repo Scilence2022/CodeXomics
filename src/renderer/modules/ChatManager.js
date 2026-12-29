@@ -10339,7 +10339,10 @@ ${coreTools}
     if (!window.electronAPI?.projectManagerAction) return { success: false, error: 'Project Manager unavailable' };
     const request = { action: 'manage_project', parameters: input };
     const boundProjectId = this.getBoundProjectId?.();
-    if (boundProjectId) request.defaultProjectId = boundProjectId;
+    // Auto-selecting a bound project changes selection and recency.
+    if (boundProjectId && this.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', 'risk') !== 'read_only') {
+      request.defaultProjectId = boundProjectId;
+    }
     const deadline = __executionContext?.commitNotAfter ?? __executionContext?.requestDeadline;
     if (Number.isFinite(deadline)) request.deadline = deadline;
     const result = await window.electronAPI.projectManagerAction(request);

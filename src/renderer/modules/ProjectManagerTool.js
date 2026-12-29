@@ -11,6 +11,13 @@ class ProjectManagerTool {
     const run = async () => {
       const m = this.manager;
       const { action } = input;
+      let targetId;
+      const receipt = () => {
+        const activeProjectId = m.currentProject?.id ?? null;
+        return targetId !== undefined && targetId !== activeProjectId
+          ? { projectId: targetId, activeProjectId }
+          : { projectId: activeProjectId };
+      };
       try {
         await m.ready;
         if (m.persistence.projectListLoadFailed && !['refresh', 'help', 'set_view'].includes(action)) {
@@ -39,10 +46,23 @@ class ProjectManagerTool {
         if (action !== 'select_project' && input.projectId !== undefined && input.projectId !== m.currentProject?.id) {
           throw new Error('Active project changed. Check state and select_project first.');
         }
+        // Capture after automatic selection and validation. Project lifecycle
+        // commands intentionally return the resulting selection.
+        const changesSelection = [
+          'select_project',
+          'open_project',
+          'create_project',
+          'restore',
+          'duplicate_project',
+          'close_project',
+          'delete_project',
+          'archive',
+        ].includes(action);
+        if (!changesSelection) targetId = m.currentProject?.id;
         const result = await this.run(input, deadline);
-        return { success: true, action, projectId: m.currentProject?.id ?? null, ...result };
+        return { success: true, action, ...receipt(), ...result };
       } catch (error) {
-        return { success: false, action, projectId: m.currentProject?.id ?? null, error: error.message };
+        return { success: false, action, ...receipt(), error: error.message };
       }
     };
     this.tail = this.tail.then(run, run);
@@ -424,15 +444,8 @@ class ProjectManagerTool {
         this.checked(await api.openFolderInExplorer(path));
         return { path };
       }
-      default: {
-        const result = await this.files(input, project, deadline);
-        if (m.currentProject !== project) {
-          // A GUI switch can happen while a file edit is saving. Keep its
-          // result bound to the original project even when IDs are reused.
-          return { ...result, projectId: project.id, activeProjectId: m.currentProject?.id ?? null };
-        }
-        return result;
-      }
+      default:
+        return this.files(input, project, deadline);
     }
   }
 

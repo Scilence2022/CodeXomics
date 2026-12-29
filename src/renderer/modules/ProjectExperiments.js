@@ -1,5 +1,8 @@
 'use strict';
 
+const experimentHistoryIndex = typeof module !== 'undefined' && module.exports
+  ? require('./ProjectExperimentHistory') : window.indexExperimentHistory;
+
 // Project-local records. References are snapshots, never paths or protocol bodies.
 class ProjectExperiments {
   constructor(manager) {
@@ -30,6 +33,10 @@ class ProjectExperiments {
       throw new Error(this.copy('Reopen the record to refresh.'));
     }
     const records = original || [];
+    const current = experimentHistoryIndex(records).latest.get(next.id);
+    if (!Number.isSafeInteger(next.version) || next.version !== (replace ? current?.version : (current?.version || 0) + 1)) {
+      throw new Error(this.copy('Reopen the record to refresh.'));
+    }
     const updated = replace
       ? records.map(item => (item.id === next.id && item.version === next.version ? next : item))
       : [...records, next];
@@ -49,14 +56,10 @@ class ProjectExperiments {
 
   validateRecords(project) {
     const records = project.experimentRecords ?? [];
+    const index = experimentHistoryIndex(records);
     if (
-      !Array.isArray(records) ||
       records.some(
         item =>
-          typeof item?.id !== 'string' ||
-          !item.id ||
-          item.version < 1 ||
-          !Number.isSafeInteger(item.version) ||
           (item.review && !['Approved', 'Request changes'].includes(item.review.decision)) ||
           !Array.isArray(item.files) ||
           !Array.isArray(item.protocols) ||
@@ -76,6 +79,7 @@ class ProjectExperiments {
     ) {
       throw new Error(this.copy('Invalid experiment records'));
     }
+    return index;
   }
 
   decision(record) {
@@ -88,10 +92,8 @@ class ProjectExperiments {
     if (!project || !input.projectId || project.id !== input.projectId || this.saving) {
       throw new Error('Check the active project and retry.');
     }
-    this.validateRecords(project);
+    const { latest, history, find } = this.validateRecords(project);
     const original = project.experimentRecords;
-    const records = original || [];
-    const latest = new Map(records.map(item => [item.id, item]));
     const protocol = ({ id, name, source, version }) => ({ id, name, source, version });
     const file = ({ id, name }) => ({ id, name });
     const primerRef = ({ id, name, purpose }) => (purpose ? { id, name, purpose } : { id, name });
@@ -128,13 +130,9 @@ class ProjectExperiments {
     const current = latest.get(experimentId);
     if (action !== 'create_experiment' && !current) throw new Error('Unknown experimentId. Use list_experiments.');
     if (action === 'experiment_history') {
-      return page(
-        records.filter(item => item.id === experimentId),
-        input,
-        summary
-      );
+      return page(history(experimentId), input, summary);
     }
-    const record = records.find(item => item.id === experimentId && item.version === experimentVersion);
+    const record = find(experimentId, experimentVersion);
     if (action !== 'create_experiment' && !record) throw new Error('Unknown experiment version.');
     if (action === 'export_experiment_report') {
       const result = await this.exportReport(project, record);
@@ -239,8 +237,8 @@ class ProjectExperiments {
     if (!this.project) return;
     try {
       this.validateRecords(this.project);
-    } catch {
-      this.manager.showNotification(this.copy('Invalid experiment records'), 'error');
+    } catch (error) {
+      this.manager.showNotification(this.copy(error.message), 'error');
       return;
     }
     this.render(record);
@@ -250,8 +248,7 @@ class ProjectExperiments {
   render(record = null, editing = false) {
     const project = this.project;
     const original = project.experimentRecords;
-    const records = original || [];
-    const latest = new Map(records.map(item => [item.id, item]));
+    const { latest, history: versionsFor } = experimentHistoryIndex(original || []);
     const dialog = this.dialog;
     this.dirty = false;
     dialog.replaceChildren();
@@ -456,7 +453,7 @@ class ProjectExperiments {
 
     const versions = el(body, 'select');
     versions.setAttribute('aria-label', this.copy('Version'));
-    const history = records.filter(item => item.id === record.id);
+    const history = versionsFor(record.id);
     for (const item of history) {
       el(versions, 'option', 'v' + item.version + ' · ' + item.savedAt).selected = item === record;
     }

@@ -1134,15 +1134,22 @@ class FileManager {
   async parseFasta(options = {}) {
     const data = this.currentFile.data;
     const sequences = Object.create(null);
-    const interval = Math.max(64 * 1024, Math.floor(data.length / 100));
-    let nextCheck = interval;
     const fastaRecords = Object.create(null);
-    for (const offset of fileManagerGenomeFormats.fastaLines(data, sequences, fastaRecords)) {
-      if (offset >= nextCheck) {
-        nextCheck = offset + interval;
-        if (data.length >= 32 * 1024 * 1024) await new Promise(resolve => setTimeout(resolve, 0));
-        this.assertFileImportActive(options);
+    const checkpoint = 128 * 1024;
+    let sliceStart = performance.now();
+    this.assertFileImportActive(options);
+    const lines = fileManagerGenomeFormats.fastaLines(data, sequences, fastaRecords, checkpoint);
+    while (!lines.next().done) {
+      if (performance.now() - sliceStart >= 8) {
+        // Resume below input and timers so a queued cancel can run before publication.
+        if (globalThis.scheduler?.postTask) {
+          await globalThis.scheduler.postTask(() => {}, { priority: 'background' });
+        } else {
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        sliceStart = performance.now();
       }
+      this.assertFileImportActive(options);
     }
     this.assertFileImportActive(options);
     this.genomeBrowser.currentAnnotations = {};
