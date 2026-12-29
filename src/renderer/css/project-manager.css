@@ -790,7 +790,7 @@ kbd {
   opacity: 0;
   transition: opacity 0.12s ease;
 }
-:is(.file-card, .file-list-item, .file-details-table tbody tr, .tree-item.file):is(:hover, :focus-within, .selected)
+:is(.file-card, .file-list-item, .file-details-table tbody tr, .gallery-thumb-card, .tree-item.file):is(:hover, :focus-within, .selected)
   .file-select-checkbox,
 body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
 .file-select-checkbox:checked {
@@ -1507,6 +1507,396 @@ body:is(.has-selection, .multi-select-mode) .file-select-checkbox,
   height: 26px;
   font-size: 11.5px;
   padding: 0 8px;
+}
+
+/* Integrated Inline Preview (Details Panel & Gallery Stage) */
+.details-inline-preview {
+  position: relative;
+  border: 1px solid var(--pm-border);
+  border-radius: 8px;
+  background: var(--pm-bg-light);
+  overflow: hidden;
+  min-height: 110px;
+}
+.pm-inline-preview {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.pm-inline-preview-details {
+  min-height: 110px;
+  max-height: 230px;
+}
+.pm-inline-preview-gallery {
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: center;
+  align-items: center;
+}
+.pm-preview-image-frame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  background-color: var(--pm-surface);
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--pm-border) 35%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--pm-border) 35%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--pm-border) 35%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--pm-border) 35%, transparent) 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+}
+.pm-inline-preview-details .pm-preview-image-frame {
+  min-height: 136px;
+  max-height: 220px;
+}
+.pm-inline-preview-gallery .pm-preview-image-frame {
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pm-border) 75%, transparent);
+}
+.pm-preview-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  cursor: zoom-in;
+  border-radius: 4px;
+}
+.pm-inline-preview-details .pm-preview-image {
+  max-height: 198px;
+}
+.pm-preview-dim-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--pm-surface) 88%, transparent);
+  color: var(--pm-text-secondary);
+  border: 1px solid color-mix(in srgb, var(--pm-border) 80%, transparent);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.pm-preview-text-wrap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--pm-surface);
+}
+.pm-inline-preview-gallery .pm-preview-text-wrap {
+  max-width: 860px;
+  border: 1px solid var(--pm-border);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--pm-text) 6%, transparent);
+}
+.pm-preview-text {
+  margin: 0;
+  padding: 10px 12px;
+  font-family: var(--pm-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 11px;
+  line-height: 1.48;
+  color: var(--pm-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+  flex: 1 1 auto;
+}
+.pm-inline-preview-details .pm-preview-text {
+  max-height: 185px;
+  font-size: 10.5px;
+}
+.pm-inline-preview-gallery .pm-preview-text {
+  font-size: 12px;
+  padding: 14px 16px;
+}
+.pm-preview-text.is-empty {
+  color: var(--pm-text-secondary);
+  font-style: italic;
+}
+.pm-preview-truncated-note {
+  padding: 4px 10px;
+  font-size: 10px;
+  color: var(--pm-text-secondary);
+  background: var(--pm-bg-light);
+  border-top: 1px solid var(--pm-border);
+  text-align: right;
+  flex: 0 0 auto;
+}
+.pm-preview-placeholder,
+.pm-preview-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 14px;
+  text-align: center;
+  color: var(--pm-text-secondary);
+  font-size: 11.5px;
+  width: 100%;
+  min-height: 110px;
+}
+.pm-preview-placeholder > i,
+.pm-preview-loading > i {
+  font-size: 24px;
+  opacity: 0.75;
+}
+.pm-inline-preview-gallery .pm-preview-placeholder > i {
+  font-size: 40px;
+}
+.pm-preview-placeholder.is-missing {
+  color: var(--pm-danger);
+}
+.pm-preview-expand-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pm-surface) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pm-border) 85%, transparent);
+  color: var(--pm-text-secondary);
+  opacity: 0;
+  transition: opacity 0.14s ease, background 0.14s ease, color 0.14s ease;
+  backdrop-filter: blur(4px);
+}
+.details-inline-preview:is(:hover, :focus-within) .pm-preview-expand-btn {
+  opacity: 1;
+}
+.pm-preview-expand-btn:hover {
+  background: var(--pm-surface);
+  color: var(--pm-text);
+}
+
+/* Gallery / Thumbnail View (macOS Finder style) */
+#fileViewContainer > .file-gallery {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  padding-bottom: 0;
+  gap: 10px;
+}
+.gallery-stage {
+  flex: 1 1 auto;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--pm-border);
+  border-radius: 10px;
+  background: var(--pm-bg-light);
+  overflow: hidden;
+}
+.gallery-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--pm-surface);
+  border-bottom: 1px solid var(--pm-border);
+  flex: 0 0 auto;
+}
+.gallery-stage-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.gallery-stage-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pm-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gallery-stage-meta {
+  font-size: 11.5px;
+  color: var(--pm-text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  padding-left: 8px;
+}
+.gallery-stage-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.gallery-stage-actions .btn {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+.gallery-stage-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 12px 44px;
+  overflow: hidden;
+}
+.gallery-stage-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+.gallery-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pm-surface) 92%, transparent);
+  border: 1px solid var(--pm-border);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--pm-text) 10%, transparent);
+}
+.gallery-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  box-shadow: none;
+}
+.gallery-nav-prev {
+  left: 8px;
+}
+.gallery-nav-next {
+  right: 8px;
+}
+.gallery-filmstrip-wrap {
+  flex: 0 0 auto;
+  border: 1px solid var(--pm-border);
+  border-radius: 10px;
+  background: var(--pm-surface);
+  padding: 8px 10px;
+}
+.gallery-filmstrip {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  scroll-behavior: smooth;
+}
+.gallery-thumb-card {
+  position: relative;
+  flex: 0 0 116px;
+  width: 116px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background: var(--pm-bg-light);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+.gallery-thumb-card:hover {
+  background: var(--pm-bg-hover);
+  border-color: var(--pm-border);
+}
+.gallery-thumb-card.selected {
+  background: var(--pm-tint);
+  border-color: var(--pm-active);
+}
+.gallery-thumb-card.active {
+  border-color: var(--pm-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pm-accent) 22%, transparent);
+}
+.gallery-thumb-card.file-deleted {
+  opacity: 0.65;
+}
+.gallery-thumb-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  margin: 0;
+}
+.gallery-thumb-visual {
+  width: 100%;
+  height: 76px;
+  border-radius: 6px;
+  background: var(--pm-surface);
+  border: 1px solid color-mix(in srgb, var(--pm-border) 75%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.gallery-thumb-visual.has-image {
+  padding: 4px;
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--pm-border) 28%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--pm-border) 28%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--pm-border) 28%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--pm-border) 28%, transparent) 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+}
+.gallery-thumb-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.gallery-thumb-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--file-color, var(--pm-text-secondary));
+}
+.gallery-thumb-fallback > i {
+  font-size: 22px;
+}
+.gallery-thumb-fallback.is-loading-thumb {
+  opacity: 0.65;
+}
+.gallery-thumb-ext {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--file-color, var(--pm-text-secondary)) 14%, transparent);
+}
+.gallery-thumb-name {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--pm-text);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .details-multi-header {
   display: flex;

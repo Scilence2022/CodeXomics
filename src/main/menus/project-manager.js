@@ -18,7 +18,7 @@ const DEFAULT_PROJECT_MANAGER_MENU_STATE = Object.freeze({
   headerVisible: true,
 });
 
-const VIEW_MODES = new Set(['grid', 'list', 'details']);
+const VIEW_MODES = new Set(['grid', 'list', 'details', 'gallery']);
 const SORT_FIELDS = new Set(['name', 'modified', 'size', 'type']);
 
 const PROJECT_REQUIRED_ITEM_IDS = [
@@ -120,6 +120,7 @@ function applyProjectManagerMenuState(menu, rawState = {}) {
   setChecked('pm-view-grid', state.viewMode === 'grid');
   setChecked('pm-view-list', state.viewMode === 'list');
   setChecked('pm-view-details', state.viewMode === 'details');
+  setChecked('pm-view-gallery', state.viewMode === 'gallery');
 
   setChecked('pm-sort-name', state.sortBy === 'name');
   setChecked('pm-sort-modified', state.sortBy === 'modified');
@@ -457,6 +458,14 @@ function buildProjectManagerMenuTemplate(
               accelerator: 'CmdOrCtrl+3',
               checked: state.viewMode === 'details',
               click: () => send('menu-view-mode', 'details'),
+            },
+            {
+              id: 'pm-view-gallery',
+              label: 'Gallery View',
+              type: 'radio',
+              accelerator: 'CmdOrCtrl+4',
+              checked: state.viewMode === 'gallery',
+              click: () => send('menu-view-mode', 'gallery'),
             },
           ],
         },

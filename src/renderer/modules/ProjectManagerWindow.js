@@ -30,6 +30,16 @@ class ProjectManagerWindow {
     this.detailsColumnWidths = this.loadDetailsColumnWidths();
     this.detailsColumnJustResized = false;
 
+    // Shared inline preview & thumbnail cache
+    this._previewCache = new Map();
+    this._previewInFlight = new Map();
+    this._previewCacheMaxEntries = 80;
+    this._detailsPreviewToken = 0;
+    this._galleryStageToken = 0;
+    this._galleryActiveFileId = null;
+    this._galleryRenderedFileId = null;
+    this._galleryThumbObserver = null;
+
     // Enhanced project management features
     this.fileRelationships = new Map(); // Track file relationships
     this.searchIndex = new Map(); // Search index for files
@@ -207,9 +217,39 @@ class ProjectManagerWindow {
               this.pasteFiles();
             }
             break;
+          case '1':
+            e.preventDefault();
+            this.setViewMode('grid');
+            break;
+          case '2':
+            e.preventDefault();
+            this.setViewMode('list');
+            break;
+          case '3':
+            e.preventDefault();
+            this.setViewMode('details');
+            break;
+          case '4':
+            e.preventDefault();
+            this.setViewMode('gallery');
+            break;
         }
       } else {
         switch (e.key) {
+          case 'ArrowLeft':
+          case 'ArrowUp':
+            if (this.currentProject && this.currentViewMode === 'gallery') {
+              e.preventDefault();
+              this.navigateGallery(-1);
+            }
+            break;
+          case 'ArrowRight':
+          case 'ArrowDown':
+            if (this.currentProject && this.currentViewMode === 'gallery') {
+              e.preventDefault();
+              this.navigateGallery(1);
+            }
+            break;
           case 'F2':
             if (this.currentProject && this.selectedFiles.size > 0) {
               e.preventDefault();
@@ -270,7 +310,7 @@ class ProjectManagerWindow {
       if (event.button !== 0 || !this.currentProject) return;
       if (
         event.target.closest?.(
-          '[data-file-id], [data-project-folder-drop], button, input, select, a, th, .file-list-header, .list-col-resizer, .details-col-resizer, .empty-state'
+          '[data-file-id], [data-project-folder-drop], button, input, select, a, th, .file-list-header, .list-col-resizer, .details-col-resizer, .empty-state, .gallery-stage'
         )
       ) {
         return;
@@ -2523,6 +2563,9 @@ class ProjectManagerWindow {
       const checkbox = card.querySelector('.file-select-checkbox');
       if (checkbox) checkbox.checked = selected;
     });
+    if (this.currentViewMode === 'gallery') {
+      this.syncGallerySelection();
+    }
   }
 
   updateContentTitle() {
@@ -2734,6 +2777,7 @@ class ProjectManagerWindow {
    * Manual refresh-button feature
    */
   async manualRefreshProjects() {
+    this.clearFilePreviewCache();
     this.clearScheduledProjectRefresh();
     this.projectRefreshQueued = false;
     if (this.projectRefreshPromise) await this.projectRefreshPromise;
@@ -3262,6 +3306,9 @@ class ProjectManagerWindow {
       case 'details':
         this.renderFileDetails();
         break;
+      case 'gallery':
+        this.renderFileGallery();
+        break;
       default:
         this.hideAllViews();
         this.renderFileGrid();
@@ -3277,10 +3324,16 @@ class ProjectManagerWindow {
     const fileGrid = document.getElementById('fileGrid');
     const fileList = document.getElementById('fileList');
     const fileDetails = document.getElementById('fileDetails');
+    const fileGallery = document.getElementById('fileGallery');
 
     if (fileGrid) fileGrid.style.display = 'none';
     if (fileList) fileList.style.display = 'none';
     if (fileDetails) fileDetails.style.display = 'none';
+    if (fileGallery) fileGallery.style.display = 'none';
+    if (this._galleryThumbObserver) {
+      this._galleryThumbObserver.disconnect();
+      this._galleryThumbObserver = null;
+    }
   }
 
   /**
@@ -4086,6 +4139,388 @@ class ProjectManagerWindow {
     this.initializeDetailsColumnResizers();
     this.applyDetailsColumnWidths();
     this.updateFileCountDisplay(filteredFiles.length);
+  }
+
+  /**
+   * Gallery / Thumbnail View — macOS Finder-style large live preview stage
+   * above a horizontal scrollable thumbnail filmstrip.
+   */
+  renderFileGallery() {
+    const fileGallery = document.getElementById('fileGallery');
+    if (!fileGallery) return;
+
+    this.hideAllViews();
+    fileGallery.style.display = 'flex';
+
+    const filteredFiles = this.getVisibleOrderedFiles();
+    this.updateFileCountDisplay(filteredFiles.length);
+
+    if (!filteredFiles.length) {
+      this._galleryActiveFileId = null;
+      this._galleryRenderedFileId = null;
+      return this.renderEmptyFolder(fileGallery);
+    }
+
+    const activeFile = this.resolveGalleryActiveFile(filteredFiles);
+    this._galleryActiveFileId = activeFile?.id || null;
+
+    const t = (text, vars) => (window.i18nManager?.copy ? window.i18nManager.copy(text, vars) : text);
+
+    const stage = document.createElement('div');
+    stage.className = 'gallery-stage';
+
+    const stageHeader = document.createElement('div');
+    stageHeader.className = 'gallery-stage-header';
+
+    const stageTitleGroup = document.createElement('div');
+    stageTitleGroup.className = 'gallery-stage-title-group';
+    stageTitleGroup.id = 'galleryStageTitleGroup';
+
+    const stageActions = document.createElement('div');
+    stageActions.className = 'gallery-stage-actions';
+    stageActions.id = 'galleryStageActions';
+
+    stageHeader.append(stageTitleGroup, stageActions);
+
+    const viewport = document.createElement('div');
+    viewport.className = 'gallery-stage-viewport';
+
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'icon-btn gallery-nav-btn gallery-nav-prev';
+    prevBtn.id = 'galleryPrevBtn';
+    prevBtn.title = t('Previous file');
+    prevBtn.setAttribute('aria-label', t('Previous file'));
+    prevBtn.innerHTML = '<i class="fa-solid fa-chevron-left" aria-hidden="true"></i>';
+    prevBtn.addEventListener('click', () => this.navigateGallery(-1));
+
+    const stageBody = document.createElement('div');
+    stageBody.className = 'gallery-stage-body';
+    stageBody.id = 'galleryStageBody';
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'icon-btn gallery-nav-btn gallery-nav-next';
+    nextBtn.id = 'galleryNextBtn';
+    nextBtn.title = t('Next file');
+    nextBtn.setAttribute('aria-label', t('Next file'));
+    nextBtn.innerHTML = '<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>';
+    nextBtn.addEventListener('click', () => this.navigateGallery(1));
+
+    viewport.append(prevBtn, stageBody, nextBtn);
+    stage.append(stageHeader, viewport);
+
+    const filmstripWrap = document.createElement('div');
+    filmstripWrap.className = 'gallery-filmstrip-wrap';
+
+    const filmstrip = document.createElement('div');
+    filmstrip.className = 'gallery-filmstrip';
+    filmstrip.id = 'galleryFilmstrip';
+    filmstrip.setAttribute('role', 'listbox');
+    filmstrip.setAttribute('aria-label', t('Gallery View'));
+
+    // Translate vertical wheel scroll into horizontal filmstrip scroll
+    filmstrip.addEventListener(
+      'wheel',
+      event => {
+        if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && filmstrip.scrollWidth > filmstrip.clientWidth) {
+          filmstrip.scrollLeft += event.deltaY;
+          event.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+
+    const frag = document.createDocumentFragment();
+    for (const file of filteredFiles) {
+      frag.appendChild(this.createGalleryThumbCard(file, file.id === this._galleryActiveFileId));
+    }
+    filmstrip.appendChild(frag);
+    filmstripWrap.appendChild(filmstrip);
+
+    fileGallery.replaceChildren(stage, filmstripWrap);
+
+    this.setupGalleryThumbObserver(filmstrip);
+    this.updateGalleryStage(activeFile, filteredFiles);
+  }
+
+  resolveGalleryActiveFile(filteredFiles) {
+    if (!Array.isArray(filteredFiles) || !filteredFiles.length) return null;
+    if (this.lastSelectedFileId && this.selectedFiles.has(this.lastSelectedFileId)) {
+      const last = filteredFiles.find(f => f.id === this.lastSelectedFileId);
+      if (last) return last;
+    }
+    if (this.selectedFiles.size > 0) {
+      const firstSelected = filteredFiles.find(f => this.selectedFiles.has(f.id));
+      if (firstSelected) return firstSelected;
+    }
+    if (this._galleryActiveFileId) {
+      const prevActive = filteredFiles.find(f => f.id === this._galleryActiveFileId);
+      if (prevActive) return prevActive;
+    }
+    return filteredFiles[0];
+  }
+
+  createGalleryThumbCard(file, isActive = false) {
+    const isSelected = this.selectedFiles.has(file.id);
+    const isDeleted = file.fileExists === false;
+    const isCut = this.isFileInCutClipboard(file.id);
+    const displayName = this.getDisplayFileName(file);
+    const isImage = !isDeleted && this.isImagePreviewCandidate(file);
+
+    const card = document.createElement('div');
+    card.className = `gallery-thumb-card${isSelected ? ' selected' : ''}${isActive ? ' active' : ''}${isDeleted ? ' file-deleted' : ''}${isCut ? ' cut-pending' : ''}`;
+    card.dataset.fileId = file.id;
+    card.setAttribute('role', 'option');
+    card.setAttribute('aria-selected', String(isSelected));
+    card.draggable = true;
+    card.addEventListener('click', event => {
+      this._galleryActiveFileId = file.id;
+      this.selectFile(file.id, event.ctrlKey || event.metaKey, event.shiftKey);
+    });
+    card.addEventListener('dblclick', () => this.openFileInMainWindow(file.id));
+    card.addEventListener('contextmenu', event => this.showFileContextMenu(event, file.id));
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'file-select-checkbox gallery-thumb-check';
+    checkbox.checked = isSelected;
+    checkbox.setAttribute('aria-label', `Select ${file.name}`);
+    checkbox.addEventListener('click', event => {
+      event.stopPropagation();
+      this._galleryActiveFileId = file.id;
+      this.toggleFileSelection(file.id, event);
+    });
+
+    const visual = document.createElement('div');
+    visual.className = `gallery-thumb-visual${isImage ? ' is-image-slot' : ''}`;
+
+    const cached = !isDeleted ? this.getCachedFilePreview(file) : null;
+    if (isImage && cached?.imageDataUrl) {
+      const img = document.createElement('img');
+      img.className = 'gallery-thumb-img';
+      img.src = cached.imageDataUrl;
+      img.alt = file.name;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      visual.classList.add('has-image');
+      visual.appendChild(img);
+    } else {
+      visual.appendChild(this.createGalleryThumbFallback(file, isImage));
+      if (isImage) {
+        visual.dataset.thumbPending = '1';
+      }
+    }
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'gallery-thumb-name';
+    nameEl.textContent = displayName;
+    nameEl.title = `${file.name}${isDeleted ? ' (File not found on disk)' : ''}`;
+
+    card.append(checkbox, visual, nameEl);
+    return card;
+  }
+
+  createGalleryThumbFallback(file, isImageCandidate = false) {
+    const missing = file.fileExists === false;
+    const meta =
+      typeof ProjectUtils?.getFileIconMeta === 'function'
+        ? ProjectUtils.getFileIconMeta(file)
+        : {
+            color: missing ? 'var(--pm-danger)' : 'var(--pm-text-secondary)',
+            iconClass: missing ? 'fa-solid fa-triangle-exclamation' : 'fa-regular fa-file',
+            label: missing ? '!' : String(this.detectFileType(file.name) || 'FILE').toUpperCase(),
+          };
+    const tile = document.createElement('div');
+    tile.className = `gallery-thumb-fallback${isImageCandidate ? ' is-loading-thumb' : ''}${missing ? ' is-missing' : ''}`;
+    tile.style.setProperty('--file-color', meta.color);
+
+    const icon = document.createElement('i');
+    icon.className = meta.iconClass;
+    icon.setAttribute('aria-hidden', 'true');
+
+    const label = document.createElement('span');
+    label.className = 'gallery-thumb-ext';
+    label.textContent = meta.label;
+
+    tile.append(icon, label);
+    return tile;
+  }
+
+  setupGalleryThumbObserver(filmstrip) {
+    if (this._galleryThumbObserver) {
+      this._galleryThumbObserver.disconnect();
+      this._galleryThumbObserver = null;
+    }
+    const pendingSlots = filmstrip.querySelectorAll('.gallery-thumb-visual[data-thumb-pending="1"]');
+    if (!pendingSlots.length) return;
+
+    const loadSlot = slot => {
+      if (slot.dataset.thumbPending !== '1') return;
+      delete slot.dataset.thumbPending;
+      const card = slot.closest('[data-file-id]');
+      const fileId = card?.dataset?.fileId;
+      if (!fileId) return;
+      const file = this.findFileById(fileId);
+      if (file) this.loadGalleryThumbnail(file, slot);
+    };
+
+    if (typeof IntersectionObserver !== 'function') {
+      pendingSlots.forEach(slot => loadSlot(slot));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      entries => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            observer.unobserve(entry.target);
+            loadSlot(entry.target);
+          }
+        }
+      },
+      { root: filmstrip, rootMargin: '160px' }
+    );
+    pendingSlots.forEach(slot => observer.observe(slot));
+    this._galleryThumbObserver = observer;
+  }
+
+  async loadGalleryThumbnail(file, slotEl) {
+    if (!file || !slotEl || !slotEl.isConnected) return;
+    const preview = await this.fetchFilePreviewData(file);
+    if (!slotEl.isConnected) return;
+    if (preview?.success && preview.imageDataUrl) {
+      const img = document.createElement('img');
+      img.className = 'gallery-thumb-img';
+      img.src = preview.imageDataUrl;
+      img.alt = file.name;
+      img.decoding = 'async';
+      slotEl.classList.add('has-image');
+      slotEl.replaceChildren(img);
+    } else {
+      const fallback = slotEl.querySelector('.gallery-thumb-fallback');
+      if (fallback) fallback.classList.remove('is-loading-thumb');
+    }
+  }
+
+  syncGallerySelection() {
+    const fileGallery = document.getElementById('fileGallery');
+    if (!fileGallery || fileGallery.style.display === 'none') return;
+    const filteredFiles = this.getVisibleOrderedFiles();
+    if (!filteredFiles.length) return;
+
+    const activeFile = this.resolveGalleryActiveFile(filteredFiles);
+    const nextActiveId = activeFile?.id || null;
+    const changed = nextActiveId !== this._galleryRenderedFileId;
+    this._galleryActiveFileId = nextActiveId;
+
+    const cards = fileGallery.querySelectorAll('.gallery-thumb-card');
+    cards.forEach(card => {
+      const isActive = card.dataset.fileId === nextActiveId;
+      card.classList.toggle('active', isActive);
+      if (isActive && typeof card.scrollIntoView === 'function') {
+        card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+
+    if (changed || !document.getElementById('galleryStageBody')?.hasChildNodes()) {
+      this.updateGalleryStage(activeFile, filteredFiles);
+    }
+  }
+
+  navigateGallery(delta) {
+    const filteredFiles = this.getVisibleOrderedFiles();
+    if (!filteredFiles.length) return;
+    const activeFile = this.resolveGalleryActiveFile(filteredFiles);
+    const currentIndex = activeFile ? filteredFiles.findIndex(f => f.id === activeFile.id) : 0;
+    const nextIndex = Math.max(0, Math.min(filteredFiles.length - 1, currentIndex + delta));
+    const target = filteredFiles[nextIndex];
+    if (!target) return;
+    this._galleryActiveFileId = target.id;
+    this.selectFile(target.id, false, false);
+  }
+
+  updateGalleryStage(file, filteredFiles = null) {
+    const titleGroup = document.getElementById('galleryStageTitleGroup');
+    const actionsEl = document.getElementById('galleryStageActions');
+    const bodyEl = document.getElementById('galleryStageBody');
+    const prevBtn = document.getElementById('galleryPrevBtn');
+    const nextBtn = document.getElementById('galleryNextBtn');
+    if (!bodyEl) return;
+
+    const files = filteredFiles || this.getVisibleOrderedFiles();
+    const index = file ? files.findIndex(f => f.id === file.id) : -1;
+    if (prevBtn) prevBtn.disabled = index <= 0;
+    if (nextBtn) nextBtn.disabled = index === -1 || index >= files.length - 1;
+
+    if (!file) {
+      this._galleryStageToken += 1;
+      this._galleryRenderedFileId = null;
+      if (titleGroup) titleGroup.replaceChildren();
+      if (actionsEl) actionsEl.replaceChildren();
+      bodyEl.replaceChildren();
+      return;
+    }
+
+    this._galleryRenderedFileId = file.id;
+
+    const t = (text, vars) => (window.i18nManager?.copy ? window.i18nManager.copy(text, vars) : text);
+    const missing = file.fileExists === false;
+
+    if (titleGroup) {
+      const badgeWrap = document.createElement('span');
+      badgeWrap.innerHTML = this.fileBadge(file);
+
+      const title = document.createElement('strong');
+      title.className = 'gallery-stage-name';
+      title.textContent = file.name;
+      title.title = file.name;
+
+      const meta = document.createElement('span');
+      meta.className = 'gallery-stage-meta';
+      const parts = [this.formatFileSize(Number(file.size) || 0)];
+      if (file.modified) parts.push(this.formatDate(file.modified));
+      if (index !== -1) parts.push(`${index + 1} / ${files.length}`);
+      meta.textContent = parts.join(' · ');
+
+      titleGroup.replaceChildren(...badgeWrap.childNodes, title, meta);
+    }
+
+    if (actionsEl) {
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'btn btn-sm';
+      openBtn.disabled = missing;
+      openBtn.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span></span>';
+      openBtn.querySelector('span').textContent = t('Open');
+      openBtn.addEventListener('click', () => this.openFileInMainWindow?.(file.id));
+
+      const previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
+      previewBtn.className = 'btn btn-sm';
+      previewBtn.disabled = missing;
+      previewBtn.innerHTML = '<i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i><span></span>';
+      previewBtn.querySelector('span').textContent = t('Preview');
+      previewBtn.addEventListener('click', () => this.showFilePreview?.(file.id));
+
+      const btns = [openBtn, previewBtn];
+      if (file.absolutePath || file.path) {
+        const revealBtn = document.createElement('button');
+        revealBtn.type = 'button';
+        revealBtn.className = 'btn btn-sm';
+        revealBtn.innerHTML = '<i class="fa-regular fa-folder-open" aria-hidden="true"></i><span></span>';
+        revealBtn.querySelector('span').textContent = t('Reveal');
+        revealBtn.addEventListener('click', () => this.revealFileInExplorer?.(file.id));
+        btns.push(revealBtn);
+      }
+      actionsEl.replaceChildren(...btns);
+    }
+
+    const token = ++this._galleryStageToken;
+    this.renderInlinePreviewInto(bodyEl, file, {
+      variant: 'gallery',
+      isStale: () => token !== this._galleryStageToken || !bodyEl.isConnected,
+    });
   }
 
   toggleHiddenFiles(show) {
@@ -5610,7 +6045,7 @@ Editing & Search:
 
 View & Layout:
 • F5 — Refresh Projects
-• Ctrl/Cmd+1 / 2 / 3 — Grid / List / Details View
+• Ctrl/Cmd+1 / 2 / 3 / 4 — Grid / List / Details / Gallery View
 • F8 — Toggle Sidebar
 • F9 — Toggle Details Panel
 • Ctrl/Cmd+Plus / - / 0 — Zoom In / Zoom Out / Actual Size
@@ -8877,6 +9312,209 @@ FEATURES             Location/Qualifiers
     if (localStorage.getItem('projectManager-detailsPanel') === 'open') this.toggleDetailsPanel();
   }
 
+  /**
+   * Shared preview cache & inline preview helpers for Details Panel and Gallery View
+   */
+  getFilePreviewCacheKey(file) {
+    if (!file) return '';
+    const absPath = this.getFileAbsolutePath(file) || file.path || file.id || '';
+    return `${absPath}|${file.modified || ''}|${file.size ?? ''}`;
+  }
+
+  getCachedFilePreview(file) {
+    if (!file || !this._previewCache) return null;
+    const key = this.getFilePreviewCacheKey(file);
+    if (!key || !this._previewCache.has(key)) return null;
+    const value = this._previewCache.get(key);
+    // Refresh LRU order
+    this._previewCache.delete(key);
+    this._previewCache.set(key, value);
+    return value;
+  }
+
+  clearFilePreviewCache() {
+    this._previewCache?.clear();
+    this._previewInFlight?.clear();
+  }
+
+  isImagePreviewCandidate(file) {
+    if (!file?.name) return false;
+    const descriptor = this.getFileOpenDescriptor?.(file);
+    if (descriptor && (descriptor.target === 'svg' || descriptor.target === 'image')) {
+      return true;
+    }
+    return /\.(svg|png|jpe?g|gif|webp|bmp|ico)$/i.test(file.name);
+  }
+
+  async fetchFilePreviewData(file) {
+    if (!file || file.fileExists === false) return null;
+    const cached = this.getCachedFilePreview(file);
+    if (cached) return cached;
+
+    if (!window.electronAPI?.previewProjectFile) return null;
+    const absPath = this.getFileAbsolutePath(file);
+    if (!absPath) return null;
+
+    const key = this.getFilePreviewCacheKey(file);
+    if (this._previewInFlight?.has(key)) {
+      return this._previewInFlight.get(key);
+    }
+
+    const promise = (async () => {
+      try {
+        const result = await window.electronAPI.previewProjectFile(absPath);
+        if (result?.success) {
+          if (this._previewCache.size >= (this._previewCacheMaxEntries || 80)) {
+            const oldestKey = this._previewCache.keys().next().value;
+            if (oldestKey !== undefined) this._previewCache.delete(oldestKey);
+          }
+          this._previewCache.set(key, result);
+        }
+        return result;
+      } catch (error) {
+        return { success: false, error: error?.message || 'Preview unavailable' };
+      } finally {
+        this._previewInFlight?.delete(key);
+      }
+    })();
+
+    this._previewInFlight?.set(key, promise);
+    return promise;
+  }
+
+  buildInlinePreviewNode(file, preview, { variant = 'details' } = {}) {
+    const t = (text, vars) => (window.i18nManager?.copy ? window.i18nManager.copy(text, vars) : text);
+    const wrap = document.createElement('div');
+    wrap.className = `pm-inline-preview pm-inline-preview-${variant}`;
+
+    if (file.fileExists === false) {
+      const empty = document.createElement('div');
+      empty.className = 'pm-preview-placeholder is-missing';
+      empty.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span></span>';
+      empty.querySelector('span').textContent = t('File not found on disk');
+      wrap.appendChild(empty);
+      return wrap;
+    }
+
+    if (!preview || !preview.success) {
+      const placeholder = document.createElement('div');
+      placeholder.className = 'pm-preview-placeholder';
+      const meta = typeof ProjectUtils?.getFileIconMeta === 'function' ? ProjectUtils.getFileIconMeta(file) : null;
+      const icon = document.createElement('i');
+      icon.className = meta?.iconClass || 'fa-regular fa-file';
+      icon.setAttribute('aria-hidden', 'true');
+      if (meta?.color) icon.style.color = meta.color;
+      const msg = document.createElement('span');
+      msg.textContent = preview?.error || t('Preview unavailable');
+      placeholder.append(icon, msg);
+      wrap.appendChild(placeholder);
+      return wrap;
+    }
+
+    if (preview.imageDataUrl) {
+      const frame = document.createElement('div');
+      frame.className = 'pm-preview-image-frame';
+      const img = document.createElement('img');
+      img.className = 'pm-preview-image';
+      img.src = preview.imageDataUrl;
+      img.alt = file.name;
+      img.title = t('Enlarge preview');
+      img.addEventListener('click', () => this.showFilePreview?.(file.id));
+
+      const dimBadge = document.createElement('span');
+      dimBadge.className = 'pm-preview-dim-badge';
+      dimBadge.hidden = true;
+      img.addEventListener('load', () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          dimBadge.textContent = `${img.naturalWidth} × ${img.naturalHeight}`;
+          dimBadge.hidden = false;
+        }
+      });
+
+      frame.append(img, dimBadge);
+      wrap.appendChild(frame);
+    } else if (preview.binary) {
+      const placeholder = document.createElement('div');
+      placeholder.className = 'pm-preview-placeholder pm-preview-binary';
+      const meta = typeof ProjectUtils?.getFileIconMeta === 'function' ? ProjectUtils.getFileIconMeta(file) : null;
+      const icon = document.createElement('i');
+      icon.className = meta?.iconClass || 'fa-regular fa-file';
+      icon.setAttribute('aria-hidden', 'true');
+      if (meta?.color) icon.style.color = meta.color;
+      const label = document.createElement('span');
+      label.textContent = t('Binary file — preview unavailable');
+      placeholder.append(icon, label);
+      wrap.appendChild(placeholder);
+    } else {
+      const textWrap = document.createElement('div');
+      textWrap.className = 'pm-preview-text-wrap';
+      const pre = document.createElement('pre');
+      pre.className = 'pm-preview-text';
+      if (preview.text) {
+        pre.textContent = preview.text;
+      } else {
+        pre.classList.add('is-empty');
+        pre.textContent = t('Empty file');
+      }
+      textWrap.appendChild(pre);
+      if (preview.truncated) {
+        const foot = document.createElement('div');
+        foot.className = 'pm-preview-truncated-note';
+        foot.textContent = t('Showing first 4 KiB');
+        textWrap.appendChild(foot);
+      }
+      wrap.appendChild(textWrap);
+    }
+
+    if (variant === 'details') {
+      const expandBtn = document.createElement('button');
+      expandBtn.type = 'button';
+      expandBtn.className = 'icon-btn pm-preview-expand-btn';
+      expandBtn.title = t('Enlarge preview');
+      expandBtn.setAttribute('aria-label', t('Enlarge preview'));
+      expandBtn.innerHTML = '<i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i>';
+      expandBtn.addEventListener('click', event => {
+        event.stopPropagation();
+        this.showFilePreview?.(file.id);
+      });
+      wrap.appendChild(expandBtn);
+    }
+
+    return wrap;
+  }
+
+  renderInlinePreviewInto(container, file, { variant = 'details', isStale = () => false } = {}) {
+    if (!container || !file) return;
+    const t = (text, vars) => (window.i18nManager?.copy ? window.i18nManager.copy(text, vars) : text);
+
+    if (file.fileExists === false) {
+      container.replaceChildren(this.buildInlinePreviewNode(file, null, { variant }));
+      return;
+    }
+
+    const cached = this.getCachedFilePreview(file);
+    if (cached) {
+      container.replaceChildren(this.buildInlinePreviewNode(file, cached, { variant }));
+      return;
+    }
+
+    if (!window.electronAPI?.previewProjectFile) {
+      container.replaceChildren(this.buildInlinePreviewNode(file, null, { variant }));
+      return;
+    }
+
+    const loading = document.createElement('div');
+    loading.className = `pm-preview-loading pm-inline-preview-${variant}`;
+    loading.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span></span>';
+    loading.querySelector('span').textContent = t('Loading preview...');
+    container.replaceChildren(loading);
+
+    this.fetchFilePreviewData(file).then(preview => {
+      if (isStale()) return;
+      container.replaceChildren(this.buildInlinePreviewNode(file, preview, { variant }));
+    });
+  }
+
   updateSelectionInfo() {
     if (!this.detailsOpen || !this.currentProject) return;
     const selection = document.getElementById('selectionInfo');
@@ -8894,6 +9532,7 @@ FEATURES             Location/Qualifiers
     }
 
     if (!selected.length) {
+      this._detailsPreviewToken += 1;
       const empty = document.createElement('p');
       empty.className = 'details-empty-note';
       empty.setAttribute('data-i18n-copy', '');
@@ -8906,7 +9545,9 @@ FEATURES             Location/Qualifiers
 
     if (selected.length === 1) {
       const file = selected[0];
-      const fileTypeKey = file.type || this.detectFileType(file.name);
+      const detectedType = this.detectFileType(file.name);
+      const fileTypeKey = (file.type && file.type !== 'unknown' ? file.type : null) || detectedType;
+      const iconMeta = typeof ProjectUtils?.getFileIconMeta === 'function' ? ProjectUtils.getFileIconMeta(file) : null;
       const typeInfo = this.fileTypes?.[fileTypeKey];
       const missing = file.fileExists === false;
       const isInternal = file.locationKind === 'internal';
@@ -8917,12 +9558,22 @@ FEATURES             Location/Qualifiers
       header.className = 'details-file-header';
 
       const icon = document.createElement('span');
-      icon.className = 'file-icon-small';
+      icon.className = `file-icon-small${iconMeta?.type ? ` file-type-${iconMeta.type}` : ''}${missing ? ' is-missing' : ''}`;
       icon.style.setProperty(
         '--file-color',
-        missing ? 'var(--pm-danger)' : typeInfo?.color || 'var(--pm-text-secondary)'
+        missing ? 'var(--pm-danger)' : iconMeta?.color || typeInfo?.color || 'var(--pm-text-secondary)'
       );
-      icon.textContent = missing ? '!' : typeInfo?.icon || 'FILE';
+      if (iconMeta) {
+        const fa = document.createElement('i');
+        fa.className = iconMeta.iconClass;
+        fa.setAttribute('aria-hidden', 'true');
+        const lbl = document.createElement('span');
+        lbl.className = 'file-badge-label';
+        lbl.textContent = iconMeta.label;
+        icon.append(fa, lbl);
+      } else {
+        icon.textContent = missing ? '!' : typeInfo?.icon || 'FILE';
+      }
 
       const titleWrap = document.createElement('div');
       titleWrap.className = 'details-file-title-wrap';
@@ -8937,7 +9588,10 @@ FEATURES             Location/Qualifiers
 
       const typePill = document.createElement('span');
       typePill.className = 'details-pill';
-      typePill.textContent = String(fileTypeKey || 'unknown').toUpperCase();
+      typePill.textContent = String(
+        (iconMeta && iconMeta.type && iconMeta.type !== 'unknown' ? iconMeta.label || iconMeta.type : fileTypeKey) ||
+          'unknown'
+      ).toUpperCase();
       pills.appendChild(typePill);
 
       const statusPill = document.createElement('span');
@@ -8947,6 +9601,10 @@ FEATURES             Location/Qualifiers
 
       titleWrap.append(nameEl, pills);
       header.append(icon, titleWrap);
+
+      const previewContainer = document.createElement('div');
+      previewContainer.className = 'details-inline-preview';
+      previewContainer.dataset.previewFileId = file.id;
 
       const meta = document.createElement('dl');
       meta.className = 'details-meta-grid';
@@ -9001,10 +9659,18 @@ FEATURES             Location/Qualifiers
         quickBar.appendChild(revealBtn);
       }
 
-      card.append(header, meta, quickBar);
+      card.append(header, previewContainer, meta, quickBar);
       selection.replaceChildren(card);
+
+      const token = ++this._detailsPreviewToken;
+      this.renderInlinePreviewInto(previewContainer, file, {
+        variant: 'details',
+        isStale: () => token !== this._detailsPreviewToken || !previewContainer.isConnected,
+      });
       return;
     }
+
+    this._detailsPreviewToken += 1;
 
     const size = selected.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
     const multiCard = document.createElement('div');
