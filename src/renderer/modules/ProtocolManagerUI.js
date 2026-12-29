@@ -83,13 +83,7 @@ class ProtocolManagerUI {
       this.refreshProjectRefs();
     }
 
-    document.getElementById('pmSidebarToggleBtn')?.addEventListener('click', () => {
-      const ws = document.getElementById('pmWorkspace');
-      const btn = document.getElementById('pmSidebarToggleBtn');
-      if (!ws || !btn) return;
-      const collapsed = ws.classList.toggle('sidebar-collapsed');
-      btn.classList.toggle('active', !collapsed);
-    });
+    this.bindPaneLayout();
 
     document.querySelectorAll('[data-pm-view]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -200,6 +194,131 @@ class ProtocolManagerUI {
       if (opts?.tab) this.detailTab = opts.tab;
       this.renderAll();
     });
+  }
+
+  bindPaneLayout() {
+    const workspace = document.getElementById('pmWorkspace');
+    const sidebar = document.getElementById('pmSidebar');
+    const sidebarToggle = document.getElementById('pmSidebarToggleBtn');
+    const sidebarSplitter = document.getElementById('pmSidebarSplitter');
+    const listSplitter = document.getElementById('pmListSplitter');
+    if (!workspace || !sidebar || !sidebarToggle || !sidebarSplitter || !listSplitter) return;
+
+    const styles = getComputedStyle(workspace);
+    const panes = [
+      { splitter: sidebarSplitter, name: 'sidebar' },
+      { splitter: listSplitter, name: 'list' },
+    ].map(({ splitter, name }) => {
+      const property = `--pm-${name}-width`;
+      const storageKey = `codexomics.protocols.${name}Width`;
+      const defaultWidth = parseFloat(styles.getPropertyValue(property));
+      let preferredWidth = defaultWidth;
+      try {
+        const savedWidth = Number(localStorage.getItem(storageKey));
+        if (Number.isFinite(savedWidth) && savedWidth > 0) preferredWidth = savedWidth;
+      } catch {
+        // The layout still works when storage is unavailable.
+      }
+      return { splitter, property, storageKey, defaultWidth, preferredWidth, width: 0, min: 0, max: 0 };
+    });
+    const [sidebarPane, listPane] = panes;
+    const clampWidth = (width, min, max) => Math.round(Math.min(Math.max(width, min), max));
+
+    const updateLayout = () => {
+      const available = Math.max(0, workspace.clientWidth - sidebarSplitter.offsetWidth - listSplitter.offsetWidth);
+      const sidebarMinimum = sidebar.hidden ? 0 : 160;
+      const listMinimum = 200;
+      const detailMinimum = 320;
+      const scale = Math.min(1, available / (sidebarMinimum + listMinimum + detailMinimum));
+      sidebarPane.min = Math.floor(sidebarMinimum * scale);
+      listPane.min = Math.floor(listMinimum * scale);
+      const detailMin = Math.floor(detailMinimum * scale);
+
+      sidebarPane.width = sidebar.hidden
+        ? 0
+        : clampWidth(sidebarPane.preferredWidth, sidebarPane.min, available - listPane.min - detailMin);
+      listPane.max = available - sidebarPane.width - detailMin;
+      listPane.width = clampWidth(listPane.preferredWidth, listPane.min, listPane.max);
+      sidebarPane.max = sidebar.hidden ? 0 : available - listPane.width - detailMin;
+
+      for (const pane of panes) {
+        workspace.style.setProperty(pane.property, `${pane.width}px`);
+        pane.splitter.setAttribute('aria-valuemin', String(pane.min));
+        pane.splitter.setAttribute('aria-valuemax', String(pane.max));
+        pane.splitter.setAttribute('aria-valuenow', String(pane.width));
+      }
+    };
+
+    sidebarToggle.addEventListener('click', () => {
+      sidebar.hidden = !sidebar.hidden;
+      sidebarSplitter.hidden = sidebar.hidden;
+      sidebarToggle.classList.toggle('active', !sidebar.hidden);
+      sidebarToggle.setAttribute('aria-expanded', String(!sidebar.hidden));
+      updateLayout();
+    });
+
+    for (const pane of panes) {
+      const { splitter } = pane;
+      let drag;
+      const saveWidth = () => {
+        try {
+          localStorage.setItem(pane.storageKey, String(pane.preferredWidth));
+        } catch {
+          // The current window keeps the new width.
+        }
+      };
+      const resize = width => {
+        const nextWidth = clampWidth(width, pane.min, pane.max);
+        if (nextWidth === pane.width) return;
+        pane.preferredWidth = nextWidth;
+        updateLayout();
+      };
+      const reset = () => {
+        pane.preferredWidth = pane.defaultWidth;
+        updateLayout();
+        saveWidth();
+      };
+
+      splitter.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        drag = { pointerId: event.pointerId, x: event.clientX, width: pane.width, preferredWidth: pane.preferredWidth };
+        splitter.setPointerCapture(event.pointerId);
+        splitter.classList.add('dragging');
+        splitter.focus({ preventScroll: true });
+        event.preventDefault();
+      });
+      splitter.addEventListener('pointermove', event => {
+        if (drag?.pointerId === event.pointerId) resize(drag.width + event.clientX - drag.x);
+      });
+      splitter.addEventListener('lostpointercapture', event => {
+        if (drag?.pointerId !== event.pointerId) return;
+        if (drag.preferredWidth !== pane.preferredWidth) saveWidth();
+        drag = null;
+        splitter.classList.remove('dragging');
+      });
+      splitter.addEventListener('dblclick', reset);
+      splitter.addEventListener('keydown', event => {
+        switch (event.key) {
+          case 'ArrowLeft':
+            resize(pane.width - 10);
+            saveWidth();
+            break;
+          case 'ArrowRight':
+            resize(pane.width + 10);
+            saveWidth();
+            break;
+          case 'Home':
+            reset();
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+      });
+    }
+
+    updateLayout();
+    new ResizeObserver(updateLayout).observe(workspace);
   }
 
   setProjectRefs(refs) {

@@ -194,19 +194,11 @@ button {
 
 /* 3-Pane Workspace */
 .pm-workspace {
+  --pm-sidebar-width: 236px;
+  --pm-list-width: 332px;
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 236px 332px 1fr;
-}
-
-.pm-workspace.sidebar-collapsed {
-  grid-template-columns: 0 332px 1fr;
-}
-
-.pm-workspace.sidebar-collapsed .pm-sidebar {
-  overflow: hidden;
-  border-right: none;
+  display: flex;
 }
 
 .pm-pane {
@@ -214,11 +206,49 @@ button {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--pm-border);
+  overflow: hidden;
 }
 
-.pm-detail-pane {
-  border-right: none;
+.pm-pane[hidden],
+.pm-splitter[hidden] {
+  display: none;
+}
+
+.pm-splitter {
+  flex: 0 0 8px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.pm-splitter::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--pm-border);
+}
+
+.pm-splitter::after {
+  content: '';
+  position: relative;
+  width: 3px;
+  height: 28px;
+  border-radius: 3px;
+  background: var(--pm-border-strong);
+}
+
+.pm-splitter:is(:hover, :focus-visible, .dragging)::before,
+.pm-splitter:is(:hover, :focus-visible, .dragging)::after {
+  background: var(--pm-accent);
+}
+
+.pm-workspace:has(.pm-splitter.dragging) {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .pm-scroll {
@@ -229,6 +259,7 @@ button {
 
 /* Sidebar */
 .pm-sidebar {
+  flex: 0 0 var(--pm-sidebar-width);
   background: var(--pm-surface-subtle);
 }
 
@@ -323,6 +354,10 @@ button {
 }
 
 /* Middle List Pane */
+.pm-list-pane {
+  flex: 0 0 var(--pm-list-width);
+}
+
 .pm-list-toolbar {
   padding: 10px;
   border-bottom: 1px solid var(--pm-border);
@@ -349,6 +384,7 @@ button {
 
 .pm-search-box input {
   flex: 1;
+  min-width: 0;
   border: none;
   outline: none;
   background: transparent;
@@ -460,6 +496,10 @@ button {
 }
 
 /* Detail Pane */
+.pm-detail-pane {
+  flex: 1;
+}
+
 .pm-detail-header {
   display: flex;
   flex-wrap: wrap;
@@ -473,6 +513,7 @@ button {
 
 .pm-detail-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
