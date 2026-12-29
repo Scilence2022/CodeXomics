@@ -63,6 +63,7 @@ const allowedInvokeChannels = [
   'copy-plugin-directory',
   'copy-plugin-file',
   'createNewMainWindow',
+  'openProjectFile',
   'ensure-directory',
   'approve-working-directory',
   'extract-plugin-zip',
@@ -620,6 +621,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('createProjectDirectory', location, projectName),
   loadProjectFile: filePath => ipcRenderer.invoke('loadProjectFile', filePath),
   openFileInMainWindow: filePath => ipcRenderer.invoke('openFileInMainWindow', filePath),
+  openProjectFile: (filePath, options) => ipcRenderer.invoke('openProjectFile', filePath, options),
   openFolderInExplorer: folderPath => ipcRenderer.invoke('openFolderInExplorer', folderPath),
   showItemInFolder: filePath => ipcRenderer.invoke('showItemInFolder', filePath),
   moveFileInProject: (currentPath, projectName, targetFolderPath) =>

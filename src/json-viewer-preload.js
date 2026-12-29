@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld(
           sha256: typeof payload?.sha256 === 'string' ? payload.sha256.slice(0, 64) : '',
           size: Number.isFinite(Number(payload?.size)) ? Number(payload.size) : 0,
           title: typeof payload?.title === 'string' ? payload.title.slice(0, 256) : '',
+          eyebrow: typeof payload?.eyebrow === 'string' ? payload.eyebrow.slice(0, 128) : '',
         });
         callback(safePayload);
       };

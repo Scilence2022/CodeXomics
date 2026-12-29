@@ -377,17 +377,24 @@
         : '';
     const isPlasmidSequence = folderRoot === 'plasmids' && (type === 'genbank' || type === 'fasta');
     const isMarkdown = type === 'txt' && getExtension(fileName) === '.md';
+    const isSvg = type === 'image' && getExtension(fileName) === '.svg';
 
     return {
       type,
-      iconClass: isPlasmidSequence ? 'fa-solid fa-circle-notch' : config?.faIcon || 'fa-regular fa-file',
-      label: isMarkdown ? 'MD' : config?.icon || 'FILE',
+      iconClass: isPlasmidSequence
+        ? 'fa-solid fa-circle-notch'
+        : isSvg
+          ? 'fa-solid fa-bezier-curve'
+          : config?.faIcon || 'fa-regular fa-file',
+      label: isMarkdown ? 'MD' : isSvg ? 'SVG' : config?.icon || 'FILE',
       color: config?.color || 'var(--pm-text-secondary)',
       title: isPlasmidSequence
         ? 'Plasmid Construct'
         : isMarkdown
           ? 'Markdown Document'
-          : config?.title || 'Project File',
+          : isSvg
+            ? 'SVG Vector Graphic'
+            : config?.title || 'Project File',
       missing: false,
     };
   }

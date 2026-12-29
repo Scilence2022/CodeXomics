@@ -676,9 +676,21 @@ class ProjectManagerTool {
           this.checked(await api.openFileInExternalEditor(path));
         } else {
           const opened = this.checked(
-            await (input.newWindow ? api.createNewMainWindow(path) : api.openFileInMainWindow(path))
+            await (input.newWindow
+              ? api.createNewMainWindow(path)
+              : typeof api.openProjectFile === 'function'
+                ? api.openProjectFile(path, file.folder ? { folder: file.folder } : {})
+                : api.openFileInMainWindow(path))
           );
-          return { requested: true, path, newWindow: Boolean(input.newWindow), windowId: opened.windowId };
+          return {
+            requested: true,
+            path,
+            newWindow: Boolean(input.newWindow),
+            windowId: opened.windowId,
+            ...(opened.target ? { target: opened.target } : {}),
+            ...(opened.viewer ? { viewer: opened.viewer } : {}),
+            ...(opened.documentId ? { documentId: opened.documentId } : {}),
+          };
         }
         return { requested: true, path };
       }

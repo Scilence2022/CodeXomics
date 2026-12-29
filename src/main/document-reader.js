@@ -1190,6 +1190,11 @@ const INTERNAL_DOCUMENT_LABELS = Object.freeze({
   protocol: 'Protocol Manager',
   project: 'Project Manager',
   circos: 'Circos viewer',
+  svg: 'SVG viewer',
+  image: 'Image viewer',
+  json: 'JSON viewer',
+  table: 'Table viewer',
+  text: 'Text viewer',
 });
 
 function isReadableDocumentKind(kind) {

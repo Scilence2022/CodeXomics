@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
+    <title data-i18n-copy>File Viewer</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
+    <script src="../node_modules/papaparse/papaparse.min.js" defer></script>
+    <link rel="stylesheet" href="text-viewer.css" />
+    <script src="text-viewer.js" defer></script>
+  </head>
+  <body>
+    <div id="loadingState" class="center-state" role="status" aria-live="polite">
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <p data-i18n-copy>Loading file…</p>
+    </div>
+
+    <div id="errorState" class="center-state error-state" role="alert" hidden>
+      <h1 data-i18n-copy>Unable to display this file</h1>
+      <p id="errorMessage"></p>
+    </div>
+
+    <div id="appShell" class="app-shell" hidden>
+      <header class="app-header">
+        <div class="title-block">
+          <p id="eyebrowLabel" class="eyebrow" data-i18n-copy>Project Document</p>
+          <h1 id="viewerTitle">Untitled</h1>
+          <div id="fileMetadata" class="file-metadata"></div>
+        </div>
+
+        <div class="header-actions">
+          <div id="viewSwitcher" class="segmented-group" role="tablist" aria-label="View mode" hidden>
+            <button id="tableTabBtn" class="seg-btn active" type="button" role="tab" aria-selected="true" data-i18n-copy>
+              Table
+            </button>
+            <button id="rawTabBtn" class="seg-btn" type="button" role="tab" aria-selected="false" data-i18n-copy>
+              Raw
+            </button>
+          </div>
+
+          <div class="search-box">
+            <input
+              id="searchInput"
+              type="search"
+              placeholder="Filter or search…"
+              autocomplete="off"
+              spellcheck="false"
+              data-i18n-copy-attrs="placeholder"
+            />
+            <span id="searchMeta" class="search-meta" aria-live="polite"></span>
+          </div>
+
+          <label id="wrapToggleLabel" class="wrap-toggle">
+            <input id="wrapCheckbox" type="checkbox" />
+            <span data-i18n-copy>Wrap</span>
+          </label>
+
+          <button id="copyBtn" class="tool-btn" type="button" data-i18n-copy>Copy</button>
+          <button id="revealBtn" class="tool-btn" type="button" data-i18n-copy>Reveal</button>
+          <button id="externalBtn" class="tool-btn" type="button" data-i18n-copy>External</button>
+        </div>
+      </header>
+
+      <div id="truncatedBanner" class="truncated-banner" role="note" hidden></div>
+
+      <main class="workspace">
+        <section id="tablePane" class="table-pane" hidden>
+          <div class="table-scroll">
+            <table id="dataTable" class="data-table">
+              <thead id="tableHead"></thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+          <footer id="tablePager" class="table-pager">
+            <span id="tableStats" class="table-stats"></span>
+            <div class="pager-controls">
+              <button id="prevPageBtn" class="tool-btn" type="button" data-i18n-copy>Previous</button>
+              <span id="pageIndicator" class="page-indicator">1 / 1</span>
+              <button id="nextPageBtn" class="tool-btn" type="button" data-i18n-copy>Next</button>
+            </div>
+          </footer>
+        </section>
+
+        <section id="textPane" class="text-pane" hidden>
+          <pre id="textContent" class="text-content" tabindex="0"></pre>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

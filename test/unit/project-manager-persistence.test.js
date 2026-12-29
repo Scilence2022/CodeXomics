@@ -92,6 +92,8 @@ describe('Project Manager file import and persistence', () => {
           };
         }
         if (name === '../renderer/modules/ProjectUtils') return ProjectUtils;
+        if (name === '../shared/project-file-opener') return require('../../src/shared/project-file-opener');
+        if (name === './workspace-host-manager') return {};
         if (name === './project-defaults') return require('../../src/main/project-defaults');
         if (name === './project-catalog') return require('../../src/main/project-catalog');
         if (name === './security-utils') return security;
