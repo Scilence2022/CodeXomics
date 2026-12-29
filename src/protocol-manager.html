@@ -25,6 +25,8 @@
           class="pm-icon-btn active"
           title="Toggle Sidebar"
           aria-label="Toggle Sidebar"
+          aria-controls="pmSidebar"
+          aria-expanded="true"
         >
           <i class="fas fa-columns" aria-hidden="true"></i>
         </button>
@@ -63,7 +65,7 @@
 
     <main id="pmWorkspace" class="pm-workspace">
       <!-- Left Sidebar: Views, Categories, Vendors, Active Preset Summary -->
-      <aside class="pm-pane pm-sidebar" aria-label="Protocol navigation">
+      <aside id="pmSidebar" class="pm-pane pm-sidebar" aria-label="Protocol navigation">
         <div class="pm-scroll">
           <div class="pm-nav-section">
             <div class="pm-nav-title">Library</div>
@@ -99,9 +101,19 @@
           </div>
         </div>
       </aside>
+      <div
+        id="pmSidebarSplitter"
+        class="pm-splitter"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        aria-controls="pmSidebar"
+        aria-label="Resize sidebar"
+        data-i18n-copy-attrs="aria-label"
+      ></div>
 
       <!-- Middle List Pane -->
-      <section class="pm-pane pm-list-pane" aria-label="Protocol catalog list">
+      <section id="pmListPane" class="pm-pane pm-list-pane" aria-label="Protocol catalog list">
         <div class="pm-list-toolbar">
           <div class="pm-search-box">
             <i class="fas fa-search" aria-hidden="true"></i>
@@ -119,6 +131,16 @@
         </div>
         <div id="pmProtocolList" class="pm-scroll pm-card-list" role="listbox" aria-label="Protocols"></div>
       </section>
+      <div
+        id="pmListSplitter"
+        class="pm-splitter"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        aria-controls="pmListPane"
+        aria-label="Resize protocol list"
+        data-i18n-copy-attrs="aria-label"
+      ></div>
 
       <!-- Right Detail / Calculator / Editor Pane -->
       <section class="pm-pane pm-detail-pane" aria-label="Protocol details">
