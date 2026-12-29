@@ -74,4 +74,60 @@ describe('Renderer icons', () => {
     expect(panes.get('view.tracks')).toBe(icon('#toolbarTracks'));
     expect(icon('#viewSettingsButton')).toBe(icon('#viewSettingsModal h3'));
   });
+
+  it('defines a shared icon sizing token scale across renderer views and toolbars', () => {
+    const baseCss = read('css/base.css');
+    const layoutCss = read('css/layout.css');
+    const genomeCss = read('css/genome-browser.css');
+    const plasmidCss = read('css/plasmid-view.css');
+    const sidebarCss = read('css/sidebar.css');
+    const tabsCss = read('css/tabs.css');
+    const workspaceChatCss = read('css/workspace-chat.css');
+    const macosCss = read('css/themes/macos.css');
+    const styleAccentsCss = read('css/themes/style-accents.css');
+    const hostHtml = read('workspace-host.html');
+
+    for (const token of [
+      '--icon-size-caret',
+      '--icon-size-xs',
+      '--icon-size-sm',
+      '--icon-size-md',
+      '--icon-size-lg',
+      '--icon-size-svg-md',
+      '--icon-size-svg-wide',
+      '--icon-btn-size-sm',
+      '--icon-btn-size-md',
+      '--icon-btn-size-lg',
+    ]) {
+      expect(baseCss, `base.css should define ${token}`).toContain(`${token}:`);
+    }
+
+    // Host titlebar mirrors the same baseline icon tokens and responsive steps.
+    for (const token of ['--icon-size-sm', '--icon-size-md', '--icon-size-svg-md', '--icon-btn-size-md']) {
+      expect(hostHtml, `workspace-host.html should mirror ${token}`).toContain(`${token}:`);
+    }
+    expect(hostHtml).not.toMatch(/#referenceLibrary\s*\{\s*font-size:\s*12\.5px/);
+
+    // Genome, plasmid, sequence, sidebar, view-bar, and workspace-chat toolbars all consume shared tokens.
+    expect(genomeCss).toContain('var(--icon-size-md)');
+    expect(genomeCss).toContain('var(--icon-btn-size-md)');
+    expect(plasmidCss).toContain('var(--icon-size-md)');
+    expect(plasmidCss).toContain('var(--icon-btn-size-md)');
+    expect(plasmidCss).toContain('container-type: inline-size');
+    expect(sidebarCss).toContain('var(--icon-size-lg)');
+    expect(sidebarCss).toContain('var(--icon-btn-size-lg)');
+    expect(tabsCss).toContain('var(--icon-size-sm)');
+    expect(workspaceChatCss).toContain('var(--icon-size-md)');
+    expect(workspaceChatCss).toContain('var(--icon-size-sm)');
+    expect(workspaceChatCss).toContain('var(--icon-btn-size-sm)');
+    expect(styleAccentsCss).toContain('var(--icon-size-svg-md)');
+    expect(macosCss).not.toMatch(
+      /\.genome-toolbar-button\s*>\s*:is\(i,\s*\.primer-toolbar-icon,\s*\.sequence-toolbar-icon\)\s*\{[^}]*font-size:/
+    );
+
+    // Responsive scaling steps are scoped per view (genome viewport, titlebar, narrow chat sidebar).
+    expect(layoutCss).toContain('@media (max-width: 1280px)');
+    expect(layoutCss).toContain('@media (max-width: 900px)');
+    expect(workspaceChatCss).toContain('@media (max-width: 340px)');
+  });
 });

@@ -1331,11 +1331,21 @@
   border-bottom-right-radius: 0;
 }
 
-.sequence-restriction-group .sequence-restriction-menu-btn {
+.sequence-restriction-group .sequence-restriction-menu-btn,
+.sequence-controls.genome-toolbar-icons-only .sequence-restriction-group .sequence-restriction-menu-btn {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
   margin-left: -1px;
-  padding-inline: 6px;
+  width: 18px;
+  min-width: 18px;
+  padding-inline: 0;
+}
+
+.sequence-restriction-group .sequence-restriction-menu-btn > i,
+.sequence-controls.genome-toolbar-icons-only .sequence-restriction-group .sequence-restriction-menu-btn > i {
+  width: auto;
+  height: auto;
+  font-size: var(--icon-size-xs);
 }
 
 .sequence-restriction-guard {

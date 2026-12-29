@@ -57,6 +57,23 @@
   white-space: nowrap;
 }
 
+.header .btn > i:not(.fa-chevron-down) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+  font-size: var(--icon-size-md);
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.header .dropdown-toggle .fa-chevron-down {
+  font-size: var(--icon-size-caret);
+  line-height: 1;
+  flex-shrink: 0;
+}
+
 .header-center :is(.search-container, .position-container, .search-input, .position-input) {
   min-width: 0;
 }
@@ -721,7 +738,9 @@
   }
 
   .header-right > .btn {
-    min-width: 34px;
+    width: var(--header-control-height);
+    min-width: var(--header-control-height);
+    padding-inline: 0;
   }
 
   .header-right .annotation-review-badge {
@@ -731,12 +750,25 @@
   }
 }
 
+/* Smooth icon scaling across genome viewport widths (overrides :root tokens for body descendants). */
+@media (max-width: 1280px) {
+  body {
+    --icon-size-sm: 12.5px;
+    --icon-size-md: 13.5px;
+    --icon-size-lg: 14.5px;
+    --icon-size-svg-md: 14.5px;
+    --icon-size-svg-wide: 15.5px;
+    --icon-btn-size-lg: 30px;
+  }
+}
+
 @media (max-width: 1180px) {
   .header-center #advancedSearchBtn span {
     display: none;
   }
 
   .header-center #advancedSearchBtn {
+    width: var(--header-control-height);
     min-width: var(--header-control-height);
     padding-inline: 0;
   }
@@ -745,6 +777,25 @@
 @media (max-width: 1100px) {
   .header-right .dropdown-toggle span {
     display: none;
+  }
+
+  .header-right .dropdown-toggle {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 900px) {
+  body {
+    --icon-size-xs: 10.5px;
+    --icon-size-sm: 12px;
+    --icon-size-md: 13px;
+    --icon-size-lg: 14px;
+    --icon-size-svg-md: 14px;
+    --icon-size-svg-wide: 15px;
+    --icon-btn-size-sm: 22px;
+    --icon-btn-size-md: 24px;
+    --icon-btn-size-lg: 28px;
   }
 }
 
@@ -897,6 +948,11 @@
   border: 0;
   cursor: pointer;
   font: inherit;
+}
+
+#activityLogBtn > i {
+  font-size: var(--icon-size-sm);
+  line-height: 1;
 }
 
 #activityLogBtn:hover {

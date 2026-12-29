@@ -1289,8 +1289,20 @@
   gap: 5px;
 }
 
+#llmChatPanel .chat-actions .btn:not(.workspace-new-chat-caret) > i:not(.mcp-tools-chevron) {
+  font-size: var(--icon-size-sm);
+  line-height: 1;
+}
+
 #llmChatPanel .mcp-tools-btn i {
   margin-right: 0;
+}
+
+#llmChatPanel .workspace-new-chat-caret > i,
+#llmChatPanel .mcp-tools-chevron,
+#llmChatPanel .chat-model-trigger-chevron {
+  font-size: var(--icon-size-caret);
+  line-height: 1;
 }
 
 #llmChatPanel .mcp-tools-btn-label {
@@ -1589,8 +1601,8 @@
 }
 
 #llmChatPanel .chat-attach-btn {
-  width: 28px;
-  height: 28px;
+  width: var(--icon-btn-size-md);
+  height: var(--icon-btn-size-md);
   padding: 0;
   border: 1px solid var(--border-color, #dbe2ea);
   border-radius: 7px;
@@ -1599,7 +1611,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--icon-size-md);
+  line-height: 1;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
@@ -1622,9 +1635,11 @@
   gap: 6px;
 }
 
-#llmChatPanel #sendChatBtn {
-  width: 30px;
-  height: 30px;
+#llmChatPanel #sendChatBtn,
+#llmChatPanel #abortChatBtn {
+  width: calc(var(--icon-btn-size-md) + 2px);
+  height: calc(var(--icon-btn-size-md) + 2px);
+  font-size: var(--icon-size-md);
   border-radius: 7px;
 }
 
@@ -2064,6 +2079,8 @@
 
 #llmChatPanel .chat-model-picker i {
   flex: none;
+  font-size: var(--icon-size-sm);
+  line-height: 1;
   opacity: 0.75;
 }
 
