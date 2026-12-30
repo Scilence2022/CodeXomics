@@ -396,6 +396,26 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     expect(s.buildSerializedContent({ format: 'genbank' }).content).toContain('COMMENT     CodeXomics product cst_sample_1');
   });
 
+  it('shares only verified private snapshots between successive undo steps', () => {
+    const b = createBrowser();
+    const session = new DirectSequenceEditSession(b);
+    session.setEditMode(true);
+    const insert = () => session.applyOperation({ type: 'insert', position: 1, sequence: 'A' }, { immediateRender: true });
+    insert();
+    insert();
+    const [one, two] = session.getRecord().undoStack;
+    expect(two.beforeAnnotations).toBe(one.afterAnnotations);
+    expect(two.beforeSourceFeatures).toBe(one.afterSourceFeatures);
+    expect(session.undo()).toBe(true);
+    expect(b.currentAnnotations.pTEST).not.toBe(one.afterAnnotations);
+    expect(session.redo()).toBe(true);
+    expect(session.undo()).toBe(true);
+    b.currentAnnotations.pTEST[0].name = 'external';
+    expect(one.afterAnnotations[0].name).not.toBe('external');
+    expect(session.redo()).toBe(false);
+    expect(insert).toThrow(/outside the editor/);
+  });
+
   it('blocks concurrent writes and rejects record changes during save', async () => {
     const b = createBrowser();
     const s = b.directEditSession = new DirectSequenceEditSession(b);

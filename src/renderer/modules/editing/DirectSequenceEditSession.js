@@ -350,7 +350,8 @@ class DirectSequenceEditSession {
 
     const Engine = DirectSequenceEditSession.getEngine();
     const rec = this.ensureRecord(chromosome);
-    if (rec.operations.length && !this.historyMatches(rec.undoStack.at(-1) || rec.historyBoundary, 'after', chromosome)) {
+    const previous = rec.operations.length ? rec.undoStack.at(-1) || rec.historyBoundary : null;
+    if (rec.operations.length && !this.historyMatches(previous, 'after', chromosome)) {
       throw new Error('Record changed outside the editor. Save a copy first.');
     }
     const currentSeq = this.browser.currentSequence[chromosome];
@@ -363,10 +364,6 @@ class DirectSequenceEditSession {
       cursorBefore !== null ? cursorBefore : (this.browser.sequenceUtils?.getCursorPosition?.() ?? -1);
     const effectiveSelectionBefore =
       selectionBefore !== null ? this._cloneSelection(selectionBefore) : this._cloneSelection(this.browser.currentSequenceSelection);
-
-    const beforeAnnotationsCopy = Engine.cloneFeatures(currentAnnotations);
-    const beforeSourceCopy = Engine.cloneSourceFeatures(currentSourceFeatures);
-    const beforeDiffSpans = rec.diffSpans.map(s => ({ ...s }));
 
     const normalizedOp = {
       ...operation,
@@ -421,9 +418,11 @@ class DirectSequenceEditSession {
       rec.undoStack.push({
         operations: [logged],
         beforeSequence: currentSeq,
-        beforeAnnotations: beforeAnnotationsCopy,
-        beforeSourceFeatures: beforeSourceCopy,
-        beforeDiffSpans,
+        // Adjacent steps share the verified, private snapshot. Undo and redo clone
+        // it before exposing any features to renderers. Coalesced keys need no copy.
+        beforeAnnotations: previous?.afterAnnotations ?? Engine.cloneFeatures(currentAnnotations),
+        beforeSourceFeatures: previous?.afterSourceFeatures ?? Engine.cloneSourceFeatures(currentSourceFeatures),
+        beforeDiffSpans: rec.diffSpans.map(s => ({ ...s })),
         cursorBefore: effectiveCursorBefore,
         selectionBefore: effectiveSelectionBefore,
         afterSequence: result.sequence,
