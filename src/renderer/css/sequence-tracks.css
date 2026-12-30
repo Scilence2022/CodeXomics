@@ -2099,7 +2099,7 @@
 #sequenceModeBar[data-mode=immediate] button[aria-pressed=true]:enabled { background: #a4480c; }
 #sequenceModeBar output { margin-inline-start: auto; font-weight: 500; }
 
-.sequence-preview {
+.edit-queue-preview {
   width: min(720px, 90vw);
   max-height: 80vh;
   color: var(--text-color, #24314a);
@@ -2108,8 +2108,8 @@
   border-radius: 12px;
   padding: 20px;
 }
-.sequence-preview::backdrop { background: rgb(15 23 42 / 35%); }
-.sequence-preview pre {
+.edit-queue-preview::backdrop { background: rgb(15 23 42 / 35%); }
+.edit-queue-preview pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 28vh;
@@ -2117,4 +2117,9 @@
   padding: 10px;
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
-.sequence-preview select, .sequence-preview button { font: inherit; padding: 5px 10px; }
+.edit-queue-preview select, .edit-queue-preview button { font: inherit; padding: 5px 10px; }
+
+/* Reference overlays retain source coordinates and must not imply a new alignment. */
+.sequence-reference-stale :is(.reads-track, .variant-track, .wig-track, .blast-track, .wig-tracks-container) {
+  display: none !important;
+}

@@ -750,8 +750,6 @@ class GenomeBrowser {
     // Initialize MCP server status check
     this.initializeMCPServerStatus();
 
-    // Initialize Action Management System
-    this.initializeActionSystem();
   }
 
   /**
@@ -4204,8 +4202,9 @@ class GenomeBrowser {
         this.sequenceUtils &&
         this.currentSequence?.[this.currentChromosome]
       ) {
-        if (this.directEditSession?.isEditModeActive?.() && this.directEditorController?.handleCopySelection) {
-          if (await this.directEditorController.handleCopySelection()) return;
+        if (this.sequenceEditing) {
+          await this.sequenceEditing.dispatch('copy');
+          return;
         }
         await this.sequenceUtils.copySequence();
       }
@@ -4226,11 +4225,11 @@ class GenomeBrowser {
       const activeElement = document.activeElement;
 
       if (
-        this.directEditSession?.isEditModeActive?.() &&
-        this.directEditorController?.handlePasteFromClipboard &&
+        (this.directEditSession?.isEditModeActive?.() || this.directEditSession?.queueMode) &&
+        !activeElement?.closest?.('input, textarea, [contenteditable=true]') &&
         activeElement?.closest?.('#sequenceContent, #plasmidMap')
       ) {
-        void this.directEditorController.handlePasteFromClipboard();
+        void this.sequenceEditing.dispatch('paste');
         return;
       }
 

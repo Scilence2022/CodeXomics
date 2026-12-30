@@ -34,8 +34,10 @@ class SequenceEditingCoordinator {
     const manager = this.browser.actionManager;
     if (!manager) return;
     if (this.load !== this.browser.genomeLoadId || manager.queueRun?.output) this.resetHistory();
-    else if (!this.restoring && (manager.actions.length !== this.last.length ||
-      manager.actions.some((row, i) => row !== this.last[i]))) {
+    else if (
+      !this.restoring &&
+      (manager.actions.length !== this.last.length || manager.actions.some((row, i) => row !== this.last[i]))
+    ) {
       this.undo.push(this.last);
       if (this.undo.length > 100) this.undo.shift();
       this.redo = [];
@@ -63,8 +65,15 @@ class SequenceEditingCoordinator {
 
   target() {
     const b = this.browser;
-    return JSON.stringify([b.genomeLoadId, b.currentChromosome, this.session.revision, this.mode,
-      b.sequenceUtils?.getCursorPosition?.(), b.currentSequenceSelection?.start, b.currentSequenceSelection?.end]);
+    return JSON.stringify([
+      b.genomeLoadId,
+      b.currentChromosome,
+      this.session.revision,
+      this.mode,
+      b.sequenceUtils?.getCursorPosition?.(),
+      b.currentSequenceSelection?.start,
+      b.currentSequenceSelection?.end,
+    ]);
   }
 
   sync() {
@@ -77,18 +86,38 @@ class SequenceEditingCoordinator {
     this.bar.dataset.mode = this.mode;
     const dirty = this.session.hasAnyUnsavedEdits();
     const message = [];
+    const shifted = this.session.referenceCoordinatesChanged(b.currentChromosome);
+    this.bar.closest('#genomeViewerSection')?.classList.toggle('sequence-reference-stale', shifted);
+    const mismatched = b.actionManager?.actions?.some(
+      a => a.genomeSource && a.genomeSource !== b.actionManager.getCurrentGenomeSource()
+    );
+    if (mismatched) message.push(t('Queue belongs to another version'));
+    if (b.molecularProductId)
+      message.push(t('Molecular product') + (b.molecularProductId === 'product' ? '' : ' · ' + b.molecularProductId));
+    else if (b.queueResult) message.push(t('Queue result'));
+    if (b.molecularProductId && /codexomics_temp_/.test(b.loadedGenomePath || ''))
+      message.push(t('Temporary copy · Save as…'));
     if (dirty) message.push(t('Unsaved changes'));
-    if (count) message.push(t(this.session.editMode || dirty ? '{{count}} suspended' : '{{count}} pending', { count }));
-    if (this.mode === 'queue' && !dirty) message.push(t('Current sequence unchanged'));
+    if (count)
+      message.push(
+        t(mismatched || this.session.editMode || dirty ? '{{count}} suspended' : '{{count}} pending', { count })
+      );
+    if (shifted && status.hasReferenceTracks) message.push(t('Reference tracks hidden · coordinates changed'));
+    else if (status.dirty && status.hasReferenceTracks) message.push(t('Tracks use original coordinates'));
+    if (this.mode === 'queue' && !dirty && !mismatched) message.push(t('Current sequence unchanged'));
     this.bar.querySelector('output').textContent = message.join(' · ');
     for (const button of this.bar.querySelectorAll('[data-edit-command]')) {
       const cmd = button.dataset.editCommand;
-      if (['immediate','browse','queue'].includes(cmd)) button.setAttribute('aria-pressed', String(cmd === this.mode));
+      if (['immediate', 'browse', 'queue'].includes(cmd))
+        button.setAttribute('aria-pressed', String(cmd === this.mode));
       if (cmd === 'immediate') button.disabled = !status.available;
       if (cmd === 'undo' || cmd === 'redo') {
-        button.disabled = this.mode === 'queue' ? !this[cmd].length : this.mode !== 'immediate' || !status[cmd + 'Count'];
+        button.disabled =
+          this.mode === 'queue' ? !this[cmd].length : this.mode !== 'immediate' || !status[cmd + 'Count'];
       }
-      if (cmd === 'save') button.hidden = !dirty;
+      if (['convert', 'revert', 'diff'].includes(cmd)) button.hidden = !status.dirty;
+      if (cmd === 'diff') button.setAttribute('aria-pressed', String(status.showDiffOverlay));
+      if (cmd === 'save') button.hidden = !dirty && !b.molecularProductId;
       if (cmd === 'list') button.hidden = !count && this.mode !== 'queue';
     }
   }
@@ -103,14 +132,29 @@ class SequenceEditingCoordinator {
       if (command === 'list') return manager?.showActionList();
       if (session.busy()) return warn('Document busy');
       if (command === 'save') return await session.saveCopy();
+      if (command === 'convert') return session.convertToActionQueue();
+      if (command === 'revert') return session.revertToOriginal();
+      if (command === 'diff') return session.setShowDiffOverlay(!session.showDiffOverlay);
       if (command === 'immediate' || command === 'browse') return session.setEditMode(command === 'immediate');
       if (command === 'undo' || command === 'redo') return this.changeHistory(command === 'redo');
       if (command === 'copy') {
-        if (!await editor.handleCopySelection()) return b.sequenceUtils?.copySequence();
+        if (!(await editor.handleCopySelection())) return b.sequenceUtils?.copySequence();
+        if (this.mode === 'queue' && manager && session.richClipboard) {
+          const { sequence, features, region, chromosome } = session.richClipboard;
+          manager.clipboard = {
+            type: 'copy',
+            sequence,
+            chromosome,
+            source: 'Clipboard',
+            genomeSource: manager.getCurrentGenomeSource(),
+            comprehensiveData: { features, region },
+          };
+        }
         return;
       }
       if (command === 'queue' || command === 'queueCopy') {
-        if (session.hasAnyUnsavedEdits()) return warn('Save, revert or convert your edits before switching to the queue.');
+        if (session.hasAnyUnsavedEdits())
+          return warn('Save, revert or convert your edits before switching to the queue.');
         session.setEditMode(false);
         session.queueMode = true;
         this.sync();
@@ -128,8 +172,13 @@ class SequenceEditingCoordinator {
           if (this.target() !== target) return warn('Selection changed. Try again.');
           manager.clipboard = { type: 'copy', sequence, source: 'Clipboard' };
         }
-        const method = { cut: 'handleCutSequence', delete: 'handleDeleteSequence', replace: 'handleReplaceSequence',
-          paste: 'handlePasteSequence', insert: 'handleInsertSequence' }[command];
+        const method = {
+          cut: 'handleCutSequence',
+          delete: 'handleDeleteSequence',
+          replace: 'handleReplaceSequence',
+          paste: 'handlePasteSequence',
+          insert: 'handleInsertSequence',
+        }[command];
         if (method) return await manager[method](reverse);
         return;
       }
@@ -141,8 +190,11 @@ class SequenceEditingCoordinator {
       if (!selection) return warn('Select a sequence region first.');
       if (command === 'cut') return await editor.handleCutSelection();
       if (command === 'replace') return editor.openQuickSequenceDialog({ mode: 'replace', selection });
-      if (command === 'delete') session.applyOperation({ type: 'delete', start: selection.start, end: selection.end,
-        wrapsOrigin: selection.wrapsOrigin }, { cursorAfter: selection.wrapsOrigin ? 0 : selection.start - 1 });
+      if (command === 'delete')
+        session.applyOperation(
+          { type: 'delete', start: selection.start, end: selection.end, wrapsOrigin: selection.wrapsOrigin },
+          { cursorAfter: selection.wrapsOrigin ? 0 : selection.start - 1 }
+        );
     } catch (error) {
       warn(error.message);
     }
@@ -161,8 +213,12 @@ class SequenceEditingCoordinator {
       if (!selection && cursor < 0) return;
       event.preventDefault();
       event.stopPropagation();
-      this.controller.openQuickSequenceDialog({ mode: selection ? 'replace' : 'insert', position0: cursor,
-        selection, draft: key.toUpperCase() });
+      this.controller.openQuickSequenceDialog({
+        mode: selection ? 'replace' : 'insert',
+        position0: cursor,
+        selection,
+        draft: key.toUpperCase(),
+      });
       return;
     }
     if (command) {
@@ -175,17 +231,26 @@ class SequenceEditingCoordinator {
   context(position0, selection) {
     const t = text => this.controller._t(text);
     const item = (label, command, reverse = false) => ({
-      label: t(label), action: () => this.dispatch(command, reverse, position0)
+      label: t(label),
+      action: () => this.dispatch(command, reverse, position0),
     });
     const items = selection ? [item('Copy', 'copy')] : [];
     if (this.mode === 'browse') {
       items.push(item('Enable immediate editing', 'immediate'), item('Enable queue mode', 'queue'));
       items[items.length - 2].disabled = !this.session.canDirectEdit().allowed;
     } else {
-      items.push(item('Queue insert…', 'insert'), item('Queue paste', 'paste'),
-        item('Queue reverse complement paste', 'paste', true));
-      if (selection) items.push(item('Queue copy step', 'queueCopy'), item('Queue cut', 'cut'),
-        item('Queue replace…', 'replace'), item('Queue delete', 'delete'));
+      items.push(
+        item('Queue insert…', 'insert'),
+        item('Queue paste', 'paste'),
+        item('Queue reverse complement paste', 'paste', true)
+      );
+      if (selection)
+        items.push(
+          item('Queue copy step', 'queueCopy'),
+          item('Queue cut', 'cut'),
+          item('Queue replace…', 'replace'),
+          item('Queue delete', 'delete')
+        );
     }
     return items;
   }

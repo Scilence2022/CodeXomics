@@ -513,7 +513,10 @@
                 Copy
               </button>
               <button
-                id="queueCopyStepBtn" class="dropdown-feature-btn" data-i18n-copy>Queue copy step</button>
+                id="queueCopyStepBtn" class="dropdown-feature-btn" data-i18n-copy>
+                <i class="fas fa-layer-group" aria-hidden="true"></i>
+                Queue copy step
+              </button>
               <button
                 id="cutSequenceBtn"
                 class="dropdown-feature-btn"
@@ -2296,6 +2299,9 @@
               <button type="button" data-edit-command="undo" data-i18n-copy>Undo</button>
               <button type="button" data-edit-command="redo" data-i18n-copy>Redo</button>
               <output aria-live="polite"></output>
+              <button type="button" data-edit-command="diff" data-i18n-copy>Changes</button>
+              <button type="button" data-edit-command="revert" data-i18n-copy>Revert</button>
+              <button type="button" data-edit-command="convert" data-i18n-copy>Convert to queue</button>
               <button type="button" data-edit-command="save" data-i18n-copy>Save as…</button>
               <button type="button" data-edit-command="list" data-i18n-copy>Edit Queue</button>
             </div>
@@ -7612,7 +7618,7 @@ Supported formats:
           </div>
         </div>
         <div class="modal-footer">
-          <button id="confirmSequenceSelection" class="btn btn-primary" data-i18n-copy>Confirm</button>
+          <button id="confirmSequenceSelection" class="btn btn-primary" data-i18n-copy>Add to Edit Queue</button>
           <button class="btn modal-close" data-i18n-copy>Cancel</button>
         </div>
       </div>
@@ -7661,7 +7667,7 @@ Supported formats:
           </div>
         </div>
         <div class="modal-footer">
-          <button id="confirmSequenceInsert" class="btn btn-primary" data-i18n-copy>Insert Sequence</button>
+          <button id="confirmSequenceInsert" class="btn btn-primary" data-i18n-copy>Add to Edit Queue</button>
           <button class="btn modal-close" data-i18n-copy>Cancel</button>
         </div>
       </div>

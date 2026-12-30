@@ -82,6 +82,12 @@ class ActionHistory {
     }));
 
     // Add to active queue
+    if (manager.queueWriteConflict?.() || restoredActions.some(row =>
+        row.genomeSource && row.genomeSource !== manager.getCurrentGenomeSource())) {
+      manager.genomeBrowser.showNotification('Cannot reopen this plan against the current document.', 'warning');
+      return false;
+    }
+    manager.validateQueueGroups?.([...manager.actions, ...restoredActions]);
     manager.actions.push(...restoredActions);
 
     console.log(`🔄 [ActionManager] Restored ${restoredActions.length} actions from history ${historyId}`);

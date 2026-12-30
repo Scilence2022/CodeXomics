@@ -1,6 +1,6 @@
 name: replace_sequence
 version: 1.1.0
-description: Queue replacement of a sequence region with a new DNA sequence as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to apply queued sequence-editing Actions.
+description: Queue replacement of a sequence region with a new DNA sequence as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.
 category: sequence_editing
 keywords:
   - replace

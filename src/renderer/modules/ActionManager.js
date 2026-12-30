@@ -455,13 +455,7 @@ class ActionManager {
       circular: sourceFeatures.topology === 'circular' };
     const operations = modification.operations || [{ ...modification, allowIupac: true,
       sequence: modification.newSequence ?? modification.sequence,
-      clipboardFeatures: clipboard?.features?.map(feature => {
-        const copy = { ...feature };
-        for (const key of ['name', 'locus_tag']) {
-          if (copy[key]) copy[key] += '_copy_' + modification.actionId;
-        }
-        return copy;
-      }), clipboardRegion: clipboard?.region }];
+      clipboardFeatures: engine.prepareClipboardFeatures(clipboard?.features, input.features), clipboardRegion: clipboard?.region }];
     let result;
     if (modification.operations) {
       if (input.sequence !== modification.originalSequence) throw new Error('Edit group source changed');
@@ -825,7 +819,11 @@ class ActionManager {
   queueWriteConflict() {
     const session = this.genomeBrowser.directEditSession;
     if (session?.hasAnyUnsavedEdits?.()) return 'Save or revert unsaved changes before adding to the queue.';
-    if (session?.saving || this.isExecuting) return 'Document busy';
+    if (session?.saving || this.isExecuting || this.genomeBrowser.fileManager?.isLoadingGenome) return 'Document busy';
+    const source = this.getCurrentGenomeSource();
+    if (this.actions.some(row => row.genomeSource && row.genomeSource !== source)) {
+      return window.ActionReview.text('Source mismatch');
+    }
     return null;
   }
 
@@ -841,7 +839,9 @@ class ActionManager {
       action = this.createAction(type, target, details, metadata);
     }
 
-    action.genomeSource ??= this.getCurrentGenomeSource();
+    const source = this.getCurrentGenomeSource();
+    if (action.genomeSource && action.genomeSource !== source) throw new Error(window.ActionReview.text('Source mismatch'));
+    action.genomeSource ??= source;
     const conflict = this.queueWriteConflict();
     if (conflict) throw new Error(conflict);
     if (window.ActionReview.origin(action) === 'AI / tool') {
@@ -1713,7 +1713,7 @@ class ActionManager {
 
   getCurrentGenomeSource() {
     const { loadedGenomePath, loadedGenomeSourceSha256 } = this.genomeBrowser;
-    return loadedGenomeSourceSha256 || loadedGenomePath || null;
+    return loadedGenomeSourceSha256 || loadedGenomePath || this.genomeBrowser.genomeLoadId || null;
   }
 
   async processQueueStep(actions, index, data) {

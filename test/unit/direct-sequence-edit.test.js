@@ -312,6 +312,68 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     expect(Object.keys(browser.currentSequence)).toEqual(['pTEST']);
   });
 
+  it('keeps a linear record editable when deletion would leave it empty', () => {
+    const b = createBrowser({ circular: false });
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    s.setEditMode(true);
+    const before = b.currentSequence.pTEST;
+    expect(() => s.applyOperation({ type: 'delete', start: 1, end: before.length })).toThrow(/one base/);
+    expect(b.currentSequence.pTEST).toBe(before);
+    expect(s.isDirty()).toBe(false);
+  });
+
+  it('retains a dirty journal after exhausting bounded undo and blocks oversized results', () => {
+    const b = createBrowser();
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    s.setEditMode(true);
+    const limit = DirectSequenceEditSession.MAX_UNDO_STEPS;
+    try {
+      DirectSequenceEditSession.MAX_UNDO_STEPS = 1;
+      const insert = sequence => s.applyOperation({ type: 'insert', position: 1, sequence }, { immediateRender: true });
+      insert('A');
+      insert('C');
+      s.undo();
+      expect(s.undo()).toBe(false);
+      expect(s.isDirty()).toBe(true);
+      expect(() => insert('C'.repeat(100000))).toThrow(/limit/);
+      expect(s.revertToOriginal('pTEST', { skipConfirm: true })).toBe(true);
+      expect(s.isDirty()).toBe(false);
+    } finally {
+      DirectSequenceEditSession.MAX_UNDO_STEPS = limit;
+    }
+  });
+
+  it('retains the product identity on GenBank Save As and ignores stale feature focus', () => {
+    const b = createBrowser();
+    b.molecularProductId = 'cst_sample_1';
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    const editor = new SequenceDirectEditorController(b, s);
+    b.actionManager.getActiveSelection = () => ({ start: 1, end: 3, hasSelection: true });
+    expect(editor._getActiveSelectionForEdit()).toBeNull();
+    expect(s.buildSerializedContent({ format: 'genbank' }).content).toContain('COMMENT     CodeXomics product cst_sample_1');
+  });
+
+  it('blocks concurrent writes and rejects record changes during save', async () => {
+    const b = createBrowser();
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    s.resetAll();
+    s.setEditMode(true);
+    s.applyOperation({ type: 'insert', position: 1, sequence: 'A' }, { immediateRender: true });
+    const writeFile = vi.fn();
+    window.electronAPI = {
+      writeFile,
+      showSaveDialog: async () => {
+        expect(s.undo()).toBe(false);
+        b.currentSequence.extra = 'AC';
+        return { filePath: '/tmp/copy.fa' };
+      }
+    };
+    expect((await s.saveCopy({ format: 'fasta' })).success).toBe(false);
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(s.isDirty()).toBe(true);
+    expect(() => s.buildSerializedContent({ format: 'fasta' })).toThrow(/membership/);
+  });
+
   it('enforces two-step confirmation for in-place overwrite and blocks .gz files', async () => {
     const browser = createBrowser({ loadedPath: '/tmp/pTEST.gbk', sha: 'old-sha' });
     const session = new DirectSequenceEditSession(browser);
@@ -385,6 +447,10 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     // 3. Edit Between Restriction Sites dialog (add two sites via sequence containing EcoRI & SmaI)
     browser.currentSequence.pTEST = 'AAAGAATTCAAAGGGCCCAAAAATTTTCCCCGGGG';
     browser.sourceFeatures.pTEST = { topology: 'circular' };
+    expect(session.undo()).toBe(false);
+    expect(() => session.applyOperation({ type: 'delete', start: 1, end: 1 })).toThrow(/outside the editor/);
+    session.resetAll();
+    session.setEditMode(true);
     const siteDialog = controller.openRestrictionSiteEditDialog();
     expect(siteDialog).toBeTruthy();
     siteDialog.querySelector('.btn-primary').click();

@@ -2,6 +2,12 @@
 
 Open a topic from **Actions**. The workspace starts in **Session only** mode. Closing the floating panel keeps your work available until the genome window closes or reloads.
 
+## Compare and open a product
+
+Use **Compare with current record** in a product preview to inspect separate sequence excerpts. The two start positions are independent. The display does not establish alignment or ancestry. A changed source requires refreshing the topic. Unverified sources are preview-only.
+
+**Open in new genome tab** creates an isolated target for subsequent editing. If a new tab cannot be opened, export the product and open the saved file separately. Use **Save as** for a temporary product. See [Sequence editing modes](USER_GUIDE.md#choose-when-sequence-edits-take-effect).
+
 ## Resume a project
 
 1. Open **Library**, enter a unique project name and select **Save as project**. This creates a local copy of the current workspace, including private notes.

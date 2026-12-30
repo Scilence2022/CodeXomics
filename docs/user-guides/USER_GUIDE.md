@@ -404,9 +404,20 @@ Choose **File → Export As → Current View Snapshot** to save an image of the 
 
 Genome track and plasmid snapshots exclude overlapping floating tool windows. Use `target: "full_application"` when the tool windows should appear in the image.
 
-Use **Sequence Editing** to queue operations on the loaded genome. Paste replaces an active selection or inserts at the sequence cursor. If neither is available, choose the destination range. **Paste Reverse Complement** reverse-complements the clipboard bases before pasting.
+### Choose when sequence edits take effect
 
-Review the operations in **Edit Queue**. Positions refer to the source genome. CodeXomics adjusts downstream positions during execution and stops if an earlier edit makes a later target ambiguous. **Run Edit Queue** writes the result to a separate GenBank file and opens it in a new window when available.
+The editing bar belongs to the genome tab. Genome View, Plasmid View and the bottom sequence panel share its mode. **Browse** allows navigation and copying. Choose **Immediate** or **Queue** before changing bases. On the single-line track, right-click to open the corresponding position in the sequence panel. At low zoom, use that panel for precise edits.
+
+| Mode | What changes | Undo and save |
+| --- | --- | --- |
+| **Immediate** | The working copy changes as you type. INS inserts before the cursor and OVR replaces the current base. The record must retain at least one base and stay within 100,000 bp. | Undo and Redo change the working copy. **Save as** adopts a new file. The panel's overwrite command requires confirmation and creates a backup. **Revert** discards unsaved edits to the current record. |
+| **Queue** | Menu edits add steps. Typing opens a draft that becomes one step when confirmed. Ordinary Copy just copies, while **Queue copy step** creates an ordered clipboard operation. | Undo and Redo change the plan. **Preview steps** shows an intermediate result without writing a file. **Review and run** saves a separate GenBank file and attempts to open it. |
+
+Immediate editing suspends pending steps. To resume, undo or revert changes and choose **Queue**. A plan bound to a different file version cannot run against the new version. With an empty queue and one modified record, **Convert to queue** checks that replay reproduces the working sequence and annotations, then restores the original and creates a sequential group. Run that group separately from other edits on the same record.
+
+Queue coordinates refer to the source record. For edits across the circular origin, use Immediate and convert the verified changes as a group. Individual queue commands require a linear selection. The preview shows the adjusted positions and a sequence excerpt. Unresolvable targets stop execution. Review the whole queue even when the list is filtered. ChatBox and external sequence-editing commands still use the queue. Resolve unsaved changes before requesting new steps.
+
+In Molecular Actions, **Compare with current record** shows independent coordinates. **Open in new genome tab** keeps the product separate from the source. Save a temporary product with **Save as** to keep it. A product's own unsaved changes and pending edits belong to that tab. Reference tracks remain tied to the original coordinates. The browser hides reference overlays when edits shift coordinates. Reload matching reference data with the updated document before using these tracks again.
 
 **Session Checkpoints** restore the pending queue, sequence clipboard and saved view for the loaded genome. To return to the original bases after a successful export, open the original genome file.
 

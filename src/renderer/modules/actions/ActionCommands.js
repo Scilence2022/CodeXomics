@@ -705,6 +705,7 @@ class ActionCommands {
     throw new Error(result.message || 'Failed to execute actions');
   }
   static async functionClearActions(manager, params) {
+    if (manager.isExecuting) return { success: false, error: 'Document busy' };
     const { status = 'all', forced = false } = params;
 
     // If not forced, show confirmation dialog

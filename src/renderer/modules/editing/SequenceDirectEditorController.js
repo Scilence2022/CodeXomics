@@ -231,7 +231,8 @@ class SequenceDirectEditorController {
     if (revertBtn) revertBtn.disabled = !status.dirty;
     if (convertBtn) convertBtn.disabled = !status.dirty;
     if (saveInPlaceBtn) {
-      const canOverwrite = status.dirty && Boolean(this.browser.loadedGenomeSourceSha256 && loadedPath) && !isGz;
+      const canOverwrite = status.dirty && Boolean(this.browser.loadedGenomeSourceSha256 && loadedPath) && !isGz &&
+        !(this.browser.molecularProductId && /codexomics_temp_/.test(loadedPath));
       saveInPlaceBtn.disabled = !canOverwrite;
       saveInPlaceBtn.title = !loadedPath
         ? this._t('No source file path bound — use Save Copy instead.')
@@ -292,7 +293,10 @@ class SequenceDirectEditorController {
   _getActiveSelectionForEdit() {
     const browser = this.browser;
     const chr = browser?.currentChromosome;
-    const sel = browser?.currentSequenceSelection;
+    const raw = browser?.currentSequenceSelection;
+    const activeGene = browser?.sequenceSelection?.active && browser.sequenceSelection.source === 'gene';
+    const sel = raw && raw.active !== false ? raw : activeGene ? browser.actionManager?.getActiveSelection?.() : null;
+    if (sel?.hasSelection === false) return null;
     if (!sel || sel.active === false) return null;
     if (sel.chromosome && chr && sel.chromosome !== chr) return null;
 
@@ -317,10 +321,11 @@ class SequenceDirectEditorController {
       }
     }
 
+    if (sel.segments?.length > 1) return null;
     const offset = sel.coordinateSystem === 'zero-based-inclusive' ? 1 : 0;
     const start = Number(sel.start) + offset;
     const end = Number(sel.end) + offset;
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < 1) return null;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < 1 || start > length || end > length) return null;
     const wrapsOrigin = Boolean(sel.wrapsOrigin || start > end);
     return {
       chromosome: chr,
@@ -706,6 +711,7 @@ class SequenceDirectEditorController {
 
   _showContextMenu(event, items) {
     this.closeContextMenu();
+    const target = this.browser.sequenceEditing?.target();
     if (!items.length || !this.root?.body) return;
 
     const menu = this.root.createElement('div');
@@ -729,7 +735,11 @@ class SequenceDirectEditorController {
       if (item.title) btn.title = item.title;
       btn.addEventListener('click', () => {
         this.closeContextMenu();
-        item.action?.();
+        if (target !== this.browser.sequenceEditing?.target()) {
+          this.browser.showNotification?.(this._t('Selection changed. Try again.'), 'warning');
+          return;
+        }
+        try { item.action?.(); } catch (error) { this.browser.showNotification?.(error.message, 'error'); }
       });
       menu.append(btn);
     }

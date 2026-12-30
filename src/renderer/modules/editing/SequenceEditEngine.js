@@ -184,9 +184,30 @@ class SequenceEditEngine {
     };
   }
 
-  /**
-   * Apply a single atomic sequence edit to a record copy.
-   */
+  // Derive copy labels from the record, independent of queue ids and replay order.
+  static prepareClipboardFeatures(clipboard, existing) {
+    if (!clipboard?.length) return [];
+    const keys = ['name', 'locus_tag'];
+    const occupied = new Set(existing.flatMap(feature => keys.map(key => feature[key]).filter(Boolean)));
+    const labels = new Map();
+    return clipboard.map(feature => {
+      const copy = { ...feature };
+      for (const key of keys) {
+        const label = copy[key];
+        if (!label) continue;
+        if (!labels.has(label)) {
+          let i = 1;
+          while (occupied.has(label + '_copy_' + i)) i++;
+          const next = label + '_copy_' + i;
+          occupied.add(next);
+          labels.set(label, next);
+        }
+        copy[key] = labels.get(label);
+      }
+      return copy;
+    });
+  }
+
   static replay(record, operations, exporter) {
     if (!Array.isArray(operations) || !operations.length) throw new Error('Empty edit group');
     let current = record;

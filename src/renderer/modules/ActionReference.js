@@ -990,6 +990,7 @@ function createActionReference() {
     // The other view holds a cloned preview, not the same DOM node.
     window.genomeBrowser?.plasmidView?.showProductPreview?.(null);
     dialog.querySelector('.action-product-preview')?.remove();
+    dialog.querySelector('.product-source-comparison')?.remove();
     const status = dialog.querySelector('.action-sim-status');
     status.textContent = '';
     status.classList.remove('error');
@@ -1574,6 +1575,39 @@ function createActionReference() {
         }
       }
       const preview = buildProductPreview(product);
+      if (ctx.sequence) {
+        const comparison = document.createElement('details');
+        comparison.className = 'product-source-comparison';
+        const summary = document.createElement('summary');
+        summary.textContent = translateCopy('Compare with current record');
+        comparison.append(summary);
+        const note = document.createElement('p');
+        note.textContent = translateCopy('Independent coordinates. No alignment or parent relationship is assumed.');
+        comparison.append(note);
+        const grid = document.createElement('div');
+        for (const [name, record] of [[ctx.chromosome, ctx], [product.name || activeId, product]]) {
+          const column = document.createElement('section');
+          const heading = document.createElement('strong');
+          heading.textContent = name + ' · ' + record.sequence.length + ' bp · ' + record.topology;
+          const seq = document.createElement('pre');
+          const position = document.createElement('input');
+          position.type = 'number';
+          position.min = '1';
+          position.max = String(record.sequence.length);
+          position.value = '1';
+          position.setAttribute('aria-label', name + ' · ' + translateCopy('Start position'));
+          position.oninput = () => {
+            if (!SourceContext.matches(productSource, window.genomeBrowser)) return rejectStaleSource(status);
+            const start = Math.max(0, Math.min(record.sequence.length - 1, Math.floor(Number(position.value)) - 1));
+            seq.textContent = record.sequence.slice(start, start + 300);
+          };
+          position.oninput();
+          column.append(heading, position, seq);
+          grid.append(column);
+        }
+        comparison.append(grid);
+        status.before(comparison);
+      }
       status.before(preview);
       status.textContent = (product.summary || []).join('\n');
       if (productSource.status !== 'verified') {

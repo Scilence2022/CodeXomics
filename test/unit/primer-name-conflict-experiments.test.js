@@ -114,6 +114,11 @@ describe('Duplicate primer-name detection across all primer-design experiments',
       ],
     });
 
+    await expect(store.openInBrowser(saved.constructId, app)).rejects.toThrow(/separate/);
+    expect(app.primerManager.listPrimers()).toHaveLength(1);
+    // A blank target tab may already contain library entries with the same names.
+    app.currentSequence = {};
+    app.currentAnnotations = {};
     const result = await store.openInBrowser(saved.constructId, app, { openPlasmidView: false });
     expect(result.success).toBe(true);
     expect(result.savedPrimerCount).toBe(2);

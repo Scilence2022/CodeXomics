@@ -80,8 +80,9 @@ class ActionSourceContext {
       // If content changes without a committed-load identity change, the
       // previously verified file source no longer proves this display value.
       // Once ambiguous, remain preview-only until the next committed load.
-      const dirty = browser.directEditSession ? unsaved :
-        Boolean(sameLoad && (state.dirty || (sameRecord && !sameValue)));
+      const knownRecord = browser.directEditSession?.getRecord?.(record);
+      const dirty = unsaved || (knownRecord ? knownRecord.baseSequence !== value :
+        Boolean(sameLoad && (state.dirty || (sameRecord && !sameValue))));
       const recordId = !hasRecord
         ? null
         : sameValue

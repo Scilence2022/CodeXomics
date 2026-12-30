@@ -1,6 +1,6 @@
 name: paste_sequence
 version: 1.0.0
-description: Paste the current sequence clipboard at a specified genomic insertion position. Set reverse_complement=true to reverse-complement the clipboard sequence before it is pasted. Requires a previous copy_sequence or cut_sequence call. This creates a queued sequence-editing Action; execute_actions applies the queue.
+description: Paste the current sequence clipboard at a specified genomic insertion position. Set reverse_complement=true to reverse-complement the clipboard sequence before it is pasted. Requires a previous copy_sequence or cut_sequence call. This creates a queued sequence-editing Action. Use execute_actions to request human approval and export the entire queue to a separate file.
 category: sequence_editing
 keywords:
   - paste
