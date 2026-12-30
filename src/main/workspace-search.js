@@ -22,8 +22,9 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
     }
   }
   ipcMain.handle('workspace-search:settings', async (event, change) => {
-    if (!isMainFrameAtFile(event, path.join(__dirname, '../renderer/index.html')))
+    if (!isMainFrameAtFile(event, path.join(__dirname, '../renderer/index.html'))) {
       throw Error('Settings window required');
+    }
     const data = await settings();
     if (change) {
       data.online = change.online === true;
@@ -48,8 +49,9 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
     if (action === 'list') return old?.projectId === projectId ? old.files.map(f => path.basename(f.file)) : [];
     let files = [];
     if (action === 'project') {
-      if (!projectId || !Array.isArray(keys) || !keys.length || keys.length > 24)
+      if (!projectId || !Array.isArray(keys) || !keys.length || keys.length > 24) {
         throw Error('Select 1–24 linked files');
+      }
       const entries = await require('./workspace-projects').getProjectFileEntries(app.getPath('userData'), projectId);
       const selected = keys.map(key => entries.get(key));
       if (selected.some(entry => !entry)) throw Error('Project files changed');
@@ -108,6 +110,11 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
     }
     if (states.get(sender) !== old || !isChat(event)) throw Error('Search selection changed');
     old?.worker?.terminate();
+    // Give ties a stable id independent of the order of the file picker.
+    const sorted = [...files].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+    sorted.forEach((entry, i) => {
+      entry.id = entry.id.split('-')[0] + '-' + (i + 1);
+    });
     const state = { files, projectId };
     states.set(sender, state);
     if (!old) sender.once('destroyed', () => states.get(sender)?.worker?.terminate());
@@ -131,14 +138,22 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
     const config = await settings();
     check();
     const query = String(job.query || '').trim();
-    if (!query || query.length > 320 || /[\p{Cc}\p{Cf}]/u.test(query))
-      throw Error('Invalid search query');
+    if (!query || query.length > 320 || /[\p{Cc}\p{Cf}]/u.test(query)) throw Error('Invalid search query');
     if (turn.searchMode === 'off') throw Error('Search disabled');
     const names = [...new Set(job.sources)].filter(s => typeof s === 'string');
-    if (turn.declinedOnline && names.some(s => Object.hasOwn(providers, s) || s === 'fulltext'))
+    if (turn.declinedOnline && names.some(s => Object.hasOwn(providers, s) || s === 'fulltext')) {
       throw Error('Online search declined for this turn');
+    }
     const issues = [];
     const groups = Object.create(null);
+    let fileCoverage;
+    const filePage = job.filePage;
+    if (
+      filePage !== undefined &&
+      (!Number.isInteger(filePage) || filePage < 1 || filePage > 3 || names.length !== 1 || names[0] !== 'documents')
+    ) {
+      throw Error('Invalid file page');
+    }
     const tasks = [];
     const add = (name, fn) =>
       tasks.push(
@@ -159,7 +174,7 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
       );
     if (names.includes('analysis')) {
       if (!turn.searchProject || !runStore) issues.push('No bound analysis project');
-      else
+      else {
         add('analysis', async () => {
           const runs = await runStore.listRuns({ projectId: turn.searchProject, limit: 100 });
           return runs
@@ -171,10 +186,11 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
             }))
             .filter(r => (r.title + ' ' + r.text).toLowerCase().includes(query.toLowerCase()));
         });
+      }
     }
     if (names.includes('history')) {
       if (!config.history || !turn.searchProject) issues.push('history disabled or no bound project');
-      else
+      else {
         add('history', async () =>
           (await store.searchSessions({ query, projectId: turn.searchProject, limit: 6 })).results.map(r => ({
             id: r.id,
@@ -183,6 +199,7 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
             kind: 'chat excerpt',
           }))
         );
+      }
     }
     if (names.includes('documents')) {
       const state = states.get(sender);
@@ -191,44 +208,53 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
           const result = await queryWorker(state, query, signal, config.embedding);
           if (state !== states.get(sender)) throw Error('Files changed');
           issues.push(...result.issues);
+          fileCoverage = result.coverage;
+          if (filePage) {
+            const hits = new Map(result.rows.map(row => [row.id, row]));
+            for (const row of result.semantic) if (!hits.has(row.id)) hits.set(row.id, row);
+            return [...hits.values()].slice((filePage - 1) * 10, filePage * 10);
+          }
           if (result.semantic?.length) groups.semantic = result.semantic;
           return result.rows;
         });
-      } else if (!turn.documentTargets.size) issues.push('No files authorized for this project');
-      add('tabs', async () => {
-        const rows = [];
-        for (const id of turn.documentTargets) {
-          check();
-          const doc = findDocumentByContextId(id, null, turn);
-          if (!doc || getWorkspaceDocumentMetadata(doc).metadataOnly) {
-            issues.push('Excluded unavailable or private tab');
-            continue;
+      } else if (filePage || !turn.documentTargets.size) issues.push('No files authorized for this project');
+      if (!filePage) {
+        add('tabs', async () => {
+          const rows = [];
+          for (const id of turn.documentTargets) {
+            check();
+            const doc = findDocumentByContextId(id, null, turn);
+            if (!doc || getWorkspaceDocumentMetadata(doc).metadataOnly) {
+              issues.push('Excluded unavailable or private tab');
+              continue;
+            }
+            try {
+              const data = await readWorkspaceDocumentTab(doc, { search: query, maxChars: 60000, cachedOnly: true });
+              const match = data.matches?.[0];
+              const pos = data.text?.toLowerCase().indexOf(query.toLowerCase()) ?? -1;
+              if (match || pos >= 0) {
+                rows.push({
+                  id,
+                  title: data.title || id,
+                  page: match?.page,
+                  text: match?.snippet || data.text.slice(Math.max(0, pos - 180), pos + 500),
+                  kind: 'tab passage',
+                });
+              }
+              if (data.truncated || (!data.text && data.matchCount !== 0)) issues.push('Incomplete tab coverage');
+            } catch {
+              issues.push('Unreadable tab');
+            }
           }
-          try {
-            const data = await readWorkspaceDocumentTab(doc, { search: query, maxChars: 60000, cachedOnly: true });
-            const match = data.matches?.[0];
-            const pos = data.text?.toLowerCase().indexOf(query.toLowerCase()) ?? -1;
-            if (match || pos >= 0)
-              rows.push({
-                id,
-                title: data.title || id,
-                page: match?.page,
-                text: match?.snippet || data.text.slice(Math.max(0, pos - 180), pos + 500),
-                kind: 'tab passage',
-              });
-            if (data.truncated || (!data.text && data.matchCount !== 0)) issues.push('Incomplete tab coverage');
-          } catch {
-            issues.push('Unreadable tab');
-          }
-        }
-        return rows;
-      });
+          return rows;
+        });
+      }
     }
     const remote = names.filter(n => Object.hasOwn(providers, n) || n === 'fulltext');
     if (remote.length) {
-      if (!config.online || !['auto', 'deep', 'web', 'literature'].includes(turn.searchMode))
+      if (!config.online || !['auto', 'deep', 'web', 'literature'].includes(turn.searchMode)) {
         issues.push('Online search disabled');
-      else {
+      } else {
         check();
         const decision = await dialog.showMessageBox({
           signal,
@@ -259,8 +285,8 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
         if (turn.declinedOnline || decision.response !== 1) {
           turn.declinedOnline = true;
           issues.push('Online search declined');
-        } else
-          for (const name of remote)
+        } else {
+          for (const name of remote) {
             add(name, async () => {
               if (name === 'fulltext') {
                 if (!turn.pmcIds?.has(query)) throw Error('Unknown paper');
@@ -288,6 +314,8 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
               for (const row of rows) if (row.pmc) turn.pmcIds.add(row.pmc);
               return rows;
             });
+          }
+        }
       }
     }
     await new Promise((resolve, reject) => {
@@ -299,7 +327,7 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
         .finally(() => signal.removeEventListener('abort', abort));
     });
     check();
-    return { groups, issues };
+    return { groups, issues, fileCoverage };
   });
   return (sender, scope) => ({
     searchProject: scope.searchProject || null,

@@ -50,8 +50,9 @@ function parseArticles(xml) {
       },
     },
   }).parseFromString(xml, 'text/xml');
-  if (doc.getElementsByTagName('ERROR').length || !doc.getElementsByTagName('PubmedArticleSet').length)
+  if (doc.getElementsByTagName('ERROR').length || !doc.getElementsByTagName('PubmedArticleSet').length) {
     throw new Error('Missing PubMed records');
+  }
   return Array.from(doc.getElementsByTagName('PubmedArticle'))
     .map(article => {
       const all = name => Array.from(article.getElementsByTagName(name));
@@ -88,8 +89,9 @@ async function papers(query, signal) {
     signal
   );
   const result = json.esearchresult;
-  if (!Array.isArray(result?.idlist) || result.errorlist?.fieldsnotfound?.length)
+  if (!Array.isArray(result?.idlist) || result.errorlist?.fieldsnotfound?.length) {
     throw new Error('Invalid PubMed query');
+  }
   if (!result.idlist.length) return [];
   return parseArticles(
     await request(ncbi + 'efetch.fcgi', { db: 'pubmed', id: result.idlist.join(','), retmode: 'xml' }, signal, {}, true)

@@ -772,6 +772,8 @@ class FileManager {
     const previousGenome = {
       currentGenomeName: browser.currentGenomeName,
       loadedGenomeId: browser.loadedGenomeId,
+      loadedGenomeFormat: browser.loadedGenomeFormat,
+      fastaRecords: browser.fastaRecords,
       genomeLoadId: browser.genomeLoadId,
       loadedGenomePath: browser.loadedGenomePath,
       loadedGenomeSourceSha256: browser.loadedGenomeSourceSha256,
@@ -956,6 +958,9 @@ class FileManager {
       if (isGenome) {
         // Publish only committed imports. Companion tracks and failed loads keep the old binding.
         browser.loadedGenomeId = this.currentFile.genomeId || null;
+        browser.loadedGenomeFormat = genomeFormat;
+        // Loading a companion track replaces currentFile, but not the genome's headers.
+        browser.fastaRecords = this.currentFile.fastaRecords || null;
         browser.genomeLoadId = crypto.randomUUID();
         browser.currentGenomeName = this.currentFile.info.name || this.getPathModule().basename(filePath);
         if (browser.configManager?.updateRecentGenomes && !browser.chatManager?.isBenchmarkMode?.()) {

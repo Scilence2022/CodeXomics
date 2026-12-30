@@ -260,7 +260,7 @@ class CloningStrategyPlanner {
         ? compat.cloningMethods.map(m => String(m).toLowerCase()).filter(Boolean)
         : [];
       const normalizedMethods = methods.map(m => (m === 'gateway' ? 'gateway_bp' : m));
-      let primaryMethod =
+      const primaryMethod =
         hasSpacer && normalizedMethods.includes('oligo_annealing')
           ? 'oligo_annealing'
           : normalizedMethods[0] || 'nebuilder';

@@ -38,6 +38,11 @@ parameters:
     fullText:
       type: boolean
       description: With ref, request a passage from open NCBI PubMed Central full text when available.
+    filePage:
+      type: integer
+      minimum: 1
+      maximum: 3
+      description: Repeat the query on authorized local files only. Pages start at 1 with 10 distinct files each. Omit ref and online sources.
     offset:
       type: integer
       minimum: 0

@@ -885,4 +885,44 @@ describe('Independent per-view display state (plasmid, layout, sidebar, sequence
     expect(serialized.plasmidState.rotationDeg).toBe(60);
     expect(serialized.plasmidState.hiddenFeatureTypesByRecord.SYNPBR322).toEqual(['promoter']);
   });
+
+  it('preserves searchRevision across sidebar save/restore and drops stale hits after an edit', () => {
+    const { genomeBrowser, viewManager } = buildFullSetup();
+    let searchPanel = document.getElementById('searchResultsSection');
+    if (!searchPanel) {
+      searchPanel = document.createElement('div');
+      searchPanel.id = 'searchResultsSection';
+      document.body.appendChild(searchPanel);
+    }
+    searchPanel.style.display = 'block';
+
+    genomeBrowser.genomeLoadId = 'load-1';
+    genomeBrowser.directEditSession = { revision: 0 };
+    const rendered = [];
+    genomeBrowser.navigationManager = {
+      currentSearchIndex: 1,
+      searchResultsChromosome: 'SYNPBR322',
+      resultRevision: viewManager.searchRevision(),
+      renderSearchResultsList: (results, query, selectedIndex) => rendered.push({ results, query, selectedIndex }),
+      setSearchResultInspection: vi.fn(),
+    };
+
+    const state = {
+      searchResults: [{ name: 'hit', position: 3, end: 8 }],
+      searchQuery: 'ACGTA',
+    };
+    viewManager.saveSidebarPanelStates(state);
+    expect(state.searchRevision).toBe(JSON.stringify(['load-1', 0]));
+
+    viewManager.restoreSidebarPanelStates(state);
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0]).toMatchObject({ query: 'ACGTA', selectedIndex: 1 });
+    expect(searchPanel.style.display).toBe('block');
+
+    // Advancing the edit revision must prevent restoring stale hits
+    genomeBrowser.directEditSession.revision = 1;
+    viewManager.restoreSidebarPanelStates(state);
+    expect(rendered).toHaveLength(1);
+    expect(searchPanel.style.display).toBe('none');
+  });
 });

@@ -1,0 +1,101 @@
+{
+  "original": ">first demo 01\nTTTACGTAGG\n>second demo 02\nCCGG\n",
+  "results": [
+    {
+      "ext": "fa",
+      "loader": "fasta",
+      "before": {
+        "actual": 3,
+        "stored": [3],
+        "displayed": [3]
+      },
+      "restored": {
+        "actual": 4,
+        "stored": [3],
+        "displayed": [3]
+      },
+      "highlightedText": "TACGT",
+      "refreshed": {
+        "actual": 4,
+        "stored": [4],
+        "displayed": [4]
+      },
+      "format": "fasta",
+      "overwrite": true,
+      "dirty": false,
+      "firstToken": ">first",
+      "backupMatches": true,
+      "reopened": {
+        "titles": ["first", "second"],
+        "sequences": {
+          "first": "CTTTACGTAGG",
+          "second": "CCGG"
+        }
+      }
+    },
+    {
+      "ext": "fas",
+      "loader": "fasta",
+      "before": {
+        "actual": 3,
+        "stored": [3],
+        "displayed": [3]
+      },
+      "restored": {
+        "actual": 4,
+        "stored": [3],
+        "displayed": [3]
+      },
+      "highlightedText": "TACGT",
+      "refreshed": {
+        "actual": 4,
+        "stored": [4],
+        "displayed": [4]
+      },
+      "format": "genbank",
+      "overwrite": true,
+      "dirty": false,
+      "firstToken": "LOCUS",
+      "backupMatches": true,
+      "reopened": {
+        "error": "No sequence records found in FASTA file"
+      }
+    }
+  ],
+  "queue": {
+    "before": {
+      "dialogs": 1,
+      "status": "1 bp (+1 bp)",
+      "actions": null,
+      "manager": "undefined",
+      "managerClass": "function",
+      "draft": "T",
+      "sequence": "ACGT"
+    },
+    "after": {
+      "dialogs": 1,
+      "status": "Cannot read properties of undefined (reading 'createInsertAction')",
+      "actions": null,
+      "manager": "undefined",
+      "managerClass": "function",
+      "draft": "T",
+      "sequence": "ACGT"
+    },
+    "ready": {
+      "dialogs": 1,
+      "status": "Cannot read properties of undefined (reading 'createInsertAction')",
+      "actions": 0,
+      "manager": "object",
+      "managerClass": "function",
+      "draft": "T",
+      "sequence": "ACGT"
+    },
+    "retried": {
+      "dialogs": 0,
+      "actions": 1,
+      "manager": "object",
+      "managerClass": "function",
+      "sequence": "ACGT"
+    }
+  }
+}

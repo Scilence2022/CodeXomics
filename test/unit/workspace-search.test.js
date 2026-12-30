@@ -137,3 +137,132 @@ describe('Workspace search evidence', () => {
     }
   );
 });
+
+it.runIf(process.getBuiltinModule?.('node:sqlite'))(
+  'selects one passage per file before limiting results and covers long exact matches',
+  () => {
+    const docs = Array.from({ length: 24 }, (_, i) => String(i));
+    const run = ids => {
+      const index = new SearchIndex();
+      try {
+        for (const id of ids) index.add(id, id, Array(id === '0' ? 20 : 1).fill('atlas'), {});
+        const rows = index.search('atlas');
+        expect(rows).toHaveLength(24);
+        const query = '中'.repeat(319) + '!';
+        index.add('boundary', 'case', ['x'.repeat(1099) + query], {});
+        expect(index.search(query)[0].id).toBe('boundary');
+        index.add('title', 'atlas', ['no', 'atlas'], {});
+        expect(index.search('atlas').find(row => row.id === 'title').page).toBe(2);
+        return rows.map(r => r.id);
+      } finally {
+        index.db.close();
+      }
+    };
+    expect(run(docs)).toEqual(run([...docs].reverse()));
+  }
+);
+
+it('keeps identity and provenance across providers and separates contradictory identifiers', async () => {
+  const a = { doi: '10.0/test', pmid: '123', pmc: 'PMC5', text: 'short', kind: 'abstract' };
+  const b = { doi: '10.0/TEST', text: 'longer abstract', kind: 'abstract' };
+  const c = { pmid: '123', text: 'duplicate' };
+  for (const rows of [
+    { pubmed: [a], scholar: [b], other: [c] },
+    { other: [c], scholar: [b], pubmed: [a] },
+  ]) {
+    const hits = fuseSearchResults(rows);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ pmid: '123', pmc: 'PMC5', text: b.text });
+    expect(hits[0].origins).toHaveLength(3);
+  }
+  const conflict = fuseSearchResults({ pubmed: [a], scholar: [{ ...a, doi: 'different' }] });
+  expect(conflict).toHaveLength(2);
+  expect(conflict.every(hit => hit.identityConflict)).toBe(true);
+});
+
+it.runIf(process.getBuiltinModule?.('node:sqlite'))(
+  'pages all 24 authorized files, refreshes changed files and handles cancellation',
+  async () => {
+    const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'cx-page-')));
+    const ipc = {};
+    const event = { senderFrame: { url: pathToFileURL(path.resolve('src/renderer/workspace-chat.html')).href } };
+    event.sender = { mainFrame: event.senderFrame, once: vi.fn() };
+    const turns = new WeakMap();
+    const files = Array.from({ length: 24 }, (_, i) => path.join(tmp, 'sample' + i + '.txt'));
+    const capture = registerSearch({
+      ipcMain: { handle: (k, fn) => (ipc[k] = fn) },
+      app: { getPath: () => tmp },
+      turns,
+      hostManager: { getWorkspaceForChatWebContents: () => true },
+      dialog: { showOpenDialog: async () => ({ filePaths: files }) },
+    });
+    const select = action => ipc['workspace-search:files'](event, { action, projectId: 'p' });
+    try {
+      await Promise.all(files.map((f, i) => fs.writeFile(f, 'atlas '.repeat(i === 0 ? 5000 : 1))));
+      await select('choose');
+      turns.set(event.sender, {
+        id: 't',
+        documentTargets: new Set(),
+        ...capture(event.sender, { searchProject: 'p', searchMode: 'deep' }),
+      });
+      const session = new SearchSession(
+        {
+          mode: { value: 'deep' },
+          enabled: () => ['documents', 'web'],
+          show() {},
+          host: { ipc: { invoke: async (key, job) => ipc[key](event, job) } },
+        },
+        { getBoundProjectId: () => 'p' }
+      );
+      const run = filePage => session.run({ query: 'atlas', filePage }, 't', new AbortController().signal);
+      const docs = new Set();
+      for (const page of [1, 2, 3]) {
+        const result = await run(page);
+        expect(result.fileCoverage, JSON.stringify(result.issues)).toMatchObject({
+          matched: 24,
+          authorized: 24,
+          pages: 3,
+          shown: page === 3 ? 4 : 10,
+        });
+        for (const row of result.results) docs.add(row.title);
+      }
+      expect(docs.size).toBe(24);
+      expect(session.completedQueries.size).toBe(1);
+      await fs.writeFile(files[0], 'different');
+      await fs.unlink(files[1]);
+      expect((await run(1)).fileCoverage).toMatchObject({ matched: 22, failed: 1, readable: 23 });
+      ipc['workspace-search:cancel'](event, 't');
+      expect((await run(1)).success).toBe(false);
+    } finally {
+      await select('clear');
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  }
+);
+
+it('keeps evidence gaps and stable refs when inspecting or following a publication', async () => {
+  const paper = { title: 'Record', doi: 'example', pmid: '123', pmc: 'PMC2', text: 'text', kind: 'abstract' };
+  const invoke = vi.fn(async (_, job) =>
+    job.query === 'first'
+      ? { groups: { pubmed: [paper], scholar: [{ doi: 'example', text: 'longer', kind: 'abstract' }] }, issues: [] }
+      : { groups: { pubmed: [] }, issues: ['scholar — HTTP 429'] }
+  );
+  const session = new SearchSession(
+    { mode: { value: 'deep' }, enabled: () => ['pubmed', 'scholar'], show() {}, host: { ipc: { invoke } } },
+    { getBoundProjectId: () => null }
+  );
+  const run = p => session.run(p, 't', new AbortController().signal);
+  await run({ query: 'first' });
+  expect((await run({ ref: 'S1' })).text).toBe('longer');
+  await run({ ref: 'S1', related: true });
+  expect(invoke.mock.calls.at(-1)[1].query).toBe('123');
+  await run({ ref: 'S1', fullText: true });
+  expect(invoke.mock.calls.at(-1)[1].query).toBe('PMC2');
+  expect(session.needsVerification()).toBe(true);
+  expect(session.needsVerification()).toBe(false);
+  const report = session.finish('Claim [S1]');
+  expect(report).toContain('HTTP 429');
+  expect(report).toContain('PMID 123');
+  expect(report).toContain('distinct records 1');
+  expect(report).toContain('passages inspected by ref 1');
+});

@@ -1,5 +1,8 @@
 'use strict';
 /* global SequenceEditEngine */
+const editFormats = typeof module !== 'undefined' && module.exports
+  ? require('../../../shared/genome-file-formats')
+  : globalThis.genomeFileFormats;
 
 /**
  * Manages in-memory direct sequence editing sessions across both Plasmid View
@@ -347,7 +350,8 @@ class DirectSequenceEditSession {
 
     const Engine = DirectSequenceEditSession.getEngine();
     const rec = this.ensureRecord(chromosome);
-    if (rec.operations.length && !this.historyMatches(rec.undoStack.at(-1) || rec.historyBoundary, 'after', chromosome)) {
+    const previous = rec.operations.length ? rec.undoStack.at(-1) || rec.historyBoundary : null;
+    if (rec.operations.length && !this.historyMatches(previous, 'after', chromosome)) {
       throw new Error('Record changed outside the editor. Save a copy first.');
     }
     const currentSeq = this.browser.currentSequence[chromosome];
@@ -360,10 +364,6 @@ class DirectSequenceEditSession {
       cursorBefore !== null ? cursorBefore : (this.browser.sequenceUtils?.getCursorPosition?.() ?? -1);
     const effectiveSelectionBefore =
       selectionBefore !== null ? this._cloneSelection(selectionBefore) : this._cloneSelection(this.browser.currentSequenceSelection);
-
-    const beforeAnnotationsCopy = Engine.cloneFeatures(currentAnnotations);
-    const beforeSourceCopy = Engine.cloneSourceFeatures(currentSourceFeatures);
-    const beforeDiffSpans = rec.diffSpans.map(s => ({ ...s }));
 
     const normalizedOp = {
       ...operation,
@@ -418,9 +418,11 @@ class DirectSequenceEditSession {
       rec.undoStack.push({
         operations: [logged],
         beforeSequence: currentSeq,
-        beforeAnnotations: beforeAnnotationsCopy,
-        beforeSourceFeatures: beforeSourceCopy,
-        beforeDiffSpans,
+        // Adjacent steps share the verified, private snapshot. Undo and redo clone
+        // it before exposing any features to renderers. Coalesced keys need no copy.
+        beforeAnnotations: previous?.afterAnnotations ?? Engine.cloneFeatures(currentAnnotations),
+        beforeSourceFeatures: previous?.afterSourceFeatures ?? Engine.cloneSourceFeatures(currentSourceFeatures),
+        beforeDiffSpans: rec.diffSpans.map(s => ({ ...s })),
         cursorBefore: effectiveCursorBefore,
         selectionBefore: effectiveSelectionBefore,
         afterSequence: result.sequence,
@@ -596,6 +598,7 @@ class DirectSequenceEditSession {
         }
       }
     }
+    browser.viewManager?.invalidateSearchResults?.();
     browser.viewManager?.clearAllCache?.();
 
     // Invalidate derived analysis & render caches.
@@ -768,13 +771,39 @@ class DirectSequenceEditSession {
   }
 
   _detectDefaultFormat() {
-    const loadedPath = this.browser?.loadedGenomePath || '';
-    const ext = loadedPath.toLowerCase();
-    if (Object.values(this.browser.currentAnnotations || {}).some(features => features?.length)) return 'genbank';
-    if (ext.endsWith('.fasta') || ext.endsWith('.fa') || ext.endsWith('.fna')) {
-      return 'fasta';
+    const browser = this.browser;
+    if (Object.values(browser.currentAnnotations || {}).some(features => features?.length)) return 'genbank';
+    return browser.loadedGenomeFormat || editFormats.getGenomeFileFormat(browser.loadedGenomePath) || 'genbank';
+  }
+
+  _writtenError(filePath, message, backupPath) {
+    const error = this._t('File written but not adopted. Check {{path}} before retrying.', { path: filePath }) +
+      ' ' + message;
+    this.browser.showNotification?.(error, 'error');
+    return { success: false, written: true, filePath, backupPath, error };
+  }
+
+  _bindSavedFile(oldPath, savedPath, serialized, identity) {
+    const browser = this.browser;
+    browser.loadedGenomePath = savedPath;
+    browser.loadedGenomeFormat = serialized.format;
+    browser.fastaRecords = serialized.fastaRecords || null;
+    browser.loadedGenomeSourceSha256 = identity.sourceSha256;
+    browser.loadedGenomeId = identity.genomeId;
+    const file = browser.fileManager?.currentFile;
+    if (file && file.path === oldPath) {
+      file.path = savedPath;
+      file.data = serialized.content;
+      file.fastaRecords = browser.fastaRecords;
+      file.sourceSha256 = identity.sourceSha256;
+      file.genomeId = identity.genomeId;
+      if (file.info) {
+        file.info.path = savedPath;
+        file.info.name = savedPath.replace(/^.*[\\/]/, '');
+        if (Number.isFinite(identity.fileSize)) file.info.size = identity.fileSize;
+      }
     }
-    return 'genbank';
+    this._rebaseSavedRecords(identity.sourceSha256);
   }
 
   buildSerializedContent({ format = 'auto' } = {}) {
@@ -788,15 +817,7 @@ class DirectSequenceEditSession {
     if (!chromosomes.length) throw new Error('No loaded sequence to save.');
 
     if (effectiveFormat === 'fasta') {
-      let out = '';
-      for (const chr of chromosomes) {
-        const seq = browser.currentSequence[chr] || '';
-        out += `>${chr}\n`;
-        for (let i = 0; i < seq.length; i += 80) {
-          out += `${seq.slice(i, i + 80)}\n`;
-        }
-      }
-      return { content: out, format: 'fasta' };
+      return editFormats.serializeFasta(browser.currentSequence, browser.fastaRecords);
     }
 
     if (!browser?.exportManager?.buildGenBankExport) {
@@ -840,7 +861,8 @@ class DirectSequenceEditSession {
       return { success: false, error: 'File save API is unavailable.' };
     }
 
-    const { content, format: chosenFormat } = this.buildSerializedContent({ format });
+    const serialized = this.buildSerializedContent({ format });
+    const { content, format: chosenFormat } = serialized;
     if (chosenFormat === 'fasta' && Object.values(browser.currentAnnotations || {}).some(features => features?.length)) {
       // Plain sequence exports cannot confirm that annotations have been saved.
       adoptSavedFile = false;
@@ -854,8 +876,8 @@ class DirectSequenceEditSession {
     const defaultPath = `${stem}_edited.${ext}`;
     const filters =
       chosenFormat === 'fasta'
-        ? [{ name: 'FASTA Sequence', extensions: ['fasta', 'fa', 'fna'] }]
-        : [{ name: 'GenBank', extensions: ['gbk', 'gb', 'genbank'] }];
+        ? [{ name: 'FASTA Sequence', extensions: ['fasta', 'fa', 'fas', 'fna'] }]
+        : [{ name: 'GenBank', extensions: ['gbk', 'gb', 'gbff', 'genbank'] }];
 
     const dialogResult = await api.showSaveDialog({ defaultPath, filters });
     if (dialogResult?.error) {
@@ -867,43 +889,33 @@ class DirectSequenceEditSession {
     }
 
     check();
+    if (editFormats.getGenomeFileFormat(dialogResult.filePath) !== chosenFormat || /\.gz$/i.test(dialogResult.filePath)) {
+      throw new Error(this._t('Choose an uncompressed filename matching the selected format.'));
+    }
     const written = await api.writeFile(dialogResult.filePath, content, undefined, browser?.loadedGenomePath);
     if (!written?.success) {
       browser?.showNotification?.(written?.error || this._t('Failed to save copy.'), 'error');
       return { success: false, error: written?.error || 'Failed to save copy.' };
     }
 
-    if (adoptSavedFile) {
-      const savedPath = written.filePath || dialogResult.filePath;
-      const oldSha = browser.loadedGenomeSourceSha256;
-      const oldPath = browser.loadedGenomePath;
-      let nextSha = null;
-      let nextGenomeId = null;
-      try {
-        const readBack =
-          typeof api.readFile === 'function' ? await api.readFile(savedPath) : await api.invoke?.('read-file', savedPath);
-        if (readBack?.success) {
-          nextSha = readBack.sourceSha256 || null;
-          nextGenomeId = readBack.genomeId || null;
-        }
-      } catch {
-        // Non-fatal; SHA stays null until reload.
+    const savedPath = written.filePath || dialogResult.filePath;
+    let readBack;
+    try {
+      readBack = typeof api.readFile === 'function' ? await api.readFile(savedPath) : await api.invoke?.('read-file', savedPath);
+      if (!readBack?.success || readBack.data !== content || !readBack.sourceSha256 || !readBack.genomeId) {
+        return this._writtenError(savedPath, readBack?.error || this._t('File verification failed.'));
       }
       check();
-      browser.loadedGenomePath = savedPath;
-      browser.loadedGenomeSourceSha256 = nextSha;
-      browser.loadedGenomeId = nextGenomeId;
+    } catch (error) {
+      return this._writtenError(savedPath, error.message);
+    }
+    if (adoptSavedFile) {
+      const oldSha = browser.loadedGenomeSourceSha256;
+      this._bindSavedFile(loadedPath, savedPath, serialized, { ...readBack, fileSize: written.fileSize });
       browser.currentGenomeName = savedPath.replace(/^.*[\\/]/, '');
-      if (browser.fileManager?.currentFile) {
-        browser.fileManager.currentFile.path = savedPath;
-        browser.fileManager.currentFile.sourceSha256 = nextSha;
-      }
-      if (oldPath && oldSha) {
-        browser.sidecarManager?.clearCache?.(oldPath, oldSha);
-      }
-      this._rebaseSavedRecords(nextSha);
+      if (loadedPath && oldSha) browser.sidecarManager?.clearCache?.(loadedPath, oldSha);
       window.ipcRenderer?.send?.('update-window-genome-name', {
-        genomeName: browser.currentGenomeName, genomeId: nextGenomeId, sourceSha256: nextSha,
+        genomeName: browser.currentGenomeName, genomeId: readBack.genomeId, sourceSha256: readBack.sourceSha256,
         loadId: browser.genomeLoadId || null
       });
       browser.sequenceUtils?.clearRenderCache?.();
@@ -920,7 +932,7 @@ class DirectSequenceEditSession {
       this._t('Saved edited copy to {{name}}.', { name: (written.filePath || dialogResult.filePath).replace(/^.*[\\/]/, '') }),
       'success'
     );
-    return { success: true, filePath: written.filePath || dialogResult.filePath };
+    return { success: true, filePath: savedPath, verified: true, adopted: adoptSavedFile };
   }
 
   /**
@@ -1024,7 +1036,13 @@ class DirectSequenceEditSession {
       );
       return { success: false, reason: 'requires_save_copy', error: 'No source file path.' };
     }
-    if (/\.(fasta|fa|fna)$/i.test(filePath) && this._detectDefaultFormat() === 'genbank') {
+    const targetFormat = editFormats.getGenomeFileFormat(filePath);
+    if (!targetFormat || (browser.loadedGenomeFormat && browser.loadedGenomeFormat !== targetFormat)) {
+      const error = this._t('Source format changed or unknown. Use Save Copy instead.');
+      browser.showNotification?.(error, 'warning');
+      return { success: false, reason: 'requires_save_copy', error };
+    }
+    if (targetFormat === 'fasta' && this._detectDefaultFormat() === 'genbank') {
       const error = this._t('Save as GenBank to preserve annotations.');
       browser.showNotification?.(error, 'warning');
       return { success: false, error, reason: 'requires_save_copy' };
@@ -1043,7 +1061,8 @@ class DirectSequenceEditSession {
       return { success: false, error: 'In-place overwrite API is unavailable.' };
     }
 
-    const { content, format } = this.buildSerializedContent({ format: 'auto' });
+    const serialized = this.buildSerializedContent({ format: targetFormat });
+    const { content, format } = serialized;
     const summaryLines = [];
     let hasLengthDelta = false;
     let hasExternalTracks = false;
@@ -1085,26 +1104,19 @@ class DirectSequenceEditSession {
     if (result?.canceled) {
       return { success: false, canceled: true };
     }
+    if (result?.written && !result.success) return this._writtenError(filePath, result.error, result.backupPath);
     if (!result?.success) {
-      browser?.showNotification?.(
-        result?.error || this._t('Failed to overwrite original file. Use Save Copy instead.'),
-        'error'
-      );
-      return { success: false, error: result?.error || 'Overwrite failed.', errorCode: result?.errorCode };
+      browser.showNotification?.(result?.error || this._t('Failed to overwrite original file. Use Save Copy instead.'), 'error');
+      return { success: false, written: false, error: result?.error || 'Overwrite failed.', errorCode: result?.errorCode };
     }
-
-    check();
+    try {
+      check();
+    } catch (error) {
+      return this._writtenError(filePath, error.message, result.backupPath);
+    }
     const oldSha = browser.loadedGenomeSourceSha256;
-    browser.loadedGenomeSourceSha256 = result.sourceSha256 || null;
-    if (result.genomeId) browser.loadedGenomeId = result.genomeId;
-    if (browser.fileManager?.currentFile) {
-      browser.fileManager.currentFile.sourceSha256 = result.sourceSha256 || null;
-      if (browser.fileManager.currentFile.info && Number.isFinite(result.fileSize)) {
-        browser.fileManager.currentFile.info.size = result.fileSize;
-      }
-    }
+    this._bindSavedFile(filePath, filePath, serialized, result);
     browser.sidecarManager?.clearCache?.(filePath, oldSha || null);
-    this._rebaseSavedRecords(result.sourceSha256 || null);
 
     const chr = browser.currentChromosome;
     browser.sequenceUtils?.clearRenderCache?.();

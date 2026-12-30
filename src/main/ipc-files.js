@@ -1,5 +1,7 @@
 // @ts-check
 const path = require('path');
+const { createHash } = require('node:crypto');
+const { getGenomeFileFormat } = require('../shared/genome-file-formats');
 const fs = require('fs');
 const workspaceHostManager = require('./workspace-host-manager');
 const {
@@ -324,6 +326,10 @@ function registerFilesIpcHandlers({
           }
         }
 
+        const format = getGenomeFileFormat(requestedPath);
+        if (!format || (format === 'fasta' ? !content.startsWith('>') : !/^LOCUS\s/.test(content))) {
+          return { success: false, errorCode: 'FORMAT_MISMATCH', error: 'Output format does not match the source.' };
+        }
         const originalBuffer = await fs.promises.readFile(destination);
         if (assertAllowedFileAccess(app, requestedBackupPath, backupAccess) !== backupPath) {
           throw new Error('The backup destination changed before saving');
@@ -340,11 +346,22 @@ function registerFilesIpcHandlers({
         });
 
         caches.get(event.sender)?.remove(JSON.stringify([destination, false]));
-        const updatedIdentity = await readGenomeSource(destination, { includeText: false });
-        const { size } = await fs.promises.stat(destination);
+        let updatedIdentity;
+        let size;
+        try {
+          updatedIdentity = await readGenomeSource(destination, { includeText: false });
+          if (updatedIdentity.sha256 !== createHash('sha256').update(content).digest('hex')) {
+            throw new Error('Saved contents do not match the requested output.');
+          }
+          ({ size } = await fs.promises.stat(destination));
+        } catch (error) {
+          return { success: false, written: true, filePath: requestedPath, backupPath,
+            errorCode: 'VERIFY_FAILED', error: error.message };
+        }
 
         return {
           success: true,
+          verified: true,
           filePath: requestedPath,
           backupPath,
           sourceSha256: updatedIdentity.sha256,
