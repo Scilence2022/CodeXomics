@@ -1,0 +1,73 @@
+{
+  "index": [
+    {
+      "documents": 8,
+      "frequentFirst": true,
+      "passages": 27,
+      "returned": ["long"]
+    },
+    {
+      "documents": 8,
+      "frequentFirst": false,
+      "passages": 27,
+      "returned": ["short6", "short5", "short4", "short3", "short2", "short1", "short0", "long"]
+    },
+    {
+      "documents": 24,
+      "frequentFirst": true,
+      "passages": 43,
+      "returned": ["long"]
+    },
+    {
+      "documents": 24,
+      "frequentFirst": false,
+      "passages": 43,
+      "returned": [
+        "short22",
+        "short21",
+        "short20",
+        "short19",
+        "short18",
+        "short17",
+        "short16",
+        "short15",
+        "short14",
+        "short13",
+        "short12",
+        "short11",
+        "short10",
+        "short9",
+        "short8",
+        "short7"
+      ]
+    }
+  ],
+  "boundary": {
+    "queryLength": 200,
+    "positions": [900, 1080],
+    "returned": ["900"]
+  },
+  "citations": {
+    "withAndWithoutDoi": 2,
+    "sameDoi": [
+      {
+        "doi": "CASE-A",
+        "text": "longer excerpt",
+        "title": "Record",
+        "kind": "abstract",
+        "source": "scholar",
+        "pmc": "PMC123",
+        "ref": "S1",
+        "truncated": false
+      }
+    ],
+    "related": {
+      "success": false,
+      "error": "Supply a short query, or a paper with a PMID for related records or a PMC ID for full text"
+    },
+    "secondQuery": "empty",
+    "completed": 2,
+    "requestVerification": false,
+    "report": "Test [S1] [unverified source]\n\n---\n\n- S1 · Record · scholar · abstract · CASE-A"
+  }
+}

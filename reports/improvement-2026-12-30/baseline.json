@@ -1,0 +1,268 @@
+{
+  "base": "e1fd684fc3f3f523b8f5aa250252abf719605e32",
+  "head": "f39f9be4888a79dc6046b2bf0dc08ad8a41f7403",
+  "commits": 38,
+  "src": "177 files changed, 22388 insertions(+), 3831 deletions(-)",
+  "files": 499,
+  "newlines": 382057,
+  "above2000": 37,
+  "changedLines": 8811,
+  "changedHit": 4934,
+  "noCoverageEntry": [],
+  "highChurn": [
+    {
+      "file": "src/renderer/modules/ProjectManagerWindow.js",
+      "lines": 10089,
+      "touches": 8,
+      "coverage": {
+        "lines": 5195,
+        "hit": 3332,
+        "changed": 692,
+        "changedHit": 495
+      }
+    },
+    {
+      "file": "src/preload.js",
+      "lines": 1160,
+      "touches": 7,
+      "coverage": {
+        "lines": 407,
+        "hit": 0,
+        "changed": 20,
+        "changedHit": 0
+      }
+    },
+    {
+      "file": "src/renderer/modules/ChatManager.js",
+      "lines": 14705,
+      "touches": 7,
+      "coverage": {
+        "lines": 5483,
+        "hit": 5282,
+        "changed": 41,
+        "changedHit": 35
+      }
+    },
+    {
+      "file": "src/renderer/modules/PlasmidView.js",
+      "lines": 5070,
+      "touches": 6,
+      "coverage": {
+        "lines": 3020,
+        "hit": 2721,
+        "changed": 240,
+        "changedHit": 212
+      }
+    },
+    {
+      "file": "src/renderer/renderer-modular.js",
+      "lines": 4383,
+      "touches": 5,
+      "coverage": {
+        "lines": 1920,
+        "hit": 0,
+        "changed": 78,
+        "changedHit": 0
+      }
+    },
+    {
+      "file": "src/renderer/modules/DynamicToolsSnapshotAdapter.js",
+      "lines": 1995,
+      "touches": 4,
+      "coverage": {
+        "lines": 786,
+        "hit": 647,
+        "changed": 21,
+        "changedHit": 20
+      }
+    },
+    {
+      "file": "src/renderer/modules/FileManager.js",
+      "lines": 2991,
+      "touches": 4,
+      "coverage": {
+        "lines": 1386,
+        "hit": 842,
+        "changed": 31,
+        "changedHit": 10
+      }
+    },
+    {
+      "file": "src/renderer/modules/SequenceUtils.js",
+      "lines": 4915,
+      "touches": 4,
+      "coverage": {
+        "lines": 2311,
+        "hit": 1452,
+        "changed": 52,
+        "changedHit": 10
+      }
+    },
+    {
+      "file": "src/renderer/modules/WorkspaceChatHost.js",
+      "lines": 2355,
+      "touches": 4,
+      "coverage": {
+        "lines": 1340,
+        "hit": 363,
+        "changed": 13,
+        "changedHit": 3
+      }
+    },
+    {
+      "file": "src/renderer/modules/chat/services/ToolExecutionService.js",
+      "lines": 1155,
+      "touches": 4,
+      "coverage": {
+        "lines": 407,
+        "hit": 252,
+        "changed": 24,
+        "changedHit": 10
+      }
+    }
+  ],
+  "missed": [
+    {
+      "file": "src/renderer/modules/editing/SequenceDirectEditorController.js",
+      "lines": 1574,
+      "touches": 2,
+      "coverage": {
+        "lines": 890,
+        "hit": 443,
+        "changed": 890,
+        "changedHit": 443
+      }
+    },
+    {
+      "file": "src/svg-viewer.js",
+      "lines": 409,
+      "touches": 3,
+      "coverage": {
+        "lines": 234,
+        "hit": 0,
+        "changed": 234,
+        "changedHit": 0
+      }
+    },
+    {
+      "file": "src/renderer/modules/ProjectManagerWindow.js",
+      "lines": 10089,
+      "touches": 8,
+      "coverage": {
+        "lines": 5195,
+        "hit": 3332,
+        "changed": 692,
+        "changedHit": 495
+      }
+    },
+    {
+      "file": "src/main/project-ipc.js",
+      "lines": 2870,
+      "touches": 3,
+      "coverage": {
+        "lines": 1223,
+        "hit": 0,
+        "changed": 187,
+        "changedHit": 0
+      }
+    },
+    {
+      "file": "src/text-viewer.js",
+      "lines": 340,
+      "touches": 1,
+      "coverage": {
+        "lines": 187,
+        "hit": 0,
+        "changed": 187,
+        "changedHit": 0
+      }
+    },
+    {
+      "file": "src/renderer/modules/PluginMarketplaceUI.js",
+      "lines": 876,
+      "touches": 2,
+      "coverage": {
+        "lines": 553,
+        "hit": 305,
+        "changed": 418,
+        "changedHit": 238
+      }
+    },
+    {
+      "file": "src/renderer/modules/WorkspaceSearch.js",
+      "lines": 435,
+      "touches": 1,
+      "coverage": {
+        "lines": 229,
+        "hit": 58,
+        "changed": 229,
+        "changedHit": 58
+      }
+    },
+    {
+      "file": "src/renderer/modules/ProjectPluginLocks.js",
+      "lines": 262,
+      "touches": 1,
+      "coverage": {
+        "lines": 160,
+        "hit": 16,
+        "changed": 160,
+        "changedHit": 16
+      }
+    },
+    {
+      "file": "src/renderer/modules/editing/DirectSequenceEditSession.js",
+      "lines": 1152,
+      "touches": 2,
+      "coverage": {
+        "lines": 612,
+        "hit": 498,
+        "changed": 612,
+        "changedHit": 498
+      }
+    },
+    {
+      "file": "src/renderer/modules/PluginSubmissionUI.js",
+      "lines": 346,
+      "touches": 2,
+      "coverage": {
+        "lines": 157,
+        "hit": 0,
+        "changed": 111,
+        "changedHit": 0
+      }
+    },
+    {
+      "file": "src/main/workspace-search.js",
+      "lines": 346,
+      "touches": 1,
+      "coverage": {
+        "lines": 190,
+        "hit": 80,
+        "changed": 190,
+        "changedHit": 80
+      }
+    },
+    {
+      "file": "src/renderer/modules/ProtocolManagerUI.js",
+      "lines": 1053,
+      "touches": 2,
+      "coverage": {
+        "lines": 488,
+        "hit": 135,
+        "changed": 109,
+        "changedHit": 17
+      }
+    }
+  ],
+  "surfaces": {
+    "schemas": 276,
+    "categories": 20,
+    "mappings": 243,
+    "builtin": 238,
+    "cli": 198,
+    "mcp": 166,
+    "chatboxOnly": 40,
+    "agent": 3
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "switch": {
+    "target": "A",
+    "success": true,
+    "replyProject": "A",
+    "active": "B",
+    "rowsInTarget": 1,
+    "rowsInActive": 0
+  },
+  "splitSave": {
+    "writes": [
+      {
+        "ids": ["p2"],
+        "pairs": []
+      }
+    ],
+    "remaining": ["p2"],
+    "stillReferenced": [],
+    "diskIds": ["p2"],
+    "diskReferences": [],
+    "retryError": "Unknown primerId."
+  },
+  "reference": {
+    "success": false,
+    "referenced": "s",
+    "available": ["s"]
+  },
+  "version": {
+    "listed": 2,
+    "success": false,
+    "after": [2, 1]
+  },
+  "actionCount": 86,
+  "policy": {
+    "list_files": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "find_files": {
+      "risk": "ask",
+      "readOnly": "block",
+      "retryIfNoEffectInfo": false
+    },
+    "list_experiments": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "list_primers": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "list_primer_pairs": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "list_strains": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "list_constructs": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "list_samples": {
+      "risk": "allow",
+      "readOnly": "allow",
+      "retryIfNoEffectInfo": true
+    },
+    "save_sample": {
+      "risk": "ask",
+      "readOnly": "block",
+      "retryIfNoEffectInfo": false
+    }
+  },
+  "selection": {
+    "before": ["old"],
+    "afterList": ["old"],
+    "afterFind": ["new"]
+  },
+  "listReturnsNotes": false
+}
