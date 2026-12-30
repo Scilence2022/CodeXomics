@@ -312,7 +312,7 @@ class SettingsCenter {
       label: 'AI Search',
       icon: 'fa-binoculars',
       description: 'Workspace document, web and literature search.',
-      keywords: ['PubMed', 'Brave', '搜索', '文献', '联网'],
+      keywords: ['PubMed', 'Brave', 'Ollama', 'embedding', 'API key', '搜索', '文献', '联网', '密钥', '语义', '嵌入'],
     },
     {
       id: 'ai.knowledge',
@@ -502,6 +502,8 @@ class SettingsCenter {
     this.observers = [];
     this.documentListeners = [];
     this.windowBehaviorTimer = null;
+    this.aiSearchHasKey = false;
+    this.aiSearchFeedback = null;
 
     for (const [hostId, host] of Object.entries(SettingsCenter.HOSTS)) {
       if (host.modalId) this.modalToHost.set(host.modalId, hostId);
@@ -806,6 +808,7 @@ class SettingsCenter {
     const pane = this.activePaneId && this.getPane(this.activePaneId);
     if (pane) this.renderPaneHeader(pane);
     if (this.activeHost === 'blast') this.renderBlastStatus();
+    this.refreshAiSearchLocalizedUi();
     this.updateSaveButtonState();
     this.searchIndex = null;
     if (!this.results.hidden && this.searchInput.value.trim()) this.runSearch(this.searchInput.value);
@@ -1276,6 +1279,7 @@ class SettingsCenter {
           await window.skillsSettingsManager.render();
           break;
         case 'aiSearch':
+          this.bindAiSearchControls();
           await this.aiSearchSettings(false);
           document.getElementById('saveAiSearch').onclick = async () => {
             if (await this.aiSearchSettings(true)) this.markHostClean('aiSearch');
@@ -1740,6 +1744,84 @@ class SettingsCenter {
   // Keyboard
   // ---------------------------------------------------------------------------
 
+  bindAiSearchControls() {
+    const field = name => document.getElementById('aiSearch' + name);
+    document.getElementById('aiSearchKeyReveal').onclick = () => {
+      const keyInput = field('Key');
+      keyInput.type = keyInput.type === 'password' ? 'text' : 'password';
+      this.updateAiSearchRevealButton();
+    };
+    field('Clear').onchange = () => {
+      this.syncAiSearchClearState();
+      this.aiSearchFeedback = null;
+      this.updateAiSearchStatus();
+    };
+    for (const name of ['Online', 'History', 'Embedding', 'Key']) {
+      field(name).oninput = () => {
+        this.aiSearchFeedback = null;
+        this.updateAiSearchStatus();
+      };
+    }
+  }
+
+  syncAiSearchClearState() {
+    const clearInput = document.getElementById('aiSearchClear');
+    const keyInput = document.getElementById('aiSearchKey');
+    const revealButton = document.getElementById('aiSearchKeyReveal');
+    if (!clearInput || !keyInput || !revealButton) return;
+    clearInput.disabled = !this.aiSearchHasKey;
+    const clearing = this.aiSearchHasKey && clearInput.checked;
+    keyInput.disabled = clearing;
+    revealButton.disabled = clearing;
+  }
+
+  updateAiSearchRevealButton() {
+    const keyInput = document.getElementById('aiSearchKey');
+    const button = document.getElementById('aiSearchKeyReveal');
+    if (!keyInput || !button) return;
+    const showing = keyInput.type === 'text';
+    const icon = button.querySelector('i');
+    if (icon) icon.className = showing ? 'fas fa-eye-slash' : 'fas fa-eye';
+    button.setAttribute('aria-pressed', String(showing));
+    const label = showing ? this.t('aiSearch.hideKey', 'Hide API key') : this.t('aiSearch.showKey', 'Show API key');
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+
+  updateAiSearchKeyBadge() {
+    const badge = document.getElementById('aiSearchKeyBadge');
+    if (!badge) return;
+    badge.dataset.state = this.aiSearchHasKey ? 'configured' : 'missing';
+    badge.textContent = this.aiSearchHasKey
+      ? this.t('aiSearch.keyConfigured', 'Brave key configured')
+      : this.t('aiSearch.keyMissing', 'No Brave key configured');
+    const keyInput = document.getElementById('aiSearchKey');
+    if (keyInput) {
+      keyInput.placeholder = this.t(
+        this.aiSearchHasKey ? 'aiSearch.keyPlaceholder' : 'aiSearch.keyPlaceholderNew',
+        this.aiSearchHasKey ? 'Leave blank to keep saved key' : 'Paste your Brave Search API key'
+      );
+    }
+  }
+
+  updateAiSearchStatus() {
+    const status = document.getElementById('aiSearchStatus');
+    if (!status) return;
+    const feedback = this.aiSearchFeedback;
+    status.textContent = !feedback
+      ? ''
+      : feedback.error
+        ? feedback.error
+        : this.t(feedback.key, feedback.fallback);
+    status.classList.toggle('is-error', Boolean(feedback?.error));
+  }
+
+  refreshAiSearchLocalizedUi() {
+    this.updateAiSearchKeyBadge();
+    this.updateAiSearchRevealButton();
+    this.updateAiSearchStatus();
+  }
+
   async aiSearchSettings(save) {
     const field = name => document.getElementById('aiSearch' + name);
     try {
@@ -1750,15 +1832,20 @@ class SettingsCenter {
         key: field('Key').value,
         clear: field('Clear').checked,
       } : null);
+      this.aiSearchHasKey = Boolean(data.hasKey);
       field('Online').checked = data.online;
       field('History').checked = data.history;
       field('Embedding').value = data.embedding;
       field('Key').value = '';
+      field('Key').type = 'password';
       field('Clear').checked = false;
-      field('Status').textContent = data.hasKey ? 'Brave key configured' : 'No Brave key configured';
+      this.aiSearchFeedback = save ? { key: 'aiSearch.saved', fallback: 'Saved' } : null;
+      this.syncAiSearchClearState();
+      this.refreshAiSearchLocalizedUi();
       return true;
     } catch (error) {
-      field('Status').textContent = error.message;
+      this.aiSearchFeedback = { error: error.message };
+      this.updateAiSearchStatus();
       return false;
     }
   }
