@@ -132,7 +132,7 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
     return registry.snapshot(legacy);
   });
   ipcMain.handle('plugins:sync-marketplace-sources', (event, sources) => {
-    if (!isMainFrameAtFile(event, genomePage)) {
+    if (!isMainFrameAtFile(event, genomePage) && !isMainFrameAtFile(event, workspaceChatPage)) {
       throw new Error('Marketplace source sync is unavailable in this window');
     }
     return { success: true, count: getEnvManager().syncRuntimeSources(sources) };
