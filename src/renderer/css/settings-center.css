@@ -1413,6 +1413,11 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
   color: var(--text-secondary);
 }
 
+#toolbarControls label > svg.genome-toolbar-icon {
+  height: var(--icon-size-svg-wide);
+  flex-shrink: 0;
+}
+
 #toolbarControls .toolbar-control-row:is(:hover, :focus-within),
 #toolbar-tab .toolbar-options [data-layout][aria-pressed='true'] {
   background: rgba(var(--primary-rgb), 0.09);
