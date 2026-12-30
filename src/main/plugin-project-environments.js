@@ -15,7 +15,7 @@ const {
 
 const LOCK_FIELDS = ['id', 'version', 'source', 'sourceHash', 'publisherId', 'packageSha256'];
 const DEFAULT_SOURCES = [
-  { id: 'localhost', url: 'http://localhost:3001/api/v1', priority: 0, enabled: true },
+  { id: 'localhost', url: 'http://127.0.0.1:3001/api/v1', priority: 0, enabled: true },
 ];
 
 const isDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);

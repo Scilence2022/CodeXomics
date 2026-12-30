@@ -136,6 +136,15 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
       details.locator('[contenteditable="true"], textarea:not([readonly]), input:not([readonly])')
     ).toHaveCount(0);
     await expect(genome.locator('#enablePluginSandbox')).toHaveCount(0);
+
+    // Close diagnostics dialog and verify Plugin Marketplace is integrated inside Plugin Management
+    await details.locator('button').last().click();
+    await expect(details).not.toBeVisible();
+    await genome.locator('#pluginManagementModal [data-tab="marketplace"]').click();
+    await expect(genome.locator('#marketplace-plugins-tab')).toHaveClass(/active/);
+    await expect(genome.locator('#pluginMarketplaceMount #plugin-search')).toBeVisible();
+    await expect(genome.locator('#pluginMarketplaceMount #connection-status')).toBeVisible();
+    await expect(genome.locator('#plugin-marketplace-window')).toHaveCount(0);
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

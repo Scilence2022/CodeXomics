@@ -582,6 +582,9 @@ class PluginManagementUI {
       await this.ensureMarketplacePluginsRestored();
 
       this.refreshPluginLists();
+      if (this.currentTab === 'marketplace') {
+        await this.loadMarketplaceTab();
+      }
     }
   }
 
@@ -634,6 +637,8 @@ class PluginManagementUI {
     // Load tab-specific data
     if (tabName === 'installed') {
       this.refreshPluginLists();
+    } else if (tabName === 'marketplace') {
+      this.loadMarketplaceTab();
     } else if (tabName === 'available') {
       this.loadAvailablePlugins();
     } else if (tabName === 'settings') {
@@ -642,6 +647,30 @@ class PluginManagementUI {
       setTimeout(() => {
         this.updateStorageInfo();
       }, 100);
+    }
+  }
+
+  async loadMarketplaceTab() {
+    const mount = document.getElementById('pluginMarketplaceMount');
+    if (!mount) return;
+    try {
+      const marketplace = this.getMarketplace();
+      if (!marketplace) {
+        mount.textContent = this.pluginText('Marketplace unavailable');
+        return;
+      }
+      await marketplace.waitForInitialization?.();
+      if (!window.PluginMarketplaceUI) {
+        await this.loadPluginMarketplaceUI();
+      }
+      if (!this.marketplaceUI || this.marketplaceUI.marketplace !== marketplace) {
+        this.marketplaceUI = new window.PluginMarketplaceUI(marketplace);
+        window.pluginMarketplaceUI = this.marketplaceUI;
+      }
+      await this.marketplaceUI.mountInto(mount);
+    } catch (error) {
+      console.error('Failed to load integrated marketplace tab:', error);
+      mount.textContent = `Marketplace error: ${error.message}`;
     }
   }
 
@@ -4223,75 +4252,37 @@ class PluginManagementUI {
    */
   async openPluginMarketplace() {
     try {
-      console.log('🛒 Opening Plugin Marketplace...');
+      if (window.settingsCenter && !window.settingsCenter.documentMode) {
+        window.settingsCenter.open('tools.plugins', { tab: 'marketplace' });
+        return;
+      }
 
-      // Verify PluginManagerV2 is properly initialized
+      if (document.getElementById('pluginMarketplaceMount')) {
+        await this.showPluginModal();
+        this.switchTab('marketplace');
+        return;
+      }
+
       if (!this.pluginManager || this.pluginManager.constructor.name !== 'PluginManagerV2') {
         throw new Error('PluginManagerV2 is required for the marketplace. Please restart the application.');
       }
 
-      console.log('✅ PluginManagerV2 verified');
-
-      // Check if marketplace is available
+      if (!this.pluginManager.marketplace && typeof this.pluginManager.initializeMarketplace === 'function') {
+        await this.pluginManager.initializeMarketplace();
+      }
       if (!this.pluginManager.marketplace) {
-        console.log('🔄 Initializing marketplace...');
-
-        // Try to initialize marketplace if method exists
-        if (typeof this.pluginManager.initializeMarketplace === 'function') {
-          await this.pluginManager.initializeMarketplace();
-        }
-
-        // If still not available, try reinitialization
-        if (!this.pluginManager.marketplace) {
-          const userChoice = confirm(
-            'The marketplace component is not initialized.\n\n' +
-              'This might happen if some modules failed to load.\n\n' +
-              'Options:\n' +
-              '• Click OK to try reinitializing the marketplace\n' +
-              '• Click Cancel to use basic plugin management instead'
-          );
-
-          if (userChoice) {
-            await this.reinitializeMarketplace();
-            // Retry opening marketplace after reinitialization
-            return this.openPluginMarketplace();
-          } else {
-            // Fall back to basic plugin management
-            this.showMessage('Opening basic plugin management instead...', 'info');
-            this.showPluginModal();
-            return;
-          }
-        }
+        throw new Error('Plugin marketplace is unavailable');
       }
 
-      console.log('✅ Marketplace available');
-
-      // Load PluginMarketplaceUI if not already loaded
       if (!window.PluginMarketplaceUI) {
         await this.loadPluginMarketplaceUI();
       }
 
-      // Create marketplace UI instance
-      window.pluginMarketplaceUI = new PluginMarketplaceUI(this.pluginManager.marketplace);
-      console.log('✅ Plugin Marketplace UI initialized');
-
-      // Open the marketplace
+      window.pluginMarketplaceUI = new window.PluginMarketplaceUI(this.pluginManager.marketplace);
       await window.pluginMarketplaceUI.openMarketplace();
-      console.log('✅ Plugin Marketplace opened successfully');
     } catch (error) {
       console.error('❌ Failed to open Plugin Marketplace:', error);
-
-      const errorMessage = 'Failed to open Plugin Marketplace: ' + error.message;
-      let suggestions = '';
-
-      if (error.message.includes('not initialized') || error.message.includes('required')) {
-        suggestions = '\n\nSuggestions:\n• Restart GenomeExplorer\n• Check console for module loading errors';
-      } else if (error.message.includes('marketplace')) {
-        suggestions =
-          '\n\nSuggestions:\n• Check network connection\n• Ensure all plugin files are present\n• Try refreshing the page';
-      }
-
-      this.showMessage(errorMessage + suggestions, 'error');
+      this.showMessage('Failed to open Plugin Marketplace: ' + error.message, 'error');
     }
   }
 

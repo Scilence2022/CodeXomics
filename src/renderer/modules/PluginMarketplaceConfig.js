@@ -1,16 +1,16 @@
 /**
- * PluginMarketplaceConfig - Configuration manager for Plugin Marketplace
- * Handles server settings, source management, and configuration UI
+ * PluginMarketplaceConfig - Theme-aware marketplace source and connection manager.
  */
 class PluginMarketplaceConfig {
-  constructor(configManager) {
+  constructor(configManager, marketplace = null) {
     this.configManager = configManager;
+    this.marketplace = marketplace;
     this.defaultConfig = {
       sources: [
         {
           id: 'localhost',
-          name: 'Local Development Server',
-          url: 'http://localhost:3001/api/v1',
+          name: 'Local Marketplace Server',
+          url: 'http://127.0.0.1:3001/api/v1',
           priority: 0,
           trusted: true,
           enabled: true,
@@ -18,7 +18,7 @@ class PluginMarketplaceConfig {
         },
         {
           id: 'official',
-          name: 'GenomeExplorer Official Repository',
+          name: 'CodeXomics Official Repository',
           url: 'https://plugins.genomeexplorer.org/api/v1',
           priority: 1,
           trusted: true,
@@ -27,18 +27,18 @@ class PluginMarketplaceConfig {
         },
       ],
       settings: {
-        autoUpdate: true,
+        autoUpdate: false,
         checkInterval: 3600000,
         maxConcurrentDownloads: 3,
-        enableSecurityValidation: true,
+        enableSecurityValidation: false,
         cacheTimeout: 3600000,
         defaultPort: 3001,
         mcpServerPort: 3000,
       },
       submission: {
         enabled: true,
-        maxFileSize: '50MB',
-        allowedFileTypes: ['.zip', '.tar.gz', '.json', '.js', '.md'],
+        maxFileSize: '32MB',
+        allowedFileTypes: ['.zip'],
         requiredFields: ['name', 'description', 'version', 'author', 'category', 'type'],
       },
     };
@@ -47,9 +47,12 @@ class PluginMarketplaceConfig {
     this.initialize();
   }
 
+  copy(text) {
+    return window.i18nManager?.copy?.(text) || text;
+  }
+
   initialize() {
     this.currentConfig = this.loadConfig();
-    console.log('🔧 PluginMarketplaceConfig initialized');
   }
 
   loadConfig() {
@@ -57,18 +60,35 @@ class PluginMarketplaceConfig {
       const stored = this.configManager?.get('marketplace') || {};
       return this.mergeConfig(this.defaultConfig, stored);
     } catch (error) {
-      console.error('❌ Failed to load marketplace config:', error);
-      return { ...this.defaultConfig };
+      console.error('Failed to load marketplace config:', error);
+      return JSON.parse(JSON.stringify(this.defaultConfig));
     }
   }
 
-  saveConfig() {
+  async saveConfig() {
     try {
-      this.configManager?.set('marketplace', this.currentConfig);
-      console.log('✅ Marketplace configuration saved');
+      if (this.configManager?.setAndSaveImmediate) {
+        await this.configManager.setAndSaveImmediate('marketplace.sources', this.currentConfig.sources);
+        await this.configManager.setAndSaveImmediate('marketplace.settings', this.currentConfig.settings);
+      } else {
+        this.configManager?.set?.('marketplace', this.currentConfig);
+      }
+      if (this.marketplace) {
+        this.marketplace.marketplaceSources.clear();
+        for (const source of this.getEnabledSources()) {
+          this.marketplace.marketplaceSources.set(source.id, {
+            ...source,
+            lastSync: 0,
+            syncInProgress: false,
+            errorCount: 0,
+            plugins: new Map(),
+          });
+        }
+        await this.marketplace.syncSourcesToMain?.();
+      }
       return true;
     } catch (error) {
-      console.error('❌ Failed to save marketplace config:', error);
+      console.error('Failed to save marketplace config:', error);
       return false;
     }
   }
@@ -76,11 +96,17 @@ class PluginMarketplaceConfig {
   mergeConfig(defaultConfig, storedConfig) {
     const merged = JSON.parse(JSON.stringify(defaultConfig));
 
-    if (storedConfig.sources) {
-      merged.sources = merged.sources.map(defaultSource => {
-        const storedSource = storedConfig.sources.find(s => s.id === defaultSource.id);
-        return storedSource ? { ...defaultSource, ...storedSource } : defaultSource;
-      });
+    if (Array.isArray(storedConfig.sources) && storedConfig.sources.length) {
+      const byId = new Map(merged.sources.map(src => [src.id, src]));
+      const combined = [];
+      for (const storedSource of storedConfig.sources) {
+        if (!storedSource?.id || typeof storedSource.url !== 'string') continue;
+        const base = byId.get(storedSource.id);
+        combined.push(base ? { ...base, ...storedSource } : { ...storedSource });
+        byId.delete(storedSource.id);
+      }
+      for (const leftover of byId.values()) combined.push(leftover);
+      merged.sources = combined;
     }
 
     if (storedConfig.settings) {
@@ -92,6 +118,19 @@ class PluginMarketplaceConfig {
     }
 
     return merged;
+  }
+
+  isSafeSourceUrl(rawUrl) {
+    try {
+      const url = new URL(rawUrl);
+      if (url.username || url.password || url.search || url.hash) return false;
+      return (
+        url.protocol === 'https:' ||
+        (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+      );
+    } catch {
+      return false;
+    }
   }
 
   getSources() {
@@ -122,264 +161,307 @@ class PluginMarketplaceConfig {
 
   async testSource(source) {
     try {
-      console.log(`🔍 Testing connection to ${source.name}...`);
-
+      if (!this.isSafeSourceUrl(source?.url)) {
+        throw new Error('Unsafe marketplace source URL (use HTTPS or loopback HTTP)');
+      }
       const startTime = Date.now();
-      const response = await fetch(`${source.url}/health`, {
+      const base = source.url.replace(/\/+$/, '');
+      const response = await fetch(`${base}/health`, {
         method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': 'GenomeExplorer/2.0.0',
-        },
-        signal: AbortSignal.timeout(10000),
+        headers: { Accept: 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
       });
-
       const responseTime = Date.now() - startTime;
-
       if (response.ok) {
         return {
           success: true,
-          message: `Connection successful (${responseTime}ms)`,
+          message: `${this.copy('Connected')} (${responseTime}ms)`,
           responseTime,
         };
-      } else {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
+      throw new Error(`HTTP ${response.status}`);
     } catch (error) {
-      console.error(`❌ Connection test failed for ${source.name}:`, error);
       return {
         success: false,
-        message: error.message,
+        message: error.message || 'Connection failed',
       };
     }
   }
 
-  showConfiguration() {
-    const modal = this.createConfigurationModal();
+  showConfiguration(options = {}) {
+    document.querySelector('.marketplace-config-modal')?.remove();
+    const modal = this.createConfigurationModal(options);
     document.body.appendChild(modal);
     return modal;
   }
 
-  createConfigurationModal() {
+  createConfigurationModal({ onSaved } = {}) {
+    const draftSources = JSON.parse(JSON.stringify(this.getSources()));
+    const builtInIds = new Set(['localhost', 'official', 'community']);
+
     const modal = document.createElement('div');
     modal.className = 'marketplace-config-modal';
-    modal.innerHTML = `
-            <div class="marketplace-config-overlay">
-                <div class="marketplace-config-dialog">
-                    <div class="marketplace-config-header">
-                        <h2>⚙️ Marketplace Configuration</h2>
-                        <button class="marketplace-config-close">&times;</button>
-                    </div>
-                    
-                    <div class="marketplace-config-content">
-                        <div class="config-section">
-                            <h3>🌐 Server Sources</h3>
-                            <div id="sources-list"></div>
-                        </div>
-                        
-                        <div class="config-section">
-                            <h3>🔧 Port Settings</h3>
-                            <div class="config-form">
-                                <label>
-                                    MCP Server Port: 
-                                    <input type="number" id="mcp-port" min="1000" max="65535">
-                                </label>
-                                <label>
-                                    Marketplace Port: 
-                                    <input type="number" id="marketplace-port" min="1000" max="65535">
-                                </label>
-                                <small>Marketplace port = MCP port + 1</small>
-                            </div>
-                        </div>
-                        
-                        <div class="config-section">
-                            <h3>📤 Submission Settings</h3>
-                            <div class="config-form">
-                                <label>
-                                    <input type="checkbox" id="submission-enabled"> Enable plugin submission
-                                </label>
-                                <label>
-                                    Max file size: 
-                                    <select id="max-file-size">
-                                        <option value="10MB">10MB</option>
-                                        <option value="50MB">50MB</option>
-                                        <option value="100MB">100MB</option>
-                                    </select>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="marketplace-config-footer">
-                        <button id="save-config-btn" class="config-btn primary">Save</button>
-                        <button id="test-connection-btn" class="config-btn">Test Connection</button>
-                        <button id="cancel-config-btn" class="config-btn">Cancel</button>
-                    </div>
-                </div>
-            </div>
-        `;
 
-    this.addConfigStyles();
-    this.attachConfigHandlers(modal);
-    this.populateConfigUI(modal);
+    const overlay = document.createElement('div');
+    overlay.className = 'marketplace-config-overlay';
+
+    const dialog = document.createElement('div');
+    dialog.className = 'marketplace-config-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', this.copy('Marketplace Sources'));
+
+    const header = document.createElement('div');
+    header.className = 'marketplace-config-header';
+    const heading = document.createElement('h2');
+    const hIcon = document.createElement('i');
+    hIcon.className = 'fas fa-sliders';
+    hIcon.setAttribute('aria-hidden', 'true');
+    heading.append(hIcon, document.createTextNode(this.copy('Marketplace Sources')));
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'marketplace-config-close';
+    closeBtn.setAttribute('aria-label', this.copy('Close'));
+    closeBtn.textContent = '×';
+    header.append(heading, closeBtn);
+
+    const content = document.createElement('div');
+    content.className = 'marketplace-config-content';
+
+    const sourcesSection = document.createElement('div');
+    sourcesSection.className = 'pm-config-section';
+    const sourcesHeading = document.createElement('h3');
+    sourcesHeading.innerHTML = `<i class="fas fa-server" aria-hidden="true"></i>`;
+    sourcesHeading.append(document.createTextNode(this.copy('Configured Sources')));
+    const sourcesList = document.createElement('div');
+    sourcesList.id = 'sources-list';
+    sourcesList.style.display = 'flex';
+    sourcesList.style.flexDirection = 'column';
+    sourcesList.style.gap = '8px';
+    sourcesSection.append(sourcesHeading, sourcesList);
+
+    const addSection = document.createElement('div');
+    addSection.className = 'pm-config-section';
+    const addHeading = document.createElement('h3');
+    addHeading.innerHTML = `<i class="fas fa-plus" aria-hidden="true"></i>`;
+    addHeading.append(document.createTextNode(this.copy('Add Custom Source')));
+    const addRow = document.createElement('div');
+    addRow.className = 'pm-add-source-row';
+    const newIdInput = document.createElement('input');
+    newIdInput.type = 'text';
+    newIdInput.placeholder = this.copy('Source ID (e.g. lab)');
+    newIdInput.setAttribute('aria-label', this.copy('Source ID'));
+    const newUrlInput = document.createElement('input');
+    newUrlInput.type = 'text';
+    newUrlInput.placeholder = 'https://plugins.example.org/api/v1';
+    newUrlInput.setAttribute('aria-label', this.copy('Source URL'));
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'btn btn-secondary';
+    addBtn.textContent = this.copy('Add');
+    addRow.append(newIdInput, newUrlInput, addBtn);
+    addSection.append(addHeading, addRow);
+
+    content.append(sourcesSection, addSection);
+
+    const footer = document.createElement('div');
+    footer.className = 'marketplace-config-footer';
+    const statusLine = document.createElement('span');
+    statusLine.className = 'pm-config-status';
+    statusLine.setAttribute('role', 'status');
+    const testAllBtn = document.createElement('button');
+    testAllBtn.type = 'button';
+    testAllBtn.id = 'test-connection-btn';
+    testAllBtn.className = 'btn btn-secondary';
+    testAllBtn.textContent = this.copy('Test Connections');
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.id = 'cancel-config-btn';
+    cancelBtn.className = 'btn btn-secondary';
+    cancelBtn.textContent = this.copy('Cancel');
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.id = 'save-config-btn';
+    saveBtn.className = 'btn btn-primary';
+    saveBtn.textContent = this.copy('Save');
+    footer.append(statusLine, testAllBtn, cancelBtn, saveBtn);
+
+    dialog.append(header, content, footer);
+    overlay.append(dialog);
+    modal.append(overlay);
+
+    const rowTestOutputs = new Map();
+    const renderSources = () => {
+      sourcesList.replaceChildren();
+      rowTestOutputs.clear();
+      draftSources.forEach((source, index) => {
+        const row = document.createElement('div');
+        row.className = 'pm-source-row';
+
+        const toggle = document.createElement('input');
+        toggle.type = 'checkbox';
+        toggle.checked = Boolean(source.enabled);
+        toggle.setAttribute('aria-label', `${this.copy('Enable')} ${source.name || source.id}`);
+        toggle.addEventListener('change', () => {
+          source.enabled = toggle.checked;
+        });
+
+        const fields = document.createElement('div');
+        fields.className = 'pm-source-fields';
+
+        const meta = document.createElement('div');
+        meta.className = 'pm-source-meta';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'pm-source-name';
+        nameSpan.textContent = source.name || source.id;
+        const idChip = document.createElement('span');
+        idChip.className = 'pm-version-badge';
+        idChip.textContent = source.id;
+        const testOut = document.createElement('span');
+        testOut.className = 'pm-source-test-result';
+        rowTestOutputs.set(source.id, testOut);
+        meta.append(nameSpan, idChip, testOut);
+
+        const urlInput = document.createElement('input');
+        urlInput.type = 'text';
+        urlInput.className = 'pm-source-url-input';
+        urlInput.value = source.url || '';
+        urlInput.setAttribute('aria-label', `${source.id} URL`);
+        urlInput.addEventListener('input', () => {
+          source.url = urlInput.value.trim();
+        });
+
+        fields.append(meta, urlInput);
+
+        const rowActions = document.createElement('div');
+        rowActions.style.display = 'flex';
+        rowActions.style.gap = '6px';
+
+        const testBtn = document.createElement('button');
+        testBtn.type = 'button';
+        testBtn.className = 'pm-icon-btn';
+        testBtn.textContent = this.copy('Test');
+        testBtn.addEventListener('click', async () => {
+          testBtn.disabled = true;
+          testOut.className = 'pm-source-test-result';
+          testOut.textContent = this.copy('Testing…');
+          const res = await this.testSource(source);
+          testOut.className = `pm-source-test-result ${res.success ? 'ok' : 'fail'}`;
+          testOut.textContent = res.message;
+          testBtn.disabled = false;
+        });
+        rowActions.append(testBtn);
+
+        if (!builtInIds.has(source.id)) {
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'pm-icon-btn';
+          removeBtn.setAttribute('aria-label', `${this.copy('Remove')} ${source.id}`);
+          removeBtn.innerHTML = '<i class="fas fa-trash" aria-hidden="true"></i>';
+          removeBtn.addEventListener('click', () => {
+            draftSources.splice(index, 1);
+            renderSources();
+          });
+          rowActions.append(removeBtn);
+        }
+
+        row.append(toggle, fields, rowActions);
+        sourcesList.append(row);
+      });
+    };
+
+    renderSources();
+
+    addBtn.addEventListener('click', () => {
+      const id = newIdInput.value.trim();
+      const url = newUrlInput.value.trim().replace(/\/+$/, '');
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) {
+        statusLine.textContent = this.copy('Source ID must use letters, digits, hyphens, or underscores.');
+        return;
+      }
+      if (draftSources.some(s => s.id === id)) {
+        statusLine.textContent = this.copy('A source with that ID already exists.');
+        return;
+      }
+      if (!this.isSafeSourceUrl(url)) {
+        statusLine.textContent = this.copy('URL must use HTTPS or loopback HTTP without credentials or query strings.');
+        return;
+      }
+      draftSources.push({
+        id,
+        name: id,
+        url,
+        priority: draftSources.length,
+        enabled: true,
+      });
+      newIdInput.value = '';
+      newUrlInput.value = '';
+      statusLine.textContent = '';
+      renderSources();
+    });
+
+    const dismiss = () => {
+      document.removeEventListener('keydown', onKey);
+      modal.remove();
+    };
+    const onKey = event => {
+      if (event.key === 'Escape') dismiss();
+    };
+    document.addEventListener('keydown', onKey);
+    closeBtn.addEventListener('click', dismiss);
+    cancelBtn.addEventListener('click', dismiss);
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) dismiss();
+    });
+
+    testAllBtn.addEventListener('click', async () => {
+      testAllBtn.disabled = true;
+      statusLine.textContent = this.copy('Testing enabled sources…');
+      let okCount = 0;
+      const enabled = draftSources.filter(s => s.enabled);
+      for (const source of enabled) {
+        const out = rowTestOutputs.get(source.id);
+        if (out) {
+          out.className = 'pm-source-test-result';
+          out.textContent = this.copy('Testing…');
+        }
+        const res = await this.testSource(source);
+        if (res.success) okCount++;
+        if (out) {
+          out.className = `pm-source-test-result ${res.success ? 'ok' : 'fail'}`;
+          out.textContent = res.message;
+        }
+      }
+      statusLine.textContent = `${okCount}/${enabled.length} ${this.copy('sources reachable')}`;
+      testAllBtn.disabled = false;
+    });
+
+    saveBtn.addEventListener('click', async () => {
+      for (const source of draftSources) {
+        if (source.enabled && !this.isSafeSourceUrl(source.url)) {
+          statusLine.textContent = `${source.id}: ${this.copy('URL must use HTTPS or loopback HTTP.')}`;
+          return;
+        }
+      }
+      saveBtn.disabled = true;
+      this.currentConfig.sources = draftSources.map((s, idx) => ({
+        ...s,
+        url: s.url.replace(/\/+$/, ''),
+        priority: idx,
+      }));
+      await this.saveConfig();
+      dismiss();
+      if (typeof onSaved === 'function') await onSaved();
+    });
 
     return modal;
-  }
-
-  addConfigStyles() {
-    if (document.getElementById('marketplace-config-styles')) return;
-
-    const styles = document.createElement('style');
-    styles.id = 'marketplace-config-styles';
-    styles.textContent = `
-            .marketplace-config-modal {
-                position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-                z-index: 10000; font-family: 'Segoe UI', sans-serif;
-            }
-            .marketplace-config-overlay {
-                background: rgba(0,0,0,0.7); width: 100%; height: 100%;
-                display: flex; align-items: center; justify-content: center;
-            }
-            .marketplace-config-dialog {
-                background: white; border-radius: 12px; width: 90%; max-width: 700px;
-                max-height: 80vh; display: flex; flex-direction: column;
-                box-shadow: 0 20px 40px rgba(0,0,0,0.3);
-            }
-            .marketplace-config-header {
-                padding: 20px; border-bottom: 1px solid #e0e0e0;
-                display: flex; justify-content: space-between; align-items: center;
-                background: linear-gradient(135deg, #4a90e2, #357abd); color: white;
-                border-radius: 12px 12px 0 0;
-            }
-            .marketplace-config-header h2 { margin: 0; }
-            .marketplace-config-close {
-                background: none; border: none; color: white; font-size: 24px;
-                cursor: pointer; padding: 5px; border-radius: 50%; width: 35px; height: 35px;
-            }
-            .marketplace-config-close:hover { background: rgba(255,255,255,0.2); }
-            .marketplace-config-content { flex: 1; overflow-y: auto; padding: 20px; }
-            .config-section { margin-bottom: 25px; }
-            .config-section h3 { 
-                color: #333; margin-bottom: 15px; border-bottom: 2px solid #4a90e2; 
-                padding-bottom: 8px; 
-            }
-            .config-form { display: flex; flex-direction: column; gap: 15px; }
-            .config-form label { display: flex; align-items: center; gap: 10px; font-weight: 500; }
-            .config-form input, .config-form select {
-                padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;
-            }
-            .config-form input[type="checkbox"] { width: auto; }
-            .config-form small { color: #666; font-style: italic; margin-top: 5px; }
-            .source-item {
-                border: 1px solid #e0e0e0; border-radius: 8px; padding: 15px; margin-bottom: 10px;
-                background: #f9f9f9; display: flex; justify-content: space-between; align-items: center;
-            }
-            .source-info { flex: 1; }
-            .source-name { font-weight: bold; color: #333; margin-bottom: 5px; }
-            .source-url { color: #666; font-size: 14px; }
-            .source-status { padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
-            .source-status.enabled { background: #d4edda; color: #155724; }
-            .source-status.disabled { background: #f8d7da; color: #721c24; }
-            .marketplace-config-footer {
-                padding: 20px; border-top: 1px solid #e0e0e0; display: flex; gap: 10px; justify-content: flex-end;
-            }
-            .config-btn {
-                padding: 10px 20px; border: 1px solid #ddd; border-radius: 6px; background: white;
-                cursor: pointer; font-size: 14px; transition: all 0.2s;
-            }
-            .config-btn.primary { background: #4a90e2; color: white; border-color: #4a90e2; }
-            .config-btn:hover { transform: translateY(-1px); box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
-        `;
-    document.head.appendChild(styles);
-  }
-
-  attachConfigHandlers(modal) {
-    modal.querySelector('.marketplace-config-close').addEventListener('click', () => modal.remove());
-    modal.querySelector('#cancel-config-btn').addEventListener('click', () => modal.remove());
-
-    modal.querySelector('#save-config-btn').addEventListener('click', () => {
-      this.saveConfigFromUI(modal);
-      modal.remove();
-    });
-
-    const mcpPortInput = modal.querySelector('#mcp-port');
-    const marketplacePortInput = modal.querySelector('#marketplace-port');
-
-    mcpPortInput.addEventListener('input', () => {
-      const mcpPort = parseInt(mcpPortInput.value);
-      if (!isNaN(mcpPort)) {
-        marketplacePortInput.value = mcpPort + 1;
-      }
-    });
-
-    modal.querySelector('#test-connection-btn').addEventListener('click', async () => {
-      const sources = this.getEnabledSources();
-      const btn = modal.querySelector('#test-connection-btn');
-      btn.disabled = true;
-      btn.textContent = 'Testing...';
-
-      for (const source of sources) {
-        const result = await this.testSource(source);
-        console.log(`Test result for ${source.name}:`, result);
-      }
-
-      btn.disabled = false;
-      btn.textContent = 'Test Connection';
-      alert('Connection tests completed. Check console for details.');
-    });
-  }
-
-  populateConfigUI(modal) {
-    const settings = this.getSettings();
-    const submissionConfig = this.getSubmissionConfig();
-
-    modal.querySelector('#mcp-port').value = settings.mcpServerPort;
-    modal.querySelector('#marketplace-port').value = settings.defaultPort;
-    modal.querySelector('#submission-enabled').checked = submissionConfig.enabled;
-    modal.querySelector('#max-file-size').value = submissionConfig.maxFileSize;
-
-    this.populateSourcesList(modal);
-  }
-
-  populateSourcesList(modal) {
-    const sourcesList = modal.querySelector('#sources-list');
-    const sources = this.getSources();
-
-    sourcesList.innerHTML = sources
-      .map(
-        source => `
-            <div class="source-item">
-                <div class="source-info">
-                    <div class="source-name">${source.name}</div>
-                    <div class="source-url">${source.url}</div>
-                </div>
-                <div class="source-status ${source.enabled ? 'enabled' : 'disabled'}">
-                    ${source.enabled ? 'Enabled' : 'Disabled'}
-                </div>
-            </div>
-        `
-      )
-      .join('');
-  }
-
-  saveConfigFromUI(modal) {
-    const newSettings = {
-      mcpServerPort: parseInt(modal.querySelector('#mcp-port').value),
-      defaultPort: parseInt(modal.querySelector('#marketplace-port').value),
-    };
-
-    const newSubmissionConfig = {
-      enabled: modal.querySelector('#submission-enabled').checked,
-      maxFileSize: modal.querySelector('#max-file-size').value,
-    };
-
-    this.updateSettings(newSettings);
-    this.updateSubmissionConfig(newSubmissionConfig);
-
-    console.log('✅ Configuration saved');
   }
 }
 
 if (typeof window !== 'undefined') {
   window.PluginMarketplaceConfig = PluginMarketplaceConfig;
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = PluginMarketplaceConfig;
 }

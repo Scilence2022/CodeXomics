@@ -179,4 +179,51 @@ describe('Plugin Center truthful, inert metadata display', () => {
     );
     expect(marketplace.installPlugin).toHaveBeenCalledWith(fixture.id, { plugin: catalog, requireDisk: true });
   });
+
+  it('mounts integrated marketplace shell with type/verified filters and actionable empty states', async () => {
+    const mount = document.createElement('div');
+    mount.id = 'pluginMarketplaceMount';
+    document.body.replaceChildren(mount);
+
+    const verifiedPalette = {
+      id: 'lab-palette',
+      name: 'Lab Palette',
+      version: '1.0.0',
+      type: 'visualization',
+      execution: 'data',
+      description: 'High-contrast annotation colors',
+      publisherId: 'studio',
+      source: { id: 'localhost' },
+    };
+    const unverifiedFn = {
+      id: 'sample-fn',
+      name: 'Sample Tool',
+      version: '0.5.0',
+      type: 'function',
+      description: 'Metadata fixture',
+      source: { id: 'localhost' },
+    };
+    marketplace.marketplaceSources = new Map([['localhost', { id: 'localhost', url: 'http://127.0.0.1:3001/api/v1' }]]);
+    marketplace.searchPlugins = vi.fn().mockResolvedValue([verifiedPalette, unverifiedFn]);
+
+    const ui = new MarketplaceUI(marketplace);
+    await ui.mountInto(mount);
+
+    expect(mount.querySelectorAll('.plugin-center-market-card')).toHaveLength(2);
+    expect(mount.querySelector('.is-verified-publisher').textContent).toContain('studio');
+
+    // Filter to verified publishers only
+    mount.querySelector('[data-filter="verified"]').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(mount.querySelectorAll('.plugin-center-market-card')).toHaveLength(1);
+    expect(mount.querySelector('.plugin-center-market-card').dataset.pluginId).toBe('lab-palette');
+
+    // Offline / empty catalog renders actionable guidance instead of a blank list
+    marketplace.searchPlugins = vi.fn().mockResolvedValue([]);
+    ui.lastConnection = { checked: true, connected: false, detail: '' };
+    ui.filters.verifiedOnly = false;
+    await ui.loadPluginList();
+    expect(mount.querySelector('.pm-market-empty')).not.toBeNull();
+    expect(mount.querySelector('.pm-market-empty').textContent).toContain('Marketplace server unavailable');
+  });
 });

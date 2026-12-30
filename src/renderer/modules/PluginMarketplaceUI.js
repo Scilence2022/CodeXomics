@@ -1,478 +1,314 @@
 /**
- * PluginMarketplaceUI - User interface for the plugin marketplace
- * Provides a comprehensive interface for browsing, installing, and managing plugins
+ * PluginMarketplaceUI - Theme-aware Plugin Marketplace integrated into Plugin Management.
+ * Uses Settings Center design tokens and renders untrusted catalog metadata as text only.
  */
 class PluginMarketplaceUI {
   constructor(marketplace) {
     this.marketplace = marketplace;
     this.isOpen = false;
-    this.currentView = 'browse'; // browse, installed, updates, search
+    this.mountedContainer = null;
     this.searchQuery = '';
-    this.selectedCategory = 'all';
     this.selectedPlugin = null;
-
-    // UI state
+    this.lastConnection = { checked: false, connected: false, detail: '' };
+    this.searchDebounce = null;
     this.filters = {
       category: 'all',
       type: 'all',
-      rating: 0,
       source: 'all',
+      verifiedOnly: false,
     };
 
-    // Initialize configuration and submission components
     this.initializeComponents();
-
-    console.log('🎨 PluginMarketplaceUI initialized (using ModalDragManager for drag functionality)');
   }
 
   initializeComponents() {
-    // Initialize configuration manager
     if (typeof PluginMarketplaceConfig !== 'undefined') {
-      this.config = new PluginMarketplaceConfig(this.marketplace?.configManager);
+      this.config = new PluginMarketplaceConfig(this.marketplace?.configManager, this.marketplace);
     }
-
-    // Initialize submission UI
     if (typeof PluginSubmissionUI !== 'undefined') {
       this.submissionUI = new PluginSubmissionUI(this.config, this.marketplace?.pluginManager);
     }
   }
 
+  copy(text) {
+    return window.i18nManager?.copy?.(text) || text;
+  }
+
   /**
-   * Open the plugin marketplace window
+   * Open the Plugin Marketplace — integrated inside Settings Center -> Plugins when available.
    */
   async openMarketplace() {
-    if (this.isOpen) {
-      this.focusMarketplaceWindow();
-      return;
-    }
-
     try {
-      console.log('🛒 Opening Plugin Marketplace...');
-      this.createMarketplaceWindow();
+      const mount = document.getElementById('pluginMarketplaceMount');
+      if (mount) {
+        if (window.settingsCenter && !window.settingsCenter.isOpen) {
+          window.settingsCenter.open('tools.plugins', { tab: 'marketplace' });
+          return;
+        }
+        await this.mountInto(mount);
+        this.isOpen = true;
+        return;
+      }
+
+      if (this.isOpen) {
+        this.focusMarketplaceWindow();
+        return;
+      }
+      this.createStandaloneWindow();
       this.isOpen = true;
-
-      // Check for plugin updates when marketplace is opened
-      if (this.marketplace && this.marketplace.updateManager) {
-        console.log('🔍 Checking for plugin updates...');
-        await this.marketplace.updateManager.checkForUpdates();
-      }
     } catch (error) {
-      console.error('❌ Failed to open Plugin Marketplace:', error);
-      alert('Failed to open Plugin Marketplace: ' + error.message);
+      console.error('Failed to open Plugin Marketplace:', error);
     }
   }
 
-  /**
-   * Create the marketplace window UI
-   */
-  createMarketplaceWindow() {
-    // Add draggable styles to head if not present
-    this.addMarketplaceStyles();
-
-    const marketplaceWindow = document.createElement('div');
-    marketplaceWindow.id = 'plugin-marketplace-window';
-    marketplaceWindow.className = 'marketplace-modal';
-    marketplaceWindow.innerHTML = `
-            <div class="modal-content draggable" id="marketplace-modal-content">
-                <div class="modal-header draggable-handle" id="marketplace-header">
-                    <div class="header-content">
-                        <div class="header-left">
-                            <span class="drag-indicator">⋮⋮</span>
-                            <h2>🛒 Plugin Marketplace</h2>
-                        </div>
-                        <div class="header-controls">
-                            <button onclick="pluginMarketplaceUI.showConfiguration()" 
-                                    class="header-btn" title="Marketplace Configuration">⚙️</button>
-                            <button onclick="pluginMarketplaceUI.showSubmissionDialog()" 
-                                    class="header-btn" title="Submit Plugin">📤</button>
-                            <button onclick="pluginMarketplaceUI.resetPosition()" 
-                                    class="header-btn" title="Reset Position">🔄</button>
-                            <button onclick="pluginMarketplaceUI.closeMarketplace()" 
-                                    class="modal-close header-btn close-btn">×</button>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-body marketplace-body">
-                    <div id="marketplace-content">
-                        <div class="marketplace-controls">
-                            <h3>Available Plugins</h3>
-                            <div class="search-controls">
-                                <input type="text" id="plugin-search" placeholder="Search plugins..." 
-                                       class="search-input">
-                                <button onclick="pluginMarketplaceUI.searchPlugins()" 
-                                        class="control-btn primary">🔍 Search</button>
-                                <button onclick="pluginMarketplaceUI.clearSearch()" 
-                                        class="control-btn secondary" id="clear-search-btn" style="display: none;">✕ Clear</button>
-                                <button onclick="pluginMarketplaceUI.refreshPlugins()" 
-                                        class="control-btn secondary">🔄 Refresh</button>
-                            </div>
-                        </div>
-                        <div id="plugin-list" class="plugin-list"></div>
-                    </div>
-                </div>
-                <div class="marketplace-footer">
-                    <span id="marketplace-status" class="status-text">Ready</span>
-                    <div class="connection-info">
-                        <span class="port-info">Port: ${this.config?.getSettings()?.defaultPort || 3001}</span>
-                        <span id="connection-status" class="connection-status">🔴 Disconnected</span>
-                    </div>
-                </div>
-            </div>
-        `;
-
-    document.body.appendChild(marketplaceWindow);
-
-    // Setup draggable functionality using ModalDragManager
-    this.setupDraggable();
-
-    // Setup search input event listeners
-    this.setupSearchInput();
-
-    this.loadPluginList();
-    this.checkConnectionStatus();
-  }
-
-  /**
-   * Add marketplace-specific styles
-   */
-  addMarketplaceStyles() {
-    if (document.getElementById('marketplace-draggable-styles')) return;
-
-    const styles = document.createElement('style');
-    styles.id = 'marketplace-draggable-styles';
-    styles.textContent = `
-            /* Marketplace Modal Styles */
-            .marketplace-modal {
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                background: rgba(0, 0, 0, 0.5);
-                z-index: 10000;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-            }
-
-            /* Use standard modal-content class for consistency with ModalDragManager */
-            #marketplace-modal-content {
-                background: white;
-                border-radius: 12px;
-                box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-                width: 1000px;
-                height: 700px;
-                max-width: 95vw;
-                max-height: 95vh;
-                display: flex;
-                flex-direction: column;
-            }
-
-            #marketplace-modal-content.dragging {
-                box-shadow: 0 15px 50px rgba(0, 0, 0, 0.3);
-                z-index: 10001;
-            }
-
-            #marketplace-header {
-                background: linear-gradient(135deg, #4CAF50, #45a049);
-                color: white;
-                border-radius: 12px 12px 0 0;
-                padding: 0 !important;
-                cursor: move;
-                user-select: none;
-                position: relative;
-                border-bottom: none !important;
-            }
-
-            #marketplace-header:hover {
-                background: linear-gradient(135deg, #45a049, #3d8b40);
-            }
-
-            .header-content {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                padding: 15px 20px;
-                width: 100%;
-            }
-
-            .header-left {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-            }
-
-            #marketplace-header .drag-indicator {
-                font-size: 14px;
-                opacity: 0.7;
-                transition: opacity 0.2s ease;
-            }
-
-            #marketplace-header:hover .drag-indicator {
-                opacity: 1;
-            }
-
-            .header-left h2 {
-                margin: 0;
-                font-size: 18px;
-                font-weight: 600;
-                white-space: nowrap;
-            }
-
-            .header-controls {
-                display: flex;
-                gap: 8px;
-                align-items: center;
-                flex-shrink: 0;
-            }
-
-            .header-btn {
-                background: rgba(255, 255, 255, 0.2);
-                border: none;
-                color: white;
-                padding: 8px 12px;
-                border-radius: 6px;
-                cursor: pointer;
-                font-size: 14px;
-                transition: all 0.2s ease;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                min-width: 36px;
-                height: 36px;
-            }
-
-            .header-btn:hover {
-                background: rgba(255, 255, 255, 0.3);
-                transform: translateY(-1px);
-            }
-
-            .header-btn.close-btn {
-                background: rgba(244, 67, 54, 0.8);
-                font-size: 18px;
-                font-weight: bold;
-            }
-
-            .header-btn.close-btn:hover {
-                background: rgba(244, 67, 54, 1);
-            }
-
-            .marketplace-body {
-                padding: 20px;
-                flex: 1;
-                overflow-y: auto;
-                min-height: 0;
-            }
-
-            .marketplace-controls {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                margin-bottom: 20px;
-                padding-bottom: 15px;
-                border-bottom: 2px solid #f0f0f0;
-            }
-
-            .marketplace-controls h3 {
-                margin: 0;
-                color: #333;
-                font-size: 20px;
-                font-weight: 600;
-            }
-
-            .search-controls {
-                display: flex;
-                gap: 10px;
-                align-items: center;
-            }
-
-            .search-input {
-                padding: 10px 15px;
-                border: 2px solid #ddd;
-                border-radius: 8px;
-                font-size: 14px;
-                width: 250px;
-                transition: border-color 0.2s ease;
-            }
-
-            .search-input:focus {
-                outline: none;
-                border-color: #4CAF50;
-                box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.1);
-            }
-
-            .control-btn {
-                padding: 10px 20px;
-                border: none;
-                border-radius: 8px;
-                font-size: 14px;
-                font-weight: 500;
-                cursor: pointer;
-                transition: all 0.2s ease;
-                min-width: 80px;
-            }
-
-            .control-btn.primary {
-                background: #4CAF50;
-                color: white;
-            }
-
-            .control-btn.primary:hover {
-                background: #45a049;
-                transform: translateY(-1px);
-            }
-
-            .control-btn.secondary {
-                background: #2196F3;
-                color: white;
-            }
-
-            .control-btn.secondary:hover {
-                background: #1976D2;
-                transform: translateY(-1px);
-            }
-
-            .plugin-list {
-                max-height: calc(100% - 80px);
-                overflow-y: auto;
-            }
-
-            .marketplace-footer {
-                background: #f8f9fa;
-                padding: 15px 20px;
-                border-top: 1px solid #ddd;
-                border-radius: 0 0 12px 12px;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                flex-shrink: 0;
-            }
-
-            .status-text {
-                font-weight: 500;
-                color: #333;
-            }
-
-            /* Pulse animation for update badge */
-            @keyframes pulse {
-                0%, 100% {
-                    opacity: 1;
-                    transform: scale(1);
-                }
-                50% {
-                    opacity: 0.8;
-                    transform: scale(1.05);
-                }
-            }
-
-            .connection-info {
-                display: flex;
-                gap: 15px;
-                align-items: center;
-                font-size: 13px;
-            }
-
-            .port-info {
-                color: #666;
-            }
-
-            .connection-status {
-                font-weight: 500;
-            }
-
-            /* Scrollbar styling */
-            .marketplace-body::-webkit-scrollbar,
-            .plugin-list::-webkit-scrollbar {
-                width: 8px;
-            }
-
-            .marketplace-body::-webkit-scrollbar-track,
-            .plugin-list::-webkit-scrollbar-track {
-                background: #f1f1f1;
-                border-radius: 4px;
-            }
-
-            .marketplace-body::-webkit-scrollbar-thumb,
-            .plugin-list::-webkit-scrollbar-thumb {
-                background: #c1c1c1;
-                border-radius: 4px;
-            }
-
-            .marketplace-body::-webkit-scrollbar-thumb:hover,
-            .plugin-list::-webkit-scrollbar-thumb:hover {
-                background: #a8a8a8;
-            }
-        `;
-
-    document.head.appendChild(styles);
-  }
-
-  /**
-   * Setup draggable functionality for the marketplace window using ModalDragManager
-   */
-  setupDraggable() {
-    // Use the global ModalDragManager if available
-    if (window.modalDragManager) {
-      // Set the data-modal-content attribute on the header for ModalDragManager
-      const header = document.getElementById('marketplace-header');
-      if (header) {
-        header.setAttribute('data-modal-content', '#plugin-marketplace-window');
-      }
-
-      // Make the marketplace draggable
-      window.modalDragManager.makeDraggable('#plugin-marketplace-window');
-      console.log('✅ Plugin Marketplace made draggable using ModalDragManager');
-    } else {
-      console.warn('⚠️ ModalDragManager not available, marketplace will not be draggable');
+  async mountInto(container) {
+    if (!container) return;
+    if (this.mountedContainer !== container || !container.querySelector('#plugin-list')) {
+      this.mountedContainer = container;
+      this.renderShell(container);
     }
+    this.syncSourceFilterOptions();
+    await Promise.all([this.checkConnectionStatus(), this.loadPluginList()]);
   }
 
-  /**
-   * Setup search input event listeners for Enter key and real-time feedback
-   */
-  setupSearchInput() {
-    const searchInput = document.getElementById('plugin-search');
-    if (!searchInput) return;
+  createStandaloneWindow() {
+    document.getElementById('plugin-marketplace-window')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'plugin-marketplace-window';
+    overlay.className = 'marketplace-modal pm-standalone-fallback';
 
-    // Handle Enter key press
-    searchInput.addEventListener('keypress', e => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
+    const surface = document.createElement('div');
+    surface.id = 'marketplace-modal-content';
+    surface.className = 'pm-dialog-surface';
+    surface.setAttribute('role', 'dialog');
+    surface.setAttribute('aria-modal', 'true');
+    surface.setAttribute('aria-label', this.copy('Plugin Marketplace'));
+
+    const header = document.createElement('div');
+    header.className = 'pm-dialog-header';
+    const title = document.createElement('h2');
+    const icon = document.createElement('i');
+    icon.className = 'fas fa-store';
+    icon.setAttribute('aria-hidden', 'true');
+    title.append(icon, document.createTextNode(' ' + this.copy('Plugin Marketplace')));
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'pm-dialog-close';
+    closeBtn.setAttribute('aria-label', this.copy('Close'));
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => this.closeMarketplace());
+    header.append(title, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'pm-dialog-body';
+    const shell = document.createElement('div');
+    shell.className = 'pm-market-shell';
+    body.append(shell);
+
+    surface.append(header, body);
+    overlay.append(surface);
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) this.closeMarketplace();
+    });
+    document.body.append(overlay);
+    this.mountInto(shell);
+  }
+
+  renderShell(container) {
+    container.replaceChildren();
+
+    // 1. Top status & quick actions bar
+    const header = document.createElement('div');
+    header.className = 'pm-market-header';
+
+    const statusGroup = document.createElement('div');
+    statusGroup.className = 'pm-market-status-group';
+
+    const connPill = document.createElement('span');
+    connPill.id = 'connection-status';
+    connPill.className = 'pm-connection-pill is-checking';
+    const connDot = document.createElement('span');
+    connDot.className = 'pm-connection-dot';
+    connDot.setAttribute('aria-hidden', 'true');
+    const connLabel = document.createElement('span');
+    connLabel.className = 'pm-connection-label';
+    connLabel.textContent = this.copy('Checking connection…');
+    connPill.append(connDot, connLabel);
+
+    const statusText = document.createElement('span');
+    statusText.id = 'marketplace-status';
+    statusText.className = 'pm-market-status-text';
+    statusText.setAttribute('role', 'status');
+    statusText.textContent = this.copy('Ready');
+
+    statusGroup.append(connPill, statusText);
+
+    const actions = document.createElement('div');
+    actions.className = 'pm-market-header-actions';
+
+    const makeAction = (iconClass, label, handler) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pm-icon-btn';
+      const ic = document.createElement('i');
+      ic.className = iconClass;
+      ic.setAttribute('aria-hidden', 'true');
+      btn.append(ic, document.createTextNode(this.copy(label)));
+      btn.addEventListener('click', handler);
+      return btn;
+    };
+
+    actions.append(
+      makeAction('fas fa-rotate', 'Refresh', () => this.refreshPlugins()),
+      makeAction('fas fa-sliders', 'Sources', () => this.showConfiguration()),
+      makeAction('fas fa-upload', 'Submit', () => this.showSubmissionDialog())
+    );
+    header.append(statusGroup, actions);
+
+    // 2. Search & Filter toolbar
+    const toolbar = document.createElement('div');
+    toolbar.className = 'pm-market-toolbar';
+
+    const searchRow = document.createElement('div');
+    searchRow.className = 'pm-search-row';
+
+    const searchField = document.createElement('div');
+    searchField.className = 'pm-search-field';
+    const searchIcon = document.createElement('i');
+    searchIcon.className = 'fas fa-magnifying-glass';
+    searchIcon.setAttribute('aria-hidden', 'true');
+    const searchInput = document.createElement('input');
+    searchInput.type = 'search';
+    searchInput.id = 'plugin-search';
+    searchInput.value = this.searchQuery || '';
+    searchInput.placeholder = this.copy('Search plugins by name, ID, tag, or description…');
+    searchInput.setAttribute('aria-label', this.copy('Search plugins'));
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.id = 'clear-search-btn';
+    clearBtn.className = 'pm-search-clear';
+    clearBtn.setAttribute('aria-label', this.copy('Clear search'));
+    clearBtn.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
+    clearBtn.hidden = !this.searchQuery;
+    clearBtn.addEventListener('click', () => this.clearSearch());
+
+    searchInput.addEventListener('input', () => {
+      clearBtn.hidden = !searchInput.value.trim();
+      clearTimeout(this.searchDebounce);
+      this.searchDebounce = setTimeout(() => this.searchPlugins(), 180);
+    });
+    searchInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        clearTimeout(this.searchDebounce);
         this.searchPlugins();
+      } else if (event.key === 'Escape' && searchInput.value) {
+        event.preventDefault();
+        this.clearSearch();
       }
     });
 
-    // Optional: Real-time search as user types (debounced)
-    let searchTimeout;
-    searchInput.addEventListener('input', e => {
-      clearTimeout(searchTimeout);
-      const value = e.target.value.trim();
+    searchField.append(searchIcon, searchInput, clearBtn);
 
-      // Show/hide clear button based on input
-      const clearBtn = document.getElementById('clear-search-btn');
-      if (clearBtn) {
-        clearBtn.style.display = value ? 'inline-block' : 'none';
-      }
-
-      // Debounced search (optional - can be removed if too aggressive)
-      // searchTimeout = setTimeout(() => {
-      //     if (value !== this.searchQuery) {
-      //         this.searchPlugins();
-      //     }
-      // }, 500);
+    const sourceSelect = document.createElement('select');
+    sourceSelect.id = 'marketplace-source-filter';
+    sourceSelect.className = 'pm-source-select';
+    sourceSelect.setAttribute('aria-label', this.copy('Filter by source'));
+    sourceSelect.addEventListener('change', () => {
+      this.filters.source = sourceSelect.value || 'all';
+      this.loadPluginList();
     });
 
-    console.log('✅ Search input event listeners attached');
+    searchRow.append(searchField, sourceSelect);
+
+    const pills = document.createElement('div');
+    pills.className = 'pm-filter-pills';
+    pills.setAttribute('role', 'group');
+    pills.setAttribute('aria-label', this.copy('Filter plugins'));
+
+    const pillDefs = [
+      { key: 'all', label: 'All', icon: 'fas fa-border-all' },
+      { key: 'visualization', label: 'Visualization', icon: 'fas fa-palette' },
+      { key: 'function', label: 'Function', icon: 'fas fa-code' },
+      { key: 'utility', label: 'Utility', icon: 'fas fa-toolbox' },
+      { key: 'verified', label: 'Verified publisher', icon: 'fas fa-shield-halved' },
+    ];
+    for (const def of pillDefs) {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'pm-filter-pill';
+      pill.dataset.filter = def.key;
+      const pressed =
+        def.key === 'verified' ? Boolean(this.filters.verifiedOnly) : !this.filters.verifiedOnly && this.filters.type === def.key;
+      pill.setAttribute('aria-pressed', String(pressed));
+      const ic = document.createElement('i');
+      ic.className = def.icon;
+      ic.setAttribute('aria-hidden', 'true');
+      pill.append(ic, document.createTextNode(this.copy(def.label)));
+      pill.addEventListener('click', () => {
+        if (def.key === 'verified') {
+          this.filters.verifiedOnly = !this.filters.verifiedOnly;
+        } else {
+          this.filters.type = def.key;
+          if (def.key === 'all') this.filters.verifiedOnly = false;
+        }
+        for (const button of pills.querySelectorAll('.pm-filter-pill')) {
+          const k = button.dataset.filter;
+          const active = k === 'verified' ? Boolean(this.filters.verifiedOnly) : this.filters.type === k;
+          button.setAttribute('aria-pressed', String(active));
+        }
+        this.loadPluginList();
+      });
+      pills.append(pill);
+    }
+
+    toolbar.append(searchRow, pills);
+
+    // 3. Trust boundary note
+    const note = document.createElement('div');
+    note.className = 'pm-boundary-note';
+    const noteIcon = document.createElement('i');
+    noteIcon.className = 'fas fa-shield-halved';
+    noteIcon.setAttribute('aria-hidden', 'true');
+    const noteText = document.createElement('span');
+    noteText.textContent = this.copy(
+      'Declarative data presets (such as annotation palettes) activate immediately once verified. Downloaded JavaScript is never executed.'
+    );
+    note.append(noteIcon, noteText);
+
+    // 4. Plugin Grid
+    const pluginList = document.createElement('div');
+    pluginList.id = 'plugin-list';
+    pluginList.className = 'pm-market-grid';
+
+    container.append(header, toolbar, note, pluginList);
   }
 
-  /**
-   * Reset marketplace window position to center
-   */
-  resetPosition() {
-    if (window.modalDragManager) {
-      window.modalDragManager.resetPosition('#plugin-marketplace-window');
-      console.log('🔄 Plugin Marketplace position reset to center');
+  syncSourceFilterOptions() {
+    const select = document.getElementById('marketplace-source-filter');
+    if (!select) return;
+    const sources = this.config?.getEnabledSources?.() || [...(this.marketplace?.marketplaceSources?.values() || [])];
+    const current = this.filters.source || 'all';
+    select.replaceChildren();
+    select.add(new Option(this.copy('All sources'), 'all'));
+    for (const source of sources) {
+      if (!source?.id) continue;
+      select.add(new Option(source.name || source.id, source.id));
     }
+    select.value = [...select.options].some(opt => opt.value === current) ? current : 'all';
+    this.filters.source = select.value;
+    select.hidden = sources.length <= 1;
+  }
+
+  applyClientFilters(plugins = []) {
+    return plugins.filter(plugin => {
+      if (!plugin) return false;
+      const sourceId = typeof plugin.source === 'string' ? plugin.source : plugin.source?.id;
+      if (this.filters.source && this.filters.source !== 'all' && sourceId !== this.filters.source) return false;
+      if (this.filters.type && this.filters.type !== 'all' && plugin.type !== this.filters.type) return false;
+      if (this.filters.verifiedOnly && !plugin.publisherId) return false;
+      return true;
+    });
   }
 
   async loadPluginList() {
@@ -480,18 +316,96 @@ class PluginMarketplaceUI {
     const status = document.getElementById('marketplace-status');
     if (!pluginList || !status) return;
     const request = (this.listRequest = (this.listRequest || 0) + 1);
-    status.textContent = 'Loading plugin catalog…';
+    status.textContent = this.copy('Loading plugin catalog…');
     try {
-      const plugins = await this.marketplace.searchPlugins(this.searchQuery || '', this.filters);
+      const rawPlugins = await this.marketplace.searchPlugins(this.searchQuery || '', {});
       if (request !== this.listRequest) return;
+      const plugins = this.applyClientFilters(rawPlugins);
       pluginList.replaceChildren();
-      for (const plugin of plugins) pluginList.append(this.createMarketplaceCard(plugin));
-      status.textContent = plugins.length ? `${plugins.length} catalog records` : 'No matching catalog records';
+      if (plugins.length) {
+        for (const plugin of plugins) pluginList.append(this.createMarketplaceCard(plugin));
+        status.textContent = `${plugins.length} ${this.copy('catalog records')}`;
+      } else {
+        pluginList.append(this.createEmptyState(rawPlugins.length));
+        status.textContent = this.copy('No matching catalog records');
+      }
     } catch (error) {
       if (request !== this.listRequest) return;
-      pluginList.textContent = 'Unable to load plugin catalog';
-      status.textContent = `Catalog error: ${error.message}`;
+      pluginList.replaceChildren(this.createEmptyState(0, error.message));
+      status.textContent = `${this.copy('Catalog error')}: ${error.message}`;
     }
+  }
+
+  createEmptyState(totalCatalogCount = 0, errorMessage = null) {
+    const box = document.createElement('div');
+    box.className = 'pm-market-empty';
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'pm-market-empty-icon';
+    const ic = document.createElement('i');
+
+    const title = document.createElement('h4');
+    const desc = document.createElement('p');
+    const actions = document.createElement('div');
+    actions.className = 'pm-market-empty-actions';
+
+    const addBtn = (label, cls, handler) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = cls;
+      btn.textContent = this.copy(label);
+      btn.addEventListener('click', handler);
+      actions.append(btn);
+    };
+
+    const hasActiveFilter = Boolean(
+      this.searchQuery || this.filters.type !== 'all' || this.filters.verifiedOnly || this.filters.source !== 'all'
+    );
+
+    if (errorMessage || (totalCatalogCount === 0 && this.lastConnection.checked && !this.lastConnection.connected)) {
+      ic.className = 'fas fa-plug-circle-xmark';
+      title.textContent = this.copy('Marketplace server unavailable');
+      desc.textContent =
+        errorMessage ||
+        this.copy(
+          'Could not reach any enabled marketplace source. Start the local server (npm run marketplace:start) or adjust the source URL in Sources.'
+        );
+      addBtn('Retry connection', 'btn btn-primary', () => this.refreshPlugins());
+      addBtn('Configure sources', 'btn btn-secondary', () => this.showConfiguration());
+      if (window.pluginManagementUI?.switchTab) {
+        addBtn('Import local ZIP', 'btn btn-secondary', () => window.pluginManagementUI.switchTab('available'));
+      }
+    } else if (hasActiveFilter) {
+      ic.className = 'fas fa-magnifying-glass';
+      title.textContent = this.copy('No plugins match your filters');
+      desc.textContent = this.copy('Try clearing your search query or switching back to All categories.');
+      addBtn('Reset filters', 'btn btn-primary', () => {
+        this.filters.type = 'all';
+        this.filters.verifiedOnly = false;
+        this.filters.source = 'all';
+        this.syncSourceFilterOptions();
+        for (const button of document.querySelectorAll('.pm-filter-pill')) {
+          button.setAttribute('aria-pressed', String(button.dataset.filter === 'all'));
+        }
+        this.clearSearch();
+      });
+    } else {
+      ic.className = 'fas fa-box-open';
+      title.textContent = this.copy('No plugins published yet');
+      desc.textContent = this.copy(
+        'The connected catalog has no published releases yet. You can submit a package or import a local ZIP directly.'
+      );
+      addBtn('Refresh', 'btn btn-primary', () => this.refreshPlugins());
+      addBtn('Submit plugin', 'btn btn-secondary', () => this.showSubmissionDialog());
+      if (window.pluginManagementUI?.switchTab) {
+        addBtn('Import local ZIP', 'btn btn-secondary', () => window.pluginManagementUI.switchTab('available'));
+      }
+    }
+
+    ic.setAttribute('aria-hidden', 'true');
+    iconWrap.append(ic);
+    box.append(iconWrap, title, desc, actions);
+    return box;
   }
 
   createMarketplaceCard(plugin) {
@@ -501,66 +415,161 @@ class PluginMarketplaceUI {
     card.className = 'plugin-center-market-card';
     card.dataset.pluginId = plugin.id;
     card.dataset.pluginStatus = info.status;
+
+    const top = document.createElement('div');
+    top.className = 'pm-card-top';
+
+    const iconWrap = document.createElement('div');
+    const typeKey = ['visualization', 'function', 'utility'].includes(plugin.type) ? plugin.type : 'function';
+    iconWrap.className = `pm-card-icon type-${typeKey}`;
+    const icon = document.createElement('i');
+    icon.className =
+      plugin.execution === 'data'
+        ? 'fas fa-palette'
+        : typeKey === 'visualization'
+          ? 'fas fa-chart-area'
+          : typeKey === 'utility'
+            ? 'fas fa-toolbox'
+            : 'fas fa-code';
+    icon.setAttribute('aria-hidden', 'true');
+    iconWrap.append(icon);
+
+    const headingBlock = document.createElement('div');
+    headingBlock.className = 'pm-card-heading-block';
+
+    const titleRow = document.createElement('div');
+    titleRow.className = 'pm-card-title-row';
+
     const heading = document.createElement('h4');
-    heading.textContent = `${plugin.name || plugin.id} v${plugin.version || 'Unknown'}`;
+    heading.textContent = plugin.name || plugin.id;
+
+    const versionBadge = document.createElement('span');
+    versionBadge.className = 'pm-version-badge';
+    versionBadge.textContent = `v${plugin.version || 'Unknown'}`;
+
+    titleRow.append(heading, versionBadge);
+
     const status = document.createElement('p');
     status.className = 'plugin-center-market-status';
-    status.textContent = `${info.label} · ${info.receiptLabel}${info.version ? ` · Local v${info.version}` : ''}`;
-    const sourceLabel = document.createElement('p');
-    sourceLabel.textContent = `Catalog source: ${source || 'Unknown'}${info.source ? ` · Local source: ${info.source}` : ''}`;
+    const statusChip = document.createElement('span');
+    statusChip.className = `pm-status-chip status-${info.status}`;
+    statusChip.textContent = info.label;
+    status.append(statusChip, document.createTextNode(` · ${info.receiptLabel}${info.version ? ` · Local v${info.version}` : ''}`));
+    if (plugin.downloadAvailable === false) {
+      status.append(document.createTextNode(' · ' + (plugin.unavailableReason || 'No verified archive')));
+    }
+
+    headingBlock.append(titleRow, status);
+    top.append(iconWrap, headingBlock);
+
     const description = document.createElement('p');
-    description.textContent = plugin.description || '';
-    sourceLabel.textContent += plugin.publisherId ? ' · Publisher (verified by marketplace): ' + plugin.publisherId : ' · Publisher unverified';
+    description.className = 'pm-card-desc';
+    description.textContent = plugin.description || this.copy('No description provided.');
+
+    const meta = document.createElement('div');
+    meta.className = 'pm-card-meta';
+
+    const addMetaChip = (iconClass, text, extraClass = '') => {
+      const chip = document.createElement('span');
+      chip.className = `pm-meta-chip${extraClass ? ' ' + extraClass : ''}`;
+      const ic = document.createElement('i');
+      ic.className = iconClass;
+      ic.setAttribute('aria-hidden', 'true');
+      chip.append(ic, document.createTextNode(text));
+      meta.append(chip);
+    };
+
+    addMetaChip('fas fa-server', `${source || 'Unknown'}${info.source && info.source !== source ? ` (Local: ${info.source})` : ''}`);
+    if (plugin.publisherId) {
+      addMetaChip('fas fa-shield-halved', `Publisher: ${plugin.publisherId}`, 'is-verified-publisher');
+    } else {
+      addMetaChip('fas fa-user', plugin.author || this.copy('Publisher unverified'));
+    }
+    if (plugin.execution === 'data') {
+      addMetaChip('fas fa-swatchbook', this.copy('Declarative preset'), 'is-data-plugin');
+    }
+
     const actions = document.createElement('div');
     actions.className = 'plugin-center-market-actions';
-    const add = (text, handler) => {
+    const addAction = (text, cls, iconClass, handler) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'btn btn-secondary';
-      button.textContent = text;
+      button.className = cls;
+      if (iconClass) {
+        const ic = document.createElement('i');
+        ic.className = iconClass;
+        ic.setAttribute('aria-hidden', 'true');
+        button.append(ic);
+      }
+      button.append(document.createTextNode(text));
       button.disabled = this.activeOperations?.has(plugin.id) || false;
       button.addEventListener('click', handler);
       actions.append(button);
     };
-    if (plugin.downloadAvailable === false)
-      {status.textContent += ' · ' + (plugin.unavailableReason || 'No verified archive');}
-    else if (info.needsUpdate) add(`Update to v${plugin.version}`, () => this.updatePlugin(plugin.id, plugin));
-    else if (!info.hasLocalRecord && source) add('Install package', () => this.installPlugin(plugin.id, plugin));
-    add('Details', () => this.showPluginDetailsModal(plugin));
-    card.append(heading, status, sourceLabel, description, actions);
+
+    if (plugin.downloadAvailable !== false) {
+      if (info.needsUpdate) {
+        addAction(`Update to v${plugin.version}`, 'btn btn-primary', 'fas fa-arrow-up', () =>
+          this.updatePlugin(plugin.id, plugin)
+        );
+      } else if (!info.hasLocalRecord && source) {
+        addAction('Install package', 'btn btn-primary', 'fas fa-download', () => this.installPlugin(plugin.id, plugin));
+      }
+    }
+    addAction('Details', 'btn btn-secondary', 'fas fa-circle-info', () => this.showPluginDetailsModal(plugin));
+
+    card.append(top, description, meta, actions);
     return card;
   }
 
   async checkConnectionStatus() {
-    const statusElement = document.getElementById('connection-status');
-    if (!statusElement || !this.config) return;
+    const pill = document.getElementById('connection-status');
+    if (!pill || !this.config) return;
+
+    const label = pill.querySelector('.pm-connection-label') || pill;
+    pill.classList.remove('is-connected', 'is-disconnected');
+    pill.classList.add('is-checking');
+    label.textContent = this.copy('Checking connection…');
 
     try {
       const sources = this.config.getEnabledSources();
-      let connected = false;
+      let connectedSource = null;
+      let latencyMs = null;
 
       for (const source of sources) {
         const result = await this.config.testSource(source);
         if (result.success) {
-          connected = true;
+          connectedSource = source;
+          latencyMs = result.responseTime;
           break;
         }
       }
 
-      statusElement.textContent = connected ? '🟢 Connected' : '🔴 Disconnected';
-      statusElement.style.color = connected ? '#4CAF50' : '#f44336';
-    } catch (error) {
-      statusElement.textContent = '🔴 Error';
-      statusElement.style.color = '#f44336';
+      pill.classList.remove('is-checking');
+      if (connectedSource) {
+        this.lastConnection = { checked: true, connected: true, detail: connectedSource.url };
+        pill.classList.add('is-connected');
+        const host = (() => {
+          try {
+            return new URL(connectedSource.url).host;
+          } catch {
+            return connectedSource.id;
+          }
+        })();
+        label.textContent = `${this.copy('Connected')} · ${host}${typeof latencyMs === 'number' ? ` (${latencyMs}ms)` : ''}`;
+      } else {
+        this.lastConnection = { checked: true, connected: false, detail: '' };
+        pill.classList.add('is-disconnected');
+        label.textContent = this.copy('Disconnected');
+      }
+    } catch {
+      this.lastConnection = { checked: true, connected: false, detail: '' };
+      pill.classList.remove('is-checking');
+      pill.classList.add('is-disconnected');
+      label.textContent = this.copy('Disconnected');
     }
   }
 
-  /**
-   * Get plugin installation information
-   * @param {string} pluginId - Plugin identifier
-   * @param {string} marketVersion - Marketplace version for comparison (optional)
-   * @returns {Object} Installation info {isInstalled, version, needsUpdate}
-   */
   getPluginInstallInfo(pluginId, marketVersion = null, catalogSource = null) {
     const manager = this.marketplace?.pluginManager;
     const receipt = this.marketplace?.installedPlugins?.get(pluginId);
@@ -613,21 +622,11 @@ class PluginMarketplaceUI {
     };
   }
 
-  /**
-   * Compare versions to check if update is needed
-   * @param {string} installedVersion - Currently installed version
-   * @param {string} marketVersion - Available marketplace version
-   * @returns {boolean} True if marketplace version is newer
-   */
   compareVersions(installedVersion, marketVersion) {
     if (!installedVersion || !marketVersion) return false;
-
     return this.marketplace.compareVersions(marketVersion, installedVersion) > 0;
   }
 
-  /**
-   * Update an installed plugin to the latest version
-   */
   reviewDependencies(plan) {
     return (
       plan.length <= 1 ||
@@ -675,90 +674,15 @@ class PluginMarketplaceUI {
             ? `${pluginId}: already up to date`
             : `${pluginId}: package updated to v${current.version}; runtime status ${current.label}`;
       }
+      window.pluginManagementUI?.refreshPluginLists?.();
     } catch (error) {
       if (status) status.textContent = `Update failed: ${error.message}`;
     } finally {
       this.activeOperations.delete(pluginId);
-      // Refresh the buttons without overwriting the outcome.
       const outcome = status?.textContent;
       await this.loadPluginList();
       if (status && outcome) status.textContent = outcome;
     }
-  }
-
-  formatFileSize(bytes) {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  }
-
-  /**
-   * Execute search based on search input
-   */
-  async searchPlugins() {
-    const searchInput = document.getElementById('plugin-search');
-    if (searchInput) {
-      const newQuery = searchInput.value.trim();
-
-      // Only reload if query actually changed
-      if (newQuery !== this.searchQuery) {
-        this.searchQuery = newQuery;
-        console.log(`🔍 Searching for: "${this.searchQuery || '(all plugins)'}"`);
-
-        // Show/hide clear button
-        const clearBtn = document.getElementById('clear-search-btn');
-        if (clearBtn) {
-          clearBtn.style.display = this.searchQuery ? 'inline-block' : 'none';
-        }
-
-        await this.loadPluginList();
-      } else {
-        console.log('🔍 Search query unchanged, skipping reload');
-      }
-    }
-  }
-
-  /**
-   * Clear search and show all plugins
-   */
-  async clearSearch() {
-    console.log('✖️ Clearing search query');
-
-    const searchInput = document.getElementById('plugin-search');
-    if (searchInput) {
-      searchInput.value = '';
-    }
-
-    this.searchQuery = '';
-
-    // Hide clear button
-    const clearBtn = document.getElementById('clear-search-btn');
-    if (clearBtn) {
-      clearBtn.style.display = 'none';
-    }
-
-    await this.loadPluginList();
-  }
-
-  /**
-   * Refresh plugin list (clears cache and reloads)
-   */
-  async refreshPlugins() {
-    console.log('🔄 Refreshing plugin list (clearing cache)...');
-
-    // Clear search cache in marketplace
-    if (this.marketplace && this.marketplace.searchCache) {
-      this.marketplace.searchCache.clear();
-      console.log('✅ Search cache cleared');
-    }
-
-    // Reload the current view (with or without search query)
-    await this.loadPluginList();
-    await this.checkConnectionStatus();
-
-    console.log('✅ Plugin list refreshed');
   }
 
   async installPlugin(pluginId, selected) {
@@ -793,6 +717,7 @@ class PluginMarketplaceUI {
         throw new Error('Verified installation receipt unavailable');
       }
       if (status) status.textContent = `${pluginId}: package installed; runtime status ${current.label}`;
+      window.pluginManagementUI?.refreshPluginLists?.();
     } catch (error) {
       if (status) status.textContent = `Installation failed: ${error.message}`;
     } finally {
@@ -803,151 +728,85 @@ class PluginMarketplaceUI {
     }
   }
 
-  async viewPluginDetails(pluginId) {
-    try {
-      console.log(`📋 Fetching details for plugin: ${pluginId}`);
-
-      let pluginData = null;
-      let source = 'unknown';
-
-      // PRIORITY 1: Check plugin manager registry FIRST (for installed plugins)
-      // This is the most reliable source for installed plugins
-      if (this.marketplace && this.marketplace.pluginManager) {
-        const registry = this.marketplace.pluginManager.pluginRegistry;
-        console.log('🔍 Checking plugin manager registry...', {
-          hasRegistry: !!registry,
-          hasVisualization: !!registry?.visualization,
-          hasFunction: !!registry?.function,
-          vizSize: registry?.visualization?.size || 0,
-          funcSize: registry?.function?.size || 0,
-        });
-
-        if (registry) {
-          const vizPlugin = registry.visualization?.get(pluginId);
-          const funcPlugin = registry.function?.get(pluginId);
-          pluginData = vizPlugin || funcPlugin;
-
-          if (pluginData) {
-            source = 'plugin-manager-registry';
-            console.log(`✅ Found plugin in ${vizPlugin ? 'visualization' : 'function'} registry:`, {
-              id: pluginData.id,
-              name: pluginData.name,
-              version: pluginData.version,
-              hasExecutor: !!pluginData.executor,
-              hasCommands: !!pluginData.contributes?.commands,
-            });
-          }
-        }
-      }
-
-      // PRIORITY 2: Check installed plugins map (marketplace's installed registry)
-      if (!pluginData && this.marketplace && this.marketplace.installedPlugins) {
-        console.log('🔍 Checking marketplace installed plugins...', {
-          hasInstalledPlugins: !!this.marketplace.installedPlugins,
-          installedCount: this.marketplace.installedPlugins?.size || 0,
-          installedIds: this.marketplace.installedPlugins ? Array.from(this.marketplace.installedPlugins.keys()) : [],
-        });
-
-        if (this.marketplace.installedPlugins.has(pluginId)) {
-          const installed = this.marketplace.installedPlugins.get(pluginId);
-          pluginData = installed.manifest || installed;
-          source = 'marketplace-installed';
-          console.log('✅ Found plugin in marketplace installed registry:', pluginData);
-        }
-      }
-
-      // PRIORITY 3: Search marketplace API (for available but not installed plugins)
-      if (!pluginData && this.marketplace) {
-        console.log('🔍 Searching marketplace API...');
-        try {
-          const searchResults = await this.marketplace.searchPlugins(pluginId);
-          console.log('📡 Marketplace search results:', {
-            resultCount: searchResults?.length || 0,
-            results: searchResults,
-          });
-
-          if (searchResults && searchResults.length > 0) {
-            pluginData = searchResults.find(p => p.id === pluginId);
-            if (pluginData) {
-              source = 'marketplace-api';
-              console.log('✅ Found plugin via marketplace API:', pluginData);
-            }
-          }
-        } catch (searchError) {
-          console.warn('⚠️ Marketplace API search failed:', searchError);
-        }
-      }
-
-      // Final check: If still not found, log comprehensive debug info
-      if (!pluginData) {
-        console.error(`❌ Plugin ${pluginId} not found in any source`);
-        console.error('🔍 Debug info:', {
-          hasMarketplace: !!this.marketplace,
-          hasPluginManager: !!this.marketplace?.pluginManager,
-          hasRegistry: !!this.marketplace?.pluginManager?.pluginRegistry,
-          vizPlugins: this.marketplace?.pluginManager?.pluginRegistry?.visualization
-            ? Array.from(this.marketplace.pluginManager.pluginRegistry.visualization.keys())
-            : [],
-          funcPlugins: this.marketplace?.pluginManager?.pluginRegistry?.function
-            ? Array.from(this.marketplace.pluginManager.pluginRegistry.function.keys())
-            : [],
-          installedPlugins: this.marketplace?.installedPlugins
-            ? Array.from(this.marketplace.installedPlugins.keys())
-            : [],
-        });
-
-        alert(`❌ Plugin "${pluginId}" not found
-
-The plugin may not be properly registered. Debug info has been logged to console.
-
-Try:
-1. Refresh the plugin list
-2. Restart the application
-3. Check if the marketplace server is running`);
-        return;
-      }
-
-      console.log(`✅ Plugin data loaded from: ${source}`);
-
-      // Show details modal
-      this.showPluginDetailsModal(pluginData);
-    } catch (error) {
-      console.error('❌ Failed to fetch plugin details:', error);
-      console.error('❌ Error stack:', error.stack);
-      alert(
-        `Failed to load plugin details: ${error.message}\n\nPlease check the console for detailed error information.`
-      );
+  async searchPlugins() {
+    const searchInput = document.getElementById('plugin-search');
+    if (!searchInput) return;
+    const newQuery = searchInput.value.trim();
+    const clearBtn = document.getElementById('clear-search-btn');
+    if (clearBtn) clearBtn.hidden = !newQuery;
+    if (newQuery !== this.searchQuery) {
+      this.searchQuery = newQuery;
+      await this.loadPluginList();
     }
+  }
+
+  async clearSearch() {
+    const searchInput = document.getElementById('plugin-search');
+    if (searchInput) searchInput.value = '';
+    const clearBtn = document.getElementById('clear-search-btn');
+    if (clearBtn) clearBtn.hidden = true;
+    this.searchQuery = '';
+    await this.loadPluginList();
+  }
+
+  async refreshPlugins() {
+    if (this.marketplace?.searchCache) this.marketplace.searchCache.clear();
+    if (this.marketplace?.loadMarketplaceSources) {
+      this.marketplace.marketplaceSources.clear();
+      await this.marketplace.loadMarketplaceSources();
+    }
+    this.syncSourceFilterOptions();
+    await this.checkConnectionStatus();
+    await this.loadPluginList();
   }
 
   showPluginDetailsModal(plugin) {
     document.getElementById('plugin-details-modal')?.remove();
-    const detailsModal = document.createElement('div');
-    detailsModal.id = 'plugin-details-modal';
-    detailsModal.className = 'details-modal-backdrop';
+    const backdrop = document.createElement('div');
+    backdrop.id = 'plugin-details-modal';
+    backdrop.className = 'details-modal-backdrop';
+
     const content = document.createElement('div');
     content.className = 'details-modal-content';
     content.setAttribute('role', 'dialog');
     content.setAttribute('aria-modal', 'true');
+
     const header = document.createElement('div');
     header.className = 'details-header';
     const title = document.createElement('h2');
     title.textContent = plugin.name || plugin.id;
     const close = document.createElement('button');
+    close.type = 'button';
     close.className = 'details-close-btn';
     close.textContent = '×';
-    close.setAttribute('aria-label', 'Close');
-    close.addEventListener('click', () => detailsModal.remove());
+    close.setAttribute('aria-label', this.copy('Close'));
+    const dismiss = () => {
+      document.removeEventListener('keydown', onKey);
+      backdrop.remove();
+    };
+    const onKey = event => {
+      if (event.key === 'Escape') dismiss();
+    };
+    document.addEventListener('keydown', onKey);
+    close.addEventListener('click', dismiss);
     header.append(title, close);
+
     const body = document.createElement('div');
     body.className = 'details-body';
     const info = this.getPluginInstallInfo(plugin.id);
-    const description = document.createElement('p');
-    description.textContent = plugin.description || '';
+
+    if (plugin.description) {
+      const description = document.createElement('p');
+      description.style.margin = '0';
+      description.textContent = plugin.description;
+      body.append(description);
+    }
+
     const evidence = document.createElement('dl');
+    evidence.className = 'pm-details-grid';
     const add = (label, value) => {
       const dt = document.createElement('dt');
-      dt.textContent = label;
+      dt.textContent = this.copy(label);
       const dd = document.createElement('dd');
       dd.textContent = String(value ?? 'Not recorded');
       evidence.append(dt, dd);
@@ -955,6 +814,8 @@ Try:
     add('Plugin ID', plugin.id);
     add('Catalog version', plugin.version);
     add('Catalog source', plugin.source?.id || plugin.source);
+    add('Publisher', plugin.publisherId || 'Unverified');
+    add('Execution mode', plugin.execution || 'metadata');
     add('Local version', info.version);
     add('Local source', info.source);
     add('Runtime status', info.label);
@@ -962,394 +823,54 @@ Try:
     add('Last verification outcome', info.receipt?.verificationStatus);
     add('Package SHA-256 (stored)', info.receipt?.packageSha256);
     add('Installed SHA-256 (stored)', info.receipt?.installedSha256);
-    const note = document.createElement('p');
-    note.textContent = 'Catalog entries and stored receipts do not prove execution readiness or a fresh disk audit.';
-    body.append(description, evidence, note);
+
+    const note = document.createElement('div');
+    note.className = 'pm-boundary-note';
+    const noteIcon = document.createElement('i');
+    noteIcon.className = 'fas fa-circle-info';
+    noteIcon.setAttribute('aria-hidden', 'true');
+    const noteText = document.createElement('span');
+    noteText.textContent = this.copy(
+      'Catalog entries and stored receipts do not prove execution readiness or a fresh disk audit.'
+    );
+    note.append(noteIcon, noteText);
+
+    body.append(evidence, note);
     content.append(header, body);
-    detailsModal.append(content);
-    detailsModal.addEventListener('click', event => {
-      if (event.target === detailsModal) detailsModal.remove();
+    backdrop.append(content);
+    backdrop.addEventListener('click', event => {
+      if (event.target === backdrop) dismiss();
     });
-    this.addDetailsModalStyles();
-    document.body.append(detailsModal);
+    document.body.append(backdrop);
     close.focus();
   }
 
-  extractCommandsInfo(plugin) {
-    const commands = [];
-
-    // Extract from contributes.commands
-    if (plugin.contributes && plugin.contributes.commands) {
-      commands.push(...plugin.contributes.commands);
-    }
-
-    // Extract from _commandHandlers if available (runtime data)
-    if (plugin._commandHandlers && plugin._commandHandlers.size > 0) {
-      for (const [commandId] of plugin._commandHandlers) {
-        // Check if already in commands array
-        if (!commands.find(cmd => cmd.command === commandId)) {
-          commands.push({
-            command: commandId,
-            title: commandId.split('.').pop(),
-            description: 'Runtime registered command',
-          });
-        }
-      }
-    }
-
-    return commands;
-  }
-
-  addDetailsModalStyles() {
-    if (document.getElementById('plugin-details-modal-styles')) return;
-
-    const styles = document.createElement('style');
-    styles.id = 'plugin-details-modal-styles';
-    styles.textContent = `
-            .details-modal-backdrop {
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                background: rgba(0, 0, 0, 0.6);
-                z-index: 10001;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                animation: fadeIn 0.2s ease;
-            }
-            
-            @keyframes fadeIn {
-                from { opacity: 0; }
-                to { opacity: 1; }
-            }
-            
-            .details-modal-content {
-                background: white;
-                border-radius: 12px;
-                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-                width: 800px;
-                max-width: 90vw;
-                max-height: 90vh;
-                display: flex;
-                flex-direction: column;
-                animation: slideUp 0.3s ease;
-            }
-            
-            @keyframes slideUp {
-                from { transform: translateY(20px); opacity: 0; }
-                to { transform: translateY(0); opacity: 1; }
-            }
-            
-            .details-header {
-                background: linear-gradient(135deg, #2196F3, #1976D2);
-                color: white;
-                padding: 20px 25px;
-                border-radius: 12px 12px 0 0;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-            }
-            
-            .details-header h2 {
-                margin: 0;
-                font-size: 22px;
-                font-weight: 600;
-            }
-            
-            .details-close-btn {
-                background: rgba(255, 255, 255, 0.2);
-                border: none;
-                color: white;
-                font-size: 28px;
-                width: 40px;
-                height: 40px;
-                border-radius: 50%;
-                cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                transition: all 0.2s ease;
-                line-height: 1;
-            }
-            
-            .details-close-btn:hover {
-                background: rgba(255, 255, 255, 0.3);
-                transform: scale(1.1);
-            }
-            
-            .details-body {
-                padding: 25px;
-                overflow-y: auto;
-                flex: 1;
-                min-height: 0;
-            }
-            
-            .details-section {
-                margin-bottom: 25px;
-                padding-bottom: 20px;
-                border-bottom: 1px solid #e0e0e0;
-            }
-            
-            .details-section:last-child {
-                border-bottom: none;
-                margin-bottom: 0;
-            }
-            
-            .details-section h3 {
-                margin: 0 0 15px 0;
-                font-size: 16px;
-                font-weight: 600;
-                color: #333;
-            }
-            
-            .info-grid {
-                display: grid;
-                grid-template-columns: 1fr 1fr;
-                gap: 12px;
-            }
-            
-            .info-item {
-                display: flex;
-                align-items: baseline;
-                gap: 8px;
-            }
-            
-            .info-label {
-                font-weight: 600;
-                color: #666;
-                min-width: 80px;
-            }
-            
-            .info-value {
-                color: #333;
-            }
-            
-            .info-link {
-                color: #2196F3;
-                text-decoration: none;
-                word-break: break-all;
-            }
-            
-            .info-link:hover {
-                text-decoration: underline;
-            }
-            
-            .badge {
-                display: inline-block;
-                padding: 4px 12px;
-                border-radius: 12px;
-                font-size: 12px;
-                font-weight: 500;
-            }
-            
-            .category-badge {
-                background: #e3f2fd;
-                color: #1976d2;
-            }
-            
-            .type-badge {
-                background: #f3e5f5;
-                color: #7b1fa2;
-            }
-            
-            .description-text {
-                margin: 0;
-                color: #555;
-                line-height: 1.6;
-            }
-            
-            .commands-list {
-                display: flex;
-                flex-direction: column;
-                gap: 12px;
-            }
-            
-            .command-item {
-                background: #f8f9fa;
-                border: 1px solid #e0e0e0;
-                border-radius: 6px;
-                padding: 12px;
-            }
-            
-            .command-header {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                margin-bottom: 6px;
-            }
-            
-            .command-id {
-                background: #263238;
-                color: #4CAF50;
-                padding: 4px 8px;
-                border-radius: 4px;
-                font-size: 13px;
-                font-family: 'Monaco', 'Menlo', monospace;
-            }
-            
-            .command-title {
-                color: #666;
-                font-size: 14px;
-                font-weight: 500;
-            }
-            
-            .command-description {
-                margin: 0;
-                color: #777;
-                font-size: 13px;
-                line-height: 1.5;
-            }
-            
-            .tags-container {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 8px;
-            }
-            
-            .tag {
-                display: inline-block;
-                padding: 6px 12px;
-                border-radius: 14px;
-                font-size: 12px;
-                font-weight: 500;
-            }
-            
-            .datatype-tag {
-                background: #e8f5e9;
-                color: #2e7d32;
-            }
-            
-            .keyword-tag {
-                background: #fff3e0;
-                color: #ef6c00;
-            }
-            
-            .general-tag {
-                background: #e3f2fd;
-                color: #1976d2;
-            }
-            
-            .dependencies-list {
-                margin: 0;
-                padding-left: 20px;
-            }
-            
-            .dependencies-list li {
-                margin-bottom: 8px;
-                color: #555;
-            }
-            
-            .dependencies-list code {
-                background: #f5f5f5;
-                padding: 2px 6px;
-                border-radius: 3px;
-                font-size: 13px;
-            }
-            
-            .details-footer {
-                background: #f8f9fa;
-                padding: 15px 25px;
-                border-top: 1px solid #e0e0e0;
-                border-radius: 0 0 12px 12px;
-                display: flex;
-                justify-content: flex-end;
-                gap: 10px;
-            }
-            
-            .details-btn {
-                padding: 10px 24px;
-                border: none;
-                border-radius: 6px;
-                font-size: 14px;
-                font-weight: 500;
-                cursor: pointer;
-                transition: all 0.2s ease;
-            }
-            
-            .btn-secondary {
-                background: #6c757d;
-                color: white;
-            }
-            
-            .btn-secondary:hover {
-                background: #5a6268;
-                transform: translateY(-1px);
-            }
-            
-            /* Scrollbar styling */
-            .details-body::-webkit-scrollbar {
-                width: 8px;
-            }
-            
-            .details-body::-webkit-scrollbar-track {
-                background: #f1f1f1;
-                border-radius: 4px;
-            }
-            
-            .details-body::-webkit-scrollbar-thumb {
-                background: #c1c1c1;
-                border-radius: 4px;
-            }
-            
-            .details-body::-webkit-scrollbar-thumb:hover {
-                background: #a8a8a8;
-            }
-        `;
-
-    document.head.appendChild(styles);
-  }
-
   showConfiguration() {
-    if (this.config) {
-      this.config.showConfiguration();
-    } else {
-      alert('Configuration not available. Please ensure PluginMarketplaceConfig is loaded.');
-    }
+    if (!this.config) return;
+    this.config.showConfiguration({
+      onSaved: () => this.refreshPlugins(),
+    });
   }
 
   showSubmissionDialog() {
-    if (this.submissionUI) {
-      this.submissionUI.showSubmissionDialog();
-    } else {
-      alert('Submission feature not available. Please ensure PluginSubmissionUI is loaded.');
-    }
+    if (!this.submissionUI) return;
+    this.submissionUI.showSubmissionDialog();
   }
 
-  /**
-   * Close marketplace
-   */
   closeMarketplace() {
-    const window = document.getElementById('plugin-marketplace-window');
-    if (window) {
-      window.remove();
-    }
+    const standalone = document.getElementById('plugin-marketplace-window');
+    if (standalone) standalone.remove();
     this.isOpen = false;
-    console.log('🛒 Plugin Marketplace closed');
   }
 
-  /**
-   * Focus marketplace window if already open
-   */
   focusMarketplaceWindow() {
-    const window = document.getElementById('plugin-marketplace-window');
-    if (window) {
-      window.style.zIndex = '10000';
-      // Add a subtle animation to indicate focus
-      const content = window.querySelector('.marketplace-content');
-      if (content) {
-        content.style.animation = 'marketplace-focus 0.3s ease';
-        setTimeout(() => {
-          content.style.animation = '';
-        }, 300);
-      }
-    }
+    const standalone = document.getElementById('plugin-marketplace-window');
+    if (standalone) standalone.style.zIndex = '10025';
   }
 }
 
-if (typeof window !== 'undefined') {
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = PluginMarketplaceUI;
+} else if (typeof window !== 'undefined') {
   window.PluginMarketplaceUI = PluginMarketplaceUI;
 }
-
-if (typeof module !== 'undefined' && module.exports) module.exports = PluginMarketplaceUI;
