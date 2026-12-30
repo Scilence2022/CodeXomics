@@ -452,3 +452,214 @@ test('Approved palette releases install, pin, update and restore across windows'
     await fs.rm(profile, { recursive: true, force: true });
   }
 });
+
+test('Projects coexist on distinct plugin versions and restore complete environments atomically', async () => {
+  test.setTimeout(120_000);
+  const { startServer, token } = require('../helpers/marketplace-server.cjs');
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cx-proj-coexist-'));
+  const desktop = await pluginDesktop(profile);
+  const baseManifest = require('../../examples/plugins/feature-colors/plugin.json');
+  const { id } = baseManifest;
+  let server;
+  try {
+    const keyFile = path.join(profile, 'test-key.pem');
+    const config = path.join(profile, 'publishers.json');
+    const { privateKey, publicKey } = require('node:crypto').generateKeyPairSync('ed25519');
+    await fs.writeFile(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+    const trust = JSON.stringify({
+      fixture: { publicKey: publicKey.export({ type: 'spki', format: 'pem' }), plugins: [id] },
+    });
+    await fs.writeFile(config, trust);
+    await fs.writeFile(
+      path.join(profile, 'projects.json'),
+      JSON.stringify({
+        projects: {
+          alpha: { id: 'alpha', name: 'Project Alpha', files: [], folders: [], metadata: {} },
+          beta: { id: 'beta', name: 'Project Beta', files: [], folders: [], metadata: {} },
+        },
+      })
+    );
+    server = await startServer(path.join(profile, 'market'), config);
+    const { endpoint } = server;
+    await fs.mkdir(path.join(profile, 'config'), { recursive: true });
+    await fs.writeFile(
+      path.join(profile, 'config', 'marketplace-settings.json'),
+      JSON.stringify({ sources: [{ id: 'fixture', url: endpoint, enabled: true, priority: 0 }] })
+    );
+
+    const publish = async (version, fillHex) => {
+      const release = structuredClone(baseManifest);
+      release.version = version;
+      release.contributes.trackPresets[0].light.fill = fillHex;
+      release.contributes.trackPresets[0].dark.fill = fillHex;
+      const zip = new (require('adm-zip'))();
+      zip.addFile('plugin.json', Buffer.from(JSON.stringify(release)));
+      const bytes = zip.toBuffer();
+      const archive = path.join(profile, `release-${version}.zip`);
+      await fs.writeFile(archive, bytes);
+      const { stdout } = await require('node:util').promisify(require('node:child_process').execFile)(
+        process.execPath,
+        ['scripts/publish-plugin.js', endpoint, 'fixture', keyFile, archive]
+      );
+      const result = JSON.parse(stdout);
+      const approval = await fetch(endpoint + '/submissions/' + result.submissionId + '/approve', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sha256: require('node:crypto').createHash('sha256').update(bytes).digest('hex') }),
+      });
+      expect(approval.status, await approval.text()).toBe(200);
+    };
+
+    await publish('1.0.0', '#1144AA');
+    const view = await desktop.launch();
+    await view.evaluate(
+      async ({ id, endpoint }) => {
+        const market = window.pluginManagerV2.marketplace;
+        market.marketplaceSources.set('fixture', {
+          id: 'fixture',
+          url: endpoint,
+          enabled: true,
+          priority: 1,
+          plugins: new Map(),
+        });
+        const plugin = await market.findPluginInSource('fixture', id);
+        await market.installPlugin(id, { plugin, reviewPlan: () => true });
+      },
+      { id, endpoint }
+    );
+    await expect.poll(() => desktop.primary.evaluate(key => window.pluginManagerV2.getPlugin(key)?.version, id)).toBe('1.0.0');
+
+    // Open Project Manager and lock alpha to 1.0.0
+    await desktop.app.evaluate(({ Menu, BrowserWindow }) => {
+      const group = Menu.getApplicationMenu().items.find(item => item.label === 'Project');
+      const item = group.submenu.items.find(entry => entry.label === 'Project Manager');
+      item.click(item, BrowserWindow.getFocusedWindow(), {});
+    });
+    let manager;
+    await expect
+      .poll(() => {
+        manager = desktop.app.windows().find(page => page.url().includes('/project-manager.html'));
+        return Boolean(manager);
+      })
+      .toBe(true);
+    await manager.locator('[data-project-id="alpha"]').first().waitFor();
+    await manager.evaluate(() => projectManagerWindow.selectProject('alpha'));
+    const openLocks = () => manager.locator('[data-resource="pluginLocks"]').click();
+    const dialog = manager.locator('#projectPluginDialog');
+    await openLocks();
+    await dialog.locator('select').selectOption('local');
+    await dialog.locator('.btn-primary').click();
+    await expect(dialog).not.toBeVisible();
+
+    // Publish 1.1.0, upgrade global profile to 1.1.0, and lock beta to 1.1.0
+    await publish('1.1.0', '#CC5500');
+    await view.evaluate(async id => {
+      const market = window.pluginManagerV2.marketplace;
+      const reviewed = await market.findPluginInSource('fixture', id);
+      await market.updateManager.updatePlugin(id, { reviewed, reviewPlan: () => true });
+    }, id);
+    await expect.poll(() => desktop.primary.evaluate(key => window.pluginManagerV2.getPlugin(key)?.version, id)).toBe('1.1.0');
+
+    await manager.evaluate(() => projectManagerWindow.selectProject('beta'));
+    await openLocks();
+    await dialog.locator('select').selectOption('local');
+    await dialog.locator('.btn-primary').click();
+    await expect(dialog).not.toBeVisible();
+
+    // Uninstall from global profile AND remove vaulted files to verify genuine marketplace one-click restore!
+    await view.evaluate(async id => {
+      window.confirm = () => true;
+      await window.pluginManagementUI.uninstallPlugin(id, 'visualization');
+    }, id);
+    await expect
+      .poll(() => desktop.primary.evaluate(key => window.pluginManagerV2.getPluginStatus(key), id))
+      .toBe('missing');
+    await fs.rm(path.join(profile, 'plugin-versions'), { recursive: true, force: true });
+
+    // One-click restore alpha (1.0.0) and beta (1.1.0)
+    await manager.evaluate(() => projectManagerWindow.selectProject('alpha'));
+    await openLocks();
+    await expect(dialog).toContainText('Missing or unverified');
+    await dialog.locator('[data-action="restore-environment"]').click();
+    await expect(dialog).toContainText('Project plugin environment restored.');
+    await expect(dialog).toContainText('Isolated ready');
+    await dialog.locator('.btn').first().click();
+
+    await manager.evaluate(() => projectManagerWindow.selectProject('beta'));
+    await openLocks();
+    await dialog.locator('[data-action="restore-environment"]').click();
+    await expect(dialog).toContainText('Project plugin environment restored.');
+    await expect(dialog).toContainText('Isolated ready');
+    await dialog.locator('.btn').first().click();
+
+    // Verify failed restore preserves alpha's working 1.0.0 environment atomically
+    const failedRestore = await manager.evaluate(async () => {
+      const alpha = projectManagerWindow.projects.get('alpha');
+      return window.electronAPI.restoreProjectPluginEnvironment({
+        projectId: 'alpha',
+        locks: [
+          ...alpha.pluginLocks,
+          {
+            id: 'missing-pkg',
+            version: '9.9.9',
+            source: 'fixture',
+            sourceHash: alpha.pluginLocks[0].sourceHash,
+            publisherId: 'fixture',
+            packageSha256: 'a'.repeat(64),
+          },
+        ],
+      });
+    });
+    expect(failedRestore.success).toBe(false);
+    expect(failedRestore.error).toMatch(/missing-pkg@9\.9\.9/);
+
+    // Verify simultaneous multi-version coexistence in Genome Browser across two views
+    await expect
+      .poll(() =>
+        desktop.primary.evaluate(() => {
+          const tp = window.pluginManagerV2.trackPresets;
+          return {
+            globalCount: window.pluginManagerV2.marketplace.installedPlugins.size,
+            alphaVer: tp.forProject('alpha')?.packages?.[0]?.version || null,
+            betaVer: tp.forProject('beta')?.packages?.[0]?.version || null,
+          };
+        })
+      )
+      .toEqual({ globalCount: 0, alphaVer: '1.0.0', betaVer: '1.1.0' });
+
+    const rendered = await desktop.primary.evaluate(() => {
+      const tp = window.pluginManagerV2.trackPresets;
+      const vAlpha = {};
+      const vBeta = {};
+      tp.setViewProject('alpha', vAlpha);
+      tp.setViewProject('beta', vBeta);
+      const [alphaKey] = tp.presetsForView(vAlpha).keys();
+      const [betaKey] = tp.presetsForView(vBeta).keys();
+      return {
+        alphaFill: tp.presetsForView(vAlpha).get(alphaKey).light.fill,
+        betaFill: tp.presetsForView(vBeta).get(betaKey).light.fill,
+      };
+    });
+    expect(rendered).toEqual({ alphaFill: '#1144AA', betaFill: '#CC5500' });
+
+    // Both project environments survive a complete app restart with 0 global plugins
+    await desktop.close();
+    await desktop.launch();
+    await expect
+      .poll(() =>
+        desktop.primary.evaluate(() => {
+          const tp = window.pluginManagerV2.trackPresets;
+          return {
+            globalCount: window.pluginManagerV2.marketplace.installedPlugins.size,
+            alphaVer: tp.forProject('alpha')?.packages?.[0]?.version || null,
+            betaVer: tp.forProject('beta')?.packages?.[0]?.version || null,
+          };
+        })
+      )
+      .toEqual({ globalCount: 0, alphaVer: '1.0.0', betaVer: '1.1.0' });
+  } finally {
+    server?.child.kill();
+    await desktop.close();
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+});

@@ -3208,3 +3208,15 @@ dialog::backdrop {
 #projectPluginDialog small {
   color: var(--pm-text-secondary);
 }
+#projectPluginDialog small.plugin-env-ready {
+  color: var(--pm-success, #16a34a);
+}
+#projectPluginDialog small.plugin-env-pending {
+  color: var(--pm-warning, #d97706);
+}
+#projectPluginDialog .modal-footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}

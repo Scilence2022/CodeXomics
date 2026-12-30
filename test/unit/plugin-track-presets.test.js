@@ -75,3 +75,119 @@ it('uses type overrides in both themes and rejects unknown selectors and malform
     expect(() => inspect(copy)).toThrow(/byType/);
   }
 });
+
+it('coexists distinct plugin versions simultaneously across project-bound and global views', () => {
+  const sample = require('../../examples/plugins/feature-colors/plugin.json');
+  const buildManifest = (version, fillHex) => {
+    const copy = structuredClone(sample);
+    copy.version = version;
+    copy.contributes.trackPresets[0].light.fill = fillHex;
+    copy.contributes.trackPresets[0].dark.fill = fillHex;
+    return copy;
+  };
+  const m1 = buildManifest('1.0.0', '#1144aa');
+  const m2 = buildManifest('1.1.0', '#cc5500');
+  const m3 = buildManifest('1.2.0', '#16a34a');
+
+  const viewAlpha = {};
+  const viewBeta = {};
+  const viewGlobal = {};
+  const viewManager = {
+    activeViewId: 'alpha',
+    views: new Map([
+      ['alpha', viewAlpha],
+      ['beta', viewBeta],
+      ['global', viewGlobal],
+    ]),
+  };
+  const receiptGlobal = { version: '1.2.0', verificationStatus: 'verified', installedSha256: '3'.repeat(64) };
+  const presets = new Presets({
+    on: () => vi.fn(),
+    app: { viewManager },
+    marketplace: { installedPlugins: new Map([[sample.id, receiptGlobal]]) },
+    getPlugin: () => ({ ...m3, codeExecutionBlocked: true }),
+  });
+
+  presets.applyEnvironmentsSnapshot({
+    revision: 1,
+    projects: {
+      alpha: {
+        projectId: 'alpha',
+        packages: [
+          {
+            id: sample.id,
+            version: '1.0.0',
+            installedSha256: '1'.repeat(64),
+            packageSha256: 'a'.repeat(64),
+            execution: 'data',
+            codeExecutionBlocked: true,
+            manifest: m1,
+          },
+        ],
+      },
+      beta: {
+        projectId: 'beta',
+        packages: [
+          {
+            id: sample.id,
+            version: '1.1.0',
+            installedSha256: '2'.repeat(64),
+            packageSha256: 'b'.repeat(64),
+            execution: 'data',
+            codeExecutionBlocked: true,
+            manifest: m2,
+          },
+        ],
+      },
+    },
+  });
+
+  presets.setViewProject('alpha', viewAlpha);
+  presets.setViewProject('beta', viewBeta);
+
+  const feature = { type: 'gene', qualifiers: { color: '#999999' } };
+  viewManager.activeViewId = 'alpha';
+  const [alphaKey] = presets.items.keys();
+  expect(presets.items.get(alphaKey).version).toBe('1.0.0');
+  presets.selections.set(viewAlpha, alphaKey);
+  expect(Shapes.trackPaint(feature, null, presets.palette()).fill).toBe('#1144aa');
+
+  viewManager.activeViewId = 'beta';
+  const [betaKey] = presets.items.keys();
+  expect(presets.items.get(betaKey).version).toBe('1.1.0');
+  presets.selections.set(viewBeta, betaKey);
+  expect(Shapes.trackPaint(feature, null, presets.palette()).fill).toBe('#cc5500');
+
+  viewManager.activeViewId = 'global';
+  const [globalKey] = presets.items.keys();
+  expect(presets.items.get(globalKey).version).toBe('1.2.0');
+  presets.selections.set(viewGlobal, globalKey);
+  expect(Shapes.trackPaint(feature, null, presets.palette()).fill).toBe('#16a34a');
+
+  viewManager.activeViewId = 'alpha';
+  expect(Shapes.trackPaint(feature, null, presets.palette()).fill).toBe('#1144aa');
+
+  presets.applyEnvironmentsSnapshot({
+    revision: 2,
+    projects: {
+      beta: {
+        projectId: 'beta',
+        packages: [
+          {
+            id: sample.id,
+            version: '1.1.0',
+            installedSha256: '2'.repeat(64),
+            packageSha256: 'b'.repeat(64),
+            execution: 'data',
+            codeExecutionBlocked: true,
+            manifest: m2,
+          },
+        ],
+      },
+    },
+  });
+  expect(presets.palette()).toBeUndefined();
+  viewManager.activeViewId = 'beta';
+  expect(Shapes.trackPaint(feature, null, presets.palette()).fill).toBe('#cc5500');
+  presets.dispose();
+});

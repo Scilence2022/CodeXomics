@@ -136,7 +136,18 @@ class PluginMarketplace {
       }
     }
 
+    this.syncSourcesToMain();
     console.log(`📦 Loaded ${this.marketplaceSources.size} marketplace sources`);
+  }
+
+  syncSourcesToMain() {
+    if (typeof window === 'undefined' || typeof window.electronAPI?.syncMarketplaceSources !== 'function') {
+      return Promise.resolve();
+    }
+    const sources = [...this.marketplaceSources.values()]
+      .filter(source => source?.enabled && typeof source.id === 'string' && typeof source.url === 'string')
+      .map(source => ({ id: source.id, url: source.url, enabled: true }));
+    return window.electronAPI.syncMarketplaceSources(sources).catch(() => {});
   }
 
   /**
@@ -1143,6 +1154,7 @@ class PluginMarketplace {
   async findPluginInSource(sourceId, pluginId) {
     const source = this.marketplaceSources.get(sourceId);
     this.sourceBinding(source);
+    await this.syncSourcesToMain();
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(pluginId)) throw new Error('Invalid plugin ID');
 
     if (source.url.startsWith('file://')) {

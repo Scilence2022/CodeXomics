@@ -2176,6 +2176,9 @@ class GenomeBrowser {
         } else {
           await this.fileManager.loadFile(filePath);
         }
+        if (typeof options?.projectId === 'string' && options.projectId) {
+          this.chatManager?.pluginManager?.trackPresets?.setViewProject?.(options.projectId);
+        }
       } else {
         console.error('❌ FileManager not available in main window');
       }

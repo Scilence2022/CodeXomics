@@ -2039,6 +2039,7 @@ class ProjectManagerWindow {
         if (window.electronAPI.openProjectFile) {
           const openOptions = {};
           if (file.folder) openOptions.folder = file.folder;
+          if (this.currentProject?.id) openOptions.projectId = this.currentProject.id;
           const result = await window.electronAPI.openProjectFile(filePath, openOptions);
           if (result.success) {
             if (result.loadedIntoActiveTab) {
