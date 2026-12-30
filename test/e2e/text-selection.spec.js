@@ -78,7 +78,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
 
     // Use Electron's actual menu callbacks on every platform. Playwright sends DOM
     // key events to WebContentsView, which can bypass native menu accelerators.
-    const edit = (label, menuName = 'Search') =>
+    const edit = (label, menuName = 'Edit') =>
       app.evaluate(
         ({ Menu, BrowserWindow }, { label, menuName }) => {
           const menu = Menu.getApplicationMenu().items.find(item => item.label.startsWith(menuName));
@@ -318,7 +318,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       .poll(() => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.some(item => item.label === 'Edit')))
       .toBe(true);
     await config.focus();
-    await edit('Select All', 'Edit');
+    await edit('Select All');
     await expect
       .poll(() =>
         blastConfig.evaluate(() => {

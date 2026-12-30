@@ -344,7 +344,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
     },
     {
       id: 'edit',
-      label: 'Search && Edit',
+      label: 'Edit',
       submenu: [
         {
           label: 'Search Sequence',
