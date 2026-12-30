@@ -59,7 +59,7 @@ class BenchmarkManager {
    * Load all test suites on demand
    */
   async loadTestSuites() {
-    const suites = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'CollaborationSuite'];
+    const suites = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'CollaborationSuite', 'ScenarioSuite'];
 
     console.log('📦 Loading test suites...');
     let loadedCount = 0;
@@ -268,6 +268,7 @@ class BenchmarkManager {
       automatic_simple: 'dialog-count-automatic_simple',
       automatic_complex: 'dialog-count-automatic_complex',
       collaboration: 'dialog-count-collaboration',
+      ...Object.fromEntries(Object.keys(window.ScenarioSuite?.groups || {}).map(id => [id, 'dialog-count-' + id])),
     };
 
     for (const [suiteId, elementId] of Object.entries(suiteCountMap)) {
@@ -371,6 +372,7 @@ class BenchmarkManager {
                                 <label><input type="checkbox" value="automatic_simple" checked> ⚙️ Automatic Simple Tests <span id="dialog-count-automatic_simple">(... tests)</span></label>
                                 <label><input type="checkbox" value="automatic_complex" checked> 🔧 Automatic Complex Tests <span id="dialog-count-automatic_complex">(... tests)</span></label>
                                 <label><input type="checkbox" value="collaboration"> 🤝 Multi-Agent Collaboration <span id="dialog-count-collaboration">(... tests)</span></label>
+                                ${BenchmarkUI.scenarioControls('dialog')}
                             </div>
                         </div>
                         <div class="config-section">
@@ -518,7 +520,7 @@ class BenchmarkManager {
     dialog.querySelector('.suite-checkboxes')?.addEventListener('change', ({ target }) => {
       if (!target.checked) return;
       for (const other of dialog.querySelectorAll('.suite-checkboxes input')) {
-        if ((target.value === 'collaboration') !== (other.value === 'collaboration')) other.checked = false;
+        if (target.value.split('_')[0] !== other.value.split('_')[0]) other.checked = false;
       }
     });
     document.body.appendChild(dialog);

@@ -7,7 +7,24 @@ class BenchmarkUI {
     automatic_simple: 'Automatic Simple Tests',
     automatic_complex: 'Automatic Complex Tests',
     collaboration: 'Multi-Agent Collaboration',
+    ...window.ScenarioSuite?.groups,
   };
+
+  static scenarioControls(layout = 'main') {
+    if (!window.ScenarioSuite) return '';
+    const heading = '<strong style="grid-column: 1 / -1" data-i18n-copy>Benchmark v4 · Simulated workspace</strong>';
+    const rows = Object.entries(window.ScenarioSuite.groups).map(([id, label]) => {
+      if (layout === 'dialog') {
+        return `<label><input type="checkbox" value="${id}"> ${label} <span id="dialog-count-${id}"></span></label>`;
+      }
+      const configure = layout === 'main'
+        ? `<button type="button" class="configure-tests-btn" data-suite="${id}" data-i18n-copy-attrs="title" title="Configure specific tests"><i class="fas fa-cog"></i></button>`
+        : '';
+      return `<div class="suite-row"><label class="checkbox-item"><input type="checkbox" id="suite-${id}">
+        <span data-i18n-copy>${label} <small id="count-${id}" data-i18n-copy></small></span></label>${configure}</div>`;
+    });
+    return heading + rows.join('');
+  }
 
   reportError(message) {
     if (window.genomeBrowser?.showNotification) window.genomeBrowser.showNotification(message, 'error');
@@ -818,6 +835,7 @@ class BenchmarkUI {
                                         </label>
                                         <button type="button" class="configure-tests-btn" data-suite="collaboration" data-i18n-copy-attrs="title" title="Configure specific tests"><i class="fas fa-cog"></i></button>
                                     </div>
+                                    ${BenchmarkUI.scenarioControls()}
                                 </div>
                             </div>
                             <div class="config-group">
@@ -1324,7 +1342,7 @@ class BenchmarkUI {
     suites.forEach(input => input.addEventListener('change', () => {
       if (!input.checked) return;
       for (const other of suites) {
-        if ((input.id === 'suite-collaboration') !== (other.id === 'suite-collaboration')) other.checked = false;
+        if (input.id.split('_')[0] !== other.id.split('_')[0]) other.checked = false;
       }
     }));
 
@@ -2781,6 +2799,19 @@ class BenchmarkUI {
    * Supports: full llmInteractionData, on-disk persisted data, or summary-only display
    */
   generateLLMInteractionDisplay(testResult) {
+    if (Array.isArray(testResult.actualResult?.turns)) {
+      return testResult.actualResult.turns.map((turn, index) => {
+        const passed = testResult.metrics?.passed?.[index];
+        const expected = testResult.expectedResult?.turns?.[index];
+        const trace = JSON.stringify({ expected, observed: turn.calls }, null, 2);
+        return `<details class="llm-interaction-details">
+          <summary>${passed ? '✓' : '✗'} ${index + 1}. ${this.escapeHtml(turn.message)}</summary>
+          <p>${this.escapeHtml(turn.response)}</p>
+          <pre style="white-space: pre-wrap; overflow-wrap: anywhere">${this.escapeHtml(trace)}</pre>
+        </details>`;
+      }).join('');
+    }
+
     // Case 1: Full interaction data available in memory (pre-slim or restored)
     if (testResult.llmInteractionData) {
       return this._renderFullInteractionDisplay(testResult.llmInteractionData, testResult.benchmarkEvidence);
@@ -4109,6 +4140,7 @@ class BenchmarkUI {
                         </div>
                         <div style="padding: 16px 20px; display: none;">
                             ${BenchmarkReportGenerator.renderCollaboration(suite.stats?.collaboration)}
+                            ${BenchmarkReportGenerator.renderScenario(suite.stats?.scenario)}
                             ${filteredTests
                               .map(test => {
                                 const cardClass = test.success
@@ -4339,6 +4371,7 @@ class BenchmarkUI {
                             <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px;">
                                 <input type="checkbox" id="suite-collaboration"> 🤝 Multi-Agent Collaboration <small id="count-collaboration">(... tests)</small>
                             </label>
+                            ${BenchmarkUI.scenarioControls('standalone')}
                         </div>
                     </div>
                     <div>
@@ -4527,7 +4560,7 @@ class BenchmarkUI {
                 suites.forEach(input => input.addEventListener('change', () => {
                     if (!input.checked) return;
                     for (const other of suites) {
-                        if ((input.id === 'suite-collaboration') !== (other.id === 'suite-collaboration')) other.checked = false;
+                        if (input.id.split('_')[0] !== other.id.split('_')[0]) other.checked = false;
                     }
                 }));
                 // Menu handling
@@ -5145,7 +5178,7 @@ class BenchmarkUI {
             }
 
             selectAllTests() {
-                document.querySelectorAll('input[id^="suite-"]').forEach(cb => cb.checked = cb.id !== 'suite-collaboration');
+                document.querySelectorAll('input[id^="suite-"]').forEach(cb => cb.checked = cb.id.startsWith('suite-automatic_'));
                 this.updateStatus('ready', 'All tests selected');
                 setTimeout(() => this.updateStatus('ready', 'System Ready'), 2000);
             }
@@ -5795,6 +5828,7 @@ class BenchmarkUI {
       automatic_simple: { id: 'count-automatic_simple' },
       automatic_complex: { id: 'count-automatic_complex' },
       collaboration: { id: 'count-collaboration' },
+      ...Object.fromEntries(Object.keys(window.ScenarioSuite?.groups || {}).map(id => [id, { id: 'count-' + id }])),
     };
 
     let updatedCount = 0;

@@ -19,8 +19,8 @@ parameters:
       type: 'array'
       items:
         type: 'string'
-        enum: ['automatic_simple', 'automatic_complex', 'collaboration']
-      description: 'List of test suites to run. Run collaboration alone with Multi-Agent and CoordinatorAgent enabled. Defaults to [automatic_simple].'
+        enum: ['automatic_simple', 'automatic_complex', 'collaboration', 'v4_conversation', 'v4_workspace', 'v4_workflow', 'v4_features', 'v4_safety']
+      description: 'Run v4 simulated workspace suites separately from automatic suites. Run collaboration alone with Multi-Agent and CoordinatorAgent enabled. Defaults to [automatic_simple].'
       default: ['automatic_simple']
       example: ['automatic_simple', 'automatic_complex']
     timeout:

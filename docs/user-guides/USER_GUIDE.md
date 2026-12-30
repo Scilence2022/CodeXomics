@@ -747,6 +747,8 @@ Click **Benchmark** in the header to open the LLM Benchmark window.
 
 **Automatic Simple** covers 164 cases, including navigation, view management, file import, Project Manager, Actions, and annotation review. **Automatic Complex** covers 38 cases, including per-view display-mode isolation, reusing primer-design results, updating a specific gel window, configuring the Circular Genome Plotter, and capturing tracks while a tool window is open. Run the 28 Multi-Agent Collaboration cases separately with Multi-Agent and CoordinatorAgent enabled.
 
+**Benchmark v4 · Simulated workspace** adds 120 cases across Multi-Turn Conversation, Workspace Context, Agentic Workflow, Feature Integration, and Safety & Reliability. Select one or more of these suites together, separately from the earlier suites. Use the gear beside a suite to choose individual cases. Each case keeps its own conversation across two to four messages and starts with fresh test data. Only the configured model is contacted. Workspace operations are simulated in memory and require no test directory. Allow enough time for all messages in a case. Provider usage charges may apply.
+
 For **Workspace and Display Management**, choose the directory containing the bundled `test_data/benchmark-circle.gbk` fixture. The app opens temporary tabs and returns to the original tab after each case. See the [interactive QA checklist](../reference/benchmark-suites/interactive-qa.md) for dialog and export checks.
 
 ### Running Tests

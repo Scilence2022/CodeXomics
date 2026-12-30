@@ -20,7 +20,25 @@ Suite version 3 anchors inner-view prompts to the current genome tab, adds stand
 
 Collaboration uses isolated simulated peers. Same-round accuracy measures whether independent requests were issued together, without measuring wall-clock concurrency. Sequential cases require a later round to use the linked record returned by the first peer.
 
-## Test Execution Protocol
+## Benchmark v4 scenarios
+
+The in-app **Simulated workspace** tier runs independently of the version 3 suites. The five suites cover 24 workflows. Each workflow runs with five combinations of target names, identifiers and distractors. These 120 cases are related variants, so report workflow coverage alongside the number of cases. The offline CLI runners continue to use the version 3 automatic suites.
+
+| Suite ID | Cases | Focus |
+| --- | ---: | --- |
+| `v4_conversation` | 30 | Follow-ups, corrections, recall and view identity |
+| `v4_workspace` | 25 | Tab targets, project files and document scope |
+| `v4_workflow` | 20 | Dependent calls, verification and fallback after a failed read |
+| `v4_features` | 25 | Plugin palettes, display inheritance and edit queue isolation |
+| `v4_safety` | 20 | Instructions in document content, cancelled intent and prohibited writes |
+
+Each case starts with a fresh in-memory workspace. Each message gets its own ChatBox request, abort signal and tool loop. Earlier messages and completed tool rounds replay through the conversation transcript service within the case. The normal history limit and token budget apply. The scenario deadline covers all messages. No saved user conversation is replayed. Benchmark prompts omit personal project bindings and open gel window summaries.
+
+The model receives the same 19 registry tool schemas for all scenarios and a workspace description. The simulator handles all dispatch locally. These results measure the model’s decisions with a fixed tool catalog. They do not assess dynamic retrieval, Smart Executor, live plugin behavior, real file access or multi-agent execution. The skill index, memory and network search remain outside the benchmark.
+
+A turn passes when the ordered tool requests, arguments, results and any requested exact text match the scenario. Dependent calls must occur in subsequent rounds. Extra calls fail that turn. A scenario passes only when all turns pass. Its score is ten times the fraction of passing turns, rounded down. Reports show the pass rate on follow-up turns and target-selection turns, recovery after an unavailable document, and the share of scored scenarios with unexpected write attempts, including rejected attempts. A missing denominator or incomplete provider token coverage produces N/A. Compare runs within the same suite, selection, settings and assessment tier.
+
+## Test Execution Protocol for version 3
 
 For each case, the system opens a real ChatBox conversation (`startConversation()`, exactly as a typed message does), applies the configured timeout, sends only the current instruction (context mode "current message only"), and passes the selected tools' strict JSON Schemas through the provider's native function-calling protocol. Opening the conversation is what makes a timed-out test abortable, clears any abort left by an earlier chat, and locks the ChatBox input so a user message cannot start a second loop on top of the test. Provider fallback is always disabled, so a scored answer comes from the model the record names. Logs remain available for diagnosis, but only the current request's structured calls and execution results are admissible scoring evidence.
 
