@@ -80,10 +80,12 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     // key events to WebContentsView, which can bypass native menu accelerators.
     const edit = (label, menuName = 'Edit') =>
       app.evaluate(
-        ({ Menu, BrowserWindow }, { label, menuName }) => {
+        // Electron executes menu roles against the focused webContents, so
+        // pass it like Menu._executeCommand does instead of a stub event.
+        ({ Menu, BrowserWindow, webContents }, { label, menuName }) => {
           const menu = Menu.getApplicationMenu().items.find(item => item.label.startsWith(menuName));
           const item = menu.submenu.items.find(entry => entry.label === label);
-          item.click(item, BrowserWindow.getFocusedWindow(), {});
+          item.click(item, BrowserWindow.getFocusedWindow(), webContents.getFocusedWebContents());
         },
         { label, menuName }
       );
