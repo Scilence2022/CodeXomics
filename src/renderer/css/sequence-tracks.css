@@ -2098,3 +2098,23 @@
 #sequenceModeBar button[aria-pressed=true]:enabled { background: var(--primary-color, #245e9a); color: white; }
 #sequenceModeBar[data-mode=immediate] button[aria-pressed=true]:enabled { background: #a4480c; }
 #sequenceModeBar output { margin-inline-start: auto; font-weight: 500; }
+
+.sequence-preview {
+  width: min(720px, 90vw);
+  max-height: 80vh;
+  color: var(--text-color, #24314a);
+  background: var(--bg-primary, white);
+  border: 1px solid var(--border-color, #ccd4dd);
+  border-radius: 12px;
+  padding: 20px;
+}
+.sequence-preview::backdrop { background: rgb(15 23 42 / 35%); }
+.sequence-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 28vh;
+  overflow: auto;
+  padding: 10px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.sequence-preview select, .sequence-preview button { font: inherit; padding: 5px 10px; }

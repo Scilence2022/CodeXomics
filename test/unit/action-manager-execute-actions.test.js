@@ -90,6 +90,8 @@ beforeAll(() => {
   });
 
   loadRendererClass('src/renderer/modules/GenomeDataProxy.js');
+  loadRendererClass('src/renderer/modules/editing/SequenceEditEngine.js');
+  loadRendererClass('src/renderer/modules/editing/DirectSequenceEditSession.js');
   runRendererScripts('modules/ActionManager.js', 'actions', vmContext);
   vmContext.GenomeDataProxy = window.GenomeDataProxy;
   ActionManager = window.ActionManager;
@@ -148,7 +150,15 @@ describe('ActionManager execute_actions sequencing', () => {
     await manager.functionInsertSequence({ chromosome: 'chr1', position: 3, sequence: 'TT' });
     await manager.functionDeleteSequence({ chromosome: 'chr1', start: 6, end: 6 });
 
+    const before = JSON.stringify(manager.actions);
+    const first = await manager.previewQueue(1);
+    expect(first.data.getSequence('chr1')).toBe('ACTTGTACGT');
+    const preview = await manager.previewQueue();
+    expect(preview.steps[1].start).toBe(8);
+    expect(JSON.stringify(manager.actions)).toBe(before);
+    expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
     const result = await manager.executeAllActionsInternal({ saveFile: '/tmp/ordered-actions.gbk' });
+    expect(preview.data.getSequence('chr1')).toBe(lastExport.chr1.sequence);
 
     expect(result.success).toBe(true);
     expect(result.executedActions).toBe(2);
@@ -836,6 +846,30 @@ describe('Edit Queue regression coverage', () => {
     expect(result.message).toContain('another genome');
     expect(manager.actions).toHaveLength(1);
     expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('round-trips coalesced edits without losing unrelated annotations', async () => {
+    const { genomeBrowser: b, manager } = createManager('ACGTACGT', [{ type: 'misc_feature', start: 4, end: 5 }]);
+    b.currentChromosome = 'chr1';
+    b.actionManager = manager;
+    b.sourceFeatures = { chr1: {} };
+    manager.showActionList = vi.fn();
+    const session = b.directEditSession = new window.DirectSequenceEditSession(b);
+    session.setEditMode(true);
+    const insert = position => session.applyOperation({ type: 'insert', position, sequence: 'A' },
+      { immediateRender: true, coalesceKey: 'type' });
+    insert(1);
+    insert(2);
+    session.undo();
+    session.redo();
+    const sequence = b.currentSequence.chr1;
+    const features = b.currentAnnotations.chr1;
+    expect(session.convertToActionQueue().success).toBe(true);
+    expect(manager.actions[0].metadata.operations).toHaveLength(2);
+    expect(b.currentSequence.chr1).toBe('ACGTACGT');
+    expect((await manager.executeAllActionsInternal({ saveFile: '/tmp/mock.gbk' })).success).toBe(true);
+    expect(lastExport.chr1).toEqual({ sequence, features });
+    expect(features[0].start).toBe(6);
   });
 
   it('rejects an in-place change to the reviewed record map', async () => {

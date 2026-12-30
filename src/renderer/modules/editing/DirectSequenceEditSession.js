@@ -86,6 +86,7 @@ class DirectSequenceEditSession {
         baseSourceFeatures: Engine.cloneSourceFeatures(sourceFeatures),
         baseLength: seq.length,
         baseSha256: this.browser?.loadedGenomeSourceSha256 || null,
+        operations: [],
         undoStack: [],
         redoStack: [],
         diffSpans: [],
@@ -386,17 +387,21 @@ class DirectSequenceEditSession {
           ? Math.max(0, Math.min(result.sequence.length, effectiveCursorBefore))
           : -1;
 
+    const logged = JSON.parse(JSON.stringify(normalizedOp));
+    rec.operations.push(logged);
     if (canCoalesce) {
       const top = rec.undoStack[rec.undoStack.length - 1];
+      top.operations.push(logged);
       top.afterSequence = result.sequence;
-      top.afterAnnotations = result.features;
-      top.afterSourceFeatures = result.sourceFeatures;
+      top.afterAnnotations = Engine.cloneFeatures(result.features);
+      top.afterSourceFeatures = Engine.cloneSourceFeatures(result.sourceFeatures);
       top.afterDiffSpans = afterDiffSpans;
       top.cursorAfter = clampedCursorAfter;
       top.selectionAfter = this._cloneSelection(selectionAfter);
       top.description = result.summary.description;
     } else {
       rec.undoStack.push({
+        operations: [logged],
         beforeSequence: currentSeq,
         beforeAnnotations: beforeAnnotationsCopy,
         beforeSourceFeatures: beforeSourceCopy,
@@ -404,8 +409,8 @@ class DirectSequenceEditSession {
         cursorBefore: effectiveCursorBefore,
         selectionBefore: effectiveSelectionBefore,
         afterSequence: result.sequence,
-        afterAnnotations: result.features,
-        afterSourceFeatures: result.sourceFeatures,
+        afterAnnotations: Engine.cloneFeatures(result.features),
+        afterSourceFeatures: Engine.cloneSourceFeatures(result.sourceFeatures),
         afterDiffSpans,
         cursorAfter: clampedCursorAfter,
         selectionAfter: this._cloneSelection(selectionAfter),
@@ -440,15 +445,26 @@ class DirectSequenceEditSession {
     };
   }
 
+  historyMatches(entry, side, chromosome) {
+    const browser = this.browser;
+    if (browser.currentSequence[chromosome] === entry[side + 'Sequence'] &&
+        JSON.stringify(browser.currentAnnotations?.[chromosome] || []) === JSON.stringify(entry[side + 'Annotations']) &&
+        JSON.stringify(browser.sourceFeatures?.[chromosome] || {}) === JSON.stringify(entry[side + 'SourceFeatures'])) return true;
+    browser.showNotification?.(this._t('Record changed outside the editor. Save a copy first.'), 'warning');
+    return false;
+  }
+
   undo(chromosome = this.browser?.currentChromosome) {
-    if (this.busy()) return false;
+    if (this.busy() || this.queueMode) return false;
     const rec = this.getRecord(chromosome);
     if (!rec || !rec.undoStack.length) return false;
+    if (!this.historyMatches(rec.undoStack.at(-1), 'after', chromosome)) return false;
     const entry = rec.undoStack.pop();
     rec.redoStack.push(entry);
     rec.diffSpans = entry.beforeDiffSpans.map(s => ({ ...s }));
     rec.lastCoalesceKey = null;
-    rec.editCount = Math.max(0, rec.editCount - 1);
+    rec.operations.length -= entry.operations.length;
+    rec.editCount = rec.operations.length;
 
     this._commitRecordToBrowser(chromosome, {
       sequence: entry.beforeSequence,
@@ -464,14 +480,16 @@ class DirectSequenceEditSession {
   }
 
   redo(chromosome = this.browser?.currentChromosome) {
-    if (this.busy()) return false;
+    if (this.busy() || this.queueMode) return false;
     const rec = this.getRecord(chromosome);
     if (!rec || !rec.redoStack.length) return false;
+    if (!this.historyMatches(rec.redoStack.at(-1), 'before', chromosome)) return false;
     const entry = rec.redoStack.pop();
     rec.undoStack.push(entry);
     rec.diffSpans = entry.afterDiffSpans.map(s => ({ ...s }));
     rec.lastCoalesceKey = null;
-    rec.editCount += 1;
+    for (const op of entry.operations) rec.operations.push(op);
+    rec.editCount = rec.operations.length;
 
     this._commitRecordToBrowser(chromosome, {
       sequence: entry.afterSequence,
@@ -500,6 +518,7 @@ class DirectSequenceEditSession {
     rec.undoStack = [];
     rec.redoStack = [];
     rec.diffSpans = [];
+    rec.operations = [];
     rec.editCount = 0;
     rec.lastCoalesceKey = null;
 
@@ -553,6 +572,9 @@ class DirectSequenceEditSession {
     if (browser.viewManager?.viewStates?.values) {
       for (const viewState of browser.viewManager.viewStates.values()) {
         if (viewState?.currentChromosome === chromosome && viewState.currentPosition) {
+          // A view restored later must not re-use coordinates from the old content.
+          viewState.currentSequenceSelection = null;
+          viewState.sequenceSelection = { active: false, start: null, end: null };
           viewState.currentPosition = this._clampPositionForLength(viewState.currentPosition, newLen);
         }
       }
@@ -631,10 +653,55 @@ class DirectSequenceEditSession {
     }
   }
 
-  convertToActionQueue() {
-    const error = 'Conversion unavailable. Save a copy to preserve annotations.';
-    this.browser.showNotification?.(error, 'warning');
-    return { success: false, error };
+  convertToActionQueue(chromosome = this.browser.currentChromosome) {
+    const browser = this.browser;
+    const manager = browser.actionManager;
+    const rec = this.getRecord(chromosome);
+    const fail = error => {
+      browser.showNotification?.(this._t(error), 'warning');
+      return { success: false, error };
+    };
+    if (!manager || this.busy() || !rec || !this.isDirty(chromosome)) return fail('No convertible edits.');
+    if (manager.actions.length || [...this.records.values()].some(r => r !== rec && this.isDirty(r.chromosome))) {
+      return fail('Conversion requires an empty queue and one modified record. Your edits have been kept.');
+    }
+    const operations = rec.operations.slice();
+    const base = { chromosome, sequence: rec.baseSequence, features: rec.baseAnnotations,
+      sourceFeatures: rec.baseSourceFeatures, circular: rec.baseSourceFeatures.topology === 'circular' };
+    try {
+      const replay = DirectSequenceEditSession.getEngine().replay(base, operations, this._createExporter());
+      const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+      if (replay.sequence !== browser.currentSequence[chromosome] ||
+          !equal(replay.features, browser.currentAnnotations[chromosome]) ||
+          !equal(replay.sourceFeatures, browser.sourceFeatures?.[chromosome] || {})) {
+        return fail('Replay differs from current content. Save a copy instead.');
+      }
+      const action = manager.createAction(manager.ACTION_TYPES.SEQUENCE_EDIT,
+        chromosome + ':1-' + base.sequence.length, 'Immediate edits · ' + operations.length, {
+          chromosome, start: 1, end: base.sequence.length, originalSequence: base.sequence,
+          modifiedSequence: replay.sequence, operations, source: 'direct_edit_bridge', coordinateSpace: 'sequential',
+          changeSummary: { totalChanges: operations.length }
+        });
+      action.genomeSource = manager.getCurrentGenomeSource();
+      // Publish only after replay and staging succeed. Leave history intact on failure.
+      manager.actions.push(action);
+      try {
+        if (!this.revertToOriginal(chromosome, { skipConfirm: true })) throw new Error('Conversion interrupted');
+      } catch (error) {
+        manager.actions.pop();
+        throw error;
+      }
+      this.editMode = false;
+      this.queueMode = true;
+      manager.updateActionListUI();
+      manager.updateStats();
+      manager.notifyActionsTrackUpdate();
+      this.notifyListeners({ type: 'converted', chromosome });
+      manager.showActionList?.();
+      return { success: true, actionId: action.id };
+    } catch (error) {
+      return fail(error.message);
+    }
   }
 
   busy() {
@@ -713,6 +780,7 @@ class DirectSequenceEditSession {
       rec.undoStack = [];
       rec.redoStack = [];
       rec.diffSpans = [];
+      rec.operations = [];
       rec.editCount = 0;
       rec.lastCoalesceKey = null;
     }

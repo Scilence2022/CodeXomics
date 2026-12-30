@@ -109,6 +109,7 @@ class ActionQueueStore {
       genomeSource: manager.getCurrentGenomeSource(),
       origin: 'imported',
     }));
+    manager.validateQueueGroups?.([...manager.actions, ...rows]);
     manager.actions.push(...rows);
     manager.updateActionListUI();
     manager.updateStats();
