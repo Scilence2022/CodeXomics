@@ -2,6 +2,7 @@
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { setTimeout: delay } = require('node:timers/promises');
 const {
   createSecureWebPreferences,
   rememberApprovedDialogPaths,
@@ -11,6 +12,56 @@ const {
 
 function sourceFailure(message) {
   return Object.assign(new Error(message), { errorCode: 'DOWNLOAD_SOURCE_FAILED' });
+}
+
+const transientCodes = new Set([
+  'EAI_AGAIN',
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'EPIPE',
+]);
+
+function networkFailure(error) {
+  // Node may report multiple address attempts with an empty AggregateError.message.
+  const attempts = error.errors?.length ? error.errors : [error];
+  const codes = [...new Set(attempts.map(item => item.code).filter(Boolean))];
+  const details = [...new Set(attempts.map(item => item.message || item.code).filter(Boolean))];
+  const phase = codes.some(code => code === 'ENOTFOUND' || code === 'EAI_AGAIN')
+    ? 'DNS lookup failed'
+    : codes.includes('ETIMEDOUT')
+      ? 'Network timeout'
+      : 'Network request failed';
+  const message = details.join(' | ') || error.message || error.code || 'Unknown network error';
+  const label = codes.length ? ' (' + codes.join(', ') + ')' : '';
+  return Object.assign(sourceFailure(phase + label + ': ' + message), {
+    retryable: attempts.every(item => transientCodes.has(item.code)),
+  });
+}
+
+async function* readResponse(response) {
+  try {
+    yield* response;
+  } catch (error) {
+    throw networkFailure(error);
+  }
+}
+
+// Restart with a fresh temporary file, including when a connection breaks mid-stream.
+async function downloadWithRetry(writeAttempt, signal, deadline) {
+  const retryDelayMs = 500;
+  try {
+    return await writeAttempt();
+  } catch (error) {
+    if (error.errorCode !== 'DOWNLOAD_SOURCE_FAILED' || !error.retryable || Date.now() + retryDelayMs >= deadline) {
+      throw error;
+    }
+    await delay(retryDelayMs, undefined, { signal });
+    signal.throwIfAborted();
+    return writeAttempt();
+  }
 }
 
 async function validatePdf(bytes) {
@@ -154,82 +205,93 @@ function registerDownloadsIpcHandlers({
       }
 
       await fs.promises.mkdir(safeDestDir, { recursive: true });
-      validateTarget();
-      let downloadedBytes = 0;
-      await writeFileAtomically(
-        destination,
-        async handle => {
-          const response = await new Promise((resolve, reject) => {
-            const request = protocol.get(urlObj, { signal: controller.signal }, resolve);
-            request.on('error', error => reject(sourceFailure(error.message)));
-            request.setTimeout(60000, () => request.destroy(new Error('Download timeout (60 seconds)')));
-          });
-          try {
-            const { statusCode, statusMessage, headers } = response;
-            if (statusCode >= 300 && statusCode < 400 && headers.location) {
-              throw Object.assign(sourceFailure('Redirected downloads must be retried with the final HTTPS URL'), {
-                redirectUrl: headers.location,
-              });
-            }
-            if (statusCode !== 200) throw sourceFailure(`HTTP Error: ${statusCode} ${statusMessage}`);
-            const totalBytes = Number.parseInt(headers['content-length'], 10);
-            const pdf =
-              /\.pdf$/i.test(extractedFilename) ||
-              /\/pdf\/?$|\.pdf$/i.test(urlObj.pathname) ||
-              urlObj.searchParams.get('blobtype') === 'pdf' ||
-              /^application\/pdf\b/i.test(headers['content-type'] || '');
-            const chunks = [];
-            const maxPdfBytes = 64 * 1024 * 1024;
-            const downloadChunks = async function* () {
-              for await (const chunk of response) {
-                downloadedBytes += chunk.length;
-                if (pdf) {
-                  if (downloadedBytes > maxPdfBytes) throw new Error('PDF exceeds the 64 MiB validation limit');
-                  chunks.push(chunk);
-                }
-                if (totalBytes && !sender.isDestroyed()) {
-                  sender.send('download-progress', {
-                    url,
-                    progress: Math.round((downloadedBytes / totalBytes) * 100),
-                    downloadedBytes,
-                    totalBytes,
-                  });
-                }
-                yield chunk;
+      const writeAttempt = async () => {
+        validateTarget();
+        let downloadedBytes = 0;
+        await writeFileAtomically(
+          destination,
+          async handle => {
+            const response = await new Promise((resolve, reject) => {
+              const request = protocol.get(urlObj, { signal: controller.signal }, resolve);
+              request.on('error', error => reject(networkFailure(error)));
+              request.setTimeout(60000, () =>
+                request.destroy(Object.assign(new Error('Download timeout (60 seconds)'), { code: 'ETIMEDOUT' }))
+              );
+            });
+            try {
+              const { statusCode, statusMessage, headers } = response;
+              if (statusCode >= 300 && statusCode < 400 && headers.location) {
+                throw Object.assign(sourceFailure('Redirected downloads must be retried with the final HTTPS URL'), {
+                  redirectUrl: headers.location,
+                });
               }
-            };
-            await handle.writeFile(downloadChunks(), { signal: controller.signal });
-            if (!response.complete || (Number.isFinite(totalBytes) && totalBytes !== downloadedBytes)) {
-              throw sourceFailure('Download ended before the response was complete');
+              if (statusCode !== 200) throw sourceFailure(`HTTP Error: ${statusCode} ${statusMessage}`);
+              const totalBytes = Number.parseInt(headers['content-length'], 10);
+              const pdf =
+                /\.pdf$/i.test(extractedFilename) ||
+                /\/pdf\/?$|\.pdf$/i.test(urlObj.pathname) ||
+                urlObj.searchParams.get('blobtype') === 'pdf' ||
+                /^application\/pdf\b/i.test(headers['content-type'] || '');
+              const chunks = [];
+              const maxPdfBytes = 64 * 1024 * 1024;
+              const downloadChunks = async function* () {
+                for await (const chunk of readResponse(response)) {
+                  downloadedBytes += chunk.length;
+                  if (pdf) {
+                    if (downloadedBytes > maxPdfBytes) throw new Error('PDF exceeds the 64 MiB validation limit');
+                    chunks.push(chunk);
+                  }
+                  if (totalBytes && !sender.isDestroyed()) {
+                    sender.send('download-progress', {
+                      url,
+                      progress: Math.round((downloadedBytes / totalBytes) * 100),
+                      downloadedBytes,
+                      totalBytes,
+                    });
+                  }
+                  yield chunk;
+                }
+              };
+              await handle.writeFile(downloadChunks(), { signal: controller.signal });
+              if (!response.complete || (Number.isFinite(totalBytes) && totalBytes !== downloadedBytes)) {
+                throw Object.assign(sourceFailure('Download ended before the response was complete'), {
+                  retryable: true,
+                });
+              }
+              if (pdf) await validatePdf(Buffer.concat(chunks));
+            } finally {
+              response.destroy();
             }
-            if (pdf) await validatePdf(Buffer.concat(chunks));
-          } finally {
-            response.destroy();
+          },
+          commitNotAfter,
+          {
+            validateTarget,
+            // Leave other writes free to proceed while the network transfer is still running.
+            commit: publish =>
+              withFileWriteLock(destination, async () => {
+                validateTarget();
+                const previous = await fs.promises.stat(destination).catch(error => {
+                  if (error.code === 'ENOENT') return null;
+                  throw error;
+                });
+                if (previous && !previous.isFile()) throw new Error('The download destination is not a regular file');
+                if (previous) await fs.promises.access(destination, fs.constants.W_OK);
+                await publish(previous ? previous.mode & 0o777 : 0o666 & ~process.umask());
+              }),
           }
-        },
-        commitNotAfter,
-        {
-          validateTarget,
-          // Leave other writes free to proceed while the network transfer is still running.
-          commit: publish =>
-            withFileWriteLock(destination, async () => {
-              validateTarget();
-              const previous = await fs.promises.stat(destination).catch(error => {
-                if (error.code === 'ENOENT') return null;
-                throw error;
-              });
-              if (previous && !previous.isFile()) throw new Error('The download destination is not a regular file');
-              if (previous) await fs.promises.access(destination, fs.constants.W_OK);
-              await publish(previous ? previous.mode & 0o777 : 0o666 & ~process.umask());
-            }),
-        }
-      );
+        );
+        return downloadedBytes;
+      };
+      const downloadedBytes = await downloadWithRetry(writeAttempt, controller.signal, commitNotAfter);
       return { success: true, filePath: requestedPath, filename: extractedFilename, fileSize: downloadedBytes, url };
     } catch (error) {
       const failure = controller.signal.reason || error;
       return {
         success: false,
-        error: failure.message,
+        error:
+          failure.syscall && failure.code && !failure.errorCode
+            ? 'Download file operation failed: ' + failure.message
+            : failure.message || failure.code || 'Unknown download error',
         ...(failure.errorCode ? { errorCode: failure.errorCode } : {}),
         ...(failure.redirectUrl ? { redirectUrl: failure.redirectUrl } : {}),
       };
