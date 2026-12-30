@@ -40,6 +40,7 @@
     "benchmark:ollama:tools": "node scripts/ollama-tool-benchmark.js",
     "benchmark:deepseek:tools": "node scripts/deepseek-tool-benchmark.js",
     "benchmark:rescore": "node scripts/rescore-tool-benchmark.js",
+    "benchmark-data:generate": "python3 scripts/generate-benchmark-datasets.py",
     "finetune:report:qwen35": "node scripts/generate-qwen35-finetune-report.js",
     "generate-dmg-bg": "node scripts/generate-dmg-svg.js && node scripts/convert-svg-to-png.js",
     "prebuild": "npm run version-sync && npm run tool-registry:generate && npm run generate-dmg-bg",
