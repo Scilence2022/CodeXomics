@@ -239,6 +239,7 @@ class PlasmidView {
       'plasmidMapRotateCW',
       'plasmidMapRotateCCW',
       'plasmidMapReset',
+      'plasmidMapPaletteBtn',
       'plasmidMapExportSvg',
       'plasmidMapLayout',
       'plasmidResetDisplaySettings',
@@ -536,6 +537,9 @@ class PlasmidView {
     el.plasmidMapReset?.addEventListener('click', () => {
       this.resetZoomAndPan();
       if (this.rotationDeg !== 0) this.setRotation(0);
+    });
+    el.plasmidMapPaletteBtn?.addEventListener('click', () => {
+      this.browser.chatManager?.pluginManager?.trackPresets?.open?.();
     });
     el.plasmidMapExportSvg?.addEventListener('click', () => void this.exportSvg());
 
@@ -1087,6 +1091,7 @@ class PlasmidView {
     }
     if (el.plasmidStatistics) el.plasmidStatistics.hidden = !(open && circular);
     if (el.plasmidViewMapActions) el.plasmidViewMapActions.hidden = !(open && circular);
+    this.syncPaletteButton();
     if (!open) {
       el.plasmidEnzymeFilterPopover?.hidePopover?.();
       this._clearMapGestures();
@@ -1281,15 +1286,42 @@ class PlasmidView {
     return direction === -1 ? 'reverse' : direction === 1 ? 'forward' : 'unknown';
   }
 
+  syncPaletteButton() {
+    const button = this.elements.plasmidMapPaletteBtn;
+    if (!button) return;
+    const presets = this.browser.chatManager?.pluginManager?.trackPresets;
+    const available = Boolean(presets?.items?.size);
+    button.hidden = !available;
+    const active = Boolean(available && presets.palette?.());
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+
+  refreshPalette() {
+    this.syncPaletteButton();
+    if (this.active && this.circular) {
+      this.renderMapLayers();
+      this.renderLegend();
+      this.renderFeatureList();
+      this.updateSelectionOverlay();
+    }
+  }
+
   getFeaturePaint(entry) {
     const shapes = PlasmidView.geneShapes;
-    const override =
-      this.colorMode === 'strand' ? this.engine.featureColor(entry.feature, entry.direction, 'strand').fill : undefined;
-    return shapes.paint(
-      entry.feature,
-      shapes.operonInfo(this.browser, entry.feature, this.operons),
-      this.figure.style(entry).Ink || override
-    );
+    const operonInfo = shapes.operonInfo(this.browser, entry.feature, this.operons);
+    const figureInk = this.figure.style(entry).Ink;
+    if (figureInk) return shapes.paint(entry.feature, operonInfo, figureInk);
+    if (this.colorMode === 'strand') {
+      return shapes.paint(
+        entry.feature,
+        operonInfo,
+        this.engine.featureColor(entry.feature, entry.direction, 'strand').fill
+      );
+    }
+    const palette = this.browser.chatManager?.pluginManager?.trackPresets?.palette?.();
+    if (palette) return shapes.trackPaint(entry.feature, operonInfo, palette);
+    return shapes.paint(entry.feature, operonInfo);
   }
 
   // Coalesce adjacent same-strand pieces at the origin into one glyph.

@@ -196,6 +196,127 @@ class PluginTrackPresets {
     return views?.views?.get(views.activeViewId) || this.browser;
   }
 
+  themeMode() {
+    const root = typeof document !== 'undefined' ? document.documentElement?.dataset : null;
+    return root?.uiStyle === 'midnight' || root?.theme === 'dark' ? 'dark' : 'light';
+  }
+
+  listForView(view = this.view()) {
+    const selected = this.selections.get(view);
+    return [...this.presetsForView(view).values()].map(item => ({
+      key: item.key,
+      pluginId: item.pluginId,
+      presetId: item.id,
+      name: item.name,
+      label: item.label,
+      version: item.version,
+      projectId: item.projectId || null,
+      active: selected === item.key,
+    }));
+  }
+
+  activePreset(view = this.view()) {
+    return this.listForView(view).find(item => item.active) || null;
+  }
+
+  applyPreset({ pluginId, presetId, restore = false } = {}, view = this.view()) {
+    if (restore === true) {
+      const previous = this.activePreset(view);
+      this.selections.delete(view);
+      this.browser.viewManager?.clearViewCache?.(this.browser.viewManager.activeViewId);
+      this.redraw();
+      return {
+        success: true,
+        applied: false,
+        restored: true,
+        previousPreset: previous ? { pluginId: previous.pluginId, presetId: previous.presetId, name: previous.name } : null,
+        activePreset: null,
+        plasmidViewActive: Boolean(this.browser.plasmidView?.active),
+      };
+    }
+
+    const available = [...this.presetsForView(view).values()];
+    const summary = available.map(item => ({
+      pluginId: item.pluginId,
+      presetId: item.id,
+      name: item.name,
+      version: item.version,
+    }));
+    if (!available.length) {
+      return {
+        success: false,
+        error: 'No verified track preset plugins are available for this view.',
+        availablePresets: [],
+      };
+    }
+
+    const norm = value => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+    const reqPlugin = norm(pluginId);
+    const reqPreset = norm(presetId);
+
+    let candidates = reqPlugin ? available.filter(item => item.pluginId.toLowerCase() === reqPlugin) : available;
+    if (reqPlugin && !candidates.length) {
+      return {
+        success: false,
+        error: `No verified track presets found for plugin "${pluginId}".`,
+        availablePresets: summary,
+      };
+    }
+
+    if (reqPreset) {
+      const exactId = candidates.filter(item => item.id.toLowerCase() === reqPreset);
+      const exactName = exactId.length ? exactId : candidates.filter(item => item.name.toLowerCase() === reqPreset);
+      const fuzzy = exactName.length
+        ? exactName
+        : candidates.filter(
+            item =>
+              item.id.toLowerCase().includes(reqPreset) ||
+              item.name.toLowerCase().includes(reqPreset) ||
+              item.label.toLowerCase().includes(reqPreset)
+          );
+      candidates = fuzzy;
+    }
+
+    if (!candidates.length) {
+      return {
+        success: false,
+        error: `No matching track preset found${presetId ? ` for "${presetId}"` : ''}.`,
+        availablePresets: summary,
+      };
+    }
+    if (candidates.length > 1) {
+      return {
+        success: false,
+        error: 'Multiple track presets match; specify both pluginId and presetId.',
+        availablePresets: candidates.map(item => ({
+          pluginId: item.pluginId,
+          presetId: item.id,
+          name: item.name,
+          version: item.version,
+        })),
+      };
+    }
+
+    const chosen = candidates[0];
+    this.selections.set(view, chosen.key);
+    this.browser.viewManager?.clearViewCache?.(this.browser.viewManager.activeViewId);
+    this.redraw();
+    const mode = this.themeMode();
+    return {
+      success: true,
+      applied: true,
+      restored: false,
+      pluginId: chosen.pluginId,
+      presetId: chosen.id,
+      presetName: chosen.name,
+      version: chosen.version,
+      projectId: chosen.projectId || null,
+      mode,
+      palette: chosen[mode],
+      plasmidViewActive: Boolean(this.browser.plasmidView?.active),
+    };
+  }
+
   palette() {
     const view = this.view();
     const selected = this.selections.get(view);
@@ -203,12 +324,13 @@ class PluginTrackPresets {
     const available = this.presetsForView(view);
     const item = available.get(selected) || this.allItems.get(selected);
     if (!item || !available.has(selected)) return undefined;
-    const root = document.documentElement.dataset;
-    return item[root.uiStyle === 'midnight' || root.theme === 'dark' ? 'dark' : 'light'];
+    return item[this.themeMode()];
   }
 
   redraw() {
-    if (this.browser.currentChromosome && !this.browser.isSettingsDocument) {
+    if (this.browser.isSettingsDocument) return;
+    this.browser.plasmidView?.refreshPalette?.();
+    if (this.browser.currentChromosome) {
       this.browser.trackRenderer?.refreshViewAfterSettingsChange(true);
     }
   }

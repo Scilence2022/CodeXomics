@@ -256,8 +256,31 @@ test('Inert manual package installation and removal persist real receipts across
           return result.plugin;
         }, id)
       )
-      .toMatchObject({ status: 'metadata-only', callable: false, integrity: 'verified' });
+      .toMatchObject({
+        status: 'metadata-only',
+        execution: 'data',
+        callable: false,
+        integrity: 'verified',
+        trackPresets: 2,
+      });
     await expect.poll(() => desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.items.size)).toBe(2);
+    // Plasmid View palette button reflects preset availability and active state
+    await expect
+      .poll(() => desktop.primary.evaluate(() => document.getElementById('plasmidMapPaletteBtn')?.hidden))
+      .toBe(false);
+    // Built-in AI tool apply_track_preset applies and restores verified presets cleanly
+    const aiApplied = await desktop.primary.evaluate(
+      ({ pluginId, presetId }) =>
+        window.genomeBrowser.chatManager.executeToolByName('apply_track_preset', { pluginId, presetId }),
+      { pluginId: id, presetId: manifest.contributes.trackPresets[0].id }
+    );
+    expect(aiApplied).toMatchObject({ success: true, applied: true, pluginId: id, presetId: manifest.contributes.trackPresets[0].id });
+    expect(await desktop.primary.evaluate(() => document.getElementById('plasmidMapPaletteBtn')?.getAttribute('aria-pressed'))).toBe('true');
+    const aiRestored = await desktop.primary.evaluate(() =>
+      window.genomeBrowser.chatManager.executeToolByName('apply_track_preset', { restore: true })
+    );
+    expect(aiRestored).toMatchObject({ success: true, restored: true });
+    expect(await desktop.primary.evaluate(() => document.getElementById('plasmidMapPaletteBtn')?.getAttribute('aria-pressed'))).toBe('false');
     await desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.open());
     await desktop.primary.locator('.plugin-preset-picker button').first().click();
     const mode = await desktop.primary.evaluate(() =>

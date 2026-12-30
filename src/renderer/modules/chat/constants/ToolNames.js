@@ -208,6 +208,7 @@ const TOOL_NAMES = {
   },
 
   PLUGIN_MANAGEMENT: {
+    APPLY_TRACK_PRESET: 'apply_track_preset',
     CALL_PLUGIN_FUNCTION: 'call_plugin_function',
     CREATE_PLUGIN: 'create_plugin',
     DISABLE_PLUGIN: 'disable_plugin',

@@ -497,6 +497,7 @@ class BuiltInToolsIntegration {
 
     this.builtInToolsMap.set('list_plugins', {method: 'listPlugins', category: 'plugin_management', type: 'built-in', priority: 2});
     this.builtInToolsMap.set('get_plugin_info', {method: 'getPluginInfo', category: 'plugin_management', type: 'built-in', priority: 2});
+    this.builtInToolsMap.set('apply_track_preset', {method: 'applyTrackPreset', category: 'plugin_management', type: 'built-in', priority: 2});
     // System Tools - Agent Skills
     this.builtInToolsMap.set('list_skills', {
       method: 'listSkills',
@@ -1922,6 +1923,13 @@ class BuiltInToolsIntegration {
 
     if (/\bplugins?\b|插件/i.test(query)) {
       relevantTools.push({name: /details?|info|详情|信息/i.test(query) ? 'get_plugin_info' : 'list_plugins', confidence: 0.9, reason: 'Plugin query'});
+    }
+    if (
+      /\b(apply|switch|use|set|change|restore|reset)\s+.*?\b(palettes?|presets?|track\s+colors?|annotation\s+colors?)\b/i.test(query) ||
+      /\b(okabe[- ]?ito|circuit[- ]?parts|regulatory[- ]?spotlight|trackPresets?)\b/i.test(query) ||
+      /(调色板|配色|预设|恢复.{0,6}颜色|恢复原色|色盲友好)/.test(query)
+    ) {
+      relevantTools.push({name: 'apply_track_preset', confidence: 0.92, reason: 'Track preset palette query'});
     }
     // Check for Agent Skill loading patterns
     if (

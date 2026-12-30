@@ -486,17 +486,29 @@ class PluginManagerV2 {
         continue;
       }
       const names = functions.filter(fn => fn.plugin.id === id).map(fn => fn.name);
+      const viewPresets = (this.trackPresets?.listForView?.() || []).filter(item => item.pluginId === id);
+      const execution = info.execution || 'metadata';
       plugins.push({
         id,
         name: String(info.name || id).slice(0, 128),
         version: info.version || receipt?.version,
         status: this.getPluginStatus(id),
+        execution,
         enabled,
         installed: !!receipt,
         pinned: Boolean(receipt?.pinned),
         integrity: receipt?.verificationStatus || 'no-receipt',
         callable: names.length > 0,
-        trackPresets: [...(this.trackPresets?.items.keys() || [])].filter(key => key.startsWith(id + '/')).length,
+        trackPresets: viewPresets.length,
+        ...(viewPresets.length
+          ? {
+              presets: viewPresets.map(({ presetId, name, active }) => ({
+                id: presetId,
+                name,
+                active,
+              })),
+            }
+          : {}),
         ...(include_functions ? { functions: names } : {}),
         ...(include_metadata
           ? { type: info.type, category: info.category, source: receipt?.source || 'application' }
