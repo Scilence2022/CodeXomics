@@ -442,4 +442,18 @@ describe('marketplace sources persistence', () => {
     expect(savedPayloads[0].editedFields.marketplace).toEqual({ sources: true });
     expect(storage.getItem('marketplaceSettings')).toBeNull();
   });
+
+  it('falls back to localStorage when file configuration save is rejected', async () => {
+    const ConfigManager = runInNewContext(`${read('src/renderer/modules/ConfigManager.js')}\nConfigManager`, {
+      window: { electronAPI: { saveConfigData: async () => ({ success: false, error: 'disk is read-only' }) } },
+      console: { error() {} },
+    });
+    const manager = Object.create(ConfigManager.prototype);
+    manager.waitForInitialization = async () => {};
+    manager.buildPersistableConfig = () => ({ llm: { providers: {} } });
+    manager.validateAndCleanData = data => data;
+    manager.saveToLocalStorage = () => ({ success: true, credentialsPersisted: false });
+
+    await expect(manager.saveConfig()).resolves.toEqual({ success: true, credentialsPersisted: false });
+  });
 });

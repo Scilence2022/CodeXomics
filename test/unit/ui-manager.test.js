@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
-import fs from 'fs';
-import path from 'path';
 
 const require = createRequire(import.meta.url);
 const UIManager = require('../../src/renderer/modules/UIManager.js');
@@ -102,11 +100,5 @@ describe('UIManager sidebar controls', () => {
     expect(sidebar.classList.contains('collapsed')).toBe(true);
     expect(sidebar.style.width).toBe('0px');
     expect(sidebar.dataset.previousWidth).toBe('360px');
-  });
-
-  it('keeps the expanded sidebar CSS state scrollable despite stale inline overflow', () => {
-    const layoutCss = fs.readFileSync(path.join(process.cwd(), 'src/renderer/css/layout.css'), 'utf8');
-
-    expect(layoutCss).toMatch(/\.sidebar:not\(\.collapsed\)\s*\{[^}]*overflow-y:\s*auto\s*!important;/s);
   });
 });

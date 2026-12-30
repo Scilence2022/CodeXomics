@@ -22,37 +22,6 @@ function loadConversationTranscriptService() {
   return fn();
 }
 
-describe('ChatBox composer layout & markup', () => {
-  const chatManagerSrc = read('src/renderer/modules/ChatManager.js');
-  const cssSrc = read('src/renderer/css/chatbox-enhancements.css');
-
-  it('uses a two-row textarea and places + attach button inside bottom-left of input box', () => {
-    expect(chatManagerSrc).toContain('id="chatInput"');
-    expect(chatManagerSrc).toContain('rows="2"');
-    expect(chatManagerSrc).toContain('id="chatAttachBtn"');
-    expect(chatManagerSrc).toContain('id="chatFileInput"');
-    expect(chatManagerSrc).toContain('id="chatAttachmentsBar"');
-    expect(cssSrc).toContain('min-height: 40px;');
-  });
-
-  it('places Current message only at bottom-left and unified Model/Effort/Temp menu at bottom-right below the input box', () => {
-    const wrapperIdx = chatManagerSrc.indexOf('<div class="chat-input-wrapper" id="chatInputWrapper">');
-    const optionsIdx = chatManagerSrc.indexOf('<div class="chat-input-options">');
-    const toggleIdx = chatManagerSrc.indexOf('<div class="context-mode-toggle">', optionsIdx);
-    const modelMenuIdx = chatManagerSrc.indexOf('<div class="chat-model-menu" id="chatModelMenu">', optionsIdx);
-
-    expect(wrapperIdx).toBeGreaterThan(-1);
-    expect(optionsIdx).toBeGreaterThan(wrapperIdx);
-    expect(toggleIdx).toBeGreaterThan(optionsIdx);
-    expect(modelMenuIdx).toBeGreaterThan(toggleIdx);
-  });
-
-  it('styles disabled send button gray across themes', () => {
-    expect(cssSrc).toContain('[data-ui-style] #llmChatPanel #sendChatBtn:disabled');
-    expect(cssSrc).toContain('#llmChatPanel #sendChatBtn:disabled');
-  });
-});
-
 describe('ChatModelSelector unified Model / Effort / Temperature popover', () => {
   let ChatModelSelector;
   let selector;

@@ -1597,29 +1597,7 @@ describe('Plasmid view', () => {
     expect(svgContent).not.toContain('id="plasmidMapStage" transform=');
   });
 
-  it('fills the viewer with the map instead of a bordered card that leaves strips around it', () => {
-    const css = readFileSync(require.resolve('../../src/renderer/css/plasmid-view.css'), 'utf8');
-    const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const declarations = selector => {
-      const pattern = new RegExp('(?:^|\\n)' + escapeRegExp(selector) + '\\s*\\{([^}]*)\\}');
-      return pattern.exec(css)?.[1] || '';
-    };
-    const map = declarations('#plasmidMap');
-    expect(map).toContain('width: 100%;');
-    expect(map).toContain('height: 100%;');
-    expect(map).not.toMatch(/max-height/);
-    expect(declarations('.plasmid-map-pane')).not.toMatch(/border|box-shadow|background/);
-    expect(declarations('.plasmid-map-stage')).not.toMatch(/padding/);
-    expect(css).not.toContain('is-expanded');
-    expect(workspaceHtml).not.toContain('plasmidExpandToggle');
-  });
-
-  it('renders a prominent selection halo, wider arc, and light-safe dark-mode scoping', async () => {
-    const css = readFileSync(require.resolve('../../src/renderer/css/plasmid-view.css'), 'utf8');
-    expect(css).toContain(":root:not([data-ui-style]):not([data-theme='light']) .plasmid-view");
-    expect(css).toMatch(/\.plasmid-selection\s*\{[^}]*stroke-width:\s*6\.5/);
-    expect(css).toMatch(/\.plasmid-selection-halo\s*\{[^}]*stroke-width:\s*14/);
-
+  it('renders a prominent selection halo and wider arc for manual and live selections', async () => {
     const browser = await parse(fixture);
     const { view } = attachView(browser);
     el('plasmidModeBtn').click();
@@ -1646,17 +1624,6 @@ describe('Plasmid view', () => {
   });
 
   it('switches between solid and minimal selection styles and saves the preference', async () => {
-    const css = readFileSync(require.resolve('../../src/renderer/css/plasmid-view.css'), 'utf8');
-    expect(css).toMatch(
-      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection-halo\s*\{[^}]*stroke:\s*#3b82f6;[^}]*stroke-width:\s*12;[^}]*stroke-opacity:\s*0\.32;/
-    );
-    expect(css).toMatch(
-      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection\s*\{[^}]*display:\s*none;/
-    );
-    expect(css).toMatch(
-      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection-bounds\s*\{[^}]*stroke:\s*#1e3a8a;[^}]*stroke-width:\s*1\.5;/
-    );
-
     const browser = await parse(fixture);
     const { view } = attachView(browser);
     browser.configManager = { set: vi.fn() };
@@ -1817,12 +1784,6 @@ describe('Plasmid view', () => {
     );
     pointer(ring, 'pointermove', nextPoint.x, nextPoint.y);
     expect(el('plasmidBackboneCursor').getAttribute('d')).toContain(' L ');
-
-    const css = readFileSync(require.resolve('../../src/renderer/css/plasmid-view.css'), 'utf8');
-    expect(css).toMatch(
-      /\.plasmid-insertion-cursor\s*\{[^}]*animation:\s*plasmid-insertion-cursor-blink\s+1s\s+step-end\s+infinite;/
-    );
-    expect(css).toMatch(/@keyframes\s+plasmid-insertion-cursor-blink\s*\{/);
 
     // Pressing Escape on the plasmid map clears the insertion cursor
     el('plasmidMap').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));

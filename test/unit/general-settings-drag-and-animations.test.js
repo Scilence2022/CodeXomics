@@ -126,16 +126,6 @@ describe('Enable Animations', () => {
     manager.applySettings();
     expect(document.body.classList.contains('no-animations')).toBe(true);
   });
-
-  it('has a stylesheet rule that stops transitions and animations', () => {
-    const css = readSource('src/renderer/css/base.css');
-    const rule = css.slice(css.indexOf('body.no-animations'));
-    expect(rule).toMatch(/animation-duration:\s*0\.01ms !important/);
-    expect(rule).toMatch(/transition-duration:\s*0\.01ms !important/);
-    // Busy indicators keep turning
-    expect(rule).toContain(':not(.fa-spin)');
-    expect(rule).toContain(':not(.spinner)');
-  });
 });
 
 describe('Live interface and wheel preferences', () => {

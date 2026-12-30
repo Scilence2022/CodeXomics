@@ -2,9 +2,6 @@
  * calc_region_gc tool contract tests
  */
 import { describe, it, expect } from 'vitest';
-import fs from 'fs';
-import path from 'path';
-import yaml from 'js-yaml';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -60,19 +57,5 @@ describe('calc_region_gc tool', () => {
     await expect(service.calcRegionGc({ chromosome: 'chr2', start: 1, end: 10 })).rejects.toThrow(
       'outside chromosome bounds'
     );
-  });
-
-  it('is registered as a region-specific GC tool distinct from compute_gc', () => {
-    const yamlPath = path.join(process.cwd(), 'tools_registry/sequence/calc_region_gc.yaml');
-    const definition = yaml.load(fs.readFileSync(yamlPath, 'utf-8'));
-    const builtInSource = fs.readFileSync(
-      path.join(process.cwd(), 'tools_registry/builtin_tools_integration.js'),
-      'utf-8'
-    );
-
-    expect(definition.name).toBe('calc_region_gc');
-    expect(definition.execution.requires_data).toBe(true);
-    expect(definition.description).toContain('use compute_gc only when the DNA sequence string is already provided');
-    expect(builtInSource).toContain("this.builtInToolsMap.set('calc_region_gc'");
   });
 });

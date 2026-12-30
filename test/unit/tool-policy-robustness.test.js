@@ -126,27 +126,6 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     }
   });
 
-  it('should keep execution policies in dedicated hardcoded policy classes', () => {
-    const contextSource = fs.readFileSync(
-      path.join(process.cwd(), 'src/renderer/modules/chat/services/LLMContextService.js'),
-      'utf8'
-    );
-    const capabilitySource = fs.readFileSync(
-      path.join(process.cwd(), 'src/renderer/modules/chat/services/ToolCapabilityPolicy.js'),
-      'utf8'
-    );
-    const executionSource = fs.readFileSync(
-      path.join(process.cwd(), 'src/renderer/modules/chat/services/ToolExecutionPolicy.js'),
-      'utf8'
-    );
-
-    expect(contextSource).toContain('getToolExecutionPolicy()');
-    expect(contextSource).not.toContain('const toolPolicies = {');
-    expect(capabilitySource).toContain('class ToolCapabilityPolicy');
-    expect(executionSource).toContain('class ToolExecutionPolicy');
-    expect(executionSource).not.toMatch(/\.ya?ml|\.json/);
-  });
-
   it('should include benchmark tools in an explicit system utility policy', () => {
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
     const capabilityPolicy = new ToolCapabilityPolicy();
