@@ -1017,30 +1017,30 @@ class GenomeBrowser {
   }
 
   initializeActionSystem() {
-    // Initialize Action Manager and Checkpoint Manager after DOM is ready
-    setTimeout(() => {
+    // Publish readiness after construction and DOM setup, without guessing a startup delay.
+    const domReady = document.readyState === 'loading'
+      ? new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
+      : Promise.resolve();
+    this.actionSystemReady = domReady.then(() => {
       try {
-        if (typeof ActionManager !== 'undefined') {
-          this.actionManager = new ActionManager(this);
-          window.actionManager = this.actionManager; // Keep for backward compatibility
-          console.log('✅ ActionManager initialized');
-        } else {
-          console.warn('⚠️ ActionManager class not available');
-        }
-
+        this.actionManager = new ActionManager(this);
+        window.actionManager = this.actionManager;
+      } catch (error) {
+        this.actionSystemFailed = true;
+        console.error('Action system initialization failed:', error);
+      }
+      this.directEditorController?.syncUI();
+      try {
         if (typeof CheckpointManager !== 'undefined') {
           this.checkpointManager = new CheckpointManager(this);
-          window.checkpointManager = this.checkpointManager; // Keep for backward compatibility
-          console.log('✅ CheckpointManager initialized');
-        } else {
-          console.warn('⚠️ CheckpointManager class not available');
+          window.checkpointManager = this.checkpointManager;
         }
-
-        // Action system initialized - menu items handled by main menu
       } catch (error) {
-        console.error('❌ Error initializing Action Management System:', error);
+        console.error('Checkpoint initialization failed:', error);
       }
-    }, 500);
+      return Boolean(this.actionManager);
+    });
+    return this.actionSystemReady;
   }
 
   /**
@@ -2079,7 +2079,7 @@ class GenomeBrowser {
       if (window.actionManager) {
         window.actionManager.dispatchEdit('copy');
       } else {
-        this.showNotification('Action system not initialized', 'error');
+        this.showNotification(this.sequenceEditing?.queueUnavailable() || 'Action system not initialized', 'error');
       }
     });
 
@@ -2095,7 +2095,7 @@ class GenomeBrowser {
       if (window.actionManager) {
         window.actionManager.dispatchEdit('cut');
       } else {
-        this.showNotification('Action system not initialized', 'error');
+        this.showNotification(this.sequenceEditing?.queueUnavailable() || 'Action system not initialized', 'error');
       }
     });
 
@@ -2103,7 +2103,7 @@ class GenomeBrowser {
       if (window.actionManager) {
         window.actionManager.dispatchEdit('paste');
       } else {
-        this.showNotification('Action system not initialized', 'error');
+        this.showNotification(this.sequenceEditing?.queueUnavailable() || 'Action system not initialized', 'error');
       }
     });
 
@@ -2111,7 +2111,7 @@ class GenomeBrowser {
       if (window.actionManager) {
         window.actionManager.dispatchEdit('paste', true);
       } else {
-        this.showNotification('Action system not initialized', 'error');
+        this.showNotification(this.sequenceEditing?.queueUnavailable() || 'Action system not initialized', 'error');
       }
     });
 
@@ -2119,7 +2119,7 @@ class GenomeBrowser {
       if (window.actionManager) {
         window.actionManager.dispatchEdit('delete');
       } else {
-        this.showNotification('Action system not initialized', 'error');
+        this.showNotification(this.sequenceEditing?.queueUnavailable() || 'Action system not initialized', 'error');
       }
     });
 
@@ -2127,7 +2127,7 @@ class GenomeBrowser {
       if (window.actionManager) {
         window.actionManager.dispatchEdit('insert');
       } else {
-        this.showNotification('Action system not initialized', 'error');
+        this.showNotification(this.sequenceEditing?.queueUnavailable() || 'Action system not initialized', 'error');
       }
     });
 
@@ -2135,7 +2135,7 @@ class GenomeBrowser {
       if (window.actionManager) {
         window.actionManager.dispatchEdit('insert', true);
       } else {
-        this.showNotification('Action system not initialized', 'error');
+        this.showNotification(this.sequenceEditing?.queueUnavailable() || 'Action system not initialized', 'error');
       }
     });
 
@@ -2143,7 +2143,7 @@ class GenomeBrowser {
       if (window.actionManager) {
         window.actionManager.showActionList();
       } else {
-        this.showNotification('Action system not initialized', 'error');
+        this.showNotification(this.sequenceEditing?.queueUnavailable() || 'Action system not initialized', 'error');
       }
     });
 
@@ -2151,7 +2151,7 @@ class GenomeBrowser {
       if (window.actionManager) {
         window.actionManager.executeAllActions();
       } else {
-        this.showNotification('Action system not initialized', 'error');
+        this.showNotification(this.sequenceEditing?.queueUnavailable() || 'Action system not initialized', 'error');
       }
     });
 

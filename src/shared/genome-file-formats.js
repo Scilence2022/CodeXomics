@@ -47,7 +47,10 @@
         } else {
           let normalized = '';
           for (let start = 0; start < line.length; start += chunkSize) {
-            normalized += line.slice(start, start + chunkSize).replace(/\s+/g, '').toUpperCase();
+            normalized += line
+              .slice(start, start + chunkSize)
+              .replace(/\s+/g, '')
+              .toUpperCase();
             if (start + chunkSize < line.length) yield end - line.length + start + chunkSize;
           }
           chunks.push(normalized);
@@ -60,6 +63,35 @@
     }
     flush();
     if (!name) throw new Error('No sequence records found in FASTA file');
+  }
+
+  function serializeFasta(sequences, records) {
+    // JS enumerates numeric keys first. Use the original header line as the order.
+    const ids = Object.keys(sequences).sort(
+      (a, b) => (records?.[a]?.line ?? Infinity) - (records?.[b]?.line ?? Infinity)
+    );
+    const fastaRecords = Object.create(null);
+    let content = '';
+    let line = 1;
+    for (const id of ids) {
+      const title = records?.[id]?.title ?? id;
+      const sequence = sequences[id];
+      if (
+        !id ||
+        /[\r\n]/.test(title) ||
+        title.trim().split(/\s+/)[0] !== id ||
+        typeof sequence !== 'string' ||
+        !sequence ||
+        /[>\s]/.test(sequence)
+      ) {
+        throw new Error('Invalid FASTA record. Check the title and sequence before saving.');
+      }
+      fastaRecords[id] = { title, line };
+      content += '>' + title + '\n';
+      for (let i = 0; i < sequence.length; i += 80) content += sequence.slice(i, i + 80) + '\n';
+      line += 1 + Math.ceil(sequence.length / 80);
+    }
+    return { content, format: 'fasta', fastaRecords };
   }
 
   function parseLocation(location) {
@@ -83,8 +115,8 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { getGenomeFileFormat, fastaLines, parseLocation };
+    module.exports = { getGenomeFileFormat, fastaLines, serializeFasta, parseLocation };
   } else {
-    globalThis.genomeFileFormats = { getGenomeFileFormat, fastaLines, parseLocation };
+    globalThis.genomeFileFormats = { getGenomeFileFormat, fastaLines, serializeFasta, parseLocation };
   }
 })();

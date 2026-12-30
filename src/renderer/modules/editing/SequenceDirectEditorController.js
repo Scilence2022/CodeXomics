@@ -229,7 +229,7 @@ class SequenceDirectEditorController {
     const isGz = /\.gz$/i.test(loadedPath);
     if (saveCopyBtn) saveCopyBtn.disabled = !status.dirty;
     if (revertBtn) revertBtn.disabled = !status.dirty;
-    if (convertBtn) convertBtn.disabled = !status.dirty;
+    if (convertBtn) convertBtn.disabled = !status.dirty || !this.browser.actionManager;
     if (saveInPlaceBtn) {
       const canOverwrite = status.dirty && Boolean(this.browser.loadedGenomeSourceSha256 && loadedPath) && !isGz &&
         !(this.browser.molecularProductId && /codexomics_temp_/.test(loadedPath));
@@ -1059,6 +1059,7 @@ class SequenceDirectEditorController {
         });
         if (draft) {
           const manager = this.browser.actionManager;
+          if (!manager) throw new Error(this.browser.sequenceEditing.queueUnavailable());
           const chr = this.browser.currentChromosome;
           if (selection) {
             if (!manager.requireLinearSelection(selection, 'Replace')) return;

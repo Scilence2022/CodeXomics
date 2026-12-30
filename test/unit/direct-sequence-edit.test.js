@@ -146,6 +146,38 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     delete window.confirm;
   });
 
+  it('keeps queue commands unavailable until the manager exists and preserves a draft on failure', async () => {
+    require('../../src/renderer/modules/editing/SequenceEditingCoordinator');
+    const b = createBrowser();
+    const manager = b.actionManager;
+    delete b.actionManager;
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    const c = new SequenceDirectEditorController(b, s);
+    const ui = b.sequenceEditing = new window.SequenceEditingCoordinator(b, s, c);
+    const button = document.querySelector('[data-edit-command="queue"]');
+    expect(button.disabled).toBe(true);
+    await ui.dispatch('queue');
+    expect(ui.mode).toBe('browse');
+    b.actionSystemFailed = true;
+    ui.sync();
+    expect(button.title).toMatch(/unavailable/);
+    b.actionManager = manager;
+    ui.sync();
+    expect(button.disabled).toBe(false);
+    await ui.dispatch('queue');
+    c.openQuickSequenceDialog({draft: 'T'});
+    delete b.actionManager;
+    const apply = document.querySelector('.direct-edit-quick-dialog .btn-primary');
+    apply.click();
+    expect(document.querySelector('.direct-edit-quick-dialog textarea').value).toBe('T');
+    expect(document.querySelector('.direct-edit-validation-text').textContent).toMatch(/unavailable/);
+    b.actionManager = manager;
+    manager.createInsertAction = vi.fn();
+    apply.click();
+    expect(manager.createInsertAction).toHaveBeenCalledOnce();
+    expect(apply.isConnected).toBe(false);
+  });
+
   it('routes the same command by mode and keeps queue undo independent', async () => {
     require('../../src/renderer/modules/editing/SequenceEditingCoordinator');
     const b = createBrowser();

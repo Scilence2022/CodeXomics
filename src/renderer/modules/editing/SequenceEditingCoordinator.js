@@ -26,6 +26,13 @@ class SequenceEditingCoordinator {
     return this.session.isEditModeActive() ? 'immediate' : this.session.queueMode ? 'queue' : 'browse';
   }
 
+  queueUnavailable() {
+    if (this.browser.actionManager) return null;
+    return this.controller._t(this.browser.actionSystemFailed
+      ? 'Edit queue unavailable. Reopen the tab to retry.'
+      : 'The edit queue is starting. Please wait.');
+  }
+
   resetHistory() {
     this.undo = [];
     this.redo = [];
@@ -155,6 +162,12 @@ class SequenceEditingCoordinator {
       if (['immediate', 'browse', 'queue'].includes(cmd)) {
         button.setAttribute('aria-pressed', String(cmd === this.mode));
       }
+      if (['queue', 'convert', 'list'].includes(cmd)) {
+        const reason = this.queueUnavailable();
+        button.disabled = Boolean(reason);
+        if (reason) button.title = reason;
+        else button.removeAttribute('title');
+      }
       if (cmd === 'immediate') {
         button.disabled = !status.available;
         const hint = !status.available
@@ -186,7 +199,10 @@ class SequenceEditingCoordinator {
     const session = this.session;
     const warn = message => b.showNotification?.(editor._t(message), 'warning');
     try {
-      if (command === 'list') return manager?.showActionList();
+      if (!manager && (this.mode === 'queue' || ['queue', 'queueCopy', 'convert', 'list'].includes(command))) {
+        return warn(this.queueUnavailable());
+      }
+      if (command === 'list') return manager.showActionList();
       if (session.busy()) return warn('Document busy');
       if (command === 'save') return await session.saveCopy();
       if (command === 'convert') return session.convertToActionQueue();
@@ -261,6 +277,7 @@ class SequenceEditingCoordinator {
 
   key(event) {
     if (event.isComposing || event.altKey || event.target.closest?.('input, textarea, [contenteditable=true]')) return;
+    if (!this.browser.actionManager) return this.browser.showNotification?.(this.queueUnavailable(), 'warning');
     const key = event.key.toLowerCase();
     let command;
     if (event.metaKey || event.ctrlKey) {

@@ -558,6 +558,15 @@ class AdvancedSearchManager {
     }
   }
 
+  invalidateResults() {
+    this.searchRequest = null;
+    if (!this.searchResults.length) return;
+    this.searchResults = [];
+    for (const type of ['gene', 'sequence', 'protein', 'motif', 'regex']) {
+      document.getElementById(type + 'ResultsPreview')?.replaceChildren();
+    }
+  }
+
   /**
    * Perform search based on active tab
    */
@@ -574,8 +583,15 @@ class AdvancedSearchManager {
     // Add to history
     this.addToHistory(query, searchType);
 
-    // Perform search based on type
+    const request = this.searchRequest = {};
+    const vm = this.genomeBrowser.viewManager;
+    const view = vm?.activeViewId;
+    const revision = vm?.searchRevision?.();
     setTimeout(() => {
+      if (request !== this.searchRequest || view !== vm?.activeViewId || revision !== vm?.searchRevision?.()) {
+        if (!this.searchRequest || request === this.searchRequest) this.showLoading(false);
+        return;
+      }
       let results = [];
 
       switch (searchType) {

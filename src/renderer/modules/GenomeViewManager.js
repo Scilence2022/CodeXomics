@@ -1426,6 +1426,8 @@ class GenomeViewManager {
    * Handle initial genome loading (updates all existing views with genome data)
    */
   onGenomeLoaded(genomeData, filename) {
+    this.invalidateSearchResults(true);
+    this.clearAllCache();
     if (filename) {
       this.genomeBrowser.loadedGenomePath = filename;
       if (typeof this.genomeBrowser.updateAppTitle === 'function') {
@@ -1510,6 +1512,40 @@ class GenomeViewManager {
     console.log(`Updated all views with new ${fileType} data from: ${filename}`);
   }
 
+  searchRevision() {
+    const b = this.genomeBrowser;
+    return JSON.stringify([b.genomeLoadId, b.directEditSession?.revision]);
+  }
+
+  invalidateSearchResults(reload = false) {
+    // A query may cover several records. Invalidate the whole document, never a sibling genome tab.
+    const navigation = this.genomeBrowser.navigationManager;
+    const query = this.getCurrentViewState()?.searchQuery;
+    const active = navigation?.searchResults?.length;
+    if (active) {
+      navigation.clearSearchResults();
+      navigation.clearSearchHighlights();
+    }
+    this.genomeBrowser.advancedSearchManager?.invalidateResults?.();
+    for (const [id, state] of this.viewStates) {
+      if (!reload && !state.searchResults?.length && !(active && id === this.activeViewId)) continue;
+      state.searchResults = [];
+      state.searchRevision = null;
+      if (reload) state.searchQuery = '';
+      else if (id === this.activeViewId) state.searchQuery = query;
+      state.searchExpired = Boolean(state.searchQuery);
+      if (state.sidebarPanels) state.sidebarPanels.searchResultsSection = { visible: false, content: null };
+    }
+    if (active && !reload) this.showExpiredSearch(this.getCurrentViewState());
+  }
+
+  showExpiredSearch(state) {
+    if (!state?.searchExpired) return;
+    const input = document.getElementById('searchInput');
+    if (input) input.value = state.searchQuery;
+    this.genomeBrowser.updateStatus?.('Content changed. Search again.');
+  }
+
   /**
    * Update the search results for the current view
    */
@@ -1519,6 +1555,8 @@ class GenomeViewManager {
     const viewState = this.viewStates.get(this.activeViewId);
     if (!viewState) return;
 
+    viewState.searchRevision = this.searchRevision();
+    viewState.searchExpired = false;
     viewState.searchResults = [...results];
     viewState.searchQuery = query;
     viewState.lastAccessedAt = new Date();
@@ -1533,7 +1571,7 @@ class GenomeViewManager {
     const viewState = this.viewStates.get(this.activeViewId);
     if (!viewState) return [];
 
-    return viewState.searchResults;
+    return viewState.searchRevision === this.searchRevision() ? viewState.searchResults : [];
   }
 
   /**
@@ -3371,8 +3409,9 @@ class GenomeViewManager {
     if (searchPanel && viewState.sidebarPanels.searchResultsSection) {
       const navigation = this.genomeBrowser.navigationManager;
       const { visible, selectedIndex, chromosome, inspectionPanel } = viewState.sidebarPanels.searchResultsSection;
-      const results = Array.isArray(viewState.searchResults) ? viewState.searchResults : [];
-      if (visible && results.length > 0 && navigation) {
+      const results = viewState.searchRevision === this.searchRevision() ? viewState.searchResults : [];
+      this.showExpiredSearch(viewState);
+      if (visible && results?.length && navigation) {
         navigation.searchResultsChromosome = chromosome || viewState.currentChromosome;
         navigation.renderSearchResultsList(results, viewState.searchQuery, selectedIndex);
         searchPanel.style.display = 'block';

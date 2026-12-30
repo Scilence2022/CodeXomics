@@ -1,5 +1,12 @@
 {
   "messages": {
+    "Content changed. Search again.": "内容已更改，请重新搜索。",
+    "Edit queue unavailable. Reopen the tab to retry.": "编辑队列不可用，请重新打开标签页后重试。",
+    "The edit queue is starting. Please wait.": "编辑队列正在启动，请稍候。",
+    "File verification failed.": "文件校验失败。",
+    "File written but not adopted. Check {{path}} before retrying.": "文件已写入，当前文档未切换。请先检查 {{path}} 再重试。",
+    "Choose an uncompressed filename matching the selected format.": "请选择与所选格式匹配的未压缩文件名。",
+    "Source format changed or unknown. Use Save Copy instead.": "源格式已更改或未知，请另存副本。",
     "Suspended": "已暂挂",
     "Reference tracks hidden · coordinates changed": "坐标已变更，已隐藏参考轨道",
     "An immediate edit must leave at least one base.": "立即编辑后必须至少保留一个碱基。",

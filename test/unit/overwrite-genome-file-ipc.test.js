@@ -22,7 +22,7 @@ function sha256(content) {
   return crypto.createHash('sha256').update(content).digest('hex');
 }
 
-function createHarness(rootDir, { isRegistered = true, dialogResponse = 1 } = {}) {
+function createHarness(rootDir, { isRegistered = true, dialogResponse = 1, fault } = {}) {
   const handlers = new Map();
   const dialog = {
     showMessageBox: vi.fn().mockResolvedValue({ response: dialogResponse }),
@@ -38,6 +38,7 @@ function createHarness(rootDir, { isRegistered = true, dialogResponse = 1 } = {}
   };
   const writeFileAtomically = async (destination, content, _commitNotAfter, { validateTarget } = {}) => {
     if (typeof validateTarget === 'function') validateTarget();
+    if (fault === 'backup' && destination.endsWith('.bak')) throw new Error('Backup failed');
     if (typeof content === 'function') {
       const handle = await fs.promises.open(destination, 'w');
       try {
@@ -46,7 +47,7 @@ function createHarness(rootDir, { isRegistered = true, dialogResponse = 1 } = {}
         await handle.close();
       }
     } else {
-      await fs.promises.writeFile(destination, content, 'utf8');
+      await fs.promises.writeFile(destination, fault === 'verify' ? 'different' : content, 'utf8');
     }
   };
 
@@ -75,6 +76,30 @@ afterEach(() => {
 });
 
 describe('overwrite-genome-file IPC handler', () => {
+  it.each(['backup', 'verify', 'format'])('distinguishes %s failure from a successful overwrite', async fault => {
+    const dir = makeTempDir();
+    const filePath = path.join(dir, 'sample.fas');
+    const original = '>test\nACGT\n';
+    fs.writeFileSync(filePath, original);
+    const { overwrite } = createHarness(dir, { fault });
+    const result = await overwrite(
+      {},
+      {
+        filePath,
+        expectedSourceSha256: sha256(original),
+        content: fault === 'format' ? 'LOCUS   test' : '>test\nCAT\n',
+      }
+    );
+    expect(result.success).toBe(false);
+    if (fault === 'verify') {
+      expect(result).toMatchObject({ written: true, errorCode: 'VERIFY_FAILED' });
+      expect(fs.readFileSync(filePath + '.bak', 'utf8')).toBe(original);
+    } else {
+      expect(fs.existsSync(filePath + '.bak')).toBe(false);
+      expect(fs.readFileSync(filePath, 'utf8')).toBe(original);
+    }
+  });
+
   it('rejects unregistered senders and .gz files', async () => {
     const dir = makeTempDir();
     const target = path.join(dir, 'plasmid.gbk');
@@ -102,10 +127,7 @@ describe('overwrite-genome-file IPC handler', () => {
     expect(stale).toMatchObject({ success: false, errorCode: 'SOURCE_CHANGED' });
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
 
-    const cancelled = await overwrite(
-      {},
-      { filePath: target, content: 'NEW', expectedSourceSha256: sha256(original) }
-    );
+    const cancelled = await overwrite({}, { filePath: target, content: 'NEW', expectedSourceSha256: sha256(original) });
     expect(cancelled).toEqual({ success: false, canceled: true });
     expect(dialog.showMessageBox).toHaveBeenCalledOnce();
     expect(fs.readFileSync(target, 'utf8')).toBe(original);

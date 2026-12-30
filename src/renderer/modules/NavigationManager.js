@@ -1627,6 +1627,7 @@ class NavigationManager {
   renderSearchResultsList(results, searchQuery, selectedIndex = 0) {
     const list = document.getElementById('searchResultsList');
     this.searchResults = results;
+    this.resultRevision = this.genomeBrowser.viewManager?.searchRevision?.();
     this.currentSearchIndex =
       Number.isInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < results.length ? selectedIndex : 0;
     const fragment = document.createDocumentFragment();
@@ -1793,6 +1794,7 @@ class NavigationManager {
 
   // Navigate to a specific search result
   navigateToSearchResult(index) {
+    if (this.resultRevision !== this.genomeBrowser.viewManager?.searchRevision?.()) return;
     const result = this.searchResults[index];
     if (!result) return;
 
