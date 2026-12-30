@@ -171,6 +171,7 @@ class RuntimeReceipt {
     if (['assign_task_to_agent', 'get_agent_status', 'list_agents'].includes(name)) return 'multi_agent';
     if (
       [
+        'apply_track_preset',
         'call_plugin_function',
         'create_plugin',
         'disable_plugin',

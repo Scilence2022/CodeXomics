@@ -12,6 +12,8 @@ const SUITE_CLASSES = ['AutomaticSimpleSuite', 'AutomaticComplexSuite'];
 const BUILTIN_TOOL_EXEMPTIONS = {
   list_plugins: 'Profile-specific installation records are covered by the isolated Electron plugin lifecycle suite.',
   get_plugin_info: 'Requires a verified profile installation. Covered by the isolated Electron plugin lifecycle suite.',
+  apply_track_preset:
+    'Requires a verified profile or project track-preset plugin. Covered by plugin-track-presets unit and isolated Electron E2E tests.',
   search_workspace: 'Requires interactive workspace source grants and is disabled during benchmarks.',
   get_working_directory: 'Requires host-specific Electron directory grants. Covered by workspace directory tests.',
   search_uniprot_database: 'Live remote database results vary. See interactive QA.',

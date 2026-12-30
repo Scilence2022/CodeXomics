@@ -693,6 +693,7 @@ class MultiAgentSystem {
         // From registerToolMapping() — no legacy aliases
         'list_plugins',
         'get_plugin_info',
+        'apply_track_preset',
         'install_plugin',
         'uninstall_plugin',
         'enable_plugin',

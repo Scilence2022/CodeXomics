@@ -1,0 +1,98 @@
+name: 'apply_track_preset'
+surfaces: [chatbox]
+version: '1.0.0'
+description: 'Apply a verified declarative track color preset from an installed plugin (or active project plugin environment) to the current genome or plasmid view, or restore original annotation colors. Never executes downloaded JavaScript.'
+category: 'plugin_management'
+keywords:
+  - 'apply'
+  - 'track'
+  - 'preset'
+  - 'palette'
+  - 'color'
+  - 'colors'
+  - 'annotation'
+  - 'plasmid'
+  - 'restore'
+  - 'plugin'
+  - 'theme'
+  - '调色板'
+  - '配色'
+  - '预设'
+  - '轨道配色'
+  - '质粒配色'
+  - '恢复默认颜色'
+  - '恢复原色'
+  - '色盲友好'
+  - '插件配色'
+priority: 2
+
+execution:
+  type: 'client'
+  timeout: 10000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+
+parameters:
+  type: 'object'
+  properties:
+    pluginId:
+      type: 'string'
+      description: 'Optional plugin ID owning the preset (e.g., "synthetic-biology-palette" or "publication-figure-palettes").'
+    presetId:
+      type: 'string'
+      description: 'Preset ID or display name to apply (e.g., "circuit-parts", "regulatory-spotlight", "okabe-ito", "rna-ncrna-focus"). Omit when restore is true.'
+    restore:
+      type: 'boolean'
+      description: 'Set to true to clear the active plugin palette override and restore original annotation colors for the current view.'
+      default: false
+  required: []
+
+sample_usages:
+  - user_query: 'Apply the Okabe-Ito colorblind-safe palette to the current view'
+    tool_call: "apply_track_preset(pluginId='publication-figure-palettes', presetId='okabe-ito')"
+    thought: 'User wants to apply a verified declarative annotation color preset to the active view'
+    expected_result: 'Preset applied to Genes & Features and Plasmid View (when active)'
+
+  - user_query: '把当前质粒视图切换成 Synthetic Biology 的 Regulatory Spotlight 配色'
+    tool_call: "apply_track_preset(pluginId='synthetic-biology-palette', presetId='regulatory-spotlight')"
+    thought: 'User wants to switch the active view to a verified declarative plasmid/genome palette'
+    expected_result: 'Regulatory Spotlight palette applied and view redrawn'
+
+  - user_query: 'Restore original annotation colors'
+    tool_call: 'apply_track_preset(restore=true)'
+    thought: 'User wants to remove the plugin palette override and restore default colors'
+    expected_result: 'Original annotation colors restored for the active view'
+
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances: ['list_plugins', 'get_plugin_info']
+  alternatives: []
+  prerequisites: ['list_plugins']
+  follow_up: ['observe_ui']
+
+metadata:
+  usage_count: 0
+  success_rate: 0.0
+  avg_execution_time: 0
+  last_used: null
+  tags: ['plugin', 'visualization', 'palette', 'preset', 'track', 'plasmid']
+  complexity: 'simple'
+  usage_pattern: 'common'
+
+error_handling:
+  not_found: 'Returns error with list of available verified presets for this view'
+  ambiguous: 'Returns error with matching candidates so pluginId and presetId can be specified'
+
+returns:
+  success: 'boolean - Whether the preset was applied or original colors were restored'
+  applied: 'boolean - True when a preset is now active'
+  restored: 'boolean - True when original colors were restored'
+  pluginId: 'string - Applied plugin ID'
+  presetId: 'string - Applied preset ID'
+  presetName: 'string - Applied preset display name'
+  version: 'string - Verified plugin version'
+  mode: 'string - Active light or dark theme mode'
+  plasmidViewActive: 'boolean - Whether Plasmid View was also refreshed'

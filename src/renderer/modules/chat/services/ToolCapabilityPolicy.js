@@ -388,6 +388,11 @@ class ToolCapabilityPolicy {
         policy: 'parameter_based',
       },
 
+      plugin_presets: {
+        tools: ['apply_track_preset'],
+        policy: 'always_allowed',
+      },
+
       plugin_operations: {
         tools: [
           'install_plugin',

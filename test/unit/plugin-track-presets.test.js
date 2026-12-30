@@ -191,3 +191,60 @@ it('coexists distinct plugin versions simultaneously across project-bound and gl
   expect(Shapes.trackPaint(feature, null, presets.palette()).fill).toBe('#cc5500');
   presets.dispose();
 });
+
+it('supports programmatic applyPreset/restore and refreshes PlasmidView feature painting', () => {
+  const sample = require('../../examples/plugins/feature-colors/plugin.json');
+  const receipt = { version: sample.version, verificationStatus: 'verified', installedSha256: 'c'.repeat(64) };
+  const refreshPalette = vi.fn();
+  const browser = {
+    currentChromosome: 'pBR322',
+    viewManager: { activeViewId: 1, views: new Map([[1, {}]]) },
+    plasmidView: { active: true, refreshPalette },
+    trackRenderer: { refreshViewAfterSettingsChange: vi.fn() },
+  };
+  const presets = new Presets({
+    on: () => vi.fn(),
+    app: browser,
+    marketplace: { installedPlugins: new Map([[sample.id, receipt]]) },
+    getPlugin: () => ({ ...sample, codeExecutionBlocked: true }),
+  });
+
+  expect(presets.listForView()).toHaveLength(1);
+  expect(presets.listForView()[0]).toMatchObject({ pluginId: sample.id, presetId: 'contrast', active: false });
+
+  const applied = presets.applyPreset({ pluginId: sample.id, presetId: 'contrast' });
+  expect(applied).toMatchObject({
+    success: true,
+    applied: true,
+    restored: false,
+    pluginId: sample.id,
+    presetId: 'contrast',
+    plasmidViewActive: true,
+  });
+  expect(presets.activePreset()?.presetId).toBe('contrast');
+  expect(refreshPalette).toHaveBeenCalled();
+
+  // PlasmidView.getFeaturePaint uses the active preset palette in type mode,
+  // while preserving explicit per-feature figure Ink and strand color mode.
+  const PlasmidView = require('../../src/renderer/modules/PlasmidView');
+  const pv = Object.create(PlasmidView.prototype);
+  pv.browser = { chatManager: { pluginManager: { trackPresets: presets } } };
+  pv.operons = [];
+  pv.colorMode = 'type';
+  pv.figure = { style: () => ({}) };
+  pv.engine = { featureColor: () => ({ fill: '#3b82f6' }) };
+  const noteEntry = { feature: { type: 'note', qualifiers: {} }, direction: 'forward' };
+  expect(pv.getFeaturePaint(noteEntry).fill).toBe(sample.contributes.trackPresets[0].light.byType.comment.fill.toLowerCase());
+
+  pv.colorMode = 'strand';
+  expect(pv.getFeaturePaint(noteEntry).fill).toBe('#3b82f6');
+
+  pv.colorMode = 'type';
+  pv.figure = { style: () => ({ Ink: '#123456' }) };
+  expect(pv.getFeaturePaint(noteEntry).fill).toBe('#123456');
+
+  const restored = presets.applyPreset({ restore: true });
+  expect(restored).toMatchObject({ success: true, applied: false, restored: true, activePreset: null });
+  expect(presets.palette()).toBeUndefined();
+  presets.dispose();
+});

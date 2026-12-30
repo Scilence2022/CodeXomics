@@ -41,6 +41,7 @@ class PluginAgent extends AgentBase {
     // Plugin management tools
     this.toolMapping.set('list_plugins', this.listPlugins.bind(this));
     this.toolMapping.set('get_plugin_info', this.getPluginInfo.bind(this));
+    this.toolMapping.set('apply_track_preset', this.applyTrackPreset.bind(this));
     this.toolMapping.set('install_plugin', this.installPlugin.bind(this));
     this.toolMapping.set('uninstall_plugin', this.uninstallPlugin.bind(this));
     this.toolMapping.set('enable_plugin', this.enablePlugin.bind(this));
@@ -62,6 +63,13 @@ class PluginAgent extends AgentBase {
     this.toolMapping.set('update_plugin', this.updatePlugin.bind(this));
 
     console.log(`🔌 PluginAgent: Registered ${this.toolMapping.size} plugin tools`);
+  }
+
+  async applyTrackPreset(parameters) {
+    if (!this.pluginManager?.trackPresets?.applyPreset) {
+      return { success: false, error: 'Track preset service unavailable' };
+    }
+    return this.pluginManager.trackPresets.applyPreset(parameters || {});
   }
 
   /**

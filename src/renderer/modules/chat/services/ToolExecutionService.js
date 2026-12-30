@@ -671,7 +671,14 @@ class ToolExecutionService {
         // is exposed at the same path for local and gateway-routed calls.
         let finalResult = response;
         if (
-          ['create_genome_tab', 'set_panel_layout', 'list_action_topics', 'list_action_reports', 'open_action_topic'].includes(toolName) &&
+          [
+            'create_genome_tab',
+            'set_panel_layout',
+            'list_action_topics',
+            'list_action_reports',
+            'open_action_topic',
+            'apply_track_preset',
+          ].includes(toolName) &&
           response?.executedVia === 'ChatManager' &&
           response.result
         ) {
@@ -713,6 +720,20 @@ class ToolExecutionService {
     }
 
     {
+      if (toolName === 'apply_track_preset') {
+        if (
+          (options.externalRequest || options.executionContext) &&
+          !['chatbox', 'workspace-chat'].includes(options.executionContext?.source)
+        ) {
+          return { success: false, error: 'Track presets require ChatBox', code: 'SURFACE_NOT_ALLOWED' };
+        }
+        await chat.waitForPluginManager?.();
+        if (!chat.pluginManager?.trackPresets?.applyPreset) {
+          return { success: false, error: 'Track preset service unavailable in this window' };
+        }
+        return chat.pluginManager.trackPresets.applyPreset(parameters || {});
+      }
+
       // --- PRIORITY 1: MULTI-AGENT SETTINGS (if handled exclusively) ---
       if (
         ['update_agent_setting', 'get_agent_settings', 'toggle_agent_mode'].includes(toolName) &&

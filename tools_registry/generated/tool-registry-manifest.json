@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-30T00:28:01.712Z",
-  "registryHash": "e5a36c2f210f750499809a0c5a3246a2f5276a1247ab46a9da1d7b217769e57b",
+  "generatedAt": "2026-12-30T02:38:59.088Z",
+  "registryHash": "54ea0755a732f0076f0ba2570607081573107facace623ce5458e9201e687d58",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 275,
-    "appTools": 275,
+    "tools": 276,
+    "appTools": 276,
     "userTools": 0,
-    "uniqueTools": 275,
+    "uniqueTools": 276,
     "categories": 20,
-    "builtInTools": 242,
+    "builtInTools": 243,
     "diagnostics": 0
   },
   "categories": {
@@ -248,7 +248,7 @@
           "plugin_development",
           "plugin_marketplace"
         ],
-        "tools_count": 12
+        "tools_count": 13
       },
       "coordination": {
         "name": "Multi-Agent Coordination",
@@ -21246,6 +21246,150 @@
       "execution_type": "client",
       "implementation": {},
       "builtin": null
+    },
+    {
+      "name": "apply_track_preset",
+      "surfaces": [
+        "chatbox"
+      ],
+      "version": "1.0.0",
+      "description": "Apply a verified declarative track color preset from an installed plugin (or active project plugin environment) to the current genome or plasmid view, or restore original annotation colors. Never executes downloaded JavaScript.",
+      "category": "plugin_management",
+      "keywords": [
+        "apply",
+        "track",
+        "preset",
+        "palette",
+        "color",
+        "colors",
+        "annotation",
+        "plasmid",
+        "restore",
+        "plugin",
+        "theme",
+        "调色板",
+        "配色",
+        "预设",
+        "轨道配色",
+        "质粒配色",
+        "恢复默认颜色",
+        "恢复原色",
+        "色盲友好",
+        "插件配色"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pluginId": {
+            "type": "string",
+            "description": "Optional plugin ID owning the preset (e.g., \"synthetic-biology-palette\" or \"publication-figure-palettes\")."
+          },
+          "presetId": {
+            "type": "string",
+            "description": "Preset ID or display name to apply (e.g., \"circuit-parts\", \"regulatory-spotlight\", \"okabe-ito\", \"rna-ncrna-focus\"). Omit when restore is true."
+          },
+          "restore": {
+            "type": "boolean",
+            "description": "Set to true to clear the active plugin palette override and restore original annotation colors for the current view.",
+            "default": false
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Apply the Okabe-Ito colorblind-safe palette to the current view",
+          "tool_call": "apply_track_preset(pluginId='publication-figure-palettes', presetId='okabe-ito')",
+          "thought": "User wants to apply a verified declarative annotation color preset to the active view",
+          "expected_result": "Preset applied to Genes & Features and Plasmid View (when active)"
+        },
+        {
+          "user_query": "把当前质粒视图切换成 Synthetic Biology 的 Regulatory Spotlight 配色",
+          "tool_call": "apply_track_preset(pluginId='synthetic-biology-palette', presetId='regulatory-spotlight')",
+          "thought": "User wants to switch the active view to a verified declarative plasmid/genome palette",
+          "expected_result": "Regulatory Spotlight palette applied and view redrawn"
+        },
+        {
+          "user_query": "Restore original annotation colors",
+          "tool_call": "apply_track_preset(restore=true)",
+          "thought": "User wants to remove the plugin palette override and restore default colors",
+          "expected_result": "Original annotation colors restored for the active view"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "list_plugins",
+          "get_plugin_info"
+        ],
+        "alternatives": [],
+        "prerequisites": [
+          "list_plugins"
+        ],
+        "follow_up": [
+          "observe_ui"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "plugin",
+          "visualization",
+          "palette",
+          "preset",
+          "track",
+          "plasmid"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "common"
+      },
+      "error_handling": {
+        "not_found": "Returns error with list of available verified presets for this view",
+        "ambiguous": "Returns error with matching candidates so pluginId and presetId can be specified"
+      },
+      "returns": {
+        "success": "boolean - Whether the preset was applied or original colors were restored",
+        "applied": "boolean - True when a preset is now active",
+        "restored": "boolean - True when original colors were restored",
+        "pluginId": "string - Applied plugin ID",
+        "presetId": "string - Applied preset ID",
+        "presetName": "string - Applied preset display name",
+        "version": "string - Verified plugin version",
+        "mode": "string - Active light or dark theme mode",
+        "plasmidViewActive": "boolean - Whether Plasmid View was also refreshed"
+      },
+      "source": "app_registry",
+      "sourceFile": "plugin_management/apply_track_preset.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "applyTrackPreset"
+      },
+      "builtin": {
+        "name": "apply_track_preset",
+        "method": "applyTrackPreset",
+        "category": "plugin_management",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
     },
     {
       "name": "call_plugin_function",
@@ -55527,6 +55671,150 @@
       "implementation": {},
       "builtin": null
     },
+    "apply_track_preset": {
+      "name": "apply_track_preset",
+      "surfaces": [
+        "chatbox"
+      ],
+      "version": "1.0.0",
+      "description": "Apply a verified declarative track color preset from an installed plugin (or active project plugin environment) to the current genome or plasmid view, or restore original annotation colors. Never executes downloaded JavaScript.",
+      "category": "plugin_management",
+      "keywords": [
+        "apply",
+        "track",
+        "preset",
+        "palette",
+        "color",
+        "colors",
+        "annotation",
+        "plasmid",
+        "restore",
+        "plugin",
+        "theme",
+        "调色板",
+        "配色",
+        "预设",
+        "轨道配色",
+        "质粒配色",
+        "恢复默认颜色",
+        "恢复原色",
+        "色盲友好",
+        "插件配色"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pluginId": {
+            "type": "string",
+            "description": "Optional plugin ID owning the preset (e.g., \"synthetic-biology-palette\" or \"publication-figure-palettes\")."
+          },
+          "presetId": {
+            "type": "string",
+            "description": "Preset ID or display name to apply (e.g., \"circuit-parts\", \"regulatory-spotlight\", \"okabe-ito\", \"rna-ncrna-focus\"). Omit when restore is true."
+          },
+          "restore": {
+            "type": "boolean",
+            "description": "Set to true to clear the active plugin palette override and restore original annotation colors for the current view.",
+            "default": false
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Apply the Okabe-Ito colorblind-safe palette to the current view",
+          "tool_call": "apply_track_preset(pluginId='publication-figure-palettes', presetId='okabe-ito')",
+          "thought": "User wants to apply a verified declarative annotation color preset to the active view",
+          "expected_result": "Preset applied to Genes & Features and Plasmid View (when active)"
+        },
+        {
+          "user_query": "把当前质粒视图切换成 Synthetic Biology 的 Regulatory Spotlight 配色",
+          "tool_call": "apply_track_preset(pluginId='synthetic-biology-palette', presetId='regulatory-spotlight')",
+          "thought": "User wants to switch the active view to a verified declarative plasmid/genome palette",
+          "expected_result": "Regulatory Spotlight palette applied and view redrawn"
+        },
+        {
+          "user_query": "Restore original annotation colors",
+          "tool_call": "apply_track_preset(restore=true)",
+          "thought": "User wants to remove the plugin palette override and restore default colors",
+          "expected_result": "Original annotation colors restored for the active view"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "list_plugins",
+          "get_plugin_info"
+        ],
+        "alternatives": [],
+        "prerequisites": [
+          "list_plugins"
+        ],
+        "follow_up": [
+          "observe_ui"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "plugin",
+          "visualization",
+          "palette",
+          "preset",
+          "track",
+          "plasmid"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "common"
+      },
+      "error_handling": {
+        "not_found": "Returns error with list of available verified presets for this view",
+        "ambiguous": "Returns error with matching candidates so pluginId and presetId can be specified"
+      },
+      "returns": {
+        "success": "boolean - Whether the preset was applied or original colors were restored",
+        "applied": "boolean - True when a preset is now active",
+        "restored": "boolean - True when original colors were restored",
+        "pluginId": "string - Applied plugin ID",
+        "presetId": "string - Applied preset ID",
+        "presetName": "string - Applied preset display name",
+        "version": "string - Verified plugin version",
+        "mode": "string - Active light or dark theme mode",
+        "plasmidViewActive": "boolean - Whether Plasmid View was also refreshed"
+      },
+      "source": "app_registry",
+      "sourceFile": "plugin_management/apply_track_preset.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "applyTrackPreset"
+      },
+      "builtin": {
+        "name": "apply_track_preset",
+        "method": "applyTrackPreset",
+        "category": "plugin_management",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "call_plugin_function": {
       "name": "call_plugin_function",
       "version": "1.0.0",
@@ -69557,6 +69845,16 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "apply_track_preset",
+      "method": "applyTrackPreset",
+      "category": "plugin_management",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "list_skills",
       "method": "listSkills",
       "category": "system",
@@ -71972,6 +72270,16 @@
     "get_plugin_info": {
       "name": "get_plugin_info",
       "method": "getPluginInfo",
+      "category": "plugin_management",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "apply_track_preset": {
+      "name": "apply_track_preset",
+      "method": "applyTrackPreset",
       "category": "plugin_management",
       "type": "built-in",
       "priority": 2,

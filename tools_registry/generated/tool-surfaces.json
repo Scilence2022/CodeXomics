@@ -1,12 +1,12 @@
 {
   "counts": {
-    "schemas": 275,
+    "schemas": 276,
     "categories": 20,
-    "mappings": 242,
-    "builtin": 237,
+    "mappings": 243,
+    "builtin": 238,
     "cli": 198,
     "mcp": 166,
-    "chatboxOnly": 39,
+    "chatboxOnly": 40,
     "agent": 3
   },
   "surfaces": {
@@ -380,6 +380,7 @@
     ],
     "chatboxOnly": [
       "add_task",
+      "apply_track_preset",
       "clear_tasks",
       "close_genome_tab",
       "compare_genomes",
