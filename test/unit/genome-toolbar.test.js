@@ -8,7 +8,7 @@ const page = new DOMParser().parseFromString(fs.readFileSync('src/renderer/index
 const find = selector => document.querySelector(selector);
 let manager;
 beforeEach(() => {
-  document.body.innerHTML = ['genomeToolbar', 'toolbar-tab', 'advancedSearchBtn']
+  document.body.innerHTML = ['genomeToolbar', 'toolbar-tab', 'advancedSearchBtn', 'plasmidMapReset']
     .map(id => page.getElementById(id).outerHTML)
     .join('');
   manager = new GeneralSettingsManager({ set: vi.fn(), saveConfig: vi.fn() });
@@ -18,6 +18,8 @@ beforeEach(() => {
 afterEach(() => {
   document.body.replaceChildren();
   document.body.className = '';
+  document.documentElement.style.removeProperty('--genome-toolbar-icon-stroke');
+  document.documentElement.style.removeProperty('--genome-toolbar-icon-duotone');
 });
 
 describe('Genome toolbar', () => {
@@ -99,5 +101,71 @@ describe('Genome toolbar', () => {
     expect(find('#genomeToolbar').lastElementChild.contains(find('#customizeGenomeToolbar'))).toBe(true);
     expect(manager.toolbar.layout.order).toHaveLength(Object.keys(window.GenomeToolbar.controls).length);
     expect(manager.toolbar.layout.spacing).toBe('normal');
+  });
+
+  it('defaults to the Apple SF Soft Duotone preset and switches presets, stroke, fill, and individual icon variants live', () => {
+    expect(manager.toolbar.layout.iconStyle).toEqual({
+      preset: 'sf',
+      stroke: 1.6,
+      duotone: 0.12,
+      variants: window.GenomeToolbar.ICON_PRESETS.sf.variants,
+    });
+    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-stroke')).toBe('1.6');
+    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-duotone')).toBe('0.12');
+    expect(find('[data-icon-preset="sf"]').getAttribute('aria-pressed')).toBe('true');
+
+    // Switch to Molecular Bio preset and confirm toolbar + mirrored plasmid reset + settings preview stay in sync
+    find('[data-icon-preset="bio"]').click();
+    expect(manager.toolbar.layout.iconStyle.preset).toBe('bio');
+    expect(find('[data-icon-preset="bio"]').getAttribute('aria-pressed')).toBe('true');
+    expect(find('#plasmidModeBtn > svg').innerHTML).toContain('M10 2.8v3.2');
+    expect(find('#resetZoomBtn > svg').innerHTML).toBe(find('#plasmidMapReset > svg').innerHTML);
+    expect(find('[data-key="tracks"] label > svg').isEqualNode(find('#toggleTracks > svg'))).toBe(true);
+
+    // Customize stroke, fill, and an individual icon variant while keeping the disclosure open
+    const disclosure = find('details.toolbar-icon-variants-disclosure');
+    disclosure.open = true;
+    find('[data-icon-stroke="1.25"]').click();
+    find('[data-icon-duotone="0"]').click();
+    find('[data-icon-group="cli"][data-icon-variant="V2"]').click();
+
+    expect(find('details.toolbar-icon-variants-disclosure').open).toBe(true);
+    expect(manager.toolbar.layout.iconStyle).toMatchObject({
+      preset: null,
+      stroke: 1.25,
+      duotone: 0,
+      variants: expect.objectContaining({ cli: 'V2', plasmid: 'V2' }),
+    });
+    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-stroke')).toBe('1.25');
+    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-duotone')).toBe('0');
+    expect(find('#cliConsoleBtn > svg').innerHTML).toContain('M4.25 6.25');
+
+    // Reset toolbar restores default Apple SF Soft Duotone preset
+    find('[data-layout="reset"]').click();
+    expect(manager.toolbar.layout.iconStyle.preset).toBe('sf');
+    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-stroke')).toBe('1.6');
+    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-duotone')).toBe('0.12');
+    expect(find('#plasmidModeBtn > svg').innerHTML).toContain('icon-arc-emphasis');
+  });
+
+  it('normalizes invalid imported iconStyle settings safely back to defaults', () => {
+    manager.settings.genomeToolbarLayout = {
+      iconStyle: {
+        preset: 'nonexistent',
+        stroke: 99,
+        duotone: -1,
+        variants: { plasmid: 'V99', cli: 'V2' },
+      },
+    };
+    manager.toolbar.apply();
+    expect(manager.toolbar.layout.iconStyle).toEqual({
+      preset: null,
+      stroke: 1.6,
+      duotone: 0.12,
+      variants: {
+        ...window.GenomeToolbar.ICON_PRESETS.sf.variants,
+        cli: 'V2',
+      },
+    });
   });
 });
