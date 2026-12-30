@@ -56,6 +56,7 @@ class ActionSourceContext {
       selection?.coordinateSystem ?? null,
       Array.isArray(selection?.segments) ? selection.segments.map(s => [s?.start, s?.end]) : null,
     ]);
+    const unsaved = Boolean(browser.directEditSession?.hasAnyUnsavedEdits?.());
     const keys = [
       windowId,
       viewId,
@@ -68,7 +69,7 @@ class ActionSourceContext {
       browser.currentAnnotations?.[record],
       selected,
       selectionKey,
-      isLoading,
+      isLoading, unsaved, browser.directEditSession?.revision,
     ];
     let state = this.#states.get(browser);
     if (!state || keys.some((key, index) => !Object.is(key, state.keys[index]))) {
@@ -79,7 +80,8 @@ class ActionSourceContext {
       // If content changes without a committed-load identity change, the
       // previously verified file source no longer proves this display value.
       // Once ambiguous, remain preview-only until the next committed load.
-      const dirty = Boolean(sameLoad && (state.dirty || (sameRecord && !sameValue)));
+      const dirty = browser.directEditSession ? unsaved :
+        Boolean(sameLoad && (state.dirty || (sameRecord && !sameValue)));
       const recordId = !hasRecord
         ? null
         : sameValue

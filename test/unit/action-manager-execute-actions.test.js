@@ -838,6 +838,17 @@ describe('Edit Queue regression coverage', () => {
     expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
   });
 
+  it('rejects an in-place change to the reviewed record map', async () => {
+    const { manager, genomeBrowser } = createManager('ACGT');
+    await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 1 });
+    manager.showConflictResolutionDialog = async () => {
+      genomeBrowser.currentSequence.chr1 = 'TCGT';
+      return true;
+    };
+    expect((await manager.executeAllActionsInternal({ saveFile: '/tmp/mock.gbk' })).success).toBe(false);
+    expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
+  });
+
   it('locks execution during conflict confirmation and rejects changes to the source', async () => {
     const { genomeBrowser, manager } = createManager('ACGT');
     await manager.functionDeleteSequence({ chromosome: 'chr1', start: 2, end: 3 });

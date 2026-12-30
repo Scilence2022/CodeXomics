@@ -2078,7 +2078,7 @@ function createActionReference() {
                       <ul class="action-sim-detail" hidden></ul>
                       <pre class="action-sim-sequence" data-selectable-text hidden></pre>
                       <div class="action-sim-export" hidden>
-                        <button type="button" class="btn btn-primary sim-open-tab" data-i18n-copy>Open in Plasmid/Genome View</button>
+                        <button type="button" class="btn btn-primary sim-open-tab" data-i18n-copy>Open in new genome tab</button>
                         <button type="button" class="btn btn-secondary sim-export-gbk" data-i18n-copy>Export GenBank (.gbk)</button>
                         <button type="button" class="btn btn-secondary sim-export-fasta" data-i18n-copy>Export FASTA (.fasta)</button>
                         <button type="button" class="btn btn-secondary sim-copy-seq" data-i18n-copy>Copy sequence</button>
@@ -2162,26 +2162,21 @@ function createActionReference() {
         const simFields = dialog.querySelector('.action-sim-fields');
         simFields.addEventListener('input', inputChanged);
         simFields.addEventListener('change', inputChanged);
-        dialog.querySelector('.sim-open-tab').onclick = () => {
+        dialog.querySelector('.sim-open-tab').onclick = async event => {
           if (!productContextCurrent()) return;
+          const button = event.currentTarget;
           const browser = window.genomeBrowser;
-          const store = browser?.cloningArtifactStore;
-          if (store && lastProduct?.constructId) {
-            store.openInBrowser(lastProduct.constructId, browser, { openPlasmidView: true }).catch(() => {});
-          } else if (browser && lastProduct?.sequence) {
-            const StoreClass =
-              typeof window !== 'undefined' && window.CloningArtifactStore ? window.CloningArtifactStore : null;
-            if (StoreClass) {
-              const fallbackStore = new StoreClass();
-              const saved = fallbackStore.save({
-                name: lastProduct.name || `${activeId}-product`,
-                sequence: lastProduct.sequence,
-                topology: lastProduct.topology,
-                operation: activeId,
-                features: lastProduct.features || [],
-              });
-              fallbackStore.openInBrowser(saved.constructId, browser, { openPlasmidView: true }).catch(() => {});
-            }
+          button.disabled = true;
+          try {
+            const service = browser.chatManager?.services?.cloning ||
+              new window.CloningService(browser, browser.chatManager);
+            const id = lastProduct.constructId || service.store.save({ ...lastProduct,
+              name: lastProduct.name || activeId + '-product', operation: activeId }).constructId;
+            await service.openConstructInTab({ constructId: id, newTab: true, openSourceFiles: false });
+          } catch (error) {
+            dialog.querySelector('.action-sim-status').textContent = error.message;
+          } finally {
+            button.disabled = false;
           }
         };
         dialog.querySelector('.sim-export-gbk').onclick = () => {

@@ -764,6 +764,7 @@ class SequenceDirectEditorController {
     const seq = chr ? browser?.currentSequence?.[chr] || '' : '';
     const features = chr ? browser?.currentAnnotations?.[chr] || [] : [];
     const items = [];
+    if (!this.session.isEditModeActive()) return [];
 
     if (!check.allowed) {
       items.push({

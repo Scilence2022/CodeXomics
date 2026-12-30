@@ -862,6 +862,12 @@ class CloningArtifactStore {
       throw new Error('GenomeBrowser instance is unavailable.');
     }
 
+    if (app.loadedGenomePath || Object.keys(app.currentSequence || {}).length || app.actionManager?.actions?.length) {
+      throw new Error('Open this product in a separate genome tab or export it first.');
+    }
+    app.genomeLoadId = record.constructId;
+    app.loadedGenomeSourceSha256 = null;
+    app.molecularProductId = record.constructId;
     const baseName = record.name.replace(/\s+/g, '_');
     let recordKey = baseName;
     let suffix = 2;

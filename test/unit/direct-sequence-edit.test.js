@@ -243,7 +243,7 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     expect(banner.textContent).toContain('-8 bp');
   });
 
-  it('prompts on pending Edit Queue actions and converts direct edits back into ActionManager queue', () => {
+  it('guards pending actions and preserves edits when conversion is unavailable', () => {
     const browser = createBrowser();
     browser.actionManager.actions = [{ id: 1, status: 'pending', metadata: { chromosome: 'pTEST', start: 1, end: 3 } }];
     const session = new DirectSequenceEditSession(browser);
@@ -257,16 +257,34 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     expect(browser.actionManager.actions).toHaveLength(0);
 
     session.applyOperation({ type: 'insert', position: 1, sequence: 'AAA' }, { cursorAfter: 3, immediateRender: true });
-    const conv = session.convertToActionQueue();
-    expect(conv.success).toBe(true);
-    expect(session.isDirty()).toBe(false);
-    expect(browser.actionManager.addAction).toHaveBeenCalledOnce();
+    expect(session.convertToActionQueue().success).toBe(false);
+    expect(session.isDirty()).toBe(true);
+  });
+
+  it('protects inactive sessions and checks unsaved state even before the first source capture', () => {
+    const browser = createBrowser({ sha: '1'.repeat(64) });
+    const session = browser.directEditSession = new DirectSequenceEditSession(browser);
+    const op = { type: 'delete', start: 1, end: 1 };
+    expect(() => session.applyOperation(op)).toThrow(/inactive/);
+    session.setEditMode(true);
+    session.applyOperation(op);
+    const Source = require('../../src/renderer/modules/actions/workspace/ActionSourceContext');
+    expect(Source.capture(browser).status).toBe('unverified');
+  });
+
+  it('never appends a product to the loaded source document', async () => {
+    const browser = createBrowser();
+    const Store = require('../../src/renderer/modules/cloning/CloningArtifactStore');
+    await expect(Store.prototype.openInBrowser.call({ get: () => ({ name: 'test' }) }, 'id', browser))
+      .rejects.toThrow(/separate/);
+    expect(Object.keys(browser.currentSequence)).toEqual(['pTEST']);
   });
 
   it('enforces two-step confirmation for in-place overwrite and blocks .gz files', async () => {
     const browser = createBrowser({ loadedPath: '/tmp/pTEST.gbk', sha: 'old-sha' });
     const session = new DirectSequenceEditSession(browser);
     browser.directEditSession = session;
+    session.setEditMode(true);
     session.applyOperation({ type: 'insert', position: 1, sequence: 'CCC' }, { cursorAfter: 3, immediateRender: true });
 
     window.electronAPI = {
@@ -314,6 +332,7 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     browser.directEditSession = session;
     browser.directEditorController = controller;
 
+    session.setEditMode(true);
     // 1. Mutate Codon dialog: mutate codon #3 (TTT -> TTC) inside bla CDS
     const codonDialog = controller.openMutateCodonDialog(7);
     expect(codonDialog).toBeTruthy();

@@ -796,17 +796,11 @@ class ActionManager {
     }
 
     action.genomeSource ??= this.getCurrentGenomeSource();
-    const isAiTool = window.ActionReview.origin(action) === 'AI / tool';
-    if (isAiTool) {
+    if (this.genomeBrowser.directEditSession?.hasAnyUnsavedEdits?.() || this.genomeBrowser.directEditSession?.saving) {
+      throw new Error('Save or revert unsaved changes before adding to the queue.');
+    }
+    if (window.ActionReview.origin(action) === 'AI / tool') {
       action.requestId = this.genomeBrowser.chatManager?.conversationState?.currentRequestId ?? null;
-    } else {
-      const coords = this.getActionCoordinates?.(action);
-      if (coords?.chromosome && this.genomeBrowser.directEditSession?.isDirty?.(coords.chromosome)) {
-        this.genomeBrowser.showNotification?.(
-          `Warning: "${coords.chromosome}" has unsaved direct edits. Save Copy, Revert, or convert them before running the Edit Queue.`,
-          'warning'
-        );
-      }
     }
     this.actions.push(action);
     this.updateActionListUI();
@@ -1632,6 +1626,12 @@ class ActionManager {
    * @returns {Promise<Object>} Execution result
    */
   async executeAllActionsInternal(options = {}) {
+    const session = this.genomeBrowser.directEditSession;
+    if (session?.saving || session?.hasAnyUnsavedEdits?.()) {
+      const message = 'Save or revert unsaved changes before running the queue.';
+      this.genomeBrowser.showNotification(message, 'warning');
+      return { success: false, message, executedActions: 0 };
+    }
     console.log(`🔍 [TRACE-EXECUTE_ACTIONS] executeAllActionsInternal 入口 | options=${JSON.stringify(options)}`);
     if (this.isExecuting) {
       this.genomeBrowser.showNotification('Actions are already executing', 'warning');
@@ -1687,6 +1687,7 @@ class ActionManager {
 
     const run = this.queueRun;
     const review = window.ActionReview;
+    const current = review.snapshot(this.genomeBrowser);
     const signature = review.signature(this);
     const conflictAnalysis = this.checkActionConflicts(executionActionsCopy);
     run.conflicts = conflictAnalysis.conflicts.length;
@@ -1716,7 +1717,7 @@ class ActionManager {
     if (
       this.genomeBrowser.currentSequence !== sourceSequence ||
       this.getCurrentGenomeSource() !== genomeSource ||
-      review.signature(this) !== signature ||
+      !current() || review.signature(this) !== signature ||
       review.revision(this) !== run.revision ||
       pendingActions.some(action => !this.actions.includes(action))
     ) {
@@ -1861,7 +1862,7 @@ class ActionManager {
 
       if (run.cancelled) throw new Error(review.text('Run cancelled'));
       if (!resolvedSaveFile) throw new Error(review.text('No output destination selected'));
-      if (signature !== review.signature(this) || review.revision(this) !== run.revision) {
+      if (!current() || signature !== review.signature(this) || review.revision(this) !== run.revision) {
         throw new Error(review.text('Queue changed after approval'));
       }
       run.phase = 'Saving';
