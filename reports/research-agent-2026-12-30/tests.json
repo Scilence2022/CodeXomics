@@ -1,0 +1,140 @@
+{
+  "baseline": "ae21d7dd1c1310560d0027f06d4f760af53a2774",
+  "platform": "macOS 26.4.1 arm64",
+  "node": "v22.21.1",
+  "electron": "43.8.7",
+  "vitest": "4.1.12",
+  "playwright": "1.60.0",
+  "initialRun": {
+    "failedToLoad": [
+      "reviewer-qa-boundaries.test.js",
+      "workspace-context-identity.test.js",
+      "workspace-document-privacy.test.js"
+    ],
+    "reason": "Concurrent first-use Electron extraction after npm ci --ignore-scripts. Confirmed the locked runtime installation before rerunning all selected tests."
+  },
+  "unit": {
+    "passed": 215,
+    "failed": 0,
+    "pending": 0,
+    "files": {
+      "test/unit/action-design-review.test.js": {
+        "status": "passed",
+        "passed": 6
+      },
+      "test/unit/action-evidence-index.test.js": {
+        "status": "passed",
+        "passed": 3
+      },
+      "test/unit/action-notebook-association.test.js": {
+        "status": "passed",
+        "passed": 7
+      },
+      "test/unit/analysis-run-store.test.js": {
+        "status": "passed",
+        "passed": 4
+      },
+      "test/unit/annotation-changeset-research-binding.test.js": {
+        "status": "passed",
+        "passed": 10
+      },
+      "test/unit/backup-recovery.test.js": {
+        "status": "passed",
+        "passed": 11
+      },
+      "test/unit/benchmark-evidence-receipt.test.js": {
+        "status": "passed",
+        "passed": 4
+      },
+      "test/unit/benchmark-v4.test.js": {
+        "status": "passed",
+        "passed": 7
+      },
+      "test/unit/chat-debug-report.test.js": {
+        "status": "passed",
+        "passed": 13
+      },
+      "test/unit/confirmation-preference-persistence.test.js": {
+        "status": "passed",
+        "passed": 4
+      },
+      "test/unit/project-action-contract.test.js": {
+        "status": "passed",
+        "passed": 11
+      },
+      "test/unit/project-consistency.test.js": {
+        "status": "passed",
+        "passed": 14
+      },
+      "test/unit/project-experiments.test.js": {
+        "status": "passed",
+        "passed": 6
+      },
+      "test/unit/project-handoff-bundle.test.js": {
+        "status": "passed",
+        "passed": 4
+      },
+      "test/unit/project-lineage.test.js": {
+        "status": "passed",
+        "passed": 3
+      },
+      "test/unit/project-xml-handler.test.js": {
+        "status": "passed",
+        "passed": 13
+      },
+      "test/unit/reviewer-qa-boundaries.test.js": {
+        "status": "passed",
+        "passed": 3
+      },
+      "test/unit/runtime-receipt.test.js": {
+        "status": "passed",
+        "passed": 18
+      },
+      "test/unit/skill-experiment-catalog.test.js": {
+        "status": "passed",
+        "passed": 7
+      },
+      "test/unit/status-presentation.test.js": {
+        "status": "passed",
+        "passed": 4
+      },
+      "test/unit/workflow-progress-view.test.js": {
+        "status": "passed",
+        "passed": 15
+      },
+      "test/unit/workspace-ai-context-privacy.test.js": {
+        "status": "passed",
+        "passed": 2
+      },
+      "test/unit/workspace-context-identity.test.js": {
+        "status": "passed",
+        "passed": 5
+      },
+      "test/unit/workspace-context-ui.test.js": {
+        "status": "passed",
+        "passed": 19
+      },
+      "test/unit/workspace-document-privacy.test.js": {
+        "status": "passed",
+        "passed": 18
+      },
+      "test/unit/workspace-protocol-references.test.js": {
+        "status": "passed",
+        "passed": 4
+      }
+    }
+  },
+  "desktop": {
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "flaky": 0,
+    "files": {
+      "test/e2e/actions-design-review.spec.js": ["passed"],
+      "test/e2e/actions-notebook-link.spec.js": ["passed"],
+      "test/e2e/backup-recovery.spec.js": ["passed"],
+      "test/e2e/project-lineage.spec.js": ["passed"],
+      "test/e2e/workflow-progress.spec.js": ["passed"]
+    }
+  }
+}
