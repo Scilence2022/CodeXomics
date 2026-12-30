@@ -1209,6 +1209,18 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
   line-height: 1.35;
 }
 
+#settingsCenterModal .style-preset-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
+  color: var(--primary-color);
+  background: rgba(var(--primary-rgb), 0.12);
+}
+
 #settingsCenterModal .style-preset-desc {
   font-size: var(--settings-secondary-size);
   line-height: 1.4;

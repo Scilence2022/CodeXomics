@@ -143,7 +143,9 @@ class ConfigStore {
     return serialize(this.dir, async () => {
       const current =
         (await readSection(this.paths.generalSettings)) ?? (await readSection(this.paths.main))?.generalSettings;
-      await writeSection(this.paths.generalSettings, { ...current, ...appearance, themeMode: 'light' });
+      const next = { ...current, ...appearance, themeMode: 'light' };
+      if (!appearance?.customVariables) delete next.customVariables;
+      await writeSection(this.paths.generalSettings, next);
     });
   }
 

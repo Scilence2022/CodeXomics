@@ -224,15 +224,20 @@ class GeneralSettingsManager {
       Object.assign(this.settings, event.detail);
       this.updateAppearanceControls();
     });
+    window.addEventListener('uiThemesChanged', () => {
+      this.renderPluginThemeCards();
+    });
 
     const saveAppearance = promise =>
       promise?.catch(error => {
         console.error('[GeneralSettings] Could not save appearance:', error);
         this.showNotification(window.i18nManager?.t('settings:saveFailed') || 'Failed to save settings.', 'error');
       });
+    this._saveAppearance = saveAppearance;
     document.querySelectorAll('.style-preset-card[data-style]').forEach(card => {
       card.addEventListener('click', () => saveAppearance(window.themeManager?.switchStyle(card.dataset.style)));
     });
+    this.renderPluginThemeCards();
 
     // Font settings
     const fontSizeSelect = document.getElementById('fontSize');
@@ -857,6 +862,61 @@ class GeneralSettingsManager {
     this.applyFeatureSetting('dragUpdateGeneFeatures', this.settings.dragUpdateGeneFeatures);
     this.applyFeatureSetting('dragRealtimeSequenceUpdate', this.settings.dragRealtimeSequenceUpdate);
     if (this.isInitialized) this.refreshGenome();
+  }
+
+  renderPluginThemeCards() {
+    const container = document.getElementById('stylePresetCards');
+    if (!container) return;
+    container.querySelectorAll('.style-preset-card[data-theme-source="plugin"]').forEach(card => card.remove());
+
+    const ThemeManagerClass =
+      (typeof window !== 'undefined' && window.ThemeManager) || globalThis.ThemeManager || null;
+    const pluginPresets = ThemeManagerClass?.pluginPresets;
+    if (!pluginPresets || !pluginPresets.size) {
+      this.updateAppearanceControls();
+      return;
+    }
+
+    for (const preset of pluginPresets.values()) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'style-preset-card';
+      card.dataset.style = preset.id;
+      card.dataset.themeSource = 'plugin';
+      card.setAttribute('aria-pressed', 'false');
+
+      const swatch = document.createElement('span');
+      swatch.className = 'style-preview-swatch';
+      const icon = document.createElement('i');
+      icon.className = `fas ${preset.icon || 'fa-palette'}`;
+      icon.setAttribute('aria-hidden', 'true');
+      swatch.appendChild(icon);
+
+      const info = document.createElement('span');
+      info.className = 'style-preset-info';
+      const name = document.createElement('span');
+      name.className = 'style-preset-name';
+      name.textContent = preset.name;
+      const badge = document.createElement('span');
+      badge.className = 'style-preset-badge';
+      badge.textContent = 'Plugin';
+      name.appendChild(badge);
+
+      const desc = document.createElement('span');
+      desc.className = 'style-preset-desc';
+      desc.textContent = preset.description || preset.pluginName || preset.pluginId;
+
+      info.append(name, desc);
+      card.append(swatch, info);
+      ThemeManagerClass.applyCardPreview?.(card, preset.variables);
+
+      card.addEventListener('click', () => {
+        const promise = window.themeManager?.switchStyle(card.dataset.style);
+        if (this._saveAppearance) this._saveAppearance(promise);
+      });
+      container.appendChild(card);
+    }
+    this.updateAppearanceControls();
   }
 
   updateAppearanceControls() {

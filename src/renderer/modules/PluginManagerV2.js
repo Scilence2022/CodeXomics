@@ -197,6 +197,9 @@ class PluginManagerV2 {
       if (typeof window !== 'undefined' && window.PluginTrackPresets) {
         this.trackPresets = new window.PluginTrackPresets(this);
       }
+      if (typeof window !== 'undefined' && window.PluginUiThemes) {
+        this.uiThemes = new window.PluginUiThemes(this);
+      }
       // 6. Load and register built-in plugins
       await this.loadBuiltinPlugins();
       console.log('✅ Built-in plugins loaded');
@@ -487,6 +490,7 @@ class PluginManagerV2 {
       }
       const names = functions.filter(fn => fn.plugin.id === id).map(fn => fn.name);
       const viewPresets = (this.trackPresets?.listForView?.() || []).filter(item => item.pluginId === id);
+      const pluginUiThemes = this.uiThemes?.listForPlugin?.(id) || [];
       const execution = info.execution || 'metadata';
       plugins.push({
         id,
@@ -500,12 +504,22 @@ class PluginManagerV2 {
         integrity: receipt?.verificationStatus || 'no-receipt',
         callable: names.length > 0,
         trackPresets: viewPresets.length,
+        uiThemes: pluginUiThemes.length,
         ...(viewPresets.length
           ? {
               presets: viewPresets.map(({ presetId, name, active }) => ({
                 id: presetId,
                 name,
                 active,
+              })),
+            }
+          : {}),
+        ...(pluginUiThemes.length
+          ? {
+              themes: pluginUiThemes.map(({ styleId, themeId, name }) => ({
+                id: themeId,
+                styleId,
+                name,
               })),
             }
           : {}),
@@ -1352,6 +1366,7 @@ class PluginManagerV2 {
     }
 
     this.trackPresets?.dispose();
+    this.uiThemes?.dispose();
     this.marketplace?.destroy();
     if (this.onResource) window.removeEventListener('plugin-resource-event', this.onResource);
     this.extensionService?.dispose().catch(console.error);
