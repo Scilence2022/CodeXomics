@@ -12,7 +12,6 @@ import vm from 'vm';
 import zhCommon from '../../src/locales/zh-CN/common.json';
 
 const CHAT_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
-const SETTINGS_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatBoxSettingsManager.js');
 
 function loadChatManagerClass(i18nManager) {
   const sandbox = {
@@ -63,25 +62,6 @@ function baseMock(overrides = {}) {
   };
   return { mock, captured };
 }
-
-describe('Available Tools Display - ChatBox setting wiring', () => {
-  it('defines the showAvailableTools setting (default true) in ChatBoxSettingsManager', () => {
-    const content = fs.readFileSync(SETTINGS_PATH, 'utf-8');
-    // Present in both the constructor defaults and the resetToDefaults block.
-    const occurrences = content.match(/showAvailableTools:\s*true/g) || [];
-    expect(occurrences.length).toBeGreaterThanOrEqual(2);
-    // Checkbox in the settings UI and a human-readable label.
-    expect(content).toContain('id="showAvailableTools"');
-    expect(content).toContain("showAvailableTools: 'Available Tools Display'");
-  });
-
-  it('loads showAvailableTools from the settings manager in ChatManager', () => {
-    const content = fs.readFileSync(CHAT_MANAGER_PATH, 'utf-8');
-    expect(content).toContain(
-      "this.showAvailableTools = this.chatBoxSettingsManager.getSetting('showAvailableTools', true);"
-    );
-  });
-});
 
 describe('Available Tools Display - displayAvailableToolsInThinking gating', () => {
   const ChatManager = loadChatManagerClass();

@@ -4,6 +4,7 @@
  * Validates key TrackRenderer patterns for gene, annotation,
  * and blast track creation, viewport filtering, and layout management.
  */
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -924,5 +925,20 @@ describe('Sequence Edits track', () => {
       { id: 2, _displayStart: 4, _displayEnd: 4 },
     ]);
     expect(operations[0]).not.toHaveProperty('_actionOrder');
+  });
+});
+
+describe('ChatManager track settings routing', () => {
+  it('merges settings into the current browser and applies the saved values', async () => {
+    const trackRenderer = {
+      getTrackSettings: vi.fn(() => ({ height: 75, visible: false })),
+      saveTrackSettings: vi.fn(),
+      applySettingsToTrack: vi.fn(),
+    };
+    const chat = Object.assign(Object.create(ChatManager.prototype), { genomeBrowser: { trackRenderer } });
+    await chat.setTrackSettings({ track_type: 'reads', settings: { visible: true } });
+    expect(trackRenderer.getTrackSettings).toHaveBeenCalledWith('reads');
+    expect(trackRenderer.saveTrackSettings).toHaveBeenCalledWith('reads', { height: 75, visible: true });
+    expect(trackRenderer.applySettingsToTrack).toHaveBeenCalledWith('reads', { height: 75, visible: true });
   });
 });

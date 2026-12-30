@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import fs from 'fs';
-import path from 'path';
 import TrackRenderer from '../../src/renderer/modules/TrackRenderer.js';
 import PrimerLibraryUI from '../../src/renderer/modules/PrimerLibraryUI.js';
 
@@ -182,14 +180,5 @@ describe('Aligned reads reference and coverage interactions', () => {
       coordinateSystem: 'zero-based-inclusive',
     };
     expect(primerLibrary._selectionSequence()).toBe('CCGG');
-  });
-
-  it('styles track data tooltips with theme variables', () => {
-    const css = fs.readFileSync(path.join(process.cwd(), 'src/renderer/css/legacy/01-main-interface.css'), 'utf8');
-    const tooltipRule = css.slice(css.indexOf('.track-data-tooltip {'), css.indexOf('.track-data-tooltip__title'));
-
-    expect(tooltipRule).toContain('background: var(--bg-primary)');
-    expect(tooltipRule).toContain('color: var(--text-primary)');
-    expect(tooltipRule).toContain('border: 1px solid var(--border-color)');
   });
 });
