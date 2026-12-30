@@ -48,11 +48,21 @@ Project Manager also supports **multi-select** with a bottom selection bar, **sa
 - **Research Timeline**: Open the **Details Panel** (`F9`) to view a unified timeline of recent revisions, linked chats/analyses, and project-scoped memory and knowledge records.
 - **Portable Handoff Bundles**: Right-click a project → **Export Handoff Bundle** to create a SHA-256 verified `.codexomics-bundle.json` containing the portable project record, linked chats, analysis summaries with provenance, and project-scoped memory and knowledge records. Use **Import Bundle** in the toolbar to import into a new project ID without overwriting existing projects.
 
+If analysis history cannot be read, **Cancel** leaves the destination unchanged. Choose **Export partial handoff** to continue with a warning that travels with the bundle. On import, Project Manager distinguishes unreadable history, deliberately excluded history, and a search that found no retained records. A **Partial handoff** warning stays beside the imported project in the tree when the history was unreadable. Older bundles with no summaries may have unknown coverage. Keep the bundle to consult included analysis summaries. Ordinary import records the coverage and count in the project and leaves the summaries in the bundle.
+
+Backups that include context stop if analysis history cannot be read. On both JSON and SQLite storage, recovery creates a separate copy and checks its revision before marking it complete. An intervening edit leaves the copy marked incomplete and preserves the edit. Existing incomplete copies are left alone.
+
 ## Workspace Chat FTS5 Search
 
 Open the **Workspace Sessions** drawer in Workspace Chat and type in **Search chats...** to search across session titles and messages (including CJK and Unicode terms), optionally narrowed by the active project filter.
 
 ## Workspace AI context privacy
+
+For chats linked to projects, Workspace Chat asks before sending messages, attachments, context or tool results to a remote model endpoint. Check the destination and linked projects before approving. Approval applies to that endpoint and those projects in the current window. To withdraw it, expand the project list and choose **Revoke model access** on a project. This stops the current turn and cannot recall data already sent. Changing the provider or its base URL requires fresh approval for remote access.
+
+The loopback hosts `localhost`, `127.0.0.1` and `[::1]` need no remote approval. A custom remote address in the Local LLM tab still requires approval for linked projects. ChatBox stays with the selected provider for the turn, even if the request fails. You can still inspect local records in Project Manager. This control covers model requests. Other online tools and any onward connections made by a local service have their own network behavior.
+
+When asking to open, submit for review, check the history of or export specific experiment records, give each project ID, record ID and applicable version explicitly. ChatBox tracks the requested targets separately. If a project name matches multiple linked projects, it asks for a project ID before contacting the model. If a successful record operation leaves targets unverified, check the listed gaps before repeating an action.
 
 On startup, Workspace AI defaults to the most recently worked project. New Chat (including a chat linked to one or more projects) starts in **Active Tab** mode. Project association does not preselect other open tabs or change an explicitly chosen scope. Use **Select** or **All Open** deliberately; saved conversations restore their own saved scope.
 

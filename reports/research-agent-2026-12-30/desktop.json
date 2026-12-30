@@ -1,0 +1,18 @@
+[
+  {
+    "electronVersion": "43.8.7",
+    "backend": "json",
+    "statusMessage": "Restored 1 independent project copies.",
+    "originalUnchanged": true,
+    "backupUnchanged": true,
+    "persistedCopyStatuses": ["complete"]
+  },
+  {
+    "electronVersion": "43.8.7",
+    "backend": "sqlite",
+    "statusMessage": "Restore stopped. Completed: none. Failed: p. Not started: none. Partial copies may exist. Original projects unchanged. Incomplete recovery copy [copy]: 0 chats and 0 memory records confirmed. Original records unchanged. Project changed elsewhere. Reopen it before saving.",
+    "originalUnchanged": true,
+    "backupUnchanged": true,
+    "persistedCopyStatuses": ["incomplete"]
+  }
+]

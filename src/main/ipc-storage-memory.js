@@ -238,6 +238,7 @@ function registerStorageMemoryIpcHandlers({ ipcMain, app, BrowserWindow = Electr
       webPreferences: createSecureWebPreferences(),
       title: 'Knowledge Base Manager - CodeXomics',
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
       resizable: true,
       minimizable: true,
       maximizable: true,

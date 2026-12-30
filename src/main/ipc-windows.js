@@ -297,6 +297,8 @@ function registerWindowsIpcHandlers({
       for (const workspace of workspaceHostManager.workspaces.values()) {
         for (const doc of workspace.documents.values()) {
           if (doc.panelName && doc.panelName === id && doc.source.webContents === event.sender) {
+            doc.panelReady = true;
+            clearTimeout(doc.panelReadyTimer);
             doc.focus();
             return true;
           }
@@ -375,6 +377,7 @@ function registerWindowsIpcHandlers({
         webPreferences: createSecureWebPreferences(),
         title: `Debug Tool - ${fileName}`,
         icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+        backgroundColor: '#ffffff',
         show: false,
       });
 

@@ -294,6 +294,8 @@ function createMCPServerManagerWindow() {
     title: 'CodeXomics MCP Server Manager',
     webPreferences: createSecureWebPreferences(),
     icon: path.join(__dirname, '../assets/icon.png'),
+    backgroundColor: '#ffffff',
+    show: false,
   });
 
   // Load the MCP Server Manager HTML

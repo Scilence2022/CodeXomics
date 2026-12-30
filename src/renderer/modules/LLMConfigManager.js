@@ -1528,6 +1528,98 @@ class LLMConfigManager {
     }
   }
 
+  // Grants are local to this window, never part of a project, transcript or settings export.
+  // A port or path change is a new destination, even under the same provider key.
+  recipientError(message) {
+    return Object.assign(new Error(message), { code: 'LLM_RECIPIENT' });
+  }
+
+  projectRecipientIds() {
+    const refs = this.configManager?.config?.chat?.workspaceProjects ?? [];
+    if (!Array.isArray(refs) || refs.some(ref => typeof ref?.id !== 'string' || !ref.id)) {
+      throw this.recipientError('Cannot verify project scope for the model recipient.');
+    }
+    return [...new Set(refs.map(ref => ref.id))].sort();
+  }
+
+  revokeProjectRecipient(id) {
+    this.projectRecipients?.delete(id);
+  }
+
+  bindChatRecipient(signal, selection) {
+    signal.throwIfAborted();
+    const key = selection?.providerKey;
+    const provider = this.providers[key];
+    this.turnRecipients ??= new WeakMap();
+    // Bind even an unavailable selection. A later configuration change must
+    // not authorize a different provider while the turn is being prepared.
+    if (!provider?.enabled) {
+      this.turnRecipients.set(signal, { key: null });
+      return;
+    }
+    const { baseUrl } = provider;
+    if (!URL.canParse(baseUrl) || !/^https?:\/\//i.test(baseUrl)) {
+      throw this.recipientError('Check the model recipient URL in Settings.');
+    }
+    const endpoint = new URL(baseUrl);
+    const local = ['localhost', '[::1]', '127.0.0.1'].includes(endpoint.hostname);
+    const ids = this.projectRecipientIds();
+    this.projectRecipients ??= new Map();
+    const destination = JSON.stringify([key, baseUrl]);
+    if (!local && ids.some(id => this.projectRecipients.get(id)?.destination !== destination)) {
+      const zh = globalThis.window?.i18nManager?.getCurrentLanguage?.()?.startsWith('zh');
+      const message = zh
+        ? '允许向 ' +
+          endpoint.origin +
+          ' 发送全部 ' +
+          ids.length +
+          ' 个关联项目的对话、附件、上下文和工具结果吗？授权在本窗口有效，可在项目标签上撤销。取消后可改用本机模型。'
+        : 'Allow ' +
+          endpoint.origin +
+          ' to receive messages, attachments, context and tool results for all ' +
+          ids.length +
+          ' linked project(s) in this window? Revoke access on a project chip. Cancel to use a local model instead.';
+      if (globalThis.window?.confirm?.(message) !== true) {
+        throw this.recipientError(
+          zh
+            ? '未授权模型接收方，请选择本机模型。'
+            : 'Model recipient not authorized. Select a loopback endpoint to work locally.'
+        );
+      }
+      signal.throwIfAborted();
+      for (const id of ids) this.projectRecipients.set(id, { destination, origin: endpoint.origin });
+      window.dispatchEvent(new Event('project-recipient-changed'));
+    }
+    const grants = local ? [] : ids.map(id => this.projectRecipients.get(id));
+    this.turnRecipients.set(signal, { key, baseUrl, ids, grants });
+  }
+
+  checkChatRecipient(key, options, url) {
+    const signal = options.turnSignal ?? options.signal;
+    signal?.throwIfAborted();
+    const recipient = this.turnRecipients?.get(signal);
+    if (!recipient) {
+      if (this.projectRecipientIds().length) {
+        throw this.recipientError('No authorized model recipient for these projects.');
+      }
+      return;
+    }
+    const provider = this.providers[key];
+    if (
+      key !== recipient.key ||
+      !provider?.enabled ||
+      provider.baseUrl !== recipient.baseUrl ||
+      (url && !url.startsWith(recipient.baseUrl + '/')) ||
+      JSON.stringify(this.projectRecipientIds()) !== JSON.stringify(recipient.ids) ||
+      recipient.grants.some((grant, i) => !grant || this.projectRecipients.get(recipient.ids[i]) !== grant)
+    ) {
+      throw this.recipientError(
+        'Model recipient or project permissions changed. Review your selection and start a new request.'
+      );
+    }
+    return recipient;
+  }
+
   /**
    * @param {object} [options] Streaming hooks. `onToken(text)` receives visible
    *   text as it arrives; `onReasoningToken(text)` receives reasoning/thinking
@@ -1537,7 +1629,7 @@ class LLMConfigManager {
    *   `signal` aborts an in-flight stream. `modelType`, `providerOverride`,
    *   and `modelOverride` can select a request-scoped ChatBox model.
    */
-  async classifyToolIntent(selection, request, calls, signal) {
+  async classifyToolIntent(selection, request, calls, signal, turnSignal = signal) {
     const prompt =
       'Decide which proposed CodeXomics actions the user explicitly wants the app to perform now. ' +
       'Allow a call if its action and target directly match the request, OR if it is a necessary prerequisite ' +
@@ -1557,6 +1649,7 @@ class LLMConfigManager {
       null,
       {
         signal,
+        turnSignal,
         nativeFunctionCalling: false,
         constrainedToolOutput: false,
         disableStreaming: true,
@@ -1595,6 +1688,7 @@ class LLMConfigManager {
       throw new Error('No LLM provider configured');
     }
 
+    const recipient = this.checkChatRecipient(primaryProvider, options);
     let lastError;
 
     // Try primary provider first
@@ -1611,8 +1705,15 @@ class LLMConfigManager {
       lastError = error;
       console.warn(`Primary provider ${primaryProvider} failed:`, error.message);
 
-      // Only try fallback if it's a service unavailable error and fallback is enabled
-      if (!options.disableFallback && this.shouldTryFallback(error)) {
+      // Cross-provider fallback is reserved for standalone requests without a
+      // ChatBox recipient. A local request never authorizes another provider.
+      if (
+        !recipient &&
+        primaryProvider !== 'local' &&
+        !options.signal?.aborted &&
+        !options.disableFallback &&
+        this.shouldTryFallback(error)
+      ) {
         const fallbackProvider = this.getFallbackProvider(primaryProvider);
 
         if (fallbackProvider) {
@@ -1683,6 +1784,7 @@ class LLMConfigManager {
     options = {},
     modelOverride = null
   ) {
+    this.checkChatRecipient(providerKey, options);
     const configuredProvider = this.providers[providerKey];
 
     if (!configuredProvider || !configuredProvider.enabled) {
@@ -1745,7 +1847,7 @@ class LLMConfigManager {
       google: ['openai', 'anthropic', 'openrouter', 'siliconflow'],
       anthropic: ['openai', 'google', 'openrouter', 'siliconflow'],
       deepseek: ['siliconflow', 'openrouter', 'openai', 'google'],
-      local: ['openrouter', 'openai', 'google', 'siliconflow'],
+      local: [],
     };
 
     const fallbacks = fallbackChains[primaryProvider] || [];
@@ -2142,7 +2244,13 @@ class LLMConfigManager {
         error.code = 'LLM_CONTEXT_BUDGET';
         throw error;
       }
-      const result = await this.fetchWithGuards(url, { method: 'POST', headers, body }, options, consumeResponse);
+      this.checkChatRecipient(providerKey, options, url);
+      const result = await this.fetchWithGuards(
+        url,
+        { method: 'POST', headers, body, redirect: 'error' },
+        options,
+        consumeResponse
+      );
       if (collectEvidence) {
         const usage = result?.usage ?? result?.usageMetadata;
         const promptTokens = usage?.prompt_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount;
@@ -3503,6 +3611,9 @@ Current context summary:
       return { providerKey: providerOverride, model };
     }
 
+    if (this.modelTypes?.main?.provider === 'local' && !this.providers.local?.enabled) {
+      throw new Error('The selected local provider is disabled. Select another provider explicitly.');
+    }
     const providerKey = this.getProviderForModelType(modelType);
     const model =
       options.modelOverride && options.modelOverride !== 'auto'

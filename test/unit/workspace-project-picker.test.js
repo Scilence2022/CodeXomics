@@ -236,6 +236,24 @@ describe('WorkspaceProjectPicker autonomous project selection', () => {
     expect(host.closeNewChatProjectMenu).toHaveBeenCalledTimes(1);
   });
 
+  it('revokes a remote recipient and stops the current turn without unlinking the project', async () => {
+    const { host } = createHost({ projects: [{ id: 'p1', name: 'Alpha', genomeIds: [] }] });
+    const picker = new WorkspaceProjectPicker(host);
+    await picker.refreshProjects();
+    await picker.selectProjectForCurrentChat('p1');
+    const grants = new Map([['p1', { origin: 'https://model.example' }]]);
+    host.chatManager.llmConfigManager = { projectRecipients: grants, revokeProjectRecipient: id => grants.delete(id) };
+    host.chatManager.abortCurrentConversation = vi.fn();
+    window.dispatchEvent(new Event('project-recipient-changed'));
+    const revoke = document.querySelector('#workspaceChatProjects .workspace-project-revoke');
+    expect(revoke.title).toContain('https://model.example');
+    revoke.click();
+    expect(grants.size).toBe(0);
+    expect(host.chatManager.abortCurrentConversation).toHaveBeenCalledOnce();
+    expect(host.conversation.projects.map(ref => ref.id)).toEqual(['p1']);
+    expect(document.querySelector('.workspace-project-revoke')).toBeNull();
+  });
+
   it('unlinks a project when clicking its chip remove button', async () => {
     const projects = [{ id: 'p1', name: 'Alpha Project', genomeIds: ['g1'] }];
     const { host, getScope } = createHost({ projects });

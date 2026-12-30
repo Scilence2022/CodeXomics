@@ -545,6 +545,7 @@ function createDocument(source, view, title, kind, restoreMenu) {
   const doc = Object.assign(new EventEmitter(), {
     id, source: genomeSource, view, title, kind, workspace, webContents: contents,
     contextId: 'document-' + randomUUID(),
+    loaded: false,
     getNativeWindow: () => doc.workspace.window,
     isDestroyed: () => contents.isDestroyed(),
     isVisible: () => doc.workspace.activeDocumentId === id && doc.workspace.window.isVisible(),
@@ -558,6 +559,32 @@ function createDocument(source, view, title, kind, restoreMenu) {
       selectDocument(doc.workspace, id);
     },
     show: () => doc.focus(),
+    showWhenReady(timeoutMs = 5000) {
+      if (contents.isDestroyed()) return;
+      if (doc.loaded) {
+        doc.focus();
+        return;
+      }
+      if (doc._showWhenReadyPending) return;
+      doc._showWhenReadyPending = true;
+      let timer = null;
+      const reveal = () => {
+        if (!doc._showWhenReadyPending) return;
+        doc._showWhenReadyPending = false;
+        if (timer) clearTimeout(timer);
+        doc.removeListener('ready-to-show', reveal);
+        doc.removeListener('closed', cleanup);
+        if (!contents.isDestroyed()) doc.focus();
+      };
+      const cleanup = () => {
+        doc._showWhenReadyPending = false;
+        if (timer) clearTimeout(timer);
+        doc.removeListener('ready-to-show', reveal);
+      };
+      timer = setTimeout(reveal, timeoutMs);
+      doc.once('ready-to-show', reveal);
+      doc.once('closed', cleanup);
+    },
     hide() {
       if (!doc.workspace.viewIds.length) doc.workspace.window.hide();
       else if (doc.isVisible()) selectDocument(doc.workspace, null);
@@ -591,7 +618,13 @@ function createDocument(source, view, title, kind, restoreMenu) {
     doc[method] = (...args) => doc.workspace.window[method](...args);
   }
   workspace.documents.set(id, doc);
+  view.setBackgroundColor?.('#ffffff');
   view.setVisible(false);
+  if (isUsableWindow(workspace.window)) {
+    const contentBounds = getContentBounds(workspace.window);
+    const chatSplit = getWorkspaceChatSplitBounds(contentBounds, workspace);
+    view.setBounds(chatSplit?.genomeBounds || contentBounds);
+  }
   workspace.window.contentView.addChildView(view);
   contents.setIgnoreMenuShortcuts(isReaderKind(kind));
   contents.on('page-title-updated', (_event, next) => {
@@ -626,7 +659,10 @@ function createDocument(source, view, title, kind, restoreMenu) {
       contents.setZoomLevel(0);
     }
   });
-  contents.once('did-finish-load', () => doc.emit('ready-to-show'));
+  contents.once('did-finish-load', () => {
+    doc.loaded = true;
+    doc.emit('ready-to-show');
+  });
   contents.once('destroyed', () => {
     removeDocument(doc);
     doc.emit('closed');

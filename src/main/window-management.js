@@ -286,7 +286,7 @@ function openCitationReader(source, target, options = {}) {
 }
 
 function handleGenomePopup(handle, { url, frameName }) {
-  const kind = /^(protein|gel|markers|enzymes|actions)-/.exec(frameName || '')?.[1];
+  const kind = /^(protein|gel|markers|enzymes|actions|primers|advanced-search|annotation-review|blast|blast-results|benchmark)-/.exec(frameName || '')?.[1];
   if (kind && url === 'about:blank') {
     return {
       action: 'allow',
@@ -304,8 +304,17 @@ function handleGenomePopup(handle, { url, frameName }) {
         doc.panelName = frameName;
         const close = () => doc.destroy();
         handle.webContents.once('destroyed', close);
-        doc.once('closed', () => handle.webContents.removeListener('destroyed', close));
-        doc.focus();
+        doc.panelReady = false;
+        doc.panelReadyTimer = setTimeout(() => {
+          if (!doc.isDestroyed() && !doc.panelReady) {
+            doc.panelReady = true;
+            doc.focus();
+          }
+        }, 1500);
+        doc.once('closed', () => {
+          clearTimeout(doc.panelReadyTimer);
+          handle.webContents.removeListener('destroyed', close);
+        });
         return view.webContents;
       },
     };
@@ -642,6 +651,7 @@ function createCircosPlotter(source) {
       webPreferences: createSecureWebPreferences(),
       title: 'Circular Genome Plotter - CodeXomics',
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
       show: false,
     },
     source
@@ -693,6 +703,7 @@ function createBlastDownloaderWindow() {
       webPreferences: createSecureWebPreferences(),
       title: 'BLAST+ Tools Downloader - CodeXomics',
       icon: path.join(__dirname, '../assets/icon.png'),
+      backgroundColor: '#ffffff',
       show: false,
       resizable: true,
       minimizable: true,
@@ -738,6 +749,7 @@ function createBlastConfigWindow() {
       webPreferences: createSecureWebPreferences(),
       title: 'Configure BLAST Tools - CodeXomics',
       icon: path.join(__dirname, '../assets/icon.png'),
+      backgroundColor: '#ffffff',
       show: false,
       resizable: true,
       minimizable: true,
@@ -853,6 +865,7 @@ function createKnowledgeBaseWindow(options = {}) {
       webPreferences: createSecureWebPreferences(),
       title: 'Knowledge Base Manager - CodeXomics',
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
       resizable: true,
       minimizable: true,
       maximizable: true,
@@ -872,7 +885,7 @@ function createKnowledgeBaseWindow(options = {}) {
     });
 
     if (kbWindow.kind) {
-      kbWindow.show();
+      kbWindow.showWhenReady();
     } else {
       kbWindow.once('ready-to-show', () => kbWindow.show());
     }
@@ -912,6 +925,7 @@ function createProtocolManagerWindow(options = {}) {
       webPreferences: createSecureWebPreferences(),
       title: 'Protocol Manager - CodeXomics',
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
       resizable: true,
       minimizable: true,
       maximizable: true,
@@ -931,7 +945,7 @@ function createProtocolManagerWindow(options = {}) {
     });
 
     if (pmWindow.kind) {
-      pmWindow.show();
+      pmWindow.showWhenReady();
     } else {
       pmWindow.once('ready-to-show', () => pmWindow.show());
     }
@@ -971,6 +985,7 @@ function createSkillsManagerWindow(options = {}) {
       webPreferences: createSecureWebPreferences(),
       title: 'Skills Manager - CodeXomics',
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
       resizable: true,
       minimizable: true,
       maximizable: true,
@@ -991,7 +1006,7 @@ function createSkillsManagerWindow(options = {}) {
     });
 
     if (smWindow.kind) {
-      smWindow.show();
+      smWindow.showWhenReady();
     } else {
       smWindow.once('ready-to-show', () => smWindow.show());
     }
@@ -1021,6 +1036,7 @@ function createProjectManagerWindow() {
       webPreferences: createSecureWebPreferences(),
       title: 'Project Manager - CodeXomics',
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
       resizable: true,
       minimizable: true,
       maximizable: true,
@@ -1035,7 +1051,7 @@ function createProjectManagerWindow() {
         console.error('Project Manager load failed', error);
         if (!projectManagerWindow.isDestroyed()) projectManagerWindow.destroy();
       });
-      projectManagerWindow.show();
+      projectManagerWindow.showWhenReady();
       return projectManagerWindow;
     }
 
@@ -1446,6 +1462,8 @@ function openTestFile(filename) {
       webPreferences: createSecureWebPreferences(),
       title: `Test: ${filename}`,
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
+      show: false,
     });
 
     // Load the test file
@@ -1491,6 +1509,7 @@ function createGenomicDownloadWindow(downloadType) {
       }),
       icon: path.join(__dirname, '../assets/icon.png'),
       title: `Download Genomic Data - ${downloadType.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase())}`,
+      backgroundColor: '#ffffff',
       show: false,
     });
 

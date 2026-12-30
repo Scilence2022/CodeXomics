@@ -48,6 +48,103 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
   }
 }
 
+async function openProjectManager(app) {
+  await app.evaluate(({ Menu, BrowserWindow }) => {
+    const group = Menu.getApplicationMenu().items.find(item => item.label === 'Project');
+    const item = group.submenu.items.find(entry => entry.label === 'Project Manager');
+    item.click(item, BrowserWindow.getFocusedWindow(), {});
+  });
+  let manager;
+  await expect
+    .poll(() => {
+      manager = app.windows().find(p => new URL(p.url()).pathname.endsWith('/project-manager.html'));
+      return Boolean(manager);
+    })
+    .toBe(true);
+  return manager;
+}
+
+test('unreadable analysis history requires confirmation and stays visible on handoff import', async () => {
+  await withWorkspace(async ({ launch, profile, getApp }) => {
+    const project = { id: 'p', name: 'Review', files: [] };
+    await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects: { p: project } }));
+    const destination = path.join(profile, 'review.codexomics-bundle.json');
+    await fs.writeFile(destination, 'original');
+    const chat = await launch();
+    await fs.writeFile(path.join(profile, 'workspace-analysis-runs.json'), '{');
+    await getApp().evaluate(({ dialog }, filePath) => {
+      let prompted = false;
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
+      dialog.showMessageBox = async (...args) => {
+        const options = args.at(-1);
+        if (options.buttons?.[1] !== 'Export partial handoff' || options.defaultId !== 0 || options.cancelId !== 0) {
+          throw new Error('Expected a default-cancel handoff warning');
+        }
+        const response = prompted ? 1 : 0;
+        prompted = true;
+        return { response };
+      };
+    }, destination);
+    const send = () =>
+      chat.evaluate(() =>
+        window.electronAPI.exportProjectHandoffBundle('p', { includeChats: false, includeMemories: false })
+      );
+    expect(await send()).toMatchObject({ success: true, canceled: true });
+    expect(await fs.readFile(destination, 'utf8')).toBe('original');
+    expect(await send()).toMatchObject({ success: true, manifest: { analysisScope: 'unreadable' } });
+    const result = await chat.evaluate(() => window.electronAPI.importProjectHandoffBundle({}));
+    expect(result).toMatchObject({ success: true, analysisScope: 'unreadable', analysisSummariesIncluded: 0 });
+    const manager = await openProjectManager(getApp());
+    await expect(manager.locator('[data-project-id="' + result.projectId + '"] .tree-handoff-warning')).toBeVisible();
+    await expect(manager.locator('[data-project-id="p"] .tree-handoff-warning')).toHaveCount(0);
+  });
+});
+
+test('linked project recipient approval can be declined, granted and revoked in the workspace', async () => {
+  await withWorkspace(async ({ launch, profile }) => {
+    const project = { id: 'p', name: 'Review', files: [] };
+    await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects: { p: project } }));
+    const chat = await launch();
+    await chat.evaluate(async () => {
+      const host = window.workspaceChatHost;
+      await host.projectPicker.refreshProjects();
+      await host.projectPicker.selectProjectForCurrentChat('p');
+      host.setScopeDrawerExpanded(true);
+      const cm = host.chatManager;
+      const manager = cm.llmConfigManager;
+      await manager.waitForInitialization();
+      // Only the transport and confirmation choice are synthetic.
+      Object.assign(manager.providers.local, { enabled: true, baseUrl: 'https://custom.example/v1' });
+      manager.modelTypes.main = { provider: 'local', model: 'test' };
+      manager.isConfigured = () => true;
+      window.fixtureSends = [];
+      window.fixturePrompts = [];
+      window.confirm = message => {
+        window.fixturePrompts.push(message);
+        return window.fixtureGrant === true;
+      };
+      manager.sendMessageWithProvider = async key => {
+        window.fixtureSends.push(key);
+        return 'Received.';
+      };
+    });
+    const send = grant =>
+      chat.evaluate(async allow => {
+        window.fixtureGrant = allow;
+        await window.workspaceChatHost.chatManager.sendMessageProgrammatically('Hello.');
+        return { sent: window.fixtureSends.length, prompts: window.fixturePrompts.length };
+      }, grant);
+    expect(await send(false)).toEqual({ sent: 0, prompts: 1 });
+    expect(await send(true)).toEqual({ sent: 1, prompts: 2 });
+    const revoke = chat.locator('#workspaceChatProjects .workspace-project-revoke');
+    await expect(revoke).toHaveAttribute('title', /custom\.example/);
+    await revoke.click();
+    await expect(revoke).toHaveCount(0);
+    expect(await send(false)).toEqual({ sent: 1, prompts: 3 });
+  });
+});
+
 test('Project Manager opens linked conversations and project scope survives restart', async () => {
   await withWorkspace(async ({ launch, profile, getApp }) => {
     const project = {
@@ -61,18 +158,7 @@ test('Project Manager opens linked conversations and project scope survives rest
     await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects }));
     let chat = await launch();
     const app = getApp();
-    await app.evaluate(({ Menu, BrowserWindow }) => {
-      const group = Menu.getApplicationMenu().items.find(item => item.label === 'Project');
-      const item = group.submenu.items.find(entry => entry.label === 'Project Manager');
-      item.click(item, BrowserWindow.getFocusedWindow(), {});
-    });
-    let manager;
-    await expect
-      .poll(() => {
-        manager = app.windows().find(p => new URL(p.url()).pathname.endsWith('/project-manager.html'));
-        return Boolean(manager);
-      })
-      .toBe(true);
+    const manager = await openProjectManager(app);
     await manager.locator('[data-project-id="alpha"] .tree-label').click();
     // eslint-disable-next-line no-undef
     await manager.evaluate(() => projectManagerWindow.openProjectChats());

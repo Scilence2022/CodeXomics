@@ -1,0 +1,321 @@
+{
+  "completion": {
+    "cases": [
+      {
+        "prompt": "在项目 P 中打开实验记录 R1 的第 2 版",
+        "action": "open_experiment",
+        "satisfied": {
+          "correct": true,
+          "failed": false,
+          "otherAction": false,
+          "otherProject": true,
+          "otherRecord": true,
+          "otherVersion": true
+        }
+      },
+      {
+        "prompt": "Open the experiment record R1 version 2 in project P",
+        "action": "open_experiment",
+        "satisfied": {
+          "correct": true,
+          "failed": false,
+          "otherAction": false,
+          "otherProject": true,
+          "otherRecord": true,
+          "otherVersion": true
+        }
+      },
+      {
+        "prompt": "在项目 P 中提交实验记录 R1 的第 2 版进行审核",
+        "action": "submit_experiment_review",
+        "satisfied": {
+          "correct": true,
+          "failed": false,
+          "otherAction": false,
+          "otherProject": true,
+          "otherRecord": true,
+          "otherVersion": true
+        }
+      },
+      {
+        "prompt": "Submit the experiment record R1 version 2 for review in project P",
+        "action": "submit_experiment_review",
+        "satisfied": {
+          "correct": true,
+          "failed": false,
+          "otherAction": false,
+          "otherProject": true,
+          "otherRecord": true,
+          "otherVersion": true
+        }
+      },
+      {
+        "prompt": "在项目 P 中导出实验记录 R1 的第 2 版报告",
+        "action": "export_experiment_report",
+        "satisfied": {
+          "correct": true,
+          "failed": false,
+          "otherAction": false,
+          "otherProject": true,
+          "otherRecord": true,
+          "otherVersion": true
+        }
+      },
+      {
+        "prompt": "Export the experiment record R1 version 2 from project P",
+        "action": "export_experiment_report",
+        "satisfied": {
+          "correct": true,
+          "failed": false,
+          "otherAction": false,
+          "otherProject": true,
+          "otherRecord": true,
+          "otherVersion": true
+        }
+      },
+      {
+        "prompt": "在项目 P 中查看实验记录 R1 的历史版本",
+        "action": "experiment_history",
+        "satisfied": {
+          "correct": true,
+          "failed": false,
+          "otherAction": false,
+          "otherProject": true,
+          "otherRecord": true
+        }
+      },
+      {
+        "prompt": "Show the history of experiment record R1 in project P",
+        "action": "experiment_history",
+        "satisfied": {
+          "correct": true,
+          "failed": false,
+          "otherAction": false,
+          "otherProject": true,
+          "otherRecord": true
+        }
+      }
+    ],
+    "paired": [
+      {
+        "prompt": "在项目 P 中导出实验记录 R1 的第 2 版报告，然后导出实验记录 R2 的第 2 版报告",
+        "actionableClauseCount": 2,
+        "requiredOccurrences": 1,
+        "satisfiedByFirstOnly": true
+      },
+      {
+        "prompt": "Open the experiment record R1 version 2 in project P, then open the experiment record R2 version 2 in project P",
+        "actionableClauseCount": 2,
+        "requiredOccurrences": 1,
+        "satisfiedByFirstOnly": true
+      }
+    ]
+  },
+  "providerRouting": {
+    "normal": {
+      "attempts": [
+        {
+          "key": "local",
+          "hasMarker": true
+        }
+      ],
+      "returned": true
+    },
+    "unavailable": {
+      "attempts": [
+        {
+          "key": "local",
+          "hasMarker": true
+        },
+        {
+          "key": "openai",
+          "hasMarker": true
+        }
+      ],
+      "returned": true
+    },
+    "fallbackDisabled": {
+      "attempts": [
+        {
+          "key": "local",
+          "hasMarker": true
+        }
+      ],
+      "returned": false
+    },
+    "cancelled": {
+      "attempts": [
+        {
+          "key": "local",
+          "hasMarker": true
+        }
+      ],
+      "returned": false
+    }
+  },
+  "records": {
+    "historicalExport": {
+      "requestedVersion": 2,
+      "returnedVersion": 1,
+      "satisfied": true,
+      "outstanding": 0,
+      "responseDecision": "complete"
+    },
+    "xmlRecordRoundTrip": true,
+    "staleRevisionRefused": true,
+    "storedReferenceVersions": ["1", "2"],
+    "historyReferenceIds": [["form"], ["form"]],
+    "historyFields": [
+      "category",
+      "experimentId",
+      "experimentVersion",
+      "fileIds",
+      "protocolIds",
+      "savedAt",
+      "status",
+      "submittedAt",
+      "title"
+    ],
+    "historyDecisions": ["Approved", "Unreviewed"],
+    "historyIncludesPrivateMarker": false,
+    "fileSnapshotFields": [["id", "name"]],
+    "changingOnlyRecordIdChangesReport": false,
+    "reportIncludesPrivateMarker": true
+  },
+  "storage": {
+    "json": {
+      "ordinaryImport": {
+        "newProjectId": true,
+        "countInImportedBundle": 1,
+        "runIdInCatalogCopy": false,
+        "recordVersions": 2,
+        "firstReview": "Approved",
+        "fileReferences": 1
+      },
+      "metadataRestore": {
+        "outcome": "returned",
+        "newProjectId": true,
+        "status": "complete",
+        "contentRevisionMatchesCatalog": true,
+        "recordVersions": 2,
+        "liveFiles": 0,
+        "historicalFiles": 1,
+        "runIdInHistory": false
+      },
+      "contextRestore": {
+        "outcome": "returned",
+        "newProjectId": true,
+        "status": "complete",
+        "contentRevisionMatchesCatalog": true,
+        "recordVersions": 2,
+        "liveFiles": 0,
+        "historicalFiles": 1,
+        "runIdInHistory": true
+      },
+      "backup": {
+        "context": false,
+        "sourceBytesIncluded": false,
+        "recordVersions": 2,
+        "result": true,
+        "reviewer": true,
+        "note": true,
+        "previewFields": [
+          "analysisSummaries",
+          "availability",
+          "chats",
+          "memories",
+          "name",
+          "projectId",
+          "referencedFiles"
+        ]
+      },
+      "retention": {
+        "otherProjectWrites": 100,
+        "before": 1,
+        "after": 0,
+        "omitted": 0,
+        "originalRetrievable": false,
+        "handoffCount": 0
+      },
+      "readFailure": {
+        "ordinary": {
+          "returned": true,
+          "count": 0,
+          "verified": true,
+          "samePayloadAsEmpty": true
+        },
+        "strict": {
+          "returned": false,
+          "error": "SyntaxError"
+        }
+      }
+    },
+    "sqlite": {
+      "ordinaryImport": {
+        "newProjectId": true,
+        "countInImportedBundle": 1,
+        "runIdInCatalogCopy": false,
+        "recordVersions": 2,
+        "firstReview": "Approved",
+        "fileReferences": 1
+      },
+      "metadataRestore": {
+        "outcome": "Project changed elsewhere",
+        "newProjectId": true,
+        "status": "incomplete",
+        "contentRevisionMatchesCatalog": false,
+        "recordVersions": 2,
+        "liveFiles": 0,
+        "historicalFiles": 1,
+        "runIdInHistory": false
+      },
+      "contextRestore": {
+        "outcome": "Project changed elsewhere",
+        "newProjectId": true,
+        "status": "incomplete",
+        "contentRevisionMatchesCatalog": false,
+        "recordVersions": 2,
+        "liveFiles": 0,
+        "historicalFiles": 1,
+        "runIdInHistory": true
+      },
+      "backup": {
+        "context": false,
+        "sourceBytesIncluded": false,
+        "recordVersions": 2,
+        "result": true,
+        "reviewer": true,
+        "note": true,
+        "previewFields": [
+          "analysisSummaries",
+          "availability",
+          "chats",
+          "memories",
+          "name",
+          "projectId",
+          "referencedFiles"
+        ]
+      },
+      "retention": {
+        "otherProjectWrites": 100,
+        "before": 1,
+        "after": 0,
+        "omitted": 0,
+        "originalRetrievable": false,
+        "handoffCount": 0
+      },
+      "readFailure": {
+        "ordinary": {
+          "returned": true,
+          "count": 0,
+          "verified": true,
+          "samePayloadAsEmpty": true
+        },
+        "strict": {
+          "returned": false,
+          "error": "SyntaxError"
+        }
+      }
+    }
+  }
+}

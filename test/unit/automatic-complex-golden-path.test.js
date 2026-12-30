@@ -28,7 +28,7 @@ const SUITE_DIR = path.join(ROOT, 'src/renderer/modules/benchmark-suites');
 const MANIFEST_PATH = path.join(ROOT, 'tools_registry/generated/tool-registry-manifest.json');
 const BUILTIN_PATH = path.join(ROOT, 'tools_registry/builtin_tools_integration.js');
 
-const DIR = './';
+const DIR = './test_data/';
 const PRIMER = 'ACGTACGTTGCAACGTACGT';
 const BLAST_QUERY =
   'TTAGTTGGCGTCATCAAAGCTGAAGACATCTTCGCAGGCTTGCTGCAATGCGCTGTCACTTTGGATATTGCAGTTGCGCGTCCAGCCGGTGACGCCGTTGCGTTATCCCAACCCGGTGTCATGACGACGCTTAGCCCATTAGACTTTCTTGCCCGGTCAGCGACACC';

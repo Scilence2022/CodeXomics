@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
-const { ProjectRepository, revisions } = require('./project-catalog');
+const { ProjectRepository } = require('./project-catalog');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
 const { AnalysisRunStore } = require('./analysis-run-store');
 const { runLongTermMemoryDatabase, inferDomain } = require('./long-term-memory-sqlite');
@@ -50,6 +50,7 @@ async function createProjectHandoffBundle(
     includeAnalyses = true,
     includeMemories = true,
     strictBackup = false,
+    confirmWithoutAnalyses,
     sessionStore: sharedSessionStore,
     analysisRunStore: sharedAnalysisRunStore,
   } = {}
@@ -92,6 +93,7 @@ async function createProjectHandoffBundle(
   }
 
   let analyses = [];
+  let analysisScope = 'excluded';
   if (includeAnalyses) {
     const runStore =
       sharedAnalysisRunStore ||
@@ -99,19 +101,15 @@ async function createProjectHandoffBundle(
         storageFilePath: path.join(userDataDir, 'workspace-analysis-runs.json'),
       });
     try {
-      const runs = await runStore.listRuns({ projectId, limit: runStore.maxRuns ?? 100 });
-      const provenance = await runStore.listRunProvenance({ projectId, limit: runStore.maxRuns ?? 100 });
-      const provById = new Map(provenance.map(item => [item.runId, item.inputs]));
-      analyses = runs.map(run => ({ ...run, inputs: provById.get(run.runId) || [] }));
-      if (
-        strictBackup &&
-        analyses.some(run => Array.isArray(run.projectIds) && run.projectIds.some(id => id !== projectId))
-      ) {
-        throw new Error('Cross-project analysis summary; use metadata-only backup');
-      }
+      analyses = await runStore.projectHandoffSummaries(projectId);
+      analysisScope = analyses.length ? 'included' : 'empty';
     } catch (error) {
-      if (strictBackup) throw error;
-      analyses = [];
+      if (strictBackup || (await confirmWithoutAnalyses?.()) !== true) {
+        throw new Error('Cannot read analysis history. No bundle was written. Check the history or exclude analyses.', {
+          cause: error,
+        });
+      }
+      analysisScope = 'unreadable';
     }
   }
 
@@ -140,13 +138,15 @@ async function createProjectHandoffBundle(
         'Missing or cross-project memory/knowledge export; use metadata-only backup or resolve ownership'
       );
     }
-    memories = Array.isArray(res?.memories) ? res.memories : [];
+    if (!Array.isArray(res?.memories)) throw new Error('Cannot read project memory and knowledge for handoff.');
+    memories = res.memories;
   }
 
   const payload = {
     project: portableProject,
     chats,
     analyses,
+    analysisScope,
     memories,
   };
   const bundle = {
@@ -155,6 +155,7 @@ async function createProjectHandoffBundle(
     createdAt: new Date().toISOString(),
     sourceProjectId: projectId,
     manifest: {
+      analysisScope: payload.analysisScope,
       projectName: portableProject.name || projectId,
       fileCount: Array.isArray(portableProject.files) ? portableProject.files.length : 0,
       chatCount: chats.length,
@@ -196,6 +197,19 @@ function verifyProjectHandoffBundle(bundle) {
   if (sha256(payload.analyses || []) !== manifest.checksums.analyses) throw new Error('Analyses checksum mismatch');
   if (sha256(payload.memories || []) !== manifest.checksums.memories) throw new Error('Memories checksum mismatch');
   if (sha256(payload) !== manifest.checksums.payload) throw new Error('Bundle payload checksum mismatch');
+  // Older bundles did not say whether an empty history was requested.
+  if (Object.hasOwn(payload, 'analysisScope')) {
+    if (
+      !Array.isArray(payload.analyses) ||
+      manifest.analysisCount !== payload.analyses.length ||
+      manifest.analysisScope !== payload.analysisScope ||
+      (payload.analyses.length
+        ? payload.analysisScope !== 'included'
+        : !['empty', 'excluded', 'unreadable'].includes(payload.analysisScope))
+    ) {
+      throw new Error('Invalid or cross-project analysis scope or count');
+    }
+  }
   return true;
 }
 
@@ -234,7 +248,7 @@ function validateHandoffOwnership(bundle) {
   }
 }
 
-function validateRecoveryBundle(bundle, includeContext = true) {
+function validateRecoveryBundle(bundle, includeContext = bundle?.payload?.analysisScope !== 'excluded') {
   verifyProjectHandoffBundle(bundle);
   const { project, chats, analyses, memories } = bundle.payload;
   const pid = bundle.sourceProjectId;
@@ -242,6 +256,10 @@ function validateRecoveryBundle(bundle, includeContext = true) {
     typeof pid !== 'string' ||
     !pid.trim() ||
     project.id !== pid ||
+    (bundle.payload.analysisScope !== undefined &&
+      (includeContext
+        ? !['included', 'empty'].includes(bundle.payload.analysisScope)
+        : bundle.payload.analysisScope !== 'excluded')) ||
     !Array.isArray(chats) ||
     !Array.isArray(analyses) ||
     !Array.isArray(memories) ||
@@ -355,6 +373,8 @@ async function importProjectHandoffBundle(
           };
         })
       : [];
+  const analysisSummariesIncluded = bundle.payload.analyses?.length ?? 0;
+  const analysisScope = bundle.payload.analysisScope ?? (analysisSummariesIncluded ? 'included' : 'unknown');
   const importedProject = {
     // A checksummed bundle is still untrusted input. Strip source manifest
     // paths/flags again on import even for handoff packages crafted elsewhere.
@@ -364,6 +384,7 @@ async function importProjectHandoffBundle(
     metadata: {
       ...(bundle.payload.project.metadata || {}),
       importedFromBundleAt: new Date().toISOString(),
+      ...(!recoveryCopy && { handoffAnalysis: { scope: analysisScope, bundleCount: analysisSummariesIncluded } }),
       sourceProjectId: bundle.sourceProjectId || null,
     },
   };
@@ -389,7 +410,7 @@ async function importProjectHandoffBundle(
     importedProject.name = `${importedProject.name || 'Project'} (Recovery incomplete)`;
   }
   const repo = new ProjectRepository(userDataDir);
-  await repo.patch(
+  const created = await repo.patch(
     {
       changes: [{ id: newProjectId, project: importedProject, expected: null }],
       recent: { touch: [newProjectId] },
@@ -401,6 +422,10 @@ async function importProjectHandoffBundle(
   let importedChats = 0;
   let importedMemories = 0;
   try {
+    // The catalog owns the revision format. A fresh read would mask a
+    // concurrent edit. Check the creation receipt before copying any context.
+    const revision = created?.revisions?.[newProjectId];
+    if (recoveryCopy && !revision) throw new Error('Missing recovery copy revision');
     if (importChats && Array.isArray(bundle.payload.chats) && bundle.payload.chats.length) {
       const sessionStore =
         sharedSessionStore ||
@@ -457,7 +482,7 @@ async function importProjectHandoffBundle(
           changes: [
             {
               id: newProjectId,
-              expected: revisions({ [newProjectId]: importedProject })[newProjectId],
+              expected: revision,
               project: complete,
             },
           ],
@@ -481,7 +506,8 @@ async function importProjectHandoffBundle(
     projectName: importedProject.name || newProjectId,
     importedChats,
     importedMemories,
-    analysisSummariesIncluded: Array.isArray(bundle.payload.analyses) ? bundle.payload.analyses.length : 0,
+    analysisScope,
+    analysisSummariesIncluded,
   };
 }
 
