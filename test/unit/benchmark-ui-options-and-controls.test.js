@@ -751,14 +751,21 @@ describe('BenchmarkManager startup lifecycle', () => {
       await import('../../src/renderer/modules/benchmark-suites/AutomaticSimpleSuite.js');
       await import('../../src/renderer/modules/benchmark-suites/AutomaticComplexSuite.js');
       await import('../../src/renderer/modules/benchmark-suites/CollaborationSuite.js');
+      await import('../../src/renderer/modules/benchmark-suites/ScenarioSuite.js');
       const manager = new window.BenchmarkManager(null, createMockChatManager(), null);
       await manager.showBenchmarkInterface();
 
-      expect([...manager.framework.testSuites.keys()]).toEqual(['automatic_simple', 'automatic_complex', 'collaboration']);
+      expect([...manager.framework.testSuites.keys()]).toEqual([
+        'automatic_simple', 'automatic_complex', 'collaboration', ...Object.keys(window.ScenarioSuite.groups),
+      ]);
       expect(document.querySelector('[id^="suite-manual"]')).toBeNull();
       const collaboration = document.getElementById('suite-collaboration');
       expect(collaboration.checked).toBe(false);
       expect(document.getElementById('count-collaboration').textContent).toBe('(28 tests)');
+      expect(document.getElementById('count-v4_conversation').textContent).toBe('(30 tests)');
+      document.getElementById('suite-v4_conversation').click();
+      document.getElementById('suite-v4_workspace').click();
+      expect(manager.ui.getBenchmarkConfiguration().suites).toEqual(['v4_conversation', 'v4_workspace']);
       collaboration.click();
       expect(manager.ui.getBenchmarkConfiguration().suites).toEqual(['collaboration']);
       document.getElementById('suite-automatic_simple').click();

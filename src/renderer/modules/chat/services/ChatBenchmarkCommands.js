@@ -61,9 +61,14 @@ class ChatBenchmarkCommands {
     await bm.waitForInitialization();
 
     const suites = parameters.suites || ['automatic_simple', 'automatic_complex'];
-    const allSuiteIds = ['automatic_simple', 'automatic_complex', 'collaboration'];
+    const allSuiteIds = bm.framework?.testSuites
+      ? [...bm.framework.testSuites.keys()]
+      : ['automatic_simple', 'automatic_complex', 'collaboration'];
     if (!Array.isArray(suites) || !suites.length || suites.some(id => !allSuiteIds.includes(id))) {
-      return { success: false, error: 'Select automatic_simple, automatic_complex or collaboration.' };
+      return { success: false, error: 'Select a registered benchmark suite.' };
+    }
+    if (new Set(suites.map(id => id.split('_')[0])).size > 1) {
+      return { success: false, error: 'Run automatic, collaboration and v4 suites separately.' };
     }
     const timeout = parameters.timeout !== undefined ? parameters.timeout : 120000;
     const testDelay = parameters.test_delay !== undefined ? parameters.test_delay : 0;

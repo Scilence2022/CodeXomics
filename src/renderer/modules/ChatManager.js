@@ -6186,11 +6186,11 @@ class ChatManager {
     try {
       // Lock the workspace scope + active window for the entire turn so mid-turn
       // tab switches never redirect tools to a different genome.
-      turnTarget = await this.captureTurnWorkspaceTarget(options.origin);
+      turnTarget = options.scenario ? null : await this.captureTurnWorkspaceTarget(options.origin);
       this.throwIfConversationAborted(requestAbortController);
       if (turnTarget && typeof turnTarget === 'object') turnTarget.originalMessage = message;
       this.activeTurnTarget = turnTarget;
-      if (!turnTarget?.collaboration && this.isWorkspaceChatMode()) {
+      if (!options.scenario && !turnTarget?.collaboration && this.isWorkspaceChatMode()) {
         if (turnTarget && this.protocolReferences?.forTurn && !this.isBenchmarkMode?.()) {
           turnTarget.projectProtocols = await this.protocolReferences.forTurn();
           this.throwIfConversationAborted(requestAbortController);
@@ -6257,7 +6257,7 @@ class ChatManager {
         );
 
       // Get current studio context
-      const context = this.getCurrentContext();
+      const context = options.scenario ? {} : this.getCurrentContext();
       console.log('Context for LLM:', context);
 
       // Display context information
@@ -6278,7 +6278,7 @@ class ChatManager {
       // Get memory context for conversation
       let memoryContext = null;
       try {
-        memoryContext = await this.getMemoryContext(message, 'general_chat');
+        memoryContext = options.scenario ? null : await this.getMemoryContext(message, 'general_chat');
         if (memoryContext) {
           console.log('🧠 Retrieved memory context for conversation');
           this.showThinkingProcess &&
@@ -6292,6 +6292,7 @@ class ChatManager {
 
       // Build initial conversation history including the new message
       const conversationHistory = await this.buildConversationHistory(message, {
+        scenario: options.scenario,
         signal: requestAbortController.signal,
         onProviderRequest: observeProvider,
         attachments: options.attachments,
@@ -7166,7 +7167,9 @@ class ChatManager {
     const history = [];
 
     // Add system context message
-    const systemMessage = await this.buildSystemMessage({ ...options, userMessage: newMessage });
+    const systemMessage = options.scenario
+      ? options.scenario.prompt(this)
+      : await this.buildSystemMessage({ ...options, userMessage: newMessage });
     const languageGuidance = ChatRequestLanguage.hasNonEnglishText(newMessage)
       ? '\n\nAnswer in the language of the user’s request unless they explicitly ask for another language. ' +
         'If permission to change the workspace is unclear, ask a brief clarifying question.'
@@ -7188,7 +7191,9 @@ class ChatManager {
     history.push({ role: 'system', content: systemMessage + languageGuidance + (guidance ? '\n\n' + guidance : '') });
 
     const transcript = this.getTranscriptService();
-    if (!this.contextModeEnabled) {
+    if (options.scenario) {
+      transcript.appendSavedHistory(history, null, options.scenario.history);
+    } else if (!this.contextModeEnabled) {
       transcript.appendSavedHistory(history, this.conversationState?.historyMessageId);
     }
     history.push(transcript.createTurnStartMessage(newMessage, options.attachments, options.protocolReferences));
