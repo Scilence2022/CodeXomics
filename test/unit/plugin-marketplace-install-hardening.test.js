@@ -223,6 +223,15 @@ describe('plugin marketplace install hardening', () => {
     ).toThrow(/supportedDataTypes and a callable visualization method/);
   });
 
+  it('preserves schemaVersion in persistent manifests so uiThemes survive registry persistence', () => {
+    const marketplace = Object.create(PluginMarketplace.prototype);
+    const sampleManifest = require('../../examples/plugins/forest-sage-theme/plugin.json');
+    const persisted = marketplace.createPersistentManifest({ ...sampleManifest, codeExecutionBlocked: true });
+    expect(persisted.schemaVersion).toBe(1);
+    const readUiThemes = require('../../src/shared/plugin-ui-themes');
+    expect(readUiThemes(persisted)).toHaveLength(2);
+  });
+
   it('keeps development plugin paths aligned with the security-approved plugin root', () => {
     const ipcHandlers = readIpcSource();
 

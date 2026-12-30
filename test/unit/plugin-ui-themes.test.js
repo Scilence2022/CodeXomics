@@ -143,7 +143,7 @@ describe('Declarative UI theme plugins', () => {
     document.body.replaceChildren(page.querySelector('#stylePresetCards'));
 
     const themeManager = new ThemeManager(null, null);
-    window.ThemeManager = ThemeManager;
+    expect(window.ThemeManager).toBe(ThemeManager);
     window.themeManager = themeManager;
 
     const settings = new GeneralSettingsManager(null);
