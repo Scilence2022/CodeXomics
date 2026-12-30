@@ -3194,3 +3194,17 @@ dialog::backdrop {
     border-top: 1px solid var(--pm-border);
   }
 }
+
+#projectPluginDialog {
+  width: min(560px, 94vw);
+}
+#projectPluginDialog label {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--pm-border);
+}
+#projectPluginDialog small {
+  color: var(--pm-text-secondary);
+}

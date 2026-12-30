@@ -917,6 +917,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Plugin file loading APIs
   selectPluginFile: () => ipcRenderer.invoke('select-plugin-file'),
+  projectPluginVersions: () => ipcRenderer.invoke('plugins:project-versions'),
   pluginInstallations: {
     snapshot: legacy => ipcRenderer.invoke('plugin-installations:snapshot', legacy),
     commit: change => ipcRenderer.invoke('plugin-installations:commit', change),

@@ -122,3 +122,35 @@ For users, consult the [Marketplace Guide](../user-guides/PLUGIN_MARKETPLACE_GUI
 ## Publishing
 
 The marketplace server is a catalog/distribution component, not a trusted execution authority. Publish a truthful manifest, package version, supported compatibility declarations and documentation. Supply a new version when contents change; never imply that a successful submission enables execution by the AI or authenticates your identity. A third-party execution SDK, signed publisher identities, granular runtime permission mediation and isolated resource budgets would require separate implementation, review and testing.
+
+## Feature-specific colors
+
+The sample in `examples/plugins/feature-colors/plugin.json` uses optional `light.byType` and `dark.byType` maps. Each key maps to a complete pair of `fill` and `outline` colors. Allowed keys are `gene`, `cds`, `promoter`, `terminator`, `regulatory`, `repeat_region`, `trna`, `rrna`, `mrna` and `comment`. The host normalizes feature types to lowercase and maps notes and misc_feature to comment. Unmatched features use the base palette. No conditions, scripts or raw CSS are evaluated.
+
+## Signed marketplace submissions
+
+Operators set `CODEXOMICS_MARKETPLACE_PUBLISHERS` to the absolute path of an administrator-controlled JSON file outside the upload and package directories. Map each publisher ID to an Ed25519 public key in SPKI PEM format and an explicit list of plugin IDs. For example, replace the illustrative key below with the publisher's actual public key after verifying their identity independently.
+
+```json
+{
+  "studio": {
+    "publicKey": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n",
+    "plugins": ["feature-colors"]
+  }
+}
+```
+
+Use a different key for each publisher. Keep private keys outside source control and the package directory. The following commands use OpenSSL to generate an example key pair in a private directory. Share only the public key with the operator.
+
+```sh
+umask 077
+mkdir -p "$HOME/.codexomics-keys"
+openssl genpkey -algorithm ED25519 -out "$HOME/.codexomics-keys/studio.pem"
+openssl pkey -in "$HOME/.codexomics-keys/studio.pem" -pubout -out "$HOME/.codexomics-keys/studio.pub"
+node scripts/plugin-preset.js pack examples/plugins/feature-colors feature-colors.zip
+node scripts/publish-plugin.js https://market.example.org/api/v1 studio "$HOME/.codexomics-keys/studio.pem" feature-colors.zip
+```
+
+Generate a key only once. The CLI reads an unencrypted PKCS#8 private key locally. It signs a domain-separated JSON array containing the publisher, plugin ID, exact version and SHA-256 of the ZIP. It sends the signature and archive over HTTPS, with HTTP allowed for loopback development. The server checks the signature and exclusive ID assignment on submission and again before approval. Administrators must still review and approve the exact archive digest. A signed release fixes the publisher ID for later releases.
+
+Replace the public key to rotate credentials, or remove an assignment to stop future submissions and approvals. Previously published packages remain available. The desktop displays the marketplace's publisher assertion and checks continuity on updates. It does not independently authenticate the operator's key directory. A configured server requires signatures even locally. Without a key directory only loopback-bound development servers permit unsigned publishing. Keep those servers off public proxies. The desktop submission form is for unsigned development submissions. Use the CLI for signed releases.

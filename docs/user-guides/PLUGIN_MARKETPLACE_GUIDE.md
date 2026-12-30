@@ -38,3 +38,11 @@ Select **Pin version** on a verified marketplace installation to stop update off
 Manage installed packages using the Plugin Management UI. Manually imported packages do not auto-update. Marketplace updates must match the source associated with the installed package. Inspect the currently installed version, update result and any recovery information. If a change fails, do not manually replace package directories or assume an update is complete. Use the application's explicit retry/recovery actions where available, and verify the resulting version. Disable or uninstall unwanted packages through the UI.
 
 There is no automatic AI integration for arbitrary downloaded code. A function must have a genuine registered implementation and pass the current tool and permission checks. The [Plugin Development Guide](../developer-guides/PLUGIN_DEVELOPMENT_GUIDE.md) describes the package contract and the limitations of static inspection.
+
+## Project plugin versions
+
+In Project Manager, select a project and open **Lab resources → Plugin versions**. For each verified package you want to record, choose **Lock local version** and **Save Changes**. The project stores the package ID, version, source identifier, source URL digest, publisher ID when available and package content digest. No ZIPs or keys are embedded.
+
+The count shows a check mark when all recorded packages match. A warning indicates differences or unavailable verification. Open the dialog again to recheck after an installation change. Compare the saved and local entries, then keep the original requirement, explicitly adopt the current local package, or remove the lock. A change of contents can be detected even when the version number is unchanged.
+
+Project locks document the expected installation. Opening the project does not fetch packages, change the active palette, block profile updates or grant permissions. Use **Pin version** separately to prevent local updates. A publisher label describes verification by the selected marketplace at publication time, not a code safety review.

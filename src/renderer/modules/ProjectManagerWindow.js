@@ -993,6 +993,7 @@ class ProjectManagerWindow {
     const project = this.projects.get(projectId);
     if (!project) return;
     if (this.currentProject !== project) {
+      document.getElementById('projectPluginDialog')?.close?.();
       this.experiments?.close();
       this.registries?.close();
       if (this.currentProject) this.currentProject.isCurrentlyOpen = false;

@@ -27,6 +27,7 @@ class ProjectResources {
 
   constructor(manager) {
     this.manager = manager;
+    this.pluginLocks = typeof module !== 'undefined' && module.exports ? require('./ProjectPluginLocks') : window.ProjectPluginLocks;
     this.nav = document.getElementById('resourceNavigation');
     this.panel = document.getElementById('resourceContent');
     this.filesOpen = true;
@@ -48,6 +49,7 @@ class ProjectResources {
     }
     this.nav.onclick = event => {
       const key = event.target.closest('[data-resource]')?.dataset.resource;
+      if (key === 'pluginLocks') return this.pluginLocks.open(this.manager);
       if (key) this.choose(key);
     };
     window.addEventListener('app-language-changed', () => this.render());
@@ -100,6 +102,10 @@ class ProjectResources {
     };
     for (const button of this.nav.querySelectorAll('[data-resource]')) {
       const key = button.dataset.resource;
+      if (key === 'pluginLocks') {
+        this.pluginLocks.check(this.manager, project, button.querySelector('small'));
+        continue;
+      }
       if (!ProjectResources.groups[key] || !button.id) {
         button.querySelector('small').textContent = counts[key] ?? project[key]?.length ?? 0;
       }

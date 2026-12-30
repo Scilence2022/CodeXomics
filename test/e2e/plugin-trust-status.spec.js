@@ -1,3 +1,4 @@
+/* global projectManagerWindow */
 'use strict';
 
 const settingsDocument = require('./settings-document');
@@ -309,11 +310,25 @@ test('Approved palette releases install, pin, update and restore across windows'
   const { startServer, token } = require('../helpers/marketplace-server.cjs');
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cx-market-desktop-'));
   const desktop = await pluginDesktop(profile);
-  const manifest = require('../../examples/plugins/lab-contrast/plugin.json');
+  const manifest = require('../../examples/plugins/feature-colors/plugin.json');
   const { id } = manifest;
   let server;
   try {
-    server = await startServer(path.join(profile, 'market'));
+    const keyFile = path.join(profile, 'test-key.pem');
+    const config = path.join(profile, 'publishers.json');
+    const { privateKey, publicKey } = require('node:crypto').generateKeyPairSync('ed25519');
+    await fs.writeFile(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+    const trust = JSON.stringify({
+      fixture: { publicKey: publicKey.export({ type: 'spki', format: 'pem' }), plugins: [id] },
+    });
+    await fs.writeFile(config, trust);
+    await fs.writeFile(
+      path.join(profile, 'projects.json'),
+      JSON.stringify({
+        projects: { alpha: { id: 'alpha', name: 'Example project', files: [], folders: [], metadata: {} } },
+      })
+    );
+    server = await startServer(path.join(profile, 'market'), config);
     const { endpoint } = server;
     const publish = async version => {
       const release = { ...manifest, version };
@@ -323,14 +338,35 @@ test('Approved palette releases install, pin, update and restore across windows'
       const form = new FormData();
       form.append('metadata', JSON.stringify(release));
       form.append('files', new Blob([bytes]), 'palette.zip');
-      const submitted = await fetch(endpoint + '/plugins/submit', { method: 'POST', body: form });
-      const result = await submitted.json();
-      expect(submitted.status, JSON.stringify(result)).toBe(201);
-      const approval = await fetch(endpoint + '/submissions/' + result.data.submissionId + '/approve', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sha256: require('node:crypto').createHash('sha256').update(bytes).digest('hex') }),
-      });
+      expect((await fetch(endpoint + '/plugins/submit', { method: 'POST', body: form })).status).toBe(403);
+      const archive = path.join(profile, 'release.zip');
+      await fs.writeFile(archive, bytes);
+      const submit = key =>
+        require('node:util').promisify(require('node:child_process').execFile)(process.execPath, [
+          'scripts/publish-plugin.js',
+          endpoint,
+          'fixture',
+          key,
+          archive,
+        ]);
+      const wrong = path.join(profile, 'wrong.pem');
+      await fs.writeFile(
+        wrong,
+        require('node:crypto').generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }),
+        { mode: 0o600 }
+      );
+      await expect(submit(wrong)).rejects.toThrow(/not authorized/);
+      const result = JSON.parse((await submit(keyFile)).stdout);
+      const approve = () =>
+        fetch(endpoint + '/submissions/' + result.submissionId + '/approve', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sha256: require('node:crypto').createHash('sha256').update(bytes).digest('hex') }),
+        });
+      await fs.writeFile(config, '{}');
+      expect((await approve()).status).toBe(403);
+      await fs.writeFile(config, trust);
+      const approval = await approve();
       expect(approval.status, await approval.text()).toBe(200);
     };
     await publish('1.0.0');
@@ -353,6 +389,33 @@ test('Approved palette releases install, pin, update and restore across windows'
       { id, endpoint }
     );
     await expect.poll(version).toBe('1.0.0');
+    await desktop.app.evaluate(({ Menu, BrowserWindow }) => {
+      const group = Menu.getApplicationMenu().items.find(item => item.label === 'Project');
+      const item = group.submenu.items.find(entry => entry.label === 'Project Manager');
+      item.click(item, BrowserWindow.getFocusedWindow(), {});
+    });
+    let manager;
+    await expect
+      .poll(() => {
+        manager = desktop.app.windows().find(page => page.url().includes('/project-manager.html'));
+        return Boolean(manager);
+      })
+      .toBe(true);
+    await manager.locator('[data-project-id="alpha"]').first().waitFor();
+    await manager.evaluate(() => projectManagerWindow.selectProject('alpha'));
+    const openLocks = () => manager.locator('[data-resource="pluginLocks"]').click();
+    await openLocks();
+    const dialog = manager.locator('#projectPluginDialog');
+    await expect(dialog).toContainText('1.0.0 · fixture · fixture');
+    await dialog.locator('select').selectOption('local');
+    await dialog.locator('.btn-primary').click();
+    await expect(dialog).not.toBeVisible();
+    const stored = JSON.parse(await fs.readFile(path.join(profile, 'projects.json'), 'utf8'));
+    expect(stored.projects.alpha.pluginLocks[0]).toMatchObject({ id, version: '1.0.0', publisherId: 'fixture' });
+    expect(JSON.stringify(stored.projects.alpha.pluginLocks)).not.toContain(endpoint);
+    await openLocks();
+    await expect(dialog).toContainText('Matched');
+    await dialog.locator('.btn').first().click();
     await publish('1.1.0');
     expect(
       await view.evaluate(async id => {
@@ -367,14 +430,22 @@ test('Approved palette releases install, pin, update and restore across windows'
       await market.updateManager.updatePlugin(id, { reviewed, reviewPlan: () => true });
     }, id);
     await expect.poll(version).toBe('1.1.0');
+    await openLocks();
+    await expect(dialog).toContainText('Version changed');
+    await dialog.locator('select').selectOption('local');
     await view.evaluate(async id => {
       await window.pluginManagerV2.marketplace.updateManager.rollbackPlugin(id, '1.0.0');
     }, id);
     await expect.poll(version).toBe('1.0.0');
+    await dialog.locator('.btn-primary').click();
+    await expect(dialog).toContainText('Installation changed');
+    await dialog.locator('.btn').first().click();
+    await openLocks();
+    await expect(dialog).toContainText('Matched');
     await desktop.close();
     await desktop.launch();
     await expect.poll(version).toBe('1.0.0');
-    expect(await desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.items.size)).toBe(2);
+    expect(await desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.items.size)).toBe(1);
   } finally {
     server?.child.kill();
     await desktop.close();

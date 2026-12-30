@@ -3,6 +3,12 @@
  * Supports XML serialization and deserialization of project data
  */
 class ProjectXMLHandler {
+  static pluginLocks(entries) {
+    const locks =
+      typeof module !== 'undefined' && module.exports ? require('./ProjectPluginLocks') : window.ProjectPluginLocks;
+    return [...locks.index(entries).values()];
+  }
+
   static protocolFields = ['id', 'name', 'version', 'source', 'vendor', 'catalogNumber'];
 
   constructor() {
@@ -64,10 +70,12 @@ class ProjectXMLHandler {
       ['strains', 'Strains'],
       ['constructs', 'Constructs'],
       ['samples', 'Samples'],
+      ['pluginLocks', 'PluginLocks'],
     ];
     for (const [key, tag] of structuredRegistries) {
       if (Array.isArray(project[key]) && project[key].length) {
-        root.appendChild(this.createTextElement(doc, tag, JSON.stringify(project[key])));
+        const records = key === 'pluginLocks' ? ProjectXMLHandler.pluginLocks(project[key]) : project[key];
+        root.appendChild(this.createTextElement(doc, tag, JSON.stringify(records)));
       }
     }
 
@@ -318,13 +326,14 @@ class ProjectXMLHandler {
         ['strains', 'Strains'],
         ['constructs', 'Constructs'],
         ['samples', 'Samples'],
+        ['pluginLocks', 'PluginLocks'],
       ];
       for (const [key, tag] of structuredRegistries) {
         const el = root.querySelector(tag);
         if (el) {
           const parsed = JSON.parse(el.textContent);
           if (!Array.isArray(parsed)) throw new Error(`Invalid project ${key}`);
-          project[key] = parsed;
+          project[key] = key === 'pluginLocks' ? ProjectXMLHandler.pluginLocks(parsed) : parsed;
         }
       }
 

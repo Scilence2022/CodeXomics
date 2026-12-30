@@ -21,6 +21,55 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
   const PluginInstallRegistry = require('./plugin-install-registry');
   const subscribers = new Set();
   let registry;
+  // Project windows never seed migrations or receive plugin files, URLs or execution details.
+  ipcMain.handle('plugins:project-versions', async () => {
+    let state;
+    if (registry?.state) state = await registry.snapshot();
+    else {
+      try {
+        state = JSON.parse(
+          await fs.promises.readFile(path.join(app.getPath('userData'), 'plugin-installations.json'), 'utf8')
+        );
+      } catch (error) {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+      }
+    }
+    const versions = [];
+    for (const [id, record] of Object.entries(state.records)) {
+      if (!record?.installedSha256 || record.id !== id) continue;
+      try {
+        const target = checkedInstallPath({
+          pluginId: id,
+          installPath: path.join(resolvePluginPaths().userPluginsPath, id),
+        });
+        const disk = await pluginPackageStore.loadPackage(target, id);
+        if (
+          !disk.attested ||
+          disk.installedSha256 !== record.installedSha256 ||
+          disk.packageSha256 !== record.packageSha256 ||
+          disk.manifest.version !== record.version
+        ) {
+          continue;
+        }
+        const sourceHash = require('node:crypto')
+          .createHash('sha256')
+          .update(record.sourceUrl || '')
+          .digest('hex');
+        versions.push({
+          id,
+          version: record.version,
+          source: record.source,
+          sourceHash,
+          publisherId: record.publisherId || '',
+          packageSha256: record.packageSha256,
+        });
+      } catch {
+        /* Unverified records cannot satisfy project locks. */
+      }
+    }
+    return versions;
+  });
   ipcMain.handle('plugin-installations:snapshot', (event, legacy) => {
     if (!subscribers.has(event.sender)) {
       subscribers.add(event.sender);
