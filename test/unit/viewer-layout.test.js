@@ -217,7 +217,9 @@ describe('Viewer layout UI controls', () => {
       `
       <select id="chromosomeSelect"><option>record</option></select>
       <div id="viewerContainer"><div id="splitter"></div>
-        <div id="sequenceDisplaySection" class="collapsed"><div id="sequenceDisplay" class="collapsed"></div></div>
+        <div id="sequenceDisplaySection" class="collapsed"><div id="sequenceDisplay" class="collapsed">
+          ${page.getElementById('toggleSequenceCollapseBtn').parentElement.outerHTML}
+        </div></div>
       </div>`;
     vi.stubGlobal('SidebarControls', SidebarControls);
     browser = {
@@ -255,6 +257,11 @@ describe('Viewer layout UI controls', () => {
           expect(document.getElementById('viewerContainer').dataset.sequenceDock).toBe(dock);
           expect(document.getElementById('splitter').style.display).toBe('flex');
           expect([...document.querySelectorAll('[aria-pressed="true"]')]).toEqual([button]);
+          const collapse = document.getElementById('toggleSequenceCollapseBtn');
+          const locked = view === 'plasmid' && dock === 'right';
+          expect(collapse.disabled).toBe(locked);
+          expect(collapse.hidden).toBe(locked);
+          expect(collapse.parentElement.style.display).toBe(locked ? 'none' : '');
           if (view === 'plasmid') expect(browser.visibleTracks).toEqual(new Set(['gc']));
         }
       }
@@ -264,6 +271,14 @@ describe('Viewer layout UI controls', () => {
       expect(preset('genes', 'right').getAttribute('aria-pressed')).toBe('true');
       browser.sequenceUtils.toggleSequenceTrackCollapse(true);
       expect(document.querySelector('[aria-pressed="true"]')).toBeNull();
+
+      browser.plasmidView.setOpen(true);
+      ui.updateSequencePanelLayout();
+      ui.toggleSequencePanel();
+      browser.sequenceUtils.toggleSequenceTrackCollapse(true);
+      expect(ui.getViewerLayoutState().activePreset).toBe('plasmid_right');
+      expect(document.getElementById('toggleSequenceCollapseBtn').getAttribute('aria-expanded')).toBe('true');
+      expect(document.getElementById('splitter').style.display).toBe('flex');
     } finally {
       vi.unstubAllGlobals();
       document.body.replaceChildren();

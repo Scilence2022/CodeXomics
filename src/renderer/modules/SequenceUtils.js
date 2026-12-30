@@ -1494,6 +1494,7 @@ class SequenceUtils {
     if (!display || !section) return;
 
     const shouldCollapse = typeof forceState === 'boolean' ? forceState : !display.classList.contains('collapsed');
+    if (shouldCollapse && this.genomeBrowser.uiManager?.canCollapseSequenceTrack?.() === false) return;
     display.classList.toggle('collapsed', shouldCollapse);
     section.classList.toggle('collapsed', shouldCollapse);
     this.genomeBrowser.uiManager?.updateSequencePanelLayout();
