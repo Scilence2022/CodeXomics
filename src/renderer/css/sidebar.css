@@ -1011,8 +1011,10 @@ body.no-genome-loaded #sidebarSplitter {
   gap: 4px;
 }
 
-.sidebar-rail-info {
+.sidebar-rail-divider {
+  width: var(--icon-btn-size-lg);
   margin-top: auto;
+  border-top: 1px solid var(--panel-divider-color, var(--border-color));
 }
 
 .sidebar-rail-btn {
@@ -1047,10 +1049,6 @@ body.no-genome-loaded #sidebarSplitter {
 .sidebar-rail-btn:hover {
   background: var(--bg-secondary);
   color: var(--text-primary);
-}
-
-.sidebar-follow-lock {
-  margin-top: 4px;
 }
 
 .sidebar-follow-lock[aria-pressed='true'] {
