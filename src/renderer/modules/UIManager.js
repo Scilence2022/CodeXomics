@@ -944,6 +944,11 @@ class UIManager {
     return viewer.dataset.sequenceDock;
   }
 
+  canCollapseSequenceTrack() {
+    const browser = this.genomeBrowser;
+    return !(browser.plasmidView?.active && browser.configManager?.get('ui.sequencePanelDock') === 'right');
+  }
+
   updateSequencePanelLayout() {
     const viewer = document.getElementById('viewerContainer');
     const section = document.getElementById('sequenceDisplaySection');
@@ -955,7 +960,20 @@ class UIManager {
     const right = config?.get('ui.sequencePanelDock') === 'right';
     const dock = right ? 'right' : 'bottom';
     const visible = browser.plasmidView?.active || browser.visibleTracks?.has('sequence') || false;
+    const canCollapse = this.canCollapseSequenceTrack();
+    const collapseButton = document.getElementById('toggleSequenceCollapseBtn');
+    if (collapseButton) {
+      collapseButton.disabled = !canCollapse;
+      collapseButton.hidden = !canCollapse;
+      const group = collapseButton.closest('.toolbar-section');
+      if (group) group.style.display = canCollapse ? '' : 'none';
+    }
     const collapsed = section.classList.contains('collapsed');
+    if (collapsed && !canCollapse && browser.sequenceUtils) {
+      // Opening the map directly can bypass the preset's automatic expansion.
+      browser.sequenceUtils.toggleSequenceTrackCollapse(false);
+      return visible;
+    }
     const activeView = browser.plasmidView?.active ? 'plasmid' : browser.visibleTracks?.has('genes') ? 'genes' : null;
     for (const button of document.querySelectorAll('#viewerLayouts button')) {
       const plasmid = button.dataset.view === 'plasmid';
@@ -978,16 +996,6 @@ class UIManager {
     if (viewer.dataset.sequenceDock !== dock) {
       viewer.dataset.sequenceDock = dock;
       splitter.setAttribute('aria-orientation', right ? 'vertical' : 'horizontal');
-      const button = document.getElementById('toggleSequenceDockBtn');
-      if (button) {
-        const hint = right ? 'Move the sequence track to the bottom' : 'Move the sequence track to the right';
-        const label = right ? 'Dock bottom' : 'Dock right';
-        button.querySelector('i').className = right ? 'fas fa-table-columns fa-rotate-270' : 'fas fa-table-columns';
-        const text = button.querySelector('span');
-        if (window.i18nManager) window.i18nManager.bindMessage(text, label);
-        else text.textContent = label;
-        browser.trackRenderer?.setTrackControlHint(button, hint);
-      }
     }
 
     return visible;
@@ -1229,10 +1237,6 @@ class UIManager {
         }
       });
     }
-
-    document.getElementById('toggleSequenceDockBtn')?.addEventListener('click', () => {
-      this.setSequencePanelDock(isRight() ? 'bottom' : 'right');
-    });
 
     const toggle = document.getElementById('toggleSequenceToolbarDisplay');
     if (toggle) {

@@ -170,7 +170,6 @@ describe('Track header controls', () => {
       'sequenceSettingsBtn',
       'toggleDirectEditBtn',
       'copySequenceHeaderBtn',
-      'toggleSequenceDockBtn',
       'toggleSequenceCollapseBtn',
     ]);
     const toggles = [
@@ -209,7 +208,6 @@ describe('Track header controls', () => {
       'fa-cog',
       'fa-pen-to-square',
       'fa-copy',
-      'fa-table-columns',
       'fa-chevron-down',
     ]);
     expect(new Set(icons).size).toBe(icons.length);
