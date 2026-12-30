@@ -26,6 +26,7 @@ const STATIC_MODALS = [
   'skillsSettingsModal',
   'memorySettingsModal',
   'knowledgeSettingsModal',
+  'aiSearchModal',
   'mcpSettingsModal',
   'searchSettingsModal',
   'geneDetailSettingsModal',
@@ -896,5 +897,141 @@ describe('SettingsCenter unified save button', () => {
     const saveBtn = document.getElementById('settingsCenterSaveBtn');
     expect(saveBtn.disabled).toBe(false);
     expect(center.hasUnsavedChanges()).toBe(true);
+  });
+});
+
+describe('AI Search settings panel', () => {
+  const originalIpc = window.ipcRenderer;
+
+  afterEach(() => {
+    if (originalIpc) window.ipcRenderer = originalIpc;
+    else delete window.ipcRenderer;
+  });
+
+  function mockSearchSettings(initial = {}) {
+    const state = { online: false, history: false, embedding: '', hasKey: false, ...initial };
+    const invoke = vi.fn(async (channel, change) => {
+      if (channel !== 'workspace-search:settings') return null;
+      if (change) {
+        state.online = change.online === true;
+        state.history = change.history === true;
+        state.embedding = String(change.embedding || '').trim();
+        if (change.clear) state.hasKey = false;
+        else if (change.key) state.hasKey = true;
+      }
+      return { ...state };
+    });
+    window.ipcRenderer = { invoke };
+    return { state, invoke };
+  }
+
+  it('indexes the new source and key controls on the AI Search pane', () => {
+    center = mount();
+    for (const [query, id] of [
+      ['Allow online queries after review', 'aiSearchOnline'],
+      ['Search project chat history', 'aiSearchHistory'],
+      ['Ollama embedding model', 'aiSearchEmbedding'],
+      ['Brave Search API key', 'aiSearchKey'],
+      ['Remove saved key', 'aiSearchClear'],
+    ]) {
+      expect(center.search(query).find(entry => entry.controlId === id)?.paneId).toBe('ai.search');
+    }
+    expect(center.search('Allow online queries after review').find(e => e.controlId === 'aiSearchOnline').text).toBe(
+      'Allow online queries after review'
+    );
+  });
+
+  it('syncs key status, password reveal and remove-key availability', async () => {
+    const { state, invoke } = mockSearchSettings({ hasKey: true, online: true, embedding: 'nomic-embed-text' });
+    center = mount();
+    center.open('ai.search');
+    await vi.waitFor(() => expect(document.getElementById('aiSearchEmbedding').value).toBe('nomic-embed-text'));
+    await flush();
+
+    const keyInput = document.getElementById('aiSearchKey');
+    const clearInput = document.getElementById('aiSearchClear');
+    const revealButton = document.getElementById('aiSearchKeyReveal');
+    const badge = document.getElementById('aiSearchKeyBadge');
+
+    expect(state.online).toBe(true);
+    expect(document.getElementById('aiSearchOnline').checked).toBe(true);
+    expect(document.getElementById('aiSearchEmbedding').value).toBe('nomic-embed-text');
+    expect(keyInput.value).toBe('');
+    expect(keyInput.type).toBe('password');
+    expect(keyInput.placeholder).toBe('Leave blank to keep saved key');
+    expect(badge.dataset.state).toBe('configured');
+    expect(clearInput.disabled).toBe(false);
+    expect(keyInput.disabled).toBe(false);
+    expect(invoke).toHaveBeenCalledWith('workspace-search:settings', null);
+
+    revealButton.click();
+    expect(keyInput.type).toBe('text');
+    expect(revealButton.getAttribute('aria-pressed')).toBe('true');
+    expect(revealButton.getAttribute('aria-label')).toBe('Hide API key');
+    revealButton.click();
+    expect(keyInput.type).toBe('password');
+    expect(revealButton.getAttribute('aria-pressed')).toBe('false');
+
+    clearInput.checked = true;
+    clearInput.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(keyInput.disabled).toBe(true);
+    expect(revealButton.disabled).toBe(true);
+    clearInput.checked = false;
+    clearInput.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(keyInput.disabled).toBe(false);
+    expect(revealButton.disabled).toBe(false);
+
+    keyInput.value = 'new-secret-key';
+    keyInput.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(center.hasUnsavedChanges()).toBe(true);
+    expect(await center.saveAllDirtyHosts()).toBe(true);
+    expect(state.hasKey).toBe(true);
+    expect(center.hasUnsavedChanges()).toBe(false);
+    expect(keyInput.value).toBe('');
+    expect(document.getElementById('aiSearchStatus').textContent).toBe('Saved');
+
+    clearInput.checked = true;
+    expect(await center.aiSearchSettings(true)).toBe(true);
+    expect(state.hasKey).toBe(false);
+    expect(clearInput.checked).toBe(false);
+    expect(clearInput.disabled).toBe(true);
+    expect(badge.dataset.state).toBe('missing');
+    expect(keyInput.placeholder).toBe('Paste your Brave Search API key');
+  });
+
+  it('shows error feedback when settings persistence fails', async () => {
+    window.ipcRenderer = {
+      invoke: vi.fn(async () => {
+        throw new Error('Keychain unavailable');
+      }),
+    };
+    center = mount();
+    expect(await center.aiSearchSettings(true)).toBe(false);
+    const status = document.getElementById('aiSearchStatus');
+    expect(status.textContent).toBe('Keychain unavailable');
+    expect(status.classList.contains('is-error')).toBe(true);
+  });
+
+  it('provides matching English and Chinese keys for every AI Search i18n marker', () => {
+    const en = JSON.parse(fs.readFileSync('src/locales/en/settings.json', 'utf8'));
+    const zh = JSON.parse(fs.readFileSync('src/locales/zh-CN/settings.json', 'utf8'));
+    expect(Object.keys(zh.aiSearch).sort()).toEqual(Object.keys(en.aiSearch).sort());
+    expect(Object.keys(zh.panes.ai.search).sort()).toEqual(Object.keys(en.panes.ai.search).sort());
+
+    const lookup = (catalog, key) =>
+      key
+        .replace(/^settings:/, '')
+        .split('.')
+        .reduce((node, part) => node?.[part], catalog);
+    for (const element of parsedIndex
+      .getElementById('aiSearchModal')
+      .querySelectorAll('[data-i18n], [data-i18n-placeholder]')) {
+      for (const attr of ['data-i18n', 'data-i18n-placeholder']) {
+        const key = element.getAttribute(attr);
+        if (!key) continue;
+        expect(typeof lookup(en, key)).toBe('string');
+        expect(typeof lookup(zh, key)).toBe('string');
+      }
+    }
   });
 });

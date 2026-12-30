@@ -1583,3 +1583,370 @@ body.settings-document #app {
 }
 body.settings-document .settings-center-close { font-size: 24px; }
 body.settings-document .settings-center-titlebar { cursor: default; }
+
+/* ------------------------------------------------------------ AI Search */
+
+#aiSearchModal .ai-search-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+#aiSearchModal .ai-search-card {
+  margin: 0;
+  padding: clamp(14px, 2.4cqw, 20px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+#aiSearchModal .ai-search-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+#aiSearchModal .ai-search-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--primary-color) 11%, transparent);
+  color: var(--primary-color);
+  font-size: 14px;
+}
+
+#aiSearchModal .ai-search-card-heading {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#aiSearchModal .ai-search-card-heading h4 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--settings-section-size, 16px);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+#aiSearchModal .ai-search-card-heading p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--settings-secondary-size, 12px);
+  line-height: 1.5;
+}
+
+#aiSearchModal .ai-search-option-list {
+  display: flex;
+  flex-direction: column;
+}
+
+#aiSearchModal .ai-search-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-color);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+#aiSearchModal .ai-search-option-list > .ai-search-option:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+#aiSearchModal .ai-search-option-list > .ai-search-option:last-child {
+  padding-bottom: 2px;
+}
+
+#aiSearchModal .ai-search-option-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#aiSearchModal .ai-search-option-title {
+  display: block;
+  color: var(--text-primary);
+  font-size: var(--settings-font-size, 14px);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+#aiSearchModal .ai-search-option-desc {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: var(--settings-secondary-size, 12px);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+#aiSearchModal .ai-search-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 22px;
+}
+
+#aiSearchModal .ai-search-switch input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+#aiSearchModal .ai-search-slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--border-color);
+  transition: background-color 0.15s ease;
+  pointer-events: none;
+}
+
+#aiSearchModal .ai-search-slider::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  transition: transform 0.15s ease;
+}
+
+#aiSearchModal .ai-search-switch input:checked + .ai-search-slider {
+  background: var(--primary-color);
+}
+
+#aiSearchModal .ai-search-switch input:checked + .ai-search-slider::after {
+  transform: translateX(16px);
+}
+
+#aiSearchModal .ai-search-switch input:focus-visible + .ai-search-slider {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+#aiSearchModal .ai-search-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+#aiSearchModal .ai-search-label-row label {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--settings-font-size, 14px);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+#aiSearchModal .ai-search-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--settings-caption-size, 11px);
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+#aiSearchModal .ai-search-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: var(--settings-caption-size, 11px);
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+#aiSearchModal .ai-search-status-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+#aiSearchModal .ai-search-status-badge[data-state='configured'] {
+  color: var(--success-color);
+  background: color-mix(in srgb, var(--success-color) 12%, transparent);
+}
+
+#aiSearchModal .ai-search-status-badge[data-state='missing'] {
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+}
+
+#aiSearchModal .ai-search-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: var(--settings-font-size, 14px);
+  line-height: 1.4;
+  box-shadow: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+#aiSearchModal .ai-search-model-input {
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: var(--settings-secondary-size, 12px);
+}
+
+#aiSearchModal .ai-search-model-input::placeholder {
+  font-family: var(--font-family);
+}
+
+#aiSearchModal .ai-search-input:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+#aiSearchModal .ai-search-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+#aiSearchModal .ai-search-input:disabled {
+  border-color: var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+#aiSearchModal .ai-search-field-help {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--settings-secondary-size, 12px);
+  line-height: 1.5;
+}
+
+#aiSearchModal .ai-search-key-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+#aiSearchModal .ai-search-key-row .ai-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#aiSearchModal .ai-search-reveal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 38px;
+  min-height: 38px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+#aiSearchModal .ai-search-reveal-btn:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+#aiSearchModal .ai-search-reveal-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#aiSearchModal .ai-search-key-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+#aiSearchModal .ai-search-remove-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--settings-secondary-size, 12px);
+  font-weight: 400;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+#aiSearchModal .ai-search-remove-label input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  transform: none;
+  accent-color: var(--primary-color);
+  cursor: pointer;
+}
+
+#aiSearchModal .ai-search-remove-label:has(input:disabled) {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+#aiSearchModal .ai-search-remove-label input:disabled {
+  cursor: not-allowed;
+}
+
+#aiSearchModal .ai-search-status-message {
+  margin: 0;
+  color: var(--success-color);
+  font-size: var(--settings-secondary-size, 12px);
+  font-weight: 500;
+}
+
+#aiSearchModal .ai-search-status-message:empty {
+  display: none;
+}
+
+#aiSearchModal .ai-search-status-message.is-error {
+  color: var(--error-color);
+}

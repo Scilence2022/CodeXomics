@@ -394,6 +394,10 @@
         "title": "记忆",
         "description": "长期用户偏好、决策、工作流规则及记忆管理。"
       },
+      "search": {
+        "title": "AI 搜索",
+        "description": "设置工作区文档、网页与文献搜索的来源、本地嵌入与密钥。"
+      },
       "knowledge": {
         "title": "知识库",
         "description": "知识库访问、AI 写入策略、检索范围及知识库管理入口。"
@@ -461,6 +465,32 @@
   "retry": "重试",
   "loadFailed": "无法加载此设置页面。",
   "loadingSection": "此设置页面仍在加载。",
+  "aiSearch": {
+    "sourcesTitle": "工作区搜索来源",
+    "sourcesSubtitle": "选择 Workspace AI 可检索的内容，以及何时允许发起外部请求。",
+    "onlineLabel": "允许联网检索（发送前需确认）",
+    "onlineHelp": "向 Brave、PubMed、Crossref 或 Europe PMC 发送公共检索词前会进行确认。返回的摘要内容可能传输给您的模型提供商（包括“仅本地”模式）。",
+    "historyLabel": "检索项目关联的聊天记录",
+    "historyHelp": "允许检索与当前绑定项目关联的对话。同时需在 Workspace AI → 来源 中勾选历史记录。",
+    "semanticTitle": "本地语义排序",
+    "semanticSubtitle": "可选的本地向量嵌入，用于改进文档相关性排序，无需云端嵌入接口。",
+    "embeddingLabel": "Ollama 嵌入模型",
+    "optionalBadge": "可选",
+    "embeddingPlaceholder": "留空则使用关键词检索",
+    "embeddingHelp": "会将所选文件的有限样本发送至本地 Ollama（127.0.0.1:11434）进行语义排序。模型需已在本机安装（例如 nomic-embed-text）。",
+    "braveTitle": "Brave 网页搜索",
+    "braveSubtitle": "仅 Brave Web 结果需要 API 密钥；PubMed、Europe PMC 和 Crossref 无需密钥即可使用。",
+    "keyLabel": "Brave Search API 密钥",
+    "keyPlaceholder": "留空以保留已保存的密钥",
+    "keyPlaceholderNew": "输入 Brave Search API 密钥",
+    "keyStorageHint": "密钥经加密后仅存储在本机。留空可保留已保存的密钥。",
+    "clearKey": "移除已保存的密钥",
+    "showKey": "显示密钥",
+    "hideKey": "隐藏密钥",
+    "keyConfigured": "已配置 Brave 密钥",
+    "keyMissing": "未配置 Brave 密钥",
+    "saved": "已保存"
+  },
   "literature": {
     "heading": "引文列表",
     "pageSize": "每页引文数",

@@ -394,6 +394,10 @@
         "title": "Memory",
         "description": "Long-term user preferences, decisions, workflow rules and memory management."
       },
+      "search": {
+        "title": "AI Search",
+        "description": "Configure search sources, local embeddings and web search credentials."
+      },
       "knowledge": {
         "title": "Knowledge Base",
         "description": "Knowledge access, AI write policy, retrieval, scope and the Knowledge Base manager entry."
@@ -461,6 +465,32 @@
   "retry": "Try Again",
   "loadFailed": "This section could not be loaded.",
   "loadingSection": "This section is still starting up.",
+  "aiSearch": {
+    "sourcesTitle": "Workspace sources",
+    "sourcesSubtitle": "Choose what Workspace AI can search and when external requests are permitted.",
+    "onlineLabel": "Allow online queries after review",
+    "onlineHelp": "Review the public keywords before sharing with Brave, PubMed, Crossref or Europe PMC. Retrieved excerpts may reach your model provider, including in Local only mode.",
+    "historyLabel": "Search project chat history",
+    "historyHelp": "Allow searches of chats linked to the bound project. Also select history in Workspace AI → Sources.",
+    "semanticTitle": "Local semantic ranking",
+    "semanticSubtitle": "Optional local embeddings to improve document ranking without cloud embedding APIs.",
+    "embeddingLabel": "Ollama embedding model",
+    "optionalBadge": "Optional",
+    "embeddingPlaceholder": "Leave empty for keyword search",
+    "embeddingHelp": "Send a bounded sample of selected files to Ollama at 127.0.0.1:11434 for semantic ranking. The model must already be installed locally (for example, nomic-embed-text).",
+    "braveTitle": "Brave web search",
+    "braveSubtitle": "Only Brave Web results require an API key; PubMed, Europe PMC and Crossref work without one.",
+    "keyLabel": "Brave Search API key",
+    "keyPlaceholder": "Leave blank to keep saved key",
+    "keyPlaceholderNew": "Paste your Brave Search API key",
+    "keyStorageHint": "Keys are encrypted and stored only on this device. Leave blank to keep your saved key.",
+    "clearKey": "Remove saved key",
+    "showKey": "Show API key",
+    "hideKey": "Hide API key",
+    "keyConfigured": "Brave key configured",
+    "keyMissing": "No Brave key configured",
+    "saved": "Saved"
+  },
   "literature": {
     "heading": "Citation List",
     "pageSize": "Citations per page",
