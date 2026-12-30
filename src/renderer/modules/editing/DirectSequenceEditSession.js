@@ -25,6 +25,7 @@ class DirectSequenceEditSession {
     this.revision = 0;
     this.saving = false;
     this.editMode = false;
+    this.queueMode = false;
     this.typingMode = 'insert'; // 'insert' | 'overwrite'
     this.showDiffOverlay = true;
     this.allowIupac = false;
@@ -220,24 +221,15 @@ class DirectSequenceEditSession {
     };
   }
 
-  _getPendingQueueActionsForChromosome(chromosome) {
-    const am = this.browser?.actionManager;
-    if (!am || !Array.isArray(am.actions) || !chromosome) return [];
-    const genomeSource = am.getCurrentGenomeSource?.();
-    return am.actions.filter(action => {
-      if (action.status !== 'pending' && action.status !== am.STATUS?.PENDING) return false;
-      if (action.genomeSource && genomeSource && action.genomeSource !== genomeSource) return false;
-      const coords = am.getActionCoordinates?.(action);
-      return coords?.chromosome === chromosome;
-    });
-  }
-
   setEditMode(enabled, { interactive = true } = {}) {
     const browser = this.browser;
     const chromosome = browser?.currentChromosome;
+    if (this.busy()) return false;
+    if (!enabled) this.queueMode = false;
     if (!enabled) {
       this.editMode = false;
       browser?.sequenceUtils?.renderCursor?.();
+      browser?.actionManager?.notifyActionsTrackUpdate?.();
       this.notifyListeners({ type: 'edit-mode', enabled: false });
       return false;
     }
@@ -257,27 +249,12 @@ class DirectSequenceEditSession {
       return false;
     }
 
-    const pendingQueue = this._getPendingQueueActionsForChromosome(chromosome);
-    if (pendingQueue.length > 0 && interactive) {
-      const ok =
-        typeof confirm === 'function'
-          ? confirm(
-              this._t(
-                'There are {{count}} pending Edit Queue action(s) for "{{chr}}". Clear those pending actions and start direct editing?',
-                { count: pendingQueue.length, chr: chromosome }
-              )
-            )
-          : false;
-      if (!ok) return false;
-      const pendingSet = new Set(pendingQueue);
-      browser.actionManager.actions = browser.actionManager.actions.filter(a => !pendingSet.has(a));
-      browser.actionManager.updateActionListUI?.();
-      browser.actionManager.updateStats?.();
-      browser.actionManager.notifyActionsTrackUpdate?.();
-    }
-
+    const pending = browser.actionManager?.actions?.filter(a => a.status === 'pending').length || 0;
+    if (pending && interactive && !confirm(this._t('Suspend the queue and start immediate editing? All steps will be kept.'))) return false;
+    this.queueMode = false;
     this.ensureRecord(chromosome);
     this.editMode = true;
+    browser?.actionManager?.notifyActionsTrackUpdate?.();
 
     if (check.hasReferenceTracks && interactive) {
       browser?.showNotification?.(
@@ -1035,6 +1012,7 @@ class DirectSequenceEditSession {
     }
     this.records.clear();
     this.editMode = false;
+    this.queueMode = false;
     this.richClipboard = null;
     this.notifyListeners({ type: 'reset' });
   }

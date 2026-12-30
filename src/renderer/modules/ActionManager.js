@@ -567,12 +567,21 @@ class ActionManager {
   // Deprecated methods removed - original data is never modified in v2.0
   // All modifications happen on execution copy/proxy only
 
+  dispatchEdit(command, reverse = false) {
+    const coordinator = this.genomeBrowser.sequenceEditing;
+    if (coordinator) return coordinator.dispatch(command, reverse);
+    const method = command === 'queueCopy' ? 'handleCopySequence' :
+      'handle' + command[0].toUpperCase() + command.slice(1) + 'Sequence';
+    return this[method](reverse);
+  }
+
   initializeEventListeners() {
     // Wait for DOM to be ready before setting up event listeners
     const setupListeners = () => {
       console.log('🎯 Setting up ActionManager event listeners...');
 
       // Action menu listeners
+      document.getElementById('queueCopyStepBtn')?.addEventListener('click', () => this.dispatchEdit('queueCopy'));
       const copyBtn = document.getElementById('copySequenceBtn');
       const copyHeaderBtn = document.getElementById('copySequenceHeaderBtn'); // Copy button in sequence track header
       const cutBtn = document.getElementById('cutSequenceBtn');
@@ -585,7 +594,7 @@ class ActionManager {
       const showListBtn = document.getElementById('showActionListBtn');
       const executeBtn = document.getElementById('executeActionsBtn');
       if (copyBtn) {
-        copyBtn.addEventListener('click', event => this.handleCopySequence(event));
+        copyBtn.addEventListener('click', event => this.dispatchEdit('copy'));
         console.log('✅ Copy sequence action listener added (Actions dropdown)');
       }
       if (copyHeaderBtn) {
@@ -596,31 +605,31 @@ class ActionManager {
         }
       }
       if (cutBtn) {
-        cutBtn.addEventListener('click', () => this.handleCutSequence());
+        cutBtn.addEventListener('click', () => this.dispatchEdit('cut'));
         console.log('✅ Cut sequence listener added');
       }
       if (pasteBtn) {
-        pasteBtn.addEventListener('click', () => this.handlePasteSequence());
+        pasteBtn.addEventListener('click', () => this.dispatchEdit('paste'));
         console.log('✅ Paste sequence listener added');
       }
       if (pasteReverseBtn) {
-        pasteReverseBtn.addEventListener('click', () => this.handlePasteSequence(true));
+        pasteReverseBtn.addEventListener('click', () => this.dispatchEdit('paste', true));
         console.log('✅ Reverse-complement paste sequence listener added');
       }
       if (deleteBtn) {
-        deleteBtn.addEventListener('click', () => this.handleDeleteSequence());
+        deleteBtn.addEventListener('click', () => this.dispatchEdit('delete'));
         console.log('✅ Delete sequence listener added');
       }
       if (replaceBtn) {
-        replaceBtn.addEventListener('click', () => this.handleReplaceSequence());
+        replaceBtn.addEventListener('click', () => this.dispatchEdit('replace'));
         console.log('✅ Replace sequence listener added');
       }
       if (insertBtn) {
-        insertBtn.addEventListener('click', () => this.handleInsertSequence());
+        insertBtn.addEventListener('click', () => this.dispatchEdit('insert'));
         console.log('✅ Insert sequence listener added');
       }
       if (insertReverseBtn) {
-        insertReverseBtn.addEventListener('click', () => this.handleInsertSequence(true));
+        insertReverseBtn.addEventListener('click', () => this.dispatchEdit('insert', true));
         console.log('✅ Reverse-complement insert sequence listener added');
       }
       if (showListBtn) {
@@ -818,6 +827,7 @@ class ActionManager {
    * Notify actions track to update when actions change
    */
   notifyActionsTrackUpdate() {
+    this.genomeBrowser.sequenceEditing?.queueChanged();
     this.genomeBrowser?.plasmidView?.renderQueuedActions?.();
     if (this.genomeBrowser && this.genomeBrowser.trackRenderer) {
       // Check if actions track is visible
@@ -1627,8 +1637,8 @@ class ActionManager {
    */
   async executeAllActionsInternal(options = {}) {
     const session = this.genomeBrowser.directEditSession;
-    if (session?.saving || session?.hasAnyUnsavedEdits?.()) {
-      const message = 'Save or revert unsaved changes before running the queue.';
+    if (session?.editMode || session?.saving || session?.hasAnyUnsavedEdits?.()) {
+      const message = 'Exit immediate editing and resolve unsaved changes before running the queue.';
       this.genomeBrowser.showNotification(message, 'warning');
       return { success: false, message, executedActions: 0 };
     }

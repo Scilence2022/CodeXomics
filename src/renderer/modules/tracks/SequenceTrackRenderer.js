@@ -12,6 +12,30 @@ class SequenceTrackRenderer {
 
     // Create single-line sequence display with settings
     const seqDisplay = trackRenderer.createSequenceDisplay(subsequence, viewport, settings);
+    seqDisplay.addEventListener('contextmenu', event => {
+      const browser = trackRenderer.genomeBrowser;
+      const editor = browser.directEditorController;
+      const bounds = seqDisplay.getBoundingClientRect();
+      if (!editor || !bounds.width || browser.currentChromosome !== chromosome || !sequence.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const cells = subsequence.length;
+      const position = (viewport.start + Math.max(0, Math.min(cells - 1,
+        Math.floor((event.clientX - bounds.left) * cells / bounds.width)))) % sequence.length;
+      const focus = () => {
+        browser.uiManager?.showPanel?.('sequenceDisplaySection');
+        browser.sequenceUtils?.setCursorPosition?.(position);
+        browser.sequenceUtils?.scrollToPosition?.(position);
+        document.getElementById('sequenceContent')?.focus();
+      };
+      const items = [{ label: editor._t('Open in sequence panel'), action: focus }];
+      if (bounds.width >= cells) {
+        const selection = editor._getActiveSelectionForEdit();
+        if (!selection) browser.sequenceUtils?.setCursorPosition?.(position);
+        items.push(...editor._buildBaseContextItems({ position0: position, selection }));
+      }
+      editor._showContextMenu(event, items);
+    });
     trackContent.appendChild(seqDisplay);
 
     // Restore header state if it was previously hidden

@@ -8,6 +8,10 @@ class ActionsTrackRenderer {
 
     // Get actions from ActionManager
     const actionManager = trackRenderer.genomeBrowser.actionManager;
+    if (trackRenderer.genomeBrowser.directEditSession?.editMode && actionManager?.actions?.length) {
+      trackContent.appendChild(trackRenderer.createNoDataMessage('Edit queue suspended', 'no-actions-message'));
+      return track;
+    }
     if (!actionManager || !actionManager.actions || actionManager.actions.length === 0) {
       const noDataMsg = trackRenderer.createNoDataMessage(
         'Use the Sequence Editing menu to queue operations.',

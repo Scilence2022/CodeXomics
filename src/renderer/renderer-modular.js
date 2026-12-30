@@ -455,6 +455,7 @@ class GenomeBrowser {
     if (typeof DirectSequenceEditSession !== 'undefined' && typeof SequenceDirectEditorController !== 'undefined') {
       this.directEditSession = new DirectSequenceEditSession(this);
       this.directEditorController = new SequenceDirectEditorController(this, this.directEditSession);
+      this.sequenceEditing = new window.SequenceEditingCoordinator(this, this.directEditSession, this.directEditorController);
       window.addEventListener('beforeunload', event => {
         if (this.directEditSession?.hasAnyUnsavedEdits?.()) {
           event.preventDefault();
@@ -2079,7 +2080,7 @@ class GenomeBrowser {
     // Handle Action menu items
     ipcRenderer.on('action-copy-sequence', () => {
       if (window.actionManager) {
-        window.actionManager.handleCopySequence();
+        window.actionManager.dispatchEdit('copy');
       } else {
         this.showNotification('Action system not initialized', 'error');
       }
@@ -2095,7 +2096,7 @@ class GenomeBrowser {
 
     ipcRenderer.on('action-cut-sequence', () => {
       if (window.actionManager) {
-        window.actionManager.handleCutSequence();
+        window.actionManager.dispatchEdit('cut');
       } else {
         this.showNotification('Action system not initialized', 'error');
       }
@@ -2103,7 +2104,7 @@ class GenomeBrowser {
 
     ipcRenderer.on('action-paste-sequence', () => {
       if (window.actionManager) {
-        window.actionManager.handlePasteSequence();
+        window.actionManager.dispatchEdit('paste');
       } else {
         this.showNotification('Action system not initialized', 'error');
       }
@@ -2111,7 +2112,7 @@ class GenomeBrowser {
 
     ipcRenderer.on('action-paste-sequence-reverse', () => {
       if (window.actionManager) {
-        window.actionManager.handlePasteSequence(true);
+        window.actionManager.dispatchEdit('paste', true);
       } else {
         this.showNotification('Action system not initialized', 'error');
       }
@@ -2119,7 +2120,7 @@ class GenomeBrowser {
 
     ipcRenderer.on('action-delete-sequence', () => {
       if (window.actionManager) {
-        window.actionManager.handleDeleteSequence();
+        window.actionManager.dispatchEdit('delete');
       } else {
         this.showNotification('Action system not initialized', 'error');
       }
@@ -2127,7 +2128,7 @@ class GenomeBrowser {
 
     ipcRenderer.on('action-insert-sequence', () => {
       if (window.actionManager) {
-        window.actionManager.handleInsertSequence();
+        window.actionManager.dispatchEdit('insert');
       } else {
         this.showNotification('Action system not initialized', 'error');
       }
@@ -2135,7 +2136,7 @@ class GenomeBrowser {
 
     ipcRenderer.on('action-insert-sequence-reverse', () => {
       if (window.actionManager) {
-        window.actionManager.handleInsertSequence(true);
+        window.actionManager.dispatchEdit('insert', true);
       } else {
         this.showNotification('Action system not initialized', 'error');
       }

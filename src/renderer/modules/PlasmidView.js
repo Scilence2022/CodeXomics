@@ -3367,7 +3367,7 @@ class PlasmidView {
     const genomeSource = actionManager.getCurrentGenomeSource?.();
     const normalized = offset === this.sequenceLength ? 0 : offset;
     return (
-      this.showEdits &&
+      !this.browser.directEditSession?.editMode && this.showEdits &&
       actions.some(action => {
         if (action.genomeSource && genomeSource && action.genomeSource !== genomeSource) return false;
         if (!actionManager.isInsertionPointAction?.(action)) return false;
@@ -3661,7 +3661,7 @@ class PlasmidView {
 
     const actionManager = this.browser.actionManager;
     const actions = actionManager?.actions;
-    if (!this.showEdits || !Array.isArray(actions) || !actions.length) {
+    if (this.browser.directEditSession?.editMode || !this.showEdits || !Array.isArray(actions) || !actions.length) {
       this.updateSelectionOverlay();
       return;
     }

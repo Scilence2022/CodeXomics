@@ -513,6 +513,8 @@
                 Copy
               </button>
               <button
+                id="queueCopyStepBtn" class="dropdown-feature-btn" data-i18n-copy>Queue copy step</button>
+              <button
                 id="cutSequenceBtn"
                 class="dropdown-feature-btn"
                 title="Cut Sequence"
@@ -2283,6 +2285,19 @@
               <button id="nextBtnGenome" aria-label="Next region" data-i18n-aria-label="common:workspace.nextRegion" class="nav-btn nav-btn-right">
                 <i class="fas fa-chevron-right"></i>
               </button>
+            </div>
+            <div id="sequenceModeBar" role="group" aria-label="Sequence editing" hidden>
+              <span data-i18n-copy>Editing</span>
+              <div class="sequence-mode-options">
+                <button type="button" data-edit-command="browse" data-i18n-copy>Browse</button>
+                <button type="button" data-edit-command="immediate" data-i18n-copy>Immediate</button>
+                <button type="button" data-edit-command="queue" data-i18n-copy>Queue</button>
+              </div>
+              <button type="button" data-edit-command="undo" data-i18n-copy>Undo</button>
+              <button type="button" data-edit-command="redo" data-i18n-copy>Redo</button>
+              <output aria-live="polite"></output>
+              <button type="button" data-edit-command="save" data-i18n-copy>Save as…</button>
+              <button type="button" data-edit-command="list" data-i18n-copy>Edit Queue</button>
             </div>
             <div id="genomeDirectEditBanner" class="genome-direct-edit-banner" role="status" hidden></div>
             <section
@@ -9502,6 +9517,7 @@ skills/
     <script defer src="modules/editing/SequenceEditEngine.js"></script>
     <script defer src="modules/editing/DirectSequenceEditSession.js"></script>
     <script defer src="modules/editing/SequenceDirectEditorController.js"></script>
+    <script defer src="modules/editing/SequenceEditingCoordinator.js"></script>
     <script defer src="modules/actions/ActionDialogs.js"></script>
     <script defer src="modules/actions/ActionConflicts.js"></script>
     <script defer src="modules/actions/ActionFileExport.js"></script>

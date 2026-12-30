@@ -153,6 +153,7 @@ class SequenceDirectEditorController {
   }
 
   syncUI() {
+    this.browser.sequenceEditing?.sync();
     const status = this.session.getStatusSummary(this.browser?.currentChromosome);
     const editBtn = this._el('toggleDirectEditBtn');
     const group = this._el('directEditControlsGroup');
@@ -230,7 +231,7 @@ class SequenceDirectEditorController {
     if (revertBtn) revertBtn.disabled = !status.dirty;
     if (convertBtn) convertBtn.disabled = !status.dirty;
     if (saveInPlaceBtn) {
-      const canOverwrite = status.dirty && Boolean(loadedPath) && !isGz;
+      const canOverwrite = status.dirty && Boolean(this.browser.loadedGenomeSourceSha256 && loadedPath) && !isGz;
       saveInPlaceBtn.disabled = !canOverwrite;
       saveInPlaceBtn.title = !loadedPath
         ? this._t('No source file path bound — use Save Copy instead.')
@@ -393,7 +394,9 @@ class SequenceDirectEditorController {
     const sel = this._getActiveSelectionForEdit();
     if (!sel) return false;
     const seq = this.captureRichClipboard(sel);
+    const target = this.browser.sequenceEditing?.target();
     await this._writeSystemClipboard(seq);
+    if (target !== this.browser.sequenceEditing?.target()) return false;
     try {
       const nextCursor = sel.wrapsOrigin ? 0 : Math.max(0, sel.start - 1);
       this.session.applyOperation(
@@ -417,6 +420,7 @@ class SequenceDirectEditorController {
       return false;
     }
 
+    const target = this.browser.sequenceEditing?.target();
     let rawText = '';
     try {
       rawText = await this._readSystemClipboard();
@@ -425,6 +429,7 @@ class SequenceDirectEditorController {
       return false;
     }
 
+    if (target !== this.browser.sequenceEditing?.target()) return false;
     let cleanSeq;
     try {
       cleanSeq = Engine.normalizeSequence(rawText, { allowIupac: this.session.allowIupac, allowEmpty: false });
@@ -526,6 +531,7 @@ class SequenceDirectEditorController {
   }
 
   handleSequenceKeyDown(event) {
+    if (this.session.queueMode) return this.browser.sequenceEditing?.key(event);
     if (!this.session.isEditModeActive()) return;
     if (event.isComposing) return;
     const target = event.target;
@@ -764,7 +770,7 @@ class SequenceDirectEditorController {
     const seq = chr ? browser?.currentSequence?.[chr] || '' : '';
     const features = chr ? browser?.currentAnnotations?.[chr] || [] : [];
     const items = [];
-    if (!this.session.isEditModeActive()) return [];
+    if (!this.session.isEditModeActive()) return browser.sequenceEditing?.context(position0, selection) || [];
 
     if (!check.allowed) {
       items.push({
@@ -953,6 +959,14 @@ class SequenceDirectEditorController {
   }
 
   _openDialog(dialog) {
+    const target = this.browser.sequenceEditing?.target();
+    dialog.addEventListener('click', e => {
+      if (e.target.closest('.btn-primary') && target !== this.browser.sequenceEditing?.target()) {
+        e.stopImmediatePropagation();
+        this._closeDialog(dialog);
+        this.browser.showNotification?.(this._t('Selection changed. Try again.'), 'warning');
+      }
+    }, true);
     this.root.body.append(dialog);
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
@@ -965,7 +979,7 @@ class SequenceDirectEditorController {
     dialog.remove();
   }
 
-  openQuickSequenceDialog({ mode = 'insert', position0 = 0, selection = null, reverseComplement = false } = {}) {
+  openQuickSequenceDialog({ draft = '', mode = 'insert', position0 = 0, selection = null, reverseComplement = false } = {}) {
     const Engine = SequenceDirectEditorController.getEngine();
     const dialog = this.root.createElement('dialog');
     dialog.className = 'direct-edit-dialog direct-edit-quick-dialog';
@@ -996,7 +1010,7 @@ class SequenceDirectEditorController {
     const applyBtn = this.root.createElement('button');
     applyBtn.type = 'button';
     applyBtn.className = 'btn btn-primary';
-    applyBtn.textContent = mode === 'replace' ? this._t('Replace') : this._t('Insert');
+    applyBtn.textContent = this._t(draft ? 'Add to Edit Queue' : 'Apply immediately');
     applyBtn.disabled = true;
 
     const updateValidation = () => {
@@ -1029,6 +1043,17 @@ class SequenceDirectEditorController {
           allowIupac: this.session.allowIupac,
           allowEmpty: false,
         });
+        if (draft) {
+          const manager = this.browser.actionManager;
+          const chr = this.browser.currentChromosome;
+          if (selection) {
+            if (!manager.requireLinearSelection(selection, 'Replace')) return;
+            manager.addAction(manager.ACTION_TYPES.REPLACE_SEQUENCE, chr + ':' + selection.start + '-' + selection.end,
+              'Replace selection', { ...selection, sequence: rcCheck.checked ? Engine.reverseComplement(cleaned) : cleaned });
+          } else manager.createInsertAction(chr, position0, cleaned, { reverseComplement: rcCheck.checked });
+          this._closeDialog(dialog);
+          return;
+        }
         if (mode === 'replace' && selection) {
           const nextCursor = selection.wrapsOrigin ? cleaned.length : selection.start - 1 + cleaned.length;
           this.session.applyOperation(
@@ -1066,6 +1091,8 @@ class SequenceDirectEditorController {
     actions.append(cancelBtn, applyBtn);
     dialog.append(title, label, rcWrap, status, actions);
     this._openDialog(dialog);
+    textarea.value = draft;
+    updateValidation();
     textarea.focus();
     return dialog;
   }

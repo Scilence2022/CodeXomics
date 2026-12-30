@@ -510,13 +510,13 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
         },
         {
           label: 'Paste Sequence',
-          accelerator: 'CmdOrCtrl+Shift+V',
           click: () => {
             deps.sendToCurrentMainWindow('action-paste-sequence');
           },
         },
         {
           label: 'Paste Reverse Complement',
+          accelerator: 'CmdOrCtrl+Shift+V',
           click: () => {
             deps.sendToCurrentMainWindow('action-paste-sequence-reverse');
           },

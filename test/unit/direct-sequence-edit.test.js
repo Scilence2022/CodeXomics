@@ -145,6 +145,38 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     delete window.confirm;
   });
 
+  it('routes the same command by mode and keeps queue undo independent', async () => {
+    require('../../src/renderer/modules/editing/SequenceEditingCoordinator');
+    const b = createBrowser();
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    const c = new SequenceDirectEditorController(b, s);
+    const ui = b.sequenceEditing = new window.SequenceEditingCoordinator(b, s, c);
+    const original = b.currentSequence.pTEST;
+    b.currentSequenceSelection = { active: true, start: 1, end: 2, chromosome: 'pTEST' };
+    b.actionManager.handleDeleteSequence = vi.fn(() => {
+      b.actionManager.actions.push({ id: 1, status: 'pending' });
+      ui.queueChanged();
+    });
+    b.actionManager.notifyActionsTrackUpdate = () => ui.queueChanged();
+    await ui.dispatch('delete');
+    expect(b.actionManager.handleDeleteSequence).not.toHaveBeenCalled();
+    await ui.dispatch('queue');
+    await ui.dispatch('delete');
+    expect(b.currentSequence.pTEST).toBe(original);
+    await ui.dispatch('undo');
+    expect(b.actionManager.actions).toHaveLength(0);
+    await ui.dispatch('redo');
+    window.confirm = () => true;
+    await ui.dispatch('immediate');
+    await ui.dispatch('delete');
+    expect(b.currentSequence.pTEST).toBe(original.slice(2));
+    expect(b.actionManager.actions).toHaveLength(1);
+    await ui.dispatch('queue');
+    expect(ui.mode).toBe('immediate');
+    await ui.dispatch('undo');
+    expect(b.currentSequence.pTEST).toBe(original);
+  });
+
   it('allows direct editing up to 100kb in both Plasmid and Linear views and blocks >100kb', () => {
     const small = createBrowser();
     const session = new DirectSequenceEditSession(small);
@@ -254,7 +286,7 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
 
     window.confirm = vi.fn(() => true);
     expect(session.setEditMode(true, { interactive: true })).toBe(true);
-    expect(browser.actionManager.actions).toHaveLength(0);
+    expect(browser.actionManager.actions).toHaveLength(1);
 
     session.applyOperation({ type: 'insert', position: 1, sequence: 'AAA' }, { cursorAfter: 3, immediateRender: true });
     expect(session.convertToActionQueue().success).toBe(false);
