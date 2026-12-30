@@ -194,6 +194,9 @@ class PluginManagerV2 {
         }
       }
 
+      if (typeof window !== 'undefined' && window.PluginTrackPresets) {
+        this.trackPresets = new window.PluginTrackPresets(this);
+      }
       // 6. Load and register built-in plugins
       await this.loadBuiltinPlugins();
       console.log('✅ Built-in plugins loaded');
@@ -469,8 +472,9 @@ class PluginManagerV2 {
         (status === 'installed' && !receipt) ||
         (status === 'enabled' && !enabled) ||
         (status === 'disabled' && enabled)
-      )
+      ) {
         continue;
+      }
       if (category && category !== info.category) continue;
       if (
         ![id, info.name, info.description].some(value =>
@@ -478,8 +482,9 @@ class PluginManagerV2 {
             .toLowerCase()
             .includes(String(search_term).toLowerCase())
         )
-      )
+      ) {
         continue;
+      }
       const names = functions.filter(fn => fn.plugin.id === id).map(fn => fn.name);
       plugins.push({
         id,
@@ -488,16 +493,19 @@ class PluginManagerV2 {
         status: this.getPluginStatus(id),
         enabled,
         installed: !!receipt,
+        pinned: Boolean(receipt?.pinned),
         integrity: receipt?.verificationStatus || 'no-receipt',
         callable: names.length > 0,
+        trackPresets: [...(this.trackPresets?.items.keys() || [])].filter(key => key.startsWith(id + '/')).length,
         ...(include_functions ? { functions: names } : {}),
         ...(include_metadata
           ? { type: info.type, category: info.category, source: receipt?.source || 'application' }
           : {}),
       });
     }
-    if (pluginId)
+    if (pluginId) {
       return plugins.length ? { success: true, plugin: plugins[0] } : { success: false, error: 'Plugin not found' };
+    }
     const key = ['name', 'status', 'version'].includes(sort_by) ? sort_by : 'name';
     plugins.sort((a, b) => String(a[key]).localeCompare(String(b[key]), undefined, { numeric: true }));
     return {
@@ -805,8 +813,9 @@ class PluginManagerV2 {
 
       // Execute function
       signal?.throwIfAborted();
-      if (this.getPlugin(pluginId) !== plugin || this.extensionContexts.get(pluginId) !== generation)
+      if (this.getPlugin(pluginId) !== plugin || this.extensionContexts.get(pluginId) !== generation) {
         throw new Error('Plugin registration changed');
+      }
       const result = await this.executePluginFunction(pluginId, functionName, parameters, signal);
       signal?.throwIfAborted();
 
@@ -1330,6 +1339,7 @@ class PluginManagerV2 {
       this.resourceManager.destroy();
     }
 
+    this.trackPresets?.dispose();
     this.marketplace?.destroy();
     if (this.onResource) window.removeEventListener('plugin-resource-event', this.onResource);
     this.extensionService?.dispose().catch(console.error);

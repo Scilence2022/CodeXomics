@@ -8,6 +8,23 @@ For application contributions, use Git, a code editor, Node.js 22.12+ within the
 
 For an application-owned change, follow the [Developer Guide](DEVELOPER_GUIDE.md) and existing registry/tests. A marketplace package cannot claim application-owned status.
 
+## Build an annotation palette
+
+After installing repository dependencies, run these commands from the repository root. Edit the generated `plugin.json` before packing. Give your package a unique ID, name, version and author. Change the version whenever the contents change.
+
+```sh
+node scripts/plugin-preset.js create my-palette
+node scripts/plugin-preset.js validate my-palette
+node scripts/plugin-preset.js preview my-palette
+node scripts/plugin-preset.js pack my-palette my-palette.zip
+```
+
+For editor completion, associate `examples/plugins/track-preset.schema.json` with the new `plugin.json` using your editor’s JSON schema settings. Run validation for semantic versions, duplicate IDs and archive checks.
+
+The starter copies `examples/plugins/lab-contrast/plugin.json`. Preview prints light and dark color values. Import the ZIP from Plugin Management to test the colors on a track. The commands refuse to overwrite an existing manifest or ZIP. Keep the output outside the source directory.
+
+Use schema version 1, type `visualization`, execution `data`, an empty permissions array and no executable entry points. Declare 1–24 entries under `contributes.trackPresets`. Each has a unique lowercase ID using letters, digits, underscores or hyphens, an optional display name, target `annotations`, and both light and dark palettes. Each palette contains only `fill` and `outline` in six-digit hex format with a leading #. Optional files are README.md, README.txt and LICENSE. The package inspector runs on both submission and installation. The host checks `engines.codexomics` and `engines.pluginApi` against the application and plugin API versions.
+
 ## Package and manifest
 
 An external package is a ZIP archive or the marketplace's file-map representation. Use a root `manifest.json` or `plugin.json` and ordinary relative package paths. The actual package bytes are inspected; a catalog description alone is not package evidence. A package's identity and version must match the selected item. Avoid duplicate or ambiguous manifests, path traversal, symlinks and absolute paths.

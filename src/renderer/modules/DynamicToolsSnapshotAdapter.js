@@ -1255,7 +1255,7 @@ class DynamicToolsSnapshotAdapter {
   }
 
   getToolUnavailabilityReason(name, context = {}) {
-    if (this.toolsByName.get(name)?.category === 'plugin_management' && !['list_plugins','get_plugin_info'].includes(name)) {
+    if (this.toolsByName.get(name)?.category === 'plugin_management' && !['list_plugins', 'get_plugin_info'].includes(name)) {
       return 'This plugin operation is unavailable in ChatBox. Use Plugin Management.';
     }
     if (name === 'search_workspace' && (!context.workspaceSearchMode || context.workspaceSearchMode === 'off' || context.benchmarkMode)) {

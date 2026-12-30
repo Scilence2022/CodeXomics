@@ -43,13 +43,21 @@ class PluginInstallRegistry {
     });
   }
 
-  commit({ id, expected, record }) {
+  commit({ id, expected, record, expectedPreferences }) {
     return this.run(async () => {
       if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !this.state) throw new Error('Invalid plugin registry operation');
       const records = { ...this.state.records };
       const prior = Object.hasOwn(records, id) ? records[id] : null;
-      if ((prior?.installedSha256 ?? null) !== expected)
+      if ((prior?.installedSha256 ?? null) !== expected) {
         throw new Error('Plugin installation changed. Refresh and retry.');
+      }
+      if (
+        expectedPreferences &&
+        (Boolean(prior?.pinned) !== expectedPreferences.pinned ||
+          Boolean(prior?.presetsDisabled) !== expectedPreferences.presetsDisabled)
+      ) {
+        throw new Error('Plugin preferences changed. Refresh and retry.');
+      }
       await this.verify(id, record);
       if (record) Object.defineProperty(records, id, { value: record, enumerable: true, configurable: true });
       else delete records[id];

@@ -8,6 +8,12 @@ Open **Plugins → Plugin Marketplace** in CodeXomics. The catalog requires a co
 
 Review the selected package's identity, version, declared permissions, compatibility and inspection results before installing. A catalog item is not an installed package. A successful installation does not execute downloaded JavaScript or make its declared functions callable by AI.
 
+## Try annotation colors
+
+Import a [track preset ZIP](../developer-guides/PLUGIN_DEVELOPMENT_GUIDE.md#build-an-annotation-palette) through Plugin Management. Open a view with **Genes & Features**, select the palette icon and compare the light and dark swatches. Select a preset to apply it to that view, or **Restore original colors** to remove the override. The choice lasts for the view session. It does not edit annotations or save colors in a project.
+
+**Disable presets** in Plugin Management suspends a package across windows. Re-enabling the same package can restore a previous choice in an open view. A different package digest requires a fresh selection. The application draws these colors itself. Presets cannot register AI tools.
+
 ## Understand the states
 
 - **Installed:** package metadata/files are present. This is not the same as executable.
@@ -26,6 +32,8 @@ Open Settings → Plugins (or Plugins → Manage Plugins). Installed Plugins lis
 Open an item's Details / diagnostics for identity, version, status, source and recorded package evidence. These details describe stored evidence and runtime state, not a fresh disk audit or successful execution. Diagnostic controls cannot switch on a downloaded-code sandbox. When reporting an issue, note the displayed item ID/version, status and a redacted error without including private files or sensitive logs.
 
 ## Updates and recovery
+
+Select **Pin version** on a verified marketplace installation to stop update offers and block version changes until you select **Unpin version**. A pin applies to this local profile. When a snapshot from the same source exists, **Restore v…** offers a previous version. Check the version and permission changes before approving an update. Checking for updates does not install them.
 
 Manage installed packages using the Plugin Management UI. Manually imported packages do not auto-update. Marketplace updates must match the source associated with the installed package. Inspect the currently installed version, update result and any recovery information. If a change fails, do not manually replace package directories or assume an update is complete. Use the application's explicit retry/recovery actions where available, and verify the resulting version. Disable or uninstall unwanted packages through the UI.
 

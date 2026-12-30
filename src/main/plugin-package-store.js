@@ -126,11 +126,16 @@ async function recoverTransaction(target, pluginId) {
   await fs.rm(txn, { recursive: true, force: true });
 }
 
+const reads = new Map();
+
 async function withTarget(target, pluginId, operation) {
   if (path.basename(target) !== pluginId || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pluginId)) {
     throw new Error('Plugin package identity mismatch');
   }
   const key = lockKey(target);
+  // A window refreshing its snapshot may still be verifying the last publication.
+  // Wait for that read only. Concurrent writers still fail closed.
+  if (reads.has(target)) await reads.get(target).catch(() => {});
   if (locks.has(key)) throw new Error('Plugin package operation already in progress');
   locks.add(key);
   try {
@@ -206,7 +211,7 @@ async function installPackage(options) {
   return withTarget(target, pluginId, async () => {
     await fs.mkdir(path.dirname(target), { recursive: true });
     files.set('plugin.json', Buffer.from(JSON.stringify(evidence.manifest, null, 2)));
-    if (!files.has('index.js')) {
+    if (evidence.manifest.execution !== 'data' && !files.has('index.js')) {
       files.set('index.js', Buffer.from(`module.exports = ${JSON.stringify(evidence.manifest)};\n`));
     }
     const installedSha256 = digestFiles(evidence.manifest, files);
@@ -235,7 +240,9 @@ async function installPackage(options) {
 }
 
 async function loadPackage(target, pluginId) {
-  return withTarget(target, pluginId, async () => {
+  if (path.basename(target) !== pluginId) throw new Error('Plugin package identity mismatch');
+  if (reads.has(target)) return reads.get(target);
+  const read = withTarget(target, pluginId, async () => {
     const { raw, files, ...receipt } = await inspectInstalled(target, pluginId);
     return {
       success: true,
@@ -245,7 +252,9 @@ async function loadPackage(target, pluginId) {
       files: [...files.keys()],
       indexContent: files.get('index.js')?.toString('utf8') ?? null,
     };
-  });
+  }).finally(() => reads.delete(target));
+  reads.set(target, read);
+  return read;
 }
 
 async function backupPackage(installPath, backupRoot, pluginId, version) {

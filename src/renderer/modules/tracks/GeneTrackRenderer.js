@@ -329,6 +329,8 @@ class GeneTrackRenderer {
             left: 0;
         `;
 
+    const palette = trackRenderer.genomeBrowser?.chatManager?.pluginManager?.trackPresets?.palette();
+    if (palette) settings = {...settings, pluginPalette: palette};
     // Dispatch based on rendering mode
     if (settings.renderingMode === 'canvas') {
       trackRenderer.renderGeneElementsCanvas(unifiedContainer, geneRows, viewport, layout, operons, settings);
@@ -495,7 +497,7 @@ class GeneTrackRenderer {
       elementWidth,
       elementHeight,
       operonInfo,
-      options,
+      {...options, pluginPalette: settings.pluginPalette},
       strokeWidth,
       defs,
       gradientPrefix

@@ -79,7 +79,9 @@ class PluginMarketplace {
       console.log('✅ Security validator initialized');
 
       // 3. Initialize update manager
+      await this.configManager?.waitForInitialization?.();
       this.updateManager = new PluginUpdateManager(this);
+      await this.updateManager.ready;
       console.log('✅ Update manager initialized');
 
       // 4. Load configured marketplace sources
@@ -170,18 +172,38 @@ class PluginMarketplace {
 
     // Restore installed plugins to PluginManagerV2
     await this.restoreInstalledPlugins();
+    if (this.registry) {
+      this.onFocus = () => this.refreshRegistry();
+      window.addEventListener('focus', this.onFocus);
+    }
   }
 
   /**
    * Restore installed plugins by re-registering them with PluginManagerV2
    * Verify on-disk receipts before restoring metadata; never trust a registry-only fallback.
    */
+  checkCompatibility(manifest) {
+    const engines = manifest?.engines;
+    if (engines?.codexomics || engines?.pluginApi) {
+      const host = typeof module !== 'undefined' && module.exports ? require('../../version') : window.VERSION_INFO;
+      const versions =
+        typeof module !== 'undefined' && module.exports ? require('./PluginVersionUtils') : window.PluginVersionUtils;
+      if (
+        (engines.codexomics && !versions.satisfies(host.version, engines.codexomics)) ||
+        (engines.pluginApi && !versions.satisfies(host.pluginApiVersion, engines.pluginApi))
+      ) {
+        throw new Error('Incompatible application or plugin API version');
+      }
+    }
+  }
+
   async restoreInstalledPlugins(onlyIds) {
     const results = [];
     for (const [pluginId, pluginInfo] of this.installedPlugins) {
       if (onlyIds && !onlyIds.has(pluginId)) continue;
       try {
         const disk = await this.verifyInstalledPackage(pluginInfo);
+        this.checkCompatibility(disk.manifest);
         const registered = this.pluginManager.getPlugin(pluginId);
         if (
           registered &&
@@ -308,12 +330,13 @@ class PluginMarketplace {
         }
       })
       .sort((a, b) => versions.compare(b.version, a.version));
-    if (!compatible.length)
+    if (!compatible.length) {
       return {
         ...plugin,
         downloadAvailable: false,
         unavailableReason: plugin.downloadAvailable ? 'No compatible release' : 'No verified archive',
       };
+    }
     return { ...compatible[0], source: plugin.source, releases: plugin.releases };
   }
 
@@ -569,6 +592,7 @@ class PluginMarketplace {
       ...manifest,
     };
 
+    if (definition.execution === 'data') return definition;
     if (definition.type !== 'visualization' && pluginInfo.type !== 'visualization') {
       return definition;
     }
@@ -981,8 +1005,9 @@ class PluginMarketplace {
         if (
           entry.permissions &&
           JSON.stringify(entry.permissions) !== JSON.stringify(inspected.evidence.manifest.permissions || [])
-        )
+        ) {
           throw new Error('Declared permissions changed since review');
+        }
         entry.packageEvidence = inspected.evidence;
         download.manifest = inspected.evidence.manifest;
         download.packageSha256 = inspected.evidence.sha256;
@@ -1007,8 +1032,9 @@ class PluginMarketplace {
               permissions: entry.packageEvidence.manifest.permissions || [],
             }))
         )
-      )
+      ) {
         throw new Error('Installation cancelled');
+      }
       const results = await this.executeInstallPlan(installPlan, preparedDownloads, reusable);
       if (results.some(result => !result.success)) {
         const error = new Error('Plugin installation did not complete; review per-package receipts');
@@ -1335,17 +1361,8 @@ class PluginMarketplace {
     ) {
       throw new Error('Verified disk installation is required');
     }
-    const engines = download.manifest?.engines;
-    if (engines?.codexomics || engines?.pluginApi) {
-      const host = typeof module !== 'undefined' && module.exports ? require('../../version') : window.VERSION_INFO;
-      const versions =
-        typeof module !== 'undefined' && module.exports ? require('./PluginVersionUtils') : window.PluginVersionUtils;
-      if (
-        (engines.codexomics && !versions.satisfies(host.version, engines.codexomics)) ||
-        (engines.pluginApi && !versions.satisfies(host.pluginApiVersion, engines.pluginApi))
-      )
-        throw new Error('Incompatible application or plugin API version');
-    }
+    this.checkCompatibility(download.manifest);
+    if (this.installedPlugins?.get(download.pluginId)?.pinned) throw new Error('Unpin this version before updating');
     const prior = this.installedPlugins?.get(download.pluginId);
     if (this.pluginManager.getPlugin(download.pluginId) && !prior) {
       throw new Error('Plugin ID is registered outside Marketplace');
@@ -1456,6 +1473,7 @@ class PluginMarketplace {
       installedSha256: receipt.installedSha256,
       archiveSha256: receipt.archiveSha256 || null,
       installedAt: receipt.installedAt,
+      presetsDisabled: Boolean(this.installedPlugins.get(plugin.id)?.presetsDisabled),
       dependencies: manifest.dependencies || [],
       autoUpdate: false,
       verificationStatus: 'verified',
@@ -1544,9 +1562,7 @@ class PluginMarketplace {
     );
   }
 
-  /**
-   * Save installed plugins registry to ConfigManager (with immediate persistence)
-   */
+  // Serialize refreshes with commits so a late snapshot cannot replace newer state.
   refreshRegistry() {
     this.syncWork = Promise.resolve(this.syncWork)
       .then(async () => {
@@ -1563,9 +1579,15 @@ class PluginMarketplace {
     const previous = this.snapshot.records;
     const changed = new Set();
     for (const id of new Set([...Object.keys(previous), ...Object.keys(state.records)])) {
-      if (id === ownId || previous[id]?.installedSha256 === state.records[id]?.installedSha256) continue;
-      if (this.pluginManager.getPlugin(id)?.codeExecutionBlocked)
+      if (id === ownId) continue;
+      if (previous[id] && state.records[id] && previous[id].installedSha256 === state.records[id].installedSha256) {
+        const local = this.installedPlugins.get(id);
+        if (local) Object.assign(local, this.preferences(state.records[id]));
+        continue;
+      }
+      if (this.pluginManager.getPlugin(id)?.codeExecutionBlocked) {
         await this.pluginManager.uninstallPlugin(id, { keepFiles: true, notify: false });
+      }
       this.installedPlugins.delete(id);
       if (Object.hasOwn(state.records, id)) {
         this.installedPlugins.set(id, { ...state.records[id] });
@@ -1574,8 +1596,34 @@ class PluginMarketplace {
     }
     if (changed.size) await this.restoreInstalledPlugins(changed);
     this.snapshot = state;
-    this.pluginManager.emitEvent('installations-changed', { revision: state.revision });
-    window.pluginManagementUI?.refreshPluginLists?.();
+    try {
+      this.pluginManager.emitEvent('installations-changed', { revision: state.revision });
+      window.pluginManagementUI?.refreshPluginLists?.();
+    } catch (error) {
+      console.warn('Plugin view refresh failed', error.message);
+    }
+  }
+
+  preferences(record) {
+    return { pinned: Boolean(record?.pinned), presetsDisabled: Boolean(record?.presetsDisabled) };
+  }
+
+  async setPreference(id, key, value) {
+    const record = this.installedPlugins.get(id);
+    if (!this.registry || !Object.hasOwn(this.preferences(record), key) || record?.verificationStatus !== 'verified') {
+      throw new Error('Verified plugin installation required');
+    }
+    const change = {
+      id,
+      expected: record.installedSha256,
+      expectedPreferences: this.preferences(record),
+      record: { ...record, [key]: Boolean(value) },
+    };
+    const commit = Promise.resolve(this.syncWork).then(async () =>
+      this.applySnapshot(await this.registry.commit(change))
+    );
+    this.syncWork = commit.catch(() => {});
+    return commit;
   }
 
   async saveInstalledPluginsRegistry(id) {
@@ -1583,6 +1631,7 @@ class PluginMarketplace {
       const change = {
         id,
         expected: this.snapshot.records[id]?.installedSha256 ?? null,
+        expectedPreferences: this.preferences(this.snapshot.records[id]),
         record: this.installedPlugins.get(id) || null,
       };
       const commit = Promise.resolve(this.syncWork).then(async () => {
@@ -1631,7 +1680,7 @@ class PluginMarketplace {
     // Plugin manager events
     if (this.pluginManager) {
       this.pluginManager.on('plugin-registered', data => {
-        this.emitEvent('marketplace-plugin-activated', data);
+        this.emitEvent('marketplace-plugin-registered', data);
       });
 
       this.pluginManager.on('plugin-uninstalled', data => {
@@ -1647,7 +1696,7 @@ class PluginMarketplace {
     // Auto-update check every hour
     if (this.options.enableAutoUpdates) {
       this.updateCheckInterval = setInterval(() => {
-        this.checkForUpdates();
+        this.checkForUpdates().catch(error => console.warn('Update check failed', error.message));
       }, 3600000); // 1 hour
     }
 
@@ -1661,35 +1710,9 @@ class PluginMarketplace {
    * Check for plugin updates
    */
   async checkForUpdates() {
-    console.log('🔄 Checking for plugin updates...');
-
-    const updateablePlugins = [];
-
-    for (const [pluginId, installedPlugin] of this.installedPlugins) {
-      if (installedPlugin.autoUpdate) {
-        try {
-          const latestPlugin = await this.findPlugin(pluginId, {
-            id: installedPlugin.source,
-            url: installedPlugin.sourceUrl,
-          });
-          if (latestPlugin && this.compareVersions(latestPlugin.version, installedPlugin.version) > 0) {
-            updateablePlugins.push({
-              current: installedPlugin,
-              latest: latestPlugin,
-            });
-          }
-        } catch (error) {
-          console.warn(`Failed to check updates for ${pluginId}:`, error);
-        }
-      }
-    }
-
-    if (updateablePlugins.length > 0) {
-      console.log(`📋 Found ${updateablePlugins.length} plugin updates available`);
-      this.emitEvent('updates-available', { plugins: updateablePlugins });
-    }
-
-    return updateablePlugins;
+    const { availableUpdates } = await this.updateManager.checkForUpdates();
+    if (availableUpdates.length) this.emitEvent('updates-available', { plugins: availableUpdates });
+    return availableUpdates;
   }
 
   /**
@@ -1831,6 +1854,7 @@ class PluginMarketplace {
 
     this.destroyed = true;
     this.unsubscribeRegistry?.();
+    if (this.onFocus) window.removeEventListener('focus', this.onFocus);
     // Clear timers
     clearInterval(this.updateCheckInterval);
     clearInterval(this.syncInterval);

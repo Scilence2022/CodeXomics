@@ -1527,3 +1527,31 @@ svg {
   font-size: 0.8125rem;
   line-height: 1.35;
 }
+
+.plugin-preset-picker {
+  width: min(380px, 90vw);
+  color: var(--text-color, #243247);
+  background: var(--bg-primary, white);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 20px;
+}
+.plugin-preset-picker::backdrop { background: rgb(15 23 42 / 32%); }
+.plugin-preset-picker h3 { margin: 0 0 14px; }
+.plugin-preset-picker button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  width: 100%;
+  margin-top: 6px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.plugin-preset-picker button:is(:hover, [aria-pressed="true"]) { border-color: var(--primary-color); }
+.plugin-preset-picker span { flex: 0 0 30px; height: 14px; border: 2px solid; border-radius: 3px; }
+.plugin-preset-picker span:first-child { margin-left: auto; }

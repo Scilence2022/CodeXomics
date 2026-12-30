@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-30T00:20:36.848Z",
-  "registryHash": "f0b6d941eb0d8df00700d1d4c5033bd259ecc12e085d4da136cf9efb745d8397",
+  "generatedAt": "2026-12-30T00:28:01.712Z",
+  "registryHash": "e5a36c2f210f750499809a0c5a3246a2f5276a1247ab46a9da1d7b217769e57b",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -22019,8 +22019,8 @@
           "expected_result": "List of installed plugins with names, versions, and available functions"
         },
         {
-          "user_query": "What plugins are available for sequence analysis?",
-          "tool_call": "list_plugins(category='analysis', status='available', include_metadata=true)",
+          "user_query": "What local plugins are for sequence analysis?",
+          "tool_call": "list_plugins(category='analysis', status='all', include_metadata=true)",
           "thought": "User wants to find plugins specifically for sequence analysis",
           "expected_result": "Available sequence analysis plugins with descriptions and metadata"
         },
@@ -56299,8 +56299,8 @@
           "expected_result": "List of installed plugins with names, versions, and available functions"
         },
         {
-          "user_query": "What plugins are available for sequence analysis?",
-          "tool_call": "list_plugins(category='analysis', status='available', include_metadata=true)",
+          "user_query": "What local plugins are for sequence analysis?",
+          "tool_call": "list_plugins(category='analysis', status='all', include_metadata=true)",
           "thought": "User wants to find plugins specifically for sequence analysis",
           "expected_result": "Available sequence analysis plugins with descriptions and metadata"
         },

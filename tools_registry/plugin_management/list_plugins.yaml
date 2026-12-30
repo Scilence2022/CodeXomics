@@ -65,8 +65,8 @@ sample_usages:
     thought: 'User wants to see all currently installed plugins with their functions'
     expected_result: 'List of installed plugins with names, versions, and available functions'
 
-  - user_query: 'What plugins are available for sequence analysis?'
-    tool_call: "list_plugins(category='analysis', status='available', include_metadata=true)"
+  - user_query: 'What local plugins are for sequence analysis?'
+    tool_call: "list_plugins(category='analysis', status='all', include_metadata=true)"
     thought: 'User wants to find plugins specifically for sequence analysis'
     expected_result: 'Available sequence analysis plugins with descriptions and metadata'
 

@@ -522,7 +522,7 @@ class PluginMarketplaceUI {
       actions.append(button);
     };
     if (plugin.downloadAvailable === false)
-      status.textContent += ' · ' + (plugin.unavailableReason || 'No verified archive');
+      {status.textContent += ' · ' + (plugin.unavailableReason || 'No verified archive');}
     else if (info.needsUpdate) add(`Update to v${plugin.version}`, () => this.updatePlugin(plugin.id, plugin));
     else if (!info.hasLocalRecord && source) add('Install package', () => this.installPlugin(plugin.id, plugin));
     add('Details', () => this.showPluginDetailsModal(plugin));
@@ -586,6 +586,7 @@ class PluginMarketplaceUI {
       /^[a-f0-9]{64}$/i.test(receipt.installedSha256 || '');
     const version = receipt?.version || manager?.getPlugin?.(pluginId)?.version || null;
     const needsUpdate =
+      !receipt?.pinned &&
       isInstalled &&
       registered &&
       status !== 'blocked' &&

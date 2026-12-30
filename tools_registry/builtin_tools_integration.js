@@ -495,8 +495,8 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
-    this.builtInToolsMap.set('list_plugins', {method:'listPlugins',category:'plugin_management',type:'built-in',priority:2});
-    this.builtInToolsMap.set('get_plugin_info', {method:'getPluginInfo',category:'plugin_management',type:'built-in',priority:2});
+    this.builtInToolsMap.set('list_plugins', {method: 'listPlugins', category: 'plugin_management', type: 'built-in', priority: 2});
+    this.builtInToolsMap.set('get_plugin_info', {method: 'getPluginInfo', category: 'plugin_management', type: 'built-in', priority: 2});
     // System Tools - Agent Skills
     this.builtInToolsMap.set('list_skills', {
       method: 'listSkills',
@@ -1921,7 +1921,7 @@ class BuiltInToolsIntegration {
     }
 
     if (/\bplugins?\b|插件/i.test(query)) {
-      relevantTools.push({name: /details?|info|详情|信息/i.test(query) ? 'get_plugin_info' : 'list_plugins',confidence:0.9,reason:'Plugin query'});
+      relevantTools.push({name: /details?|info|详情|信息/i.test(query) ? 'get_plugin_info' : 'list_plugins', confidence: 0.9, reason: 'Plugin query'});
     }
     // Check for Agent Skill loading patterns
     if (

@@ -67,6 +67,12 @@ class GeneShapeCreators {
     );
   }
 
+  static trackPaint(feature, operonInfo, palette) {
+    const paint = GeneShapeCreators.paint(feature, operonInfo, GeneShapeCreators.normalizeColor(palette?.fill));
+    paint.stroke = GeneShapeCreators.normalizeColor(palette?.outline) || paint.stroke;
+    return paint;
+  }
+
   static paint(feature, operonInfo, override) {
     const source = GeneShapeCreators.sourceFeature(feature);
     const style = GeneShapeCreators.styles[GeneShapeCreators.type(source)];
@@ -444,7 +450,7 @@ class GeneShapeCreators {
 
   static createSVGGeneShape(gene, width, height, operonInfo, options, strokeWidth, defs, gradientPrefix) {
     const glyph = GeneShapeCreators.glyph(gene, width, height, options);
-    const paint = GeneShapeCreators.paint(gene, operonInfo);
+    const paint = GeneShapeCreators.trackPaint(gene, operonInfo, options?.pluginPalette);
     const id = `${gradientPrefix}-${paint.fill.slice(1)}-${paint.light.slice(1)}`;
     if (!defs.querySelector(`#${id}`)) {
       const gradient = document.createElementNS(SVG_NS, 'linearGradient');

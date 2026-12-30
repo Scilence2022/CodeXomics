@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "lab-contrast",
+  "name": "Lab Contrast",
+  "version": "1.0.0",
+  "author": "CodeXomics",
+  "category": "visualization",
+  "description": "Two annotation palettes for the current view. Select the palette icon on Genes & Features.",
+  "type": "visualization",
+  "execution": "data",
+  "engines": { "codexomics": ">=0.800.0 <1.0.0", "pluginApi": "^2.0.0" },
+  "permissions": [],
+  "contributes": {
+    "trackPresets": [
+      {
+        "id": "ocean",
+        "name": "Ocean",
+        "target": "annotations",
+        "light": { "fill": "#328BC0", "outline": "#102942" },
+        "dark": { "fill": "#80C8FF", "outline": "#E1F2FF" }
+      },
+      {
+        "id": "amber",
+        "name": "Amber",
+        "target": "annotations",
+        "light": { "fill": "#E9A53C", "outline": "#753C12" },
+        "dark": { "fill": "#FCC671", "outline": "#FFF3C5" }
+      }
+    ]
+  }
+}

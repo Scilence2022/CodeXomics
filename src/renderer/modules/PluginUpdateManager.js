@@ -30,7 +30,7 @@ class PluginUpdateManager {
     };
 
     console.log('🔄 PluginUpdateManager initialized');
-    this.initialize();
+    this.ready = this.initialize();
   }
 
   /**
@@ -108,6 +108,7 @@ class PluginUpdateManager {
    * Check update for specific plugin
    */
   async checkPluginUpdate(pluginId, installedPlugin) {
+    if (installedPlugin?.pinned) return { hasUpdate: false, reason: 'Version pinned' };
     if (
       installedPlugin?.verificationStatus !== 'verified' ||
       installedPlugin.source === 'manual' ||
@@ -402,6 +403,7 @@ class PluginUpdateManager {
    * Rollback plugin to previous version
    */
   async rollbackPlugin(pluginId, targetVersion = null, snapshotId = null) {
+    if (this.marketplace.installedPlugins.get(pluginId)?.pinned) throw new Error('Unpin this version before restoring');
     try {
       console.log(`🔄 Rolling back plugin: ${pluginId}`);
 
@@ -449,6 +451,7 @@ class PluginUpdateManager {
       // Never overwrite an unrecognized current target after a failed update.
       // The main-process compare-and-swap rechecks this verified receipt.
       await this.marketplace.verifyInstalledPackage(currentPlugin);
+      this.marketplace.checkCompatibility?.(rollbackPoint.metadata.manifest);
       const restored = await window.electronAPI.restorePluginPackage({
         pluginId,
         installPath: rollbackPoint.installPath,
@@ -479,6 +482,8 @@ class PluginUpdateManager {
       if (!this.marketplace.pluginManager.getPlugin(pluginId)) throw new Error('Rollback registration failed');
       this.marketplace.installedPlugins.set(pluginId, {
         ...rollbackPoint.metadata,
+        pinned: false,
+        presetsDisabled: Boolean(currentPlugin.presetsDisabled),
         verificationStatus: 'verified',
         autoUpdate: false,
         rolledBackAt: new Date(),
@@ -505,60 +510,6 @@ class PluginUpdateManager {
     } catch (error) {
       console.error(`❌ Failed to rollback plugin ${pluginId}:`, error);
       throw error;
-    }
-  }
-
-  /**
-   * Setup automatic update checking
-   */
-  setupAutomaticUpdateChecking() {
-    if (!this.config.enableAutoUpdates) {
-      console.log('⏸️ Automatic updates disabled');
-      return;
-    }
-
-    console.log(`⏰ Setting up automatic update checking`);
-
-    // Initial check after startup
-    setTimeout(() => {
-      this.performAutomaticUpdateCheck();
-    }, 30000); // 30 seconds after startup
-
-    // Regular interval checks
-    setInterval(() => {
-      this.performAutomaticUpdateCheck();
-    }, this.config.updateCheckInterval);
-  }
-
-  /**
-   * Perform automatic update check and updates
-   */
-  async performAutomaticUpdateCheck() {
-    try {
-      console.log('🔄 Performing automatic update check...');
-
-      const updateCheck = await this.checkForUpdates();
-      const autoUpdates = updateCheck.availableUpdates.filter(update => update.autoUpdate);
-
-      if (autoUpdates.length === 0) {
-        console.log('✅ No automatic updates available');
-        return;
-      }
-
-      console.log(`📦 Found ${autoUpdates.length} automatic updates`);
-
-      // Update plugins automatically
-      for (const update of autoUpdates) {
-        try {
-          await this.updatePlugin(update.pluginId, { automatic: true });
-        } catch (error) {
-          console.error(`❌ Automatic update failed for ${update.pluginId}:`, error);
-        }
-      }
-
-      console.log(`✅ Automatic updates completed`);
-    } catch (error) {
-      console.error('❌ Automatic update check failed:', error);
     }
   }
 

@@ -2,6 +2,14 @@
 
 The original 2024 investigation identified two concepts that remain important: application-owned implementations registered at runtime, and external packages discovered through a marketplace. These are not interchangeable. Later security hardening intentionally blocked loading downloaded JavaScript; the previous description of a sandboxed, file-based execution layer is historical, not a shipped capability.
 
+## Lifecycle and recovery
+
+The main process keeps a revisioned installation registry in `plugin-installations.json`. On first use it copies the legacy marketplace records and leaves the old settings intact. Writers compare the previous package digest and preferences. A committed revision prompts other windows to reread the snapshot and recheck changed packages on disk. Focus also triggers a refresh. Disk package replacement and registry persistence are separate steps. A failed verification leaves the package unavailable.
+
+Each renderer shares its local extension registries through ExtensionService. Application-owned handlers activate on demand. Execution slots are bounded, and handlers must cooperate with cancellation. The host reads verified data-only track presets through a restricted schema. The renderer keys transient choices by view and package digest. Neither the resolver nor a verified receipt authorizes downloaded JavaScript.
+
+The marketplace retains exact releases and requires administrative review of new content. Clients filter by compatible application and API versions, retain source identity and can pin a release. The ChatBox queries `list_plugins` and `get_plugin_info` report local state. They do not install packages or expose package code.
+
 ## Layers and trust boundaries
 
 | Layer                                | Responsibility                                                                                              | Boundary                                                                     |

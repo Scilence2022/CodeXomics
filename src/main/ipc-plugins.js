@@ -47,8 +47,9 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
         disk.manifest.version !== record.version ||
         disk.packageSha256 !== record.packageSha256 ||
         disk.installedSha256 !== record.installedSha256
-      )
+      ) {
         throw new Error('Installation receipt mismatch');
+      }
     });
     return registry.snapshot(legacy);
   });
@@ -706,18 +707,9 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
   /**
    * Load plugin from disk for restoration
    */
-  // Multiple windows restoring one revision must not compete for the same read lock.
-  const reads = new Map();
   ipcMain.handle('load-plugin-from-disk', async (event, options) => {
     try {
-      const target = checkedInstallPath(options);
-      if (!reads.has(target)) {
-        reads.set(
-          target,
-          pluginPackageStore.loadPackage(target, options.pluginId).finally(() => reads.delete(target))
-        );
-      }
-      return await reads.get(target);
+      return await pluginPackageStore.loadPackage(checkedInstallPath(options), options.pluginId);
     } catch (error) {
       return { success: false, error: error.message };
     }

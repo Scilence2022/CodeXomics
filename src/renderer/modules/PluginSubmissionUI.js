@@ -89,7 +89,6 @@ class PluginSubmissionUI {
                                             <option value="">Select a type</option>
                                             <option value="function">Function Plugin</option>
                                             <option value="visualization">Visualization Plugin</option>
-                                            <option value="data-source">Data Source Plugin</option>
                                             <option value="utility">Utility Plugin</option>
                                         </select>
                                     </div>

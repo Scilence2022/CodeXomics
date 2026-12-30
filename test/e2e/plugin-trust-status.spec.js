@@ -55,8 +55,9 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
           manager.commandRegistry !== service.commands ||
           manager.contributionRegistry !== service.contributions ||
           manager.activationService !== service.activation
-        )
+        ) {
           return null;
+        }
         let activations = 0;
         await manager.registerPlugin('localFixture', {
           name: 'Local fixture',
@@ -140,24 +141,9 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
   }
 });
 
-test('Inert manual package installation and removal persist real receipts across restart', async () => {
-  test.setTimeout(120_000);
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cx-plugin-receipts-'));
+async function pluginDesktop(profile) {
   const bootstrap = path.join(profile, 'bootstrap.cjs');
-  const archive = path.join(profile, 'fixture.zip');
   let primary;
-  const id = 'inert-receipt-fixture';
-  const manifest = {
-    id,
-    name: 'Inert receipt fixture',
-    description: 'Metadata fixture only',
-    version: '1.0.0',
-    type: 'utility',
-  };
-  const zip = new (require('adm-zip'))();
-  zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest)));
-  zip.addFile('fixture.txt', Buffer.from('An inert document'));
-  await fs.writeFile(archive, zip.toBuffer());
   await fs.writeFile(
     bootstrap,
     `const { app } = require('electron');
@@ -197,6 +183,33 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
       .toBe(true);
     return view;
   };
+  return {
+    launch,
+    get app() {
+      return app;
+    },
+    get primary() {
+      return primary;
+    },
+    async close() {
+      await app?.close();
+      app = null;
+    },
+  };
+}
+
+test('Inert manual package installation and removal persist real receipts across restart', async () => {
+  test.setTimeout(120_000);
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cx-plugin-receipts-'));
+  const archive = path.join(profile, 'fixture.zip');
+  const id = 'inert-receipt-fixture';
+  const manifest = { ...require('../../examples/plugins/lab-contrast/plugin.json'), id };
+  const zip = new (require('adm-zip'))();
+  zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest)));
+  zip.addFile('README.txt', Buffer.from('An inert document'));
+  await fs.writeFile(archive, zip.toBuffer());
+  const desktop = await pluginDesktop(profile);
+  const launch = desktop.launch;
   const read = view =>
     view.evaluate(id => {
       const ui = window.pluginManagementUI;
@@ -218,7 +231,7 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
     let view = await launch();
     // Only the actual native file selection and the user's confirmation are
     // mocked; the existing UI method and main-process package IPC are real.
-    await app.evaluate(({ dialog }, selected) => {
+    await desktop.app.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
     }, archive);
     await view.evaluate(async () => {
@@ -227,37 +240,144 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
     });
     await expect
       .poll(() =>
-        primary.evaluate(async key => {
+        desktop.primary.evaluate(async key => {
           const chat = window.genomeBrowser.chatManager;
           const result = await chat.executeToolByName('get_plugin_info', { pluginId: key });
           return result.plugin;
         }, id)
       )
       .toMatchObject({ status: 'metadata-only', callable: false, integrity: 'verified' });
+    await expect.poll(() => desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.items.size)).toBe(2);
+    await desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.open());
+    await desktop.primary.locator('.plugin-preset-picker button').first().click();
+    const mode = await desktop.primary.evaluate(() =>
+      document.documentElement.dataset.uiStyle === 'midnight' ? 'dark' : 'light'
+    );
+    expect(await desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.palette())).toEqual(
+      manifest.contributes.trackPresets[0][mode]
+    );
+    await desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.open());
+    await desktop.primary.locator('.plugin-preset-picker button').nth(2).click();
+    expect(await desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.palette())).toBeUndefined();
+    expect(
+      await desktop.primary.evaluate(async () =>
+        (await window.genomeBrowser.chatManager.executeToolByName('list_plugins', { status: 'installed' })).plugins.map(
+          p => p.id
+        )
+      )
+    ).toContain(id);
+    for (const disabled of [true, false]) {
+      await view.evaluate(
+        ({ id, disabled }) => window.pluginManagerV2.marketplace.setPreference(id, 'presetsDisabled', disabled),
+        { id, disabled }
+      );
+      await expect
+        .poll(() => desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.items.size))
+        .toBe(disabled ? 0 : 2);
+    }
     const first = await read(view);
     expect(first.status).toBe('metadata-only');
     expect(first.callable).toBe(false);
     expect(first.entry?.verificationStatus).toBe('verified');
     expect(first.entry.packageSha256).toMatch(/^[a-f0-9]{64}$/);
     expect(first.entry.installedSha256).toMatch(/^[a-f0-9]{64}$/);
-    expect(await fs.readFile(path.join(profile, 'plugins', id, 'fixture.txt'), 'utf8')).toBe('An inert document');
-    await app.close();
-    app = null;
+    expect(await fs.readFile(path.join(profile, 'plugins', id, 'README.txt'), 'utf8')).toBe('An inert document');
+    await desktop.close();
     view = await launch();
     expect(await read(view)).toEqual(first);
     await view.evaluate(async id => {
       window.confirm = () => true;
-      await window.pluginManagementUI.uninstallPlugin(id, 'utility');
+      await window.pluginManagementUI.uninstallPlugin(id, 'visualization');
     }, id);
     await expect.poll(() => read(view)).toEqual({ entry: null, status: 'missing', callable: false });
-    await expect.poll(() => primary.evaluate(key => window.pluginManagerV2.getPluginStatus(key), id)).toBe('missing');
+    await expect
+      .poll(() => desktop.primary.evaluate(key => window.pluginManagerV2.getPluginStatus(key), id))
+      .toBe('missing');
+    await expect.poll(() => desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.items.size)).toBe(0);
     await expect(fs.access(path.join(profile, 'plugins', id))).rejects.toThrow();
-    await app.close();
-    app = null;
+    await desktop.close();
     view = await launch();
     expect(await read(view)).toEqual({ entry: null, status: 'missing', callable: false });
   } finally {
-    await app?.close();
+    await desktop.close();
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+});
+
+test('Approved palette releases install, pin, update and restore across windows', async () => {
+  test.setTimeout(90000);
+  const { startServer, token } = require('../helpers/marketplace-server.cjs');
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cx-market-desktop-'));
+  const desktop = await pluginDesktop(profile);
+  const manifest = require('../../examples/plugins/lab-contrast/plugin.json');
+  const { id } = manifest;
+  let server;
+  try {
+    server = await startServer(path.join(profile, 'market'));
+    const { endpoint } = server;
+    const publish = async version => {
+      const release = { ...manifest, version };
+      const zip = new (require('adm-zip'))();
+      zip.addFile('plugin.json', Buffer.from(JSON.stringify(release)));
+      const bytes = zip.toBuffer();
+      const form = new FormData();
+      form.append('metadata', JSON.stringify(release));
+      form.append('files', new Blob([bytes]), 'palette.zip');
+      const submitted = await fetch(endpoint + '/plugins/submit', { method: 'POST', body: form });
+      const result = await submitted.json();
+      expect(submitted.status, JSON.stringify(result)).toBe(201);
+      const approval = await fetch(endpoint + '/submissions/' + result.data.submissionId + '/approve', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sha256: require('node:crypto').createHash('sha256').update(bytes).digest('hex') }),
+      });
+      expect(approval.status, await approval.text()).toBe(200);
+    };
+    await publish('1.0.0');
+    const view = await desktop.launch();
+    const version = () => desktop.primary.evaluate(id => window.pluginManagerV2.getPlugin(id)?.version, id);
+    await view.evaluate(
+      async ({ id, endpoint }) => {
+        const market = window.pluginManagerV2.marketplace;
+        market.marketplaceSources.set('fixture', {
+          id: 'fixture',
+          url: endpoint,
+          enabled: true,
+          priority: 1,
+          plugins: new Map(),
+        });
+        const plugin = await market.findPluginInSource('fixture', id);
+        await market.installPlugin(id, { plugin, reviewPlan: () => true });
+        await market.setPreference(id, 'pinned', true);
+      },
+      { id, endpoint }
+    );
+    await expect.poll(version).toBe('1.0.0');
+    await publish('1.1.0');
+    expect(
+      await view.evaluate(async id => {
+        const market = window.pluginManagerV2.marketplace;
+        return (await market.updateManager.checkPluginUpdate(id, market.installedPlugins.get(id))).reason;
+      }, id)
+    ).toBe('Version pinned');
+    await view.evaluate(async id => {
+      const market = window.pluginManagerV2.marketplace;
+      await market.setPreference(id, 'pinned', false);
+      const reviewed = await market.findPluginInSource('fixture', id);
+      await market.updateManager.updatePlugin(id, { reviewed, reviewPlan: () => true });
+    }, id);
+    await expect.poll(version).toBe('1.1.0');
+    await view.evaluate(async id => {
+      await window.pluginManagerV2.marketplace.updateManager.rollbackPlugin(id, '1.0.0');
+    }, id);
+    await expect.poll(version).toBe('1.0.0');
+    await desktop.close();
+    await desktop.launch();
+    await expect.poll(version).toBe('1.0.0');
+    expect(await desktop.primary.evaluate(() => window.pluginManagerV2.trackPresets.items.size)).toBe(2);
+  } finally {
+    server?.child.kill();
+    await desktop.close();
     await fs.rm(profile, { recursive: true, force: true });
   }
 });
