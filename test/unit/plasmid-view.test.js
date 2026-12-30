@@ -454,6 +454,41 @@ describe('Plasmid view', () => {
     expect(el('plasmidMapFeatures').querySelector('[data-feature]')).not.toBeNull();
   });
 
+  it('hides gene features by default while keeping CDS and manual toggles available', async () => {
+    const browser = await parse(fixture);
+    browser.currentSequence.CIRCLE = 'GAATTC' + 'A'.repeat(3994);
+    browser.currentAnnotations.CIRCLE = [
+      { type: 'gene', start: 1, end: 60, strand: 1, qualifiers: { gene: 'bla', label: 'bla' } },
+      { type: 'CDS', start: 1, end: 60, strand: 1, qualifiers: { gene: 'bla', label: 'bla' } },
+      { type: 'rRNA', start: 100, end: 200, strand: -1, qualifiers: { label: 'rrn' } },
+    ];
+    const { view, activateView } = attachView(browser);
+    el('plasmidModeBtn').click();
+    const geneChip = host => el(host).querySelector('[data-plasmid-feature-type="gene"]');
+    const renderedTypes = () =>
+      [...el('plasmidMapFeatures').querySelectorAll('[data-feature]')].map(
+        node => view.features[Number(node.dataset.feature)].type
+      );
+
+    expect(view.hiddenFeatureTypes.has('gene')).toBe(true);
+    expect(geneChip('plasmidMapLegend').getAttribute('aria-pressed')).toBe('false');
+    expect(renderedTypes()).toEqual(expect.arrayContaining(['CDS', 'rRNA']));
+    expect(renderedTypes()).not.toContain('gene');
+
+    activateView(1);
+    expect(view.hiddenFeatureTypes.has('gene')).toBe(true);
+    activateView(0);
+    expect(view.hiddenFeatureTypes.has('gene')).toBe(true);
+
+    geneChip('plasmidMapLegend').click();
+    expect(view.hiddenFeatureTypes.has('gene')).toBe(false);
+    expect(renderedTypes()).toContain('gene');
+
+    view.setFeatureVisibility(false);
+    view.setFeatureVisibility(true);
+    expect(view.hiddenFeatureTypes.has('gene')).toBe(false);
+  });
+
   it('cycles through live matches, reveals hidden types and clears highlighting', async () => {
     const browser = await parse(fixture);
     browser.currentAnnotations.CIRCLE = Array.from({ length: 8 }, (_, i) => ({
@@ -2098,6 +2133,7 @@ describe('Plasmid view', () => {
     const { view } = attachView(browser);
     browser.configManager = { set: vi.fn() };
     el('plasmidModeBtn').click();
+    view.setFeatureVisibility(true, 'gene');
 
     const toolbarSelect = el('plasmidMapLayout');
     const settingsSelect = el('plasmidFeatureLayout');

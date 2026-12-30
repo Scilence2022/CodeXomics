@@ -28,6 +28,7 @@ class PlasmidView {
     'up-to-3': [1, 3],
     0: [1, 0],
   };
+  static DEFAULT_HIDDEN_FEATURE_TYPES = Object.freeze(['gene']);
   static DEFAULT_ENZYME_PREFS = Object.freeze({
     defaultSet: 'unique-cutters',
     maxMapEnzymes: 24,
@@ -178,7 +179,7 @@ class PlasmidView {
     this.rotationDeg = 0;
     this.zoom = 1;
     this.pan = { x: 0, y: 0 };
-    this.hiddenFeatureTypes = new Set();
+    this.hiddenFeatureTypes = new Set(PlasmidView.DEFAULT_HIDDEN_FEATURE_TYPES);
     this.featureFiltersByView = new WeakMap();
     this.confirmedRecords = new WeakMap();
     this.activeTab = 'enzymes';
@@ -1119,7 +1120,9 @@ class PlasmidView {
         filters = { sequences, records: new Map() };
         this.featureFiltersByView.set(owner, filters);
       }
-      if (!filters.records.has(chromosome)) filters.records.set(chromosome, new Set());
+      if (!filters.records.has(chromosome)) {
+        filters.records.set(chromosome, new Set(PlasmidView.DEFAULT_HIDDEN_FEATURE_TYPES));
+      }
       this.hiddenFeatureTypes = filters.records.get(chromosome);
       this.digestEnzymeNames.clear();
       this._enzymeCacheKey = null;
