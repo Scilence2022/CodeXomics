@@ -6184,6 +6184,18 @@ class ChatManager {
     const prevTurnProtocolRefs = this.activeTurnProtocolReferences;
     this.activeTurnProtocolReferences = turnProtocolRefs;
     try {
+      if (this.configManager?.config?.chat?.workspaceProjects?.length > 1) {
+        const { requirements } = this.getSequentialActionRequirements(message);
+        const candidates = requirements.find(step => step.projectCandidates)?.projectCandidates;
+        if (candidates) {
+          this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.finish('blocked', 'requested_action_unverified'));
+          activity?.record('chat', 'warning', turn);
+          return (/\p{Script=Han}/u.test(message)
+            ? '项目记录核对未完成。请指定项目 ID '
+            : 'Project record verification incomplete. Specify a project ID from ') + candidates.join(', ');
+        }
+      }
+      this.llmConfigManager.bindChatRecipient?.(requestAbortController.signal, this.getChatboxModelSelection());
       // Lock the workspace scope + active window for the entire turn so mid-turn
       // tab switches never redirect tools to a different genome.
       turnTarget = options.scenario ? null : await this.captureTurnWorkspaceTarget(options.origin);
@@ -6373,7 +6385,7 @@ class ChatManager {
         throw this.createAbortError();
       }
 
-      if (error.name === 'GenomeScopeError') return error.message;
+      if (error.name === 'GenomeScopeError' || error.code === 'LLM_RECIPIENT') return error.message;
       console.error('=== LLM COMMUNICATION ERROR ===');
       console.error('Error:', error);
       console.error('Stack:', error.stack);
@@ -7244,6 +7256,7 @@ class ChatManager {
         null,
         {
           signal: translationSignal,
+          turnSignal: signal,
           modelType: this.chatBoxSettingsManager?.getSetting('chatboxModelType', 'auto'),
           providerOverride: this.chatBoxSettingsManager?.getSetting('chatboxLLMProvider', 'auto'),
           modelOverride: this.chatBoxSettingsManager?.getSetting('chatboxLLMModel', 'auto'),
@@ -7786,8 +7799,13 @@ class ChatManager {
     return chatModules.TurnRequirements.getRequestObjectDomain(ChatRequestLanguage, clause);
   }
 
-  getSequentialActionRequirements(originalMessage) {
-    return chatModules.TurnRequirements.getSequentialActionRequirements(this, ChatRequestLanguage, originalMessage);
+  getSequentialActionRequirements(originalMessage, projects = this.configManager?.config?.chat?.workspaceProjects) {
+    return chatModules.TurnRequirements.getSequentialActionRequirements(
+      this,
+      ChatRequestLanguage,
+      originalMessage,
+      projects
+    );
   }
 
   getRegisteredToolNames() {
@@ -7948,6 +7966,11 @@ class ChatManager {
 
   createToolExecutionState(originalMessage, receiptTurnId = null) {
     const state = chatModules.ToolExecutionQueue.createToolExecutionState(originalMessage);
+    // A later rename or workspace switch must not retarget an earlier receipt.
+    const projects = this.configManager?.config?.chat?.workspaceProjects;
+    Object.defineProperty(state, 'projectRefs', {
+      value: Array.isArray(projects) ? projects.map(ref => ({ id: ref?.id, name: ref?.name })) : [],
+    });
     if (receiptTurnId) {
       this.runtimeReceiptLedgers ||= new WeakMap();
       this.runtimeReceiptLedgers.set(state, receiptTurnId);

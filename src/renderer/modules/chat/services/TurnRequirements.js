@@ -164,7 +164,10 @@ class TurnRequirements {
 
   static experimentAction(message) {
     const text = message
-      .replace(/^(?:please\s+|请帮我|请|帮我)?\s*(?:在[^，。！？\n]{0,36}?项目\s*[\w-]*\s*(?:中|里)?)?\s*/, '')
+      .replace(
+        /^(?:please\s+|请帮我|请|帮我)?\s*(?:在[^，。！？\n]{0,36}?项目\s*[\w.-]*(?:[\u4e00-\u9fff]{1,16}?(?=中|里))?\s*(?:中|里)?)?\s*/,
+        ''
+      )
       .trim();
     const hasRecord = /实验记录|\bexperiment\s+records?\b/.test(text);
     const hasReport = /实验(?:记录)?报告|\bexperiment\s+(?:record\s+)?reports?\b/.test(text);
@@ -199,6 +202,97 @@ class TurnRequirements {
       return /历史|\bhistory\b/.test(text) ? 'experiment_history' : 'list_experiments';
     }
     return null;
+  }
+
+  // Expand compact identifier lists before matching. Leave prose and quoted
+  // titles alone rather than treating arbitrary "and" phrases as extra IDs.
+  static expandExperimentClause(clause) {
+    if (!this.experimentAction(clause.toLowerCase())) return [clause];
+    const list = clause.match(
+      /(?:实验记录|\bexperiment\s+records?\b)\s*([a-z_.-]*\d[\w-]*(?:\s*(?:、|和|与|\band\b)\s*[a-z_.-]*\d[\w-]*)+)/i
+    );
+    if (list) {
+      const offset = list.index + list[0].length - list[1].length;
+      return list[1]
+        .split(/\s*(?:、|和|与|\band\b)\s*/i)
+        .map(id => clause.slice(0, offset) + id + clause.slice(offset + list[1].length));
+    }
+    const versions = clause.match(
+      /第\s*\d+\s*版(?:\s*[、和与]\s*第\s*\d+\s*版)+|\b(?:version\s*|v)\d+(?:\s+and\s+(?:version\s*|v)\d+)+\b/i
+    );
+    return versions
+      ? versions[0].split(/\s*(?:[、和与]|\band\b)\s*/i).map(version => clause.replace(versions[0], version))
+      : [clause];
+  }
+
+  // Keep the original case. IDs are opaque and the action classifier lowercases its input.
+  static experimentTarget(text, action) {
+    if (action === 'create_experiment' || action === 'list_experiments') return null;
+    const project = text.match(
+      /(?:项目|\bproject\b)\s*(?:ID\b\s*[:=：]?\s*)?["'“`#]?([\w-]+(?:\.[\w-]+)*|[\u4e00-\u9fff]{1,16}?(?=中|里))/i
+    )?.[1];
+    const record = text.match(
+      /(?:实验记录|实验报告|\bexperiment\s+(?:record|report)s?\b)\s*(?:ID\b\s*[:=：]?\s*)?["'“`#]?([\w-]+(?:\.[\w-]+)*)["'”`]?(?=\s*(?:$|[.,!?。！？的第]|报告|进行|历史|提交|\b(?:in|from|of|for|version|v\d+|and|to)\b))/i
+    )?.[1];
+    const version = action !== 'experiment_history' && text.match(/(?:第\s*(\d+)\s*版|\b(?:version\s*|v)(\d+)\b)/i);
+    const projectId = project && !/^(?:experiment|record|report|in|for|from|history)$/i.test(project) ? project : null;
+    const experimentId = record && !/^(?:version|v\d+|for|in|from|of|to|history|report)$/i.test(record) ? record : null;
+    const experimentVersion = version ? Number(version[1] || version[2]) : null;
+    return projectId || experimentId || experimentVersion !== null
+      ? { projectId, experimentId, experimentVersion }
+      : null;
+  }
+
+  static bindExperiment(requirement, target, projectCandidates = []) {
+    const action = requirement.capability;
+    return {
+      ...requirement,
+      ...(projectCandidates.length && { projectCandidates }),
+      ...(target && { experimentTarget: target, target: JSON.stringify(target) }),
+      matcher: (name, record) => {
+        if (projectCandidates.length) return false;
+        if (name !== 'manage_project') {
+          return (
+            !target &&
+            action === 'export_experiment_report' &&
+            name === 'export_cloning_protocol' &&
+            !/实验记录|\bexperiment\s+records?\b/i.test(requirement.clause)
+          );
+        }
+        const params = record?.normalizedParameters || record?.parameters;
+        const result = record?.resultSummary;
+        if (
+          params?.action !== action ||
+          result?.success === false ||
+          result?.executed === false ||
+          result?.callOnly ||
+          result?.canceled ||
+          result?.cancelled ||
+          (result?.action && result.action !== action)
+        ) {
+          return false;
+        }
+        if (!target) return true;
+        if (
+          action === 'experiment_history' &&
+          target.experimentId &&
+          Array.isArray(result?.items) &&
+          result.items.some(item => item?.experimentId !== target.experimentId)
+        ) {
+          return false;
+        }
+        // An actual receipt can supply omitted defaults, but cannot contradict the request.
+        return Object.entries(target).every(([key, value]) => {
+          if (value === null) return true;
+          const returned = result?.[key];
+          // A revision returns the newly saved version, not the input version.
+          if (key === 'experimentVersion' && action === 'revise_experiment') {
+            return params[key] === value && (returned === undefined || returned === value + 1);
+          }
+          return (params[key] ?? returned) === value && (returned === undefined || returned === value);
+        });
+      },
+    };
   }
 
   static reviewSubmissionEffect(message) {
@@ -453,13 +547,9 @@ class TurnRequirements {
 
     const experiment = this.experimentAction(message);
     if (experiment) {
-      return requirement(
-        experiment,
-        (name, record) =>
-          (name === 'manage_project' &&
-            (record?.normalizedParameters || record?.parameters)?.action === experiment) ||
-          (experiment === 'export_experiment_report' && name === 'export_cloning_protocol'),
-        'manage_project'
+      return this.bindExperiment(
+        requirement(experiment, null, 'manage_project'),
+        this.experimentTarget(actionText, experiment)
       );
     }
     const workspaceTool = ChatRequestLanguage.workspaceAction(actionText);
@@ -1026,7 +1116,7 @@ class TurnRequirements {
       Number.isInteger(batch.tabCount) && batch.tabCount > 0 && batch.succeeded === batch.tabCount;
   }
 
-  static getSequentialActionRequirements(chat, ChatRequestLanguage, originalMessage) {
+  static getSequentialActionRequirements(chat, ChatRequestLanguage, originalMessage, projects) {
     const placements = chat.isInstructionalRequest(originalMessage)
       ? []
       : ChatRequestLanguage.panelPlacementRequests(originalMessage);
@@ -1045,11 +1135,26 @@ class TurnRequirements {
         })),
       };
     }
-    const clauses = chat.getSequentialRequestClauses(originalMessage);
+    const clauses = chat
+      .getSequentialRequestClauses(originalMessage)
+      .reduce((parts, clause) => {
+        // The generic splitter treats commas as action separators.
+        if (
+          parts.length &&
+          this.experimentAction(parts.at(-1).toLowerCase()) &&
+          /^[a-z_.-]*\d[\w-]*(?=\s|$|[的第])/i.test(clause)
+        ) {
+          parts[parts.length - 1] += '、' + clause;
+        } else parts.push(clause);
+        return parts;
+      }, [])
+      .flatMap(clause => this.expandExperimentClause(clause));
     const wholeRequest = String(originalMessage || '').trim();
     const actionableClauses = [];
     const requirementsByKey = new Map();
     let inheritedDomain = '';
+    const linkedProjects = Array.isArray(projects) ? projects.filter(ref => ref?.id) : [];
+    let previousProject = null;
 
     for (const clause of clauses) {
       // Splitting a question or a list at a comma or newline can isolate a tool mention.
@@ -1058,7 +1163,22 @@ class TurnRequirements {
       const clauseWithDomain = inheritedDomain ? `${clause} ${inheritedDomain}` : clause;
       if (!chat.requestRequiresToolExecution(clauseWithDomain)) continue;
       actionableClauses.push(clause);
-      const requirement = chat.getRequestClauseEffectRequirement(clause, inheritedDomain);
+      let requirement = chat.getRequestClauseEffectRequirement(clause, inheritedDomain);
+      const target = requirement?.experimentTarget;
+      if (target) {
+        const projectId = target.projectId || previousProject;
+        // Explicit IDs take precedence over display names. Never silently choose
+        // among identically named linked projects or infer one from a receipt.
+        const candidates = linkedProjects.some(ref => ref.id === projectId)
+          ? []
+          : linkedProjects.filter(ref => !projectId || ref.name === projectId).map(ref => ref.id);
+        requirement = this.bindExperiment(
+          requirement,
+          { ...target, projectId: candidates.length === 1 ? candidates[0] : projectId },
+          candidates.length > 1 ? candidates : []
+        );
+      }
+      previousProject = requirement?.experimentTarget?.projectId ?? null;
       if (!requirement) continue;
       // How many times a capability is required is decided by explicit
       // repetition in the wording ("three times", "2x"), never by how many
@@ -1187,7 +1307,7 @@ class TurnRequirements {
     if (successfulRecords.length === 0) return false;
 
     const originalMessage = String(toolExecutionState?.originalMessage || '');
-    const requestedActions = chat.getSequentialActionRequirements(originalMessage);
+    const requestedActions = chat.getSequentialActionRequirements(originalMessage, toolExecutionState.projectRefs);
     if (requestedActions.actionableClauseCount === 0) return true;
     // Every effect that could be recognized still has to be accounted for. What
     // is deliberately no longer required is that every actionable clause be
@@ -1205,7 +1325,10 @@ class TurnRequirements {
    */
   static getOutstandingRequestSteps(chat, toolExecutionState) {
     const successfulRecords = (toolExecutionState?.records || []).filter(record => record.status === 'success');
-    const { requirements } = chat.getSequentialActionRequirements(String(toolExecutionState?.originalMessage || ''));
+    const { requirements } = chat.getSequentialActionRequirements(
+      String(toolExecutionState?.originalMessage || ''),
+      toolExecutionState?.projectRefs
+    );
     const unassigned = chat.assignRecordsToRequirements(successfulRecords, requirements);
 
     return requirements
@@ -1214,6 +1337,8 @@ class TurnRequirements {
       .map(entry => ({
         capability: entry.requirement.capability,
         clause: entry.requirement.clause || '',
+        ...(entry.requirement.experimentTarget && { experimentTarget: entry.requirement.experimentTarget }),
+        ...(entry.requirement.projectCandidates && { projectCandidates: entry.requirement.projectCandidates }),
         remaining: entry.remaining,
       }));
   }

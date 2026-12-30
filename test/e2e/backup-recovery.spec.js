@@ -7,8 +7,17 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect, _electron: electron } = require('@playwright/test');
 
+const { ProjectRepository } = require('../../src/main/project-catalog');
+const { ensureDefaultSqliteStorage } = require('../../src/main/project-catalog-migration');
+
 const ROOT = path.join(__dirname, '..', '..');
-test('backup settings are opt-in and native preview restores an independent project copy', async () => {
+for (const backend of ['json', 'sqlite']) {
+  test('backup settings are opt-in and native preview restores an independent project copy on ' + backend, async () => {
+    await verifyRecovery(backend);
+  });
+}
+
+async function verifyRecovery(backend) {
   test.setTimeout(120000);
   const profile = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'cx-recovery-e2e-')));
   const directory = path.join(profile, 'backups');
@@ -16,12 +25,10 @@ test('backup settings are opt-in and native preview restores an independent proj
   let app;
   try {
     await fs.mkdir(directory);
-    await fs.writeFile(
-      path.join(profile, 'projects.json'),
-      JSON.stringify({
-        projects: { example: { id: 'example', name: 'Example', files: [] } },
-      })
-    );
+    if (backend === 'sqlite') await ensureDefaultSqliteStorage(profile);
+    const project = { id: 'example', name: 'Example', files: [] };
+    const repository = new ProjectRepository(profile);
+    await repository.patch({ changes: [{ id: project.id, project, expected: null }] }, fs.writeFile, fs.writeFile);
     await fs.writeFile(
       bootstrap,
       `
@@ -75,6 +82,7 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
       false
     );
     const [file] = await fs.readdir(directory);
+    const backupBytes = await fs.readFile(path.join(directory, file));
     await app.evaluate(
       ({ dialog }, backup) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [backup] });
@@ -84,19 +92,22 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});
     );
     await genome.locator('[data-recovery-action="restore"]').click();
     await expect(genome.locator('#recoveryStatus')).toContainText('Canceled');
-    expect(Object.keys(JSON.parse(await fs.readFile(path.join(profile, 'projects.json'), 'utf8')).projects)).toEqual([
-      'example',
-    ]);
+    expect((await repository.read()).projects).toEqual({ example: project });
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = async () => ({ response: 1 });
     });
     await genome.locator('[data-recovery-action="restore"]').click();
     await expect(genome.locator('#recoveryStatus')).toContainText('Restored 1 independent project copies.');
-    const catalog = JSON.parse(await fs.readFile(path.join(profile, 'projects.json'), 'utf8')).projects;
-    expect(Object.keys(catalog)).toHaveLength(2);
-    expect(catalog.example.name).toBe('Example');
+    await app.close();
+    app = null;
+    const reopened = await new ProjectRepository(profile).load(fs.writeFile, fs.readFile);
+    expect(reopened.backend).toBe(backend);
+    const { example, ...copies } = reopened.catalog.projects;
+    expect(example).toEqual(project);
+    expect(Object.values(copies).map(copy => copy.metadata.recoveryStatus)).toEqual(['complete']);
+    expect(await fs.readFile(path.join(directory, file))).toEqual(backupBytes);
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });
   }
-});
+}

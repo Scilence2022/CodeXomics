@@ -113,6 +113,7 @@ class RuntimeReceipt {
       // These are fixed existing terminal reasons emitted by TurnRecovery.
       // The receipt classifies the observation only; it does not change the
       // recovery decision or infer the outcome of actions already attempted.
+      case 'unverified project record target':
       case 'an actionable request ended without a verified successful tool execution':
         return ['unknown', 'requested_action_unverified'];
       case 'the response announced an action without issuing a valid tool call':
