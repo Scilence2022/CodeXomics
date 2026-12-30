@@ -19,6 +19,8 @@ class WorkspaceProjectPicker {
     this._loadingProjectHeadless = false;
     this._refreshPromise = null;
 
+    window.addEventListener('project-recipient-changed', () => this.renderProjectBar());
+
     window.addEventListener('app-language-changed', () => {
       if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
         host.renderSessionsList().catch(error => host.reportSaveError(error));
@@ -255,7 +257,27 @@ class WorkspaceProjectPicker {
             this.unlinkProject(ref.id).catch(error => host.reportSaveError(error));
           });
 
-          chip.append(text, removeBtn);
+          chip.append(text);
+          const manager = host.chatManager?.llmConfigManager;
+          const grant = manager?.projectRecipients?.get(ref.id);
+          if (grant) {
+            const revoke = document.createElement('button');
+            revoke.type = 'button';
+            revoke.className = 'workspace-project-revoke';
+            revoke.textContent = window.i18nManager?.getCurrentLanguage?.()?.startsWith('zh')
+              ? '撤销模型授权'
+              : 'Revoke model access';
+            revoke.title = revoke.textContent + ' · ' + grant.origin;
+            revoke.setAttribute('aria-label', revoke.title + ' · ' + label);
+            revoke.addEventListener('click', event => {
+              event.stopPropagation();
+              manager.revokeProjectRecipient(ref.id);
+              host.chatManager.abortCurrentConversation?.();
+              this.renderProjectBar();
+            });
+            chip.append(revoke);
+          }
+          chip.append(removeBtn);
           badge.appendChild(chip);
         }
       }

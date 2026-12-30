@@ -1373,9 +1373,25 @@ function registerProjectIpcHandlers(deps) {
         operation: 'export project handoff bundle',
         resolvePhysical: true,
       });
-      const bundle = await createProjectHandoffBundle(app.getPath('userData'), projectId, safePath, options);
+      const bundle = await createProjectHandoffBundle(app.getPath('userData'), projectId, safePath, {
+        ...options,
+        async confirmWithoutAnalyses() {
+          const { response } = await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender), {
+            type: 'warning',
+            message: 'Analysis history could not be read.',
+            detail:
+              'A partial handoff will record that analysis summaries were unavailable. The recipient will see this warning. Cancel to leave the destination unchanged.',
+            buttons: ['Cancel', 'Export partial handoff'],
+            defaultId: 0,
+            cancelId: 0,
+          });
+          if (response !== 1) throw Object.assign(new Error('Handoff canceled'), { code: 'HANDOFF_CANCELED' });
+          return true;
+        },
+      });
       return { success: true, canceled: false, filePath: safePath, manifest: bundle.manifest };
     } catch (error) {
+      if (error.code === 'HANDOFF_CANCELED') return { success: true, canceled: true };
       return { success: false, error: error.message };
     }
   });

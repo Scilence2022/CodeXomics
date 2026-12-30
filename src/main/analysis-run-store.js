@@ -172,7 +172,8 @@ class AnalysisRunStore {
     try {
       const raw = await fs.readFile(this.storageFilePath, 'utf8');
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed?.runs) ? parsed.runs : [];
+      if (!Array.isArray(parsed?.runs)) throw new Error('Invalid analysis history');
+      return parsed.runs;
     } catch (error) {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -265,6 +266,32 @@ class AnalysisRunStore {
     return runs.slice(0, capped).map(r => this.toSummary(r));
   }
 
+  // Bypass the optional read index. Both the summary and its input evidence
+  // must come from the same persisted snapshot, including during a concurrent save.
+  async projectHandoffSummaries(projectId) {
+    await this._writeQueue;
+    const runs = await this._readAll();
+    const seen = new Set();
+    const summaries = [];
+    for (const run of runs) {
+      if (typeof run?.runId !== 'string' || !run.runId || seen.has(run.runId) || !Array.isArray(run.projectIds)) {
+        throw new Error('Invalid analysis history entry');
+      }
+      seen.add(run.runId);
+      if (!run.projectIds.includes(projectId)) continue;
+      if (run.inputs != null && !Array.isArray(run.inputs)) throw new Error('Invalid analysis inputs');
+      summaries.push({ ...this.toSummary(run), inputs: this.provenanceInputs(run) });
+    }
+    return summaries;
+  }
+
+  provenanceInputs(run) {
+    return (Array.isArray(run.inputs) ? run.inputs : []).map(item => ({
+      genomeId: typeof item?.genomeId === 'string' ? item.genomeId : null,
+      sourceSha256: typeof item?.sourceSha256 === 'string' ? item.sourceSha256 : null,
+    }));
+  }
+
   async listRunProvenance({ projectId = null, limit = this.maxRuns, includeRecordEvidence = false } = {}) {
     await this._writeQueue;
     const capped = Math.trunc(Math.max(1, Math.min(this.maxRuns, Number(limit) || this.maxRuns)));
@@ -278,10 +305,7 @@ class AnalysisRunStore {
       ...(includeRecordEvidence
         ? { conversationId: r.conversationId || null, createdAt: r.createdAt || null, sha256: r.sha256 || null }
         : {}),
-      inputs: (Array.isArray(r.inputs) ? r.inputs : []).map(item => ({
-        genomeId: typeof item?.genomeId === 'string' ? item.genomeId : null,
-        sourceSha256: typeof item?.sourceSha256 === 'string' ? item.sourceSha256 : null,
-      })),
+      inputs: this.provenanceInputs(r),
     }));
   }
 

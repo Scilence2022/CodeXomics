@@ -97,7 +97,8 @@ class ToolCallReview {
           selection,
           originalMessage,
           candidates.map(({ tool, parameters }) => ({ tool, parameters })),
-          check
+          check,
+          signal
         );
         check.throwIfAborted();
         cache.set(key, approved);

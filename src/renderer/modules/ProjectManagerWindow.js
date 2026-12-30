@@ -753,6 +753,9 @@ class ProjectManagerWindow {
         const safeProjectIdJs = ProjectUtils.escapeHtml(ProjectUtils.escapeJsString(projectId));
         const safeProjectName = ProjectUtils.escapeHtml(project.name);
         const safeProjectTitle = ProjectUtils.escapeHtml(project.description || project.name);
+        const handoffWarning = project.metadata?.handoffAnalysis?.scope === 'unreadable'
+          ? '<span class="tree-handoff-warning" title="Partial handoff. Analysis history was unreadable at export." data-i18n-copy-attrs="title" data-i18n-copy>⚠ Partial handoff</span>'
+          : '';
 
         html += `
                     <div class="tree-item project ${isActive ? 'active' : ''}" 
@@ -763,6 +766,7 @@ class ProjectManagerWindow {
                                 <i class="fa-solid fa-chevron-right"></i><i class="fa-solid fa-layer-group"></i>
                             </button>
                             <button class="tree-label" title="${safeProjectTitle}" onclick="projectManagerWindow.selectProject('${safeProjectIdJs}')">${safeProjectName}</button>
+                            ${handoffWarning}
                             <div class="tree-actions">
                                 <button class="tree-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showProjectContextMenu(event, '${safeProjectIdJs}')" title="More options" data-i18n-copy-attrs="title"><i class="fa-solid fa-ellipsis"></i></button>
                             </div>
@@ -7921,9 +7925,15 @@ System Information:
       return res;
     }
     const m = res.manifest || {};
+    const partial = m.analysisScope === 'unreadable';
+    const analysisNotice = partial
+      ? 'analysis history unreadable'
+      : m.analysisScope === 'excluded'
+        ? 'analyses excluded'
+        : (m.analysisCount ?? 0) + ' retained analysis summaries';
     this.showNotification?.(
-      `Exported handoff bundle (${m.fileCount ?? 0} file references, ${m.chatCount ?? 0} chats, ${m.analysisCount ?? 0} analyses, ${m.memoryCount ?? 0} memories). Local notebooks and source-file bytes are not included.`,
-      'success'
+      `Exported ${partial ? 'partial ' : ''}handoff bundle (${m.fileCount ?? 0} file references, ${m.chatCount ?? 0} chats, ${analysisNotice}, ${m.memoryCount ?? 0} memories). Local notebooks and source-file bytes are not included.`,
+      partial ? 'warning' : 'success'
     );
     return res;
   }
@@ -7944,9 +7954,19 @@ System Information:
       await this.selectProject(res.projectId);
       if (!(await this.createMissingManifest(res.projectId))) return res;
     }
+    const partial = res.analysisScope === 'unreadable';
+    const analysisNotice = partial
+      ? 'Partial handoff. Analysis history was unreadable at export.'
+      : res.analysisScope === 'excluded'
+        ? 'Analysis history was excluded.'
+        : res.analysisScope === 'empty'
+          ? 'No retained analyses were found at export.'
+          : res.analysisSummariesIncluded
+            ? res.analysisSummariesIncluded + ' analysis summaries remain in the bundle only.'
+            : 'Analysis coverage was not recorded in this older bundle.';
     this.showNotification?.(
-      `Imported "${res.projectName}" (${res.importedChats ?? 0} chats, ${res.importedMemories ?? 0} memories) as a new catalog copy. Local notebook associations are not transferred.`,
-      'success'
+      `Imported "${res.projectName}" (${res.importedChats ?? 0} chats, ${res.importedMemories ?? 0} memories) as a new catalog copy. ${analysisNotice} Local notebook associations are not transferred.`,
+      partial ? 'warning' : 'success'
     );
     return res;
   }

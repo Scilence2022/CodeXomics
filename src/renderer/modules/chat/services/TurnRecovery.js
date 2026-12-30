@@ -178,6 +178,8 @@ class TurnRecovery {
   static isAppGeneratedNotice(message) {
     const text = String(message || '').trim();
     return (
+      text.startsWith('Project record verification incomplete.') ||
+      text.startsWith('项目记录核对未完成。') ||
       text.startsWith('The model response was cut short') ||
       text.startsWith('模型回复被截断') ||
       text.startsWith('I could not complete the requested action because the model repeatedly returned') ||
@@ -318,6 +320,54 @@ class TurnRecovery {
       this.hasUnresolvedScopeBlock(chat, toolExecutionState) &&
       this.isCleanCompletionStop(responseAnalysis) &&
       responseText.trim().length > 0;
+    // A successful operation on a different record may already have side effects.
+    // Never issue a repair that could silently repeat it.
+    const hasRecordAction = toolExecutionState?.records?.some(
+      record =>
+        record.status === 'success' &&
+        record.tool === 'manage_project' &&
+        /^(?:open_experiment|revise_experiment|submit_experiment_review|export_experiment_report|experiment_history)$/.test(
+          (record.normalizedParameters || record.parameters)?.action
+        )
+    );
+    if (hasRecordAction) {
+      const outstanding = chat.getOutstandingRequestSteps(toolExecutionState);
+      const incomplete = outstanding.filter(step => step.experimentTarget);
+      if (incomplete.length) {
+        const zh = /\p{Script=Han}/u.test(toolExecutionState.originalMessage);
+        const label = ({ capability, experimentTarget: target }) =>
+          [
+            capability,
+            target.projectId,
+            target.experimentId,
+            target.experimentVersion != null ? 'v' + target.experimentVersion : null,
+          ]
+            .filter(Boolean)
+            .join(' / ');
+        const pending = new Set(incomplete.map(label));
+        const confirmed = chat
+          .getSequentialActionRequirements(toolExecutionState.originalMessage, toolExecutionState.projectRefs)
+          .requirements.filter(step => step.experimentTarget && !pending.has(label(step)))
+          .map(label);
+        const notice = [
+          zh ? '项目记录核对未完成。' : 'Project record verification incomplete.',
+          confirmed.length && (zh ? '已核对 ' : 'Verified ') + confirmed.join(', '),
+          (zh ? '待核对 ' : 'Unverified ') + [...pending].join(', '),
+          ...incomplete.filter(step => step.projectCandidates).map(step =>
+            (zh ? '请指定项目 ID ' : 'Specify a project ID from ') + step.projectCandidates.join(', ')
+          ),
+          zh ? '请检查项目、记录和版本后再继续。' : 'Check the project, record and version before continuing.',
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+        return {
+          action: 'fail',
+          reason: 'unverified project record target',
+          outstandingSteps: outstanding,
+          finalResponse: notice,
+        };
+      }
+    }
     if (this.isTruncated(responseAnalysis)) {
       return this.recoverTruncation(chat, responseAnalysis, toolExecutionState, currentRound, maxRounds, requiresToolExecution);
     } else if (stopReason === 'pause_turn') {

@@ -1156,6 +1156,7 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   max-width: 170px;
 }
 
+.workspace-project-revoke,
 .workspace-project-chip-remove {
   border: 0;
   background: transparent;
@@ -1168,6 +1169,13 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   border-radius: 999px;
 }
 
+.workspace-project-revoke {
+  font-size: inherit;
+  white-space: nowrap;
+  text-decoration: underline;
+}
+
+.workspace-project-revoke:hover,
 .workspace-project-chip-remove:hover {
   opacity: 1;
   background: color-mix(in srgb, currentColor 14%, transparent);
