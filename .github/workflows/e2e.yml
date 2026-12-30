@@ -4,10 +4,28 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main, master, develop]
+    paths-ignore:
+      - 'docs/**'
+      - 'reports/**'
+      - '**.md'
+      - 'mkdocs.yml'
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   e2e:
+    name: E2E (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -16,6 +34,14 @@ jobs:
         with:
           node-version: 22.x
           cache: 'npm'
+
+      - name: Cache Electron binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            electron-${{ runner.os }}-
 
       - name: Install dependencies
         run: npm ci
@@ -30,5 +56,5 @@ jobs:
             xvfb libnss3 libatk-bridge2.0-0 libatk1.0-0 libcups2 \
             libgtk-3-0 libgbm1 libasound2 libxshmfence1 libxss1
 
-      - name: Run Electron smoke test (headless via xvfb)
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" npm run test:e2e
+      - name: Run Electron smoke test (headless via xvfb, shard ${{ matrix.shard }}/4)
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" npm run test:e2e -- --shard=${{ matrix.shard }}/4

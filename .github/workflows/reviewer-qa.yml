@@ -1,6 +1,35 @@
 name: Review metadata QA
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/reviewer-qa.yml'
+      - 'src/main/**'
+      - 'src/renderer/modules/ChatManager.js'
+      - 'src/renderer/modules/ChatBoxSettingsManager.js'
+      - 'src/renderer/modules/WorkspaceChatHost.js'
+      - 'src/locales/**'
+      - 'src/renderer/modules/DynamicToolsSnapshotAdapter.js'
+      - 'src/renderer/modules/actions/**'
+      - 'src/renderer/modules/chat/**'
+      - 'src/shared/**'
+      - 'test/unit/reviewer-qa-boundaries.test.js'
+      - 'test/unit/workspace-document-privacy.test.js'
+      - 'test/unit/chat-debug-report.test.js'
+      - 'test/unit/workflow-progress-view.test.js'
+      - 'test/unit/confirmation-preference-persistence.test.js'
+      - 'test/unit/runtime-receipt.test.js'
+      - 'test/unit/status-presentation.test.js'
+      - 'test/unit/workspace-context-ui.test.js'
+      - 'test/unit/action-design-review.test.js'
+      - 'test/unit/action-evidence-index.test.js'
+      - 'test/unit/action-notebook-association.test.js'
+      - 'test/helpers/agent-loop-harness.js'
+      - 'test/setup.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vitest.config.mjs'
   pull_request:
     branches: [main, master, develop]
     paths:
@@ -32,6 +61,10 @@ on:
       - 'vitest.config.mjs'
   workflow_dispatch:
 
+concurrency:
+  group: reviewer-qa-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -40,10 +73,12 @@ jobs:
     name: Metadata unit/integration (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
