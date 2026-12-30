@@ -16,15 +16,17 @@ function inspect(value, extra = {}) {
 it('accepts the sample but rejects code, permissions, duplicate ids and arbitrary styles', () => {
   expect(inspect(manifest).fileCount).toBe(1);
   expect(() => inspect(manifest, { 'main.js': '// unused' })).toThrow(/documentation/);
-  for (const bad of [{ main: 'index.js' }, { permissions: ['read'] }, { version: 'bad' }, { schemaVersion: 2 }])
-    {expect(() => inspect({ ...manifest, ...bad })).toThrow(/Invalid/);}
+  for (const bad of [{ main: 'index.js' }, { permissions: ['read'] }, { version: 'bad' }, { schemaVersion: 2 }]) {
+    expect(() => inspect({ ...manifest, ...bad })).toThrow(/Invalid/);
+  }
   const [item] = manifest.contributes.trackPresets;
   for (const list of [
     [item, item],
     [{ ...item, light: { ...item.light, fill: 'url(example)' } }],
     [{ ...item, script: 'ignored' }],
-  ])
-    {expect(() => read({ ...manifest, contributes: { trackPresets: list } })).toThrow(/trackPresets/);}
+  ]) {
+    expect(() => read({ ...manifest, contributes: { trackPresets: list } })).toThrow(/trackPresets/);
+  }
 });
 it('scopes paint by view and installed digest and preserves original feature colors', () => {
   const receipt = { version: manifest.version, verificationStatus: 'verified', installedSha256: 'a'.repeat(64) };
@@ -59,4 +61,17 @@ it('scopes paint by view and installed digest and preserves original feature col
   presets.refresh();
   expect(presets.items.size).toBe(0);
   presets.dispose();
+});
+it('uses type overrides in both themes and rejects unknown selectors and malformed colors', () => {
+  const sample = require('../../examples/plugins/feature-colors/plugin.json');
+  const [preset] = read(sample);
+  for (const palette of [preset.light, preset.dark]) {
+    expect(Shapes.trackPaint({ type: 'NOTE' }, null, palette).fill).toBe(palette.byType.comment.fill.toLowerCase());
+    expect(Shapes.trackPaint({ type: 'gene' }, null, palette).fill).toBe(palette.fill.toLowerCase());
+  }
+  for (const invalid of [{ unknown: preset.light.byType.comment }, { gene: { fill: 'red', outline: '#111111' } }]) {
+    const copy = structuredClone(sample);
+    copy.contributes.trackPresets[0].light.byType = invalid;
+    expect(() => inspect(copy)).toThrow(/byType/);
+  }
 });

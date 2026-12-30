@@ -39,13 +39,29 @@ function readTrackPresets(manifest) {
       field + '.name'
     );
     for (const mode of ['light', 'dark']) {
-      check(
-        keys(item[mode], ['fill', 'outline']) &&
-          ['fill', 'outline'].every(
-            key => typeof item[mode][key] === 'string' && /^#[a-f0-9]{6}$/i.test(item[mode][key])
-          ),
-        field + '.' + mode
-      );
+      const palette = item[mode];
+      const validPaint = paint =>
+        ['fill', 'outline'].every(key => typeof paint[key] === 'string' && /^#[a-f0-9]{6}$/i.test(paint[key]));
+      check(keys(palette, ['fill', 'outline', 'byType']) && validPaint(palette), field + '.' + mode);
+      if (palette.byType !== undefined) {
+        const allowed = [
+          'gene',
+          'cds',
+          'promoter',
+          'terminator',
+          'regulatory',
+          'repeat_region',
+          'trna',
+          'rrna',
+          'mrna',
+          'comment',
+        ];
+        check(
+          keys(palette.byType, allowed) &&
+            Object.values(palette.byType).every(paint => keys(paint, ['fill', 'outline']) && validPaint(paint)),
+          field + '.' + mode + '.byType'
+        );
+      }
     }
     return { id: item.id, name: item.name || item.id, light: item.light, dark: item.dark };
   });

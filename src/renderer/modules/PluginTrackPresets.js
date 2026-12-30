@@ -86,6 +86,8 @@ class PluginTrackPresets {
     };
     for (const item of this.items.values()) {
       const button = add(item.label, () => apply(item.key));
+      const types = new Set([...Object.keys(item.light.byType || {}), ...Object.keys(item.dark.byType || {})]);
+      if (types.size) button.append(' (' + [...types].join(', ') + ')');
       button.setAttribute('aria-pressed', String(this.selections.get(view) === item.key));
       for (const mode of ['light', 'dark']) {
         const chip = document.createElement('span');

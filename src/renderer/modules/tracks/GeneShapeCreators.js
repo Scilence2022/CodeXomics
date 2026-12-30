@@ -68,6 +68,10 @@ class GeneShapeCreators {
   }
 
   static trackPaint(feature, operonInfo, palette) {
+    if (palette?.byType) {
+      const type=GeneShapeCreators.type(GeneShapeCreators.sourceFeature(feature));
+      if (Object.hasOwn(palette.byType, type)) palette=palette.byType[type];
+    }
     const paint = GeneShapeCreators.paint(feature, operonInfo, GeneShapeCreators.normalizeColor(palette?.fill));
     paint.stroke = GeneShapeCreators.normalizeColor(palette?.outline) || paint.stroke;
     return paint;

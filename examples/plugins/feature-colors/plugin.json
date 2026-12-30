@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "feature-colors",
+  "name": "Feature Colors",
+  "version": "1.0.0",
+  "author": "CodeXomics",
+  "category": "visualization",
+  "description": "Distinct colors for comments and repeat regions with a neutral default.",
+  "type": "visualization",
+  "execution": "data",
+  "engines": {
+    "codexomics": ">=0.800.0 <1.0.0",
+    "pluginApi": "^2.0.0"
+  },
+  "permissions": [],
+  "contributes": {
+    "trackPresets": [
+      {
+        "id": "contrast",
+        "name": "Feature contrast",
+        "target": "annotations",
+        "light": {
+          "fill": "#64748B",
+          "outline": "#102942",
+          "byType": {
+            "comment": {
+              "fill": "#803BC5",
+              "outline": "#102942"
+            },
+            "repeat_region": {
+              "fill": "#B84900",
+              "outline": "#102942"
+            }
+          }
+        },
+        "dark": {
+          "fill": "#BDD1E8",
+          "outline": "#E1F2FF",
+          "byType": {
+            "comment": {
+              "fill": "#D9B9FF",
+              "outline": "#E1F2FF"
+            },
+            "repeat_region": {
+              "fill": "#FFB766",
+              "outline": "#E1F2FF"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

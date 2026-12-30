@@ -14,21 +14,54 @@
     "contributes"
   ],
   "properties": {
-    "schemaVersion": { "const": 1 },
-    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$" },
-    "name": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "version": { "type": "string", "description": "Semantic version of this immutable release" },
-    "description": { "type": "string", "minLength": 1 },
-    "category": { "type": "string" },
-    "author": { "type": "string" },
-    "type": { "const": "visualization" },
-    "execution": { "const": "data" },
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version of this immutable release"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "type": {
+      "const": "visualization"
+    },
+    "execution": {
+      "const": "data"
+    },
     "main": false,
     "functions": false,
-    "permissions": { "type": "array", "maxItems": 0 },
+    "permissions": {
+      "type": "array",
+      "maxItems": 0
+    },
     "engines": {
       "type": "object",
-      "properties": { "codexomics": { "type": "string" }, "pluginApi": { "type": "string" } }
+      "properties": {
+        "codexomics": {
+          "type": "string"
+        },
+        "pluginApi": {
+          "type": "string"
+        }
+      }
     },
     "contributes": {
       "type": "object",
@@ -44,11 +77,24 @@
             "additionalProperties": false,
             "required": ["id", "target", "light", "dark"],
             "properties": {
-              "id": { "type": "string", "pattern": "^[a-z0-9_-]{1,64}$" },
-              "name": { "type": "string", "minLength": 1, "maxLength": 80 },
-              "target": { "const": "annotations" },
-              "light": { "$ref": "#/definitions/paint" },
-              "dark": { "$ref": "#/definitions/paint" }
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_-]{1,64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "target": {
+                "const": "annotations"
+              },
+              "light": {
+                "$ref": "#/definitions/paint"
+              },
+              "dark": {
+                "$ref": "#/definitions/paint"
+              }
             }
           }
         }
@@ -60,8 +106,67 @@
       "type": "object",
       "required": ["fill", "outline"],
       "additionalProperties": false,
-      "properties": { "fill": { "$ref": "#/definitions/color" }, "outline": { "$ref": "#/definitions/color" } }
+      "properties": {
+        "fill": {
+          "$ref": "#/definitions/color"
+        },
+        "outline": {
+          "$ref": "#/definitions/color"
+        },
+        "byType": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "gene": {
+              "$ref": "#/definitions/override"
+            },
+            "cds": {
+              "$ref": "#/definitions/override"
+            },
+            "promoter": {
+              "$ref": "#/definitions/override"
+            },
+            "terminator": {
+              "$ref": "#/definitions/override"
+            },
+            "regulatory": {
+              "$ref": "#/definitions/override"
+            },
+            "repeat_region": {
+              "$ref": "#/definitions/override"
+            },
+            "trna": {
+              "$ref": "#/definitions/override"
+            },
+            "rrna": {
+              "$ref": "#/definitions/override"
+            },
+            "mrna": {
+              "$ref": "#/definitions/override"
+            },
+            "comment": {
+              "$ref": "#/definitions/override"
+            }
+          }
+        }
+      }
     },
-    "color": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" }
+    "color": {
+      "type": "string",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "override": {
+      "type": "object",
+      "required": ["fill", "outline"],
+      "additionalProperties": false,
+      "properties": {
+        "fill": {
+          "$ref": "#/definitions/color"
+        },
+        "outline": {
+          "$ref": "#/definitions/color"
+        }
+      }
+    }
   }
 }
