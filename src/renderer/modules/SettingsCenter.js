@@ -568,8 +568,10 @@ class SettingsCenter {
   bindDocument() {
     const api = window.electronAPI;
     if (this.documentMode) {
+      document.documentElement.classList.add('settings-document');
       document.body.classList.add('settings-document');
-      document.getElementById('app').inert = true;
+      const app = document.getElementById('app');
+      if (app) app.inert = true;
       this.modal.setAttribute('role', 'main');
       this.modal.removeAttribute('aria-modal');
       this.modal.querySelector('.settings-center-close').classList.remove('modal-close');
@@ -584,7 +586,12 @@ class SettingsCenter {
       this.documentQueue = this.documentQueue.then(async () => {
         const gb = window.genomeBrowser;
         await gb?.settingsReady;
-        if (this.documentMode) await gb?.chatManager?.chatSettingsReady;
+        if (this.documentMode) {
+          await Promise.all([
+            gb?.chatManager?.chatSettingsReady,
+            window.i18nManager?.init?.(),
+          ]);
+        }
         if (action === 'host') this.remoteHost = data;
         if (action === 'preferences') await this.syncPreferences(data);
         if (action === 'apply') {
@@ -605,21 +612,33 @@ class SettingsCenter {
         if (action === 'placement') this.setPlacement(data);
         if (action === 'close') return this.requestClose();
         if (action !== 'open') return;
-        if (this.isOpen && !data.paneId) return;
-        if (!this.trackTarget || (!this.dirtyHosts.has('tracks') && data.paneId === 'view.tracks')) {
-          this.trackTarget = { target: data.target, loadId: data.loadId, viewId: data.viewId };
-          if (data.trackType && data.trackSettings) {
-            const renderer = gb.trackRenderer;
-            renderer.trackSettings[renderer._instanceSettingsKey(data.trackType, data.fileId)] = data.trackSettings;
+        try {
+          if (this.isOpen && !data.paneId) return;
+          if (!this.trackTarget || (!this.dirtyHosts.has('tracks') && data.paneId === 'view.tracks')) {
+            this.trackTarget = { target: data.target, loadId: data.loadId, viewId: data.viewId };
+            if (data.trackType && data.trackSettings) {
+              const renderer = gb.trackRenderer;
+              renderer.trackSettings[renderer._instanceSettingsKey(data.trackType, data.fileId)] = data.trackSettings;
+            }
+          } else if (data.paneId === 'view.tracks') {
+            this.open('view.tracks');
+            await this.pendingSelection;
+            return;
           }
-        } else if (data.paneId === 'view.tracks') {
-          this.open('view.tracks');
-          return;
+          if (this.isOpen) this.clearSearch();
+          this.open(data.paneId, data);
+          await this.pendingSelection;
+        } finally {
+          await this.notifyDocumentReady();
         }
-        if (this.isOpen) this.clearSearch();
-        this.open(data.paneId, data);
       }).catch(error => console.error('Settings document action failed', error));
     });
+  }
+
+  async notifyDocumentReady() {
+    if (!this.documentMode || this.documentReadySent) return;
+    this.documentReadySent = true;
+    await window.electronAPI?.settingsDocument?.('ready');
   }
 
   setPlacement(detached) {
@@ -1114,7 +1133,7 @@ class SettingsCenter {
       this.updateSaveButtonState();
     }
 
-    this.selectPane(pane, options);
+    this.pendingSelection = this.selectPane(pane, options);
     if (options.focusSearch || opening) {
       this.searchInput.focus({ preventScroll: true });
     }

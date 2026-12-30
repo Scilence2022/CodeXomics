@@ -812,9 +812,27 @@ async function openSettingsDocument(sender, request) {
   let doc = settingsForWorkspace(home);
   if (!doc) {
     const view = new WebContentsView({ webPreferences: createSecureWebPreferences() });
+    view.setBackgroundColor('#ffffff');
     doc = createDocument(handle, view, 'Settings', 'settings', home.restoreMenu);
     doc.home = home;
+    if (isUsableWindow(home.window)) {
+      const contentBounds = getContentBounds(home.window);
+      const chatSplit = getWorkspaceChatSplitBounds(contentBounds, home);
+      view.setBounds(chatSplit?.genomeBounds || contentBounds);
+    }
+    doc.ready = false;
+    doc.markReady = () => {
+      if (doc.ready) return;
+      doc.ready = true;
+      clearTimeout(doc.readyTimer);
+      doc.resolveReady?.();
+    };
+    doc.readyPromise = new Promise(resolve => {
+      doc.resolveReady = resolve;
+      doc.readyTimer = setTimeout(() => doc.markReady(), 5000);
+    });
     doc.once('closed', () => {
+      doc.markReady();
       if (!doc.source.isDestroyed()) doc.source.webContents.send('settings-document:event', 'host', null);
     });
     doc.close = () => {
@@ -826,6 +844,7 @@ async function openSettingsDocument(sender, request) {
     doc.loading = doc.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'), {
       query: { settingsDocument: '1' },
     }).catch(error => {
+      doc.markReady();
       if (!doc.isDestroyed()) doc.destroy();
       throw error;
     });
@@ -835,11 +854,11 @@ async function openSettingsDocument(sender, request) {
     doc.source = handle;
     if (doc.currentPane) sender.send('settings-document:event', 'host', doc.currentPane);
   }
-  doc.focus();
   await doc.loading;
-  if (!doc.isDestroyed()) {
-    doc.webContents.send('settings-document:event', 'open', { ...request, target: handle.windowId });
-  }
+  if (doc.isDestroyed()) return false;
+  doc.webContents.send('settings-document:event', 'open', { ...request, target: handle.windowId });
+  if (!doc.ready) await doc.readyPromise;
+  if (!doc.isDestroyed()) doc.focus();
   return true;
 }
 
