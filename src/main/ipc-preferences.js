@@ -101,16 +101,20 @@ function registerPreferencesIpcHandlers({
     try {
       const result = { success: true, ...(await getConfigStore().save(windowRegistry, event.sender, config, deps.i18n)) };
       const changes = config.editedFields;
-      if (result.success && changes && (changes.ui || changes.generalSettings || changes.preferences)) {
+      if (result.success && changes && (changes.ui || changes.generalSettings || changes.preferences || changes.marketplace)) {
         const hosts = require('./workspace-host-manager');
         const settings = hosts.settingsForSender(event.sender);
         const sidebar = changes.ui?.sidebarPanels;
-        if (settings || sidebar) {
+        const marketplace = changes.marketplace;
+        if (settings || sidebar || marketplace) {
           for (const workspace of hosts.workspaces.values()) {
             const targets = settings ? workspace.viewIds.map(id => hosts.getViewHandle(id)) :
               [...workspace.documents.values()].filter(doc => doc.kind === 'settings');
             const payload = {
-              ui: changes.ui, generalSettings: changes.generalSettings, preferences: changes.preferences,
+              ui: changes.ui,
+              generalSettings: changes.generalSettings,
+              preferences: changes.preferences,
+              marketplace: changes.marketplace,
             };
             for (const target of targets) {
               if (target && !target.isDestroyed()) {

@@ -660,6 +660,23 @@ class SettingsCenter {
         if (!options.autoConnect && gb.chatManager.isConnected) gb.chatManager.disconnectMCP();
       }
     }
+    if (changed.marketplace && config.marketplace) {
+      manager.config.marketplace = manager.mergeConfig(manager.config.marketplace, config.marketplace);
+      if (manager.persistedView) {
+        manager.persistedView.marketplace = structuredClone(manager.buildPersistableConfig().marketplace);
+      }
+      const marketplace =
+        gb.pluginManagementUI?.getMarketplace?.() || gb.chatManager?.pluginManager?.marketplace || window.pluginMarketplace;
+      if (marketplace?.loadMarketplaceSources) {
+        marketplace.marketplaceSources.clear();
+        await marketplace.loadMarketplaceSources();
+      }
+      const marketplaceUI = gb.pluginManagementUI?.marketplaceUI || window.pluginMarketplaceUI;
+      if (marketplaceUI?.config?.initialize) {
+        marketplaceUI.config.initialize();
+        marketplaceUI.syncSourceFilterOptions?.();
+      }
+    }
   }
 
   async saveDocumentHost(hostId, modal) {

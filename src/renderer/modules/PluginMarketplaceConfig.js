@@ -68,8 +68,15 @@ class PluginMarketplaceConfig {
   async saveConfig() {
     try {
       if (this.configManager?.setAndSaveImmediate) {
-        await this.configManager.setAndSaveImmediate('marketplace.sources', this.currentConfig.sources);
-        await this.configManager.setAndSaveImmediate('marketplace.settings', this.currentConfig.settings);
+        const savedSources = await this.configManager.setAndSaveImmediate(
+          'marketplace.sources',
+          this.currentConfig.sources
+        );
+        const savedSettings = await this.configManager.setAndSaveImmediate(
+          'marketplace.settings',
+          this.currentConfig.settings
+        );
+        if (!savedSources || !savedSettings) return false;
       } else {
         this.configManager?.set?.('marketplace', this.currentConfig);
       }
@@ -190,6 +197,7 @@ class PluginMarketplaceConfig {
   }
 
   showConfiguration(options = {}) {
+    this.currentConfig = this.loadConfig();
     document.querySelector('.marketplace-config-modal')?.remove();
     const modal = this.createConfigurationModal(options);
     document.body.appendChild(modal);
@@ -445,12 +453,19 @@ class PluginMarketplaceConfig {
         }
       }
       saveBtn.disabled = true;
+      const previousSources = this.currentConfig.sources;
       this.currentConfig.sources = draftSources.map((s, idx) => ({
         ...s,
         url: s.url.replace(/\/+$/, ''),
         priority: idx,
       }));
-      await this.saveConfig();
+      const saved = await this.saveConfig();
+      if (!saved) {
+        this.currentConfig.sources = previousSources;
+        statusLine.textContent = this.copy('Failed to save marketplace sources.');
+        saveBtn.disabled = false;
+        return;
+      }
       dismiss();
       if (typeof onSaved === 'function') await onSaved();
     });

@@ -387,3 +387,59 @@ describe('concurrent genome windows', () => {
     expect(() => chatFileForSender('config', new Map(), {})).toThrow();
   });
 });
+
+describe('marketplace sources persistence', () => {
+  it('does not let stale localStorage overwrite marketplace-settings.json on load and clears fallback after save', async () => {
+    const staleLocal = {
+      sources: [{ id: 'localhost', url: 'http://127.0.0.1:3001/api/v1', priority: 0, enabled: true }],
+    };
+    const diskMarketplace = {
+      sources: [
+        { id: 'localhost', url: 'http://localhost:3001/api/v1', priority: 0, enabled: true },
+        { id: 'lab', url: 'https://plugins.lab.org/api/v1', priority: 1, enabled: true },
+      ],
+    };
+    const storage = memoryStorage({ marketplaceSettings: JSON.stringify(staleLocal) });
+    const savedPayloads = [];
+    const ConfigManager = runInNewContext(`${read('src/renderer/modules/ConfigManager.js')}\nConfigManager`, {
+      window: {
+        configurationCredentials,
+        VERSION_INFO: { fullVersion: '9.9.9' },
+        electronAPI: {
+          loadConfigData: async () => ({
+            success: true,
+            config: { marketplace: diskMarketplace },
+            diagnostics: [],
+          }),
+          saveConfigData: async payload => {
+            savedPayloads.push(payload);
+            return { success: true, credentialsPersisted: true };
+          },
+        },
+      },
+      localStorage: storage,
+      Blob,
+      structuredClone,
+      console: { log() {}, warn() {}, error() {} },
+    });
+
+    const manager = Object.create(ConfigManager.prototype);
+    manager.config = manager.getDefaultConfig();
+    manager.waitForInitialization = async () => {};
+    manager.restoreBlastToolsToStorage = () => {};
+    manager.migrateBlastDatabasesFromLocalStorage = async () => {};
+
+    await manager.loadFromMainConfig();
+    expect(manager.config.marketplace.sources).toEqual(diskMarketplace.sources);
+
+    const updatedSources = [
+      { id: 'localhost', url: 'http://localhost:3002/api/v1', priority: 0, enabled: true },
+    ];
+    const ok = await manager.setAndSaveImmediate('marketplace.sources', updatedSources);
+    expect(ok).toBe(true);
+    expect(savedPayloads).toHaveLength(1);
+    expect(savedPayloads[0].marketplace.sources).toEqual(updatedSources);
+    expect(savedPayloads[0].editedFields.marketplace).toEqual({ sources: true });
+    expect(storage.getItem('marketplaceSettings')).toBeNull();
+  });
+});

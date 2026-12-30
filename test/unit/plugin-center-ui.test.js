@@ -226,4 +226,52 @@ describe('Plugin Center truthful, inert metadata display', () => {
     expect(mount.querySelector('.pm-market-empty')).not.toBeNull();
     expect(mount.querySelector('.pm-market-empty').textContent).toContain('Marketplace server unavailable');
   });
+
+  it('reloads latest sources on showConfiguration, persists edits, and surfaces save failures', async () => {
+    const { default: PluginMarketplaceConfig } = await import(
+      '../../src/renderer/modules/PluginMarketplaceConfig.js'
+    );
+    const store = {
+      marketplace: {
+        sources: [{ id: 'localhost', url: 'http://127.0.0.1:3001/api/v1', priority: 0, enabled: true }],
+        settings: { autoUpdate: false },
+      },
+    };
+    let shouldFailSave = false;
+    const configManager = {
+      get: path => (path === 'marketplace' ? store.marketplace : undefined),
+      setAndSaveImmediate: vi.fn(async (key, value) => {
+        if (shouldFailSave) return false;
+        const prop = key.split('.')[1];
+        store.marketplace[prop] = value;
+        return true;
+      }),
+    };
+    const market = { marketplaceSources: new Map(), syncSourcesToMain: vi.fn().mockResolvedValue() };
+    const cfg = new PluginMarketplaceConfig(configManager, market);
+
+    // Simulate configManager loading newer data from disk after construction
+    store.marketplace.sources = [{ id: 'localhost', url: 'http://localhost:3001/api/v1', priority: 0, enabled: true }];
+
+    const modal = cfg.showConfiguration();
+    const urlInput = modal.querySelector('.pm-source-url-input');
+    expect(urlInput.value).toBe('http://localhost:3001/api/v1');
+
+    // Failed save keeps modal open and shows error
+    shouldFailSave = true;
+    urlInput.value = 'http://localhost:3009/api/v1';
+    urlInput.dispatchEvent(new Event('input'));
+    modal.querySelector('#save-config-btn').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(document.querySelector('.marketplace-config-modal')).not.toBeNull();
+    expect(modal.querySelector('.pm-config-status').textContent).toContain('Failed to save');
+
+    // Successful save persists and dismisses modal
+    shouldFailSave = false;
+    modal.querySelector('#save-config-btn').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(document.querySelector('.marketplace-config-modal')).toBeNull();
+    expect(store.marketplace.sources[0].url).toBe('http://localhost:3009/api/v1');
+    expect(market.syncSourcesToMain).toHaveBeenCalled();
+  });
 });
