@@ -64,8 +64,9 @@ class ProjectCleanupReview {
       !guard?.ok ||
       guard.settings.knowledgeBaseScope === 'global_only' ||
       typeof window.electronAPI?.listLongTermMemories !== 'function'
-    )
+    ) {
       return [];
+    }
     const entries = [];
     const deadline = Date.now() + 10000;
     let page;
@@ -164,8 +165,9 @@ class ProjectCleanupReview {
         const selected = fileIds.map(fileId => {
           const file = files.find(item => item.id === fileId);
           if (!file) throw new Error('A file is missing from the active project.');
-          if (protect && protectedFiles.has(file))
+          if (protect && protectedFiles.has(file)) {
             throw new Error('Cleanup would affect a current or open file: ' + file.name);
+          }
           const artifact = index.get(fileId);
           return {
             name: file.name,

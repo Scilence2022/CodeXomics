@@ -19,24 +19,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
     outputs:
       packaging: ${{ steps.filter.outputs.packaging }}
     steps:
-      - name: Check if packaging-relevant files changed
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Check packaging inputs
         id: filter
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "packaging=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          FILES=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename')
-          if echo "$FILES" | grep -qE '^(package\.json|package-lock\.json|src/main/|src/preload\.js|build/|bin/|scripts/generate-dmg-|scripts/update-version\.js|scripts/generate-tool-registry-manifest\.js|\.github/workflows/ci\.yml)'; then
-            echo "packaging=true" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/ci-changes.cjs packaging >> "$GITHUB_OUTPUT"
           else
-            echo "packaging=false" >> "$GITHUB_OUTPUT"
+            echo "packaging=true" >> "$GITHUB_OUTPUT"
           fi
 
   lint-test:
@@ -53,6 +48,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Use Node.js 22.x for dependency installation
         uses: actions/setup-node@v4
@@ -90,12 +87,16 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
       - name: Test
-        if: github.event_name == 'pull_request' || matrix.node-version != '22.x'
+        if: matrix.node-version != '22.x'
         run: npm test
 
       - name: Test (with coverage)
-        if: github.event_name != 'pull_request' && matrix.node-version == '22.x'
+        if: matrix.node-version == '22.x'
         run: npm run test:coverage
+
+      - name: Summarize changed line coverage
+        if: github.event_name == 'pull_request' && matrix.node-version == '22.x'
+        run: node scripts/ci-changes.cjs coverage >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage report
         if: github.event_name != 'pull_request' && matrix.node-version == '22.x'
@@ -141,3 +142,9 @@ jobs:
       # producing (or signing/publishing) installer artifacts.
       - name: Package (unpacked)
         run: npx electron-builder --linux --dir --publish never
+
+      - name: Verify packaged files and launch with a local fixture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgtk-3-0t64 libnss3 libgbm1 libasound2t64
+          xvfb-run --auto-servernum node scripts/check-packaged-app.cjs dist/linux-unpacked/codexomics
