@@ -355,7 +355,7 @@ class ConfigManager {
       },
       marketplace: {
         sources: [
-          { id: 'localhost', url: 'http://localhost:3001/api/v1', priority: 0, enabled: true },
+          { id: 'localhost', url: 'http://127.0.0.1:3001/api/v1', priority: 0, enabled: true },
           { id: 'official', url: 'https://plugins.genomeexplorer.org/api/v1', priority: 1, enabled: false },
           { id: 'community', url: 'https://community-plugins.genomeexplorer.org/api/v1', priority: 2, enabled: false },
         ],

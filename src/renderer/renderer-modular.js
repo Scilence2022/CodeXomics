@@ -1962,6 +1962,10 @@ class GenomeBrowser {
 
     ipcRenderer.on('show-plugin-marketplace', async () => {
       console.log('🛒 Plugin Marketplace requested from main menu');
+      if (window.settingsCenter) {
+        window.settingsCenter.open('tools.plugins', { tab: 'marketplace' });
+        return;
+      }
       const pluginManagementUI = await this.initializePluginManagementUI();
       if (pluginManagementUI) {
         pluginManagementUI.openPluginMarketplace();

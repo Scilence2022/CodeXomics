@@ -34,6 +34,7 @@
     <link rel="stylesheet" href="css/chatbox-markdown.css" />
     <link rel="stylesheet" href="css/llm-config.css" />
     <link rel="stylesheet" href="css/skills.css" />
+    <link rel="stylesheet" href="css/plugin-center.css" />
     <link rel="stylesheet" href="css/action-reference.css" />
     <link rel="stylesheet" href="css/settings-center.css" />
     <link rel="stylesheet" href="css/advanced-search.css" />
@@ -6056,9 +6057,13 @@ Supported formats:
                 <i class="fas fa-check-circle"></i>
                 Installed & Registered Plugins
               </button>
+              <button class="tab-btn" data-tab="marketplace" data-i18n-copy>
+                <i class="fas fa-store"></i>
+                Marketplace
+              </button>
               <button class="tab-btn" data-tab="available" data-i18n-copy>
-                <i class="fas fa-plus-circle"></i>
-                Available Plugins
+                <i class="fas fa-folder-plus"></i>
+                Local Import
               </button>
               <button class="tab-btn" data-tab="settings" data-i18n-copy>
                 <i class="fas fa-cog"></i>
@@ -6085,6 +6090,11 @@ Supported formats:
                 <h4 data-i18n-copy><i class="fas fa-toolbox"></i> Utility and other plugin records</h4>
                 <div id="utilityPluginsList" class="plugins-list"></div>
               </div>
+            </div>
+
+            <!-- Marketplace Tab (Integrated Plugin Catalog) -->
+            <div id="marketplace-plugins-tab" class="tab-content">
+              <div id="pluginMarketplaceMount" class="pm-market-shell"></div>
             </div>
 
             <!-- Available Plugins Tab -->
