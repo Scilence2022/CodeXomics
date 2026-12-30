@@ -9,9 +9,11 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
     ...(process.platform === 'darwin'
       ? [
           {
+            id: 'app',
             label: 'CodeXomics',
             submenu: [
               {
+                id: 'about-tool',
                 label: `About ${toolName}`,
                 click: () => {
                   toolWindow.webContents.send('tool-menu-action', 'about', toolName);
@@ -19,6 +21,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
               },
               { type: 'separator' },
               {
+                id: 'preferences',
                 label: 'Preferences',
                 accelerator: 'Cmd+,',
                 click: () => {
@@ -53,6 +56,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
         ]
       : []),
     {
+      id: 'file',
       label: 'File',
       submenu: [
         {
@@ -66,7 +70,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
           label: 'Open Data File',
           accelerator: 'CmdOrCtrl+O',
           click: async () => {
-            const result = await dialog.showOpenDialog(toolWindow, {
+            const result = await dialog.showOpenDialog(toolWindow.getNativeWindow?.() || toolWindow, {
               properties: ['openFile'],
               filters: [
                 { name: 'Text Files', extensions: ['txt', 'tsv', 'csv'] },
@@ -102,6 +106,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
         ...(process.platform !== 'darwin'
           ? [
               {
+                id: 'exit',
                 label: 'Exit',
                 accelerator: 'Ctrl+Q',
                 click: () => {
@@ -111,6 +116,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
             ]
           : [
               {
+                id: 'close-tab',
                 label: 'Close Window',
                 accelerator: 'Cmd+W',
                 click: () => {
@@ -121,6 +127,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
       ],
     },
     {
+      id: 'edit',
       label: 'Edit',
       submenu: [
         {
@@ -178,6 +185,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
       ],
     },
     {
+      id: 'view',
       label: 'View',
       submenu: [
         { role: 'reload' },
@@ -207,6 +215,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
       ],
     },
     {
+      id: 'analysis',
       label: 'Analysis',
       submenu: [
         {
@@ -241,11 +250,13 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
       ],
     },
     {
+      id: 'options',
       label: 'Options',
       submenu: [
         ...(process.platform !== 'darwin'
           ? [
               {
+                id: 'preferences',
                 label: 'Preferences',
                 accelerator: 'Ctrl+,',
                 click: () => {
@@ -277,6 +288,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
       ],
     },
     {
+      id: 'window',
       label: 'Window',
       submenu: [
         {
@@ -293,6 +305,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
         },
         { type: 'separator' },
         {
+          id: 'back-to-main',
           label: 'Return to Main Window',
           accelerator: 'CmdOrCtrl+Shift+M',
           click: () => {
@@ -306,11 +319,13 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
       ],
     },
     {
+      id: 'help',
       label: 'Help',
       submenu: [
         ...(process.platform !== 'darwin'
           ? [
               {
+                id: 'about-tool',
                 label: `About ${toolName}`,
                 click: () => {
                   toolWindow.webContents.send('tool-menu-action', 'about', toolName);
@@ -320,6 +335,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
             ]
           : []),
         {
+          id: 'user-guide',
           label: 'User Guide',
           accelerator: 'F1',
           click: () => {
@@ -340,6 +356,7 @@ function buildToolWindowMenuTemplate(toolWindow, toolName, deps, executeFocusedW
         },
         { type: 'separator' },
         {
+          id: 'report-issue',
           label: 'Report Issue',
           click: () => {
             require('electron').shell.openExternal('https://github.com/Scilence2022/CodeXomics/issues');

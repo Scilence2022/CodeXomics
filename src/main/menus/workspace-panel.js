@@ -32,11 +32,11 @@ function buildWorkspacePanelMenuTemplate(doc, kind) {
   };
   const focusSource = () => {
     const source = doc.source;
-    if (source && !source.isDestroyed()) source.focus();
+    if (source?.focus && !source.isDestroyed()) source.focus();
   };
 
   const viewSubmenu =
-    kind === 'citation'
+    kind === 'citation' || kind === 'research'
       ? [
           {
             label: 'Back',
@@ -106,21 +106,29 @@ function buildWorkspacePanelMenuTemplate(doc, kind) {
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { role: 'editMenu' },
     {
+      id: 'view',
       label: 'View',
       submenu: viewSubmenu,
     },
     ...(kind === 'actions'
       ? [
           {
+            id: 'actions',
             label: 'Molecular Actions',
             submenu: buildActionsSubmenu(doc),
           },
         ]
       : []),
     {
+      id: 'window',
       label: 'Window',
       submenu: [
-        { label: 'Back to Main Window', click: focusSource },
+        {
+          id: 'back-to-main',
+          label: 'Back to Main Window',
+          enabled: !!doc.source?.focus && !doc.source.isDestroyed(),
+          click: focusSource,
+        },
         { label: 'Close', accelerator: 'CmdOrCtrl+W', click: () => doc.close() },
         { type: 'separator' },
         { role: 'minimize' },

@@ -10,18 +10,23 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
     return [
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
       {
+        id: 'research',
         label: 'Deep Gene Research',
         submenu: [
           { label: 'Refresh Page', accelerator: 'CmdOrCtrl+R', click: () => page.reload() },
-          { label: 'Back to Main Window', click: () => {
-            const source = deepGeneResearchWindow.source;
-            if (!source.isDestroyed()) source.focus();
-          } },
-          { label: 'Close', accelerator: 'CmdOrCtrl+W', click: () => deepGeneResearchWindow.close() },
+          {
+            label: 'Back to Main Window',
+            click: () => {
+              const source = deepGeneResearchWindow.source;
+              if (!source.isDestroyed()) source.focus();
+            },
+          },
+          { id: 'close-tab', label: 'Close', accelerator: 'CmdOrCtrl+W', click: () => deepGeneResearchWindow.close() },
         ],
       },
       { role: 'editMenu' },
       {
+        id: 'view',
         label: 'View',
         submenu: [
           { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: () => zoom(1) },
@@ -36,9 +41,11 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
     ...(process.platform === 'darwin'
       ? [
           {
+            id: 'app',
             label: 'CodeXomics',
             submenu: [
               {
+                id: 'about-tool',
                 label: 'About Deep Gene Research',
                 click: () => {
                   deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'about');
@@ -46,6 +53,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
               },
               { type: 'separator' },
               {
+                id: 'preferences',
                 label: 'Preferences',
                 accelerator: 'Cmd+,',
                 click: () => {
@@ -80,6 +88,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
         ]
       : []),
     {
+      id: 'file',
       label: 'File',
       submenu: [
         {
@@ -115,6 +124,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
         ...(process.platform !== 'darwin'
           ? [
               {
+                id: 'exit',
                 label: 'Exit',
                 accelerator: 'Ctrl+Q',
                 click: () => {
@@ -124,6 +134,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
             ]
           : [
               {
+                id: 'close-tab',
                 label: 'Close Window',
                 accelerator: 'Cmd+W',
                 click: () => {
@@ -134,6 +145,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
       ],
     },
     {
+      id: 'edit',
       label: 'Edit',
       submenu: [
         {
@@ -191,6 +203,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
       ],
     },
     {
+      id: 'view',
       label: 'View',
       submenu: [
         {
@@ -238,6 +251,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
         },
         { type: 'separator' },
         {
+          id: 'fullscreen',
           label: 'Toggle Fullscreen',
           accelerator: 'F11',
           click: () => {
@@ -247,6 +261,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
       ],
     },
     {
+      id: 'tools',
       label: 'Tools',
       submenu: [
         {
@@ -272,11 +287,13 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
       ],
     },
     {
+      id: 'help',
       label: 'Help',
       submenu: [
         ...(process.platform !== 'darwin'
           ? [
               {
+                id: 'about-tool',
                 label: 'About Deep Gene Research',
                 click: () => {
                   deepGeneResearchWindow.webContents.send('deep-gene-research-menu-action', 'about');
@@ -286,6 +303,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
             ]
           : []),
         {
+          id: 'user-guide',
           label: 'User Guide',
           accelerator: 'F1',
           click: () => {
@@ -306,6 +324,7 @@ function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps, execute
         },
         { type: 'separator' },
         {
+          id: 'report-issue',
           label: 'Report Issue',
           click: () => {
             require('electron').shell.openExternal('https://github.com/Scilence2022/CodeXomics/issues');

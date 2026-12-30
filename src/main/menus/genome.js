@@ -81,9 +81,11 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
         ]
       : []),
     {
+      id: 'project',
       label: 'Project',
       submenu: [
         {
+          id: 'new-project',
           label: 'New Project',
           accelerator: 'CmdOrCtrl+N',
           click: () => runProjectMenuAction('createNewProject'),
@@ -103,6 +105,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
         },
         { type: 'separator' },
         {
+          id: 'open-project',
           label: 'Open Project',
           accelerator: 'CmdOrCtrl+Shift+O',
           click: async () => {
@@ -125,18 +128,16 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
           },
         },
         {
+          id: 'save-project',
           label: 'Save Project',
           accelerator: 'CmdOrCtrl+S',
-          click: () => {
-            deps.sendToCurrentMainWindow('save-current-project');
-          },
+          click: () => runProjectMenuAction('saveCurrentProject'),
         },
         {
+          id: 'save-project-as',
           label: 'Save Project As...',
           accelerator: 'CmdOrCtrl+Shift+S',
-          click: () => {
-            deps.sendToCurrentMainWindow('save-project-as');
-          },
+          click: () => runProjectMenuAction('saveProjectAs'),
         },
         { type: 'separator' },
         {
@@ -148,6 +149,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
           ? [
               { type: 'separator' },
               {
+                id: 'exit',
                 label: 'Exit',
                 accelerator: 'Ctrl+Q',
                 click: () => {
@@ -159,6 +161,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
       ],
     },
     {
+      id: 'file',
       label: 'File',
       submenu: [
         {
@@ -173,6 +176,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
         },
         { type: 'separator' },
         {
+          id: 'load-file',
           label: 'Load File',
           submenu: [
             {
@@ -248,6 +252,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
           ],
         },
         {
+          id: 'export-as',
           label: 'Export As',
           submenu: [
             {
@@ -338,6 +343,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
       ],
     },
     {
+      id: 'edit',
       label: 'Search && Edit',
       submenu: [
         {
@@ -393,9 +399,11 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
       ],
     },
     {
+      id: 'view',
       label: 'View',
       submenu: [
         {
+          id: 'command-palette',
           label: 'Command Palette…',
           accelerator: 'CmdOrCtrl+K',
           click: () => {
@@ -410,6 +418,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
           click: () => executeGenomeViewCommand('forceReload'),
         },
         {
+          id: 'actions-diagnostics',
           label: 'Actions Diagnostics…',
           click: () => deps.sendToCurrentMainWindow('open-action-reference', 'diagnostics'),
         },
@@ -477,6 +486,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
         },
         { type: 'separator' },
         {
+          id: 'resource-manager',
           label: 'Resource Manager',
           accelerator: 'CmdOrCtrl+Alt+U',
           click: () => {
@@ -486,6 +496,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
       ],
     },
     {
+      id: 'sequence-editing',
       label: 'Sequence Editing',
       submenu: [
         {
@@ -573,8 +584,9 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
         },
       ],
     },
-    { label: 'Molecular Actions', submenu: buildActionReferenceMenu(deps) },
+    { id: 'actions', label: 'Molecular Actions', submenu: buildActionReferenceMenu(deps) },
     {
+      id: 'tools',
       label: 'Tools',
       submenu: [
         {
@@ -709,6 +721,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
       ],
     },
     {
+      id: 'options',
       label: 'Options',
       submenu: [
         {
@@ -761,6 +774,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
       ],
     },
     {
+      id: 'window',
       label: 'Window',
       submenu: [
         {
@@ -769,6 +783,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
           role: 'minimize',
         },
         {
+          id: 'close-tab',
           label: 'Close Window Tab',
           accelerator: 'CmdOrCtrl+W',
           click: closeFocusedGenomeTabOrWindow,
@@ -839,6 +854,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
       ],
     },
     {
+      id: 'help',
       label: 'Help',
       submenu: [
         ...(process.platform !== 'darwin'

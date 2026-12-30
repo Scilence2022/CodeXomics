@@ -9,6 +9,7 @@ function buildCircosPlotterMenuTemplate(circosWindow) {
   const template = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     {
+      id: 'file',
       label: 'File',
       submenu: [
         action('Clear Plot', 'clear-plot', 'CmdOrCtrl+N'),
@@ -19,11 +20,12 @@ function buildCircosPlotterMenuTemplate(circosWindow) {
         action('Export SVG…', 'export-svg'),
         action('Export PNG…', 'export-png'),
         { type: 'separator' },
-        { label: 'Close', accelerator: 'CmdOrCtrl+W', click: () => circosWindow.close() },
+        { id: 'close-tab', label: 'Close', accelerator: 'CmdOrCtrl+W', click: () => circosWindow.close() },
       ],
     },
     { role: 'editMenu' },
     {
+      id: 'view',
       label: 'View',
       submenu: [
         action('Zoom In', 'zoom-in', 'CmdOrCtrl+Plus'),
@@ -38,7 +40,7 @@ function buildCircosPlotterMenuTemplate(circosWindow) {
         action('Refresh', 'refresh', 'F5'),
       ],
     },
-    { label: 'Help', submenu: [action('Circular Genome Plotter Help', 'help')] },
+    { id: 'help', label: 'Help', submenu: [action('Circular Genome Plotter Help', 'help')] },
   ];
   return template;
 }

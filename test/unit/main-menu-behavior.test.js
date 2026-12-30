@@ -38,7 +38,7 @@ function harness(platform = 'darwin', savedProjects = {}) {
     paste: vi.fn(),
     send: vi.fn(),
   };
-  const handle = { windowId: 'genome-2', webContents: contents, isDestroyed: () => false };
+  const handle = { windowId: 'genome-2', webContents: contents, isDestroyed: () => false, focus: vi.fn() };
   const host = { isDestroyed: () => false, webContents: { reload: vi.fn() } };
   const dialog = {
     showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })),
@@ -60,6 +60,8 @@ function harness(platform = 'darwin', savedProjects = {}) {
   for (const name of [
     'createWindow',
     'createProjectManagerWindow',
+    'createProtocolManagerWindow',
+    'createSkillsManagerWindow',
     'createCircosWindow',
     'createDeepGeneResearchWindow',
     'createChopchopWindow',
@@ -148,8 +150,214 @@ function flatten(items) {
   return items.flatMap(item => [item, ...flatten(item.submenu?.items || item.submenu || [])]);
 }
 
+function expectUniqueShortcuts(h, platform) {
+  const seen = new Map();
+  for (const item of h.items().filter(item => item.accelerator)) {
+    const key = item.accelerator
+      .toLowerCase()
+      .replace('cmdorctrl', platform === 'darwin' ? 'cmd' : 'ctrl')
+      .replace('command', 'cmd')
+      .split('+')
+      .sort()
+      .join('+');
+    expect(seen.get(key), `${item.label} conflicts with ${seen.get(key)}`).toBeUndefined();
+    seen.set(key, item.label);
+  }
+}
+
+function openDocument(h, kind) {
+  const doc = {
+    kind,
+    source: h.dependencies.mainWindow,
+    close: vi.fn(),
+    webContents: {
+      isDestroyed: () => false,
+      send: vi.fn(),
+      reload: vi.fn(),
+      getZoomLevel: () => 1,
+      setZoomLevel: vi.fn(),
+      toggleDevTools: vi.fn(),
+    },
+  };
+  if (kind === 'project') {
+    doc.__codexomicsProjectManager = true;
+    doc.menu = h.builder.createProjectManagerMenu(doc);
+  } else if (kind === 'circos') {
+    doc.menu = h.builder.createCircosPlotterMenu(doc);
+  }
+  h.host.__activeDocument = doc;
+  h.builder.createMenu();
+  return doc;
+}
+
 for (const platform of ['darwin', 'win32', 'linux']) {
   describe(`Main menu behavior (${platform})`, () => {
+    it('shares workspace commands and targets the active tab for zoom and close', () => {
+      const h = harness(platform);
+      for (const kind of [
+        'markdown',
+        'text',
+        'json',
+        'table',
+        'svg',
+        'image',
+        'settings',
+        'knowledge',
+        'protocol',
+        'skills',
+        'enzymes',
+        'markers',
+        'protein',
+        'gel',
+        'actions',
+        'citation',
+        'research',
+        'viewer',
+      ]) {
+        const doc = openDocument(h, kind);
+        expect(h.host.__codexomicsPopupMenu).toBe(h.menus.getApplicationMenu());
+        expect(doc.menu).toBe(h.menus.getApplicationMenu());
+        for (const label of [
+          'Project',
+          'File',
+          'View',
+          'Tools',
+          'Options',
+          'Plugins',
+          'Window',
+          'Help',
+          'Molecular Actions',
+        ]) {
+          expect(
+            doc.menu.items.filter(item => item.label === label),
+            kind + ' ' + label
+          ).toHaveLength(1);
+        }
+        expect(h.find('Command Palette…')).toBeDefined();
+        expect(h.find('Window Layout')).toBeDefined();
+        expect(h.find('New Window')).toBeDefined();
+        expect(h.find('Sequence Editing')).toBeUndefined();
+        expect(h.find('Search Sequence')).toBeUndefined();
+        expect(h.find('Export As')).toBeUndefined();
+        expect(h.find('Load File')).toBeUndefined();
+        expectUniqueShortcuts(h, platform);
+        h.find('Model Providers…').click();
+        expect(h.send).toHaveBeenLastCalledWith('open-settings', 'ai.providers');
+        h.find('Protocol Manager').click();
+        expect(h.dependencies.createProtocolManagerWindow).toHaveBeenCalled();
+        h.find('Zoom In').click();
+        expect(doc.webContents.setZoomLevel).toHaveBeenCalledWith(1.5);
+        if (kind === 'citation' || kind === 'research') {
+          expect(h.find('Back')).toBeDefined();
+          expect(h.find('Toggle Developer Tools')).toBeUndefined();
+          h.find('Reload').click();
+          expect(doc.webContents.reload).toHaveBeenCalledOnce();
+        }
+        if (kind === 'settings' || kind === 'knowledge') {
+          expect(h.find('Save Project').accelerator).toBeUndefined();
+          expect(h.find('Save Project As...').accelerator).toBeUndefined();
+        }
+        if (kind === 'knowledge') expect(h.find('New Project').accelerator).toBeUndefined();
+        h.find('Close Window Tab').click();
+        expect(doc.close).toHaveBeenCalledOnce();
+        expect(doc.webContents.send).not.toHaveBeenCalled();
+      }
+      expect(h.dependencies.closeWindowTab).not.toHaveBeenCalled();
+      expect(h.contents.setZoomLevel).not.toHaveBeenCalled();
+      expect(h.contents.reload).not.toHaveBeenCalled();
+    });
+
+    it('preserves local commands, state and shortcut ownership across project, plot and genome switches', () => {
+      const h = harness(platform);
+      const project = openDocument(h, 'project');
+      expectUniqueShortcuts(h, platform);
+      expect(h.find('Save Project').enabled).toBe(false);
+      expect(h.find('Project Manager').accelerator).toBeUndefined();
+      expect(h.find('Project Properties').accelerator).toBe('CmdOrCtrl+Shift+P');
+      expect(h.find('Deep Gene Research').accelerator).toBeUndefined();
+      expect(h.find('Close Project').accelerator).toBe('CmdOrCtrl+Shift+W');
+      expect(h.find('Preferences...').accelerator).toBeUndefined();
+      expect(h.find('Settings…').accelerator).toBe(platform === 'darwin' ? 'Cmd+,' : 'Ctrl+,');
+      expect(h.find('Download')).toBeDefined();
+      expect(h.items().filter(item => item.label === 'Download BLAST+ Tools')).toHaveLength(1);
+      expect(h.items().filter(item => item.id === 'recent-projects')).toHaveLength(1);
+      const plot = openDocument(h, 'circos');
+      expectUniqueShortcuts(h, platform);
+      expect(h.find('Save Project').accelerator).toBeUndefined();
+      expect(h.find('Open File').accelerator).toBeUndefined();
+      expect(h.find('Save Plot Data (JSON)…').accelerator).toBe('CmdOrCtrl+S');
+      h.find('Zoom In').click();
+      expect(plot.webContents.send).toHaveBeenCalledWith('circos-menu-action', 'zoom-in');
+      h.find('Close Window Tab').click();
+      expect(plot.close).toHaveBeenCalledOnce();
+      h.builder.updateProjectManagerMenuState(project, { hasProject: true, hasSelection: true, viewMode: 'list' });
+      h.builder.updateRecentProjectsMenu([{ id: 'x', name: 'A & B' }]);
+      h.host.__activeDocument = project;
+      h.builder.createMenu();
+      expect(h.find('Save Project').enabled).toBe(true);
+      expect(h.find('Batch Delete').enabled).toBe(true);
+      expect(h.find('List View').checked).toBe(true);
+      h.find('Save Project').click();
+      expect(project.webContents.send).toHaveBeenCalledWith('menu-save-project');
+      h.find('A && B').click({}, h.host);
+      expect(project.webContents.send).toHaveBeenCalledWith('project-manager-action', {
+        action: 'selectProject',
+        projectId: 'x',
+      });
+      h.host.__activeDocument = null;
+      h.builder.createMenu();
+      expect(h.find('Sequence Editing')).toBeDefined();
+      expect(h.find('Save Project').accelerator).toBe('CmdOrCtrl+S');
+      expect(h.find('Project Properties')).toBeUndefined();
+      expect(h.find('Clear Plot')).toBeUndefined();
+    });
+
+    it('prepares a background popup without replacing the active menu', () => {
+      const h = harness(platform);
+      const current = openDocument(h, 'circos').menu;
+      const background = { __activeDocument: { kind: 'markdown', source: { windowId: null } } };
+      h.builder.createMenu(background, { activate: false });
+      const popup = background.__codexomicsPopupMenu;
+      expect(popup).toBe(background.__activeDocument.menu);
+      expect(popup.getMenuItemById('back-to-main').enabled).toBe(false);
+      expect(popup.getMenuItemById('tools')).toBeDefined();
+      expect(h.menus.getApplicationMenu()).toBe(current);
+    });
+
+    it('reveals the selected genome for file overlays opened from a document', async () => {
+      const h = harness(platform);
+      const viewer = openDocument(h, 'table');
+      h.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: ['/tmp/track.bed'] });
+      await h.find('Open File').click();
+      expect(h.dialog.showOpenDialog.mock.calls[0][0]).toBe(h.host);
+      expect(viewer.source.focus).toHaveBeenCalledOnce();
+      expect(h.contents.send).toHaveBeenCalledWith('file-opened', '/tmp/track.bed');
+      expect(viewer.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('rebuilds localized tab menus with fresh custom tools and untranslated project names', () => {
+      const h = harness(platform);
+      const doc = openDocument(h, 'circos');
+      const custom = { label: 'Tools', click: vi.fn() };
+      h.builder.updateRecentProjectsMenu([{ id: '1', name: 'File' }]);
+      h.builder.setMenuDependencies({
+        getCustomExternalToolsMenuItems: () => [custom],
+        i18n: {
+          DEFAULT_LANGUAGE: 'en',
+          getCurrentLanguage: () => 'zh-CN',
+          isReady: () => true,
+          t: key => (key === 'menu:genomeLabels' ? { Tools: '工具', File: '文件', 'Clear Plot': '清除图形' } : key),
+          interfaceCopy: label => label,
+        },
+      });
+      h.builder.refreshActiveMenu();
+      expect(h.host.__codexomicsPopupMenu).toBe(doc.menu);
+      expect(doc.menu).toBe(h.menus.getApplicationMenu());
+      expect(h.find('工具').submenu.items.find(item => item.label === 'Tools').click).toBe(custom.click);
+      expect(h.find('文件').submenu.items.some(item => item.label === '清除图形')).toBe(true);
+      expect(doc.menu.getMenuItemById('recent-projects').submenu.items[0].label).toBe('File');
+    });
+
     it('keeps existing menu items connected to updated window callbacks', () => {
       const h = harness(platform);
       const item = h.find('New Window');
@@ -177,19 +385,7 @@ for (const platform of ['darwin', 'win32', 'linux']) {
     });
 
     it('has unique accelerators, including native role shortcuts', () => {
-      const h = harness(platform);
-      const seen = new Map();
-      for (const item of h.items().filter(item => item.enabled !== false && item.accelerator)) {
-        const key = item.accelerator
-          .toLowerCase()
-          .replace('cmdorctrl', platform === 'darwin' ? 'cmd' : 'ctrl')
-          .replace('command', 'cmd')
-          .split('+')
-          .sort()
-          .join('+');
-        expect(seen.get(key), `${item.label} conflicts with ${seen.get(key)}`).toBeUndefined();
-        seen.set(key, item.label);
-      }
+      expectUniqueShortcuts(harness(platform), platform);
     });
 
     it('opens one canonical Settings window with the expected Options shortcuts', () => {
@@ -413,11 +609,22 @@ for (const platform of ['darwin', 'win32', 'linux']) {
       expect(labels.indexOf('Plasmid File...')).toBe(labels.indexOf('Genome File...') + 1);
     });
 
-    it('routes project creation and loading through the readiness-aware dispatcher', async () => {
+    it('routes project creation, saving and loading through the readiness-aware dispatcher', async () => {
       const h = harness(platform);
       await h.find('New Project').click();
       expect(h.dispatch).toHaveBeenCalledWith(h.dependencies.createProjectManagerWindow, {
         action: 'createNewProject',
+        filePath: undefined,
+      });
+      openDocument(h, 'markdown');
+      await h.find('Save Project').click();
+      expect(h.dispatch).toHaveBeenLastCalledWith(h.dependencies.createProjectManagerWindow, {
+        action: 'saveCurrentProject',
+        filePath: undefined,
+      });
+      await h.find('Save Project As...').click();
+      expect(h.dispatch).toHaveBeenLastCalledWith(h.dependencies.createProjectManagerWindow, {
+        action: 'saveProjectAs',
         filePath: undefined,
       });
       h.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: ['/tmp/a.prj.GAI'] });

@@ -374,7 +374,7 @@ function publishDocuments(workspace, { navigationOnly = false } = {}) {
   workspace.window.webContents.send('document-tabs-updated', [...workspace.documents].map(([id, doc]) => ({
     index: workspace.stripOrder.indexOf(id),
     id, title: doc.title, kind: doc.kind, isActive: workspace.activeDocumentId === id,
-    detached: !workspace.viewIds.length, hasMenu: !!doc.menu,
+    detached: !workspace.viewIds.length, hasMenu: !!(doc.menu || workspace.restoreMenu),
     ...(workspace.activeDocumentId === id && doc.readerState && !doc.isDestroyed() ? { reader: doc.readerState() } : {}),
     sourceAvailable: viewHandles.get(doc.source.windowId) === doc.source,
   })));
@@ -385,13 +385,11 @@ function updateDocumentMenu(workspace) {
   const host = workspace.window;
   host.__activeDocument = doc || null;
   host.__codexomicsPopupMenu = doc?.menu || null;
-  if (!host.isFocused()) return;
-  if (!doc || doc.kind === 'settings') {
-    workspace.restoreMenu?.();
-  } else if (Menu) {
-    const minimal = process.platform === 'darwin' ? [{ role: 'appMenu' }, { role: 'editMenu' }] : [];
-    Menu.setApplicationMenu(doc.menu || Menu.buildFromTemplate(minimal));
-  }
+  // Recompose on activation so a background tab picks up language, recent
+  // projects and custom tools changed while another tab was in front.
+  const activate = host.isFocused();
+  if (workspace.restoreMenu && (doc || activate)) workspace.restoreMenu(host, { activate });
+  else if (activate && doc?.menu) Menu.setApplicationMenu(doc.menu);
 }
 
 function selectDocument(workspace, id) {
@@ -582,7 +580,10 @@ function createDocument(source, view, title, kind, restoreMenu) {
     loadURL: url => contents.loadURL(url),
     setMenu(menu) {
       doc.menu = menu;
-      if (doc.isVisible()) updateDocumentMenu(doc.workspace);
+      if (doc.isVisible()) {
+        doc.workspace.window.__codexomicsPopupMenu = menu;
+        if (doc.isFocused()) Menu.setApplicationMenu(menu);
+      }
       publishDocuments(doc.workspace);
     },
   });
@@ -611,6 +612,9 @@ function createDocument(source, view, title, kind, restoreMenu) {
     if (key === 'w' && !input.shift) {
       event.preventDefault();
       doc.close();
+    } else if (kind === 'circos') {
+      // Plot zoom is a chart operation. The plot menu owns these shortcuts.
+      return;
     } else if (key === '=' || key === '+') {
       event.preventDefault();
       contents.setZoomLevel(Math.min(5, contents.getZoomLevel() + 0.5));
@@ -864,7 +868,7 @@ async function openSettingsDocument(sender, request) {
 
 function getToolDocuments() {
   return [...workspaces.values()].flatMap(workspace => [...workspace.documents.values()])
-    .filter(doc => !doc.isDestroyed() && ['project', 'circos', 'knowledge', 'protocol'].includes(doc.kind));
+    .filter(doc => !doc.isDestroyed() && ['project', 'circos', 'knowledge', 'protocol', 'skills'].includes(doc.kind));
 }
 
 
@@ -2557,6 +2561,7 @@ function addHandleToWorkspace(handle, workspace, { activate = true, replacementW
   }
 
   if (source) {
+    workspace.restoreMenu ??= source.restoreMenu;
     source.viewIds = source.viewIds.filter(id => id !== handle.windowId);
     if (source.documents.size) publishDocuments(source);
     if (source.activeViewId === handle.windowId) {

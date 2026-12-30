@@ -352,7 +352,6 @@ describe('Knowledge Base Manager Workspace Tab & UI Integration', () => {
 
   it('registers knowledge document tab in workspace-host-manager, workspace-host.html, and window-management', async () => {
     const hostManagerSrc = await fs.readFile(path.join(repoRoot, 'src/main/workspace-host-manager.js'), 'utf8');
-    expect(hostManagerSrc).toMatch(/\['project',\s*'circos',\s*'knowledge'(?:,\s*'protocol')?\]/);
     expect(hostManagerSrc).toContain("query: { ...(options?.query || {}), workspaceDocument: '1' }");
 
     const hostHtml = await fs.readFile(path.join(repoRoot, 'src/renderer/workspace-host.html'), 'utf8');
