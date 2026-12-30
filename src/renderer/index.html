@@ -122,7 +122,13 @@
               title="Advanced Search (Ctrl+Shift+F)"
               data-i18n-title="common:workspace.advancedSearch"
             >
-              <i class="fas fa-binoculars" aria-hidden="true"></i>
+              <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="6.25" cy="13.5" r="2.75" />
+                <circle cx="13.75" cy="13.5" r="2.75" />
+                <path d="M3.65 12.5 5.4 5.5a1.25 1.25 0 0 1 1.2-.95h1.15a.75.75 0 0 1 .75.75V12" />
+                <path d="M16.35 12.5 14.6 5.5a1.25 1.25 0 0 0-1.2-.95h-1.15a.75.75 0 0 0-.75.75V12" />
+                <path d="M8.5 8.75h3" />
+              </svg>
               <span data-i18n="common:workspace.advanced">Advanced</span>
             </button>
           </div>
@@ -404,7 +410,9 @@
             data-i18n-tooltip="common:workspace.start"
             data-i18n-aria-label="common:workspace.start"
           >
-            <i class="fas fa-fast-backward" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M4.75 5.25v9.5M11 5.75 7 10l4 4.25M15.25 5.75 11.25 10l4 4.25" />
+            </svg>
           </button>
           <button
             id="pagePrevBtn"
@@ -414,7 +422,9 @@
             data-i18n-tooltip="common:workspace.prevLong"
             data-i18n-aria-label="common:workspace.previous"
           >
-            <i class="fas fa-chevron-left" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M12.25 5.25 7.5 10l4.75 4.75" />
+            </svg>
           </button>
           <button
             id="pageNextBtn"
@@ -424,7 +434,9 @@
             data-i18n-tooltip="common:workspace.nextLong"
             data-i18n-aria-label="common:workspace.next"
           >
-            <i class="fas fa-chevron-right" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M7.75 5.25 12.5 10l-4.75 4.75" />
+            </svg>
           </button>
           <button
             id="goToEndBtn"
@@ -434,7 +446,9 @@
             data-i18n-tooltip="common:workspace.end"
             data-i18n-aria-label="common:workspace.end"
           >
-            <i class="fas fa-fast-forward" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M15.25 5.25v9.5M9 5.75 13 10l-4 4.25M4.75 5.75 8.75 10l-4 4.25" />
+            </svg>
           </button>
         </div>
         <div data-control="zoom" class="toolbar-section toolbar-zoom-section">
@@ -447,7 +461,10 @@
             data-i18n-tooltip="common:workspace.zoomIn"
             data-i18n-aria-label="common:workspace.zoomIn"
           >
-            <i class="fas fa-search-plus" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="9.1" cy="9.1" r="5.5" />
+              <path d="M13.15 13.15 16.75 16.75M9.1 6.75v4.7M6.75 9.1h4.7" />
+            </svg>
           </button>
           <button
             id="zoomOutBtn"
@@ -457,7 +474,10 @@
             data-i18n-tooltip="common:workspace.zoomOut"
             data-i18n-aria-label="common:workspace.zoomOut"
           >
-            <i class="fas fa-search-minus" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="9.1" cy="9.1" r="5.5" />
+              <path d="M13.15 13.15 16.75 16.75M6.75 9.1h4.7" />
+            </svg>
           </button>
           <button
             id="resetZoomBtn"
@@ -467,7 +487,11 @@
             data-i18n-tooltip="common:workspace.resetZoom"
             data-i18n-aria-label="common:workspace.resetZoom"
           >
-            <i class="fas fa-crosshairs" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="5.25" />
+              <path d="M10 2.5v2.25M10 15.25v2.25M2.5 10h2.25M15.25 10h2.25" />
+              <circle class="icon-dot" cx="10" cy="10" r="1.15" />
+            </svg>
           </button>
         </div>
 
@@ -480,7 +504,12 @@
             aria-label="Show only toolbar icons"
             aria-pressed="false"
           >
-            <i class="fas fa-table-cells-large" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1.15" />
+              <rect x="11" y="3.5" width="5.5" height="5.5" rx="1.15" />
+              <rect x="3.5" y="11" width="5.5" height="5.5" rx="1.15" />
+              <rect x="11" y="11" width="5.5" height="5.5" rx="1.15" />
+            </svg>
           </button>
         </div>
 
@@ -493,7 +522,10 @@
             data-i18n-tooltip="common:workspace.openSequenceEditing"
             data-i18n-aria-label="common:workspace.sequenceEditing"
           >
-            <i class="fas fa-pen-to-square" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10.25 4.25H5.5a2 2 0 0 0-2 2v8.25a2 2 0 0 0 2 2h8.25a2 2 0 0 0 2-2V9.75" />
+              <path d="M14.35 3.35a1.56 1.56 0 0 1 2.2 2.2l-6.3 6.3-2.85.65.65-2.85 6.3-6.3Z" />
+            </svg>
             <span data-i18n="common:workspace.sequenceEditing">Sequence Editing</span>
           </button>
           <div
@@ -739,7 +771,11 @@
             data-i18n-tooltip="common:workspace.chooseTracks"
             data-i18n-aria-label="common:workspace.tracks"
           >
-            <i class="fas fa-layer-group" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10 3.5 3.25 6.85 10 10.2 16.75 6.85 10 3.5Z" />
+              <path d="M3.25 10.15 10 13.5l6.75-3.35" />
+              <path d="M3.25 13.4 10 16.75l6.75-3.35" />
+            </svg>
             <span data-i18n="common:workspace.tracks">Tracks</span>
           </button>
           <div class="track-checkboxes" id="trackCheckboxes" popover>
@@ -798,7 +834,9 @@
             data-i18n-tooltip="common:workspace.filterFeaturesHelp"
             data-i18n-aria-label="common:workspace.filterFeatures"
           >
-            <i class="fas fa-filter" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M3.6 4.25h12.8c.52 0 .8.6.46 1L11.5 10.5v4.35c0 .25-.14.48-.37.59l-1.95.98c-.34.17-.68-.08-.68-.45V10.5L3.14 5.25c-.34-.4-.06-1 .46-1Z" />
+            </svg>
             <span data-i18n="common:workspace.filterFeatures">Filter Features</span>
           </button>
 
@@ -852,7 +890,10 @@
             data-tooltip="Add an annotation feature"
             aria-label="Add Features"
           >
-            <i class="fas fa-circle-plus" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.5" />
+              <path d="M10 7v6M7 10h6" />
+            </svg>
             <span>Add Features</span>
           </button>
           <div class="add-features-dropdown" id="addFeaturesDropdown" style="display: none">
@@ -951,18 +992,15 @@
             data-i18n-aria-label="common:workspace.primers"
           >
             <svg
-              class="primer-toolbar-icon"
+              class="genome-toolbar-icon primer-toolbar-icon"
               width="16"
               height="16"
-              viewBox="0.5 1 19 16"
+              viewBox="0 0 20 20"
               aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
             >
-              <path d="M2 6h13m-3-3 3 3-3 3M2 15h16M5 11v4m4-4v4m4-4v4m4-4v4" />
+              <path d="M3.25 6.5h12.25M12.75 3.75 15.5 6.5l-2.75 2.75" />
+              <path d="M3.25 14.75h13.5" />
+              <path d="M5.25 11.25v3.5M8.25 11.25v3.5M11.25 11.25v3.5M14.25 11.25v3.5" />
             </svg>
             <span data-i18n="common:workspace.primers">Primers</span>
           </button>
@@ -1000,7 +1038,9 @@
             data-i18n-tooltip="common:workspace.manageBookmarks"
             data-i18n-aria-label="common:workspace.bookmarks"
           >
-            <i class="fas fa-bookmark" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M5.5 5a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 14.5 5v11.5L10 13.75 5.5 16.5V5Z" />
+            </svg>
             <span data-i18n="common:workspace.bookmarks">Bookmarks</span>
           </button>
         </div>
@@ -1013,7 +1053,12 @@
             data-i18n-tooltip="common:workspace.manageHighlights"
             data-i18n-aria-label="common:workspace.highlights"
           >
-            <i class="fas fa-highlighter" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M12.7 3.6 16.2 7.1 10 13.3 6.5 9.8 12.7 3.6Z" />
+              <path d="M10.8 5.5 14.3 9" />
+              <path d="M6.5 9.8 4.65 13.1a.6.6 0 0 0 .52.9h2.25L10 13.3" />
+              <path d="M4.25 16.5h11.5" />
+            </svg>
             <span data-i18n="common:workspace.highlights">Highlights</span>
           </button>
         </div>
@@ -1029,7 +1074,11 @@
             data-i18n-copy-attrs="aria-label data-tooltip"
             disabled
           >
-            <i class="fas fa-circle-notch" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="4.25" />
+              <path d="M11.42 3.3a6.85 6.85 0 0 1 5.28 8.12" />
+              <path d="M7.88 16.52a6.85 6.85 0 0 1-4.58-7.94" />
+            </svg>
             <span data-i18n-copy>Plasmid View</span>
           </button>
         </div>
@@ -1042,7 +1091,10 @@
             data-i18n-tooltip="common:workspace.runCli"
             data-i18n-aria-label="common:workspace.cli"
           >
-            <i class="fas fa-terminal" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <rect x="3" y="4.25" width="14" height="11.5" rx="2.2" />
+              <path d="M6.25 8.25 8.75 10.25 6.25 12.25M10.5 12.25h3.25" />
+            </svg>
             <span>CLI</span>
           </button>
         </div>
@@ -1056,7 +1108,13 @@
             data-tooltip="Advanced Search"
             data-i18n-tooltip="settings:toolbar.search"
           >
-            <i class="fas fa-binoculars" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="6.25" cy="13.5" r="2.75" />
+              <circle cx="13.75" cy="13.5" r="2.75" />
+              <path d="M3.65 12.5 5.4 5.5a1.25 1.25 0 0 1 1.2-.95h1.15a.75.75 0 0 1 .75.75V12" />
+              <path d="M16.35 12.5 14.6 5.5a1.25 1.25 0 0 0-1.2-.95h-1.15a.75.75 0 0 0-.75.75V12" />
+              <path d="M8.5 8.75h3" />
+            </svg>
             <span data-i18n="settings:toolbar.search">Advanced Search</span>
           </button>
         </div>
@@ -1070,7 +1128,12 @@
             data-tooltip="Track Settings"
             data-i18n-tooltip="settings:toolbar.trackSettings"
           >
-            <i class="fas fa-sliders" aria-hidden="true"></i>
+            <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M3.25 5.5h3.35M10.1 5.5h6.65M3.25 10h7.85M14.6 10h2.15M3.25 14.5h2.35M9.1 14.5h7.65" />
+              <circle cx="8.35" cy="5.5" r="1.75" />
+              <circle cx="12.85" cy="10" r="1.75" />
+              <circle cx="7.35" cy="14.5" r="1.75" />
+            </svg>
             <span data-i18n="settings:toolbar.trackSettings">Track Settings</span>
           </button>
         </div>
@@ -2451,7 +2514,10 @@
                       data-tooltip="Zoom out"
                       data-i18n-copy-attrs="aria-label data-tooltip"
                     >
-                      <i class="fas fa-search-minus" aria-hidden="true"></i>
+                      <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                        <circle cx="9.1" cy="9.1" r="5.5" />
+                        <path d="M13.15 13.15 16.75 16.75M6.75 9.1h4.7" />
+                      </svg>
                     </button>
                     <input
                       id="plasmidMapZoomInput"
@@ -2471,7 +2537,10 @@
                       data-tooltip="Zoom in"
                       data-i18n-copy-attrs="aria-label data-tooltip"
                     >
-                      <i class="fas fa-search-plus" aria-hidden="true"></i>
+                      <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                        <circle cx="9.1" cy="9.1" r="5.5" />
+                        <path d="M13.15 13.15 16.75 16.75M9.1 6.75v4.7M6.75 9.1h4.7" />
+                      </svg>
                     </button>
                   </div>
                   <div class="plasmid-map-stepper">
@@ -2514,7 +2583,11 @@
                     data-tooltip="Reset map view"
                     data-i18n-copy-attrs="aria-label data-tooltip"
                   >
-                    <i class="fas fa-crosshairs" aria-hidden="true"></i>
+                    <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                      <circle cx="10" cy="10" r="5.25" />
+                      <path d="M10 2.5v2.25M10 15.25v2.25M2.5 10h2.25M15.25 10h2.25" />
+                      <circle class="icon-dot" cx="10" cy="10" r="1.15" />
+                    </svg>
                   </button>
                   <button
                     id="plasmidMapPaletteBtn"

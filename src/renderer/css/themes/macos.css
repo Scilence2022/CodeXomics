@@ -422,7 +422,9 @@
   padding-inline: 0;
 }
 
-[data-ui-style='macos'] .genome-toolbar-button > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
+[data-ui-style='macos']
+  .genome-toolbar-button
+  > :is(i, .genome-toolbar-icon, .primer-toolbar-icon, .sequence-toolbar-icon) {
   color: #48484a;
 }
 
@@ -432,7 +434,7 @@
 
 [data-ui-style='macos']
   .btn.genome-toolbar-button:hover:not(:disabled)
-  > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
+  > :is(i, .genome-toolbar-icon, .primer-toolbar-icon, .sequence-toolbar-icon) {
   color: var(--text-primary);
 }
 
@@ -443,7 +445,7 @@
 
 [data-ui-style='macos']
   .genome-toolbar-button:is(.active, [aria-pressed='true'])
-  > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
+  > :is(i, .genome-toolbar-icon, .primer-toolbar-icon, .sequence-toolbar-icon) {
   color: var(--primary-color);
 }
 

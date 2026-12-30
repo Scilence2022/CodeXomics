@@ -68,6 +68,12 @@
   flex-shrink: 0;
 }
 
+.header .btn > .genome-toolbar-icon {
+  width: var(--icon-size-svg-md);
+  height: var(--icon-size-svg-md);
+  flex-shrink: 0;
+}
+
 .header .dropdown-toggle .fa-chevron-down {
   font-size: var(--icon-size-caret);
   line-height: 1;

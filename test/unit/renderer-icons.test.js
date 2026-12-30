@@ -14,7 +14,7 @@ for (const [, selectors, code] of css.matchAll(/([^{}]+)\{--fa:"([^"]+)"\}/g)) {
 }
 
 function glyph(icon) {
-  if (icon.matches('svg')) return icon.innerHTML;
+  if (icon.matches('svg')) return icon.innerHTML.replace(/>\s+</g, '><').trim();
   const name = [...icon.classList].find(token => glyphs.has(token));
   expect(name, icon.outerHTML).toBeDefined();
   return glyphs.get(name);
@@ -61,9 +61,11 @@ describe('Renderer icons', () => {
   });
 
   it('keeps repeated commands consistent across entry points', () => {
-    const icon = selector => glyph(page.querySelector(selector + ' > i'));
+    const icon = selector => glyph(page.querySelector(selector + ' > :is(i, svg)'));
     expect(icon('#toolbarSearch')).toBe(icon('#advancedSearchBtn'));
     expect(icon('#blastBtn')).toBe(icon('#blastSearchTitle'));
+    expect(icon('#zoomInBtn')).toBe(icon('#plasmidMapZoomIn'));
+    expect(icon('#zoomOutBtn')).toBe(icon('#plasmidMapZoomOut'));
     expect(icon('#resetZoomBtn')).toBe(icon('#plasmidMapReset'));
     for (const type of ['Genome', 'Plasmid', 'Annotation', 'Variant', 'Reads', 'WIG', 'Operon', 'Blast', 'Any']) {
       expect(icon(`#open${type}Btn`)).toBe(icon(`#welcomeOpen${type}Btn`));
@@ -71,8 +73,42 @@ describe('Renderer icons', () => {
     const panes = new Map(window.SettingsCenter.PANES.map(pane => [pane.id, glyphs.get(pane.icon)]));
     expect(new Set(panes.values()).size).toBe(panes.size);
     expect(panes.get('general.toolbar')).toBe(icon('#customizeGenomeToolbar'));
-    expect(panes.get('view.tracks')).toBe(icon('#toolbarTracks'));
+    expect(page.querySelector('#toolbarTracks > svg.genome-toolbar-icon')).not.toBeNull();
     expect(icon('#viewSettingsButton')).toBe(icon('#viewSettingsModal h3'));
+  });
+
+  it('uses unified 20x20 stroked SVG icons across the genome toolbar', () => {
+    const buttonIds = [
+      'goToStartBtn',
+      'pagePrevBtn',
+      'pageNextBtn',
+      'goToEndBtn',
+      'zoomInBtn',
+      'zoomOutBtn',
+      'resetZoomBtn',
+      'toggleGenomeToolbarDisplay',
+      'actionsMenuBtn',
+      'toggleTracks',
+      'toggleFeatureFilters',
+      'addFeaturesBtn',
+      'primerTrackBtn',
+      'bookmarksBtn',
+      'highlightsBtn',
+      'plasmidModeBtn',
+      'cliConsoleBtn',
+      'toolbarSearch',
+      'toolbarTracks',
+    ];
+
+    const seen = new Set();
+    for (const id of buttonIds) {
+      const svg = page.querySelector(`#${id} > svg.genome-toolbar-icon`);
+      expect(svg, `#${id} should render a .genome-toolbar-icon SVG`).not.toBeNull();
+      expect(svg.getAttribute('viewBox')).toBe('0 0 20 20');
+      expect(svg.getAttribute('aria-hidden')).toBe('true');
+      seen.add(svg.innerHTML.replace(/\s+/g, ' ').trim());
+    }
+    expect(seen.size).toBe(buttonIds.length);
   });
 
   it('defines a shared icon sizing token scale across renderer views and toolbars', () => {
@@ -122,7 +158,7 @@ describe('Renderer icons', () => {
     expect(workspaceChatCss).toContain('var(--icon-btn-size-sm)');
     expect(styleAccentsCss).toContain('var(--icon-size-svg-md)');
     expect(macosCss).not.toMatch(
-      /\.genome-toolbar-button\s*>\s*:is\(i,\s*\.primer-toolbar-icon,\s*\.sequence-toolbar-icon\)\s*\{[^}]*font-size:/
+      /\.genome-toolbar-button\s*>\s*:is\(i,\s*\.genome-toolbar-icon,\s*\.primer-toolbar-icon,\s*\.sequence-toolbar-icon\)\s*\{[^}]*font-size:/
     );
 
     // Responsive scaling steps are scoped per view (genome viewport, titlebar, narrow chat sidebar).

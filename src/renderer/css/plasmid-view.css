@@ -127,6 +127,11 @@
   line-height: 1;
 }
 
+.plasmid-view-actions .btn.genome-toolbar-button > .genome-toolbar-icon {
+  width: var(--icon-size-svg-wide);
+  height: var(--icon-size-svg-wide);
+}
+
 .plasmid-map-layout-control {
   display: inline-flex;
   flex: none;
