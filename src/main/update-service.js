@@ -417,6 +417,7 @@ class UpdateService {
         height: 560,
         minWidth: 440,
         minHeight: 440,
+        backgroundColor: '#ffffff',
         show: false,
         autoHideMenuBar: true,
         webPreferences: {

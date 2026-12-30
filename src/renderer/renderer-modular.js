@@ -208,12 +208,15 @@ if (typeof window !== 'undefined') {
     .then(() => {
       console.log('✅ Smart Execution System modules loaded successfully');
       // Initialize ModalDragManager and ResizableModalManager
+      const isSettingsDoc = new URLSearchParams(window.location.search).has('settingsDocument');
       if (typeof ModalDragManager !== 'undefined') {
         window.modalDragManager = new ModalDragManager();
-        // Auto-initialize management modals after DOM is ready
-        setTimeout(() => {
-          window.modalDragManager.initializeAllModals();
-        }, 500);
+        // Auto-initialize management modals after DOM is ready (not needed in Settings document mode)
+        if (!isSettingsDoc) {
+          setTimeout(() => {
+            window.modalDragManager.initializeAllModals();
+          }, 500);
+        }
       }
 
       if (typeof ResizableModalManager !== 'undefined') {
@@ -238,7 +241,7 @@ class GenomeBrowser {
 
     // Initialize SidecarManager for per-file metadata (notes, attachments)
     this.sidecarManager =
-      typeof SidecarManager !== 'undefined'
+      !this.isSettingsDocument && typeof SidecarManager !== 'undefined'
         ? new SidecarManager({
             getSourceSha256: genomePath =>
               genomePath === this.loadedGenomePath ? this.loadedGenomeSourceSha256 : null,
@@ -250,38 +253,44 @@ class GenomeBrowser {
     }
 
     this.activityLog = new window.ActivityLog(this);
-    if (window.WorkspaceActions) {
+    if (!this.isSettingsDocument && window.WorkspaceActions) {
       this.workspaceActions = new window.WorkspaceActions(this);
       this.workspaceActions.bindDialog();
     }
     this.fileManager = new FileManager(this);
     this.trackRenderer = new TrackRenderer(this);
     this.navigationManager = new NavigationManager(this);
-    // Positional region highlights: a persistent, per-view overlay layer that is
-    // independent of the single-slot sequence selection (see HighlightManager).
-    if (typeof HighlightManager !== 'undefined') {
-      this.highlightManager = new HighlightManager(this);
-      window.highlightManager = this.highlightManager;
+    if (!this.isSettingsDocument) {
+      // Positional region highlights: a persistent, per-view overlay layer that is
+      // independent of the single-slot sequence selection (see HighlightManager).
+      if (typeof HighlightManager !== 'undefined') {
+        this.highlightManager = new HighlightManager(this);
+        window.highlightManager = this.highlightManager;
+      }
+      if (typeof HighlightRegionsUI !== 'undefined') {
+        this.highlightsUI = new HighlightRegionsUI(this);
+        window.highlightsUI = this.highlightsUI;
+      }
+      if (typeof BookmarkPanelUI !== 'undefined') {
+        this.bookmarkPanelUI = new BookmarkPanelUI(this);
+        window.bookmarkPanelUI = this.bookmarkPanelUI;
+      }
+      this.genomeNavigationBar = new GenomeNavigationBar(this);
     }
-    if (typeof HighlightRegionsUI !== 'undefined') {
-      this.highlightsUI = new HighlightRegionsUI(this);
-      window.highlightsUI = this.highlightsUI;
-    }
-    if (typeof BookmarkPanelUI !== 'undefined') {
-      this.bookmarkPanelUI = new BookmarkPanelUI(this);
-      window.bookmarkPanelUI = this.bookmarkPanelUI;
-    }
-    this.genomeNavigationBar = new GenomeNavigationBar(this);
     this.uiManager = new UIManager(this);
     this.sequenceUtils = new SequenceUtils(this);
-    this.exportManager = new ExportManager(this);
-    this.screenshotManager = new ScreenshotManager(this);
-    this.readsManager = new ReadsManager(this); // Initialize reads manager
-    this.trackStateManager = new TrackStateManager(this); // Add track state manager
+    if (!this.isSettingsDocument) {
+      this.exportManager = new ExportManager(this);
+      this.screenshotManager = new ScreenshotManager(this);
+      this.readsManager = new ReadsManager(this); // Initialize reads manager
+      this.trackStateManager = new TrackStateManager(this); // Add track state manager
+    }
     this.blastManager = new BlastManager(this); // Initialize BLAST manager
-    this.multiFileManager = new MultiFileManager(this); // Initialize multi-file manager
-    if (typeof BaseCompositionAnalyzer !== 'undefined') {
-      this.baseCompositionAnalyzer = new BaseCompositionAnalyzer(this); // Read base composition at a coordinate
+    if (!this.isSettingsDocument) {
+      this.multiFileManager = new MultiFileManager(this); // Initialize multi-file manager
+      if (typeof BaseCompositionAnalyzer !== 'undefined') {
+        this.baseCompositionAnalyzer = new BaseCompositionAnalyzer(this); // Read base composition at a coordinate
+      }
     }
 
     // Initialize citation system

@@ -63,9 +63,40 @@ class AnnotationReviewManager {
     return Number.isFinite(number) ? Math.max(minimum, Math.min(maximum, Math.round(number))) : fallback;
   }
 
+  _getModal() {
+    if (!this.modal || (!this.modal.isConnected && document.getElementById('annotationReviewModal'))) {
+      this.modal = document.getElementById('annotationReviewModal');
+    }
+    return this.modal;
+  }
+
+  _el(id) {
+    return this._getModal()?.ownerDocument?.getElementById(id) || document.getElementById(id);
+  }
+
+  _q(selector) {
+    const modal = this._getModal();
+    if (modal) {
+      const scoped = selector.replace(/^#annotationReviewModal\s+/, '');
+      const match = modal.querySelector(scoped);
+      if (match) return match;
+    }
+    return document.querySelector(selector);
+  }
+
+  _qa(selector) {
+    const modal = this._getModal();
+    if (modal) {
+      const scoped = selector.replace(/^#annotationReviewModal\s+/, '');
+      const list = modal.querySelectorAll(scoped);
+      if (list.length) return list;
+    }
+    return document.querySelectorAll(selector);
+  }
+
   _bindStaticEvents() {
     const bind = (id, event, handler) => {
-      const element = document.getElementById(id);
+      const element = this._el(id);
       const bindingKey = `annotationReview${event[0].toUpperCase()}${event.slice(1)}Bound`;
       if (element && !element.dataset[bindingKey]) {
         // Surface handler failures instead of letting an exception kill the click silently.
@@ -107,7 +138,7 @@ class AnnotationReviewManager {
     bind('annotationReviewQueue', 'change', event => this._handleQueueChange(event));
     bind('annotationReviewDetail', 'click', event => this._handleQueueClick(event));
 
-    document.querySelectorAll('#annotationReviewModal .annotation-review-nav-btn').forEach(button => {
+    this._qa('#annotationReviewModal .annotation-review-nav-btn').forEach(button => {
       if (button.dataset.annotationReviewBound) return;
       button.addEventListener('click', () => this.showModalTab(button.dataset.reviewTab));
       button.dataset.annotationReviewBound = 'true';
@@ -125,7 +156,7 @@ class AnnotationReviewManager {
   }
 
   showReviewCenter(options = {}) {
-    const modal = document.getElementById('annotationReviewModal');
+    const modal = this._getModal();
     if (!modal) {
       this._notify('Annotation Review is not available.', 'error');
       return;
@@ -133,11 +164,14 @@ class AnnotationReviewManager {
     this._bindStaticEvents();
     const alreadyOpen = modal.classList.contains('show');
     modal.classList.add('show');
-    window.modalDragManager?.raiseFloatingWindow?.(modal);
+    const hosted = Boolean(window.openWorkspacePanel?.(modal, 'annotation-review'));
+    if (!hosted) {
+      window.modalDragManager?.raiseFloatingWindow?.(modal);
+    }
     if (alreadyOpen && !options.tab && !options.changeSetId) return;
 
     this._populateGovernanceForm();
-    this._initializeModalBehavior();
+    if (!hosted) this._initializeModalBehavior();
     this.showModalTab(options.tab || 'queue');
     if (!alreadyOpen) modal.querySelector('.annotation-review-nav-btn.active')?.focus();
     // Reading the ledger costs more than a frame, and starting it in the click
@@ -163,7 +197,7 @@ class AnnotationReviewManager {
     this._renderQueue({ total: 0, changeSets: [] });
     this._renderAppliedGenes([]);
 
-    if (document.getElementById('annotationReviewModal')?.classList.contains('show')) {
+    if (this._getModal()?.classList.contains('show')) {
       void this.refreshQueue();
       if (this._isAppliedTabActive()) void this.refreshAppliedGenes();
     } else {
@@ -172,7 +206,7 @@ class AnnotationReviewManager {
   }
 
   _renderQueueLoading() {
-    const queue = document.getElementById('annotationReviewQueue');
+    const queue = this._el('annotationReviewQueue');
     if (queue) {
       queue.innerHTML =
         '<div class="annotation-review-loading"><i class="fas fa-spinner fa-spin"></i> Loading ChangeSets…</div>';
@@ -180,7 +214,7 @@ class AnnotationReviewManager {
   }
 
   _initializeModalBehavior() {
-    const modal = document.getElementById('annotationReviewModal');
+    const modal = this._getModal();
     const modalContent = modal?.querySelector('.modal-content.annotation-review-modal');
     if (!modal || !modalContent) return;
 
@@ -205,11 +239,11 @@ class AnnotationReviewManager {
 
   showModalTab(tabName = 'queue') {
     if (!['queue', 'applied', 'governance'].includes(tabName)) tabName = 'queue';
-    document.querySelectorAll('#annotationReviewModal .annotation-review-nav-btn').forEach(button => {
+    this._qa('#annotationReviewModal .annotation-review-nav-btn').forEach(button => {
       button.classList.toggle('active', button.dataset.reviewTab === tabName);
       button.setAttribute('aria-selected', String(button.dataset.reviewTab === tabName));
     });
-    document.querySelectorAll('#annotationReviewModal .annotation-review-panel').forEach(panel => {
+    this._qa('#annotationReviewModal .annotation-review-panel').forEach(panel => {
       panel.classList.toggle('active', panel.dataset.reviewPanel === tabName);
     });
     // The applied list reads the same ledger as the queue, so it is loaded on
@@ -219,7 +253,7 @@ class AnnotationReviewManager {
 
   _isAppliedTabActive() {
     return Boolean(
-      document.querySelector('#annotationReviewModal .annotation-review-panel[data-review-panel="applied"].active')
+      this._q('#annotationReviewModal .annotation-review-panel[data-review-panel="applied"].active')
     );
   }
 
@@ -229,7 +263,7 @@ class AnnotationReviewManager {
    * times reads as one entry with its full applied history.
    */
   async refreshAppliedGenes() {
-    const list = document.getElementById('annotationAppliedGenes');
+    const list = this._el('annotationAppliedGenes');
     if (!list) return;
     if (this.isAppliedLoading) {
       this.pendingAppliedRefresh = true;
@@ -240,10 +274,10 @@ class AnnotationReviewManager {
     list.innerHTML =
       '<div class="annotation-review-loading"><i class="fas fa-spinner fa-spin"></i> Loading annotated genes…</div>';
     try {
-      const query = document.getElementById('annotationAppliedSearch')?.value || '';
+      const query = this._el('annotationAppliedSearch')?.value || '';
       const result = await this._annotationService().listAnnotationChangesets({
         statuses: ['committed'],
-        includeArchived: document.getElementById('annotationAppliedShowArchived')?.checked === true,
+        includeArchived: this._el('annotationAppliedShowArchived')?.checked === true,
         query,
         limit: 1000,
       });
@@ -320,7 +354,7 @@ class AnnotationReviewManager {
   }
 
   _sortAppliedGroups(groups) {
-    const mode = document.getElementById('annotationAppliedSort')?.value || 'recent';
+    const mode = this._el('annotationAppliedSort')?.value || 'recent';
     const sorted = groups.slice();
     if (mode === 'gene') {
       sorted.sort((left, right) => left.label.localeCompare(right.label, undefined, { sensitivity: 'base' }));
@@ -336,8 +370,8 @@ class AnnotationReviewManager {
   }
 
   _renderAppliedGenes(groups) {
-    const list = document.getElementById('annotationAppliedGenes');
-    const total = document.getElementById('annotationAppliedTotal');
+    const list = this._el('annotationAppliedGenes');
+    const total = this._el('annotationAppliedTotal');
     const appliedChangeSets = groups.reduce((count, group) => count + group.changeSets.length, 0);
     if (total) {
       total.textContent = `${groups.length} gene${groups.length === 1 ? '' : 's'} · ${appliedChangeSets} applied ChangeSet${appliedChangeSets === 1 ? '' : 's'}`;
@@ -473,7 +507,7 @@ class AnnotationReviewManager {
   }
 
   _appliedGeneNode(key) {
-    return Array.from(document.querySelectorAll('.annotation-applied-item[data-applied-key]')).find(
+    return Array.from(this._qa('.annotation-applied-item[data-applied-key]')).find(
       node => node.dataset.appliedKey === key
     );
   }
@@ -518,20 +552,22 @@ class AnnotationReviewManager {
       this._notify(result.error || 'Unable to navigate to this gene.', 'error');
       return;
     }
-    document.getElementById('annotationReviewModal')?.classList.remove('show');
+    const modal = this._getModal();
+    modal?.classList.remove('show');
+    if (modal) window.closeWorkspacePanel?.(modal);
     this._notify(`Navigated to ${group.label}.`, 'success');
   }
 
   /** Show the full audit record of an applied ChangeSet in the review queue. */
   async openAppliedRecord(changeSetId) {
-    const filter = document.getElementById('annotationReviewFilter');
+    const filter = this._el('annotationReviewFilter');
     if (filter && filter.value !== 'committed' && filter.value !== 'all') filter.value = 'committed';
-    const search = document.getElementById('annotationReviewSearch');
+    const search = this._el('annotationReviewSearch');
     // Query the ID so an older record cannot fall outside the first page.
     if (search) search.value = changeSetId;
-    const risk = document.getElementById('annotationReviewRiskFilter');
+    const risk = this._el('annotationReviewRiskFilter');
     if (risk) risk.value = '';
-    const archiveFilter = document.getElementById('annotationReviewArchiveFilter');
+    const archiveFilter = this._el('annotationReviewArchiveFilter');
     if (archiveFilter) archiveFilter.value = 'all';
     this.showModalTab('queue');
     await this.refreshQueue({ focusChangeSetId: changeSetId });
@@ -539,7 +575,7 @@ class AnnotationReviewManager {
 
   _updateAppliedCount(statusCounts) {
     const applied = Number(statusCounts.committed || 0);
-    document.querySelectorAll('.annotation-review-applied-count').forEach(badge => {
+    this._qa('.annotation-review-applied-count').forEach(badge => {
       badge.textContent = applied > 999 ? '999+' : String(applied);
       badge.hidden = applied === 0;
     });
@@ -550,17 +586,17 @@ class AnnotationReviewManager {
       this.pendingQueueRefresh = { ...this.pendingQueueRefresh, ...options };
       return;
     }
-    const queue = document.getElementById('annotationReviewQueue');
+    const queue = this._el('annotationReviewQueue');
     if (!queue) return;
     this.isLoading = true;
     const workspace = this._getReviewWorkspace();
     this._renderQueueLoading();
     this._updateActionState();
     try {
-      const status = document.getElementById('annotationReviewFilter')?.value || 'active';
-      const riskLevel = document.getElementById('annotationReviewRiskFilter')?.value || '';
-      const query = document.getElementById('annotationReviewSearch')?.value || '';
-      const archiveFilter = document.getElementById('annotationReviewArchiveFilter')?.value || 'visible';
+      const status = this._el('annotationReviewFilter')?.value || 'active';
+      const riskLevel = this._el('annotationReviewRiskFilter')?.value || '';
+      const query = this._el('annotationReviewSearch')?.value || '';
+      const archiveFilter = this._el('annotationReviewArchiveFilter')?.value || 'visible';
       const statuses = status === 'active' ? ['awaiting_approval', 'approved'] : status === 'all' ? [] : [status];
       const result = await this._annotationService().listAnnotationChangesets({
         statuses,
@@ -596,8 +632,8 @@ class AnnotationReviewManager {
   }
 
   _renderQueue(result) {
-    const queue = document.getElementById('annotationReviewQueue');
-    const total = document.getElementById('annotationReviewTotal');
+    const queue = this._el('annotationReviewQueue');
+    const total = this._el('annotationReviewTotal');
     if (total) {
       const count = result.total || 0;
       const source = count === 1 ? '{{count}} ChangeSet' : '{{count}} ChangeSets';
@@ -699,7 +735,7 @@ class AnnotationReviewManager {
   }
 
   async viewChangeSet(changeSetId) {
-    const detail = document.getElementById('annotationReviewDetail');
+    const detail = this._el('annotationReviewDetail');
     if (!detail) return;
     const requestId = ++this.detailRequestId;
     const workspace = this._getReviewWorkspace();
@@ -739,7 +775,7 @@ class AnnotationReviewManager {
    */
   _closeDetachedDetail() {
     if (!this.activeChangeSetId || this.changeSets.has(this.activeChangeSetId)) return;
-    const detail = document.getElementById('annotationReviewDetail');
+    const detail = this._el('annotationReviewDetail');
     if (detail) detail.innerHTML = '';
     this.detailRequestId += 1;
     this._setActiveChangeSet(null);
@@ -847,10 +883,10 @@ class AnnotationReviewManager {
       return;
     }
     if (button?.dataset.action === 'close-details') {
-      const activeItem = document.querySelector(
+      const activeItem = this._q(
         '#annotationReviewQueue .annotation-review-item.is-active .annotation-review-item-main'
       );
-      const detail = document.getElementById('annotationReviewDetail');
+      const detail = this._el('annotationReviewDetail');
       if (detail) detail.innerHTML = '';
       this.detailRequestId += 1;
       this._setActiveChangeSet(null);
@@ -1010,7 +1046,7 @@ class AnnotationReviewManager {
 
   _setActiveChangeSet(changeSetId) {
     this.activeChangeSetId = changeSetId || null;
-    document.querySelectorAll('#annotationReviewQueue .annotation-review-item').forEach(item => {
+    this._qa('#annotationReviewQueue .annotation-review-item').forEach(item => {
       const isActive = item.dataset.changesetId === this.activeChangeSetId;
       item.classList.toggle('is-active', isActive);
       item.querySelector('.annotation-review-item-main')?.setAttribute('aria-expanded', String(isActive));
@@ -1025,16 +1061,14 @@ class AnnotationReviewManager {
   toggleSelectAll(checked) {
     if (this.isActing || this.isLoading) return;
     const limit = this._selectionLimit();
-    document
-      .querySelectorAll('#annotationReviewQueue .annotation-review-checkbox:not(:disabled)')
-      .forEach((input, index) => {
-        input.checked = checked && index < limit;
-      });
+    this._qa('#annotationReviewQueue .annotation-review-checkbox:not(:disabled)').forEach((input, index) => {
+      input.checked = checked && index < limit;
+    });
     this._updateActionState();
   }
 
   _selectedChangeSets() {
-    return Array.from(document.querySelectorAll('#annotationReviewQueue .annotation-review-checkbox:checked'))
+    return Array.from(this._qa('#annotationReviewQueue .annotation-review-checkbox:checked'))
       .map(input => this.changeSets.get(input.value))
       .filter(Boolean);
   }
@@ -1066,7 +1100,7 @@ class AnnotationReviewManager {
 
   _updateActionState() {
     const selected = this._selectedChangeSets();
-    const count = document.getElementById('annotationReviewSelectedCount');
+    const count = this._el('annotationReviewSelectedCount');
     if (count) {
       if (window.i18nManager) window.i18nManager.bindMessage(count, '{{count}} selected', { count: selected.length });
       else count.textContent = `${selected.length} selected`;
@@ -1105,7 +1139,7 @@ class AnnotationReviewManager {
         (selected.some(changeSet => !changeSet.archivedAt) ? 'Choose only archived records to restore.' : ''),
     };
     for (const [id, reason] of Object.entries(actions)) {
-      const button = document.getElementById(id);
+      const button = this._el(id);
       if (button) {
         button.disabled = Boolean(reason);
         button.title = reason;
@@ -1113,9 +1147,9 @@ class AnnotationReviewManager {
         else button.removeAttribute('aria-description');
       }
     }
-    const eligible = document.querySelectorAll('#annotationReviewQueue .annotation-review-checkbox:not(:disabled)');
+    const eligible = this._qa('#annotationReviewQueue .annotation-review-checkbox:not(:disabled)');
     const limit = this._selectionLimit();
-    const hint = document.getElementById('annotationReviewActionHint');
+    const hint = this._el('annotationReviewActionHint');
     if (hint) {
       const messages = [];
       if (selected.length && (commonReason || approvalReason)) messages.push(commonReason || approvalReason);
@@ -1125,21 +1159,19 @@ class AnnotationReviewManager {
       hint.textContent = messages.join(' ');
       hint.hidden = !messages.length;
     }
-    document
-      .querySelectorAll(
-        '#annotationReviewDetail [data-action="archive"], #annotationReviewDetail [data-action="restore"], #annotationReviewDetail [data-action="rollback"]'
-      )
-      .forEach(button => {
-        button.disabled = this.isActing;
-      });
-    document.querySelectorAll('#annotationReviewDetail [data-action="delete"]').forEach(button => {
+    this._qa(
+      '#annotationReviewDetail [data-action="archive"], #annotationReviewDetail [data-action="restore"], #annotationReviewDetail [data-action="rollback"]'
+    ).forEach(button => {
+      button.disabled = this.isActing;
+    });
+    this._qa('#annotationReviewDetail [data-action="delete"]').forEach(button => {
       const record = this.changeSets.get(button.dataset.id);
       button.disabled = this.isActing || this.isLoading || !record || !this._isDeletable(record);
     });
-    const selectAll = document.getElementById('annotationReviewSelectAll');
+    const selectAll = this._el('annotationReviewSelectAll');
     if (selectAll) {
-      const checked = document.querySelectorAll('#annotationReviewQueue .annotation-review-checkbox:checked');
-      const eligibleLabel = document.getElementById('annotationReviewEligibleLabel');
+      const checked = this._qa('#annotationReviewQueue .annotation-review-checkbox:checked');
+      const eligibleLabel = this._el('annotationReviewEligibleLabel');
       if (eligibleLabel) {
         eligibleLabel.textContent =
           eligible.length > limit ? `${limit} of ${eligible.length} selectable` : `${eligible.length} selectable`;
@@ -1150,7 +1182,7 @@ class AnnotationReviewManager {
       selectAll.indeterminate = checked.length > 0 && checked.length !== selectionSize;
       const selectAllDescription = `Select up to ${limit} visible records. Available actions depend on their status.`;
       selectAll.setAttribute('aria-label', selectAllDescription);
-      const label = document.getElementById('annotationReviewSelectAllLabel');
+      const label = this._el('annotationReviewSelectAllLabel');
       if (label) label.title = selectAllDescription;
     }
   }
@@ -1385,13 +1417,13 @@ class AnnotationReviewManager {
       this._assertReviewWorkspace();
       const result = await this._annotationService().rollbackAnnotationChangeset({ changeSetId });
       const proposal = result.changeSet;
-      const status = document.getElementById('annotationReviewFilter');
+      const status = this._el('annotationReviewFilter');
       if (status) status.value = 'active';
-      const risk = document.getElementById('annotationReviewRiskFilter');
+      const risk = this._el('annotationReviewRiskFilter');
       if (risk) risk.value = '';
-      const search = document.getElementById('annotationReviewSearch');
+      const search = this._el('annotationReviewSearch');
       if (search) search.value = '';
-      const archiveFilter = document.getElementById('annotationReviewArchiveFilter');
+      const archiveFilter = this._el('annotationReviewArchiveFilter');
       if (archiveFilter) archiveFilter.value = proposal.archivedAt ? 'all' : 'visible';
       await this.refreshQueue({ focusChangeSetId: proposal.id });
       this.app?.activityLog?.record('review', 'success', { action: 'rollback' });
@@ -1631,10 +1663,10 @@ class AnnotationReviewManager {
   }
 
   _populateGovernanceForm() {
-    const identity = document.getElementById('annotationCuratorIdentity');
-    const expiry = document.getElementById('annotationApprovalExpiry');
-    const limit = document.getElementById('annotationBatchLimit');
-    const enabled = document.getElementById('annotationBatchReviewEnabled');
+    const identity = this._el('annotationCuratorIdentity');
+    const expiry = this._el('annotationApprovalExpiry');
+    const limit = this._el('annotationBatchLimit');
+    const enabled = this._el('annotationBatchReviewEnabled');
     if (identity) identity.value = this.settings.curatorIdentity;
     if (expiry) expiry.value = this.settings.approvalExpiryMinutes;
     if (limit) limit.value = this.settings.batchSizeLimit;
@@ -1647,7 +1679,7 @@ class AnnotationReviewManager {
       return;
     }
     if (this.isSavingGovernance) return;
-    const curatorIdentity = String(document.getElementById('annotationCuratorIdentity')?.value || '').trim();
+    const curatorIdentity = String(this._el('annotationCuratorIdentity')?.value || '').trim();
     if (!curatorIdentity || curatorIdentity.length > 128) {
       this._notify('Curator identity must contain 1–128 characters.', 'error');
       return;
@@ -1655,20 +1687,20 @@ class AnnotationReviewManager {
     const nextSettings = {
       curatorIdentity,
       approvalExpiryMinutes: this._boundedNumber(
-        document.getElementById('annotationApprovalExpiry')?.value,
+        this._el('annotationApprovalExpiry')?.value,
         1,
         1440,
         this.defaults.approvalExpiryMinutes
       ),
       batchSizeLimit: this._boundedNumber(
-        document.getElementById('annotationBatchLimit')?.value,
+        this._el('annotationBatchLimit')?.value,
         1,
         200,
         this.defaults.batchSizeLimit
       ),
-      batchReviewEnabled: document.getElementById('annotationBatchReviewEnabled')?.checked !== false,
+      batchReviewEnabled: this._el('annotationBatchReviewEnabled')?.checked !== false,
     };
-    const button = document.getElementById('annotationGovernanceSaveBtn');
+    const button = this._el('annotationGovernanceSaveBtn');
     this.isSavingGovernance = true;
     if (button) button.disabled = true;
     try {
@@ -1727,7 +1759,7 @@ class AnnotationReviewManager {
     // An open queue would otherwise keep showing the pre-change list while the
     // badge already counts the new ChangeSet. Reloading is only safe while the
     // curator has nothing selected and no decision is in flight.
-    const modalIsOpen = document.getElementById('annotationReviewModal')?.classList.contains('show');
+    const modalIsOpen = this._getModal()?.classList.contains('show');
     if (modalIsOpen && !this.isActing && !this.activeDecisionSession && this._selectedChangeSets().length === 0) {
       void this.refreshQueue();
     }

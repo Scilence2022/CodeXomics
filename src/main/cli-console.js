@@ -77,6 +77,7 @@ function registerCliConsole(deps) {
       minHeight: 420,
       title: 'CodeXomics Command Line',
       icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
       show: false,
       webPreferences: createSecureWebPreferences({
         preload: path.join(__dirname, '..', 'cli-console-preload.js'),
