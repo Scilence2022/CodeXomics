@@ -36,6 +36,10 @@ class PrimerLibraryUI {
 
   // --- Open / close --------------------------------------------------------
 
+  _getModal() {
+    return this.modal || document.getElementById(this.modalId);
+  }
+
   open() {
     if (!this.manager) {
       alert('Primer manager is not available');
@@ -43,18 +47,22 @@ class PrimerLibraryUI {
     }
     this.ensureModal();
     this.refresh();
-    const panel = document.getElementById(this.modalId);
+    const panel = this._getModal();
     panel.classList.add('show');
-    window.modalDragManager?.raiseFloatingWindow(panel);
-    panel.querySelector('[data-role="search"]').focus();
+    if (!window.openWorkspacePanel?.(panel, 'primers')) {
+      window.modalDragManager?.raiseFloatingWindow(panel);
+    }
+    panel.querySelector('[data-role="search"]')?.focus();
   }
 
   close() {
-    document.getElementById(this.modalId)?.classList.remove('show');
+    const panel = this._getModal();
+    panel?.classList.remove('show');
+    if (panel) window.closeWorkspacePanel?.(panel);
   }
 
   isOpen() {
-    return Boolean(document.getElementById(this.modalId)?.classList.contains('show'));
+    return Boolean(this._getModal()?.classList.contains('show'));
   }
 
   refreshIfOpen() {
@@ -64,7 +72,10 @@ class PrimerLibraryUI {
   // --- Modal construction --------------------------------------------------
 
   ensureModal() {
-    if (document.getElementById(this.modalId)) return;
+    if (this._getModal()) {
+      this.modal = this._getModal();
+      return;
+    }
 
     const modal = document.createElement('div');
     modal.id = this.modalId;
@@ -110,6 +121,7 @@ class PrimerLibraryUI {
       </div>`;
 
     document.body.appendChild(modal);
+    this.modal = modal;
 
     // Hidden file input for imports.
     const fileInput = document.createElement('input');
@@ -137,7 +149,7 @@ class PrimerLibraryUI {
   // --- Rendering -----------------------------------------------------------
 
   refresh() {
-    const modal = document.getElementById(this.modalId);
+    const modal = this._getModal();
     if (!modal) return;
     this.libraryGenome = this.gb.currentSequence;
     this.libraryFilePath = this.manager.getCurrentFilePath?.();
@@ -391,7 +403,7 @@ class PrimerLibraryUI {
   }
 
   _applyStringency() {
-    const modal = document.getElementById(this.modalId);
+    const modal = this._getModal();
     const maxmm = parseInt(modal.querySelector('[data-role="str-maxmm"]')?.value, 10);
     const maxIndels = parseInt(modal.querySelector('[data-role="str-maxindel"]')?.value, 10);
     const max3 = parseInt(modal.querySelector('[data-role="str-max3"]')?.value, 10);
@@ -408,7 +420,7 @@ class PrimerLibraryUI {
   }
 
   async _createPair() {
-    const modal = document.getElementById(this.modalId);
+    const modal = this._getModal();
     const name = modal.querySelector('[data-role="pair-name"]')?.value?.trim();
     const forwardId = modal.querySelector('[data-role="pair-fwd"]')?.value;
     const reverseId = modal.querySelector('[data-role="pair-rev"]')?.value;
@@ -670,6 +682,7 @@ class PrimerLibraryUI {
         ${this._resizeHandles()}
       </div>`;
     document.body.appendChild(modal);
+    this.modal = modal;
     this._bindEditorEvents(modal, {
       onCancel: () => modal.classList.remove('show'),
       onSaved: () => modal.classList.remove('show'),

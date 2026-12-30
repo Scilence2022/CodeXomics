@@ -17,6 +17,7 @@ function registerResourcesIpcHandlers({ ipcMain, BrowserWindow, getMainGenomeTar
         webPreferences: createSecureWebPreferences(),
         title: 'Resource Manager - CodeXomics',
         icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+        backgroundColor: '#ffffff',
         resizable: true,
         minimizable: true,
         maximizable: true,

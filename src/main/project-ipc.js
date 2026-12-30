@@ -577,6 +577,7 @@ function registerProjectIpcHandlers(deps) {
       minHeight: 460,
       title,
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
       resizable: true,
       minimizable: true,
       maximizable: true,

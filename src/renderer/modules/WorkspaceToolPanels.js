@@ -21,27 +21,43 @@
     const base = doc.createElement('base');
     base.href = document.baseURI;
     doc.head.append(base);
+    let stylesReady = false;
+    const pendingStyles = [];
     for (const sheet of document.querySelectorAll('link[rel="stylesheet"], style')) {
-      doc.head.append(sheet.cloneNode(true));
+      const clone = sheet.cloneNode(true);
+      if (clone.tagName === 'LINK') {
+        pendingStyles.push(
+          new Promise(resolve => {
+            clone.addEventListener('load', resolve, { once: true });
+            clone.addEventListener('error', resolve, { once: true });
+          })
+        );
+      }
+      doc.head.append(clone);
     }
     const style = doc.createElement('style');
     style.textContent = `
-      body.workspace-panel { display: block; margin: 0; overflow: hidden; }
+      body.workspace-panel-loading { visibility: hidden !important; }
+      body.workspace-panel { display: block; margin: 0; overflow: hidden; background: var(--bg-primary, #ffffff); }
       body.workspace-panel .floating-tool-window.show,
       body.workspace-panel .floating-tool-window.show > .modal-content {
         position: fixed !important; inset: 0 !important; margin: 0 !important;
         width: 100% !important; height: 100% !important; max-width: none !important;
         max-height: none !important; border-radius: 0 !important; transform: none !important;
+        box-shadow: none !important; transition: none !important;
         pointer-events: auto !important;
       }
       body.workspace-panel .modal-header, body.workspace-panel .resize-handle { display: none !important; }
     `;
     doc.head.append(style);
     const sync = () => {
-      for (const attr of ['class', 'style', 'lang', 'data-theme', 'data-style']) {
-        doc.documentElement.setAttribute(attr, document.documentElement.getAttribute(attr) || '');
+      for (const attr of ['class', 'style', 'lang', 'data-theme', 'data-style', 'data-ui-style']) {
+        const value = document.documentElement.getAttribute(attr);
+        if (value === null) doc.documentElement.removeAttribute(attr);
+        else doc.documentElement.setAttribute(attr, value);
       }
-      doc.body.className = document.body.className + ' workspace-panel';
+      doc.body.className =
+        document.body.className + ' workspace-panel' + (stylesReady ? '' : ' workspace-panel-loading');
       doc.title = panel.querySelector('h3')?.textContent.trim().replace(/\s+/g, ' ') || kind;
     };
     sync();
@@ -68,7 +84,18 @@
     child.addEventListener('pagehide', finish, { once: true });
     doc.body.append(panel);
     if (dialog && !panel.open) panel.show();
-    panel.querySelector('[autofocus]')?.focus();
+    const reveal = () => {
+      if (child.closed || panels.get(panel) !== child) return;
+      stylesReady = true;
+      doc.body.classList.remove('workspace-panel-loading');
+      panel.querySelector('[autofocus]')?.focus();
+      window.electronAPI.documentTabAction('focus-panel', child.name);
+    };
+    if (pendingStyles.length) {
+      Promise.race([Promise.all(pendingStyles), new Promise(resolve => setTimeout(resolve, 400))]).then(reveal);
+    } else {
+      reveal();
+    }
     return true;
   };
   window.closeWorkspacePanel = panel => panels.get(panel)?.close();

@@ -99,6 +99,10 @@ class AdvancedSearchManager {
     }
   }
 
+  _el(id) {
+    return this.modal?.ownerDocument?.getElementById(id) || document.getElementById(id);
+  }
+
   /**
    * Create the modal HTML structure
    */
@@ -112,7 +116,7 @@ class AdvancedSearchManager {
                         <span class="keyboard-shortcut-hint">
                             <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>
                         </span>
-                        <button class="modal-close" aria-label="Close" data-i18n-copy-attrs="aria-label" onclick="window.advancedSearchManager?.hideModal()">&times;</button>
+                        <button class="modal-close" aria-label="Close" data-i18n-copy-attrs="aria-label" data-search-action="close">&times;</button>
                     </div>
                 </div>
                 <div class="modal-body">
@@ -139,7 +143,7 @@ class AdvancedSearchManager {
                     <div class="search-tab-content active" data-tab="gene">
                         <div class="search-main-input">
                             <input type="text" id="geneSearchInput" autocomplete="off" list="recentGeneQueries" placeholder="Enter gene name, locus tag, or product keyword..." data-i18n-copy-attrs="placeholder">
-                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('gene')">
+                            <button class="btn btn-primary btn-search" data-i18n-copy data-search-action="search" data-search-type="gene">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
@@ -190,7 +194,7 @@ class AdvancedSearchManager {
                         <div class="search-history">
                             <div class="search-history-header">
                                 <h4 data-i18n-copy><i class="fas fa-history"></i> Recent Searches</h4>
-                                <button class="btn-clear-history" data-i18n-copy onclick="window.advancedSearchManager?.clearHistory()">Clear</button>
+                                <button class="btn-clear-history" data-i18n-copy data-search-action="clear-history">Clear</button>
                             </div>
                             <div class="search-history-list" id="geneSearchHistory">
                                 <div class="search-history-empty" data-i18n-copy>No recent searches</div>
@@ -202,7 +206,7 @@ class AdvancedSearchManager {
                     <div class="search-tab-content" data-tab="sequence">
                         <div class="search-main-input">
                             <input type="text" id="sequenceSearchInput" placeholder="Enter DNA sequence (e.g., ATGATG)..." data-i18n-copy-attrs="placeholder">
-                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('sequence')">
+                            <button class="btn btn-primary btn-search" data-i18n-copy data-search-action="search" data-search-type="sequence">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
@@ -261,7 +265,7 @@ class AdvancedSearchManager {
                     <div class="search-tab-content" data-tab="protein">
                         <div class="search-main-input">
                             <input type="text" id="proteinSearchInput" placeholder="Enter protein sequence (e.g., MKTAYIAKQRQISFVKSHFSRQ)..." data-i18n-copy-attrs="placeholder">
-                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('protein')">
+                            <button class="btn btn-primary btn-search" data-i18n-copy data-search-action="search" data-search-type="protein">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
@@ -314,7 +318,7 @@ class AdvancedSearchManager {
                     <div class="search-tab-content" data-tab="motif">
                         <div class="search-main-input">
                             <input type="text" id="motifSearchInput" placeholder="Enter motif using IUPAC codes (e.g., TATAWW for TATA box)..." data-i18n-copy-attrs="placeholder">
-                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('motif')">
+                            <button class="btn btn-primary btn-search" data-i18n-copy data-search-action="search" data-search-type="motif">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
@@ -364,7 +368,7 @@ class AdvancedSearchManager {
                     <div class="search-tab-content" data-tab="regex">
                         <div class="search-main-input">
                             <input type="text" id="regexSearchInput" placeholder="Enter regular expression pattern..." data-i18n-copy-attrs="placeholder">
-                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('regex')">
+                            <button class="btn btn-primary btn-search" data-i18n-copy data-search-action="search" data-search-type="regex">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
@@ -446,11 +450,24 @@ class AdvancedSearchManager {
       });
     });
 
+    // Delegated actions (work in both main document and Workspace Document windows)
+    this.modal.addEventListener('click', e => {
+      const actionBtn = e.target.closest('[data-search-action]');
+      if (!actionBtn) return;
+      const action = actionBtn.dataset.searchAction;
+      if (action === 'close') this.hideModal();
+      else if (action === 'clear-history') this.clearHistory();
+      else if (action === 'search' && actionBtn.dataset.searchType) {
+        this.performSearch(actionBtn.dataset.searchType);
+      }
+    });
+
     // Motif preset buttons
     this.modal.querySelectorAll('.motif-preset').forEach(btn => {
       btn.addEventListener('click', e => {
         const pattern = e.target.dataset.pattern;
-        document.getElementById('motifSearchInput').value = pattern;
+        const motifInput = this._el('motifSearchInput');
+        if (motifInput) motifInput.value = pattern;
         this.performSearch('motif');
       });
     });
@@ -503,7 +520,7 @@ class AdvancedSearchManager {
 
     // Focus the input for the active tab
     const inputId = `${tabName}SearchInput`;
-    const input = document.getElementById(inputId);
+    const input = this._el(inputId);
     if (input) {
       setTimeout(() => input.focus(), 100);
     }
@@ -514,14 +531,17 @@ class AdvancedSearchManager {
    */
   showModal() {
     this.modal.classList.add('show');
-    window.modalDragManager?.raiseFloatingWindow?.(this.modal);
+    const hosted = Boolean(window.openWorkspacePanel?.(this.modal, 'advanced-search'));
+    if (!hosted) {
+      window.modalDragManager?.raiseFloatingWindow?.(this.modal);
+      this.initializeResizable();
+    }
     window.i18nManager?.updateDOM?.(this.modal);
     this.updateHistoryDisplay();
-    this.initializeResizable();
 
     // Focus the current tab's input
     const inputId = `${this.activeTab}SearchInput`;
-    const input = document.getElementById(inputId);
+    const input = this._el(inputId);
     if (input) {
       setTimeout(() => {
         input.focus();
@@ -535,6 +555,7 @@ class AdvancedSearchManager {
    */
   hideModal() {
     this.modal.classList.remove('show');
+    window.closeWorkspacePanel?.(this.modal);
   }
 
   /**
@@ -563,7 +584,7 @@ class AdvancedSearchManager {
     if (!this.searchResults.length) return;
     this.searchResults = [];
     for (const type of ['gene', 'sequence', 'protein', 'motif', 'regex']) {
-      document.getElementById(type + 'ResultsPreview')?.replaceChildren();
+      this._el(type + 'ResultsPreview')?.replaceChildren();
     }
   }
 
@@ -572,7 +593,7 @@ class AdvancedSearchManager {
    */
   performSearch(searchType) {
     const inputId = `${searchType}SearchInput`;
-    const input = document.getElementById(inputId);
+    const input = this._el(inputId);
     if (!input || !input.value.trim()) return;
 
     const query = input.value.trim();
@@ -642,11 +663,11 @@ class AdvancedSearchManager {
 
     if (!annotations) return results;
 
-    const caseSensitive = document.getElementById('geneSearchCaseSensitive')?.checked || false;
+    const caseSensitive = this._el('geneSearchCaseSensitive')?.checked || false;
     const fuzzy = query.length >= 4 && this.genomeBrowser.configManager?.getSearchSettings?.()?.enableFuzzySearch;
-    const exactMatch = document.getElementById('geneSearchExactMatch')?.checked || false;
-    const searchProduct = document.getElementById('geneSearchProduct')?.checked !== false;
-    const scope = document.getElementById('geneSearchScope')?.value || 'current';
+    const exactMatch = this._el('geneSearchExactMatch')?.checked || false;
+    const searchProduct = this._el('geneSearchProduct')?.checked !== false;
+    const scope = this._el('geneSearchScope')?.value || 'current';
 
     const searchTerm = caseSensitive ? query : query.toUpperCase();
     const chromosomes = scope === 'all' ? Object.keys(annotations) : [currentChr];
@@ -705,9 +726,9 @@ class AdvancedSearchManager {
 
     if (!sequences || !currentChr) return results;
 
-    const caseSensitive = document.getElementById('seqSearchCaseSensitive')?.checked || false;
-    const includeRC = document.getElementById('seqSearchReverseComplement')?.checked !== false;
-    const scope = document.getElementById('seqSearchScope')?.value || 'current';
+    const caseSensitive = this._el('seqSearchCaseSensitive')?.checked || false;
+    const includeRC = this._el('seqSearchReverseComplement')?.checked !== false;
+    const scope = this._el('seqSearchScope')?.value || 'current';
 
     const chromosomes = scope === 'all' ? Object.keys(sequences) : [currentChr];
     const searchTerm = caseSensitive ? query : query.toUpperCase();
@@ -773,8 +794,8 @@ class AdvancedSearchManager {
     }
 
     const caseSensitive =
-      options.caseSensitive ?? document.getElementById('proteinSearchCaseSensitive')?.checked ?? false;
-    const scope = options.scope ?? document.getElementById('proteinSearchScope')?.value ?? 'current';
+      options.caseSensitive ?? this._el('proteinSearchCaseSensitive')?.checked ?? false;
+    const scope = options.scope ?? this._el('proteinSearchScope')?.value ?? 'current';
     const searchTerm = caseSensitive ? normalizedQuery : normalizedQuery.toUpperCase();
     const chromosomes = scope === 'all' ? Object.keys(annotations) : [currentChr];
     const processedFeatures = new Set();
@@ -1017,7 +1038,7 @@ class AdvancedSearchManager {
 
     if (!sequences || !currentChr) return results;
 
-    const caseInsensitive = document.getElementById('regexSearchCaseInsensitive')?.checked !== false;
+    const caseInsensitive = this._el('regexSearchCaseInsensitive')?.checked !== false;
     const flags = caseInsensitive ? 'gi' : 'g';
 
     try {
@@ -1068,7 +1089,7 @@ class AdvancedSearchManager {
    */
   displayResults(results, searchType) {
     const previewId = `${searchType}ResultsPreview`;
-    const preview = document.getElementById(previewId);
+    const preview = this._el(previewId);
 
     if (!preview) return;
 
@@ -1198,7 +1219,7 @@ class AdvancedSearchManager {
    * Show/hide loading state
    */
   showLoading(show) {
-    const loading = document.getElementById('searchLoading');
+    const loading = this._el('searchLoading');
     if (loading) {
       loading.classList.toggle('active', show);
     }
@@ -1271,18 +1292,18 @@ class AdvancedSearchManager {
   updateHistoryDisplay() {
     const settings = this.genomeBrowser?.configManager?.getSearchSettings?.() || {};
     const history = settings.saveHistory === false ? [] : this.searchHistory.slice(0, settings.historyLimit || 50);
-    const input = document.getElementById('geneSearchInput');
+    const input = this._el('geneSearchInput');
     if (input) {
-      let list = document.getElementById('recentGeneQueries');
+      let list = this._el('recentGeneQueries');
       if (!list) {
-        list = document.createElement('datalist');
+        list = (input.ownerDocument || document).createElement('datalist');
         list.id = 'recentGeneQueries';
         input.after(list);
       }
       list.replaceChildren();
       if (settings.enableAutoComplete !== false) {
         for (const item of history.filter(item => item.type === 'gene')) {
-          const option = document.createElement('option');
+          const option = (input.ownerDocument || document).createElement('option');
           option.value = item.query;
           list.append(option);
         }
@@ -1298,7 +1319,7 @@ class AdvancedSearchManager {
     };
 
     historyContainers.forEach(containerId => {
-      const container = document.getElementById(containerId);
+      const container = this._el(containerId);
       if (!container) return;
 
       const relevantHistory = history.slice(0, 10);
@@ -1310,14 +1331,15 @@ class AdvancedSearchManager {
       }
 
       const items = relevantHistory.map(({ query, type }) => {
-        const item = document.createElement('div');
+        const ownerDoc = container.ownerDocument || document;
+        const item = ownerDoc.createElement('div');
         item.className = 'search-history-item';
-        const icon = document.createElement('i');
+        const icon = ownerDoc.createElement('i');
         icon.className = `fas fa-${Object.hasOwn(historyIcons, type) ? historyIcons[type] : 'search'}`;
         item.append(icon, ` ${query}`);
         item.addEventListener('click', () => {
           const inputId = `${type}SearchInput`;
-          const input = document.getElementById(inputId);
+          const input = this._el(inputId);
           if (input) {
             input.value = query;
             this.switchTab(type);

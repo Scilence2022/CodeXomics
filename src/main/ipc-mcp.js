@@ -86,6 +86,7 @@ function registerMcpIpcHandlers({
       minHeight: 500,
       title: requestedTitle || `${artifact.fileName} - DGR JSON Viewer`,
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+      backgroundColor: '#ffffff',
       resizable: true,
       minimizable: true,
       maximizable: true,
