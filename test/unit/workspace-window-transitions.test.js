@@ -178,6 +178,53 @@ describe('Genome workspace window transitions', () => {
     vi.restoreAllMocks();
   });
 
+  it('finds existing tool tabs for menu commands, including detached tabs, and excludes readers', () => {
+    const { add, hosts, WebContentsView } = createWorkspace();
+    const source = add('first');
+    const kinds = ['project', 'circos', 'knowledge', 'protocol', 'skills'];
+    const docs = [...kinds, 'citation'].map((kind, i) => {
+      const view = new WebContentsView();
+      Object.assign(view.webContents, { id: 40 + i, setIgnoreMenuShortcuts: vi.fn() });
+      return hosts.createDocument(source, view, kind, kind);
+    });
+    const skills = docs.find(doc => doc.kind === 'skills');
+    skills.focus();
+    skills.detach();
+    const tools = hosts.getToolDocuments();
+    expect(tools.map(doc => doc.kind).sort()).toEqual(kinds.sort());
+    expect(tools).toContain(skills);
+  });
+
+  it('refreshes document menus on selection and focus without taking another host’s application menu', () => {
+    const { add, hosts, WebContentsView } = createWorkspace();
+    const source = add('first');
+    const host = source.getNativeWindow();
+    const workspace = hosts.getWorkspaceForHost(host);
+    const refresh = vi.fn((window, { activate }) => {
+      const kind = window.__activeDocument?.kind || 'genome';
+      return { kind, activate };
+    });
+    const view = new WebContentsView();
+    Object.assign(view.webContents, { id: 44, setIgnoreMenuShortcuts: vi.fn() });
+    const doc = hosts.createDocument(source, view, 'Report', 'markdown', refresh);
+    doc.focus();
+    expect(refresh).toHaveLastReturnedWith({ kind: 'markdown', activate: true });
+    const snapshots = host.webContents.send.mock.calls.filter(([channel]) => channel === 'document-tabs-updated');
+    expect(snapshots.at(-1)[1][0]).toMatchObject({ isActive: true, hasMenu: true });
+
+    add('second').focus();
+    hosts.selectDocument(workspace, doc.id);
+    expect(refresh).toHaveLastReturnedWith({ kind: 'markdown', activate: false });
+    host.focus();
+    expect(refresh).toHaveLastReturnedWith({ kind: 'markdown', activate: true });
+    doc.detach();
+    expect(doc.workspace.window).not.toBe(host);
+    expect(refresh).toHaveLastReturnedWith({ kind: 'markdown', activate: true });
+    source.focus();
+    expect(refresh).toHaveLastReturnedWith({ kind: 'genome', activate: true });
+    expect(host.__codexomicsPopupMenu).toBeNull();
+  });
+
   it('keeps readers outside the genome registry and restores the genome after closing', () => {
     const { add, hosts, WebContentsView, windowRegistry } = createWorkspace();
     const genome = add('first');

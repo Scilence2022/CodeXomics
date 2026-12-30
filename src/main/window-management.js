@@ -29,7 +29,6 @@ let cleanupWindowRegistration;
 let registerWindowTab;
 let createMenu;
 let createCircosPlotterMenu;
-let createWorkspacePanelMenu;
 let createToolWindowMenu;
 let createProjectManagerMenu;
 
@@ -54,7 +53,6 @@ function setWindowMgmtDependencies(deps) {
   if (deps.registerWindowTab !== undefined) registerWindowTab = deps.registerWindowTab;
   if (deps.createMenu !== undefined) createMenu = deps.createMenu;
   if (deps.createCircosPlotterMenu !== undefined) createCircosPlotterMenu = deps.createCircosPlotterMenu;
-  if (deps.createWorkspacePanelMenu !== undefined) createWorkspacePanelMenu = deps.createWorkspacePanelMenu;
   if (deps.createToolWindowMenu !== undefined) createToolWindowMenu = deps.createToolWindowMenu;
   if (deps.createProjectManagerMenu !== undefined) createProjectManagerMenu = deps.createProjectManagerMenu;
   if (deps.codeXomicsRPC !== undefined) codeXomicsRPC = deps.codeXomicsRPC;
@@ -274,9 +272,6 @@ function openCitationReader(source, target, options = {}) {
     ? workspaceHostManager.openCitation(source, reader, title, createMenu, options)
     : workspaceHostManager.openCitation(source, reader, title, createMenu);
   const doc = close?.doc || null;
-  if (doc && typeof createWorkspacePanelMenu === 'function') {
-    doc.setMenu(createWorkspacePanelMenu(doc, 'citation'));
-  }
   if (doc) readerActions().attach(doc);
   configureCitationReaderContents(reader, doc, source);
   if (!options.toolName) require('./document-reader').attachPdfResponseCapture(reader.webContents);
@@ -307,9 +302,6 @@ function handleGenomePopup(handle, { url, frameName }) {
         view.webContents.once('did-finish-load', syncZoom);
         const doc = workspaceHostManager.createDocument(handle, view, kind, kind, createMenu);
         doc.panelName = frameName;
-        if (typeof createWorkspacePanelMenu === 'function') {
-          doc.setMenu(createWorkspacePanelMenu(doc, kind));
-        }
         const close = () => doc.destroy();
         handle.webContents.once('destroyed', close);
         doc.panelReady = false;
@@ -456,6 +448,10 @@ function getCurrentMainWindow() {
   const host = BrowserWindow.getFocusedWindow?.();
   const active = workspaceHostManager.getWorkspaceForHost?.(host);
   if (active?.activeViewId) return workspaceHostManager.getViewHandle(active.activeViewId);
+  // A detached document can still open Settings and tools in its original
+  // workspace, even after a different workspace has gained focus.
+  const source = host?.__activeDocument?.source;
+  if (source?.windowId && !source.isDestroyed()) return source;
   // First try to use the tracked current active window if it's genuinely a main window
   if (
     currentActiveWindow &&
@@ -514,7 +510,22 @@ function reportExternalToolLoadError(tool, detail) {
 
 function sendToCurrentMainWindow(channel, ...args) {
   const currentWindow = getCurrentMainWindow();
+  const doc = BrowserWindow.getFocusedWindow?.()?.__activeDocument;
+  if (!currentWindow && doc) {
+    // A viewer can be the only tab left. Settings and other renderer-backed
+    // commands need a live workspace renderer to receive their IPC.
+    const target = createWindow({ preferCurrentWorkspace: true });
+    target.webContents.once('did-finish-load', () => {
+      if (!target.isDestroyed()) target.webContents.send(channel, ...args);
+    });
+    return;
+  }
   if (currentWindow && !currentWindow.isDestroyed()) {
+    // These dialogs render inside the genome itself. Settings and tool tabs
+    // manage their own focus and can open without a detour through the genome.
+    if (doc && ['toggle-command-palette', 'open-evo2'].includes(channel)) {
+      currentWindow.focus();
+    }
     currentWindow.webContents.send(channel, ...args);
   } else {
     console.warn(`Cannot send message '${channel}': No active main window found`);
@@ -559,7 +570,8 @@ function getCustomExternalToolsMenuItems() {
 // Create menu
 
 function createCircosWindow() {
-  setCircosWindowVisibility(getCurrentMainWindow(), 'open').catch(error => {
+  const source = getCurrentMainWindow() || createWindow({ preferCurrentWorkspace: true });
+  setCircosWindowVisibility(source, 'open').catch(error => {
     console.error('Failed to open Circular Genome Plotter:', error);
   });
 }

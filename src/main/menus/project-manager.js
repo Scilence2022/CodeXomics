@@ -165,6 +165,7 @@ function buildProjectManagerMenuTemplate(
   const template = [
     // File Menu
     {
+      id: 'file',
       label: 'File',
       submenu: [
         {
@@ -330,6 +331,7 @@ function buildProjectManagerMenuTemplate(
           ? []
           : [
               {
+                id: 'exit',
                 label: 'Exit',
                 accelerator: 'Ctrl+Q',
                 click: () => app.quit(),
@@ -340,6 +342,7 @@ function buildProjectManagerMenuTemplate(
 
     // Edit Menu
     {
+      id: 'edit',
       label: 'Edit',
       submenu: [
         {
@@ -424,6 +427,7 @@ function buildProjectManagerMenuTemplate(
 
     // View Menu
     {
+      id: 'view',
       label: 'View',
       submenu: [
         {
@@ -572,6 +576,7 @@ function buildProjectManagerMenuTemplate(
           click: () => adjustZoom(0),
         },
         {
+          id: 'fullscreen',
           label: 'Toggle Full Screen',
           accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11',
           click: () => {
@@ -600,6 +605,7 @@ function buildProjectManagerMenuTemplate(
 
     // Project Menu
     {
+      id: 'project',
       label: 'Project',
       submenu: [
         {
@@ -727,6 +733,7 @@ function buildProjectManagerMenuTemplate(
 
     // Tools Menu
     {
+      id: 'tools',
       label: 'Tools',
       submenu: [
         {
@@ -779,11 +786,13 @@ function buildProjectManagerMenuTemplate(
         },
         { type: 'separator' },
         {
+          id: 'blast-download',
           label: 'Download BLAST+ Tools',
           accelerator: 'CmdOrCtrl+Alt+B',
           click: () => deps.createBlastDownloaderWindow(),
         },
         {
+          id: 'blast-config',
           label: 'Configure BLAST Tools',
           click: () => deps.createBlastConfigWindow(),
         },
@@ -816,6 +825,7 @@ function buildProjectManagerMenuTemplate(
           : [
               { type: 'separator' },
               {
+                id: 'preferences',
                 label: 'Preferences...',
                 accelerator: 'Ctrl+,',
                 click: () => send('menu-preferences'),
@@ -826,6 +836,7 @@ function buildProjectManagerMenuTemplate(
 
     // Download Menu
     {
+      id: 'download',
       label: 'Download',
       submenu: [
         {
@@ -929,6 +940,7 @@ function buildProjectManagerMenuTemplate(
 
     // Help Menu
     {
+      id: 'help',
       label: 'Help',
       submenu: [
         {
@@ -942,7 +954,7 @@ function buildProjectManagerMenuTemplate(
           click: () => send('menu-keyboard-shortcuts'),
         },
         {
-          label: 'User Guide',
+          label: projectManagerWindow.kind ? 'Project Manager User Guide' : 'User Guide',
           click: () => send('menu-user-guide'),
         },
         { type: 'separator' },
@@ -956,7 +968,7 @@ function buildProjectManagerMenuTemplate(
         },
         { type: 'separator' },
         {
-          label: 'Report Issue',
+          label: projectManagerWindow.kind ? 'Report Project Manager Issue' : 'Report Issue',
           click: () => send('menu-report-issue'),
         },
         {
@@ -979,14 +991,17 @@ function buildProjectManagerMenuTemplate(
   // macOS App Menu
   if (isMac) {
     template.unshift({
+      id: 'app',
       label: appName,
       submenu: [
         {
+          id: 'about-tool',
           label: 'About Project Manager',
           click: () => send('menu-about'),
         },
         { type: 'separator' },
         {
+          id: 'preferences',
           label: 'Preferences...',
           accelerator: 'Cmd+,',
           click: () => send('menu-preferences'),

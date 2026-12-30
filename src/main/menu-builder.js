@@ -9,6 +9,7 @@ const workspaceHostManager = require('./workspace-host-manager');
 const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
 let recentProjects = [];
 const windowMenus = new WeakMap();
+const documentTemplates = new WeakMap();
 const projectManagerMenuStates = new WeakMap();
 const buildGenomeMenuTemplate = require('./menus/genome');
 const buildProjectManagerMenuTemplate = require('./menus/project-manager');
@@ -22,6 +23,7 @@ const buildMCPServerManagerMenuTemplate = require('./menus/mcp-server-manager');
 const buildCliConsoleMenuTemplate = require('./menus/cli-console');
 const buildCircosPlotterMenuTemplate = require('./menus/circos');
 const buildWorkspacePanelMenuTemplate = require('./menus/workspace-panel');
+const composeWorkspaceMenu = require('./menus/workspace');
 
 // Menu callbacks resolve dependencies at click time, including after a window switch.
 const menuDependencies = {};
@@ -44,6 +46,7 @@ const ROLE_LABELS = {
   copy: 'Copy',
   cut: 'Cut',
   delete: 'Delete',
+  editMenu: 'Edit',
   forceReload: 'Force Reload',
   hide: 'Hide CodeXomics',
   hideOthers: 'Hide Others',
@@ -87,7 +90,8 @@ function localizeMenu(template, customItems = []) {
   return visit(template);
 }
 
-function createWindowMenu(window, template, { native = false, popup = false } = {}) {
+function createWindowMenu(window, template, { popup = false } = {}) {
+  if (window.kind) return createDocumentMenu(window, () => template);
   const build = () => {
     const menu = Menu.buildFromTemplate(localizeMenu(template));
     if (popup) window.__codexomicsPopupMenu = menu;
@@ -95,7 +99,6 @@ function createWindowMenu(window, template, { native = false, popup = false } = 
   };
   windowMenus.set(window, () => {
     const menu = build();
-    if (native || window.kind) window.setMenu(menu);
     Menu.setApplicationMenu(menu);
     return menu;
   });
@@ -104,7 +107,7 @@ function createWindowMenu(window, template, { native = false, popup = false } = 
 
 function refreshActiveMenu() {
   const focused = BrowserWindow.getFocusedWindow();
-  const refresh = focused && windowMenus.get(focused.__activeDocument || focused);
+  const refresh = focused && windowMenus.get(focused);
   if (refresh) refresh();
   else createMenu();
 }
@@ -437,7 +440,8 @@ async function saveExistingFileCopyFromMenu() {
   const currentWindow =
     (typeof menuDependencies.getCurrentMainWindow === 'function' && menuDependencies.getCurrentMainWindow()) ||
     menuDependencies.mainWindow;
-  const parentWindow = workspaceHostManager.getNativeWindow(currentWindow);
+  const host = BrowserWindow.getFocusedWindow();
+  const parentWindow = host?.__activeDocument ? host : workspaceHostManager.getNativeWindow(currentWindow);
   const translate = text => {
     const i18n = menuDependencies.i18n;
     if (!i18n?.isReady() || i18n.getCurrentLanguage() === i18n.DEFAULT_LANGUAGE) return text;
@@ -449,19 +453,30 @@ async function saveExistingFileCopyFromMenu() {
 
 async function openGenomeFileFromMenu(inNewWindow = false) {
   try {
-    const currentWindow =
-      (typeof menuDependencies.getCurrentMainWindow === 'function' && menuDependencies.getCurrentMainWindow()) ||
-      menuDependencies.mainWindow;
-    const result = await dialog.showOpenDialog(workspaceHostManager.getNativeWindow(currentWindow), {
+    const host = BrowserWindow.getFocusedWindow();
+    const doc = host?.__activeDocument;
+    // A detached viewer can outlive its source. Never attach a track to an
+    // unrelated workspace just because it happens to be the last one used.
+    const activeId = doc && workspaceHostManager.getActiveWindowIdForHost(host);
+    const associated = activeId ? workspaceHostManager.getViewHandle(activeId) : doc?.source;
+    const liveSource = associated?.windowId && !associated.isDestroyed() ? associated : null;
+    const currentWindow = doc ? liveSource : menuDependencies.getCurrentMainWindow?.() || menuDependencies.mainWindow;
+    const parentWindow = doc ? host : workspaceHostManager.getNativeWindow(currentWindow);
+    const result = await dialog.showOpenDialog(parentWindow, {
       properties: ['openFile'],
       filters: genomeFileDialogFilters,
     });
     rememberApprovedDialogPaths(result);
     if (result.canceled || !result.filePaths.length) return;
     const filePath = result.filePaths[0];
-    if (inNewWindow || getGenomeFileFormat(filePath)) {
+    if (inNewWindow || getGenomeFileFormat(filePath) || (doc && !currentWindow)) {
       const options = inNewWindow ? {} : { workspaceSourceWindow: currentWindow, preferCurrentWorkspace: true };
       await menuDependencies.openGenomeTab(filePath, () => openFileInNewMainWindow(filePath, options));
+    } else if (doc) {
+      // Reveal the genome selected when the dialog opened before adding an overlay.
+      if (currentWindow.isDestroyed()) return;
+      currentWindow.focus();
+      currentWindow.webContents.send('file-opened', filePath);
     } else {
       menuDependencies.sendToCurrentMainWindow('file-opened', filePath);
     }
@@ -479,10 +494,8 @@ function createCircosPlotterMenu(circosWindow) {
   return menu;
 }
 
-// Create a lightweight contextual menu for hosted workspace tool panels (actions, enzymes, markers, gel, protein)
-function createWorkspacePanelMenu(doc, kind) {
-  const template = buildWorkspacePanelMenuTemplate(doc, kind);
-  return createWindowMenu(doc, template, { popup: true });
+function createWorkspacePanelMenu(doc, kind = doc.kind) {
+  return createDocumentMenu(doc, () => buildWorkspacePanelMenuTemplate(doc, kind));
 }
 
 function createToolWindowMenu(toolWindow, toolName) {
@@ -558,11 +571,37 @@ function createCliConsoleMenu(consoleWindow) {
   return menu;
 }
 
-function createMenu() {
+function buildMainMenu(doc, local) {
   const customItems = menuDependencies.getCustomExternalToolsMenuItems?.() || [];
-  const template = buildGenomeMenuTemplate(customItems, menuDependencies, genomeCommands);
-  const menu = Menu.buildFromTemplate(localizeMenu(template, customItems));
-  Menu.setApplicationMenu(menu);
+  const main = buildGenomeMenuTemplate(customItems, menuDependencies, genomeCommands);
+  const template = doc ? composeWorkspaceMenu(main, local, doc) : main;
+  return Menu.buildFromTemplate(localizeMenu(template, customItems));
+}
+
+function createDocumentMenu(doc, buildTemplate) {
+  if (buildTemplate) documentTemplates.set(doc, buildTemplate);
+  // Viewers, Settings and other tabs without a dedicated template get the
+  // same document controls as panels. Rebuild dynamic items on each focus.
+  const local = documentTemplates.get(doc)?.() || buildWorkspacePanelMenuTemplate(doc, doc.kind);
+  const menu = buildMainMenu(doc, local);
+  doc.__codexomicsPopupMenu = menu;
+  return menu;
+}
+
+function createMenu(host = BrowserWindow.getFocusedWindow(), { activate = true } = {}) {
+  const doc = host?.__activeDocument;
+  let menu;
+  if (doc) {
+    menu = createDocumentMenu(doc);
+    doc.menu = menu;
+    host.__codexomicsPopupMenu = menu;
+  } else {
+    menu = buildMainMenu();
+  }
+  // A document selected in a background host still needs its own title-bar
+  // popup, but must not replace the focused window's application menu.
+  if (activate) Menu.setApplicationMenu(menu);
+  return menu;
 }
 
 // Create specialized menu for Deep Gene Research window
@@ -600,16 +639,19 @@ function createDeepGeneResearchMenu(deepGeneResearchWindow) {
 
 // Create Project Manager specific menu system
 function createProjectManagerMenu(projectManagerWindow) {
-  const build = () => {
+  const buildTemplate = () => {
     const state = projectManagerMenuStates.get(projectManagerWindow);
-    const template = buildProjectManagerMenuTemplate(
+    return buildProjectManagerMenuTemplate(
       projectManagerWindow,
       menuDependencies,
       buildRecentProjectsSubmenu,
       executeFocusedWorkspaceChatEditCommand,
       state
     );
-    const menu = Menu.buildFromTemplate(localizeMenu(template));
+  };
+  if (projectManagerWindow.kind) return createDocumentMenu(projectManagerWindow, buildTemplate);
+  const build = () => {
+    const menu = Menu.buildFromTemplate(localizeMenu(buildTemplate()));
     projectManagerWindow.__codexomicsPopupMenu = menu;
     return menu;
   };
