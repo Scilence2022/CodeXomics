@@ -7,7 +7,7 @@ function markGenomeStartup(phase) {
 }
 markGenomeStartup('scripts-ready');
 console.log('Executing src/renderer/renderer-modular.js');
-/* global PlasmidView */
+/* global PlasmidView, DirectSequenceEditSession, SequenceDirectEditorController */
 // ipcRenderer is exposed globally by PluginManagementUI.js (window.ipcRenderer)
 (typeof window !== 'undefined' && window.path) || {
   basename: filePath =>
@@ -452,6 +452,16 @@ class GenomeBrowser {
     console.log('📝 Setting up event listeners...');
     this.setupEventListeners();
     this.plasmidView = new PlasmidView(this);
+    if (typeof DirectSequenceEditSession !== 'undefined' && typeof SequenceDirectEditorController !== 'undefined') {
+      this.directEditSession = new DirectSequenceEditSession(this);
+      this.directEditorController = new SequenceDirectEditorController(this, this.directEditSession);
+      window.addEventListener('beforeunload', event => {
+        if (this.directEditSession?.hasAnyUnsavedEdits?.()) {
+          event.preventDefault();
+          event.returnValue = '';
+        }
+      });
+    }
     if (!this.isSettingsDocument) {
       this.uiManager.applySavedSidebarVisibility?.().catch(error => {
         console.error('❌ Failed to apply saved sidebar visibility:', error);
@@ -2636,6 +2646,7 @@ class GenomeBrowser {
   async displayGenomeView(chromosome, sequence) {
     window.actionReference?.refreshSourceContext?.();
     this.plasmidView?.refresh();
+    this.directEditorController?.syncUI?.();
     this.uiManager.updateSequencePanelLayout();
     this.genomeViewRenderController?.abort();
     const controller = new AbortController();
@@ -4188,6 +4199,9 @@ class GenomeBrowser {
         this.sequenceUtils &&
         this.currentSequence?.[this.currentChromosome]
       ) {
+        if (this.directEditSession?.isEditModeActive?.() && this.directEditorController?.handleCopySelection) {
+          if (await this.directEditorController.handleCopySelection()) return;
+        }
         await this.sequenceUtils.copySequence();
       }
     } catch (error) {
@@ -4205,6 +4219,15 @@ class GenomeBrowser {
       // This ensures menu copy/paste work when accessed via menu bar
 
       const activeElement = document.activeElement;
+
+      if (
+        this.directEditSession?.isEditModeActive?.() &&
+        this.directEditorController?.handlePasteFromClipboard &&
+        activeElement?.closest?.('#sequenceContent, #plasmidMap')
+      ) {
+        void this.directEditorController.handlePasteFromClipboard();
+        return;
+      }
 
       // If focused on an input field or textarea
       if (activeElement && (activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA')) {

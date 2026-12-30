@@ -289,6 +289,10 @@ class SequenceUtils {
     if (this.cursor.element && this.cursor.element.parentNode) {
       this.cursor.element.parentNode.removeChild(this.cursor.element);
     }
+    const sequenceContent = typeof document !== 'undefined' ? document.getElementById('sequenceContent') : null;
+    sequenceContent?.querySelectorAll('.sequence-cursor-overwrite').forEach(node => {
+      node.classList.remove('sequence-cursor-overwrite');
+    });
 
     this.cursor.position = -1;
     this.cursor.visible = false;
@@ -303,6 +307,12 @@ class SequenceUtils {
    * Render cursor at current position in sequence display
    */
   renderCursor() {
+    const sequenceContent = typeof document !== 'undefined' ? document.getElementById('sequenceContent') : null;
+    if (sequenceContent) {
+      sequenceContent.querySelectorAll('.sequence-cursor-overwrite').forEach(node => {
+        node.classList.remove('sequence-cursor-overwrite');
+      });
+    }
     if (this.getCursorPosition() < 0) {
       return;
     }
@@ -313,9 +323,15 @@ class SequenceUtils {
       this.cursor.element = null;
     }
 
-    // Find the position in the sequence display
-    const sequenceContent = document.getElementById('sequenceContent');
     if (!sequenceContent) return;
+
+    const cursorMode = this.genomeBrowser.directEditSession?.getCursorMode?.() || 'insert';
+    const targetSpan = sequenceContent.querySelector(`.sequence-bases span[data-position="${this.cursor.position}"]`);
+    if (targetSpan && cursorMode === 'overwrite') {
+      targetSpan.classList.add('sequence-cursor-overwrite');
+      this.cursor.element = null;
+      return;
+    }
 
     // Create cursor element
     const cursorElement = document.createElement('span');
@@ -330,7 +346,6 @@ class SequenceUtils {
             animation: cursor-blink 1s step-end infinite;
         `;
 
-    const targetSpan = sequenceContent.querySelector(`.sequence-bases span[data-position="${this.cursor.position}"]`);
     if (targetSpan) {
       const basesDiv = targetSpan.closest('.sequence-bases');
       const targetLine = targetSpan.closest('.sequence-line-group');
@@ -346,6 +361,19 @@ class SequenceUtils {
 
       console.log(`✅ [SequenceUtils] Cursor rendered at line ${lineIndex}, offset ${posInLine}`);
       return;
+    }
+
+    // End-of-sequence append cursor (position === sequenceLength).
+    const sequenceLength = this.getSequenceLength();
+    if (sequenceLength > 0 && this.cursor.position === sequenceLength) {
+      const lastBase = sequenceContent.querySelector(
+        `.sequence-bases span[data-position="${sequenceLength - 1}"]`
+      );
+      if (lastBase && lastBase.parentElement) {
+        lastBase.parentElement.appendChild(cursorElement);
+        this.cursor.element = cursorElement;
+        return;
+      }
     }
 
     const { start } = this.getSequenceViewRange();
@@ -2627,6 +2655,7 @@ class SequenceUtils {
       lineFeatureSet?.primerLanes?.width,
       this.getRestrictionRenderKey(lineRestrictionSites),
       this.getSettingsHash(sequenceSettings),
+      this.genomeBrowser.directEditSession?.getDiffRenderKey?.(chromosome) || '',
     ].join(':');
 
     if (this.renderCache.has(cacheKey)) {
@@ -2673,6 +2702,7 @@ class SequenceUtils {
 
     // Apply search highlighting if any highlights overlap with this line
     this.applySearchHighlightToLine(basesDiv, lineStartPos, lineSubsequence.length);
+    this.applyUnsavedDiffHighlightToLine(basesDiv, lineStartPos, lineSubsequence.length, chromosome);
 
     // Create a container for both strands so they stack vertically
     const strandContainer = document.createElement('div');
@@ -2724,6 +2754,7 @@ class SequenceUtils {
 
       // Apply search highlighting if any highlights overlap with this line
       this.applySearchHighlightToLine(compBasesDiv, lineStartPos, compSequence.length);
+      this.applyUnsavedDiffHighlightToLine(compBasesDiv, lineStartPos, compSequence.length, chromosome);
 
       const compRow = document.createElement('div');
       compRow.className = 'strand-row complement-strand-row';
@@ -4179,6 +4210,7 @@ class SequenceUtils {
 
     // Show sequence and annotations
     this.genomeBrowser.displayGenomeView(chromosome, sequence);
+    this.genomeBrowser.directEditorController?.syncUI?.();
 
     // Update current view title with new chromosome and position (from chromosome switch)
     if (this.genomeBrowser.viewManager) {
@@ -4623,6 +4655,33 @@ class SequenceUtils {
 
     // Store matches for potential scrolling after render
     this.lastHighlightedMatches = matches;
+  }
+
+  /**
+   * Apply unsaved direct-edit diff highlights to a sequence line.
+   */
+  applyUnsavedDiffHighlightToLine(basesDiv, lineStartPos, lineLength, chromosome) {
+    const spans = this.genomeBrowser.directEditSession?.getDiffSpans?.(chromosome);
+    if (!Array.isArray(spans) || !spans.length || !basesDiv) return;
+    const baseNodes = basesDiv.querySelectorAll('span[data-position]');
+    if (!baseNodes.length) return;
+
+    for (let i = 0; i < baseNodes.length; i++) {
+      const node = baseNodes[i];
+      const pos1 = Number(node.dataset.position) + 1;
+      if (!Number.isInteger(pos1)) continue;
+      for (const diff of spans) {
+        if (pos1 >= diff.start1 && pos1 <= diff.end1) {
+          if (diff.kind === 'insert') node.classList.add('seq-diff-inserted');
+          else if (diff.kind === 'replace') node.classList.add('seq-diff-replaced');
+          else if (diff.kind === 'delete_anchor') node.classList.add('seq-diff-deleted-anchor');
+          if (diff.label) {
+            node.title = node.title ? `${node.title} · Unsaved: ${diff.label}` : `Unsaved: ${diff.label}`;
+          }
+          break;
+        }
+      }
+    }
   }
 
   /**

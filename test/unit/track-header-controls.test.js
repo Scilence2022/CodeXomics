@@ -168,6 +168,7 @@ describe('Track header controls', () => {
       'toggleComplementaryStrandBtn',
       'toggleSequenceCopyFormatBtn',
       'sequenceSettingsBtn',
+      'toggleDirectEditBtn',
       'copySequenceHeaderBtn',
       'toggleSequenceDockBtn',
       'toggleSequenceCollapseBtn',
@@ -179,6 +180,7 @@ describe('Track header controls', () => {
       'toggleComplementaryStrandBtn',
       'toggleSequenceCopyFormatBtn',
       'toggleSequenceToolbarDisplay',
+      'toggleDirectEditBtn',
     ];
     buttons.forEach(button => {
       expect(button.parentElement.classList.contains('toolbar-section')).toBe(true);
@@ -205,6 +207,7 @@ describe('Track header controls', () => {
       'M2 6h16m-3-3 3 3-3 3M18 14H2m3-3-3 3 3 3M7 6v8m3-8v8m3-8v8',
       'fa-align-left',
       'fa-cog',
+      'fa-pen-to-square',
       'fa-copy',
       'fa-table-columns',
       'fa-chevron-down',

@@ -1,0 +1,342 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const SequenceEditEngine = require('../../src/renderer/modules/editing/SequenceEditEngine');
+const DirectSequenceEditSession = require('../../src/renderer/modules/editing/DirectSequenceEditSession');
+const SequenceDirectEditorController = require('../../src/renderer/modules/editing/SequenceDirectEditorController');
+const PlasmidView = require('../../src/renderer/modules/PlasmidView');
+const PlasmidMapEngine = require('../../src/renderer/modules/PlasmidMapEngine');
+const ExportManager = require('../../src/renderer/modules/ExportManager');
+const GenBankExporter = require('../../src/renderer/modules/export/GenBankExporter');
+const GeneticCodes = require('../../src/renderer/modules/GeneticCodes');
+
+const workspaceHtml = readFileSync(require.resolve('../../src/renderer/index.html'), 'utf8');
+
+function mountDirectEditDom() {
+  const doc = new DOMParser().parseFromString(workspaceHtml, 'text/html');
+  document.body.replaceChildren(
+    doc.getElementById('genomeViewerSection'),
+    doc.getElementById('sequenceDisplaySection'),
+    doc.getElementById('plasmidDisplaySection'),
+    doc.getElementById('plasmidAnalysisSection'),
+    doc.getElementById('tracksSection'),
+    doc.getElementById('featuresSection'),
+    doc.getElementById('plasmidModeBtn').parentElement,
+    doc.getElementById('statisticsSection')
+  );
+}
+
+function createBrowser({ sequence = 'ATGGAATTTTTAGGGCCCCAAAA', circular = true, loadedPath = '/tmp/pTEST.gbk', sha = 'abc123' } = {}) {
+  const chromosome = 'pTEST';
+  const currentSequence = { [chromosome]: sequence };
+  const currentAnnotations = {
+    [chromosome]: [
+      { type: 'source', start: 1, end: sequence.length },
+      {
+        type: 'CDS',
+        name: 'bla',
+        start: 1,
+        end: 15,
+        strand: 1,
+        qualifiers: { gene: 'bla', transl_table: '11' },
+      },
+    ],
+  };
+  const sourceFeatures = { [chromosome]: circular ? { topology: 'circular' } : {} };
+  const viewStateA = { currentChromosome: chromosome, currentPosition: { start: 0, end: sequence.length }, plasmidViewOpen: false };
+  const browser = {
+    currentChromosome: chromosome,
+    currentSequence,
+    currentAnnotations,
+    sourceFeatures,
+    genbankRecords: new Map([[chromosome, { name: chromosome, sequence, accessions: [], version: '' }]]),
+    currentPosition: { start: 0, end: sequence.length },
+    loadedGenomePath: loadedPath,
+    loadedGenomeSourceSha256: sha,
+    genomeLoadId: 'load-1',
+    currentSequenceSelection: null,
+    sequenceSelection: { start: null, end: null, active: false },
+    currentReads: {},
+    currentVariants: {},
+    currentWIGTracks: {},
+    viewManager: {
+      viewStates: new Map([['v1', viewStateA]]),
+      getCurrentViewState: () => viewStateA,
+      clearAllCache: vi.fn(),
+    },
+    primerManager: {
+      invalidateBindingCache: vi.fn(),
+      getRenderableBindingSites: () => [],
+    },
+    sidecarManager: {
+      clearCache: vi.fn(),
+    },
+    fileManager: {
+      currentFile: { path: loadedPath, sourceSha256: sha, info: { size: 100 } },
+    },
+    uiManager: { showPanel: vi.fn() },
+    showNotification: vi.fn(),
+    updateStatistics: vi.fn(),
+    updateFileInfo: vi.fn(),
+    displayGenomeView: vi.fn(),
+    refreshCurrentView: vi.fn(),
+    showAddFeatureModal: vi.fn(),
+    navigationManager: { navigateToPosition: vi.fn() },
+    clearSequenceSelection: vi.fn(() => {
+      browser.currentSequenceSelection = null;
+      browser.sequenceSelection = { start: null, end: null, active: false };
+    }),
+    applyManualSequenceSelection: vi.fn(sel => {
+      browser.currentSequenceSelection = sel;
+      browser.sequenceSelection = { ...sel };
+    }),
+    actionManager: {
+      actions: [],
+      STATUS: { PENDING: 'pending' },
+      ACTION_TYPES: { SEQUENCE_EDIT: 'sequence_edit' },
+      getCurrentGenomeSource: () => sha,
+      getActionCoordinates: a => a.metadata,
+      addAction: vi.fn((type, target, details, metadata) => {
+        browser.actionManager.actions.push({ id: 99, type, target, details, metadata, status: 'pending' });
+        return 99;
+      }),
+      updateActionListUI: vi.fn(),
+      updateStats: vi.fn(),
+      notifyActionsTrackUpdate: vi.fn(),
+      showActionList: vi.fn(),
+    },
+  };
+  browser.exportManager = Object.assign(Object.create(ExportManager.prototype), { genomeBrowser: browser });
+  let cursorPos = 0;
+  browser.sequenceUtils = {
+    getCursorPosition: () => cursorPos,
+    setCursorPosition: vi.fn(pos => {
+      cursorPos = pos;
+    }),
+    clearCursor: vi.fn(() => {
+      cursorPos = -1;
+    }),
+    renderCursor: vi.fn(),
+    clearRenderCache: vi.fn(),
+    restoreSequenceHighlight: vi.fn(),
+    displayEnhancedSequence: vi.fn(),
+    scrollToPosition: vi.fn(),
+  };
+  browser.plasmidView = new PlasmidView(browser);
+  browser.plasmidView.refresh();
+  return browser;
+}
+
+describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
+  beforeEach(() => {
+    window.SequenceEditEngine = SequenceEditEngine;
+    window.GenBankExporter = GenBankExporter;
+    window.GeneticCodes = GeneticCodes;
+    window.PlasmidMapEngine = PlasmidMapEngine;
+    mountDirectEditDom();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete window.electronAPI;
+    delete window.confirm;
+  });
+
+  it('allows direct editing up to 100kb in both Plasmid and Linear views and blocks >100kb', () => {
+    const small = createBrowser();
+    const session = new DirectSequenceEditSession(small);
+    expect(session.canDirectEdit().allowed).toBe(true);
+    expect(session.setEditMode(true)).toBe(true);
+
+    // Works in Plasmid View too
+    small.plasmidView.setOpen(true);
+    expect(small.plasmidView.active).toBe(true);
+    expect(session.isEditModeActive()).toBe(true);
+
+    // Large genome > 100kb is refused
+    const largeSeq = 'A'.repeat(DirectSequenceEditSession.MAX_DIRECT_EDIT_LENGTH + 1);
+    const large = createBrowser({ sequence: largeSeq, circular: false });
+    const largeSession = new DirectSequenceEditSession(large);
+    expect(largeSession.canDirectEdit().allowed).toBe(false);
+    expect(largeSession.canDirectEdit().reason).toBe('exceeds_max_length');
+    expect(largeSession.setEditMode(true)).toBe(false);
+    expect(large.showNotification).toHaveBeenCalled();
+  });
+
+  it('handles keyboard INS/OVR, Backspace/Delete, Undo/Redo, coalescing, and non-edit pass-through', () => {
+    const browser = createBrowser({ sequence: 'ACGTACGT' });
+    const session = new DirectSequenceEditSession(browser);
+    const controller = new SequenceDirectEditorController(browser, session);
+    browser.directEditSession = session;
+    browser.directEditorController = controller;
+
+    const seqEl = document.getElementById('sequenceContent');
+
+    // Non-edit mode ignores base keys completely
+    seqEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'A', bubbles: true }));
+    expect(browser.currentSequence.pTEST).toBe('ACGTACGT');
+
+    // Enable edit mode
+    document.getElementById('toggleDirectEditBtn').click();
+    expect(session.isEditModeActive()).toBe(true);
+    expect(document.getElementById('directEditControlsGroup').hidden).toBe(false);
+
+    // Type in INS mode at position 0 (two rapid chars coalesce into one Undo step)
+    browser.sequenceUtils.setCursorPosition(0);
+    seqEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
+    seqEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
+    expect(browser.currentSequence.pTEST).toBe('GGACGTACGT');
+    expect(session.getStatusSummary().undoCount).toBe(1);
+    expect(browser.viewManager.clearAllCache).toHaveBeenCalled();
+    expect(browser.primerManager.invalidateBindingCache).toHaveBeenCalledWith(null, 'pTEST');
+
+    // Switch to OVR mode via Insert key
+    seqEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Insert', bubbles: true }));
+    expect(session.typingMode).toBe('overwrite');
+    expect(document.getElementById('directEditTypingModeBtn').textContent).toBe('OVR');
+    seqEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'T', bubbles: true }));
+    expect(browser.currentSequence.pTEST).toBe('GGTCGTACGT');
+
+    // Undo / Redo
+    seqEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    expect(browser.currentSequence.pTEST).toBe('GGACGTACGT');
+    seqEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true, bubbles: true }));
+    expect(browser.currentSequence.pTEST).toBe('GGTCGTACGT');
+
+    // Backspace deletes base before cursor
+    browser.sequenceUtils.setCursorPosition(2);
+    seqEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+    expect(browser.currentSequence.pTEST).toBe('GTCGTACGT');
+
+    // Revert restores baseline
+    window.confirm = vi.fn(() => true);
+    session.revertToOriginal();
+    expect(browser.currentSequence.pTEST).toBe('ACGTACGT');
+    expect(session.isDirty()).toBe(false);
+  });
+
+  it('preserves edits across Plasmid/Genome switches, clamps viewport, and shows external track banner', () => {
+    const browser = createBrowser({ sequence: 'ACGTACGTACGTACGT' });
+    browser.currentReads.pTEST = [{ start: 1, end: 5 }];
+    const session = new DirectSequenceEditSession(browser);
+    const controller = new SequenceDirectEditorController(browser, session);
+    browser.directEditSession = session;
+    browser.directEditorController = controller;
+
+    browser.plasmidView.setOpen(true);
+    session.setEditMode(true, { interactive: false });
+    session.applyOperation({ type: 'delete', start: 9, end: 16 }, { cursorAfter: 0, immediateRender: true });
+    expect(browser.currentSequence.pTEST).toBe('ACGTACGT');
+    expect(browser.currentPosition.end).toBe(8);
+    expect(browser.viewManager.viewStates.get('v1').currentPosition.end).toBe(8);
+
+    // Banner hidden while in Plasmid View, shown when switching to Linear Genome View
+    expect(document.getElementById('genomeDirectEditBanner').hidden).toBe(true);
+    browser.plasmidView.setOpen(false);
+    controller.syncUI();
+    const banner = document.getElementById('genomeDirectEditBanner');
+    expect(banner.hidden).toBe(false);
+    expect(banner.textContent).toContain('Reads');
+    expect(banner.textContent).toContain('-8 bp');
+  });
+
+  it('prompts on pending Edit Queue actions and converts direct edits back into ActionManager queue', () => {
+    const browser = createBrowser();
+    browser.actionManager.actions = [{ id: 1, status: 'pending', metadata: { chromosome: 'pTEST', start: 1, end: 3 } }];
+    const session = new DirectSequenceEditSession(browser);
+
+    window.confirm = vi.fn(() => false);
+    expect(session.setEditMode(true, { interactive: true })).toBe(false);
+    expect(browser.actionManager.actions).toHaveLength(1);
+
+    window.confirm = vi.fn(() => true);
+    expect(session.setEditMode(true, { interactive: true })).toBe(true);
+    expect(browser.actionManager.actions).toHaveLength(0);
+
+    session.applyOperation({ type: 'insert', position: 1, sequence: 'AAA' }, { cursorAfter: 3, immediateRender: true });
+    const conv = session.convertToActionQueue();
+    expect(conv.success).toBe(true);
+    expect(session.isDirty()).toBe(false);
+    expect(browser.actionManager.addAction).toHaveBeenCalledOnce();
+  });
+
+  it('enforces two-step confirmation for in-place overwrite and blocks .gz files', async () => {
+    const browser = createBrowser({ loadedPath: '/tmp/pTEST.gbk', sha: 'old-sha' });
+    const session = new DirectSequenceEditSession(browser);
+    browser.directEditSession = session;
+    session.applyOperation({ type: 'insert', position: 1, sequence: 'CCC' }, { cursorAfter: 3, immediateRender: true });
+
+    window.electronAPI = {
+      overwriteGenomeFile: vi.fn().mockResolvedValue({
+        success: true,
+        filePath: '/tmp/pTEST.gbk',
+        backupPath: '/tmp/pTEST.gbk.bak',
+        sourceSha256: 'new-sha',
+        genomeId: 'gid-2',
+        fileSize: 512,
+      }),
+    };
+
+    // Cancel step 1 renderer review modal -> IPC must never be called
+    const cancelPromise = session.saveInPlace();
+    document.querySelector('.direct-edit-overwrite-dialog .btn-secondary').click();
+    expect(await cancelPromise).toEqual({ success: false, canceled: true });
+    expect(window.electronAPI.overwriteGenomeFile).not.toHaveBeenCalled();
+
+    // Confirm step 1 -> calls IPC with expectedSourceSha256, updates SHA, clears sidecar cache & dirty state
+    const savePromise = session.saveInPlace();
+    document.querySelector('.direct-edit-overwrite-dialog .btn-danger').click();
+    const res = await savePromise;
+    expect(res.success).toBe(true);
+    expect(window.electronAPI.overwriteGenomeFile).toHaveBeenCalledWith(
+      expect.objectContaining({ filePath: '/tmp/pTEST.gbk', expectedSourceSha256: 'old-sha' })
+    );
+    expect(browser.loadedGenomeSourceSha256).toBe('new-sha');
+    expect(browser.sidecarManager.clearCache).toHaveBeenCalledWith('/tmp/pTEST.gbk', 'old-sha');
+    expect(session.isDirty()).toBe(false);
+
+    // .gz files refuse in-place overwrite
+    browser.loadedGenomePath = '/tmp/pTEST.gbk.gz';
+    session.applyOperation({ type: 'insert', position: 1, sequence: 'A' }, { cursorAfter: 1 });
+    const gzRes = await session.saveInPlace();
+    expect(gzRes.success).toBe(false);
+    expect(gzRes.reason).toBe('requires_save_copy');
+  });
+
+  it('supports Phase 4 Mutate Codon dialog, Edit Between Restriction Sites dialog, and unsaved Plasmid diff overlay', () => {
+    const seq = 'ATGGAATTTTTAGGGCCCCAAAA';
+    const browser = createBrowser({ sequence: seq, circular: true });
+    const session = new DirectSequenceEditSession(browser);
+    const controller = new SequenceDirectEditorController(browser, session);
+    browser.directEditSession = session;
+    browser.directEditorController = controller;
+
+    // 1. Mutate Codon dialog: mutate codon #3 (TTT -> TTC) inside bla CDS
+    const codonDialog = controller.openMutateCodonDialog(7);
+    expect(codonDialog).toBeTruthy();
+    const ttcRadio = codonDialog.querySelector('input[value="TTC"]');
+    expect(ttcRadio).toBeTruthy();
+    ttcRadio.checked = true;
+    ttcRadio.dispatchEvent(new Event('change'));
+    codonDialog.querySelector('.btn-primary').click();
+    expect(browser.currentSequence.pTEST.slice(6, 9)).toBe('TTC'); // GAATTC EcoRI created!
+
+    // 2. Unsaved diff overlay renders on Plasmid Map and is stripped in standalone SVG export
+    browser.plasmidView.setOpen(true);
+    browser.plasmidView.renderUnsavedDiffOverlay();
+    expect(document.getElementById('plasmidMapUnsavedDiff').children.length).toBeGreaterThan(0);
+    const standalone = PlasmidMapEngine.buildStandaloneSvg(document.getElementById('plasmidMap'), {}, {});
+    expect(standalone).not.toContain('id="plasmidMapUnsavedDiff"');
+
+    // 3. Edit Between Restriction Sites dialog (add two sites via sequence containing EcoRI & SmaI)
+    browser.currentSequence.pTEST = 'AAAGAATTCAAAGGGCCCAAAAATTTTCCCCGGGG';
+    browser.sourceFeatures.pTEST = { topology: 'circular' };
+    const siteDialog = controller.openRestrictionSiteEditDialog();
+    expect(siteDialog).toBeTruthy();
+    siteDialog.querySelector('.btn-primary').click();
+    expect(browser.currentSequence.pTEST.length).toBeLessThan('AAAGAATTCAAAGGGCCCAAAAATTTTCCCCGGGG'.length);
+  });
+});

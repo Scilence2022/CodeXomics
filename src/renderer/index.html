@@ -549,6 +549,15 @@
                 Delete
               </button>
               <button
+                id="replaceSequenceBtn"
+                class="dropdown-feature-btn"
+                title="Replace Sequence"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fas fa-pen" aria-hidden="true"></i>
+                <span data-i18n-copy>Replace</span>
+              </button>
+              <button
                 id="insertSequenceBtn"
                 class="dropdown-feature-btn"
                 title="Insert Sequence"
@@ -2273,6 +2282,7 @@
                 <i class="fas fa-chevron-right"></i>
               </button>
             </div>
+            <div id="genomeDirectEditBanner" class="genome-direct-edit-banner" role="status" hidden></div>
             <section
               id="plasmidView"
               class="plasmid-view"
@@ -2429,6 +2439,7 @@
                         <g id="plasmidMapEnzymes"></g>
                         <g id="plasmidMapNames"></g>
                         <g id="plasmidMapLabels"></g>
+                        <g id="plasmidMapUnsavedDiff" class="plasmid-map-unsaved-diff"></g>
                         <g id="plasmidMapActions" class="plasmid-map-actions"></g>
                         <g id="plasmidSelectionOverlay" class="plasmid-selection-overlay" aria-hidden="true">
                           <path id="plasmidSelectionHalo" class="plasmid-selection-halo"></path>
@@ -2967,6 +2978,99 @@
                     >
                       <i class="fas fa-cog"></i>
                       <span data-i18n="settings:window.title">Settings</span>
+                    </button>
+                  </div>
+                  <div class="toolbar-section direct-edit-toolbar-section">
+                    <button
+                      id="toggleDirectEditBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      title="Enable direct sequence editing (INS/OVR, Undo/Redo)"
+                      data-tooltip="Enable direct sequence editing (INS/OVR, Undo/Redo)"
+                      aria-label="Enable direct sequence editing (INS/OVR, Undo/Redo)"
+                      aria-pressed="false"
+                      disabled
+                    >
+                      <i class="fas fa-pen-to-square" aria-hidden="true"></i>
+                      <span data-i18n-copy>Edit</span>
+                    </button>
+                  </div>
+                  <div id="directEditControlsGroup" class="direct-edit-controls-group" hidden>
+                    <button
+                      id="directEditTypingModeBtn"
+                      type="button"
+                      class="btn btn-sm direct-edit-toolbar-btn direct-edit-mode-btn"
+                      aria-pressed="false"
+                      title="Insert mode (press Insert to toggle)"
+                    >INS</button>
+                    <button
+                      id="directEditUndoBtn"
+                      type="button"
+                      class="btn btn-sm direct-edit-toolbar-btn"
+                      aria-label="Undo"
+                      title="Undo"
+                      disabled
+                    >
+                      <i class="fas fa-undo" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      id="directEditRedoBtn"
+                      type="button"
+                      class="btn btn-sm direct-edit-toolbar-btn"
+                      aria-label="Redo"
+                      title="Redo"
+                      disabled
+                    >
+                      <i class="fas fa-redo" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      id="directEditDiffToggleBtn"
+                      type="button"
+                      class="btn btn-sm direct-edit-toolbar-btn active"
+                      aria-pressed="true"
+                      title="Toggle unsaved diff highlighting"
+                      disabled
+                    >
+                      <i class="fas fa-highlighter" aria-hidden="true"></i>
+                      <span data-i18n-copy>Diff</span>
+                    </button>
+                    <span id="directEditDirtyBadge" class="direct-edit-dirty-badge" hidden></span>
+                    <button
+                      id="directEditSaveCopyBtn"
+                      type="button"
+                      class="btn btn-sm direct-edit-toolbar-btn"
+                      title="Save edited sequence as a new copy"
+                      disabled
+                    >
+                      <i class="fas fa-save" aria-hidden="true"></i>
+                      <span data-i18n-copy>Save Copy…</span>
+                    </button>
+                    <button
+                      id="directEditSaveInPlaceBtn"
+                      type="button"
+                      class="btn btn-sm direct-edit-toolbar-btn direct-edit-overwrite-btn"
+                      title="Overwrite original file (creates .bak backup after two-step confirmation)"
+                      disabled
+                    >
+                      <span data-i18n-copy>Save Overwrite…</span>
+                    </button>
+                    <button
+                      id="directEditRevertBtn"
+                      type="button"
+                      class="btn btn-sm direct-edit-toolbar-btn"
+                      title="Revert all unsaved edits back to the loaded file"
+                      disabled
+                    >
+                      <span data-i18n-copy>Revert</span>
+                    </button>
+                    <button
+                      id="directEditConvertQueueBtn"
+                      type="button"
+                      class="btn btn-sm direct-edit-toolbar-btn"
+                      title="Convert unsaved direct edits into an Edit Queue action"
+                      disabled
+                    >
+                      <span data-i18n-copy>To Queue</span>
                     </button>
                   </div>
                   <div class="toolbar-section">
@@ -9276,6 +9380,9 @@ skills/
     <!-- Edit Queue System -->
     <script defer src="modules/GenomeDataProxy.js"></script>
     <script defer src="modules/export/GenBankExporter.js"></script>
+    <script defer src="modules/editing/SequenceEditEngine.js"></script>
+    <script defer src="modules/editing/DirectSequenceEditSession.js"></script>
+    <script defer src="modules/editing/SequenceDirectEditorController.js"></script>
     <script defer src="modules/actions/ActionDialogs.js"></script>
     <script defer src="modules/actions/ActionConflicts.js"></script>
     <script defer src="modules/actions/ActionFileExport.js"></script>

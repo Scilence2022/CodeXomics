@@ -579,6 +579,7 @@ class ActionManager {
       const pasteBtn = document.getElementById('pasteSequenceBtn');
       const pasteReverseBtn = document.getElementById('pasteSequenceReverseBtn');
       const deleteBtn = document.getElementById('deleteSequenceBtn');
+      const replaceBtn = document.getElementById('replaceSequenceBtn');
       const insertBtn = document.getElementById('insertSequenceBtn');
       const insertReverseBtn = document.getElementById('insertSequenceReverseBtn');
       const showListBtn = document.getElementById('showActionListBtn');
@@ -609,6 +610,10 @@ class ActionManager {
       if (deleteBtn) {
         deleteBtn.addEventListener('click', () => this.handleDeleteSequence());
         console.log('✅ Delete sequence listener added');
+      }
+      if (replaceBtn) {
+        replaceBtn.addEventListener('click', () => this.handleReplaceSequence());
+        console.log('✅ Replace sequence listener added');
       }
       if (insertBtn) {
         insertBtn.addEventListener('click', () => this.handleInsertSequence());
@@ -791,8 +796,17 @@ class ActionManager {
     }
 
     action.genomeSource ??= this.getCurrentGenomeSource();
-    if (window.ActionReview.origin(action) === 'AI / tool') {
+    const isAiTool = window.ActionReview.origin(action) === 'AI / tool';
+    if (isAiTool) {
       action.requestId = this.genomeBrowser.chatManager?.conversationState?.currentRequestId ?? null;
+    } else {
+      const coords = this.getActionCoordinates?.(action);
+      if (coords?.chromosome && this.genomeBrowser.directEditSession?.isDirty?.(coords.chromosome)) {
+        this.genomeBrowser.showNotification?.(
+          `Warning: "${coords.chromosome}" has unsaved direct edits. Save Copy, Revert, or convert them before running the Edit Queue.`,
+          'warning'
+        );
+      }
     }
     this.actions.push(action);
     this.updateActionListUI();

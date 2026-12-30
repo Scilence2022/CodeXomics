@@ -805,6 +805,20 @@ class FileManager {
           return { ...result, status: 'activated', filePath };
         }
       }
+      if (
+        options.reportErrors !== false &&
+        fileManagerGenomeFormats.getGenomeFileFormat(filePath) &&
+        browser.directEditSession?.hasAnyUnsavedEdits?.()
+      ) {
+        const ok =
+          typeof confirm === 'function'
+            ? confirm('You have unsaved direct sequence edits. Discard them and load the new file?')
+            : false;
+        if (!ok) {
+          browser.updateStatus('File loading cancelled');
+          return { success: false, status: 'cancelled', error: 'Unsaved direct sequence edits', filePath };
+        }
+      }
       this.assertFileImportActive(options);
       // Get file info
       console.log('📋 Getting file info for:', filePath);
@@ -953,6 +967,7 @@ class FileManager {
           sourceSha256: browser.loadedGenomeSourceSha256,
           loadId: browser.genomeLoadId,
         });
+        browser.directEditSession?.resetAll?.();
       }
       return { success: true, status: 'loaded', filePath, warnings };
     } catch (error) {
