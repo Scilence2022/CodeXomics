@@ -3,6 +3,22 @@
  * Provides view creation, switching, closing, and state isolation
  */
 class GenomeViewManager {
+  static DEFAULT_FEATURE_FILTERS = {
+    showGenes: 'genes',
+    showCDS: 'CDS',
+    showMRNA: 'mRNA',
+    showTRNA: 'tRNA',
+    showRRNA: 'rRNA',
+    showPromoter: 'promoter',
+    showTerminator: 'terminator',
+    showRegulatory: 'regulatory',
+    showSource: 'source',
+    showMiscFeature: 'misc_feature',
+    showRepeatRegion: 'repeat_region',
+    showBedFeature: 'bed_feature',
+    showOther: 'other',
+  };
+
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
     this.views = new Map(); // Store view instances
@@ -117,6 +133,53 @@ class GenomeViewManager {
     } catch (e) {
       // Fallback for older environments
       return JSON.parse(JSON.stringify(settings));
+    }
+  }
+
+  /**
+   * Normalize a view state's visibleTracks (Set in memory, Array or plain object after JSON persistence)
+   */
+  normalizeVisibleTracks(visibleTracks) {
+    if (!visibleTracks) return null;
+    if (visibleTracks instanceof Set) return new Set(visibleTracks);
+    if (Array.isArray(visibleTracks)) return new Set(visibleTracks);
+    if (typeof visibleTracks === 'object') {
+      return new Set(
+        Object.entries(visibleTracks)
+          .filter(([, visible]) => visible !== false)
+          .map(([trackType]) => (trackType === 'wig' ? 'wigTracks' : trackType))
+      );
+    }
+    return null;
+  }
+
+  restoreVisibleTracks(viewState) {
+    const visibleTracks = this.normalizeVisibleTracks(viewState.visibleTracks);
+    if (visibleTracks) {
+      this.genomeBrowser.visibleTracks = visibleTracks;
+    } else if (viewState.trackVisibility) {
+      // Backward compatibility: build visibleTracks from trackVisibility object
+      this.genomeBrowser.visibleTracks = new Set();
+      Object.entries(viewState.trackVisibility).forEach(([trackType, isVisible]) => {
+        if (isVisible) {
+          const trackName = trackType === 'wig' ? 'wigTracks' : trackType;
+          this.genomeBrowser.visibleTracks.add(trackName);
+        }
+      });
+    }
+  }
+
+  syncFeatureFilterCheckboxes() {
+    const filters = this.genomeBrowser.geneFilters || this.genomeBrowser.featureVisibility;
+    if (!filters || typeof document === 'undefined') return;
+    const filterMap =
+      (typeof window !== 'undefined' && window.WorkspaceActions?.filters) || GenomeViewManager.DEFAULT_FEATURE_FILTERS;
+    for (const [toolbarId, key] of Object.entries(filterMap)) {
+      if (!Object.prototype.hasOwnProperty.call(filters, key)) continue;
+      const toolbarCheckbox = document.getElementById(toolbarId);
+      if (toolbarCheckbox) toolbarCheckbox.checked = Boolean(filters[key]);
+      const sidebarCheckbox = document.getElementById(toolbarId.replace(/^show/, 'sidebarShow'));
+      if (sidebarCheckbox) sidebarCheckbox.checked = Boolean(filters[key]);
     }
   }
 
@@ -379,6 +442,9 @@ class GenomeViewManager {
       );
     }
 
+    // Inherit plasmid feature type visibility (stored per view state) for the new view
+    this.genomeBrowser.plasmidView?.inheritFeatureFilters?.(this.getCurrentViewState(), viewState);
+
     // Switch to new view
     this.switchToView(viewId, true);
 
@@ -481,6 +547,13 @@ class GenomeViewManager {
     const currentTrackVisibility = this.genomeBrowser.trackVisibility
       ? { ...this.genomeBrowser.trackVisibility }
       : { genes: true, gc: true, variants: false, reads: false, proteins: false, sequence: true, actions: false };
+    const currentVisibleTracks = this.genomeBrowser.visibleTracks
+      ? new Set(this.genomeBrowser.visibleTracks)
+      : new Set(['genes', 'sequence']);
+    const currentViewState = this.getCurrentViewState();
+    const currentTrackOrder =
+      currentViewState?.trackOrder?.length > 0 ? [...currentViewState.trackOrder] : this.getTrackOrder();
+    const currentTrackSizes = { ...(currentViewState?.trackSizes || {}) };
     const currentFeatureVisibility = this.genomeBrowser.geneFilters
       ? { ...this.genomeBrowser.geneFilters }
       : this.genomeBrowser.featureVisibility
@@ -524,8 +597,14 @@ class GenomeViewManager {
       sidebarVisible: currentSidebarVisible,
       activeTrackTypes: currentTrackTypes,
 
+      // Display mode: plasmid map vs linear genome view
+      plasmidViewOpen: this.genomeBrowser.plasmidView
+        ? Boolean(this.genomeBrowser.plasmidView.active)
+        : Boolean(currentViewState?.plasmidViewOpen),
+
       // Track management state (independent per view)
       trackVisibility: currentTrackVisibility,
+      visibleTracks: currentVisibleTracks,
       featureVisibility: currentFeatureVisibility,
       trackSettings: this.genomeBrowser.trackRenderer
         ? this.deepCopyTrackSettings(this.genomeBrowser.trackRenderer.trackSettings)
@@ -533,8 +612,8 @@ class GenomeViewManager {
       headerStates: this.genomeBrowser.trackRenderer
         ? new Map(this.genomeBrowser.trackRenderer.headerStates)
         : new Map(),
-      trackOrder: this.getTrackOrder(), // Store track display order
-      trackSizes: {}, // Store track heights per view
+      trackOrder: currentTrackOrder, // Store track display order
+      trackSizes: currentTrackSizes, // Store track heights per view
 
       // History for navigation (start fresh for each view)
       navigationHistory: [],
@@ -748,6 +827,9 @@ class GenomeViewManager {
       viewState.sidebarVisible = !document.getElementById('sidebar').classList.contains('hidden');
 
       // Save track management state (independent per view)
+      viewState.plasmidViewOpen = this.genomeBrowser.plasmidView
+        ? Boolean(this.genomeBrowser.plasmidView.active)
+        : Boolean(viewState.plasmidViewOpen);
       viewState.trackVisibility = { ...this.genomeBrowser.trackVisibility };
       viewState.visibleTracks = new Set(this.genomeBrowser.visibleTracks); // Save the entire Set including instances
       viewState.featureVisibility = this.genomeBrowser.geneFilters
@@ -834,23 +916,12 @@ class GenomeViewManager {
         this.genomeBrowser.trackVisibility = { ...viewState.trackVisibility };
       }
 
-      if (viewState.visibleTracks) {
-        // Restore the entire Set (includes instances like annotation_track_1)
-        this.genomeBrowser.visibleTracks = new Set(viewState.visibleTracks);
-      } else if (viewState.trackVisibility) {
-        // Backward compatibility: build visibleTracks from trackVisibility object
-        this.genomeBrowser.visibleTracks = new Set();
-        Object.entries(viewState.trackVisibility).forEach(([trackType, isVisible]) => {
-          if (isVisible) {
-            const trackName = trackType === 'wig' ? 'wigTracks' : trackType;
-            this.genomeBrowser.visibleTracks.add(trackName);
-          }
-        });
-      }
+      this.restoreVisibleTracks(viewState);
       if (viewState.featureVisibility) {
         this.genomeBrowser.featureVisibility = { ...viewState.featureVisibility };
         this.genomeBrowser.geneFilters = { ...viewState.featureVisibility }; // Keep in sync
       }
+      this.syncFeatureFilterCheckboxes();
 
       // Restore track renderer states (independent per view)
       if (this.genomeBrowser.trackRenderer && viewState.trackSettings) {
@@ -1496,20 +1567,13 @@ class GenomeViewManager {
       // Restore track management state
       if (viewState.trackVisibility) {
         this.genomeBrowser.trackVisibility = { ...viewState.trackVisibility };
-        // Also sync with visibleTracks
-        this.genomeBrowser.visibleTracks = new Set();
-        Object.entries(viewState.trackVisibility).forEach(([trackType, isVisible]) => {
-          if (isVisible) {
-            // Map track names to match visibleTracks naming convention
-            const trackName = trackType === 'wig' ? 'wigTracks' : trackType;
-            this.genomeBrowser.visibleTracks.add(trackName);
-          }
-        });
       }
+      this.restoreVisibleTracks(viewState);
       if (viewState.featureVisibility) {
         this.genomeBrowser.featureVisibility = { ...viewState.featureVisibility };
         this.genomeBrowser.geneFilters = { ...viewState.featureVisibility }; // Keep in sync
       }
+      this.syncFeatureFilterCheckboxes();
 
       // Synchronize UI checkboxes with the restored visibility state
       if (this.genomeBrowser.updateTrackVisibilityUI) {
@@ -1962,7 +2026,9 @@ class GenomeViewManager {
         // Create a clean copy for persistence (remove non-serializable data)
         const persistableState = {
           ...viewState,
-          // Convert Map to regular object for JSON serialization
+          // Convert Set/Map to serializable types for JSON persistence
+          visibleTracks: viewState.visibleTracks ? Array.from(viewState.visibleTracks) : undefined,
+          activeTrackTypes: viewState.activeTrackTypes ? Array.from(viewState.activeTrackTypes) : undefined,
           headerStates: viewState.headerStates ? Object.fromEntries(viewState.headerStates) : {},
         };
 

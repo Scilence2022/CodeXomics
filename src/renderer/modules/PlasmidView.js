@@ -3232,6 +3232,25 @@ class PlasmidView {
     container.append(frag);
   }
 
+  inheritFeatureFilters(sourceViewState, targetViewState) {
+    if (!targetViewState) return;
+    const sourceFilters = sourceViewState ? this.featureFiltersByView.get(sourceViewState) : null;
+    const records = new Map();
+    if (sourceFilters?.records) {
+      for (const [chromosome, types] of sourceFilters.records) {
+        records.set(chromosome, new Set(types));
+      }
+    }
+    const chromosome = this.browser.currentChromosome;
+    if (chromosome) {
+      records.set(chromosome, new Set(this.hiddenFeatureTypes));
+    }
+    this.featureFiltersByView.set(targetViewState, {
+      sequences: this.browser.currentSequence,
+      records,
+    });
+  }
+
   setFeatureVisibility(visible, type = null) {
     const types = type === null ? new Set(this.features.map(entry => entry.type)) : [type];
     for (const key of types) {
