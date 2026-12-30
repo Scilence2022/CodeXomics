@@ -121,7 +121,9 @@ class WorkspaceChatHost {
 
     if (typeof ChatModelSelector !== 'undefined') {
       try {
-        this.chatModelSelector = new ChatModelSelector(this.chatManager);
+        this.chatModelSelector = new ChatModelSelector(this.chatManager, {
+          openProviderSettings: () => this.openSettings({ channel: 'open-settings', pane: 'ai.providers' }),
+        });
         window.chatModelSelector = this.chatModelSelector;
       } catch (err) {
         console.warn('[WorkspaceChatHost] ChatModelSelector init warning:', err?.message || err);
@@ -1592,6 +1594,15 @@ class WorkspaceChatHost {
     if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
   }
 
+  async openSettings(payload) {
+    try {
+      const result = await this.ipc.invoke('workspace-chat:open-settings', payload);
+      if (!result?.success) throw new Error(result?.error || 'Settings unavailable');
+    } catch (err) {
+      this.showToast(`Could not open settings: ${err.message}`, 'error');
+    }
+  }
+
   wireWorkspaceControls() {
     this.applyPlatformClass();
 
@@ -1616,14 +1627,7 @@ class WorkspaceChatHost {
       if (!btn) return;
       const cloned = btn.cloneNode(true);
       btn.replaceWith(cloned);
-      cloned.addEventListener('click', async () => {
-        try {
-          const result = await this.ipc.invoke('workspace-chat:open-settings', payload);
-          if (!result?.success) throw new Error(result?.error || 'Settings unavailable');
-        } catch (err) {
-          this.showToast(`Could not open settings: ${err.message}`, 'error');
-        }
-      });
+      cloned.addEventListener('click', () => this.openSettings(payload));
     };
 
     forwardSettings('chatBoxSettingsBtn', 'chatbox-settings');

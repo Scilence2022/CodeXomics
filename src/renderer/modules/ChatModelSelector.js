@@ -84,6 +84,7 @@ class ChatModelSelector {
     this.reasoningPicker = null;
     this.temperatureSelect = null;
     this.temperaturePicker = null;
+    this.openProviderSettings = options.openProviderSettings ?? (() => window.settingsCenter?.open('ai.providers'));
     this.menuContainer = null;
     this.menuTrigger = null;
     this.menuTriggerLabel = null;
@@ -668,7 +669,7 @@ class ChatModelSelector {
     settings.innerHTML = '<i class="fas fa-cog" aria-hidden="true"></i>';
     settings.addEventListener('click', () => {
       this.closeMenu();
-      window.settingsCenter?.open('ai.providers');
+      this.openProviderSettings();
     });
     header.appendChild(settings);
     this.menuPopover.appendChild(header);

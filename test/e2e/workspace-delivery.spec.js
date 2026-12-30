@@ -1,5 +1,6 @@
 'use strict';
 
+const settingsDocument = require('./settings-document');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -171,6 +172,12 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     expect(draft.success, draft.error).toBe(true);
     await expect(view.locator('#chatInput')).toHaveValue('Detached draft');
     await expect(view.locator('#chatMessages .user-message')).toHaveCount(1);
+    await view.locator('#chatModelMenuTrigger').click();
+    await view.locator('.chat-model-menu-settings').click();
+    await expect(view.locator('#chatModelMenuPopover')).toBeHidden();
+    const settings = await settingsDocument(app);
+    await expect.poll(() => settings.evaluate(() => window.settingsCenter.activePaneId)).toBe('ai.providers');
+    await expect(settings.locator('#llmConfigModal')).toBeVisible();
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });
