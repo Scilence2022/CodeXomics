@@ -745,7 +745,7 @@ Click **Benchmark** in the header to open the LLM Benchmark window.
 
 ### Test Suites
 
-**Automatic Simple** covers 162 cases, including navigation, file import, Project Manager, Actions, and annotation review. **Automatic Complex** covers 37 cases, including reusing primer-design results, updating a specific gel window, configuring the Circular Genome Plotter, and capturing tracks while a tool window is open. Run the 28 Multi-Agent Collaboration cases separately with Multi-Agent and CoordinatorAgent enabled.
+**Automatic Simple** covers 164 cases, including navigation, view management, file import, Project Manager, Actions, and annotation review. **Automatic Complex** covers 38 cases, including per-view display-mode isolation, reusing primer-design results, updating a specific gel window, configuring the Circular Genome Plotter, and capturing tracks while a tool window is open. Run the 28 Multi-Agent Collaboration cases separately with Multi-Agent and CoordinatorAgent enabled.
 
 For **Workspace and Display Management**, choose the directory containing the bundled `test_data/benchmark-circle.gbk` fixture. The app opens temporary tabs and returns to the original tab after each case. See the [interactive QA checklist](../reference/benchmark-suites/interactive-qa.md) for dialog and export checks.
 

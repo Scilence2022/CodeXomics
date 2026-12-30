@@ -10,13 +10,13 @@ The in-app harness captures tool calls and results across the current request's 
 
 ## Test Suite Design
 
-The current source defines 162 Automatic Simple cases and 37 Automatic Complex cases. The simple suite covers operations such as gene search, sequence retrieval, and navigation. The complex suite covers multi-step workflows. Run the 28 Multi-Agent Collaboration cases separately. [Running tests](../user-guides/USER_GUIDE.md#benchmark-testing)
+The current source defines 164 Automatic Simple cases and 38 Automatic Complex cases. The simple suite covers operations such as gene search, sequence retrieval, and navigation (including English and Chinese view management). The complex suite covers multi-step workflows. Run the 28 Multi-Agent Collaboration cases separately. [Running tests](../user-guides/USER_GUIDE.md#benchmark-testing)
 
 ### Workspace and display management
 
-The eight automatic cases in `workspace_display_management` cover Chinese and English display requests, returning to genome tracks, opening the analysis panel, loading a GenBank file in a new tab, and moving that tab. The scorer checks the returned tab ID against both the move argument and the first position in the resulting tab order. The in-app harness reads the display state and checks that the original genome is unchanged before cleanup. Offline runners simulate these operations and report their own harness mode.
+The nine automatic cases in `workspace_display_management` cover Chinese and English display-mode requests, returning to genome tracks, opening the analysis panel, loading a GenBank file in a new genome tab, moving that genome tab, parallel read-only queries across disposable genome tabs, and isolating plasmid vs. genome display modes across views within a single genome tab. The scorer checks the returned genome tab ID against both the move argument and the first position in the resulting tab order. The in-app harness reads the display state and checks that the original genome is unchanged before cleanup. Offline runners simulate these operations and report their own harness mode.
 
-Suite version 2 limits read-only batch queries to two disposable tabs and checks the moved tab against a fresh listing. Compare scores only within the same suite version and harness mode. The [interactive QA checklist](benchmark-suites/interactive-qa.md) preserves the former human checks outside model scoring.
+Suite version 3 anchors inner-view prompts to the current genome tab, adds standalone English and Chinese view-switching cases, updates the view lifecycle workflow to switch back to the original view before closing the new view, and adds per-view display-mode isolation coverage. Compare scores only within the same suite version and harness mode. The [interactive QA checklist](benchmark-suites/interactive-qa.md) preserves the former human checks outside model scoring.
 
 Collaboration uses isolated simulated peers. Same-round accuracy measures whether independent requests were issued together, without measuring wall-clock concurrency. Sequential cases require a later round to use the linked record returned by the first peer.
 

@@ -12,18 +12,33 @@ const registry = require('../../tools_registry/generated/tool-registry-manifest.
 
 function createBenchmarkFixtureState(test = {}) {
   const closeView = test.id === 'view_auto_02';
+  const switchTargetView = ['view_auto_04', 'view_auto_06'].includes(test.id);
+  const initialDisplayMode = test.id === 'workspace_auto_03' ? 'plasmid' : 'genome';
   return {
     workspace: test.category === 'workspace_display_management',
+    allowViewTools: test.id === 'workspace_auto_complex_04',
     tabs: [
-      { windowId: 'original', genomeName: test.complexity === 'simple' ? 'benchmark-circle.gbk' : 'ECOLI.gbk' },
+      {
+        windowId: 'original',
+        genomeName:
+          test.complexity === 'simple' || test.id === 'workspace_auto_complex_04'
+            ? 'benchmark-circle.gbk'
+            : 'ECOLI.gbk',
+      },
       ...(test.id === 'workspace_auto_05' ? [{ windowId: 'second', genomeName: 'benchmark-circle.gbk' }] : []),
       ...(test.expectedResult?.tool_sequence?.includes('reorder_genome_tabs') ? [{ windowId: 'reference', genomeName: null }] : []),
     ],
-    displayMode: test.id === 'workspace_auto_03' ? 'plasmid' : 'genome',
-    views: closeView ? ['original', 'temporary'] : ['original'],
+    displayMode: initialDisplayMode,
+    displayModes: new Map([
+      ['original', initialDisplayMode],
+      ...(closeView ? [['temporary', initialDisplayMode]] : []),
+      ...(switchTargetView ? [['target', initialDisplayMode]] : []),
+    ]),
+    views: closeView ? ['original', 'temporary'] : switchTargetView ? ['original', 'target'] : ['original'],
     titles: new Map([
       ['original', 'Original'],
       ['temporary', 'Benchmark temporary view'],
+      ['target', 'Benchmark target view'],
     ]),
     positions: new Map(),
     savedViews: new Map(),
@@ -54,12 +69,15 @@ function runViewFixture(toolName, parameters, state) {
     const viewId = `view-fixture-${state.nextViewId++}`;
     const viewIndex = state.views.length;
     const previous = state.activeViewId;
+    const inheritedMode = state.displayModes?.get(previous) ?? state.displayMode ?? 'genome';
     state.views.push(viewId);
     state.titles.set(viewId, parameters.title || viewId);
+    state.displayModes?.set(viewId, inheritedMode);
     if (parameters.start && parameters.end) {
       state.positions.set(viewId, { start: parameters.start - 1, end: parameters.end });
     }
     state.activeViewId = viewId;
+    state.displayMode = inheritedMode;
     return {
       success: true,
       viewId,
@@ -79,14 +97,19 @@ function runViewFixture(toolName, parameters, state) {
   if (toolName === 'switch_to_view') {
     const previous = state.activeViewId;
     state.activeViewId = viewId;
-    return { success: true, view_id: viewId, previous_view_id: previous };
+    if (state.displayModes?.has(viewId)) state.displayMode = state.displayModes.get(viewId);
+    return { success: true, view_id: viewId, view_title: state.titles.get(viewId), previous_view_id: previous };
   }
   if (state.views.length < 2) return { success: false, error: 'Cannot close the last view' };
   state.views = state.views.filter(id => id !== viewId);
   const closedTitle = state.titles.get(viewId);
   state.titles.delete(viewId);
   state.positions.delete(viewId);
-  if (state.activeViewId === viewId) state.activeViewId = state.views[0];
+  state.displayModes?.delete(viewId);
+  if (state.activeViewId === viewId) {
+    state.activeViewId = state.views[0];
+    if (state.displayModes?.has(state.activeViewId)) state.displayMode = state.displayModes.get(state.activeViewId);
+  }
   return { success: true, closed_view_id: viewId, closed_view_title: closedTitle, active_view_id: state.activeViewId };
 }
 
@@ -145,15 +168,46 @@ async function executeBenchmarkFixture(toolName, parameters, state) {
       case 'set_display_mode':
         if (!['genome', 'plasmid'].includes(parameters.mode)) return { success: false, error: 'Invalid display mode' };
         state.displayMode = parameters.mode;
+        state.displayModes?.set(state.activeViewId, parameters.mode);
         return { success: true, mode: state.displayMode };
       case 'open_plasmid_analysis':
         state.displayMode = 'plasmid';
+        state.displayModes?.set(state.activeViewId, 'plasmid');
         state.panel = parameters.panel || 'enzymes';
         return { success: true, panel: state.panel };
+      case 'list_views':
+        return {
+          success: true,
+          count: state.views.length,
+          activeViewId: state.activeViewId,
+          views: state.views.map((viewId, index) => ({
+            viewId,
+            index,
+            title: state.titles.get(viewId),
+            position: state.positions.get(viewId),
+            isActive: state.activeViewId === viewId,
+          })),
+        };
+      case 'get_viewer_layout':
+        return {
+          success: true,
+          view: state.displayMode === 'plasmid' ? 'plasmid' : 'genes',
+          preset: state.displayMode === 'plasmid' ? 'plasmid_bottom' : 'genes_bottom',
+        };
+      case 'open_new_view':
+      case 'switch_to_view':
+      case 'close_view':
+        if (!state.allowViewTools) return { success: false, error: 'Unsupported workspace operation' };
+        return runViewFixture(toolName, parameters, state);
       case 'get_genome_info':
         return { success: true, genomeName: tab.genomeName };
       case 'get_current_state':
-        return { success: true, ...tab, displayMode: state.displayMode, plasmidAnalysisPanel: state.panel };
+        return {
+          success: true,
+          ...tab,
+          displayMode: state.displayModes?.get(state.activeViewId) ?? state.displayMode,
+          plasmidAnalysisPanel: state.panel,
+        };
       default:
         return { success: false, error: 'Unsupported workspace operation' };
     }

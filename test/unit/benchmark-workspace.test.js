@@ -287,4 +287,92 @@ describe('workspace benchmark isolation', () => {
     await expect(run('circle')).rejects.toThrow('Missing file');
     expect(invoke).toHaveBeenCalledWith('window-tabs:close', 'owned');
   });
+
+  it('allows read-only view inspection in disposable tabs and gates mutating view tools behind allowViewTools', async () => {
+    const { chat, framework, service, suite } = harness();
+    framework.parseTestResponse = async () => ({});
+    framework.estimateTokenCount = framework.countFunctionCalls = framework.calculateInstructionComplexity = () => 1;
+    framework.sendTestInstruction = async () => {
+      await service.execute('list_views', {});
+      await service.execute('get_viewer_layout', {});
+      await expect(service.execute('open_new_view', { title: 'Blocked' })).rejects.toThrow('Unsupported');
+      return 'Done';
+    };
+    await framework.executeTest({
+      id: 'workspace-readonly-views',
+      instruction: 'Check display mode',
+      expectedResult: { tool_name: 'set_display_mode' },
+      evaluation: 'automatic',
+      setup: context => suite.prepareWorkspace(context, { start: 'circle' }),
+    });
+    expect(chat.executeToolViaWorkspaceGateway).toHaveBeenCalledWith('list_views', { windowId: 'owned' }, expect.any(Object));
+    expect(chat.executeToolViaWorkspaceGateway).toHaveBeenCalledWith('get_viewer_layout', { windowId: 'owned' }, expect.any(Object));
+
+    const second = harness();
+    second.framework.parseTestResponse = async () => ({});
+    second.framework.estimateTokenCount =
+      second.framework.countFunctionCalls =
+      second.framework.calculateInstructionComplexity =
+        () => 1;
+    second.framework.sendTestInstruction = async () => {
+      await second.service.execute('open_new_view', { title: 'Plasmid map view' });
+      await second.service.execute('switch_to_view', { view_index: 0 });
+      return 'Done';
+    };
+    await second.framework.executeTest({
+      id: 'workspace-allow-view-tools',
+      instruction: 'Isolate views',
+      expectedResult: { tool_sequence: ['open_new_view', 'switch_to_view'] },
+      evaluation: 'automatic',
+      setup: context => second.suite.prepareWorkspace(context, { start: 'circle', allowViewTools: true }),
+    });
+    expect(second.chat.executeToolViaWorkspaceGateway).toHaveBeenCalledWith(
+      'open_new_view',
+      { title: 'Plasmid map view', windowId: 'owned' },
+      expect.any(Object)
+    );
+    expect(second.chat.executeToolViaWorkspaceGateway).toHaveBeenCalledWith(
+      'switch_to_view',
+      { view_index: 0, windowId: 'owned' },
+      expect.any(Object)
+    );
+  });
+
+  it('cleans up newly created views whether open_new_view returns viewId or view_id', () => {
+    const { suite } = harness();
+    const views = new Map([['view-1', {}], ['view-2', {}], ['view-3', {}]]);
+    const closed = [];
+    const switched = [];
+    const manager = {
+      activeViewId: 'view-1',
+      views,
+      switchToView: id => {
+        manager.activeViewId = id;
+        switched.push(id);
+      },
+      closeView: id => {
+        views.delete(id);
+        closed.push(id);
+      },
+    };
+    const chatManager = {
+      app: { viewManager: manager },
+      getLastExecutionData: () => ({
+        toolResults: [
+          { tool: 'open_new_view', success: true, result: { viewId: 'view-2' } },
+          { tool: 'open_new_view', success: true, result: { view_id: 'view-3' } },
+        ],
+      }),
+    };
+    // Simulate views-2 and view-3 opened after setup
+    views.delete('view-2');
+    views.delete('view-3');
+    const cleanups = [];
+    suite.prepareViews({ chatManager, deferCleanup: fn => cleanups.push(fn) });
+    views.set('view-2', {});
+    views.set('view-3', {});
+    for (const fn of cleanups.reverse()) fn();
+    expect(closed).toEqual(['view-2', 'view-3']);
+    expect(switched).toContain('view-1');
+  });
 });

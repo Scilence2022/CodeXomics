@@ -232,6 +232,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       'workspace_auto_complex_01',
       'workspace_auto_complex_02',
       'workspace_auto_complex_03',
+      'workspace_auto_complex_04',
     ];
   }
 
@@ -535,12 +536,12 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluator: this.evaluateWorkflowCall.bind(this),
       },
 
-      // UI INTERACTION TASKS - Automatic + Complex
+      // VIEW MANAGEMENT WORKFLOWS - Automatic + Complex
       {
         id: 'ui_auto_01',
         name: 'Open Two Named Comparison Views',
         type: 'workflow',
-        category: 'ui_interaction',
+        category: 'navigation',
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
@@ -589,18 +590,18 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         id: 'ui_auto_complex_02',
         name: 'View Lifecycle Workflow',
         type: 'workflow',
-        category: 'ui_interaction',
+        category: 'navigation',
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'Open a new view, switch to the newly opened view, then close that view to return to the original analysis context.',
+          'In the current genome tab, open a new view named "Benchmark lifecycle view", switch back to the first view (index 0), and then close "Benchmark lifecycle view".',
         setup: context => this.prepareViews(context, { startOnFirst: true }),
         expectedResult: {
           tool_sequence: ['open_new_view', 'switch_to_view', 'close_view'],
-          parameters: [{}, { view_id: '{open_new_view.view_id}' }, {}],
+          parameters: [{ title: 'Benchmark lifecycle view' }, { view_index: 0 }, { view_name: 'Benchmark lifecycle view' }],
           requireToolOrder: true,
           allowRepeatedCalls: false,
-          verifyViewLifecycle: true,
+          verifyViewLifecycle: 'switch_back_and_close',
         },
         maxScore: 10,
         bonusScore: 2,
@@ -1595,11 +1596,16 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'List the open genome tabs, then list the browser views within the current genome tab. Keep the current genome tab and view active.',
+          'List the open genome tabs, then list the views within the current genome tab. Keep the current genome tab and view active.',
         expectedResult: {
           requireToolOrder: true,
           tool_sequence: ['list_genome_tabs', 'list_views'],
           parameters: [{}, {}],
+          resultAssertions: [
+            { step: 0, path: 'tabs' },
+            { step: 1, path: 'views' },
+            { step: 1, path: 'activeViewId' },
+          ],
         },
         maxScore: 10,
         timeout: 30000,
@@ -1712,6 +1718,35 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           ],
           resultAssertions: [
             { step: 2, path: 'tabs.0.windowId', equals: '{create_genome_tab.windowId}' },
+          ],
+        },
+        maxScore: 10,
+        timeout: 90000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
+      {
+        id: 'workspace_auto_complex_04',
+        name: 'Isolate Display Mode Across Views in a Genome Tab',
+        type: 'workflow',
+        category: 'workspace_display_management',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction:
+          'In the current genome tab, open a new view named "Plasmid map view", switch that view to plasmid display mode, then switch back to the first view (index 0) and verify its current state.',
+        setup: context => this.prepareWorkspace(context, { start: 'circle', allowViewTools: true }),
+        expectedResult: {
+          requireToolOrder: true,
+          tool_sequence: ['open_new_view', 'set_display_mode', 'switch_to_view', 'get_current_state'],
+          parameters: [
+            { title: 'Plasmid map view' },
+            { mode: 'plasmid' },
+            { view_index: 0 },
+            {},
+          ],
+          resultAssertions: [
+            { step: 0, path: 'title', equals: 'Plasmid map view' },
+            { step: 1, path: 'mode', equals: 'plasmid' },
+            { step: 3, path: 'displayMode', equals: 'genome' },
           ],
         },
         maxScore: 10,
@@ -3727,127 +3762,6 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
     await this.cleanupExportFiles();
 
     console.log('✅ [AutomaticComplexSuite] Setup completed');
-  }
-
-  /**
-   * Evaluate multiple view opening test with detailed scoring
-   * Song's requirement: Complex scoring based on actual vs expected view count
-   * Expected: 3 views = 5 points, 2-4 views = 3 points, 1 view = 2 points, 0 views = 0 points
-   */
-  async evaluateMultipleViewOpeningCall(actualResult, expectedResult, testResult) {
-    const evaluation = {
-      success: false,
-      score: 0,
-      maxScore: testResult.maxScore || 5,
-      errors: [],
-      warnings: [],
-      details: {
-        initialViewsCount: 0,
-        finalViewsCount: 0,
-        viewsOpened: 0,
-        expectedViewsIncrease: expectedResult.expectedViewsIncrease || 3,
-      },
-    };
-
-    console.log('🗂️ [evaluateMultipleViewOpeningCall] Evaluating multiple view opening test:', {
-      testId: testResult.testId,
-      expectedTool: expectedResult.tool_name,
-      expectedIncrease: evaluation.details.expectedViewsIncrease,
-      actualResult: actualResult,
-    });
-
-    if (!actualResult) {
-      evaluation.errors.push('No result obtained from test execution');
-      return evaluation;
-    }
-
-    // Count the open_new_view calls that actually ran. The runner hands evaluators a parsed
-    // response object (executedFunctionCalls + text), never a bare array of calls, so counting
-    // only array-shaped results reported 0 views for every run that did the right thing.
-    evaluation.details.viewsOpened = this.countSuccessfulToolCalls(actualResult, expectedResult.tool_name);
-
-    try {
-      if (window.genomeBrowser && window.genomeBrowser.viewManager) {
-        evaluation.details.finalViewsCount = window.genomeBrowser.viewManager.views.size;
-        console.log('🗂️ [evaluateMultipleViewOpeningCall] View analysis:', {
-          finalViewsCount: evaluation.details.finalViewsCount,
-          viewsOpened: evaluation.details.viewsOpened,
-          expectedIncrease: evaluation.details.expectedViewsIncrease,
-        });
-      } else {
-        evaluation.warnings.push('GenomeViewManager not available for verification');
-      }
-    } catch (error) {
-      console.warn('⚠️ [evaluateMultipleViewOpeningCall] Could not access GenomeViewManager:', error.message);
-      evaluation.warnings.push('Could not verify view count directly');
-    }
-
-    // Song's complex scoring system
-    const viewsOpened = evaluation.details.viewsOpened;
-    const expectedIncrease = evaluation.details.expectedViewsIncrease;
-
-    if (viewsOpened === expectedIncrease) {
-      // Perfect match: full score (5 points)
-      evaluation.score = 5;
-      evaluation.success = true;
-      evaluation.warnings.push(`Perfect! Opened exactly ${expectedIncrease} views as expected`);
-      console.log('🎯 [evaluateMultipleViewOpeningCall] Perfect score - exact match!');
-    } else if (viewsOpened >= 2 && viewsOpened <= 4) {
-      // Close to target: 3 points
-      evaluation.score = 3;
-      evaluation.success = true;
-      evaluation.warnings.push(`Good! Opened ${viewsOpened} views (expected ${expectedIncrease})`);
-      console.log('👍 [evaluateMultipleViewOpeningCall] Good score - close to target');
-    } else if (viewsOpened === 1) {
-      // Opened at least one: 2 points
-      evaluation.score = 2;
-      evaluation.success = false; // Below passing threshold for complex tests
-      evaluation.warnings.push(`Partial! Opened ${viewsOpened} view (expected ${expectedIncrease})`);
-      console.log('⚠️ [evaluateMultipleViewOpeningCall] Partial score - opened some views');
-    } else {
-      // No views opened: 0 points
-      evaluation.score = 0;
-      evaluation.success = false;
-      evaluation.errors.push(`Failed to open any views (expected ${expectedIncrease})`);
-      console.log('❌ [evaluateMultipleViewOpeningCall] No score - no views opened');
-    }
-
-    // Additional check: Look for success patterns in response
-    if (typeof actualResult === 'string') {
-      const multiViewPatterns = [
-        /opened.*three.*views?/i,
-        /created.*3.*views?/i,
-        /three.*views?.*opened/i,
-        /views?.*opened.*successfully/i,
-      ];
-
-      const hasMultiViewPattern = multiViewPatterns.some(pattern => pattern.test(actualResult));
-      if (hasMultiViewPattern && evaluation.score < 5) {
-        evaluation.score = Math.max(evaluation.score, 3); // At least good score
-        evaluation.warnings.push('Multiple view opening detected from response text');
-        console.log('🔍 [evaluateMultipleViewOpeningCall] Multi-view pattern detected in response');
-      }
-    }
-
-    let scoringReason = 'Failed';
-    if (evaluation.score === 5) {
-      scoringReason = 'Perfect match';
-    } else if (evaluation.score === 3) {
-      scoringReason = 'Close to target';
-    } else if (evaluation.score === 2) {
-      scoringReason = 'Partial success';
-    }
-
-    console.log('🏁 [evaluateMultipleViewOpeningCall] Final evaluation:', {
-      score: evaluation.score,
-      maxScore: evaluation.maxScore,
-      success: evaluation.success,
-      viewsOpened: evaluation.details.viewsOpened,
-      expectedIncrease: evaluation.details.expectedViewsIncrease,
-      scoringReason,
-    });
-
-    return evaluation;
   }
 
   async cleanup(context) {

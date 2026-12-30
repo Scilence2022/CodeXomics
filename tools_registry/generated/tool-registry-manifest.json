@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-30T06:07:45.014Z",
-  "registryHash": "bea32a9ccd9716015cbfe225da672d56ef4d9df544c74d1ad0aca942ab605038",
+  "generatedAt": "2026-12-30T08:57:35.720Z",
+  "registryHash": "0da4c4dfa66eec7f847a0b7671966b350ba9cc64c64b038f40d01c8d232a8431",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -15911,7 +15911,7 @@
     },
     {
       "name": "close_view",
-      "description": "Close a specific view in the browser interface by view ID, name, or index position. If no parameters are provided, the tool will close the currently active view page. Cannot close the last remaining view.",
+      "description": "Close a specific view in the current genome tab by view ID, name, or index position. If no parameters are provided, the tool will close the currently active view. Cannot close the last remaining view.",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
@@ -15922,7 +15922,8 @@
         "view",
         "remove",
         "delete",
-        "dismiss"
+        "dismiss",
+        "视图"
       ],
       "aliases": [
         "remove_view",
@@ -18096,7 +18097,7 @@
     {
       "name": "list_views",
       "version": "1.0.0",
-      "description": "List browser views in the targeted genome tab with IDs, indexes, positions and active state.",
+      "description": "List views in the targeted genome tab with IDs, indexes, positions and active state.",
       "category": "navigation",
       "keywords": [
         "list",
@@ -18321,7 +18322,7 @@
     {
       "name": "open_new_view",
       "version": "1.0.0",
-      "description": "Open one new analysis view. Call this tool multiple times when the user explicitly requests multiple views.",
+      "description": "Open one new view in the current genome tab. Call this tool multiple times when the user explicitly requests multiple views.",
       "category": "navigation",
       "keywords": [
         "open",
@@ -18434,9 +18435,11 @@
       },
       "returns": {
         "success": "boolean - Whether view creation was successful",
-        "view_id": "string - Identifier of the newly created view",
-        "view_title": "string - Title of the new view",
-        "initial_state": "object - Initial state of the new view"
+        "viewId": "string - Canonical identifier of the newly created view",
+        "view_id": "string - Identifier of the newly created view (same as viewId)",
+        "previous_view_id": "string - Identifier of the previously active view",
+        "title": "string - Title of the new view",
+        "message": "string - Human-readable confirmation message"
       },
       "source": "app_registry",
       "sourceFile": "navigation/open_new_view.yaml",
@@ -20225,7 +20228,7 @@
     },
     {
       "name": "switch_to_view",
-      "description": "Switch between existing analysis views by ID, name or index. For Plasmid or genome display use set_display_mode.",
+      "description": "Switch between existing views in the current genome tab by ID, name or index. For Plasmid or genome display mode use set_display_mode.",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
@@ -20238,7 +20241,8 @@
         "goto",
         "select",
         "activate",
-        "change"
+        "change",
+        "视图"
       ],
       "aliases": [
         "goto_view",
@@ -50335,7 +50339,7 @@
     },
     "close_view": {
       "name": "close_view",
-      "description": "Close a specific view in the browser interface by view ID, name, or index position. If no parameters are provided, the tool will close the currently active view page. Cannot close the last remaining view.",
+      "description": "Close a specific view in the current genome tab by view ID, name, or index position. If no parameters are provided, the tool will close the currently active view. Cannot close the last remaining view.",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
@@ -50346,7 +50350,8 @@
         "view",
         "remove",
         "delete",
-        "dismiss"
+        "dismiss",
+        "视图"
       ],
       "aliases": [
         "remove_view",
@@ -52520,7 +52525,7 @@
     "list_views": {
       "name": "list_views",
       "version": "1.0.0",
-      "description": "List browser views in the targeted genome tab with IDs, indexes, positions and active state.",
+      "description": "List views in the targeted genome tab with IDs, indexes, positions and active state.",
       "category": "navigation",
       "keywords": [
         "list",
@@ -52745,7 +52750,7 @@
     "open_new_view": {
       "name": "open_new_view",
       "version": "1.0.0",
-      "description": "Open one new analysis view. Call this tool multiple times when the user explicitly requests multiple views.",
+      "description": "Open one new view in the current genome tab. Call this tool multiple times when the user explicitly requests multiple views.",
       "category": "navigation",
       "keywords": [
         "open",
@@ -52858,9 +52863,11 @@
       },
       "returns": {
         "success": "boolean - Whether view creation was successful",
-        "view_id": "string - Identifier of the newly created view",
-        "view_title": "string - Title of the new view",
-        "initial_state": "object - Initial state of the new view"
+        "viewId": "string - Canonical identifier of the newly created view",
+        "view_id": "string - Identifier of the newly created view (same as viewId)",
+        "previous_view_id": "string - Identifier of the previously active view",
+        "title": "string - Title of the new view",
+        "message": "string - Human-readable confirmation message"
       },
       "source": "app_registry",
       "sourceFile": "navigation/open_new_view.yaml",
@@ -54649,7 +54656,7 @@
     },
     "switch_to_view": {
       "name": "switch_to_view",
-      "description": "Switch between existing analysis views by ID, name or index. For Plasmid or genome display use set_display_mode.",
+      "description": "Switch between existing views in the current genome tab by ID, name or index. For Plasmid or genome display mode use set_display_mode.",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
@@ -54662,7 +54669,8 @@
         "goto",
         "select",
         "activate",
-        "change"
+        "change",
+        "视图"
       ],
       "aliases": [
         "goto_view",

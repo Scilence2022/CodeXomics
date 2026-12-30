@@ -1,6 +1,6 @@
 name: open_new_view
 version: 1.0.0
-description: 'Open one new analysis view. Call this tool multiple times when the user explicitly requests multiple views.'
+description: 'Open one new view in the current genome tab. Call this tool multiple times when the user explicitly requests multiple views.'
 category: navigation
 keywords:
   - open
@@ -87,6 +87,8 @@ error_handling:
   max_views_reached: 'Returns error if maximum view limit is reached'
 returns:
   success: boolean - Whether view creation was successful
-  view_id: string - Identifier of the newly created view
-  view_title: string - Title of the new view
-  initial_state: object - Initial state of the new view
+  viewId: string - Canonical identifier of the newly created view
+  view_id: string - Identifier of the newly created view (same as viewId)
+  previous_view_id: string - Identifier of the previously active view
+  title: string - Title of the new view
+  message: string - Human-readable confirmation message

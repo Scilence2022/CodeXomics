@@ -180,7 +180,7 @@ class LLMBenchmarkFramework {
     }
     return {
       harness_mode: 'production-parity',
-      suite_version: 2,
+      suite_version: 3,
       harness_assistance: {
         oracle_early_stop: false,
         expected_steps_disclosed: false,
@@ -2406,7 +2406,8 @@ class LLMBenchmarkFramework {
       'set_zoom_level',
       'show_gene_details',
       'export_sequence',
-      'save_current_view',
+      'save_view_state',
+      'restore_view_state',
       'load_genome_file',
       'switch_chromosome',
       'toggle_track_visibility',

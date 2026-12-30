@@ -3,12 +3,12 @@ analysis,25,anal_auto_01,Calculate GC Content,Calculate the GC content of this D
 analysis,26,anal_auto_02,Reverse Complement,Get the reverse complement of sequence TCAAAATAGCCCAAGTTGCCCGGTCATAAGTGTAGCAAAATTATCCTCAATAAAAGGGAGTATTCCCTCCGCCACGGGTTGTAGCTGGCGGGTCAG
 analysis,27,anal_auto_03,Translate DNA to Protein,"Translate DNA sequence ""TCAAAATAGCCCAAGTTGCCCGGTCATAAGTGTAGCAAAATTATCCTCAATAAAAGGGAGTATTCCCTCCGCCACGGGTTGTAGCTGGCGGGTCAG"" to protein"
 analysis,28,anal_auto_04,Genome-wide Codon Usage Analysis,Perform genome-wide codon usage analysis to identify codon preferences and biases.
-annotation,123,annot_auto_01,Create Gene Annotation,"Create a gene annotation named ""fakG"" of type ""gene"" at position 500000 to 501500 on the current chromosome."
+annotation,126,annot_auto_01,Create Gene Annotation,"Create a gene annotation named ""fakG"" of type ""gene"" at position 500000 to 501500 on the current chromosome."
 annotation,45,annot_auto_02,List Annotations,List all annotations in the current visible genomic region.
 annotation,46,annot_auto_03,Search Annotations,"Search for annotations matching ""ligase"" in the current genome."
 annotation,47,annot_auto_04,Get Annotation Details,Get annotation details for the lacZ gene.
-annotation,124,annot_auto_05,Prepare Annotation Update for Review,"Propose an annotation update for ""fakG"": set its GenBank note to ""Updated fakG gene annotation"" and prepare the ChangeSet for human review."
-annotation,125,annot_auto_06,Delete Annotation,"Remove the temporary benchmark annotation named ""fakG""."
+annotation,127,annot_auto_05,Prepare Annotation Update for Review,"Propose an annotation update for ""fakG"": set its GenBank note to ""Updated fakG gene annotation"" and prepare the ChangeSet for human review."
+annotation,128,annot_auto_06,Delete Annotation,"Remove the temporary benchmark annotation named ""fakG""."
 annotation,48,annot_auto_07,Get Annotation History,Get the latest annotation change history with a limit of 10 records.
 annotation,49,annot_auto_08,Get Operons,List predicted operons for the current chromosome.
 annotation,50,annot_auto_09,Assess Annotation Quality,Assess the annotation quality of lysC.
@@ -19,15 +19,15 @@ benchmark,62,bench_auto_01,Open Benchmark Interface,Open the benchmark interface
 benchmark,63,bench_auto_02,Get Benchmark Status,Get the current benchmark system status.
 blast,67,blast_auto_01,BLAST Get Installation Status,Check if BLAST is installed and available on the system.
 blast,68,blast_auto_02,List BLAST Databases,List all available BLAST databases.
-blast,127,blast_auto_03,Create BLAST Database Quick,Create both nucleotide and protein local BLAST databases from the loaded genome in one operation.
-blast,128,blast_auto_04,Online BLAST Search,Run a BLAST nucleotide search for sequence ATGAAAGCGCTGAAAGCGCTG against the nt database with max 5 targets.
-blast,129,blast_auto_05,BLAST Current Region,Run BLAST for the current genomic region from 100000 to 100400 against the nt database.
+blast,130,blast_auto_03,Create BLAST Database Quick,Create both nucleotide and protein local BLAST databases from the loaded genome in one operation.
+blast,131,blast_auto_04,Online BLAST Search,Run a BLAST nucleotide search for sequence ATGAAAGCGCTGAAAGCGCTG against the nt database with max 5 targets.
+blast,132,blast_auto_05,BLAST Current Region,Run BLAST for the current genomic region from 100000 to 100400 against the nt database.
 blast,69,blast_auto_06,Detect the BLAST Query Type,"Before selecting a BLAST program, determine whether MKTAYIAKQRQISFVKSHF is a nucleotide or protein query."
-context,157,context_auto_01,Gene details,Get gene details for lacZ including coordinates and product.
-context,158,context_auto_02,Intergenic regions,Find intergenic regions at least 150 bp long.
-context,159,context_auto_03,Codon frequencies,Analyze codon usage for the sequence ATGGCTGCTTAA and include statistics.
-context,160,context_auto_04,Gene track settings,Get track settings for the genes track.
-context,161,context_auto_05,Current state in Chinese,请获取当前浏览器状态，包括当前位置。
+context,160,context_auto_01,Gene details,Get gene details for lacZ including coordinates and product.
+context,161,context_auto_02,Intergenic regions,Find intergenic regions at least 150 bp long.
+context,162,context_auto_03,Codon frequencies,Analyze codon usage for the sequence ATGGCTGCTTAA and include statistics.
+context,163,context_auto_04,Gene track settings,Get track settings for the genes track.
+context,164,context_auto_05,Current state in Chinese,请获取当前浏览器状态，包括当前位置。
 data_loading,3,load_auto_01,Load Genome File Path,Load genome file ${this.buildFilePath('ECOLI.gbk')}
 data_loading,4,load_auto_02,Load BED Annotation File,Load BED annotation file ${this.buildFilePath('CHOPCHOP-Design.bed')}
 data_loading,5,load_auto_03,Load Aligned Reads File,Load aligned reads file ${this.buildFilePath('1655_C10.sorted.bam')}
@@ -51,7 +51,7 @@ file_export,83,export_auto_06,Export Protein FASTA,Export protein sequences in F
 file_export,84,export_auto_07,Export Current View FASTA,Export currently visible genomic region as FASTA to file: ${this.buildFilePath('exported_files/exported_region.fasta')}
 file_loading,9,load_auto_07,Get Loaded Files List,List all currently loaded files in the genome browser.
 file_operations,86,fileop_auto_01,Capture Track Screenshot,Capture a visible tracks screenshot as PNG and save it to ${this.buildFilePath('exported_files/benchmark_tracks.png')}.
-file_operations,143,fileop_auto_02,Configure Export Settings,Open the export settings for the current workspace.
+file_operations,146,fileop_auto_02,Configure Export Settings,Open the export settings for the current workspace.
 file_operations,57,project_auto_01,Inspect Project Manager Preview Options,"In Project Manager, explain the available parameters for previewing one file. Do not open a file."
 file_operations,58,project_auto_02,Inspect Project Manager Workspace State,"In Project Manager, report the active project, current folder, file selection, and view preferences. Leave the selection as it is."
 file_operations,87,fileop_auto_03,Capture a Single Visible Track,"Capture only the viewport-visible portion of the Genes track as a PNG, using visible capture mode. Return the image without saving a file."
@@ -69,7 +69,11 @@ navigation,20,nav_auto_10,Pan Right,Pan the genome browser view to the right.
 navigation,21,nav_auto_11,Zoom to Gene,Zoom to fit the lacZ gene in the genome browser view.
 navigation,22,nav_auto_12,Select Gene,Select lacZ as the active gene in the genome browser.
 navigation,23,nav_auto_13,Select Sequence Region,Select the sequence region from position 100000 to 105000 on the current chromosome.
-navigation,100,view_auto_02,Close View,Close the current view in the genome browser.
+navigation,99,view_auto_01,Open New View,Open a new view in the current genome tab.
+navigation,100,view_auto_02,Close View,Close the current view in the current genome tab.
+navigation,101,view_auto_04,Switch to Named View,"In the current genome tab, switch to the view named ""Benchmark target view""."
+navigation,102,view_auto_05,Open New View in Chinese,在当前基因组标签页中新建一个视图
+navigation,103,view_auto_06,Switch View in Chinese,在当前基因组标签页中切换到名为“Benchmark target view”的视图
 navigation,88,nav_auto_14,Highlight Genomic Region,Highlight region 110000 to 112000 and label it benchmark_focus.
 navigation,89,nav_auto_15,List Highlights,List all highlighted genomic regions.
 navigation,90,nav_auto_16,Remove Highlight by Coordinates,Remove the highlight spanning 110000 to 112000.
@@ -82,7 +86,7 @@ navigation,24,view_auto_03,List Views in Current Genome Tab,List the open views 
 primer_design,64,primer_auto_01,Calculate Primer Properties,Calculate properties for primer sequence ATGAAAGCGCTGAAAGCGCTGAAAG.
 primer_design,65,primer_auto_03,Find Primer Binding Sites,Search for binding sites for GCAATATGTCTCTGTGTGGAT in the current genome view with no mismatches.
 primer_design,66,primer_auto_04,List Primers,List primers and their binding sites for the current chromosome.
-primer_design,130,primer_auto_05,Delete Primers,Remove the pinned primer placements on chromosome U00096 with confirmation.
+primer_design,133,primer_auto_05,Delete Primers,Remove the pinned primer placements on chromosome U00096 with confirmation.
 protein_structure,77,protein_auto_01,Fetch PDB Protein Structure,Fetch the PDB protein structure 1TUP including ligands.
 restriction,35,seq_auto_07,List Restriction Enzymes,List commercially available Eco restriction enzymes with at least 6 bp recognition sites.
 restriction,36,seq_auto_08,List DNA Markers,List DNA markers from Takara.
@@ -99,64 +103,63 @@ sequence,31,seq_auto_03,Translate Sequence to Protein,Translate the DNA sequence
 sequence,32,seq_auto_04,Predict Promoter,Predict promoter elements in sequence TTGACATGAAAGTATAATGCGTAT.
 sequence,33,seq_auto_05,Search Regex Pattern,Search for regex GAATTC in the current view.
 sequence,34,seq_auto_06,Translate Sequence Alias,Translate DNA sequence ATGAAATAA with translate_sequence in reading frame 1.
-sequence_editing,131,edit_auto_01,Copy Sequence Region,Copy the sequence region from position 100000 to 100500 on the current chromosome.
-sequence_editing,132,edit_auto_02,Paste Sequence from Clipboard,"Paste the sequence from clipboard at position 600000 in the action queue only, leaving it pending."
-sequence_editing,133,edit_auto_03,Delete Sequence Region,"Delete the sequence region from position 200000 to 200100 in the action queue only, leaving it pending."
-sequence_editing,134,edit_auto_04,Insert Sequence at Position,"Insert the DNA sequence ""ATGCGATCGATCGATCG"" at position 300000 in the action queue only, leaving it pending."
-sequence_editing,135,edit_auto_05,Replace Sequence Region,"Replace the sequence in region 400000 to 400200 with the new sequence ""GCTAGCTAGCTAGCTA"" in the action queue only, leaving it pending."
-sequence_editing,136,edit_auto_06,Cut Sequence Region,"Cut the sequence region from position 500000 to 500300 (copy to clipboard and queue for deletion, leaving it pending)."
-sequence_editing,141,edit_auto_07,Submit Pending Actions for Review,Submit the pending sequence edits for human approval with automatic GenBank output to ${this.buildFilePath('exported_files/edited_genome_sequence.gbk')}
-sequence_editing,137,edit_auto_08,Get Action List,Get the current list of sequence editing actions and their status.
-sequence_editing,140,edit_auto_09,Clear Action Queue,Clear all actions from the sequence editing queue without user confirmation.
-sequence_editing,138,edit_auto_10,Get Clipboard Content,Get the current content of the sequence clipboard.
-sequence_editing,139,edit_auto_11,Show Action List,Show the sequence editing action list manager.
+sequence_editing,134,edit_auto_01,Copy Sequence Region,Copy the sequence region from position 100000 to 100500 on the current chromosome.
+sequence_editing,135,edit_auto_02,Paste Sequence from Clipboard,"Paste the sequence from clipboard at position 600000 in the action queue only, leaving it pending."
+sequence_editing,136,edit_auto_03,Delete Sequence Region,"Delete the sequence region from position 200000 to 200100 in the action queue only, leaving it pending."
+sequence_editing,137,edit_auto_04,Insert Sequence at Position,"Insert the DNA sequence ""ATGCGATCGATCGATCG"" at position 300000 in the action queue only, leaving it pending."
+sequence_editing,138,edit_auto_05,Replace Sequence Region,"Replace the sequence in region 400000 to 400200 with the new sequence ""GCTAGCTAGCTAGCTA"" in the action queue only, leaving it pending."
+sequence_editing,139,edit_auto_06,Cut Sequence Region,"Cut the sequence region from position 500000 to 500300 (copy to clipboard and queue for deletion, leaving it pending)."
+sequence_editing,144,edit_auto_07,Submit Pending Actions for Review,Submit the pending sequence edits for human approval with automatic GenBank output to ${this.buildFilePath('exported_files/edited_genome_sequence.gbk')}
+sequence_editing,140,edit_auto_08,Get Action List,Get the current list of sequence editing actions and their status.
+sequence_editing,143,edit_auto_09,Clear Action Queue,Clear all actions from the sequence editing queue without user confirmation.
+sequence_editing,141,edit_auto_10,Get Clipboard Content,Get the current content of the sequence clipboard.
+sequence_editing,142,edit_auto_11,Show Action List,Show the sequence editing action list manager.
 system,2,sys_auto_02,List Available Tools,List all available tools in the CodeXomics system.
 system,10,load_auto_08,Get Chromosome List,List all chromosomes (contigs) in the currently loaded genome.
-system,144,settings_auto_04,Toggle Settings Modal,Open General Settings.
-system,145,settings_auto_05,Switch UI Style Theme,Switch the application UI visual style to the Professional theme.
-system,146,settings_auto_06,Switch to Midnight Mode,Change the application appearance to the midnight style.
-system,147,ui_control_auto_01,Show ChatBox Panel,Show the main ChatBox panel.
-system,148,ui_control_auto_03,Restore ChatBox Window,Restore the ChatBox to its expanded state.
-system,149,ui_control_auto_04,Expand Sidebar,Expand the main genome browser Sidebar.
-system,150,ui_control_auto_05,Show Tracks Sidebar Panel,Show the tracks panel in the Sidebar.
-system,151,ui_control_auto_06,Expand Top Banner,Expand the top banner area.
+system,147,settings_auto_04,Toggle Settings Modal,Open General Settings.
+system,148,settings_auto_05,Switch UI Style Theme,Switch the application UI visual style to the Professional theme.
+system,149,settings_auto_06,Switch to Midnight Mode,Change the application appearance to the midnight style.
+system,150,ui_control_auto_01,Show ChatBox Panel,Show the main ChatBox panel.
+system,151,ui_control_auto_03,Restore ChatBox Panel,Restore the ChatBox to its expanded state.
+system,152,ui_control_auto_04,Expand Sidebar,Expand the main genome browser Sidebar.
+system,153,ui_control_auto_05,Show Tracks Sidebar Panel,Show the tracks panel in the Sidebar.
+system,154,ui_control_auto_06,Expand Top Banner,Expand the top banner area.
 system,59,actions_auto_01,Search Actions Reference,Find the Overlap Extension PCR topic in the Actions reference and report the current Actions workspace information without opening or changing the workspace.
 system,60,actions_auto_02,List Actions Reports by Format,List only imported CSV reports in the Actions workspace.
-system,61,actions_auto_03,List Recent Actions Simulation Audits,Show the three most recent Actions safety simulation audit entries for this window.
+system,61,actions_auto_03,List Recent Actions Simulation Audits,Show the three most recent Actions safety simulation audit entries for this genome tab.
 system_setup,1,sys_auto_01,Set Working Directory,Set working directory to: “${this.getDefaultDirectory()}”
 task_management,96,task_auto_01,Add Benchmark Task,"Add a task titled ""Benchmark coverage smoke task"" with status in_progress and progress 25."
 task_management,97,task_auto_02,List In-progress Tasks,List all in-progress tasks.
 task_management,98,task_auto_03,Clear Tasks,Clear the benchmark task checklist.
 track_control,54,track_auto_01,Get Track Status,Get the current visibility status of all tracks.
-track_control,101,track_auto_02,Toggle GC Content Track OFF,Toggle off the GC content track visibility.
-track_control,102,track_auto_03,Toggle GC Content Track ON,Toggle on the GC content track visibility.
-track_control,103,track_auto_04,Toggle Genes Track OFF,Toggle off the genes track visibility.
-track_control,104,track_auto_05,Toggle Genes Track ON,Toggle on the genes track visibility.
-track_control,105,track_auto_06,Toggle Sequence Track OFF,Toggle off the sequence track visibility.
-track_control,106,track_auto_07,Toggle Sequence Track ON,Toggle on the sequence track visibility.
-track_control,107,track_auto_08,Toggle Variants Track OFF,Toggle off the variants track visibility.
-track_control,108,track_auto_09,Toggle Variants Track ON,Toggle on the variants track visibility.
-track_control,109,track_auto_10,Toggle Reads Track OFF,Toggle off the reads track visibility.
-track_control,110,track_auto_11,Toggle Reads Track ON,Toggle on the reads track visibility.
-track_control,111,track_auto_12,Toggle Proteins Track ON,Toggle on the proteins track visibility.
-track_control,112,track_auto_13,Toggle Proteins Track OFF,Toggle off the proteins track visibility.
-track_control,113,track_auto_14,Toggle Primers Track ON,Toggle on the primers track visibility.
-track_control,114,track_auto_15,Toggle Primers Track OFF,Toggle off the primers track visibility.
-track_control,115,track_auto_16,Toggle Actions Track ON,Toggle on the actions track visibility.
-track_control,116,track_auto_17,Toggle Actions Track OFF,Toggle off the actions track visibility.
-track_control,117,track_auto_18,Toggle WIG Track OFF,Toggle off the WIG track visibility.
-track_control,118,track_auto_19,Toggle WIG Track ON,Toggle on the WIG track visibility.
-track_control,119,track_auto_20,Toggle BLAST Track ON,Toggle on the BLAST track visibility.
-track_control,120,track_auto_21,Toggle BLAST Track OFF,Hide the BLAST track.
+track_control,104,track_auto_02,Toggle GC Content Track OFF,Toggle off the GC content track visibility.
+track_control,105,track_auto_03,Toggle GC Content Track ON,Toggle on the GC content track visibility.
+track_control,106,track_auto_04,Toggle Genes Track OFF,Toggle off the genes track visibility.
+track_control,107,track_auto_05,Toggle Genes Track ON,Toggle on the genes track visibility.
+track_control,108,track_auto_06,Toggle Sequence Track OFF,Toggle off the sequence track visibility.
+track_control,109,track_auto_07,Toggle Sequence Track ON,Toggle on the sequence track visibility.
+track_control,110,track_auto_08,Toggle Variants Track OFF,Toggle off the variants track visibility.
+track_control,111,track_auto_09,Toggle Variants Track ON,Toggle on the variants track visibility.
+track_control,112,track_auto_10,Toggle Reads Track OFF,Toggle off the reads track visibility.
+track_control,113,track_auto_11,Toggle Reads Track ON,Toggle on the reads track visibility.
+track_control,114,track_auto_12,Toggle Proteins Track ON,Toggle on the proteins track visibility.
+track_control,115,track_auto_13,Toggle Proteins Track OFF,Toggle off the proteins track visibility.
+track_control,116,track_auto_14,Toggle Primers Track ON,Toggle on the primers track visibility.
+track_control,117,track_auto_15,Toggle Primers Track OFF,Toggle off the primers track visibility.
+track_control,118,track_auto_16,Toggle Actions Track ON,Toggle on the actions track visibility.
+track_control,119,track_auto_17,Toggle Actions Track OFF,Toggle off the actions track visibility.
+track_control,120,track_auto_18,Toggle WIG Track OFF,Toggle off the WIG track visibility.
+track_control,121,track_auto_19,Toggle WIG Track ON,Toggle on the WIG track visibility.
+track_control,122,track_auto_20,Toggle BLAST Track ON,Toggle on the BLAST track visibility.
+track_control,123,track_auto_21,Toggle BLAST Track OFF,Hide the BLAST track.
 track_settings,55,settings_auto_01,Get Track Settings,Get the current track display settings.
 track_settings,56,settings_auto_03,Get Track Settings Schema,Get the schema for track settings configuration.
-track_settings,121,settings_auto_07,Set Sequence Track Settings,Configure the sequence track to hide gene start markers and set end arrow size to 12.
-track_settings,122,settings_auto_08,Batch Set Track Settings,Set genes track height to 120 and GC track line width to 3 in one batch settings call.
-ui_interaction,99,view_auto_01,Open New View,Open a new view
-utility,126,util_auto_01,Download Internet File,Download a file from the URL https://ftp.ncbi.nlm.nih.gov/genomes/README_change_notice.txt to the working directory.
-utility,142,util_auto_02,View Markdown File,View the ${this.buildFilePath('README.md')} file in the markdown viewer.
-workspace_display_management,152,workspace_auto_01,Switch to Plasmid View in Chinese,切换为Plasmid视图
-workspace_display_management,153,workspace_auto_02,Switch to Plasmid View,Switch to the plasmid view
-workspace_display_management,154,workspace_auto_03,Restore Genome Tracks,Switch back to genome view
-workspace_display_management,155,workspace_auto_04,Open Plasmid Analysis,打开质粒分析面板，显示酶切分析（digest）
-workspace_display_management,156,workspace_auto_05,Read Genome Information Across Temporary Tabs,"Across all genome tabs in scope, get genome information in parallel using one read-only batch call."
+track_settings,124,settings_auto_07,Set Sequence Track Settings,Configure the sequence track to hide gene start markers and set end arrow size to 12.
+track_settings,125,settings_auto_08,Batch Set Track Settings,Set genes track height to 120 and GC track line width to 3 in one batch settings call.
+utility,129,util_auto_01,Download Internet File,Download a file from the URL https://ftp.ncbi.nlm.nih.gov/genomes/README_change_notice.txt to the working directory.
+utility,145,util_auto_02,View Markdown File,View the ${this.buildFilePath('README.md')} file in the markdown viewer.
+workspace_display_management,155,workspace_auto_01,Switch to Plasmid View in Chinese,切换为Plasmid视图
+workspace_display_management,156,workspace_auto_02,Switch to Plasmid View,Switch to the plasmid view
+workspace_display_management,157,workspace_auto_03,Restore Genome Tracks,Switch back to genome view
+workspace_display_management,158,workspace_auto_04,Open Plasmid Analysis,打开质粒分析面板，显示酶切分析（digest）
+workspace_display_management,159,workspace_auto_05,Read Genome Information Across Temporary Tabs,"Across all genome tabs in scope, get genome information in parallel using one read-only batch call."

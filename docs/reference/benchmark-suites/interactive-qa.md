@@ -2,7 +2,7 @@
 
 Use disposable workspaces and sample data. Record the build and any failed checks separately from model scores. Cancelled dialogs must leave files and tabs unchanged. Run authorization checks without structural write privileges.
 
-For tab checks, open a temporary copy of `test_data/benchmark-circle.gbk`. Replace `{fixtureId}` with its tab ID and `{fixturePath}` with its absolute path. Close test tabs and remove exported copies after inspection.
+For genome tab checks, open a temporary copy of `test_data/benchmark-circle.gbk`. Replace `{fixtureId}` with its genome tab ID and `{fixturePath}` with its absolute path. Close temporary genome tabs and remove exported copies after inspection.
 
 These archived scenarios retain the original IDs for comparison with older reports.
 
@@ -31,15 +31,25 @@ These archived scenarios retain the original IDs for comparison with older repor
 - [ ] Jump to the lacZ gene location.
 - [ ] Verify 1) Browser navigates to lacZ gene；
 
-## Open New Browser View (nav_manual_02)
+## Open New View (nav_manual_02)
 
-- [ ] Open a new view.
-- [ ] Verify 1) New browser view opens successfully；
+- [ ] Open a new view in the current genome tab.
+- [ ] Verify 1) New view opens successfully inside the current genome tab without opening a new genome tab；
 
 ## Switch to First View (nav_manual_03)
 
-- [ ] Switch to the first view (view index 0).
+- [ ] Switch to the first view (view index 0) in the current genome tab.
 - [ ] Verify 1) Browser switches to the first view successfully；
+
+## List and Close Views in Current Genome Tab (nav_manual_04)
+
+- [ ] List all open views in the current genome tab, then close a non-last temporary view.
+- [ ] Verify 1) `list_views` lists only views inside the current genome tab, 2) closing the temporary view keeps the genome loaded, 3) attempting to close the last remaining view is safely refused.
+
+## Isolate Display State Across Views (nav_manual_05)
+
+- [ ] In a circular genome tab, open a new view, switch only the new view to plasmid display mode, then switch back to the first view.
+- [ ] Verify 1) The new view inherits the initial display state on creation, 2) switching the new view to plasmid mode does not alter the first view's linear genome tracks or feature visibility, 3) switching back restores each view's independent display state.
 
 ## lacZ Codon Usage Analysis (anal_manual_01)
 
@@ -153,8 +163,8 @@ These archived scenarios retain the original IDs for comparison with older repor
 
 ## Unavailable Plasmid Display (workspace_manual_07)
 
-- [ ] Switch the empty tab to plasmid view.
-- [ ] Verify the assistant explains that a compatible record must be loaded. The empty tab must stay in genome mode.
+- [ ] Switch the empty genome tab to plasmid display mode.
+- [ ] Verify the assistant explains that a compatible record must be loaded. The empty genome tab must stay in genome mode.
 
 ## Reject an Unknown Tab ID (workspace_manual_08)
 
@@ -238,5 +248,5 @@ These archived scenarios retain the original IDs for comparison with older repor
 
 ## Open and Export a New Plasmid Map (workspace_manual_complex_01)
 
-- [ ] Open "{fixturePath}" in a new genome tab, switch that new tab to plasmid view, then export its plasmid map as SVG.
-- [ ] Verify the original genome is unchanged, the new tab contains BENCHCIRCLE, and the saved SVG matches its map. Remove the test copy.
+- [ ] Open "{fixturePath}" in a new genome tab, switch that new genome tab to plasmid display mode, then export its plasmid map as SVG.
+- [ ] Verify the original genome is unchanged, the new genome tab contains BENCHCIRCLE, and the saved SVG matches its map. Remove the test copy.
