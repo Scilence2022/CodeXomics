@@ -1,9 +1,10 @@
 const { spawn } = require('node:child_process');
 const token = 'synthetic-marketplace-admin-token';
-async function startServer(dataDir) {
+async function startServer(dataDir, publishersFile) {
   const child = spawn(process.execPath, ['packages/marketplace-server/plugin-marketplace-server.js'], {
     env: {
       ...process.env,
+      CODEXOMICS_MARKETPLACE_PUBLISHERS: publishersFile || '',
       PORT: '0',
       CODEXOMICS_MARKETPLACE_HOST: '127.0.0.1',
       CODEXOMICS_MARKETPLACE_DATA_DIR: dataDir,

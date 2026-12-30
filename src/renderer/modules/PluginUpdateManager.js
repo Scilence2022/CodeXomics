@@ -137,6 +137,7 @@ class PluginUpdateManager {
 
     const binding = this.marketplace.catalogBinding(latestPlugin);
     if (
+      (installedPlugin.publisherId && installedPlugin.publisherId !== latestPlugin.publisherId) ||
       latestPlugin.id !== pluginId ||
       binding.source.id !== installedPlugin.source ||
       binding.source.url !== installedPlugin.sourceUrl

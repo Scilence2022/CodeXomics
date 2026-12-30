@@ -510,6 +510,7 @@ class PluginMarketplaceUI {
     sourceLabel.textContent = `Catalog source: ${source || 'Unknown'}${info.source ? ` · Local source: ${info.source}` : ''}`;
     const description = document.createElement('p');
     description.textContent = plugin.description || '';
+    sourceLabel.textContent += plugin.publisherId ? ' · Publisher (verified by marketplace): ' + plugin.publisherId : ' · Publisher unverified';
     const actions = document.createElement('div');
     actions.className = 'plugin-center-market-actions';
     const add = (text, handler) => {

@@ -25,6 +25,9 @@ const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const PACKAGES_DIR = path.join(DATA_DIR, 'packages');
 const ADMIN_TOKEN = process.env.CODEXOMICS_MARKETPLACE_ADMIN_TOKEN;
 const ADMIN_ID = process.env.CODEXOMICS_MARKETPLACE_ADMIN_ID || 'marketplace-admin';
+const { authenticate } = require('./publisher');
+const publishersFile = process.env.CODEXOMICS_MARKETPLACE_PUBLISHERS;
+const allowUnsigned = ['127.0.0.1', 'localhost', '::1'].includes(HOST);
 const SHA256 = /^[a-f0-9]{64}$/;
 
 const upload = multer({
@@ -560,6 +563,8 @@ app.post('/api/v1/plugins/submit', upload.single('files'), async (req, res) => {
     const now = new Date().toISOString();
     const submission = {
       id: pluginId,
+      publisherId: metadata.publisherId,
+      signature: metadata.signature,
       submissionId,
       name: metadata.name,
       description: metadata.description,
@@ -567,8 +572,8 @@ app.post('/api/v1/plugins/submit', upload.single('files'), async (req, res) => {
       author: metadata.author,
       category: metadata.category,
       type: metadata.type,
-      tags: metadata.tags || [],
-      keywords: metadata.keywords || [],
+      tags: (metadata.publisherId ? evidence.manifest.tags : metadata.tags) || [],
+      keywords: (metadata.publisherId ? evidence.manifest.keywords : metadata.keywords) || [],
       dependencies: metadata.dependencies || [],
       engines: evidence.manifest.engines || {},
       permissions: evidence.manifest.permissions || [],
@@ -586,6 +591,14 @@ app.post('/api/v1/plugins/submit', upload.single('files'), async (req, res) => {
 
     const existing = await updateMetadata(async data => {
       const current = Object.hasOwn(data.plugins, pluginId) ? data.plugins[pluginId] : null;
+      await authenticate(submission, current, publishersFile, allowUnsigned);
+      if (
+        submission.publisherId &&
+        ['name', 'description', 'author', 'category', 'type'].some(
+          field => submission[field] !== evidence.manifest[field]
+        )
+      )
+        throw new Error('Signed manifest differs from catalog fields');
       const prior = releasesOf(current).find(item => item.version === metadata.version);
       if (prior?.packageSha256 === packageSha256) return prior;
       if (current && !semver.gt(metadata.version, current.version))
@@ -675,6 +688,7 @@ app.post('/api/v1/submissions/:id/approve', requireAdministrator, async (req, re
         throw Object.assign(new Error('Reviewed archive digest does not match the submission'), { statusCode: 409 });
       }
       const current = Object.hasOwn(data.plugins, submission.id) ? data.plugins[submission.id] : null;
+      await authenticate(submission, current, publishersFile, allowUnsigned);
       if (current && !semver.gt(submission.version, current.version)) {
         throw Object.assign(new Error('Release superseded or already published'), { statusCode: 409 });
       }

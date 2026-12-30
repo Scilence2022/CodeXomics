@@ -1469,6 +1469,7 @@ class PluginMarketplace {
       version: plugin.version,
       source: binding.source.id,
       sourceUrl: binding.source.url,
+      publisherId: manual ? null : plugin.publisherId || null,
       packageSha256: receipt.packageSha256,
       installedSha256: receipt.installedSha256,
       archiveSha256: receipt.archiveSha256 || null,
