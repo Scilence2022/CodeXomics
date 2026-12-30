@@ -134,6 +134,7 @@ function readPackage({ data, manifest, pluginId, version } = {}) {
     }
   }
   if (!files.size) throw new Error('Plugin package is empty');
+  if (files.has('plugin.json') && files.has('manifest.json')) throw new Error('Ambiguous plugin manifests');
   const manifestFile = ['plugin.json', 'manifest.json', 'package.json'].find(name => files.has(name));
   if (!manifestFile && (Array.isArray(data) || data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
     throw new Error('Plugin archive must contain a package manifest');

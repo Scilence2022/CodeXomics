@@ -306,6 +306,8 @@ class ToolExecutionService {
       'list_analysis_runs',
       'get_analysis_run',
       'manage_project',
+      'list_plugins',
+      'get_plugin_info',
       'list_skills',
       'get_skill',
       'list_protocols',
@@ -589,6 +591,14 @@ class ToolExecutionService {
     const chat = this.chatManager;
     if (chat.peerRequest?.delegated && !chat.canRunDelegatedTool(toolName, parameters)) {
       return { success: false, error: 'Delegated workspace tasks can only retrieve information.' };
+    }
+    if (['list_plugins','get_plugin_info'].includes(toolName)) {
+      if ((options.externalRequest || options.executionContext) && !['chatbox','workspace-chat'].includes(options.executionContext?.source))
+        return {success:false,error:'Plugin queries require ChatBox', code:'SURFACE_NOT_ALLOWED'};
+      await chat.waitForPluginManager?.();
+      if (!chat.pluginManager?.queryPlugins) return {success:false,error:'Plugin registry unavailable'};
+      if (toolName === 'get_plugin_info' && !parameters.pluginId) return {success:false,error:'pluginId is required'};
+      return chat.pluginManager.queryPlugins(toolName === 'get_plugin_info' ? {pluginId:parameters.pluginId} : {...parameters,pluginId:null});
     }
     // Peer routing belongs to this ChatBox's CoordinatorAgent even on document-only hosts.
     const assignment = toolName === 'assign_task_to_agent' && parameters.task?.type === 'workspace_question';

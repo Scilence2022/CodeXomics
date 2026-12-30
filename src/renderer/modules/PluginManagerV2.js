@@ -454,6 +454,7 @@ class PluginManagerV2 {
             ? 'disabled'
             : 'registered',
       });
+      this.pendingPluginIds.delete(pluginId);
       this.emitEvent('plugin-registered', { pluginId, type: pluginDefinition.type });
     } catch (error) {
       this.pluginRegistry[pluginDefinition.type].delete(pluginId);
@@ -479,6 +480,68 @@ class PluginManagerV2 {
 
   isPluginCallable(plugin) {
     return !!plugin && plugin.enabled !== false && plugin.codeExecutionBlocked !== true;
+  }
+
+  queryPlugins({
+    pluginId,
+    status = 'all',
+    category,
+    search_term = '',
+    limit = 50,
+    sort_by = 'name',
+    include_functions = true,
+    include_metadata = true,
+  } = {}) {
+    const receipts = this.marketplace?.installedPlugins || new Map();
+    const ids = new Set([...receipts.keys(), ...this.pluginMetadata.keys()]);
+    const functions = this.getAvailableFunctions();
+    const plugins = [];
+    for (const id of ids) {
+      if (pluginId && pluginId !== id) continue;
+      const receipt = receipts.get(id);
+      const plugin = this.getPlugin(id);
+      const info = plugin || receipt?.manifest || {};
+      const enabled = !!plugin && plugin.enabled !== false;
+      if (
+        (status === 'installed' && !receipt) ||
+        (status === 'enabled' && !enabled) ||
+        (status === 'disabled' && enabled)
+      )
+        continue;
+      if (category && category !== info.category) continue;
+      if (
+        ![id, info.name, info.description].some(value =>
+          String(value || '')
+            .toLowerCase()
+            .includes(String(search_term).toLowerCase())
+        )
+      )
+        continue;
+      const names = functions.filter(fn => fn.plugin.id === id).map(fn => fn.name);
+      plugins.push({
+        id,
+        name: String(info.name || id).slice(0, 128),
+        version: info.version || receipt?.version,
+        status: this.getPluginStatus(id),
+        enabled,
+        installed: !!receipt,
+        integrity: receipt?.verificationStatus || 'no-receipt',
+        callable: names.length > 0,
+        ...(include_functions ? { functions: names } : {}),
+        ...(include_metadata
+          ? { type: info.type, category: info.category, source: receipt?.source || 'application' }
+          : {}),
+      });
+    }
+    if (pluginId)
+      return plugins.length ? { success: true, plugin: plugins[0] } : { success: false, error: 'Plugin not found' };
+    const key = ['name', 'status', 'version'].includes(sort_by) ? sort_by : 'name';
+    plugins.sort((a, b) => String(a[key]).localeCompare(String(b[key]), undefined, { numeric: true }));
+    return {
+      success: true,
+      count: plugins.length,
+      plugins: plugins.slice(0, Math.min(200, Math.max(1, Number(limit) || 50))),
+    };
   }
 
   getPluginStatus(pluginId) {
@@ -640,6 +703,7 @@ class PluginManagerV2 {
       throw new Error(`Invalid plugin type: ${definition.type}`);
     }
 
+    if (definition.codeExecutionBlocked === true) return;
     if (definition.type === 'function' || definition.type === 'utility') {
       if (!definition.functions || Object.keys(definition.functions).length === 0) {
         throw new Error('Function plugins must define at least one function');
@@ -765,22 +829,17 @@ class PluginManagerV2 {
       // Execute function
       const result = await this.executePluginFunction(pluginId, functionName, parameters);
 
-      // Update metrics
-      this.updateExecutionMetrics(pluginId, functionName, performance.now() - startTime, true);
-
-      // Release execution slot
-      if (executionId) {
-        this.resourceManager.releaseExecution(executionId, 'success');
-      }
-
-      this.emitEvent('function-executed', {
+      const protocol = globalThis.ToolResult || require('../../shared/tool-result');
+      const status = protocol.status(result);
+      const duration = performance.now() - startTime;
+      this.updateExecutionMetrics(pluginId, functionName, duration, status === 'success');
+      if (executionId) this.resourceManager.releaseExecution(executionId, status === 'success' ? 'success' : 'error');
+      this.emitEvent(status === 'success' ? 'function-executed' : 'function-error', {
         pluginId,
         functionName,
-        parameters,
-        result,
-        executionTime: performance.now() - startTime,
+        executionStatus: status,
+        executionTime: duration,
       });
-
       return result;
     } catch (error) {
       // Update error metrics
@@ -794,8 +853,7 @@ class PluginManagerV2 {
       this.emitEvent('function-error', {
         pluginId,
         functionName,
-        parameters,
-        error: error.message,
+        executionStatus: 'failed',
         executionTime: performance.now() - startTime,
       });
 

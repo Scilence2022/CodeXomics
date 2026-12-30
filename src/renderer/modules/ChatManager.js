@@ -689,7 +689,7 @@ class ChatManager {
     if (!manager.isInitialized) throw new Error('Plugin manager did not initialize');
     this.pluginInitializationError = null;
     this.pluginManager = manager;
-    manager.on('plugin-registered', () => this.onPluginStateChanged());
+    for (const event of ['plugin-registered','plugin-uninstalled','plugin-toggled']) manager.on(event, () => this.onPluginStateChanged());
     this.connectPluginManagerToDynamicTools();
     return manager;
   }

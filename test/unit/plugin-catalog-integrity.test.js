@@ -162,3 +162,21 @@ describe('plugin metadata catalog integrity', () => {
     }
   });
 });
+
+it.each([
+  [{ success: false, error: 'fixture' }, 'failed'],
+  [null, 'failed'],
+  [{ cancelled: true }, 'cancelled'],
+  [{ isTimeout: true }, 'timeout'],
+  [{ executionStatus: 'partial' }, 'partial'],
+  [{ success: true, data: { status: 'failed' } }, 'success'],
+])('preserves plugin execution status for %j', async (result, status) => {
+  const { chat, manager } = fixture();
+  manager.executeFunctionByName.mockResolvedValueOnce(result);
+  const service = new ToolExecutionService({}, chat);
+  service.handlerRegistry = { resolve: async () => null };
+  expect(await service.execute('ready.marker', {})).toMatchObject({
+    success: status === 'success',
+    executionStatus: status,
+  });
+});

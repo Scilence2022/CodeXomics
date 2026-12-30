@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-29T10:54:43.813Z",
-  "registryHash": "fb21578d67eb2c47d4b96b4399f687595301aa92fd95e1e4b82eacf21cae38f0",
+  "generatedAt": "2026-12-30T00:20:36.848Z",
+  "registryHash": "f0b6d941eb0d8df00700d1d4c5033bd259ecc12e085d4da136cf9efb745d8397",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -13,7 +13,7 @@
     "userTools": 0,
     "uniqueTools": 275,
     "categories": 20,
-    "builtInTools": 240,
+    "builtInTools": 242,
     "diagnostics": 0
   },
   "categories": {
@@ -21751,6 +21751,9 @@
     },
     {
       "name": "get_plugin_info",
+      "surfaces": [
+        "chatbox"
+      ],
       "version": "1.0.0",
       "description": "Get detailed information about a specific plugin",
       "category": "plugin_management",
@@ -21758,7 +21761,9 @@
         "get",
         "plugin",
         "info",
-        "information"
+        "information",
+        "插件详情",
+        "插件信息"
       ],
       "priority": 2,
       "execution": {
@@ -21767,7 +21772,7 @@
         "retries": 2,
         "requires_auth": false,
         "requires_data": false,
-        "requires_network": true
+        "requires_network": false
       },
       "parameters": {
         "type": "object",
@@ -21780,19 +21785,11 @@
           "pluginId": {
             "type": "string",
             "description": "Plugin identifier"
-          },
-          "status": {
-            "type": "string",
-            "description": "Plugin status filter",
-            "enum": [
-              "all",
-              "installed",
-              "enabled",
-              "disabled"
-            ]
           }
         },
-        "required": []
+        "required": [
+          "pluginId"
+        ]
       },
       "sample_usages": [],
       "relationships": {
@@ -21821,16 +21818,27 @@
       },
       "returns": {
         "success": "boolean - Whether operation was successful",
-        "plugins": "array - List of plugins",
-        "count": "number - Number of plugins"
+        "plugin": "object - Local plugin record"
       },
       "source": "app_registry",
       "sourceFile": "plugin_management/get_plugin_info.yaml",
-      "isBuiltIn": false,
+      "isBuiltIn": true,
       "isExternal": false,
-      "execution_type": "client",
-      "implementation": {},
-      "builtin": null
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "getPluginInfo"
+      },
+      "builtin": {
+        "name": "get_plugin_info",
+        "method": "getPluginInfo",
+        "category": "plugin_management",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
     },
     {
       "name": "install_plugin",
@@ -21917,8 +21925,11 @@
     },
     {
       "name": "list_plugins",
+      "surfaces": [
+        "chatbox"
+      ],
       "version": "1.2.0",
-      "description": "List all available plugins in the system, including installed, enabled, and marketplace plugins. Provides comprehensive plugin information and status.",
+      "description": "List local plugin records, integrity, status and callable functions without contacting a marketplace.",
       "category": "plugin_management",
       "keywords": [
         "list",
@@ -21927,7 +21938,9 @@
         "enabled",
         "marketplace",
         "status",
-        "management"
+        "management",
+        "插件",
+        "已安装插件"
       ],
       "priority": 2,
       "execution": {
@@ -21936,7 +21949,7 @@
         "retries": 2,
         "requires_auth": false,
         "requires_data": false,
-        "requires_network": true
+        "requires_network": false
       },
       "parameters": {
         "type": "object",
@@ -21947,9 +21960,7 @@
               "all",
               "installed",
               "enabled",
-              "disabled",
-              "available",
-              "outdated"
+              "disabled"
             ],
             "description": "Filter plugins by status",
             "default": "all"
@@ -21980,8 +21991,7 @@
               "name",
               "version",
               "status",
-              "last_used",
-              "popularity"
+              "last_used"
             ],
             "description": "Sort plugins by specified field",
             "default": "name"
@@ -22013,12 +22023,6 @@
           "tool_call": "list_plugins(category='analysis', status='available', include_metadata=true)",
           "thought": "User wants to find plugins specifically for sequence analysis",
           "expected_result": "Available sequence analysis plugins with descriptions and metadata"
-        },
-        {
-          "user_query": "List enabled plugins sorted by popularity",
-          "tool_call": "list_plugins(status='enabled', sort_by='popularity', limit=10)",
-          "thought": "User wants the most popular enabled plugins",
-          "expected_result": "Top 10 most popular enabled plugins"
         },
         {
           "user_query": "Search for BLAST-related plugins",
@@ -22076,11 +22080,23 @@
       },
       "source": "app_registry",
       "sourceFile": "plugin_management/list_plugins.yaml",
-      "isBuiltIn": false,
+      "isBuiltIn": true,
       "isExternal": false,
-      "execution_type": "client",
-      "implementation": {},
-      "builtin": null
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listPlugins"
+      },
+      "builtin": {
+        "name": "list_plugins",
+        "method": "listPlugins",
+        "category": "plugin_management",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
     },
     {
       "name": "search_plugins",
@@ -56015,6 +56031,9 @@
     },
     "get_plugin_info": {
       "name": "get_plugin_info",
+      "surfaces": [
+        "chatbox"
+      ],
       "version": "1.0.0",
       "description": "Get detailed information about a specific plugin",
       "category": "plugin_management",
@@ -56022,7 +56041,9 @@
         "get",
         "plugin",
         "info",
-        "information"
+        "information",
+        "插件详情",
+        "插件信息"
       ],
       "priority": 2,
       "execution": {
@@ -56031,7 +56052,7 @@
         "retries": 2,
         "requires_auth": false,
         "requires_data": false,
-        "requires_network": true
+        "requires_network": false
       },
       "parameters": {
         "type": "object",
@@ -56044,19 +56065,11 @@
           "pluginId": {
             "type": "string",
             "description": "Plugin identifier"
-          },
-          "status": {
-            "type": "string",
-            "description": "Plugin status filter",
-            "enum": [
-              "all",
-              "installed",
-              "enabled",
-              "disabled"
-            ]
           }
         },
-        "required": []
+        "required": [
+          "pluginId"
+        ]
       },
       "sample_usages": [],
       "relationships": {
@@ -56085,16 +56098,27 @@
       },
       "returns": {
         "success": "boolean - Whether operation was successful",
-        "plugins": "array - List of plugins",
-        "count": "number - Number of plugins"
+        "plugin": "object - Local plugin record"
       },
       "source": "app_registry",
       "sourceFile": "plugin_management/get_plugin_info.yaml",
-      "isBuiltIn": false,
+      "isBuiltIn": true,
       "isExternal": false,
-      "execution_type": "client",
-      "implementation": {},
-      "builtin": null
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "getPluginInfo"
+      },
+      "builtin": {
+        "name": "get_plugin_info",
+        "method": "getPluginInfo",
+        "category": "plugin_management",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
     },
     "install_plugin": {
       "name": "install_plugin",
@@ -56181,8 +56205,11 @@
     },
     "list_plugins": {
       "name": "list_plugins",
+      "surfaces": [
+        "chatbox"
+      ],
       "version": "1.2.0",
-      "description": "List all available plugins in the system, including installed, enabled, and marketplace plugins. Provides comprehensive plugin information and status.",
+      "description": "List local plugin records, integrity, status and callable functions without contacting a marketplace.",
       "category": "plugin_management",
       "keywords": [
         "list",
@@ -56191,7 +56218,9 @@
         "enabled",
         "marketplace",
         "status",
-        "management"
+        "management",
+        "插件",
+        "已安装插件"
       ],
       "priority": 2,
       "execution": {
@@ -56200,7 +56229,7 @@
         "retries": 2,
         "requires_auth": false,
         "requires_data": false,
-        "requires_network": true
+        "requires_network": false
       },
       "parameters": {
         "type": "object",
@@ -56211,9 +56240,7 @@
               "all",
               "installed",
               "enabled",
-              "disabled",
-              "available",
-              "outdated"
+              "disabled"
             ],
             "description": "Filter plugins by status",
             "default": "all"
@@ -56244,8 +56271,7 @@
               "name",
               "version",
               "status",
-              "last_used",
-              "popularity"
+              "last_used"
             ],
             "description": "Sort plugins by specified field",
             "default": "name"
@@ -56277,12 +56303,6 @@
           "tool_call": "list_plugins(category='analysis', status='available', include_metadata=true)",
           "thought": "User wants to find plugins specifically for sequence analysis",
           "expected_result": "Available sequence analysis plugins with descriptions and metadata"
-        },
-        {
-          "user_query": "List enabled plugins sorted by popularity",
-          "tool_call": "list_plugins(status='enabled', sort_by='popularity', limit=10)",
-          "thought": "User wants the most popular enabled plugins",
-          "expected_result": "Top 10 most popular enabled plugins"
         },
         {
           "user_query": "Search for BLAST-related plugins",
@@ -56340,11 +56360,23 @@
       },
       "source": "app_registry",
       "sourceFile": "plugin_management/list_plugins.yaml",
-      "isBuiltIn": false,
+      "isBuiltIn": true,
       "isExternal": false,
-      "execution_type": "client",
-      "implementation": {},
-      "builtin": null
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listPlugins"
+      },
+      "builtin": {
+        "name": "list_plugins",
+        "method": "listPlugins",
+        "category": "plugin_management",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
     },
     "search_plugins": {
       "name": "search_plugins",
@@ -69505,6 +69537,26 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "list_plugins",
+      "method": "listPlugins",
+      "category": "plugin_management",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "get_plugin_info",
+      "method": "getPluginInfo",
+      "category": "plugin_management",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "list_skills",
       "method": "listSkills",
       "category": "system",
@@ -71903,6 +71955,26 @@
       "category": "system",
       "type": "built-in",
       "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_plugins": {
+      "name": "list_plugins",
+      "method": "listPlugins",
+      "category": "plugin_management",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "get_plugin_info": {
+      "name": "get_plugin_info",
+      "method": "getPluginInfo",
+      "category": "plugin_management",
+      "type": "built-in",
+      "priority": 2,
       "isBuiltIn": true,
       "isExternal": false,
       "source": "builtin_tools_map"

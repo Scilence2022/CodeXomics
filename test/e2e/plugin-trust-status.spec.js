@@ -110,6 +110,7 @@ test('Inert manual package installation and removal persist real receipts across
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cx-plugin-receipts-'));
   const bootstrap = path.join(profile, 'bootstrap.cjs');
   const archive = path.join(profile, 'fixture.zip');
+  let primary;
   const id = 'inert-receipt-fixture';
   const manifest = {
     id,
@@ -117,10 +118,9 @@ test('Inert manual package installation and removal persist real receipts across
     description: 'Metadata fixture only',
     version: '1.0.0',
     type: 'utility',
-    functions: { note: { description: 'Declared metadata', parameters: { type: 'object', properties: {} } } },
   };
   const zip = new (require('adm-zip'))();
-  zip.addFile('plugin.json', Buffer.from(JSON.stringify(manifest)));
+  zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest)));
   zip.addFile('fixture.txt', Buffer.from('An inert document'));
   await fs.writeFile(archive, zip.toBuffer());
   await fs.writeFile(
@@ -154,6 +154,7 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
         timeout: 45_000,
       })
       .toBe(true);
+    primary = view;
     await view.evaluate(() => window.settingsCenter.open('tools.plugins'));
     view = await settingsDocument(app);
     await expect
@@ -189,6 +190,15 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
       window.confirm = () => true;
       await window.pluginManagementUI.loadPluginFromFile();
     });
+    await expect
+      .poll(() =>
+        primary.evaluate(async key => {
+          const chat = window.genomeBrowser.chatManager;
+          const result = await chat.executeToolByName('get_plugin_info', { pluginId: key });
+          return result.plugin;
+        }, id)
+      )
+      .toMatchObject({ status: 'metadata-only', callable: false, integrity: 'verified' });
     const first = await read(view);
     expect(first.status).toBe('metadata-only');
     expect(first.callable).toBe(false);
@@ -205,6 +215,7 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
       await window.pluginManagementUI.uninstallPlugin(id, 'utility');
     }, id);
     await expect.poll(() => read(view)).toEqual({ entry: null, status: 'missing', callable: false });
+    await expect.poll(() => primary.evaluate(key => window.pluginManagerV2.getPluginStatus(key), id)).toBe('missing');
     await expect(fs.access(path.join(profile, 'plugins', id))).rejects.toThrow();
     await app.close();
     app = null;

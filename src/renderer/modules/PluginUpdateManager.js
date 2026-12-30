@@ -477,7 +477,7 @@ class PluginUpdateManager {
 
       // Save updated registry
       try {
-        await this.marketplace.saveInstalledPluginsRegistry();
+        await this.marketplace.saveInstalledPluginsRegistry(pluginId);
       } catch (error) {
         this.marketplace.installedPlugins.get(pluginId).verificationStatus = 'persistence-failed';
         await this.marketplace.pluginManager.uninstallPlugin(pluginId, { keepFiles: true, notify: false });

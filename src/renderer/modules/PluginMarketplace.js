@@ -147,31 +147,13 @@ class PluginMarketplace {
       console.log('✅ ConfigManager initialization complete, loading installed plugins...');
     }
 
-    // First, check localStorage directly for debugging
-    try {
-      const rawData = localStorage.getItem('marketplaceSettings');
-      if (rawData) {
-        const parsed = JSON.parse(rawData);
-        console.log('🔍 Direct localStorage check (marketplaceSettings):', {
-          hasInstalled: !!parsed.installed,
-          installedCount: Object.keys(parsed.installed || {}).length,
-          installedIds: Object.keys(parsed.installed || {}),
-        });
-      } else {
-        console.warn('⚠️  No marketplaceSettings found in localStorage');
-      }
-    } catch (e) {
-      console.error('❌ Error reading localStorage directly:', e);
+    const legacy = this.configManager?.get('marketplace.installed') || {};
+    this.registry = window.electronAPI?.pluginInstallations;
+    if (this.registry) {
+      this.unsubscribeRegistry = this.registry.subscribe(() => this.refreshRegistry());
+      this.snapshot = await this.registry.snapshot(legacy);
     }
-
-    const installedData = this.configManager?.get('marketplace.installed') || {};
-
-    console.log('📊 ConfigManager returned installed data:', {
-      hasData: Object.keys(installedData).length > 0,
-      pluginCount: Object.keys(installedData).length,
-      pluginIds: Object.keys(installedData),
-    });
-
+    const installedData = this.snapshot?.records || legacy;
     for (const [pluginId, pluginInfo] of Object.entries(installedData)) {
       this.installedPlugins.set(pluginId, {
         id: pluginId,
@@ -194,9 +176,10 @@ class PluginMarketplace {
    * Restore installed plugins by re-registering them with PluginManagerV2
    * Verify on-disk receipts before restoring metadata; never trust a registry-only fallback.
    */
-  async restoreInstalledPlugins() {
+  async restoreInstalledPlugins(onlyIds) {
     const results = [];
     for (const [pluginId, pluginInfo] of this.installedPlugins) {
+      if (onlyIds && !onlyIds.has(pluginId)) continue;
       try {
         const disk = await this.verifyInstalledPackage(pluginInfo);
         const registered = this.pluginManager.getPlugin(pluginId);
@@ -1415,7 +1398,7 @@ class PluginMarketplace {
     };
     this.installedPlugins.set(plugin.id, installed);
     try {
-      await this.saveInstalledPluginsRegistry();
+      await this.saveInstalledPluginsRegistry(plugin.id);
     } catch (error) {
       // Disk write occurred, but registry persistence did not. Do not report a
       // successful install or leave the runtime registration active.
@@ -1496,7 +1479,52 @@ class PluginMarketplace {
   /**
    * Save installed plugins registry to ConfigManager (with immediate persistence)
    */
-  async saveInstalledPluginsRegistry() {
+  refreshRegistry() {
+    this.syncWork = Promise.resolve(this.syncWork)
+      .then(async () => {
+        await this.waitForInitialization();
+        if (this.destroyed) return;
+        await this.applySnapshot(await this.registry.snapshot());
+      })
+      .catch(error => console.warn('Plugin synchronization failed', error.message));
+    return this.syncWork;
+  }
+
+  async applySnapshot(state, ownId) {
+    if (state.revision <= this.snapshot.revision) return;
+    const previous = this.snapshot.records;
+    const changed = new Set();
+    for (const id of new Set([...Object.keys(previous), ...Object.keys(state.records)])) {
+      if (id === ownId || previous[id]?.installedSha256 === state.records[id]?.installedSha256) continue;
+      if (this.pluginManager.getPlugin(id)?.codeExecutionBlocked)
+        await this.pluginManager.uninstallPlugin(id, { keepFiles: true, notify: false });
+      this.installedPlugins.delete(id);
+      if (Object.hasOwn(state.records, id)) {
+        this.installedPlugins.set(id, { ...state.records[id] });
+        changed.add(id);
+      }
+    }
+    if (changed.size) await this.restoreInstalledPlugins(changed);
+    this.snapshot = state;
+    this.pluginManager.emitEvent('installations-changed', { revision: state.revision });
+    window.pluginManagementUI?.refreshPluginLists?.();
+  }
+
+  async saveInstalledPluginsRegistry(id) {
+    if (this.registry) {
+      const change = {
+        id,
+        expected: this.snapshot.records[id]?.installedSha256 ?? null,
+        record: this.installedPlugins.get(id) || null,
+      };
+      const commit = Promise.resolve(this.syncWork).then(async () => {
+        const state = await this.registry.commit(change);
+        await this.applySnapshot(state, id);
+      });
+      this.syncWork = commit.catch(() => {});
+      await commit;
+      return true;
+    }
     if (!this.configManager?.setAndSaveImmediate) throw new Error('Durable plugin registry persistence is unavailable');
     const registryData = Object.fromEntries(this.installedPlugins);
     if (!(await this.configManager.setAndSaveImmediate('marketplace.installed', registryData))) {
@@ -1510,7 +1538,7 @@ class PluginMarketplace {
     if (!receipt) return;
     this.installedPlugins.delete(pluginId);
     try {
-      await this.saveInstalledPluginsRegistry();
+      await this.saveInstalledPluginsRegistry(pluginId);
     } catch (error) {
       // Files are already removed. Retain an explicit repair record instead
       // of claiming that both disk and registry were successfully updated.
@@ -1733,6 +1761,8 @@ class PluginMarketplace {
   destroy() {
     console.log('🧹 Destroying PluginMarketplace...');
 
+    this.destroyed = true;
+    this.unsubscribeRegistry?.();
     // Clear timers
     clearInterval(this.updateCheckInterval);
     clearInterval(this.syncInterval);

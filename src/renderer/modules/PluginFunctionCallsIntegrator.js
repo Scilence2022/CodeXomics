@@ -99,20 +99,22 @@ class PluginFunctionCallsIntegrator {
       console.log(`Plugin: ${functionInfo.plugin.name} v${functionInfo.plugin.version}`);
 
       // Execute the feature through PluginManager
+      const started = performance.now();
       const result = await this.pluginManager.executeFunctionByName(toolName, parameters);
 
       console.log(`Plugin function ${toolName} completed`);
 
       // Wrap the result in a uniform format
       return {
-        success: true,
-        result: result,
+        ...(globalThis.ToolResult || require('../../shared/tool-result')).normalize(result),
+        result,
         plugin: functionInfo.plugin,
         functionName: toolName,
-        executionTime: Date.now(),
+        executionTime: performance.now() - started,
       };
     } catch (error) {
       console.error(`Plugin function execution failed for ${toolName}`);
+      if (['AbortError', 'TimeoutError'].includes(error.name)) throw error;
       throw new Error(`Plugin function ${toolName} failed.`);
     }
   }

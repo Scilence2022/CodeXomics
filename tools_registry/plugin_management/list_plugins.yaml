@@ -1,9 +1,10 @@
 # list_plugins.yaml
 name: 'list_plugins'
+surfaces: [chatbox]
 version: '1.2.0'
-description: 'List all available plugins in the system, including installed, enabled, and marketplace plugins. Provides comprehensive plugin information and status.'
+description: 'List local plugin records, integrity, status and callable functions without contacting a marketplace.'
 category: 'plugin_management'
-keywords: ['list', 'plugins', 'installed', 'enabled', 'marketplace', 'status', 'management']
+keywords: ['list', 'plugins', 'installed', 'enabled', 'marketplace', 'status', 'management', '插件', '已安装插件']
 priority: 2
 
 # Tool execution metadata
@@ -13,7 +14,7 @@ execution:
   retries: 2
   requires_auth: false
   requires_data: false
-  requires_network: true
+  requires_network: false
 
 # Input parameters (JSON Schema format)
 parameters:
@@ -21,7 +22,7 @@ parameters:
   properties:
     status:
       type: 'string'
-      enum: ['all', 'installed', 'enabled', 'disabled', 'available', 'outdated']
+      enum: ['all', 'installed', 'enabled', 'disabled']
       description: 'Filter plugins by status'
       default: 'all'
     category:
@@ -42,7 +43,7 @@ parameters:
       default: true
     sort_by:
       type: 'string'
-      enum: ['name', 'version', 'status', 'last_used', 'popularity']
+      enum: ['name', 'version', 'status', 'last_used']
       description: 'Sort plugins by specified field'
       default: 'name'
     limit:
@@ -68,11 +69,6 @@ sample_usages:
     tool_call: "list_plugins(category='analysis', status='available', include_metadata=true)"
     thought: 'User wants to find plugins specifically for sequence analysis'
     expected_result: 'Available sequence analysis plugins with descriptions and metadata'
-
-  - user_query: 'List enabled plugins sorted by popularity'
-    tool_call: "list_plugins(status='enabled', sort_by='popularity', limit=10)"
-    thought: 'User wants the most popular enabled plugins'
-    expected_result: 'Top 10 most popular enabled plugins'
 
   - user_query: 'Search for BLAST-related plugins'
     tool_call: "list_plugins(search_term='blast', include_functions=true, include_metadata=true)"
