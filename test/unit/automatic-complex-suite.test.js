@@ -221,9 +221,9 @@ describe('AutomaticComplexSuite', () => {
     });
 
     it('should resolve default directory fallback and build paths correctly', () => {
-      // Default fallback should be './'
-      expect(suite.getDefaultDirectory()).toBe('./');
-      expect(suite.buildFilePath('test.fasta')).toBe('./test.fasta');
+      // Default fallback should be './test_data/'
+      expect(suite.getDefaultDirectory()).toBe('./test_data/');
+      expect(suite.buildFilePath('test.fasta')).toBe('./test_data/test.fasta');
 
       // Set custom directory
       suite.setConfiguration({ defaultDirectory: '/custom/dir' });
@@ -231,7 +231,7 @@ describe('AutomaticComplexSuite', () => {
       expect(suite.buildFilePath('test.fasta')).toBe('/custom/dir/test.fasta');
 
       // Reset for subsequent tests
-      suite.setConfiguration({ defaultDirectory: './' });
+      suite.setConfiguration({ defaultDirectory: './test_data/' });
     });
   });
 

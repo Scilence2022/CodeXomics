@@ -153,8 +153,8 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       }
     }
 
-    // Fallback to memory default
-    return './';
+    // Fallback to repository benchmark dataset directory
+    return './test_data/';
   }
 
   /**
