@@ -656,7 +656,10 @@ class ConfigManager {
       }
     }
 
-    this.migrateMarketplaceSettingsFromLocalStorage();
+    const marketplaceUnavailable = this.configDiagnostics.some(item => item.section === 'marketplace');
+    if (!marketplaceUnavailable && !loadedConfig.marketplace) {
+      this.migrateMarketplaceSettingsFromLocalStorage();
+    }
     this.migrateBlastDatabasesFromLocalStorage();
     console.log('Configuration loaded from main-process config IPC');
   }
@@ -1101,6 +1104,13 @@ class ConfigManager {
       }
       this.savedHistoryRevision = historyRevision;
       if (result.credentialsPersisted !== false) this.persistedView = configForPersistence;
+      if (cleanConfig.marketplace) {
+        try {
+          localStorage.removeItem('marketplaceSettings');
+        } catch {
+          // Ignore storage cleanup errors
+        }
+      }
       if (result.credentialsPersisted && cleanConfig.llm?.providers) {
         window.configurationCredentials.clearMigratedFallbackConfiguration(
           localStorage,
@@ -1448,7 +1458,10 @@ class ConfigManager {
 
       // Save immediately without debounce
       console.log(`💾 Immediate save triggered for: ${path}`);
-      await this.saveConfig();
+      const saveResult = await this.saveConfig();
+      if (saveResult === false || saveResult?.success === false) {
+        return false;
+      }
 
       return true;
     } catch (error) {
