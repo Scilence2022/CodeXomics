@@ -17,36 +17,73 @@ class SearchIndex {
   remove(id) {
     this.db.prepare('DELETE FROM passages WHERE id=?').run(id);
     this.versions.delete(id);
+    this.lastSearch = null;
   }
   add(id, title, pages, version) {
     this.remove(id);
     const insert = this.db.prepare('INSERT INTO passages VALUES(?,?,?,?)');
     let left = 1500000;
+    let truncated = false;
     for (const [i, page] of pages.entries()) {
-      for (let j = 0; j < page.length && left > 0; j += 1100) {
-        insert.run(id, title, i + 1, page.slice(j, j + 1250));
-        left -= 1100;
+      const length = Math.min(left, page.length);
+      // 320 UTF-16 units of overlap cover every accepted exact query at a chunk boundary.
+      for (let j = 0; j < length; j += 1100) {
+        insert.run(id, title, i + 1, page.slice(j, Math.min(j + 1420, length)));
+        if (j + 1420 >= length) break;
+      }
+      left -= length;
+      if (length < page.length) {
+        truncated = true;
+        break;
       }
     }
     this.versions.set(id, version);
-    return left <= 0;
+    return truncated;
   }
   search(query) {
     const terms = [...new Set(query.match(/[\p{L}\p{N}_]+/gu) || [])].slice(0, 12);
-    const ranked = terms.length
-      ? this.db
-          .prepare('SELECT * FROM passages WHERE passages MATCH ? ORDER BY bm25(passages) LIMIT 16')
-          .all(terms.map(t => '"' + t + '"').join(' OR '))
-      : [];
+    // Pagination reuses only the last bounded result. run() checks file versions first.
+    if (this.lastSearch?.query === query) return this.lastSearch.rows;
+    // Keep only rowids while grouping, never sort the entire corpus of passage bodies.
     const exact = this.db
-      .prepare('SELECT * FROM passages WHERE instr(lower(body),lower(?)) OR instr(lower(title),lower(?)) LIMIT 12')
-      .all(query, query);
+      .prepare(
+        `
+      WITH hits AS MATERIALIZED (
+        SELECT rowid AS rid, id, instr(lower(body),lower(?1)) AS bodyHit,
+               instr(lower(title),lower(?1)) AS titleHit FROM passages
+      ), best AS (
+        SELECT id, min(CASE WHEN bodyHit THEN rid END) AS bodyRow,
+          min(CASE WHEN titleHit THEN rid END) AS titleRow
+        FROM hits WHERE bodyHit OR titleHit GROUP BY id
+      )
+      SELECT p.* FROM best JOIN passages p ON p.rowid = coalesce(bodyRow,titleRow)
+      ORDER BY bodyRow IS NULL, p.title, p.id
+    `
+      )
+      .all({ '?1': query });
+    const ranked =
+      terms.length && exact.length < this.versions.size
+        ? this.db
+            .prepare(
+              `
+          WITH scored AS MATERIALIZED (
+            SELECT rowid AS rid, id, bm25(passages) AS score FROM passages WHERE passages MATCH ?
+          ), ranked AS (
+            SELECT *, row_number() OVER (PARTITION BY id ORDER BY score,rid) AS n FROM scored
+          )
+          SELECT p.* FROM ranked r JOIN passages p ON p.rowid = r.rid
+          WHERE r.n=1 ORDER BY r.score,p.title,p.id
+        `
+            )
+            .all(terms.map(t => '"' + t + '"').join(' OR '))
+        : [];
     const rows = new Map();
     for (const row of [...exact, ...ranked]) {
       if (rows.has(row.id)) continue;
       rows.set(row.id, { id: row.id, title: row.title, page: row.page, text: row.body, kind: 'document passage' });
     }
-    return [...rows.values()];
+    this.lastSearch = { query, rows: [...rows.values()] };
+    return this.lastSearch.rows;
   }
   async semantic(query, model) {
     // Interleave documents before applying the batch cap. Only loopback is
@@ -76,7 +113,7 @@ class SearchIndex {
     }));
     const selected = new Map();
     for (const { row, score } of ranked.sort((a, b) => b.score - a.score)) {
-      if (score >= 0.4 && !selected.has(row.id))
+      if (score >= 0.4 && !selected.has(row.id)) {
         selected.set(row.id, {
           id: row.id,
           title: row.title,
@@ -84,6 +121,7 @@ class SearchIndex {
           text: row.body,
           kind: 'semantic passage',
         });
+      }
     }
     return [...selected.values()].slice(0, 6);
   }
@@ -93,8 +131,9 @@ class SearchIndex {
     for (const { id, file } of files) {
       try {
         const stat = await fs.lstat(file);
-        if (!stat.isFile() || stat.size > 25000000 || (await fs.realpath(file)) !== file)
+        if (!stat.isFile() || stat.size > 25000000 || (await fs.realpath(file)) !== file) {
           throw new Error('Unavailable');
+        }
         const version = [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join('/');
         if (this.versions.get(id)?.version !== version) {
           const parsed = await require('./document-reader').extractDocumentFromFile(file);
@@ -122,7 +161,21 @@ class SearchIndex {
         issues.push('Local embeddings unavailable. Keyword results only.');
       }
     }
-    return { rows: this.search(query), semantic, issues };
+    const rows = this.search(query);
+    const states = [...this.versions.values()];
+    const readable = states.filter(state => !state.empty).length;
+    return {
+      rows,
+      semantic,
+      issues,
+      coverage: {
+        authorized: files.length,
+        readable,
+        failed: files.length - readable,
+        truncated: states.filter(state => state.partial).length,
+        matched: new Set([...rows, ...semantic].map(row => row.id)).size,
+      },
+    };
   }
 }
 if (!isMainThread && require.main === module) {

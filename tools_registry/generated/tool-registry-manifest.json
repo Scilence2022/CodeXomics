@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-30T08:57:35.720Z",
-  "registryHash": "0da4c4dfa66eec7f847a0b7671966b350ba9cc64c64b038f40d01c8d232a8431",
+  "generatedAt": "2026-12-30T11:32:40.295Z",
+  "registryHash": "6bd02691609ca0a57ca6a0d3f2bc4034085a5f13b50a31d9d33ce85a91ddc454",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -31049,6 +31049,12 @@
           "fullText": {
             "type": "boolean",
             "description": "With ref, request a passage from open NCBI PubMed Central full text when available."
+          },
+          "filePage": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "Repeat the query on authorized local files only. Pages start at 1 with 10 distinct files each. Omit ref and online sources."
           },
           "offset": {
             "type": "integer",
@@ -65477,6 +65483,12 @@
           "fullText": {
             "type": "boolean",
             "description": "With ref, request a passage from open NCBI PubMed Central full text when available."
+          },
+          "filePage": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "Repeat the query on authorized local files only. Pages start at 1 with 10 distinct files each. Omit ref and online sources."
           },
           "offset": {
             "type": "integer",
