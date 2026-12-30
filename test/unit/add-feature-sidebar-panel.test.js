@@ -255,4 +255,42 @@ describe('Add Feature left sidebar panel', () => {
     expect(document.getElementById('featureName').value).toBe('');
     expect(browser.uiManager.getActiveSidebarView()).toBe('explore');
   });
+
+  it('preserves draft inputs across panel switches and offers Use new selection instead of overwriting (T11)', () => {
+    const browser = createBrowser();
+    browser.showAddFeatureModal('gene');
+
+    document.getElementById('featureName').value = 'draftGene';
+    document.getElementById('featureStart').value = '150';
+    document.getElementById('featureStart').dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('featureEnd').value = '350';
+    document.getElementById('featureEnd').dispatchEvent(new Event('input', { bubbles: true }));
+
+    // Auto-follow is paused while Add Feature draft is active
+    window.UserFeaturesPanel = UserFeaturesPanel;
+    expect(browser.uiManager.isSidebarEditingActive()).toBe(true);
+
+    // Switch to another panel, change sequence selection, and return
+    browser.uiManager.setActiveSidebarView('explore');
+    browser.currentSequenceSelection = {
+      chromosome: 'chr2',
+      start: 500,
+      end: 700,
+      coordinateSystem: 'one-based-inclusive',
+    };
+    browser.uiManager.setActiveSidebarView('addFeature');
+
+    // Draft name and manually edited coordinates are preserved
+    expect(document.getElementById('featureName').value).toBe('draftGene');
+    expect(document.getElementById('featureStart').value).toBe('150');
+    expect(document.getElementById('featureEnd').value).toBe('350');
+
+    // Explicit button lets the user opt into the new selection
+    const applyBtn = document.getElementById('applyNewSelectionToFeatureBtn');
+    expect(applyBtn).not.toBeNull();
+    applyBtn.click();
+    expect(document.getElementById('featureChromosome').value).toBe('chr2');
+    expect(document.getElementById('featureStart').value).toBe('500');
+    expect(document.getElementById('featureEnd').value).toBe('700');
+  });
 });

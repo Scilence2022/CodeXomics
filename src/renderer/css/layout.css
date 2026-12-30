@@ -138,7 +138,7 @@
 
 /* Sidebar Layout */
 .sidebar {
-  width: var(--sidebar-width, 280px);
+  width: var(--sidebar-width, 300px);
   min-width: 200px;
   max-width: 600px;
   min-height: 0;
@@ -148,6 +148,8 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
+  container-type: inline-size;
+  container-name: sidebar;
   flex-shrink: 0;
   transition: width 0.2s ease;
 }

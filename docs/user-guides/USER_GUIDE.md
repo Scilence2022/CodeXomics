@@ -91,7 +91,7 @@ When you first launch CodeXomics, you'll see the main interface with:
 - **Header Bar** - File operations, tools menu, and settings
 - **Genome Viewer** - Central visualization area
 - **ChatBox** - AI assistant interface (right sidebar)
-- **Sidebar** - Left panel with an icon rail that switches between four views: **Display** (track and feature-type toggles), **Inspect** (details of the selected gene, primer, read or variant), **Explore** (search results, operons, bookmarks) and **Info** (file information and statistics). Click a section header to collapse it; click the active rail icon to hide the sidebar.
+- **Sidebar** - Left or right dockable panel with an icon rail that switches between five views: **Display** (track controls, feature-type filters, and plasmid map controls), **Inspect** (details of the selected gene, primer, read or variant), **Explore** (search results, protein structures, operons, bookmarks, and plasmid analysis in Plasmid View), **Add Feature** (create new annotation features with draft protection) and **Info** (file metadata and genome statistics, optionally pinned to the bottom of the rail). Click a section header to collapse it; click the active rail icon to hide the sidebar.
 
 ### Settings
 
@@ -121,10 +121,7 @@ header, or press <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Li
 - Configuration export is not a project or research-data backup.
 - Configure built-in service URLs and custom menu entries together under **Tools → External Tools**.
   Former Service URLs links open this page, and resetting General settings does not reset these URLs.
-- **General → Sidebar Panels** sets the sidebar position, width, startup visibility, default
-  panel and whether to remember the last layout and panel. Show, hide and reorder the rail
-  panels and Explore sections, choose whether the sidebar follows and opens on selection, or
-  restore the default layout. These changes save and apply to open genomes immediately.
+- **General → Sidebar Panels** provides a visual sidebar manager with live layout preview. Reorder panels by dragging or keyboard arrows, show or hide rail entries and Explore sections (Search results, Protein structures, Operons, Bookmarks; Plasmid Analysis is controlled by Plasmid View), pin or unpin **Info** at the bottom, dock the sidebar left or right, set its preferred width (200–600 px, automatically clamped to half the viewport and restored when the window widens), choose between three auto-follow modes (**Stay on current panel**, **Follow when open**, **Follow and expand**), configure startup visibility and memory, undo recent changes, or restore defaults. Changes save automatically and apply to open genomes immediately.
 - General pages save automatically. Sections that have a **Save** button keep their edits until
   you save (<kbd>⌘S</kbd> / <kbd>Ctrl+S</kbd>). Closing Settings with unsaved edits asks whether
   to save, discard or keep editing.

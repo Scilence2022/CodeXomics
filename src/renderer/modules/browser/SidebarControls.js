@@ -67,6 +67,50 @@ class SidebarControls {
     if (instances.length === 0) {
       container.innerHTML = '<div style="padding: 10px; color: #888; font-style: italic;">No tracks available</div>';
     }
+
+    SidebarControls.setupTrackFilter(instances.length);
+    SidebarControls.updateTrackCountBadge(browser);
+  }
+
+  static setupTrackFilter(trackCount) {
+    const wrap = document.getElementById('sidebarTrackFilterWrap');
+    const input = document.getElementById('sidebarTrackFilter');
+    const container = document.getElementById('sidebarTrackControls');
+    if (!wrap || !input || !container) return;
+
+    const showFilter = trackCount >= 8;
+    wrap.hidden = !showFilter;
+
+    const applyFilter = () => {
+      const query = input.value.trim().toLowerCase();
+      container.querySelectorAll('.track-control-item').forEach(item => {
+        const text = item.textContent.toLowerCase();
+        item.hidden = Boolean(query && !text.includes(query));
+      });
+    };
+
+    if (!input._sidebarFilterBound) {
+      input.addEventListener('input', applyFilter);
+      input._sidebarFilterBound = true;
+    }
+    if (showFilter && input.value) {
+      applyFilter();
+    } else if (!showFilter) {
+      input.value = '';
+    }
+  }
+
+  static updateTrackCountBadge(browser) {
+    const badge = document.getElementById('sidebarTrackCountBadge');
+    const container = document.getElementById('sidebarTrackControls');
+    if (!badge || !container) return;
+    const boxes = Array.from(container.querySelectorAll('input[type="checkbox"]'));
+    if (!boxes.length) {
+      badge.textContent = '';
+      return;
+    }
+    const visibleCount = boxes.filter(cb => browser?.visibleTracks?.has(cb.value) ?? cb.checked).length;
+    badge.textContent = `${visibleCount}/${boxes.length}`;
   }
 
   // Track management methods
@@ -217,6 +261,7 @@ class SidebarControls {
         cb.checked = tracks.has(cb.value);
       });
     }
+    SidebarControls.updateTrackCountBadge(browser);
 
     // 3. Ensure trackVisibility object is synchronized for GenomeViewManager/persistence
     browser.trackVisibility.genes = tracks.has('genes');

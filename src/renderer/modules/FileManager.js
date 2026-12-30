@@ -2637,15 +2637,58 @@ Original error: ${error.message}`;
           typeof candidate === 'string' && /^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/.test(candidate)
       );
       const pathRow = document.createElement('div');
-      pathRow.className = 'file-detail';
+      pathRow.className = 'file-detail file-path-row';
+      const pathHeader = document.createElement('div');
+      pathHeader.className = 'file-path-header';
       const pathLabel = document.createElement('strong');
       pathLabel.textContent = 'File Path:';
       window.i18nManager?.bindMessage(pathLabel, 'File Path:');
+      pathHeader.append(pathLabel);
+
       const pathValue = document.createElement('span');
       pathValue.className = 'file-path';
       pathValue.textContent = filePath || 'Not available';
-      if (!filePath) window.i18nManager?.bindMessage(pathValue, 'Not available');
-      pathRow.append(pathLabel, pathValue);
+      if (!filePath) {
+        window.i18nManager?.bindMessage(pathValue, 'Not available');
+      } else {
+        const actions = document.createElement('span');
+        actions.className = 'file-path-actions';
+        if (filePath.length > 56) {
+          pathValue.classList.add('is-clamped');
+          const expandBtn = document.createElement('button');
+          expandBtn.type = 'button';
+          expandBtn.className = 'file-path-btn';
+          expandBtn.setAttribute('aria-expanded', 'false');
+          expandBtn.textContent = window.i18nManager?.copy?.('Expand') ?? 'Expand';
+          expandBtn.onclick = () => {
+            const expanded = pathValue.classList.toggle('is-clamped') === false;
+            expandBtn.setAttribute('aria-expanded', String(expanded));
+            expandBtn.textContent = expanded
+              ? (window.i18nManager?.copy?.('Collapse') ?? 'Collapse')
+              : (window.i18nManager?.copy?.('Expand') ?? 'Expand');
+          };
+          actions.append(expandBtn);
+        }
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'file-path-btn';
+        copyBtn.setAttribute('aria-label', window.i18nManager?.copy?.('Copy file path') ?? 'Copy file path');
+        copyBtn.textContent = window.i18nManager?.copy?.('Copy') ?? 'Copy';
+        copyBtn.onclick = async () => {
+          try {
+            await navigator.clipboard?.writeText?.(filePath);
+            copyBtn.textContent = window.i18nManager?.copy?.('Copied') ?? 'Copied';
+            setTimeout(() => {
+              copyBtn.textContent = window.i18nManager?.copy?.('Copy') ?? 'Copy';
+            }, 1500);
+          } catch (error) {
+            console.warn('Could not copy file path:', error);
+          }
+        };
+        actions.append(copyBtn);
+        pathHeader.append(actions);
+      }
+      pathRow.append(pathHeader, pathValue);
       fileInfo.append(pathRow);
     } else {
       fileInfo.innerHTML = '<p class="no-file" data-i18n="workspace.noFile">No file loaded</p>';

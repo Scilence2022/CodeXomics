@@ -1388,6 +1388,18 @@
         </div>
 
         <aside class="sidebar collapsed" id="sidebar">
+          <div class="sidebar-overlay-bar">
+            <button
+              type="button"
+              class="sidebar-overlay-close-btn"
+              aria-label="Close sidebar"
+              title="Close sidebar"
+              data-i18n-copy-attrs="aria-label title"
+            >
+              <i class="fas fa-times" aria-hidden="true"></i>
+              <span data-i18n-copy>Close</span>
+            </button>
+          </div>
           <div
             class="sidebar-view active"
             data-view="display"
@@ -1398,16 +1410,19 @@
           >
             <div class="sidebar-view-title" data-i18n="common:workspace.display">Display</div>
             <div class="sidebar-section" id="featuresSection" data-restorable="true">
-              <div class="section-header">
+              <div class="section-header" aria-expanded="true">
                 <h3 data-i18n-copy>Show Features</h3>
+                <span class="section-count-badge" id="sidebarFeatureCountBadge" aria-live="polite"></span>
                 <div class="feature-actions">
                   <button type="button" data-feature-visibility="all" data-i18n-copy>All</button>
                   <button type="button" data-feature-visibility="none" data-i18n-copy>None</button>
                 </div>
                 <button
+                  type="button"
                   class="close-panel-btn"
-                  aria-label="Close panel"
-                  data-i18n-copy-attrs="aria-label"
+                  title="Hide panel in this view"
+                  aria-label="Hide panel in this view"
+                  data-i18n-copy-attrs="title aria-label"
                   data-panel="featuresSection"
                 >
                   <i class="fas fa-times"></i>
@@ -1471,16 +1486,29 @@
             </div>
 
             <div class="sidebar-section" id="tracksSection" data-restorable="true">
-              <div class="section-header">
+              <div class="section-header" aria-expanded="true">
                 <h3 data-i18n-copy>Track Control</h3>
+                <span class="section-count-badge" id="sidebarTrackCountBadge" aria-live="polite"></span>
                 <button
+                  type="button"
                   class="close-panel-btn"
-                  aria-label="Close panel"
-                  data-i18n-copy-attrs="aria-label"
+                  title="Hide panel in this view"
+                  aria-label="Hide panel in this view"
+                  data-i18n-copy-attrs="title aria-label"
                   data-panel="tracksSection"
                 >
                   <i class="fas fa-times"></i>
                 </button>
+              </div>
+              <div class="sidebar-track-filter-wrap" id="sidebarTrackFilterWrap" hidden>
+                <input
+                  type="search"
+                  id="sidebarTrackFilter"
+                  class="sidebar-track-filter"
+                  placeholder="Filter tracks…"
+                  aria-label="Filter tracks"
+                  data-i18n-copy-attrs="placeholder aria-label"
+                />
               </div>
               <div class="track-controls" id="sidebarTrackControls">
                 <!-- Dynamically populated based on active track instances -->
@@ -1803,7 +1831,7 @@
               </div>
             </div>
             <div class="sidebar-section" id="geneDetailsSection" style="display: none">
-              <div class="section-header">
+              <div class="section-header" aria-expanded="true">
                 <h3 data-i18n="common:workspace.geneDetails">Gene Details</h3>
                 <div class="section-header-buttons">
                   <button
@@ -1829,36 +1857,59 @@
                   >
                     <i class="fas fa-save" aria-hidden="true"></i>
                   </button>
+                  <details class="panel-header-more" id="geneDetailsMoreMenu">
+                    <summary
+                      class="panel-header-action-btn panel-header-more-btn"
+                      title="More gene actions"
+                      aria-label="More gene actions"
+                      data-i18n-copy-attrs="title aria-label"
+                    >
+                      <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
+                    </summary>
+                    <div class="panel-header-more-popover" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        class="annotation-review-panel-btn panel-more-item"
+                        onclick="window.genomeBrowser.showAnnotationReviewCenter(); this.closest('details').open = false;"
+                        title="Annotation ChangeSet Review"
+                        data-i18n-copy-attrs="title"
+                      >
+                        <i class="fas fa-clipboard-check" aria-hidden="true"></i>
+                        <span data-i18n-copy>Review Changes</span>
+                        <span class="annotation-review-badge" hidden>0</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        class="notes-panel-btn panel-more-item"
+                        onclick="window.genomeBrowser.toggleGeneNotes(); this.closest('details').open = false;"
+                        title="Open User Notes (saved separately, not exported)"
+                        data-i18n-copy-attrs="title"
+                        id="geneNotesBtn"
+                      >
+                        <i class="fas fa-sticky-note" aria-hidden="true"></i>
+                        <span data-i18n-copy>User Notes</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        class="settings-panel-btn panel-more-item"
+                        onclick="window.genomeBrowser.showGeneDetailSettings(); this.closest('details').open = false;"
+                        title="Gene Details Settings"
+                        data-i18n-copy-attrs="title"
+                      >
+                        <i class="fas fa-cog" aria-hidden="true"></i>
+                        <span data-i18n-copy>Details Settings</span>
+                      </button>
+                    </div>
+                  </details>
                   <button
-                    class="annotation-review-panel-btn"
-                    onclick="window.genomeBrowser.showAnnotationReviewCenter()"
-                    title="Annotation ChangeSet Review"
-                    data-i18n-copy-attrs="title"
-                  >
-                    <i class="fas fa-clipboard-check"></i>
-                    <span class="annotation-review-badge" hidden>0</span>
-                  </button>
-                  <button
-                    class="notes-panel-btn"
-                    onclick="window.genomeBrowser.toggleGeneNotes()"
-                    title="Open User Notes (saved separately, not exported)"
-                    data-i18n-copy-attrs="title"
-                    id="geneNotesBtn"
-                  >
-                    <i class="fas fa-sticky-note"></i>
-                  </button>
-                  <button
-                    class="settings-panel-btn"
-                    onclick="window.genomeBrowser.showGeneDetailSettings()"
-                    title="Gene Details Settings"
-                    data-i18n-copy-attrs="title"
-                  >
-                    <i class="fas fa-cog"></i>
-                  </button>
-                  <button
+                    type="button"
                     class="close-panel-btn"
-                    aria-label="Close panel"
-                    data-i18n-copy-attrs="aria-label"
+                    title="Clear gene selection"
+                    aria-label="Clear gene selection"
+                    data-i18n-copy-attrs="title aria-label"
                     data-panel="geneDetailsSection"
                   >
                     <i class="fas fa-times"></i>
@@ -2004,17 +2055,31 @@
             data-i18n-aria-label="common:workspace.explore"
           >
             <div class="sidebar-view-title" data-i18n="common:workspace.explore">Explore</div>
-            <div class="sidebar-section" id="searchResultsSection" style="display: none">
-              <div class="section-header">
+            <div class="sidebar-section" id="searchResultsSection" data-restorable="true" style="display: none">
+              <div class="section-header" aria-expanded="true">
                 <h3 data-i18n="common:workspace.searchResults">Search Results</h3>
-                <button
-                  class="close-panel-btn"
-                  aria-label="Close panel"
-                  data-i18n-copy-attrs="aria-label"
-                  data-panel="searchResultsSection"
-                >
-                  <i class="fas fa-times"></i>
-                </button>
+                <div class="section-header-buttons">
+                  <button
+                    type="button"
+                    id="clearSearchResultsBtn"
+                    class="panel-header-action-btn search-clear-btn"
+                    title="Clear search results"
+                    aria-label="Clear search results"
+                    data-i18n-copy-attrs="title aria-label"
+                  >
+                    <i class="fas fa-trash-can" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="close-panel-btn"
+                    title="Hide panel in this view"
+                    aria-label="Hide panel in this view"
+                    data-i18n-copy-attrs="title aria-label"
+                    data-panel="searchResultsSection"
+                  >
+                    <i class="fas fa-times"></i>
+                  </button>
+                </div>
               </div>
               <div
                 id="searchResultsList"

@@ -312,4 +312,129 @@ describe('UIManager sidebar views', () => {
 
     expect(activeView()).toBe('explore');
   });
+
+  it('never falls back to a hidden Display panel when canceling Add Feature or clearing Inspect (T1)', async () => {
+    const SidebarPreferences = require('../../src/renderer/modules/SidebarPreferences.js');
+    window.SidebarPreferences = SidebarPreferences;
+    document.body.innerHTML = `
+      <main class="main-content" id="mainContent">
+        <div id="sidebarRail">
+          <nav class="sidebar-rail-tabs">
+            <button class="sidebar-rail-btn active" data-view="display"></button>
+            <button class="sidebar-rail-btn" data-view="inspect"><span class="sidebar-rail-dot" hidden></span></button>
+            <button class="sidebar-rail-btn" data-view="explore"><span class="sidebar-rail-badge" hidden></span></button>
+            <button class="sidebar-rail-btn" data-view="addFeature"></button>
+          </nav>
+          <button class="sidebar-rail-btn" id="toggleSidebarFollowLock" aria-pressed="false"><i class="fas fa-lock-open"></i></button>
+          <button class="sidebar-rail-btn" id="switchSidebarSideBtn"><i class="fas fa-arrow-right"></i></button>
+          <div class="sidebar-rail-info">
+            <button class="sidebar-rail-btn" data-view="info"></button>
+          </div>
+        </div>
+        <aside id="sidebar" style="width: 300px">
+          <div class="sidebar-view active" data-view="display">${section('tracksSection', 'Tracks', { restorable: true })}</div>
+          <div class="sidebar-view" data-view="inspect" data-transient="true">${section('geneDetailsSection', 'Gene', { hidden: true })}</div>
+          <div class="sidebar-view" data-view="explore">${section('operonsSection', 'Operons', { restorable: true })}</div>
+          <div class="sidebar-view" data-view="addFeature">${section('addFeatureSection', 'Add Feature')}</div>
+          <div class="sidebar-view" data-view="info">${section('fileInfoSection', 'File Info')}</div>
+        </aside>
+        <div id="sidebarSplitter"><button id="splitterToggleBtn"><i></i></button></div>
+      </main>
+    `;
+    const manager = createManager();
+    const prefs = SidebarPreferences.normalize({ hidden: ['display'], active: 'explore' });
+    manager.applySidebarPreferences(prefs, true);
+
+    expect(activeView()).toBe('explore');
+    manager.showPanel('geneDetailsSection');
+    expect(activeView()).toBe('inspect');
+    manager.setActiveSidebarView('addFeature');
+    expect(activeView()).toBe('addFeature');
+    manager.closeAddFeaturePanel();
+    expect(activeView()).toBe('explore');
+
+    // View restore requesting hidden 'display' also falls back to visible panel
+    manager.setActiveSidebarView('display', { persist: false });
+    expect(activeView()).toBe('explore');
+  });
+
+  it('clamps and automatically restores desired sidebar width across viewport changes without mutating preference (T3)', () => {
+    const SidebarPreferences = require('../../src/renderer/modules/SidebarPreferences.js');
+    window.SidebarPreferences = SidebarPreferences;
+    const manager = createManager();
+    const sidebar = document.getElementById('sidebar');
+    const splitter = document.getElementById('sidebarSplitter');
+    manager.initializeSidebarSplitter();
+
+    let viewport = 1400;
+    vi.spyOn(manager, 'getSidebarViewportWidth').mockImplementation(() => viewport);
+
+    const prefs = SidebarPreferences.normalize({ width: 560 });
+    manager.applySidebarPreferences(prefs, true);
+    expect(sidebar.style.width).toBe('560px');
+    expect(sidebar.dataset.widthTier).toBe('wide');
+
+    viewport = 980;
+    window.dispatchEvent(new Event('resize'));
+    expect(sidebar.style.width).toBe('490px');
+    expect(manager.sidebarPrefs.width).toBe(560);
+
+    viewport = 1400;
+    window.dispatchEvent(new Event('resize'));
+    expect(sidebar.style.width).toBe('560px');
+
+    // Home key resets to unified 300px default
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }));
+    expect(sidebar.style.width).toBe('300px');
+    expect(sidebar.dataset.widthTier).toBe('standard');
+  });
+
+  it('hides searchResultsSection without clearing searchResults and clears only via clearSearchResultsBtn (T9)', async () => {
+    const clearSearchResults = vi.fn(() => {
+      document.getElementById('searchResultsSection').style.display = 'none';
+      nav.searchResults = [];
+    });
+    const nav = { searchResults: [{ name: 'dnaA' }, { name: 'gyrB' }], clearSearchResults };
+    const manager = createManager({ navigationManager: nav });
+
+    const searchSection = document.getElementById('searchResultsSection');
+    searchSection.dataset.restorable = 'true';
+    searchSection.style.display = 'block';
+    const clearBtn = document.createElement('button');
+    clearBtn.id = 'clearSearchResultsBtn';
+    searchSection.querySelector('.section-header').appendChild(clearBtn);
+
+    manager.closePanel('searchResultsSection');
+    await flushObserver();
+
+    expect(clearSearchResults).not.toHaveBeenCalled();
+    expect(searchSection.style.display).toBe('none');
+    expect(document.querySelector('[data-view="explore"] .sidebar-restore-chip[data-panel="searchResultsSection"]')).not.toBeNull();
+
+    // Restore from chip preserves results
+    document.querySelector('[data-view="explore"] .sidebar-restore-chip[data-panel="searchResultsSection"]').click();
+    expect(searchSection.style.display).toBe('block');
+    expect(nav.searchResults).toHaveLength(2);
+
+    // Explicit clear button invokes clearSearchResults
+    clearBtn.click();
+    expect(clearSearchResults).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports keyboard Arrow/Home/End navigation across visible sidebar rail tabs (T12)', () => {
+    createManager();
+    const displayBtn = document.querySelector('#sidebarRail [data-view="display"]');
+    const inspectBtn = document.querySelector('#sidebarRail [data-view="inspect"]');
+    const exploreBtn = document.querySelector('#sidebarRail [data-view="explore"]');
+
+    displayBtn.focus();
+    displayBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(inspectBtn);
+
+    inspectBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(document.activeElement).toBe(exploreBtn);
+
+    exploreBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    expect(document.activeElement).toBe(displayBtn);
+  });
 });

@@ -82,4 +82,29 @@ describe('File Information sidebar local path', () => {
     expect(value()).toBeNull();
     expect(panel().textContent).toBe('No file loaded');
   });
+
+  it('offers keyboard-accessible expand/collapse and copy controls for long file paths', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const fullPath = '/Users/test/Documents/Project files/' + 'longdirectory'.repeat(8) + '/document.txt';
+    manager.currentFile = record('document.txt', fullPath);
+    manager.updateFileInfo();
+
+    expect(value().classList.contains('is-clamped')).toBe(true);
+    const buttons = Array.from(panel().querySelectorAll('.file-path-btn'));
+    expect(buttons).toHaveLength(2);
+    const [expandBtn, copyBtn] = buttons;
+
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('false');
+    expandBtn.click();
+    expect(value().classList.contains('is-clamped')).toBe(false);
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('true');
+
+    copyBtn.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith(fullPath);
+  });
 });
