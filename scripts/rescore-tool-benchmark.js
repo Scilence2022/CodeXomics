@@ -172,7 +172,7 @@ function main() {
       model: source.summary?.model || null,
       source_started_at: source.summary?.started_at || null,
       rescored_at: new Date().toISOString(),
-      benchmark_scope: source.summary?.benchmark_scope ?? (suiteVersion === 2 ? BENCHMARK_SCOPE : null),
+      benchmark_scope: source.summary?.benchmark_scope ?? (suiteVersion >= 2 ? BENCHMARK_SCOPE : null),
       source_record_count: records.length,
       retired_tests: retired.map(record => `${record.suite_id}/${record.test_id}`),
       missing_tests: missingTests,

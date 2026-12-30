@@ -182,7 +182,7 @@ function buildSummary(options, records, startedAt, completedAt) {
     // Oracle-assisted runs give the model information the shipped app cannot:
     // the expected step count and a round budget derived from it. Numbers from
     // the two modes are not comparable and must not be merged.
-    suite_version: 2,
+    suite_version: 3,
     harness_mode: options.productionParity ? 'production-parity' : 'oracle-assisted',
     harness_assistance: options.productionParity
       ? {
@@ -217,8 +217,10 @@ async function evaluateTest(test, options, adapter, evaluator) {
       role: 'system',
       content:
         'Use only the supplied CodeXomics tools. Call tools instead of describing calls. Ground all arguments in the user request, this fixture context, or prior tool results. ' +
-        (state.workspace && test.complexity === 'simple'
-          ? `A circular BENCHCIRCLE record is loaded in ${state.displayMode} display mode. `
+        (state.workspace && (test.complexity === 'simple' || state.allowViewTools)
+          ? state.tabs.length > 1
+            ? `Two temporary genome tabs (${state.tabs.map(t => `${t.windowId}: ${t.genomeName}`).join(', ')}) are open in scope. `
+            : `A circular BENCHCIRCLE record is loaded in ${state.displayMode} display mode. `
           : 'Deterministic fixture context: genome ECOLI.gbk is loaded; active chromosome is U00096; current view is U00096:100000-101000; annotations and UI state are available through tools. ') +
         'Do not invent values that are absent from all three sources. ' +
         'The request may contain several steps. Track every requested step and keep calling tools until all of them are done; ' +
@@ -410,7 +412,7 @@ async function evaluateTest(test, options, adapter, evaluator) {
     calls,
     api_error: apiError,
     truncated_turns: truncatedTurns,
-    suite_version: 2,
+    suite_version: 3,
     harness_mode: productionParity ? 'production-parity' : 'oracle-assisted',
     evaluation,
   };

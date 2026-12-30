@@ -1,6 +1,6 @@
 name: list_views
 version: 1.0.0
-description: List browser views in the targeted genome tab with IDs, indexes, positions and active state.
+description: List views in the targeted genome tab with IDs, indexes, positions and active state.
 category: navigation
 keywords: [list, views, positions, 视图]
 priority: 1

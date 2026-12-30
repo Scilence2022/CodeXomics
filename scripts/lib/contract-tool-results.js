@@ -277,9 +277,19 @@ function buildContractToolResult(toolName, parameters = {}) {
     case 'list_views':
       return { success: true, activeViewId: 'view-1', count: 1, views: [{ viewId: 'view-1', index: 0, isActive: true, title: 'Original' }] };
     case 'open_new_view':
-      return { success: true, view_id: 'view-2', viewId: 'view-2', previous_view_id: 'view-1' };
+      return {
+        success: true,
+        view_id: 'view-2',
+        viewId: 'view-2',
+        previous_view_id: 'view-1',
+        title: parameters.title || 'New View',
+      };
     case 'switch_to_view':
-      return { success: true, view_id: parameters.view_id ?? 'view-1' };
+      return {
+        success: true,
+        view_id: parameters.view_id ?? 'view-1',
+        view_title: parameters.view_name || 'Original',
+      };
     case 'close_view':
       return { success: true, closed_view_id: parameters.view_id ?? 'view-2', active_view_id: 'view-1' };
     case 'highlight_region':

@@ -52,6 +52,12 @@ const GOLDEN_RUNS = {
     ['create_genome_tab', { filePath: DIR + 'benchmark-circle.gbk' }],
     ['reorder_genome_tabs', { windowId: 'temporary-2', position: 1 }],
   ],
+  workspace_auto_complex_04: [
+    ['open_new_view', { title: 'Plasmid map view' }],
+    ['set_display_mode', { mode: 'plasmid' }],
+    ['switch_to_view', { view_index: 0 }],
+    ['get_current_state', {}],
+  ],
   file_auto_01: [
     ['load_genome_file', { filePath: DIR + 'ECOLI.gbk' }],
     ['load_reads_file', { filePath: DIR + '1655_C10.sorted.bam' }],
@@ -210,9 +216,9 @@ const GOLDEN_RUNS = {
     ['list_views', {}],
   ],
   ui_auto_complex_02: [
-    ['open_new_view', {}],
-    ['switch_to_view', { view_index: 1 }],
-    ['close_view', {}],
+    ['open_new_view', { title: 'Benchmark lifecycle view' }],
+    ['switch_to_view', { view_index: 0 }],
+    ['close_view', { view_name: 'Benchmark lifecycle view' }],
   ],
   protein_auto_complex_01: [
     ['get_uniprot_entry', { uniprot_id: 'P04637' }],
@@ -296,6 +302,25 @@ const WRONG_RUNS = [
     label: 'lists views before tabs',
     testId: 'nav_auto_complex_03',
     calls: [...GOLDEN_RUNS.nav_auto_complex_03].reverse(),
+  },
+  {
+    label: 'checks display state without switching back to the first view',
+    testId: 'workspace_auto_complex_04',
+    calls: [
+      ['open_new_view', { title: 'Plasmid map view' }],
+      ['set_display_mode', { mode: 'plasmid' }],
+      ['switch_to_view', { view_index: 1 }],
+      ['get_current_state', {}],
+    ],
+  },
+  {
+    label: 'closes the active original view instead of the newly opened lifecycle view',
+    testId: 'ui_auto_complex_02',
+    calls: [
+      ['open_new_view', { title: 'Benchmark lifecycle view' }],
+      ['switch_to_view', { view_index: 0 }],
+      ['close_view', {}],
+    ],
   },
   {
     label: 'loads an overlay before the genome',
@@ -1076,7 +1101,7 @@ describe('AutomaticComplexSuite expectations match the tool registry', () => {
       'inputfile',
       'database',
       'dbname',
-      'tabindex',
+      'viewindex',
     ]);
     const unknown = [];
 

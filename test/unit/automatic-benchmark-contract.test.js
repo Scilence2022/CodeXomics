@@ -202,9 +202,9 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(evaluation).toMatchObject({ success: false, score: 4, errors: ['Truncated'] });
   });
 
-  it('loads exactly the 161 simple and 37 complex automatic tests', () => {
-    expect(suites.simple.getTests()).toHaveLength(161);
-    expect(suites.complex.getTests()).toHaveLength(37);
+  it('loads exactly the 164 simple and 38 complex automatic tests', () => {
+    expect(suites.simple.getTests()).toHaveLength(164);
+    expect(suites.complex.getTests()).toHaveLength(38);
   });
 
   it('gives every expected tool alternative a schema-valid parameter contract', () => {
@@ -1130,13 +1130,13 @@ describe('benchmark contracts against the current tool registry', () => {
   it('checks actual view outcomes independently of the selector used', async () => {
     const test = suites.complex.getTests().find(candidate => candidate.id === 'ui_auto_complex_02');
     const selectors = [
-      { tool_name: 'open_new_view', parameters: {} },
-      { tool_name: 'switch_to_view', parameters: { view_index: 1 } },
+      { tool_name: 'open_new_view', parameters: { title: 'Benchmark lifecycle view' } },
+      { tool_name: 'switch_to_view', parameters: { view_id: 'original' } },
       { tool_name: 'close_view', parameters: { view_index: 1 } },
     ];
-    const play = async state => {
+    const play = async (state, callsToPlay = selectors) => {
       const calls = [];
-      for (const call of selectors) {
+      for (const call of callsToPlay) {
         const result = await buildBenchmarkToolResult(call.tool_name, call.parameters, state);
         const viewEffect = StrictAutomaticEvaluator.getViewEffect({ ...call, success: result.success, result });
         calls.push({ ...call, viewEffect });
@@ -1146,9 +1146,44 @@ describe('benchmark contracts against the current tool registry', () => {
     const success = await play(createBenchmarkFixtureState());
     expect(score(test, success).success).toBe(true);
     expect(score(test, selectors, 'completion').success).toBe(false);
+    // Closing the active original view instead of the newly created lifecycle view must fail.
+    const wrongClose = [
+      selectors[0],
+      selectors[1],
+      { tool_name: 'close_view', parameters: {} },
+    ];
+    expect(score(test, await play(createBenchmarkFixtureState(), wrongClose), 'completion').success).toBe(false);
+    // Switching to the newly opened view instead of switching back to the original must fail.
+    const wrongSwitch = [
+      selectors[0],
+      { tool_name: 'switch_to_view', parameters: { view_index: 1 } },
+      { tool_name: 'close_view', parameters: { view_index: 1 } },
+    ];
+    expect(score(test, await play(createBenchmarkFixtureState(), wrongSwitch), 'completion').success).toBe(false);
     const otherView = createBenchmarkFixtureState();
     otherView.views.push('unrelated');
     expect(score(test, await play(otherView), 'completion').success).toBe(false);
+  });
+
+  it('verifies standalone English and Chinese view-switch cases and per-view display isolation', async () => {
+    for (const id of ['view_auto_04', 'view_auto_06']) {
+      const test = suites.simple.getTests().find(candidate => candidate.id === id);
+      const state = createBenchmarkFixtureState(test);
+      const result = await buildBenchmarkToolResult('switch_to_view', { view_index: 1 }, state);
+      expect(evaluateRecordedCall(test, 'switch_to_view', { view_index: 1 }, true, 'completion', result).success).toBe(true);
+      const wrong = await buildBenchmarkToolResult('switch_to_view', { view_index: 0 }, createBenchmarkFixtureState(test));
+      expect(evaluateRecordedCall(test, 'switch_to_view', { view_index: 0 }, true, 'completion', wrong).success).toBe(false);
+    }
+    const iso = suites.complex.getTests().find(candidate => candidate.id === 'workspace_auto_complex_04');
+    const state = createBenchmarkFixtureState(iso);
+    const open = await buildBenchmarkToolResult('open_new_view', { title: 'Plasmid map view' }, state);
+    const mode = await buildBenchmarkToolResult('set_display_mode', { mode: 'plasmid' }, state);
+    const back = await buildBenchmarkToolResult('switch_to_view', { view_index: 0 }, state);
+    const current = await buildBenchmarkToolResult('get_current_state', {}, state);
+    expect(open.title).toBe('Plasmid map view');
+    expect(mode.mode).toBe('plasmid');
+    expect(back.view_id).toBe('original');
+    expect(current.displayMode).toBe('genome');
   });
 
   it('does not treat repeated zoom or a search that changes the view as read-only verification', () => {

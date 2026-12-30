@@ -101,7 +101,16 @@ class StrictAutomaticEvaluator {
     // the tool schema accepts alternative keys for the same concept, any
     // concrete alternative satisfies the requirement.
     this.completionParameterAlternatives = {
-      switch_to_view: { viewId: ['viewName', 'viewIndex'] },
+      switch_to_view: {
+        viewId: ['viewName', 'viewIndex'],
+        viewName: ['viewId', 'viewIndex'],
+        viewIndex: ['viewId', 'viewName'],
+      },
+      close_view: {
+        viewId: ['viewName', 'viewIndex'],
+        viewName: ['viewId', 'viewIndex'],
+        viewIndex: ['viewId', 'viewName'],
+      },
       blast_create_quick_db_for_current_genome: { dbName: ['genomeName'] },
     };
 
@@ -150,6 +159,7 @@ class StrictAutomaticEvaluator {
         'get_interpro_entry_details',
         'list_genome_tabs',
         'list_views',
+        'get_viewer_layout',
         'list_available_tools',
         'list_ui_actions',
         'list_action_topics',
@@ -1317,14 +1327,15 @@ class StrictAutomaticEvaluator {
     return null;
   }
 
-  verifyViewLifecycle(calls, matches) {
+  verifyViewLifecycle(calls, matches, mode = true) {
     if (matches.length !== 3 || matches.some(match => !match.callObserved)) return false;
     const [opened, switched, closed] = matches.map(match => calls[match.actualIndex].viewEffect);
+    const expectedSwitchTarget = mode === 'switch_back_and_close' ? opened?.previousViewId : opened?.viewId;
     return (
       typeof opened?.viewId === 'string' &&
       typeof opened.previousViewId === 'string' &&
       opened.viewId !== opened.previousViewId &&
-      opened.viewId === switched?.viewId &&
+      expectedSwitchTarget === switched?.viewId &&
       opened.viewId === closed?.viewId &&
       opened.previousViewId === closed.activeViewId
     );
@@ -1589,8 +1600,29 @@ class StrictAutomaticEvaluator {
       ) {
         parameters = { ...parameters, target: 'visible_tracks' };
       }
-      if (verifyViewLifecycle && name === 'switch_to_view' && call.viewEffect?.viewId) {
+      if (verifyViewLifecycle === true && name === 'switch_to_view' && call.viewEffect?.viewId) {
         parameters = { ...parameters, view_id: call.viewEffect.viewId };
+      }
+      if (verifyViewLifecycle === 'switch_back_and_close') {
+        const openedEffect = priorMatches
+          .map(match => calls[match.actualIndex]?.viewEffect)
+          .find(effect => effect?.viewId && effect?.previousViewId);
+        if (
+          name === 'switch_to_view' &&
+          openedEffect &&
+          call.viewEffect?.viewId === openedEffect.previousViewId &&
+          expected.view_index !== undefined
+        ) {
+          parameters = { ...parameters, view_index: expected.view_index };
+        }
+        if (
+          name === 'close_view' &&
+          openedEffect &&
+          call.viewEffect?.viewId === openedEffect.viewId &&
+          expected.view_name !== undefined
+        ) {
+          parameters = { ...parameters, view_name: expected.view_name };
+        }
       }
       if (useExecutionEvidence && name === 'toggle_track' && typeof call.resultEvidence?.visible === 'boolean') {
         parameters = { ...parameters, visible: call.resultEvidence.visible };
@@ -2115,13 +2147,14 @@ class StrictAutomaticEvaluator {
     const orderInsensitiveTools =
       this.completionMode && !requireToolOrder ? expectedTools : test.expectedResult?.orderInsensitiveTools || [];
     const sequence = this.matchToolSequence(calls, expectedTools, orderInsensitiveTools, requireToolOrder);
+    const viewLifecycleMode = test.expectedResult?.verifyViewLifecycle || false;
     const argumentMatches = this.matchArguments(
       calls,
       sequence.matches,
       expectedParameters,
       this.getCompletionAlternatives(test),
       assessmentMode === 'completion',
-      test.expectedResult?.verifyViewLifecycle === true,
+      viewLifecycleMode,
       test.expectedResult?.verifyResultReferences === true,
       requireToolOrder,
       test.expectedResult?.verifiedGeneRegionAlternativeSteps || [],
@@ -2186,8 +2219,7 @@ class StrictAutomaticEvaluator {
     const orderValid = test.expectedResult?.requireToolOrder !== true || this.checkStepOrder(argumentMatches);
     const exactSequence =
       orderValid && expectedObservedCalls.length === expectedTools.length && (this.completionMode || sequence.exact);
-    const viewVerified =
-      test.expectedResult?.verifyViewLifecycle !== true || this.verifyViewLifecycle(calls, argumentMatches);
+    const viewVerified = !viewLifecycleMode || this.verifyViewLifecycle(calls, argumentMatches, viewLifecycleMode);
     const resultChecks = (test.expectedResult?.resultAssertions || []).map(
       ({ step, path, equals, includes, excludes }) => {
         const actualIndex = argumentMatches[step]?.actualIndex;
@@ -2272,7 +2304,9 @@ class StrictAutomaticEvaluator {
     errors.push(...this.formatArgumentErrors(argumentMatches, calls));
     if (!viewVerified) {
       errors.push(
-        'View outcomes do not verify switching to and closing the newly opened view, then returning to the original view'
+        viewLifecycleMode === 'switch_back_and_close'
+          ? 'View outcomes do not verify opening a new view, switching back to the original view, and closing the newly opened view'
+          : 'View outcomes do not verify switching to and closing the newly opened view, then returning to the original view'
       );
     }
     for (const check of resultChecks.filter(check => !check.passed)) {

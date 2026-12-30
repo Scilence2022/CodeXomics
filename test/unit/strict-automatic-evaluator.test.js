@@ -830,6 +830,65 @@ describe('StrictAutomaticEvaluator', () => {
       expect(evaluation.success).toBe(true);
     });
 
+    it('verifies switch_back_and_close view lifecycle outcomes and rejects switching to the wrong view', () => {
+      const test = {
+        id: 'completion-view-switch-back-and-close',
+        complexity: 'complex',
+        maxScore: 10,
+        expectedResult: {
+          tool_sequence: ['open_new_view', 'switch_to_view', 'close_view'],
+          parameters: [{ title: 'Benchmark lifecycle view' }, { view_index: 0 }, { view_name: 'Benchmark lifecycle view' }],
+          requireToolOrder: true,
+          verifyViewLifecycle: 'switch_back_and_close',
+        },
+      };
+      const passEval = completionEvaluator().evaluate(test, {
+        actualResult: {
+          nativeFunctionCalls: [
+            {
+              tool_name: 'open_new_view',
+              parameters: { title: 'Benchmark lifecycle view' },
+              viewEffect: { viewId: 'view-2', previousViewId: 'view-1' },
+            },
+            {
+              tool_name: 'switch_to_view',
+              parameters: { view_id: 'view-1' },
+              viewEffect: { viewId: 'view-1' },
+            },
+            {
+              tool_name: 'close_view',
+              parameters: { view_id: 'view-2' },
+              viewEffect: { viewId: 'view-2', activeViewId: 'view-1' },
+            },
+          ],
+        },
+      });
+      expect(passEval.success).toBe(true);
+
+      const wrongSwitch = completionEvaluator().evaluate(test, {
+        actualResult: {
+          nativeFunctionCalls: [
+            {
+              tool_name: 'open_new_view',
+              parameters: { title: 'Benchmark lifecycle view' },
+              viewEffect: { viewId: 'view-2', previousViewId: 'view-1' },
+            },
+            {
+              tool_name: 'switch_to_view',
+              parameters: { view_id: 'view-2' },
+              viewEffect: { viewId: 'view-2' },
+            },
+            {
+              tool_name: 'close_view',
+              parameters: { view_id: 'view-2' },
+              viewEffect: { viewId: 'view-2', activeViewId: 'view-1' },
+            },
+          ],
+        },
+      });
+      expect(wrongSwitch.success).toBe(false);
+    });
+
     it('accepts the schema-documented start-only spelling for navigate_to_position', () => {
       const test = {
         id: 'completion-nav-position-alias',

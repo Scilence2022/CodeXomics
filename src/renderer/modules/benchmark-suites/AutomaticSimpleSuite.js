@@ -245,6 +245,9 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
       'task_auto_03',
       'view_auto_01',
       'view_auto_02',
+      'view_auto_04',
+      'view_auto_05',
+      'view_auto_06',
       'track_auto_02',
       'track_auto_03',
       'track_auto_04',
@@ -1132,24 +1135,25 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluator: this.evaluateExportCall.bind(this),
       },
 
-      // UI INTERACTION TASKS - Automatic + Simple
+      // VIEW MANAGEMENT TASKS - Automatic + Simple
       {
         id: 'view_auto_01',
         name: 'Open New View',
         type: 'function_call',
-        category: 'ui_interaction',
+        category: 'navigation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Open a new view',
+        instruction: 'Open a new view in the current genome tab.',
         setup: context => this.prepareViews(context),
         expectedResult: {
           tool_name: 'open_new_view',
           parameters: {},
+          resultAssertions: [{ step: 0, path: 'view_id' }],
         },
         maxScore: 5,
         bonusScore: 0,
         timeout: 30000,
-        evaluator: this.evaluateViewOpeningCall.bind(this),
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
 
       // CLOSE VIEW TASKS - Automatic + Simple
@@ -1160,12 +1164,71 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'navigation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Close the current view in the genome browser.',
+        instruction: 'Close the current view in the current genome tab.',
         setup: context => this.prepareViews(context, { seed: true }),
         expectedResult: {
           tool_name: 'close_view',
           resultAssertions: [{ step: 0, path: 'closed_view_title', equals: 'Benchmark temporary view' }],
           parameters: {},
+        },
+        maxScore: 5,
+        bonusScore: 0,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'view_auto_04',
+        name: 'Switch to Named View',
+        type: 'function_call',
+        category: 'navigation',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction: 'In the current genome tab, switch to the view named "Benchmark target view".',
+        setup: context =>
+          this.prepareViews(context, { seed: true, seedTitle: 'Benchmark target view', stayOnOriginal: true }),
+        expectedResult: {
+          tool_name: 'switch_to_view',
+          parameters: { view_name: 'Benchmark target view' },
+          resultAssertions: [{ step: 0, path: 'view_title', equals: 'Benchmark target view' }],
+        },
+        maxScore: 5,
+        bonusScore: 0,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'view_auto_05',
+        name: 'Open New View in Chinese',
+        type: 'function_call',
+        category: 'navigation',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction: '在当前基因组标签页中新建一个视图',
+        setup: context => this.prepareViews(context),
+        expectedResult: {
+          tool_name: 'open_new_view',
+          parameters: {},
+          resultAssertions: [{ step: 0, path: 'view_id' }],
+        },
+        maxScore: 5,
+        bonusScore: 0,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'view_auto_06',
+        name: 'Switch View in Chinese',
+        type: 'function_call',
+        category: 'navigation',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction: '在当前基因组标签页中切换到名为“Benchmark target view”的视图',
+        setup: context =>
+          this.prepareViews(context, { seed: true, seedTitle: 'Benchmark target view', stayOnOriginal: true }),
+        expectedResult: {
+          tool_name: 'switch_to_view',
+          parameters: { view_name: 'Benchmark target view' },
+          resultAssertions: [{ step: 0, path: 'view_title', equals: 'Benchmark target view' }],
         },
         maxScore: 5,
         bonusScore: 0,
@@ -2229,7 +2292,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
       },
       {
         id: 'ui_control_auto_03',
-        name: 'Restore ChatBox Window',
+        name: 'Restore ChatBox Panel',
         type: 'function_call',
         category: 'system',
         complexity: 'simple',
@@ -3307,7 +3370,14 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'List the open views within the current genome tab.',
-        expectedResult: { tool_name: 'list_views', parameters: {} },
+        expectedResult: {
+          tool_name: 'list_views',
+          parameters: {},
+          resultAssertions: [
+            { step: 0, path: 'activeViewId' },
+            { step: 0, path: 'views' },
+          ],
+        },
         maxScore: 5,
         bonusScore: 0,
         timeout: 30000,
@@ -3412,7 +3482,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'system',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Show the three most recent Actions safety simulation audit entries for this window.',
+        instruction: 'Show the three most recent Actions safety simulation audit entries for this genome tab.',
         expectedResult: {
           tool_name: 'list_action_test_runs',
           parameters: { limit: 3 },
@@ -4247,84 +4317,6 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
       success,
       totalRecords: window.songBenchmarkDebug.toolDetectionLog.length,
     });
-  }
-
-  /**
-   * Evaluate view opening test: views count after > views count before = full score
-   * Song's requirement: Simple pass/fail logic for automatic simple tests
-   */
-  async evaluateViewOpeningCall(actualResult, expectedResult, testResult) {
-    const evaluation = {
-      success: false,
-      score: 0,
-      maxScore: testResult.maxScore || 5,
-      errors: [],
-      warnings: [],
-    };
-
-    console.log('🗂️ [evaluateViewOpeningCall] Evaluating view opening test:', {
-      testId: testResult.testId,
-      expectedTool: expectedResult.tool_name,
-      actualResult: actualResult,
-    });
-
-    if (!actualResult) {
-      evaluation.errors.push('No result obtained from test execution');
-      return evaluation;
-    }
-
-    // Get views count through genomeBrowser.viewManager if available
-    let currentViewsCount = 0;
-    try {
-      if (window.genomeBrowser && window.genomeBrowser.viewManager) {
-        currentViewsCount = window.genomeBrowser.viewManager.views.size;
-        console.log('🗂️ [evaluateViewOpeningCall] Current views count:', currentViewsCount);
-      } else {
-        evaluation.warnings.push('GenomeViewManager not available for direct count verification');
-      }
-    } catch (error) {
-      console.warn('⚠️ [evaluateViewOpeningCall] Could not access GenomeViewManager:', error.message);
-      evaluation.warnings.push('Could not verify view count directly');
-    }
-
-    // Check tool execution first
-    const basicEvaluation = await this.evaluateBasicFunctionCall(actualResult, expectedResult, testResult);
-
-    // If tool executed correctly, assume view was opened (full score)
-    if (basicEvaluation.success) {
-      evaluation.score = evaluation.maxScore;
-      evaluation.success = true;
-      evaluation.warnings.push('View opening successful - tool executed correctly');
-      console.log('✅ [evaluateViewOpeningCall] View opening tool executed successfully - awarding full score');
-    } else {
-      // Tool didn't execute correctly
-      evaluation.score = 0;
-      evaluation.success = false;
-      evaluation.errors.push(...basicEvaluation.errors);
-      console.log('❌ [evaluateViewOpeningCall] View opening tool failed to execute');
-    }
-
-    // Additional check: Look for success patterns in response
-    if (typeof actualResult === 'string') {
-      const successPatterns = [/new view.*opened/i, /view.*created/i, /opened new view/i, /successfully.*opened/i];
-
-      const hasSuccessPattern = successPatterns.some(pattern => pattern.test(actualResult));
-      if (hasSuccessPattern && evaluation.score === 0) {
-        evaluation.score = evaluation.maxScore;
-        evaluation.success = true;
-        evaluation.warnings.push('View opening detected from response text');
-        console.log('✅ [evaluateViewOpeningCall] View opening detected from response pattern');
-      }
-    }
-
-    console.log('🏁 [evaluateViewOpeningCall] Final evaluation:', {
-      score: evaluation.score,
-      maxScore: evaluation.maxScore,
-      success: evaluation.success,
-      currentViewsCount: currentViewsCount,
-    });
-
-    return evaluation;
   }
 }
 

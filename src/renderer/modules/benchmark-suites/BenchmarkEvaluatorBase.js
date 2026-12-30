@@ -52,7 +52,10 @@ class BenchmarkEvaluatorBase {
 
   // Disposable real tabs keep the benchmark away from the user's genome. Only
   // IDs returned by our own creates are eligible for mutation or cleanup.
-  async prepareWorkspace({ chatManager: chat, framework, deferCleanup, signal, test }, { start, filePath }) {
+  async prepareWorkspace(
+    { chatManager: chat, framework, deferCleanup, signal, test },
+    { start, filePath, allowViewTools = false }
+  ) {
     const directory =
       framework.getDefaultWorkingDirectory() || window.benchmarkUI?.getDefaultDirectory?.() || './test_data';
     filePath ||=
@@ -150,6 +153,9 @@ class BenchmarkEvaluatorBase {
           'get_current_state',
           'get_genome_info',
           'reorder_genome_tabs',
+          'list_views',
+          'get_viewer_layout',
+          ...(allowViewTools ? ['open_new_view', 'switch_to_view', 'close_view'] : []),
         ];
         if (!allowed.includes(name)) throw new Error('Unsupported operation in the disposable workspace.');
         const result = await gateway(name, { ...params, windowId: id });
@@ -216,7 +222,10 @@ class BenchmarkEvaluatorBase {
     };
   }
 
-  prepareViews({ chatManager, deferCleanup }, { seed = false, startOnFirst = false } = {}) {
+  prepareViews(
+    { chatManager, deferCleanup },
+    { seed = false, seedTitle = 'Benchmark temporary view', stayOnOriginal = false, startOnFirst = false } = {}
+  ) {
     const manager = chatManager.app.viewManager;
     const original = manager.activeViewId;
     const existing = new Set(manager.views.keys());
@@ -224,7 +233,8 @@ class BenchmarkEvaluatorBase {
     deferCleanup(() => {
       // Only remove views opened by the fixture or this request.
       for (const record of chatManager.getLastExecutionData()?.toolResults || []) {
-        if (record.tool === 'open_new_view' && record.success) created.add(record.result?.viewId);
+        const openedId = record.result?.viewId ?? record.result?.view_id;
+        if (record.tool === 'open_new_view' && record.success && openedId) created.add(openedId);
       }
       if (manager.views.has(original)) manager.switchToView(original);
       for (const id of created) {
@@ -232,11 +242,13 @@ class BenchmarkEvaluatorBase {
       }
     });
     // Closing the active view selects the first remaining view.
-    if (startOnFirst) manager.switchToView(existing.values().next().value);
+    const anchor = startOnFirst ? existing.values().next().value : original;
+    if (startOnFirst && anchor) manager.switchToView(anchor);
     if (seed) {
-      const id = manager.createNewView('Benchmark temporary view');
+      const id = manager.createNewView(seedTitle);
       if (!id) throw new Error('Unable to create the temporary benchmark view');
       created.add(id);
+      if (stayOnOriginal && anchor && manager.views.has(anchor)) manager.switchToView(anchor);
     }
   }
 
@@ -1753,7 +1765,8 @@ class BenchmarkEvaluatorBase {
       'get_current_state',
       'set_working_directory',
       'show_gene_details',
-      'save_current_view',
+      'save_view_state',
+      'restore_view_state',
       'toggle_track_visibility',
       // Sequence editing
       'copy_sequence',
@@ -1765,9 +1778,19 @@ class BenchmarkEvaluatorBase {
       'execute_actions',
       'get_action_list',
       'clear_actions',
-      // UI
+      // Views & Genome Tabs
+      'list_views',
       'open_new_view',
       'switch_to_view',
+      'close_view',
+      'set_display_mode',
+      'list_genome_tabs',
+      'create_genome_tab',
+      'switch_genome_tab',
+      'close_genome_tab',
+      'reorder_genome_tabs',
+      'detach_genome_tab',
+      'run_on_tabs',
     ];
     return this._cachedKnownFunctions;
   }

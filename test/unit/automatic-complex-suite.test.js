@@ -93,8 +93,8 @@ describe('AutomaticComplexSuite', () => {
       const tests = suite.getTests();
       const testIds = tests.map(t => t.id);
 
-      // Total of 37 tests expected
-      expect(tests.length).toBe(37);
+      // Total of 38 tests expected
+      expect(tests.length).toBe(38);
       expect(testIds).toEqual([
         'file_auto_01',
         'nav_auto_01',
@@ -133,6 +133,7 @@ describe('AutomaticComplexSuite', () => {
         'workspace_auto_complex_01',
         'workspace_auto_complex_02',
         'workspace_auto_complex_03',
+        'workspace_auto_complex_04',
       ]);
 
       // Verify the new complex test cases exist
@@ -174,8 +175,8 @@ describe('AutomaticComplexSuite', () => {
       expect(annotationTest.complexity).toBe('complex');
       expect(annotationTest.evaluation).toBe('automatic');
 
-      const tabLifecycleTest = tests.find(t => t.id === 'ui_auto_complex_02');
-      expect(tabLifecycleTest.expectedResult.tool_sequence).toEqual(['open_new_view', 'switch_to_view', 'close_view']);
+      const viewLifecycleTest = tests.find(t => t.id === 'ui_auto_complex_02');
+      expect(viewLifecycleTest.expectedResult.tool_sequence).toEqual(['open_new_view', 'switch_to_view', 'close_view']);
 
       const primerUpstreamTest = tests.find(t => t.id === 'primer_auto_complex_02');
       expect(primerUpstreamTest.type).toBe('workflow');
