@@ -3235,14 +3235,18 @@ class GenomeViewManager {
     for (const panelId of GenomeViewManager.STANDING_SIDEBAR_SECTIONS) {
       if (document.getElementById(panelId)) {
         viewState.sidebarPanels[panelId] = {
-          visible: this.isSidebarSectionShown(panelId),
+          visible: this.isSidebarSectionShown
+            ? this.isSidebarSectionShown(panelId)
+            : document.getElementById(panelId).style.display !== 'none',
           content: null,
         };
       }
     }
 
     // Save collapsed section headers (e.g. collapsed Show Features / Plasmid Map sections)
-    viewState.collapsedSidebarSections = this.getCollapsedSidebarSectionIds();
+    viewState.collapsedSidebarSections = this.getCollapsedSidebarSectionIds
+      ? this.getCollapsedSidebarSectionIds()
+      : GenomeViewManager.prototype.getCollapsedSidebarSectionIds.call(this);
 
     // Save bookmarks panel state
     const bookmarksPanel = document.getElementById('bookmarksSection');
@@ -3412,7 +3416,11 @@ class GenomeViewManager {
     );
 
     // Restore collapsed section header states for this view
-    this.restoreCollapsedSidebarSections(viewState);
+    if (this.restoreCollapsedSidebarSections) {
+      this.restoreCollapsedSidebarSections(viewState);
+    } else {
+      GenomeViewManager.prototype.restoreCollapsedSidebarSections.call(this, viewState);
+    }
 
     // Restore the view's sidebar view. Views saved before views existed keep the current one.
     if (viewState.sidebarActiveView) {
