@@ -1,4 +1,93 @@
 class ActionQueueView {
+  static preview(manager) {
+    const t = window.ActionReview.text;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'edit-queue-preview';
+    const add = (tag, text) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      dialog.append(node);
+      return node;
+    };
+    const title = add('h3', t('Read-only queue preview'));
+    dialog.setAttribute('aria-label', title.textContent);
+    const count = manager.actions.filter(a => a.status === manager.STATUS.PENDING).length;
+    const step = add('select', '');
+    step.setAttribute('aria-label', t('Preview through step'));
+    for (let i = 0; i <= count; i++) {
+      const opt = document.createElement('option');
+      opt.textContent = i ? t('Step') + ' ' + i + ' / ' + count : t('Original');
+      opt.value = String(i);
+      step.append(opt);
+    }
+    step.value = String(count);
+    const output = add('pre', '');
+    output.setAttribute('aria-live', 'polite');
+    const records = add('select', '');
+    records.setAttribute('aria-label', t('Record'));
+    for (const name of Object.keys(manager.genomeBrowser.currentSequence || {})) {
+      const opt = document.createElement('option');
+      opt.textContent = name;
+      records.append(opt);
+    }
+    if (manager.genomeBrowser.currentChromosome) records.value = manager.genomeBrowser.currentChromosome;
+    const sequence = add('pre', '');
+    add('button', t('Close')).onclick = () => dialog.close();
+    let version = 0;
+    let preview;
+    // Bound retained record copies to the last two steps, only while the dialog is open.
+    const cache = new Map();
+    const showSequence = () => {
+      if (!preview?.current()) {
+        sequence.textContent = '';
+        output.textContent = t('Document or plan changed. Refresh the preview.');
+        return;
+      }
+      const name = records.value;
+      const value = preview.data.getSequence(name);
+      const last = preview.steps.filter(s => s.chromosome === name).at(-1);
+      const from = Math.max(0, Math.min(value.length - 600, (last?.start || 1) - 100));
+      sequence.textContent = value.length + ' bp · ' + preview.data.getFeatures(name).length + ' ' + t('annotations') +
+        (value.length ? ' · ' + (from + 1) + '–' + Math.min(value.length, from + 600) : '') +
+        '\n' + value.slice(from, from + 600);
+    };
+    records.onchange = showSequence;
+    const update = async () => {
+      const id = ++version;
+      sequence.textContent = '';
+      output.textContent = t('Processing');
+      try {
+        const limit = Number(step.value);
+        const cached = cache.get(limit);
+        const result = cached?.current() ? cached : await manager.previewQueue(limit, () => id !== version);
+        if (id !== version || !result) return;
+        cache.delete(limit);
+        if (cache.size >= 2) cache.delete(cache.keys().next().value);
+        cache.set(limit, result);
+        preview = result;
+        output.textContent = result.steps.map((s, i) =>
+          (i + 1) + '. ' + s.type + ' · ' + s.target + ' → ' + s.chromosome + ':' + s.start + '–' + s.end +
+          ' · Δ ' + s.delta + ' bp · Δ ' + s.annotationDelta + ' ' + t('annotations')).join('\n');
+        if (result.steps.length) records.value = result.steps.at(-1).chromosome;
+        showSequence();
+      } catch (error) {
+        if (id === version) {
+          preview = null;
+          output.textContent = error.message;
+        }
+      }
+    };
+    step.onchange = update;
+    dialog.onclose = () => {
+      version++;
+      cache.clear();
+      dialog.remove();
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    void update();
+  }
+
   /**
    * Show action list modal
    */
@@ -82,7 +171,13 @@ class ActionQueueView {
     tab.onchange = refresh;
     search.oninput = origin.onchange = status.onchange = refresh;
     const execute = document.getElementById('executeAllActionsBtn');
-    if (execute) execute.disabled = manager.isExecuting || !rows.length;
+    const session = manager.genomeBrowser.directEditSession;
+    const suspended = session?.editMode || session?.hasAnyUnsavedEdits?.() ||
+      rows.some(a => a.genomeSource && a.genomeSource !== manager.getCurrentGenomeSource());
+    if (suspended && rows.length) get('queueSummary').textContent += ' · ' + t('Suspended');
+    for (const control of [execute, document.getElementById('previewQueueBtn')]) {
+      if (control) control.disabled = Boolean(manager.isExecuting || suspended || !rows.length);
+    }
     content.replaceChildren();
     if (tab.value === 'plans') {
       if (!store.key(manager)) return line(t('A verified source is required'));
@@ -184,7 +279,7 @@ class ActionQueueView {
     const remove = get('queueRemove');
     remove.disabled = true;
     remove.onclick = () => {
-      if (!selected.size || !window.confirm(t('Remove selected operations?') + ' ' + selected.size)) return;
+      if (manager.isExecuting || !selected.size || !window.confirm(t('Remove selected operations?') + ' ' + selected.size)) return;
       manager.actions = manager.actions.filter(a => !selected.has(a));
       manager.updateStats();
       manager.notifyActionsTrackUpdate();
@@ -212,6 +307,24 @@ class ActionQueueView {
       summary.textContent = i + 1 + ' · ' + t(a.type.replaceAll('_', ' ')) + ' · ' + a.target;
       details.append(summary);
       line(a.details, details);
+      const move = delta => {
+        if (manager.isExecuting || !manager.actions.includes(a)) return;
+        const next = i + delta;
+        const other = rows[next];
+        if (!other || rows !== manager.actions || rows[i] !== a) return;
+        // Do not move a clipboard producer across a consumer.
+        const types = [a.type, other.type];
+        if (types.includes('paste_sequence') && types.some(type => ['copy_sequence', 'cut_sequence'].includes(type))) {
+          throw new Error(t('Keep clipboard steps in their original order.'));
+        }
+        [rows[i], rows[next]] = [other, a];
+        manager.notifyActionsTrackUpdate();
+        refresh();
+      };
+      if (!query && !origin.value && !status.value) {
+        if (i) button(details, 'Move up', () => move(-1));
+        if (i < rows.length - 1) button(details, 'Move down', () => move(1));
+      }
       if (a.requestId) line(t('Request') + ' · ' + a.requestId, details);
       if (a.created) line(new Date(a.created).toLocaleString(), details);
       if (a.failureReason) line(a.failureReason, details);
@@ -371,6 +484,7 @@ class ActionQueueView {
    * Remove action from queue
    */
   static removeAction(manager, actionId) {
+    if (manager.isExecuting) return;
     manager.actions = manager.actions.filter(action => action.id !== actionId);
     manager.updateActionListUI();
     manager.updateStats();
@@ -386,6 +500,7 @@ class ActionQueueView {
    * @returns {Object} - Result of the operation
    */
   static clearAllActionsUI(manager, options = {}) {
+    if (manager.isExecuting) return { success: false, message: 'Document busy' };
     const { forced = false } = options;
 
     if (manager.actions.length === 0) {

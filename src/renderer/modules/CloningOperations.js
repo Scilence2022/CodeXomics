@@ -2160,6 +2160,7 @@ class CloningOperations {
       `ACCESSION   ${locusName}`,
       `VERSION     ${locusName}`,
       `KEYWORDS    .`,
+      ...(/^cst_[a-z0-9_]+$/i.test(product.constructId || '') ? [`COMMENT     CodeXomics product ${product.constructId}`] : []),
       `SOURCE      .`,
       `  ORGANISM  .`,
       `            .`,

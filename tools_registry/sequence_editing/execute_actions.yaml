@@ -1,6 +1,6 @@
 name: execute_actions
 version: 1.1.0
-description: Execute all pending sequence-editing Actions and generate a modified GenBank file. This executes queued genome edits only; it does not run checklist Tasks. Reverse-complement paste_sequence and insert_sequence Actions are converted before they are applied.
+description: Request human approval for the entire pending sequence-editing queue and export a separate GenBank file. Resolve unsaved changes and exit Immediate mode first. auto_save selects a destination only. This command leaves the source unchanged and excludes Molecular Actions products and checklist Tasks. Reverse-complement paste_sequence and insert_sequence Actions are converted before they are applied.
 category: sequence_editing
 keywords:
   - execute

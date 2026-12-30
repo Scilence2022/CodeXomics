@@ -433,6 +433,9 @@ class CheckpointManager {
         if (genomePath !== this.getCurrentGenomePath() || source !== this.genomeBrowser.currentSequence) {
           throw new Error('The loaded genome changed. Open its checkpoints and try again.');
         }
+        if (this.genomeBrowser.directEditSession?.hasAnyUnsavedEdits?.() || this.genomeBrowser.directEditSession?.saving) {
+          throw new Error('Resolve unsaved edits before restoring a checkpoint.');
+        }
         if (window.actionManager?.isExecuting) {
           throw new Error('Wait for the edit queue to finish before restoring a checkpoint.');
         }

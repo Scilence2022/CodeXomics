@@ -300,11 +300,13 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(verified.passed).toBe(true);
 
     // Load construct into genome browser & open PlasmidView
-    const opened = await service.openConstructInTab({ constructId: res.constructId, openPlasmidView: true });
+    await expect(service.openConstructInTab({ constructId: res.constructId })).rejects.toThrow(/isolated/);
+    const emptyTab = { ...mockApp, currentSequence: {}, currentAnnotations: {}, sourceFeatures: {} };
+    const opened = await service.store.openInBrowser(res.constructId, emptyTab, { openPlasmidView: true });
     expect(opened.success).toBe(true);
     expect(plasmidOpened).toBe(true);
-    expect(mockApp.currentSequence[opened.recordKey]).toHaveLength(res.constructLength);
-    expect(mockApp.sourceFeatures[opened.recordKey].topology).toBe('circular');
+    expect(emptyTab.currentSequence[opened.recordKey]).toHaveLength(res.constructLength);
+    expect(emptyTab.sourceFeatures[opened.recordKey].topology).toBe('circular');
 
     // List constructs
     const listed = await service.listCloningConstructs();
@@ -476,7 +478,9 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(junctionPair.expectedEmptyVectorBandBp).toBe(0); // Empty vector produces NO band!
 
     // openInBrowser should auto-save cloning primers into primerManager
-    const opened = await service.openConstructInTab({ constructId: res.constructId, openPlasmidView: false });
+    await expect(service.openConstructInTab({ constructId: res.constructId })).rejects.toThrow(/isolated/);
+    const emptyTab = { ...mockApp, currentSequence: {}, currentAnnotations: {}, sourceFeatures: {} };
+    const opened = await service.store.openInBrowser(res.constructId, emptyTab, { openPlasmidView: false });
     expect(opened.success).toBe(true);
     expect(opened.savedPrimerCount).toBe(2);
     expect(savedPrimers).toHaveLength(2);

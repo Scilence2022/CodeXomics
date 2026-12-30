@@ -11,6 +11,15 @@ class ActionReview {
     return [meta.source, meta.selectionSource].includes('function_call') ? 'AI / tool' : 'User';
   }
 
+  static snapshot(browser) {
+    const entries = Object.entries(browser.currentSequence || {});
+    const version = () => JSON.stringify([browser.genomeLoadId, browser.directEditSession?.revision,
+      browser.currentAnnotations, browser.sourceFeatures]);
+    const expected = version();
+    return () => version() === expected && entries.length === Object.keys(browser.currentSequence || {}).length &&
+      entries.every(([key, value]) => browser.currentSequence?.[key] === value);
+  }
+
   static signature(manager) {
     return JSON.stringify([
       manager.getCurrentGenomeSource(),

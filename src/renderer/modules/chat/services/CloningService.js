@@ -2037,6 +2037,9 @@ class CloningService {
       }
     }
 
+    if ((useNewTab && canManageTabs) || this.app.loadedGenomePath || Object.keys(this.app.currentSequence || {}).length) {
+      throw new Error('Could not open an isolated product tab. Export the product to open it separately.');
+    }
     const inTab = await this.store.openInBrowser(params.constructId, this.app, {
       openPlasmidView,
     });

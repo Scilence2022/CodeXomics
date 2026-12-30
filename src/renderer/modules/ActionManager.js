@@ -444,6 +444,29 @@ class ActionManager {
     return this.executionClipboard;
   }
 
+  applyQueuedEdit(data, chromosome, modification, clipboard = null) {
+    const engine = window.SequenceEditEngine;
+    const browser = this.genomeBrowser;
+    const Exporter = browser.exportManager?.getGenBankExporter?.() || window.GenBankExporter || engine.getGenBankExporterClass();
+    const exporter = this.genbankExporter ||= Exporter ? new Exporter(browser) : null;
+    const sourceFeatures = browser.sourceFeatures?.[chromosome] || {};
+    const input = { chromosome, sequence: this.getSequenceFromGenomeData(data, chromosome),
+      features: this.getFeaturesFromGenomeData(data, chromosome), sourceFeatures,
+      circular: sourceFeatures.topology === 'circular' };
+    const operations = modification.operations || [{ ...modification, allowIupac: true,
+      sequence: modification.newSequence ?? modification.sequence,
+      clipboardFeatures: engine.prepareClipboardFeatures(clipboard?.features, input.features), clipboardRegion: clipboard?.region }];
+    let result;
+    if (modification.operations) {
+      if (input.sequence !== modification.originalSequence) throw new Error('Edit group source changed');
+      result = engine.replay(input, operations, exporter);
+      if (result.sequence !== modification.modifiedSequence) throw new Error('Edit group replay mismatch');
+    } else result = engine.applyEdit(input, operations[0], { exporter });
+    this.setSequenceInGenomeData(data, chromosome, result.sequence);
+    this.setFeaturesInGenomeData(data, chromosome, result.features);
+    return { removedCount: result.summary?.removedFeaturesCount || 0, addedCount: result.summary?.addedFeaturesCount || 0 };
+  }
+
   applySequenceModificationToGenomeData(genomeData, chromosome, modification) {
     const currentSequence = this.getSequenceFromGenomeData(genomeData, chromosome);
     if (currentSequence === null || currentSequence === undefined) {
@@ -567,12 +590,21 @@ class ActionManager {
   // Deprecated methods removed - original data is never modified in v2.0
   // All modifications happen on execution copy/proxy only
 
+  dispatchEdit(command, reverse = false) {
+    const coordinator = this.genomeBrowser.sequenceEditing;
+    if (coordinator) return coordinator.dispatch(command, reverse);
+    const method = command === 'queueCopy' ? 'handleCopySequence' :
+      'handle' + command[0].toUpperCase() + command.slice(1) + 'Sequence';
+    return this[method](reverse);
+  }
+
   initializeEventListeners() {
     // Wait for DOM to be ready before setting up event listeners
     const setupListeners = () => {
       console.log('🎯 Setting up ActionManager event listeners...');
 
       // Action menu listeners
+      document.getElementById('queueCopyStepBtn')?.addEventListener('click', () => this.dispatchEdit('queueCopy'));
       const copyBtn = document.getElementById('copySequenceBtn');
       const copyHeaderBtn = document.getElementById('copySequenceHeaderBtn'); // Copy button in sequence track header
       const cutBtn = document.getElementById('cutSequenceBtn');
@@ -585,7 +617,7 @@ class ActionManager {
       const showListBtn = document.getElementById('showActionListBtn');
       const executeBtn = document.getElementById('executeActionsBtn');
       if (copyBtn) {
-        copyBtn.addEventListener('click', event => this.handleCopySequence(event));
+        copyBtn.addEventListener('click', event => this.dispatchEdit('copy'));
         console.log('✅ Copy sequence action listener added (Actions dropdown)');
       }
       if (copyHeaderBtn) {
@@ -596,31 +628,31 @@ class ActionManager {
         }
       }
       if (cutBtn) {
-        cutBtn.addEventListener('click', () => this.handleCutSequence());
+        cutBtn.addEventListener('click', () => this.dispatchEdit('cut'));
         console.log('✅ Cut sequence listener added');
       }
       if (pasteBtn) {
-        pasteBtn.addEventListener('click', () => this.handlePasteSequence());
+        pasteBtn.addEventListener('click', () => this.dispatchEdit('paste'));
         console.log('✅ Paste sequence listener added');
       }
       if (pasteReverseBtn) {
-        pasteReverseBtn.addEventListener('click', () => this.handlePasteSequence(true));
+        pasteReverseBtn.addEventListener('click', () => this.dispatchEdit('paste', true));
         console.log('✅ Reverse-complement paste sequence listener added');
       }
       if (deleteBtn) {
-        deleteBtn.addEventListener('click', () => this.handleDeleteSequence());
+        deleteBtn.addEventListener('click', () => this.dispatchEdit('delete'));
         console.log('✅ Delete sequence listener added');
       }
       if (replaceBtn) {
-        replaceBtn.addEventListener('click', () => this.handleReplaceSequence());
+        replaceBtn.addEventListener('click', () => this.dispatchEdit('replace'));
         console.log('✅ Replace sequence listener added');
       }
       if (insertBtn) {
-        insertBtn.addEventListener('click', () => this.handleInsertSequence());
+        insertBtn.addEventListener('click', () => this.dispatchEdit('insert'));
         console.log('✅ Insert sequence listener added');
       }
       if (insertReverseBtn) {
-        insertReverseBtn.addEventListener('click', () => this.handleInsertSequence(true));
+        insertReverseBtn.addEventListener('click', () => this.dispatchEdit('insert', true));
         console.log('✅ Reverse-complement insert sequence listener added');
       }
       if (showListBtn) {
@@ -650,6 +682,7 @@ class ActionManager {
     }, 1000);
 
     // Action List modal listeners
+    document.getElementById('previewQueueBtn')?.addEventListener('click', () => window.ActionQueueView.preview(this));
     document.getElementById('executeAllActionsBtn')?.addEventListener('click', () => this.executeAllActions());
     document
       .getElementById('clearAllActionsBtn')
@@ -783,6 +816,17 @@ class ActionManager {
   /**
    * Add action to the queue
    */
+  queueWriteConflict() {
+    const session = this.genomeBrowser.directEditSession;
+    if (session?.hasAnyUnsavedEdits?.()) return 'Save or revert unsaved changes before adding to the queue.';
+    if (session?.saving || this.isExecuting || this.genomeBrowser.fileManager?.isLoadingGenome) return 'Document busy';
+    const source = this.getCurrentGenomeSource();
+    if (this.actions.some(row => row.genomeSource && row.genomeSource !== source)) {
+      return window.ActionReview.text('Source mismatch');
+    }
+    return null;
+  }
+
   addAction(type, target, details, metadata = {}) {
     let action;
 
@@ -795,19 +839,15 @@ class ActionManager {
       action = this.createAction(type, target, details, metadata);
     }
 
-    action.genomeSource ??= this.getCurrentGenomeSource();
-    const isAiTool = window.ActionReview.origin(action) === 'AI / tool';
-    if (isAiTool) {
+    const source = this.getCurrentGenomeSource();
+    if (action.genomeSource && action.genomeSource !== source) throw new Error(window.ActionReview.text('Source mismatch'));
+    action.genomeSource ??= source;
+    const conflict = this.queueWriteConflict();
+    if (conflict) throw new Error(conflict);
+    if (window.ActionReview.origin(action) === 'AI / tool') {
       action.requestId = this.genomeBrowser.chatManager?.conversationState?.currentRequestId ?? null;
-    } else {
-      const coords = this.getActionCoordinates?.(action);
-      if (coords?.chromosome && this.genomeBrowser.directEditSession?.isDirty?.(coords.chromosome)) {
-        this.genomeBrowser.showNotification?.(
-          `Warning: "${coords.chromosome}" has unsaved direct edits. Save Copy, Revert, or convert them before running the Edit Queue.`,
-          'warning'
-        );
-      }
     }
+    this.validateQueueGroups([...this.actions, action]);
     this.actions.push(action);
     this.updateActionListUI();
     this.updateStats();
@@ -824,6 +864,7 @@ class ActionManager {
    * Notify actions track to update when actions change
    */
   notifyActionsTrackUpdate() {
+    this.genomeBrowser.sequenceEditing?.queueChanged();
     this.genomeBrowser?.plasmidView?.renderQueuedActions?.();
     if (this.genomeBrowser && this.genomeBrowser.trackRenderer) {
       // Check if actions track is visible
@@ -1632,6 +1673,12 @@ class ActionManager {
    * @returns {Promise<Object>} Execution result
    */
   async executeAllActionsInternal(options = {}) {
+    const session = this.genomeBrowser.directEditSession;
+    if (session?.editMode || session?.saving || session?.hasAnyUnsavedEdits?.()) {
+      const message = 'Exit immediate editing and resolve unsaved changes before running the queue.';
+      this.genomeBrowser.showNotification(message, 'warning');
+      return { success: false, message, executedActions: 0 };
+    }
     console.log(`🔍 [TRACE-EXECUTE_ACTIONS] executeAllActionsInternal 入口 | options=${JSON.stringify(options)}`);
     if (this.isExecuting) {
       this.genomeBrowser.showNotification('Actions are already executing', 'warning');
@@ -1666,10 +1713,70 @@ class ActionManager {
 
   getCurrentGenomeSource() {
     const { loadedGenomePath, loadedGenomeSourceSha256 } = this.genomeBrowser;
-    return loadedGenomeSourceSha256 || loadedGenomePath || null;
+    return loadedGenomeSourceSha256 || loadedGenomePath || this.genomeBrowser.genomeLoadId || null;
+  }
+
+  async processQueueStep(actions, index, data) {
+    const action = actions[index];
+    if (action.status === this.STATUS.PENDING) await this.executeActionOnCopy(action, actions, data);
+    if (action.status !== this.STATUS.COMPLETED) {
+      throw new Error('Action ' + action.id + ' cannot execute: ' + (action.error || action.failureReason || action.status));
+    }
+    this.adjustPendingActionPositionsEnhanced(action, index + 1, actions, data);
+  }
+
+  async previewQueue(limit = this.actions.length, cancelled = () => false) {
+    const browser = this.genomeBrowser;
+    const session = browser.directEditSession;
+    if (this.isExecuting || session?.busy() || session?.editMode || session?.hasAnyUnsavedEdits()) {
+      throw new Error('Resolve immediate edits before previewing the queue.');
+    }
+    const rows = this.actions.filter(a => a.status === this.STATUS.PENDING);
+    if (!Number.isInteger(limit) || limit < 0 || limit > rows.length) throw new Error('Invalid preview step');
+    if (rows.some(a => a.genomeSource && a.genomeSource !== this.getCurrentGenomeSource())) {
+      throw new Error('The queue belongs to another genome.');
+    }
+    this.validateQueueGroups(rows);
+    const fresh = window.ActionReview.snapshot(browser);
+    const signature = window.ActionReview.signature(this);
+    const current = () => fresh() && signature === window.ActionReview.signature(this);
+    // A private execution context prevents preview from updating clipboard, audit or history.
+    const runner = Object.create(this);
+    runner.sequenceModifications = new Map();
+    runner.executionClipboard = this.clipboard ? JSON.parse(JSON.stringify(this.clipboard)) : null;
+    runner.genbankExporter = null;
+    const actions = JSON.parse(JSON.stringify(rows));
+    const data = new GenomeDataProxy({ sequence: { ...browser.currentSequence },
+      annotations: JSON.parse(JSON.stringify(browser.currentAnnotations || {})) });
+    const steps = [];
+    for (let i = 0; i < limit; i++) {
+      if (cancelled()) return null;
+      const action = actions[i];
+      const { chromosome, start, end } = this.getActionCoordinates(action) || {};
+      const before = data.getSequence(chromosome).length;
+      const annotations = data.getFeatures(chromosome).length;
+      await runner.processQueueStep(actions, i, data);
+      steps.push({ target: rows[i].target, type: action.type, chromosome, start, end,
+        delta: data.getSequence(chromosome).length - before,
+        annotationDelta: data.getFeatures(chromosome).length - annotations });
+      if (i % 8 === 7) await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    if (!current()) throw new Error('Document or plan changed. Refresh the preview.');
+    return { steps, data, current };
+  }
+
+  validateQueueGroups(actions) {
+    for (const action of actions) {
+      if (!action.metadata?.operations) continue;
+      const chr = this.getActionCoordinates(action)?.chromosome;
+      if (actions.some(other => other !== action && this.getActionCoordinates(other)?.chromosome === chr)) {
+        throw new Error('Run converted edits separately from other steps on this record.');
+      }
+    }
   }
 
   async executePendingActions(pendingActions, options) {
+    this.validateQueueGroups(pendingActions);
     const initialTotalActions = this.actions.length;
     const initialPendingActions = pendingActions.length;
     const sourceSequence = this.genomeBrowser.currentSequence;
@@ -1687,6 +1794,7 @@ class ActionManager {
 
     const run = this.queueRun;
     const review = window.ActionReview;
+    const current = review.snapshot(this.genomeBrowser);
     const signature = review.signature(this);
     const conflictAnalysis = this.checkActionConflicts(executionActionsCopy);
     run.conflicts = conflictAnalysis.conflicts.length;
@@ -1716,7 +1824,7 @@ class ActionManager {
     if (
       this.genomeBrowser.currentSequence !== sourceSequence ||
       this.getCurrentGenomeSource() !== genomeSource ||
-      review.signature(this) !== signature ||
+      !current() || review.signature(this) !== signature ||
       review.revision(this) !== run.revision ||
       pendingActions.some(action => !this.actions.includes(action))
     ) {
@@ -1758,37 +1866,14 @@ class ActionManager {
       // Step 4: Execute actions with comprehensive feature updates
       for (let i = 0; i < executionActionsCopy.length; i++) {
         if (run.cancelled) throw new Error(review.text('Run cancelled'));
-        const action = executionActionsCopy[i];
-
-        if (action.status === this.STATUS.FAILED) {
+        try {
+          await this.processQueueStep(executionActionsCopy, i, executionGenomeDataProxy);
+        } catch (error) {
           failedCount++;
-          throw new Error(
-            `Action ${action.id} (${action.type}) cannot execute: ${action.error || action.failureReason}`
-          );
-        }
-
-        if (action.status !== this.STATUS.PENDING) {
-          this.showExecutionProgress(i + 1, executionActionsCopy.length);
-          continue;
-        }
-
-        console.log(
-          `🔄 [ActionManager] Executing action ${i + 1}/${executionActionsCopy.length}: ${action.type} at ${action.target}`
-        );
-
-        // Execute the action using proxy
-        await this.executeActionOnCopy(action, executionActionsCopy, executionGenomeDataProxy);
-        if (action.status === this.STATUS.FAILED) {
-          failedCount++;
-          throw new Error(`Action ${action.id} (${action.type}) failed: ${action.error || 'Unknown error'}`);
+          throw error;
         }
         executedCount++;
         run.processed = executedCount;
-
-        // Sequence and feature state has already been updated on the working proxy.
-        // Keep later queued action coordinates aligned with that working copy.
-        this.adjustPendingActionPositionsEnhanced(action, i + 1, executionActionsCopy, executionGenomeDataProxy);
-
         this.showExecutionProgress(i + 1, executionActionsCopy.length);
 
         // Yield to the renderer so the cancel control remains responsive.
@@ -1861,7 +1946,7 @@ class ActionManager {
 
       if (run.cancelled) throw new Error(review.text('Run cancelled'));
       if (!resolvedSaveFile) throw new Error(review.text('No output destination selected'));
-      if (signature !== review.signature(this) || review.revision(this) !== run.revision) {
+      if (!current() || signature !== review.signature(this) || review.revision(this) !== run.revision) {
         throw new Error(review.text('Queue changed after approval'));
       }
       run.phase = 'Saving';
@@ -1961,7 +2046,7 @@ class ActionManager {
       this.sequenceModifications.clear();
       this.executionClipboard = null;
 
-      if (this.genomeBrowser.currentSequence === sourceSequence && this.getCurrentGenomeSource() === genomeSource) {
+      if (current() && this.genomeBrowser.currentSequence === sourceSequence && this.getCurrentGenomeSource() === genomeSource) {
         this.restoreGenomeDataFromBackup(originalGenomeData);
       }
       this.hideExecutionProgress();
@@ -2774,10 +2859,7 @@ class ActionManager {
       operation: 'cut', // Mark this as part of cut operation
     };
     this.recordSequenceModification(chromosome, modification);
-    this.applySequenceModificationToGenomeData(executionGenomeData, chromosome, modification);
-
-    // 🔒 CRITICAL: Remove features from cut region (only in execution copy)
-    const featureStats = this.applyFeatureModificationToGenomeData(executionGenomeData, chromosome, modification);
+    const featureStats = this.applyQueuedEdit(executionGenomeData, chromosome, modification);
 
     return {
       operation: 'cut',
@@ -2840,28 +2922,9 @@ class ActionManager {
       };
     }
     this.recordSequenceModification(chromosome, modification);
-    this.applySequenceModificationToGenomeData(executionGenomeData, chromosome, modification);
-
-    const featureStats = this.applyFeatureModificationToGenomeData(executionGenomeData, chromosome, modification);
+    const featureStats = this.applyQueuedEdit(executionGenomeData, chromosome, modification, clipboardData.comprehensiveData);
     const removedFeaturesCount = featureStats.removedCount;
-
-    // Handle features copying and position adjustment
-    let copiedFeaturesCount = 0;
-    if (
-      clipboardData.comprehensiveData &&
-      clipboardData.comprehensiveData.features &&
-      clipboardData.comprehensiveData.features.length > 0
-    ) {
-      // 🔧 CRITICAL FIX: Pass execution genome data copy to prevent modifying original data
-      copiedFeaturesCount = await this.copyFeaturesFromClipboard(
-        clipboardData,
-        chromosome,
-        start,
-        end,
-        isInsert,
-        executionGenomeData
-      );
-    }
+    const copiedFeaturesCount = featureStats.addedCount;
 
     const result = {
       operation: operation,
@@ -3118,8 +3181,7 @@ class ActionManager {
       actionId: action.id,
     };
     this.recordSequenceModification(chromosome, modification);
-    this.applySequenceModificationToGenomeData(executionGenomeData, chromosome, modification);
-    const featureStats = this.applyFeatureModificationToGenomeData(executionGenomeData, chromosome, modification);
+    const featureStats = this.applyQueuedEdit(executionGenomeData, chromosome, modification);
 
     return {
       operation: 'delete',
@@ -3165,8 +3227,7 @@ class ActionManager {
       actionId: action.id,
     };
     this.recordSequenceModification(chromosome, modification);
-    this.applySequenceModificationToGenomeData(executionGenomeData, chromosome, modification);
-    this.applyFeatureModificationToGenomeData(executionGenomeData, chromosome, modification);
+    this.applyQueuedEdit(executionGenomeData, chromosome, modification);
 
     const result = {
       operation: 'insert',
@@ -3221,8 +3282,7 @@ class ActionManager {
       actionId: action.id,
     };
     this.recordSequenceModification(chromosome, modification);
-    this.applySequenceModificationToGenomeData(executionGenomeData, chromosome, modification);
-    const featureStats = this.applyFeatureModificationToGenomeData(executionGenomeData, chromosome, modification);
+    const featureStats = this.applyQueuedEdit(executionGenomeData, chromosome, modification);
 
     return {
       operation: 'replace',
@@ -3764,6 +3824,17 @@ class ActionManager {
     const metadata = action.metadata || {};
     const changeSummary = metadata.changeSummary || {};
     const coordinates = this.getActionCoordinates(action);
+    if (metadata.operations) {
+      if (metadata.coordinateSpace !== 'sequential' || coordinates.start !== 1 ||
+          coordinates.end !== metadata.originalSequence?.length) throw new Error('Invalid edit group coordinates');
+      this.applyQueuedEdit(executionGenomeData, coordinates.chromosome, metadata);
+      return { operation: 'sequence_edit', chromosome: coordinates.chromosome,
+        changesApplied: metadata.operations.length, originalLength: metadata.originalSequence.length,
+        newLength: metadata.modifiedSequence.length };
+    }
+    if (metadata.source === 'direct_edit_bridge') {
+      throw new Error('Legacy direct edit lacks operation history. Save the original edits separately.');
+    }
 
     if (!coordinates) {
       throw new Error(`Sequence edit action ${action.id} is missing genomic coordinates`);
@@ -3825,8 +3896,7 @@ class ActionManager {
       operation: 'sequence_edit',
     };
     this.recordSequenceModification(chromosome, modification);
-    this.applySequenceModificationToGenomeData(executionGenomeData, chromosome, modification);
-    const featureStats = this.applyFeatureModificationToGenomeData(executionGenomeData, chromosome, modification);
+    const featureStats = this.applyQueuedEdit(executionGenomeData, chromosome, modification);
 
     return {
       operation: 'sequence_edit',

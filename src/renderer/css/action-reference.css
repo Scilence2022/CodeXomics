@@ -911,3 +911,18 @@ body.workspace-panel #actionReferenceModal > .modal-content {
   padding: 4px 0;
   border-bottom: 1px solid var(--border-color);
 }
+
+.product-source-comparison {
+  border-inline-start: 3px solid #9361c3;
+  padding: 8px 12px;
+  margin: 10px 0;
+}
+.product-source-comparison summary { cursor: pointer; font-weight: 600; }
+.product-source-comparison > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+.product-source-comparison section { min-width: 0; overflow-wrap: anywhere; }
+.product-source-comparison input { display: block; margin-block: 6px; max-width: 100%; }
+.product-source-comparison pre { white-space: pre-wrap; overflow-wrap: anywhere; }

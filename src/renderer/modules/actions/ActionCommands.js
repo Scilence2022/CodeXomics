@@ -308,6 +308,8 @@ class ActionCommands {
   // FUNCTION IMPLEMENTATIONS
   // =================================================================
   static async functionCopySequence(manager, params) {
+    const conflict = manager.queueWriteConflict?.();
+    if (conflict) return { success: false, error: conflict };
     const { chromosome, start, end, strand = '+' } = params;
 
     const region = manager.validateRegionParameters(chromosome, start, end, strand);
@@ -352,6 +354,8 @@ class ActionCommands {
     };
   }
   static async functionCutSequence(manager, params) {
+    const conflict = manager.queueWriteConflict?.();
+    if (conflict) return { success: false, error: conflict };
     const { chromosome, start, end, strand = '+' } = params;
 
     const region = manager.validateRegionParameters(chromosome, start, end, strand);
@@ -396,6 +400,8 @@ class ActionCommands {
     };
   }
   static async functionPasteSequence(manager, params) {
+    const conflict = manager.queueWriteConflict?.();
+    if (conflict) return { success: false, error: conflict };
     const { chromosome, position, start } = params;
 
     // AI agents might provide start instead of position
@@ -448,6 +454,8 @@ class ActionCommands {
     };
   }
   static async functionDeleteSequence(manager, params) {
+    const conflict = manager.queueWriteConflict?.();
+    if (conflict) return { success: false, error: conflict };
     const { chromosome, start, end, strand = '+' } = params;
 
     let region;
@@ -488,6 +496,8 @@ class ActionCommands {
     };
   }
   static async functionInsertSequence(manager, params) {
+    const conflict = manager.queueWriteConflict?.();
+    if (conflict) return { success: false, error: conflict };
     const { chromosome, position, sequence, start } = params;
 
     const actualPosition = position || start;
@@ -537,6 +547,8 @@ class ActionCommands {
     };
   }
   static async functionReplaceSequence(manager, params) {
+    const conflict = manager.queueWriteConflict?.();
+    if (conflict) return { success: false, error: conflict };
     const { chromosome, start, end, sequence, strand = '+' } = params;
 
     let region;
@@ -693,6 +705,7 @@ class ActionCommands {
     throw new Error(result.message || 'Failed to execute actions');
   }
   static async functionClearActions(manager, params) {
+    if (manager.isExecuting) return { success: false, error: 'Document busy' };
     const { status = 'all', forced = false } = params;
 
     // If not forced, show confirmation dialog

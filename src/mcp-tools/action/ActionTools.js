@@ -255,7 +255,7 @@ class ActionTools {
 
       execute_actions: {
         name: 'execute_actions',
-        description: 'Request human approval for the entire pending edit queue and export a new GenBank file.',
+        description: 'Request human approval for the entire pending edit queue and export a new GenBank file. Resolve unsaved changes and exit Immediate mode first. The source stays unchanged. Molecular Actions products and checklist Tasks are separate.',
         parameters: {
           type: 'object',
           properties: {

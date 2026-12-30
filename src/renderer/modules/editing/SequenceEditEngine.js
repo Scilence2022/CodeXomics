@@ -184,9 +184,40 @@ class SequenceEditEngine {
     };
   }
 
-  /**
-   * Apply a single atomic sequence edit to a record copy.
-   */
+  // Derive copy labels from the record, independent of queue ids and replay order.
+  static prepareClipboardFeatures(clipboard, existing) {
+    if (!clipboard?.length) return [];
+    const keys = ['name', 'locus_tag'];
+    const occupied = new Set(existing.flatMap(feature => keys.map(key => feature[key]).filter(Boolean)));
+    const labels = new Map();
+    return clipboard.map(feature => {
+      const copy = { ...feature };
+      for (const key of keys) {
+        const label = copy[key];
+        if (!label) continue;
+        if (!labels.has(label)) {
+          let i = 1;
+          while (occupied.has(label + '_copy_' + i)) i++;
+          const next = label + '_copy_' + i;
+          occupied.add(next);
+          labels.set(label, next);
+        }
+        copy[key] = labels.get(label);
+      }
+      return copy;
+    });
+  }
+
+  static replay(record, operations, exporter) {
+    if (!Array.isArray(operations) || !operations.length) throw new Error('Empty edit group');
+    let current = record;
+    for (const op of operations) {
+      const next = this.applyEdit(current, op, { exporter });
+      current = { ...record, sequence: next.sequence, features: next.features, sourceFeatures: next.sourceFeatures };
+    }
+    return current;
+  }
+
   static applyEdit(record, operation, { exporter = null } = {}) {
     const chromosome = record?.chromosome || '';
     const sequence = typeof record?.sequence === 'string' ? record.sequence : '';
@@ -801,7 +832,7 @@ class SequenceEditEngine {
       delete next.genbankCdsTranslationBeforeEdit;
 
       if (clippedStart !== fStart || clippedEnd !== fEnd) {
-        const note = `Fragment clipped from ${fStart}-${fEnd} to pasted region ${clippedStart}-${clippedEnd}.`;
+        const note = `Feature clipped from ${fStart}-${fEnd} to pasted region ${clippedStart}-${clippedEnd}.`;
         next.note = next.note ? `${next.note} ${note}` : note;
         if (fType === 'cds') {
           next.type = 'misc_feature';

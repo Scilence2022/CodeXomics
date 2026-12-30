@@ -2067,3 +2067,59 @@
   gap: 8px;
   margin-top: 12px;
 }
+
+#sequenceModeBar:not([hidden]) {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border-color, #ccd4dd);
+  font-size: 12px;
+}
+#sequenceModeBar .sequence-mode-options {
+  display: inline-flex;
+  border: 1px solid var(--border-color, #ccd4dd);
+  border-radius: 6px;
+  padding: 2px;
+}
+#sequenceModeBar button {
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  padding: 4px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+#sequenceModeBar button:disabled { opacity: .45; cursor: default; }
+#sequenceModeBar button:enabled:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+#sequenceModeBar button[aria-pressed=true]:enabled { background: var(--primary-color, #245e9a); color: white; }
+#sequenceModeBar[data-mode=immediate] button[aria-pressed=true]:enabled { background: #a4480c; }
+#sequenceModeBar output { margin-inline-start: auto; font-weight: 500; }
+
+.edit-queue-preview {
+  width: min(720px, 90vw);
+  max-height: 80vh;
+  color: var(--text-color, #24314a);
+  background: var(--bg-primary, white);
+  border: 1px solid var(--border-color, #ccd4dd);
+  border-radius: 12px;
+  padding: 20px;
+}
+.edit-queue-preview::backdrop { background: rgb(15 23 42 / 35%); }
+.edit-queue-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 28vh;
+  overflow: auto;
+  padding: 10px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.edit-queue-preview select, .edit-queue-preview button { font: inherit; padding: 5px 10px; }
+
+/* Reference overlays retain source coordinates and must not imply a new alignment. */
+.sequence-reference-stale :is(.reads-track, .variant-track, .wig-track, .blast-track, .wig-tracks-container) {
+  display: none !important;
+}

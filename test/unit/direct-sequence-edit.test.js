@@ -145,6 +145,38 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     delete window.confirm;
   });
 
+  it('routes the same command by mode and keeps queue undo independent', async () => {
+    require('../../src/renderer/modules/editing/SequenceEditingCoordinator');
+    const b = createBrowser();
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    const c = new SequenceDirectEditorController(b, s);
+    const ui = b.sequenceEditing = new window.SequenceEditingCoordinator(b, s, c);
+    const original = b.currentSequence.pTEST;
+    b.currentSequenceSelection = { active: true, start: 1, end: 2, chromosome: 'pTEST' };
+    b.actionManager.handleDeleteSequence = vi.fn(() => {
+      b.actionManager.actions.push({ id: 1, status: 'pending' });
+      ui.queueChanged();
+    });
+    b.actionManager.notifyActionsTrackUpdate = () => ui.queueChanged();
+    await ui.dispatch('delete');
+    expect(b.actionManager.handleDeleteSequence).not.toHaveBeenCalled();
+    await ui.dispatch('queue');
+    await ui.dispatch('delete');
+    expect(b.currentSequence.pTEST).toBe(original);
+    await ui.dispatch('undo');
+    expect(b.actionManager.actions).toHaveLength(0);
+    await ui.dispatch('redo');
+    window.confirm = () => true;
+    await ui.dispatch('immediate');
+    await ui.dispatch('delete');
+    expect(b.currentSequence.pTEST).toBe(original.slice(2));
+    expect(b.actionManager.actions).toHaveLength(1);
+    await ui.dispatch('queue');
+    expect(ui.mode).toBe('immediate');
+    await ui.dispatch('undo');
+    expect(b.currentSequence.pTEST).toBe(original);
+  });
+
   it('allows direct editing up to 100kb in both Plasmid and Linear views and blocks >100kb', () => {
     const small = createBrowser();
     const session = new DirectSequenceEditSession(small);
@@ -243,7 +275,7 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     expect(banner.textContent).toContain('-8 bp');
   });
 
-  it('prompts on pending Edit Queue actions and converts direct edits back into ActionManager queue', () => {
+  it('guards pending actions and preserves edits when conversion is unavailable', () => {
     const browser = createBrowser();
     browser.actionManager.actions = [{ id: 1, status: 'pending', metadata: { chromosome: 'pTEST', start: 1, end: 3 } }];
     const session = new DirectSequenceEditSession(browser);
@@ -254,19 +286,99 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
 
     window.confirm = vi.fn(() => true);
     expect(session.setEditMode(true, { interactive: true })).toBe(true);
-    expect(browser.actionManager.actions).toHaveLength(0);
+    expect(browser.actionManager.actions).toHaveLength(1);
 
     session.applyOperation({ type: 'insert', position: 1, sequence: 'AAA' }, { cursorAfter: 3, immediateRender: true });
-    const conv = session.convertToActionQueue();
-    expect(conv.success).toBe(true);
-    expect(session.isDirty()).toBe(false);
-    expect(browser.actionManager.addAction).toHaveBeenCalledOnce();
+    expect(session.convertToActionQueue().success).toBe(false);
+    expect(session.isDirty()).toBe(true);
+  });
+
+  it('protects inactive sessions and checks unsaved state even before the first source capture', () => {
+    const browser = createBrowser({ sha: '1'.repeat(64) });
+    const session = browser.directEditSession = new DirectSequenceEditSession(browser);
+    const op = { type: 'delete', start: 1, end: 1 };
+    expect(() => session.applyOperation(op)).toThrow(/inactive/);
+    session.setEditMode(true);
+    session.applyOperation(op);
+    const Source = require('../../src/renderer/modules/actions/workspace/ActionSourceContext');
+    expect(Source.capture(browser).status).toBe('unverified');
+  });
+
+  it('never appends a product to the loaded source document', async () => {
+    const browser = createBrowser();
+    const Store = require('../../src/renderer/modules/cloning/CloningArtifactStore');
+    await expect(Store.prototype.openInBrowser.call({ get: () => ({ name: 'test' }) }, 'id', browser))
+      .rejects.toThrow(/separate/);
+    expect(Object.keys(browser.currentSequence)).toEqual(['pTEST']);
+  });
+
+  it('keeps a linear record editable when deletion would leave it empty', () => {
+    const b = createBrowser({ circular: false });
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    s.setEditMode(true);
+    const before = b.currentSequence.pTEST;
+    expect(() => s.applyOperation({ type: 'delete', start: 1, end: before.length })).toThrow(/one base/);
+    expect(b.currentSequence.pTEST).toBe(before);
+    expect(s.isDirty()).toBe(false);
+  });
+
+  it('retains a dirty journal after exhausting bounded undo and blocks oversized results', () => {
+    const b = createBrowser();
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    s.setEditMode(true);
+    const limit = DirectSequenceEditSession.MAX_UNDO_STEPS;
+    try {
+      DirectSequenceEditSession.MAX_UNDO_STEPS = 1;
+      const insert = sequence => s.applyOperation({ type: 'insert', position: 1, sequence }, { immediateRender: true });
+      insert('A');
+      insert('C');
+      s.undo();
+      expect(s.undo()).toBe(false);
+      expect(s.isDirty()).toBe(true);
+      expect(() => insert('C'.repeat(100000))).toThrow(/limit/);
+      expect(s.revertToOriginal('pTEST', { skipConfirm: true })).toBe(true);
+      expect(s.isDirty()).toBe(false);
+    } finally {
+      DirectSequenceEditSession.MAX_UNDO_STEPS = limit;
+    }
+  });
+
+  it('retains the product identity on GenBank Save As and ignores stale feature focus', () => {
+    const b = createBrowser();
+    b.molecularProductId = 'cst_sample_1';
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    const editor = new SequenceDirectEditorController(b, s);
+    b.actionManager.getActiveSelection = () => ({ start: 1, end: 3, hasSelection: true });
+    expect(editor._getActiveSelectionForEdit()).toBeNull();
+    expect(s.buildSerializedContent({ format: 'genbank' }).content).toContain('COMMENT     CodeXomics product cst_sample_1');
+  });
+
+  it('blocks concurrent writes and rejects record changes during save', async () => {
+    const b = createBrowser();
+    const s = b.directEditSession = new DirectSequenceEditSession(b);
+    s.resetAll();
+    s.setEditMode(true);
+    s.applyOperation({ type: 'insert', position: 1, sequence: 'A' }, { immediateRender: true });
+    const writeFile = vi.fn();
+    window.electronAPI = {
+      writeFile,
+      showSaveDialog: async () => {
+        expect(s.undo()).toBe(false);
+        b.currentSequence.extra = 'AC';
+        return { filePath: '/tmp/copy.fa' };
+      }
+    };
+    expect((await s.saveCopy({ format: 'fasta' })).success).toBe(false);
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(s.isDirty()).toBe(true);
+    expect(() => s.buildSerializedContent({ format: 'fasta' })).toThrow(/membership/);
   });
 
   it('enforces two-step confirmation for in-place overwrite and blocks .gz files', async () => {
     const browser = createBrowser({ loadedPath: '/tmp/pTEST.gbk', sha: 'old-sha' });
     const session = new DirectSequenceEditSession(browser);
     browser.directEditSession = session;
+    session.setEditMode(true);
     session.applyOperation({ type: 'insert', position: 1, sequence: 'CCC' }, { cursorAfter: 3, immediateRender: true });
 
     window.electronAPI = {
@@ -314,6 +426,7 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     browser.directEditSession = session;
     browser.directEditorController = controller;
 
+    session.setEditMode(true);
     // 1. Mutate Codon dialog: mutate codon #3 (TTT -> TTC) inside bla CDS
     const codonDialog = controller.openMutateCodonDialog(7);
     expect(codonDialog).toBeTruthy();
@@ -334,6 +447,10 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     // 3. Edit Between Restriction Sites dialog (add two sites via sequence containing EcoRI & SmaI)
     browser.currentSequence.pTEST = 'AAAGAATTCAAAGGGCCCAAAAATTTTCCCCGGGG';
     browser.sourceFeatures.pTEST = { topology: 'circular' };
+    expect(session.undo()).toBe(false);
+    expect(() => session.applyOperation({ type: 'delete', start: 1, end: 1 })).toThrow(/outside the editor/);
+    session.resetAll();
+    session.setEditMode(true);
     const siteDialog = controller.openRestrictionSiteEditDialog();
     expect(siteDialog).toBeTruthy();
     siteDialog.querySelector('.btn-primary').click();

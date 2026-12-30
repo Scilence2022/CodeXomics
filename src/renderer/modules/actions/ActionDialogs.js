@@ -1,8 +1,23 @@
 class ActionDialogs {
+  static rememberTarget(manager) {
+    manager.dialogTarget = manager.genomeBrowser.sequenceEditing?.target();
+  }
+
+  static canSubmit(manager) {
+    const coordinator = manager.genomeBrowser.sequenceEditing;
+    if (!coordinator) return true;
+    if (coordinator.mode === 'queue' && manager.dialogTarget === coordinator.target() && !manager.queueWriteConflict()) {
+      return true;
+    }
+    manager.genomeBrowser.showNotification(window.ActionReview.text('Selection changed. Try again.'), 'warning');
+    return false;
+  }
+
   /**
    * Show sequence selection modal
    */
   static showSequenceSelectionModal(manager, operation) {
+    this.rememberTarget(manager);
     manager.currentOperation = operation;
 
     const activeSelection = manager.getActiveSelection();
@@ -124,6 +139,7 @@ class ActionDialogs {
    * Show sequence insert modal
    */
   static showSequenceInsertModal(manager) {
+    this.rememberTarget(manager);
     const modal = document.getElementById('sequenceInsertModal');
     if (!modal) return;
 
@@ -194,6 +210,7 @@ class ActionDialogs {
    * Show sequence replace modal
    */
   static showSequenceReplaceModal(manager, selectionInfo) {
+    this.rememberTarget(manager);
     // Create modal if it doesn't exist
     let modal = document.getElementById('sequenceReplaceModal');
     if (!modal) {
@@ -223,7 +240,7 @@ class ActionDialogs {
                     </div>
                     <div class="modal-footer">
                         <button class="btn btn-secondary" onclick="actionManager.closeSequenceReplaceModal()">Cancel</button>
-                        <button class="btn btn-primary" onclick="actionManager.confirmSequenceReplace()">Replace Sequence</button>
+                        <button class="btn btn-primary" onclick="actionManager.confirmSequenceReplace()">${window.ActionReview.text('Add to Edit Queue')}</button>
                     </div>
                 </div>
             `;
@@ -297,6 +314,7 @@ class ActionDialogs {
    * Confirm sequence replace
    */
   static confirmSequenceReplace(manager) {
+    if (!this.canSubmit(manager)) return;
     if (!manager.currentReplaceSelection) {
       manager.genomeBrowser.showNotification('No target region selected', 'warning');
       return;
@@ -413,6 +431,7 @@ class ActionDialogs {
    * Confirm sequence selection
    */
   static async confirmSequenceSelection(manager) {
+    if (!this.canSubmit(manager)) return;
     const chromosome = document.getElementById('chromosomeSelectSeq').value;
     const startInput = document.getElementById('startPositionSeq').value;
     const endInput = document.getElementById('endPositionSeq').value;
@@ -603,6 +622,7 @@ class ActionDialogs {
    * Confirm sequence insert from modal
    */
   static confirmSequenceInsert(manager) {
+    if (!this.canSubmit(manager)) return;
     const chromosomeSelect = document.getElementById('chromosomeSelectInsert');
     const positionInput = document.getElementById('insertPositionSeq');
     const sequenceTextarea = document.getElementById('insertSequenceText');
@@ -667,6 +687,7 @@ class ActionDialogs {
    * @param {number} position - Insert position (optional, 0-based)
    */
   static showInsertSequenceModal(manager, chromosome = null, position = null, options = {}) {
+    this.rememberTarget(manager);
     const modal = document.getElementById('sequenceInsertModal');
     if (!modal) {
       manager.genomeBrowser.showNotification('Insert modal not found', 'error');
@@ -683,7 +704,7 @@ class ActionDialogs {
 
     const confirmBtn = document.getElementById('confirmSequenceInsert');
     if (confirmBtn) {
-      confirmBtn.textContent = reverseComplement ? 'Insert Sequence (Reverse)' : 'Insert Sequence';
+      confirmBtn.textContent = window.ActionReview.text('Add to Edit Queue');
     }
 
     // Populate chromosome dropdown

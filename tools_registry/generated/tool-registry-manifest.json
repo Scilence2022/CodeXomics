@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-30T02:38:59.088Z",
-  "registryHash": "54ea0755a732f0076f0ba2570607081573107facace623ce5458e9201e687d58",
+  "generatedAt": "2026-12-30T06:07:45.014Z",
+  "registryHash": "bea32a9ccd9716015cbfe225da672d56ef4d9df544c74d1ad0aca942ab605038",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -27082,7 +27082,7 @@
     {
       "name": "copy_sequence",
       "version": "1.1.0",
-      "description": "Copy a sequence region into the sequence-editing clipboard and queue a copy Action. This is not a checklist Task. Use paste_sequence after this to queue a paste, and execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Copy a sequence region into the sequence-editing clipboard and queue a copy Action. This is not a checklist Task. Use paste_sequence after this to queue a paste, and execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "copy",
@@ -27231,7 +27231,7 @@
     {
       "name": "cut_sequence",
       "version": "1.0.0",
-      "description": "Cut a sequence region into the sequence-editing clipboard and queue a cut Action. This is not a checklist Task. Use paste_sequence after this to queue a move, and execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Cut a sequence region into the sequence-editing clipboard and queue a cut Action. This is not a checklist Task. Use paste_sequence after this to queue a move, and execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "cut",
@@ -27353,7 +27353,7 @@
     {
       "name": "delete_sequence",
       "version": "1.0.0",
-      "description": "Queue deletion of a sequence region as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Queue deletion of a sequence region as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "delete",
@@ -27471,7 +27471,7 @@
     {
       "name": "execute_actions",
       "version": "1.1.0",
-      "description": "Execute all pending sequence-editing Actions and generate a modified GenBank file. This executes queued genome edits only; it does not run checklist Tasks. Reverse-complement paste_sequence and insert_sequence Actions are converted before they are applied.",
+      "description": "Request human approval for the entire pending sequence-editing queue and export a separate GenBank file. Resolve unsaved changes and exit Immediate mode first. auto_save selects a destination only. This command leaves the source unchanged and excludes Molecular Actions products and checklist Tasks. Reverse-complement paste_sequence and insert_sequence Actions are converted before they are applied.",
       "category": "sequence_editing",
       "keywords": [
         "execute",
@@ -27814,7 +27814,7 @@
     {
       "name": "insert_sequence",
       "version": "1.1.0",
-      "description": "Queue insertion of a DNA sequence at a specified position as a sequence-editing Action. Set reverse_complement=true to reverse-complement the provided sequence before it is inserted. This is not a checklist Task. Call execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Queue insertion of a DNA sequence at a specified position as a sequence-editing Action. Set reverse_complement=true to reverse-complement the provided sequence before it is inserted. This is not a checklist Task. Call execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "insert",
@@ -27956,7 +27956,7 @@
     {
       "name": "paste_sequence",
       "version": "1.0.0",
-      "description": "Paste the current sequence clipboard at a specified genomic insertion position. Set reverse_complement=true to reverse-complement the clipboard sequence before it is pasted. Requires a previous copy_sequence or cut_sequence call. This creates a queued sequence-editing Action; execute_actions applies the queue.",
+      "description": "Paste the current sequence clipboard at a specified genomic insertion position. Set reverse_complement=true to reverse-complement the clipboard sequence before it is pasted. Requires a previous copy_sequence or cut_sequence call. This creates a queued sequence-editing Action. Use execute_actions to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "paste",
@@ -28083,7 +28083,7 @@
     {
       "name": "replace_sequence",
       "version": "1.1.0",
-      "description": "Queue replacement of a sequence region with a new DNA sequence as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Queue replacement of a sequence region with a new DNA sequence as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "replace",
@@ -61506,7 +61506,7 @@
     "copy_sequence": {
       "name": "copy_sequence",
       "version": "1.1.0",
-      "description": "Copy a sequence region into the sequence-editing clipboard and queue a copy Action. This is not a checklist Task. Use paste_sequence after this to queue a paste, and execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Copy a sequence region into the sequence-editing clipboard and queue a copy Action. This is not a checklist Task. Use paste_sequence after this to queue a paste, and execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "copy",
@@ -61655,7 +61655,7 @@
     "cut_sequence": {
       "name": "cut_sequence",
       "version": "1.0.0",
-      "description": "Cut a sequence region into the sequence-editing clipboard and queue a cut Action. This is not a checklist Task. Use paste_sequence after this to queue a move, and execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Cut a sequence region into the sequence-editing clipboard and queue a cut Action. This is not a checklist Task. Use paste_sequence after this to queue a move, and execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "cut",
@@ -61777,7 +61777,7 @@
     "delete_sequence": {
       "name": "delete_sequence",
       "version": "1.0.0",
-      "description": "Queue deletion of a sequence region as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Queue deletion of a sequence region as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "delete",
@@ -61895,7 +61895,7 @@
     "execute_actions": {
       "name": "execute_actions",
       "version": "1.1.0",
-      "description": "Execute all pending sequence-editing Actions and generate a modified GenBank file. This executes queued genome edits only; it does not run checklist Tasks. Reverse-complement paste_sequence and insert_sequence Actions are converted before they are applied.",
+      "description": "Request human approval for the entire pending sequence-editing queue and export a separate GenBank file. Resolve unsaved changes and exit Immediate mode first. auto_save selects a destination only. This command leaves the source unchanged and excludes Molecular Actions products and checklist Tasks. Reverse-complement paste_sequence and insert_sequence Actions are converted before they are applied.",
       "category": "sequence_editing",
       "keywords": [
         "execute",
@@ -62238,7 +62238,7 @@
     "insert_sequence": {
       "name": "insert_sequence",
       "version": "1.1.0",
-      "description": "Queue insertion of a DNA sequence at a specified position as a sequence-editing Action. Set reverse_complement=true to reverse-complement the provided sequence before it is inserted. This is not a checklist Task. Call execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Queue insertion of a DNA sequence at a specified position as a sequence-editing Action. Set reverse_complement=true to reverse-complement the provided sequence before it is inserted. This is not a checklist Task. Call execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "insert",
@@ -62380,7 +62380,7 @@
     "paste_sequence": {
       "name": "paste_sequence",
       "version": "1.0.0",
-      "description": "Paste the current sequence clipboard at a specified genomic insertion position. Set reverse_complement=true to reverse-complement the clipboard sequence before it is pasted. Requires a previous copy_sequence or cut_sequence call. This creates a queued sequence-editing Action; execute_actions applies the queue.",
+      "description": "Paste the current sequence clipboard at a specified genomic insertion position. Set reverse_complement=true to reverse-complement the clipboard sequence before it is pasted. Requires a previous copy_sequence or cut_sequence call. This creates a queued sequence-editing Action. Use execute_actions to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "paste",
@@ -62507,7 +62507,7 @@
     "replace_sequence": {
       "name": "replace_sequence",
       "version": "1.1.0",
-      "description": "Queue replacement of a sequence region with a new DNA sequence as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to apply queued sequence-editing Actions.",
+      "description": "Queue replacement of a sequence region with a new DNA sequence as a sequence-editing Action. This is not a checklist Task. Call execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.",
       "category": "sequence_editing",
       "keywords": [
         "replace",

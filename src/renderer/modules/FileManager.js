@@ -805,13 +805,16 @@ class FileManager {
           return { ...result, status: 'activated', filePath };
         }
       }
+      if (fileManagerGenomeFormats.getGenomeFileFormat(filePath) &&
+          (browser.directEditSession?.saving || browser.actionManager?.isExecuting)) {
+        return { success: false, status: 'cancelled', error: 'Document busy', filePath };
+      }
       if (
-        options.reportErrors !== false &&
         fileManagerGenomeFormats.getGenomeFileFormat(filePath) &&
         browser.directEditSession?.hasAnyUnsavedEdits?.()
       ) {
         const ok =
-          typeof confirm === 'function'
+          options.reportErrors !== false && typeof confirm === 'function'
             ? confirm('You have unsaved direct sequence edits. Discard them and load the new file?')
             : false;
         if (!ok) {
@@ -967,6 +970,10 @@ class FileManager {
           sourceSha256: browser.loadedGenomeSourceSha256,
           loadId: browser.genomeLoadId,
         });
+        const header = typeof this.currentFile.data === 'string' ? this.currentFile.data.slice(0, 8192) : '';
+        browser.molecularProductId = header.match(/^COMMENT +CodeXomics product (cst_[a-z0-9_]+)/im)?.[1] ||
+          (/^DEFINITION +.*\(in-silico simulation result\)/im.test(header) ? 'product' : null);
+        browser.queueResult = /^COMMENT +CodeXomics Action Manager - Execution Report/m.test(header);
         browser.directEditSession?.resetAll?.();
       }
       return { success: true, status: 'loaded', filePath, warnings };

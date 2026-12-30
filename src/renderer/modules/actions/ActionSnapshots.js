@@ -14,7 +14,12 @@ class ActionSnapshots {
    * Restore state from backup
    */
   static restoreState(manager, state) {
-    manager.actions = JSON.parse(JSON.stringify(state.actions || []));
+    const rows = JSON.parse(JSON.stringify(state.actions || []));
+    if (manager.queueWriteConflict?.() || rows.some(row => row.genomeSource && row.genomeSource !== manager.getCurrentGenomeSource())) {
+      throw new Error('Cannot restore this plan against the current document.');
+    }
+    manager.validateQueueGroups?.(rows);
+    manager.actions = rows.map(row => ({ ...row, status: manager.STATUS.PENDING, result: null, error: null }));
     manager.clipboard = state.clipboard ? JSON.parse(JSON.stringify(state.clipboard)) : null;
     manager.nextActionId = manager.actions.reduce(
       (nextId, action) => Math.max(nextId, Number(action.id) + 1 || 1),
@@ -50,18 +55,8 @@ class ActionSnapshots {
         );
       }
 
-      // Backup variants
-      if (manager.genomeBrowser.currentVariants) {
-        backup.variants = JSON.parse(JSON.stringify(manager.genomeBrowser.currentVariants));
-        console.log(`🧬 [ActionManager] Backed up variants for ${Object.keys(backup.variants).length} chromosomes`);
-      }
-
-      // Backup reads
-      if (manager.genomeBrowser.currentReads) {
-        backup.reads = JSON.parse(JSON.stringify(manager.genomeBrowser.currentReads));
-        console.log(`📚 [ActionManager] Backed up reads for ${Object.keys(backup.reads).length} chromosomes`);
-      }
-
+      // Reference tracks are read-only inputs. Copying all reads and variants here
+      // duplicates potentially gigabytes and can overwrite unrelated imports on restore.
       // 🔒 CRITICAL: Backup sequence lengths (note: singular currentSequence, not currentSequences)
       if (manager.genomeBrowser.currentSequence) {
         backup.sequence = { ...manager.genomeBrowser.currentSequence };

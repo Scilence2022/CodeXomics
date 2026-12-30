@@ -90,6 +90,8 @@ beforeAll(() => {
   });
 
   loadRendererClass('src/renderer/modules/GenomeDataProxy.js');
+  loadRendererClass('src/renderer/modules/editing/SequenceEditEngine.js');
+  loadRendererClass('src/renderer/modules/editing/DirectSequenceEditSession.js');
   runRendererScripts('modules/ActionManager.js', 'actions', vmContext);
   vmContext.GenomeDataProxy = window.GenomeDataProxy;
   ActionManager = window.ActionManager;
@@ -142,13 +144,42 @@ describe('ActionManager execute_actions sequencing', () => {
     expect(source).not.toMatch(/\brequire\(['"]electron['"]\)/);
   });
 
+  it('previews a large record without touching reference tracks and cancels stale work', async () => {
+    const original = 'ACGT'.repeat(1250000);
+    const { genomeBrowser: b, manager } = createManager(original);
+    Object.defineProperty(b, 'currentReads', {
+      get() {
+        throw new Error('Reference tracks must stay out of preview');
+      },
+    });
+    for (let position = 1; position <= 16; position++) {
+      await manager.functionInsertSequence({ chromosome: 'chr1', position, sequence: 'T' });
+    }
+    let checks = 0;
+    expect(await manager.previewQueue(16, () => ++checks > 8)).toBeNull();
+    const preview = await manager.previewQueue();
+    expect(preview.data.getSequence('chr1')).toHaveLength(original.length + 16);
+    expect(b.currentSequence.chr1).toBe(original);
+    expect(preview.current()).toBe(true);
+    manager.actions.reverse();
+    expect(preview.current()).toBe(false);
+  });
+
   it('executes queued sequence edits against the working sequence and adjusts later coordinates', async () => {
     const { genomeBrowser, manager } = createManager('ACGTACGT');
 
     await manager.functionInsertSequence({ chromosome: 'chr1', position: 3, sequence: 'TT' });
     await manager.functionDeleteSequence({ chromosome: 'chr1', start: 6, end: 6 });
 
+    const before = JSON.stringify(manager.actions);
+    const first = await manager.previewQueue(1);
+    expect(first.data.getSequence('chr1')).toBe('ACTTGTACGT');
+    const preview = await manager.previewQueue();
+    expect(preview.steps[1].start).toBe(8);
+    expect(JSON.stringify(manager.actions)).toBe(before);
+    expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
     const result = await manager.executeAllActionsInternal({ saveFile: '/tmp/ordered-actions.gbk' });
+    expect(preview.data.getSequence('chr1')).toBe(lastExport.chr1.sequence);
 
     expect(result.success).toBe(true);
     expect(result.executedActions).toBe(2);
@@ -584,6 +615,25 @@ describe('ActionManager execute_actions sequencing', () => {
     expect(lastExport.chr1.sequence).toBe('');
   });
 
+  it('gives pasted annotations the same labels in Immediate, preview and execution', async () => {
+    const features = [{ type: 'gene', name: 'label', start: 1, end: 2, strand: '+' },
+      { type: 'gene', name: 'label_copy_1', start: 3, end: 4, strand: '+' }];
+    const { genomeBrowser: b } = createManager('ACGT', features);
+    b.currentChromosome = 'chr1';
+    const session = b.directEditSession = new window.DirectSequenceEditSession(b);
+    session.setEditMode(true);
+    session.applyOperation({ type: 'insert', position: 5, sequence: 'AC',
+      clipboardFeatures: [features[0]], clipboardRegion: { start: 1, end: 2, strand: '+' } }, { immediateRender: true });
+    const { manager } = createManager('ACGT', features);
+    await manager.functionCopySequence({ chromosome: 'chr1', start: 1, end: 2 });
+    await manager.functionPasteSequence({ chromosome: 'chr1', position: 5 });
+    const preview = await manager.previewQueue();
+    expect(preview.data.getFeatures('chr1')).toEqual(b.currentAnnotations.chr1);
+    expect(b.currentAnnotations.chr1.at(-1).name).toBe('label_copy_2');
+    await manager.executeAllActionsInternal({ saveFile: '/tmp/copy-labels.gbk' });
+    expect(lastExport.chr1.features).toEqual(b.currentAnnotations.chr1);
+  });
+
   it('clips copied features to the selected region before pasting annotations', async () => {
     const { manager } = createManager('AACCGGTT', [
       { type: 'gene', name: 'partial_left', start: 2, end: 5, strand: '+' },
@@ -830,11 +880,85 @@ describe('Edit Queue regression coverage', () => {
     genomeBrowser.loadedGenomeSourceSha256 = 'source-B';
     genomeBrowser.currentSequence = { chr1: 'TGCA' };
 
+    expect((await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 1 })).success).toBe(false);
     const result = await manager.executeAllActionsInternal({ saveFile: '/tmp/wrong-source.gbk' });
 
     expect(result.success).toBe(false);
     expect(result.message).toContain('another genome');
     expect(manager.actions).toHaveLength(1);
+    expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('keeps the journal undoable when conversion fails during refresh', () => {
+    const { genomeBrowser: b, manager } = createManager('ACGT');
+    b.currentChromosome = 'chr1';
+    b.actionManager = manager;
+    b.sourceFeatures = { chr1: {} };
+    const session = b.directEditSession = new window.DirectSequenceEditSession(b);
+    session.setEditMode(true);
+    session.applyOperation({ type: 'insert', position: 1, sequence: 'C' }, { immediateRender: true });
+    b.clearSequenceSelection = vi.fn().mockImplementationOnce(() => {
+      throw new Error('Interrupted');
+    });
+    expect(session.convertToActionQueue().success).toBe(false);
+    expect(manager.actions).toHaveLength(0);
+    expect(b.currentSequence.chr1).toBe('CACGT');
+    expect(session.undo()).toBe(true);
+    expect(b.currentSequence.chr1).toBe('ACGT');
+  });
+
+  it('preserves origin-spanning edits and circular topology through conversion and preview', async () => {
+    const { genomeBrowser: b, manager } = createManager('ACGTACGT', [{ type: 'misc_feature', start: 4, end: 5 }]);
+    b.currentChromosome = 'chr1';
+    b.actionManager = manager;
+    b.sourceFeatures = { chr1: { topology: 'circular' } };
+    manager.showActionList = vi.fn();
+    const session = b.directEditSession = new window.DirectSequenceEditSession(b);
+    session.setEditMode(true);
+    session.applyOperation({ type: 'delete', start: 8, end: 2, wrapsOrigin: true }, { immediateRender: true });
+    const expected = { sequence: b.currentSequence.chr1, features: b.currentAnnotations.chr1 };
+    expect(session.convertToActionQueue().success).toBe(true);
+    const preview = await manager.previewQueue();
+    expect(preview.data.getSequence('chr1')).toBe(expected.sequence);
+    expect(preview.data.getFeatures('chr1')).toEqual(expected.features);
+    expect((await manager.executeAllActionsInternal({ saveFile: '/tmp/circular-edit.gbk' })).success).toBe(true);
+    expect(lastExport.chr1).toEqual(expected);
+    expect(b.sourceFeatures.chr1.topology).toBe('circular');
+    expect(b.currentSequence.chr1).toBe('ACGTACGT');
+  });
+
+  it('round-trips coalesced edits without losing unrelated annotations', async () => {
+    const { genomeBrowser: b, manager } = createManager('ACGTACGT', [{ type: 'misc_feature', start: 4, end: 5 }]);
+    b.currentChromosome = 'chr1';
+    b.actionManager = manager;
+    b.sourceFeatures = { chr1: {} };
+    manager.showActionList = vi.fn();
+    const session = b.directEditSession = new window.DirectSequenceEditSession(b);
+    session.setEditMode(true);
+    const insert = position => session.applyOperation({ type: 'insert', position, sequence: 'A' },
+      { immediateRender: true, coalesceKey: 'type' });
+    insert(1);
+    insert(2);
+    session.undo();
+    session.redo();
+    const sequence = b.currentSequence.chr1;
+    const features = b.currentAnnotations.chr1;
+    expect(session.convertToActionQueue().success).toBe(true);
+    expect(manager.actions[0].metadata.operations).toHaveLength(2);
+    expect(b.currentSequence.chr1).toBe('ACGTACGT');
+    expect((await manager.executeAllActionsInternal({ saveFile: '/tmp/mock.gbk' })).success).toBe(true);
+    expect(lastExport.chr1).toEqual({ sequence, features });
+    expect(features[0].start).toBe(6);
+  });
+
+  it('rejects an in-place change to the reviewed record map', async () => {
+    const { manager, genomeBrowser } = createManager('ACGT');
+    await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 1 });
+    manager.showConflictResolutionDialog = async () => {
+      genomeBrowser.currentSequence.chr1 = 'TCGT';
+      return true;
+    };
+    expect((await manager.executeAllActionsInternal({ saveFile: '/tmp/mock.gbk' })).success).toBe(false);
     expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
   });
 

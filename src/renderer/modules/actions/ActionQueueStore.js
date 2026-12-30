@@ -9,7 +9,7 @@ class ActionQueueStore {
 
   static document(manager) {
     return {
-      version: '2.0',
+      version: manager.actions.some(a => a.metadata?.operations) ? '3.0' : '2.0',
       source: manager.getCurrentGenomeSource(),
       revision: window.ActionReview.revision(manager),
       timestamp: new Date().toISOString(),
@@ -65,7 +65,7 @@ class ActionQueueStore {
     const fail = () => {
       throw new Error(t('Invalid queue document'));
     };
-    if (!['1.0', '2.0'].includes(data?.version) || !Array.isArray(data.actions) || !data.actions.length) fail();
+    if (!['1.0', '2.0', '3.0'].includes(data?.version) || !Array.isArray(data.actions) || !data.actions.length) fail();
     const source = manager.getCurrentGenomeSource();
     if (data.source && source !== data.source) throw new Error(t('Source mismatch'));
     const key = a => JSON.stringify([a.type, a.target, a.metadata]);
@@ -95,6 +95,8 @@ class ActionQueueStore {
 
   static restore(manager, data) {
     const t = window.ActionReview.text;
+    const conflict = manager.queueWriteConflict?.();
+    if (conflict) throw new Error(conflict);
     const { duplicates, unbound } = this.inspect(manager, data);
     const preview = [
       t('Append to queue?') + ' ' + data.actions.length,
@@ -109,6 +111,7 @@ class ActionQueueStore {
       genomeSource: manager.getCurrentGenomeSource(),
       origin: 'imported',
     }));
+    manager.validateQueueGroups?.([...manager.actions, ...rows]);
     manager.actions.push(...rows);
     manager.updateActionListUI();
     manager.updateStats();

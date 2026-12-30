@@ -125,6 +125,13 @@ class GenBankExporter {
     // SOURCE and ORGANISM lines
     content += this.generateSource(sourceFeatures, originalAnnotations);
 
+    // Retain the link when saving a standalone product under a permanent name.
+    const productId = this.genomeBrowser.molecularProductId;
+    if (!executionId && /^cst_[a-z0-9_]+$/i.test(productId || '') &&
+        Object.keys(this.genomeBrowser.currentSequence || {}).length === 1) {
+      content += `COMMENT     CodeXomics product ${productId}\n`;
+    }
+
     // FEATURES section
     content += this.generateFeatures(chromosome, sequence, features, sourceFeatures, options);
 

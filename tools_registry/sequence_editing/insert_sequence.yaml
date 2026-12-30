@@ -1,6 +1,6 @@
 name: insert_sequence
 version: 1.1.0
-description: Queue insertion of a DNA sequence at a specified position as a sequence-editing Action. Set reverse_complement=true to reverse-complement the provided sequence before it is inserted. This is not a checklist Task. Call execute_actions(auto_save=true) to apply queued sequence-editing Actions.
+description: Queue insertion of a DNA sequence at a specified position as a sequence-editing Action. Set reverse_complement=true to reverse-complement the provided sequence before it is inserted. This is not a checklist Task. Call execute_actions(auto_save=true) to request human approval and export the entire queue to a separate file.
 category: sequence_editing
 keywords:
   - insert
