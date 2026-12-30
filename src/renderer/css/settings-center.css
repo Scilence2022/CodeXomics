@@ -969,8 +969,18 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
   overflow-wrap: anywhere;
 }
 
+@keyframes settings-center-loading-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .settings-center-host[aria-busy='true'] > .settings-center-loading {
   display: block !important;
+  animation: settings-center-loading-in 0.12s ease 0.15s both;
 }
 
 .settings-center-sr-only {
@@ -1342,10 +1352,18 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
     animation: none;
     outline: 2px solid var(--primary-color);
   }
+
+  .settings-center-host[aria-busy='true'] > .settings-center-loading {
+    animation: none;
+  }
 }
 
 .no-animations .settings-center-flash {
   outline: 2px solid var(--primary-color);
+}
+
+.no-animations .settings-center-host[aria-busy='true'] > .settings-center-loading {
+  animation: none;
 }
 
 #toolbar-tab .toolbar-options,
@@ -1756,7 +1774,11 @@ body.hide-chat-examples #welcomeCardsGrid {
   flex-wrap: wrap;
 }
 
-body.settings-document #settingsCenterModal > .settings-center-window {
+:is(html, body).settings-document #settingsCenterModal {
+  background: var(--bg-primary);
+}
+
+:is(html, body).settings-document #settingsCenterModal > .settings-center-window {
   width: 100vw !important;
   height: 100vh !important;
   max-width: none !important;
@@ -1766,9 +1788,10 @@ body.settings-document #settingsCenterModal > .settings-center-window {
   border: none;
   border-radius: 0;
   box-shadow: none;
+  transition: none;
 }
-body.settings-document .settings-center-reset-position,
-body.settings-document #settingsCenterModal > .settings-center-window > .resize-handle {
+:is(html, body).settings-document .settings-center-reset-position,
+:is(html, body).settings-document #settingsCenterModal > .settings-center-window > .resize-handle {
   display: none !important;
 }
 .sidebar-preferences label,
@@ -1824,11 +1847,11 @@ body.settings-document #settingsCenterModal > .settings-center-window > .resize-
 .settings-confirm button { margin: 16px 8px 0 0; }
 
 #settingsPlacement[hidden],
-body.settings-document #app {
+:is(html, body).settings-document #app {
   display: none !important;
 }
-body.settings-document .settings-center-close { font-size: 24px; }
-body.settings-document .settings-center-titlebar { cursor: default; }
+:is(html, body).settings-document .settings-center-close { font-size: 24px; }
+:is(html, body).settings-document .settings-center-titlebar { cursor: default; }
 
 /* ------------------------------------------------------------ AI Search */
 

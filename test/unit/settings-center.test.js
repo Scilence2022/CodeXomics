@@ -1035,3 +1035,102 @@ describe('AI Search settings panel', () => {
     }
   });
 });
+
+describe('Settings document flicker prevention', () => {
+  afterEach(() => {
+    if (center) center.documentMode = false;
+    delete window.electronAPI;
+    delete window.ipcRenderer;
+    delete window.i18nManager;
+    document.documentElement.classList.remove('settings-document');
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('marks html.settings-document synchronously in index.html head and hides #app in CSS', () => {
+    const headHtml = parsedIndex.head.innerHTML;
+    expect(headHtml).toContain("new URLSearchParams(window.location.search).has('settingsDocument')");
+    expect(headHtml).toContain("document.documentElement.classList.add('settings-document')");
+
+    const css = fs.readFileSync(path.join(process.cwd(), 'src/renderer/css/settings-center.css'), 'utf8');
+    expect(css).toContain(':is(html, body).settings-document #app');
+    expect(css).toContain(':is(html, body).settings-document #settingsCenterModal');
+    expect(css).toContain('transition: none;');
+  });
+
+  it('waits for initial pane load and i18n before signalling settingsDocument ready', async () => {
+    window.history.replaceState({}, '', '/?settingsDocument=1');
+    const calls = [];
+    let eventHandler = null;
+    window.electronAPI = {
+      settingsDocument: vi.fn(async (action, payload) => {
+        calls.push([action, payload]);
+        return true;
+      }),
+    };
+    window.ipcRenderer = {
+      on: vi.fn((channel, handler) => {
+        if (channel === 'settings-document:event') eventHandler = handler;
+      }),
+    };
+
+    let resolveI18n;
+    let resolveGeneral;
+    window.i18nManager = {
+      init: vi.fn(() => new Promise(resolve => {resolveI18n = resolve;})),
+      t: (_key, opts) => opts?.defaultValue || '',
+      updateDOM: vi.fn(),
+    };
+    window.genomeBrowser = {
+      configManager: { saveConfig: vi.fn(async () => ({ success: true })) },
+      settingsReady: Promise.resolve(),
+      chatManager: { chatSettingsReady: Promise.resolve() },
+      showGeneralSettingsModal: vi.fn(() => new Promise(resolve => {resolveGeneral = resolve;})),
+    };
+
+    const app = document.createElement('div');
+    app.id = 'app';
+    document.body.innerHTML = [
+      app.outerHTML,
+      parsedIndex.getElementById('settingsCenterModal').outerHTML,
+      ...STATIC_MODALS.map(id => parsedIndex.getElementById(id).outerHTML),
+    ].join('\n');
+    center = new SettingsCenter().init();
+
+    expect(document.documentElement.classList.contains('settings-document')).toBe(true);
+    expect(eventHandler).toBeTypeOf('function');
+
+    eventHandler({}, 'open', { paneId: 'general.appearance', target: 1 });
+    await flush();
+    expect(calls.some(([action]) => action === 'ready')).toBe(false);
+
+    resolveI18n();
+    await flush();
+    expect(window.genomeBrowser.showGeneralSettingsModal).toHaveBeenCalledTimes(1);
+    expect(calls.some(([action]) => action === 'ready')).toBe(false);
+
+    resolveGeneral();
+    await center.documentQueue;
+    expect(calls.filter(([action]) => action === 'ready')).toHaveLength(1);
+  });
+
+  it('defers doc.focus() until settingsDocument finishes loading and signals ready', () => {
+    const managerSource = fs.readFileSync(
+      path.join(process.cwd(), 'src/main/workspace-host-manager.js'),
+      'utf8'
+    );
+    const fnStart = managerSource.indexOf('async function openSettingsDocument');
+    const fnEnd = managerSource.indexOf('\nfunction getToolDocuments', fnStart);
+    const body = managerSource.slice(fnStart, fnEnd);
+
+    const loadingAwait = body.indexOf('await doc.loading;');
+    const readyAwait = body.indexOf('await doc.readyPromise;');
+    const focusCall = body.indexOf('doc.focus();', loadingAwait);
+    expect(loadingAwait).toBeGreaterThan(-1);
+    expect(readyAwait).toBeGreaterThan(loadingAwait);
+    expect(focusCall).toBeGreaterThan(readyAwait);
+
+    const ipcSource = readIpcSource();
+    expect(ipcSource).toContain("case 'ready':");
+    expect(ipcSource).toContain('doc.markReady?.();');
+  });
+});

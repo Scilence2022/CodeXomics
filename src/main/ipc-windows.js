@@ -247,6 +247,9 @@ function registerWindowsIpcHandlers({
     const doc = workspaceHostManager.settingsForSender(event.sender);
     if (!doc) return false;
     switch (action) {
+      case 'ready':
+        doc.markReady?.();
+        return true;
       case 'pane':
         doc.currentPane = payload;
         if (!doc.source.isDestroyed()) doc.source.webContents.send('settings-document:event', 'host', payload);
