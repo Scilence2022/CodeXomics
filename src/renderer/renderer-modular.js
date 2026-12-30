@@ -749,7 +749,6 @@ class GenomeBrowser {
 
     // Initialize MCP server status check
     this.initializeMCPServerStatus();
-
   }
 
   /**

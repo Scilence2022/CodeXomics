@@ -739,7 +739,11 @@ class SequenceDirectEditorController {
           this.browser.showNotification?.(this._t('Selection changed. Try again.'), 'warning');
           return;
         }
-        try { item.action?.(); } catch (error) { this.browser.showNotification?.(error.message, 'error'); }
+        try {
+          item.action?.();
+        } catch (error) {
+          this.browser.showNotification?.(error.message, 'error');
+        }
       });
       menu.append(btn);
     }

@@ -78,7 +78,11 @@ class ActionQueueView {
       }
     };
     step.onchange = update;
-    dialog.onclose = () => { version++; cache.clear(); dialog.remove(); };
+    dialog.onclose = () => {
+      version++;
+      cache.clear();
+      dialog.remove();
+    };
     document.body.append(dialog);
     dialog.showModal();
     void update();

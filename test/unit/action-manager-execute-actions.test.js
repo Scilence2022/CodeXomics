@@ -147,7 +147,11 @@ describe('ActionManager execute_actions sequencing', () => {
   it('previews a large record without touching reference tracks and cancels stale work', async () => {
     const original = 'ACGT'.repeat(1250000);
     const { genomeBrowser: b, manager } = createManager(original);
-    Object.defineProperty(b, 'currentReads', { get() { throw new Error('Reference tracks must stay out of preview'); } });
+    Object.defineProperty(b, 'currentReads', {
+      get() {
+        throw new Error('Reference tracks must stay out of preview');
+      },
+    });
     for (let position = 1; position <= 16; position++) {
       await manager.functionInsertSequence({ chromosome: 'chr1', position, sequence: 'T' });
     }
@@ -893,7 +897,9 @@ describe('Edit Queue regression coverage', () => {
     const session = b.directEditSession = new window.DirectSequenceEditSession(b);
     session.setEditMode(true);
     session.applyOperation({ type: 'insert', position: 1, sequence: 'C' }, { immediateRender: true });
-    b.clearSequenceSelection = vi.fn().mockImplementationOnce(() => { throw new Error('Interrupted'); });
+    b.clearSequenceSelection = vi.fn().mockImplementationOnce(() => {
+      throw new Error('Interrupted');
+    });
     expect(session.convertToActionQueue().success).toBe(false);
     expect(manager.actions).toHaveLength(0);
     expect(b.currentSequence.chr1).toBe('CACGT');
