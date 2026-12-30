@@ -23,6 +23,7 @@ function registerFilesIpcHandlers({
   withFileWriteLock,
   writeFileAtomically,
   FILE_LOAD_TOOLS,
+  isRegisteredGenomeSender,
 }) {
   const caches = new WeakMap();
   ipcMain.handle('configure-genome-cache', (event, megabytes, clear) => {
@@ -209,6 +210,150 @@ function registerFilesIpcHandlers({
       });
     } catch (error) {
       console.error('Error writing file:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Two-step confirmed in-place genome/plasmid overwrite.
+  // Never bypasses write-file's sourceGenomePath guard; requires a registered
+  // genome renderer sender, matching SHA-256 fingerprint, native dialog approval,
+  // and writes a .bak backup atomically before replacing the original file.
+  ipcMain.handle('overwrite-genome-file', async (event, payload = {}) => {
+    try {
+      if (typeof isRegisteredGenomeSender === 'function' && !isRegisteredGenomeSender(event)) {
+        return {
+          success: false,
+          errorCode: 'UNAUTHORIZED',
+          error: 'Unauthorized sender for genome overwrite',
+        };
+      }
+
+      const { filePath, content, expectedSourceSha256 = null, summary = '' } = payload || {};
+      if (typeof filePath !== 'string' || !filePath.trim()) {
+        return { success: false, errorCode: 'INVALID_PATH', error: 'filePath is required' };
+      }
+      if (typeof content !== 'string' || !content.length) {
+        return { success: false, errorCode: 'EMPTY_CONTENT', error: 'Non-empty sequence file content is required' };
+      }
+      if (/\.gz$/i.test(filePath.trim())) {
+        return {
+          success: false,
+          errorCode: 'COMPRESSED_FILE',
+          error: 'Compressed .gz files cannot be overwritten in place. Use Save Copy instead.',
+        };
+      }
+
+      const access = {
+        operation: 'write genome file',
+        capability: FILE_CAPABILITIES.WRITE,
+        mustExist: true,
+        resolvePhysical: true,
+      };
+      const destination = assertAllowedFileAccess(app, filePath, access);
+      const requestedPath = path.resolve(filePath);
+      const validateTarget = () => {
+        if (assertAllowedFileAccess(app, requestedPath, access) !== destination) {
+          throw new Error('The overwrite destination changed before saving');
+        }
+      };
+
+      const initialStat = await fs.promises.stat(destination);
+      if (!initialStat.isFile()) {
+        return { success: false, errorCode: 'NOT_A_FILE', error: 'The overwrite target is not a regular file' };
+      }
+      await fs.promises.access(destination, fs.constants.W_OK);
+
+      if (expectedSourceSha256) {
+        const currentIdentity = await readGenomeSource(destination, { includeText: false });
+        if (currentIdentity.sha256 !== expectedSourceSha256) {
+          return {
+            success: false,
+            errorCode: 'SOURCE_CHANGED',
+            error: 'The file changed on disk since it was loaded. Use Save Copy to avoid overwriting external changes.',
+          };
+        }
+      }
+
+      const parentWindow =
+        BrowserWindow.fromWebContents(event.sender) || workspaceHostManager.getNativeWindow(getMainGenomeTarget());
+      const requestedBackupPath = `${requestedPath}.bak`;
+      const backupAccess = {
+        operation: 'write genome backup',
+        capability: FILE_CAPABILITIES.WRITE,
+        resolvePhysical: true,
+      };
+      const backupPath = assertAllowedFileAccess(app, requestedBackupPath, backupAccess);
+      const detailLines = [
+        requestedPath,
+        '',
+        `A backup copy will be written to:\n${backupPath}`,
+      ];
+      if (typeof summary === 'string' && summary.trim()) {
+        detailLines.push('', summary.trim());
+      }
+      const confirmResult = await dialog.showMessageBox(parentWindow, {
+        type: 'warning',
+        buttons: ['Cancel', 'Overwrite Original File'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+        title: 'Confirm Overwriting Original File',
+        message: `Overwrite "${path.basename(requestedPath)}"?`,
+        detail: detailLines.join('\n'),
+      });
+      if (!confirmResult || confirmResult.response !== 1) {
+        return { success: false, canceled: true };
+      }
+
+      return await withFileWriteLock(destination, async () => {
+        validateTarget();
+        const previous = await fs.promises.stat(destination);
+        if (!previous.isFile()) {
+          throw new Error('The overwrite target is not a regular file');
+        }
+        await fs.promises.access(destination, fs.constants.W_OK);
+        if (expectedSourceSha256) {
+          const verifiedIdentity = await readGenomeSource(destination, { includeText: false });
+          if (verifiedIdentity.sha256 !== expectedSourceSha256) {
+            return {
+              success: false,
+              errorCode: 'SOURCE_CHANGED',
+              error:
+                'The file changed on disk since it was loaded. Use Save Copy to avoid overwriting external changes.',
+            };
+          }
+        }
+
+        const originalBuffer = await fs.promises.readFile(destination);
+        if (assertAllowedFileAccess(app, requestedBackupPath, backupAccess) !== backupPath) {
+          throw new Error('The backup destination changed before saving');
+        }
+        await writeFileAtomically(backupPath, async handle => {
+          await handle.writeFile(originalBuffer);
+        }, undefined, {
+          mode: previous.mode & 0o777,
+        });
+
+        await writeFileAtomically(destination, content, undefined, {
+          mode: previous.mode & 0o777,
+          validateTarget,
+        });
+
+        caches.get(event.sender)?.remove(JSON.stringify([destination, false]));
+        const updatedIdentity = await readGenomeSource(destination, { includeText: false });
+        const { size } = await fs.promises.stat(destination);
+
+        return {
+          success: true,
+          filePath: requestedPath,
+          backupPath,
+          sourceSha256: updatedIdentity.sha256,
+          genomeId: updatedIdentity.genomeId,
+          fileSize: size,
+        };
+      });
+    } catch (error) {
+      console.error('Error overwriting genome file:', error);
       return { success: false, error: error.message };
     }
   });

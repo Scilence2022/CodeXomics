@@ -756,6 +756,7 @@ function registerIpcHandlers(deps) {
     withFileWriteLock,
     writeFileAtomically,
     FILE_LOAD_TOOLS,
+    isRegisteredGenomeSender,
   });
   registerScreenshotsIpcHandlers({
     ipcMain,

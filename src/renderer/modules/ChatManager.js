@@ -3818,6 +3818,9 @@ class ChatManager {
 
       // Enhanced: Add open views information
       openViews: this.getOpenViewsInfo(),
+      ...(this.app.directEditSession && {
+        directEdit: this.app.directEditSession.getStatusSummary(this.app.currentChromosome),
+      }),
     };
 
     console.log('ChatManager getCurrentState - final state:', state);
