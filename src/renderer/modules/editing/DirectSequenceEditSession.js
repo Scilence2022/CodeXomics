@@ -1,0 +1,1035 @@
+'use strict';
+/* global SequenceEditEngine */
+
+/**
+ * Manages in-memory direct sequence editing sessions across both Plasmid View
+ * and Linear Genome View. Keeps source files untouched unless the user explicitly
+ * completes the two-step confirmed Save Overwrite flow.
+ */
+class DirectSequenceEditSession {
+  static MAX_DIRECT_EDIT_LENGTH = 100_000;
+  static MAX_UNDO_STEPS = 100;
+  static COALESCE_WINDOW_MS = 500;
+  static RENDER_DEBOUNCE_MS = 140;
+
+  static getEngine() {
+    if (typeof SequenceEditEngine !== 'undefined') return SequenceEditEngine;
+    if (typeof window !== 'undefined' && window.SequenceEditEngine) return window.SequenceEditEngine;
+    if (typeof require === 'function') return require('./SequenceEditEngine');
+    throw new Error('SequenceEditEngine is not loaded');
+  }
+
+  constructor(genomeBrowser) {
+    this.browser = genomeBrowser;
+    this.records = new Map();
+    this.editMode = false;
+    this.typingMode = 'insert'; // 'insert' | 'overwrite'
+    this.showDiffOverlay = true;
+    this.allowIupac = false;
+    this.richClipboard = null;
+    this.listeners = new Set();
+    this._renderTimer = null;
+    this._pendingRenderChromosome = null;
+  }
+
+  _t(text, values) {
+    if (typeof window !== 'undefined' && window.i18nManager?.copy) {
+      return window.i18nManager.copy(text, values);
+    }
+    if (!values) return text;
+    return text.replace(/\{\{(\w+)\}\}/g, (_, k) => (values[k] !== undefined ? String(values[k]) : ''));
+  }
+
+  subscribe(listener) {
+    if (typeof listener !== 'function') return () => {};
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  notifyListeners(event = {}) {
+    for (const listener of this.listeners) {
+      try {
+        listener(event, this);
+      } catch (error) {
+        console.error('DirectSequenceEditSession listener error:', error);
+      }
+    }
+  }
+
+  getRecordKey(chromosome = this.browser?.currentChromosome) {
+    const loadId = this.browser?.genomeLoadId || 'session';
+    return `${loadId}::${chromosome || ''}`;
+  }
+
+  getRecord(chromosome = this.browser?.currentChromosome) {
+    if (!chromosome) return null;
+    return this.records.get(this.getRecordKey(chromosome)) || null;
+  }
+
+  ensureRecord(chromosome = this.browser?.currentChromosome) {
+    if (!chromosome) return null;
+    const key = this.getRecordKey(chromosome);
+    let rec = this.records.get(key);
+    if (!rec) {
+      const Engine = DirectSequenceEditSession.getEngine();
+      const seq = this.browser?.currentSequence?.[chromosome] || '';
+      const annotations = this.browser?.currentAnnotations?.[chromosome] || [];
+      const sourceFeatures = this.browser?.sourceFeatures?.[chromosome] || {};
+      rec = {
+        chromosome,
+        key,
+        baseSequence: seq,
+        baseAnnotations: Engine.cloneFeatures(annotations),
+        baseSourceFeatures: Engine.cloneSourceFeatures(sourceFeatures),
+        baseLength: seq.length,
+        baseSha256: this.browser?.loadedGenomeSourceSha256 || null,
+        undoStack: [],
+        redoStack: [],
+        diffSpans: [],
+        editCount: 0,
+        lastEditTimestamp: 0,
+        lastCoalesceKey: null,
+      };
+      this.records.set(key, rec);
+    }
+    return rec;
+  }
+
+  isCircular(chromosome = this.browser?.currentChromosome) {
+    return Boolean(this.browser?.sourceFeatures?.[chromosome]?.topology === 'circular');
+  }
+
+  getExternalReferenceTracks(chromosome = this.browser?.currentChromosome) {
+    const browser = this.browser;
+    const types = [];
+    if (browser?.currentReads?.[chromosome]?.length > 0 || browser?.readsManager?.bamReader) {
+      types.push('Reads');
+    }
+    if (browser?.currentVariants?.[chromosome]?.length > 0) {
+      types.push('Variants');
+    }
+    if (browser?.currentWIGTracks && Object.keys(browser.currentWIGTracks).length > 0) {
+      types.push('WIG');
+    }
+    if (browser?.blastManager?.results?.length > 0) {
+      types.push('BLAST');
+    }
+    return { hasAny: types.length > 0, types };
+  }
+
+  canDirectEdit(chromosome = this.browser?.currentChromosome) {
+    const seq = chromosome ? this.browser?.currentSequence?.[chromosome] : null;
+    if (typeof seq !== 'string' || seq.length === 0) {
+      return {
+        allowed: false,
+        reason: 'no_sequence',
+        length: 0,
+        maxLength: DirectSequenceEditSession.MAX_DIRECT_EDIT_LENGTH,
+        isCircular: false,
+        hasReferenceTracks: false,
+      };
+    }
+    const maxLength = DirectSequenceEditSession.MAX_DIRECT_EDIT_LENGTH;
+    const isCircular = this.isCircular(chromosome);
+    const refTracks = this.getExternalReferenceTracks(chromosome);
+    if (seq.length > maxLength) {
+      return {
+        allowed: false,
+        reason: 'exceeds_max_length',
+        length: seq.length,
+        maxLength,
+        isCircular,
+        hasReferenceTracks: refTracks.hasAny,
+        referenceTrackTypes: refTracks.types,
+      };
+    }
+    return {
+      allowed: true,
+      reason: null,
+      length: seq.length,
+      maxLength,
+      isCircular,
+      hasReferenceTracks: refTracks.hasAny,
+      referenceTrackTypes: refTracks.types,
+    };
+  }
+
+  isEditModeActive() {
+    if (!this.editMode) return false;
+    return this.canDirectEdit(this.browser?.currentChromosome).allowed;
+  }
+
+  getCursorMode() {
+    return this.isEditModeActive() ? this.typingMode : 'insert';
+  }
+
+  isDirty(chromosome = this.browser?.currentChromosome) {
+    const rec = this.getRecord(chromosome);
+    if (!rec) return false;
+    const currentSeq = this.browser?.currentSequence?.[chromosome];
+    return rec.undoStack.length > 0 && currentSeq !== rec.baseSequence;
+  }
+
+  hasAnyUnsavedEdits() {
+    for (const rec of this.records.values()) {
+      if (rec.undoStack.length > 0) {
+        const currentSeq = this.browser?.currentSequence?.[rec.chromosome];
+        if (typeof currentSeq === 'string' && currentSeq !== rec.baseSequence) return true;
+      }
+    }
+    return false;
+  }
+
+  getDiffSpans(chromosome = this.browser?.currentChromosome) {
+    if (!this.showDiffOverlay) return [];
+    const rec = this.getRecord(chromosome);
+    if (!rec || !this.isDirty(chromosome)) return [];
+    return rec.diffSpans;
+  }
+
+  getDiffRenderKey(chromosome = this.browser?.currentChromosome) {
+    if (!this.showDiffOverlay) return '';
+    const rec = this.getRecord(chromosome);
+    if (!rec || !this.isDirty(chromosome) || !rec.diffSpans.length) return '';
+    return rec.diffSpans.map(s => `${s.kind}:${s.start1}-${s.end1}`).join('|');
+  }
+
+  getStatusSummary(chromosome = this.browser?.currentChromosome) {
+    const eligibility = this.canDirectEdit(chromosome);
+    const rec = this.getRecord(chromosome);
+    const currentSeq = chromosome ? this.browser?.currentSequence?.[chromosome] || '' : '';
+    const dirty = this.isDirty(chromosome);
+    const lengthDelta = dirty && rec ? currentSeq.length - rec.baseLength : 0;
+    return {
+      available: eligibility.allowed,
+      unavailableReason: eligibility.reason,
+      active: this.editMode && eligibility.allowed,
+      dirty,
+      editCount: rec?.editCount || 0,
+      undoCount: rec?.undoStack.length || 0,
+      redoCount: rec?.redoStack.length || 0,
+      lengthDelta,
+      baseLength: rec?.baseLength ?? currentSeq.length,
+      currentLength: currentSeq.length,
+      typingMode: this.typingMode,
+      showDiffOverlay: this.showDiffOverlay,
+      isCircular: eligibility.isCircular,
+      hasReferenceTracks: eligibility.hasReferenceTracks,
+      referenceTrackTypes: eligibility.referenceTrackTypes || [],
+    };
+  }
+
+  _getPendingQueueActionsForChromosome(chromosome) {
+    const am = this.browser?.actionManager;
+    if (!am || !Array.isArray(am.actions) || !chromosome) return [];
+    const genomeSource = am.getCurrentGenomeSource?.();
+    return am.actions.filter(action => {
+      if (action.status !== 'pending' && action.status !== am.STATUS?.PENDING) return false;
+      if (action.genomeSource && genomeSource && action.genomeSource !== genomeSource) return false;
+      const coords = am.getActionCoordinates?.(action);
+      return coords?.chromosome === chromosome;
+    });
+  }
+
+  setEditMode(enabled, { interactive = true } = {}) {
+    const browser = this.browser;
+    const chromosome = browser?.currentChromosome;
+    if (!enabled) {
+      this.editMode = false;
+      browser?.sequenceUtils?.renderCursor?.();
+      this.notifyListeners({ type: 'edit-mode', enabled: false });
+      return false;
+    }
+
+    const check = this.canDirectEdit(chromosome);
+    if (!check.allowed) {
+      if (interactive) {
+        const msg =
+          check.reason === 'exceeds_max_length'
+            ? this._t(
+                'Direct editing is limited to sequences up to {{max}} bp. Use the Sequence Editing queue for large genomes.',
+                { max: check.maxLength.toLocaleString() }
+              )
+            : this._t('Load a sequence before enabling direct editing.');
+        browser?.showNotification?.(msg, 'info');
+      }
+      return false;
+    }
+
+    const pendingQueue = this._getPendingQueueActionsForChromosome(chromosome);
+    if (pendingQueue.length > 0 && interactive) {
+      const ok =
+        typeof confirm === 'function'
+          ? confirm(
+              this._t(
+                'There are {{count}} pending Edit Queue action(s) for "{{chr}}". Clear those pending actions and start direct editing?',
+                { count: pendingQueue.length, chr: chromosome }
+              )
+            )
+          : false;
+      if (!ok) return false;
+      const pendingSet = new Set(pendingQueue);
+      browser.actionManager.actions = browser.actionManager.actions.filter(a => !pendingSet.has(a));
+      browser.actionManager.updateActionListUI?.();
+      browser.actionManager.updateStats?.();
+      browser.actionManager.notifyActionsTrackUpdate?.();
+    }
+
+    this.ensureRecord(chromosome);
+    this.editMode = true;
+
+    if (check.hasReferenceTracks && interactive) {
+      browser?.showNotification?.(
+        this._t(
+          'External reference-aligned tracks ({{tracks}}) are loaded. Edits will not modify original track files.',
+          { tracks: check.referenceTrackTypes.join(', ') }
+        ),
+        'info'
+      );
+    }
+
+    browser?.sequenceUtils?.renderCursor?.();
+    this.notifyListeners({ type: 'edit-mode', enabled: true });
+    return true;
+  }
+
+  setTypingMode(mode) {
+    const next = mode === 'overwrite' ? 'overwrite' : 'insert';
+    if (this.typingMode === next) return next;
+    this.typingMode = next;
+    this.browser?.sequenceUtils?.renderCursor?.();
+    this.notifyListeners({ type: 'typing-mode', mode: next });
+    return next;
+  }
+
+  toggleTypingMode() {
+    return this.setTypingMode(this.typingMode === 'insert' ? 'overwrite' : 'insert');
+  }
+
+  setShowDiffOverlay(show) {
+    const next = Boolean(show);
+    if (this.showDiffOverlay === next) return next;
+    this.showDiffOverlay = next;
+    const chr = this.browser?.currentChromosome;
+    const seq = chr ? this.browser?.currentSequence?.[chr] : null;
+    this.browser?.sequenceUtils?.clearRenderCache?.();
+    if (chr && typeof seq === 'string') {
+      this._refreshSequencePanelNow(chr, seq);
+    }
+    this.browser?.plasmidView?.renderUnsavedDiffOverlay?.();
+    this.notifyListeners({ type: 'diff-toggle', show: next });
+    return next;
+  }
+
+  _createExporter() {
+    const browser = this.browser;
+    const ExporterClass =
+      browser?.exportManager?.getGenBankExporter?.() || DirectSequenceEditSession.getEngine().getGenBankExporterClass();
+    return ExporterClass ? new ExporterClass(browser) : null;
+  }
+
+  _cloneSelection(selection) {
+    if (!selection) return null;
+    return JSON.parse(JSON.stringify(selection));
+  }
+
+  applyOperation(
+    operation,
+    {
+      chromosome = this.browser?.currentChromosome,
+      cursorBefore = null,
+      selectionBefore = null,
+      cursorAfter = null,
+      selectionAfter = null,
+      coalesceKey = null,
+      immediateRender = false,
+      allowIupac = this.allowIupac,
+    } = {}
+  ) {
+    const check = this.canDirectEdit(chromosome);
+    if (!check.allowed) {
+      throw new Error(
+        check.reason === 'exceeds_max_length'
+          ? `Sequence exceeds direct editing limit (${check.maxLength.toLocaleString()} bp).`
+          : 'No editable sequence loaded.'
+      );
+    }
+
+    const Engine = DirectSequenceEditSession.getEngine();
+    const rec = this.ensureRecord(chromosome);
+    const currentSeq = this.browser.currentSequence[chromosome];
+    const currentAnnotations = this.browser.currentAnnotations?.[chromosome] || [];
+    const currentSourceFeatures = this.browser.sourceFeatures?.[chromosome] || {};
+    const circular = this.isCircular(chromosome);
+    const exporter = this._createExporter();
+
+    const effectiveCursorBefore =
+      cursorBefore !== null ? cursorBefore : (this.browser.sequenceUtils?.getCursorPosition?.() ?? -1);
+    const effectiveSelectionBefore =
+      selectionBefore !== null ? this._cloneSelection(selectionBefore) : this._cloneSelection(this.browser.currentSequenceSelection);
+
+    const beforeAnnotationsCopy = Engine.cloneFeatures(currentAnnotations);
+    const beforeSourceCopy = Engine.cloneSourceFeatures(currentSourceFeatures);
+    const beforeDiffSpans = rec.diffSpans.map(s => ({ ...s }));
+
+    const normalizedOp = {
+      ...operation,
+      allowIupac: operation.allowIupac !== undefined ? operation.allowIupac : allowIupac,
+    };
+
+    const result = Engine.applyEdit(
+      {
+        chromosome,
+        sequence: currentSeq,
+        features: currentAnnotations,
+        sourceFeatures: currentSourceFeatures,
+        circular,
+      },
+      normalizedOp,
+      { exporter }
+    );
+
+    const afterDiffSpans = Engine.transformDiffSpans(rec.diffSpans, result.diffOp, result.sequence.length);
+    const now = Date.now();
+    const canCoalesce =
+      Boolean(coalesceKey) &&
+      rec.undoStack.length > 0 &&
+      rec.lastCoalesceKey === coalesceKey &&
+      now - rec.lastEditTimestamp <= DirectSequenceEditSession.COALESCE_WINDOW_MS;
+
+    const clampedCursorAfter =
+      cursorAfter !== null
+        ? Math.max(0, Math.min(result.sequence.length, cursorAfter))
+        : effectiveCursorBefore >= 0
+          ? Math.max(0, Math.min(result.sequence.length, effectiveCursorBefore))
+          : -1;
+
+    if (canCoalesce) {
+      const top = rec.undoStack[rec.undoStack.length - 1];
+      top.afterSequence = result.sequence;
+      top.afterAnnotations = result.features;
+      top.afterSourceFeatures = result.sourceFeatures;
+      top.afterDiffSpans = afterDiffSpans;
+      top.cursorAfter = clampedCursorAfter;
+      top.selectionAfter = this._cloneSelection(selectionAfter);
+      top.description = result.summary.description;
+    } else {
+      rec.undoStack.push({
+        beforeSequence: currentSeq,
+        beforeAnnotations: beforeAnnotationsCopy,
+        beforeSourceFeatures: beforeSourceCopy,
+        beforeDiffSpans,
+        cursorBefore: effectiveCursorBefore,
+        selectionBefore: effectiveSelectionBefore,
+        afterSequence: result.sequence,
+        afterAnnotations: result.features,
+        afterSourceFeatures: result.sourceFeatures,
+        afterDiffSpans,
+        cursorAfter: clampedCursorAfter,
+        selectionAfter: this._cloneSelection(selectionAfter),
+        description: result.summary.description,
+      });
+      if (rec.undoStack.length > DirectSequenceEditSession.MAX_UNDO_STEPS) {
+        rec.undoStack.shift();
+      }
+    }
+
+    rec.redoStack = [];
+    rec.diffSpans = afterDiffSpans;
+    rec.editCount += 1;
+    rec.lastEditTimestamp = now;
+    rec.lastCoalesceKey = coalesceKey;
+
+    this._commitRecordToBrowser(chromosome, {
+      sequence: result.sequence,
+      annotations: result.features,
+      sourceFeatures: result.sourceFeatures,
+      cursor0: clampedCursorAfter,
+      selection: selectionAfter,
+      immediateRender,
+    });
+
+    this.notifyListeners({ type: 'edit-applied', chromosome, summary: result.summary });
+    return {
+      success: true,
+      summary: result.summary,
+      sequence: result.sequence,
+      length: result.sequence.length,
+    };
+  }
+
+  undo(chromosome = this.browser?.currentChromosome) {
+    const rec = this.getRecord(chromosome);
+    if (!rec || !rec.undoStack.length) return false;
+    const entry = rec.undoStack.pop();
+    rec.redoStack.push(entry);
+    rec.diffSpans = entry.beforeDiffSpans.map(s => ({ ...s }));
+    rec.lastCoalesceKey = null;
+    rec.editCount = Math.max(0, rec.editCount - 1);
+
+    this._commitRecordToBrowser(chromosome, {
+      sequence: entry.beforeSequence,
+      annotations: DirectSequenceEditSession.getEngine().cloneFeatures(entry.beforeAnnotations),
+      sourceFeatures: DirectSequenceEditSession.getEngine().cloneSourceFeatures(entry.beforeSourceFeatures),
+      cursor0: entry.cursorBefore,
+      selection: this._cloneSelection(entry.selectionBefore),
+      immediateRender: true,
+    });
+
+    this.notifyListeners({ type: 'undo', chromosome, description: entry.description });
+    return true;
+  }
+
+  redo(chromosome = this.browser?.currentChromosome) {
+    const rec = this.getRecord(chromosome);
+    if (!rec || !rec.redoStack.length) return false;
+    const entry = rec.redoStack.pop();
+    rec.undoStack.push(entry);
+    rec.diffSpans = entry.afterDiffSpans.map(s => ({ ...s }));
+    rec.lastCoalesceKey = null;
+    rec.editCount += 1;
+
+    this._commitRecordToBrowser(chromosome, {
+      sequence: entry.afterSequence,
+      annotations: DirectSequenceEditSession.getEngine().cloneFeatures(entry.afterAnnotations),
+      sourceFeatures: DirectSequenceEditSession.getEngine().cloneSourceFeatures(entry.afterSourceFeatures),
+      cursor0: entry.cursorAfter,
+      selection: this._cloneSelection(entry.selectionAfter),
+      immediateRender: true,
+    });
+
+    this.notifyListeners({ type: 'redo', chromosome, description: entry.description });
+    return true;
+  }
+
+  revertToOriginal(chromosome = this.browser?.currentChromosome, { skipConfirm = false } = {}) {
+    const rec = this.getRecord(chromosome);
+    if (!rec || !this.isDirty(chromosome)) return false;
+    if (!skipConfirm && typeof confirm === 'function') {
+      const ok = confirm(
+        this._t('Revert all unsaved sequence edits on "{{chr}}" back to the loaded file?', { chr: chromosome })
+      );
+      if (!ok) return false;
+    }
+    const Engine = DirectSequenceEditSession.getEngine();
+    rec.undoStack = [];
+    rec.redoStack = [];
+    rec.diffSpans = [];
+    rec.editCount = 0;
+    rec.lastCoalesceKey = null;
+
+    this._commitRecordToBrowser(chromosome, {
+      sequence: rec.baseSequence,
+      annotations: Engine.cloneFeatures(rec.baseAnnotations),
+      sourceFeatures: Engine.cloneSourceFeatures(rec.baseSourceFeatures),
+      cursor0: 0,
+      selection: null,
+      immediateRender: true,
+    });
+
+    this.notifyListeners({ type: 'revert', chromosome });
+    return true;
+  }
+
+  _clampPositionForLength(pos, newLen) {
+    if (!pos) return pos;
+    if (newLen <= 0) return { ...pos, start: 0, end: 0 };
+    if (pos.end > newLen) {
+      const span = Math.max(1, pos.end - pos.start);
+      const end = newLen;
+      const start = Math.max(0, Math.min(pos.start, end - Math.min(span, end)));
+      return { ...pos, start, end };
+    }
+    return pos;
+  }
+
+  _commitRecordToBrowser(
+    chromosome,
+    { sequence, annotations, sourceFeatures, cursor0 = -1, selection = null, immediateRender = false }
+  ) {
+    const browser = this.browser;
+    if (!browser) return;
+
+    // Keep top-level map references intact so GenomeViewManager viewStates stay synchronized.
+    browser.currentSequence ||= {};
+    browser.currentSequence[chromosome] = sequence;
+    browser.currentAnnotations ||= {};
+    // Always assign a fresh array reference so PlasmidView detects changes even when length is unchanged.
+    browser.currentAnnotations[chromosome] = Array.isArray(annotations) ? [...annotations] : [];
+    if (sourceFeatures && browser.sourceFeatures) {
+      browser.sourceFeatures[chromosome] = sourceFeatures;
+    }
+
+    const newLen = sequence.length;
+    if (browser.currentChromosome === chromosome && browser.currentPosition) {
+      browser.currentPosition = this._clampPositionForLength(browser.currentPosition, newLen);
+    }
+    if (browser.viewManager?.viewStates?.values) {
+      for (const viewState of browser.viewManager.viewStates.values()) {
+        if (viewState?.currentChromosome === chromosome && viewState.currentPosition) {
+          viewState.currentPosition = this._clampPositionForLength(viewState.currentPosition, newLen);
+        }
+      }
+    }
+    browser.viewManager?.clearAllCache?.();
+
+    // Invalidate derived analysis & render caches.
+    browser.primerManager?.invalidateBindingCache?.(null, chromosome);
+    browser.sequenceUtils?.clearRenderCache?.();
+    browser.plasmidView?.invalidateAnalysisCaches?.();
+
+    // Restore selection or cursor.
+    if (selection) {
+      browser.sequenceUtils?.clearCursor?.();
+      browser.applyManualSequenceSelection?.(selection);
+    } else {
+      browser.clearSequenceSelection?.();
+      if (typeof cursor0 === 'number' && cursor0 >= 0) {
+        browser.sequenceUtils?.setCursorPosition?.(Math.min(cursor0, newLen));
+      } else {
+        browser.sequenceUtils?.clearCursor?.();
+      }
+    }
+
+    this._refreshSequencePanelNow(chromosome, sequence);
+    this._scheduleHeavyRefresh(chromosome, sequence, { immediate: immediateRender });
+  }
+
+  _refreshSequencePanelNow(chromosome, sequence) {
+    const browser = this.browser;
+    if (browser.currentChromosome !== chromosome) return;
+    const container = typeof document !== 'undefined' ? document.getElementById('sequenceContent') : null;
+    const savedScrollTop = container ? container.scrollTop : 0;
+
+    if (typeof browser.sequenceUtils?.performDetailedSequenceRender === 'function') {
+      const range = browser.sequenceUtils.getSequenceViewRange?.(chromosome) ||
+        browser.currentPosition || { start: 0, end: sequence.length };
+      const isCircularLinear = !browser.plasmidView?.active && Boolean(browser.sequenceUtils.isCircularModeEnabled?.());
+      const renderEnd = isCircularLinear ? range.end : Math.min(range.end, sequence.length);
+      browser.sequenceUtils.performDetailedSequenceRender(chromosome, sequence, range.start, renderEnd);
+    } else {
+      browser.sequenceUtils?.displayEnhancedSequence?.(chromosome, sequence);
+    }
+
+    if (container && savedScrollTop > 0) {
+      container.scrollTop = savedScrollTop;
+    }
+    browser.sequenceUtils?.renderCursor?.();
+    browser.sequenceUtils?.restoreSequenceHighlight?.();
+  }
+
+  _scheduleHeavyRefresh(chromosome, sequence, { immediate = false } = {}) {
+    if (this._renderTimer) {
+      clearTimeout(this._renderTimer);
+      this._renderTimer = null;
+    }
+    const run = () => {
+      this._renderTimer = null;
+      this._pendingRenderChromosome = null;
+      const browser = this.browser;
+      if (browser.currentChromosome !== chromosome) return;
+      const liveSeq = browser.currentSequence?.[chromosome] ?? sequence;
+      browser.updateStatistics?.(chromosome, liveSeq);
+      if (browser.plasmidView?.active) {
+        browser.plasmidView.refresh(true);
+      } else {
+        browser.displayGenomeView?.(chromosome, liveSeq);
+      }
+    };
+
+    if (immediate) {
+      run();
+    } else {
+      this._pendingRenderChromosome = chromosome;
+      this._renderTimer = setTimeout(run, DirectSequenceEditSession.RENDER_DEBOUNCE_MS);
+    }
+  }
+
+  convertToActionQueue(chromosome = this.browser?.currentChromosome) {
+    const browser = this.browser;
+    const rec = this.getRecord(chromosome);
+    if (!rec || !this.isDirty(chromosome)) return { success: false, error: 'No unsaved edits to convert.' };
+    const am = browser?.actionManager;
+    if (!am) return { success: false, error: 'ActionManager is unavailable.' };
+
+    const editedSequence = browser.currentSequence[chromosome];
+    const baseSequence = rec.baseSequence;
+    const editCount = rec.editCount || rec.undoStack.length;
+
+    // Revert live state cleanly first so ActionManager works from the original baseline.
+    this.revertToOriginal(chromosome, { skipConfirm: true });
+    this.setEditMode(false, { interactive: false });
+
+    const actionId = am.addAction(
+      am.ACTION_TYPES?.SEQUENCE_EDIT || 'sequence_edit',
+      `${chromosome}:1-${baseSequence.length}(+)`,
+      `Direct edits (${editCount} edit${editCount === 1 ? '' : 's'}, ${baseSequence.length} -> ${editedSequence.length} bp)`,
+      {
+        chromosome,
+        start: 1,
+        end: baseSequence.length,
+        strand: '+',
+        originalSequence: baseSequence,
+        modifiedSequence: editedSequence,
+        changeSummary: {
+          totalChanges: editCount,
+          originalSequence: baseSequence,
+          modifiedSequence: editedSequence,
+          substitutions: editCount,
+          insertions: Math.max(0, editedSequence.length - baseSequence.length),
+          deletions: Math.max(0, baseSequence.length - editedSequence.length),
+        },
+        source: 'direct_edit_bridge',
+      }
+    );
+
+    am.showActionList?.();
+    browser?.showNotification?.(this._t('Converted direct edits into Edit Queue action.'), 'success');
+    return { success: true, actionId };
+  }
+
+  _detectDefaultFormat() {
+    const loadedPath = this.browser?.loadedGenomePath || '';
+    const ext = loadedPath.toLowerCase();
+    if (ext.endsWith('.fasta') || ext.endsWith('.fa') || ext.endsWith('.fna')) {
+      return 'fasta';
+    }
+    return 'genbank';
+  }
+
+  buildSerializedContent({ format = 'auto' } = {}) {
+    const browser = this.browser;
+    const effectiveFormat = format === 'auto' ? this._detectDefaultFormat() : format;
+    const chromosomes = Object.keys(browser?.currentSequence || {});
+    if (!chromosomes.length) throw new Error('No loaded sequence to save.');
+
+    if (effectiveFormat === 'fasta') {
+      let out = '';
+      for (const chr of chromosomes) {
+        const seq = browser.currentSequence[chr] || '';
+        out += `>${chr}\n`;
+        for (let i = 0; i < seq.length; i += 80) {
+          out += `${seq.slice(i, i + 80)}\n`;
+        }
+      }
+      return { content: out, format: 'fasta' };
+    }
+
+    if (!browser?.exportManager?.buildGenBankExport) {
+      throw new Error('GenBank exporter is unavailable.');
+    }
+    const { content } = browser.exportManager.buildGenBankExport({ chromosomes });
+    return { content, format: 'genbank' };
+  }
+
+  _rebaseSavedRecords(newSha256 = null) {
+    const Engine = DirectSequenceEditSession.getEngine();
+    for (const rec of this.records.values()) {
+      const seq = this.browser?.currentSequence?.[rec.chromosome] || rec.baseSequence;
+      const annotations = this.browser?.currentAnnotations?.[rec.chromosome] || rec.baseAnnotations;
+      const sf = this.browser?.sourceFeatures?.[rec.chromosome] || rec.baseSourceFeatures;
+      rec.baseSequence = seq;
+      rec.baseAnnotations = Engine.cloneFeatures(annotations);
+      rec.baseSourceFeatures = Engine.cloneSourceFeatures(sf);
+      rec.baseLength = seq.length;
+      rec.baseSha256 = newSha256;
+      rec.undoStack = [];
+      rec.redoStack = [];
+      rec.diffSpans = [];
+      rec.editCount = 0;
+      rec.lastCoalesceKey = null;
+    }
+  }
+
+  async saveCopy({ format = 'auto', adoptSavedFile = true } = {}) {
+    const browser = this.browser;
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    if (!api?.showSaveDialog || !api?.writeFile) {
+      browser?.showNotification?.(this._t('File save API is unavailable.'), 'error');
+      return { success: false, error: 'File save API is unavailable.' };
+    }
+
+    const { content, format: chosenFormat } = this.buildSerializedContent({ format });
+    const loadedPath = browser?.loadedGenomePath || '';
+    const stemSource = browser?.currentChromosome || 'sequence';
+    const stem = loadedPath
+      ? loadedPath.replace(/^.*[\\/]/, '').replace(/\.gz$/i, '').replace(/\.[^.]+$/, '')
+      : stemSource.replace(/[^a-z0-9._-]+/gi, '_');
+    const ext = chosenFormat === 'fasta' ? 'fasta' : 'gbk';
+    const defaultPath = `${stem}_edited.${ext}`;
+    const filters =
+      chosenFormat === 'fasta'
+        ? [{ name: 'FASTA Sequence', extensions: ['fasta', 'fa', 'fna'] }]
+        : [{ name: 'GenBank', extensions: ['gbk', 'gb', 'genbank'] }];
+
+    const dialogResult = await api.showSaveDialog({ defaultPath, filters });
+    if (dialogResult?.error) {
+      browser?.showNotification?.(dialogResult.error, 'error');
+      return { success: false, error: dialogResult.error };
+    }
+    if (dialogResult?.canceled || !dialogResult?.filePath) {
+      return { success: false, canceled: true };
+    }
+
+    const written = await api.writeFile(dialogResult.filePath, content, undefined, browser?.loadedGenomePath);
+    if (!written?.success) {
+      browser?.showNotification?.(written?.error || this._t('Failed to save copy.'), 'error');
+      return { success: false, error: written?.error || 'Failed to save copy.' };
+    }
+
+    if (adoptSavedFile) {
+      const savedPath = written.filePath || dialogResult.filePath;
+      const oldSha = browser.loadedGenomeSourceSha256;
+      const oldPath = browser.loadedGenomePath;
+      let nextSha = null;
+      let nextGenomeId = null;
+      try {
+        const readBack =
+          typeof api.readFile === 'function' ? await api.readFile(savedPath) : await api.invoke?.('read-file', savedPath);
+        if (readBack?.success) {
+          nextSha = readBack.sourceSha256 || null;
+          nextGenomeId = readBack.genomeId || null;
+        }
+      } catch {
+        // Non-fatal; SHA stays null until reload.
+      }
+      browser.loadedGenomePath = savedPath;
+      browser.loadedGenomeSourceSha256 = nextSha;
+      if (nextGenomeId) browser.loadedGenomeId = nextGenomeId;
+      browser.currentGenomeName = savedPath.replace(/^.*[\\/]/, '');
+      if (browser.fileManager?.currentFile) {
+        browser.fileManager.currentFile.path = savedPath;
+        browser.fileManager.currentFile.sourceSha256 = nextSha;
+      }
+      if (oldPath && oldSha) {
+        browser.sidecarManager?.clearCache?.(oldPath, oldSha);
+      }
+      this._rebaseSavedRecords(nextSha);
+      browser.sequenceUtils?.clearRenderCache?.();
+      const chr = browser.currentChromosome;
+      if (chr && typeof browser.currentSequence?.[chr] === 'string') {
+        this._refreshSequencePanelNow(chr, browser.currentSequence[chr]);
+      }
+      browser.plasmidView?.renderUnsavedDiffOverlay?.();
+      browser.updateFileInfo?.();
+      this.notifyListeners({ type: 'saved-copy', filePath: savedPath });
+    }
+
+    browser?.showNotification?.(
+      this._t('Saved edited copy to {{name}}.', { name: (written.filePath || dialogResult.filePath).replace(/^.*[\\/]/, '') }),
+      'success'
+    );
+    return { success: true, filePath: written.filePath || dialogResult.filePath };
+  }
+
+  /**
+   * Step 1 renderer confirmation dialog for in-place overwrite.
+   */
+  showOverwriteReviewDialog({ filePath, format, summaryLines, hasExternalTrackWarning }) {
+    if (typeof document === 'undefined') return Promise.resolve(false);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'direct-edit-dialog direct-edit-overwrite-dialog';
+    dialog.setAttribute('aria-labelledby', 'directEditOverwriteTitle');
+
+    const title = document.createElement('h3');
+    title.id = 'directEditOverwriteTitle';
+    title.textContent = this._t('Overwrite Original File (Step 1 of 2)');
+
+    const pathLabel = document.createElement('p');
+    pathLabel.className = 'direct-edit-dialog-path';
+    pathLabel.textContent = filePath;
+
+    const meta = document.createElement('ul');
+    meta.className = 'direct-edit-overwrite-summary';
+    for (const line of [`Format: ${format.toUpperCase()}`, ...summaryLines]) {
+      const li = document.createElement('li');
+      li.textContent = line;
+      meta.append(li);
+    }
+
+    const note = document.createElement('p');
+    note.className = 'direct-edit-overwrite-note';
+    note.textContent = this._t(
+      'A backup copy (.bak) will be written before atomically replacing the original file. Next, a system confirmation dialog will ask for final approval.'
+    );
+
+    dialog.append(title, pathLabel, meta, note);
+
+    if (hasExternalTrackWarning) {
+      const warn = document.createElement('p');
+      warn.className = 'direct-edit-overwrite-warning';
+      warn.textContent = this._t(
+        'Warning: Sequence length changed while external reference-aligned tracks are loaded. Existing track files will not be rewritten.'
+      );
+      dialog.append(warn);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'direct-edit-dialog-actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn btn-secondary';
+    cancel.textContent = this._t('Cancel');
+    cancel.autofocus = true;
+
+    const proceed = document.createElement('button');
+    proceed.type = 'button';
+    proceed.className = 'btn btn-danger';
+    proceed.textContent = this._t('Continue to Final Confirmation…');
+
+    actions.append(cancel, proceed);
+    dialog.append(actions);
+    document.body.append(dialog);
+
+    return new Promise(resolve => {
+      cancel.onclick = () => {
+        if (typeof dialog.close === 'function') dialog.close('cancel');
+        else {
+          dialog.removeAttribute('open');
+          dialog.remove();
+          resolve(false);
+        }
+      };
+      proceed.onclick = () => {
+        if (typeof dialog.close === 'function') dialog.close('confirm');
+        else {
+          dialog.removeAttribute('open');
+          dialog.remove();
+          resolve(true);
+        }
+      };
+      dialog.onclose = () => {
+        const confirmed = dialog.returnValue === 'confirm';
+        dialog.remove();
+        resolve(confirmed);
+      };
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    });
+  }
+
+  async saveInPlace() {
+    const browser = this.browser;
+    const filePath = browser?.loadedGenomePath;
+    if (!filePath) {
+      browser?.showNotification?.(
+        this._t('No source file path is bound to this record. Use Save Copy instead.'),
+        'info'
+      );
+      return { success: false, reason: 'requires_save_copy', error: 'No source file path.' };
+    }
+    if (/\.gz$/i.test(filePath)) {
+      browser?.showNotification?.(
+        this._t('Compressed .gz files cannot be overwritten in place. Use Save Copy instead.'),
+        'warning'
+      );
+      return { success: false, reason: 'requires_save_copy', error: 'Compressed .gz file cannot be overwritten.' };
+    }
+
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    if (typeof api?.overwriteGenomeFile !== 'function') {
+      browser?.showNotification?.(this._t('In-place overwrite API is unavailable.'), 'error');
+      return { success: false, error: 'In-place overwrite API is unavailable.' };
+    }
+
+    const { content, format } = this.buildSerializedContent({ format: 'auto' });
+    const summaryLines = [];
+    let hasLengthDelta = false;
+    let hasExternalTracks = false;
+    for (const rec of this.records.values()) {
+      const liveSeq = browser.currentSequence?.[rec.chromosome] || '';
+      if (rec.undoStack.length > 0 && liveSeq !== rec.baseSequence) {
+        const delta = liveSeq.length - rec.baseLength;
+        if (delta !== 0) hasLengthDelta = true;
+        if (this.getExternalReferenceTracks(rec.chromosome).hasAny) hasExternalTracks = true;
+        const sign = delta > 0 ? `+${delta}` : String(delta);
+        summaryLines.push(
+          `${rec.chromosome}: ${rec.editCount} edit(s), ${rec.baseLength.toLocaleString()} -> ${liveSeq.length.toLocaleString()} bp (${sign} bp)`
+        );
+      }
+    }
+    if (!summaryLines.length) {
+      return { success: false, error: 'No unsaved changes to save.' };
+    }
+
+    // Step 1: Renderer review modal.
+    const step1Approved = await this.showOverwriteReviewDialog({
+      filePath,
+      format,
+      summaryLines,
+      hasExternalTrackWarning: hasLengthDelta && hasExternalTracks,
+    });
+    if (!step1Approved) {
+      return { success: false, canceled: true };
+    }
+
+    // Step 2: Main-process native confirmation dialog + atomic .bak backup + atomic overwrite.
+    const result = await api.overwriteGenomeFile({
+      filePath,
+      content,
+      expectedSourceSha256: browser.loadedGenomeSourceSha256 || null,
+      summary: summaryLines.join('\n'),
+    });
+    if (result?.canceled) {
+      return { success: false, canceled: true };
+    }
+    if (!result?.success) {
+      browser?.showNotification?.(
+        result?.error || this._t('Failed to overwrite original file. Use Save Copy instead.'),
+        'error'
+      );
+      return { success: false, error: result?.error || 'Overwrite failed.', errorCode: result?.errorCode };
+    }
+
+    const oldSha = browser.loadedGenomeSourceSha256;
+    browser.loadedGenomeSourceSha256 = result.sourceSha256 || null;
+    if (result.genomeId) browser.loadedGenomeId = result.genomeId;
+    if (browser.fileManager?.currentFile) {
+      browser.fileManager.currentFile.sourceSha256 = result.sourceSha256 || null;
+      if (browser.fileManager.currentFile.info && Number.isFinite(result.fileSize)) {
+        browser.fileManager.currentFile.info.size = result.fileSize;
+      }
+    }
+    browser.sidecarManager?.clearCache?.(filePath, oldSha || null);
+    this._rebaseSavedRecords(result.sourceSha256 || null);
+
+    const chr = browser.currentChromosome;
+    browser.sequenceUtils?.clearRenderCache?.();
+    if (chr && typeof browser.currentSequence?.[chr] === 'string') {
+      this._refreshSequencePanelNow(chr, browser.currentSequence[chr]);
+    }
+    browser.plasmidView?.renderUnsavedDiffOverlay?.();
+    browser.updateFileInfo?.();
+
+    const ipc = typeof window !== 'undefined' ? window.ipcRenderer : null;
+    ipc?.send?.('update-window-genome-name', {
+      genomeName: browser.currentGenomeName || filePath.replace(/^.*[\\/]/, ''),
+      genomeId: browser.loadedGenomeId || null,
+      sourceSha256: browser.loadedGenomeSourceSha256,
+      loadId: browser.genomeLoadId || null,
+    });
+
+    const backupName = (result.backupPath || `${filePath}.bak`).replace(/^.*[\\/]/, '');
+    browser?.showNotification?.(this._t('Saved in place (backup: {{backup}}).', { backup: backupName }), 'success');
+    this.notifyListeners({ type: 'saved-in-place', filePath, backupPath: result.backupPath });
+    return result;
+  }
+
+  resetAll() {
+    if (this._renderTimer) {
+      clearTimeout(this._renderTimer);
+      this._renderTimer = null;
+    }
+    this.records.clear();
+    this.editMode = false;
+    this.richClipboard = null;
+    this.notifyListeners({ type: 'reset' });
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = DirectSequenceEditSession;
+}
+if (typeof window !== 'undefined') {
+  window.DirectSequenceEditSession = DirectSequenceEditSession;
+}

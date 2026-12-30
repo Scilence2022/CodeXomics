@@ -1744,3 +1744,326 @@
 .sequence-primer-context-menu-item.danger:focus-visible:not(:disabled) {
   background: rgba(220, 38, 38, 0.1);
 }
+
+/* Direct sequence editing controls, overwrite cursor, diff highlights & dialogs */
+.direct-edit-toolbar-section {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.direct-edit-controls-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.direct-edit-controls-group[hidden] {
+  display: none !important;
+}
+
+.direct-edit-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11px;
+  border-radius: 5px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: var(--bg-secondary, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.direct-edit-toolbar-btn:hover:not(:disabled) {
+  background: var(--bg-hover, rgba(148, 163, 184, 0.16));
+}
+
+.direct-edit-toolbar-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.direct-edit-toolbar-btn.active {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+.direct-edit-mode-btn {
+  min-width: 40px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.direct-edit-mode-btn.is-overwrite {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #d97706;
+  color: #b45309;
+}
+
+.direct-edit-dirty-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  white-space: nowrap;
+}
+
+.direct-edit-overwrite-btn {
+  border-color: rgba(220, 38, 38, 0.45);
+  color: #dc2626;
+}
+
+.sequence-cursor-overwrite {
+  background: rgba(59, 130, 246, 0.35) !important;
+  outline: 2px solid #2563eb;
+  outline-offset: -1px;
+  border-radius: 2px;
+}
+
+.seq-diff-inserted {
+  background: rgba(16, 185, 129, 0.22) !important;
+  box-shadow: inset 0 -2px 0 #10b981;
+}
+
+.seq-diff-replaced {
+  background: rgba(245, 158, 11, 0.24) !important;
+  box-shadow: inset 0 -2px 0 #d97706;
+}
+
+.seq-diff-deleted-anchor {
+  box-shadow: inset 2px 0 0 #dc2626;
+}
+
+.genome-direct-edit-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom: 1px solid rgba(217, 119, 6, 0.35);
+  color: var(--text-primary, #0f172a);
+  font-size: 12px;
+}
+
+.genome-direct-edit-banner[hidden] {
+  display: none !important;
+}
+
+.genome-direct-edit-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.direct-edit-context-menu {
+  position: fixed;
+  z-index: 20000;
+  min-width: 220px;
+  max-width: 340px;
+  padding: 4px;
+  background: var(--bg-primary, #ffffff);
+  color: var(--text-primary, #0f172a);
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+}
+
+.direct-edit-context-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-color, #cbd5e1);
+  opacity: 0.6;
+}
+
+.direct-edit-context-menu-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.direct-edit-context-menu-item:hover:not(:disabled),
+.direct-edit-context-menu-item:focus-visible:not(:disabled) {
+  background: var(--bg-hover, #f1f5f9);
+  outline: none;
+}
+
+.direct-edit-context-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.direct-edit-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 10px;
+  padding: 18px 20px;
+  background: var(--bg-primary, #ffffff);
+  color: var(--text-primary, #0f172a);
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.35);
+}
+
+.direct-edit-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.48);
+}
+
+.direct-edit-dialog h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.direct-edit-dialog-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-secondary, #f1f5f9);
+}
+
+.direct-edit-overwrite-summary {
+  margin: 8px 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+.direct-edit-overwrite-note {
+  font-size: 12px;
+  color: var(--text-secondary, #475569);
+}
+
+.direct-edit-overwrite-warning {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(217, 119, 6, 0.4);
+}
+
+.direct-edit-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+
+.direct-edit-dialog textarea,
+.direct-edit-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: var(--bg-secondary, #f8fafc);
+  color: var(--text-primary, #0f172a);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.direct-edit-checkbox-row {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+}
+
+.direct-edit-arc-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 10px;
+}
+
+.direct-edit-arc-toggle label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.direct-edit-validation-text {
+  font-size: 12px;
+  min-height: 18px;
+  color: var(--text-secondary, #475569);
+}
+
+.direct-edit-validation-text.is-error {
+  color: #dc2626;
+}
+
+.direct-edit-codon-summary {
+  font-size: 12px;
+  color: var(--text-secondary, #475569);
+  margin: 0 0 10px;
+}
+
+.direct-edit-codon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+
+.direct-edit-codon-row {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  cursor: pointer;
+}
+
+.direct-edit-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.2);
+}
+
+.direct-edit-badge.is-synonymous {
+  background: rgba(16, 185, 129, 0.2);
+  color: #047857;
+}
+
+.direct-edit-badge.is-nonsense {
+  background: rgba(220, 38, 38, 0.2);
+  color: #b91c1c;
+}
+
+.direct-edit-badge.is-missense {
+  background: rgba(245, 158, 11, 0.22);
+  color: #b45309;
+}
+
+.direct-edit-enzyme-delta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-secondary, #475569);
+}
+
+.direct-edit-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}

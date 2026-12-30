@@ -266,6 +266,7 @@ class PlasmidView {
       'plasmidMapName',
       'plasmidMapLength',
       'plasmidMapStats',
+      'plasmidMapUnsavedDiff',
       'plasmidMapActions',
       'plasmidSelectionOverlay',
       'plasmidSelectionHalo',
@@ -3139,7 +3140,64 @@ class PlasmidView {
       }
     }
     this.renderDigestArc();
+    this.renderUnsavedDiffOverlay();
     this.renderQueuedActions();
+  }
+
+  invalidateAnalysisCaches() {
+    this._enzymeCacheKey = null;
+    this._enzymeCountsCacheKey = null;
+    this._gcProfileCacheKey = null;
+    this._seqStatsCacheKey = null;
+  }
+
+  renderUnsavedDiffOverlay() {
+    const container = this.elements.plasmidMapUnsavedDiff;
+    if (!container) return;
+    container.replaceChildren();
+    if (!this.active || !this.circular || !this.sequenceLength) return;
+
+    const spans = this.browser.directEditSession?.getDiffSpans?.(this.chromosome);
+    if (!Array.isArray(spans) || !spans.length) return;
+
+    const length = this.sequenceLength;
+    const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r, SVG_NS: ns } = PlasmidView;
+    const frag = this.root.createDocumentFragment();
+    for (const diff of spans) {
+      if (diff.kind === 'delete_anchor') {
+        const angle = this.engine.baseToAngle(Math.max(0, diff.start1 - 1), length, this.rotationDeg);
+        const p1 = this.engine.polarToCartesian(cx, cy, r - 6, angle);
+        const p2 = this.engine.polarToCartesian(cx, cy, r + 6, angle);
+        const tick = this.root.createElementNS(ns, 'line');
+        tick.setAttribute('class', 'plasmid-diff-anchor');
+        tick.setAttribute('x1', this.engine.formatCoord(p1.x));
+        tick.setAttribute('y1', this.engine.formatCoord(p1.y));
+        tick.setAttribute('x2', this.engine.formatCoord(p2.x));
+        tick.setAttribute('y2', this.engine.formatCoord(p2.y));
+        tick.dataset.unsavedDiff = diff.kind;
+        tick.dataset.diffLabel = diff.label || 'Deletion';
+        tick.dataset.diffRange = `${diff.start1.toLocaleString()} bp`;
+        const title = this.root.createElementNS(ns, 'title');
+        title.textContent = `Unsaved: ${diff.label || 'Deletion'} @ ${diff.start1.toLocaleString()} bp`;
+        tick.append(title);
+        frag.append(tick);
+      } else {
+        const rawSpan = Math.max(1, diff.end1 - diff.start1 + 1);
+        const minVisualSpan = Math.min(length, Math.max(rawSpan, length * 0.01));
+        const start0 = (((diff.start1 - 1 - (minVisualSpan - rawSpan) / 2) % length) + length) % length;
+        const arc = this.root.createElementNS(ns, 'path');
+        arc.setAttribute('class', `plasmid-diff-arc is-${diff.kind}`);
+        arc.setAttribute('d', this.engine.arcPath(start0, minVisualSpan, length, r, cx, cy, this.rotationDeg));
+        arc.dataset.unsavedDiff = diff.kind;
+        arc.dataset.diffLabel = diff.label || diff.kind;
+        arc.dataset.diffRange = `${diff.start1.toLocaleString()}–${diff.end1.toLocaleString()} bp`;
+        const title = this.root.createElementNS(ns, 'title');
+        title.textContent = `Unsaved: ${diff.label || diff.kind} (${diff.start1.toLocaleString()}–${diff.end1.toLocaleString()} bp)`;
+        arc.append(title);
+        frag.append(arc);
+      }
+    }
+    container.append(frag);
   }
 
   setFeatureVisibility(visible, type = null) {
@@ -4462,6 +4520,7 @@ class PlasmidView {
     const featureEl = event.target.closest?.('[data-feature]');
     const enzymeEl = event.target.closest?.('[data-enzyme]');
     const primerEl = event.target.closest?.('[data-primer]');
+    const diffEl = event.target.closest?.('[data-unsaved-diff]');
     const actionEl = event.target.closest?.('[data-queued-action]');
 
     let lines = null;
@@ -4469,6 +4528,11 @@ class PlasmidView {
       lines = [
         `#${actionEl.dataset.actionOrder} ${this._t(actionEl.dataset.actionLabel)}`,
         `${actionEl.dataset.actionRange} · ${this._t('Click to open Edit Queue')}`,
+      ];
+    } else if (diffEl) {
+      lines = [
+        `${this._t('Unsaved edit')}: ${diffEl.dataset.diffLabel}`,
+        diffEl.dataset.diffRange || '',
       ];
     } else if (featureEl) {
       const entry = this.features[Number(featureEl.dataset.feature)];
