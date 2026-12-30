@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-30T11:32:40.295Z",
-  "registryHash": "6bd02691609ca0a57ca6a0d3f2bc4034085a5f13b50a31d9d33ce85a91ddc454",
+  "generatedAt": "2026-12-30T12:23:25.947Z",
+  "registryHash": "15c2634713c876543eb696bd61efd53f66676d8aa9c98e989bf70109b9a85b05",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4068,10 +4068,15 @@
               "enum": [
                 "automatic_simple",
                 "automatic_complex",
-                "collaboration"
+                "collaboration",
+                "v4_conversation",
+                "v4_workspace",
+                "v4_workflow",
+                "v4_features",
+                "v4_safety"
               ]
             },
-            "description": "List of test suites to run. Run collaboration alone with Multi-Agent and CoordinatorAgent enabled. Defaults to [automatic_simple].",
+            "description": "Run v4 simulated workspace suites separately from automatic suites. Run collaboration alone with Multi-Agent and CoordinatorAgent enabled. Defaults to [automatic_simple].",
             "default": [
               "automatic_simple"
             ],
@@ -38502,10 +38507,15 @@
               "enum": [
                 "automatic_simple",
                 "automatic_complex",
-                "collaboration"
+                "collaboration",
+                "v4_conversation",
+                "v4_workspace",
+                "v4_workflow",
+                "v4_features",
+                "v4_safety"
               ]
             },
-            "description": "List of test suites to run. Run collaboration alone with Multi-Agent and CoordinatorAgent enabled. Defaults to [automatic_simple].",
+            "description": "Run v4 simulated workspace suites separately from automatic suites. Run collaboration alone with Multi-Agent and CoordinatorAgent enabled. Defaults to [automatic_simple].",
             "default": [
               "automatic_simple"
             ],

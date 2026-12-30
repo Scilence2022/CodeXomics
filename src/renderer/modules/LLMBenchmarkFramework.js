@@ -107,7 +107,7 @@ class LLMBenchmarkFramework {
    */
   initializeTestSuites() {
     // Check if all required test suite classes are available
-    const requiredClasses = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'CollaborationSuite'];
+    const requiredClasses = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'CollaborationSuite', 'ScenarioSuite'];
     const missingClasses = requiredClasses.filter(className => !window[className]);
 
     if (missingClasses.length > 0) {
@@ -117,6 +117,9 @@ class LLMBenchmarkFramework {
     this.registerTestSuite('automatic_simple', new AutomaticSimpleSuite());
     this.registerTestSuite('automatic_complex', new AutomaticComplexSuite());
     this.registerTestSuite('collaboration', new CollaborationSuite());
+    for (const id of Object.keys(window.ScenarioSuite?.groups || {})) {
+      this.registerTestSuite(id, new window.ScenarioSuite(id));
+    }
 
     // Update suite names with actual test counts
     this.updateSuiteNamesWithCounts();
@@ -162,7 +165,7 @@ class LLMBenchmarkFramework {
     return total;
   }
 
-  describeHarness() {
+  describeHarness(scenario = false) {
     const chatManager = this.chatManager;
     let configuredTemperature = null;
     try {
@@ -180,7 +183,8 @@ class LLMBenchmarkFramework {
     }
     return {
       harness_mode: 'production-parity',
-      suite_version: 3,
+      suite_version: scenario ? 4 : 3,
+      ...(scenario && { assessment_tier: 'simulated-workspace' }),
       harness_assistance: {
         oracle_early_stop: false,
         expected_steps_disclosed: false,
@@ -192,7 +196,8 @@ class LLMBenchmarkFramework {
         tool_selection_limit: toolSelectionLimit,
         smart_execution: chatManager?.isSmartExecutionEnabled === true,
         agent_system: chatManager?.agentSystemEnabled === true,
-        context_mode: 'current message only',
+        context_mode: scenario ? 'scenario history' : 'current message only',
+        ...(scenario && { tool_selection_limit: null, tool_catalog: 'fixed', smart_execution: false, agent_system: false }),
       },
     };
   }
@@ -207,6 +212,10 @@ class LLMBenchmarkFramework {
 
     if (options.suites?.some(id => ['manual_suite', 'manual_complex'].includes(id))) {
       throw new Error('Manual benchmark suites have been retired. Select automatic suites or collaboration.');
+    }
+    const scenario = options.suites?.some(id => id.startsWith('v4_'));
+    if (scenario && options.suites.some(id => !window.ScenarioSuite?.groups[id])) {
+      throw new Error('Run Benchmark v4 scenarios separately from legacy suites.');
     }
     if (options.suites?.includes('collaboration')) {
       if (options.suites.length !== 1) throw new Error('Run Multi-Agent Collaboration separately.');
@@ -304,7 +313,7 @@ class LLMBenchmarkFramework {
       const suitesToRun = [];
 
       for (const [suiteId, testSuite] of this.testSuites.entries()) {
-        if (suiteId === 'collaboration' && !options.suites) continue;
+        if ((suiteId === 'collaboration' || suiteId.startsWith('v4_')) && !options.suites) continue;
         if (options.suites && !options.suites.includes(suiteId)) {
           continue; // Skip if specific suites requested and this isn't one
         }
@@ -351,7 +360,7 @@ class LLMBenchmarkFramework {
         },
         harness: {
           run_id: benchmarkRunSessionId || `benchmark_run_${startTime}`,
-          ...this.describeHarness(),
+          ...this.describeHarness(scenario),
         },
       };
       console.log(`🔬 [Benchmark] Harness mode: ${results.harness.harness_mode}`, results.harness);
@@ -360,8 +369,8 @@ class LLMBenchmarkFramework {
 
       // CRITICAL FIX: Initial cleanup before any suites run
       if (this.chatManager) {
-        if (finishChatDisplay) {
-          this.chatManager.resetChatDisplay();
+        if (scenario || finishChatDisplay) {
+          this.chatManager.resetChatDisplay?.();
         } else if (typeof this.chatManager.clearChat === 'function') {
           this.chatManager.clearChat();
           console.log('🧹 [Benchmark] Initial cleanup: cleared chat history before starting benchmark run');
@@ -425,7 +434,7 @@ class LLMBenchmarkFramework {
         }
 
         // CRITICAL: Set ChatBox working directory before starting ANY test suite when configured
-        if (configuredWorkingDir) {
+        if (!scenario && configuredWorkingDir) {
           await this.setupBenchmarkWorkingDirectory(configuredWorkingDir);
         }
 
@@ -873,7 +882,7 @@ class LLMBenchmarkFramework {
 
       // CRITICAL FIX: Clear chat history and previous execution data before test starts to prevent memory bloat and context contamination
       if (this.chatManager) {
-        if (this.chatManager.isEmbeddedWorkspaceGenomeView?.()) {
+        if (suiteId.startsWith('v4_') || this.chatManager.isEmbeddedWorkspaceGenomeView?.()) {
           this.chatManager.resetChatDisplay();
         } else if (typeof this.chatManager.clearChat === 'function') {
           this.chatManager.clearChat();
@@ -997,6 +1006,7 @@ class LLMBenchmarkFramework {
     results.delayTime = suiteDelayTime; // Track delay time for this suite
     results.stats = this.statisticsEngine.calculateSuiteStatistics(results.testResults);
 
+    if (suiteId.startsWith('v4_')) results.stats.scenario = testSuite.summarize(results.testResults);
     if (suiteId === 'collaboration') results.stats.collaboration = testSuite.summarize(results.testResults);
 
     return results;
@@ -1343,7 +1353,9 @@ class LLMBenchmarkFramework {
       // Check if we have any LLM interaction data from ChatManager or other sources
       try {
         const captured = error.interactionData || execution.interactionData;
-        const recovered = execution.conversation ? await this.attemptToRecoverLLMInteractionData(test, error) : null;
+        const recovered = execution.conversation && test.type !== 'scenario'
+          ? await this.attemptToRecoverLLMInteractionData(test, error)
+          : null;
         const partialInteractionData =
           captured && recovered
             ? { ...recovered, request: { ...recovered.request, ...captured.request } }
@@ -1657,6 +1669,7 @@ class LLMBenchmarkFramework {
         },
       };
 
+      if (test.type === 'scenario') return await window.ScenarioSuite.run(this, test, instructionOptions);
       const llmInteractionResult = await this.sendTestInstruction(test.instruction, instructionOptions);
 
       // Handle both old format (string) and new format (object with interactionData)
@@ -1809,6 +1822,16 @@ class LLMBenchmarkFramework {
     const execution = options.execution || { controller: new AbortController(), conversation: null };
     const signal = execution.controller.signal;
     let benchmarkConversation;
+    const priorCatalog = options.scenario && {
+      currentNativeTools: this.chatManager.currentNativeTools,
+      lastSystemPromptMetadata: this.chatManager.lastSystemPromptMetadata,
+    };
+    const restoreCatalog = () => {
+      if (priorCatalog && this.chatManager.currentNativeTools === options.scenario.tools) {
+        Object.assign(this.chatManager, priorCatalog);
+      }
+    };
+    if (priorCatalog) signal.addEventListener('abort', restoreCatalog, { once: true });
     let chatSignal;
     const cancelExecution = () => execution.controller.abort();
 
@@ -1851,12 +1874,16 @@ class LLMBenchmarkFramework {
       }
 
       // Capture the complete system prompt (now stored in full since details are persisted to disk)
-      const capturedSystemPrompt = await this.captureSystemPrompt();
+      const capturedSystemPrompt = options.scenario
+        ? options.scenario.prompt(this.chatManager)
+        : await this.captureSystemPrompt();
       signal.throwIfAborted();
       interactionData.request.systemPrompt = capturedSystemPrompt;
       interactionData.request.systemPromptLength = capturedSystemPrompt ? capturedSystemPrompt.length : 0;
-      interactionData.request.contextLength = this.getChatContextLength();
-      interactionData.request.availableTools = this.getAvailableTools();
+      interactionData.request.contextLength = options.scenario?.history.length ?? 0;
+      interactionData.request.availableTools = options.scenario
+        ? this.chatManager.currentNativeTools.map(tool => tool.function.name)
+        : this.getAvailableTools();
       interactionData.request.dynamicToolsAnalysis = this.captureDynamicToolsAnalysis(capturedSystemPrompt);
 
       // MEMORY OPTIMIZATION: Removed fullPrompt storage — it's just systemPrompt + instruction,
@@ -1951,6 +1978,7 @@ class LLMBenchmarkFramework {
         );
         const requestSentAt = Date.now();
         response = await this.chatManager.sendToLLM(instruction, {
+          ...(options.scenario && { scenario: options.scenario }),
           onProviderRequest: request => {
             if (!signal.aborted) interactionData.request.providerRequests.push(request);
           },
@@ -2142,6 +2170,8 @@ class LLMBenchmarkFramework {
       throw wrappedError;
     } finally {
       chatSignal?.removeEventListener('abort', cancelExecution);
+      signal.removeEventListener('abort', restoreCatalog);
+      restoreCatalog();
       this.endBenchmarkConversation(benchmarkConversation);
     }
   }
@@ -3973,6 +4003,18 @@ class LLMBenchmarkFramework {
       return evaluation;
     }
 
+    if (test.type === 'scenario') {
+      const { passed } = testResult.metrics;
+      const errors = passed.flatMap((ok, i) => {
+        if (ok) return [];
+        const expected = test.turns[i].calls.map(call => call.name).join(', ') || 'no calls';
+        const observed = testResult.actualResult.turns[i].calls.map(call => call.name).join(', ') || 'no calls';
+        const reason = expected === observed ? 'Check arguments, order, outcome or reply' : `Expected ${expected}, saw ${observed}`;
+        return [`Turn ${i + 1} · ${reason}`];
+      });
+      const score = Math.floor((test.maxScore * (passed.length - errors.length)) / passed.length);
+      return { success: !errors.length, score, errors };
+    }
     if (test.type === 'collaboration') {
       return CollaborationSuite.evaluate(test, testResult);
     }
@@ -5431,6 +5473,9 @@ class LLMBenchmarkFramework {
       // Keep actualResult for scoring verification (it's small — just tool_name + params)
       actualResult: result.actualResult
         ? {
+            ...(result.actualResult.turns && { turns: result.actualResult.turns.map(turn => ({
+              ...turn, response: turn.response?.slice(0, 2048),
+            })) }),
             tool_name: result.actualResult.tool_name,
             parameters: result.actualResult.parameters,
             confidence: result.actualResult.confidence,

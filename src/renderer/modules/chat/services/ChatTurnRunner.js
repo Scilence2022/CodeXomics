@@ -195,6 +195,7 @@ class ChatTurnRunner {
       chat.observeRuntimeReceipt?.(receiptTurnId, receipt =>
         receipt.response(currentRound, responseAnalysis, responseWaitMs)
       );
+      if (options.scenario) options.scenario.recordRejected(responseAnalysis, currentRound);
       const responseText = responseAnalysis.text;
       // Handle truncation before catalog expansion, queueing, approval or
       // protocol repair. Never replay partial prose or partial tool arguments.
@@ -349,7 +350,7 @@ class ChatTurnRunner {
       // alone. A capability it missed would otherwise stay unreachable for the
       // whole turn, with the model burning rounds re-issuing a call that is
       // rejected as unadvertised every time. Offer it and let the model retry.
-      const toolExpansion = chat.expandAdvertisedToolsForRejectedCalls(responseAnalysis, toolExecutionState);
+      const toolExpansion = options.scenario ? { expanded: false } : chat.expandAdvertisedToolsForRejectedCalls(responseAnalysis, toolExecutionState);
       if (toolExpansion.expanded) {
         consecutiveEmptyResponseRounds = 0;
         if (chat.showThinkingProcess) {
@@ -785,7 +786,9 @@ class ChatTurnRunner {
             chat.updateThinkingMessage(`🔗 Resolving tool result references sequentially`, { verbose: true });
           }
 
-          if (cleanupError) {
+          if (options.scenario) {
+            toolResults = pendingToolExecutionQueue.splice(0).map(tool => options.scenario.execute(tool, chat.dynamicTools, currentRound));
+          } else if (cleanupError) {
             toolResults = pendingToolExecutionQueue.splice(0).map(tool => ({
               tool: tool.tool_name,
               parameters: tool.parameters,
@@ -937,7 +940,7 @@ class ChatTurnRunner {
           // real assistant turn and binds each result to its tool_call_id;
           // otherwise it falls back to the portable prose envelope.
           const replayProtocol = chat.appendToolRoundToHistory(conversationHistory, {
-            savedTurn: chat.getActiveHistoryMessage(),
+            savedTurn: options.scenario?.current ?? chat.getActiveHistoryMessage(),
             assistantText: responseText,
             toolsToExecute,
             toolResults,

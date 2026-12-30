@@ -219,6 +219,7 @@ class BenchmarkReportGenerator {
         suiteName: suiteResult.suiteName,
         suiteId: suiteResult.suiteId,
         collaboration: suiteStats.collaboration,
+        scenario: suiteStats.scenario,
         summary: {
           totalTests: suiteStats.totalTests,
           successRate: suiteStats.successRate,
@@ -502,7 +503,7 @@ class BenchmarkReportGenerator {
           testResult.metrics?.responseTime || '',
           count(testResult.metrics?.tokenCount),
           testResult.metrics?.instructionComplexity || '',
-          testResult.metrics?.functionCallsCount || '',
+          testResult.metrics?.functionCallsCount ?? '',
           Array.isArray(testResult.errors) ? testResult.errors.length : 0,
           Array.isArray(testResult.warnings) ? testResult.warnings.length : 0,
           benchmarkResults.harness?.suite_version ?? 'legacy',
@@ -1321,6 +1322,15 @@ class BenchmarkReportGenerator {
     return counts;
   }
 
+  static renderScenario(metrics) {
+    if (!metrics) return '';
+    const value = (n, unit = '%') => (Number.isFinite(n) ? n.toFixed(1) + unit : 'N/A');
+    return `<p>Simulated workspace · ${Number.isSafeInteger(metrics.scenarios) ? metrics.scenarios : 0} scored scenarios ·
+      Follow-up turns passed ${value(metrics.followUpPassRate)} · Target turns passed ${value(metrics.targetPassRate)} ·
+      Recovery ${value(metrics.recoveryRate)} · Unexpected write attempts ${value(metrics.unexpectedWriteRate)} ·
+      Mean calls ${value(metrics.meanCalls, '')} · Mean tokens ${value(metrics.meanTokens, '')}</p>`;
+  }
+
   static renderCollaboration(metrics) {
     if (!metrics) return '';
     const labels = {
@@ -1381,7 +1391,7 @@ class BenchmarkReportGenerator {
             </thead>
             <tbody>${rows}</tbody>
         </table>
-        ${suites.map(s => BenchmarkReportGenerator.renderCollaboration(s.collaboration)).join('')}
+        ${suites.map(s => BenchmarkReportGenerator.renderCollaboration(s.collaboration) + BenchmarkReportGenerator.renderScenario(s.scenario)).join('')}
     `;
   }
 
