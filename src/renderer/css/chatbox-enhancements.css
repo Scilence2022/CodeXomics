@@ -2171,11 +2171,34 @@
 }
 
 #llmChatPanel .chat-model-menu-header {
-  padding: 6px 14px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 0 14px;
   font-size: 11.5px;
   font-weight: 500;
   color: var(--text-muted, #6b7280);
   user-select: none;
+}
+
+#llmChatPanel .chat-model-menu-settings {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#llmChatPanel .chat-model-menu-settings:hover,
+#llmChatPanel .chat-model-menu-settings:focus-visible {
+  background: var(--bg-hover, rgba(15, 23, 42, 0.045));
+  color: var(--text-primary, #111827);
 }
 
 #llmChatPanel .chat-model-menu-list {
