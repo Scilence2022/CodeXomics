@@ -348,7 +348,7 @@ class CanvasGenesRenderer {
       clipLeft: isLeftTruncated,
       clipRight: isRightTruncated,
     });
-    const paint = CanvasGenesRenderer.geneShapes.paint(gene, operonInfo);
+    const paint = CanvasGenesRenderer.geneShapes.trackPaint(gene, operonInfo, this.settings.pluginPalette);
     CanvasGenesRenderer.geneShapes.drawCanvas(this.ctx, glyph, paint, strokeWidth, height);
   }
 

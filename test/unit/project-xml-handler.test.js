@@ -285,3 +285,33 @@ describe('ProjectXMLHandler', () => {
     });
   });
 });
+
+it('persists exact plugin locks across XML round trips without changing legacy projects', async () => {
+  const { default: Locks } = await import('../../src/renderer/modules/ProjectPluginLocks.js');
+  const handler = new ProjectXMLHandler();
+  const project = buildSampleProject();
+  const record = {
+    id: 'theme',
+    source: 'source',
+    publisherId: 'studio',
+    version: '1.2.3',
+    sourceHash: 'a'.repeat(64),
+    packageSha256: 'b'.repeat(64),
+  };
+  expect(handler.xmlToProject(handler.projectToXML(project)).pluginLocks).toBeUndefined();
+  project.pluginLocks = [{ ...record, sourceUrl: 'private-url', extra: 'local-data' }];
+  const restored = handler.xmlToProject(handler.projectToXML(project));
+  expect(restored.pluginLocks).toEqual([record]);
+  const lock = Locks.index(restored.pluginLocks).get(record.id);
+  expect(Locks.status(lock, record)).toBe('Matched');
+  expect(Locks.status(lock)).toMatch(/Missing/);
+  for (const [key, reason] of [
+    ['sourceHash', 'Source'],
+    ['version', 'Version'],
+    ['publisherId', 'Publisher'],
+    ['packageSha256', 'Contents'],
+  ]) {
+    expect(Locks.status(lock, { ...record, [key]: 'other' })).toBe(reason + ' changed');
+  }
+  expect(() => Locks.index([record, record])).toThrow(/duplicate/);
+});

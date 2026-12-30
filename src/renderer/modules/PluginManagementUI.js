@@ -786,7 +786,50 @@ class PluginManagementUI {
       add(info.status === 'ready' ? 'Disable' : 'Enable', 'btn-secondary', () => this.togglePlugin(pluginId, type));
       if (info.status === 'ready') add('Test', 'btn-primary', () => this.runPluginTest(pluginId, type));
     }
+    if (
+      info.packageVerified &&
+      plugin.execution === 'data' &&
+      !info.receipt?.presetsDisabled &&
+      this.pluginManager.trackPresets?.items.size
+    ) {
+      status.textContent = this.pluginText('Data only');
+      evidence.textContent += ' · ' + this.pluginText('Use the palette button on Genes & Features. No AI tools.');
+    }
     if (info.registered && info.receipt) {
+      const updates = this.getMarketplace()?.updateManager;
+      const point = updates?.rollbackPoints
+        ?.get(pluginId)
+        ?.find(
+          item =>
+            item.version !== info.version &&
+            item.metadata?.source === info.receipt.source &&
+            item.metadata?.sourceUrl === info.receipt.sourceUrl
+        );
+      if (info.packageVerified && this.getMarketplace()?.registry) {
+        const toggle = (key, on, off) =>
+          add(info.receipt[key] ? off : on, 'btn-secondary', async () => {
+            try {
+              await this.getMarketplace().setPreference(pluginId, key, !info.receipt[key]);
+            } catch (error) {
+              this.showMessage(error.message, 'error');
+            }
+          });
+        if (info.receipt.source !== 'manual') toggle('pinned', 'Pin version', 'Unpin version');
+        if (plugin.execution === 'data') toggle('presetsDisabled', 'Disable presets', 'Enable presets');
+      }
+      if (point && !info.receipt.pinned) {
+        add('Restore v' + point.version, 'btn-secondary', async () => {
+          if (!window.confirm('Restore ' + pluginId + ' v' + point.version + '? Downloaded code remains blocked.')) {
+            return;
+          }
+          try {
+            await updates.rollbackPlugin(pluginId, point.version, point.snapshotId);
+            this.refreshPluginLists();
+          } catch (error) {
+            this.showMessage(error.message, 'error');
+          }
+        });
+      }
       add('Uninstall', 'btn-danger', () => this.uninstallPlugin(pluginId, type));
     }
     return card;
@@ -4277,22 +4320,15 @@ class PluginManagementUI {
 
       // Get current app and config references
       const app = this.pluginManager.app || window.genomeBrowser || { name: 'GenomeExplorer', version: '1.0.0' };
-      const configManager = this.pluginManager.configManager || window.configManager || null;
-
-      // Create new PluginManagerV2 instance
-      console.log('🔄 Creating new PluginManagerV2 instance...');
-      const newPluginManager = new PluginManagerV2(app, configManager);
-
-      // Wait for initialization
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      // Update references
-      this.pluginManager = newPluginManager;
-
-      // Update ChatManager reference if available
-      if (window.chatManager && window.chatManager.pluginManager) {
-        window.chatManager.pluginManager = newPluginManager;
-      }
+      const chat = app.chatManager || window.chatManager;
+      if (!chat) throw new Error('Chat manager unavailable');
+      this.pluginManager.destroy();
+      chat.pluginSetup = null;
+      chat.pluginFunctionCallsIntegrator = null;
+      const manager = await chat.initializePluginManager();
+      if (!manager) throw new Error(chat.pluginInitializationError);
+      this.pluginManager = manager;
+      if (!app.isSettingsDocument) await chat.initializePluginFunctionCallsIntegrator();
 
       console.log('✅ Marketplace reinitialized successfully');
       this.showMessage('Marketplace reinitialized successfully!', 'success');

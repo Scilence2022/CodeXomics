@@ -79,7 +79,9 @@ class PluginMarketplace {
       console.log('✅ Security validator initialized');
 
       // 3. Initialize update manager
+      await this.configManager?.waitForInitialization?.();
       this.updateManager = new PluginUpdateManager(this);
+      await this.updateManager.ready;
       console.log('✅ Update manager initialized');
 
       // 4. Load configured marketplace sources
@@ -134,7 +136,18 @@ class PluginMarketplace {
       }
     }
 
+    this.syncSourcesToMain();
     console.log(`📦 Loaded ${this.marketplaceSources.size} marketplace sources`);
+  }
+
+  syncSourcesToMain() {
+    if (typeof window === 'undefined' || typeof window.electronAPI?.syncMarketplaceSources !== 'function') {
+      return Promise.resolve();
+    }
+    const sources = [...this.marketplaceSources.values()]
+      .filter(source => source?.enabled && typeof source.id === 'string' && typeof source.url === 'string')
+      .map(source => ({ id: source.id, url: source.url, enabled: true }));
+    return window.electronAPI.syncMarketplaceSources(sources).catch(() => {});
   }
 
   /**
@@ -147,31 +160,13 @@ class PluginMarketplace {
       console.log('✅ ConfigManager initialization complete, loading installed plugins...');
     }
 
-    // First, check localStorage directly for debugging
-    try {
-      const rawData = localStorage.getItem('marketplaceSettings');
-      if (rawData) {
-        const parsed = JSON.parse(rawData);
-        console.log('🔍 Direct localStorage check (marketplaceSettings):', {
-          hasInstalled: !!parsed.installed,
-          installedCount: Object.keys(parsed.installed || {}).length,
-          installedIds: Object.keys(parsed.installed || {}),
-        });
-      } else {
-        console.warn('⚠️  No marketplaceSettings found in localStorage');
-      }
-    } catch (e) {
-      console.error('❌ Error reading localStorage directly:', e);
+    const legacy = this.configManager?.get('marketplace.installed') || {};
+    this.registry = window.electronAPI?.pluginInstallations;
+    if (this.registry) {
+      this.unsubscribeRegistry = this.registry.subscribe(() => this.refreshRegistry());
+      this.snapshot = await this.registry.snapshot(legacy);
     }
-
-    const installedData = this.configManager?.get('marketplace.installed') || {};
-
-    console.log('📊 ConfigManager returned installed data:', {
-      hasData: Object.keys(installedData).length > 0,
-      pluginCount: Object.keys(installedData).length,
-      pluginIds: Object.keys(installedData),
-    });
-
+    const installedData = this.snapshot?.records || legacy;
     for (const [pluginId, pluginInfo] of Object.entries(installedData)) {
       this.installedPlugins.set(pluginId, {
         id: pluginId,
@@ -188,17 +183,38 @@ class PluginMarketplace {
 
     // Restore installed plugins to PluginManagerV2
     await this.restoreInstalledPlugins();
+    if (this.registry) {
+      this.onFocus = () => this.refreshRegistry();
+      window.addEventListener('focus', this.onFocus);
+    }
   }
 
   /**
    * Restore installed plugins by re-registering them with PluginManagerV2
    * Verify on-disk receipts before restoring metadata; never trust a registry-only fallback.
    */
-  async restoreInstalledPlugins() {
+  checkCompatibility(manifest) {
+    const engines = manifest?.engines;
+    if (engines?.codexomics || engines?.pluginApi) {
+      const host = typeof module !== 'undefined' && module.exports ? require('../../version') : window.VERSION_INFO;
+      const versions =
+        typeof module !== 'undefined' && module.exports ? require('./PluginVersionUtils') : window.PluginVersionUtils;
+      if (
+        (engines.codexomics && !versions.satisfies(host.version, engines.codexomics)) ||
+        (engines.pluginApi && !versions.satisfies(host.pluginApiVersion, engines.pluginApi))
+      ) {
+        throw new Error('Incompatible application or plugin API version');
+      }
+    }
+  }
+
+  async restoreInstalledPlugins(onlyIds) {
     const results = [];
     for (const [pluginId, pluginInfo] of this.installedPlugins) {
+      if (onlyIds && !onlyIds.has(pluginId)) continue;
       try {
         const disk = await this.verifyInstalledPackage(pluginInfo);
+        this.checkCompatibility(disk.manifest);
         const registered = this.pluginManager.getPlugin(pluginId);
         if (
           registered &&
@@ -304,9 +320,41 @@ class PluginMarketplace {
     );
   }
 
+  selectRelease(plugin, range = '*') {
+    if (!Array.isArray(plugin?.releases)) return plugin;
+    const versions =
+      typeof module !== 'undefined' && module.exports ? require('./PluginVersionUtils') : window.PluginVersionUtils;
+    const host = typeof module !== 'undefined' && module.exports ? require('../../version') : window.VERSION_INFO;
+    const compatible = plugin.releases
+      .filter(item => {
+        try {
+          return (
+            item.id === plugin.id &&
+            item.downloadAvailable &&
+            !item.withdrawn &&
+            versions.satisfies(item.version, range) &&
+            (!item.engines?.codexomics || versions.satisfies(host.version, item.engines.codexomics)) &&
+            (!item.engines?.pluginApi || versions.satisfies(host.pluginApiVersion, item.engines.pluginApi))
+          );
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) => versions.compare(b.version, a.version));
+    if (!compatible.length) {
+      return {
+        ...plugin,
+        downloadAvailable: false,
+        unavailableReason: plugin.downloadAvailable ? 'No compatible release' : 'No verified archive',
+      };
+    }
+    return { ...compatible[0], source: plugin.source, releases: plugin.releases };
+  }
+
   catalogBinding(plugin) {
     if (
       !plugin ||
+      plugin.downloadAvailable === false ||
       typeof plugin.id !== 'string' ||
       !/^[A-Za-z0-9_-]{1,128}$/.test(plugin.id) ||
       typeof plugin.version !== 'string' ||
@@ -555,6 +603,7 @@ class PluginMarketplace {
       ...manifest,
     };
 
+    if (definition.execution === 'data') return definition;
     if (definition.type !== 'visualization' && pluginInfo.type !== 'visualization') {
       return definition;
     }
@@ -785,15 +834,17 @@ class PluginMarketplace {
       console.log(`✅ Real API returned ${data.data.plugins.length} plugins from ${source.id}`);
 
       // Transform API response to match internal format
-      return data.data.plugins.map(plugin => ({
-        ...plugin,
-        source: source.id,
-        // Ensure required fields exist
-        tags: plugin.tags || [],
-        dependencies: plugin.dependencies || [],
-        rating: plugin.rating || 0,
-        downloads: plugin.downloads || 0,
-      }));
+      return data.data.plugins
+        .map(entry => this.selectRelease(entry))
+        .map(plugin => ({
+          ...plugin,
+          source: source.id,
+          // Ensure required fields exist
+          tags: plugin.tags || [],
+          dependencies: plugin.dependencies || [],
+          rating: plugin.rating || 0,
+          downloads: plugin.downloads || 0,
+        }));
     } catch (error) {
       console.error(`❌ Real API call failed for ${source.id}:`, error);
       throw error;
@@ -962,6 +1013,12 @@ class PluginMarketplace {
         ) {
           throw new Error('Package manifest differs from catalog dependency/type metadata');
         }
+        if (
+          entry.permissions &&
+          JSON.stringify(entry.permissions) !== JSON.stringify(inspected.evidence.manifest.permissions || [])
+        ) {
+          throw new Error('Declared permissions changed since review');
+        }
         entry.packageEvidence = inspected.evidence;
         download.manifest = inspected.evidence.manifest;
         download.packageSha256 = inspected.evidence.sha256;
@@ -974,6 +1031,20 @@ class PluginMarketplace {
           ...installPlan,
           plugins: installPlan.plugins.filter(p => !reusable.has(p.id)),
         });
+      }
+      if (
+        options.reviewPlan &&
+        !options.reviewPlan(
+          installPlan.plugins
+            .filter(entry => !reusable.has(entry.id))
+            .map(entry => ({
+              id: entry.id,
+              version: entry.version,
+              permissions: entry.packageEvidence.manifest.permissions || [],
+            }))
+        )
+      ) {
+        throw new Error('Installation cancelled');
       }
       const results = await this.executeInstallPlan(installPlan, preparedDownloads, reusable);
       if (results.some(result => !result.success)) {
@@ -1083,6 +1154,7 @@ class PluginMarketplace {
   async findPluginInSource(sourceId, pluginId) {
     const source = this.marketplaceSources.get(sourceId);
     this.sourceBinding(source);
+    await this.syncSourcesToMain();
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(pluginId)) throw new Error('Invalid plugin ID');
 
     if (source.url.startsWith('file://')) {
@@ -1126,7 +1198,9 @@ class PluginMarketplace {
         if (directResp.ok) {
           const directData = await directResp.json();
           // Handle wrapped response {success, data: {plugin}}
-          const plugin = directData.data?.plugin || directData.plugin || directData;
+          const plugin = this.selectRelease(
+            directData.data?.plugin || directData.data || directData.plugin || directData
+          );
           if (plugin && plugin.id === pluginId) {
             plugin.downloadUrl = plugin.downloadUrl || `${source.url}/plugins/${plugin.id}/${plugin.version}/download`;
             plugin.source = source;
@@ -1173,6 +1247,7 @@ class PluginMarketplace {
         return null;
       }
 
+      plugin = this.selectRelease(plugin);
       // Ensure download URL exists
       plugin.downloadUrl = plugin.downloadUrl || `${source.url}/plugins/${plugin.id}/${plugin.version}/download`;
       plugin.source = source;
@@ -1298,6 +1373,8 @@ class PluginMarketplace {
     ) {
       throw new Error('Verified disk installation is required');
     }
+    this.checkCompatibility(download.manifest);
+    if (this.installedPlugins?.get(download.pluginId)?.pinned) throw new Error('Unpin this version before updating');
     const prior = this.installedPlugins?.get(download.pluginId);
     if (this.pluginManager.getPlugin(download.pluginId) && !prior) {
       throw new Error('Plugin ID is registered outside Marketplace');
@@ -1404,10 +1481,12 @@ class PluginMarketplace {
       version: plugin.version,
       source: binding.source.id,
       sourceUrl: binding.source.url,
+      publisherId: manual ? null : plugin.publisherId || null,
       packageSha256: receipt.packageSha256,
       installedSha256: receipt.installedSha256,
       archiveSha256: receipt.archiveSha256 || null,
       installedAt: receipt.installedAt,
+      presetsDisabled: Boolean(this.installedPlugins.get(plugin.id)?.presetsDisabled),
       dependencies: manifest.dependencies || [],
       autoUpdate: false,
       verificationStatus: 'verified',
@@ -1415,7 +1494,7 @@ class PluginMarketplace {
     };
     this.installedPlugins.set(plugin.id, installed);
     try {
-      await this.saveInstalledPluginsRegistry();
+      await this.saveInstalledPluginsRegistry(plugin.id);
     } catch (error) {
       // Disk write occurred, but registry persistence did not. Do not report a
       // successful install or leave the runtime registration active.
@@ -1448,6 +1527,9 @@ class PluginMarketplace {
       homepage: manifest.homepage,
       repository: manifest.repository,
       license: manifest.license,
+      permissions: manifest.permissions || [],
+      engines: manifest.engines || {},
+      execution: manifest.execution || 'metadata',
     };
 
     if (manifest.main) {
@@ -1493,10 +1575,86 @@ class PluginMarketplace {
     );
   }
 
-  /**
-   * Save installed plugins registry to ConfigManager (with immediate persistence)
-   */
-  async saveInstalledPluginsRegistry() {
+  // Serialize refreshes with commits so a late snapshot cannot replace newer state.
+  refreshRegistry() {
+    this.syncWork = Promise.resolve(this.syncWork)
+      .then(async () => {
+        await this.waitForInitialization();
+        if (this.destroyed) return;
+        await this.applySnapshot(await this.registry.snapshot());
+      })
+      .catch(error => console.warn('Plugin synchronization failed', error.message));
+    return this.syncWork;
+  }
+
+  async applySnapshot(state, ownId) {
+    if (state.revision <= this.snapshot.revision) return;
+    const previous = this.snapshot.records;
+    const changed = new Set();
+    for (const id of new Set([...Object.keys(previous), ...Object.keys(state.records)])) {
+      if (id === ownId) continue;
+      if (previous[id] && state.records[id] && previous[id].installedSha256 === state.records[id].installedSha256) {
+        const local = this.installedPlugins.get(id);
+        if (local) Object.assign(local, this.preferences(state.records[id]));
+        continue;
+      }
+      if (this.pluginManager.getPlugin(id)?.codeExecutionBlocked) {
+        await this.pluginManager.uninstallPlugin(id, { keepFiles: true, notify: false });
+      }
+      this.installedPlugins.delete(id);
+      if (Object.hasOwn(state.records, id)) {
+        this.installedPlugins.set(id, { ...state.records[id] });
+        changed.add(id);
+      }
+    }
+    if (changed.size) await this.restoreInstalledPlugins(changed);
+    this.snapshot = state;
+    try {
+      this.pluginManager.emitEvent('installations-changed', { revision: state.revision });
+      window.pluginManagementUI?.refreshPluginLists?.();
+    } catch (error) {
+      console.warn('Plugin view refresh failed', error.message);
+    }
+  }
+
+  preferences(record) {
+    return { pinned: Boolean(record?.pinned), presetsDisabled: Boolean(record?.presetsDisabled) };
+  }
+
+  async setPreference(id, key, value) {
+    const record = this.installedPlugins.get(id);
+    if (!this.registry || !Object.hasOwn(this.preferences(record), key) || record?.verificationStatus !== 'verified') {
+      throw new Error('Verified plugin installation required');
+    }
+    const change = {
+      id,
+      expected: record.installedSha256,
+      expectedPreferences: this.preferences(record),
+      record: { ...record, [key]: Boolean(value) },
+    };
+    const commit = Promise.resolve(this.syncWork).then(async () =>
+      this.applySnapshot(await this.registry.commit(change))
+    );
+    this.syncWork = commit.catch(() => {});
+    return commit;
+  }
+
+  async saveInstalledPluginsRegistry(id) {
+    if (this.registry) {
+      const change = {
+        id,
+        expected: this.snapshot.records[id]?.installedSha256 ?? null,
+        expectedPreferences: this.preferences(this.snapshot.records[id]),
+        record: this.installedPlugins.get(id) || null,
+      };
+      const commit = Promise.resolve(this.syncWork).then(async () => {
+        const state = await this.registry.commit(change);
+        await this.applySnapshot(state, id);
+      });
+      this.syncWork = commit.catch(() => {});
+      await commit;
+      return true;
+    }
     if (!this.configManager?.setAndSaveImmediate) throw new Error('Durable plugin registry persistence is unavailable');
     const registryData = Object.fromEntries(this.installedPlugins);
     if (!(await this.configManager.setAndSaveImmediate('marketplace.installed', registryData))) {
@@ -1510,7 +1668,7 @@ class PluginMarketplace {
     if (!receipt) return;
     this.installedPlugins.delete(pluginId);
     try {
-      await this.saveInstalledPluginsRegistry();
+      await this.saveInstalledPluginsRegistry(pluginId);
     } catch (error) {
       // Files are already removed. Retain an explicit repair record instead
       // of claiming that both disk and registry were successfully updated.
@@ -1535,7 +1693,7 @@ class PluginMarketplace {
     // Plugin manager events
     if (this.pluginManager) {
       this.pluginManager.on('plugin-registered', data => {
-        this.emitEvent('marketplace-plugin-activated', data);
+        this.emitEvent('marketplace-plugin-registered', data);
       });
 
       this.pluginManager.on('plugin-uninstalled', data => {
@@ -1550,13 +1708,13 @@ class PluginMarketplace {
   startBackgroundServices() {
     // Auto-update check every hour
     if (this.options.enableAutoUpdates) {
-      setInterval(() => {
-        this.checkForUpdates();
+      this.updateCheckInterval = setInterval(() => {
+        this.checkForUpdates().catch(error => console.warn('Update check failed', error.message));
       }, 3600000); // 1 hour
     }
 
     // Marketplace sync every 6 hours
-    setInterval(() => {
+    this.syncInterval = setInterval(() => {
       this.syncMarketplaceSources();
     }, 21600000); // 6 hours
   }
@@ -1565,35 +1723,9 @@ class PluginMarketplace {
    * Check for plugin updates
    */
   async checkForUpdates() {
-    console.log('🔄 Checking for plugin updates...');
-
-    const updateablePlugins = [];
-
-    for (const [pluginId, installedPlugin] of this.installedPlugins) {
-      if (installedPlugin.autoUpdate) {
-        try {
-          const latestPlugin = await this.findPlugin(pluginId, {
-            id: installedPlugin.source,
-            url: installedPlugin.sourceUrl,
-          });
-          if (latestPlugin && this.compareVersions(latestPlugin.version, installedPlugin.version) > 0) {
-            updateablePlugins.push({
-              current: installedPlugin,
-              latest: latestPlugin,
-            });
-          }
-        } catch (error) {
-          console.warn(`Failed to check updates for ${pluginId}:`, error);
-        }
-      }
-    }
-
-    if (updateablePlugins.length > 0) {
-      console.log(`📋 Found ${updateablePlugins.length} plugin updates available`);
-      this.emitEvent('updates-available', { plugins: updateablePlugins });
-    }
-
-    return updateablePlugins;
+    const { availableUpdates } = await this.updateManager.checkForUpdates();
+    if (availableUpdates.length) this.emitEvent('updates-available', { plugins: availableUpdates });
+    return availableUpdates;
   }
 
   /**
@@ -1733,6 +1865,9 @@ class PluginMarketplace {
   destroy() {
     console.log('🧹 Destroying PluginMarketplace...');
 
+    this.destroyed = true;
+    this.unsubscribeRegistry?.();
+    if (this.onFocus) window.removeEventListener('focus', this.onFocus);
     // Clear timers
     clearInterval(this.updateCheckInterval);
     clearInterval(this.syncInterval);

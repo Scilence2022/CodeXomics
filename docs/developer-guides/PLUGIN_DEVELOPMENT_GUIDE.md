@@ -8,6 +8,23 @@ For application contributions, use Git, a code editor, Node.js 22.12+ within the
 
 For an application-owned change, follow the [Developer Guide](DEVELOPER_GUIDE.md) and existing registry/tests. A marketplace package cannot claim application-owned status.
 
+## Build an annotation palette
+
+After installing repository dependencies, run these commands from the repository root. Edit the generated `plugin.json` before packing. Give your package a unique ID, name, version and author. Change the version whenever the contents change.
+
+```sh
+node scripts/plugin-preset.js create my-palette
+node scripts/plugin-preset.js validate my-palette
+node scripts/plugin-preset.js preview my-palette
+node scripts/plugin-preset.js pack my-palette my-palette.zip
+```
+
+For editor completion, associate `examples/plugins/track-preset.schema.json` with the new `plugin.json` using your editor’s JSON schema settings. Run validation for semantic versions, duplicate IDs and archive checks.
+
+The starter copies `examples/plugins/lab-contrast/plugin.json`. Preview prints light and dark color values. Import the ZIP from Plugin Management to test the colors on a track. The commands refuse to overwrite an existing manifest or ZIP. Keep the output outside the source directory.
+
+Use schema version 1, type `visualization`, execution `data`, an empty permissions array and no executable entry points. Declare 1–24 entries under `contributes.trackPresets`. Each has a unique lowercase ID using letters, digits, underscores or hyphens, an optional display name, target `annotations`, and both light and dark palettes. Each palette contains only `fill` and `outline` in six-digit hex format with a leading #. Optional files are README.md, README.txt and LICENSE. The package inspector runs on both submission and installation. The host checks `engines.codexomics` and `engines.pluginApi` against the application and plugin API versions.
+
 ## Package and manifest
 
 An external package is a ZIP archive or the marketplace's file-map representation. Use a root `manifest.json` or `plugin.json` and ordinary relative package paths. The actual package bytes are inspected; a catalog description alone is not package evidence. A package's identity and version must match the selected item. Avoid duplicate or ambiguous manifests, path traversal, symlinks and absolute paths.
@@ -105,3 +122,41 @@ For users, consult the [Marketplace Guide](../user-guides/PLUGIN_MARKETPLACE_GUI
 ## Publishing
 
 The marketplace server is a catalog/distribution component, not a trusted execution authority. Publish a truthful manifest, package version, supported compatibility declarations and documentation. Supply a new version when contents change; never imply that a successful submission enables execution by the AI or authenticates your identity. A third-party execution SDK, signed publisher identities, granular runtime permission mediation and isolated resource budgets would require separate implementation, review and testing.
+
+## Feature-specific colors
+
+The sample in `examples/plugins/feature-colors/plugin.json` uses optional `light.byType` and `dark.byType` maps. Each key maps to a complete pair of `fill` and `outline` colors. Allowed keys are `gene`, `cds`, `promoter`, `terminator`, `regulatory`, `repeat_region`, `trna`, `rrna`, `mrna` and `comment`. The host normalizes feature types to lowercase and maps notes and misc_feature to comment. Unmatched features use the base palette. No conditions, scripts or raw CSS are evaluated.
+
+## Signed marketplace submissions
+
+Operators set `CODEXOMICS_MARKETPLACE_PUBLISHERS` to the absolute path of an administrator-controlled JSON file outside the upload and package directories. Map each publisher ID to an Ed25519 public key in SPKI PEM format and an explicit list of plugin IDs. For example, replace the illustrative key below with the publisher's actual public key after verifying their identity independently.
+
+```json
+{
+  "studio": {
+    "publicKey": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n",
+    "plugins": ["feature-colors"]
+  }
+}
+```
+
+Use a different key for each publisher. Keep private keys outside source control and the package directory. The following commands use OpenSSL to generate an example key pair in a private directory. Share only the public key with the operator.
+
+```sh
+umask 077
+mkdir -p "$HOME/.codexomics-keys"
+openssl genpkey -algorithm ED25519 -out "$HOME/.codexomics-keys/studio.pem"
+openssl pkey -in "$HOME/.codexomics-keys/studio.pem" -pubout -out "$HOME/.codexomics-keys/studio.pub"
+node scripts/plugin-preset.js pack examples/plugins/feature-colors feature-colors.zip
+node scripts/publish-plugin.js https://market.example.org/api/v1 studio "$HOME/.codexomics-keys/studio.pem" feature-colors.zip
+```
+
+Generate a key only once. The CLI reads an unencrypted PKCS#8 private key locally. It signs a domain-separated JSON array containing the publisher, plugin ID, exact version and SHA-256 of the ZIP. It sends the signature and archive over HTTPS, with HTTP allowed for loopback development. The server checks the signature and exclusive ID assignment on submission and again before approval. Administrators must still review and approve the exact archive digest. A signed release fixes the publisher ID for later releases.
+
+Replace the public key to rotate credentials, or remove an assignment to stop future submissions and approvals. Previously published packages remain available. The desktop displays the marketplace's publisher assertion and checks continuity on updates. It does not independently authenticate the operator's key directory. A configured server requires signatures even locally. Without a key directory only loopback-bound development servers permit unsigned publishing. Keep those servers off public proxies. The desktop submission form is for unsigned development submissions. Use the CLI for signed releases.
+
+## Multi-version project environments
+
+`src/main/plugin-project-environments.js` manages an immutable, content-addressed version vault (`<userData>/plugin-versions/<pluginId>/<provenanceDigest>/`) and serialized project environment bindings (`<userData>/plugin-environments.json`). Because each vault entry is keyed by the full provenance tuple `(id, version, source, sourceHash, publisherId, packageSha256)`, multiple projects can simultaneously reference distinct versions of the same plugin without overwriting one another or modifying the global profile installation in `<userData>/plugins/`.
+
+One-click restoration is two-phase and fail-closed: every locked package must pass source-hash binding, publisher matching, archive and inspected-content SHA-256 verification, and engine compatibility before any project binding is updated. On failure, the previously bound environment remains untouched. Declarative `execution: "data"` track presets are projected per view in `PluginTrackPresets`, while `codeExecutionBlocked: true` remains enforced everywhere.

@@ -120,3 +120,20 @@ describe('plugin lifecycle truthfulness', () => {
     await expect(api.getTrackData('fixture')).rejects.toThrow('Permission denied');
   });
 });
+
+it.each([1, 5])('reserves at most %i slots and never queues denied calls', async limit => {
+  const Resources = require('../../src/renderer/modules/PluginResourceManager');
+  const manager = new Resources({ maxConcurrentExecutions: limit });
+  try {
+    const results = await Promise.all(Array.from({ length: 100 }, () => manager.requestExecution('fixture', 'ping')));
+    const allowed = results.filter(r => r.granted);
+    expect(allowed).toHaveLength(limit);
+    manager.cancelPlugin('fixture');
+    expect(allowed.every(r => r.signal.aborted)).toBe(true);
+    expect(manager.activeExecutions.size).toBe(limit);
+    for (const item of allowed) manager.releaseExecution(item.executionId);
+    expect(manager.getResourceStats().current).toEqual({ activeExecutions: 0, queueLength: 0 });
+  } finally {
+    manager.destroy();
+  }
+});

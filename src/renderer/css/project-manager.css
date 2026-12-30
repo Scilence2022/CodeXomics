@@ -3194,3 +3194,29 @@ dialog::backdrop {
     border-top: 1px solid var(--pm-border);
   }
 }
+
+#projectPluginDialog {
+  width: min(560px, 94vw);
+}
+#projectPluginDialog label {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--pm-border);
+}
+#projectPluginDialog small {
+  color: var(--pm-text-secondary);
+}
+#projectPluginDialog small.plugin-env-ready {
+  color: var(--pm-success, #16a34a);
+}
+#projectPluginDialog small.plugin-env-pending {
+  color: var(--pm-warning, #d97706);
+}
+#projectPluginDialog .modal-footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}

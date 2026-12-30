@@ -73,3 +73,18 @@ describe('plugin package and version integrity', () => {
     ).toThrow('satisfies all');
   });
 });
+
+it('selects compatible published releases from the same source', () => {
+  const { exported: Marketplace } = loadScript('src/renderer/modules/PluginMarketplace.js');
+  const market = Object.create(Marketplace.prototype);
+  const entry = { id: 'fixture', source, downloadAvailable: true };
+  const releases = [
+    { ...entry, version: '3.0.0', engines: { codexomics: '>=99.0.0' } },
+    { ...entry, version: '2.0.0', withdrawn: true },
+    { ...entry, version: '1.0.0' },
+    { ...entry, version: '1.1.0' },
+  ];
+  expect(market.selectRelease({ ...entry, releases }).version).toBe('1.1.0');
+  expect(market.selectRelease({ ...entry, releases }, '~1.0.0').version).toBe('1.0.0');
+  expect(market.selectRelease({ ...entry, releases }, '^2.0.0').downloadAvailable).toBe(false);
+});

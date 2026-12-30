@@ -97,6 +97,17 @@ function getCurrentProjectInfo() {
 function setActiveProject(projectInfo) {
   currentActiveProject = projectInfo;
   console.log('Active project set:', projectInfo);
+  const summary = projectInfo && typeof projectInfo.id === 'string'
+    ? { id: projectInfo.id, name: typeof projectInfo.name === 'string' ? projectInfo.name : '' }
+    : null;
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
+    try {
+      win.webContents.send('active-project-changed', summary);
+    } catch {
+      // Ignore closed/unready windows.
+    }
+  }
 }
 
 function getActiveProjectDirectory(projectId) {

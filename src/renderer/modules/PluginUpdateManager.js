@@ -30,7 +30,7 @@ class PluginUpdateManager {
     };
 
     console.log('🔄 PluginUpdateManager initialized');
-    this.initialize();
+    this.ready = this.initialize();
   }
 
   /**
@@ -108,6 +108,7 @@ class PluginUpdateManager {
    * Check update for specific plugin
    */
   async checkPluginUpdate(pluginId, installedPlugin) {
+    if (installedPlugin?.pinned) return { hasUpdate: false, reason: 'Version pinned' };
     if (
       installedPlugin?.verificationStatus !== 'verified' ||
       installedPlugin.source === 'manual' ||
@@ -136,6 +137,7 @@ class PluginUpdateManager {
 
     const binding = this.marketplace.catalogBinding(latestPlugin);
     if (
+      (installedPlugin.publisherId && installedPlugin.publisherId !== latestPlugin.publisherId) ||
       latestPlugin.id !== pluginId ||
       binding.source.id !== installedPlugin.source ||
       binding.source.url !== installedPlugin.sourceUrl
@@ -248,13 +250,22 @@ class PluginUpdateManager {
         return { success: true, action: 'already-updated' };
       }
 
+      if (
+        options.reviewed &&
+        (options.reviewed.version !== updateInfo.plugin.version ||
+          options.reviewed.archiveSha256 !== updateInfo.plugin.archiveSha256 ||
+          options.reviewed.security?.checksum !== updateInfo.plugin.security?.checksum ||
+          JSON.stringify(options.reviewed.permissions || []) !== JSON.stringify(updateInfo.plugin.permissions || []))
+      ) {
+        throw new Error('Release changed since confirmation. Review the new release.');
+      }
       const fromVersion = installedPlugin.version;
       // Create rollback point
       const rollbackPoint = await this.createRollbackPoint(pluginId, installedPlugin);
 
       try {
         // Perform the update
-        await this.performUpdate(pluginId, updateInfo);
+        await this.performUpdate(pluginId, updateInfo, options.reviewPlan);
 
         // Record update history
         await this.recordUpdateHistory(pluginId, {
@@ -321,10 +332,11 @@ class PluginUpdateManager {
   /**
    * Perform the actual update
    */
-  async performUpdate(pluginId, updateInfo) {
+  async performUpdate(pluginId, updateInfo, reviewPlan) {
     console.log(`🔧 Performing update for ${pluginId}...`);
 
     const result = await this.marketplace.installPlugin(pluginId, {
+      ...(reviewPlan ? { reviewPlan } : {}),
       force: true,
       requireDisk: true,
       plugin: updateInfo.plugin,
@@ -392,6 +404,7 @@ class PluginUpdateManager {
    * Rollback plugin to previous version
    */
   async rollbackPlugin(pluginId, targetVersion = null, snapshotId = null) {
+    if (this.marketplace.installedPlugins.get(pluginId)?.pinned) throw new Error('Unpin this version before restoring');
     try {
       console.log(`🔄 Rolling back plugin: ${pluginId}`);
 
@@ -439,6 +452,7 @@ class PluginUpdateManager {
       // Never overwrite an unrecognized current target after a failed update.
       // The main-process compare-and-swap rechecks this verified receipt.
       await this.marketplace.verifyInstalledPackage(currentPlugin);
+      this.marketplace.checkCompatibility?.(rollbackPoint.metadata.manifest);
       const restored = await window.electronAPI.restorePluginPackage({
         pluginId,
         installPath: rollbackPoint.installPath,
@@ -469,6 +483,8 @@ class PluginUpdateManager {
       if (!this.marketplace.pluginManager.getPlugin(pluginId)) throw new Error('Rollback registration failed');
       this.marketplace.installedPlugins.set(pluginId, {
         ...rollbackPoint.metadata,
+        pinned: false,
+        presetsDisabled: Boolean(currentPlugin.presetsDisabled),
         verificationStatus: 'verified',
         autoUpdate: false,
         rolledBackAt: new Date(),
@@ -477,7 +493,7 @@ class PluginUpdateManager {
 
       // Save updated registry
       try {
-        await this.marketplace.saveInstalledPluginsRegistry();
+        await this.marketplace.saveInstalledPluginsRegistry(pluginId);
       } catch (error) {
         this.marketplace.installedPlugins.get(pluginId).verificationStatus = 'persistence-failed';
         await this.marketplace.pluginManager.uninstallPlugin(pluginId, { keepFiles: true, notify: false });
@@ -495,60 +511,6 @@ class PluginUpdateManager {
     } catch (error) {
       console.error(`❌ Failed to rollback plugin ${pluginId}:`, error);
       throw error;
-    }
-  }
-
-  /**
-   * Setup automatic update checking
-   */
-  setupAutomaticUpdateChecking() {
-    if (!this.config.enableAutoUpdates) {
-      console.log('⏸️ Automatic updates disabled');
-      return;
-    }
-
-    console.log(`⏰ Setting up automatic update checking`);
-
-    // Initial check after startup
-    setTimeout(() => {
-      this.performAutomaticUpdateCheck();
-    }, 30000); // 30 seconds after startup
-
-    // Regular interval checks
-    setInterval(() => {
-      this.performAutomaticUpdateCheck();
-    }, this.config.updateCheckInterval);
-  }
-
-  /**
-   * Perform automatic update check and updates
-   */
-  async performAutomaticUpdateCheck() {
-    try {
-      console.log('🔄 Performing automatic update check...');
-
-      const updateCheck = await this.checkForUpdates();
-      const autoUpdates = updateCheck.availableUpdates.filter(update => update.autoUpdate);
-
-      if (autoUpdates.length === 0) {
-        console.log('✅ No automatic updates available');
-        return;
-      }
-
-      console.log(`📦 Found ${autoUpdates.length} automatic updates`);
-
-      // Update plugins automatically
-      for (const update of autoUpdates) {
-        try {
-          await this.updatePlugin(update.pluginId, { automatic: true });
-        } catch (error) {
-          console.error(`❌ Automatic update failed for ${update.pluginId}:`, error);
-        }
-      }
-
-      console.log(`✅ Automatic updates completed`);
-    } catch (error) {
-      console.error('❌ Automatic update check failed:', error);
     }
   }
 
@@ -601,7 +563,7 @@ class PluginUpdateManager {
    * Load rollback points
    */
   async loadRollbackPoints() {
-    const rollbackData = this.marketplace.configManager?.get('updates.rollbacks') || {};
+    const rollbackData = this.marketplace.configManager?.get('marketplace.rollbacks') || {};
 
     for (const [pluginId, points] of Object.entries(rollbackData)) {
       this.rollbackPoints.set(pluginId, points);
@@ -618,7 +580,7 @@ class PluginUpdateManager {
       throw new Error('Durable rollback metadata persistence unavailable');
     }
     const rollbackData = Object.fromEntries(this.rollbackPoints);
-    if (!(await this.marketplace.configManager.setAndSaveImmediate('updates.rollbacks', rollbackData))) {
+    if (!(await this.marketplace.configManager.setAndSaveImmediate('marketplace.rollbacks', rollbackData))) {
       throw new Error('Failed to persist rollback metadata');
     }
   }

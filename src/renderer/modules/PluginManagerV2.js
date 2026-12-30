@@ -194,6 +194,9 @@ class PluginManagerV2 {
         }
       }
 
+      if (typeof window !== 'undefined' && window.PluginTrackPresets) {
+        this.trackPresets = new window.PluginTrackPresets(this);
+      }
       // 6. Load and register built-in plugins
       await this.loadBuiltinPlugins();
       console.log('✅ Built-in plugins loaded');
@@ -229,60 +232,20 @@ class PluginManagerV2 {
    * @private
    */
   async _initializeNewArchitecture() {
-    console.log('🔧 Initializing VS Code-inspired architecture...');
-
     try {
-      // Check if core modules are available
-      if (typeof ContributionRegistry !== 'undefined') {
-        this.contributionRegistry = new ContributionRegistry();
-        console.log('✅ ContributionRegistry initialized');
-      }
-
-      if (typeof CommandRegistry !== 'undefined') {
-        this.commandRegistry = new CommandRegistry();
-        this.commandRegistry.canExecuteExtension = id =>
-          !this.pendingPluginIds.has(id) && this.isPluginCallable(this.getPlugin(id));
-        console.log('✅ CommandRegistry initialized');
-      }
-
-      if (typeof ActivationEventsService !== 'undefined') {
-        this.activationService = new ActivationEventsService();
-        this.activationService.setActivationHandler(this._handleExtensionActivation.bind(this));
-        console.log('✅ ActivationEventsService initialized');
-      }
-
-      if (typeof ExtensionService !== 'undefined') {
-        this.extensionService = new ExtensionService({
-          storageBackend: this.configManager,
-        });
-        await this.extensionService.initialize();
-        console.log('✅ ExtensionService initialized');
-      }
-
-      // Create bridge for backward compatibility
-      if (typeof PluginManagerBridge !== 'undefined' && this.extensionService) {
-        this.pluginBridge = new PluginManagerBridge(this, this.extensionService);
-        console.log('✅ PluginManagerBridge initialized');
-      }
-
-      console.log('✅ VS Code-inspired architecture initialized');
+      this.extensionService = new ExtensionService({ storageBackend: this.configManager });
+      await this.extensionService.initialize();
+      this.commandRegistry = this.extensionService.commands;
+      this.contributionRegistry = this.extensionService.contributions;
+      this.activationService = this.extensionService.activation;
+      this.commandRegistry.canExecuteExtension = id =>
+        !this.pendingPluginIds.has(id) && this.isPluginCallable(this.getPlugin(id));
     } catch (error) {
-      console.warn('⚠️ New architecture initialization failed, falling back to legacy:', error);
-      // Continue with legacy system
+      await this.extensionService?.dispose();
+      this.extensionService = null;
+      this.runtimeError = error.message;
+      console.warn('Extension runtime unavailable. Package management only.', error.message);
     }
-  }
-
-  /**
-   * Handle extension activation request
-   * @private
-   * @param {string} extensionId
-   * @param {string} trigger
-   * @param {string} event
-   */
-  async _handleExtensionActivation(extensionId, trigger, event) {
-    console.log(`Activating extension ${extensionId} via ${trigger}`);
-    // This will be called by the activation service when an extension needs activation
-    // The actual activation is handled by the extension service
   }
 
   /**
@@ -410,6 +373,7 @@ class PluginManagerV2 {
    * Enhanced plugin registration with validation and metadata
    */
   async registerPlugin(pluginId, pluginDefinition) {
+    if (this.runtimeError && !pluginDefinition.codeExecutionBlocked) throw new Error(this.runtimeError);
     this.validatePluginDefinition(pluginDefinition);
     if (
       typeof pluginId !== 'string' ||
@@ -454,6 +418,7 @@ class PluginManagerV2 {
             ? 'disabled'
             : 'registered',
       });
+      this.pendingPluginIds.delete(pluginId);
       this.emitEvent('plugin-registered', { pluginId, type: pluginDefinition.type });
     } catch (error) {
       this.pluginRegistry[pluginDefinition.type].delete(pluginId);
@@ -467,6 +432,8 @@ class PluginManagerV2 {
   }
 
   async removePluginContributions(pluginId) {
+    this.resourceManager?.cancelPlugin?.(pluginId);
+    this.extensionService?.forgetLocalActivation(pluginId);
     this.commandRegistry?.unregisterExtensionCommands(pluginId);
     this.contributionRegistry?.unregisterContributions(pluginId);
     this.activationService?.unregisterExtension(pluginId);
@@ -479,6 +446,73 @@ class PluginManagerV2 {
 
   isPluginCallable(plugin) {
     return !!plugin && plugin.enabled !== false && plugin.codeExecutionBlocked !== true;
+  }
+
+  queryPlugins({
+    pluginId,
+    status = 'all',
+    category,
+    search_term = '',
+    limit = 50,
+    sort_by = 'name',
+    include_functions = true,
+    include_metadata = true,
+  } = {}) {
+    const receipts = this.marketplace?.installedPlugins || new Map();
+    const ids = new Set([...receipts.keys(), ...this.pluginMetadata.keys()]);
+    const functions = this.getAvailableFunctions();
+    const plugins = [];
+    for (const id of ids) {
+      if (pluginId && pluginId !== id) continue;
+      const receipt = receipts.get(id);
+      const plugin = this.getPlugin(id);
+      const info = plugin || receipt?.manifest || {};
+      const enabled = !!plugin && plugin.enabled !== false;
+      if (
+        (status === 'installed' && !receipt) ||
+        (status === 'enabled' && !enabled) ||
+        (status === 'disabled' && enabled)
+      ) {
+        continue;
+      }
+      if (category && category !== info.category) continue;
+      if (
+        ![id, info.name, info.description].some(value =>
+          String(value || '')
+            .toLowerCase()
+            .includes(String(search_term).toLowerCase())
+        )
+      ) {
+        continue;
+      }
+      const names = functions.filter(fn => fn.plugin.id === id).map(fn => fn.name);
+      plugins.push({
+        id,
+        name: String(info.name || id).slice(0, 128),
+        version: info.version || receipt?.version,
+        status: this.getPluginStatus(id),
+        enabled,
+        installed: !!receipt,
+        pinned: Boolean(receipt?.pinned),
+        integrity: receipt?.verificationStatus || 'no-receipt',
+        callable: names.length > 0,
+        trackPresets: [...(this.trackPresets?.items.keys() || [])].filter(key => key.startsWith(id + '/')).length,
+        ...(include_functions ? { functions: names } : {}),
+        ...(include_metadata
+          ? { type: info.type, category: info.category, source: receipt?.source || 'application' }
+          : {}),
+      });
+    }
+    if (pluginId) {
+      return plugins.length ? { success: true, plugin: plugins[0] } : { success: false, error: 'Plugin not found' };
+    }
+    const key = ['name', 'status', 'version'].includes(sort_by) ? sort_by : 'name';
+    plugins.sort((a, b) => String(a[key]).localeCompare(String(b[key]), undefined, { numeric: true }));
+    return {
+      success: true,
+      count: plugins.length,
+      plugins: plugins.slice(0, Math.min(200, Math.max(1, Number(limit) || 50))),
+    };
   }
 
   getPluginStatus(pluginId) {
@@ -565,7 +599,9 @@ class PluginManagerV2 {
     // Register with activation service if available
     if (this.activationService) {
       this.activationService.registerExtension(pluginId, {
-        activationEvents: ['onStartupFinished'],
+        activationEvents: Object.keys(pluginDefinition.functions || {}).map(
+          name => 'onCommand:' + pluginId + '.' + name
+        ),
         extensionDependencies: [],
       });
     }
@@ -582,6 +618,11 @@ class PluginManagerV2 {
         storageBackend: this.configManager,
       });
       this.extensionContexts.set(pluginId, context);
+      this.extensionService?.registerLocalActivation(pluginId, async () => {
+        if (typeof pluginDefinition.activate === 'function') await pluginDefinition.activate(context);
+        if (this.extensionContexts.get(pluginId) !== context) throw new Error('Plugin activation superseded');
+        context.markActivated();
+      });
     }
   }
 
@@ -640,6 +681,7 @@ class PluginManagerV2 {
       throw new Error(`Invalid plugin type: ${definition.type}`);
     }
 
+    if (definition.codeExecutionBlocked === true) return;
     if (definition.type === 'function' || definition.type === 'utility') {
       if (!definition.functions || Object.keys(definition.functions).length === 0) {
         throw new Error('Function plugins must define at least one function');
@@ -718,9 +760,11 @@ class PluginManagerV2 {
   /**
    * Execute plugin function with resource management
    */
-  async executeFunction(pluginId, functionName, parameters = {}) {
+  async executeFunction(pluginId, functionName, parameters = {}, signal) {
     const startTime = performance.now();
     let executionId = null;
+    const resources = this.resourceManager;
+    let outcome = 'error';
 
     try {
       // Check if plugin exists
@@ -747,6 +791,10 @@ class PluginManagerV2 {
       // Validate parameters
       this.validateParameters(parameters, functionDef.parameters);
 
+      signal?.throwIfAborted();
+      const generation = this.extensionContexts.get(pluginId);
+      await this.extensionService?.activateLocal(pluginId);
+      signal?.throwIfAborted();
       // Request execution slot if resource management is enabled
       if (this.resourceManager) {
         const request = await this.resourceManager.requestExecution(
@@ -760,66 +808,64 @@ class PluginManagerV2 {
         }
 
         executionId = request.executionId;
+        signal = signal ? AbortSignal.any([signal, request.signal]) : request.signal;
       }
 
       // Execute function
-      const result = await this.executePluginFunction(pluginId, functionName, parameters);
-
-      // Update metrics
-      this.updateExecutionMetrics(pluginId, functionName, performance.now() - startTime, true);
-
-      // Release execution slot
-      if (executionId) {
-        this.resourceManager.releaseExecution(executionId, 'success');
+      signal?.throwIfAborted();
+      if (this.getPlugin(pluginId) !== plugin || this.extensionContexts.get(pluginId) !== generation) {
+        throw new Error('Plugin registration changed');
       }
+      const result = await this.executePluginFunction(pluginId, functionName, parameters, signal);
+      signal?.throwIfAborted();
 
-      this.emitEvent('function-executed', {
+      const protocol = globalThis.ToolResult || require('../../shared/tool-result');
+      const status = protocol.status(result);
+      const duration = performance.now() - startTime;
+      this.updateExecutionMetrics(pluginId, functionName, duration, status === 'success');
+      if (status === 'success') outcome = 'success';
+      this.emitEvent(status === 'success' ? 'function-executed' : 'function-error', {
         pluginId,
         functionName,
-        parameters,
-        result,
-        executionTime: performance.now() - startTime,
+        executionStatus: status,
+        executionTime: duration,
       });
-
       return result;
     } catch (error) {
       // Update error metrics
       this.updateExecutionMetrics(pluginId, functionName, performance.now() - startTime, false);
 
-      // Release execution slot
-      if (executionId) {
-        this.resourceManager.releaseExecution(executionId, 'error');
-      }
-
       this.emitEvent('function-error', {
         pluginId,
         functionName,
-        parameters,
-        error: error.message,
+        executionStatus:
+          error.name === 'AbortError' ? 'cancelled' : error.name === 'TimeoutError' ? 'timeout' : 'failed',
         executionTime: performance.now() - startTime,
       });
 
       throw error;
+    } finally {
+      if (executionId) resources.releaseExecution(executionId, outcome);
     }
   }
 
   /**
    * Execute plugin function by full name (pluginId.functionName)
    */
-  async executeFunctionByName(fullName, parameters = {}) {
+  async executeFunctionByName(fullName, parameters = {}, signal) {
     const [pluginId, ...functionParts] = fullName.split('.');
     const functionName = functionParts.join('.');
     if (!pluginId || !functionName) {
       throw new Error('Invalid function name format. Use: pluginId.functionName');
     }
 
-    return await this.executeFunction(pluginId, functionName, parameters);
+    return await this.executeFunction(pluginId, functionName, parameters, signal);
   }
 
   /**
    * Execute the actual plugin function
    */
-  async executePluginFunction(pluginId, functionName, parameters) {
+  async executePluginFunction(pluginId, functionName, parameters, signal) {
     const plugin = this.getPlugin(pluginId);
     this.validatePluginEnabled(pluginId, plugin);
     const functionDef = Object.hasOwn(plugin.functions || {}, functionName) ? plugin.functions[functionName] : null;
@@ -836,6 +882,7 @@ class PluginManagerV2 {
       pluginId,
       functionName,
       parameters,
+      signal,
       utils: this.getUtilityFunctions(),
     };
 
@@ -1194,7 +1241,8 @@ class PluginManagerV2 {
     }
 
     stats.extensionContexts = this.extensionContexts.size;
-    stats.newArchitectureEnabled = this.options.enableNewArchitecture;
+    stats.newArchitectureEnabled = !!this.extensionService;
+    stats.runtimeError = this.runtimeError || null;
 
     return stats;
   }
@@ -1243,9 +1291,8 @@ class PluginManagerV2 {
     // Resource management events
     if (this.resourceManager) {
       if (typeof window !== 'undefined') {
-        window.addEventListener('plugin-resource-event', event => {
-          this.emitEvent('resource-event', event.detail);
-        });
+        this.onResource = event => this.emitEvent('resource-event', event.detail);
+        window.addEventListener('plugin-resource-event', this.onResource);
       }
     }
   }
@@ -1272,11 +1319,13 @@ class PluginManagerV2 {
    * Add event listener
    */
   on(eventType, callback) {
-    this.eventBus.addEventListener('plugin-system-event', event => {
+    const listener = event => {
       if (event.detail.type === eventType) {
         callback(event.detail.data);
       }
-    });
+    };
+    this.eventBus.addEventListener('plugin-system-event', listener);
+    return () => this.eventBus.removeEventListener('plugin-system-event', listener);
   }
 
   /**
@@ -1290,31 +1339,12 @@ class PluginManagerV2 {
       this.resourceManager.destroy();
     }
 
-    // Dispose new architecture components
-    if (this.extensionService) {
-      this.extensionService.dispose().catch(console.error);
-      this.extensionService = null;
-    }
-
-    if (this.contributionRegistry) {
-      this.contributionRegistry.dispose();
-      this.contributionRegistry = null;
-    }
-
-    if (this.commandRegistry) {
-      this.commandRegistry.dispose();
-      this.commandRegistry = null;
-    }
-
-    if (this.activationService) {
-      this.activationService.dispose();
-      this.activationService = null;
-    }
-
-    if (this.pluginBridge) {
-      this.pluginBridge.dispose().catch(console.error);
-      this.pluginBridge = null;
-    }
+    this.trackPresets?.dispose();
+    this.marketplace?.destroy();
+    if (this.onResource) window.removeEventListener('plugin-resource-event', this.onResource);
+    this.extensionService?.dispose().catch(console.error);
+    this.extensionService = this.contributionRegistry = this.commandRegistry = this.activationService = null;
+    this.isInitialized = false;
 
     // Dispose extension contexts
     for (const context of this.extensionContexts.values()) {

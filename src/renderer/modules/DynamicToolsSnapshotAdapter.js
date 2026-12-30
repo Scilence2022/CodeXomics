@@ -1012,6 +1012,8 @@ class DynamicToolsSnapshotAdapter {
       'list_analysis_runs',
       'get_analysis_run',
       'manage_project',
+      'list_plugins',
+      'get_plugin_info',
       'list_skills',
       'get_skill',
       'list_protocols',
@@ -1253,6 +1255,9 @@ class DynamicToolsSnapshotAdapter {
   }
 
   getToolUnavailabilityReason(name, context = {}) {
+    if (this.toolsByName.get(name)?.category === 'plugin_management' && !['list_plugins', 'get_plugin_info'].includes(name)) {
+      return 'This plugin operation is unavailable in ChatBox. Use Plugin Management.';
+    }
     if (name === 'search_workspace' && (!context.workspaceSearchMode || context.workspaceSearchMode === 'off' || context.benchmarkMode)) {
       return 'Workspace search is disabled or unavailable in this context.';
     }

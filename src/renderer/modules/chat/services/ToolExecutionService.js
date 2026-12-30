@@ -306,6 +306,8 @@ class ToolExecutionService {
       'list_analysis_runs',
       'get_analysis_run',
       'manage_project',
+      'list_plugins',
+      'get_plugin_info',
       'list_skills',
       'get_skill',
       'list_protocols',
@@ -590,6 +592,24 @@ class ToolExecutionService {
     if (chat.peerRequest?.delegated && !chat.canRunDelegatedTool(toolName, parameters)) {
       return { success: false, error: 'Delegated workspace tasks can only retrieve information.' };
     }
+    if (['list_plugins', 'get_plugin_info'].includes(toolName)) {
+      if (
+        (options.externalRequest || options.executionContext) &&
+        !['chatbox', 'workspace-chat'].includes(options.executionContext?.source)
+      ) {
+        return { success: false, error: 'Plugin queries require ChatBox', code: 'SURFACE_NOT_ALLOWED' };
+      }
+      await chat.waitForPluginManager?.();
+      if (!chat.pluginManager?.queryPlugins) {
+        throw Object.assign(new Error('Plugin registry unavailable'), { code: 'TOOL_NOT_FOUND' });
+      }
+      if (toolName === 'get_plugin_info' && !parameters.pluginId) {
+        return { success: false, error: 'pluginId is required' };
+      }
+      return chat.pluginManager.queryPlugins(
+        toolName === 'get_plugin_info' ? { pluginId: parameters.pluginId } : { ...parameters, pluginId: null }
+      );
+    }
     // Peer routing belongs to this ChatBox's CoordinatorAgent even on document-only hosts.
     const assignment = toolName === 'assign_task_to_agent' && parameters.task?.type === 'workspace_question';
     if (assignment || (toolName === 'get_agent_status' && (fixture || chat.isWorkspaceChatMode?.()))) {
@@ -780,7 +800,7 @@ class ToolExecutionService {
       // Explicit plugin identities use the same catalog/dispatch guard rather
       // than allowing an agent to infer a handler from dotted syntax.
       if (toolName.includes('.') && this.getPluginCatalogDecision(toolName).tool) {
-        return this._dispatchRemaining(toolName, parameters);
+        return this._dispatchRemaining(toolName, parameters, undefined, options);
       }
 
       // --- PRIORITY 3: MULTI-AGENT ROUTING (when enabled) ---
@@ -788,7 +808,7 @@ class ToolExecutionService {
         let dispatched;
         const dispatch = local => {
           options.signal?.throwIfAborted();
-          dispatched ??= this._dispatchRemaining(toolName, parameters, local);
+          dispatched ??= this._dispatchRemaining(toolName, parameters, local, options);
           return dispatched;
         };
         this.activeAgentExecutions.set(parameters, { toolName, dispatch });
@@ -807,11 +827,11 @@ class ToolExecutionService {
           this.activeAgentExecutions.delete(parameters);
         }
       }
-      return this._dispatchRemaining(toolName, parameters);
+      return this._dispatchRemaining(toolName, parameters, undefined, options);
     }
   }
 
-  async _dispatchRemaining(toolName, parameters, local) {
+  async _dispatchRemaining(toolName, parameters, local, options = {}) {
     {
       const catalogBlock = this.pluginCatalogBlock(toolName, { executionContext: parameters.__executionContext });
       if (catalogBlock) return catalogBlock;
@@ -860,12 +880,12 @@ class ToolExecutionService {
         }
         const integrator = this.chatManager.pluginFunctionCallsIntegrator;
         if (integrator?.isPluginFunction(toolName)) {
-          return await integrator.executePluginFunction(toolName, parameters);
+          return await integrator.executePluginFunction(toolName, parameters, options.signal);
         }
         // The canonical manager still revalidates eligibility immediately
         // before invocation. A missing integrator does not widen the catalog.
         if (!integrator && typeof this.chatManager.pluginManager?.executeFunctionByName === 'function') {
-          return await this.chatManager.pluginManager.executeFunctionByName(toolName, parameters);
+          return await this.chatManager.pluginManager.executeFunctionByName(toolName, parameters, options.signal);
         }
         return { success: false, code: 'PLUGIN_TOOL_UNAVAILABLE', error: 'Plugin catalog changed before invocation.' };
       }

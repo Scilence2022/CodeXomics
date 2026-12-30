@@ -1,13 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { spawn } from 'node:child_process';
+import { startServer, token } from '../helpers/marketplace-server.cjs';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import AdmZip from 'adm-zip';
 
-const token = 'synthetic-marketplace-admin-token';
 const metadata = {
   name: 'Fixture Plugin',
   version: '1.0.0',
@@ -16,49 +15,6 @@ const metadata = {
   category: 'visualization',
   type: 'utility',
 };
-
-async function startServer(dataDir) {
-  const child = spawn(process.execPath, ['packages/marketplace-server/plugin-marketplace-server.js'], {
-    env: {
-      ...process.env,
-      PORT: '0',
-      CODEXOMICS_MARKETPLACE_HOST: '127.0.0.1',
-      CODEXOMICS_MARKETPLACE_DATA_DIR: dataDir,
-      CODEXOMICS_MARKETPLACE_ADMIN_TOKEN: token,
-      CODEXOMICS_MARKETPLACE_ADMIN_ID: 'fixture-admin',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  try {
-    const endpoint = await new Promise((resolve, reject) => {
-      let log = '';
-      const timeout = setTimeout(() => reject(new Error(`Marketplace did not start: ${log}`)), 5000);
-      child.stdout.on('data', chunk => {
-        log += chunk;
-        const match = /Server running on (http:\/\/127\.0\.0\.1:\d+)/.exec(log);
-        if (match) {
-          clearTimeout(timeout);
-          resolve(`${match[1]}/api/v1`);
-        }
-      });
-      child.stderr.on('data', chunk => {
-        log += chunk;
-      });
-      child.once('error', error => {
-        clearTimeout(timeout);
-        reject(error);
-      });
-      child.once('exit', code => {
-        clearTimeout(timeout);
-        reject(new Error(`Marketplace exited (${code}): ${log}`));
-      });
-    });
-    return { child, endpoint };
-  } catch (error) {
-    child.kill();
-    throw error;
-  }
-}
 
 describe('marketplace publication', () => {
   it('requires administrator credentials, matches the reviewed archive, and publishes once after durable metadata', async () => {
@@ -86,9 +42,9 @@ describe('marketplace publication', () => {
       const archive = zip.toBuffer();
       const sha256 = createHash('sha256').update(archive).digest('hex');
 
-      const submit = async bytes => {
+      const submit = async (bytes, fields = metadata) => {
         const form = new FormData();
-        form.append('metadata', JSON.stringify(metadata));
+        form.append('metadata', JSON.stringify(fields));
         form.append('files', new Blob([bytes]), 'fixture.zip');
         return fetch(`${endpoint}/plugins/submit`, { method: 'POST', body: form });
       };
@@ -141,6 +97,22 @@ describe('marketplace publication', () => {
       });
       expect((await fetch(endpoint + '/plugins/protein-interaction-network/1.8.3/download')).status).toBe(409);
       expect((await fetch(endpoint + '/plugins/fixture-plugin/0.0.0/download')).status).toBe(404);
+      expect((await submit(archive)).status).toBe(200);
+      const next = { ...metadata, version: '1.0.1' };
+      const nextZip = new AdmZip();
+      nextZip.addFile('plugin.json', Buffer.from(JSON.stringify({ ...next, id: 'fixture-plugin' })));
+      const bytes = nextZip.toBuffer();
+      const submission = await submit(bytes, next);
+      expect(submission.status).toBe(201);
+      const pendingRelease = (await submission.json()).data;
+      expect((await approval(pendingRelease.submissionId, { sha256: pendingRelease.sha256 }, {})).status).toBe(401);
+      expect((await approval(pendingRelease.submissionId, { sha256: pendingRelease.sha256 })).status).toBe(200);
+      expect(
+        (await fetch(endpoint + '/plugins/fixture-plugin').then(r => r.json())).data.releases.map(r => r.version)
+      ).toEqual(['1.0.1', '1.0.0']);
+      expect((await fetch(endpoint + '/plugins/fixture-plugin/1.0.0/download')).status).toBe(200);
+      nextZip.addFile('other.txt', Buffer.from('different'));
+      expect((await submit(nextZip.toBuffer(), next)).status).toBe(409);
       const published = path.join(dataDir, 'packages', sha256 + '.zip');
       await fs.writeFile(published, 'tampered');
       expect((await fetch(endpoint + '/plugins/fixture-plugin/1.0.0/download')).status).toBe(422);

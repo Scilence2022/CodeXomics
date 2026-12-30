@@ -330,6 +330,16 @@ class TrackRenderer {
       });
       buttonsContainer.appendChild(galleryBtn);
 
+      const presets = this.genomeBrowser.chatManager?.pluginManager?.trackPresets;
+      if (presets?.items.size) {
+        const palette = document.createElement('button');
+        palette.type = 'button';
+        palette.className = 'track-btn track-plugin-palette';
+        palette.innerHTML = '<i class="fas fa-palette" aria-hidden="true"></i>';
+        this.setTrackControlHint(palette, 'Annotation colors for this view');
+        palette.onclick = event => {event.stopPropagation(); presets.open();};
+        buttonsContainer.appendChild(palette);
+      }
       // Add layout mode toggle button
       const layoutBtn = document.createElement('button');
       layoutBtn.className = 'track-btn track-layout-btn';

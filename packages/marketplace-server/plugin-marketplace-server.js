@@ -25,6 +25,9 @@ const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const PACKAGES_DIR = path.join(DATA_DIR, 'packages');
 const ADMIN_TOKEN = process.env.CODEXOMICS_MARKETPLACE_ADMIN_TOKEN;
 const ADMIN_ID = process.env.CODEXOMICS_MARKETPLACE_ADMIN_ID || 'marketplace-admin';
+const { authenticate } = require('./publisher');
+const publishersFile = process.env.CODEXOMICS_MARKETPLACE_PUBLISHERS;
+const allowUnsigned = ['127.0.0.1', 'localhost', '::1'].includes(HOST);
 const SHA256 = /^[a-f0-9]{64}$/;
 
 const upload = multer({
@@ -45,7 +48,18 @@ function sha256(data) {
   return crypto.createHash('sha256').update(data).digest('hex');
 }
 
+function releasesOf(plugin) {
+  if (!plugin) return [];
+  const { previousReleases = [], ...current } = plugin;
+  return [current, ...previousReleases];
+}
+
 function catalogEntry(plugin) {
+  const releases = releasesOf(plugin).map(publicRelease);
+  return { ...releases[0], releases };
+}
+
+function publicRelease(plugin) {
   const bound =
     SHA256.test(plugin.packageSha256 || '') &&
     SHA256.test(plugin.security?.checksum || '') &&
@@ -323,7 +337,7 @@ function validatePluginMetadata(metadata) {
   }
 
   // Validate type
-  const validTypes = ['function', 'visualization', 'data-source', 'utility'];
+  const validTypes = ['function', 'visualization', 'utility'];
   if (!validTypes.includes(metadata.type)) {
     throw new Error(`Invalid type. Must be one of: ${validTypes.join(', ')}`);
   }
@@ -471,7 +485,9 @@ app.get('/api/v1/plugins/:id', (req, res) => {
 app.get('/api/v1/plugins/:id/:version/download', async (req, res) => {
   try {
     const { id, version } = req.params;
-    const plugin = Object.hasOwn(pluginMetadata.plugins, id) ? pluginMetadata.plugins[id] : null;
+    const plugin = Object.hasOwn(pluginMetadata.plugins, id)
+      ? releasesOf(pluginMetadata.plugins[id]).find(release => release.version === version)
+      : null;
     if (!plugin || plugin.status !== 'published' || plugin.id !== id || plugin.version !== version) {
       return res.status(404).json({ success: false, error: 'Published plugin version not found' });
     }
@@ -528,12 +544,15 @@ app.post('/api/v1/plugins/submit', upload.single('files'), async (req, res) => {
     const metadata = JSON.parse(req.body.metadata);
     validatePluginMetadata(metadata);
 
-    const pluginId = generatePluginId(metadata.name);
+    const pluginId = metadata.id ?? generatePluginId(metadata.name);
+    if (typeof pluginId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,127}$/.test(pluginId))
+      throw new Error('Invalid plugin ID');
     if (!pluginId) throw new Error('Plugin name must contain letters or digits');
     if (!file) throw new Error('One ZIP plugin archive is required');
 
     const bytes = await readPluginUpload(file.filename);
     const evidence = inspectPluginPackage({ data: bytes, pluginId, version: metadata.version });
+    metadata.dependencies ??= evidence.manifest.dependencies || [];
     if (
       dependencyFingerprint(metadata.dependencies) !== dependencyFingerprint(evidence.manifest.dependencies) ||
       (evidence.manifest.type && evidence.manifest.type !== metadata.type)
@@ -544,6 +563,8 @@ app.post('/api/v1/plugins/submit', upload.single('files'), async (req, res) => {
     const now = new Date().toISOString();
     const submission = {
       id: pluginId,
+      publisherId: metadata.publisherId,
+      signature: metadata.signature,
       submissionId,
       name: metadata.name,
       description: metadata.description,
@@ -551,9 +572,12 @@ app.post('/api/v1/plugins/submit', upload.single('files'), async (req, res) => {
       author: metadata.author,
       category: metadata.category,
       type: metadata.type,
-      tags: metadata.tags || [],
-      keywords: metadata.keywords || [],
+      tags: (metadata.publisherId ? evidence.manifest.tags : metadata.tags) || [],
+      keywords: (metadata.publisherId ? evidence.manifest.keywords : metadata.keywords) || [],
       dependencies: metadata.dependencies || [],
+      engines: evidence.manifest.engines || {},
+      permissions: evidence.manifest.permissions || [],
+      execution: evidence.manifest.execution || 'metadata',
       archiveFilename: file.filename,
       packageSha256,
       size: bytes.length,
@@ -565,17 +589,31 @@ app.post('/api/v1/plugins/submit', upload.single('files'), async (req, res) => {
       lastUpdated: now,
     };
 
-    await updateMetadata(data => {
-      if (Object.hasOwn(data.plugins, pluginId)) {
-        throw Object.assign(new Error('Plugin already exists'), { statusCode: 409 });
-      }
+    const existing = await updateMetadata(async data => {
+      const current = Object.hasOwn(data.plugins, pluginId) ? data.plugins[pluginId] : null;
+      await authenticate(submission, current, publishersFile, allowUnsigned);
+      if (
+        submission.publisherId &&
+        ['name', 'description', 'author', 'category', 'type'].some(
+          field => submission[field] !== evidence.manifest[field]
+        )
+      )
+        throw new Error('Signed manifest differs from catalog fields');
+      const prior = releasesOf(current).find(item => item.version === metadata.version);
+      if (prior?.packageSha256 === packageSha256) return prior;
+      if (current && !semver.gt(metadata.version, current.version))
+        throw Object.assign(new Error('A newer immutable release is required'), { statusCode: 409 });
       data.pendingSubmissions[submissionId] = submission;
       data.stats.totalSubmissions++;
-    }).catch(error => {
-      if (error.statusCode) throw error;
-      console.error('Failed to save marketplace submission:', error);
-      throw Object.assign(new Error('Could not save submission'), { statusCode: 500 });
+      return null;
     });
+    if (existing) {
+      await fs.rm(file.path, { force: true });
+      return res.json({
+        success: true,
+        data: { submissionId: existing.submissionId, pluginId, status: 'published', sha256: packageSha256 },
+      });
+    }
     retained = true;
 
     return res
@@ -640,15 +678,19 @@ app.post('/api/v1/submissions/:id/approve', requireAdministrator, async (req, re
     const approval = await updateMetadata(async data => {
       const submission = Object.hasOwn(data.pendingSubmissions, id) ? data.pendingSubmissions[id] : null;
       if (!submission) {
-        const published = Object.values(data.plugins).find(plugin => plugin.submissionId === id);
+        const published = Object.values(data.plugins)
+          .flatMap(releasesOf)
+          .find(plugin => plugin.submissionId === id);
         if (published?.packageSha256 === expectedDigest) return { plugin: published };
         throw Object.assign(new Error('Submission not found'), { statusCode: 404 });
       }
       if (submission.packageSha256 !== expectedDigest) {
         throw Object.assign(new Error('Reviewed archive digest does not match the submission'), { statusCode: 409 });
       }
-      if (Object.hasOwn(data.plugins, submission.id)) {
-        throw Object.assign(new Error('Plugin already exists'), { statusCode: 409 });
+      const current = Object.hasOwn(data.plugins, submission.id) ? data.plugins[submission.id] : null;
+      await authenticate(submission, current, publishersFile, allowUnsigned);
+      if (current && !semver.gt(submission.version, current.version)) {
+        throw Object.assign(new Error('Release superseded or already published'), { statusCode: 409 });
       }
 
       let bytes;
@@ -673,10 +715,15 @@ app.post('/api/v1/submissions/:id/approve', requireAdministrator, async (req, re
       plugin.approvedBy = ADMIN_ID;
       plugin.security = { checksum: evidence.sha256, archiveSha256: expectedDigest };
 
+      plugin.previousReleases = releasesOf(current);
+      plugin.downloads = current?.downloads || 0;
       data.plugins[plugin.id] = plugin;
       delete data.pendingSubmissions[id];
-      data.stats.totalPlugins++;
-      data.stats.categories[plugin.category] = (data.stats.categories[plugin.category] || 0) + 1;
+      if (!current) data.stats.totalPlugins++;
+      if (current && current.category !== plugin.category)
+        data.stats.categories[current.category] = Math.max(0, (data.stats.categories[current.category] || 0) - 1);
+      if (current?.category !== plugin.category)
+        data.stats.categories[plugin.category] = (data.stats.categories[plugin.category] || 0) + 1;
       return { plugin, archiveFilename };
     });
 

@@ -140,6 +140,7 @@
               </div>
               <div id="registryChildren" hidden></div>
               <button id="projectExperiments" data-resource="experiments"><i class="fa-solid fa-clipboard-list"></i><span data-i18n-copy>Experiment records</span><small></small></button>
+              <button data-resource="pluginLocks"><i class="fa-solid fa-puzzle-piece"></i><span data-i18n-copy>Plugin versions</span><small></small></button>
               <button data-resource="protocols"><i class="fa-solid fa-flask"></i><span data-i18n-copy>Protocols</span><small></small></button>
             </details>
           </div>
@@ -665,6 +666,17 @@
       <span id="fileCount" data-i18n-copy>0 items</span>
     </footer>
 
+    <dialog id="projectPluginDialog" class="modal-content" aria-labelledby="projectPluginTitle">
+      <div class="modal-header"><h3 id="projectPluginTitle" data-i18n-copy>Project plugin versions</h3></div>
+      <div class="modal-body"><p role="status"></p><section></section></div>
+      <div class="modal-footer">
+        <button class="btn" onclick="this.closest('dialog').close()" data-i18n-copy>Cancel</button>
+        <button class="btn btn-secondary" type="button" data-action="restore-environment" disabled data-i18n-copy>
+          Restore environment
+        </button>
+        <button class="btn btn-primary" data-i18n-copy>Save Changes</button>
+      </div>
+    </dialog>
     <dialog id="projectProtocolDialog" class="modal-content" aria-labelledby="projectProtocolTitle">
       <div class="modal-header">
         <i class="fa-solid fa-flask" aria-hidden="true"></i>
@@ -2026,6 +2038,7 @@
     <!-- Dependency scripts -->
     <script src="renderer/modules/ProjectUtils.js"></script>
     <script src="renderer/modules/ProjectExperimentHistory.js"></script>
+    <script src="renderer/modules/ProjectPluginLocks.js"></script>
     <script src="renderer/modules/ProjectXMLHandler.js"></script>
     <script src="renderer/modules/ProjectPersistenceService.js"></script>
     <script src="renderer/modules/core/NotificationService.js"></script>

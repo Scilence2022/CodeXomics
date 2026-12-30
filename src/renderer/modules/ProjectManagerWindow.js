@@ -993,6 +993,7 @@ class ProjectManagerWindow {
     const project = this.projects.get(projectId);
     if (!project) return;
     if (this.currentProject !== project) {
+      document.getElementById('projectPluginDialog')?.close?.();
       this.experiments?.close();
       this.registries?.close();
       if (this.currentProject) this.currentProject.isCurrentlyOpen = false;
@@ -2038,6 +2039,7 @@ class ProjectManagerWindow {
         if (window.electronAPI.openProjectFile) {
           const openOptions = {};
           if (file.folder) openOptions.folder = file.folder;
+          if (this.currentProject?.id) openOptions.projectId = this.currentProject.id;
           const result = await window.electronAPI.openProjectFile(filePath, openOptions);
           if (result.success) {
             if (result.loadedIntoActiveTab) {

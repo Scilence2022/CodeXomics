@@ -302,7 +302,7 @@ async function verifyDownloadPublication(genomeView, fixtureDirectory) {
       success: false,
       error: expect.stringMatching(/deadline/),
     });
-    expect(requests).toEqual(['/missing', '/redirect', '/interrupted']);
+    expect(requests).toEqual(['/missing', '/redirect', '/interrupted', '/interrupted']);
 
     expect(await download('/deadline', Date.now() + 1000)).toMatchObject({
       success: false,
@@ -490,6 +490,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
             chromosome: genome?.currentChromosome,
             sequence: genome?.currentSequence?.SMOKE,
             feature: genome?.currentAnnotations?.SMOKE?.find(item => item.type === 'gene')?.qualifiers?.gene,
+            rendered: Number(genome?.genomeViewRenderSeq) > 0,
             localSegments: mixed
               ? genome.trackRenderer?.projectLocalGenBankFeature(mixed).map(({ start, end }) => [start, end])
               : undefined,
@@ -500,6 +501,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         chromosome: 'SMOKE',
         sequence: 'ACGTACGTACGT',
         feature: 'fixture_gene',
+        rendered: true,
         localSegments: [[2, 4]],
       });
 
@@ -771,7 +773,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         details.querySelector('[data-read-copy="quality"]').click();
         document.querySelector('.read-mutation-view-btn').click();
         genome.showReadSelectionFeedback(read);
-        const notification = [...document.querySelectorAll('.notification-content span')].at(-1);
+        const notification = document.querySelector('#statusText');
         return {
           readName: details.querySelector('.read-name').textContent,
           quality: details.querySelector('.quality-full-line').textContent,

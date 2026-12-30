@@ -2,11 +2,11 @@
   "counts": {
     "schemas": 275,
     "categories": 20,
-    "mappings": 240,
-    "builtin": 235,
+    "mappings": 242,
+    "builtin": 237,
     "cli": 198,
     "mcp": 166,
-    "chatboxOnly": 37,
+    "chatboxOnly": 39,
     "agent": 3
   },
   "surfaces": {
@@ -389,6 +389,7 @@
       "get_analysis_run",
       "get_benchmark_results",
       "get_benchmark_status",
+      "get_plugin_info",
       "get_skill",
       "get_working_directory",
       "interact_ui",
@@ -401,6 +402,7 @@
       "list_action_topics",
       "list_analysis_runs",
       "list_available_tools",
+      "list_plugins",
       "list_skills",
       "list_tasks",
       "observe_ui",

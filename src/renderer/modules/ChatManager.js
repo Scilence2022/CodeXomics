@@ -689,7 +689,7 @@ class ChatManager {
     if (!manager.isInitialized) throw new Error('Plugin manager did not initialize');
     this.pluginInitializationError = null;
     this.pluginManager = manager;
-    manager.on('plugin-registered', () => this.onPluginStateChanged());
+    for (const event of ['plugin-registered', 'plugin-uninstalled', 'plugin-toggled']) manager.on(event, () => this.onPluginStateChanged());
     this.connectPluginManagerToDynamicTools();
     return manager;
   }
@@ -764,19 +764,8 @@ class ChatManager {
       await this.loadScript('modules/PrimerChatManagerIntegration.js');
       await this.loadScript('modules/PluginFunctionCallsIntegrator.js');
 
-      // Initialize after PluginManager is ready
-      const initIntegrator = () => {
-        if (typeof PluginFunctionCallsIntegrator !== 'undefined' && this.pluginManager) {
-          this.pluginFunctionCallsIntegrator = new PluginFunctionCallsIntegrator(this, this.pluginManager);
-          // PluginFunctionCallsIntegrator initialized successfully
-        } else {
-          // PluginFunctionCallsIntegrator or PluginManager not available, retrying...
-          setTimeout(initIntegrator, 500);
-        }
-      };
-
-      // Try to initialize, with retry for timing issues
-      setTimeout(initIntegrator, 100);
+      await this.waitForPluginManager();
+      if (this.pluginManager) this.pluginFunctionCallsIntegrator = new PluginFunctionCallsIntegrator(this, this.pluginManager);
     } catch (error) {
       // Failed to initialize PluginFunctionCallsIntegrator
     }

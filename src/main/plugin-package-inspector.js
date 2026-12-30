@@ -134,6 +134,7 @@ function readPackage({ data, manifest, pluginId, version } = {}) {
     }
   }
   if (!files.size) throw new Error('Plugin package is empty');
+  if (files.has('plugin.json') && files.has('manifest.json')) throw new Error('Ambiguous plugin manifests');
   const manifestFile = ['plugin.json', 'manifest.json', 'package.json'].find(name => files.has(name));
   if (!manifestFile && (Array.isArray(data) || data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
     throw new Error('Plugin archive must contain a package manifest');
@@ -146,6 +147,16 @@ function readPackage({ data, manifest, pluginId, version } = {}) {
     actualManifest.version !== version
   ) {
     throw new Error('Plugin package identity/version does not match the requested plugin');
+  }
+  const presets = require('../shared/plugin-track-presets')(actualManifest);
+  if (presets.length && !require('semver').valid(actualManifest.version)) throw new Error('Invalid preset version');
+  if (
+    presets.length &&
+    [...files.keys()].some(
+      name => !['plugin.json', 'manifest.json', 'README.txt', 'README.md', 'LICENSE'].includes(name)
+    )
+  ) {
+    throw new Error('Track presets accept only a manifest and text documentation');
   }
   const entries = [...files].sort(([a], [b]) => a.localeCompare(b));
   return {

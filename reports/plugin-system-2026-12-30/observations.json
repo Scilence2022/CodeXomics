@@ -1,0 +1,92 @@
+{
+  "releases": {
+    "firstSubmission": 201,
+    "approval": 200,
+    "nextSubmission": 409,
+    "message": "Plugin submission failed"
+  },
+  "slots": {
+    "limit": 1,
+    "secondGranted": false,
+    "beforeRelease": {
+      "activeExecutions": 1,
+      "queueLength": 1
+    },
+    "afterRelease": {
+      "activeExecutions": 1,
+      "queueLength": 0
+    },
+    "deniedIdNowActive": true,
+    "parallelGranted": 3
+  },
+  "desktop": {
+    "startup": {
+      "initialized": true,
+      "newArchitectureOption": true,
+      "activeComponents": [],
+      "registered": 0,
+      "callable": 0,
+      "enabledSources": ["localhost"]
+    },
+    "manifestImport": [
+      {
+        "type": "error",
+        "message": "Plugin import failed: Plugin package must contain one plugin.json root"
+      }
+    ],
+    "guideImport": [
+      {
+        "type": "error",
+        "message": "Plugin import failed: Function plugins must define at least one function"
+      }
+    ],
+    "controlImport": [
+      {
+        "type": "success",
+        "message": "Package installed; code execution remains blocked"
+      }
+    ],
+    "settingsStatus": {
+      "status": "metadata-only",
+      "receipt": "verified",
+      "callable": false
+    },
+    "mainStatusAfter2s": {
+      "status": "missing",
+      "receipt": null,
+      "callable": false
+    },
+    "mainStatusAfterClose": {
+      "status": "missing",
+      "receipt": null,
+      "callable": false
+    },
+    "managementTools": [
+      "call_plugin_function",
+      "create_plugin",
+      "disable_plugin",
+      "enable_plugin",
+      "execute_plugin",
+      "get_plugin_functions",
+      "get_plugin_info",
+      "install_plugin",
+      "list_plugins",
+      "search_plugins",
+      "uninstall_plugin",
+      "validate_plugin"
+    ],
+    "listPlugins": {
+      "threw": "Unknown tool: list_plugins",
+      "code": "TOOL_NOT_FOUND"
+    },
+    "registration": {
+      "duringEvent": false,
+      "afterRegistration": true,
+      "outerSuccess": true,
+      "innerSuccess": false,
+      "dispatchStatus": "success",
+      "dispatchSuccess": true,
+      "dispatchedInnerSuccess": false
+    }
+  }
+}
