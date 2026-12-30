@@ -44,7 +44,7 @@ describe('Renderer icons', () => {
   });
 
   it.each([
-    '#genomeToolbar .toolbar-section > button, #viewerLayouts button',
+    '#genomeToolbar .toolbar-section > button, #sequenceEditToolbarControls button, #viewerLayouts button',
     '#fileDropdownMenu button',
     '.welcome-buttons button',
     '#exportDropdownMenu button',

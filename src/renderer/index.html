@@ -496,6 +496,91 @@
             <i class="fas fa-pen-to-square" aria-hidden="true"></i>
             <span data-i18n="common:workspace.sequenceEditing">Sequence Editing</span>
           </button>
+          <div
+            id="sequenceEditToolbarControls"
+            class="sequence-edit-toolbar-controls"
+            role="group"
+            aria-label="Sequence editing mode"
+            data-i18n-copy-attrs="aria-label"
+            data-mode="browse"
+            hidden
+          >
+            <div
+              class="sequence-mode-segmented"
+              role="group"
+              aria-label="Editing mode"
+              data-i18n-copy-attrs="aria-label"
+            >
+              <button
+                type="button"
+                class="sequence-mode-btn"
+                data-edit-command="browse"
+                data-mode-option="browse"
+                aria-pressed="true"
+                aria-label="Browse"
+                data-tooltip="Browse — navigate and copy without editing bases"
+                data-i18n-copy-attrs="aria-label data-tooltip"
+              >
+                <i class="fas fa-arrow-pointer" aria-hidden="true"></i>
+                <span data-i18n-copy>Browse</span>
+              </button>
+              <button
+                type="button"
+                class="sequence-mode-btn"
+                data-edit-command="immediate"
+                data-mode-option="immediate"
+                aria-pressed="false"
+                aria-label="Immediate"
+                data-tooltip="Immediate — edit bases directly in the working copy"
+                data-i18n-copy-attrs="aria-label data-tooltip"
+              >
+                <i class="fas fa-bolt" aria-hidden="true"></i>
+                <span data-i18n-copy>Immediate</span>
+              </button>
+              <button
+                type="button"
+                class="sequence-mode-btn"
+                data-edit-command="queue"
+                data-mode-option="queue"
+                aria-pressed="false"
+                aria-label="Queue"
+                data-tooltip="Queue — stage edits without changing the sequence"
+                data-i18n-copy-attrs="aria-label data-tooltip"
+              >
+                <i class="fas fa-list-check" aria-hidden="true"></i>
+                <span data-i18n-copy>Queue</span>
+              </button>
+            </div>
+            <div
+              class="sequence-edit-history"
+              role="group"
+              aria-label="Edit history"
+              data-i18n-copy-attrs="aria-label"
+            >
+              <button
+                type="button"
+                class="btn genome-toolbar-button sequence-history-btn"
+                data-edit-command="undo"
+                aria-label="Undo"
+                data-tooltip="Undo"
+                data-i18n-copy-attrs="aria-label data-tooltip"
+                disabled
+              >
+                <i class="fas fa-rotate-left" aria-hidden="true"></i>
+              </button>
+              <button
+                type="button"
+                class="btn genome-toolbar-button sequence-history-btn"
+                data-edit-command="redo"
+                aria-label="Redo"
+                data-tooltip="Redo"
+                data-i18n-copy-attrs="aria-label data-tooltip"
+                disabled
+              >
+                <i class="fas fa-rotate-right" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
           <div class="actions-dropdown" id="actionsDropdown" style="display: none">
             <div class="dropdown-section">
               <div class="dropdown-section-title" data-i18n="common:workspace.sequenceOperations">
@@ -2289,21 +2374,39 @@
                 <i class="fas fa-chevron-right"></i>
               </button>
             </div>
-            <div id="sequenceModeBar" role="group" aria-label="Sequence editing" hidden>
-              <span data-i18n-copy>Editing</span>
-              <div class="sequence-mode-options">
-                <button type="button" data-edit-command="browse" data-i18n-copy>Browse</button>
-                <button type="button" data-edit-command="immediate" data-i18n-copy>Immediate</button>
-                <button type="button" data-edit-command="queue" data-i18n-copy>Queue</button>
-              </div>
-              <button type="button" data-edit-command="undo" data-i18n-copy>Undo</button>
-              <button type="button" data-edit-command="redo" data-i18n-copy>Redo</button>
+            <div
+              id="sequenceModeBar"
+              class="sequence-status-bar"
+              role="region"
+              aria-label="Sequence editing status"
+              data-i18n-copy-attrs="aria-label"
+              hidden
+            >
+              <span class="sequence-status-dot" aria-hidden="true"></span>
               <output aria-live="polite"></output>
-              <button type="button" data-edit-command="diff" data-i18n-copy>Changes</button>
-              <button type="button" data-edit-command="revert" data-i18n-copy>Revert</button>
-              <button type="button" data-edit-command="convert" data-i18n-copy>Convert to queue</button>
-              <button type="button" data-edit-command="save" data-i18n-copy>Save as…</button>
-              <button type="button" data-edit-command="list" data-i18n-copy>Edit Queue</button>
+              <div class="sequence-status-actions">
+                <button type="button" class="sequence-status-btn" data-edit-command="diff">
+                  <i class="fas fa-code-compare" aria-hidden="true"></i>
+                  <span data-i18n-copy>Changes</span>
+                </button>
+                <button type="button" class="sequence-status-btn" data-edit-command="revert">
+                  <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
+                  <span data-i18n-copy>Revert</span>
+                </button>
+                <button type="button" class="sequence-status-btn" data-edit-command="convert">
+                  <i class="fas fa-right-left" aria-hidden="true"></i>
+                  <span data-i18n-copy>Convert to queue</span>
+                </button>
+                <button type="button" class="sequence-status-btn sequence-status-btn-primary" data-edit-command="save">
+                  <i class="fas fa-floppy-disk" aria-hidden="true"></i>
+                  <span data-i18n-copy>Save as…</span>
+                </button>
+                <button type="button" class="sequence-status-btn" data-edit-command="list">
+                  <i class="fas fa-list-ol" aria-hidden="true"></i>
+                  <span data-i18n-copy>Edit Queue</span>
+                  <span class="sequence-queue-badge" data-queue-count hidden></span>
+                </button>
+              </div>
             </div>
             <div id="genomeDirectEditBanner" class="genome-direct-edit-banner" role="status" hidden></div>
             <section

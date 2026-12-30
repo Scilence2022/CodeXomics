@@ -18,6 +18,7 @@ const workspaceHtml = readFileSync(require.resolve('../../src/renderer/index.htm
 function mountDirectEditDom() {
   const doc = new DOMParser().parseFromString(workspaceHtml, 'text/html');
   document.body.replaceChildren(
+    doc.getElementById('sequenceEditToolbarControls'),
     doc.getElementById('genomeViewerSection'),
     doc.getElementById('sequenceDisplaySection'),
     doc.getElementById('plasmidDisplaySection'),
@@ -151,6 +152,11 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     const s = b.directEditSession = new DirectSequenceEditSession(b);
     const c = new SequenceDirectEditorController(b, s);
     const ui = b.sequenceEditing = new window.SequenceEditingCoordinator(b, s, c);
+    const controls = document.getElementById('sequenceEditToolbarControls');
+    const bar = document.getElementById('sequenceModeBar');
+    expect(controls.hidden).toBe(false);
+    expect(bar.hidden).toBe(true);
+    expect(controls.querySelector('[data-edit-command="browse"]').getAttribute('aria-pressed')).toBe('true');
     const original = b.currentSequence.pTEST;
     b.currentSequenceSelection = { active: true, start: 1, end: 2, chromosome: 'pTEST' };
     b.actionManager.handleDeleteSequence = vi.fn(() => {
@@ -161,13 +167,18 @@ describe('DirectSequenceEditSession & SequenceDirectEditorController', () => {
     await ui.dispatch('delete');
     expect(b.actionManager.handleDeleteSequence).not.toHaveBeenCalled();
     await ui.dispatch('queue');
+    expect(bar.hidden).toBe(false);
+    expect(controls.dataset.mode).toBe('queue');
     await ui.dispatch('delete');
     expect(b.currentSequence.pTEST).toBe(original);
+    expect(bar.querySelector('[data-queue-count]').textContent).toBe('1');
+    expect(controls.querySelector('[data-edit-command="undo"]').disabled).toBe(false);
     await ui.dispatch('undo');
     expect(b.actionManager.actions).toHaveLength(0);
     await ui.dispatch('redo');
     window.confirm = () => true;
     await ui.dispatch('immediate');
+    expect(controls.dataset.mode).toBe('immediate');
     await ui.dispatch('delete');
     expect(b.currentSequence.pTEST).toBe(original.slice(2));
     expect(b.actionManager.actions).toHaveLength(1);
