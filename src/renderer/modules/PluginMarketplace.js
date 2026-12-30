@@ -1532,6 +1532,9 @@ class PluginMarketplace {
       execution: manifest.execution || 'metadata',
     };
 
+    if (manifest.schemaVersion !== undefined) {
+      persistentManifest.schemaVersion = manifest.schemaVersion;
+    }
     if (manifest.main) {
       persistentManifest.main = manifest.main;
     }

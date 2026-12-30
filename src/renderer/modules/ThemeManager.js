@@ -906,6 +906,7 @@ class ThemeManager {
   }
 }
 
+if (typeof window !== 'undefined') window.ThemeManager = ThemeManager;
 if (typeof module !== 'undefined' && module.exports) module.exports = ThemeManager;
 
 // A synchronous head script applies the cached appearance before the first paint.
