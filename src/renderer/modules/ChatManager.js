@@ -764,19 +764,8 @@ class ChatManager {
       await this.loadScript('modules/PrimerChatManagerIntegration.js');
       await this.loadScript('modules/PluginFunctionCallsIntegrator.js');
 
-      // Initialize after PluginManager is ready
-      const initIntegrator = () => {
-        if (typeof PluginFunctionCallsIntegrator !== 'undefined' && this.pluginManager) {
-          this.pluginFunctionCallsIntegrator = new PluginFunctionCallsIntegrator(this, this.pluginManager);
-          // PluginFunctionCallsIntegrator initialized successfully
-        } else {
-          // PluginFunctionCallsIntegrator or PluginManager not available, retrying...
-          setTimeout(initIntegrator, 500);
-        }
-      };
-
-      // Try to initialize, with retry for timing issues
-      setTimeout(initIntegrator, 100);
+      await this.waitForPluginManager();
+      if (this.pluginManager) this.pluginFunctionCallsIntegrator = new PluginFunctionCallsIntegrator(this, this.pluginManager);
     } catch (error) {
       // Failed to initialize PluginFunctionCallsIntegrator
     }

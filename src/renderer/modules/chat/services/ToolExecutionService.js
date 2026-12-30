@@ -790,7 +790,7 @@ class ToolExecutionService {
       // Explicit plugin identities use the same catalog/dispatch guard rather
       // than allowing an agent to infer a handler from dotted syntax.
       if (toolName.includes('.') && this.getPluginCatalogDecision(toolName).tool) {
-        return this._dispatchRemaining(toolName, parameters);
+        return this._dispatchRemaining(toolName, parameters, undefined, options);
       }
 
       // --- PRIORITY 3: MULTI-AGENT ROUTING (when enabled) ---
@@ -798,7 +798,7 @@ class ToolExecutionService {
         let dispatched;
         const dispatch = local => {
           options.signal?.throwIfAborted();
-          dispatched ??= this._dispatchRemaining(toolName, parameters, local);
+          dispatched ??= this._dispatchRemaining(toolName, parameters, local, options);
           return dispatched;
         };
         this.activeAgentExecutions.set(parameters, { toolName, dispatch });
@@ -817,11 +817,11 @@ class ToolExecutionService {
           this.activeAgentExecutions.delete(parameters);
         }
       }
-      return this._dispatchRemaining(toolName, parameters);
+      return this._dispatchRemaining(toolName, parameters, undefined, options);
     }
   }
 
-  async _dispatchRemaining(toolName, parameters, local) {
+  async _dispatchRemaining(toolName, parameters, local, options = {}) {
     {
       const catalogBlock = this.pluginCatalogBlock(toolName, { executionContext: parameters.__executionContext });
       if (catalogBlock) return catalogBlock;
@@ -870,12 +870,12 @@ class ToolExecutionService {
         }
         const integrator = this.chatManager.pluginFunctionCallsIntegrator;
         if (integrator?.isPluginFunction(toolName)) {
-          return await integrator.executePluginFunction(toolName, parameters);
+          return await integrator.executePluginFunction(toolName, parameters, options.signal);
         }
         // The canonical manager still revalidates eligibility immediately
         // before invocation. A missing integrator does not widen the catalog.
         if (!integrator && typeof this.chatManager.pluginManager?.executeFunctionByName === 'function') {
-          return await this.chatManager.pluginManager.executeFunctionByName(toolName, parameters);
+          return await this.chatManager.pluginManager.executeFunctionByName(toolName, parameters, options.signal);
         }
         return { success: false, code: 'PLUGIN_TOOL_UNAVAILABLE', error: 'Plugin catalog changed before invocation.' };
       }

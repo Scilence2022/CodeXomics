@@ -138,6 +138,7 @@ class ExtensionService {
     this._isInitialized = false;
     this._initializationPromise = null;
 
+    this.localActivations = new Map();
     // Setup activation handler
     this._activationService.setActivationHandler(this._handleActivation.bind(this));
 
@@ -354,7 +355,26 @@ class ExtensionService {
    * @param {string} trigger
    * @param {string} event
    */
+  registerLocalActivation(id, activate) {
+    this.localActivations.set(id, { activate });
+  }
+
+  forgetLocalActivation(id) {
+    this.localActivations.delete(id);
+  }
+
+  activateLocal(id) {
+    const entry = this.localActivations.get(id);
+    if (!entry) throw new Error('Plugin has no activation binding');
+    entry.work ||= Promise.resolve().then(() => {
+      if (this.localActivations.get(id) !== entry) throw new Error('Plugin activation superseded');
+      return entry.activate();
+    });
+    return entry.work;
+  }
+
   async _handleActivation(extensionId, trigger, event) {
+    if (this.localActivations.has(extensionId)) return this.activateLocal(extensionId);
     const descriptor = this._extensions.get(extensionId);
 
     if (!descriptor) {
@@ -711,6 +731,7 @@ class ExtensionService {
       }
     }
 
+    this.localActivations.clear();
     // Dispose components
     await this._extensionHost.dispose();
     await this._contextFactory.disposeAll();

@@ -4279,20 +4279,15 @@ class PluginManagementUI {
       const app = this.pluginManager.app || window.genomeBrowser || { name: 'GenomeExplorer', version: '1.0.0' };
       const configManager = this.pluginManager.configManager || window.configManager || null;
 
-      // Create new PluginManagerV2 instance
-      console.log('🔄 Creating new PluginManagerV2 instance...');
-      const newPluginManager = new PluginManagerV2(app, configManager);
-
-      // Wait for initialization
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      // Update references
-      this.pluginManager = newPluginManager;
-
-      // Update ChatManager reference if available
-      if (window.chatManager && window.chatManager.pluginManager) {
-        window.chatManager.pluginManager = newPluginManager;
-      }
+      const chat = app.chatManager || window.chatManager;
+      if (!chat) throw new Error('Chat manager unavailable');
+      this.pluginManager.destroy();
+      chat.pluginSetup = null;
+      chat.pluginFunctionCallsIntegrator = null;
+      const manager = await chat.initializePluginManager();
+      if (!manager) throw new Error(chat.pluginInitializationError);
+      this.pluginManager = manager;
+      if (!app.isSettingsDocument) await chat.initializePluginFunctionCallsIntegrator();
 
       console.log('✅ Marketplace reinitialized successfully');
       this.showMessage('Marketplace reinitialized successfully!', 'success');

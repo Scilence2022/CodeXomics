@@ -46,6 +46,41 @@ require(${JSON.stringify(path.join(ROOT, 'src/main.js'))});`
         timeout: 45_000,
       })
       .toBe(true);
+    expect(
+      await genome.evaluate(async () => {
+        const manager = window.pluginManagerV2;
+        const service = manager.extensionService;
+        if (
+          !service ||
+          manager.commandRegistry !== service.commands ||
+          manager.contributionRegistry !== service.contributions ||
+          manager.activationService !== service.activation
+        )
+          return null;
+        let activations = 0;
+        await manager.registerPlugin('localFixture', {
+          name: 'Local fixture',
+          description: 'Activation test',
+          version: '1.0.0',
+          type: 'utility',
+          activate: async () => {
+            activations++;
+          },
+          functions: { ping: { description: 'Ping', executor: () => ({ success: false, error: 'fixture' }) } },
+        });
+        const before = activations;
+        const results = await Promise.all(
+          [1, 2].map(() => window.genomeBrowser.chatManager.executeToolByName('localFixture.ping', {}))
+        );
+        await manager.uninstallPlugin('localFixture', { keepFiles: true });
+        return {
+          before,
+          activations,
+          results: results.map(item => item.executionStatus),
+          removed: !service.commands.hasCommand('localFixture.ping'),
+        };
+      })
+    ).toEqual({ before: 0, activations: 1, results: ['failed', 'failed'], removed: true });
     await genome.evaluate(() => window.settingsCenter.open('tools.plugins'));
     genome = await settingsDocument(app);
     await expect.poll(() => genome.evaluate(() => Boolean(window.pluginManagementUI?.pluginManager))).toBe(true);

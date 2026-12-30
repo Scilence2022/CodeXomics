@@ -90,7 +90,7 @@ class PluginFunctionCallsIntegrator {
    * @param {Object} parameters - the parameters
    * @returns {Promise<Object>} the execution result
    */
-  async executePluginFunction(toolName, parameters) {
+  async executePluginFunction(toolName, parameters, signal) {
     const functionInfo = this.pluginFunctionMap.get(toolName);
     if (!functionInfo) throw new Error(`Plugin function not available: ${toolName}`);
 
@@ -100,7 +100,7 @@ class PluginFunctionCallsIntegrator {
 
       // Execute the feature through PluginManager
       const started = performance.now();
-      const result = await this.pluginManager.executeFunctionByName(toolName, parameters);
+      const result = await this.pluginManager.executeFunctionByName(toolName, parameters, signal);
 
       console.log(`Plugin function ${toolName} completed`);
 

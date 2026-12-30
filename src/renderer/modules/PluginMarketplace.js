@@ -1578,13 +1578,13 @@ class PluginMarketplace {
   startBackgroundServices() {
     // Auto-update check every hour
     if (this.options.enableAutoUpdates) {
-      setInterval(() => {
+      this.updateCheckInterval = setInterval(() => {
         this.checkForUpdates();
       }, 3600000); // 1 hour
     }
 
     // Marketplace sync every 6 hours
-    setInterval(() => {
+    this.syncInterval = setInterval(() => {
       this.syncMarketplaceSources();
     }, 21600000); // 6 hours
   }
