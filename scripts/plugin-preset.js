@@ -4,6 +4,7 @@ const path = require('node:path');
 const AdmZip = require('adm-zip');
 const { inspectPluginPackage } = require('../src/main/plugin-package-inspector');
 const readTrackPresets = require('../src/shared/plugin-track-presets');
+const readUiThemes = require('../src/shared/plugin-ui-themes');
 
 async function main([command, dir, output]) {
   if (!dir || !['create', 'validate', 'preview', 'pack'].includes(command) || (command === 'pack' && !output)) {
@@ -30,17 +31,32 @@ async function main([command, dir, output]) {
   const data = zip.toBuffer();
   const evidence = inspectPluginPackage({ data, pluginId: manifest.id, version: manifest.version });
   const presets = readTrackPresets(manifest);
-  if (!presets.length) throw new Error('Expected a data-only track preset');
+  const uiThemes = readUiThemes(manifest);
+  if (!presets.length && !uiThemes.length) throw new Error('Expected a data-only track preset or UI theme plugin');
   if (command === 'preview') {
-    console.table(
-      presets.map(({ name, light, dark }) => ({
-        name,
-        light: light.fill,
-        lightOutline: light.outline,
-        dark: dark.fill,
-        darkOutline: dark.outline,
-      }))
-    );
+    if (presets.length) {
+      console.table(
+        presets.map(({ name, light, dark }) => ({
+          name,
+          light: light.fill,
+          lightOutline: light.outline,
+          dark: dark.fill,
+          darkOutline: dark.outline,
+        }))
+      );
+    }
+    if (uiThemes.length) {
+      console.table(
+        uiThemes.map(({ id, name, variables }) => ({
+          id,
+          name,
+          primary: variables['--primary-color'],
+          button: variables['--button-primary-bg'],
+          bg: variables['--bg-primary'],
+          text: variables['--text-primary'],
+        }))
+      );
+    }
   }
   if (command === 'pack') await fs.writeFile(output, data, { flag: 'wx' });
   console.log(manifest.id, manifest.version, evidence.sha256);

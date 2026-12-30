@@ -815,14 +815,19 @@ class PluginManagementUI {
       add(info.status === 'ready' ? 'Disable' : 'Enable', 'btn-secondary', () => this.togglePlugin(pluginId, type));
       if (info.status === 'ready') add('Test', 'btn-primary', () => this.runPluginTest(pluginId, type));
     }
-    if (
-      info.packageVerified &&
-      plugin.execution === 'data' &&
-      !info.receipt?.presetsDisabled &&
-      this.pluginManager.trackPresets?.items.size
-    ) {
-      status.textContent = this.pluginText('Data only');
-      evidence.textContent += ' · ' + this.pluginText('Use the palette button on Genes & Features. No AI tools.');
+    if (info.packageVerified && plugin.execution === 'data' && !info.receipt?.presetsDisabled) {
+      const hasTrackPresets = (this.pluginManager.trackPresets?.listForView?.() || []).some(
+        item => item.pluginId === pluginId
+      );
+      const hasUiThemes = (this.pluginManager.uiThemes?.listForPlugin?.(pluginId) || []).length > 0;
+      if (hasTrackPresets || hasUiThemes) {
+        status.textContent = this.pluginText('Data only');
+        const hints = [];
+        if (hasTrackPresets) hints.push(this.pluginText('Use the palette button on Genes & Features.'));
+        if (hasUiThemes) hints.push(this.pluginText('Select in Settings → Appearance.'));
+        hints.push(this.pluginText('No AI tools.'));
+        evidence.textContent += ' · ' + hints.join(' ');
+      }
     }
     if (info.registered && info.receipt) {
       const updates = this.getMarketplace()?.updateManager;

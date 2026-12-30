@@ -149,14 +149,18 @@ function readPackage({ data, manifest, pluginId, version } = {}) {
     throw new Error('Plugin package identity/version does not match the requested plugin');
   }
   const presets = require('../shared/plugin-track-presets')(actualManifest);
-  if (presets.length && !require('semver').valid(actualManifest.version)) throw new Error('Invalid preset version');
+  const uiThemes = require('../shared/plugin-ui-themes')(actualManifest);
+  const isDataContribution = presets.length > 0 || uiThemes.length > 0;
+  if (isDataContribution && !require('semver').valid(actualManifest.version)) {
+    throw new Error('Invalid preset version');
+  }
   if (
-    presets.length &&
+    isDataContribution &&
     [...files.keys()].some(
       name => !['plugin.json', 'manifest.json', 'README.txt', 'README.md', 'LICENSE'].includes(name)
     )
   ) {
-    throw new Error('Track presets accept only a manifest and text documentation');
+    throw new Error('Data plugins accept only a manifest and text documentation');
   }
   const entries = [...files].sort(([a], [b]) => a.localeCompare(b));
   return {

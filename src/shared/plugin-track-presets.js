@@ -4,6 +4,9 @@
 function readTrackPresets(manifest) {
   const presets = manifest?.contributes?.trackPresets;
   if (manifest?.execution !== 'data' && presets === undefined) return [];
+  if (manifest?.execution === 'data' && presets === undefined && manifest?.contributes?.uiThemes !== undefined) {
+    return [];
+  }
   const check = (ok, field) => {
     if (!ok) throw new Error('Invalid data plugin field: ' + field);
   };
@@ -25,7 +28,7 @@ function readTrackPresets(manifest) {
     'permissions or executable entry'
   );
   check(
-    keys(manifest.contributes, ['trackPresets']) && Array.isArray(presets) && presets.length && presets.length <= 24,
+    keys(manifest.contributes, ['trackPresets', 'uiThemes']) && Array.isArray(presets) && presets.length && presets.length <= 24,
     'contributes.trackPresets'
   );
   const ids = new Set();

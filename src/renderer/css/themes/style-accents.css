@@ -111,6 +111,7 @@
 [data-ui-style] .chat-user-message,
 [data-ui-style] .chat-messages .chat-user-message {
   background: var(--chat-user-bg) !important;
+  color: var(--chat-user-text, #ffffff);
 }
 
 [data-ui-style] .chat-ai-message,
@@ -576,8 +577,8 @@
 }
 
 [data-ui-style] #genomeToolbar {
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
+  background: var(--toolbar-bg, var(--bg-secondary));
+  border-bottom: 1px solid var(--toolbar-border, var(--border-color));
   padding: 5px 10px;
   column-gap: 4px;
   row-gap: 4px;
@@ -713,31 +714,75 @@
   box-shadow: none;
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier']) .welcome-screen {
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen {
   background: linear-gradient(160deg, var(--bg-primary), var(--control-selected)) !important;
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier']) .welcome-screen .welcome-drop-zone {
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen .welcome-drop-zone {
   background: var(--bg-primary);
   color: var(--text-primary) !important;
   text-shadow: none;
   border: 1px dashed color-mix(in srgb, var(--primary-color) 48%, var(--border-color));
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier']) .welcome-screen .welcome-drop-zone i {
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen .welcome-drop-zone i {
   color: var(--button-primary-bg);
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier']) .welcome-screen .welcome-drop-zone.dragover {
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen .welcome-drop-zone.dragover {
   background: var(--control-selected);
   border: 1px solid var(--primary-color);
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'])
+[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin'])
   .welcome-screen
   :is(.welcome-drop-zone small, .welcome-or-hint) {
   color: var(--text-secondary) !important;
   text-shadow: none;
+}
+
+/* Variable-driven component surfaces for declarative UI theme plugins. */
+[data-ui-theme-source='plugin'] .welcome-screen {
+  background: var(--welcome-gradient, linear-gradient(160deg, var(--bg-primary), var(--control-selected))) !important;
+}
+
+[data-ui-theme-source='plugin'] .welcome-screen .welcome-drop-zone {
+  background: var(--welcome-dropzone-bg, var(--bg-primary));
+  color: var(--welcome-dropzone-text, var(--text-primary)) !important;
+  text-shadow: none;
+  border: 1px dashed var(--welcome-dropzone-border, color-mix(in srgb, var(--primary-color) 48%, var(--border-color)));
+}
+
+[data-ui-theme-source='plugin'] .welcome-screen .welcome-drop-zone i {
+  color: var(--welcome-dropzone-icon, var(--button-primary-bg));
+}
+
+[data-ui-theme-source='plugin'] .welcome-screen .welcome-drop-zone.dragover {
+  background: var(--control-selected);
+  border: 1px solid var(--primary-color);
+}
+
+[data-ui-theme-source='plugin'] .welcome-screen :is(.welcome-drop-zone small, .welcome-or-hint) {
+  color: var(--welcome-dropzone-muted, var(--text-secondary)) !important;
+  text-shadow: none;
+}
+
+[data-ui-theme-source='plugin'] .track-header {
+  background: var(--track-header-bg, linear-gradient(to right, var(--bg-secondary), var(--bg-tertiary)));
+  color: var(--track-header-text, var(--text-primary));
+}
+
+[data-ui-theme-source='plugin'] .view-bar {
+  background: var(--view-bar-bg, var(--bg-tertiary));
+  border-color: var(--border-color);
+}
+
+[data-ui-theme-source='plugin'] .genome-view.active {
+  border-color: var(--view-active-border, var(--border-hover));
+}
+
+[data-ui-theme-source='plugin'] :is(.modal-content, .dropdown-menu, .welcome-recents) {
+  background: var(--surface-elevated, var(--bg-primary));
 }
 
 [data-ui-style='midnight'] .welcome-screen .welcome-buttons .btn-secondary:not(:hover) {

@@ -3,6 +3,74 @@ class ThemeManager {
   static DEFAULT_STYLE = 'midnight';
   static STYLE_HINT_KEY = '_uiStyleHint';
   static ACCENT_HINT_KEY = '_uiAccentHint';
+  static CUSTOM_VARS_HINT_KEY = '_uiCustomVariablesHint';
+  static PLUGIN_STYLE_ID_PATTERN = /^plugin:[a-z0-9][a-z0-9_-]{0,127}:[a-z0-9][a-z0-9_-]{0,63}$/;
+  static pluginPresets = new Map();
+  static MANAGED_CSS_VARIABLES = [
+    '--primary-color',
+    '--button-primary-bg',
+    '--primary-hover',
+    '--primary-rgb',
+    '--secondary-color',
+    '--bg-primary',
+    '--bg-secondary',
+    '--bg-tertiary',
+    '--text-primary',
+    '--text-secondary',
+    '--text-muted',
+    '--border-color',
+    '--border-hover',
+    '--border-subtle',
+    '--header-gradient',
+    '--welcome-gradient',
+    '--modal-header-gradient',
+    '--accent-indigo',
+    '--accent-purple',
+    '--accent-violet',
+    '--chat-user-bg',
+    '--chat-user-text',
+    '--chat-ai-border',
+    '--chat-tab-active',
+    '--chat-send-bg',
+    '--btn-gradient',
+    '--btn-gradient-hover',
+    '--focus-ring',
+    '--focus-ring-intense',
+    '--selection-bg',
+    '--control-selected',
+    '--chrome-text',
+    '--chrome-border',
+    '--chrome-control',
+    '--chrome-control-hover',
+    '--titlebar-bg',
+    '--titlebar-border',
+    '--tab-bg',
+    '--tab-hover-bg',
+    '--tab-active-bg',
+    '--tab-text',
+    '--tab-muted',
+    '--toolbar-bg',
+    '--toolbar-border',
+    '--track-header-bg',
+    '--track-header-text',
+    '--view-bar-bg',
+    '--view-active-border',
+    '--welcome-dropzone-bg',
+    '--welcome-dropzone-border',
+    '--welcome-dropzone-text',
+    '--welcome-dropzone-muted',
+    '--welcome-dropzone-icon',
+    '--surface-elevated',
+  ];
+  static REQUIRED_PLUGIN_VARIABLES = [
+    '--primary-color',
+    '--button-primary-bg',
+    '--bg-primary',
+    '--bg-secondary',
+    '--text-primary',
+    '--border-color',
+    '--header-gradient',
+  ];
 
   static stylePresets = {
     default: {
@@ -543,54 +611,172 @@ class ThemeManager {
     return window.electronAPI?.ipcRenderer || window.ipcRenderer;
   }
 
+  static getUiThemeValidator() {
+    if (typeof window !== 'undefined' && typeof window.readUiThemes === 'function') {
+      return window.readUiThemes;
+    }
+    if (typeof module !== 'undefined' && module.exports && typeof require === 'function') {
+      try {
+        return require('../../shared/plugin-ui-themes');
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  static isValidPluginStyleId(uiStyle) {
+    return typeof uiStyle === 'string' && this.PLUGIN_STYLE_ID_PATTERN.test(uiStyle);
+  }
+
+  static sanitizeCustomVariables(variables) {
+    if (!variables || typeof variables !== 'object' || Array.isArray(variables)) return null;
+    const validator = this.getUiThemeValidator();
+    if (validator?.expandVariables) {
+      try {
+        return validator.expandVariables(variables);
+      } catch (_) {
+        return null;
+      }
+    }
+    // Self-contained fallback for standalone windows where plugin-ui-themes.js is not loaded in <head>.
+    const allowed = new Set(this.MANAGED_CSS_VARIABLES);
+    const forbidden = /[;{}\\/'"<>@]|url\s*\(|expression\s*\(|image\s*\(|image-set\s*\(|import|behavior/i;
+    const cleaned = {};
+    for (const [key, rawValue] of Object.entries(variables)) {
+      if (!allowed.has(key) || typeof rawValue !== 'string') return null;
+      const value = rawValue.trim();
+      if (!value || value.length > 240 || forbidden.test(value)) return null;
+      cleaned[key] = value;
+    }
+    for (const req of this.REQUIRED_PLUGIN_VARIABLES) {
+      if (!Object.hasOwn(cleaned, req)) return null;
+    }
+    return cleaned;
+  }
+
+  static registerPluginTheme(styleId, preset) {
+    if (!this.isValidPluginStyleId(styleId)) {
+      throw new Error(`Invalid plugin theme id: ${styleId}`);
+    }
+    const variables = this.sanitizeCustomVariables(preset?.variables);
+    if (!variables) {
+      throw new Error(`Invalid plugin theme variables for ${styleId}`);
+    }
+    this.pluginPresets.set(styleId, {
+      id: styleId,
+      pluginId: preset.pluginId || styleId.split(':')[1],
+      themeId: preset.themeId || styleId.split(':')[2],
+      pluginName: typeof preset.pluginName === 'string' ? preset.pluginName : '',
+      name: typeof preset.name === 'string' && preset.name.trim() ? preset.name.trim() : styleId,
+      description: typeof preset.description === 'string' ? preset.description.trim() : '',
+      icon: typeof preset.icon === 'string' && /^fa-[a-z0-9-]{1,40}$/.test(preset.icon) ? preset.icon : 'fa-palette',
+      variables,
+    });
+  }
+
+  static unregisterPluginTheme(styleId) {
+    return this.pluginPresets.delete(styleId);
+  }
+
+  static clearPluginThemes() {
+    this.pluginPresets.clear();
+  }
+
+  static getPreset(uiStyle) {
+    if (typeof uiStyle !== 'string') return null;
+    if (Object.hasOwn(this.stylePresets, uiStyle)) return this.stylePresets[uiStyle];
+    return this.pluginPresets.get(uiStyle) || null;
+  }
+
   static normalize(appearance) {
     const uiStyle = appearance?.uiStyle;
     const accentColor = appearance?.accentColor;
+    if (typeof uiStyle === 'string' && Object.hasOwn(this.stylePresets, uiStyle)) {
+      return {
+        uiStyle,
+        accentColor:
+          uiStyle === 'default' && typeof accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(accentColor)
+            ? accentColor.toLowerCase()
+            : null,
+      };
+    }
+    if (this.isValidPluginStyleId(uiStyle)) {
+      const registered = this.pluginPresets.get(uiStyle);
+      if (registered) {
+        return {
+          uiStyle,
+          accentColor: null,
+          customVariables: { ...registered.variables },
+        };
+      }
+      const customVariables = this.sanitizeCustomVariables(appearance?.customVariables);
+      if (customVariables) {
+        return {
+          uiStyle,
+          accentColor: null,
+          customVariables,
+        };
+      }
+    }
     return {
-      uiStyle: typeof uiStyle === 'string' && Object.hasOwn(this.stylePresets, uiStyle) ? uiStyle : this.DEFAULT_STYLE,
-      accentColor:
-        uiStyle === 'default' && typeof accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(accentColor)
-          ? accentColor.toLowerCase()
-          : null,
+      uiStyle: this.DEFAULT_STYLE,
+      accentColor: null,
     };
   }
 
   static readHint() {
     try {
-      return this.normalize({
-        uiStyle: localStorage.getItem(this.STYLE_HINT_KEY),
-        accentColor: localStorage.getItem(this.ACCENT_HINT_KEY),
-      });
+      const uiStyle = localStorage.getItem(this.STYLE_HINT_KEY);
+      const accentColor = localStorage.getItem(this.ACCENT_HINT_KEY);
+      let customVariables = null;
+      if (this.isValidPluginStyleId(uiStyle)) {
+        const rawVars = localStorage.getItem(this.CUSTOM_VARS_HINT_KEY);
+        if (rawVars) customVariables = JSON.parse(rawVars);
+      }
+      return this.normalize({ uiStyle, accentColor, customVariables });
     } catch (_) {
       return this.normalize();
     }
   }
 
-  static cacheHint({ uiStyle, accentColor }) {
+  static cacheHint({ uiStyle, accentColor, customVariables }) {
     try {
       localStorage.setItem(this.STYLE_HINT_KEY, uiStyle);
       if (accentColor) localStorage.setItem(this.ACCENT_HINT_KEY, accentColor);
       else localStorage.removeItem(this.ACCENT_HINT_KEY);
+      if (customVariables && this.isValidPluginStyleId(uiStyle)) {
+        localStorage.setItem(this.CUSTOM_VARS_HINT_KEY, JSON.stringify(customVariables));
+      } else {
+        localStorage.removeItem(this.CUSTOM_VARS_HINT_KEY);
+      }
     } catch (_) {
       // Configuration remains authoritative if localStorage is unavailable.
     }
   }
 
   static applyToDocument(doc, appearance) {
-    const { uiStyle, accentColor } = this.normalize(appearance);
+    const { uiStyle, accentColor, customVariables } = this.normalize(appearance);
     const root = doc.documentElement;
-    const previousStyle = root.dataset.uiStyle;
-    if (previousStyle) doc.body?.classList.remove(`style-${previousStyle}`);
-    doc.body?.classList.add(`style-${uiStyle}`, 'theme-light');
+    const previousStyleClass =
+      root.dataset.uiStyleClass ||
+      (root.dataset.uiStyle ? `style-${root.dataset.uiStyle.replace(/[^a-z0-9_-]/gi, '-')}` : null);
+    if (previousStyleClass) doc.body?.classList.remove(previousStyleClass);
+    const nextStyleClass = `style-${uiStyle.replace(/[^a-z0-9_-]/gi, '-')}`;
+    doc.body?.classList.add(nextStyleClass, 'theme-light');
     root.dataset.uiStyle = uiStyle;
+    root.dataset.uiStyleClass = nextStyleClass;
     root.dataset.theme = 'light';
+    const isPlugin = this.isValidPluginStyleId(uiStyle);
+    root.dataset.uiThemeSource = isPlugin ? 'plugin' : 'builtin';
 
+    const presetVariables = isPlugin ? customVariables || {} : this.stylePresets[uiStyle].variables;
     const variables = {
       '--chrome-text': '#ffffff',
       '--chrome-border': 'rgba(255, 255, 255, 0.24)',
       '--chrome-control': 'rgba(255, 255, 255, 0.14)',
       '--chrome-control-hover': 'rgba(255, 255, 255, 0.22)',
-      ...this.stylePresets[uiStyle].variables,
+      ...presetVariables,
     };
     if (accentColor && accentColor !== variables['--primary-color']) {
       const rgb = accentColor
@@ -616,7 +802,13 @@ class ThemeManager {
         '--selection-bg': accentColor,
       });
     }
-    for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
+    for (const name of this.MANAGED_CSS_VARIABLES) {
+      if (Object.hasOwn(variables, name)) root.style.setProperty(name, variables[name]);
+      else root.style.removeProperty(name);
+    }
+    for (const [name, value] of Object.entries(variables)) {
+      root.style.setProperty(name, value);
+    }
   }
 
   // Register before requesting the snapshot so a live change cannot be missed.
@@ -635,16 +827,20 @@ class ThemeManager {
     }
   }
 
+  static applyCardPreview(card, palette) {
+    if (!card || !palette) return;
+    card.classList.add('has-style-preview');
+    card.style.setProperty('--preview-header', palette['--header-gradient']);
+    card.style.setProperty('--preview-surface', palette['--bg-primary']);
+    card.style.setProperty('--preview-sidebar', palette['--bg-tertiary'] || palette['--bg-secondary']);
+    card.style.setProperty('--preview-accent', palette['--primary-color']);
+  }
+
   async init() {
     // The settings document may host a different preset than the one being previewed.
     for (const card of document.querySelectorAll('.style-preset-card[data-style]')) {
-      const palette = ThemeManager.stylePresets[card.dataset.style]?.variables;
-      if (!palette) continue;
-      card.classList.add('has-style-preview');
-      card.style.setProperty('--preview-header', palette['--header-gradient']);
-      card.style.setProperty('--preview-surface', palette['--bg-primary']);
-      card.style.setProperty('--preview-sidebar', palette['--bg-tertiary']);
-      card.style.setProperty('--preview-accent', palette['--primary-color']);
+      const palette = ThemeManager.getPreset(card.dataset.style)?.variables;
+      ThemeManager.applyCardPreview(card, palette);
     }
     await this.configManager?.waitForInit?.();
     this.apply(this.configManager?.get('generalSettings') || this.appearance);
@@ -676,16 +872,34 @@ class ThemeManager {
   }
 
   getAvailableStyles() {
-    return Object.entries(ThemeManager.stylePresets).map(([id, { name, description, icon }]) => ({
+    const builtin = Object.entries(ThemeManager.stylePresets).map(([id, { name, description, icon }]) => ({
       id,
       name,
       description,
       icon,
+      source: 'builtin',
     }));
+    const plugins = [...ThemeManager.pluginPresets.values()].map(
+      ({ id, pluginId, themeId, pluginName, name, description, icon, variables }) => ({
+        id,
+        pluginId,
+        themeId,
+        pluginName,
+        name,
+        description,
+        icon,
+        variables,
+        source: 'plugin',
+      })
+    );
+    return [...builtin, ...plugins];
   }
 
   async switchStyle(uiStyle) {
-    if (typeof uiStyle !== 'string' || !Object.hasOwn(ThemeManager.stylePresets, uiStyle)) {
+    if (
+      typeof uiStyle !== 'string' ||
+      (!Object.hasOwn(ThemeManager.stylePresets, uiStyle) && !ThemeManager.pluginPresets.has(uiStyle))
+    ) {
       throw new Error(`Unknown style: ${uiStyle}`);
     }
     await this.setAppearance(uiStyle === this.getCurrentStyle() ? this.appearance : { uiStyle });
