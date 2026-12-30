@@ -3495,9 +3495,17 @@ class GenomeViewManager {
     // Standing sections (Display panels and Operons) are open by default, not transient
     // details panels; counting them would force a manually collapsed sidebar open on every switch.
     const standingSections = new Set(GenomeViewManager.STANDING_SIDEBAR_SECTIONS);
-    const hasVisiblePanels = Object.entries(viewState.sidebarPanels).some(
-      ([panelId, panel]) => !standingSections.has(panelId) && panel?.visible && document.getElementById(panelId)
-    );
+    const uiManager = this.genomeBrowser.uiManager;
+    const prefs = uiManager?.sidebarPrefs;
+    const hasVisiblePanels = Object.entries(viewState.sidebarPanels).some(([panelId, panel]) => {
+      if (standingSections.has(panelId) || !panel?.visible) return false;
+      const element = document.getElementById(panelId);
+      if (!element) return false;
+      if (prefs?.sections?.includes(panelId)) return false;
+      const parentView = uiManager?.getSidebarViewForPanel?.(panelId);
+      if (parentView && prefs?.hidden?.includes(parentView)) return false;
+      return true;
+    });
 
     if (hasVisiblePanels) {
       // Show sidebar if any panels are visible

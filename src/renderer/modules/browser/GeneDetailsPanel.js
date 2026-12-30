@@ -747,6 +747,13 @@ class GeneDetailsPanel {
 
     html += `
         <div class="gene-tabs-container">
+            <div class="gene-tabs-select-wrap">
+                <select class="gene-tabs-select select" aria-label="Gene detail section">
+                    ${geneTabs
+                      .map((tab, index) => `<option value="${tab.id}"${index === 0 ? ' selected' : ''}>${tab.label}</option>`)
+                      .join('')}
+                </select>
+            </div>
             <div class="gene-tabs-header">
                 ${geneTabs
                   .map(
@@ -1033,10 +1040,14 @@ class GeneDetailsPanel {
   static setupGeneDetailsTabs() {
     const tabBtns = document.querySelectorAll('#geneDetailsContent .gene-tab-btn');
     const tabContents = document.querySelectorAll('#geneDetailsContent .gene-tab-content');
+    const tabSelect = document.querySelector('#geneDetailsContent .gene-tabs-select');
     const notesBtn = document.getElementById('geneNotesBtn');
     const syncNotesShortcut = activeTab => {
       if (notesBtn) {
         notesBtn.classList.toggle('active', activeTab?.dataset.tab === 'user-notes');
+      }
+      if (tabSelect && activeTab?.dataset.tab && tabSelect.value !== activeTab.dataset.tab) {
+        tabSelect.value = activeTab.dataset.tab;
       }
     };
 
@@ -1058,6 +1069,13 @@ class GeneDetailsPanel {
         syncNotesShortcut(btn);
       });
     });
+
+    if (tabSelect) {
+      tabSelect.addEventListener('change', () => {
+        const targetBtn = Array.from(tabBtns).find(b => b.dataset.tab === tabSelect.value);
+        targetBtn?.click();
+      });
+    }
   }
 
   /**

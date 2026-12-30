@@ -105,7 +105,34 @@ class SettingsCenter {
       label: 'Sidebar Panels',
       icon: 'fa-table-columns',
       description: 'Choose panels, arrange the sidebar and control how it follows selections. Changes save automatically.',
-      keywords: ['sidebar', 'panels', 'width', 'position', 'dock', 'auto-follow', 'inspect', 'explore', 'bookmarks', '侧栏', '侧边栏', '面板', '宽度', '跟随', '排序', '停靠'],
+      keywords: [
+        'sidebar',
+        'panels',
+        'width',
+        'position',
+        'dock',
+        'auto-follow',
+        'follow',
+        'auto-open',
+        'startup',
+        'pin',
+        'inspect',
+        'explore',
+        'explore sections',
+        'bookmarks',
+        'operons',
+        'protein structures',
+        '侧栏',
+        '侧边栏',
+        '面板',
+        '宽度',
+        '跟随',
+        '自动展开',
+        '排序',
+        '停靠',
+        '固定',
+        '探索子面板',
+      ],
     },
     {
       id: 'general.navigation',
@@ -663,7 +690,7 @@ class SettingsCenter {
       }
     }
     if (changed.ui?.sidebarPanels) {
-      if (this.documentMode) this.renderSidebar();
+      if (this.documentMode) this.renderSidebar({ fromExternalSync: true });
       else gb.uiManager.applySidebarPreferences(window.SidebarPreferences.read(manager));
     }
     if (changed.ui?.viewSettings && !this.documentMode) {
@@ -1212,6 +1239,7 @@ class SettingsCenter {
     this.activePaneId = pane.id;
     this.activeHost = hostId;
     this.renderPaneHeader(pane);
+    this.updateSaveButtonState();
     const navPaneId = pane.parent || pane.id;
     this.nav.querySelectorAll('.settings-center-nav-item').forEach(item => {
       const isActive = item.dataset.pane === navPaneId;
@@ -1687,6 +1715,8 @@ class SettingsCenter {
       this.reportedDirty = dirty;
       window.electronAPI.settingsDocument('dirty', dirty);
     }
+    const hideForAutoSave = this.activeHost === 'sidebar' && !dirty;
+    this.saveButton.hidden = hideForAutoSave;
     this.saveButton.disabled = !dirty;
     this.saveButton.setAttribute('aria-busy', String(this.saving));
     this.saveButton.classList.toggle('has-changes', dirty);
@@ -2427,10 +2457,10 @@ class SettingsCenter {
   // Panels rendered here
   // ---------------------------------------------------------------------------
 
-  renderSidebar() {
+  renderSidebar(options = {}) {
     const root = this.hostElements.get('sidebar')?.querySelector('.settings-center-native-body');
     if (root && window.SidebarPreferences && window.genomeBrowser?.configManager) {
-      window.SidebarPreferences.render(root, this);
+      window.SidebarPreferences.render(root, this, options);
       this.searchIndex = null;
     }
   }

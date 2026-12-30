@@ -89,6 +89,12 @@ class UserFeaturesPanel {
         e.preventDefault();
         browser.addUserFeature();
       });
+      const markManualCoord = () => {
+        addFeatureForm.dataset.manualCoords = 'true';
+      };
+      document.getElementById('featureStart')?.addEventListener('input', markManualCoord);
+      document.getElementById('featureEnd')?.addEventListener('input', markManualCoord);
+      document.getElementById('featureChromosome')?.addEventListener('change', markManualCoord);
     } else {
       document.getElementById('addFeatureBtn')?.addEventListener('click', () => browser.addUserFeature());
     }
@@ -191,15 +197,27 @@ class UserFeaturesPanel {
     const displayFeatureType = featureType || 'gene';
     titleElement.textContent = `Add ${displayFeatureType.charAt(0).toUpperCase() + displayFeatureType.slice(1)}`;
   }
+  static hasDraft() {
+    const form = document.getElementById('addFeatureForm');
+    if (!form) return false;
+    const name = document.getElementById('featureName')?.value?.trim();
+    const desc = document.getElementById('featureDescription')?.value?.trim();
+    const primerSeq = document.getElementById('primerOligoSequence')?.value?.trim();
+    return Boolean(name || desc || primerSeq || form.dataset.manualCoords === 'true');
+  }
   static resetAddFeatureForm() {
+    const form = document.getElementById('addFeatureForm');
+    if (form) delete form.dataset.manualCoords;
     const nameInput = document.getElementById('featureName');
     if (nameInput) nameInput.value = '';
     const descInput = document.getElementById('featureDescription');
     if (descInput) descInput.value = '';
     const primerSequenceInput = document.getElementById('primerOligoSequence');
     if (primerSequenceInput) primerSequenceInput.value = '';
+    document.getElementById('applyNewSelectionToFeatureBtn')?.remove();
   }
   static prefillAddFeatureCoordinates(browser, { preserveManualInputs = false } = {}) {
+    const form = document.getElementById('addFeatureForm');
     const chromosomeSelect = document.getElementById('featureChromosome');
     const startInput = document.getElementById('featureStart');
     const endInput = document.getElementById('featureEnd');
@@ -207,7 +225,12 @@ class UserFeaturesPanel {
     const selectionText = document.getElementById('selectionText');
 
     const previousChromosome = preserveManualInputs ? chromosomeSelect?.value : '';
-    const hadCoordinates = Boolean(preserveManualInputs && startInput?.value && endInput?.value);
+    const previousStart = preserveManualInputs ? startInput?.value : '';
+    const previousEnd = preserveManualInputs ? endInput?.value : '';
+    const hadCoordinates = Boolean(preserveManualInputs && previousStart && previousEnd);
+    const hasDraft = preserveManualInputs && UserFeaturesPanel.hasDraft();
+
+    document.getElementById('applyNewSelectionToFeatureBtn')?.remove();
 
     // Populate chromosome dropdown
     browser.populateChromosomeSelectForFeature(chromosomeSelect);
@@ -217,11 +240,53 @@ class UserFeaturesPanel {
     const sharedSelection = browser.sequenceSelection?.active ? browser.sequenceSelection : null;
     const activeSelection = manualSelection || sharedSelection;
 
-    if (activeSelection && !activeSelection.wrapsOrigin && !(activeSelection.segments?.length > 1) && Number.isFinite(Number(activeSelection.start)) && Number.isFinite(Number(activeSelection.end))) {
+    if (
+      activeSelection &&
+      !activeSelection.wrapsOrigin &&
+      !(activeSelection.segments?.length > 1) &&
+      Number.isFinite(Number(activeSelection.start)) &&
+      Number.isFinite(Number(activeSelection.end))
+    ) {
       const chromosome = activeSelection.chromosome || document.getElementById('chromosomeSelect')?.value;
       const offset = activeSelection.coordinateSystem === 'zero-based-inclusive' ? 1 : 0;
       const start = Math.min(Number(activeSelection.start), Number(activeSelection.end)) + offset;
       const end = Math.max(Number(activeSelection.start), Number(activeSelection.end)) + offset;
+      const differsFromCurrent =
+        hadCoordinates &&
+        (String(previousChromosome) !== String(chromosome) ||
+          String(previousStart) !== String(start) ||
+          String(previousEnd) !== String(end));
+
+      if (hasDraft && differsFromCurrent) {
+        if (previousChromosome && browser.currentSequence?.[previousChromosome] && chromosomeSelect) {
+          chromosomeSelect.value = previousChromosome;
+        }
+        if (selectionText) {
+          selectionText.textContent = `New selection available: ${chromosome}:${start}-${end} (${end - start + 1} bp)`;
+        }
+        if (selectionInfo) {
+          selectionInfo.style.display = 'block';
+          const infoCard = selectionInfo.querySelector('.selection-info') || selectionInfo;
+          const applyBtn = document.createElement('button');
+          applyBtn.type = 'button';
+          applyBtn.id = 'applyNewSelectionToFeatureBtn';
+          applyBtn.className = 'btn btn-xs btn-secondary add-feature-use-selection-btn';
+          applyBtn.textContent = window.i18nManager?.copy('Use new selection') ?? 'Use new selection';
+          applyBtn.onclick = () => {
+            if (chromosomeSelect && chromosome) chromosomeSelect.value = chromosome;
+            if (startInput) startInput.value = start;
+            if (endInput) endInput.value = end;
+            if (form) delete form.dataset.manualCoords;
+            if (selectionText) {
+              selectionText.textContent = `Using selected region: ${chromosome}:${start}-${end} (${end - start + 1} bp)`;
+            }
+            applyBtn.remove();
+          };
+          infoCard.appendChild(applyBtn);
+        }
+        return;
+      }
+
       if (chromosomeSelect && chromosome) chromosomeSelect.value = chromosome;
       if (startInput) startInput.value = start;
       if (endInput) endInput.value = end;
@@ -230,9 +295,15 @@ class UserFeaturesPanel {
       }
       if (selectionInfo) selectionInfo.style.display = 'block';
     } else if (activeSelection?.wrapsOrigin || activeSelection?.segments?.length > 1) {
-      if (chromosomeSelect && activeSelection.chromosome) chromosomeSelect.value = activeSelection.chromosome;
-      if (startInput) startInput.value = '';
-      if (endInput) endInput.value = '';
+      if (hasDraft && hadCoordinates) {
+        if (previousChromosome && browser.currentSequence?.[previousChromosome] && chromosomeSelect) {
+          chromosomeSelect.value = previousChromosome;
+        }
+      } else {
+        if (chromosomeSelect && activeSelection.chromosome) chromosomeSelect.value = activeSelection.chromosome;
+        if (startInput) startInput.value = '';
+        if (endInput) endInput.value = '';
+      }
       if (selectionText) {
         selectionText.textContent = 'Cross-origin selections cannot be used to prefill a single feature interval.';
       }

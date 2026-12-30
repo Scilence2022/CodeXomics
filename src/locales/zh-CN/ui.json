@@ -4518,6 +4518,20 @@
     "Validating files...": "正在校验文件…",
     "Select a project to inspect its timeline.": "选择一个项目以查看其科研时间线。",
     "Loading timeline...": "正在加载时间线…",
-    "{{name}} (Root)": "{{name}}（根目录）"
+    "{{name}} (Root)": "{{name}}（根目录）",
+    "Hide panel in this view": "在当前视图中隐藏此面板",
+    "Clear search results": "清空搜索结果",
+    "Clear gene selection": "清除基因选择",
+    "More gene actions": "更多基因操作",
+    "Review Changes": "审阅注释变更",
+    "User Notes": "用户笔记",
+    "Details Settings": "详情设置",
+    "Filter tracks…": "筛选轨道…",
+    "Filter tracks": "筛选轨道",
+    "Use new selection": "使用新选区",
+    "Copy file path": "复制文件路径",
+    "Close sidebar": "关闭侧边栏",
+    "Temporarily viewing hidden panel: {{name}}": "正在临时查看已隐藏面板：{{name}}",
+    "Show in rail": "重新显示到图标栏"
   }
 }

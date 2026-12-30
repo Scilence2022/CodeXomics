@@ -178,10 +178,11 @@ class UIManager {
         this.genomeBrowser.clearReadSelection();
       }
 
-      // Special handling for search results panel
+      // Special handling for search results panel: closing hides it in this view without discarding results.
+      // Explicit clearing is handled by clearSearchResultsBtn -> navigationManager.clearSearchResults().
       if (panelId === 'searchResultsSection') {
-        this.genomeBrowser.navigationManager.clearSearchResults();
-        return; // Early return as clearSearchResults already handles display
+        this.refreshSidebarViews({ fromPanelChange: true });
+        return;
       }
 
       // Check if all panels are closed and hide sidebar if so
@@ -247,16 +248,127 @@ class UIManager {
 
   restoreExpandedSidebarStyles(sidebar) {
     if (!sidebar) return;
-    const inlineWidth = sidebar.style.width && sidebar.style.width !== '0px' ? sidebar.style.width : null;
-    const savedWidth = localStorage.getItem('sidebarWidth');
-    const previousWidth = sidebar.dataset.previousWidth || inlineWidth || savedWidth || '280px';
-    sidebar.style.width = previousWidth;
+    const desired = this.getDesiredSidebarWidth(sidebar);
+    const effective = this.computeEffectiveSidebarWidth(desired);
+    const widthCss = `${effective}px`;
+    sidebar.style.width = widthCss;
     sidebar.style.minWidth = '';
     sidebar.style.overflow = '';
     sidebar.style.removeProperty('overflow-x');
     sidebar.style.removeProperty('overflow-y');
     sidebar.style.flex = 'none';
-    sidebar.dataset.previousWidth = previousWidth;
+    sidebar.dataset.previousWidth = widthCss;
+    this.updateSidebarWidthTier(sidebar, effective);
+  }
+
+  getSidebarViewportWidth() {
+    const main = document.getElementById('mainContent') || document.querySelector('.main-content');
+    const mainWidth = main?.clientWidth;
+    if (Number.isFinite(mainWidth) && mainWidth > 0) return mainWidth;
+    return window.innerWidth || 1024;
+  }
+
+  getDesiredSidebarWidth(sidebar = document.getElementById('sidebar')) {
+    if (Number.isFinite(this.desiredSidebarWidth) && this.desiredSidebarWidth >= 200) {
+      return this.desiredSidebarWidth;
+    }
+    if (Number.isFinite(this.sidebarPrefs?.width) && this.sidebarPrefs.width >= 200) {
+      return this.sidebarPrefs.width;
+    }
+    const inlineWidth = sidebar?.style.width && sidebar.style.width !== '0px' ? parseInt(sidebar.style.width, 10) : NaN;
+    const prevWidth = sidebar?.dataset.previousWidth ? parseInt(sidebar.dataset.previousWidth, 10) : NaN;
+    const savedWidth = parseInt(localStorage.getItem('sidebarWidth'), 10);
+    for (const candidate of [prevWidth, inlineWidth, savedWidth]) {
+      if (Number.isFinite(candidate) && candidate >= 200) return candidate;
+    }
+    return window.SidebarPreferences?.DEFAULT_WIDTH || 300;
+  }
+
+  computeEffectiveSidebarWidth(desiredWidth = this.getDesiredSidebarWidth()) {
+    const viewportWidth = this.getSidebarViewportWidth();
+    if (window.SidebarPreferences?.computeEffectiveWidth) {
+      return window.SidebarPreferences.computeEffectiveWidth(desiredWidth, viewportWidth);
+    }
+    const clamped = Math.max(200, Math.min(600, Number(desiredWidth) || 300));
+    const maxAllowed = Math.max(200, Math.min(600, Math.floor(viewportWidth / 2)));
+    return Math.round(Math.max(200, Math.min(clamped, maxAllowed)));
+  }
+
+  updateSidebarWidthTier(sidebar, width) {
+    if (!sidebar) return;
+    const tier = window.SidebarPreferences?.getWidthTier
+      ? window.SidebarPreferences.getWidthTier(width)
+      : width < 260
+        ? 'compact'
+        : width < 360
+          ? 'standard'
+          : 'wide';
+    sidebar.dataset.widthTier = tier;
+  }
+
+  applyEffectiveSidebarWidth(desiredWidth = this.getDesiredSidebarWidth()) {
+    const sidebar = document.getElementById('sidebar');
+    if (!sidebar) return null;
+    const effective = this.computeEffectiveSidebarWidth(desiredWidth);
+    const widthCss = `${effective}px`;
+    sidebar.dataset.previousWidth = widthCss;
+    this.updateSidebarWidthTier(sidebar, effective);
+    if (!sidebar.classList.contains('collapsed')) {
+      sidebar.style.width = widthCss;
+    }
+    return effective;
+  }
+
+  isSidebarEditingActive() {
+    const activeView = this.getActiveSidebarView();
+    if (activeView === 'addFeature') {
+      const form = document.getElementById('addFeatureForm');
+      if (form && (form.contains(document.activeElement) || window.UserFeaturesPanel?.hasDraft?.())) {
+        return true;
+      }
+    }
+    if (this.genomeBrowser?._geneDetailsEditState?.isEditing) return true;
+    const sidebar = document.getElementById('sidebar');
+    const focused = document.activeElement;
+    if (
+      sidebar &&
+      focused &&
+      sidebar.contains(focused) &&
+      focused.matches?.('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]')
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  isSidebarViewVisible(view) {
+    if (!view || !this.getSidebarViewElement(view)) return false;
+    if (this.sidebarPrefs?.hidden?.includes(view)) return false;
+    return true;
+  }
+
+  resolveFallbackSidebarView(candidates = [], options = {}) {
+    if (this.sidebarPrefs && window.SidebarPreferences?.resolveVisibleView) {
+      return window.SidebarPreferences.resolveVisibleView(this.sidebarPrefs, candidates, options);
+    }
+    const excluded = new Set(Array.isArray(options.exclude) ? options.exclude : options.exclude ? [options.exclude] : []);
+    const allViews = this.getSidebarViews().map(el => el.dataset.view).filter(Boolean);
+    const visible = allViews.filter(id => this.isSidebarViewVisible(id));
+    const list = visible.length ? visible : allViews;
+    for (const candidate of candidates) {
+      if (
+        candidate &&
+        list.includes(candidate) &&
+        !excluded.has(candidate) &&
+        (options.allowTransient !== false || candidate !== 'inspect')
+      ) {
+        return candidate;
+      }
+    }
+    const nonExcluded = list.find(
+      id => !excluded.has(id) && (options.allowTransient !== false || id !== 'inspect')
+    );
+    return nonExcluded || list[0] || 'display';
   }
 
   // Sidebar views
@@ -275,9 +387,40 @@ class UIManager {
     if (rail) {
       rail.addEventListener('click', e => {
         const button = e.target.closest('.sidebar-rail-btn');
-        if (button?.dataset.view) this.handleSidebarRailClick(button.dataset.view);
+        if (button?.dataset.view) {
+          button.classList.add('tooltip-suppressed');
+          button.addEventListener('mouseleave', () => button.classList.remove('tooltip-suppressed'), { once: true });
+          button.addEventListener('blur', () => button.classList.remove('tooltip-suppressed'), { once: true });
+          this.handleSidebarRailClick(button.dataset.view);
+        }
+      });
+      rail.addEventListener('keydown', e => {
+        const button = e.target.closest('.sidebar-rail-btn[data-view]');
+        if (!button) return;
+        const tabs = Array.from(rail.querySelectorAll('.sidebar-rail-btn[data-view]')).filter(btn => !btn.hidden);
+        const idx = tabs.indexOf(button);
+        if (idx === -1) return;
+        let next = null;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = tabs[(idx + 1) % tabs.length];
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = tabs[(idx - 1 + tabs.length) % tabs.length];
+        else if (e.key === 'Home') next = tabs[0];
+        else if (e.key === 'End') next = tabs[tabs.length - 1];
+        if (next) {
+          e.preventDefault();
+          next.focus();
+        }
       });
     }
+
+    // Close narrow overlay sidebar on Escape when focus is inside the sidebar
+    sidebar.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (e.defaultPrevented) return;
+      if (window.innerWidth <= 768 && !sidebar.classList.contains('collapsed')) {
+        e.preventDefault();
+        this.setSidebarCollapsed(true, { persist: true });
+      }
+    });
 
     this.initializeSidebarPlacement();
     document.getElementById('configureSidebar')?.addEventListener('click', () => window.settingsCenter?.open('general.sidebar'));
@@ -299,19 +442,96 @@ class UIManager {
 
     // Delegated, because some panels have their innerHTML replaced on tab restore
     sidebar.addEventListener('click', e => {
+      const clearSearchBtn = e.target.closest('#clearSearchResultsBtn');
+      if (clearSearchBtn) {
+        this.genomeBrowser?.navigationManager?.clearSearchResults?.();
+        return;
+      }
+      const closeOverlay = e.target.closest('.sidebar-overlay-close-btn');
+      if (closeOverlay) {
+        this.setSidebarCollapsed(true, { persist: true });
+        return;
+      }
       const chip = e.target.closest('.sidebar-restore-chip');
       if (chip) {
         this.showPanel(chip.dataset.panel);
         return;
       }
+      const tempBack = e.target.closest('[data-sidebar-temp-action="back"]');
+      if (tempBack) {
+        const fallback = this.resolveFallbackSidebarView([this._previousSidebarView, this.sidebarPrefs?.active], {
+          exclude: [this.getActiveSidebarView()],
+          allowTransient: false,
+        });
+        this.setActiveSidebarView(fallback, { persist: false });
+        return;
+      }
+      const tempShow = e.target.closest('[data-sidebar-temp-action="unhide"]');
+      if (tempShow) {
+        const viewId = tempShow.dataset.view;
+        if (viewId && this.sidebarPrefs?.hidden?.includes(viewId)) {
+          const next = window.SidebarPreferences.normalize({
+            ...this.sidebarPrefs,
+            hidden: this.sidebarPrefs.hidden.filter(id => id !== viewId),
+          });
+          this.applySidebarPreferences(next, false);
+          window.SidebarPreferences.save(this.genomeBrowser.configManager, next).catch(console.error);
+        }
+        return;
+      }
+      const toggleBtn = e.target.closest('.section-collapse-toggle');
+      if (toggleBtn) {
+        const section = toggleBtn.closest('.sidebar-section');
+        if (section?.id) this.toggleSidebarSectionCollapsed(section.id);
+        return;
+      }
       const header = e.target.closest('.sidebar-section > .section-header');
-      if (!header || e.target.closest('button, a, input, select, textarea, label')) return;
+      if (!header || e.target.closest('button, a, input, select, textarea, label, details, summary')) return;
       this.toggleSidebarSectionCollapsed(header.parentElement.id);
     });
 
-    this.getStoredCollapsedSidebarSections().forEach(sectionId => {
-      document.getElementById(sectionId)?.classList.add('section-collapsed');
+    document.addEventListener('click', e => {
+      document.querySelectorAll('#sidebar details.panel-header-more[open]').forEach(menu => {
+        if (!menu.contains(e.target)) menu.open = false;
+      });
     });
+
+    sidebar.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        const openMenu = sidebar.querySelector('details.panel-header-more[open]');
+        if (openMenu) {
+          openMenu.open = false;
+          openMenu.querySelector('summary')?.focus();
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+    });
+
+    this.getStoredCollapsedSidebarSections().forEach(sectionId => {
+      const section = document.getElementById(sectionId);
+      if (section) {
+        section.classList.add('section-collapsed');
+        section.querySelector(':scope > .section-header')?.setAttribute('aria-expanded', 'false');
+        section.querySelector(':scope > .section-header .section-collapse-toggle')?.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    this.updateSidebarWidthTier(sidebar, this.getDesiredSidebarWidth(sidebar));
+
+    const featureControls = document.getElementById('trackFeatureControls');
+    if (featureControls) {
+      featureControls.addEventListener('change', () => this.updateFeatureCountBadge());
+      this.updateFeatureCountBadge();
+    }
+    const featuresSection = document.getElementById('featuresSection');
+    if (featuresSection) {
+      featuresSection.addEventListener('click', e => {
+        if (e.target.closest('[data-feature-visibility]')) {
+          queueMicrotask(() => this.updateFeatureCountBadge());
+        }
+      });
+    }
 
     let savedView = null;
     try {
@@ -392,8 +612,12 @@ class UIManager {
     const locked = this.sidebarFollowLocked;
     button.setAttribute('aria-pressed', String(locked));
     button.querySelector('i').className = locked ? 'fas fa-lock' : 'fas fa-lock-open';
-    button.dataset.tooltip = locked ? 'Unlock sidebar to resume following' : 'Lock sidebar to pause following';
-    button.dataset.i18nTooltip = locked ? 'common:workspace.unlockSidebarFollow' : 'common:workspace.lockSidebarFollow';
+    const label = locked ? 'Unlock sidebar to resume following' : 'Lock sidebar to pause following';
+    const key = locked ? 'common:workspace.unlockSidebarFollow' : 'common:workspace.lockSidebarFollow';
+    button.setAttribute('aria-label', label);
+    button.dataset.tooltip = label;
+    button.dataset.i18nAriaLabel = key;
+    button.dataset.i18nTooltip = key;
     window.i18nManager?.updateDOM(button);
   }
 
@@ -418,43 +642,70 @@ class UIManager {
   }
 
   setActiveSidebarView(view, options = {}) {
-    const { persist = true } = options;
-    const target = this.getSidebarViewElement(view);
+    const { persist = true, allowTemporary = false } = options;
+    let resolvedView = view;
+    if (!this.getSidebarViewElement(resolvedView)) return false;
+
+    const isHiddenInPrefs = Boolean(this.sidebarPrefs?.hidden?.includes(resolvedView));
+    if (isHiddenInPrefs && !allowTemporary) {
+      resolvedView = this.resolveFallbackSidebarView([this._previousSidebarView, this.sidebarPrefs?.active], {
+        exclude: [view],
+        allowTransient: true,
+      });
+    }
+
+    const target = this.getSidebarViewElement(resolvedView);
     if (!target) return false;
 
     const current = this.getActiveSidebarView();
-    if (current && current !== view) {
-      this._previousSidebarView = current;
+    if (current && current !== resolvedView) {
+      const currentEl = this.getSidebarViewElement(current);
+      if (
+        this.isSidebarViewVisible(current) &&
+        currentEl?.dataset.transient !== 'true' &&
+        current !== 'addFeature'
+      ) {
+        this._previousSidebarView = current;
+      }
     }
 
-    if (current === 'explore' && view !== current) this.genomeBrowser.navigationManager?.saveSearchResultsScroll?.();
+    if (current === 'explore' && resolvedView !== current) {
+      this.genomeBrowser.navigationManager?.saveSearchResultsScroll?.();
+    }
 
     this.getSidebarViews().forEach(element => {
       element.classList.toggle('active', element === target);
     });
     document.querySelectorAll('#sidebarRail .sidebar-rail-btn[data-view]').forEach(button => {
-      const isActive = button.dataset.view === view;
+      const isActive = button.dataset.view === resolvedView;
       button.classList.toggle('active', isActive);
       button.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
 
+    this.renderTemporaryHiddenViewBanner(resolvedView, Boolean(allowTemporary && this.sidebarPrefs?.hidden?.includes(resolvedView)));
+
     // Transient views (Inspect) follow the selection, so they are never the
-    // view a fresh start opens on.
-    if (persist && this.sidebarPrefs?.lastPanel !== false && target.dataset.transient !== 'true') {
+    // view a fresh start opens on. Hidden temporary views are not persisted either.
+    if (
+      persist &&
+      this.sidebarPrefs?.lastPanel !== false &&
+      target.dataset.transient !== 'true' &&
+      !this.sidebarPrefs?.hidden?.includes(resolvedView)
+    ) {
       try {
-        localStorage.setItem('sidebarActiveView', view);
+        localStorage.setItem('sidebarActiveView', resolvedView);
       } catch (error) {
         console.warn('Unable to persist sidebar view:', error);
       }
     }
 
-    if (current !== view) {
+    if (current !== resolvedView) {
       const sidebar = document.getElementById('sidebar');
       if (sidebar) sidebar.scrollTop = 0;
-      if (view === 'explore') this.genomeBrowser.navigationManager?.restoreSearchResultsScroll?.();
+      if (resolvedView === 'explore') this.genomeBrowser.navigationManager?.restoreSearchResultsScroll?.();
     }
 
-    if (view === 'addFeature') {
+    if (resolvedView === 'addFeature') {
       this.genomeBrowser?.syncAddFeaturePanel?.();
     }
 
@@ -462,17 +713,81 @@ class UIManager {
     return true;
   }
 
+  renderTemporaryHiddenViewBanner(viewId, show) {
+    const sidebar = document.getElementById('sidebar');
+    if (!sidebar) return;
+    let banner = document.getElementById('sidebarTempViewBanner');
+    if (!show) {
+      if (banner) banner.hidden = true;
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'sidebarTempViewBanner';
+      banner.className = 'sidebar-temp-view-banner';
+      banner.setAttribute('role', 'status');
+      sidebar.prepend(banner);
+    }
+    banner.hidden = false;
+    const i18n = window.i18nManager;
+    const viewLabel =
+      document.querySelector(`#sidebarRail [data-view="${viewId}"]`)?.getAttribute('aria-label') || viewId;
+    const msg =
+      i18n?.copy('Temporarily viewing hidden panel: {{name}}', { name: viewLabel }) ??
+      `Temporarily viewing hidden panel: ${viewLabel}`;
+    const backText = i18n?.copy('Back') ?? 'Back';
+    const showText = i18n?.copy('Show in rail') ?? 'Show in rail';
+    banner.replaceChildren();
+    const textSpan = document.createElement('span');
+    textSpan.className = 'sidebar-temp-view-text';
+    textSpan.textContent = msg;
+    const actions = document.createElement('div');
+    actions.className = 'sidebar-temp-view-actions';
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn btn-xs btn-secondary';
+    backBtn.dataset.sidebarTempAction = 'back';
+    backBtn.textContent = backText;
+    const unhideBtn = document.createElement('button');
+    unhideBtn.type = 'button';
+    unhideBtn.className = 'btn btn-xs btn-primary';
+    unhideBtn.dataset.sidebarTempAction = 'unhide';
+    unhideBtn.dataset.view = viewId;
+    unhideBtn.textContent = showText;
+    actions.append(backBtn, unhideBtn);
+    banner.append(textSpan, actions);
+  }
+
   /**
    * Bring a panel on screen: switch to its view and expand it if collapsed.
    * Does not change whether the panel itself is open.
    */
   revealSidebarPanel(panelId, { automatic = false } = {}) {
-    if (automatic && (this.sidebarFollowLocked ||
-        (this.sidebarPrefs?.autoOpen === false && document.getElementById('sidebar')?.classList.contains('collapsed')))) return false;
-
     const view = this.getSidebarViewForPanel(panelId);
-    if (automatic && (this.sidebarPrefs?.hidden.includes(view) || this.sidebarPrefs?.sections.includes(panelId))) return false;
-    if (!automatic && this.sidebarPrefs?.sections.includes(panelId)) {
+    const isCollapsed = Boolean(document.getElementById('sidebar')?.classList.contains('collapsed'));
+    if (automatic) {
+      const allowed = window.SidebarPreferences?.shouldAutoReveal
+        ? window.SidebarPreferences.shouldAutoReveal(this.sidebarPrefs, {
+            isCollapsed,
+            isFollowLocked: this.sidebarFollowLocked,
+            targetView: view,
+            panelId,
+            isEditingForm: this.isSidebarEditingActive(),
+          })
+        : !(
+            this.isSidebarEditingActive() ||
+            this.sidebarFollowLocked ||
+            (this.sidebarPrefs?.autoOpen === false && isCollapsed) ||
+            this.sidebarPrefs?.hidden?.includes(view) ||
+            this.sidebarPrefs?.sections?.includes(panelId)
+          );
+      if (!allowed) {
+        this.refreshSidebarViews();
+        return false;
+      }
+    }
+
+    if (!automatic && this.sidebarPrefs?.sections?.includes(panelId)) {
       document.getElementById(panelId)?.classList.remove('sidebar-section-disabled');
     }
     if (view) {
@@ -480,7 +795,7 @@ class UIManager {
       if (view === 'inspect' && navigation?.searchInspectionPanel && navigation.searchInspectionPanel !== panelId) {
         navigation.setSearchResultInspection(null);
       }
-      this.setActiveSidebarView(view);
+      this.setActiveSidebarView(view, { allowTemporary: !automatic });
     }
     const section = document.getElementById(panelId);
     if (section?.classList.contains('section-collapsed')) {
@@ -506,13 +821,24 @@ class UIManager {
 
   closeAddFeaturePanel() {
     if (this.getActiveSidebarView() !== 'addFeature') return;
-    const previous = this._previousSidebarView;
-    const previousElement = previous ? this.getSidebarViewElement(previous) : null;
-    const fallback =
-      previous && previous !== 'addFeature' && previousElement && previousElement.dataset.transient !== 'true'
-        ? previous
-        : 'display';
-    this.setActiveSidebarView(fallback);
+    const fallback = this.resolveFallbackSidebarView([this._previousSidebarView, this.sidebarPrefs?.active], {
+      exclude: ['addFeature'],
+      allowTransient: false,
+    });
+    this.setActiveSidebarView(fallback, { persist: false });
+  }
+
+  updateFeatureCountBadge() {
+    const badge = document.getElementById('sidebarFeatureCountBadge');
+    const container = document.getElementById('trackFeatureControls');
+    if (!badge || !container) return;
+    const boxes = Array.from(container.querySelectorAll('input[type="checkbox"]'));
+    if (!boxes.length) {
+      badge.textContent = '';
+      return;
+    }
+    const checked = boxes.filter(cb => cb.checked).length;
+    badge.textContent = `${checked}/${boxes.length}`;
   }
 
   refreshSidebarViews(options = {}) {
@@ -529,9 +855,20 @@ class UIManager {
 
       const restore = view.querySelector(':scope > .sidebar-view-restore');
       if (restore) {
-        const closedSections = sections.filter(
-          section => section.dataset.restorable === 'true' && !section.classList.contains('sidebar-section-disabled') && !section.hidden && !this.isSidebarSectionOpen(section)
-        );
+        const closedSections = sections.filter(section => {
+          if (
+            section.dataset.restorable !== 'true' ||
+            section.classList.contains('sidebar-section-disabled') ||
+            section.hidden ||
+            this.isSidebarSectionOpen(section)
+          ) {
+            return false;
+          }
+          if (section.id === 'searchResultsSection') {
+            return (this.genomeBrowser?.navigationManager?.searchResults?.length || 0) > 0;
+          }
+          return true;
+        });
         this.renderSidebarRestoreChips(restore, closedSections);
       }
     });
@@ -569,10 +906,13 @@ class UIManager {
       activeElement?.dataset.transient === 'true' &&
       openCounts[active] === 0
     ) {
-      const previous = this._previousSidebarView;
-      const previousElement = previous ? this.getSidebarViewElement(previous) : null;
-      const fallback = previousElement && previousElement.dataset.transient !== 'true' ? previous : 'display';
-      this.setActiveSidebarView(fallback, { persist: false });
+      const fallback = this.resolveFallbackSidebarView([this._previousSidebarView, this.sidebarPrefs?.active], {
+        exclude: [active],
+        allowTransient: false,
+      });
+      if (fallback !== active) {
+        this.setActiveSidebarView(fallback, { persist: false });
+      }
     }
   }
 
@@ -612,7 +952,9 @@ class UIManager {
       expand === undefined
         ? section.classList.toggle('section-collapsed')
         : section.classList.toggle('section-collapsed', !expand);
-    section.querySelector(':scope > .section-header')?.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    const expandedStr = collapsed ? 'false' : 'true';
+    section.querySelector(':scope > .section-header')?.setAttribute('aria-expanded', expandedStr);
+    section.querySelector(':scope > .section-header .section-collapse-toggle')?.setAttribute('aria-expanded', expandedStr);
 
     const stored = new Set(this.getStoredCollapsedSidebarSections());
     if (collapsed) stored.add(sectionId);
@@ -678,7 +1020,7 @@ class UIManager {
       if (sidebar.style.width && sidebar.style.width !== '0px') {
         sidebar.dataset.previousWidth = sidebar.style.width;
       } else if (!sidebar.dataset.previousWidth) {
-        sidebar.dataset.previousWidth = '280px'; // default width
+        sidebar.dataset.previousWidth = `${window.SidebarPreferences?.DEFAULT_WIDTH || 300}px`;
       }
 
       // Set width to 0 to hide
@@ -708,22 +1050,28 @@ class UIManager {
   rememberSidebar(changes) {
     if (!this.sidebarPrefs || (!this.sidebarPrefs.remember && !('follow' in changes))) return;
     Object.assign(this.sidebarPrefs, changes);
+    if (!this.genomeBrowser?.configManager) return;
     window.SidebarPreferences.save(this.genomeBrowser.configManager, this.sidebarPrefs).catch(console.error);
   }
 
   applySidebarPreferences(prefs, startup = false) {
     const previous = this.sidebarPrefs;
     this.sidebarPrefs = prefs;
-    const rail = document.querySelector('#sidebarRail .sidebar-rail-tabs');
+    const rail = document.querySelector('#sidebarRail .sidebar-rail-tabs') || document.getElementById('sidebarRail');
     const sidebar = document.getElementById('sidebar');
     if (!rail || !sidebar) return;
+    const infoGroup = document.querySelector('#sidebarRail .sidebar-rail-info');
+    const pinInfo = typeof prefs.pinInfo === 'boolean' ? prefs.pinInfo : prefs.order.at(-1) === 'info';
     for (const id of prefs.order) {
       const button = document.querySelector('#sidebarRail [data-view="' + id + '"]');
       if (!button) continue;
       button.hidden = prefs.hidden.includes(id);
-      const info = document.querySelector('#sidebarRail .sidebar-rail-info');
-      const parent = id === 'info' && prefs.order.at(-1) === id && info ? info : rail;
+      const parent = id === 'info' && pinInfo && infoGroup ? infoGroup : rail;
       parent.append(button);
+    }
+    if (infoGroup) {
+      const hasVisibleInfo = Array.from(infoGroup.querySelectorAll('[data-view]')).some(btn => !btn.hidden);
+      infoGroup.hidden = !hasVisibleInfo;
     }
     for (const id of window.SidebarPreferences.sections) {
       document.getElementById(id)?.classList.toggle('sidebar-section-disabled', prefs.sections.includes(id));
@@ -732,20 +1080,30 @@ class UIManager {
     const lock = document.getElementById('toggleSidebarFollowLock');
     if (lock) this.updateSidebarFollowLockButton(lock);
     if (previous?.side !== prefs.side) this.setSidebarSide(prefs.side, { persist: false });
-    if (previous?.width !== prefs.width) {
-      const width = Math.max(200, Math.min(prefs.width, Math.floor(window.innerWidth / 2))) + 'px';
-      sidebar.dataset.previousWidth = width;
-      if (!sidebar.classList.contains('collapsed')) sidebar.style.width = width;
+    if (startup || previous?.width !== prefs.width) {
+      this.desiredSidebarWidth = prefs.width;
+      this.applyEffectiveSidebarWidth(prefs.width);
       window.dispatchEvent(new Event('resize'));
     }
     const current = this.getActiveSidebarView();
-    if (startup || prefs.hidden.includes(current) || previous?.active !== prefs.active) {
-      const last = startup && prefs.lastPanel && localStorage.getItem('sidebarActiveView');
-      this.setActiveSidebarView(last && prefs.order.includes(last) && !prefs.hidden.includes(last) ? last : prefs.active, { persist: false });
-    } else this.refreshSidebarViews();
+    if (startup) {
+      const storedLast = prefs.lastPanel ? localStorage.getItem('sidebarActiveView') : null;
+      const target = window.SidebarPreferences?.resolveStartupView
+        ? window.SidebarPreferences.resolveStartupView(prefs, storedLast)
+        : this.resolveFallbackSidebarView([storedLast, prefs.active], { allowTransient: true });
+      this.setActiveSidebarView(target, { persist: false });
+    } else if (!current || prefs.hidden.includes(current)) {
+      const target = this.resolveFallbackSidebarView([this._previousSidebarView, prefs.active], {
+        exclude: [current],
+        allowTransient: true,
+      });
+      this.setActiveSidebarView(target, { persist: false });
+    } else {
+      this.renderTemporaryHiddenViewBanner(current, false);
+      this.refreshSidebarViews();
+    }
     if (!startup && (previous?.startup !== prefs.startup || previous?.remember !== prefs.remember)) {
       this.startupSidebarVisible = prefs.startup;
-      if (!document.body.classList.contains('no-genome-loaded')) this.setSidebarCollapsed(!prefs.startup, { persist: false });
     }
   }
 
@@ -2106,18 +2464,26 @@ class UIManager {
     if (!splitter || !sidebar) return;
 
     const main = sidebar.closest('.main-content');
+    const defaultWidth = window.SidebarPreferences?.DEFAULT_WIDTH || 300;
+    const minWidth = window.SidebarPreferences?.MIN_WIDTH || 200;
+    const maxCap = window.SidebarPreferences?.MAX_WIDTH || 600;
     const widthDirection = () => (main?.dataset.sidebarSide === 'right' ? -1 : 1);
-    const maxWidth = () =>
-      Math.min(window.innerWidth * 0.5, parseFloat(getComputedStyle(sidebar).maxWidth) || Infinity);
+    const maxWidth = () => {
+      const viewport = this.getSidebarViewportWidth();
+      return Math.max(minWidth, Math.min(maxCap, Math.floor(viewport * 0.5)));
+    };
     const setWidth = (width, max) => {
-      const constrained = Math.round(Math.max(200, Math.min(max, width)));
+      const constrained = Math.round(Math.max(minWidth, Math.min(max, width)));
       sidebar.style.width = `${constrained}px`;
+      this.updateSidebarWidthTier(sidebar, constrained);
       return constrained;
     };
     const saveWidth = () => {
+      const widthValue = parseInt(sidebar.style.width, 10);
+      this.desiredSidebarWidth = widthValue;
       sidebar.dataset.previousWidth = sidebar.style.width;
       localStorage.setItem('sidebarWidth', sidebar.style.width);
-      this.rememberSidebar({ width: parseInt(sidebar.style.width, 10) });
+      this.rememberSidebar({ width: widthValue });
       window.dispatchEvent(new Event('resize'));
     };
 
@@ -2135,7 +2501,7 @@ class UIManager {
 
     const resetWidth = () => {
       if (sidebar.classList.contains('collapsed')) return;
-      setWidth(280, maxWidth());
+      setWidth(defaultWidth, maxWidth());
       saveWidth();
     };
 
@@ -2162,44 +2528,32 @@ class UIManager {
 
     if (!this.sidebarPrefs && !this.genomeBrowser.isSettingsDocument) this.restoreSidebarWidth();
 
-    window.addEventListener('resize', () => {
-      if (splitter.classList.contains('resizing') || sidebar.classList.contains('collapsed')) return;
-      const max = maxWidth();
-      if (sidebar.offsetWidth > max) {
-        setWidth(max, max);
-        sidebar.dataset.previousWidth = sidebar.style.width;
-        localStorage.setItem('sidebarWidth', sidebar.style.width);
-      }
-    });
+    const syncResponsiveWidth = () => {
+      if (splitter.classList.contains('resizing')) return;
+      this.applyEffectiveSidebarWidth(this.getDesiredSidebarWidth(sidebar));
+    };
+
+    window.addEventListener('resize', syncResponsiveWidth);
+    if (typeof ResizeObserver !== 'undefined' && main) {
+      this._sidebarViewportObserver?.disconnect();
+      this._sidebarViewportObserver = new ResizeObserver(syncResponsiveWidth);
+      this._sidebarViewportObserver.observe(main);
+    }
   }
 
-  // Restore sidebar width from localStorage
+  // Restore sidebar width from localStorage without mutating the user's desired preference
   restoreSidebarWidth() {
     const savedWidth = localStorage.getItem('sidebarWidth');
     const sidebar = document.getElementById('sidebar');
 
     if (savedWidth && sidebar) {
-      const width = parseInt(savedWidth);
+      const width = parseInt(savedWidth, 10);
       if (!Number.isFinite(width)) {
         localStorage.removeItem('sidebarWidth');
         return;
       }
-      const maxWidth = window.innerWidth * 0.5;
-
-      // Check if saved width is valid for current screen size
-      let restoredWidth = savedWidth;
-      if (!(width >= 200 && width <= maxWidth)) {
-        // If saved width exceeds current limits, use the maximum allowed
-        const constrainedWidth = Math.max(200, Math.min(maxWidth, width));
-        restoredWidth = `${constrainedWidth}px`;
-        // Update localStorage with the new constrained value
-        localStorage.setItem('sidebarWidth', restoredWidth);
-        console.log(
-          `🔧 Sidebar width adjusted from ${width}px to ${constrainedWidth}px for current screen (${window.innerWidth}px)`
-        );
-      }
-      sidebar.dataset.previousWidth = restoredWidth;
-      if (!sidebar.classList.contains('collapsed')) sidebar.style.width = restoredWidth;
+      this.desiredSidebarWidth = width;
+      this.applyEffectiveSidebarWidth(width);
     }
   }
 }
