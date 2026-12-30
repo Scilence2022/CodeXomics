@@ -3267,6 +3267,9 @@ class GenomeViewManager {
       searchState.chromosome = navigation?.searchResultsChromosome;
       searchState.scroll = navigation?.searchResultsScroll;
       searchState.inspectionPanel = searchState.visible ? navigation?.searchInspectionPanel : null;
+      if (viewState.searchRevision === undefined && searchState.visible && navigation?.resultRevision) {
+        viewState.searchRevision = navigation.resultRevision;
+      }
     }
 
     // Save standing display/explore panel visibility (including operons).
