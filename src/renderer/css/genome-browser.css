@@ -89,7 +89,7 @@
   flex-shrink: 0;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.45;
+  stroke-width: var(--genome-toolbar-icon-stroke, 1.6);
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
@@ -98,6 +98,26 @@
 .genome-toolbar-icon .icon-dot {
   fill: currentColor;
   stroke: none;
+}
+
+.genome-toolbar-icon .icon-duo {
+  fill: currentColor;
+  fill-opacity: var(--genome-toolbar-icon-duotone, 0.12);
+  stroke: none;
+}
+
+.genome-toolbar-icon .icon-duo-accent {
+  fill: currentColor;
+  fill-opacity: 0.24;
+  stroke: none;
+}
+
+.genome-toolbar-icon .icon-ring-subtle {
+  stroke-opacity: 0.45;
+}
+
+.genome-toolbar-icon .icon-arc-emphasis {
+  stroke-width: calc(var(--genome-toolbar-icon-stroke, 1.6) * 1.55);
 }
 
 .toolbar-zoom-section {

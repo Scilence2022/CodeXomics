@@ -1438,6 +1438,247 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
   margin-inline-start: auto;
 }
 
+#toolbarIconStylePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.toolbar-icon-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.toolbar-icon-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.toolbar-icon-preset-card:hover {
+  border-color: var(--primary-color);
+}
+
+.toolbar-icon-preset-card[aria-pressed='true'] {
+  border-color: var(--primary-color);
+  background: rgba(var(--primary-rgb), 0.08);
+  box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), 0.2);
+}
+
+.toolbar-icon-preset-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.toolbar-icon-preset-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.toolbar-icon-preset-card[aria-pressed='true'] .toolbar-icon-preset-preview {
+  color: var(--primary-color);
+  border-color: rgba(var(--primary-rgb), 0.28);
+}
+
+.toolbar-icon-preset-preview > svg.genome-toolbar-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.toolbar-icon-preset-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.toolbar-icon-tuning-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}
+
+.toolbar-icon-tuning-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toolbar-icon-tuning-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.toolbar-icon-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.toolbar-icon-seg-btn {
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.toolbar-icon-seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.toolbar-icon-seg-btn[aria-pressed='true'] {
+  background: var(--bg-primary);
+  color: var(--primary-color);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.toolbar-icon-variants-disclosure {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  overflow: hidden;
+}
+
+.toolbar-icon-variants-summary {
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.toolbar-icon-variants-summary:hover {
+  background: rgba(var(--primary-rgb), 0.06);
+}
+
+.toolbar-icon-variant-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.toolbar-icon-variant-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-secondary);
+}
+
+.toolbar-icon-variant-card.is-wide {
+  grid-column: 1 / -1;
+}
+
+.toolbar-icon-variant-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.toolbar-icon-variant-options {
+  display: grid;
+  grid-template-columns: repeat(var(--variant-cols, 3), minmax(0, 1fr));
+  gap: 5px;
+}
+
+.toolbar-icon-variant-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.toolbar-icon-variant-btn:hover {
+  border-color: var(--primary-color);
+  color: var(--text-primary);
+}
+
+.toolbar-icon-variant-btn[aria-pressed='true'] {
+  border-color: var(--primary-color);
+  background: rgba(var(--primary-rgb), 0.1);
+  color: var(--primary-color);
+}
+
+.toolbar-icon-variant-glyphs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.toolbar-icon-variant-glyphs > svg.genome-toolbar-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.toolbar-icon-variant-label {
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .toolbar-icon-preset-grid,
+  .toolbar-icon-variant-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 body.hide-genome-welcome .welcome-screen,
 body.hide-chat-examples #welcomeCardsGrid {
   display: none !important;
