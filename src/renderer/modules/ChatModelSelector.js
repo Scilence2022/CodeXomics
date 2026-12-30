@@ -659,6 +659,18 @@ class ChatModelSelector {
     const header = document.createElement('div');
     header.className = 'chat-model-menu-header';
     header.textContent = i18n?.copy('Model') ?? 'Model';
+    const settings = document.createElement('button');
+    settings.type = 'button';
+    settings.className = 'chat-model-menu-settings';
+    settings.title = i18n?.copy('Configure LLM Providers') ?? 'Configure LLM Providers';
+    settings.setAttribute('aria-label', settings.title);
+    settings.setAttribute('role', 'menuitem');
+    settings.innerHTML = '<i class="fas fa-cog" aria-hidden="true"></i>';
+    settings.addEventListener('click', () => {
+      this.closeMenu();
+      window.settingsCenter?.open('ai.providers');
+    });
+    header.appendChild(settings);
     this.menuPopover.appendChild(header);
 
     // 2. Scrollable model list

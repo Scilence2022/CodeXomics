@@ -184,6 +184,28 @@ describe('ChatModelSelector', () => {
     expect(saved.setSetting).not.toHaveBeenCalled();
   });
 
+  it('opens provider settings from the menu header without changing the model', async () => {
+    document.body.innerHTML += `
+      <div id="chatModelMenu">
+        <button id="chatModelMenuTrigger"><span id="chatModelTriggerLabel"></span></button>
+        <div id="chatModelMenuPopover" hidden></div>
+      </div>`;
+    const { selector, chatBoxSettingsManager } = await createSelector();
+    const open = vi.fn();
+    vi.stubGlobal('settingsCenter', { open });
+    try {
+      selector.menuTrigger.click();
+      selector.menuPopover.querySelector('.chat-model-menu-header button').click();
+      expect(open).toHaveBeenCalledWith('ai.providers');
+      expect(selector.menuPopover.hidden).toBe(true);
+      expect(selector.menuTrigger.getAttribute('aria-expanded')).toBe('false');
+      expect(chatBoxSettingsManager.setSetting).not.toHaveBeenCalled();
+    } finally {
+      selector.destroy();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('names the model Auto resolves to', async () => {
     const { selector } = await createSelector();
     const auto = selector.select.querySelector('option[value="auto::auto"]');
