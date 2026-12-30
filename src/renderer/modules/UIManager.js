@@ -691,6 +691,8 @@ class UIManager {
     this.updateToggleButtonStates();
 
     if (options.persist) {
+      const viewState = this.genomeBrowser?.viewManager?.getCurrentViewState?.();
+      if (viewState) viewState.sidebarVisible = !collapsed;
       this.persistSidebarVisibility(!collapsed);
     }
 
@@ -840,11 +842,23 @@ class UIManager {
     }),
   ]);
 
+  getSequencePanelDock() {
+    const viewDock = this.genomeBrowser?.viewManager?.getCurrentViewState?.()?.sequencePanelDock;
+    if (viewDock === 'right' || viewDock === 'bottom') return viewDock;
+    return this.genomeBrowser?.configManager?.get?.('ui.sequencePanelDock') === 'right' ? 'right' : 'bottom';
+  }
+
+  getSequencePanelWidth() {
+    const viewWidth = Number(this.genomeBrowser?.viewManager?.getCurrentViewState?.()?.sequencePanelWidth);
+    if (Number.isFinite(viewWidth) && viewWidth > 0) return viewWidth;
+    const configWidth = Number(this.genomeBrowser?.configManager?.get?.('ui.sequencePanelWidth'));
+    return Number.isFinite(configWidth) && configWidth > 0 ? configWidth : null;
+  }
+
   getViewerLayoutState() {
     const browser = this.genomeBrowser;
     const section = document.getElementById('sequenceDisplaySection');
-    const right = browser?.configManager?.get('ui.sequencePanelDock') === 'right';
-    const sequenceDock = right ? 'right' : 'bottom';
+    const sequenceDock = this.getSequencePanelDock();
     const plasmidActive = Boolean(browser?.plasmidView?.active);
     const hasSequence = Boolean(browser?.currentSequence?.[browser?.currentChromosome]);
     const plasmidAvailable = Boolean(browser?.plasmidView?.available);
@@ -936,9 +950,11 @@ class UIManager {
   async setSequencePanelDock(dock) {
     const config = this.genomeBrowser?.configManager;
     const viewer = document.getElementById('viewerContainer');
-    if (!['right', 'bottom'].includes(dock) || !config?.set || !viewer) return null;
+    const viewState = this.genomeBrowser?.viewManager?.getCurrentViewState?.();
+    if (!['right', 'bottom'].includes(dock) || (!config?.set && !viewState) || !viewer) return null;
     if (!document.getElementById('sequenceDisplaySection') || !document.getElementById('splitter')) return null;
-    await config.set('ui.sequencePanelDock', dock);
+    if (viewState) viewState.sequencePanelDock = dock;
+    if (config?.set) await config.set('ui.sequencePanelDock', dock);
     this.updateSequencePanelLayout();
     window.dispatchEvent(new Event('resize'));
     return viewer.dataset.sequenceDock;
@@ -946,7 +962,7 @@ class UIManager {
 
   canCollapseSequenceTrack() {
     const browser = this.genomeBrowser;
-    return !(browser.plasmidView?.active && browser.configManager?.get('ui.sequencePanelDock') === 'right');
+    return !(browser.plasmidView?.active && this.getSequencePanelDock() === 'right');
   }
 
   updateSequencePanelLayout() {
@@ -956,9 +972,8 @@ class UIManager {
     if (!viewer || !section || !splitter) return false;
 
     const browser = this.genomeBrowser;
-    const config = browser.configManager;
-    const right = config?.get('ui.sequencePanelDock') === 'right';
-    const dock = right ? 'right' : 'bottom';
+    const dock = this.getSequencePanelDock();
+    const right = dock === 'right';
     const visible = browser.plasmidView?.active || browser.visibleTracks?.has('sequence') || false;
     const canCollapse = this.canCollapseSequenceTrack();
     const collapseButton = document.getElementById('toggleSequenceCollapseBtn');
@@ -988,7 +1003,7 @@ class UIManager {
     splitter.style.display = visible && !collapsed ? 'flex' : 'none';
 
     if (!splitter.classList.contains('resizing')) {
-      const size = right ? Number(config?.get('ui.sequencePanelWidth')) : browser.getBottomSequencePanelHeight?.();
+      const size = right ? Number(this.getSequencePanelWidth()) : browser.getBottomSequencePanelHeight?.();
       if (size > 0) section.style.setProperty('--sequence-panel-size', `${size}px`);
       else section.style.removeProperty('--sequence-panel-size');
     }
@@ -1193,7 +1208,9 @@ class UIManager {
 
     const saveSize = async size => {
       if (isRight()) {
-        await browser.configManager.set('ui.sequencePanelWidth', size);
+        const viewState = browser.viewManager?.getCurrentViewState?.();
+        if (viewState) viewState.sequencePanelWidth = size;
+        await browser.configManager?.set?.('ui.sequencePanelWidth', size);
       } else {
         browser.saveBottomSequencePanelHeight(size ?? Math.min(250, window.innerHeight * 0.3));
       }

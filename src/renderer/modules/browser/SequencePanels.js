@@ -32,6 +32,7 @@ class SequencePanels {
       ...currentSettings,
       panelHeight,
     });
+    browser.viewManager?.updateCurrentViewTrackState?.();
   }
   static createGCTrack(browser, chromosome, sequence) {
     const track = document.createElement('div');

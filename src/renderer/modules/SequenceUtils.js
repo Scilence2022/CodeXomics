@@ -1362,6 +1362,10 @@ class SequenceUtils {
     const settings = { ...trackRenderer.getTrackSettings('sequence') };
     settings[settingKey] = !settings[settingKey];
     trackRenderer.saveTrackSettings('sequence', settings);
+    this.genomeBrowser.viewManager?.updateCurrentViewTrackState?.();
+    if (this.genomeBrowser.viewManager?.cacheSettings?.enabled && this.genomeBrowser.viewManager?.activeViewId) {
+      this.genomeBrowser.viewManager.clearViewCache?.(this.genomeBrowser.viewManager.activeViewId);
+    }
     this.clearRenderCache();
     this.syncSequenceHeaderToggleButtons(settings);
 
@@ -1379,6 +1383,10 @@ class SequenceUtils {
     const settings = { ...trackRenderer.getTrackSettings('sequence') };
     settings[settingKey] = settingValue;
     trackRenderer.saveTrackSettings('sequence', settings);
+    this.genomeBrowser.viewManager?.updateCurrentViewTrackState?.();
+    if (this.genomeBrowser.viewManager?.cacheSettings?.enabled && this.genomeBrowser.viewManager?.activeViewId) {
+      this.genomeBrowser.viewManager.clearViewCache?.(this.genomeBrowser.viewManager.activeViewId);
+    }
     this.syncSequenceHeaderToggleButtons(settings);
   }
 
@@ -1497,6 +1505,8 @@ class SequenceUtils {
     if (shouldCollapse && this.genomeBrowser.uiManager?.canCollapseSequenceTrack?.() === false) return;
     display.classList.toggle('collapsed', shouldCollapse);
     section.classList.toggle('collapsed', shouldCollapse);
+    const activeViewState = this.genomeBrowser.viewManager?.getCurrentViewState?.();
+    if (activeViewState) activeViewState.sequenceCollapsed = shouldCollapse;
     this.genomeBrowser.uiManager?.updateSequencePanelLayout();
 
     if (button) {
