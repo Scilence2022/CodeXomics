@@ -8,10 +8,13 @@ class SequenceEditingCoordinator {
     this.controller = controller;
     this.resetHistory();
     this.bar = document.getElementById('sequenceModeBar');
-    this.bar?.addEventListener('click', e => {
+    this.toolbarControls = document.getElementById('sequenceEditToolbarControls');
+    const onCommandClick = e => {
       const command = e.target.closest('[data-edit-command]')?.dataset.editCommand;
       if (command) void this.dispatch(command);
-    });
+    };
+    this.bar?.addEventListener('click', onCommandClick);
+    this.toolbarControls?.addEventListener('click', onCommandClick);
     session.subscribe(event => {
       if (event.type === 'reset') this.resetHistory();
       this.sync();
@@ -76,21 +79,31 @@ class SequenceEditingCoordinator {
     ]);
   }
 
+  commandButtons() {
+    const buttons = [];
+    if (this.toolbarControls) buttons.push(...this.toolbarControls.querySelectorAll('[data-edit-command]'));
+    if (this.bar) buttons.push(...this.bar.querySelectorAll('[data-edit-command]'));
+    return buttons;
+  }
+
   sync() {
-    if (!this.bar) return;
+    if (!this.bar && !this.toolbarControls) return;
     const b = this.browser;
     const status = this.session.getStatusSummary();
     const count = b.actionManager?.actions?.length || 0;
     const t = (key, values) => this.controller._t(key, values);
-    this.bar.hidden = !b.currentSequence?.[b.currentChromosome] && !status.dirty;
-    this.bar.dataset.mode = this.mode;
+    const hasSequence = Boolean(b.currentSequence?.[b.currentChromosome] || status.dirty);
     const dirty = this.session.hasAnyUnsavedEdits();
-    const message = [];
     const shifted = this.session.referenceCoordinatesChanged(b.currentChromosome);
-    this.bar.closest('#genomeViewerSection')?.classList.toggle('sequence-reference-stale', shifted);
-    const mismatched = b.actionManager?.actions?.some(
-      a => a.genomeSource && a.genomeSource !== b.actionManager.getCurrentGenomeSource()
+    const viewerSection =
+      this.bar?.closest('#genomeViewerSection') || document.getElementById('genomeViewerSection');
+    viewerSection?.classList.toggle('sequence-reference-stale', shifted);
+    const mismatched = Boolean(
+      b.actionManager?.actions?.some(
+        a => a.genomeSource && a.genomeSource !== b.actionManager.getCurrentGenomeSource()
+      )
     );
+    const message = [];
     if (mismatched) message.push(t('Queue belongs to another version'));
     if (b.molecularProductId) {
       message.push(t('Molecular product') + (b.molecularProductId === 'product' ? '' : ' · ' + b.molecularProductId));
@@ -99,6 +112,10 @@ class SequenceEditingCoordinator {
       message.push(t('Temporary copy · Save as…'));
     }
     if (dirty) message.push(t('Unsaved changes'));
+    else if (this.mode === 'immediate') {
+      const typingLabel = status.typingMode === 'overwrite' ? 'OVR' : 'INS';
+      message.push(`${t('Immediate editing')} · ${typingLabel}`);
+    }
     if (count) {
       message.push(
         t(mismatched || this.session.editMode || dirty ? '{{count}} suspended' : '{{count}} pending', { count })
@@ -107,16 +124,53 @@ class SequenceEditingCoordinator {
     if (shifted && status.hasReferenceTracks) message.push(t('Reference tracks hidden · coordinates changed'));
     else if (status.dirty && status.hasReferenceTracks) message.push(t('Tracks use original coordinates'));
     if (this.mode === 'queue' && !dirty && !mismatched) message.push(t('Current sequence unchanged'));
-    this.bar.querySelector('output').textContent = message.join(' · ');
-    for (const button of this.bar.querySelectorAll('[data-edit-command]')) {
+
+    if (this.toolbarControls) {
+      this.toolbarControls.hidden = !hasSequence;
+      this.toolbarControls.dataset.mode = this.mode;
+    }
+
+    if (this.bar) {
+      const hasBarContent =
+        this.mode !== 'browse' ||
+        dirty ||
+        count > 0 ||
+        mismatched ||
+        Boolean(b.molecularProductId || b.queueResult);
+      this.bar.hidden = !hasSequence || !hasBarContent;
+      this.bar.dataset.mode = this.mode;
+      this.bar.dataset.dirty = String(dirty);
+      this.bar.dataset.provenance = b.molecularProductId ? 'product' : b.queueResult ? 'queue-result' : '';
+      const output = this.bar.querySelector('output');
+      if (output) output.textContent = message.join(' · ');
+      const badge = this.bar.querySelector('[data-queue-count]');
+      if (badge) {
+        badge.hidden = !count;
+        badge.textContent = count ? String(count) : '';
+      }
+    }
+
+    for (const button of this.commandButtons()) {
       const cmd = button.dataset.editCommand;
       if (['immediate', 'browse', 'queue'].includes(cmd)) {
         button.setAttribute('aria-pressed', String(cmd === this.mode));
       }
-      if (cmd === 'immediate') button.disabled = !status.available;
+      if (cmd === 'immediate') {
+        button.disabled = !status.available;
+        const hint = !status.available
+          ? status.unavailableReason === 'exceeds_max_length'
+            ? t('Direct editing is available for sequences up to 100,000 bp. Use the Sequence Editing queue.')
+            : t('Load a sequence to enable direct editing.')
+          : t('Immediate — edit bases directly in the working copy');
+        button.dataset.tooltip = hint;
+      }
       if (cmd === 'undo' || cmd === 'redo') {
-        button.disabled =
-          this.mode === 'queue' ? !this[cmd].length : this.mode !== 'immediate' || !status[cmd + 'Count'];
+        const steps = this.mode === 'queue' ? this[cmd].length : this.mode === 'immediate' ? status[cmd + 'Count'] : 0;
+        button.disabled = !steps;
+        const base = cmd === 'undo' ? 'Undo' : 'Redo';
+        const label = steps ? t(`${base} ({{count}})`, { count: steps }) : t(base);
+        button.dataset.tooltip = label;
+        button.setAttribute('aria-label', label);
       }
       if (['convert', 'revert', 'diff'].includes(cmd)) button.hidden = !status.dirty;
       if (cmd === 'diff') button.setAttribute('aria-pressed', String(status.showDiffOverlay));

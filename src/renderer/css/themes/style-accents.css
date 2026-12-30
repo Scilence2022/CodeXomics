@@ -705,7 +705,8 @@
   padding-inline: 6px;
 }
 
-[data-ui-style] #genomeToolbar :is(.toolbar-navigation-section, .toolbar-zoom-section) .btn {
+[data-ui-style] #genomeToolbar :is(.toolbar-navigation-section, .toolbar-zoom-section) .btn,
+[data-ui-style] #genomeToolbar .sequence-history-btn {
   padding-inline: 0;
 }
 

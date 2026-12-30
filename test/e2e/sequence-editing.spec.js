@@ -46,15 +46,19 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
         window.genomeBrowser?.currentSequence?.[window.genomeBrowser.currentChromosome]
       )
     );
+    const controls = view.locator('#sequenceEditToolbarControls');
     const bar = view.locator('#sequenceModeBar');
-    await expect(bar).toBeVisible();
-    const command = name => bar.locator('[data-edit-command="' + name + '"]');
+    await expect(controls).toBeVisible();
+    await expect(bar).toBeHidden();
+    const command = name => view.locator('[data-edit-command="' + name + '"]');
     const bases = () =>
       view.evaluate(() => {
         const b = window.genomeBrowser;
         return b.currentSequence[b.currentChromosome];
       });
     await command('immediate').click();
+    await expect(controls).toHaveAttribute('data-mode', 'immediate');
+    await expect(bar).toBeVisible();
     await expect(bar).toHaveAttribute('data-mode', 'immediate');
     const type = async key => {
       await view.evaluate(() => window.genomeBrowser.sequenceUtils.setCursorPosition(0));

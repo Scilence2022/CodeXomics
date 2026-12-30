@@ -453,6 +453,33 @@
   border-inline-end: 1px solid var(--macos-hairline);
 }
 
+[data-ui-style='macos'] #sequenceEditToolbarControls {
+  border-inline-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos'] .sequence-mode-segmented {
+  background: rgba(0, 0, 0, 0.045);
+  border-color: var(--macos-hairline);
+  border-radius: 6px;
+}
+
+[data-ui-style='macos'] .sequence-mode-btn {
+  border-radius: 4.5px;
+}
+
+[data-ui-style='macos'] .sequence-mode-btn[data-mode-option='browse'][aria-pressed='true'] {
+  box-shadow: var(--macos-control-shadow);
+}
+
+[data-ui-style='macos'] #genomeToolbar .sequence-history-btn {
+  padding-inline: 0;
+  border-radius: 6px;
+}
+
+[data-ui-style='macos'] #genomeToolbar .sequence-history-btn:disabled {
+  opacity: 0.34;
+}
+
 [data-ui-style='macos'] #viewerLayouts button:disabled {
   opacity: 0.34;
 }

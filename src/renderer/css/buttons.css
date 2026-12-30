@@ -551,6 +551,7 @@
 
 /* Shared hints for toolbar, sidebar rail, track header and ruler controls. */
 :is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip]::after,
+#genomeToolbar :is(#sequenceEditToolbarControls, #viewerLayouts) [data-tooltip]::after,
 .sidebar-rail-btn[data-tooltip]::after,
 .track-btn[data-tooltip]::after,
 .ruler-mode-toggle-btn[data-tooltip]::after {
@@ -585,6 +586,7 @@
 :is(.toolbar, .sequence-controls)
   > .toolbar-section
   > [data-tooltip]:is(:hover, :focus-visible, :has(> :focus-visible))::after,
+#genomeToolbar :is(#sequenceEditToolbarControls, #viewerLayouts) [data-tooltip]:is(:hover, :focus-visible)::after,
 .sidebar-rail-btn[data-tooltip]:is(:hover, :focus-visible)::after,
 .track-btn[data-tooltip]:hover::after,
 .track-btn[data-tooltip]:focus-visible::after,
@@ -596,12 +598,14 @@
   transition-delay: 0.25s;
 }
 
-:is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip] {
+:is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip],
+#genomeToolbar :is(#sequenceEditToolbarControls, #viewerLayouts) [data-tooltip] {
   anchor-name: --toolbar-control;
   anchor-scope: --toolbar-control;
 }
 
-:is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip]::after {
+:is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip]::after,
+#genomeToolbar :is(#sequenceEditToolbarControls, #viewerLayouts) [data-tooltip]::after {
   /* Center on the control while keeping hints inside the containing block when
    * the toolbar or the sequence header wraps. */
   --tooltip-offset-x: 0px;

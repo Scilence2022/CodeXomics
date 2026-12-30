@@ -406,7 +406,7 @@ Genome track and plasmid snapshots exclude overlapping floating tool windows. Us
 
 ### Choose when sequence edits take effect
 
-The editing bar belongs to the genome tab. Genome View, Plasmid View and the bottom sequence panel share its mode. **Browse** allows navigation and copying. Choose **Immediate** or **Queue** before changing bases. On the single-line track, right-click to open the corresponding position in the sequence panel. At low zoom, use that panel for precise edits.
+The **Browse / Immediate / Queue** mode switcher and **Undo / Redo** controls live in the Genome Toolbar next to **Sequence Editing** and belong to the active genome tab. Genome View, Plasmid View and the bottom sequence panel share that mode. **Browse** allows navigation and copying without showing an extra bar. Choose **Immediate** or **Queue** before changing bases; a contextual status strip appears above the view whenever Immediate or Queue mode is active, unsaved or queued changes exist, or the tab holds a Molecular Actions product. On the single-line track, right-click to open the corresponding position in the sequence panel. At low zoom, use that panel for precise edits.
 
 | Mode | What changes | Undo and save |
 | --- | --- | --- |
