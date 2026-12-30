@@ -248,13 +248,22 @@ class PluginUpdateManager {
         return { success: true, action: 'already-updated' };
       }
 
+      if (
+        options.reviewed &&
+        (options.reviewed.version !== updateInfo.plugin.version ||
+          options.reviewed.archiveSha256 !== updateInfo.plugin.archiveSha256 ||
+          options.reviewed.security?.checksum !== updateInfo.plugin.security?.checksum ||
+          JSON.stringify(options.reviewed.permissions || []) !== JSON.stringify(updateInfo.plugin.permissions || []))
+      ) {
+        throw new Error('Release changed since confirmation. Review the new release.');
+      }
       const fromVersion = installedPlugin.version;
       // Create rollback point
       const rollbackPoint = await this.createRollbackPoint(pluginId, installedPlugin);
 
       try {
         // Perform the update
-        await this.performUpdate(pluginId, updateInfo);
+        await this.performUpdate(pluginId, updateInfo, options.reviewPlan);
 
         // Record update history
         await this.recordUpdateHistory(pluginId, {
@@ -321,10 +330,11 @@ class PluginUpdateManager {
   /**
    * Perform the actual update
    */
-  async performUpdate(pluginId, updateInfo) {
+  async performUpdate(pluginId, updateInfo, reviewPlan) {
     console.log(`🔧 Performing update for ${pluginId}...`);
 
     const result = await this.marketplace.installPlugin(pluginId, {
+      ...(reviewPlan ? { reviewPlan } : {}),
       force: true,
       requireDisk: true,
       plugin: updateInfo.plugin,
@@ -601,7 +611,7 @@ class PluginUpdateManager {
    * Load rollback points
    */
   async loadRollbackPoints() {
-    const rollbackData = this.marketplace.configManager?.get('updates.rollbacks') || {};
+    const rollbackData = this.marketplace.configManager?.get('marketplace.rollbacks') || {};
 
     for (const [pluginId, points] of Object.entries(rollbackData)) {
       this.rollbackPoints.set(pluginId, points);
@@ -618,7 +628,7 @@ class PluginUpdateManager {
       throw new Error('Durable rollback metadata persistence unavailable');
     }
     const rollbackData = Object.fromEntries(this.rollbackPoints);
-    if (!(await this.marketplace.configManager.setAndSaveImmediate('updates.rollbacks', rollbackData))) {
+    if (!(await this.marketplace.configManager.setAndSaveImmediate('marketplace.rollbacks', rollbackData))) {
       throw new Error('Failed to persist rollback metadata');
     }
   }

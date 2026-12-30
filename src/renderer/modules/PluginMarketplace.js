@@ -287,9 +287,40 @@ class PluginMarketplace {
     );
   }
 
+  selectRelease(plugin, range = '*') {
+    if (!Array.isArray(plugin?.releases)) return plugin;
+    const versions =
+      typeof module !== 'undefined' && module.exports ? require('./PluginVersionUtils') : window.PluginVersionUtils;
+    const host = typeof module !== 'undefined' && module.exports ? require('../../version') : window.VERSION_INFO;
+    const compatible = plugin.releases
+      .filter(item => {
+        try {
+          return (
+            item.id === plugin.id &&
+            item.downloadAvailable &&
+            !item.withdrawn &&
+            versions.satisfies(item.version, range) &&
+            (!item.engines?.codexomics || versions.satisfies(host.version, item.engines.codexomics)) &&
+            (!item.engines?.pluginApi || versions.satisfies(host.pluginApiVersion, item.engines.pluginApi))
+          );
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) => versions.compare(b.version, a.version));
+    if (!compatible.length)
+      return {
+        ...plugin,
+        downloadAvailable: false,
+        unavailableReason: plugin.downloadAvailable ? 'No compatible release' : 'No verified archive',
+      };
+    return { ...compatible[0], source: plugin.source, releases: plugin.releases };
+  }
+
   catalogBinding(plugin) {
     if (
       !plugin ||
+      plugin.downloadAvailable === false ||
       typeof plugin.id !== 'string' ||
       !/^[A-Za-z0-9_-]{1,128}$/.test(plugin.id) ||
       typeof plugin.version !== 'string' ||
@@ -768,15 +799,17 @@ class PluginMarketplace {
       console.log(`✅ Real API returned ${data.data.plugins.length} plugins from ${source.id}`);
 
       // Transform API response to match internal format
-      return data.data.plugins.map(plugin => ({
-        ...plugin,
-        source: source.id,
-        // Ensure required fields exist
-        tags: plugin.tags || [],
-        dependencies: plugin.dependencies || [],
-        rating: plugin.rating || 0,
-        downloads: plugin.downloads || 0,
-      }));
+      return data.data.plugins
+        .map(entry => this.selectRelease(entry))
+        .map(plugin => ({
+          ...plugin,
+          source: source.id,
+          // Ensure required fields exist
+          tags: plugin.tags || [],
+          dependencies: plugin.dependencies || [],
+          rating: plugin.rating || 0,
+          downloads: plugin.downloads || 0,
+        }));
     } catch (error) {
       console.error(`❌ Real API call failed for ${source.id}:`, error);
       throw error;
@@ -945,6 +978,11 @@ class PluginMarketplace {
         ) {
           throw new Error('Package manifest differs from catalog dependency/type metadata');
         }
+        if (
+          entry.permissions &&
+          JSON.stringify(entry.permissions) !== JSON.stringify(inspected.evidence.manifest.permissions || [])
+        )
+          throw new Error('Declared permissions changed since review');
         entry.packageEvidence = inspected.evidence;
         download.manifest = inspected.evidence.manifest;
         download.packageSha256 = inspected.evidence.sha256;
@@ -958,6 +996,19 @@ class PluginMarketplace {
           plugins: installPlan.plugins.filter(p => !reusable.has(p.id)),
         });
       }
+      if (
+        options.reviewPlan &&
+        !options.reviewPlan(
+          installPlan.plugins
+            .filter(entry => !reusable.has(entry.id))
+            .map(entry => ({
+              id: entry.id,
+              version: entry.version,
+              permissions: entry.packageEvidence.manifest.permissions || [],
+            }))
+        )
+      )
+        throw new Error('Installation cancelled');
       const results = await this.executeInstallPlan(installPlan, preparedDownloads, reusable);
       if (results.some(result => !result.success)) {
         const error = new Error('Plugin installation did not complete; review per-package receipts');
@@ -1109,7 +1160,9 @@ class PluginMarketplace {
         if (directResp.ok) {
           const directData = await directResp.json();
           // Handle wrapped response {success, data: {plugin}}
-          const plugin = directData.data?.plugin || directData.plugin || directData;
+          const plugin = this.selectRelease(
+            directData.data?.plugin || directData.data || directData.plugin || directData
+          );
           if (plugin && plugin.id === pluginId) {
             plugin.downloadUrl = plugin.downloadUrl || `${source.url}/plugins/${plugin.id}/${plugin.version}/download`;
             plugin.source = source;
@@ -1156,6 +1209,7 @@ class PluginMarketplace {
         return null;
       }
 
+      plugin = this.selectRelease(plugin);
       // Ensure download URL exists
       plugin.downloadUrl = plugin.downloadUrl || `${source.url}/plugins/${plugin.id}/${plugin.version}/download`;
       plugin.source = source;
@@ -1280,6 +1334,17 @@ class PluginMarketplace {
       !this.validDigest(download.packageSha256)
     ) {
       throw new Error('Verified disk installation is required');
+    }
+    const engines = download.manifest?.engines;
+    if (engines?.codexomics || engines?.pluginApi) {
+      const host = typeof module !== 'undefined' && module.exports ? require('../../version') : window.VERSION_INFO;
+      const versions =
+        typeof module !== 'undefined' && module.exports ? require('./PluginVersionUtils') : window.PluginVersionUtils;
+      if (
+        (engines.codexomics && !versions.satisfies(host.version, engines.codexomics)) ||
+        (engines.pluginApi && !versions.satisfies(host.pluginApiVersion, engines.pluginApi))
+      )
+        throw new Error('Incompatible application or plugin API version');
     }
     const prior = this.installedPlugins?.get(download.pluginId);
     if (this.pluginManager.getPlugin(download.pluginId) && !prior) {
@@ -1431,6 +1496,9 @@ class PluginMarketplace {
       homepage: manifest.homepage,
       repository: manifest.repository,
       license: manifest.license,
+      permissions: manifest.permissions || [],
+      engines: manifest.engines || {},
+      execution: manifest.execution || 'metadata',
     };
 
     if (manifest.main) {

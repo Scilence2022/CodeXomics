@@ -787,6 +787,26 @@ class PluginManagementUI {
       if (info.status === 'ready') add('Test', 'btn-primary', () => this.runPluginTest(pluginId, type));
     }
     if (info.registered && info.receipt) {
+      const updates = this.getMarketplace()?.updateManager;
+      const point = updates?.rollbackPoints
+        ?.get(pluginId)
+        ?.find(
+          item =>
+            item.version !== info.version &&
+            item.metadata?.source === info.receipt.source &&
+            item.metadata?.sourceUrl === info.receipt.sourceUrl
+        );
+      if (point)
+        add('Restore v' + point.version, 'btn-secondary', async () => {
+          if (!window.confirm('Restore ' + pluginId + ' v' + point.version + '? Downloaded code remains blocked.'))
+            return;
+          try {
+            await updates.rollbackPlugin(pluginId, point.version, point.snapshotId);
+            this.refreshPluginLists();
+          } catch (error) {
+            this.showMessage(error.message, 'error');
+          }
+        });
       add('Uninstall', 'btn-danger', () => this.uninstallPlugin(pluginId, type));
     }
     return card;

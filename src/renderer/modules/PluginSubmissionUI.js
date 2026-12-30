@@ -38,6 +38,10 @@ class PluginSubmissionUI {
                                 <h3>Plugin Information</h3>
                                 
                                 <div class="form-group">
+                                    <label for="plugin-id">Stable ID from plugin.json</label>
+                                    <input type="text" id="plugin-id" name="id" placeholder="Optional when derived from name">
+                                </div>
+                                <div class="form-group">
                                     <label for="plugin-name">Plugin Name *</label>
                                     <input type="text" id="plugin-name" name="name" required 
                                            placeholder="e.g., Advanced Sequence Analyzer">
@@ -407,6 +411,7 @@ class PluginSubmissionUI {
 
       // Create metadata object
       const metadata = {
+        id: formData.get('id')?.trim() || undefined,
         name: formData.get('name'),
         description: formData.get('description'),
         version: formData.get('version'),
@@ -419,7 +424,7 @@ class PluginSubmissionUI {
 
       // Get marketplace server URL
       const sources = this.marketplaceConfig.getEnabledSources();
-      const marketplaceSource = sources.find(s => s.url.includes('localhost'));
+      const marketplaceSource = sources.find(s => ['localhost', '127.0.0.1'].includes(new URL(s.url).hostname));
 
       if (!marketplaceSource) {
         throw new Error('No marketplace server available for submission');
@@ -438,6 +443,8 @@ class PluginSubmissionUI {
       const response = await fetch(`${marketplaceSource.url}/plugins/submit`, {
         method: 'POST',
         body: submissionData,
+        signal: AbortSignal.timeout(60000),
+        redirect: 'error',
       });
 
       const result = await response.json();

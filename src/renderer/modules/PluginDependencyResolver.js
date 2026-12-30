@@ -130,11 +130,11 @@ class PluginDependencyResolver {
     if (!source || typeof source.id !== 'string' || typeof source.url !== 'string') {
       throw new Error('Dependency source identity is required');
     }
-    // Resolve only from the selected parent catalog. The current API exposes
-    // one published version; do not fabricate older versions or search another source.
-    const candidate = await this.marketplace.findPluginInSource(source.id, dependency.id);
+    const listing = await this.marketplace.findPluginInSource(source.id, dependency.id);
+    const candidate = this.marketplace.selectRelease?.(listing, dependency.version) || listing;
     if (
       !candidate ||
+      candidate.downloadAvailable === false ||
       candidate.id !== dependency.id ||
       candidate.source?.id !== source.id ||
       candidate.source?.url !== source.url ||

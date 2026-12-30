@@ -86,9 +86,9 @@ describe('marketplace publication', () => {
       const archive = zip.toBuffer();
       const sha256 = createHash('sha256').update(archive).digest('hex');
 
-      const submit = async bytes => {
+      const submit = async (bytes, fields = metadata) => {
         const form = new FormData();
-        form.append('metadata', JSON.stringify(metadata));
+        form.append('metadata', JSON.stringify(fields));
         form.append('files', new Blob([bytes]), 'fixture.zip');
         return fetch(`${endpoint}/plugins/submit`, { method: 'POST', body: form });
       };
@@ -141,6 +141,22 @@ describe('marketplace publication', () => {
       });
       expect((await fetch(endpoint + '/plugins/protein-interaction-network/1.8.3/download')).status).toBe(409);
       expect((await fetch(endpoint + '/plugins/fixture-plugin/0.0.0/download')).status).toBe(404);
+      expect((await submit(archive)).status).toBe(200);
+      const next = { ...metadata, version: '1.0.1' };
+      const nextZip = new AdmZip();
+      nextZip.addFile('plugin.json', Buffer.from(JSON.stringify({ ...next, id: 'fixture-plugin' })));
+      const bytes = nextZip.toBuffer();
+      const submission = await submit(bytes, next);
+      expect(submission.status).toBe(201);
+      const pendingRelease = (await submission.json()).data;
+      expect((await approval(pendingRelease.submissionId, { sha256: pendingRelease.sha256 }, {})).status).toBe(401);
+      expect((await approval(pendingRelease.submissionId, { sha256: pendingRelease.sha256 })).status).toBe(200);
+      expect(
+        (await fetch(endpoint + '/plugins/fixture-plugin').then(r => r.json())).data.releases.map(r => r.version)
+      ).toEqual(['1.0.1', '1.0.0']);
+      expect((await fetch(endpoint + '/plugins/fixture-plugin/1.0.0/download')).status).toBe(200);
+      nextZip.addFile('other.txt', Buffer.from('different'));
+      expect((await submit(nextZip.toBuffer(), next)).status).toBe(409);
       const published = path.join(dataDir, 'packages', sha256 + '.zip');
       await fs.writeFile(published, 'tampered');
       expect((await fetch(endpoint + '/plugins/fixture-plugin/1.0.0/download')).status).toBe(422);

@@ -521,7 +521,9 @@ class PluginMarketplaceUI {
       button.addEventListener('click', handler);
       actions.append(button);
     };
-    if (info.needsUpdate) add(`Update to v${plugin.version}`, () => this.updatePlugin(plugin.id, plugin));
+    if (plugin.downloadAvailable === false)
+      status.textContent += ' · ' + (plugin.unavailableReason || 'No verified archive');
+    else if (info.needsUpdate) add(`Update to v${plugin.version}`, () => this.updatePlugin(plugin.id, plugin));
     else if (!info.hasLocalRecord && source) add('Install package', () => this.installPlugin(plugin.id, plugin));
     add('Details', () => this.showPluginDetailsModal(plugin));
     card.append(heading, status, sourceLabel, description, actions);
@@ -624,6 +626,16 @@ class PluginMarketplaceUI {
   /**
    * Update an installed plugin to the latest version
    */
+  reviewDependencies(plan) {
+    return (
+      plan.length <= 1 ||
+      window.confirm(
+        'Review exact packages and declared permissions (none granted):\n' +
+          plan.map(item => item.id + '@' + item.version + ' ' + JSON.stringify(item.permissions)).join('\n')
+      )
+    );
+  }
+
   async updatePlugin(pluginId, selected) {
     this.activeOperations ||= new Set();
     if (this.activeOperations.has(pluginId)) return;
@@ -631,7 +643,9 @@ class PluginMarketplaceUI {
     const info = this.getPluginInstallInfo(pluginId, selected?.version, catalogSource);
     if (
       !info.needsUpdate ||
-      !window.confirm(`Update ${pluginId} using source ${catalogSource}? Downloaded plugin code is not executed.`)
+      !window.confirm(
+        `Update ${pluginId} from v${info.version} to v${selected.version} using ${catalogSource}?\nDeclared access before: ${JSON.stringify(info.receipt?.manifest?.permissions || [])}\nDeclared access after: ${JSON.stringify(selected.permissions || [])}\nDependencies: ${JSON.stringify(selected.dependencies || [])}\nNo code execution or access granted.`
+      )
     ) {
       return;
     }
@@ -639,7 +653,11 @@ class PluginMarketplaceUI {
     const status = document.getElementById('marketplace-status');
     try {
       if (status) status.textContent = `Updating ${pluginId}…`;
-      const result = await this.marketplace.updateManager.updatePlugin(pluginId, { automatic: false });
+      const result = await this.marketplace.updateManager.updatePlugin(pluginId, {
+        automatic: false,
+        reviewed: selected,
+        reviewPlan: this.reviewDependencies,
+      });
       if (!result?.success) throw new Error(result?.error || 'Update failed');
       const current = this.getPluginInstallInfo(pluginId);
       if (
@@ -748,7 +766,7 @@ class PluginMarketplaceUI {
     if (!source || selected?.id !== pluginId || this.getPluginInstallInfo(pluginId).hasLocalRecord) return;
     if (
       !window.confirm(
-        `Install package ${pluginId} v${selected.version} from ${source}? Downloaded plugin code is not executed.`
+        `Install package ${pluginId} v${selected.version} from ${source}? Declared permissions: ${JSON.stringify(selected.permissions || [])}. No permissions granted. Downloaded plugin code is not executed.`
       )
     ) {
       return;
@@ -757,7 +775,11 @@ class PluginMarketplaceUI {
     const status = document.getElementById('marketplace-status');
     try {
       if (status) status.textContent = `Installing ${pluginId}…`;
-      const result = await this.marketplace.installPlugin(pluginId, { plugin: selected, requireDisk: true });
+      const result = await this.marketplace.installPlugin(pluginId, {
+        plugin: selected,
+        requireDisk: true,
+        ...(selected.dependencies?.length ? { reviewPlan: this.reviewDependencies } : {}),
+      });
       if (!result?.success) throw new Error(result?.error || 'Installation failed');
       const current = this.getPluginInstallInfo(pluginId);
       if (
