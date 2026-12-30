@@ -399,6 +399,8 @@ const allowedListenChannels = [
   'load-project-from-menu',
   'set-download-type',
   'set-active-project',
+  'active-project-changed',
+  'plugin-environments:changed',
   'before-window-close',
   'load-markdown',
   'download-progress',
@@ -852,6 +854,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   downloadFile: (url, outputPath, projectInfo) => ipcRenderer.invoke('downloadFile', url, outputPath, projectInfo),
   getCurrentProject: () => ipcRenderer.invoke('getCurrentProject'),
   setActiveProject: projectInfo => ipcRenderer.invoke('setActiveProject', projectInfo),
+  onActiveProjectChanged: callback => {
+    const listener = (_event, projectInfo) => callback(projectInfo);
+    ipcRenderer.on('active-project-changed', listener);
+    return () => ipcRenderer.removeListener('active-project-changed', listener);
+  },
 
   // Project opening options
   showProjectOpenDialog: projectName => ipcRenderer.invoke('show-project-open-dialog', projectName),
@@ -918,6 +925,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Plugin file loading APIs
   selectPluginFile: () => ipcRenderer.invoke('select-plugin-file'),
   projectPluginVersions: () => ipcRenderer.invoke('plugins:project-versions'),
+  projectPluginEnvironmentStatus: options => ipcRenderer.invoke('plugins:project-environment-status', options),
+  restoreProjectPluginEnvironment: options => ipcRenderer.invoke('plugins:restore-project-environment', options),
+  clearProjectPluginEnvironment: options => ipcRenderer.invoke('plugins:clear-project-environment', options),
+  syncMarketplaceSources: sources => ipcRenderer.invoke('plugins:sync-marketplace-sources', sources),
+  pluginEnvironments: {
+    snapshot: () => ipcRenderer.invoke('plugins:environments-snapshot'),
+    subscribe: callback => {
+      const listener = (_event, revision) => callback(revision);
+      ipcRenderer.on('plugin-environments:changed', listener);
+      return () => ipcRenderer.removeListener('plugin-environments:changed', listener);
+    },
+  },
   pluginInstallations: {
     snapshot: legacy => ipcRenderer.invoke('plugin-installations:snapshot', legacy),
     commit: change => ipcRenderer.invoke('plugin-installations:commit', change),

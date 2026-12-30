@@ -15,28 +15,57 @@ const {
   assertAllowedFileAccess,
   assertPluginPath,
   sanitizePluginId,
+  isMainFrameAtFile,
 } = require('./security-utils');
+const { PluginProjectEnvironmentManager } = require('./plugin-project-environments');
 
 function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, isSubPathSafe }) {
   const PluginInstallRegistry = require('./plugin-install-registry');
   const subscribers = new Set();
+  const envSubscribers = new Set();
   let registry;
-  // Project windows never seed migrations or receive plugin files, URLs or execution details.
-  ipcMain.handle('plugins:project-versions', async () => {
-    let state;
-    if (registry?.state) state = await registry.snapshot();
-    else {
+  let envManager;
+  const genomePage = path.join(__dirname, '..', 'renderer', 'index.html');
+  const projectManagerPage = path.join(__dirname, '..', 'project-manager.html');
+  const workspaceChatPage = path.join(__dirname, '..', 'renderer', 'workspace-chat.html');
+
+  async function readInstallState() {
+    if (registry?.state) return registry.snapshot();
+    try {
+      return JSON.parse(
+        await fs.promises.readFile(path.join(app.getPath('userData'), 'plugin-installations.json'), 'utf8')
+      );
+    } catch (error) {
+      if (error.code === 'ENOENT') return { revision: 0, records: {} };
+      throw error;
+    }
+  }
+
+  function getEnvManager() {
+    envManager ||= new PluginProjectEnvironmentManager({
+      userData: app.getPath('userData'),
+      userPluginsPath: resolvePluginPaths().userPluginsPath,
+      readInstallState,
+    });
+    return envManager;
+  }
+
+  function broadcastEnvironmentChange(revision, excludeSender = null) {
+    for (const sender of envSubscribers) {
+      if (sender === excludeSender || sender.isDestroyed()) continue;
       try {
-        state = JSON.parse(
-          await fs.promises.readFile(path.join(app.getPath('userData'), 'plugin-installations.json'), 'utf8')
-        );
+        sender.send('plugin-environments:changed', revision);
       } catch (error) {
-        if (error.code === 'ENOENT') return [];
-        throw error;
+        console.warn('Plugin environment notification failed', error.message);
       }
     }
+  }
+
+  // Project windows never seed migrations or receive plugin files, URLs or execution details.
+  ipcMain.handle('plugins:project-versions', async () => {
+    const state = await readInstallState();
     const versions = [];
-    for (const [id, record] of Object.entries(state.records)) {
+    for (const [id, record] of Object.entries(state.records || {})) {
       if (!record?.installedSha256 || record.id !== id) continue;
       try {
         const target = checkedInstallPath({
@@ -102,9 +131,69 @@ function registerPluginsIpcHandlers({ ipcMain, resolvePluginPaths, app, dialog, 
     });
     return registry.snapshot(legacy);
   });
+  ipcMain.handle('plugins:sync-marketplace-sources', (event, sources) => {
+    if (!isMainFrameAtFile(event, genomePage)) {
+      throw new Error('Marketplace source sync is unavailable in this window');
+    }
+    return { success: true, count: getEnvManager().syncRuntimeSources(sources) };
+  });
+
+  ipcMain.handle('plugins:project-environment-status', async (event, options = {}) => {
+    if (!isMainFrameAtFile(event, projectManagerPage) && !isMainFrameAtFile(event, genomePage)) {
+      throw new Error('Project plugin environment status is unavailable in this window');
+    }
+    return getEnvManager().getProjectStatus(options.projectId, options.locks || []);
+  });
+
+  ipcMain.handle('plugins:restore-project-environment', async (event, options = {}) => {
+    if (!isMainFrameAtFile(event, projectManagerPage) && !isMainFrameAtFile(event, genomePage)) {
+      throw new Error('Project plugin environment restore is unavailable in this window');
+    }
+    const result = await getEnvManager().restoreProjectEnvironment({
+      projectId: options.projectId,
+      locks: options.locks || [],
+    });
+    if (result?.success) {
+      broadcastEnvironmentChange(result.revision);
+    }
+    return result;
+  });
+
+  ipcMain.handle('plugins:clear-project-environment', async (event, options = {}) => {
+    if (!isMainFrameAtFile(event, projectManagerPage) && !isMainFrameAtFile(event, genomePage)) {
+      throw new Error('Project plugin environment management is unavailable in this window');
+    }
+    const result = await getEnvManager().clearProjectEnvironment(options.projectId);
+    if (result?.success) {
+      broadcastEnvironmentChange(result.revision);
+    }
+    return result;
+  });
+
+  ipcMain.handle('plugins:environments-snapshot', async event => {
+    if (
+      !isMainFrameAtFile(event, genomePage) &&
+      !isMainFrameAtFile(event, projectManagerPage) &&
+      !isMainFrameAtFile(event, workspaceChatPage)
+    ) {
+      throw new Error('Project plugin environments are unavailable in this window');
+    }
+    if (!envSubscribers.has(event.sender)) {
+      envSubscribers.add(event.sender);
+      event.sender.once('destroyed', () => envSubscribers.delete(event.sender));
+    }
+    return getEnvManager().snapshot();
+  });
+
   ipcMain.handle('plugin-installations:commit', async (event, change) => {
     if (!subscribers.has(event.sender)) throw new Error('Plugin registry unavailable');
     const state = await registry.commit(change);
+    if (change?.record) {
+      // Preserve verified package in immutable version vault for multi-version project coexistence.
+      await getEnvManager()
+        .archiveInstalledRecord(change.id, change.record)
+        .catch(error => console.warn('Plugin version vault archive skipped', error.message));
+    }
     for (const sender of subscribers) {
       if (sender === event.sender || sender.isDestroyed()) continue;
       try {
