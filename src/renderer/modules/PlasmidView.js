@@ -193,6 +193,8 @@ class PlasmidView {
     this._chooseDraftSelection = new Set();
     this.enzymePrefs = { ...PlasmidView.DEFAULT_ENZYME_PREFS };
     this._userSelectedEnzymeSet = false;
+    this._userModifiedDisplaySettings = false;
+    this._needsViewRender = false;
     this.digestEnzymeNames = new Set();
     this._enzymeCacheKey = null;
     this._enzymeCountsCacheKey = null;
@@ -364,14 +366,21 @@ class PlasmidView {
     const config = browser.configManager;
     config?.waitForInit().then(() => {
       this.figure.load(config.get('plasmidFigures', {}));
-      this.applyDisplaySettings(config.get('plasmidDisplay', {}));
+      if (!this._userModifiedDisplaySettings) {
+        this.applyDisplaySettings(config.get('plasmidDisplay', {}));
+      }
       this.applyEnzymePreferences(config.get('plasmidEnzymePrefs', {}), {
         applyDefaultSet: !this._userSelectedEnzymeSet,
       });
+      const viewManager = this.browser.viewManager;
+      if (viewManager?.views?.size === 1 && !this._userModifiedDisplaySettings) {
+        const activeState = viewManager.getCurrentViewState?.();
+        if (activeState) this.saveViewState(activeState);
+      }
     });
   }
 
-  applyDisplaySettings(settings = {}, { save = false } = {}) {
+  applyDisplaySettings(settings = {}, { save = false, skipRender = false } = {}) {
     const el = this.elements;
     const display = {};
     for (const [key, [id, fallback]] of Object.entries(PlasmidView.DISPLAY_TOGGLES)) {
@@ -423,12 +432,15 @@ class PlasmidView {
     this.renderTrackOrderControls();
     this.figure.sync();
 
-    if (this.active && this.circular) {
+    if (!skipRender && this.active && this.circular) {
       this.renderMapLayers();
       this.renderLegend();
       this.updateSelectionOverlay();
     }
     if (save) {
+      this._userModifiedDisplaySettings = true;
+      const activeState = this.browser.viewManager?.getCurrentViewState?.();
+      if (activeState) this.saveViewState(activeState);
       const config = this.browser.configManager;
       if (this.browser.isSettingsDocument) config.setAndSaveImmediate('plasmidDisplay', display);
       else config?.set('plasmidDisplay', display);
@@ -1099,21 +1111,31 @@ class PlasmidView {
       return;
     }
 
-    const contextChanged =
+    const recordChanged =
       this.chromosome !== chromosome ||
       this.sequences !== sequences ||
-      this.viewState !== viewState ||
       this.sequenceLength !== length;
+    const viewChanged = this.viewState !== viewState;
+    const needsViewRender = Boolean(this._needsViewRender);
+    const contextChanged = recordChanged || viewChanged || needsViewRender;
     if (contextChanged) {
       this.showProductPreview(null);
       this._clearMapGestures();
-      this.selectedFeature = null;
-      this.selectedEnzymeName = null;
-      this.highlightedFragmentIndex = -1;
-      this.featureTypeFilter = 'all';
-      this.featureSearch = '';
-      if (el.plasmidFeatureSearch) el.plasmidFeatureSearch.value = '';
-      this.figure.useRecord(chromosome, seq);
+      if (viewChanged && !needsViewRender && viewState?.plasmidState) {
+        this.restoreViewState(viewState);
+      }
+      if (recordChanged) {
+        this.selectedFeature = null;
+        this.selectedEnzymeName = null;
+        this.highlightedFragmentIndex = -1;
+        this.featureTypeFilter = 'all';
+        this.featureSearch = '';
+        if (el.plasmidFeatureSearch) el.plasmidFeatureSearch.value = '';
+        this.figure?.useRecord?.(chromosome, seq);
+        this.digestEnzymeNames?.clear?.();
+        this._gcProfileCacheKey = null;
+        this._seqStatsCacheKey = null;
+      }
       const owner = viewState || sequences;
       let filters = this.featureFiltersByView.get(owner);
       if (!filters || filters.sequences !== sequences) {
@@ -1121,14 +1143,16 @@ class PlasmidView {
         this.featureFiltersByView.set(owner, filters);
       }
       if (!filters.records.has(chromosome)) {
-        filters.records.set(chromosome, new Set(PlasmidView.DEFAULT_HIDDEN_FEATURE_TYPES));
+        const persistedHidden = viewState?.plasmidState?.hiddenFeatureTypesByRecord?.[chromosome];
+        filters.records.set(
+          chromosome,
+          new Set(Array.isArray(persistedHidden) ? persistedHidden : PlasmidView.DEFAULT_HIDDEN_FEATURE_TYPES)
+        );
       }
       this.hiddenFeatureTypes = filters.records.get(chromosome);
-      this.digestEnzymeNames.clear();
       this._enzymeCacheKey = null;
       this._enzymeCountsCacheKey = null;
-      this._gcProfileCacheKey = null;
-      this._seqStatsCacheKey = null;
+      this._needsViewRender = false;
     }
     this.chromosome = chromosome;
     this.sequences = sequences;
@@ -1172,6 +1196,7 @@ class PlasmidView {
       this.renderTypeFilters();
       this.renderPrimerList();
       this.updateDigest();
+      this.renderEnzymeCutChoices?.();
       this.selectFeature(
         this.features.find(entry => entry.feature === this.selectedFeature),
         undefined,
@@ -3235,6 +3260,242 @@ class PlasmidView {
     container.append(frag);
   }
 
+  cloneDisplaySettings(settings = this.displaySettings) {
+    if (!settings || typeof settings !== 'object') return null;
+    return {
+      ...settings,
+      trackOrder: Array.isArray(settings.trackOrder) ? [...settings.trackOrder] : undefined,
+    };
+  }
+
+  captureViewState(viewState = this.viewState || this.browser?.viewManager?.getCurrentViewState?.()) {
+    const hiddenFeatureTypesByRecord = {};
+    const filters = viewState ? this.featureFiltersByView?.get?.(viewState) : null;
+    if (filters?.records) {
+      for (const [chr, types] of filters.records) {
+        hiddenFeatureTypesByRecord[chr] = [...types];
+      }
+    }
+    const activeChr = this.chromosome || this.browser?.currentChromosome;
+    if (
+      activeChr &&
+      this.hiddenFeatureTypes instanceof Set &&
+      (!viewState || !this.viewState || this.viewState === viewState || filters?.records?.get?.(activeChr) === this.hiddenFeatureTypes)
+    ) {
+      hiddenFeatureTypesByRecord[activeChr] = [...this.hiddenFeatureTypes];
+    }
+
+    return {
+      rotationDeg: Number.isFinite(this.rotationDeg) ? this.rotationDeg : 0,
+      zoom: Number.isFinite(this.zoom) ? this.zoom : 1,
+      pan: {
+        x: Number.isFinite(this.pan?.x) ? this.pan.x : 0,
+        y: Number.isFinite(this.pan?.y) ? this.pan.y : 0,
+      },
+      displaySettings: this.cloneDisplaySettings(this.displaySettings),
+      activeTab: this.activeTab || 'enzymes',
+      featureSearch: typeof this.featureSearch === 'string' ? this.featureSearch : '',
+      featureTypeFilter: typeof this.featureTypeFilter === 'string' ? this.featureTypeFilter : 'all',
+      enzymeSet: this.enzymeSet !== undefined ? this.enzymeSet : 'unique-cutters',
+      enzymePreset: typeof this.enzymePreset === 'string' ? this.enzymePreset : 'unique-cutters',
+      enzymeCutFilter: typeof this.enzymeCutFilter === 'string' ? this.enzymeCutFilter : '1',
+      enzymeSearch: typeof this.enzymeSearch === 'string' ? this.enzymeSearch : '',
+      customEnzymeNames: this.customEnzymeNames ? [...this.customEnzymeNames] : [],
+      userSelectedEnzymeSet: Boolean(this._userSelectedEnzymeSet),
+      digestEnzymeNames: this.digestEnzymeNames ? [...this.digestEnzymeNames] : [],
+      highlightedFragmentIndex: Number.isInteger(this.highlightedFragmentIndex) ? this.highlightedFragmentIndex : -1,
+      selectedEnzymeName: this.selectedEnzymeName || null,
+      figureOptions: this.figure?.options ? { ...this.figure.options } : null,
+      hiddenFeatureTypesByRecord,
+    };
+  }
+
+  cloneViewState(state) {
+    if (!state || typeof state !== 'object') return this.captureViewState();
+    const hiddenFeatureTypesByRecord = {};
+    if (state.hiddenFeatureTypesByRecord && typeof state.hiddenFeatureTypesByRecord === 'object') {
+      for (const [chr, types] of Object.entries(state.hiddenFeatureTypesByRecord)) {
+        if (Array.isArray(types)) hiddenFeatureTypesByRecord[chr] = [...types];
+      }
+    }
+    return {
+      rotationDeg: Number.isFinite(state.rotationDeg) ? state.rotationDeg : 0,
+      zoom: Number.isFinite(state.zoom) ? state.zoom : 1,
+      pan: {
+        x: Number.isFinite(state.pan?.x) ? state.pan.x : 0,
+        y: Number.isFinite(state.pan?.y) ? state.pan.y : 0,
+      },
+      displaySettings: state.displaySettings
+        ? this.cloneDisplaySettings(state.displaySettings)
+        : this.cloneDisplaySettings(this.displaySettings),
+      activeTab: typeof state.activeTab === 'string' ? state.activeTab : 'enzymes',
+      featureSearch: typeof state.featureSearch === 'string' ? state.featureSearch : '',
+      featureTypeFilter: typeof state.featureTypeFilter === 'string' ? state.featureTypeFilter : 'all',
+      enzymeSet: state.enzymeSet !== undefined ? state.enzymeSet : 'unique-cutters',
+      enzymePreset: typeof state.enzymePreset === 'string' ? state.enzymePreset : 'unique-cutters',
+      enzymeCutFilter: typeof state.enzymeCutFilter === 'string' ? state.enzymeCutFilter : '1',
+      enzymeSearch: typeof state.enzymeSearch === 'string' ? state.enzymeSearch : '',
+      customEnzymeNames: Array.isArray(state.customEnzymeNames) ? [...state.customEnzymeNames] : [],
+      userSelectedEnzymeSet: Boolean(state.userSelectedEnzymeSet),
+      digestEnzymeNames: Array.isArray(state.digestEnzymeNames) ? [...state.digestEnzymeNames] : [],
+      highlightedFragmentIndex: Number.isInteger(state.highlightedFragmentIndex) ? state.highlightedFragmentIndex : -1,
+      selectedEnzymeName: state.selectedEnzymeName || null,
+      figureOptions: state.figureOptions && typeof state.figureOptions === 'object' ? { ...state.figureOptions } : null,
+      hiddenFeatureTypesByRecord,
+    };
+  }
+
+  saveViewState(viewState = this.viewState || this.browser?.viewManager?.getCurrentViewState?.()) {
+    if (!viewState) return null;
+    viewState.plasmidState = this.captureViewState(viewState);
+    viewState._plasmidSelectedFeature = this.selectedFeature || null;
+    return viewState.plasmidState;
+  }
+
+  _syncRotationControls() {
+    const el = this.elements || {};
+    const label = `${Math.round(this.rotationDeg || 0) % 360}°`;
+    if (el.plasmidRotateReset) el.plasmidRotateReset.textContent = label;
+    if (el.plasmidMapRotateInput && document.activeElement !== el.plasmidMapRotateInput) {
+      el.plasmidMapRotateInput.value = label;
+    }
+  }
+
+  _syncZoomControls() {
+    const el = this.elements || {};
+    const { MIN_ZOOM, MAX_ZOOM } = PlasmidView;
+    const zoom = Number.isFinite(this.zoom) ? this.zoom : 1;
+    const label = `${Math.round(zoom * 100)}%`;
+    if (el.plasmidZoomReset) el.plasmidZoomReset.textContent = label;
+    if (el.plasmidMapZoomInput && document.activeElement !== el.plasmidMapZoomInput) {
+      el.plasmidMapZoomInput.value = label;
+    }
+    for (const button of [el.plasmidZoomIn, el.plasmidMapZoomIn]) {
+      if (button) button.disabled = zoom === MAX_ZOOM;
+    }
+    for (const button of [el.plasmidZoomOut, el.plasmidMapZoomOut]) {
+      if (button) button.disabled = zoom === MIN_ZOOM;
+    }
+    this._updateMapTransform?.();
+  }
+
+  _syncAnalysisTabUI(tabName) {
+    const valid = ['enzymes', 'digest', 'primers'];
+    const resolved = valid.includes(tabName) ? tabName : 'enzymes';
+    this.activeTab = resolved;
+    const el = this.elements || {};
+    el.plasmidAnalysisSection?.querySelectorAll('[data-plasmid-tab]').forEach(btn => {
+      const active = btn.dataset.plasmidTab === resolved;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    if (el.plasmidPanelEnzymes) el.plasmidPanelEnzymes.hidden = resolved !== 'enzymes';
+    if (el.plasmidPanelDigest) el.plasmidPanelDigest.hidden = resolved !== 'digest';
+    if (el.plasmidPanelPrimers) el.plasmidPanelPrimers.hidden = resolved !== 'primers';
+  }
+
+  _syncEnzymeControls() {
+    const el = this.elements || {};
+    if (el.plasmidEnzymePreset) {
+      const customOption = el.plasmidEnzymePreset.querySelector?.('option[value="custom"]');
+      if (customOption) customOption.hidden = this.enzymeSet !== 'custom';
+      const targetVal = this.enzymePreset || this.enzymeSet || 'unique-cutters';
+      if ([...(el.plasmidEnzymePreset.options || [])].some(opt => opt.value === targetVal)) {
+        el.plasmidEnzymePreset.value = targetVal;
+      }
+    }
+    if (el.plasmidEnzymeMaxCuts && Object.hasOwn(PlasmidView.ENZYME_CUT_RANGES, this.enzymeCutFilter)) {
+      el.plasmidEnzymeMaxCuts.value = this.enzymeCutFilter;
+    }
+    if (el.plasmidEnzymeSearch) el.plasmidEnzymeSearch.value = this.enzymeSearch || '';
+    if (this.engine && el.plasmidEnzymeFilterButton) {
+      this._syncEnzymeFilterTriggerLabel?.();
+    }
+  }
+
+  restoreViewState(viewState) {
+    if (!viewState) return;
+    if (this._rotationFrame !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._rotationFrame);
+      this._rotationFrame = null;
+    }
+    this._clearMapGestures?.();
+
+    const state = viewState.plasmidState;
+    if (state && typeof state === 'object') {
+      const rawDeg = Number.isFinite(state.rotationDeg) ? state.rotationDeg : 0;
+      this.rotationDeg = ((rawDeg % 360) + 360) % 360;
+      const { MIN_ZOOM, MAX_ZOOM } = PlasmidView;
+      const rawZoom = Number.isFinite(state.zoom) ? state.zoom : 1;
+      this.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(rawZoom * 100) / 100));
+      this.pan = {
+        x: Number.isFinite(state.pan?.x) ? state.pan.x : 0,
+        y: Number.isFinite(state.pan?.y) ? state.pan.y : 0,
+      };
+      this._syncRotationControls();
+      this._syncZoomControls();
+
+      if (state.figureOptions && this.figure?.fields?.Preset && typeof this.figure.setOptions === 'function') {
+        this.figure.setOptions(state.figureOptions);
+        this.figure.sync?.();
+      }
+      if (state.displaySettings && this.engine) {
+        this.applyDisplaySettings(state.displaySettings, { save: false, skipRender: true });
+      }
+      this._syncAnalysisTabUI(state.activeTab || 'enzymes');
+      this.featureSearch = typeof state.featureSearch === 'string' ? state.featureSearch : '';
+      if (this.elements?.plasmidFeatureSearch) this.elements.plasmidFeatureSearch.value = this.featureSearch;
+      this.featureTypeFilter = typeof state.featureTypeFilter === 'string' ? state.featureTypeFilter : 'all';
+
+      this.enzymeSet = state.enzymeSet !== undefined ? state.enzymeSet : 'unique-cutters';
+      this.enzymePreset = typeof state.enzymePreset === 'string' ? state.enzymePreset : 'unique-cutters';
+      this.enzymeCutFilter =
+        typeof state.enzymeCutFilter === 'string' && Object.hasOwn(PlasmidView.ENZYME_CUT_RANGES, state.enzymeCutFilter)
+          ? state.enzymeCutFilter
+          : '1';
+      this.enzymeSearch = typeof state.enzymeSearch === 'string' ? state.enzymeSearch : '';
+      this.customEnzymeNames = new Set(Array.isArray(state.customEnzymeNames) ? state.customEnzymeNames : []);
+      this._userSelectedEnzymeSet = Boolean(state.userSelectedEnzymeSet);
+      this.digestEnzymeNames = new Set(Array.isArray(state.digestEnzymeNames) ? state.digestEnzymeNames : []);
+      this.highlightedFragmentIndex = Number.isInteger(state.highlightedFragmentIndex)
+        ? state.highlightedFragmentIndex
+        : -1;
+      this.selectedEnzymeName = state.selectedEnzymeName || null;
+      this._syncEnzymeControls();
+
+      const sequences = this.browser?.currentSequence;
+      const chromosome = this.browser?.currentChromosome;
+      if (this.featureFiltersByView) {
+        let filters = this.featureFiltersByView.get(viewState);
+        if (!filters || filters.sequences !== sequences) {
+          const records = new Map();
+          if (state.hiddenFeatureTypesByRecord && typeof state.hiddenFeatureTypesByRecord === 'object') {
+            for (const [chr, types] of Object.entries(state.hiddenFeatureTypesByRecord)) {
+              if (Array.isArray(types)) records.set(chr, new Set(types));
+            }
+          }
+          filters = { sequences, records };
+          this.featureFiltersByView.set(viewState, filters);
+        }
+        if (chromosome) {
+          if (!filters.records.has(chromosome)) {
+            const persistedHidden = state.hiddenFeatureTypesByRecord?.[chromosome];
+            filters.records.set(
+              chromosome,
+              new Set(Array.isArray(persistedHidden) ? persistedHidden : PlasmidView.DEFAULT_HIDDEN_FEATURE_TYPES)
+            );
+          }
+          this.hiddenFeatureTypes = filters.records.get(chromosome);
+        }
+      }
+    }
+
+    this.selectedFeature = viewState._plasmidSelectedFeature || null;
+    this._enzymeCacheKey = null;
+    this._enzymeCountsCacheKey = null;
+    this._needsViewRender = true;
+  }
+
   inheritFeatureFilters(sourceViewState, targetViewState) {
     if (!targetViewState) return;
     const sourceFilters = sourceViewState ? this.featureFiltersByView.get(sourceViewState) : null;
@@ -3252,6 +3513,13 @@ class PlasmidView {
       sequences: this.browser.currentSequence,
       records,
     });
+    if (!targetViewState.plasmidState) {
+      targetViewState.plasmidState = this.captureViewState(targetViewState);
+    } else if (targetViewState.plasmidState.hiddenFeatureTypesByRecord) {
+      for (const [chr, types] of records) {
+        targetViewState.plasmidState.hiddenFeatureTypesByRecord[chr] = [...types];
+      }
+    }
   }
 
   setFeatureVisibility(visible, type = null) {

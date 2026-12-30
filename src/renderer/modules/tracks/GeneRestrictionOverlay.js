@@ -464,8 +464,12 @@ class GeneRestrictionOverlay {
     const current = trackRenderer.getTrackSettings(targetTrack) || {};
     const next = { ...current, ...patch };
     trackRenderer.saveTrackSettings(targetTrack, next);
+    const browser = trackRenderer.genomeBrowser;
+    browser?.viewManager?.updateCurrentViewTrackState?.();
+    if (browser?.viewManager?.cacheSettings?.enabled && browser?.viewManager?.activeViewId) {
+      browser.viewManager.clearViewCache?.(browser.viewManager.activeViewId);
+    }
     if (targetTrack === 'sequence') {
-      const browser = trackRenderer.genomeBrowser;
       GeneRestrictionOverlay._refreshSequenceTrack(browser, next);
     } else {
       trackRenderer.applySettingsToTrack('genes', next);

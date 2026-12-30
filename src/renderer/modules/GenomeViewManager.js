@@ -19,6 +19,14 @@ class GenomeViewManager {
     showOther: 'other',
   };
 
+  static STANDING_SIDEBAR_SECTIONS = [
+    'tracksSection',
+    'featuresSection',
+    'plasmidDisplaySection',
+    'plasmidAnalysisSection',
+    'operonsSection',
+  ];
+
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
     this.views = new Map(); // Store view instances
@@ -181,6 +189,89 @@ class GenomeViewManager {
       const sidebarCheckbox = document.getElementById(toolbarId.replace(/^show/, 'sidebarShow'));
       if (sidebarCheckbox) sidebarCheckbox.checked = Boolean(filters[key]);
     }
+  }
+
+  isSidebarCurrentlyVisible() {
+    const sidebar = typeof document !== 'undefined' ? document.getElementById('sidebar') : null;
+    if (!sidebar) return false;
+    return !sidebar.classList.contains('collapsed') && !sidebar.classList.contains('hidden');
+  }
+
+  restoreSidebarVisibility(viewState) {
+    if (typeof viewState?.sidebarVisible !== 'boolean' || typeof document === 'undefined') return;
+    const sidebar = document.getElementById('sidebar');
+    if (!sidebar) return;
+    const handled =
+      typeof this.genomeBrowser?.uiManager?.setSidebarCollapsed === 'function' &&
+      this.genomeBrowser.uiManager.setSidebarCollapsed(!viewState.sidebarVisible, { persist: false });
+    if (!handled) {
+      sidebar.classList.toggle('hidden', !viewState.sidebarVisible);
+      sidebar.classList.toggle('collapsed', !viewState.sidebarVisible);
+    }
+  }
+
+  isSequencePanelCollapsed() {
+    if (typeof document === 'undefined') return false;
+    const section = document.getElementById('sequenceDisplaySection');
+    const display = document.getElementById('sequenceDisplay');
+    return Boolean(section?.classList.contains('collapsed') || display?.classList.contains('collapsed'));
+  }
+
+  restoreSequencePanelCollapse(viewState) {
+    if (typeof viewState?.sequenceCollapsed !== 'boolean' || typeof document === 'undefined') return;
+    const section = document.getElementById('sequenceDisplaySection');
+    const display = document.getElementById('sequenceDisplay');
+    if (!section || !display) return;
+    const canCollapse = this.genomeBrowser?.uiManager?.canCollapseSequenceTrack?.() !== false;
+    const shouldCollapse = viewState.sequenceCollapsed && canCollapse;
+    if (typeof this.genomeBrowser?.sequenceUtils?.toggleSequenceTrackCollapse === 'function') {
+      this.genomeBrowser.sequenceUtils.toggleSequenceTrackCollapse(shouldCollapse);
+    } else {
+      display.classList.toggle('collapsed', shouldCollapse);
+      section.classList.toggle('collapsed', shouldCollapse);
+    }
+  }
+
+  captureTrackSettingsSnapshot() {
+    const trackRenderer = this.genomeBrowser?.trackRenderer;
+    if (!trackRenderer) return {};
+    const base = this.deepCopyTrackSettings(trackRenderer.trackSettings);
+    // Materialize core track settings so a view never falls through to global config
+    // after another inner tab edits and persists its own track settings.
+    if (typeof trackRenderer.getTrackSettings === 'function') {
+      for (const trackType of ['genes', 'sequence']) {
+        if (!base[trackType]) {
+          const resolved = trackRenderer.getTrackSettings(trackType);
+          if (resolved) base[trackType] = this.deepCopyTrackSettings(resolved);
+        }
+      }
+    }
+    return base;
+  }
+
+  getCollapsedSidebarSectionIds() {
+    if (typeof document === 'undefined') return [];
+    return Array.from(document.querySelectorAll('.sidebar-section.section-collapsed'))
+      .map(section => section.id)
+      .filter(Boolean);
+  }
+
+  restoreCollapsedSidebarSections(viewState) {
+    if (!Array.isArray(viewState?.collapsedSidebarSections) || typeof document === 'undefined') return;
+    const collapsedSet = new Set(viewState.collapsedSidebarSections);
+    document.querySelectorAll('.sidebar-section[id]').forEach(section => {
+      const collapsed = collapsedSet.has(section.id);
+      section.classList.toggle('section-collapsed', collapsed);
+      section.querySelector(':scope > .section-header')?.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    });
+  }
+
+  syncSequenceDisplayForRestoredView() {
+    const seqUtils = this.genomeBrowser?.sequenceUtils;
+    if (!seqUtils) return;
+    seqUtils.clearRenderCache?.();
+    seqUtils.updateSequenceLineHeightCSS?.();
+    seqUtils.syncSequenceHeaderToggleButtons?.();
   }
 
   /**
@@ -534,7 +625,7 @@ class GenomeViewManager {
     }
 
     // Copy current UI state
-    const currentSidebarVisible = !document.getElementById('sidebar')?.classList.contains('hidden');
+    const currentSidebarVisible = this.isSidebarCurrentlyVisible();
     const currentTrackTypes = new Set(
       this.genomeBrowser.trackVisibility
         ? Object.entries(this.genomeBrowser.trackVisibility)
@@ -595,20 +686,31 @@ class GenomeViewManager {
 
       // UI state (inherit current state but keep independent)
       sidebarVisible: currentSidebarVisible,
+      sidebarActiveView:
+        this.genomeBrowser?.uiManager?.getActiveSidebarView?.() || currentViewState?.sidebarActiveView || null,
+      collapsedSidebarSections: this.getCollapsedSidebarSectionIds(),
       activeTrackTypes: currentTrackTypes,
 
-      // Display mode: plasmid map vs linear genome view
+      // Display mode: plasmid map vs linear genome view and sequence panel layout
       plasmidViewOpen: this.genomeBrowser.plasmidView
         ? Boolean(this.genomeBrowser.plasmidView.active)
         : Boolean(currentViewState?.plasmidViewOpen),
+      plasmidState: this.genomeBrowser.plasmidView?.captureViewState
+        ? this.genomeBrowser.plasmidView.captureViewState(currentViewState)
+        : currentViewState?.plasmidState
+          ? this.deepCopyTrackSettings(currentViewState.plasmidState)
+          : null,
+      sequencePanelDock:
+        this.genomeBrowser?.uiManager?.getSequencePanelDock?.() || currentViewState?.sequencePanelDock || 'bottom',
+      sequenceCollapsed: this.isSequencePanelCollapsed(),
+      sequencePanelWidth:
+        currentViewState?.sequencePanelWidth ?? this.genomeBrowser?.uiManager?.getSequencePanelWidth?.() ?? null,
 
       // Track management state (independent per view)
       trackVisibility: currentTrackVisibility,
       visibleTracks: currentVisibleTracks,
       featureVisibility: currentFeatureVisibility,
-      trackSettings: this.genomeBrowser.trackRenderer
-        ? this.deepCopyTrackSettings(this.genomeBrowser.trackRenderer.trackSettings)
-        : {},
+      trackSettings: this.captureTrackSettingsSnapshot(),
       headerStates: this.genomeBrowser.trackRenderer
         ? new Map(this.genomeBrowser.trackRenderer.headerStates)
         : new Map(),
@@ -637,7 +739,12 @@ class GenomeViewManager {
         variantDetailsSection: { visible: false, content: null },
         searchResultsSection: { visible: false, content: null },
         // Shown by default in the markup, so a new view keeps whatever the user has now
-        operonsSection: { visible: this.isSidebarSectionShown('operonsSection'), content: null },
+        ...Object.fromEntries(
+          GenomeViewManager.STANDING_SIDEBAR_SECTIONS.map(panelId => [
+            panelId,
+            { visible: this.isSidebarSectionShown(panelId), content: null },
+          ])
+        ),
       },
 
       // Search results data (independent per view)
@@ -824,12 +931,16 @@ class GenomeViewManager {
       viewState.annotationTracks = this.genomeBrowser.annotationTracks;
 
       // Save UI state (independent per view)
-      viewState.sidebarVisible = !document.getElementById('sidebar').classList.contains('hidden');
+      viewState.sidebarVisible = this.isSidebarCurrentlyVisible();
+      viewState.sequencePanelDock =
+        this.genomeBrowser?.uiManager?.getSequencePanelDock?.() || viewState.sequencePanelDock || 'bottom';
+      viewState.sequenceCollapsed = this.isSequencePanelCollapsed();
 
       // Save track management state (independent per view)
       viewState.plasmidViewOpen = this.genomeBrowser.plasmidView
         ? Boolean(this.genomeBrowser.plasmidView.active)
         : Boolean(viewState.plasmidViewOpen);
+      this.genomeBrowser.plasmidView?.saveViewState?.(viewState);
       viewState.trackVisibility = { ...this.genomeBrowser.trackVisibility };
       viewState.visibleTracks = new Set(this.genomeBrowser.visibleTracks); // Save the entire Set including instances
       viewState.featureVisibility = this.genomeBrowser.geneFilters
@@ -839,7 +950,7 @@ class GenomeViewManager {
 
       // Save track renderer states (independent per view)
       if (this.genomeBrowser.trackRenderer) {
-        viewState.trackSettings = this.deepCopyTrackSettings(this.genomeBrowser.trackRenderer.trackSettings);
+        viewState.trackSettings = this.captureTrackSettingsSnapshot();
         viewState.headerStates = new Map(this.genomeBrowser.trackRenderer.headerStates);
       }
 
@@ -904,12 +1015,7 @@ class GenomeViewManager {
       this.genomeBrowser.annotationTracks = viewState.annotationTracks || [];
 
       // Restore UI state
-      const sidebar = document.getElementById('sidebar');
-      if (viewState.sidebarVisible) {
-        sidebar.classList.remove('hidden');
-      } else {
-        sidebar.classList.add('hidden');
-      }
+      this.restoreSidebarVisibility(viewState);
 
       // Restore track management state (independent per view)
       if (viewState.trackVisibility) {
@@ -942,6 +1048,13 @@ class GenomeViewManager {
           this.genomeBrowser.navigationManager.setCircularMode(circularMode);
         }
       }
+      this.syncSequenceDisplayForRestoredView();
+
+      // Restore plasmid display state and mode before sequence panel collapse/dock layout
+      this.genomeBrowser.plasmidView?.restoreViewState?.(viewState);
+      this.genomeBrowser.plasmidView?.refresh?.();
+      this.restoreSequencePanelCollapse(viewState);
+      this.genomeBrowser.uiManager?.updateSequencePanelLayout?.();
 
       // Restore selected items (unique per view)
       this.genomeBrowser.selectedGene = viewState.selectedGene;
@@ -1123,8 +1236,8 @@ class GenomeViewManager {
       }
 
       // Update track settings
-      if (this.genomeBrowser.trackRenderer && this.genomeBrowser.trackRenderer.trackSettings) {
-        viewState.trackSettings = this.deepCopyTrackSettings(this.genomeBrowser.trackRenderer.trackSettings);
+      if (this.genomeBrowser.trackRenderer) {
+        viewState.trackSettings = this.captureTrackSettingsSnapshot();
       }
 
       // Update track order - ensure we get the most current order
@@ -1557,12 +1670,7 @@ class GenomeViewManager {
       this.genomeBrowser.wigTrackOrder = viewState.wigTrackOrder || [];
 
       // Restore sidebar state
-      const sidebar = document.getElementById('sidebar');
-      if (viewState.sidebarVisible) {
-        sidebar.classList.remove('hidden');
-      } else {
-        sidebar.classList.add('hidden');
-      }
+      this.restoreSidebarVisibility(viewState);
 
       // Restore track management state
       if (viewState.trackVisibility) {
@@ -1587,6 +1695,11 @@ class GenomeViewManager {
           this.genomeBrowser.trackRenderer.headerStates = new Map(viewState.headerStates);
         }
       }
+      this.syncSequenceDisplayForRestoredView();
+      this.genomeBrowser.plasmidView?.restoreViewState?.(viewState);
+      this.genomeBrowser.plasmidView?.refresh?.();
+      this.restoreSequencePanelCollapse(viewState);
+      this.genomeBrowser.uiManager?.updateSequencePanelLayout?.();
 
       // Update chromosome selector
       const chromosomeSelect = document.getElementById('chromosomeSelect');
@@ -2035,6 +2148,7 @@ class GenomeViewManager {
         // Remove function references and other non-serializable data
         delete persistableState.readsManager;
         delete persistableState.loadedFiles;
+        delete persistableState._plasmidSelectedFeature;
 
         await this.configManager.setViewState(this.activeViewId, persistableState);
       }
@@ -3117,16 +3231,22 @@ class GenomeViewManager {
       searchState.inspectionPanel = searchState.visible ? navigation?.searchInspectionPanel : null;
     }
 
-    // Save operons panel visibility. Its entries are kept in viewState.operonsInView
-    // (written by TrackRenderer.updateOperonsPanel) and re-rendered on restore,
-    // since saved HTML would lose the click-to-navigate listeners.
-    const operonsPanel = document.getElementById('operonsSection');
-    if (operonsPanel) {
-      viewState.sidebarPanels.operonsSection = {
-        visible: this.isSidebarSectionShown('operonsSection'),
-        content: null,
-      };
+    // Save standing display/explore panel visibility (including operons).
+    for (const panelId of GenomeViewManager.STANDING_SIDEBAR_SECTIONS) {
+      if (document.getElementById(panelId)) {
+        viewState.sidebarPanels[panelId] = {
+          visible: this.isSidebarSectionShown
+            ? this.isSidebarSectionShown(panelId)
+            : document.getElementById(panelId).style.display !== 'none',
+          content: null,
+        };
+      }
     }
+
+    // Save collapsed section headers (e.g. collapsed Show Features / Plasmid Map sections)
+    viewState.collapsedSidebarSections = this.getCollapsedSidebarSectionIds
+      ? this.getCollapsedSidebarSectionIds()
+      : GenomeViewManager.prototype.getCollapsedSidebarSectionIds.call(this);
 
     // Save bookmarks panel state
     const bookmarksPanel = document.getElementById('bookmarksSection');
@@ -3282,20 +3402,31 @@ class GenomeViewManager {
       }
     }
 
-    // Restore operons panel: visibility first, then this view's own entries.
-    // Older view states have no operonsSection entry; leave the panel as it is then.
-    const operonsPanel = document.getElementById('operonsSection');
-    const operonsState = viewState.sidebarPanels.operonsSection;
-    if (operonsPanel && operonsState) {
-      operonsPanel.style.display = operonsState.visible ? 'block' : 'none';
+    // Restore standing display/explore panels (tracks, features, plasmid display/analysis, operons).
+    // Older view states without an entry leave the panel as it is.
+    for (const panelId of GenomeViewManager.STANDING_SIDEBAR_SECTIONS) {
+      const panel = document.getElementById(panelId);
+      const panelState = viewState.sidebarPanels[panelId];
+      if (panel && panelState) {
+        panel.style.display = panelState.visible ? 'block' : 'none';
+      }
     }
     this.genomeBrowser?.trackRenderer?.renderOperonsPanel?.(
       Array.isArray(viewState.operonsInView) ? viewState.operonsInView : []
     );
 
+    // Restore collapsed section header states for this view
+    if (this.restoreCollapsedSidebarSections) {
+      this.restoreCollapsedSidebarSections(viewState);
+    } else {
+      GenomeViewManager.prototype.restoreCollapsedSidebarSections.call(this, viewState);
+    }
+
     // Restore the view's sidebar view. Views saved before views existed keep the current one.
     if (viewState.sidebarActiveView) {
       this.genomeBrowser?.uiManager?.setActiveSidebarView?.(viewState.sidebarActiveView, { persist: false });
+    } else {
+      this.genomeBrowser?.uiManager?.refreshSidebarViews?.();
     }
 
     // Update sidebar visibility based on panel states
@@ -3315,12 +3446,15 @@ class GenomeViewManager {
    * Update sidebar visibility based on current view's panel states
    */
   updateSidebarVisibilityForView(viewState) {
+    // Respect explicit per-view collapsed state when the user collapsed the sidebar in this view.
+    if (viewState.sidebarVisible === false) return;
     if (!viewState.sidebarPanels) return;
 
-    // The operons panel is a standing section (open by default), not a details
-    // panel; counting it would force a manually collapsed sidebar open on every switch.
+    // Standing sections (Display panels and Operons) are open by default, not transient
+    // details panels; counting them would force a manually collapsed sidebar open on every switch.
+    const standingSections = new Set(GenomeViewManager.STANDING_SIDEBAR_SECTIONS);
     const hasVisiblePanels = Object.entries(viewState.sidebarPanels).some(
-      ([panelId, panel]) => panelId !== 'operonsSection' && panel?.visible && document.getElementById(panelId)
+      ([panelId, panel]) => !standingSections.has(panelId) && panel?.visible && document.getElementById(panelId)
     );
 
     if (hasVisiblePanels) {
