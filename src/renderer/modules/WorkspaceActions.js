@@ -243,10 +243,9 @@ class WorkspaceActions {
           keywords: [...(pane.keywords || []), 'settings', 'preferences', '设置', '偏好设置'],
         });
       }
-      const closeBtn = document.querySelector('#settingsCenterModal .settings-center-close');
       add(
         'settings.close',
-        closeBtn?.getAttribute('aria-label') || this.t('settings:window.closeLabel', 'Close settings'),
+        this.t('settings:window.closeLabel', 'Close settings'),
         () => center.close(),
         {
           available: Boolean(center.isOpen),

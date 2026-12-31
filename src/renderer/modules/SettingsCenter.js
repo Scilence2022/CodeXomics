@@ -13,8 +13,8 @@
  * - Whenever an adopted modal gains `.show`, from this window or from any
  *   other caller (menus, toolbar, the AI toggle_settings_modal tool, a link
  *   in another panel), the Settings window displays that panel. A manager
- *   that hides its modal after Save leaves it in place; only this window's
- *   close button (or Escape) closes it.
+ *   that hides its modal after Save leaves it in place; only closing the
+ *   Settings tab (or window), Escape, or `settingsCenter.close()` closes it.
  *
  * Panels with no modal of their own (Literature, BLAST+) are rendered here.
  */
@@ -615,7 +615,6 @@ class SettingsCenter {
       if (app) app.inert = true;
       this.modal.setAttribute('role', 'main');
       this.modal.removeAttribute('aria-modal');
-      this.modal.querySelector('.settings-center-close').classList.remove('modal-close');
 
       const button = this.modal.querySelector('#settingsPlacement');
       button.hidden = false;
@@ -1037,9 +1036,6 @@ class SettingsCenter {
       if (button) this.open(button.dataset.subpane);
     });
 
-    this.modal
-      .querySelectorAll('.settings-center-close')
-      .forEach(button => button.addEventListener('click', () => this.close()));
     this.saveButton?.addEventListener('click', () => this.saveAllDirtyHosts());
     this.modal.querySelector('.settings-center-reset-position')?.addEventListener('click', () => {
       window.modalDragManager?.resetPosition?.('#settingsCenterModal');

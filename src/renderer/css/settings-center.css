@@ -2677,7 +2677,6 @@ body.hide-chat-examples #welcomeCardsGrid {
 :is(html, body).settings-document #app {
   display: none !important;
 }
-:is(html, body).settings-document .settings-center-close { font-size: 24px; }
 :is(html, body).settings-document .settings-center-titlebar { cursor: default; }
 
 /* ------------------------------------------------------------ AI Search */

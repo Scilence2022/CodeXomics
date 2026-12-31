@@ -85,9 +85,7 @@ function buildWorkspaceDom() {
         <option value="roomy">Spacious</option>
       </select>
     </div>
-    <div id="settingsCenterModal">
-      <button class="settings-center-close" aria-label="Close settings"></button>
-    </div>
+    <div id="settingsCenterModal"></div>
     <dialog id="activityLogDialog"></dialog>
     <dialog id="workspaceActions">
       <header>

@@ -360,8 +360,9 @@ Every preference panel lives in the Settings window (`modules/SettingsCenter.js`
   still works: any adopted modal gaining `.show` (or an inline `display: flex|block`) displays its
   panel. Keep loading values in the manager's show method; the window calls it on the first visit
   of each opening.
-- A manager hiding its modal (after Save) does not close the window; only the window's close
-  button, Escape or `settingsCenter.close()` do. `toggle_settings_modal` closes through the window.
+- A manager hiding its modal (after Save) does not close the window; only closing its workspace
+  tab, Escape or `settingsCenter.close()` do. `toggle_settings_modal` closes through the window.
+  The titlebar has no close button of its own.
 - Footer Cancel/Close buttons are hidden inside the window. Do not rely on them for cleanup;
   use the host's leave hook in `SettingsCenter.leaveHost()` (View Settings stops its polling there).
 - Dialogs opened from a panel must be ordinary `.modal` elements; while the window is open they

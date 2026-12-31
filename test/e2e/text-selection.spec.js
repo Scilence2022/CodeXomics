@@ -298,7 +298,9 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     await settingsSearch.evaluate(input => input.setSelectionRange(0, 0));
     await edit('Select All');
     await expect.poll(() => settingsSearch.evaluate(input => input.selectionEnd)).toBe(5);
-    await settingsPage.locator('.settings-center-close').click();
+    await expect(settingsPage.locator('.settings-center-close')).toHaveCount(0);
+    const host = app.windows().find(page => new URL(page.url()).pathname.endsWith('/workspace-host.html'));
+    await host.locator('.workspace-tab[data-document-id] .workspace-tab-close').click();
     await expect.poll(() => settingsPage.isClosed()).toBe(true);
 
     const configOpened = app.waitForEvent('window', page =>

@@ -392,16 +392,14 @@ describe('SettingsCenter adoption and navigation', () => {
     expect(modal.classList.contains('show')).toBe(true);
   });
 
-  it('closes on the close button, on Escape, and when generic code hides the window', async () => {
+  it('has no titlebar close button and closes on Escape or when generic code hides the window', async () => {
     center = mount();
-    center.open('view.search');
-    document.querySelector('.settings-center-close').click();
-    expect(center.isOpen).toBe(false);
-    expect(document.getElementById('searchSettingsModal').classList.contains('show')).toBe(false);
+    expect(document.querySelector('.settings-center-close')).toBeNull();
 
     center.open('view.search');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(center.isOpen).toBe(false);
+    expect(document.getElementById('searchSettingsModal').classList.contains('show')).toBe(false);
 
     center.open('view.search');
     document.getElementById('settingsCenterModal').classList.remove('show');
