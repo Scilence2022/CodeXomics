@@ -148,10 +148,15 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
 }
 
 .settings-center-layout {
+  --settings-sidebar-width: 232px;
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: var(--settings-sidebar-width, 232px) auto minmax(0, 1fr);
+}
+
+#settingsCenterSplitter {
+  order: 0;
 }
 
 /* ---------------------------------------------------------------- Sidebar */
@@ -159,9 +164,10 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
 .settings-center-sidebar {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   background: var(--bg-secondary);
-  border-right: 1px solid var(--border-color);
+  border-right: 0;
 }
 
 .settings-center-search {
@@ -1266,7 +1272,7 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
 @container settings-window (max-width: 799px) {
   .settings-center-layout {
     --settings-inset: 16px;
-    grid-template-columns: 192px minmax(0, 1fr);
+    --settings-sidebar-width: 192px;
   }
 }
 
@@ -1274,6 +1280,10 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
   .settings-center-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  #settingsCenterSplitter {
+    display: none;
   }
 
   .settings-center-sidebar {

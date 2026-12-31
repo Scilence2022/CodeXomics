@@ -519,9 +519,18 @@ class SettingsCenter {
   static TAB_BUTTON_SELECTOR = '.tab-button, .tab-btn, .view-settings-nav-btn, .settings-center-track-type';
 
   static DEFAULT_PANE = 'general.appearance';
+  static SIDEBAR_STORAGE_KEY = 'settingsCenterSidebarWidth';
+  static SIDEBAR_DEFAULT_WIDTH = 232;
+  static SIDEBAR_MIN_WIDTH = 160;
+  static SIDEBAR_MAX_WIDTH = 420;
+  static MAIN_MIN_WIDTH = 360;
 
   constructor() {
     this.modal = null;
+    this.layout = null;
+    this.sidebar = null;
+    this.splitter = null;
+    this.desiredSidebarWidth = null;
     this.isOpen = false;
     this.activePaneId = null;
     this.activeHost = null;
@@ -563,6 +572,9 @@ class SettingsCenter {
     this.modal = document.getElementById('settingsCenterModal');
     if (!this.modal) return this;
 
+    this.layout = this.modal.querySelector('.settings-center-layout');
+    this.sidebar = this.modal.querySelector('#settingsCenterSidebar') || this.modal.querySelector('.settings-center-sidebar');
+    this.splitter = this.modal.querySelector('#settingsCenterSplitter');
     this.nav = this.modal.querySelector('#settingsCenterNav');
     this.results = this.modal.querySelector('#settingsCenterResults');
     this.searchInput = this.modal.querySelector('#settingsCenterSearch');
@@ -581,6 +593,7 @@ class SettingsCenter {
     this.adoptAvailableModals();
     this.observeBody();
     this.bindEvents();
+    this.initializeSidebarSplitter();
     this.listen(window, 'app-language-changed', () => this.updateLanguage());
     this.updateLanguage();
     this.updateSaveButtonState();
@@ -1030,6 +1043,7 @@ class SettingsCenter {
     this.modal.querySelector('.settings-center-reset-position')?.addEventListener('click', () => {
       window.modalDragManager?.resetPosition?.('#settingsCenterModal');
       window.resizableModalManager?.resetSize?.('#settingsCenterModal');
+      this.resetSidebarWidth();
     });
 
     this.searchInput.addEventListener('input', event => {
@@ -1069,6 +1083,133 @@ class SettingsCenter {
     this.listen(window, 'focus', () => {
       if (this.isOpen && this.activeHost === 'blast') this.renderBlastStatus();
     });
+  }
+
+  getSidebarMaxWidth() {
+    const layoutWidth = this.layout?.clientWidth || 0;
+    if (layoutWidth <= 0) return SettingsCenter.SIDEBAR_MAX_WIDTH;
+    return Math.max(
+      SettingsCenter.SIDEBAR_MIN_WIDTH,
+      Math.min(
+        SettingsCenter.SIDEBAR_MAX_WIDTH,
+        Math.floor(layoutWidth * 0.5),
+        layoutWidth - SettingsCenter.MAIN_MIN_WIDTH
+      )
+    );
+  }
+
+  getCurrentSidebarWidth() {
+    const inlineWidth = parseFloat(this.layout?.style.getPropertyValue('--settings-sidebar-width'));
+    if (Number.isFinite(inlineWidth) && inlineWidth > 0) return inlineWidth;
+    if (this.sidebar?.offsetWidth > 0) return this.sidebar.offsetWidth;
+    if (Number.isFinite(this.desiredSidebarWidth) && this.desiredSidebarWidth > 0) return this.desiredSidebarWidth;
+    return SettingsCenter.SIDEBAR_DEFAULT_WIDTH;
+  }
+
+  updateSplitterAria(width = this.getCurrentSidebarWidth()) {
+    if (!this.splitter) return;
+    this.splitter.setAttribute('aria-valuemin', String(SettingsCenter.SIDEBAR_MIN_WIDTH));
+    this.splitter.setAttribute('aria-valuemax', String(this.getSidebarMaxWidth()));
+    this.splitter.setAttribute('aria-valuenow', String(Math.round(width)));
+  }
+
+  applySidebarWidth(width, max = this.getSidebarMaxWidth()) {
+    if (!this.layout) return null;
+    const constrained = Math.round(Math.max(SettingsCenter.SIDEBAR_MIN_WIDTH, Math.min(max, width)));
+    this.layout.style.setProperty('--settings-sidebar-width', `${constrained}px`);
+    this.updateSplitterAria(constrained);
+    return constrained;
+  }
+
+  saveSidebarWidth(width) {
+    if (!Number.isFinite(width) || width <= 0) return;
+    this.desiredSidebarWidth = width;
+    try {
+      localStorage.setItem(SettingsCenter.SIDEBAR_STORAGE_KEY, String(width));
+    } catch {
+      // Layout still keeps the new width when storage is unavailable.
+    }
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  resetSidebarWidth() {
+    this.desiredSidebarWidth = null;
+    this.layout?.style.removeProperty('--settings-sidebar-width');
+    try {
+      localStorage.removeItem(SettingsCenter.SIDEBAR_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors.
+    }
+    this.updateSplitterAria();
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  syncSidebarWidth() {
+    if (!this.layout || !this.splitter || this.splitter.classList.contains('resizing')) return;
+    if (Number.isFinite(this.desiredSidebarWidth)) {
+      this.applySidebarWidth(this.desiredSidebarWidth);
+    } else {
+      this.updateSplitterAria();
+    }
+  }
+
+  initializeSidebarSplitter() {
+    const splitter = this.splitter;
+    const sidebar = this.sidebar;
+    const layout = this.layout;
+    if (!splitter || !sidebar || !layout) return;
+
+    const bindSplitterDrag =
+      window.genomeBrowser?.uiManager?.bindSplitterDrag?.bind(window.genomeBrowser.uiManager) ||
+      (typeof window !== 'undefined' && window.UIManager?.bindSplitterDrag) ||
+      (typeof require === 'function' ? require('./UIManager').bindSplitterDrag : null);
+
+    if (typeof bindSplitterDrag === 'function') {
+      bindSplitterDrag(
+        splitter,
+        () => {
+          if (getComputedStyle(splitter).display === 'none') return null;
+          const start = sidebar.offsetWidth || this.getCurrentSidebarWidth();
+          const max = this.getSidebarMaxWidth();
+          return { vertical: true, resize: delta => this.applySidebarWidth(start + delta, max) };
+        },
+        size => this.saveSidebarWidth(size)
+      );
+    }
+
+    splitter.addEventListener('dblclick', () => this.resetSidebarWidth());
+    splitter.addEventListener('keydown', event => {
+      if (event.target !== splitter || getComputedStyle(splitter).display === 'none') return;
+      if (event.key === 'Home') {
+        this.resetSidebarWidth();
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        const delta = event.key === 'ArrowLeft' ? -10 : 10;
+        const nextWidth = this.applySidebarWidth(this.getCurrentSidebarWidth() + delta);
+        this.saveSidebarWidth(nextWidth);
+      } else {
+        return;
+      }
+      event.preventDefault();
+    });
+
+    try {
+      const saved = parseInt(localStorage.getItem(SettingsCenter.SIDEBAR_STORAGE_KEY), 10);
+      if (Number.isFinite(saved) && saved > 0) {
+        this.desiredSidebarWidth = saved;
+        this.applySidebarWidth(saved);
+      } else {
+        this.updateSplitterAria();
+      }
+    } catch {
+      this.updateSplitterAria();
+    }
+
+    this.listen(window, 'resize', () => this.syncSidebarWidth());
+    if (typeof ResizeObserver !== 'undefined') {
+      const layoutObserver = new ResizeObserver(() => this.syncSidebarWidth());
+      layoutObserver.observe(layout);
+      this.observers.push(layoutObserver);
+    }
   }
 
   /** Drag and resize managers load after this module; wait for them. */
@@ -1157,6 +1298,7 @@ class SettingsCenter {
       this.modal.classList.add('show');
       this.modal.setAttribute('aria-hidden', 'false');
       document.body.classList.add('settings-center-open');
+      this.syncSidebarWidth();
       this.updateSaveButtonState();
     }
 

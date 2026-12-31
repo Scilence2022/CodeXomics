@@ -10,7 +10,8 @@
   border-right: 0;
 }
 
-#sidebarSplitter {
+#sidebarSplitter,
+#settingsCenterSplitter {
   margin: 0 calc(1px - var(--splitter-hit-size) / 2) 0 calc(var(--splitter-hit-size) / -2) !important;
 }
 
@@ -108,7 +109,8 @@
 }
 
 .sidebar-splitter,
-#splitter {
+#splitter,
+#settingsCenterSplitter {
   touch-action: none;
 }
 

@@ -6541,7 +6541,7 @@ Supported formats:
           </div>
         </div>
         <div class="settings-center-layout">
-          <aside class="settings-center-sidebar">
+          <aside class="settings-center-sidebar" id="settingsCenterSidebar">
             <div class="settings-center-search">
               <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
               <input
@@ -6589,6 +6589,16 @@ Supported formats:
               data-i18n-aria-label="settings:window.results"
             ></div>
           </aside>
+          <div
+            class="splitter settings-center-splitter"
+            id="settingsCenterSplitter"
+            role="separator"
+            aria-orientation="vertical"
+            aria-controls="settingsCenterSidebar"
+            aria-label="Resize sidebar"
+            data-i18n-copy-attrs="aria-label"
+            tabindex="0"
+          ></div>
           <section class="settings-center-main" aria-labelledby="settingsCenterPaneTitle">
             <header class="settings-center-pane-header">
               <div class="settings-center-icon settings-center-pane-icon" id="settingsCenterPaneIcon"></div>

@@ -1495,10 +1495,11 @@ class UIManager {
     });
   }
 
-  bindSplitterDrag(splitter, beginResize, saveSize) {
+  static bindSplitterDrag(splitter, beginResize, saveSize) {
     let drag;
     const position = event => (drag.vertical ? event.clientX : event.clientY);
     const applyResize = () => {
+      if (!drag) return;
       drag.frame = null;
       drag.size = drag.resize(drag.position - drag.origin);
     };
@@ -1510,7 +1511,7 @@ class UIManager {
 
       const origin = resize.vertical ? event.clientX : event.clientY;
       drag = { ...resize, pointerId: event.pointerId, origin, position: origin, frame: null };
-      splitter.setPointerCapture(event.pointerId);
+      splitter.setPointerCapture?.(event.pointerId);
       splitter.classList.add('resizing');
       document.body.style.cursor = resize.vertical ? 'col-resize' : 'row-resize';
       document.body.style.userSelect = 'none';
@@ -1544,6 +1545,10 @@ class UIManager {
     splitter.addEventListener('pointerup', finishResize);
     splitter.addEventListener('pointercancel', finishResize);
     splitter.addEventListener('lostpointercapture', finishResize);
+  }
+
+  bindSplitterDrag(splitter, beginResize, saveSize) {
+    return UIManager.bindSplitterDrag(splitter, beginResize, saveSize);
   }
 
   initializeSplitter() {
@@ -2559,6 +2564,9 @@ class UIManager {
 }
 
 // Export for use in other modules
+if (typeof window !== 'undefined') {
+  window.UIManager = UIManager;
+}
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = UIManager;
 }
