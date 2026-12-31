@@ -1298,15 +1298,13 @@ class GeneTrackRenderer {
             position: fixed;
             left: ${event.clientX}px;
             top: ${event.clientY}px;
-            background: var(--macos-surface-elevated, var(--bg-primary, white));
-            color: var(--text-primary, #1f2937);
-            border: 1px solid var(--border-color, #ccc);
-            border-radius: 8px;
-            box-shadow: var(--macos-popover-shadow, 0 2px 10px rgba(0,0,0,0.2));
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
             z-index: 10000;
             min-width: 180px;
-            padding: 4px;
-            font-size: 13px;
+            font-size: 14px;
         `;
 
     // Create menu items
@@ -1339,28 +1337,18 @@ class GeneTrackRenderer {
       const menuItem = document.createElement('div');
       menuItem.className = 'context-menu-item';
       menuItem.style.cssText = `
-                padding: 7px 10px;
-                border-radius: 5px;
+                padding: 8px 12px;
                 cursor: pointer;
                 display: flex;
                 align-items: center;
                 gap: 8px;
-                color: var(--text-primary, #1f2937);
-                border-bottom: ${index < menuItems.length - 1 ? '1px solid var(--border-subtle, #eee)' : 'none'};
+                border-bottom: ${index < menuItems.length - 1 ? '1px solid #eee' : 'none'};
             `;
 
       menuItem.innerHTML = `
-                <i class="${item.icon}" style="color: var(--text-secondary, #666); width: 14px;"></i>
+                <i class="${item.icon}" style="color: #666; width: 14px;"></i>
                 <span>${item.text}</span>
             `;
-
-      menuItem.addEventListener('mouseenter', () => {
-        menuItem.style.backgroundColor = 'var(--macos-hover-tint, var(--bg-tertiary, #f5f5f5))';
-      });
-
-      menuItem.addEventListener('mouseleave', () => {
-        menuItem.style.backgroundColor = 'transparent';
-      });
 
       menuItem.addEventListener('click', () => {
         item.action();

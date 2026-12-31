@@ -993,7 +993,13 @@ class ThemeManager {
     ) {
       throw new Error(`Unknown style: ${uiStyle}`);
     }
-    await this.setAppearance(uiStyle === this.getCurrentStyle() ? this.appearance : { uiStyle });
+    if (uiStyle === this.getCurrentStyle()) {
+      await this.setAppearance(this.appearance);
+      return;
+    }
+    const crossesScheme = ThemeManager.getColorScheme(uiStyle) !== ThemeManager.getColorScheme(this.getCurrentStyle());
+    const resetCanvas = crossesScheme && this.appearance.dataCanvas && this.appearance.dataCanvas !== 'auto';
+    await this.setAppearance(resetCanvas ? { uiStyle, dataCanvas: 'auto' } : { uiStyle });
   }
 }
 

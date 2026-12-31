@@ -182,6 +182,71 @@
   color: #fcd34d;
 }
 
+[data-ui-style='macos-dark'] .track-sampling-control,
+[data-ui-style='macos-dark'] .track-sampling-control span {
+  color: var(--text-secondary) !important;
+}
+
+[data-ui-style='macos-dark'] .track-sampling-input {
+  background: var(--macos-surface-elevated) !important;
+  border-color: var(--macos-hairline-strong) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-ui-style='macos-dark'] .track-reads-toggle-btn {
+  background: var(--bg-tertiary) !important;
+  border-color: var(--macos-hairline) !important;
+  color: var(--text-muted) !important;
+}
+
+[data-ui-style='macos-dark'] .track-reads-toggle-btn.active {
+  background: var(--macos-surface-elevated) !important;
+  border-color: var(--macos-hairline-strong) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-ui-style='macos-dark'] .gene-context-menu {
+  background: rgba(45, 45, 48, 0.96) !important;
+  border-color: var(--macos-hairline-strong) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--macos-popover-shadow) !important;
+  color: var(--text-primary) !important;
+  padding: 4px !important;
+  font-size: 13px !important;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+[data-ui-style='macos-dark'] .gene-context-menu .context-menu-item {
+  border-bottom-color: var(--macos-hairline) !important;
+  border-radius: 6px;
+  color: var(--text-primary) !important;
+}
+
+[data-ui-style='macos-dark'] .gene-context-menu .context-menu-item i {
+  color: var(--text-secondary) !important;
+}
+
+[data-ui-style='macos-dark'] .gene-context-menu .context-menu-item:hover {
+  background-color: var(--macos-hover-tint) !important;
+}
+
+[data-ui-style='macos-dark'] .out-of-view-actions-header {
+  color: var(--text-secondary) !important;
+}
+
+[data-ui-style='macos-dark'] .out-of-view-action-item {
+  background: var(--macos-surface-elevated) !important;
+}
+
+[data-ui-style='macos-dark'] .out-of-view-action-name {
+  color: var(--text-primary) !important;
+}
+
+[data-ui-style='macos-dark'] .out-of-view-action-pos {
+  color: var(--text-muted) !important;
+}
+
 [data-ui-style='macos-dark'] .track-content {
   background: var(--bg-secondary);
   border-color: var(--border-color);

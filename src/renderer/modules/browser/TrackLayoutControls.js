@@ -301,7 +301,7 @@ class TrackLayoutControls {
                 left: 8px;
                 top: 50%;
                 transform: translateY(-50%);
-                color: var(--text-muted, #6c757d);
+                color: #6c757d;
                 cursor: grab;
                 font-size: 12px;
                 z-index: 10;
@@ -370,14 +370,14 @@ class TrackLayoutControls {
             transform: translateX(-50%);
             width: 40px;
             height: 8px;
-            background: var(--bg-tertiary, linear-gradient(to bottom, #e9ecef, #dee2e6, #e9ecef));
-            border: 1px solid var(--border-color, #ced4da);
+            background: linear-gradient(to bottom, #e9ecef, #dee2e6, #e9ecef);
+            border: 1px solid #ced4da;
             border-radius: 4px;
             cursor: row-resize;
             display: flex;
             align-items: center;
             justify-content: center;
-            color: var(--text-muted, #6c757d);
+            color: #6c757d;
             font-size: 8px;
             opacity: 0.7;
             transition: all 0.2s ease;

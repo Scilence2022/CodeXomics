@@ -3153,7 +3153,7 @@ class SequenceUtils {
     const { primer, name, start, end, visibleStart, startIndex, visibleLength, isReverse, is5PrimeEnd, is3PrimeEnd } =
       segment;
     const accentColor = primer.color || (isReverse ? '#0d9488' : '#7c3aed');
-    const accentTextColor = `color-mix(in srgb, ${accentColor} 65%, var(--canvas-text, #0f172a))`;
+    const accentTextColor = `color-mix(in srgb, ${accentColor} 60%, var(--canvas-text, #0f172a))`;
     const isFivePrimePhosphate = primer.fivePrimePhosphate === true;
     const title = `${name} primer ${primer.start}-${primer.end} (${isReverse ? '-' : '+'})${isFivePrimePhosphate ? " · 5' phosphorylated" : ''}`;
     const selectDataset = {

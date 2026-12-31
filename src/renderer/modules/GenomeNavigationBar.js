@@ -431,7 +431,7 @@ class GenomeNavigationBar {
 
       const dark = this.isDarkCanvas();
       // Draw highlighted range
-      this.ctx.fillStyle = dark ? 'rgba(117, 186, 255, 0.14)' : 'rgba(59, 130, 246, 0.18)';
+      this.ctx.fillStyle = dark ? 'rgba(117, 186, 255, 0.14)' : 'rgba(59, 130, 246, 0.2)';
       this.ctx.fillRect(startX, 0, rangeWidth, height);
 
       // Draw range borders
@@ -458,7 +458,7 @@ class GenomeNavigationBar {
     const dark = this.isDarkCanvas();
 
     // Draw highlighted range
-    this.ctx.fillStyle = dark ? 'rgba(117, 186, 255, 0.14)' : 'rgba(59, 130, 246, 0.18)';
+    this.ctx.fillStyle = dark ? 'rgba(117, 186, 255, 0.14)' : 'rgba(59, 130, 246, 0.2)';
     this.ctx.fillRect(startX, 0, rangeWidth, height);
 
     // Draw range borders
