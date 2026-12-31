@@ -1466,7 +1466,7 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
   margin-inline-start: auto;
 }
 
-#toolbarIconStylePanel {
+#appIconStylePanel {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1515,6 +1515,7 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
 
 .toolbar-icon-preset-preview {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   width: 100%;

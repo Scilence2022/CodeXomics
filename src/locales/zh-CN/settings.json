@@ -56,7 +56,7 @@
     "up": "上移{{name}}",
     "down": "下移{{name}}",
     "iconStyle": "图标风格",
-    "iconStyleHelp": "可切换整套工具栏图标预设、调整线条粗细与轻双色质感，或展开逐项微调单个图标细节。",
+    "iconStyleHelp": "为工作区、工具栏、侧栏和对话框选择图标预设，可在下方调整线宽和填充深度。",
     "iconPresetsLabel": "图标风格预设",
     "iconPresetSf": "Apple SF 轻双色质感",
     "iconPresetSfDesc": "1.6px 清晰描边 + 12% 微填腔体，单箭导航、半箭引物与基因粗弧质粒",
@@ -75,7 +75,7 @@
     "fillNone": "纯线条",
     "fillSoft": "轻双色 12%",
     "fillRich": "双色 19%",
-    "iconVariantsToggle": "逐项微调单个图标细节（11 项）",
+    "iconVariantsToggle": "微调工具栏图标（11 项）",
     "iconGroupNavEnds": "首尾跳转",
     "navV1": "双尖括号",
     "navV2": "极简单箭",
@@ -165,6 +165,7 @@
     "animationsHelp": "启用淡入淡出、滑动、悬停及脉冲高亮等动画。需要减少动态效果或设备较慢时，可关闭此设置。加载指示器仍会转动。"
   },
   "general": {
+    "icons": "图标",
     "toolbar": "工具栏",
     "settings": "常规设置",
     "appearance": "外观",
@@ -374,6 +375,10 @@
   },
   "panes": {
     "general": {
+      "icons": {
+        "title": "图标",
+        "description": "统一设置应用中的图标风格。更改会自动保存。"
+      },
       "toolbar": {
         "title": "工具栏",
         "description": "选择并排列基因组工具栏中的控件。更改会自动保存。"
