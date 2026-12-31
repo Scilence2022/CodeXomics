@@ -1,0 +1,291 @@
+{
+  "head": "004163ea34ac5938b681fc5d92c1af456c77ab2d",
+  "base": "f39f9be4888a79dc6046b2bf0dc08ad8a41f7403",
+  "firstParentCount": 21,
+  "scope": {
+    "src": "149 files changed, 11184 insertions(+), 2910 deletions(-)",
+    "test": "88 files changed, 3362 insertions(+), 2234 deletions(-)",
+    "docs": "9 files changed, 43 insertions(+), 24 deletions(-)"
+  },
+  "environment": {
+    "macOS": "26.4.1",
+    "cpu": "Apple M3 Max",
+    "arch": "arm64",
+    "memoryGiB": 128,
+    "node": "v22.21.1",
+    "npm": "10.9.4",
+    "electron": "43.8.7"
+  },
+  "vitest": {
+    "files": 401,
+    "passed": 5265,
+    "coverage": {
+      "Statements": {
+        "percent": 48.53,
+        "hit": 79737,
+        "measured": 164288
+      },
+      "Branches": {
+        "percent": 44.75,
+        "hit": 59865,
+        "measured": 133761
+      },
+      "Functions": {
+        "percent": 48.2,
+        "hit": 11748,
+        "measured": 24372
+      },
+      "Lines": {
+        "percent": 49.12,
+        "hit": 73342,
+        "measured": 149308
+      }
+    }
+  },
+  "changedLines": {
+    "hit": 1716,
+    "measured": 3016,
+    "missed": 1300,
+    "byMisses": [
+      {
+        "file": "src/renderer/modules/SidebarPreferences.js",
+        "hit": 292,
+        "measured": 541,
+        "missed": 249
+      },
+      {
+        "file": "src/main/workspace-host-manager.js",
+        "hit": 3,
+        "measured": 185,
+        "missed": 182
+      },
+      {
+        "file": "src/renderer/modules/UIManager.js",
+        "hit": 168,
+        "measured": 288,
+        "missed": 120
+      },
+      {
+        "file": "src/renderer/modules/AnnotationReviewManager.js",
+        "hit": 0,
+        "measured": 79,
+        "missed": 79
+      },
+      {
+        "file": "src/main/menus/workspace.js",
+        "hit": 2,
+        "measured": 76,
+        "missed": 74
+      },
+      {
+        "file": "src/renderer/modules/LLMConfigManager.js",
+        "hit": 46,
+        "measured": 97,
+        "missed": 51
+      },
+      {
+        "file": "src/renderer/renderer-modular.js",
+        "hit": 0,
+        "measured": 47,
+        "missed": 47
+      },
+      {
+        "file": "src/renderer/modules/GenomeToolbar.js",
+        "hit": 121,
+        "measured": 168,
+        "missed": 47
+      },
+      {
+        "file": "src/main/menu-builder.js",
+        "hit": 8,
+        "measured": 45,
+        "missed": 37
+      },
+      {
+        "file": "src/renderer/modules/GenomeViewManager.js",
+        "hit": 5,
+        "measured": 42,
+        "missed": 37
+      }
+    ]
+  },
+  "checks": {
+    "lint": "passed",
+    "metadata": "passed",
+    "registry": "passed",
+    "docs": "passed",
+    "packagedMacArm64Unsigned": "Verified 11 packaged paths, startup and local FASTA import."
+  },
+  "electron": {
+    "full": {
+      "passed": 39,
+      "failed": 2,
+      "failures": [
+        {
+          "file": "test/e2e/project-lineage.spec.js",
+          "line": 76,
+          "phase": "wait for Project menu",
+          "message": "electronApplication.evaluate: Execution context was destroyed, most likely because of a navigation."
+        },
+        {
+          "file": "test/e2e/text-selection.spec.js",
+          "line": 300,
+          "phase": "settings search Select All",
+          "expectedSelectionEnd": 5,
+          "receivedSelectionEnd": 0
+        }
+      ]
+    },
+    "isolatedRuns": {
+      "projectLineage": {
+        "passed": 3,
+        "failed": 0
+      },
+      "textSelection": {
+        "passed": 0,
+        "failed": 3
+      },
+      "optimization": {
+        "passed": 3,
+        "failed": 0
+      }
+    },
+    "separateDesktopProbe": {
+      "runs": 3,
+      "identicalOutputs": true,
+      "representative": "desktop.json"
+    }
+  },
+  "render": [
+    {
+      "chatEditableFromNavigationMs": 255.4,
+      "tracks": {
+        "svg": {
+          "workP50": 0.5,
+          "workP95": 0.6,
+          "frameP50": 10,
+          "frameP95": 10.1,
+          "above25ms": 0
+        },
+        "canvas": {
+          "workP50": 0.5,
+          "workP95": 0.8,
+          "frameP50": 10,
+          "frameP95": 10.1,
+          "above25ms": 0
+        }
+      },
+      "firstWindowFromProcessMs": 553.71,
+      "genomeFromNavigationMs": {
+        "scripts-ready": 181,
+        "view-ready": 207,
+        "first-frame": 211,
+        "tools-ready": 402,
+        "chat-ready": 403,
+        "first-tracks": 453
+      }
+    },
+    {
+      "chatEditableFromNavigationMs": 221.6,
+      "tracks": {
+        "svg": {
+          "workP50": 0.4,
+          "workP95": 0.6,
+          "frameP50": 10,
+          "frameP95": 10.1,
+          "above25ms": 0
+        },
+        "canvas": {
+          "workP50": 0.5,
+          "workP95": 0.8,
+          "frameP50": 10,
+          "frameP95": 10.1,
+          "above25ms": 0
+        }
+      },
+      "firstWindowFromProcessMs": 554.17,
+      "genomeFromNavigationMs": {
+        "scripts-ready": 186,
+        "view-ready": 214,
+        "first-frame": 218,
+        "tools-ready": 369,
+        "chat-ready": 379,
+        "first-tracks": 474
+      }
+    },
+    {
+      "chatEditableFromNavigationMs": 268.6,
+      "tracks": {
+        "svg": {
+          "workP50": 0.5,
+          "workP95": 0.6,
+          "frameP50": 10,
+          "frameP95": 10.1,
+          "above25ms": 0
+        },
+        "canvas": {
+          "workP50": 0.5,
+          "workP95": 0.8,
+          "frameP50": 10,
+          "frameP95": 10.5,
+          "above25ms": 0
+        }
+      },
+      "firstWindowFromProcessMs": 574.33,
+      "genomeFromNavigationMs": {
+        "scripts-ready": 186,
+        "view-ready": 212,
+        "first-frame": 217,
+        "tools-ready": 409,
+        "chat-ready": 419,
+        "first-tracks": 468
+      }
+    }
+  ],
+  "registry": {
+    "surfaceCounts": {
+      "schemas": 276,
+      "categories": 20,
+      "mappings": 243,
+      "builtin": 238,
+      "cli": 198,
+      "mcp": 166,
+      "chatboxOnly": 40,
+      "agent": 3
+    },
+    "warnings": [],
+    "errors": [],
+    "exceptions": {
+      "builtInToolsMap": {
+        "checked": 243,
+        "allowed": 4,
+        "unexpected": 0,
+        "stale": 0
+      },
+      "ToolNames.js": {
+        "checked": 312,
+        "allowed": 35,
+        "unexpected": 0,
+        "stale": 0
+      },
+      "FunctionCallsOrganizer.js": {
+        "checked": 312,
+        "allowed": 25,
+        "unexpected": 0,
+        "stale": 0
+      },
+      "LLMContextService.shouldAllowToolExecution": {
+        "checked": 342,
+        "allowed": 26,
+        "unexpected": 0,
+        "stale": 0
+      },
+      "src/mcp-tools schemas": {
+        "checked": 166,
+        "allowed": 3,
+        "unexpected": 0,
+        "stale": 0
+      }
+    }
+  }
+}

@@ -202,19 +202,25 @@ class GeneTrackRenderer {
   static filterGeneAnnotations(trackRenderer, annotations, viewport) {
     const settings = trackRenderer.getTrackSettings('genes');
     const circleLength = trackRenderer.isCircularModeEnabled(settings) ? trackRenderer.getSequenceLength() : 0;
-    const overlaps = span =>
-      circleLength
-        ? GeneShapeCreators.project(span, viewport, circleLength).length > 0
-        : trackRenderer.overlapsLinearViewport(Number(span.start) - 1, Number(span.end), viewport, false);
+    const overlaps = span => {
+      const start = Number(span.start) - 1;
+      const rawEnd = Number(span.end);
+      if (!circleLength) return trackRenderer.overlapsLinearViewport(start, rawEnd, viewport, false);
+      if (!Number.isFinite(start) || !Number.isFinite(rawEnd)) return false;
+      // Same half-open copy bounds as project(), without allocating projected objects just to count them.
+      const end = rawEnd < start + 1 ? rawEnd + circleLength : rawEnd;
+      return Math.floor((viewport.start - end) / circleLength) + 1 < Math.ceil((viewport.end - start) / circleLength);
+    };
     const visibleAnnotations = [];
     const candidates = circleLength ? annotations : GeneTrackRenderer.linearCandidates(annotations, viewport);
     for (const feature of candidates) {
+      if (!feature.genbankLocalSegments && !overlaps(feature)) continue;
       const { type } = feature;
       if (!type || ['source', 'primer', 'primer_bind', 'primer_binding'].includes(type.toLowerCase())) continue;
       // Most features have one local span. Skip off-screen records before
       // consulting display settings and avoid two temporary arrays per row.
       if (!feature.genbankLocalSegments) {
-        if (overlaps(feature) && trackRenderer.genomeBrowser.shouldShowGeneType(type)) visibleAnnotations.push(feature);
+        if (trackRenderer.genomeBrowser.shouldShowGeneType(type)) visibleAnnotations.push(feature);
         continue;
       }
       if (!trackRenderer.genomeBrowser.shouldShowGeneType(type)) continue;
@@ -330,7 +336,7 @@ class GeneTrackRenderer {
         `;
 
     const palette = trackRenderer.genomeBrowser?.chatManager?.pluginManager?.trackPresets?.palette();
-    if (palette) settings = {...settings, pluginPalette: palette};
+    if (palette) settings = { ...settings, pluginPalette: palette };
     // Dispatch based on rendering mode
     if (settings.renderingMode === 'canvas') {
       trackRenderer.renderGeneElementsCanvas(unifiedContainer, geneRows, viewport, layout, operons, settings);
@@ -497,7 +503,7 @@ class GeneTrackRenderer {
       elementWidth,
       elementHeight,
       operonInfo,
-      {...options, pluginPalette: settings.pluginPalette},
+      { ...options, pluginPalette: settings.pluginPalette },
       strokeWidth,
       defs,
       gradientPrefix
@@ -689,8 +695,9 @@ class GeneTrackRenderer {
 
     // Apply maximal rows setting
     // Promoter strips flank the configured gene rows, even in single-row mode.
-    const promoterRows = geneRows.filter(row => row.length && row[0].type?.toLowerCase() === 'promoter' &&
-      GeneShapeCreators.strand(row[0].strand)).length;
+    const promoterRows = geneRows.filter(
+      row => row.length && row[0].type?.toLowerCase() === 'promoter' && GeneShapeCreators.strand(row[0].strand)
+    ).length;
     const maxRows = (Number(settings?.maxRows) || 6) + promoterRows;
     const effectiveRows = Math.min(geneRows.length, maxRows);
 

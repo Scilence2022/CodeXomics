@@ -7,7 +7,7 @@
  * compatible with renderer GenomeAnalysisService / FeatureSearchService queries.
  */
 
-const { fastaLines, parseLocation } = require('../shared/genome-file-formats');
+const { fastaLines, featureHeader, parseLocation } = require('../shared/genome-file-formats');
 
 function computeGcStats(sequence) {
   let gcCount = 0;
@@ -231,7 +231,7 @@ function parseGenBankText(text) {
       }
 
       // Feature header line: 5 spaces then non-space feature key
-      const featureMatch = /^ {5}(\S+)\s+(.+)$/.exec(line);
+      const featureMatch = featureHeader(line);
       if (featureMatch) {
         flushFeature();
         currentFeature = {

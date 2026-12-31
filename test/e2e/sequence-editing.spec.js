@@ -125,7 +125,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     expect(await fs.readFile(fixture, 'utf8')).toBe('>fixture\nACGT\n');
   } finally {
     await app?.close();
-    await fs.rm(profile, { recursive: true, force: true });
+    await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -165,9 +165,9 @@ test('edits invalidate every view and .fas overwrites preserve all headers and r
     }, file);
     const observed = await view.evaluate(async () => {
       const b = window.genomeBrowser;
-        const vm = b.viewManager;
-        const nav = b.navigationManager;
-        const s = b.directEditSession;
+      const vm = b.viewManager;
+      const nav = b.navigationManager;
+      const s = b.directEditSession;
       const initial = vm.activeViewId;
       const search = () =>
         nav.performSearch('ACGTA', {
@@ -203,7 +203,66 @@ test('edits invalidate every view and .fas overwrites preserve all headers and r
     expect(await fs.readFile(file, 'utf8')).toBe(input.replace('TTT', 'CTTT'));
     expect(await fs.readFile(file + '.bak', 'utf8')).toBe(input);
   } finally {
-    if (app) await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-    await fs.rm(profile, { recursive: true, force: true });
+    await app?.close();
+    await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('GenBank overwrite preserves unrelated records and qualifiers on disk', async () => {
+  const { record } = require('../../reports/improvement-2026-12-31/fixture.cjs');
+  const root = path.resolve(__dirname, '../..');
+  const profile = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'cx-genbank-')));
+  const bootstrap = path.join(profile, 'start.cjs');
+  const file = path.join(profile, 'sample.gbk');
+  const untouched = record('UNTOUCHED', "5'UTR");
+  const input = record('EDITED', 'D-loop') + untouched;
+  let app;
+  try {
+    await fs.writeFile(file, input);
+    await fs.writeFile(
+      bootstrap,
+      `const {app}=require('electron');
+      app.setPath('userData', ${JSON.stringify(profile)});
+      app.setPath('temp', ${JSON.stringify(profile)});
+      app.setAppPath(${JSON.stringify(root)});
+      require(${JSON.stringify(path.join(root, 'src/main.js'))});`
+    );
+    app = await electron.launch({
+      args: [bootstrap, '--no-sandbox', '--disable-gpu', file],
+      env: { ...process.env, NODE_ENV: 'test', CODEXOMICS_E2E: '1', CODEXOMICS_CLI_DIR: path.join(profile, 'cli') },
+    });
+    let view;
+    await expect
+      .poll(() => Boolean((view = app.windows().find(p => p.url().includes('/renderer/index.html')))))
+      .toBe(true);
+    await view.waitForFunction(
+      () =>
+        window.genomeBrowser?.viewManager?.activeViewId &&
+        window.genomeBrowser?.currentSequence?.UNTOUCHED &&
+        !window.genomeBrowser.directEditSession.busy()
+    );
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showMessageBox = async (...args) => ({ response: args.at(-1).detail?.split('\n')[0] === file ? 1 : 0 });
+    }, file);
+
+    const saved = await view.evaluate(async () => {
+      const b = window.genomeBrowser;
+      const editor = b.directEditSession;
+      editor.setEditMode(true, { interactive: false });
+      editor.applyOperation({ type: 'insert', position: 21, sequence: 'C' }, { immediateRender: true });
+      const pending = editor.saveInPlace();
+      document.querySelector('.direct-edit-overwrite-dialog .btn-danger')?.click();
+      return pending;
+    });
+    expect(saved).toMatchObject({ success: true, verified: true });
+    expect(await fs.readFile(file + '.bak', 'utf8')).toBe(input);
+    const text = await fs.readFile(file, 'utf8');
+    expect(text.endsWith(untouched)).toBe(true);
+    const parsed = require('../../src/main/headless-genome-parser').parseGenBankText(text);
+    expect(parsed.sequences.EDITED).toHaveLength(25);
+    expect(parsed.annotations.EDITED[2]).toMatchObject({ type: 'D-loop', qualifiers: { note: 'middle' } });
+  } finally {
+    await app?.close();
+    await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

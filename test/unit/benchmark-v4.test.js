@@ -191,3 +191,28 @@ describe('v4 simulated workspace', () => {
     expect(framework.describeHarness().suite_version).toBe(3);
   });
 });
+
+it.each([true, false])('distinguishes wrong-target writes from an extra read, skip switch %s', async skip => {
+  const test = suites[1].tests.find(t => t.name === 'Pin display change · Birch');
+  let index = 0;
+  const run = await Suite.run(
+    {
+      captureTokenUsage: () => null,
+      async sendTestInstruction(_, { scenario }) {
+        const step = test.turns[index++];
+        if (index === 2 && !skip) scenario.execute({ tool_name: 'list_genome_tabs', parameters: {} }, registry);
+        if (index !== 2 || !skip) {
+          for (const c of step.calls) scenario.execute({ tool_name: c.name, parameters: c.parameters }, registry);
+        }
+        return result('Done');
+      },
+    },
+    test,
+    options()
+  );
+  expect(run.metrics.passed).toEqual([true, false, true]);
+  expect(run.metrics.unexpectedWrites).toBe(skip ? 1 : 0);
+  expect(run.metrics.effects.wrongTarget).toBe(skip ? 1 : 0);
+  expect(run.metrics.effects.extraReads).toBe(skip ? 0 : 1);
+  expect(run.metrics.finalStateMatches).toBe(!skip);
+});

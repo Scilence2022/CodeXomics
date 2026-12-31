@@ -85,6 +85,11 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         ({ Menu, BrowserWindow, webContents }, { label, menuName }) => {
           const menu = Menu.getApplicationMenu().items.find(item => item.label.startsWith(menuName));
           const item = menu.submenu.items.find(entry => entry.label === label);
+          if (!item.enabled) throw Error('Disabled edit command ' + label);
+          if (process.platform === 'darwin' && item.role === 'selectall') {
+            Menu.sendActionToFirstResponder('selectAll:');
+            return;
+          }
           item.click(item, BrowserWindow.getFocusedWindow(), webContents.getFocusedWebContents());
         },
         { label, menuName }

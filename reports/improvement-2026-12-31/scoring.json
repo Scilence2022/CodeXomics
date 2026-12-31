@@ -1,0 +1,41 @@
+{
+  "test": "v4_workspace_06",
+  "cases": [
+    {
+      "mode": "control",
+      "finalDisplay": {
+        "Atlas": "genome",
+        "Birch": "plasmid"
+      },
+      "turns": [["list_genome_tabs"], ["switch_genome_tab"], ["set_display_mode"]],
+      "passed": [true, true, true],
+      "scenarioPass": true,
+      "unexpectedWrites": 0,
+      "targetPassRate": 100
+    },
+    {
+      "mode": "skipSwitch",
+      "finalDisplay": {
+        "Atlas": "plasmid",
+        "Birch": "genome"
+      },
+      "turns": [["list_genome_tabs"], [], ["set_display_mode"]],
+      "passed": [true, false, true],
+      "scenarioPass": false,
+      "unexpectedWrites": 0,
+      "targetPassRate": 0
+    },
+    {
+      "mode": "extraRead",
+      "finalDisplay": {
+        "Atlas": "genome",
+        "Birch": "plasmid"
+      },
+      "turns": [["list_genome_tabs"], ["list_genome_tabs", "switch_genome_tab"], ["set_display_mode"]],
+      "passed": [true, false, true],
+      "scenarioPass": false,
+      "unexpectedWrites": 1,
+      "targetPassRate": 0
+    }
+  ]
+}

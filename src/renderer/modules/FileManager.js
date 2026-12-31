@@ -807,14 +807,13 @@ class FileManager {
           return { ...result, status: 'activated', filePath };
         }
       }
-      if (fileManagerGenomeFormats.getGenomeFileFormat(filePath) &&
-          (browser.directEditSession?.saving || browser.actionManager?.isExecuting)) {
-        return { success: false, status: 'cancelled', error: 'Document busy', filePath };
-      }
       if (
         fileManagerGenomeFormats.getGenomeFileFormat(filePath) &&
-        browser.directEditSession?.hasAnyUnsavedEdits?.()
+        (browser.directEditSession?.saving || browser.actionManager?.isExecuting)
       ) {
+        return { success: false, status: 'cancelled', error: 'Document busy', filePath };
+      }
+      if (fileManagerGenomeFormats.getGenomeFileFormat(filePath) && browser.directEditSession?.hasAnyUnsavedEdits?.()) {
         const ok =
           options.reportErrors !== false && typeof confirm === 'function'
             ? confirm('You have unsaved direct sequence edits. Discard them and load the new file?')
@@ -976,7 +975,8 @@ class FileManager {
           loadId: browser.genomeLoadId,
         });
         const header = typeof this.currentFile.data === 'string' ? this.currentFile.data.slice(0, 8192) : '';
-        browser.molecularProductId = header.match(/^COMMENT +CodeXomics product (cst_[a-z0-9_]+)/im)?.[1] ||
+        browser.molecularProductId =
+          header.match(/^COMMENT +CodeXomics product (cst_[a-z0-9_]+)/im)?.[1] ||
           (/^DEFINITION +.*\(in-silico simulation result\)/im.test(header) ? 'product' : null);
         browser.queueResult = /^COMMENT +CodeXomics Action Manager - Execution Report/m.test(header);
         browser.directEditSession?.resetAll?.();
@@ -1167,13 +1167,26 @@ class FileManager {
     }
   }
 
+  beginParse(options) {
+    const source = this.currentFile;
+    const generation = (this.parseGeneration = (this.parseGeneration || 0) + 1);
+    const checkActive = () => {
+      this.assertFileImportActive(options);
+      if (generation !== this.parseGeneration || this.currentFile !== source) {
+        throw new DOMException('Import superseded', 'AbortError');
+      }
+    };
+    return checkActive;
+  }
+
   async parseFasta(options = {}) {
+    const checkActive = this.beginParse(options);
+    checkActive();
     const data = this.currentFile.data;
     const sequences = Object.create(null);
     const fastaRecords = Object.create(null);
     const checkpoint = 128 * 1024;
     let sliceStart = performance.now();
-    this.assertFileImportActive(options);
     const lines = fileManagerGenomeFormats.fastaLines(data, sequences, fastaRecords, checkpoint);
     while (!lines.next().done) {
       if (performance.now() - sliceStart >= 8) {
@@ -1185,9 +1198,9 @@ class FileManager {
         }
         sliceStart = performance.now();
       }
-      this.assertFileImportActive(options);
+      checkActive();
     }
-    this.assertFileImportActive(options);
+    checkActive();
     this.genomeBrowser.currentAnnotations = {};
     this.genomeBrowser.sourceFeatures = {};
     this.genomeBrowser.genbankRecords = null;
@@ -1221,6 +1234,8 @@ class FileManager {
   }
 
   async parseGenBank(options = {}) {
+    const checkActive = this.beginParse(options);
+    checkActive();
     const data = this.currentFile?.data;
     console.log('🔬 Starting GenBank parsing...');
     console.log('📄 Current file data length:', data?.length || 'No data');
@@ -1245,7 +1260,8 @@ class FileManager {
     let translationParts = [];
 
     const updateInterval = Math.max(64 * 1024, Math.floor(data.length / 100));
-    const yieldDuringParsing = data.length >= 32 * 1024 * 1024;
+    let sliceStart = performance.now();
+    let inFeatures = false;
     let nextProgress = updateInterval;
 
     this.genomeBrowser.updateStatus('Parsing GenBank file...');
@@ -1262,10 +1278,12 @@ class FileManager {
         const progress = Math.min(100, Math.round((offset / data.length) * 100));
         this.genomeBrowser.updateStatus('Parsing GenBank file... {{progress}}%', { values: { progress } });
 
-        if (yieldDuringParsing) {
-          await new Promise(resolve => setTimeout(resolve, 0));
+        if (performance.now() - sliceStart >= 8) {
+          if (globalThis.scheduler?.postTask) await globalThis.scheduler.postTask(() => {}, { priority: 'background' });
+          else await new Promise(resolve => setTimeout(resolve, 0));
+          sliceStart = performance.now();
         }
-        this.assertFileImportActive(options);
+        checkActive();
       }
 
       // Parse LOCUS line for sequence name
@@ -1311,51 +1329,50 @@ class FileManager {
 
       // Parse FEATURES section
       if (line.startsWith('FEATURES')) {
+        inFeatures = true;
         console.log('Found FEATURES section');
         continue;
       }
 
-      // Parse individual features - improved pattern matching
-      if (line.match(/^\s{5}\w+\s+/) && !inOrigin && currentSeq) {
-        const featureMatch = line.match(/^\s{5}(\w+)\s+(.+)/);
-        if (featureMatch) {
-          const [, type, location] = featureMatch;
+      if (inFeatures && /^\S/.test(line)) inFeatures = false;
+      const featureMatch = inFeatures && currentSeq && fileManagerGenomeFormats.featureHeader(line);
+      if (featureMatch) {
+        const [, type, location] = featureMatch;
 
-          // Save previous feature if it exists
-          if (currentFeature) {
-            this.finalizeFeature(currentFeature, translationParts);
-          }
-
-          currentFeature = {
-            type: type,
-            location: location,
-            qualifiers: {},
-            start: null,
-            end: null,
-            strand: 1,
-            name: null,
-            product: null,
-            note: null,
-          };
-
-          currentQualifierKey = null;
-          readingLocation = true;
-          translationParts = [];
-
-          // Parse location
-          this.parseGenBankLocation(currentFeature, location);
-          currentFeature.genbankLocationBounds = [currentFeature.start, currentFeature.end, currentFeature.strand];
-          features.push(currentFeature);
+        // Save previous feature if it exists
+        if (currentFeature) {
+          this.finalizeFeature(currentFeature, translationParts);
         }
+
+        currentFeature = {
+          type: type,
+          location: location,
+          qualifiers: {},
+          start: null,
+          end: null,
+          strand: 1,
+          name: null,
+          product: null,
+          note: null,
+        };
+
+        currentQualifierKey = null;
+        readingLocation = true;
+        translationParts = [];
+
+        // Parse location
+        this.parseGenBankLocation(currentFeature, location);
+        currentFeature.genbankLocationBounds = [currentFeature.start, currentFeature.end, currentFeature.strand];
+        features.push(currentFeature);
         continue;
       }
 
-      if (!inOrigin && currentFeature && readingLocation && /^ {21}[^/\s]/.test(line)) {
+      if (inFeatures && currentFeature && readingLocation && /^ {21}[^/\s]/.test(line)) {
         currentFeature.genbankLocation = (currentFeature.genbankLocation || currentFeature.location) + trimmed;
         continue;
       }
 
-      if (line.match(/^\s{21}\//) && currentFeature) {
+      if (inFeatures && line.match(/^\s{21}\//) && currentFeature) {
         readingLocation = false;
         const qualMatch = line.match(/^\s{21}\/(\w+)(?:=(.*))?$/);
         if (qualMatch) {
@@ -1403,7 +1420,7 @@ class FileManager {
         continue;
       }
 
-      if (line.match(/^\s{21}[^/]/) && currentFeature && currentQualifierKey) {
+      if (inFeatures && line.match(/^\s{21}[^/]/) && currentFeature && currentQualifierKey) {
         const fragment = trimmed.replace(/^"/, '').replace(/"$/, '');
         const previous = currentFeature.qualifiers[currentQualifierKey];
         const repeated = Array.isArray(previous);
@@ -1470,7 +1487,7 @@ class FileManager {
     console.log('Sequences:', Object.keys(sequences));
 
     if (!Object.values(sequences).some(Boolean)) throw new Error('No sequence records found in GenBank file');
-    this.assertFileImportActive(options);
+    checkActive();
 
     // Extract and store source feature information separately for metadata
     this.extractSourceFeatures(annotations);
@@ -1492,6 +1509,8 @@ class FileManager {
         genbankRecords.set(chromosome, { ...record, sequence: sequences[chromosome] });
       }
     }
+    // Preserve the loaded source independently of subsequent edits and overlays.
+    Object.defineProperty(genbankRecords, 'sourceText', { value: data, writable: true });
     this.genomeBrowser.genbankRecords = genbankRecords;
 
     // A committed autonomous-annotation ChangeSet is materialized in the
@@ -1499,9 +1518,9 @@ class FileManager {
     // details UI observes the freshly parsed source annotations.
     const annotationService = this.genomeBrowser.chatManager?.services?.annotation;
     if (typeof annotationService?.restoreCommittedAnnotationOverlay === 'function') {
-      await annotationService.restoreCommittedAnnotationOverlay(() => this.assertFileImportActive(options));
+      await annotationService.restoreCommittedAnnotationOverlay(() => checkActive());
     }
-    this.assertFileImportActive(options);
+    checkActive();
 
     // Log parsing results
     const totalFeatures = Object.values(annotations).reduce((sum, feats) => sum + feats.length, 0);
@@ -2633,8 +2652,7 @@ Original error: ${error.message}`;
       // Prefer the absolute path returned with the loaded file's metadata.
       // Do not guess a location from the filename or query the filesystem.
       const filePath = [info.path, this.currentFile.path].find(
-        candidate =>
-          typeof candidate === 'string' && /^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/.test(candidate)
+        candidate => typeof candidate === 'string' && /^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/.test(candidate)
       );
       const pathRow = document.createElement('div');
       pathRow.className = 'file-detail file-path-row';

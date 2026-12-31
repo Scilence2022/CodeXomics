@@ -91,7 +91,27 @@
       for (let i = 0; i < sequence.length; i += 80) content += sequence.slice(i, i + 80) + '\n';
       line += 1 + Math.ceil(sequence.length / 80);
     }
-    return { content, format: 'fasta', fastaRecords };
+    return { content, format: 'fasta', fastaRecords, ids };
+  }
+
+  function featureHeader(line) {
+    return /^ {5}(\S+)\s+(.+)$/.exec(line);
+  }
+
+  // Keep the original text as slices, including line endings. Reject ambiguous record boundaries.
+  function genbankBlocks(text) {
+    const blocks = new Map();
+    let end = 0;
+    for (const match of text.matchAll(/^LOCUS\s+(\S+)[\s\S]*?^\/\/[ \t]*(?:\r?\n|$)/gm)) {
+      if (text.slice(end, match.index).trim()) throw Error('Unsupported text between GenBank records');
+      end = match.index + match[0].length;
+      if (blocks.has(match[1])) throw Error('Duplicate GenBank record ' + match[1]);
+      blocks.set(match[1], match[0]);
+    }
+    if (text.slice(end).trim() || !blocks.size) {
+      throw Error('Unrecognized GenBank record boundaries. Keep the original file.');
+    }
+    return blocks;
   }
 
   function parseLocation(location) {
@@ -115,8 +135,15 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { getGenomeFileFormat, fastaLines, serializeFasta, parseLocation };
+    module.exports = { getGenomeFileFormat, fastaLines, serializeFasta, featureHeader, genbankBlocks, parseLocation };
   } else {
-    globalThis.genomeFileFormats = { getGenomeFileFormat, fastaLines, serializeFasta, parseLocation };
+    globalThis.genomeFileFormats = {
+      getGenomeFileFormat,
+      fastaLines,
+      serializeFasta,
+      featureHeader,
+      genbankBlocks,
+      parseLocation,
+    };
   }
 })();

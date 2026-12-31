@@ -1,0 +1,105 @@
+{
+  "samples": [
+    {
+      "middle": "misc_feature",
+      "editedRecord": "EDITED",
+      "format": "genbank",
+      "lengths": [25, 24],
+      "secondRecord": {
+        "headlessInput": [
+          ["misc_feature", "2..5", "left"],
+          ["misc_feature", "8..12", "middle"],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "renderer": [
+          ["misc_feature", "2..5", "left"],
+          ["misc_feature", "8..12", "middle"],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "headlessReopen": [
+          ["misc_feature", "2..5", "left"],
+          ["misc_feature", "8..12", "middle"],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "definitionPreserved": false,
+        "commentPreserved": false
+      }
+    },
+    {
+      "middle": "5'UTR",
+      "editedRecord": "EDITED",
+      "format": "genbank",
+      "lengths": [25, 24],
+      "secondRecord": {
+        "headlessInput": [
+          ["misc_feature", "2..5", "left"],
+          ["5'UTR", "8..12", "middle"],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "renderer": [
+          ["misc_feature", "2..5", ["left", "middle"]],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "headlessReopen": [
+          ["misc_feature", "2..5", ["left", "middle"]],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "definitionPreserved": false,
+        "commentPreserved": false
+      }
+    },
+    {
+      "middle": "3'UTR",
+      "editedRecord": "EDITED",
+      "format": "genbank",
+      "lengths": [25, 24],
+      "secondRecord": {
+        "headlessInput": [
+          ["misc_feature", "2..5", "left"],
+          ["3'UTR", "8..12", "middle"],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "renderer": [
+          ["misc_feature", "2..5", ["left", "middle"]],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "headlessReopen": [
+          ["misc_feature", "2..5", ["left", "middle"]],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "definitionPreserved": false,
+        "commentPreserved": false
+      }
+    },
+    {
+      "middle": "D-loop",
+      "editedRecord": "EDITED",
+      "format": "genbank",
+      "lengths": [25, 24],
+      "secondRecord": {
+        "headlessInput": [
+          ["misc_feature", "2..5", "left"],
+          ["D-loop", "8..12", "middle"],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "renderer": [
+          ["misc_feature", "2..5", ["left", "middle"]],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "headlessReopen": [
+          ["misc_feature", "2..5", ["left", "middle"]],
+          ["misc_feature", "15..18", "right"]
+        ],
+        "definitionPreserved": false,
+        "commentPreserved": false
+      }
+    }
+  ],
+  "fasta": {
+    "input": [">b label 乙", ">10 ten", ">2 two"],
+    "editor": [">b label 乙", ">10 ten", ">2 two"],
+    "menu": [">2", ">10", ">b"],
+    "tool": [">2", ">10", ">b"],
+    "reportedIds": ["2", "10", "b"]
+  }
+}

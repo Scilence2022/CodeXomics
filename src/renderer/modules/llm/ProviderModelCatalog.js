@@ -84,10 +84,7 @@ class ProviderModelCatalog {
       const id =
         providerKey === 'google' ? String(entry?.name || '').replace(/^models\//, '') : entry?.id || entry?.name;
       if (typeof id !== 'string' || !id.trim()) continue;
-      const inputModalities =
-        entry?.architecture?.input_modalities ||
-        entry?.input_modalities ||
-        entry?.modalities;
+      const inputModalities = entry?.architecture?.input_modalities || entry?.input_modalities || entry?.modalities;
       if (Array.isArray(inputModalities) && inputModalities.length > 0) {
         capabilities.set(
           id.trim(),
@@ -110,7 +107,9 @@ class ProviderModelCatalog {
    * to known multimodal model families.
    */
   static supportsVision(manager, providerKey, model, config = manager?.providers?.[providerKey]) {
-    const normalizedProvider = String(providerKey || '').trim().toLowerCase();
+    const normalizedProvider = String(providerKey || '')
+      .trim()
+      .toLowerCase();
     const rawModel = String(model || '').trim();
     if (!rawModel) return false;
 
@@ -144,8 +143,10 @@ class ProviderModelCatalog {
     // https://api-docs.deepseek.com/guides/vision/
     if (/^deepseek-(flash|v4\.1-flash(-\d{4})?)$/.test(id)) return true;
     if (id === 'deepseek-v4-flash') {
-      return normalizedProvider === 'deepseek' &&
-        (!config?.baseUrl || /^https:\/\/api\.deepseek\.com(\/v1)?\/?$/i.test(config.baseUrl));
+      return (
+        normalizedProvider === 'deepseek' &&
+        (!config?.baseUrl || /^https:\/\/api\.deepseek\.com(\/v1)?\/?$/i.test(config.baseUrl))
+      );
     }
 
     // Google: Gemini models accept multimodal image inputs.
@@ -154,9 +155,7 @@ class ProviderModelCatalog {
     }
 
     // OpenAI vision-capable models (GPT-4o, GPT-4.1, GPT-4.5, GPT-4-turbo, GPT-4-vision, GPT-5*, o1, o3, o4*).
-    if (
-      /^(gpt-4o|chatgpt-4o|gpt-4\.1|gpt-4\.5|gpt-4-turbo|gpt-4-vision|gpt-5|o1($|-\d)|o3($|-)|o4-)/.test(id)
-    ) {
+    if (/^(gpt-4o|chatgpt-4o|gpt-4\.1|gpt-4\.5|gpt-4-turbo|gpt-4-vision|gpt-5|o1($|-\d)|o3($|-)|o4-)/.test(id)) {
       return true;
     }
 
@@ -212,8 +211,8 @@ class ProviderModelCatalog {
       if (!apiKey) return null;
       // Same v1beta path used by sendGoogleMessage/testGoogle
       return {
-        url: `${baseUrl}/v1beta/models?pageSize=1000&key=${encodeURIComponent(apiKey)}`,
-        headers: {},
+        url: `${baseUrl}/v1beta/models?pageSize=1000`,
+        headers: manager.buildGoogleHeaders(config),
       };
     }
 
@@ -261,51 +260,39 @@ class ProviderModelCatalog {
       throw new Error('An API key and endpoint are required before models can be listed');
     }
 
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), manager.modelRefreshTimeoutMs) : null;
-
-    let response;
-    try {
-      response = await fetch(request.url, {
-        method: 'GET',
-        headers: request.headers,
-        signal: controller ? controller.signal : undefined,
-      });
-    } catch (error) {
-      if (error && error.name === 'AbortError') {
-        throw new Error(`Timed out after ${Math.round(manager.modelRefreshTimeoutMs / 1000)}s`);
-      }
-      throw error;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-
-    if (response.status === 404 || response.status === 405) {
-      const unsupported = new Error('This provider does not publish a model list endpoint');
-      unsupported.code = 'MODEL_LIST_UNSUPPORTED';
-      throw unsupported;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(
-        `HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody.slice(0, 200)}` : ''}`
-      );
-    }
-
-    const data = await response.json();
-    const models = manager.extractModelIds(providerKey, data);
-    if (models.length === 0) {
-      throw new Error('The provider returned an empty model list');
-    }
-    return includeLimits
-      ? {
-          models,
-          windows: this.extractContextWindows(providerKey, data),
-          outputLimits: this.extractContextWindows(providerKey, data, true),
-          visionCapabilities: this.extractVisionCapabilities(providerKey, data),
+    return manager.fetchWithGuards(
+      request.url,
+      { method: 'GET', headers: request.headers },
+      { timeoutMs: manager.modelRefreshTimeoutMs, signal: config.signal },
+      async response => {
+        if (response.status === 404 || response.status === 405) {
+          const unsupported = new Error('This provider does not publish a model list endpoint');
+          unsupported.code = 'MODEL_LIST_UNSUPPORTED';
+          throw unsupported;
         }
-      : models;
+
+        if (!response.ok) {
+          const errorBody = await response.text().catch(() => '');
+          throw new Error(
+            `HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody.slice(0, 200)}` : ''}`
+          );
+        }
+
+        const data = await response.json();
+        const models = manager.extractModelIds(providerKey, data);
+        if (models.length === 0) {
+          throw new Error('The provider returned an empty model list');
+        }
+        return includeLimits
+          ? {
+              models,
+              windows: this.extractContextWindows(providerKey, data),
+              outputLimits: this.extractContextWindows(providerKey, data, true),
+              visionCapabilities: this.extractVisionCapabilities(providerKey, data),
+            }
+          : models;
+      }
+    );
   }
 
   /**
@@ -333,9 +320,10 @@ class ProviderModelCatalog {
   static getProviderCredentialFingerprint(config = {}) {
     const apiKey = (config.apiKey || '').trim();
     const baseUrl = (config.baseUrl || '').trim().replace(/\/+$/, '');
-    // Only the tail of the key is kept — enough to notice a change, not enough
-    // to be a second copy of the secret in the config file.
-    return `${baseUrl}#${apiKey.length}:${apiKey.slice(-4)}`;
+    // Cache discriminator only. Never store key text, including its suffix.
+    let tag = 0;
+    for (let i = 0; i < apiKey.length; i++) tag = Math.imul(tag ^ apiKey.charCodeAt(i), 16777619);
+    return baseUrl + '#' + apiKey.length + ':' + (tag >>> 0);
   }
 
   /**
@@ -355,8 +343,13 @@ class ProviderModelCatalog {
     return config;
   }
   static getModelRefreshState(manager, providerKey) {
-    if (!manager.modelRefreshState[providerKey]) {
+    const config = manager.getProviderFormConfig(providerKey);
+    const fingerprint = manager.getProviderCredentialFingerprint(config);
+    const previous = manager.modelRefreshState[providerKey];
+    if (previous?.fingerprint !== fingerprint || !previous?.matchesKey?.(config.apiKey)) {
       manager.modelRefreshState[providerKey] = {
+        fingerprint,
+        matchesKey: key => key === config.apiKey,
         inFlight: null,
         lastAttemptAt: 0,
         lastError: null,
@@ -383,14 +376,20 @@ class ProviderModelCatalog {
     if (state.inFlight) return state.inFlight;
 
     const { silent = false, persist = true } = options;
-    const config = manager.getProviderFormConfig(providerKey);
+    const config = { ...manager.getProviderFormConfig(providerKey) };
+    const active = () => manager.getModelRefreshState(providerKey) === state;
 
     state.inFlight = (async () => {
       state.lastAttemptAt = Date.now();
       manager.setModelRefreshBusy(providerKey, true);
 
       try {
-        const { models, windows, outputLimits, visionCapabilities } = await manager.fetchProviderModels(providerKey, config, true);
+        const { models, windows, outputLimits, visionCapabilities } = await manager.fetchProviderModels(
+          providerKey,
+          config,
+          true
+        );
+        if (!active()) return { success: false, skipped: 'superseded' };
         // Order before truncating so the curated models the provider reported
         // survive the cap even when the listing endpoint is huge.
         const ordered = manager.orderFetchedModels(providerKey, models);
@@ -403,11 +402,10 @@ class ProviderModelCatalog {
         provider.modelOutputLimits = Object.fromEntries(
           provider.remoteModels.filter(id => outputLimits?.has(id)).map(id => [id, outputLimits.get(id)])
         );
-        if (visionCapabilities && visionCapabilities.size > 0) {
-          provider.modelVisionCapabilities = Object.fromEntries(
-            provider.remoteModels.filter(id => visionCapabilities.has(id)).map(id => [id, visionCapabilities.get(id)])
-          );
-        }
+
+        provider.modelVisionCapabilities = Object.fromEntries(
+          provider.remoteModels.filter(id => visionCapabilities?.has(id)).map(id => [id, visionCapabilities.get(id)])
+        );
         provider.availableModels = [...provider.remoteModels];
         provider.modelsSource = 'remote';
         provider.modelsUpdatedAt = new Date().toISOString();
@@ -419,6 +417,7 @@ class ProviderModelCatalog {
 
         manager.populateProviderModelSelect(providerKey);
         if (persist) await manager.persistProviderModelCache();
+        if (!active()) return { success: false, skipped: 'superseded' };
         if (!silent) {
           manager.showNotification(
             `${provider.name}: ${provider.remoteModels.length} model${provider.remoteModels.length === 1 ? '' : 's'} available`,
@@ -427,6 +426,7 @@ class ProviderModelCatalog {
         }
         return { success: true, models: provider.remoteModels, truncated };
       } catch (error) {
+        if (!active()) return { success: false, skipped: 'superseded' };
         state.unsupported = error && error.code === 'MODEL_LIST_UNSUPPORTED';
         state.lastError = error ? error.message : 'Unknown error';
         if (!silent) {
@@ -438,7 +438,7 @@ class ProviderModelCatalog {
         return { success: false, error: state.lastError, unsupported: state.unsupported };
       } finally {
         state.inFlight = null;
-        manager.setModelRefreshBusy(providerKey, false);
+        if (!manager.modelRefreshState[providerKey].inFlight) manager.setModelRefreshBusy(providerKey, false);
       }
     })();
 
@@ -568,7 +568,10 @@ class ProviderModelCatalog {
 
     const SAVED_CONFIGS_OPTGROUP = 'localSavedModelsOptgroup';
     const provider = manager.providers[providerKey] || {};
-    const remoteModels = Array.isArray(provider.remoteModels) ? provider.remoteModels : [];
+    const remoteModels =
+      this.matchesConfig(manager, providerKey, provider) && Array.isArray(provider.remoteModels)
+        ? provider.remoteModels
+        : [];
     const previousValue = select.value;
 
     // Restore the shipped options, then layer the refreshed list on top
@@ -704,6 +707,13 @@ class ProviderModelCatalog {
    *   defaultModel: string|null, models: Array<{id: string, label: string,
    *   shortLabel: string, source: 'builtin'|'remote'|'custom'}>}>}
    */
+  static matchesConfig(manager, key, provider) {
+    return (
+      !provider.modelsFingerprint ||
+      provider.modelsFingerprint === manager.getProviderCredentialFingerprint(manager.getProviderFormConfig(key))
+    );
+  }
+
   static getModelCatalog(manager, options = {}) {
     const includeDisabled = options.includeDisabled === true;
     const extraModels = options.extraModels || {};
@@ -731,13 +741,15 @@ class ProviderModelCatalog {
         models.push({ id, label, shortLabel: manager.shortenModelLabel(label, id), source });
       };
 
-      const listed = legacyLabels
-        ? Object.keys(legacyLabels)
-        : Array.isArray(provider.availableModels)
-          ? provider.availableModels
-          : Array.isArray(provider.remoteModels)
-            ? provider.remoteModels
-            : [];
+      const listed = !this.matchesConfig(manager, providerKey, provider)
+        ? [...labels.keys()]
+        : legacyLabels
+          ? Object.keys(legacyLabels)
+          : Array.isArray(provider.availableModels)
+            ? provider.availableModels
+            : Array.isArray(provider.remoteModels)
+              ? provider.remoteModels
+              : [];
       const listSource = provider.modelsSource === 'remote' ? 'remote' : 'builtin';
       listed.forEach(modelId => add(modelId, listSource));
 

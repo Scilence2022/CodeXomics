@@ -66,7 +66,7 @@ describe('LLMConfigManager model list auto-refresh', () => {
       expect(request.headers.Authorization).toBe('Bearer sk-test');
     });
 
-    it('uses the Google v1beta path with the key as a query parameter', () => {
+    it('uses the Google v1beta path with a header-only key', () => {
       const manager = createManager();
       const request = manager.buildModelListRequest('google', {
         apiKey: 'AIza-test',
@@ -74,7 +74,8 @@ describe('LLMConfigManager model list auto-refresh', () => {
       });
 
       expect(request.url).toContain('https://generativelanguage.googleapis.com/v1beta/models');
-      expect(request.url).toContain('key=AIza-test');
+      expect(request.url).not.toContain('AIza-test');
+      expect(request.headers['x-goog-api-key']).toBe('AIza-test');
     });
 
     it('strips trailing slashes from the base URL', () => {
@@ -662,5 +663,69 @@ describe('LLMConfigManager model list auto-refresh', () => {
       const saved = document.getElementById('localSavedModelsOptgroup');
       expect(Array.from(saved.children).map(option => option.textContent)).toEqual(['Lab server (llama4:70b)']);
     });
+  });
+});
+
+describe('provider isolation and connection proof', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+  });
+  it('rejects empty HTTP success bodies across all providers and sends only header credentials', async () => {
+    const manager = createManager();
+    const fetch = vi.fn(async () => Response.json({}));
+    vi.stubGlobal('fetch', fetch);
+    for (const key of Object.keys(manager.providers)) {
+      const result = await manager.makeTestRequest(key, {
+        baseUrl: 'https://example.invalid',
+        apiKey: 'private-fixture',
+        model: 'demo',
+      });
+      expect(result.success, key).toBe(false);
+      const [url, init] = fetch.mock.calls.at(-1);
+      expect(url).not.toContain('private-fixture');
+      expect(init.signal).toBeTruthy();
+      if (key === 'google') expect(init.headers['x-goog-api-key']).toBe('private-fixture');
+    }
+    expect(fetch).toHaveBeenCalledTimes(Object.keys(manager.providers).length);
+  });
+  it('keeps the deadline through response body consumption', async () => {
+    const manager = createManager();
+    manager.modelRefreshTimeoutMs = 5;
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      json: async () => {
+        await new Promise(resolve => setTimeout(resolve, 30));
+        return { data: [{ id: 'demo' }] };
+      },
+    }));
+    await expect(manager.fetchProviderModels('local', { baseUrl: 'https://example.invalid' })).rejects.toMatchObject({
+      name: 'TimeoutError',
+      isTimeout: true,
+    });
+  });
+  it('ignores an old refresh even when the replacement key has the same suffix', async () => {
+    const manager = createManager();
+    const provider = manager.providers.local;
+    const opts = { persist: false, silent: true };
+    Object.assign(provider, { model: 'demo', enabled: true, baseUrl: 'https://example.invalid', apiKey: 'a-tail' });
+    let release;
+    const pending = new Promise(resolve => {
+      release = resolve;
+    });
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(() => pending)
+      .mockImplementation(async () => Response.json({ data: [{ id: 'demo' }] }));
+    vi.stubGlobal('fetch', fetch);
+    const old = manager.refreshProviderModels('local', opts);
+    provider.apiKey = 'b-tail';
+    expect((await manager.refreshProviderModels('local', opts)).success).toBe(true);
+    release(Response.json({ data: [{ id: 'stale' }] }));
+    expect((await old).skipped).toBe('superseded');
+    expect(provider.remoteModels).toEqual(['demo']);
+    provider.modelVisionCapabilities = { demo: true };
+    await manager.refreshProviderModels('local', opts);
+    expect(manager.supportsVision('local', 'demo')).toBe(false);
   });
 });

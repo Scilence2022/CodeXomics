@@ -1,0 +1,39 @@
+{
+  "edit": {
+    "before": [
+      ["misc_feature", "2..5", ["left", "middle"]],
+      ["misc_feature", "15..18", "right"]
+    ],
+    "success": true,
+    "verified": true,
+    "dirty": false
+  },
+  "menu": {
+    "role": "selectall",
+    "enabled": true,
+    "programmaticClick": {
+      "focused": true,
+      "selection": [0, 0]
+    },
+    "nativeResponderAction": {
+      "focused": true,
+      "selection": [0, 5]
+    },
+    "directSelectAll": {
+      "focused": true,
+      "selection": [0, 5]
+    }
+  },
+  "backupMatches": true,
+  "original": [
+    ["misc_feature", "2..5", "left"],
+    ["5'UTR", "8..12", "middle"],
+    ["misc_feature", "15..18", "right"]
+  ],
+  "reopened": [
+    ["misc_feature", "2..5", ["left", "middle"]],
+    ["misc_feature", "15..18", "right"]
+  ],
+  "lengths": [25, 24],
+  "originalCommentRetained": false
+}

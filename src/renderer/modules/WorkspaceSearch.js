@@ -75,11 +75,13 @@ function fuseSearchResults(groups) {
     }
     match.origins.push(origin);
     match.ranks.set(source, Math.min(rank, match.ranks.get(source) ?? Infinity));
+    if (source === 'semantic') match.relatedPassage = { ...row, source, url };
     const best = match.best;
     if (
       !best ||
-      quality(row) > quality(best) ||
-      (quality(row) === quality(best) && row.text.length > best.text.length)
+      (row.matchField === 'body' && best.matchField !== 'body') ||
+      (best.matchField !== 'body' && quality(row) > quality(best)) ||
+      (best.matchField !== 'body' && quality(row) === quality(best) && row.text.length > best.text.length)
     ) {
       match.best = { ...row, source, url };
     }
@@ -90,6 +92,9 @@ function fuseSearchResults(groups) {
       const score = [...c.ranks.values()].reduce((sum, i) => sum + 1 / (60 + i), 0);
       const hit = { ...c.best, key, origins: c.origins, identityConflict: c.conflict };
       for (const field of identityFields) if (!hit[field] && c.identifiers[field]) hit[field] = c.identifiers[field];
+      if (hit.matchField === 'body' && c.relatedPassage && hit.text !== c.relatedPassage.text) {
+        hit.relatedPassage = { ...c.relatedPassage, key, origins: c.origins };
+      }
       return { score, hit };
     })
     .sort((a, b) => b.score - a.score)
@@ -155,6 +160,18 @@ class SearchSession {
     if (p.ref && !ref) return { success: false, error: 'Unknown reference' };
     if (ref && p.filePage !== undefined) return { success: false, error: 'Supply a query for file pagination.' };
     if (ref && !p.fullText && !p.related) {
+      if (ref.fileRevision && ['files', 'semantic'].includes(ref.source)) {
+        const valid = await this.owner.host.ipc
+          .invoke('workspace-search:run', {
+            turnId,
+            checkFile: { id: ref.id, revision: ref.fileRevision },
+          })
+          .catch(() => false);
+        signal.throwIfAborted();
+        if (!valid || this.projectId !== this.chat.getBoundProjectId()) {
+          return { success: false, error: 'File or access changed. Search again.' };
+        }
+      }
       if (offset < ref.text.length) this.inspected.add(p.ref);
       return {
         success: true,
@@ -219,23 +236,42 @@ class SearchSession {
       if (ranked.length && (!ref || p.related)) this.matchedQueries.add(query.toLowerCase());
       if (!ranked.length && Object.keys(groups).length) this.gaps.add('Search returned no matches');
       for (const issue of issues) this.gaps.add(issue);
-      const results = ranked.slice(0, 10).map(hit => {
+      const register = hit => {
         const id =
           [...this.refs].find(
             ([, v]) =>
               v.key === hit.key &&
+              v.fileRevision === hit.fileRevision &&
               v.kind === hit.kind &&
               v.offset === hit.offset &&
               v.page === hit.page &&
+              v.pageStart === hit.pageStart &&
               v.text === hit.text
           )?.[0] || 'S' + (this.refs.size + 1);
         if (!this.refs.has(id)) this.refs.set(id, hit);
+        return id;
+      };
+      const results = ranked.slice(0, 10).map(({ relatedPassage, ...hit }) => {
+        const id = register(hit);
+        const alternative = relatedPassage
+          ? { relatedRef: register(relatedPassage), relatedPage: relatedPassage.page }
+          : {};
+        const limit = ref && !p.related ? 4000 : 650;
+        let start =
+          hit.matchField === 'body'
+            ? Math.max(0, Math.min(hit.text.length - limit, Math.floor((hit.matchStart + hit.matchEnd - limit) / 2)))
+            : 0;
+        if (/^[\uDC00-\uDFFF]$/.test(hit.text[start])) start--;
+        let end = start + limit;
+        if (/^[\uD800-\uDBFF]$/.test(hit.text[end - 1])) end--;
         if (ref && p.fullText && hit.text) this.inspected.add(id);
-        const { key, ...record } = hit;
+        const { key, fileRevision, ...record } = hit;
         return {
           ...record,
           ref: id,
-          text: hit.text.slice(0, ref && !p.related ? 4000 : 650),
+          ...alternative,
+          text: hit.text.slice(start, end),
+          ...(hit.matchField ? { excerptStart: start } : {}),
           truncated: Boolean(hit.text.length > (ref && !p.related ? 4000 : 650) || hit.hasMore),
         };
       });

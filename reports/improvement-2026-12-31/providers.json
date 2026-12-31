@@ -1,0 +1,92 @@
+{
+  "paths": {
+    "providers": [
+      "openai",
+      "google",
+      "deepseek",
+      "siliconflow",
+      "openrouter",
+      "minimax",
+      "minimax_cn",
+      "zhongkeyu",
+      "moonshot",
+      "glm",
+      "qwen",
+      "xai",
+      "mistral",
+      "groq",
+      "together",
+      "doubao",
+      "fireworks",
+      "perplexity",
+      "nvidia",
+      "local"
+    ],
+    "normalReplies": 20,
+    "chatWithSignal": 20,
+    "connectionTestWithSignal": 0,
+    "connectionTestAcceptsEmptyObject200": 20,
+    "google": {
+      "id": "google",
+      "ok": true,
+      "chat": {
+        "signal": true,
+        "keyParam": false,
+        "googleHeader": true
+      },
+      "test": {
+        "signal": false,
+        "keyParam": true,
+        "googleHeader": false
+      },
+      "acceptsEmpty": true,
+      "googleList": {
+        "keyParam": true,
+        "googleHeader": false
+      },
+      "simple": {
+        "signal": false,
+        "keyParam": true,
+        "googleHeader": false
+      }
+    }
+  },
+  "delayedBody": {
+    "timeoutMs": 10,
+    "bodyDelayMs": 60,
+    "aborted": false,
+    "outcome": ["demo"]
+  },
+  "overlappingRefresh": {
+    "calls": ["a.invalid"],
+    "reported": [["model-a"], ["model-a"]],
+    "active": "b.invalid",
+    "stale": true,
+    "passive": {
+      "success": false,
+      "skipped": "recently-attempted"
+    },
+    "visible": ["model-a"],
+    "contextForA": null
+  },
+  "capabilityChange": {
+    "answers": [
+      {
+        "host": "a",
+        "advertised": ["image", "text"],
+        "acceptsImage": true
+      },
+      {
+        "host": "b",
+        "advertised": null,
+        "acceptsImage": true
+      },
+      {
+        "host": "b",
+        "advertised": ["text"],
+        "acceptsImage": false
+      }
+    ],
+    "freshBWithoutMetadata": false
+  }
+}

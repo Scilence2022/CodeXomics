@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const REPO_ROOT = process.cwd();
 
 function loadViaWindow(relativePath) {
-  const mockWindow = {};
+  const mockWindow = { genomeFileFormats: require('../../src/shared/genome-file-formats') };
   const code = fs.readFileSync(path.join(REPO_ROOT, relativePath), 'utf8');
   new Function('window', code)(mockWindow);
   return mockWindow;
@@ -158,8 +158,15 @@ describe('ChatManager benchmark tool execution fixes', () => {
 
   it('initializes domain tools on the isolated automation instance', async () => {
     const manager = Object.create(ChatManager.prototype);
-    for (const method of ['updateSettingsFromManager', 'loadAgentSystemSettings', 'initializeSmartExecutor',
-      'initializeToolExecutionTracker', 'initializeMultiAgentSystem']) manager[method] = vi.fn();
+    for (const method of [
+      'updateSettingsFromManager',
+      'loadAgentSystemSettings',
+      'initializeSmartExecutor',
+      'initializeToolExecutionTracker',
+      'initializeMultiAgentSystem',
+    ]) {
+      manager[method] = vi.fn();
+    }
     const original = window.MicrobeFns;
     try {
       window.MicrobeFns = require('../../src/renderer/modules/MicrobeGenomicsFunctions');
