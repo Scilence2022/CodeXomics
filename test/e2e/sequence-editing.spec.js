@@ -125,7 +125,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     expect(await fs.readFile(fixture, 'utf8')).toBe('>fixture\nACGT\n');
   } finally {
     await app?.close();
-    await fs.rm(profile, { recursive: true, force: true });
+    await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -203,8 +203,8 @@ test('edits invalidate every view and .fas overwrites preserve all headers and r
     expect(await fs.readFile(file, 'utf8')).toBe(input.replace('TTT', 'CTTT'));
     expect(await fs.readFile(file + '.bak', 'utf8')).toBe(input);
   } finally {
-    if (app) await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-    await fs.rm(profile, { recursive: true, force: true });
+    await app?.close();
+    await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -263,6 +263,6 @@ test('GenBank overwrite preserves unrelated records and qualifiers on disk', asy
     expect(parsed.annotations.EDITED[2]).toMatchObject({ type: 'D-loop', qualifiers: { note: 'middle' } });
   } finally {
     await app?.close();
-    await fs.rm(profile, { recursive: true, force: true });
+    await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
