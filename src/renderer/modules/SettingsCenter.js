@@ -1162,7 +1162,6 @@ class SettingsCenter {
     const bindSplitterDrag =
       window.genomeBrowser?.uiManager?.bindSplitterDrag?.bind(window.genomeBrowser.uiManager) ||
       (typeof window !== 'undefined' && window.UIManager?.bindSplitterDrag) ||
-      (typeof UIManager !== 'undefined' && UIManager.bindSplitterDrag) ||
       (typeof require === 'function' ? require('./UIManager').bindSplitterDrag : null);
 
     if (typeof bindSplitterDrag === 'function') {

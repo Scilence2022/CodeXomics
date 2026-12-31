@@ -155,6 +155,10 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
   grid-template-columns: var(--settings-sidebar-width, 232px) auto minmax(0, 1fr);
 }
 
+#settingsCenterSplitter {
+  order: 0;
+}
+
 /* ---------------------------------------------------------------- Sidebar */
 
 .settings-center-sidebar {
