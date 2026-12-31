@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <script>
       if (new URLSearchParams(window.location.search).has('settingsDocument')) {
         document.documentElement.classList.add('settings-document');
@@ -64,6 +64,7 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="css/themes/style-accents.css" />
     <link rel="stylesheet" href="css/themes/macos.css" />
+    <link rel="stylesheet" href="css/themes/macos-dark.css" />
     <link rel="stylesheet" href="css/themes/glacier.css" />
     <link rel="stylesheet" href="css/restriction-enzyme-browser.css" />
     <link rel="stylesheet" href="css/dna-marker-browser.css" />
@@ -6848,6 +6849,17 @@ Supported formats:
                         <span class="style-preset-name" data-i18n="settings:appearance.macos">macOS Light</span>
                         <span class="style-preset-desc" data-i18n="settings:appearance.macosDescription"
                           >White surfaces, soft gray borders, and a blue accent</span
+                        >
+                      </span>
+                    </button>
+                    <button type="button" class="style-preset-card" data-style="macos-dark" aria-pressed="false">
+                      <span class="style-preview-swatch macos-dark-swatch">
+                        <i class="fas fa-moon"></i>
+                      </span>
+                      <span class="style-preset-info">
+                        <span class="style-preset-name" data-i18n="settings:appearance.macosDark">macOS Dark</span>
+                        <span class="style-preset-desc" data-i18n="settings:appearance.macosDarkDescription"
+                          >Charcoal surfaces, soft gray text, and a blue accent</span
                         >
                       </span>
                     </button>

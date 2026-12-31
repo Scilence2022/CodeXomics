@@ -143,6 +143,8 @@
     "pastelDescription": "淡雅的薰衣草紫与玫瑰色",
     "macos": "macOS 浅色",
     "macosDescription": "白色界面、浅灰边框和蓝色强调色",
+    "macosDark": "macOS 深色",
+    "macosDarkDescription": "炭灰色界面、浅灰文字和蓝色强调色",
     "amyDescription": "明亮柔和的粉蓝色调",
     "red": "红色",
     "redDescription": "深红强调色搭配暖色浅底",

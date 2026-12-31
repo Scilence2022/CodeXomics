@@ -1,4 +1,4 @@
-/** Shared light-mode presets for the genome renderer and standalone windows. */
+/** Shared appearance presets for the genome renderer and standalone windows. */
 class ThemeManager {
   static DEFAULT_STYLE = 'midnight';
   static STYLE_HINT_KEY = '_uiStyleHint';
@@ -599,6 +599,46 @@ class ThemeManager {
         '--selection-bg': 'var(--primary-color)',
       },
     },
+    'macos-dark': {
+      name: 'macOS Dark',
+      description: 'Charcoal surfaces, soft gray text, and a blue accent',
+      icon: 'fa-moon',
+      colorScheme: 'dark',
+      variables: {
+        '--primary-color': '#75baff',
+        '--button-primary-bg': '#0968ce',
+        '--primary-hover': '#a4d2ff',
+        '--primary-rgb': '117, 186, 255',
+        '--secondary-color': '#c5c5cc',
+        '--bg-primary': '#1c1c1e',
+        '--bg-secondary': '#252527',
+        '--bg-tertiary': '#323235',
+        '--text-primary': '#f5f5f7',
+        '--text-secondary': '#c5c5cc',
+        '--text-muted': '#a4a4ad',
+        '--border-color': '#454549',
+        '--border-hover': '#68686e',
+        '--chrome-text': 'var(--text-primary)',
+        '--chrome-border': 'var(--border-color)',
+        '--chrome-control': 'var(--bg-tertiary)',
+        '--chrome-control-hover': 'var(--border-color)',
+        '--header-gradient': 'linear-gradient(180deg, #353538 0%, #2c2c2e 100%)',
+        '--welcome-gradient': 'linear-gradient(180deg, #222225 0%, #1c1c1e 100%)',
+        '--modal-header-gradient': 'var(--bg-secondary)',
+        '--accent-indigo': 'var(--primary-color)',
+        '--accent-purple': 'var(--text-secondary)',
+        '--accent-violet': 'var(--primary-hover)',
+        '--chat-user-bg': 'var(--button-primary-bg)',
+        '--chat-ai-border': 'var(--primary-color)',
+        '--chat-tab-active': 'var(--primary-color)',
+        '--chat-send-bg': 'var(--button-primary-bg)',
+        '--btn-gradient': 'var(--button-primary-bg)',
+        '--btn-gradient-hover': '#075ab5',
+        '--focus-ring': 'rgba(var(--primary-rgb), 0.32)',
+        '--focus-ring-intense': 'rgba(var(--primary-rgb), 0.8)',
+        '--selection-bg': 'var(--button-primary-bg)',
+      },
+    },
   };
 
   constructor(configManager, ipc = ThemeManager.getIpc()) {
@@ -689,6 +729,10 @@ class ThemeManager {
     return this.pluginPresets.get(uiStyle) || null;
   }
 
+  static getColorScheme(uiStyle) {
+    return this.getPreset(uiStyle)?.colorScheme || 'light';
+  }
+
   static normalize(appearance) {
     const uiStyle = appearance?.uiStyle;
     const accentColor = appearance?.accentColor;
@@ -763,10 +807,13 @@ class ThemeManager {
       (root.dataset.uiStyle ? `style-${root.dataset.uiStyle.replace(/[^a-z0-9_-]/gi, '-')}` : null);
     if (previousStyleClass) doc.body?.classList.remove(previousStyleClass);
     const nextStyleClass = `style-${uiStyle.replace(/[^a-z0-9_-]/gi, '-')}`;
-    doc.body?.classList.add(nextStyleClass, 'theme-light');
+    const colorScheme = this.getColorScheme(uiStyle);
+    doc.body?.classList.remove('theme-light', 'theme-dark');
+    doc.body?.classList.add(nextStyleClass, `theme-${colorScheme}`);
     root.dataset.uiStyle = uiStyle;
     root.dataset.uiStyleClass = nextStyleClass;
-    root.dataset.theme = 'light';
+    root.dataset.theme = colorScheme;
+    root.style.colorScheme = colorScheme;
     const isPlugin = this.isValidPluginStyleId(uiStyle);
     root.dataset.uiThemeSource = isPlugin ? 'plugin' : 'builtin';
 

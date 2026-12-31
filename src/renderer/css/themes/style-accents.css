@@ -318,11 +318,11 @@
 }
 
 [data-ui-style] :is(.header, .welcome-screen, .welcome-message, .chat-actions) button:focus-visible {
-  outline: 2px solid var(--button-primary-bg);
+  outline: 2px solid light-dark(var(--button-primary-bg), var(--primary-color));
   outline-offset: 2px;
 }
 
-[data-ui-style]:not([data-ui-style='macos']) .header #blastBtn {
+[data-ui-style]:not([data-ui-style|='macos']) .header #blastBtn {
   background: var(--button-toolbar-bg) !important;
   border-color: var(--chrome-border) !important;
   color: var(--chrome-text);
@@ -330,7 +330,7 @@
   transform: none;
 }
 
-[data-ui-style]:not([data-ui-style='macos']) .header #blastBtn:hover {
+[data-ui-style]:not([data-ui-style|='macos']) .header #blastBtn:hover {
   background: var(--button-toolbar-hover) !important;
 }
 
@@ -383,8 +383,8 @@
   text-align: center;
 }
 
-[data-ui-style]:not([data-ui-style='macos']) .welcome-screen .welcome-buttons .btn-primary,
-[data-ui-style]:not([data-ui-style='macos']) .welcome-screen .welcome-buttons .btn-secondary:hover {
+[data-ui-style]:not([data-ui-style|='macos']) .welcome-screen .welcome-buttons .btn-primary,
+[data-ui-style]:not([data-ui-style|='macos']) .welcome-screen .welcome-buttons .btn-secondary:hover {
   background: var(--button-primary-bg) !important;
   border-color: transparent !important;
 }
@@ -439,7 +439,7 @@
 #clearRecentGenomes,
 #recentGenomeList i {
   font-size: 12px;
-  color: var(--button-primary-bg);
+  color: light-dark(var(--button-primary-bg), var(--primary-color));
 }
 
 #recentGenomeList button {
@@ -464,7 +464,7 @@
 
 [data-ui-style] .welcome-hero-icon,
 [data-ui-style] .welcome-card-icon {
-  color: var(--button-primary-bg);
+  color: light-dark(var(--button-primary-bg), var(--primary-color));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -552,7 +552,7 @@
 }
 
 [data-ui-style] .header-center :is(.search-btn, .goto-btn) {
-  color: var(--button-primary-bg);
+  color: light-dark(var(--button-primary-bg), var(--primary-color));
   height: calc(var(--header-control-height) - 6px);
   min-width: 26px;
   margin-inline-end: 3px;
@@ -633,7 +633,7 @@
 [data-ui-style] .welcome-card .welcome-card-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--button-primary-bg);
+  color: light-dark(var(--button-primary-bg), var(--primary-color));
 }
 
 [data-ui-style] .welcome-card-examples {
@@ -659,7 +659,7 @@
 [data-ui-style] .welcome-card .welcome-example-btn:is(:hover, :focus-visible) {
   background: rgba(var(--primary-rgb), 0.08);
   border-color: rgba(var(--primary-rgb), 0.34);
-  color: var(--button-primary-bg);
+  color: light-dark(var(--button-primary-bg), var(--primary-color));
   transform: none;
   box-shadow: none;
 }
@@ -674,7 +674,7 @@
 }
 
 [data-ui-style] .welcome-tip em {
-  color: var(--button-primary-bg);
+  color: light-dark(var(--button-primary-bg), var(--primary-color));
   font-style: normal;
   font-weight: 500;
 }
@@ -703,32 +703,32 @@
   padding-inline: 0;
 }
 
-[data-ui-style]:not([data-ui-style='macos']) .header:not(.collapsed) {
+[data-ui-style]:not([data-ui-style|='macos']) .header:not(.collapsed) {
   padding-block: 9px;
   box-shadow: none;
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen {
+[data-ui-style]:not([data-ui-style|='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen {
   background: linear-gradient(160deg, var(--bg-primary), var(--control-selected)) !important;
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen .welcome-drop-zone {
+[data-ui-style]:not([data-ui-style|='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen .welcome-drop-zone {
   background: var(--bg-primary);
   color: var(--text-primary) !important;
   text-shadow: none;
   border: 1px dashed color-mix(in srgb, var(--primary-color) 48%, var(--border-color));
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen .welcome-drop-zone i {
-  color: var(--button-primary-bg);
+[data-ui-style]:not([data-ui-style|='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen .welcome-drop-zone i {
+  color: light-dark(var(--button-primary-bg), var(--primary-color));
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen .welcome-drop-zone.dragover {
+[data-ui-style]:not([data-ui-style|='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin']) .welcome-screen .welcome-drop-zone.dragover {
   background: var(--control-selected);
   border: 1px solid var(--primary-color);
 }
 
-[data-ui-style]:not([data-ui-style='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin'])
+[data-ui-style]:not([data-ui-style|='macos'], [data-ui-style='midnight'], [data-ui-style='glacier'], [data-ui-theme-source='plugin'])
   .welcome-screen
   :is(.welcome-drop-zone small, .welcome-or-hint) {
   color: var(--text-secondary) !important;
@@ -792,7 +792,7 @@
   color: #72dcf0;
 }
 
-[data-ui-style]:not([data-ui-style='macos']) .welcome-screen .welcome-buttons .btn-secondary:hover {
+[data-ui-style]:not([data-ui-style|='macos']) .welcome-screen .welcome-buttons .btn-secondary:hover {
   color: white;
 }
 
@@ -801,10 +801,10 @@
 }
 
 [data-ui-style] .welcome-tip i {
-  color: var(--button-primary-bg);
+  color: light-dark(var(--button-primary-bg), var(--primary-color));
 }
 
-[data-ui-style]:not([data-ui-style='macos']) .header button:focus-visible {
+[data-ui-style]:not([data-ui-style|='macos']) .header button:focus-visible {
   outline-color: #fff;
 }
 

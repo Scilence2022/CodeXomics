@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-31T02:12:21.700Z",
-  "registryHash": "9824fd9d6ea2db728035fe6ed8e78e717700b4d88d517002d7f2f3baf952936d",
+  "generatedAt": "2026-12-31T03:42:33.794Z",
+  "registryHash": "1196b1f00749864b91132d9f66d639456c26ac94e0aeef4f16bdee60693446fe",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -32056,7 +32056,7 @@
     {
       "name": "switch_ui_style",
       "version": "1.0.0",
-      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 10 light-mode preset styles.",
+      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Choose macos-dark for dark mode.",
       "category": "system",
       "keywords": [
         "ui style",
@@ -32065,6 +32065,10 @@
         "appearance",
         "light mode",
         "macos light",
+        "macos dark",
+        "dark mode",
+        "深色模式",
+        "深色主题",
         "glacier theme",
         "冰川主题",
         "color scheme",
@@ -32090,7 +32094,7 @@
         "properties": {
           "style_name": {
             "type": "string",
-            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'glacier' (classic navy-to-cyan gradient, ice-white panels), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent).",
+            "description": "The UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'glacier' (classic navy-to-cyan gradient, ice-white panels), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent), 'macos-dark' (macOS Dark - charcoal with a blue accent).",
             "enum": [
               "default",
               "professional",
@@ -32101,7 +32105,8 @@
               "pastel",
               "amy",
               "red",
-              "macos"
+              "macos",
+              "macos-dark"
             ],
             "examples": [
               "default",
@@ -32164,7 +32169,8 @@
           "style",
           "theme",
           "appearance",
-          "light mode"
+          "light mode",
+          "dark mode"
         ],
         "complexity": "simple",
         "usage_pattern": "moderate"
@@ -32178,7 +32184,7 @@
         "success": "boolean - Whether the style switch was performed successfully",
         "message": "string - Status message describing what happened",
         "style_name": "string - The style preset that was applied",
-        "dark_mode": "boolean - Always false; the UI style system is light-only",
+        "dark_mode": "boolean - Whether the selected preset uses a dark color scheme",
         "available_styles": "array - List of available style preset names (returned when style_name is invalid)"
       },
       "source": "app_registry",
@@ -66491,7 +66497,7 @@
     "switch_ui_style": {
       "name": "switch_ui_style",
       "version": "1.0.0",
-      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 10 light-mode preset styles.",
+      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Choose macos-dark for dark mode.",
       "category": "system",
       "keywords": [
         "ui style",
@@ -66500,6 +66506,10 @@
         "appearance",
         "light mode",
         "macos light",
+        "macos dark",
+        "dark mode",
+        "深色模式",
+        "深色主题",
         "glacier theme",
         "冰川主题",
         "color scheme",
@@ -66525,7 +66535,7 @@
         "properties": {
           "style_name": {
             "type": "string",
-            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'glacier' (classic navy-to-cyan gradient, ice-white panels), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent).",
+            "description": "The UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'glacier' (classic navy-to-cyan gradient, ice-white panels), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent), 'macos-dark' (macOS Dark - charcoal with a blue accent).",
             "enum": [
               "default",
               "professional",
@@ -66536,7 +66546,8 @@
               "pastel",
               "amy",
               "red",
-              "macos"
+              "macos",
+              "macos-dark"
             ],
             "examples": [
               "default",
@@ -66599,7 +66610,8 @@
           "style",
           "theme",
           "appearance",
-          "light mode"
+          "light mode",
+          "dark mode"
         ],
         "complexity": "simple",
         "usage_pattern": "moderate"
@@ -66613,7 +66625,7 @@
         "success": "boolean - Whether the style switch was performed successfully",
         "message": "string - Status message describing what happened",
         "style_name": "string - The style preset that was applied",
-        "dark_mode": "boolean - Always false; the UI style system is light-only",
+        "dark_mode": "boolean - Whether the selected preset uses a dark color scheme",
         "available_styles": "array - List of available style preset names (returned when style_name is invalid)"
       },
       "source": "app_registry",

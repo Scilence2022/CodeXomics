@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemeManager from '../../src/renderer/modules/ThemeManager.js';
+import ChatWindowCommands from '../../src/renderer/modules/chat/services/ChatWindowCommands.js';
 import GeneralSettingsManager from '../../src/renderer/modules/GeneralSettingsManager.js';
 
 describe('ThemeManager', () => {
@@ -22,8 +23,13 @@ describe('ThemeManager', () => {
       ThemeManager.applyToDocument(document, appearance);
       ThemeManager.applyToDocument(child, appearance);
       expect(root.dataset.uiStyle).toBe(uiStyle);
-      expect(root.dataset.theme).toBe('light');
-      expect([...document.body.classList]).toEqual(expect.arrayContaining([`style-${uiStyle}`, 'theme-light']));
+      const scheme = uiStyle === 'macos-dark' ? 'dark' : 'light';
+      for (const doc of [document, child]) {
+        expect(doc.documentElement.dataset.theme).toBe(scheme);
+        expect(doc.documentElement.style.colorScheme).toBe(scheme);
+        expect(doc.body.classList.contains(`style-${uiStyle}`)).toBe(true);
+        expect([...doc.body.classList].filter(name => name.startsWith('theme-'))).toEqual([`theme-${scheme}`]);
+      }
       expect([...document.body.classList].filter(name => name.startsWith('style-'))).toHaveLength(1);
       for (const variable of variables) {
         expect(root.style.getPropertyValue(variable)).toBe(preset.variables[variable]);
@@ -31,6 +37,37 @@ describe('ThemeManager', () => {
       }
     }
     expect(ThemeManager.stylePresets.macos.variables['--bg-primary']).toBe('#ffffff');
+  });
+
+  it('places macOS Dark immediately after Light and restores the light scheme on switching back', async () => {
+    const page = new DOMParser().parseFromString(readFileSync('src/renderer/index.html', 'utf8'), 'text/html');
+    const light = page.querySelector('.style-preset-card[data-style="macos"]');
+    expect(light.nextElementSibling.dataset.style).toBe('macos-dark');
+    const manager = new ThemeManager(null, null);
+    await manager.switchStyle('macos-dark');
+    expect(ThemeManager.readHint()).toEqual({ uiStyle: 'macos-dark', accentColor: null });
+    expect(new ThemeManager(null, null).getCurrentStyle()).toBe('macos-dark');
+    expect(root.style.getPropertyValue('--bg-primary')).toBe('#1c1c1e');
+    await manager.switchStyle('macos');
+    expect(root.style.getPropertyValue('--bg-primary')).toBe('#ffffff');
+    expect(root.style.colorScheme).toBe('light');
+    expect(document.body.classList.contains('theme-dark')).toBe(false);
+    expect(document.body.classList.contains('style-macos-dark')).toBe(false);
+  });
+
+  it('reports the selected color scheme when ChatBox switches or queries the style', async () => {
+    vi.stubGlobal('themeManager', new ThemeManager(null, null));
+    try {
+      const dark = { style_name: 'macos-dark', dark_mode: true, success: true };
+      expect(await ChatWindowCommands.switchUiStyle({ style_name: 'macos-dark' })).toMatchObject(dark);
+      expect(await ChatWindowCommands.switchUiStyle()).toMatchObject(dark);
+      expect(await ChatWindowCommands.switchUiStyle({ style_name: 'macos' })).toMatchObject({
+        style_name: 'macos',
+        dark_mode: false,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('offers Glacier separately from Midnight and restores the default chrome when switching back', async () => {

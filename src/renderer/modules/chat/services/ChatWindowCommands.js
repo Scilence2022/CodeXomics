@@ -1199,12 +1199,8 @@ class ChatWindowCommands {
     return await actions.run(parameters);
   }
 
-  /**
-   * Switch UI style / theme
-   * Changes the application's visual style preset. Color scheme is always light.
-   */
-  static async switchUiStyle(parameters = {}) {
-    const { style_name: styleName, dark_mode: darkMode } = parameters;
+  /** Switch presets or report the active style and its color scheme. */
+  static async switchUiStyle({ style_name: styleName } = {}) {
     const themeManager = window.themeManager;
 
     if (!themeManager) {
@@ -1215,10 +1211,8 @@ class ChatWindowCommands {
     }
 
     const availableStyles = themeManager.getAvailableStyles().map(s => s.id);
-    const results = [];
 
     try {
-      // Apply style preset if specified
       if (styleName) {
         if (!availableStyles.includes(styleName)) {
           return {
@@ -1229,30 +1223,18 @@ class ChatWindowCommands {
           };
         }
         await themeManager.switchStyle(styleName);
-        results.push(`Style switched to '${styleName}'`);
       }
 
-      if (darkMode) {
-        results.push('Color scheme kept in light mode');
-      }
-
-      // If neither specified, just return current state
-      if (!styleName && !darkMode) {
-        const currentStyle = themeManager.getCurrentStyle();
-        return {
-          success: true,
-          message: `Current UI style: '${currentStyle}' (light mode)`,
-          style_name: currentStyle,
-          dark_mode: false,
-          available_styles: availableStyles,
-        };
-      }
-
+      const currentStyle = styleName || themeManager.getCurrentStyle();
+      const scheme = window.ThemeManager.getColorScheme(currentStyle);
       return {
         success: true,
-        message: results.join('. ') || 'UI style updated',
-        style_name: themeManager.getCurrentStyle(),
-        dark_mode: false,
+        message: styleName
+          ? `Style switched to '${currentStyle}'`
+          : `Current UI style: '${currentStyle}' (${scheme} mode)`,
+        style_name: currentStyle,
+        dark_mode: scheme === 'dark',
+        ...(!styleName && { available_styles: availableStyles }),
       };
     } catch (error) {
       console.error(`[ChatManager] switchUiStyle error:`, error);
