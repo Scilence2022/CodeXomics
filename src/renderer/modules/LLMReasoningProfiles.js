@@ -107,6 +107,28 @@ class LLMReasoningProfiles {
    * endpoints, non-reasoning models).
    * @returns {{provider: string, style: string, levels: string[], note: string, [key: string]: any}|null}
    */
+  static getGlmProfile(providerKey, model) {
+    const id = String(model || '').toLowerCase();
+    if (!/^glm-(4\.[5-9]|[5-9])/.test(id)) return null;
+    return {
+      provider: providerKey,
+      style: 'glm',
+      levels: ['off', ...THINKING_LEVELS],
+      note: 'Off turns thinking off; low, medium and high enable GLM thinking mode.',
+    };
+  }
+
+  static getQwenProfile(providerKey, model) {
+    const id = String(model || '').toLowerCase();
+    if (!/^qwen3/.test(id) || /(coder|vl|embedding|reranker)/.test(id)) return null;
+    return {
+      provider: providerKey,
+      style: 'siliconflow',
+      levels: ['off', ...THINKING_LEVELS],
+      note: '',
+    };
+  }
+
   static getProfile(providerKey, model) {
     switch (providerKey) {
       case 'google': {
@@ -138,6 +160,10 @@ class LLMReasoningProfiles {
         };
       case 'deepseek':
         return LLMReasoningProfiles.getDeepSeekProfile(providerKey, model);
+      case 'glm':
+        return LLMReasoningProfiles.getGlmProfile(providerKey, model);
+      case 'qwen':
+        return LLMReasoningProfiles.getQwenProfile(providerKey, model);
       case 'siliconflow':
         if (!LLMReasoningProfiles.isSiliconFlowHybridModel(model)) return null;
         return {
@@ -209,6 +235,9 @@ class LLMReasoningProfiles {
       case 'deepseek':
         payload.thinking = { type: thinking ? 'enabled' : 'disabled' };
         if (thinking) payload.reasoning_effort = resolved;
+        break;
+      case 'glm':
+        payload.thinking = { type: thinking ? 'enabled' : 'disabled' };
         break;
       case 'siliconflow':
         payload.enable_thinking = thinking;

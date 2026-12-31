@@ -15,7 +15,7 @@ class ProviderModelCatalog {
     if (providerKey === 'local') return null;
     const id = model
       .toLowerCase()
-      .replace(/^(deepseek(-ai)?|openai|google)\//, '')
+      .replace(/^(deepseek(-ai)?|openai|google|moonshotai|z-ai|zai-org|qwen|x-ai|mistralai|meta-llama|meta)\//, '')
       .replace(/:free$/, '');
     // https://api-docs.deepseek.com/quick_start/pricing
     // https://developers.openai.com/api/docs/models/gpt-5.5
@@ -27,6 +27,23 @@ class ProviderModelCatalog {
     if (/^gemini-(3\.5-flash|3\.1-(pro|flash-lite))(-preview)?$/.test(id)) tokens = 1048576;
     if (/^minimax-m2\.7(-highspeed)?$/.test(id)) tokens = 204800;
     if (/^minimax-m2\.5(-highspeed)?$/.test(id)) tokens = 196608;
+    if (/^kimi-k2/.test(id)) tokens = 262144;
+    if (/^moonshot-v1-128k/.test(id)) tokens = 131072;
+    if (/^moonshot-v1-32k/.test(id)) tokens = 32768;
+    if (/^moonshot-v1-8k/.test(id)) tokens = 8192;
+    if (/^glm-(5|4\.[67])/.test(id)) tokens = 200000;
+    if (/^glm-(4\.5|4-(plus|flash))/.test(id)) tokens = 131072;
+    if (/^qwen(3\.5-plus|(-turbo))$/.test(id)) tokens = 1000000;
+    if (/^(qwen(3-max|3-coder-plus|-plus|-max)|qwq-plus)$/.test(id)) tokens = 131072;
+    if (/^grok-4/.test(id)) tokens = 256000;
+    if (/^grok-3/.test(id)) tokens = 131072;
+    if (/^codestral/.test(id)) tokens = 256000;
+    if (/^(mistral-(large|medium|small)|pixtral-large|magistral)/.test(id)) tokens = 128000;
+    if (/^doubao-(seed-1-6|1-5-pro-256k)/.test(id)) tokens = 256000;
+    if (/^doubao-1-5-thinking-pro/.test(id)) tokens = 128000;
+    if (/^doubao-1-5-(pro|vision-pro)-32k/.test(id)) tokens = 32768;
+    if (/^sonar-pro$/.test(id)) tokens = 200000;
+    if (/^sonar(-reasoning-pro|-deep-research)?$/.test(id) && !tokens) tokens = 128000;
     return tokens ? { tokens, source: 'model specification' } : null;
   }
 
@@ -145,7 +162,7 @@ class ProviderModelCatalog {
 
     // Known open-weight & third-party vision / multimodal families.
     if (
-      /(^|[-_])(vl|vision|pixtral|llava|internvl|minicpm-v|cogvlm|glm-4(\.\d+)?v|step-1v|kimi-k2\.5|qwen2(\.5)?-vl|qwen3-vl|qwen3\.5|llama-4|gemma-3|mistral-small-3\.1|molmo|paligemma|phi-3\.5-vision|phi-4-multimodal)($|[-_.\d])/.test(
+      /(^|[-_])(vl|vision|pixtral|llava|internvl|minicpm-v|cogvlm|glm-4(\.\d+)?v|step-1v|kimi-k2\.5|qwen2(\.5)?-vl|qwen3-vl|qwen3\.5|qwen-vl|grok-4|grok-2-vision|doubao-seed-1-6|llama-4|gemma-3|mistral-small-3\.1|molmo|paligemma|phi-3\.5-vision|phi-4-multimodal)($|[-_.\d])/.test(
         id
       )
     ) {

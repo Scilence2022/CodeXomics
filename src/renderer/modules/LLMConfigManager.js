@@ -25,6 +25,8 @@ const MAX_LLM_TEMPERATURE = 2;
 const PROVIDER_MAX_TEMPERATURE = {
   minimax: 1,
   minimax_cn: 1,
+  moonshot: 1,
+  glm: 1,
 };
 
 /**
@@ -51,6 +53,17 @@ const OPENAI_COMPATIBLE_PROVIDERS = {
   minimax: { label: 'MiniMax (Global)', historyMethod: 'sendMinimaxMessageWithHistory' },
   minimax_cn: { label: 'MiniMax CN', historyMethod: 'sendMinimax_cnMessageWithHistory' },
   zhongkeyu: { label: 'Zhongkeyu', historyMethod: 'sendZhongkeyuMessageWithHistory' },
+  moonshot: { label: 'Moonshot (Kimi)', historyMethod: 'sendMoonshotMessageWithHistory', replayReasoningContent: true },
+  glm: { label: 'GLM (Zhipu)', historyMethod: 'sendGlmMessageWithHistory', replayReasoningContent: true },
+  qwen: { label: 'Qwen (DashScope)', historyMethod: 'sendQwenMessageWithHistory' },
+  xai: { label: 'xAI (Grok)', historyMethod: 'sendXaiMessageWithHistory' },
+  mistral: { label: 'Mistral', historyMethod: 'sendMistralMessageWithHistory' },
+  groq: { label: 'Groq', historyMethod: 'sendGroqMessageWithHistory' },
+  together: { label: 'Together AI', historyMethod: 'sendTogetherMessageWithHistory' },
+  doubao: { label: 'Doubao (Ark)', historyMethod: 'sendDoubaoMessageWithHistory' },
+  fireworks: { label: 'Fireworks AI', historyMethod: 'sendFireworksMessageWithHistory' },
+  perplexity: { label: 'Perplexity', historyMethod: 'sendPerplexityMessageWithHistory' },
+  nvidia: { label: 'NVIDIA NIM', historyMethod: 'sendNvidiaMessageWithHistory' },
   local: {
     label: 'Local LLM',
     historyMethod: 'sendLocalMessageWithHistory',
@@ -185,6 +198,155 @@ class LLMConfigManager {
         baseUrl: 'https://zhongkeyu.com/v1',
         enabled: false,
         availableModels: ['gpt-5.6-sol', 'gpt-5.6-terra'],
+      },
+      moonshot: {
+        name: 'Moonshot (Kimi)',
+        apiKey: '',
+        model: 'kimi-k2.5',
+        baseUrl: 'https://api.moonshot.cn/v1',
+        enabled: false,
+        availableModels: [
+          'kimi-k2.5',
+          'kimi-k2-thinking',
+          'kimi-k2-0905-preview',
+          'kimi-k2-turbo-preview',
+          'moonshot-v1-128k',
+          'moonshot-v1-32k',
+          'moonshot-v1-8k',
+        ],
+      },
+      glm: {
+        name: 'GLM (Zhipu)',
+        apiKey: '',
+        model: 'glm-4.6',
+        baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+        enabled: false,
+        availableModels: [
+          'glm-5',
+          'glm-4.7',
+          'glm-4.6',
+          'glm-4.5',
+          'glm-4.5-air',
+          'glm-4.5v',
+          'glm-4-plus',
+          'glm-4-flash',
+        ],
+      },
+      qwen: {
+        name: 'Qwen (DashScope)',
+        apiKey: '',
+        model: 'qwen3.5-plus',
+        baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        enabled: false,
+        availableModels: [
+          'qwen3.5-plus',
+          'qwen3-max',
+          'qwen-plus',
+          'qwen-max',
+          'qwen-turbo',
+          'qwen3-coder-plus',
+          'qwq-plus',
+          'qwen-vl-max',
+        ],
+      },
+      xai: {
+        name: 'xAI (Grok)',
+        apiKey: '',
+        model: 'grok-4',
+        baseUrl: 'https://api.x.ai/v1',
+        enabled: false,
+        availableModels: ['grok-4', 'grok-3', 'grok-3-mini', 'grok-3-fast', 'grok-2-vision-1212'],
+      },
+      mistral: {
+        name: 'Mistral',
+        apiKey: '',
+        model: 'mistral-large-latest',
+        baseUrl: 'https://api.mistral.ai/v1',
+        enabled: false,
+        availableModels: [
+          'mistral-large-latest',
+          'mistral-medium-latest',
+          'mistral-small-latest',
+          'codestral-latest',
+          'magistral-medium-latest',
+          'pixtral-large-latest',
+        ],
+      },
+      groq: {
+        name: 'Groq',
+        apiKey: '',
+        model: 'llama-3.3-70b-versatile',
+        baseUrl: 'https://api.groq.com/openai/v1',
+        enabled: false,
+        availableModels: [
+          'llama-3.3-70b-versatile',
+          'meta-llama/llama-4-scout-17b-16e-instruct',
+          'qwen/qwen3-32b',
+          'deepseek-r1-distill-llama-70b',
+          'openai/gpt-oss-120b',
+        ],
+      },
+      together: {
+        name: 'Together AI',
+        apiKey: '',
+        model: 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',
+        baseUrl: 'https://api.together.xyz/v1',
+        enabled: false,
+        availableModels: [
+          'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',
+          'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+          'deepseek-ai/DeepSeek-R1',
+          'deepseek-ai/DeepSeek-V3',
+          'Qwen/Qwen3-235B-A22B-fp8-tput',
+        ],
+      },
+      doubao: {
+        name: 'Doubao (Ark)',
+        apiKey: '',
+        model: 'doubao-seed-1-6-250615',
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+        enabled: false,
+        availableModels: [
+          'doubao-seed-1-6-250615',
+          'doubao-1-5-pro-32k-250115',
+          'doubao-1-5-pro-256k-250115',
+          'doubao-1-5-thinking-pro-250415',
+          'doubao-1-5-vision-pro-32k-250115',
+        ],
+      },
+      fireworks: {
+        name: 'Fireworks AI',
+        apiKey: '',
+        model: 'accounts/fireworks/models/deepseek-v3p1',
+        baseUrl: 'https://api.fireworks.ai/inference/v1',
+        enabled: false,
+        availableModels: [
+          'accounts/fireworks/models/deepseek-v3p1',
+          'accounts/fireworks/models/deepseek-r1-0528',
+          'accounts/fireworks/models/qwen3-235b-a22b',
+          'accounts/fireworks/models/llama4-maverick-instruct-basic',
+        ],
+      },
+      perplexity: {
+        name: 'Perplexity',
+        apiKey: '',
+        model: 'sonar-pro',
+        baseUrl: 'https://api.perplexity.ai',
+        enabled: false,
+        availableModels: ['sonar-pro', 'sonar', 'sonar-reasoning-pro', 'sonar-deep-research'],
+      },
+      nvidia: {
+        name: 'NVIDIA NIM',
+        apiKey: '',
+        model: 'meta/llama-3.3-70b-instruct',
+        baseUrl: 'https://integrate.api.nvidia.com/v1',
+        enabled: false,
+        availableModels: [
+          'meta/llama-3.3-70b-instruct',
+          'deepseek-ai/deepseek-r1',
+          'qwen/qwen3-235b-a22b',
+          'nvidia/llama-3.1-nemotron-ultra-253b-v1',
+        ],
       },
       local: {
         name: 'Custom Endpoint',
@@ -579,6 +741,17 @@ class LLMConfigManager {
       'openai',
       'google',
       'deepseek',
+      'moonshot',
+      'glm',
+      'qwen',
+      'xai',
+      'mistral',
+      'groq',
+      'together',
+      'doubao',
+      'fireworks',
+      'perplexity',
+      'nvidia',
       'siliconflow',
       'openrouter',
       'minimax',
@@ -613,6 +786,17 @@ class LLMConfigManager {
       'openai',
       'google',
       'deepseek',
+      'moonshot',
+      'glm',
+      'qwen',
+      'xai',
+      'mistral',
+      'groq',
+      'together',
+      'doubao',
+      'fireworks',
+      'perplexity',
+      'nvidia',
       'siliconflow',
       'openrouter',
       'minimax',
@@ -652,6 +836,17 @@ class LLMConfigManager {
       { btnId: 'pasteOpenaiApiKeyBtn', inputId: 'openaiApiKey' },
       { btnId: 'pasteGoogleApiKeyBtn', inputId: 'googleApiKey' },
       { btnId: 'pasteDeepseekApiKeyBtn', inputId: 'deepseekApiKey' },
+      { btnId: 'pasteMoonshotApiKeyBtn', inputId: 'moonshotApiKey' },
+      { btnId: 'pasteGlmApiKeyBtn', inputId: 'glmApiKey' },
+      { btnId: 'pasteQwenApiKeyBtn', inputId: 'qwenApiKey' },
+      { btnId: 'pasteXaiApiKeyBtn', inputId: 'xaiApiKey' },
+      { btnId: 'pasteMistralApiKeyBtn', inputId: 'mistralApiKey' },
+      { btnId: 'pasteGroqApiKeyBtn', inputId: 'groqApiKey' },
+      { btnId: 'pasteTogetherApiKeyBtn', inputId: 'togetherApiKey' },
+      { btnId: 'pasteDoubaoApiKeyBtn', inputId: 'doubaoApiKey' },
+      { btnId: 'pasteFireworksApiKeyBtn', inputId: 'fireworksApiKey' },
+      { btnId: 'pastePerplexityApiKeyBtn', inputId: 'perplexityApiKey' },
+      { btnId: 'pasteNvidiaApiKeyBtn', inputId: 'nvidiaApiKey' },
       { btnId: 'pasteSiliconflowApiKeyBtn', inputId: 'siliconflowApiKey' },
       { btnId: 'pasteOpenrouterApiKeyBtn', inputId: 'openrouterApiKey' },
       { btnId: 'pasteMinimaxApiKeyBtn', inputId: 'minimaxApiKey' },
@@ -1344,6 +1539,50 @@ class LLMConfigManager {
     return llmModules.ProviderConnectionTests.testZhongkeyu(config);
   }
 
+  testMoonshot(config) {
+    return llmModules.ProviderConnectionTests.testMoonshot(config);
+  }
+
+  testGlm(config) {
+    return llmModules.ProviderConnectionTests.testGlm(config);
+  }
+
+  testQwen(config) {
+    return llmModules.ProviderConnectionTests.testQwen(config);
+  }
+
+  testXai(config) {
+    return llmModules.ProviderConnectionTests.testXai(config);
+  }
+
+  testMistral(config) {
+    return llmModules.ProviderConnectionTests.testMistral(config);
+  }
+
+  testGroq(config) {
+    return llmModules.ProviderConnectionTests.testGroq(config);
+  }
+
+  testTogether(config) {
+    return llmModules.ProviderConnectionTests.testTogether(config);
+  }
+
+  testDoubao(config) {
+    return llmModules.ProviderConnectionTests.testDoubao(config);
+  }
+
+  testFireworks(config) {
+    return llmModules.ProviderConnectionTests.testFireworks(config);
+  }
+
+  testPerplexity(config) {
+    return llmModules.ProviderConnectionTests.testPerplexity(config);
+  }
+
+  testNvidia(config) {
+    return llmModules.ProviderConnectionTests.testNvidia(config);
+  }
+
   testLocal(config) {
     return llmModules.ProviderConnectionTests.testLocal(config);
   }
@@ -1486,6 +1725,9 @@ class LLMConfigManager {
         case 'local':
           return await this.sendLocalMessage(provider, message, context, memoryContext);
         default:
+          if (OPENAI_COMPATIBLE_PROVIDERS[providerKey]) {
+            return await this.sendOpenAICompatibleMessage(providerKey, provider, message, context, memoryContext);
+          }
           throw new Error('Unknown provider type');
       }
     } catch (error) {
@@ -1809,6 +2051,17 @@ class LLMConfigManager {
       openai: ['google', 'openrouter', 'siliconflow'],
       google: ['openai', 'openrouter', 'siliconflow'],
       deepseek: ['siliconflow', 'openrouter', 'openai', 'google'],
+      moonshot: ['deepseek', 'glm', 'qwen', 'openrouter', 'openai', 'google'],
+      glm: ['deepseek', 'moonshot', 'qwen', 'openrouter', 'openai', 'google'],
+      qwen: ['deepseek', 'glm', 'moonshot', 'openrouter', 'openai', 'google'],
+      xai: ['openai', 'google', 'openrouter'],
+      mistral: ['openai', 'google', 'openrouter'],
+      groq: ['openrouter', 'openai', 'google'],
+      together: ['openrouter', 'openai', 'google'],
+      doubao: ['deepseek', 'glm', 'qwen', 'openrouter'],
+      fireworks: ['openrouter', 'openai', 'google'],
+      perplexity: ['openai', 'google', 'openrouter'],
+      nvidia: ['openrouter', 'openai', 'google'],
       local: [],
     };
 
@@ -2959,6 +3212,82 @@ class LLMConfigManager {
 
   async sendZhongkeyuMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
     return await this.sendOpenAICompatibleMessageWithHistory('zhongkeyu', provider, conversationHistory, options);
+  }
+
+  async sendOpenAICompatibleMessage(providerKey, provider, message, context, memoryContext = null) {
+    const spec = OPENAI_COMPATIBLE_PROVIDERS[providerKey] || {};
+    const label = spec.label || providerKey;
+    const messages = this.buildMessages(message, context, 'openai', memoryContext);
+    const temperature = this.getRequestTemperature({}, providerKey);
+    console.log(`Sending to ${label} - Request Payload:`, {
+      model: provider.model,
+      messages,
+      max_tokens: this.getMaxTokens(provider),
+      temperature,
+    });
+
+    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: this.buildChatCompletionsHeaders(providerKey, provider),
+      body: JSON.stringify({
+        model: provider.model,
+        messages,
+        max_tokens: this.getMaxTokens(provider),
+        temperature,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => '');
+      throw new Error(`HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody}` : ''}`);
+    }
+
+    const data = await response.json();
+    return this.normalizeOpenAICompatibleResponse(data, providerKey);
+  }
+
+  async sendMoonshotMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('moonshot', provider, conversationHistory, options);
+  }
+
+  async sendGlmMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('glm', provider, conversationHistory, options);
+  }
+
+  async sendQwenMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('qwen', provider, conversationHistory, options);
+  }
+
+  async sendXaiMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('xai', provider, conversationHistory, options);
+  }
+
+  async sendMistralMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('mistral', provider, conversationHistory, options);
+  }
+
+  async sendGroqMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('groq', provider, conversationHistory, options);
+  }
+
+  async sendTogetherMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('together', provider, conversationHistory, options);
+  }
+
+  async sendDoubaoMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('doubao', provider, conversationHistory, options);
+  }
+
+  async sendFireworksMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('fireworks', provider, conversationHistory, options);
+  }
+
+  async sendPerplexityMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('perplexity', provider, conversationHistory, options);
+  }
+
+  async sendNvidiaMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
+    return await this.sendOpenAICompatibleMessageWithHistory('nvidia', provider, conversationHistory, options);
   }
 
   async sendLocalMessage(provider, message, context, memoryContext = null) {

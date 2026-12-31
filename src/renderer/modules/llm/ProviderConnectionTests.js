@@ -97,6 +97,28 @@ class ProviderConnectionTests {
           return await manager.testMinimax_cn(config);
         case 'zhongkeyu':
           return await manager.testZhongkeyu(config);
+        case 'moonshot':
+          return await manager.testMoonshot(config);
+        case 'glm':
+          return await manager.testGlm(config);
+        case 'qwen':
+          return await manager.testQwen(config);
+        case 'xai':
+          return await manager.testXai(config);
+        case 'mistral':
+          return await manager.testMistral(config);
+        case 'groq':
+          return await manager.testGroq(config);
+        case 'together':
+          return await manager.testTogether(config);
+        case 'doubao':
+          return await manager.testDoubao(config);
+        case 'fireworks':
+          return await manager.testFireworks(config);
+        case 'perplexity':
+          return await manager.testPerplexity(config);
+        case 'nvidia':
+          return await manager.testNvidia(config);
         case 'local':
           return await manager.testLocal(config);
         default:
@@ -351,6 +373,71 @@ class ProviderConnectionTests {
     }
 
     return { success: true };
+  }
+  static async testOpenAICompatible(config, defaultBaseUrl) {
+    const baseUrl = (config.baseUrl || defaultBaseUrl).replace(/\/+$/, '');
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages: [{ role: 'user', content: 'test' }],
+        max_tokens: 1,
+      }),
+    });
+
+    if (!response.ok) {
+      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
+      try {
+        const errorData = await response.json();
+        if (errorData.error?.message) {
+          errorMsg += ` - ${errorData.error.message}`;
+        } else if (errorData.message) {
+          errorMsg += ` - ${errorData.message}`;
+        }
+      } catch (e) {
+        // Ignore parse errors
+      }
+      throw new Error(errorMsg);
+    }
+
+    return { success: true };
+  }
+  static async testMoonshot(config) {
+    return this.testOpenAICompatible(config, 'https://api.moonshot.cn/v1');
+  }
+  static async testGlm(config) {
+    return this.testOpenAICompatible(config, 'https://open.bigmodel.cn/api/paas/v4');
+  }
+  static async testQwen(config) {
+    return this.testOpenAICompatible(config, 'https://dashscope.aliyuncs.com/compatible-mode/v1');
+  }
+  static async testXai(config) {
+    return this.testOpenAICompatible(config, 'https://api.x.ai/v1');
+  }
+  static async testMistral(config) {
+    return this.testOpenAICompatible(config, 'https://api.mistral.ai/v1');
+  }
+  static async testGroq(config) {
+    return this.testOpenAICompatible(config, 'https://api.groq.com/openai/v1');
+  }
+  static async testTogether(config) {
+    return this.testOpenAICompatible(config, 'https://api.together.xyz/v1');
+  }
+  static async testDoubao(config) {
+    return this.testOpenAICompatible(config, 'https://ark.cn-beijing.volces.com/api/v3');
+  }
+  static async testFireworks(config) {
+    return this.testOpenAICompatible(config, 'https://api.fireworks.ai/inference/v1');
+  }
+  static async testPerplexity(config) {
+    return this.testOpenAICompatible(config, 'https://api.perplexity.ai');
+  }
+  static async testNvidia(config) {
+    return this.testOpenAICompatible(config, 'https://integrate.api.nvidia.com/v1');
   }
   static async testLocal(config) {
     const baseUrl = config.baseUrl || 'http://localhost:11434/v1';

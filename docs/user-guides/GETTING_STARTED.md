@@ -62,7 +62,7 @@ AI features are optional, but they enable natural-language analysis and multi-ag
 5. Test the connection.
 6. Save the provider configuration, then choose the provider and model on the **Default Model** tab.
 
-Provider tabs include OpenAI, Google, DeepSeek, SiliconFlow, OpenRouter, MiniMax (Global and CN), Zhongkeyu, and **Custom Endpoint** for OpenAI-compatible servers. The ChatBox model selector can override the default for the current conversation.
+Provider tabs include OpenAI, Google, DeepSeek, Moonshot (Kimi), GLM (Zhipu), Qwen (DashScope), xAI (Grok), Mistral, Groq, Together AI, Doubao (Ark), Fireworks AI, Perplexity, NVIDIA NIM, SiliconFlow, OpenRouter, MiniMax (Global and CN), Zhongkeyu, and **Custom Endpoint** for OpenAI-compatible servers. The ChatBox model selector can override the default for the current conversation.
 
 ## Load Data
 
