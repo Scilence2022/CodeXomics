@@ -106,7 +106,6 @@
       }
 
       body.hide-document-menu .workspace-menu-actions,
-      body.viewing-document #workspaceDevToolsToggleButton,
       body.document-only .workspace-new-tab-group,
       body.platform-darwin .workspace-menu-actions {
         display: none;
@@ -1175,6 +1174,12 @@
               result.handled !== false &&
               (typeof result.devToolsOpen === 'boolean' || typeof result.devToolsErrorCount === 'number')
             ) {
+              if (genomeSnapshot) {
+                if (typeof result.devToolsOpen === 'boolean') genomeSnapshot.devToolsOpen = result.devToolsOpen;
+                if (typeof result.devToolsErrorCount === 'number') {
+                  genomeSnapshot.devToolsErrorCount = result.devToolsErrorCount;
+                }
+              }
               updateWorkspaceDevToolsButton(result.devToolsOpen, result.devToolsErrorCount);
             }
           });
@@ -1182,6 +1187,12 @@
 
         window.electronAPI?.ipcRenderer?.on?.('workspace-devtools:state-updated', (_event, state) => {
           if (state && (typeof state.devToolsOpen === 'boolean' || typeof state.devToolsErrorCount === 'number')) {
+            if (genomeSnapshot) {
+              if (typeof state.devToolsOpen === 'boolean') genomeSnapshot.devToolsOpen = state.devToolsOpen;
+              if (typeof state.devToolsErrorCount === 'number') {
+                genomeSnapshot.devToolsErrorCount = state.devToolsErrorCount;
+              }
+            }
             updateWorkspaceDevToolsButton(state.devToolsOpen, state.devToolsErrorCount);
           }
         });

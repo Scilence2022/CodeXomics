@@ -88,7 +88,6 @@
   };
 
   function render(tab) {
-    library.hidden = !!tab;
     bar.hidden = !tab?.reader;
     if (bar.hidden) {
       active = null;

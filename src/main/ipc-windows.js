@@ -310,9 +310,16 @@ function registerWindowsIpcHandlers({
     const workspace = workspaceHostManager.getWorkspaceForHost(host);
     if (!workspace || host.webContents !== event.sender) return false;
     if (action === 'reference-library') {
-      const source = workspaceHostManager.getViewHandle(workspace.activeViewId);
-      if (!source || workspace.activeDocumentId) return false;
       const position = Number.isInteger(payload?.x) && Number.isInteger(payload?.y) ? { x: payload.x, y: payload.y } : {};
+      const activeDoc = workspace.activeDocumentId ? workspace.documents.get(workspace.activeDocumentId) : null;
+      if (activeDoc && !activeDoc.isDestroyed?.() && typeof activeDoc.readerAction === 'function') {
+        return activeDoc.readerAction('library', position);
+      }
+      const activeViewId = workspace.activeViewId || workspace.viewIds[0];
+      const source =
+        (activeViewId && workspaceHostManager.getViewHandle(activeViewId)) ||
+        (activeDoc && !activeDoc.isDestroyed?.() ? activeDoc : null);
+      if (!source || source.isDestroyed?.()) return false;
       return require('./window-management').showReferenceLibrary(source, position);
     }
     return workspaceHostManager.documentAction(workspace, action, id, payload);
