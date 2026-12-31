@@ -123,6 +123,7 @@ describe('citation reader', () => {
     await import('../../src/renderer/modules/CitationToolbar.js');
     const tab = { id: 7, reader: { url: 'https://example.org/', loading: true } };
     window.renderCitationToolbar(tab);
+    expect(document.getElementById('referenceLibrary').hidden).toBe(false);
     const ask = document.querySelector('[data-action=ask]');
     expect(ask.querySelector('i').classList.contains('fa-file-circle-question')).toBe(true);
     expect(ask.getAttribute('aria-label')).toBe('Ask AI about this page');
@@ -136,7 +137,11 @@ describe('citation reader', () => {
     expect(action).toHaveBeenCalledWith('reader', 7, { action: 'navigate', value: 'PMID:123' });
     document.querySelector('[data-action=reload]').click();
     expect(action).toHaveBeenCalledWith('reader', 7, expect.objectContaining({ action: 'stop' }));
+    window.renderCitationToolbar({ id: 8, kind: 'settings' });
+    expect(document.querySelector('nav').hidden).toBe(true);
+    expect(document.getElementById('referenceLibrary').hidden).toBe(false);
     window.renderCitationToolbar(null);
     expect(document.querySelector('nav').hidden).toBe(true);
+    expect(document.getElementById('referenceLibrary').hidden).toBe(false);
   });
 });

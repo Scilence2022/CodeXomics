@@ -334,6 +334,56 @@ function shouldShowDevToolsForHandle(handle) {
   );
 }
 
+function getWorkspaceForTarget(target) {
+  if (!target) return null;
+  if (target.__isGenomeViewHandle) return getWorkspaceForHandle(target);
+  return target.workspace && workspaces.has(target.workspace.workspaceId) ? target.workspace : null;
+}
+
+function getActiveInspectableTarget(workspace) {
+  if (!workspace) return null;
+  if (workspace.activeDocumentId) {
+    const activeDocument = workspace.documents.get(workspace.activeDocumentId);
+    if (activeDocument && !activeDocument.isDestroyed()) return activeDocument;
+  }
+  const activeHandle = viewHandles.get(workspace.activeViewId);
+  if (activeHandle && !activeHandle.isDestroyed()) return activeHandle;
+  return null;
+}
+
+function isTargetActiveInWorkspace(workspace, target) {
+  if (!workspace || !target) return false;
+  if (target.__isGenomeViewHandle) {
+    return !workspace.activeDocumentId && workspace.activeViewId === target.windowId;
+  }
+  return workspace.activeDocumentId === target.id;
+}
+
+function isDevToolsWebContents(contents) {
+  if (!contents || contents.isDestroyed?.()) return false;
+  for (const handle of viewHandles.values()) {
+    if (
+      handle?.devToolsView &&
+      !handle.devToolsView.webContents.isDestroyed() &&
+      handle.devToolsView.webContents === contents
+    ) {
+      return true;
+    }
+  }
+  for (const workspace of workspaces.values()) {
+    for (const doc of workspace.documents.values()) {
+      if (
+        doc?.devToolsView &&
+        !doc.devToolsView.webContents.isDestroyed() &&
+        doc.devToolsView.webContents === contents
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // Workspace documents never enter the genome registry. A move changes only
 // the native parent, keeping the renderer and its source bindings alive.
 // Genome ids are strings and document webContents ids are numbers. Keep their
@@ -401,6 +451,7 @@ function selectDocument(workspace, id) {
   workspace.window.setTitle(doc?.title || genome?.getTitle() || 'CodeXomics');
   layoutWorkspace(workspace);
   publishDocuments(workspace);
+  notifyHostDevToolsState(workspace);
   updateDocumentMenu(workspace);
   (doc?.webContents || genome?.webContents)?.focus();
   doc?.emit('focus');
@@ -410,6 +461,11 @@ function removeDocument(doc) {
   const { workspace, id } = doc;
   if (!workspace.documents.delete(id) || !isUsableWindow(workspace.window)) return;
   workspace.window.contentView.removeChildView(doc.view);
+  if (doc.devToolsView && !doc.devToolsView.webContents.isDestroyed()) {
+    try {
+      workspace.window.contentView.removeChildView(doc.devToolsView);
+    } catch (_) {}
+  }
   if (!workspace.viewIds.length && !workspace.documents.size) {
     if (workspace.deferEmptyClose) {
       workspace.window.setOpacity?.(0);
@@ -493,6 +549,7 @@ function moveDocument(doc, target, point, index, focus = true, options = {}) {
     dest.window.setTitle(doc.title || 'CodeXomics');
     layoutWorkspace(dest);
     publishDocuments(dest);
+    notifyHostDevToolsState(dest);
     updateDocumentMenu(dest);
     dest.window.showInactive?.();
   } else if (focus) {
@@ -546,6 +603,10 @@ function createDocument(source, view, title, kind, restoreMenu) {
     id, source: genomeSource, view, title, kind, workspace, webContents: contents,
     contextId: 'document-' + randomUUID(),
     loaded: false,
+    isDevToolsPanelOpen: false,
+    devToolsView: null,
+    errorCount: 0,
+    devToolsCountSynced: false,
     getNativeWindow: () => doc.workspace.window,
     isDestroyed: () => contents.isDestroyed(),
     isVisible: () => doc.workspace.activeDocumentId === id && doc.workspace.window.isVisible(),
@@ -634,10 +695,12 @@ function createDocument(source, view, title, kind, restoreMenu) {
     if (doc.isVisible()) doc.workspace.window.setTitle(next);
     publishDocuments(doc.workspace);
   });
+  attachDevToolsLifecycleListeners(doc);
   contents.on('before-input-event', (event, input) => {
-    if (matchWorkspaceShortcut(input) === 'chat') {
+    const workspaceAction = matchWorkspaceShortcut(input);
+    if (workspaceAction === 'chat' || workspaceAction === 'devTools') {
       event.preventDefault();
-      runWorkspaceShortcut(doc.workspace, 'chat');
+      runWorkspaceShortcut(doc.workspace, workspaceAction);
       return;
     }
     if (input.type !== 'keyDown' || !(process.platform === 'darwin' ? input.meta : input.control) || input.alt) return;
@@ -664,6 +727,15 @@ function createDocument(source, view, title, kind, restoreMenu) {
     doc.emit('ready-to-show');
   });
   contents.once('destroyed', () => {
+    if (doc.devToolsView && !doc.devToolsView.webContents.isDestroyed()) {
+      try {
+        doc.workspace?.window?.contentView?.removeChildView(doc.devToolsView);
+      } catch (_) {}
+      doc.devToolsView.webContents.close({ waitForBeforeUnload: false });
+      doc.devToolsView = null;
+    }
+    doc.isDevToolsPanelOpen = false;
+    doc.devToolsCountSynced = false;
     removeDocument(doc);
     doc.emit('closed');
   });
@@ -922,9 +994,9 @@ function layoutWorkspace(workspaceOrId) {
 
   // Lay out DevTools on the far right (or bottom on narrow windows) first,
   // then split the remaining area between the selected tab and Workspace ChatBox.
-  const activeHandle = viewHandles.get(workspace.activeViewId);
-  const showActiveDevTools = !activeDocument && shouldShowDevToolsForHandle(activeHandle);
-  const split = showActiveDevTools ? getDevToolsSplitBounds(contentBounds, activeHandle) : null;
+  const activeTarget = getActiveInspectableTarget(workspace);
+  const showActiveDevTools = shouldShowDevToolsForHandle(activeTarget);
+  const split = showActiveDevTools ? getDevToolsSplitBounds(contentBounds, activeTarget) : null;
   const appAreaBounds = split?.appBounds || contentBounds;
   const devToolsBounds = split?.devToolsBounds || null;
   const splitterBounds = split?.splitterBounds || null;
@@ -935,7 +1007,16 @@ function layoutWorkspace(workspaceOrId) {
   workspace.currentChatSplit = chatSplit;
 
   for (const doc of workspace.documents.values()) {
-    doc.view.setVisible(doc === activeDocument);
+    const isActiveDoc = doc === activeDocument;
+    doc.view.setVisible(isActiveDoc);
+    if (!doc.devToolsView || doc.devToolsView.webContents.isDestroyed()) continue;
+    if (isActiveDoc && showActiveDevTools && devToolsBounds) {
+      doc.devToolsView.setBounds(devToolsBounds);
+      doc.devToolsView.setVisible(true);
+      workspace.window.contentView.addChildView(doc.devToolsView);
+    } else {
+      doc.devToolsView.setVisible(false);
+    }
   }
   if (activeDocument) {
     activeDocument.view.setBounds(genomeBounds);
@@ -1035,20 +1116,20 @@ function scheduleLayoutWorkspace(workspaceOrId, options = {}) {
 }
 
 function isActiveDevToolsOpen(workspace) {
-  if (!workspace) return false;
-  const activeHandle = viewHandles.get(workspace.activeViewId);
-  if (!activeHandle || activeHandle.isDestroyed()) return false;
+  const activeTarget = getActiveInspectableTarget(workspace);
+  if (!activeTarget) return false;
   return !!(
-    activeHandle.isDevToolsPanelOpen ||
-    (!activeHandle.webContents.isDestroyed() && activeHandle.webContents.isDevToolsOpened())
+    activeTarget.isDevToolsPanelOpen ||
+    (!activeTarget.webContents.isDestroyed() &&
+      typeof activeTarget.webContents.isDevToolsOpened === 'function' &&
+      activeTarget.webContents.isDevToolsOpened())
   );
 }
 
 function getActiveDevToolsErrorCount(workspace) {
-  if (!workspace) return 0;
-  const activeHandle = viewHandles.get(workspace.activeViewId);
-  if (!activeHandle || activeHandle.isDestroyed()) return 0;
-  return activeHandle.errorCount || 0;
+  const activeTarget = getActiveInspectableTarget(workspace);
+  if (!activeTarget) return 0;
+  return activeTarget.errorCount || 0;
 }
 
 function notifyHostDevToolsState(workspaceOrId) {
@@ -1746,8 +1827,8 @@ function createDevToolsSplitterLineView() {
 
 function getActiveDevToolsHandle(workspace) {
   if (!workspace) return null;
-  const handle = viewHandles.get(workspace.activeViewId);
-  return shouldShowDevToolsForHandle(handle) ? handle : null;
+  const target = getActiveInspectableTarget(workspace);
+  return shouldShowDevToolsForHandle(target) ? target : null;
 }
 
 function getDevToolsDragLimits(contentBounds, orientation) {
@@ -1851,21 +1932,21 @@ function updateDevToolsSplitterDrag(workspace, mouse) {
 function restoreDevToolsSplitterFocus(workspace, focusedWebContentsId) {
   if (!workspace || !isUsableWindow(workspace.window) || !workspace.window.isFocused()) return;
 
-  const activeHandle = viewHandles.get(workspace.activeViewId);
+  const activeTarget = getActiveInspectableTarget(workspace);
   const targetWebContents = focusedWebContentsId ? electronWebContents.fromId(focusedWebContentsId) : null;
   if (
     targetWebContents &&
     !targetWebContents.isDestroyed() &&
     (targetWebContents === workspace.window.webContents ||
-      targetWebContents === activeHandle?.webContents ||
-      (shouldShowDevToolsForHandle(activeHandle) && targetWebContents === activeHandle.devToolsView.webContents))
+      targetWebContents === activeTarget?.webContents ||
+      (shouldShowDevToolsForHandle(activeTarget) && targetWebContents === activeTarget.devToolsView.webContents))
   ) {
     targetWebContents.focus();
     return;
   }
 
-  if (activeHandle && !activeHandle.isDestroyed()) {
-    activeHandle.webContents.focus();
+  if (activeTarget && !activeTarget.isDestroyed()) {
+    activeTarget.webContents.focus();
   }
 }
 
@@ -1914,62 +1995,73 @@ function toggleDevToolsForHost(hostWindow) {
     return { handled: false, error: 'Workspace host is not available' };
   }
 
-  const activeHandle = viewHandles.get(workspace.activeViewId);
-  if (!activeHandle || activeHandle.isDestroyed()) {
-    return { handled: false, error: 'Active genome view is not available' };
+  const activeTarget = getActiveInspectableTarget(workspace);
+  if (!activeTarget || activeTarget.isDestroyed()) {
+    return { handled: false, error: 'Active workspace tab is not available' };
   }
 
+  const targetLabel = activeTarget.windowId || activeTarget.title || activeTarget.id;
+
   try {
-    if (activeHandle.isDevToolsPanelOpen || activeHandle.webContents.isDevToolsOpened()) {
-      closeDevToolsPanel(activeHandle);
+    const devToolsOpened =
+      typeof activeTarget.webContents.isDevToolsOpened === 'function' && activeTarget.webContents.isDevToolsOpened();
+    if (activeTarget.isDevToolsPanelOpen || devToolsOpened) {
+      closeDevToolsPanel(activeTarget);
     } else {
-      if (!attachDevToolsView(activeHandle)) {
+      if (!attachDevToolsView(activeTarget)) {
         return { handled: false, error: 'DevTools view is not available' };
       }
-      activeHandle.isDevToolsPanelOpen = true;
+      activeTarget.isDevToolsPanelOpen = true;
       layoutWorkspace(workspace);
-      activeHandle.webContents.openDevTools({
+      activeTarget.webContents.openDevTools({
         mode: 'detach',
         activate: true,
-        title: `CodeXomics DevTools - ${activeHandle.windowId}`,
+        title: `CodeXomics DevTools - ${targetLabel}`,
       });
     }
     layoutWorkspace(workspace);
     notifyHostDevToolsState(workspace);
     return {
       handled: true,
-      windowId: activeHandle.windowId,
+      ...(activeTarget.__isGenomeViewHandle
+        ? { windowId: activeTarget.windowId }
+        : { documentId: activeTarget.id }),
       devToolsOpen: isActiveDevToolsOpen(workspace),
       devToolsErrorCount: getActiveDevToolsErrorCount(workspace),
     };
   } catch (error) {
-    activeHandle.isDevToolsPanelOpen = false;
+    activeTarget.isDevToolsPanelOpen = false;
     layoutWorkspace(workspace);
     notifyHostDevToolsState(workspace);
-    console.warn(`[WorkspaceHost] Failed to toggle DevTools for ${activeHandle.windowId}:`, error.message);
+    console.warn(`[WorkspaceHost] Failed to toggle DevTools for ${targetLabel}:`, error.message);
     return { handled: false, error: error.message };
   }
 }
 
 function closeDevToolsPanel(handle) {
   if (!handle) return false;
-  const workspace = getWorkspaceForHandle(handle);
+  const workspace = getWorkspaceForTarget(handle);
+  const targetLabel = handle.windowId || handle.title || handle.id;
   handle.isDevToolsPanelOpen = false;
   handle.devToolsCountSynced = false;
 
   try {
-    if (!handle.webContents.isDestroyed() && handle.webContents.isDevToolsOpened()) {
+    if (
+      !handle.webContents.isDestroyed() &&
+      typeof handle.webContents.isDevToolsOpened === 'function' &&
+      handle.webContents.isDevToolsOpened()
+    ) {
       handle.webContents.closeDevTools();
     }
   } catch (error) {
-    console.warn(`[WorkspaceHost] Failed to close DevTools for ${handle.windowId}:`, error.message);
+    console.warn(`[WorkspaceHost] Failed to close DevTools for ${targetLabel}:`, error.message);
   }
 
   if (handle.devToolsView && !handle.devToolsView.webContents.isDestroyed()) {
     try {
       workspace?.window?.contentView?.removeChildView(handle.devToolsView);
     } catch (error) {
-      console.warn(`[WorkspaceHost] Failed to remove DevTools view for ${handle.windowId}:`, error.message);
+      console.warn(`[WorkspaceHost] Failed to remove DevTools view for ${targetLabel}:`, error.message);
     }
 
     handle.devToolsView.webContents.close({ waitForBeforeUnload: false });
@@ -2006,11 +2098,14 @@ function runWorkspaceShortcut(workspace, action) {
   }
 
   if (action !== 'devTools') return null;
-  const activeHandle = viewHandles.get(workspace.activeViewId);
-  const devToolsContents = activeHandle?.devToolsView?.webContents;
+  const activeTarget = getActiveInspectableTarget(workspace);
+  const devToolsContents = activeTarget?.devToolsView?.webContents;
   const restoreFocus = Boolean(devToolsContents && !devToolsContents.isDestroyed() && devToolsContents.isFocused());
   const result = toggleDevToolsForHost(workspace.window);
-  if (result.handled && !result.devToolsOpen && restoreFocus) focusActiveGenomeView(workspace);
+  if (result.handled && !result.devToolsOpen && restoreFocus) {
+    if (activeTarget?.__isGenomeViewHandle) focusActiveGenomeView(workspace);
+    else if (activeTarget && !activeTarget.isDestroyed()) activeTarget.webContents.focus();
+  }
   return result;
 }
 
@@ -2177,10 +2272,55 @@ const DEVTOOLS_CONSOLE_HOOK_SCRIPT = `(() => {
 function setHandleErrorCount(handle, count) {
   if (!handle || handle.errorCount === count) return;
   handle.errorCount = count;
-  const workspace = getWorkspaceForHandle(handle);
-  if (workspace && workspace.activeViewId === handle.windowId) {
+  const workspace = getWorkspaceForTarget(handle);
+  if (workspace && isTargetActiveInWorkspace(workspace, handle)) {
     notifyHostDevToolsState(workspace);
   }
+}
+
+function attachDevToolsLifecycleListeners(target) {
+  if (!target?.webContents) return;
+  target.webContents.on('console-message', (eventOrDetails, legacyLevel) => {
+    const level =
+      eventOrDetails && typeof eventOrDetails === 'object' && 'level' in eventOrDetails
+        ? eventOrDetails.level
+        : legacyLevel;
+    if (target.devToolsCountSynced || (level !== 'error' && level !== 3)) return;
+    setHandleErrorCount(target, (target.errorCount || 0) + 1);
+  });
+  target.webContents.on('did-start-navigation', (eventOrDetails, _url, isInPlace, isMainFrame) => {
+    const mainFrame =
+      eventOrDetails && typeof eventOrDetails === 'object' && 'isMainFrame' in eventOrDetails
+        ? eventOrDetails.isMainFrame
+        : isMainFrame !== false;
+    const sameDocument =
+      eventOrDetails && typeof eventOrDetails === 'object' && 'isSameDocument' in eventOrDetails
+        ? eventOrDetails.isSameDocument
+        : !!isInPlace;
+    if (!mainFrame || sameDocument || target.devToolsCountSynced) return;
+    setHandleErrorCount(target, 0);
+  });
+  target.webContents.on('devtools-opened', () => {
+    target.isDevToolsPanelOpen = true;
+    const workspace = getWorkspaceForTarget(target);
+    if (workspace) {
+      layoutWorkspace(workspace);
+      notifyHostDevToolsState(workspace);
+    }
+    if (target.devToolsView && !target.devToolsView.webContents.isDestroyed()) {
+      installDevToolsConsoleHook(target.devToolsView.webContents);
+      target.devToolsView.webContents.focus();
+    }
+  });
+  target.webContents.on('devtools-closed', () => {
+    target.isDevToolsPanelOpen = false;
+    target.devToolsCountSynced = false;
+    const workspace = getWorkspaceForTarget(target);
+    if (workspace) {
+      layoutWorkspace(workspace);
+      notifyHostDevToolsState(workspace);
+    }
+  });
 }
 
 function installDevToolsConsoleHook(devToolsContents) {
@@ -2193,19 +2333,20 @@ function attachDevToolsView(handle) {
   if (!handle || handle.webContents.isDestroyed()) return false;
   if (handle.devToolsView && !handle.devToolsView.webContents.isDestroyed()) return true;
 
+  const targetLabel = handle.windowId || handle.title || handle.id;
   const devToolsView = new WebContentsView();
   devToolsView.setVisible(false);
 
   try {
     handle.webContents.setDevToolsWebContents(devToolsView.webContents);
   } catch (error) {
-    console.warn(`[WorkspaceHost] Failed to attach DevTools view for ${handle.windowId}:`, error.message);
+    console.warn(`[WorkspaceHost] Failed to attach DevTools view for ${targetLabel}:`, error.message);
     handle.devToolsView = null;
     return false;
   }
 
   handle.devToolsView = devToolsView;
-  attachWorkspaceToggleShortcuts(devToolsView.webContents, () => getWorkspaceForHandle(handle));
+  attachWorkspaceToggleShortcuts(devToolsView.webContents, () => getWorkspaceForTarget(handle));
   devToolsView.webContents.on('console-message', (eventOrDetails, _legacyLevel, legacyMessage) => {
     if (handle.devToolsView !== devToolsView) return;
     const message =
@@ -2229,8 +2370,11 @@ function attachDevToolsView(handle) {
       handle.isDevToolsPanelOpen = false;
       handle.devToolsCountSynced = false;
       handle.devToolsView = null;
-      layoutWorkspace(handle.workspaceId);
-      notifyHostDevToolsState(handle.workspaceId);
+      const workspace = getWorkspaceForTarget(handle);
+      if (workspace) {
+        layoutWorkspace(workspace);
+        notifyHostDevToolsState(workspace);
+      }
     }
   });
 
@@ -2255,41 +2399,7 @@ class GenomeViewHandle extends EventEmitter {
     this.webContents.once('destroyed', () => {
       this.emit('closed');
     });
-    this.webContents.on('console-message', (eventOrDetails, legacyLevel) => {
-      const level =
-        eventOrDetails && typeof eventOrDetails === 'object' && 'level' in eventOrDetails
-          ? eventOrDetails.level
-          : legacyLevel;
-      if (this.devToolsCountSynced || (level !== 'error' && level !== 3)) return;
-      setHandleErrorCount(this, this.errorCount + 1);
-    });
-    this.webContents.on('did-start-navigation', (eventOrDetails, _url, isInPlace, isMainFrame) => {
-      const mainFrame =
-        eventOrDetails && typeof eventOrDetails === 'object' && 'isMainFrame' in eventOrDetails
-          ? eventOrDetails.isMainFrame
-          : isMainFrame !== false;
-      const sameDocument =
-        eventOrDetails && typeof eventOrDetails === 'object' && 'isSameDocument' in eventOrDetails
-          ? eventOrDetails.isSameDocument
-          : !!isInPlace;
-      if (!mainFrame || sameDocument || this.devToolsCountSynced) return;
-      setHandleErrorCount(this, 0);
-    });
-    this.webContents.on('devtools-opened', () => {
-      this.isDevToolsPanelOpen = true;
-      layoutWorkspace(this.workspaceId);
-      notifyHostDevToolsState(this.workspaceId);
-      if (this.devToolsView && !this.devToolsView.webContents.isDestroyed()) {
-        installDevToolsConsoleHook(this.devToolsView.webContents);
-        this.devToolsView.webContents.focus();
-      }
-    });
-    this.webContents.on('devtools-closed', () => {
-      this.isDevToolsPanelOpen = false;
-      this.devToolsCountSynced = false;
-      layoutWorkspace(this.workspaceId);
-      notifyHostDevToolsState(this.workspaceId);
-    });
+    attachDevToolsLifecycleListeners(this);
   }
 
   getNativeWindow() {
@@ -2511,8 +2621,11 @@ function createHostWindow(options = {}) {
   });
   hostWindow.on('closed', () => {
     workspace._closingHostWindow = true;
-    for (const { view } of workspace.documents.values()) {
-      if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
+    for (const doc of workspace.documents.values()) {
+      if (doc.devToolsView && !doc.devToolsView.webContents.isDestroyed()) {
+        doc.devToolsView.webContents.close({ waitForBeforeUnload: false });
+      }
+      if (!doc.view.webContents.isDestroyed()) doc.view.webContents.close({ waitForBeforeUnload: false });
     }
     workspace.documents.clear();
     clearScheduledLayout(workspace);
@@ -2688,8 +2801,9 @@ function activateGenomeView(windowId, options = {}) {
   const workspace = getWorkspaceForHandle(handle);
   if (!workspace || !isUsableWindow(workspace.window)) return null;
 
-  const changed = workspace.activeViewId !== windowId || !!workspace.activeDocumentId;
-  if (workspace.activeDocumentId) {
+  const hadActiveDocument = !!workspace.activeDocumentId;
+  const changed = workspace.activeViewId !== windowId || hadActiveDocument;
+  if (hadActiveDocument) {
     workspace.documents.get(workspace.activeDocumentId).emit('blur');
     workspace.activeDocumentId = null;
     updateDocumentMenu(workspace);
@@ -2700,6 +2814,7 @@ function activateGenomeView(windowId, options = {}) {
   if (changed) {
     workspace.window.setTitle(handle.getTitle());
     layoutWorkspace(workspace);
+    if (hadActiveDocument) notifyHostDevToolsState(workspace);
     notifyWorkspaceChatViewsChanged(workspace);
   }
 
@@ -2865,6 +2980,7 @@ module.exports = {
   scheduleLayoutWorkspace,
   sendHostSnapshot,
   toggleDevToolsForHost,
+  isDevToolsWebContents,
   ensureWorkspaceChatView,
   setWorkspaceChatVisible,
   toggleWorkspaceChat,

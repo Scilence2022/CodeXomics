@@ -1,6 +1,5 @@
 .citation-toolbar[hidden],
-.citation-toolbar [hidden],
-#referenceLibrary[hidden] {
+.citation-toolbar [hidden] {
   display: none;
 }
 .citation-toolbar {

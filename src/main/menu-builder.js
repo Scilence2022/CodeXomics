@@ -256,7 +256,11 @@ function toggleCurrentGenomeDevTools() {
   const currentMainWindow =
     (typeof menuDependencies.getCurrentMainWindow === 'function' && menuDependencies.getCurrentMainWindow()) ||
     (menuDependencies.mainWindow && !menuDependencies.mainWindow.isDestroyed() ? menuDependencies.mainWindow : null);
-  const targetWindow = isMainGenomeWindow(focusedWindow) ? focusedWindow : currentMainWindow || currentActiveWindow;
+  const isWorkspaceWindow =
+    focusedWindow &&
+    !focusedWindow.isDestroyed() &&
+    (isMainGenomeWindow(focusedWindow) || workspaceHostManager.getWorkspaceForHost?.(focusedWindow));
+  const targetWindow = isWorkspaceWindow ? focusedWindow : currentMainWindow || currentActiveWindow;
   const result = workspaceHostManager.toggleDevToolsForHost(targetWindow);
   if (result.handled) return;
 
@@ -305,6 +309,10 @@ function getFocusedAuxiliaryWebContents() {
   if (!focused || focused.isDestroyed()) return null;
 
   if (workspaceHostManager.settingsForSender?.(focused) || workspaceHostManager.getWorkspaceForChatWebContents?.(focused)) {
+    return focused;
+  }
+
+  if (workspaceHostManager.isDevToolsWebContents?.(focused)) {
     return focused;
   }
 

@@ -874,13 +874,231 @@ describe('workspace title bar shortcut hints', () => {
       const html = fs.readFileSync(path.resolve(process.cwd(), 'src/renderer/workspace-host.html'), 'utf8');
       const refBtn = win.document.getElementById('referenceLibrary');
       const collectBtn = win.document.getElementById('attachAllButton');
+      const chatBtn = win.document.getElementById('workspaceChatToggleButton');
+      const devToolsBtn = win.document.getElementById('workspaceDevToolsToggleButton');
       expect(refBtn.getAttribute('title')).toBeNull();
       expect(refBtn.getAttribute('aria-label')).toBe('Saved references');
       expect(refBtn.nextElementSibling).toBe(collectBtn);
+      expect(collectBtn.nextElementSibling).toBe(chatBtn);
+      expect(chatBtn.nextElementSibling).toBe(devToolsBtn);
       expect(html).toContain('#referenceLibrary,\n      #attachAllButton,\n      #workspaceChatToggleButton,\n      #workspaceDevToolsToggleButton');
+      expect(html).not.toContain('body.viewing-document #workspaceDevToolsToggleButton');
       expect(collectBtn.querySelector('svg.workspace-collect-icon')).toBeTruthy();
     } finally {
       win.close();
+    }
+  });
+
+  it('keeps all four right-side titlebar buttons visible across genome, tool, settings, reader, and detached tabs', async () => {
+    const { win, ipcListeners } = await loadTitlebar();
+    try {
+      const updateWindowTabs = win.electronAPI.onWindowTabsUpdated.mock.calls[0][0];
+      const updateDocumentTabs = win.electronAPI.onDocumentTabsUpdated.mock.calls[0][0];
+      const onDevToolsState = ipcListeners.get('workspace-devtools:state-updated');
+      const buttons = [
+        win.document.getElementById('referenceLibrary'),
+        win.document.getElementById('attachAllButton'),
+        win.document.getElementById('workspaceChatToggleButton'),
+        win.document.getElementById('workspaceDevToolsToggleButton'),
+      ];
+      const expectAllVisible = () => {
+        for (const btn of buttons) {
+          expect(btn.hidden).toBe(false);
+          expect(win.getComputedStyle(btn).display).not.toBe('none');
+        }
+      };
+
+      // Genome tab active
+      updateWindowTabs({}, { tabs: [{ windowId: 'win-1', isActive: true }], devToolsOpen: false, devToolsErrorCount: 0 });
+      updateDocumentTabs([]);
+      expectAllVisible();
+
+      // Settings tab active
+      updateDocumentTabs([{ id: 10, kind: 'settings', title: 'Settings', isActive: true, index: 1 }]);
+      expectAllVisible();
+
+      // Project Manager tab active with DevTools state surviving document updates
+      updateDocumentTabs([{ id: 11, kind: 'project', title: 'Project Manager', isActive: true, index: 1 }]);
+      onDevToolsState({}, { devToolsOpen: true, devToolsErrorCount: 3 });
+      updateDocumentTabs([{ id: 11, kind: 'project', title: 'Project Manager', isActive: true, index: 1 }]);
+      expectAllVisible();
+      expect(win.document.getElementById('workspaceDevToolsToggleButton').classList.contains('active')).toBe(true);
+      expect(win.document.getElementById('workspaceDevToolsErrorBadge').textContent).toBe('3');
+
+      // Citation reader tab active
+      updateDocumentTabs([
+        {
+          id: 12,
+          kind: 'citation',
+          title: 'PubMed',
+          isActive: true,
+          index: 1,
+          reader: { url: 'https://pubmed.ncbi.nlm.nih.gov/123/', loading: false, back: false, forward: false },
+        },
+      ]);
+      expectAllVisible();
+
+      // Detached document-only window
+      updateWindowTabs({}, { tabs: [] });
+      updateDocumentTabs([{ id: 13, kind: 'project', title: 'Project Manager', isActive: true, detached: true }]);
+      expectAllVisible();
+    } finally {
+      win.close();
+    }
+  });
+
+  it('toggles embedded DevTools and tracks console errors on document tabs including detached windows', () => {
+    const hosts = createWorkspaceHostHarness();
+    const handle = hosts.createGenomeView({ windowId: 'genome-1', activate: true });
+    const workspace = hosts.getWorkspaceForWindowId('genome-1');
+    const view = new handle.view.constructor();
+    Object.assign(view.webContents, { id: 77, setIgnoreMenuShortcuts: vi.fn() });
+    const doc = hosts.createDocument(handle, view, 'Project Manager', 'project');
+
+    const devToolsPayloads = ws =>
+      ws.window.webContents.send.mock.calls
+        .filter(([channel]) => channel === 'workspace-devtools:state-updated')
+        .map(([, payload]) => payload);
+
+    // Genome has 1 error; document gets 2 errors while active
+    handle.webContents.emit('console-message', { level: 'error', message: 'GenomeError' });
+    expect(devToolsPayloads(workspace).at(-1)).toEqual({ devToolsOpen: false, devToolsErrorCount: 1 });
+
+    doc.focus();
+    expect(devToolsPayloads(workspace).at(-1)).toEqual({ devToolsOpen: false, devToolsErrorCount: 0 });
+    doc.webContents.emit('console-message', { level: 'error', message: 'DocError1' });
+    doc.webContents.emit('console-message', { level: 'error', message: 'DocError2' });
+    expect(doc.errorCount).toBe(2);
+    expect(devToolsPayloads(workspace).at(-1)).toEqual({ devToolsOpen: false, devToolsErrorCount: 2 });
+
+    // F12 opens embedded DevTools for the active document and shrinks its view width
+    const fullWidth = doc.view.bounds.width;
+    press(doc.webContents, { key: 'F12' });
+    expect(doc.isDevToolsPanelOpen).toBe(true);
+    expect(doc.devToolsView).toBeTruthy();
+    expect(doc.devToolsView.visible).toBe(true);
+    expect(doc.view.bounds.width).toBeLessThan(fullWidth);
+    expect(hosts.isDevToolsWebContents(doc.devToolsView.webContents)).toBe(true);
+    expect(devToolsPayloads(workspace).at(-1)).toEqual({ devToolsOpen: true, devToolsErrorCount: 2 });
+
+    // Switching back to the genome tab hides document DevTools and restores genome badge
+    handle.show();
+    expect(doc.devToolsView.visible).toBe(false);
+    expect(devToolsPayloads(workspace).at(-1)).toEqual({ devToolsOpen: false, devToolsErrorCount: 1 });
+
+    // Switching back to the document restores its DevTools view and badge
+    doc.focus();
+    expect(doc.devToolsView.visible).toBe(true);
+    expect(devToolsPayloads(workspace).at(-1)).toEqual({ devToolsOpen: true, devToolsErrorCount: 2 });
+
+    // F12 inside document DevTools closes it and restores focus to the document
+    press(doc.devToolsView.webContents, { key: 'F12' });
+    expect(doc.isDevToolsPanelOpen).toBe(false);
+    expect(doc.devToolsView).toBeNull();
+    expect(doc.webContents.isFocused()).toBe(true);
+    expect(doc.view.bounds.width).toBe(fullWidth);
+
+    // Detached document-only window supports toggleDevToolsForHost too
+    doc.detach();
+    const detachedWs = doc.workspace;
+    expect(hosts.toggleDevToolsForHost(detachedWs.window)).toMatchObject({
+      handled: true,
+      documentId: 77,
+      devToolsOpen: true,
+      devToolsErrorCount: 2,
+    });
+    expect(doc.devToolsView.visible).toBe(true);
+    const devToolsContents = doc.devToolsView.webContents;
+    doc.destroy();
+    expect(devToolsContents.isDestroyed()).toBe(true);
+  });
+
+  it('opens Saved References from the titlebar on genome, tool, reader, and detached document tabs', async () => {
+    const Module = require('module');
+    const originalLoad = Module._load;
+    const handlers = new Map();
+    const hostWindow = { webContents: { id: 1 }, isDestroyed: () => false };
+    const genomeSource = { windowId: 'win-1', isDestroyed: () => false };
+    const readerAction = vi.fn().mockResolvedValue(true);
+    const toolDoc = { id: 10, kind: 'settings', isDestroyed: () => false };
+    const readerDoc = { id: 11, kind: 'citation', isDestroyed: () => false, readerAction };
+    const workspace = {
+      viewIds: ['win-1'],
+      activeViewId: 'win-1',
+      activeDocumentId: null,
+      documents: new Map([
+        [10, toolDoc],
+        [11, readerDoc],
+      ]),
+    };
+    const showReferenceLibrary = vi.fn().mockResolvedValue(true);
+
+    Module._load = function (request, ...rest) {
+      if (request === 'electron') {
+        return {
+          ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), on: vi.fn() },
+          BrowserWindow: { fromWebContents: wc => (wc === hostWindow.webContents ? hostWindow : null) },
+          Menu: { getApplicationMenu: () => null },
+          app: { isPackaged: false, getPath: () => '/tmp' },
+          dialog: {},
+          shell: {},
+        };
+      }
+      if (request === './workspace-host-manager') {
+        return {
+          workspaces: new Map([['ws-1', workspace]]),
+          getWorkspaceForHost: host => (host === hostWindow ? workspace : null),
+          getViewHandle: id => (id === 'win-1' ? genomeSource : null),
+          documentAction: vi.fn(),
+        };
+      }
+      if (request === './window-management') {
+        return { showReferenceLibrary };
+      }
+      return originalLoad.call(this, request, ...rest);
+    };
+
+    const ipcWindowsPath = require.resolve('../../src/main/ipc-windows.js');
+    delete require.cache[ipcWindowsPath];
+    try {
+      const { registerWindowsIpcHandlers } = require('../../src/main/ipc-windows.js');
+      registerWindowsIpcHandlers({
+        ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), on: vi.fn() },
+        BrowserWindow: { fromWebContents: wc => (wc === hostWindow.webContents ? hostWindow : null) },
+        windowRegistry: new Map(),
+        getWindowRegistryStatus: () => ({}),
+        syncWindowsWithMCPServer: () => {},
+        switchToWindowTab: () => {},
+        notifyWindowGenomeNameChanged: () => {},
+        getMainGenomeTarget: () => null,
+        getConfigStore: () => ({ get: () => null, set: () => {} }),
+      });
+      const actionHandler = handlers.get('document-tabs:action');
+      const event = { sender: hostWindow.webContents };
+
+      // 1. Genome tab active
+      await actionHandler(event, 'reference-library', null, { x: 820, y: 38 });
+      expect(showReferenceLibrary).toHaveBeenLastCalledWith(genomeSource, { x: 820, y: 38 });
+
+      // 2. Settings / tool document tab active in workspace with genome
+      workspace.activeDocumentId = 10;
+      await actionHandler(event, 'reference-library', null, { x: 820, y: 38 });
+      expect(showReferenceLibrary).toHaveBeenLastCalledWith(genomeSource, { x: 820, y: 38 });
+
+      // 3. Citation reader tab active delegates to readerAction('library', position)
+      workspace.activeDocumentId = 11;
+      await actionHandler(event, 'reference-library', null, { x: 820, y: 38 });
+      expect(readerAction).toHaveBeenCalledWith('library', { x: 820, y: 38 });
+
+      // 4. Detached document-only window (no genome views) falls back to active document
+      workspace.viewIds = [];
+      workspace.activeViewId = null;
+      workspace.activeDocumentId = 10;
+      await actionHandler(event, 'reference-library', null, { x: 600, y: 38 });
+      expect(showReferenceLibrary).toHaveBeenLastCalledWith(toolDoc, { x: 600, y: 38 });
+    } finally {
+      Module._load = originalLoad;
+      delete require.cache[ipcWindowsPath];
     }
   });
 
