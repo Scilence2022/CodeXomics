@@ -1,0 +1,152 @@
+{
+  "typing": [
+    {
+      "settings": {
+        "annotations": 0,
+        "merged": true,
+        "views": 1,
+        "tracks": ["sequence"]
+      },
+      "steps": [1, 1, 1],
+      "sampleSizes": [100, 100, 100],
+      "longTasks": 0,
+      "syncP50Ms": 5.2,
+      "syncP95Ms": 6.3,
+      "frameP95Ms": 11,
+      "retainedMiB": 0.46,
+      "byRun": {
+        "syncP95Ms": [6.2, 6.9, 6.3],
+        "frameP95Ms": [11, 12.2, 11],
+        "retainedMiB": [0.46, 0.46, 0.45]
+      }
+    },
+    {
+      "settings": {
+        "annotations": 2000,
+        "merged": true,
+        "views": 1,
+        "tracks": ["sequence"]
+      },
+      "steps": [1, 1, 1],
+      "sampleSizes": [100, 100, 100],
+      "longTasks": 0,
+      "syncP50Ms": 6.7,
+      "syncP95Ms": 9,
+      "frameP95Ms": 19.9,
+      "retainedMiB": 0.93,
+      "byRun": {
+        "syncP95Ms": [9, 9, 8.8],
+        "frameP95Ms": [19.9, 14.3, 20.1],
+        "retainedMiB": [0.93, 0.93, 0.93]
+      }
+    },
+    {
+      "settings": {
+        "annotations": 2000,
+        "merged": false,
+        "views": 1,
+        "tracks": ["sequence"]
+      },
+      "steps": [100, 100, 100],
+      "sampleSizes": [100, 100, 100],
+      "longTasks": 0,
+      "syncP50Ms": 6.9,
+      "syncP95Ms": 9.1,
+      "frameP95Ms": 19.9,
+      "retainedMiB": 25.34,
+      "byRun": {
+        "syncP95Ms": [9.1, 9.1, 9.6],
+        "frameP95Ms": [14.9, 19.9, 20],
+        "retainedMiB": [25.34, 25.34, 25.33]
+      }
+    },
+    {
+      "settings": {
+        "annotations": 2000,
+        "merged": false,
+        "views": 2,
+        "tracks": ["genes", "sequence", "gcContent"]
+      },
+      "steps": [100, 100, 100],
+      "sampleSizes": [100, 100, 100],
+      "longTasks": 0,
+      "syncP50Ms": 7,
+      "syncP95Ms": 9.2,
+      "frameP95Ms": 19.9,
+      "retainedMiB": 25.38,
+      "byRun": {
+        "syncP95Ms": [9.5, 9.2, 9],
+        "frameP95Ms": [19.9, 19.9, 18.5],
+        "retainedMiB": [25.38, 25.38, 25.36]
+      }
+    }
+  ],
+  "imports": [
+    {
+      "method": "parseGenBank",
+      "mode": "baseline",
+      "count": 5,
+      "aborted": 0,
+      "published": 5,
+      "minMs": 172.76,
+      "medianMs": 175.84,
+      "maxMs": 217.96,
+      "timerMedianMs": 175.88
+    },
+    {
+      "method": "parseGenBank",
+      "mode": "queued",
+      "count": 5,
+      "aborted": 0,
+      "published": 5,
+      "minMs": 170.64,
+      "medianMs": 173.24,
+      "maxMs": 204.9,
+      "timerMedianMs": 173.28
+    },
+    {
+      "method": "parseGenBank",
+      "mode": "before",
+      "count": 5,
+      "aborted": 5,
+      "published": 0,
+      "minMs": 1.47,
+      "medianMs": 1.53,
+      "maxMs": 2.5,
+      "timerMedianMs": 1.57
+    },
+    {
+      "method": "parseFasta",
+      "mode": "baseline",
+      "count": 5,
+      "aborted": 0,
+      "published": 5,
+      "minMs": 30.93,
+      "medianMs": 31.24,
+      "maxMs": 34.54,
+      "timerMedianMs": 8.12
+    },
+    {
+      "method": "parseFasta",
+      "mode": "queued",
+      "count": 5,
+      "aborted": 5,
+      "published": 0,
+      "minMs": 8.15,
+      "medianMs": 9.31,
+      "maxMs": 9.43,
+      "timerMedianMs": 8.1
+    },
+    {
+      "method": "parseFasta",
+      "mode": "before",
+      "count": 5,
+      "aborted": 5,
+      "published": 0,
+      "minMs": 0.01,
+      "medianMs": 0.02,
+      "maxMs": 0.03,
+      "timerMedianMs": 1.18
+    }
+  ]
+}

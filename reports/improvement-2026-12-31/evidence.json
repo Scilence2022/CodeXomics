@@ -1,0 +1,78 @@
+{
+  "query": "atlas",
+  "offsetStep": 25,
+  "total": 88,
+  "firstMatches": 39,
+  "refMatches": 88,
+  "missedFirstOffsets": [
+    650, 675, 700, 725, 750, 775, 800, 825, 850, 875, 900, 925, 950, 975, 1000, 1025, 1050, 1075, 1100, 1125, 1150,
+    1175, 1200, 1225, 1250, 1275, 1300, 1325, 1350, 1375, 1400, 1750, 1775, 1800, 1825, 1850, 1875, 1900, 1925, 1950,
+    1975, 2000, 2025, 2050, 2075, 2100, 2125, 2150, 2175
+  ],
+  "examples": [
+    {
+      "offset": 625,
+      "status": "matched",
+      "chosenSource": "files",
+      "page": 1,
+      "truncated": true,
+      "inFirstExcerpt": true,
+      "inReference": true,
+      "offsetInReference": 625,
+      "sources": ["files"]
+    },
+    {
+      "offset": 650,
+      "status": "matched",
+      "chosenSource": "files",
+      "page": 1,
+      "truncated": true,
+      "inFirstExcerpt": false,
+      "inReference": true,
+      "offsetInReference": 650,
+      "sources": ["files"]
+    },
+    {
+      "offset": 1100,
+      "status": "matched",
+      "chosenSource": "files",
+      "page": 1,
+      "truncated": true,
+      "inFirstExcerpt": false,
+      "inReference": true,
+      "offsetInReference": 1100,
+      "sources": ["files"]
+    },
+    {
+      "offset": 1425,
+      "status": "matched",
+      "chosenSource": "files",
+      "page": 1,
+      "truncated": true,
+      "inFirstExcerpt": true,
+      "inReference": true,
+      "offsetInReference": 325,
+      "sources": ["files"]
+    }
+  ],
+  "exact": {
+    "status": "matched",
+    "chosenSource": "files",
+    "page": 2,
+    "truncated": false,
+    "inFirstExcerpt": true,
+    "inReference": true,
+    "offsetInReference": 9,
+    "sources": ["files"]
+  },
+  "withSimulatedSemanticHit": {
+    "status": "matched",
+    "chosenSource": "semantic",
+    "page": 1,
+    "truncated": true,
+    "inFirstExcerpt": false,
+    "inReference": false,
+    "offsetInReference": -1,
+    "sources": ["files", "semantic"]
+  }
+}

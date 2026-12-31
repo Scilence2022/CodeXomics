@@ -1,0 +1,125 @@
+{
+  "index": [
+    {
+      "documents": 8,
+      "frequentFirst": true,
+      "passages": 27,
+      "returned": ["long", "short0", "short1", "short2", "short3", "short4", "short5", "short6"]
+    },
+    {
+      "documents": 8,
+      "frequentFirst": false,
+      "passages": 27,
+      "returned": ["long", "short0", "short1", "short2", "short3", "short4", "short5", "short6"]
+    },
+    {
+      "documents": 24,
+      "frequentFirst": true,
+      "passages": 43,
+      "returned": [
+        "long",
+        "short0",
+        "short1",
+        "short10",
+        "short11",
+        "short12",
+        "short13",
+        "short14",
+        "short15",
+        "short16",
+        "short17",
+        "short18",
+        "short19",
+        "short2",
+        "short20",
+        "short21",
+        "short22",
+        "short3",
+        "short4",
+        "short5",
+        "short6",
+        "short7",
+        "short8",
+        "short9"
+      ]
+    },
+    {
+      "documents": 24,
+      "frequentFirst": false,
+      "passages": 43,
+      "returned": [
+        "long",
+        "short0",
+        "short1",
+        "short10",
+        "short11",
+        "short12",
+        "short13",
+        "short14",
+        "short15",
+        "short16",
+        "short17",
+        "short18",
+        "short19",
+        "short2",
+        "short20",
+        "short21",
+        "short22",
+        "short3",
+        "short4",
+        "short5",
+        "short6",
+        "short7",
+        "short8",
+        "short9"
+      ]
+    }
+  ],
+  "boundary": {
+    "queryLength": 200,
+    "positions": [900, 1080],
+    "returned": ["1080", "900"]
+  },
+  "citations": {
+    "withAndWithoutDoi": 1,
+    "sameDoi": [
+      {
+        "doi": "CASE-A",
+        "text": "longer excerpt",
+        "title": "Record",
+        "kind": "abstract",
+        "source": "scholar",
+        "origins": [
+          {
+            "source": "pubmed",
+            "kind": "abstract",
+            "doi": "case-a",
+            "pmid": "123",
+            "pmc": "PMC123"
+          },
+          {
+            "source": "scholar",
+            "kind": "abstract",
+            "doi": "CASE-A"
+          }
+        ],
+        "identityConflict": false,
+        "pmid": "123",
+        "pmc": "PMC123",
+        "ref": "S1",
+        "truncated": false
+      }
+    ],
+    "related": {
+      "success": true,
+      "status": "empty",
+      "issues": [],
+      "results": [],
+      "coverage": "Ranked sample only. Use ref to inspect excerpts."
+    },
+    "secondQuery": "empty",
+    "completed": 3,
+    "requestVerification": true,
+    "report": "Test [S1] [unverified source]\n\n---\n\n- S1 · Record · pubmed, scholar · abstract · CASE-A · PMID 123 · PMC123\n\nDistinct queries 3, queries with matches 1, distinct records 1, passages inspected by ref 0. Counts do not establish independent corroboration. · Search returned no matches"
+  }
+}

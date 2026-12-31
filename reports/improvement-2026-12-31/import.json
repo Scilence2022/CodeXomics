@@ -1,0 +1,287 @@
+{
+  "node": "v22.21.1",
+  "codeUnits": 25894061,
+  "threshold": 33554432,
+  "rounds": [
+    [
+      {
+        "method": "parseGenBank",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 217.96,
+        "timerMs": 218.1,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "queued",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 204.9,
+        "timerMs": 204.94,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 2.5,
+        "timerMs": 2.64,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseFasta",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 34.54,
+        "timerMs": 8.12,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "queued",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 9.4,
+        "timerMs": 8.19,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 0.03,
+        "timerMs": 1.19,
+        "timerRanBeforeReturn": false
+      }
+    ],
+    [
+      {
+        "method": "parseGenBank",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 175.84,
+        "timerMs": 175.88,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "queued",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 175.32,
+        "timerMs": 175.35,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 1.53,
+        "timerMs": 1.55,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseFasta",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 31.04,
+        "timerMs": 8.14,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "queued",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 9.43,
+        "timerMs": 8.15,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 0.01,
+        "timerMs": 1.18,
+        "timerRanBeforeReturn": false
+      }
+    ],
+    [
+      {
+        "method": "parseGenBank",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 186.79,
+        "timerMs": 187.03,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "queued",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 171.55,
+        "timerMs": 171.59,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 1.54,
+        "timerMs": 1.57,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseFasta",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 30.93,
+        "timerMs": 8.1,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "queued",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 9.3,
+        "timerMs": 8.1,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 0.02,
+        "timerMs": 0.04,
+        "timerRanBeforeReturn": false
+      }
+    ],
+    [
+      {
+        "method": "parseGenBank",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 172.76,
+        "timerMs": 173.79,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "queued",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 170.64,
+        "timerMs": 170.67,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 1.47,
+        "timerMs": 1.5,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseFasta",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 31.24,
+        "timerMs": 8.06,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "queued",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 9.31,
+        "timerMs": 8.08,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 0.02,
+        "timerMs": 1.17,
+        "timerRanBeforeReturn": false
+      }
+    ],
+    [
+      {
+        "method": "parseGenBank",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 172.88,
+        "timerMs": 172.91,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "queued",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 173.24,
+        "timerMs": 173.28,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseGenBank",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 1.53,
+        "timerMs": 3.11,
+        "timerRanBeforeReturn": false
+      },
+      {
+        "method": "parseFasta",
+        "mode": "baseline",
+        "outcome": "completed",
+        "published": true,
+        "totalMs": 31.59,
+        "timerMs": 8.16,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "queued",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 8.15,
+        "timerMs": 8.07,
+        "timerRanBeforeReturn": true
+      },
+      {
+        "method": "parseFasta",
+        "mode": "before",
+        "outcome": "AbortError",
+        "published": false,
+        "totalMs": 0.02,
+        "timerMs": 1.22,
+        "timerRanBeforeReturn": false
+      }
+    ]
+  ]
+}

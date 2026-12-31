@@ -1,0 +1,85 @@
+{
+  "original": ">first demo 01\nTTTACGTAGG\n>second demo 02\nCCGG\n",
+  "results": [
+    {
+      "ext": "fa",
+      "loader": "fasta",
+      "before": {
+        "actual": 3,
+        "stored": [3],
+        "displayed": [3]
+      },
+      "restored": {
+        "actual": 4,
+        "stored": [],
+        "displayed": []
+      },
+      "refreshed": {
+        "actual": 4,
+        "stored": [4],
+        "displayed": [4]
+      },
+      "format": "fasta",
+      "overwrite": true,
+      "dirty": false,
+      "firstToken": ">first",
+      "backupMatches": true,
+      "reopened": {
+        "titles": ["first demo 01", "second demo 02"],
+        "sequences": {
+          "first": "CTTTACGTAGG",
+          "second": "CCGG"
+        }
+      }
+    },
+    {
+      "ext": "fas",
+      "loader": "fasta",
+      "before": {
+        "actual": 3,
+        "stored": [3],
+        "displayed": [3]
+      },
+      "restored": {
+        "actual": 4,
+        "stored": [],
+        "displayed": []
+      },
+      "refreshed": {
+        "actual": 4,
+        "stored": [4],
+        "displayed": [4]
+      },
+      "format": "fasta",
+      "overwrite": true,
+      "dirty": false,
+      "firstToken": ">first",
+      "backupMatches": true,
+      "reopened": {
+        "titles": ["first demo 01", "second demo 02"],
+        "sequences": {
+          "first": "CTTTACGTAGG",
+          "second": "CCGG"
+        }
+      }
+    }
+  ],
+  "queue": {
+    "before": {
+      "dialogs": 1,
+      "status": "1 bp (+1 bp)",
+      "actions": 0,
+      "manager": "object",
+      "managerClass": "function",
+      "draft": "T",
+      "sequence": "ACGT"
+    },
+    "after": {
+      "dialogs": 0,
+      "actions": 1,
+      "manager": "object",
+      "managerClass": "function",
+      "sequence": "ACGT"
+    }
+  }
+}

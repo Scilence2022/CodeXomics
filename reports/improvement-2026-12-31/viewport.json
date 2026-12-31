@@ -1,0 +1,93 @@
+{
+  "schema": "codexomics.viewport-baseline.v1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "cpu": "Apple M3 Max",
+  "runtime": {
+    "electron": "43.8.7",
+    "chromium": "150.0.7871.250",
+    "node": "24.22.1"
+  },
+  "windowSize": 10000,
+  "warmQueriesPerMode": 40,
+  "results": [
+    {
+      "featureCount": 10000,
+      "chromosomeLength": 250000,
+      "linear": {
+        "firstMs": 1.3000001907348633,
+        "warmP50Ms": 0.20000004768371582,
+        "warmP95Ms": 0.7000000476837158,
+        "matchedFeatures": 17992
+      },
+      "circularOrigin": {
+        "firstMs": 1.2000000476837158,
+        "warmP50Ms": 0.20000004768371582,
+        "warmP95Ms": 0.39999985694885254,
+        "matchedFeatures": 17949
+      },
+      "memoryKiB": {
+        "main": {
+          "workingSet": 260016,
+          "peakWorkingSet": 260048
+        },
+        "genomeRenderer": {
+          "workingSet": 307776,
+          "peakWorkingSet": 307776
+        }
+      }
+    },
+    {
+      "featureCount": 100000,
+      "chromosomeLength": 2000000,
+      "linear": {
+        "firstMs": 5.3999998569488525,
+        "warmP50Ms": 1.5999999046325684,
+        "warmP95Ms": 2.299999952316284,
+        "matchedFeatures": 22572
+      },
+      "circularOrigin": {
+        "firstMs": 4.1000001430511475,
+        "warmP50Ms": 1.5,
+        "warmP95Ms": 2.6000001430511475,
+        "matchedFeatures": 22681
+      },
+      "memoryKiB": {
+        "main": {
+          "workingSet": 266960,
+          "peakWorkingSet": 266992
+        },
+        "genomeRenderer": {
+          "workingSet": 316864,
+          "peakWorkingSet": 316864
+        }
+      }
+    },
+    {
+      "featureCount": 1000000,
+      "chromosomeLength": 20000000,
+      "linear": {
+        "firstMs": 5.3999998569488525,
+        "warmP50Ms": 12.700000047683716,
+        "warmP95Ms": 14.299999952316284,
+        "matchedFeatures": 22595
+      },
+      "circularOrigin": {
+        "firstMs": 12.199999809265137,
+        "warmP50Ms": 12.299999952316284,
+        "warmP95Ms": 12.600000143051147,
+        "matchedFeatures": 22450
+      },
+      "memoryKiB": {
+        "main": {
+          "workingSet": 267536,
+          "peakWorkingSet": 267536
+        },
+        "genomeRenderer": {
+          "workingSet": 471600,
+          "peakWorkingSet": 471600
+        }
+      }
+    }
+  ]
+}
