@@ -55,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   center?.destroy();
   center = null;
+  localStorage.removeItem(SettingsCenter.SIDEBAR_STORAGE_KEY);
   delete window.genomeBrowser;
   delete window.generalSettingsManager;
   document.body.innerHTML = '';
@@ -1132,5 +1133,108 @@ describe('Settings document flicker prevention', () => {
     const ipcSource = readIpcSource();
     expect(ipcSource).toContain("case 'ready':");
     expect(ipcSource).toContain('doc.markReady?.();');
+  });
+});
+
+describe('SettingsCenter sidebar splitter', () => {
+  function createPointerEvent(type, init = {}) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { button: 0, pointerId: 1, clientX: 0, clientY: 0, ...init });
+    return event;
+  }
+
+  it('drags via UIManager.bindSplitterDrag, clamps to layout bounds, and persists width', () => {
+    center = mount();
+    const layout = document.querySelector('.settings-center-layout');
+    const sidebar = document.getElementById('settingsCenterSidebar');
+    const splitter = document.getElementById('settingsCenterSplitter');
+
+    Object.defineProperty(layout, 'clientWidth', { configurable: true, value: 900 });
+    Object.defineProperty(sidebar, 'offsetWidth', { configurable: true, value: 232 });
+
+    expect(splitter.getAttribute('role')).toBe('separator');
+    expect(splitter.getAttribute('aria-orientation')).toBe('vertical');
+    expect(splitter.getAttribute('aria-controls')).toBe('settingsCenterSidebar');
+
+    splitter.dispatchEvent(createPointerEvent('pointerdown', { clientX: 232, pointerId: 7 }));
+    expect(splitter.classList.contains('resizing')).toBe(true);
+    expect(document.body.style.cursor).toBe('col-resize');
+
+    splitter.dispatchEvent(createPointerEvent('pointermove', { clientX: 312, pointerId: 7 }));
+    splitter.dispatchEvent(createPointerEvent('pointerup', { clientX: 312, pointerId: 7 }));
+
+    expect(splitter.classList.contains('resizing')).toBe(false);
+    expect(document.body.style.cursor).toBe('');
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('312px');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('312');
+    expect(localStorage.getItem(SettingsCenter.SIDEBAR_STORAGE_KEY)).toBe('312');
+
+    // Clamp to max (min(420, 900 * 0.5, 900 - 360) = 420)
+    splitter.dispatchEvent(createPointerEvent('pointerdown', { clientX: 312, pointerId: 8 }));
+    splitter.dispatchEvent(createPointerEvent('pointerup', { clientX: 900, pointerId: 8 }));
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('420px');
+
+    // Clamp to min (160)
+    splitter.dispatchEvent(createPointerEvent('pointerdown', { clientX: 420, pointerId: 9 }));
+    splitter.dispatchEvent(createPointerEvent('pointerup', { clientX: 20, pointerId: 9 }));
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('160px');
+    expect(localStorage.getItem(SettingsCenter.SIDEBAR_STORAGE_KEY)).toBe('160');
+  });
+
+  it('restores saved width and clamps responsively without mutating preference', () => {
+    localStorage.setItem(SettingsCenter.SIDEBAR_STORAGE_KEY, '360');
+    center = mount();
+    const layout = document.querySelector('.settings-center-layout');
+
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('360px');
+    expect(center.desiredSidebarWidth).toBe(360);
+
+    // Narrow layout to 700px -> max = min(420, 350, 340) = 340
+    Object.defineProperty(layout, 'clientWidth', { configurable: true, value: 700 });
+    center.syncSidebarWidth();
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('340px');
+    expect(center.desiredSidebarWidth).toBe(360);
+
+    // Widen layout back to 1000px -> restores desired 360px
+    Object.defineProperty(layout, 'clientWidth', { configurable: true, value: 1000 });
+    center.syncSidebarWidth();
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('360px');
+  });
+
+  it('supports keyboard resizing, double-click reset, and reset-position button', () => {
+    center = mount();
+    const layout = document.querySelector('.settings-center-layout');
+    const splitter = document.getElementById('settingsCenterSplitter');
+
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('242px');
+    expect(localStorage.getItem(SettingsCenter.SIDEBAR_STORAGE_KEY)).toBe('242');
+
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('232px');
+
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('');
+    expect(localStorage.getItem(SettingsCenter.SIDEBAR_STORAGE_KEY)).toBeNull();
+
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('242px');
+    splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('');
+
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('242px');
+    document.querySelector('.settings-center-reset-position').click();
+    expect(layout.style.getPropertyValue('--settings-sidebar-width')).toBe('');
+    expect(localStorage.getItem(SettingsCenter.SIDEBAR_STORAGE_KEY)).toBeNull();
+  });
+
+  it('ignores drag when splitter is hidden in compact stacked layout', () => {
+    center = mount();
+    const splitter = document.getElementById('settingsCenterSplitter');
+    splitter.style.display = 'none';
+
+    splitter.dispatchEvent(createPointerEvent('pointerdown', { clientX: 232, pointerId: 11 }));
+    expect(splitter.classList.contains('resizing')).toBe(false);
   });
 });
