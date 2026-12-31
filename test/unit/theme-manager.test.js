@@ -188,7 +188,7 @@ describe('ThemeManager', () => {
     expect(root.style.getPropertyValue('--canvas-a')).toBe('');
   });
 
-  it('preserves explicit Light or Dark data canvas across UI style changes and caches the hint', async () => {
+  it('resets Data Canvas to auto when switching across light/dark schemes while preserving it within the same scheme', async () => {
     const manager = new ThemeManager(null, null);
     await manager.setAppearance({ uiStyle: 'macos-dark', dataCanvas: 'dark' });
     expect(root.dataset.dataCanvas).toBe('dark');
@@ -196,7 +196,18 @@ describe('ThemeManager', () => {
     expect(root.style.getPropertyValue('--canvas-t')).toBe('#8acbff');
     expect(ThemeManager.readHint()).toEqual({ uiStyle: 'macos-dark', accentColor: null, dataCanvas: 'dark' });
 
+    // Switching from dark chrome (macos-dark) to a light preset must not bleed the dark canvas into light styles.
     await manager.switchStyle('macos');
+    expect(manager.appearance.dataCanvas).toBe('auto');
+    expect(root.dataset.dataCanvas).toBe('theme');
+    expect(root.style.getPropertyValue('--canvas-surface')).toBe('');
+
+    // Explicit Data Canvas selection on a light preset still applies and persists across light presets.
+    await manager.setAppearance({ dataCanvas: 'dark' });
+    expect(root.dataset.dataCanvas).toBe('dark');
+    expect(root.style.getPropertyValue('--canvas-surface')).toBe('#202124');
+
+    await manager.switchStyle('glacier');
     expect(manager.appearance.dataCanvas).toBe('dark');
     expect(root.dataset.dataCanvas).toBe('dark');
     expect(root.style.getPropertyValue('--canvas-surface')).toBe('#202124');
@@ -308,9 +319,29 @@ describe('ThemeManager', () => {
     expect(macosDarkCss).toContain('.track-resize-handle');
     expect(dataCanvasCss).toContain('.primer-legend-chip.strong');
     expect(dataCanvasCss).toContain('.aa-cat-hydrophobic');
-    expect(dataCanvasCss).toContain(
-      ":root[data-theme='dark']:is([data-data-canvas='light'], [data-data-canvas='dark']) #genomeViewer"
-    );
+    expect(dataCanvasCss).not.toMatch(/#genomeViewer\s*\{/);
+
+    // Every selector branch in macos-dark.css must remain strictly scoped to macos-dark
+    // so it cannot leak into any other UI style.
+    const stripped = macosDarkCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    const unscoped = [];
+    for (const match of stripped.matchAll(/([^{}]+)\{/g)) {
+      const selector = match[1].trim().replace(/\s+/g, ' ');
+      let depth = 0;
+      let part = '';
+      for (const ch of `${selector},`) {
+        if (ch === '(' || ch === '[') depth += 1;
+        else if (ch === ')' || ch === ']') depth -= 1;
+        else if (ch === ',' && depth === 0) {
+          const branch = part.trim();
+          if (branch && !branch.includes('macos-dark')) unscoped.push(branch);
+          part = '';
+          continue;
+        }
+        part += ch;
+      }
+    }
+    expect(unscoped).toEqual([]);
   });
 
   it('styles protein translation residues via CSS category classes without inline light backgrounds', () => {

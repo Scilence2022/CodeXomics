@@ -32,13 +32,6 @@
     border-color: var(--canvas-border);
   }
 
-  /* Keep the outer viewer gutter matched to the canvas for light chrome, while
-     dark chrome frames each track card against its own recessed background. */
-  #genomeViewer {
-    background: var(--canvas-surface) !important;
-    border-color: var(--canvas-border);
-  }
-
   :is(.plasmid-map-stage, .track-content, .detailed-ruler-container, #sequenceContent:not(.vscode-sequence-editor)) {
     --bg-primary: var(--canvas-surface);
     --bg-secondary: var(--canvas-surface);
@@ -117,11 +110,6 @@
   #sequenceContent .sequence-selected {
     background: var(--canvas-selection) !important;
   }
-}
-
-:root[data-theme='dark']:is([data-data-canvas='light'], [data-data-canvas='dark']) #genomeViewer {
-  background: var(--bg-primary) !important;
-  border-color: var(--border-color) !important;
 }
 
 :root[data-data-canvas='dark'] {

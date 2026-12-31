@@ -227,12 +227,12 @@ class TrackRenderer {
                 margin-left: 15px;
                 gap: 5px;
                 font-size: 12px;
-                color: var(--text-secondary, #666);
+                color: #666;
             `;
 
       const samplingLabel = document.createElement('span');
       samplingLabel.textContent = 'Sample:';
-      samplingLabel.style.cssText = 'font-size: 11px; color: var(--text-muted, #888);';
+      samplingLabel.style.cssText = 'font-size: 11px; color: #888;';
 
       const samplingInput = document.createElement('select');
       samplingInput.className = 'track-sampling-input';
@@ -244,11 +244,10 @@ class TrackRenderer {
                 width: 60px;
                 height: 20px;
                 padding: 1px 2px;
-                border: 1px solid var(--border-color, #ddd);
+                border: 1px solid #ddd;
                 border-radius: 3px;
                 font-size: 11px;
-                background: var(--bg-primary, white);
-                color: var(--text-primary, #333);
+                background: white;
                 cursor: pointer;
             `;
 

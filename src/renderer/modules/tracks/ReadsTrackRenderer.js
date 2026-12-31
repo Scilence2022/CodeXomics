@@ -885,7 +885,7 @@ class ReadsTrackRenderer {
     const btn = document.createElement('button');
     btn.className = 'track-btn track-reads-toggle-btn';
     btn.innerHTML = `<i class="fas fa-${iconName}"></i>`;
-    btn.style.cssText = `padding: 2px 5px; font-size: 11px; border: 1px solid var(--border-color, #ccc); border-radius: 3px; background: var(--bg-primary, white); color: var(--text-primary, #333); cursor: pointer; transition: background 0.2s, color 0.2s;`;
+    btn.style.cssText = `padding: 2px 5px; font-size: 11px; border: 1px solid #ccc; border-radius: 3px; background: white; cursor: pointer; transition: background 0.2s, color 0.2s;`;
 
     // Map state keys to renderer options for lookup
     const optionMap = {
@@ -956,10 +956,8 @@ class ReadsTrackRenderer {
     return true;
   }
   static updateReadsToggleButtonAppearance(trackRenderer, button, labelText, stateKey, isVisible) {
-    button.style.background = isVisible
-      ? 'var(--macos-surface-elevated, var(--bg-primary, white))'
-      : 'var(--bg-tertiary, #eee)';
-    button.style.color = isVisible ? 'var(--text-primary, #333)' : 'var(--text-muted, #aaa)';
+    button.style.background = isVisible ? 'white' : '#eee';
+    button.style.color = isVisible ? '#333' : '#aaa';
     button.classList.toggle('active', isVisible);
     button.setAttribute('aria-pressed', isVisible.toString());
 
