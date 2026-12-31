@@ -45,14 +45,14 @@ body.has-tool-titlebar {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
-[data-ui-style='macos'] .tool-titlebar {
-  background: #ebebf0;
-  color: #1d1d1f;
-  border-bottom: 1px solid #d5d5dc;
+[data-ui-style|='macos'] .tool-titlebar {
+  background: light-dark(#ebebf0, var(--bg-secondary));
+  color: light-dark(#1d1d1f, var(--text-primary));
+  border-bottom: 1px solid light-dark(#d5d5dc, var(--border-color));
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-[data-ui-style='macos'] .tool-titlebar button:hover {
-  background: rgba(0, 0, 0, 0.065);
+[data-ui-style|='macos'] .tool-titlebar button:hover {
+  background: light-dark(rgba(0, 0, 0, 0.065), rgba(255, 255, 255, 0.1));
 }

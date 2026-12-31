@@ -1,0 +1,76 @@
+/* macos.css supplies the shared layout and controls for both macOS presets. */
+:root[data-ui-style='macos-dark'] {
+  --panel-divider-color: var(--border-color);
+  --macos-surface-chrome: var(--bg-secondary);
+  --macos-banner-border: #171719;
+  --macos-welcome-bg: var(--welcome-gradient);
+  --macos-surface-elevated: #2e2e31;
+  --macos-surface-recessed: #202022;
+  --macos-hairline: rgba(255, 255, 255, 0.12);
+  --macos-hairline-strong: rgba(255, 255, 255, 0.2);
+  --macos-control-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.09), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --macos-popover-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24);
+  --macos-hover-tint: rgba(255, 255, 255, 0.08);
+  --macos-active-tint: rgba(255, 255, 255, 0.14);
+}
+
+.style-preview-swatch.macos-dark-swatch {
+  color: #75baff;
+  background: #2c2c2e;
+  box-shadow: inset 0 0 0 1px #454549;
+}
+
+[data-ui-style='macos-dark'] .header-center :is(.search-container, .position-container):not(:focus-within) {
+  box-shadow: inset 0 0 0 1px var(--macos-hairline-strong);
+}
+
+[data-ui-style='macos-dark'] .settings-center-titlebar .settings-center-save-btn.has-changes:not(:disabled) {
+  background: var(--button-primary-bg);
+  border-color: var(--button-primary-bg);
+}
+
+[data-ui-style='macos-dark'] .settings-center-titlebar .settings-center-save-btn.has-changes:not(:disabled):hover {
+  background: var(--btn-gradient-hover);
+}
+
+/* Keep the series and feature colors chosen by the user on a neutral canvas. */
+[data-ui-style='macos-dark'] .track-header {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .track-btn:not([data-locked='true']):not(:hover) {
+  background: var(--macos-hover-tint);
+  color: var(--text-secondary);
+}
+
+[data-ui-style='macos-dark'] .track-btn:hover {
+  background: var(--macos-active-tint);
+  color: var(--primary-color);
+}
+
+[data-ui-style='macos-dark'] :is(.track-content, .track-splitter) {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+}
+
+[data-ui-style='macos-dark'] .track-splitter:is(:hover, .resizing) {
+  background: var(--border-hover);
+}
+
+/* These controls and the GC plot have inline light colors. */
+[data-ui-style='macos-dark'] :is(.genome-navigation-bar, .detailed-ruler-container, .gc-content-skew-display) {
+  background: var(--bg-secondary) !important;
+  border-color: var(--border-color) !important;
+}
+
+[data-ui-style='macos-dark'] :is(.ruler-mode-toggle-btn, .coordinate-ruler-selection-btn:not([aria-pressed='true']), .gc-legend) {
+  background: var(--bg-tertiary) !important;
+  color: var(--text-secondary) !important;
+  border-color: var(--border-hover) !important;
+}
+
+[data-ui-style='macos-dark'] .gc-axis-labels span {
+  color: var(--text-secondary) !important;
+  text-shadow: 0 0 3px var(--bg-primary) !important;
+}

@@ -1,7 +1,7 @@
 # switch_ui_style.yaml
 name: 'switch_ui_style'
 version: '1.0.0'
-description: "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 10 light-mode preset styles."
+description: "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Choose macos-dark for dark mode."
 category: 'system'
 keywords:
   [
@@ -11,6 +11,10 @@ keywords:
     'appearance',
     'light mode',
     'macos light',
+    'macos dark',
+    'dark mode',
+    '深色模式',
+    '深色主题',
     'glacier theme',
     '冰川主题',
     'color scheme',
@@ -39,7 +43,7 @@ parameters:
   properties:
     style_name:
       type: 'string'
-      description: "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'glacier' (classic navy-to-cyan gradient, ice-white panels), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent)."
+      description: "The UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'glacier' (classic navy-to-cyan gradient, ice-white panels), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent), 'macos-dark' (macOS Dark - charcoal with a blue accent)."
       enum:
         - 'default'
         - 'professional'
@@ -51,6 +55,7 @@ parameters:
         - 'amy'
         - 'red'
         - 'macos'
+        - 'macos-dark'
       examples: ['default', 'professional', 'midnight', 'amy']
   required: []
 
@@ -91,7 +96,7 @@ metadata:
   success_rate: 0.0
   avg_execution_time: 0
   last_used: null
-  tags: ['system', 'ui', 'style', 'theme', 'appearance', 'light mode']
+  tags: ['system', 'ui', 'style', 'theme', 'appearance', 'light mode', 'dark mode']
   complexity: 'simple'
   usage_pattern: 'moderate'
 
@@ -106,5 +111,5 @@ returns:
   success: 'boolean - Whether the style switch was performed successfully'
   message: 'string - Status message describing what happened'
   style_name: 'string - The style preset that was applied'
-  dark_mode: 'boolean - Always false; the UI style system is light-only'
+  dark_mode: 'boolean - Whether the selected preset uses a dark color scheme'
   available_styles: 'array - List of available style preset names (returned when style_name is invalid)'
