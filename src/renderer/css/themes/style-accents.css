@@ -53,7 +53,6 @@
 
 [data-ui-style] .btn-gradient,
 [data-ui-style] #newChatBtn,
-[data-ui-style] .toolbar-section #toggleChatBtn,
 [data-ui-style] .welcome-buttons .btn-primary {
   background: var(--btn-gradient) !important;
   border-color: var(--primary-color) !important;
@@ -61,7 +60,6 @@
 
 [data-ui-style] .btn-gradient:hover,
 [data-ui-style] #newChatBtn:hover,
-[data-ui-style] .toolbar-section #toggleChatBtn:hover,
 [data-ui-style] .welcome-buttons .btn-primary:hover {
   background: var(--btn-gradient-hover) !important;
   box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.28) !important;

@@ -96,7 +96,7 @@ describe('Genome toolbar', () => {
     expect(find('#genomeToolbar').dataset.spacing).toBe('normal');
   });
 
-  it('normalizes imported layouts and applies them to late ChatBox controls', () => {
+  it('normalizes imported layouts and ignores unknown controls', () => {
     manager.settings.genomeToolbarLayout = {
       order: ['chat', 'cli', 'cli', 'obsolete'],
       hidden: ['chat', 'customize'],
@@ -106,11 +106,12 @@ describe('Genome toolbar', () => {
     chat.dataset.control = 'chat';
     find('#genomeToolbar').append(chat);
     manager.toolbar.apply();
-    expect(chat.hidden).toBe(true);
-    expect(chat.nextElementSibling.dataset.control).toBe('cli');
-    expect(find('#genomeToolbar').lastElementChild.contains(find('#customizeGenomeToolbar'))).toBe(true);
+    expect(chat.hidden).toBe(false);
+    expect(manager.toolbar.layout.order).not.toContain('chat');
     expect(manager.toolbar.layout.order).toHaveLength(Object.keys(window.GenomeToolbar.controls).length);
+    expect(manager.toolbar.layout.hidden).toEqual([]);
     expect(manager.toolbar.layout.spacing).toBe('normal');
+    expect(find('#genomeToolbar').lastElementChild).toBe(chat);
   });
 
   it('defaults to the Apple SF Soft Duotone preset and switches presets, stroke, fill, and individual icon variants live', () => {

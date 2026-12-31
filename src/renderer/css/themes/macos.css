@@ -492,25 +492,6 @@
   height: var(--icon-size-svg-md);
 }
 
-[data-ui-style|='macos'] .toolbar-section #toggleChatBtn {
-  background: rgba(var(--primary-rgb), 0.1) !important;
-  border: 1px solid rgba(var(--primary-rgb), 0.28) !important;
-  color: var(--primary-color) !important;
-  box-shadow: none !important;
-}
-
-[data-ui-style|='macos'] .toolbar-section #toggleChatBtn:hover {
-  background: rgba(var(--primary-rgb), 0.16) !important;
-  border-color: rgba(var(--primary-rgb), 0.42) !important;
-  color: var(--primary-hover) !important;
-  box-shadow: none !important;
-  top: 0;
-}
-
-[data-ui-style|='macos'] .toolbar-section #toggleChatBtn > i {
-  color: inherit;
-}
-
 /* ==========================================================================
    Sidebar, Sidebar Rail & Splitter Toggle
    ========================================================================== */

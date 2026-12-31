@@ -15,7 +15,6 @@ class GenomeToolbar {
     highlights: 'Highlights',
     plasmid: 'Plasmid View',
     cli: 'Command line',
-    chat: 'ChatBox',
     search: 'Advanced Search',
     trackSettings: 'Track Settings',
   };
@@ -43,7 +42,6 @@ class GenomeToolbar {
       'primers',
       'tracks',
       'trackSettings',
-      'chat',
     ],
   };
 
@@ -932,7 +930,7 @@ class GenomeToolbar {
       const source = this.bar.querySelector(`[data-control="${key}"] > button > :is(i, svg)`);
       const icon = source?.cloneNode(true) || document.createElement('i');
       if (!source) {
-        const fallback = { sidebar: 'columns', chromosome: 'dna', chat: 'robot' };
+        const fallback = { sidebar: 'columns', chromosome: 'dna' };
         icon.className = 'fas fa-' + (fallback[key] || 'circle');
       }
       icon.setAttribute('aria-hidden', 'true');
