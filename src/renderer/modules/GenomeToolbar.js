@@ -288,7 +288,7 @@ class GenomeToolbar {
     primers: {
       key: 'iconGroupPrimers',
       label: 'Primers',
-      targets: ['primerTrackBtn'],
+      targets: ['primerTrackBtn', 'togglePrimerSequenceBtn'],
       options: {
         V1: {
           key: 'primersV1',
@@ -523,7 +523,7 @@ class GenomeToolbar {
     const fallback = GenomeToolbar.ICON_PRESETS[GenomeToolbar.DEFAULT_ICON_PRESET];
     const input = raw && typeof raw === 'object' ? raw : {};
     const presetBase =
-      typeof input.preset === 'string' && GenomeToolbar.ICON_PRESETS[input.preset]
+      typeof input.preset === 'string' && Object.hasOwn(GenomeToolbar.ICON_PRESETS, input.preset)
         ? GenomeToolbar.ICON_PRESETS[input.preset]
         : fallback;
 
@@ -539,7 +539,7 @@ class GenomeToolbar {
     for (const [group, def] of Object.entries(GenomeToolbar.ICON_VARIANTS)) {
       const candidate = rawVariants[group];
       variants[group] =
-        typeof candidate === 'string' && def.options[candidate] ? candidate : presetBase.variants[group];
+        typeof candidate === 'string' && Object.hasOwn(def.options, candidate) ? candidate : presetBase.variants[group];
     }
 
     const matchedPreset =
@@ -550,7 +550,9 @@ class GenomeToolbar {
           Object.keys(preset.variants).every(group => preset.variants[group] === variants[group])
       )?.id || null;
 
-    return { preset: matchedPreset, stroke, duotone, variants };
+    const style = { preset: matchedPreset, stroke, duotone, variants };
+    if (!matchedPreset && Object.hasOwn(GenomeToolbar.ICON_PRESETS, input.family)) style.family = input.family;
+    return style;
   }
 
   constructor(manager) {
@@ -558,7 +560,7 @@ class GenomeToolbar {
     this.bar = document.getElementById('genomeToolbar');
     this.list = document.getElementById('toolbarControls');
     this.spacing = document.getElementById('toolbarSpacing');
-    this.iconPanel = document.getElementById('toolbarIconStylePanel');
+    this.iconPanel = document.getElementById('appIconStylePanel');
     document.getElementById('customizeGenomeToolbar').onclick = () => window.settingsCenter.open('general.toolbar');
     document.getElementById('toolbarTracks').onclick = () => window.settingsCenter.open('view.tracks');
     document.getElementById('toolbarSearch').onclick = () => document.getElementById('advancedSearchBtn').click();
@@ -587,25 +589,21 @@ class GenomeToolbar {
   applyIconPreset(presetId) {
     const preset = GenomeToolbar.ICON_PRESETS[presetId];
     if (!preset) return false;
-    this.save({
-      iconStyle: {
-        preset: preset.id,
-        stroke: preset.stroke,
-        duotone: preset.duotone,
-        variants: { ...preset.variants },
-      },
-    });
+    this.manager.updateSetting('iconStyle', GenomeToolbar.normalizeIconStyle({ preset: preset.id }));
+    this.apply();
     return true;
   }
 
   updateIconStyle(patch) {
-    const current = this.layout.iconStyle;
+    const current = this.iconStyle;
     const next = GenomeToolbar.normalizeIconStyle({
+      family: current.preset || current.family,
       stroke: patch.stroke ?? current.stroke,
       duotone: patch.duotone ?? current.duotone,
       variants: { ...current.variants, ...(patch.variants || {}) },
     });
-    this.save({ iconStyle: next });
+    this.manager.updateSetting('iconStyle', next);
+    this.apply();
     return next;
   }
 
@@ -617,23 +615,26 @@ class GenomeToolbar {
     const order = [...new Set([...known(Array.isArray(raw.order) ? raw.order : []), ...keys])];
     const hidden = known(Array.isArray(raw.hidden) ? raw.hidden : ['search', 'trackSettings']);
     const spacing = ['compact', 'roomy'].includes(raw.spacing) ? raw.spacing : 'normal';
-    const iconStyle = GenomeToolbar.normalizeIconStyle(raw.iconStyle);
-    return { order, hidden, spacing, iconStyle };
+    return { order, hidden, spacing };
+  }
+
+  get iconStyle() {
+    const { iconStyle, genomeToolbarLayout } = this.manager.settings;
+    return GenomeToolbar.normalizeIconStyle(iconStyle ?? genomeToolbarLayout?.iconStyle);
   }
 
   save(changes, reset = false) {
+    // Preserve pre-Icons preferences before replacing the old combined layout.
+    if (!this.manager.settings.iconStyle && this.manager.settings.genomeToolbarLayout?.iconStyle) {
+      this.manager.updateSetting('iconStyle', this.iconStyle);
+    }
     this.manager.updateSetting('genomeToolbarLayout', reset ? {} : { ...this.layout, ...changes });
     this.apply();
   }
 
-  applyIconStyle(iconStyle = this.layout.iconStyle) {
-    const resolved = GenomeToolbar.normalizeIconStyle(iconStyle);
-    const rootStyle = document.documentElement?.style;
-    if (rootStyle) {
-      rootStyle.setProperty('--genome-toolbar-icon-stroke', String(resolved.stroke));
-      rootStyle.setProperty('--genome-toolbar-icon-duotone', String(resolved.duotone));
-    }
-
+  applyIconStyle(publish) {
+    const resolved = this.iconStyle;
+    if (publish) window.AppIcons?.publish(resolved);
     const setSvgMarkup = (buttonId, inner) => {
       const svg = document.querySelector(`#${buttonId} > svg.genome-toolbar-icon`);
       if (svg && inner) {
@@ -653,8 +654,8 @@ class GenomeToolbar {
     }
   }
 
-  apply() {
-    const { order, hidden, spacing, iconStyle } = this.layout;
+  apply(publish = true) {
+    const { order, hidden, spacing } = this.layout;
     this.bar.dataset.spacing = spacing;
     const sections = new Map([...this.bar.children].map(section => [section.dataset.control, section]));
     let anchor = this.bar.querySelector('.toolbar-customize');
@@ -665,7 +666,7 @@ class GenomeToolbar {
       if (section.nextElementSibling !== anchor) this.bar.insertBefore(section, anchor);
       anchor = section;
     }
-    this.applyIconStyle(iconStyle);
+    this.applyIconStyle(publish);
     this.render();
   }
 
@@ -724,9 +725,9 @@ class GenomeToolbar {
 
       const preview = document.createElement('span');
       preview.className = 'toolbar-icon-preset-preview';
-      preview.style.setProperty('--genome-toolbar-icon-stroke', String(preset.stroke));
-      preview.style.setProperty('--genome-toolbar-icon-duotone', String(preset.duotone));
-      preview.innerHTML = previewStrip;
+      preview.style.setProperty('--app-icon-stroke', String(preset.stroke));
+      preview.style.setProperty('--app-icon-duotone', String(preset.duotone));
+      preview.innerHTML = (window.AppIcons?.preview(preset) || '') + previewStrip;
 
       card.append(title, preview, desc);
       card.onclick = () => this.applyIconPreset(preset.id);
@@ -786,7 +787,7 @@ class GenomeToolbar {
 
     const summary = document.createElement('summary');
     summary.className = 'toolbar-icon-variants-summary';
-    summary.textContent = t('iconVariantsToggle', 'Customize individual icon details (11)');
+    summary.textContent = t('iconVariantsToggle', 'Customize toolbar icons (11)');
     disclosure.append(summary);
 
     const variantGrid = document.createElement('div');
@@ -838,7 +839,7 @@ class GenomeToolbar {
   }
 
   render() {
-    const { order, hidden, spacing, iconStyle } = this.layout;
+    const { order, hidden, spacing } = this.layout;
     this.spacing.value = spacing;
     const t = (key, defaultValue, name) =>
       window.i18nManager?.t('settings:toolbar.' + key, { defaultValue, name }) || defaultValue;
@@ -847,7 +848,7 @@ class GenomeToolbar {
       const active = order.every(key => preset.includes(key) === !hidden.includes(key));
       button.setAttribute('aria-pressed', String(active));
     }
-    this.renderIconStylePanel(t, iconStyle);
+    this.renderIconStylePanel(t, this.iconStyle);
     this.list.replaceChildren();
     order.forEach((key, index) => {
       const name = t(key, GenomeToolbar.controls[key]);

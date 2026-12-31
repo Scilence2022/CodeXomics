@@ -141,6 +141,13 @@ describe('settings export and import', () => {
     expect(manager.saveConfig).toHaveBeenCalled();
   });
 
+  it('imports an older toolbar preset without retaining local icon overrides', async () => {
+    const { manager } = loadConfigManager();
+    manager.config.generalSettings.iconStyle = { preset: 'sf', stroke: 1.6 };
+    await manager.importSettingsExport({ settings: { genomeToolbarLayout: { iconStyle: { preset: 'linear' } } } });
+    expect(manager.buildSettingsExport().sections.generalSettings.iconStyle).toEqual({ preset: 'linear' });
+  });
+
   it('keeps AI and plugin permissions local across backup formats', async () => {
     const { manager } = loadConfigManager();
     const local = {

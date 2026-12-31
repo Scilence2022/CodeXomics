@@ -20,6 +20,7 @@ class GeneralSettingsManager {
     'blast_custom_databases',
     'genomeBrowser_literatureSettings',
     'bannerCollapsed',
+    '_appIconStyleHint',
     '_uiStyleHint',
     '_uiAccentHint',
   ]);
@@ -43,6 +44,7 @@ class GeneralSettingsManager {
       compactMode: false,
       genomeToolbarIconsOnly: false,
       genomeToolbarLayout: {},
+      iconStyle: null,
       showWelcomeScreen: true,
       minLineSpacing: 12, // Minimum line spacing for sequence display
 
@@ -185,6 +187,12 @@ class GeneralSettingsManager {
 
     if (document.getElementById('genomeToolbar')) {
       this.toolbar = new window.GenomeToolbar(this);
+      window.addEventListener('app-icons-changed', event => {
+        const style = window.GenomeToolbar.normalizeIconStyle(event.detail);
+        this.settings.iconStyle = style;
+        this.configManager?.rememberIconStyle?.(style);
+        this.toolbar.apply(false);
+      });
     }
 
     // Language change handler

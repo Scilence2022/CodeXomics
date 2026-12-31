@@ -76,6 +76,8 @@
          when offline. Only .woff2 is shipped — Chromium loads the first
          supported format in each src list and never requests the .ttf. -->
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
+    <script src="vendor/lucide/app-icons.js"></script>
+    <script src="modules/AppIcons.js"></script>
 
     <!-- Loaded first, before every other script, so that verbose console output
          from module construction onward is gated. See DebugLogger.js. -->
@@ -3211,7 +3213,7 @@
                       aria-label="Show primer binding footprints aligned with the DNA sequence"
                       aria-pressed="false"
                     >
-                      <svg class="sequence-toolbar-icon" width="16" height="16" viewBox="0.5 1 19 16" aria-hidden="true">
+                      <svg class="genome-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
                         <path d="M2 6h13m-3-3 3 3-3 3M2 15h16M5 11v4m4-4v4m4-4v4m4-4v4" />
                       </svg>
                       <span data-i18n="common:workspace.primers">Primers</span>
@@ -6801,6 +6803,9 @@ Supported formats:
             <button class="tab-button" data-tab="visualization" data-i18n="settings:general.visualization">
               <i class="fas fa-chart-line"></i> Visualization
             </button>
+            <button class="tab-button" data-tab="icons" data-i18n="settings:general.icons">
+              <i class="fas fa-shapes" aria-hidden="true"></i> Icons
+            </button>
             <button class="tab-button" data-tab="toolbar" data-i18n="settings:general.toolbar">
               <i class="fas fa-screwdriver-wrench" aria-hidden="true"></i> Toolbar
             </button>
@@ -7131,6 +7136,15 @@ Supported formats:
               </div>
             </div>
 
+            <div id="icons-tab" class="tab-content">
+              <div class="settings-section">
+                <h4 data-i18n="settings:toolbar.iconStyle">Icon style</h4>
+                <p class="help-text" data-i18n="settings:toolbar.iconStyleHelp">
+                  Choose a preset for the workspace, toolbars, panels and dialogs. Adjust line weight and fill below.
+                </p>
+                <div id="appIconStylePanel"></div>
+              </div>
+            </div>
             <div id="toolbar-tab" class="tab-content">
               <div class="settings-section">
                 <h4 data-i18n="settings:toolbar.display">Display</h4>
@@ -7148,14 +7162,6 @@ Supported formats:
                     <option value="roomy" data-i18n="settings:toolbar.roomy">Spacious</option>
                   </select>
                 </div>
-              </div>
-              <div class="settings-section" id="toolbarIconStyleSection">
-                <h4 data-i18n="settings:toolbar.iconStyle">Icon style</h4>
-                <p class="help-text" data-i18n="settings:toolbar.iconStyleHelp">
-                  Choose a toolbar icon preset, adjust stroke weight and soft duotone fill, or customize individual icon
-                  details.
-                </p>
-                <div id="toolbarIconStylePanel"></div>
               </div>
               <div class="settings-section">
                 <h4 data-i18n="settings:toolbar.controls">Visible controls and order</h4>

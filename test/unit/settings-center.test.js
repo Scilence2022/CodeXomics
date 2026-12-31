@@ -520,6 +520,9 @@ describe('SettingsCenter search', () => {
     center = mount();
     expect(center.search('model providers')[0].paneId).toBe('ai.providers');
     expect(center.search('主题')[0].paneId).toBe('general.appearance');
+    expect(center.search('图标风格')[0].paneId).toBe('general.icons');
+    expect(center.search('duotone')[0].paneId).toBe('general.icons');
+    expect(center.search('reorder')[0].paneId).toBe('general.toolbar');
   });
 
   it('finds individual settings inside adopted panels, without their help text', () => {

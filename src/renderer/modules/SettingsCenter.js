@@ -73,6 +73,16 @@ class SettingsCenter {
       keywords: ['theme', 'style', 'color', 'font', 'language', 'dark', '外观', '主题', '语言', '字体', '颜色'],
     },
     {
+      id: 'general.icons',
+      group: 'general',
+      host: 'general',
+      tab: 'icons',
+      label: 'Icons',
+      icon: 'fa-shapes',
+      description: 'Customize icons across the app. Changes are saved automatically.',
+      keywords: ['icon style', 'duotone', 'stroke', 'line weight', 'fill', '图标', '图标风格', '双色', '线宽', '填充'],
+    },
+    {
       id: 'general.toolbar',
       group: 'general',
       host: 'general',
@@ -83,17 +93,10 @@ class SettingsCenter {
       keywords: [
         'genome toolbar',
         'icons only',
-        'icon style',
-        'duotone',
-        'stroke',
         'buttons',
         'density',
         'reorder',
         '工具栏',
-        '图标',
-        '图标风格',
-        '双色',
-        '线宽',
         '按钮',
         '排序',
       ],
@@ -1712,7 +1715,7 @@ class SettingsCenter {
     if (host.saveScope && !element.closest(host.saveScope)) return false;
     // GeneralSettingsManager persists each control on input or change.
     if (this.documentMode && hostId === 'general') return false;
-    if (hostId === 'general' && (element.id === 'languageSelect' || element.closest('#toolbar-tab, #about-tab'))) {
+    if (hostId === 'general' && (element.id === 'languageSelect' || element.closest('#icons-tab, #toolbar-tab, #about-tab'))) {
       return false;
     }
     // Record CRUD has its own immediate, domain-scoped controls. Never include

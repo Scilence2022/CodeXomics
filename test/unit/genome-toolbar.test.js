@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
+import '../../src/renderer/vendor/lucide/app-icons.js';
+import '../../src/renderer/modules/AppIcons.js';
 import '../../src/renderer/modules/SettingsCenter.js';
 import GeneralSettingsManager from '../../src/renderer/modules/GeneralSettingsManager.js';
 import '../../src/renderer/modules/GenomeToolbar.js';
@@ -8,7 +10,14 @@ const page = new DOMParser().parseFromString(fs.readFileSync('src/renderer/index
 const find = selector => document.querySelector(selector);
 let manager;
 beforeEach(() => {
-  document.body.innerHTML = ['genomeToolbar', 'toolbar-tab', 'advancedSearchBtn', 'plasmidMapReset']
+  document.body.innerHTML = [
+    'genomeToolbar',
+    'icons-tab',
+    'toolbar-tab',
+    'advancedSearchBtn',
+    'plasmidMapReset',
+    'togglePrimerSequenceBtn',
+  ]
     .map(id => page.getElementById(id).outerHTML)
     .join('');
   manager = new GeneralSettingsManager({ set: vi.fn(), saveConfig: vi.fn() });
@@ -18,8 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   document.body.replaceChildren();
   document.body.className = '';
-  document.documentElement.style.removeProperty('--genome-toolbar-icon-stroke');
-  document.documentElement.style.removeProperty('--genome-toolbar-icon-duotone');
+  localStorage.removeItem('_appIconStyleHint');
 });
 
 describe('Genome toolbar', () => {
@@ -104,21 +112,22 @@ describe('Genome toolbar', () => {
   });
 
   it('defaults to the Apple SF Soft Duotone preset and switches presets, stroke, fill, and individual icon variants live', () => {
-    expect(manager.toolbar.layout.iconStyle).toEqual({
+    expect(manager.toolbar.iconStyle).toEqual({
       preset: 'sf',
       stroke: 1.6,
       duotone: 0.12,
       variants: window.GenomeToolbar.ICON_PRESETS.sf.variants,
     });
-    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-stroke')).toBe('1.6');
-    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-duotone')).toBe('0.12');
+    expect(document.documentElement.style.getPropertyValue('--app-icon-stroke')).toBe('1.6');
+    expect(document.documentElement.style.getPropertyValue('--app-icon-duotone')).toBe('0.12');
     expect(find('[data-icon-preset="sf"]').getAttribute('aria-pressed')).toBe('true');
 
     // Switch to Molecular Bio preset and confirm toolbar + mirrored plasmid reset + settings preview stay in sync
     find('[data-icon-preset="bio"]').click();
-    expect(manager.toolbar.layout.iconStyle.preset).toBe('bio');
+    expect(manager.toolbar.iconStyle.preset).toBe('bio');
     expect(find('[data-icon-preset="bio"]').getAttribute('aria-pressed')).toBe('true');
     expect(find('#plasmidModeBtn > svg').innerHTML).toContain('M10 2.8v3.2');
+    expect(find('#primerTrackBtn > svg').innerHTML).toBe(find('#togglePrimerSequenceBtn > svg').innerHTML);
     expect(find('#resetZoomBtn > svg').innerHTML).toBe(find('#plasmidMapReset > svg').innerHTML);
     expect(find('[data-key="tracks"] label > svg').isEqualNode(find('#toggleTracks > svg'))).toBe(true);
 
@@ -130,22 +139,64 @@ describe('Genome toolbar', () => {
     find('[data-icon-group="cli"][data-icon-variant="V2"]').click();
 
     expect(find('details.toolbar-icon-variants-disclosure').open).toBe(true);
-    expect(manager.toolbar.layout.iconStyle).toMatchObject({
+    expect(manager.toolbar.iconStyle).toMatchObject({
       preset: null,
       stroke: 1.25,
       duotone: 0,
       variants: expect.objectContaining({ cli: 'V2', plasmid: 'V2' }),
     });
-    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-stroke')).toBe('1.25');
-    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-duotone')).toBe('0');
+    expect(document.documentElement.style.getPropertyValue('--app-icon-stroke')).toBe('1.25');
+    expect(document.documentElement.style.getPropertyValue('--app-icon-duotone')).toBe('0');
     expect(find('#cliConsoleBtn > svg').innerHTML).toContain('M4.25 6.25');
 
-    // Reset toolbar restores default Apple SF Soft Duotone preset
     find('[data-layout="reset"]').click();
-    expect(manager.toolbar.layout.iconStyle.preset).toBe('sf');
-    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-stroke')).toBe('1.6');
-    expect(document.documentElement.style.getPropertyValue('--genome-toolbar-icon-duotone')).toBe('0.12');
+    expect(manager.toolbar.iconStyle).toMatchObject({ family: 'bio', stroke: 1.25, duotone: 0 });
+    find('[data-icon-preset="sf"]').click();
+    expect(manager.toolbar.iconStyle.preset).toBe('sf');
+    expect(document.documentElement.style.getPropertyValue('--app-icon-stroke')).toBe('1.6');
+    expect(document.documentElement.style.getPropertyValue('--app-icon-duotone')).toBe('0.12');
     expect(find('#plasmidModeBtn > svg').innerHTML).toContain('icon-arc-emphasis');
+  });
+
+  it('keeps style controls separate and migrates old preferences on layout reset', () => {
+    expect(find('#toolbar-tab [data-icon-preset]')).toBeNull();
+    expect(find('#icons-tab [data-icon-preset]')).toBeTruthy();
+    manager.settings.genomeToolbarLayout = { iconStyle: { preset: 'linear' } };
+    manager.toolbar.apply();
+    find('[data-layout="reset"]').click();
+    expect(manager.settings.genomeToolbarLayout).toEqual({});
+    expect(manager.settings.iconStyle.preset).toBe('linear');
+    expect(manager.configManager.set).toHaveBeenCalledWith('generalSettings.iconStyle', manager.settings.iconStyle);
+  });
+
+  it('loads the shared icon assets in every window that uses the icon font', () => {
+    for (const dir of ['src', 'src/renderer']) {
+      for (const name of fs.readdirSync(dir).filter(file => file.endsWith('.html'))) {
+        const html = fs.readFileSync(dir + '/' + name, 'utf8');
+        if (!html.includes('vendor/fontawesome/css/all.min.css')) continue;
+        const prefix = dir === 'src' ? 'renderer/' : '';
+        const assets = html.indexOf('src="' + prefix + 'vendor/lucide/app-icons.js"');
+        expect(assets, name).toBeGreaterThan(0);
+        expect(html.indexOf('src="' + prefix + 'modules/AppIcons.js"'), name).toBeGreaterThan(assets);
+      }
+    }
+  });
+
+  it('updates app-wide masks and restores the same style in other windows', () => {
+    const sheet = document.getElementById('app-icon-styles');
+    const initial = sheet.textContent;
+    expect(initial).toContain('.fa-gear::before');
+    expect(initial).toContain('.fa-robot::before');
+    expect(initial).not.toContain('.fa-github::before');
+    find('[data-icon-preset="bio"]').click();
+    expect(sheet.textContent).not.toBe(initial);
+    const key = '_appIconStyleHint';
+    const newValue = localStorage.getItem(key);
+    expect(JSON.parse(newValue).preset).toBe('bio');
+    find('[data-icon-preset="precision"]').click();
+    expect(document.documentElement.style.getPropertyValue('--app-icon-duotone')).toBe('0');
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+    expect(document.documentElement.style.getPropertyValue('--app-icon-duotone')).toBe('0.12');
   });
 
   it('normalizes invalid imported iconStyle settings safely back to defaults', () => {
@@ -158,7 +209,7 @@ describe('Genome toolbar', () => {
       },
     };
     manager.toolbar.apply();
-    expect(manager.toolbar.layout.iconStyle).toEqual({
+    expect(manager.toolbar.iconStyle).toEqual({
       preset: null,
       stroke: 1.6,
       duotone: 0.12,

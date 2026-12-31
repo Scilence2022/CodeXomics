@@ -1386,6 +1386,12 @@ class ConfigManager {
     }
   }
 
+  // A sibling renderer owns the write. Keep subsequent saves and exports in sync.
+  rememberIconStyle(style) {
+    this.config.generalSettings.iconStyle = style;
+    if (this.persistedView?.generalSettings) this.persistedView.generalSettings.iconStyle = style;
+  }
+
   /** Update the cached appearance after a change in any genome window. */
   rememberAppearance(appearance, persisted) {
     const settings = { ...appearance, themeMode: 'light' };
@@ -1797,6 +1803,11 @@ class ConfigManager {
 
       this.config[section] =
         isPlainObject(incoming) && isPlainObject(current) ? this.mergeConfig(current, incoming) : incoming;
+      if (section === 'generalSettings') {
+        // A preset is a complete choice. Never merge an imported preset with local overrides.
+        const style = incoming.iconStyle ?? incoming.genomeToolbarLayout?.iconStyle;
+        if (isPlainObject(style)) this.config.generalSettings.iconStyle = style;
+      }
       imported.push(section);
     }
 

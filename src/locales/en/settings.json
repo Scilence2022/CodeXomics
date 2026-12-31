@@ -56,7 +56,7 @@
     "up": "Move {{name}} up",
     "down": "Move {{name}} down",
     "iconStyle": "Icon style",
-    "iconStyleHelp": "Choose a toolbar icon preset, adjust stroke weight and soft duotone fill, or customize individual icon details.",
+    "iconStyleHelp": "Choose a preset for the workspace, toolbars, panels and dialogs. Adjust line weight and fill below.",
     "iconPresetsLabel": "Icon style presets",
     "iconPresetSf": "Apple SF Soft Duotone",
     "iconPresetSfDesc": "1.6px crisp stroke, 12% soft fill, half-arrow primers, weighted plasmid arcs",
@@ -75,7 +75,7 @@
     "fillNone": "Pure line",
     "fillSoft": "Soft 12%",
     "fillRich": "Rich 19%",
-    "iconVariantsToggle": "Customize individual icon details (11)",
+    "iconVariantsToggle": "Customize toolbar icons (11)",
     "iconGroupNavEnds": "Jump to Start / End",
     "navV1": "Double chevron",
     "navV2": "Minimal single",
@@ -165,6 +165,7 @@
     "animationsHelp": "Interface transitions and animations: fades, slides, hover effects and pulsing highlights. Turn off for a calmer screen or on slower devices; loading spinners keep turning."
   },
   "general": {
+    "icons": "Icons",
     "toolbar": "Toolbar",
     "settings": "General Settings",
     "appearance": "Appearance",
@@ -374,6 +375,10 @@
   },
   "panes": {
     "general": {
+      "icons": {
+        "title": "Icons",
+        "description": "Customize icons across the app. Changes are saved automatically."
+      },
       "toolbar": {
         "title": "Toolbar",
         "description": "Choose and arrange genome toolbar controls. Changes are saved automatically."
