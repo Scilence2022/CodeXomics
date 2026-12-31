@@ -125,7 +125,7 @@ and enzyme definitions across 6 categories) and `<userData>/protocols/` (user cu
 
 - The round loop keeps one canonical transcript in the OpenAI shape: assistant turns carry
   `tool_calls`, results come back as `role: 'tool'` messages bound to a `tool_call_id`.
-  Provider adapters translate at the boundary (`toAnthropicMessages()`, `toGoogleContents()`);
+  Provider adapters translate at the boundary (`toGoogleContents()`);
   do not add provider-specific message shapes to `ChatManager`.
 - `appendToolRoundToHistory()` is the only place a completed tool round is written into the
   transcript. It replays natively when every call in the round carries a `tool_call_id` and
@@ -135,11 +135,11 @@ and enzyme definitions across 6 categories) and `<userData>/protocols/` (user cu
   `attachToolExecutionRecords()` (`getMessageToolExecutions()`), not the prose phrase
   `"<tool> executed successfully"`. The native transcript does not contain that phrase, and
   external tool output can contain it.
-- Anthropic requires every `tool_result` block for a turn in one user message; Gemini wants the
-  matching `functionResponse` parts grouped the same way. Both translators already do this.
-- Provider reasoning state (Anthropic thinking blocks with signatures, Gemini thought signatures,
-  DeepSeek `reasoning_content`) rides on the assistant tool-call message as the non-enumerable
-  `__codexomicsReasoning`, from `extractReasoningReplayState()` via `appendToolRoundToHistory()`.
+- Gemini requires matching `functionResponse` parts for a turn to be grouped in one user
+  message; the Gemini translator handles this.
+- Provider reasoning state (Gemini thought signatures, DeepSeek `reasoning_content`) rides on
+  the assistant tool-call message as the non-enumerable `__codexomicsReasoning`, from
+  `extractReasoningReplayState()` via `appendToolRoundToHistory()`.
   Never make it enumerable: OpenAI-compatible payloads send the transcript objects as they are.
   The translators restore it only after the turn-start marker (`createTurnStartMessage()`), since
   the loop writes user-role messages of its own. Anything that edits earlier history must drop it
@@ -200,7 +200,7 @@ and enzyme definitions across 6 categories) and `<userData>/protocols/` (user cu
 - `sendMessageWithProvider()` dispatches through the per-provider
   `historyMethod`, which stays the override seam. The named methods themselves
   should remain one-line delegations.
-- Every provider — Anthropic and Gemini included — throws through
+- Every provider — Gemini included — throws through
   `createProviderHttpError()` so the provider's own body survives, and retries
   through `makeRequestWithRetry()`.
 - The Gemini key travels in the `x-goog-api-key` header, never the query string.
@@ -210,13 +210,13 @@ and enzyme definitions across 6 categories) and `<userData>/protocols/` (user cu
 - MCP system prompts are fetched through `getCachedMcpPrompt()`. Anything that
   changes a server's prompt content must call `invalidateMcpPromptCache()`.
 - The ChatBox thinking level (`chatboxReasoningEffort`) is mapped per provider by
-  `LLMReasoningProfiles`, applied inside `buildOpenAICompatiblePayload()`,
-  `buildAnthropicPayload()` and `buildGooglePayload()` only. A level a model does
-  not accept resolves to `default` and sends nothing. New model families get a
-  profile there, with a test, rather than provider-specific code in the request
-  path. `getRequestOutputTokens()` is what the context trimmer reserves.
-- Anthropic and Gemini streaming and non-streaming requests share their payload
-  builder; never assemble either payload inline again.
+  `LLMReasoningProfiles`, applied inside `buildOpenAICompatiblePayload()` and
+  `buildGooglePayload()` only. A level a model does not accept resolves to `default`
+  and sends nothing. New model families get a profile there, with a test, rather than
+  provider-specific code in the request path. `getRequestOutputTokens()` is what the
+  context trimmer reserves.
+- Gemini streaming and non-streaming requests share their payload builder; never
+  assemble the payload inline again.
 
 ## 5f. Transcript Service Rules
 
@@ -319,7 +319,6 @@ The CLI is an entry point of its own, parallel to ChatBox and MCP. See `docs/use
 - The Local LLM tab uses `id="localEndpoint"` for base URL; cloud providers use `id="{provider}BaseUrl"`.
 - `testConnection()` must guard against the Default Model tab (`activeTab === 'models'`).
 - Each provider-specific test method needs a base URL fallback.
-- Anthropic browser requests require the `anthropic-dangerous-direct-browser-access: 'true'` header.
 - Google tests use the `v1beta` API path to match `sendGoogleMessage`.
 - `testLocal()` validates the configured model against the local `/models` response.
 
@@ -327,7 +326,7 @@ Model list auto-refresh (`LLMConfigManager`):
 
 - A new provider tab needs a `refresh{Provider}ModelsBtn` button and a `{provider}ModelsStatus` element beside its model select; button ids follow the same capitalization as `save{Provider}ProviderBtn`.
 - Add the listing endpoint to `buildModelListRequest()`. It returns `null` when credentials are missing, which is how auto-refresh skips unconfigured providers; only `local` may list models without an API key.
-- Parse new response shapes in `extractModelIds()`. Anthropic and OpenAI-compatible providers use `{ data: [{ id }] }`; Google uses `{ models: [{ name: 'models/...' }] }`.
+- Parse new response shapes in `extractModelIds()`. OpenAI-compatible providers use `{ data: [{ id }] }`; Google uses `{ models: [{ name: 'models/...' }] }`.
 - A 404/405 from a listing endpoint means "provider has no model list", not a failure: `fetchProviderModels()` raises `MODEL_LIST_UNSUPPORTED` and the built-in list is kept.
 - `populateProviderModelSelect()` is the only writer of the provider model selects. It rebuilds from the markup snapshot in `staticModelOptionsHtml`, so shipped `<option>` labels and the `other` entry must stay in `index.html`.
 - Refreshed lists are cached in `provider.remoteModels` with `modelsSource: 'remote'`. `reconcileBuiltInModelLists()` discards any persisted list that did not come from a provider API, so shipped model updates are never shadowed by an old config file.

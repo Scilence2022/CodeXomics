@@ -1076,7 +1076,7 @@ class ChatTurnRunner {
             toolsToExecute.map(tool => ({ tool: tool.tool_name, parameters: tool.parameters }))
           );
           // Use a user-role protocol message so every provider retains the error;
-          // Anthropic and Gemini adapters keep only the leading system message.
+          // Gemini adapters keep only the leading system message.
           conversationHistory.push(
             chat.createToolExecutionFeedbackMessage(
               `[Tool Execution Error]\n${error.message}\n` +

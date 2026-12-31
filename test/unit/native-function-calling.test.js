@@ -82,12 +82,8 @@ describe('native function-calling payloads', () => {
     ]);
   });
 
-  it('maps native tools to Anthropic and Gemini declarations', () => {
+  it('maps native tools to Gemini declarations', () => {
     const manager = createManager();
-    expect(manager.buildAnthropicTools({ tools })[0]).toMatchObject({
-      name: 'compute_gc',
-      input_schema: tools[0].function.parameters,
-    });
     expect(manager.buildGoogleFunctionDeclarations({ tools })[0]).toMatchObject({
       name: 'compute_gc',
       parameters: {

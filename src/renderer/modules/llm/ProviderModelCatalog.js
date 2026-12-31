@@ -15,17 +15,14 @@ class ProviderModelCatalog {
     if (providerKey === 'local') return null;
     const id = model
       .toLowerCase()
-      .replace(/^(deepseek(-ai)?|openai|anthropic|google)\//, '')
+      .replace(/^(deepseek(-ai)?|openai|google)\//, '')
       .replace(/:free$/, '');
     // https://api-docs.deepseek.com/quick_start/pricing
-    // https://platform.claude.com/docs/en/models/overview
     // https://developers.openai.com/api/docs/models/gpt-5.5
     // https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash
     // MiniMaxAI/MiniMax-M2.7 and M2.5 config.json (max_position_embeddings)
     let tokens;
     if (/^deepseek-(flash|v4(-pro|-flash)|v4\.1-flash)(-\d{4})?(-dsh|-web)?$/.test(id)) tokens = 1000000;
-    if (/^claude-(opus-4[.-][67]|sonnet-4[.-]6)(-\d{8})?$/.test(id)) tokens = 1000000;
-    if (/^claude-haiku-4[.-]5(-\d{8})?$/.test(id)) tokens = 200000;
     if (/^gpt-5\.5(-pro)?(-\d{4}-\d{2}-\d{2})?$/.test(id)) tokens = 1050000;
     if (/^gemini-(3\.5-flash|3\.1-(pro|flash-lite))(-preview)?$/.test(id)) tokens = 1048576;
     if (/^minimax-m2\.7(-highspeed)?$/.test(id)) tokens = 204800;
@@ -46,8 +43,7 @@ class ProviderModelCatalog {
         ? (entry.outputTokenLimit ??
           entry.max_output_tokens ??
           entry.max_completion_tokens ??
-          entry.top_provider?.max_completion_tokens ??
-          (providerKey === 'anthropic' ? entry.max_tokens : undefined))
+          entry.top_provider?.max_completion_tokens)
         : (entry.context_length ??
           entry.context_window ??
           entry.max_model_len ??
@@ -135,11 +131,6 @@ class ProviderModelCatalog {
         (!config?.baseUrl || /^https:\/\/api\.deepseek\.com(\/v1)?\/?$/i.test(config.baseUrl));
     }
 
-    // Anthropic: Claude 3+ and Claude 4+ all accept image inputs.
-    if (normalizedProvider === 'anthropic' || /^claude-(3|4|opus-4|sonnet-4|haiku-4)/.test(id)) {
-      return /^claude-(3|4|opus-4|sonnet-4|haiku-4)/.test(id);
-    }
-
     // Google: Gemini models accept multimodal image inputs.
     if (normalizedProvider === 'google' || /^gemini-/.test(id)) {
       return /^gemini-/.test(id);
@@ -200,18 +191,6 @@ class ProviderModelCatalog {
     const baseUrl = (config.baseUrl || provider.baseUrl || '').trim().replace(/\/+$/, '');
     if (!baseUrl) return null;
 
-    if (providerKey === 'anthropic') {
-      if (!apiKey) return null;
-      return {
-        url: `${baseUrl}/v1/models?limit=1000`,
-        headers: {
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true',
-        },
-      };
-    }
-
     if (providerKey === 'google') {
       if (!apiKey) return null;
       // Same v1beta path used by sendGoogleMessage/testGoogle
@@ -238,7 +217,7 @@ class ProviderModelCatalog {
       return manager.dedupeModelIds(models.map(entry => String(entry?.name || '').replace(/^models\//, '')));
     }
 
-    // OpenAI-compatible providers and Anthropic both answer with { data: [...] }
+    // OpenAI-compatible providers answer with { data: [...] }
     const entries = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
     return manager.dedupeModelIds(entries.map(entry => (typeof entry === 'string' ? entry : entry?.id || entry?.name)));
   }
@@ -650,7 +629,7 @@ class ProviderModelCatalog {
 
   /**
    * Friendly labels for a provider's models, read from the option markup the
-   * app ships in index.html ("Claude Sonnet 4.6 (Balanced - $3/$15 per M)").
+   * app ships in index.html ("GPT-5.5 (Thinking / Standard - $5/$30 per M)").
    * The markup is the one place those labels live, so every model list — the
    * provider tab, the Default Model tab, the ChatBox picker — reads them here
    * rather than keeping a second copy. Headless callers get an empty map and

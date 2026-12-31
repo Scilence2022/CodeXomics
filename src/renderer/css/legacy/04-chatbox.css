@@ -965,10 +965,6 @@
   --provider-icon: var(--app-icon-robot);
 }
 
-.llm-provider-tabs .tab-button[data-provider='anthropic'] {
-  --provider-icon: var(--app-icon-rocket);
-}
-
 .llm-provider-tabs .tab-button[data-provider='deepseek'] {
   --provider-icon: var(--app-icon-brain);
 }

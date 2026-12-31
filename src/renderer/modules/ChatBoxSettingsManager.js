@@ -91,7 +91,7 @@ class ChatBoxSettingsManager {
       knowledgeEmbeddingApiKey: '',
 
       // Multi-Agent LLM settings
-      agentLLMProvider: 'auto', // auto, openai, anthropic, google, local
+      agentLLMProvider: 'auto', // auto, openai, google, local
       agentLLMModel: 'auto', // auto or specific model
       agentLLMTemperature: 0.7,
       agentLLMMaxTokens: 4000,
@@ -175,9 +175,14 @@ class ChatBoxSettingsManager {
     // Retired: nothing ever read it. Provider requests are bounded by
     // llm.requestTimeoutMs, and the Execution tab's response timeout.
     delete this.settings.chatboxLLMTimeout;
-    // Earlier releases shipped dotted Claude ids the Anthropic API rejects.
-    if (this.settings.chatboxLLMProvider === 'anthropic' && typeof LLMConfigManager !== 'undefined') {
-      this.settings.chatboxLLMModel = LLMConfigManager.normalizeAnthropicModelId(this.settings.chatboxLLMModel);
+    // Retired provider migration: reset persisted Anthropic selections to auto.
+    if (this.settings.chatboxLLMProvider === 'anthropic') {
+      this.settings.chatboxLLMProvider = 'auto';
+      this.settings.chatboxLLMModel = 'auto';
+    }
+    if (this.settings.agentLLMProvider === 'anthropic') {
+      this.settings.agentLLMProvider = 'auto';
+      this.settings.agentLLMModel = 'auto';
     }
     delete this.settings.completionThreshold; // Retired keyword confidence heuristic.
 

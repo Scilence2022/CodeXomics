@@ -4100,7 +4100,6 @@
           <div class="llm-provider-tabs">
             <button class="tab-button" data-provider="models" data-i18n-copy>Default Model</button>
             <button class="tab-button active" data-provider="openai">OpenAI</button>
-            <button class="tab-button" data-provider="anthropic">Anthropic</button>
             <button class="tab-button" data-provider="google">Google</button>
             <button class="tab-button" data-provider="deepseek">DeepSeek</button>
             <button class="tab-button" data-provider="siliconflow">SiliconFlow</button>
@@ -4197,92 +4196,6 @@
               </details>
               <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveOpenaiProviderBtn" class="btn btn-primary" data-i18n-copy>
-                  <i class="fas fa-save"></i> Save Provider Info
-                </button>
-              </div>
-            </div>
-
-            <!-- Anthropic Configuration -->
-            <div id="anthropic-config" class="provider-config">
-              <div class="form-group provider-field-wide provider-visibility">
-                <label>
-                  <input type="checkbox" id="anthropicEnabled" />
-                  <span data-i18n="settings:providers.enabled">Enabled</span>
-                </label>
-                <small class="help-text" data-i18n="settings:providers.enabledHelp"
-                  >Only enabled providers' models are shown in the ChatBox model list.</small
-                >
-              </div>
-              <div class="form-group">
-                <label for="anthropicApiKey" data-i18n-copy>API Key:</label>
-                <div class="input-with-button">
-                  <input type="password" id="anthropicApiKey" placeholder="sk-ant-..." class="input-full" />
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-paste"
-                    id="pasteAnthropicApiKeyBtn"
-                    title="Paste API Key"
-                    data-i18n-copy-attrs="title"
-                  >
-                    <i class="fas fa-paste"></i>
-                  </button>
-                </div>
-                <small class="help-text" data-i18n-copy
-                  >Get your API key from
-                  <a href="https://console.anthropic.com/" target="_blank">Anthropic Console</a></small
-                >
-              </div>
-              <div class="form-group">
-                <label for="anthropicBaseUrl" data-i18n-copy>Base URL (optional):</label>
-                <input type="text" id="anthropicBaseUrl" placeholder="https://api.anthropic.com" class="input-full" />
-              </div>
-              <div class="form-group provider-field-wide">
-                <label
-                  for="anthropicModel"
-                  title="Used when this provider is selected with the model left on Auto"
-                  data-i18n-copy
-                  data-i18n-copy-attrs="title"
-                  >Provider default model:</label
-                >
-                <div class="input-with-button">
-                  <select id="anthropicModel" class="select input-full">
-                    <option value="claude-opus-4-7">Claude Opus 4.7 (Opus - $5/$25 per M)</option>
-                    <option value="claude-sonnet-4-6" selected>Claude Sonnet 4.6 (Balanced - $3/$15 per M)</option>
-                    <option value="claude-haiku-4-5">Claude Haiku 4.5 (Fast - $1/$5 per M)</option>
-                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                  </select>
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm btn-refresh-models"
-                    id="refreshAnthropicModelsBtn"
-                    title="Refresh the model list from Anthropic"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                  >
-                    <i class="fas fa-sync"></i> Refresh
-                  </button>
-                </div>
-                <small class="help-text model-refresh-status" id="anthropicModelsStatus"></small>
-              </div>
-              <div class="form-group provider-field-wide" id="anthropicModelOtherGroup" style="display: none">
-                <label for="anthropicModelOther" data-i18n-copy>Custom Model Name:</label>
-                <input
-                  type="text"
-                  id="anthropicModelOther"
-                  placeholder="Enter custom model name"
-                  class="input-full"
-                  data-i18n-copy-attrs="placeholder"
-                />
-              </div>
-              <details class="form-group provider-field-wide provider-model-visibility">
-                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
-                <div id="anthropicEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
-                  >Uncheck a model to hide it from the ChatBox model list.</small
-                >
-              </details>
-              <div class="form-group provider-field-wide provider-field-actions">
-                <button type="button" id="saveAnthropicProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
               </div>
@@ -4732,13 +4645,6 @@
                       <option value="openai/gpt-realtime-2">GPT-Realtime-2 (Streaming)</option>
                       <option value="openai/gpt-realtime-translate">GPT-Realtime-Translate</option>
                       <option value="openai/gpt-realtime-whisper">GPT-Realtime-Whisper</option>
-                    </optgroup>
-
-                    <!-- Anthropic Claude Series (Latest) -->
-                    <optgroup label="Anthropic Claude (Latest)">
-                      <option value="anthropic/claude-opus-4.7">Claude Opus 4.7 (Opus)</option>
-                      <option value="anthropic/claude-sonnet-4.6">Claude Sonnet 4.6 (Balanced)</option>
-                      <option value="anthropic/claude-haiku-4.5">Claude Haiku 4.5 (Fast)</option>
                     </optgroup>
 
                     <!-- Google Gemini Series (Latest) -->
@@ -5302,7 +5208,6 @@
                 <select id="mainProvider" class="select">
                   <option value="auto" data-i18n-copy>Auto (Use enabled provider)</option>
                   <option value="openai">OpenAI</option>
-                  <option value="anthropic">Anthropic (Claude)</option>
                   <option value="google">Google (Gemini)</option>
                   <option value="deepseek">DeepSeek</option>
                   <option value="siliconflow">SiliconFlow</option>
@@ -8621,8 +8526,8 @@ Supported formats:
                   </select>
                   <small class="help-text" data-i18n-copy
                     >How much the model reasons before answering. Applies only to models with a thinking control
-                    (Claude, Gemini 2.5+, OpenAI reasoning models, DeepSeek, Qwen3 on SiliconFlow, OpenRouter); a level
-                    a model does not accept is not sent. The same setting appears beside the model selector in the
+                    (Gemini 2.5+, OpenAI reasoning models, DeepSeek, Qwen3 on SiliconFlow, OpenRouter); a level a model
+                    does not accept is not sent. The same setting appears beside the model selector in the
                     ChatBox.</small
                   >
                 </div>

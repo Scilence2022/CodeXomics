@@ -99,41 +99,6 @@ describe('LLM provider response normalization', () => {
     });
   });
 
-  describe('Anthropic responses', () => {
-    it('preserves every original mixed content block and stop_reason', () => {
-      const content = [
-        { type: 'thinking', thinking: 'I need the genome feature index.' },
-        { type: 'text', text: 'I will locate the gene.' },
-        { type: 'tool_use', id: 'toolu_1', name: 'find_gene_by_name', input: { gene_name: 'lysC' } },
-      ];
-      const response = manager.normalizeAnthropicResponse({
-        id: 'msg_1',
-        type: 'message',
-        role: 'assistant',
-        content,
-        stop_reason: 'tool_use',
-      });
-
-      expect(response.provider).toBe('anthropic');
-      expect(response.stop_reason).toBe('tool_use');
-      expect(response.content).toEqual(content);
-      expect(response.content[0].thinking).toBe('I need the genome feature index.');
-    });
-
-    it('combines normal text blocks while retaining thinking in the string path', () => {
-      const response = manager.normalizeAnthropicResponse({
-        content: [
-          { type: 'thinking', thinking: 'Reasoning remains available.' },
-          { type: 'text', text: 'First. ' },
-          { type: 'text', text: 'Second.' },
-        ],
-        stop_reason: 'end_turn',
-      });
-
-      expect(response).toBe('<think>\nReasoning remains available.\n</think>\nFirst. Second.');
-    });
-  });
-
   describe('Gemini responses', () => {
     it('preserves every original part, functionCall, and finishReason', () => {
       const parts = [
@@ -213,20 +178,7 @@ describe('LLM provider response normalization', () => {
       expect(response.finish_reason).toBe('tool_calls');
     });
 
-    it('routes Anthropic and Gemini mixed responses through their normalizers', async () => {
-      const anthropicBlocks = [
-        { type: 'text', text: 'Searching.' },
-        { type: 'tool_use', id: 'toolu_2', name: 'find_gene_by_name', input: { gene_name: 'lysC' } },
-      ];
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => jsonResponse({ content: anthropicBlocks, stop_reason: 'tool_use' }))
-      );
-      const anthropic = await manager.sendAnthropicMessageWithHistory(
-        { baseUrl: 'https://example.test', apiKey: 'key', model: 'model' },
-        [{ role: 'user', content: 'select lysC' }]
-      );
-
+    it('routes Gemini mixed responses through its normalizer', async () => {
       const geminiParts = [
         { text: 'Searching.' },
         { functionCall: { name: 'find_gene_by_name', args: { gene_name: 'lysC' } } },
@@ -240,26 +192,8 @@ describe('LLM provider response normalization', () => {
         [{ role: 'user', content: 'select lysC' }]
       );
 
-      expect(anthropic.content).toEqual(anthropicBlocks);
-      expect(anthropic.stop_reason).toBe('tool_use');
       expect(google.content.parts).toEqual(geminiParts);
       expect(google.finishReason).toBe('STOP');
-    });
-
-    it('sends the required Anthropic direct-browser header on both request paths', async () => {
-      const fetchMock = vi.fn(async () =>
-        jsonResponse({ content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' })
-      );
-      vi.stubGlobal('fetch', fetchMock);
-      const provider = { baseUrl: 'https://example.test', apiKey: 'key', model: 'model' };
-
-      await manager.sendAnthropicMessage(provider, 'hello', {});
-      await manager.sendAnthropicMessageWithHistory(provider, [{ role: 'user', content: 'hello' }]);
-
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      for (const [, request] of fetchMock.mock.calls) {
-        expect(request.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
-      }
     });
 
     it('preserves local OpenAI-like tool calls together with finish_reason', async () => {

@@ -13,10 +13,10 @@ describe('LLM model selection request routing', () => {
         enabled: true,
         model: 'provider-default',
       },
-      anthropic: {
-        name: 'Anthropic',
+      google: {
+        name: 'Google',
         enabled: true,
-        model: 'anthropic-default',
+        model: 'google-default',
       },
     };
     manager.modelTypes = {
@@ -25,7 +25,7 @@ describe('LLM model selection request routing', () => {
         model: 'selected-model',
       },
       task: {
-        preferredProviders: ['openai', 'anthropic'],
+        preferredProviders: ['openai', 'google'],
       },
     };
     return manager;
@@ -63,42 +63,42 @@ describe('LLM model selection request routing', () => {
 
   it('honors request-scoped ChatBox provider and model overrides', async () => {
     const manager = createManager();
-    manager.sendAnthropicMessageWithHistory = vi.fn().mockResolvedValue('ok');
+    manager.sendGoogleMessageWithHistory = vi.fn().mockResolvedValue('ok');
 
     await manager.sendMessageWithHistory([{ role: 'user', content: 'hello' }], null, null, {
-      providerOverride: 'anthropic',
-      modelOverride: 'claude-selected',
+      providerOverride: 'google',
+      modelOverride: 'gemini-selected',
     });
 
-    expect(manager.sendAnthropicMessageWithHistory).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'claude-selected' }),
+    expect(manager.sendGoogleMessageWithHistory).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'gemini-selected' }),
       expect.any(Array),
       null,
       null,
-      expect.objectContaining({ providerOverride: 'anthropic', modelOverride: 'claude-selected' })
+      expect.objectContaining({ providerOverride: 'google', modelOverride: 'gemini-selected' })
     );
-    expect(manager.providers.anthropic.model).toBe('anthropic-default');
+    expect(manager.providers.google.model).toBe('google-default');
   });
 
   it('uses the overridden provider default when only the ChatBox provider is selected', () => {
     const manager = createManager();
 
-    expect(manager.getRequestModelSelection('task', { providerOverride: 'anthropic' })).toEqual({
-      providerKey: 'anthropic',
-      model: 'anthropic-default',
+    expect(manager.getRequestModelSelection('task', { providerOverride: 'google' })).toEqual({
+      providerKey: 'google',
+      model: 'google-default',
     });
   });
 
   it('uses the fallback provider default instead of the primary model override', async () => {
     const manager = createManager();
     manager.sendOpenAIMessageWithHistory = vi.fn().mockRejectedValue(new Error('HTTP 503 Service Unavailable'));
-    manager.sendAnthropicMessageWithHistory = vi.fn().mockResolvedValue('fallback');
+    manager.sendGoogleMessageWithHistory = vi.fn().mockResolvedValue('fallback');
 
     const result = await manager.sendMessageWithHistory([{ role: 'user', content: 'hello' }]);
 
     expect(result).toBe('fallback');
-    expect(manager.sendAnthropicMessageWithHistory).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'anthropic-default' }),
+    expect(manager.sendGoogleMessageWithHistory).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'google-default' }),
       expect.any(Array),
       null,
       null,
@@ -110,8 +110,8 @@ describe('LLM model selection request routing', () => {
     const manager = createManager();
     manager.providers.openai.enabled = false;
 
-    expect(manager.getProviderForModelType('task')).toBe('anthropic');
-    expect(manager.getModelForModelType('task')).toBe('anthropic-default');
+    expect(manager.getProviderForModelType('task')).toBe('google');
+    expect(manager.getModelForModelType('task')).toBe('google-default');
   });
 });
 

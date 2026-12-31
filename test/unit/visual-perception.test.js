@@ -49,8 +49,6 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
       };
 
       // Vision-capable
-      expect(ProviderModelCatalog.supportsVision(mockManager, 'anthropic', 'claude-sonnet-4-6')).toBe(true);
-      expect(ProviderModelCatalog.supportsVision(mockManager, 'anthropic', 'claude-3-5-sonnet-20241022')).toBe(true);
       expect(ProviderModelCatalog.supportsVision(mockManager, 'google', 'gemini-3.5-flash')).toBe(true);
       expect(ProviderModelCatalog.supportsVision(mockManager, 'google', 'gemini-2.5-pro')).toBe(true);
       expect(ProviderModelCatalog.supportsVision(mockManager, 'openai', 'gpt-4o')).toBe(true);
@@ -267,7 +265,7 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
       expect(transcript.getMessageToolImages(toolMsg)).toBeNull();
     });
 
-    it('translates visual tool results for OpenAI-compatible, Anthropic, and Google providers', () => {
+    it('translates visual tool results for OpenAI-compatible and Google providers', () => {
       const transcript = new ConversationTranscriptService({}, createMockChat());
       const history = [{ role: 'user', content: 'Check the view' }];
       transcript.appendToolRoundToHistory(history, {
@@ -300,20 +298,7 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
         image_url: { url: SAMPLE_DATA_URL, detail: 'high' },
       });
 
-      // 2. Anthropic: embeds image block natively inside tool_result.content array
-      const anthropicMessages = ProviderTranscript.toAnthropicMessages(mockManager, history);
-      const anthropicToolUserMsg = anthropicMessages[anthropicMessages.length - 1];
-      expect(anthropicToolUserMsg.role).toBe('user');
-      const toolResultBlock = anthropicToolUserMsg.content[0];
-      expect(toolResultBlock.type).toBe('tool_result');
-      expect(Array.isArray(toolResultBlock.content)).toBe(true);
-      expect(toolResultBlock.content[0].type).toBe('text');
-      expect(toolResultBlock.content[1]).toEqual({
-        type: 'image',
-        source: { type: 'base64', media_type: 'image/jpeg', data: SAMPLE_BASE64 },
-      });
-
-      // 3. Google Gemini: appends inlineData in the same user turn as functionResponse
+      // 2. Google Gemini: appends inlineData in the same user turn as functionResponse
       const googleContents = ProviderTranscript.toGoogleContents(mockManager, history, { model: 'gemini-3.5-flash' });
       const googleToolTurn = googleContents[googleContents.length - 1];
       expect(googleToolTurn.role).toBe('user');
@@ -383,7 +368,7 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
         },
         {
           llmConfigManager: { supportsVision: () => true },
-          getChatboxModelSelection: () => ({ providerKey: 'anthropic', model: 'claude-sonnet-4-6' }),
+          getChatboxModelSelection: () => ({ providerKey: 'google', model: 'gemini-3.5-flash' }),
         }
       );
       // Avoid jsdom Image decode hanging by stubbing compression
@@ -649,7 +634,7 @@ describe('Phase 1 Visual Perception (observe_ui)', () => {
       };
       const service = new VisualPerceptionService(app, {
         llmConfigManager: { supportsVision: () => true },
-        getChatboxModelSelection: () => ({ providerKey: 'anthropic', model: 'claude-sonnet-4-6' }),
+        getChatboxModelSelection: () => ({ providerKey: 'google', model: 'gemini-3.5-flash' }),
       });
 
       const probeBefore = makeSolidProbe(240, 240, 240);

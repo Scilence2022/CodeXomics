@@ -20,9 +20,9 @@ afterEach(() => {
 
 function renderMarkup() {
   document.body.innerHTML = `
-    <select id="anthropicModel">
-      <option value="claude-sonnet-4.6">Claude Sonnet 4.6 (Balanced - $3/$15 per M)</option>
-      <option value="claude-haiku-4.5">Claude Haiku 4.5 (Fast - $0.25/$1.25 per M)</option>
+    <select id="deepseekModel">
+      <option value="deepseek-v4-pro">DeepSeek V4 Pro (Flagship - $1/$5 per M)</option>
+      <option value="deepseek-v4-flash">DeepSeek V4 Flash (Fast - $0.25/$1.25 per M)</option>
       <option value="other">Other (specify below)</option>
     </select>
     <select id="openaiModel">
@@ -31,7 +31,7 @@ function renderMarkup() {
     </select>
     <select id="mainProvider">
       <option value="auto">Auto</option>
-      <option value="anthropic">Anthropic</option>
+      <option value="deepseek">DeepSeek</option>
       <option value="openai">OpenAI</option>
     </select>
     <select id="mainModel"><option value="auto">Auto</option></select>
@@ -43,11 +43,11 @@ function createManager() {
   const manager = Object.create(LLMConfigManagerClass.prototype);
   manager.staticModelOptionsHtml = {};
   manager.providers = {
-    anthropic: {
-      name: 'Anthropic',
+    deepseek: {
+      name: 'DeepSeek',
       enabled: true,
-      model: 'claude-sonnet-4.6',
-      availableModels: ['claude-sonnet-4.6', 'claude-haiku-4.5'],
+      model: 'deepseek-v4-pro',
+      availableModels: ['deepseek-v4-pro', 'deepseek-v4-flash'],
     },
     openai: {
       name: 'OpenAI',
@@ -57,7 +57,7 @@ function createManager() {
     },
     google: { name: 'Google', enabled: false, model: 'gemini-3.5-flash', availableModels: ['gemini-3.5-flash'] },
   };
-  manager.modelTypes = { main: { provider: 'anthropic', model: 'auto' }, task: { preferredProviders: ['anthropic'] } };
+  manager.modelTypes = { main: { provider: 'deepseek', model: 'auto' }, task: { preferredProviders: ['deepseek'] } };
   return manager;
 }
 
@@ -79,11 +79,11 @@ describe('LLMConfigManager model catalog', () => {
   it('labels models from the shipped markup and lists only enabled providers by default', () => {
     const catalog = createManager().getModelCatalog();
 
-    expect(catalog.map(entry => entry.providerKey)).toEqual(['anthropic', 'openai']);
-    const sonnet = catalog[0].models.find(model => model.id === 'claude-sonnet-4.6');
-    expect(sonnet).toMatchObject({
-      label: 'Claude Sonnet 4.6 (Balanced - $3/$15 per M)',
-      shortLabel: 'Claude Sonnet 4.6',
+    expect(catalog.map(entry => entry.providerKey)).toEqual(['deepseek', 'openai']);
+    const pro = catalog[0].models.find(model => model.id === 'deepseek-v4-pro');
+    expect(pro).toMatchObject({
+      label: 'DeepSeek V4 Pro (Flagship - $1/$5 per M)',
+      shortLabel: 'DeepSeek V4 Pro',
       source: 'builtin',
     });
   });
@@ -106,12 +106,12 @@ describe('LLMConfigManager model catalog', () => {
 
   it('marks models from a provider refresh as remote and keeps shipped labels for them', () => {
     const manager = createManager();
-    manager.providers.anthropic.modelsSource = 'remote';
-    manager.providers.anthropic.availableModels = ['claude-sonnet-4.6', 'claude-new-model'];
+    manager.providers.deepseek.modelsSource = 'remote';
+    manager.providers.deepseek.availableModels = ['deepseek-v4-pro', 'deepseek-new-model'];
 
-    const models = manager.getModelCatalog().find(entry => entry.providerKey === 'anthropic').models;
-    expect(models[0]).toMatchObject({ shortLabel: 'Claude Sonnet 4.6', source: 'remote' });
-    expect(models[1]).toMatchObject({ id: 'claude-new-model', label: 'claude-new-model', source: 'remote' });
+    const models = manager.getModelCatalog().find(entry => entry.providerKey === 'deepseek').models;
+    expect(models[0]).toMatchObject({ shortLabel: 'DeepSeek V4 Pro', source: 'remote' });
+    expect(models[1]).toMatchObject({ id: 'deepseek-new-model', label: 'deepseek-new-model', source: 'remote' });
   });
 
   it('builds the Default Model tab from the same catalog', () => {
@@ -210,25 +210,25 @@ describe('ChatModelSelector', () => {
     const { selector } = await createSelector();
     const auto = selector.select.querySelector('option[value="auto::auto"]');
 
-    expect(auto.textContent).toBe('Auto · Claude Sonnet 4.6');
-    expect(auto.title).toContain('Anthropic / Claude Sonnet 4.6 (Balanced - $3/$15 per M)');
+    expect(auto.textContent).toBe('Auto · DeepSeek V4 Pro');
+    expect(auto.title).toContain('DeepSeek / DeepSeek V4 Pro (Flagship - $1/$5 per M)');
   });
 
   it('shows short labels, with the full label and id in the tooltip', async () => {
     const { selector } = await createSelector();
-    const option = selector.select.querySelector('option[value="anthropic::claude-haiku-4.5"]');
+    const option = selector.select.querySelector('option[value="deepseek::deepseek-v4-flash"]');
 
-    expect(option.textContent).toBe('Claude Haiku 4.5');
-    expect(option.title).toBe('Claude Haiku 4.5 (Fast - $0.25/$1.25 per M) — claude-haiku-4.5');
+    expect(option.textContent).toBe('DeepSeek V4 Flash');
+    expect(option.title).toBe('DeepSeek V4 Flash (Fast - $0.25/$1.25 per M) — deepseek-v4-flash');
   });
 
   it('offers custom models and keeps a stored model a refresh dropped', async () => {
-    const { selector } = await createSelector({ chatboxLLMProvider: 'anthropic', chatboxLLMModel: 'claude-retired' });
+    const { selector } = await createSelector({ chatboxLLMProvider: 'deepseek', chatboxLLMModel: 'deepseek-retired' });
 
     expect(selector.select.querySelector('option[value="openai::my-finetuned-gpt"]').textContent).toBe(
       'my-finetuned-gpt (custom)'
     );
-    expect(selector.select.value).toBe('anthropic::claude-retired');
+    expect(selector.select.value).toBe('deepseek::deepseek-retired');
   });
 
   it('falls back to Auto when the stored provider is disabled', async () => {
@@ -269,12 +269,12 @@ describe('ChatModelSelector', () => {
     expect(benchSelect.disabled).toBe(false);
     expect(benchSelect.value).toBe('openai::gpt-5.5');
 
-    benchSelect.value = 'anthropic::claude-haiku-4.5';
+    benchSelect.value = 'deepseek::deepseek-v4-flash';
     benchSelect.dispatchEvent(new Event('change'));
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(chatBoxSettingsManager.values).toMatchObject({
-      chatboxLLMProvider: 'anthropic',
-      chatboxLLMModel: 'claude-haiku-4.5',
+      chatboxLLMProvider: 'deepseek',
+      chatboxLLMModel: 'deepseek-v4-flash',
     });
 
     const refreshSpy = vi.spyOn(selector, 'refresh');
@@ -299,13 +299,13 @@ describe('ChatModelSelector', () => {
     const selector = new ChatModelSelector({ llmConfigManager, chatBoxSettingsManager });
     await selector.ready;
 
-    selector.select.value = 'anthropic::claude-haiku-4.5';
+    selector.select.value = 'deepseek::deepseek-v4-flash';
     await selector.applySelection();
 
     expect(chatBoxSettingsManager.updateSettings).toHaveBeenCalledTimes(1);
     expect(chatBoxSettingsManager.updateSettings).toHaveBeenCalledWith({
-      chatboxLLMProvider: 'anthropic',
-      chatboxLLMModel: 'claude-haiku-4.5',
+      chatboxLLMProvider: 'deepseek',
+      chatboxLLMModel: 'deepseek-v4-flash',
     });
     expect(chatBoxSettingsManager.setSetting).not.toHaveBeenCalled();
   });
@@ -337,7 +337,7 @@ describe('ChatModelSelector', () => {
     window.addEventListener('chatbox-settingsChanged', onSettingsChanged);
     try {
       const manager = new ChatBoxSettingsManager(mockConfigManager);
-      await manager.updateSettings({ chatboxLLMProvider: 'anthropic', chatboxLLMModel: 'claude-haiku-4.5' });
+      await manager.updateSettings({ chatboxLLMProvider: 'deepseek', chatboxLLMModel: 'deepseek-v4-flash' });
 
       expect(mockConfigManager.saveConfig).toHaveBeenCalledTimes(1);
       const saveIdx = order.indexOf('saveConfig');

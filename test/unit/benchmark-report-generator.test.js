@@ -134,7 +134,7 @@ describe('BenchmarkReportGenerator', () => {
               status: 'failed',
               llmInteractionData: {
                 testId: 'score_fail_01',
-                request: { provider: 'anthropic', model: 'claude-test' },
+                request: { provider: 'google', model: 'gemini-test' },
                 response: { responseTime: 300, tokenUsage: { totalTokens: 30 } },
                 analysis: { isError: false, confidence: 55 },
               },
@@ -150,6 +150,6 @@ describe('BenchmarkReportGenerator', () => {
     expect(analysis.summary.successfulInteractions).toBe(1);
     expect(analysis.summary.failedInteractions).toBe(1);
     expect(analysis.providerAnalysis.openai.interactions).toBe(1);
-    expect(analysis.providerAnalysis.anthropic.interactions).toBe(1);
+    expect(analysis.providerAnalysis.google.interactions).toBe(1);
   });
 });

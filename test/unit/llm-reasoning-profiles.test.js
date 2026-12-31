@@ -23,24 +23,9 @@ const history = [
   { role: 'system', content: 'You are CodeXomics.' },
   { role: 'user', content: 'jump to lysC' },
 ];
-const tools = [
-  { type: 'function', function: { name: 'jump_to_gene', parameters: { type: 'object', properties: {} } } },
-];
-
-function anthropicPayload(model, reasoningEffort, options = {}) {
-  return createManager().buildAnthropicPayload({ model }, options.history || history, {
-    tools,
-    reasoningEffort,
-    ...options,
-  });
-}
 
 describe('which models expose a thinking control', () => {
   it.each([
-    ['anthropic', 'claude-sonnet-4.6', ['off', 'low', 'medium', 'high']],
-    ['anthropic', 'claude-opus-5-5', ['low', 'medium', 'high']],
-    ['anthropic', 'claude-sonnet-5-5', ['off', 'low', 'medium', 'high']],
-    ['anthropic', 'claude-haiku-4-5-20251001', ['off', 'low', 'medium', 'high']],
     ['google', 'gemini-3.1-pro', ['low', 'medium', 'high']],
     ['google', 'gemini-3.5-flash', ['off', 'low', 'medium', 'high']],
     ['openai', 'gpt-5.5', ['low', 'medium', 'high']],
@@ -49,13 +34,12 @@ describe('which models expose a thinking control', () => {
     ['zhongkeyu', 'deepseek-v4.1-flash', ['off', 'low', 'medium', 'high']],
     ['zhongkeyu', 'gpt-5.6-sol', ['low', 'medium', 'high']],
     ['siliconflow', 'Qwen/Qwen3.5-39B-A17B', ['off', 'low', 'medium', 'high']],
-    ['openrouter', 'anthropic/claude-sonnet-4.6', ['off', 'low', 'medium', 'high']],
+    ['openrouter', 'openai/gpt-5.5', ['off', 'low', 'medium', 'high']],
   ])('%s %s offers %j', (providerKey, model, levels) => {
     expect(LLMReasoningProfiles.getProfile(providerKey, model).levels).toEqual(levels);
   });
 
   it.each([
-    ['anthropic', 'claude-3-5-sonnet-20241022'],
     ['openai', 'gpt-5.5-instant'],
     ['openai', 'gpt-realtime-2'],
     ['zhongkeyu', 'some-chat-model'],
@@ -67,61 +51,9 @@ describe('which models expose a thinking control', () => {
   });
 
   it('treats a level the model does not accept as the default', () => {
-    expect(LLMReasoningProfiles.resolveLevel('anthropic', 'claude-opus-5-5', 'off')).toBe('default');
-    expect(LLMReasoningProfiles.resolveLevel('anthropic', 'claude-opus-5-5', 'high')).toBe('high');
-    expect(LLMReasoningProfiles.resolveLevel('anthropic', 'claude-opus-5-5', 'bogus')).toBe('default');
-  });
-});
-
-describe('Anthropic requests', () => {
-  it('sends adaptive thinking with an effort level and drops temperature', () => {
-    const payload = anthropicPayload('claude-sonnet-4.6', 'high');
-
-    expect(payload.thinking).toEqual({ type: 'adaptive' });
-    expect(payload.output_config).toEqual({ effort: 'high' });
-    expect(payload).not.toHaveProperty('temperature');
-    expect(payload.max_tokens).toBe(16384);
-  });
-
-  it('asks newer models for summarized thinking so the panel has text to show', () => {
-    expect(anthropicPayload('claude-opus-4-8', 'medium').thinking).toEqual({ type: 'adaptive', display: 'summarized' });
-  });
-
-  it('never sends temperature to a model that rejects sampling parameters', () => {
-    const payload = anthropicPayload('claude-opus-4-7', 'default');
-    expect(payload).not.toHaveProperty('temperature');
-    expect(payload).not.toHaveProperty('thinking');
-    expect(anthropicPayload('claude-sonnet-4.6', 'default')).toHaveProperty('temperature');
-  });
-
-  it('turns thinking off the way each model allows', () => {
-    expect(anthropicPayload('claude-sonnet-5-5', 'off').thinking).toEqual({ type: 'between_tools' });
-    expect(anthropicPayload('claude-opus-5', 'off').thinking).toEqual({ type: 'disabled' });
-    expect(anthropicPayload('claude-sonnet-4.6', 'off')).not.toHaveProperty('thinking');
-    expect(anthropicPayload('claude-opus-5-5', 'off')).not.toHaveProperty('thinking');
-  });
-
-  it('gives budget-thinking models a token budget below max_tokens', () => {
-    const payload = anthropicPayload('claude-haiku-4.5', 'medium');
-    expect(payload.thinking).toEqual({ type: 'enabled', budget_tokens: 4096 });
-    expect(payload.max_tokens).toBeGreaterThan(4096);
-  });
-
-  it('runs a budget-thinking round without thinking when the tool turn it continues has none', () => {
-    const toolTurn = [
-      ...history,
-      {
-        role: 'assistant',
-        content: null,
-        tool_calls: [{ id: 't1', type: 'function', function: { name: 'jump_to_gene', arguments: '{}' } }],
-      },
-      { role: 'tool', tool_call_id: 't1', name: 'jump_to_gene', content: '{}' },
-    ];
-    expect(anthropicPayload('claude-haiku-4.5', 'high', { history: toolTurn })).not.toHaveProperty('thinking');
-  });
-
-  it('leaves thinking off when a specific tool is forced', () => {
-    expect(anthropicPayload('claude-sonnet-4.6', 'high', { toolChoice: 'any' })).not.toHaveProperty('thinking');
+    expect(LLMReasoningProfiles.resolveLevel('google', 'gemini-3.1-pro', 'off')).toBe('default');
+    expect(LLMReasoningProfiles.resolveLevel('google', 'gemini-3.1-pro', 'high')).toBe('high');
+    expect(LLMReasoningProfiles.resolveLevel('google', 'gemini-3.1-pro', 'bogus')).toBe('default');
   });
 });
 
@@ -210,14 +142,14 @@ describe('Gemini requests', () => {
 describe('output token sizing', () => {
   it('raises the configured limit while thinking and reserves it for trimming', () => {
     const manager = createManager({ chatboxLLMMaxTokens: 4000 });
-    expect(manager.getRequestOutputTokens('anthropic', 'claude-sonnet-4.6', 'default')).toBe(4000);
-    expect(manager.getRequestOutputTokens('anthropic', 'claude-sonnet-4.6', 'medium')).toBe(12288);
+    expect(manager.getRequestOutputTokens('google', 'gemini-3.5-flash', 'default')).toBe(4000);
+    expect(manager.getRequestOutputTokens('google', 'gemini-3.5-flash', 'medium')).toBe(12288);
     expect(manager.getRequestOutputTokens('local', 'qwen3:8b', 'high', { baseUrl: 'http://example' })).toBe(4000);
   });
 
   it('keeps a configured limit that is already higher', () => {
     const manager = createManager({ chatboxLLMMaxTokens: 30000 });
-    expect(manager.getRequestOutputTokens('anthropic', 'claude-sonnet-4.6', 'high')).toBe(30000);
+    expect(manager.getRequestOutputTokens('google', 'gemini-3.5-flash', 'high')).toBe(30000);
   });
 });
 
@@ -256,10 +188,10 @@ describe('ChatBox thinking control', () => {
 
   async function createSelector(settingsValues = {}) {
     const llmConfigManager = createManager();
-    llmConfigManager.providers.anthropic.enabled = true;
-    llmConfigManager.providers.anthropic.apiKey = 'test';
+    llmConfigManager.providers.google.enabled = true;
+    llmConfigManager.providers.google.apiKey = 'test';
     llmConfigManager.providers.local.enabled = true;
-    llmConfigManager.modelTypes.main = { provider: 'anthropic', model: 'auto' };
+    llmConfigManager.modelTypes.main = { provider: 'google', model: 'auto' };
     const values = {
       chatboxLLMProvider: 'auto',
       chatboxLLMModel: 'auto',
@@ -299,8 +231,8 @@ describe('ChatBox thinking control', () => {
 
   it('greys out a level the model refuses and says the saved one does not apply', async () => {
     const { selector } = await createSelector({
-      chatboxLLMProvider: 'anthropic',
-      chatboxLLMModel: 'claude-opus-5-5',
+      chatboxLLMProvider: 'google',
+      chatboxLLMModel: 'gemini-3.1-pro',
       chatboxReasoningEffort: 'off',
     });
 
@@ -323,8 +255,8 @@ describe('ChatBox thinking control', () => {
       chatboxLLMProvider: 'local',
       chatboxLLMModel: 'qwen3:8b',
     });
-    chatBoxSettingsManager.values.chatboxLLMProvider = 'anthropic';
-    chatBoxSettingsManager.values.chatboxLLMModel = 'claude-sonnet-4-6';
+    chatBoxSettingsManager.values.chatboxLLMProvider = 'google';
+    chatBoxSettingsManager.values.chatboxLLMModel = 'gemini-3.5-flash';
 
     selector.refresh();
 

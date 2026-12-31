@@ -44,16 +44,6 @@ class MultiAgentSettingsManager {
         baseUrl: 'https://api.openai.com/v1',
         apiKeyPrefix: 'sk-',
       },
-      anthropic: {
-        name: 'Anthropic (Claude)',
-        models: {
-          'claude-opus-4-7': 'Claude Opus 4.7 (Opus)',
-          'claude-sonnet-4-6': 'Claude Sonnet 4.6 (Balanced)',
-          'claude-haiku-4-5': 'Claude Haiku 4.5 (Fast)',
-        },
-        baseUrl: 'https://api.anthropic.com',
-        apiKeyPrefix: 'sk-ant-',
-      },
       google: {
         name: 'Google (Gemini)',
         models: {
@@ -86,11 +76,6 @@ class MultiAgentSettingsManager {
           'openai/gpt-realtime-2': 'GPT-Realtime-2 (Streaming)',
           'openai/gpt-realtime-translate': 'GPT-Realtime-Translate',
           'openai/gpt-realtime-whisper': 'GPT-Realtime-Whisper',
-
-          // Anthropic Models (Latest)
-          'anthropic/claude-opus-4.7': 'Claude Opus 4.7 (Opus)',
-          'anthropic/claude-sonnet-4.6': 'Claude Sonnet 4.6 (Balanced)',
-          'anthropic/claude-haiku-4.5': 'Claude Haiku 4.5 (Fast)',
 
           // GLM Models (Z.AI)
           'z-ai/glm-4.6': 'GLM-4.6 (Latest Flagship)',

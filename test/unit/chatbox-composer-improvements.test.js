@@ -63,13 +63,13 @@ describe('ChatModelSelector unified Model / Effort / Temperature popover', () =>
     const llmConfigManager = {
       providers: {
         deepseek: { name: 'Zhongkeyu-DeepSeek', enabled: true, model: 'deepseek-v4-flash' },
-        anthropic: { name: 'Anthropic', enabled: true, model: 'claude-sonnet-4-6' },
+        google: { name: 'Google', enabled: true, model: 'gemini-3.5-flash' },
       },
       waitForInitialization: async () => {},
       getRequestModelSelection: () => ({ providerKey: 'deepseek', model: 'deepseek-v4-flash' }),
       describeModel: (providerKey, modelId) => ({
-        label: modelId === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : 'Claude Sonnet 4.6',
-        shortLabel: modelId === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : 'Claude Sonnet 4.6',
+        label: modelId === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : 'Gemini 3.5 Flash',
+        shortLabel: modelId === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : 'Gemini 3.5 Flash',
       }),
       getModelContextWindow: (_providerKey, modelId) =>
         modelId === 'deepseek-v4-flash' ? { tokens: 1000000 } : { tokens: 200000 },
@@ -83,10 +83,10 @@ describe('ChatModelSelector unified Model / Effort / Temperature popover', () =>
           ],
         },
         {
-          providerKey: 'anthropic',
-          providerName: 'Anthropic',
+          providerKey: 'google',
+          providerName: 'Google',
           models: [
-            { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', shortLabel: 'Claude Sonnet 4.6', source: 'builtin' },
+            { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', shortLabel: 'Gemini 3.5 Flash', source: 'builtin' },
           ],
         },
       ],
@@ -126,7 +126,7 @@ describe('ChatModelSelector unified Model / Effort / Temperature popover', () =>
     const items = popover.querySelectorAll('.chat-model-menu-item');
     expect(items.length).toBe(3); // Auto + 2 models
     expect(popover.textContent).toContain('Zhongkeyu-DeepSeek · deepseek-v4-flash · 1M');
-    expect(popover.textContent).toContain('Anthropic · claude-sonnet-4-6 · 200K');
+    expect(popover.textContent).toContain('Google · gemini-3.5-flash · 200K');
 
     // Effort and Temperature rows are present below divider
     const effortRow = popover.querySelector('.chat-model-menu-row[data-section="effort"]');
@@ -163,10 +163,10 @@ describe('ChatModelSelector unified Model / Effort / Temperature popover', () =>
     expect(document.getElementById('chatModelTriggerLabel').textContent).toContain('T=0.7');
 
     // Selecting a model closes the popover and persists selection
-    popover.querySelector('.chat-model-menu-item[data-value="anthropic::claude-sonnet-4-6"]').click();
+    popover.querySelector('.chat-model-menu-item[data-value="google::gemini-3.5-flash"]').click();
     await Promise.resolve();
-    expect(settings.chatboxLLMProvider).toBe('anthropic');
-    expect(settings.chatboxLLMModel).toBe('claude-sonnet-4-6');
+    expect(settings.chatboxLLMProvider).toBe('google');
+    expect(settings.chatboxLLMModel).toBe('gemini-3.5-flash');
     expect(popover.hidden).toBe(true);
   });
 
@@ -355,7 +355,7 @@ describe('Composer send button state, attachments, and image paste', () => {
 });
 
 describe('Multimodal image support in ConversationTranscriptService and ProviderTranscript', () => {
-  it('builds OpenAI multimodal user turn and translates to Anthropic and Gemini formats', () => {
+  it('builds OpenAI multimodal user turn and translates to Gemini format', () => {
     const ConversationTranscriptService = loadConversationTranscriptService();
     const ProviderTranscript = loadProviderTranscript();
 
@@ -384,18 +384,6 @@ describe('Multimodal image support in ConversationTranscriptService and Provider
       parseToolResponsePayload: content => ({ result: content }),
       applyGoogleThoughtSignatures: () => {},
     };
-
-    // Anthropic translation
-    const anthropicMessages = ProviderTranscript.toAnthropicMessages(mockManager, [multimodal]);
-    expect(anthropicMessages).toEqual([
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: 'Describe this gel' },
-          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } },
-        ],
-      },
-    ]);
 
     // Gemini translation
     const googleContents = ProviderTranscript.toGoogleContents(mockManager, [multimodal]);

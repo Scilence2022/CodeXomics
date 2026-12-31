@@ -46,7 +46,7 @@ CodeXomics 可加载核苷酸 FASTA 和 GenBank（含 `.gz`），并叠加 GFF/G
 
 ## 配置 AI provider
 
-支持 OpenAI、Anthropic、Google、DeepSeek、SiliconFlow、OpenRouter、MiniMax（全球及中国）、Zhongkeyu 和兼容 OpenAI API 的 **Custom Endpoint**。保存服务商配置后，可以用 ChatBox 输入框旁的模型选择器为当前会话切换模型。
+支持 OpenAI、Google、DeepSeek、SiliconFlow、OpenRouter、MiniMax（全球及中国）、Zhongkeyu 和兼容 OpenAI API 的 **Custom Endpoint**。保存服务商配置后，可以用 ChatBox 输入框旁的模型选择器为当前会话切换模型。
 
 API key 仅应填写在本机应用的配置中，不要提交到源码仓库。provider 的详细字段和故障排查请参阅英文 [LLM Configuration Guide](../user-guides/GETTING_STARTED.md) 与 [Troubleshooting Guide](../user-guides/TROUBLESHOOTING_GUIDE.md)。
 

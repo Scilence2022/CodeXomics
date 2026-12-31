@@ -58,12 +58,12 @@ async function startUnifiedMCPServer() {
   let settings = null;
   try {
     if (getUnifiedServerStatus() === 'running') {
-      console.log('Unified Claude MCP Server is already running');
+      console.log('Unified MCP Server is already running');
       return { success: true, status: 'running' };
     }
 
     if (getUnifiedServerStatus() === 'starting') {
-      console.log('Unified Claude MCP Server is already starting');
+      console.log('Unified MCP Server is already starting');
       return { success: false, status: 'starting' };
     }
 
@@ -135,7 +135,7 @@ async function startUnifiedMCPServer() {
 
     setUnifiedServerStatus('running');
     console.log(
-      `Unified Claude MCP Server started successfully on ports ${settings.httpPort} (HTTP) and ${settings.wsPort} (WebSocket)`
+      `Unified MCP Server started successfully on ports ${settings.httpPort} (HTTP) and ${settings.wsPort} (WebSocket)`
     );
 
     // Start periodic window cleanup to handle any windows that weren't properly unregistered
@@ -176,7 +176,7 @@ async function startUnifiedMCPServer() {
       }
     }
     setUnifiedMCPServer(null);
-    console.error('Failed to start Unified Claude MCP Server:', error);
+    console.error('Failed to start Unified MCP Server:', error);
 
     // Parse EADDRINUSE errors to provide conflict info
     const msg = error.message || '';
@@ -202,12 +202,12 @@ async function startUnifiedMCPServer() {
 async function stopUnifiedMCPServer() {
   try {
     if (getUnifiedServerStatus() === 'stopped') {
-      console.log('Unified Claude MCP Server is already stopped');
+      console.log('Unified MCP Server is already stopped');
       return { success: true, status: 'stopped' };
     }
 
     if (getUnifiedServerStatus() === 'stopping') {
-      console.log('Unified Claude MCP Server is already stopping');
+      console.log('Unified MCP Server is already stopping');
       return { success: false, status: 'stopping' };
     }
 
@@ -223,7 +223,7 @@ async function stopUnifiedMCPServer() {
     }
 
     setUnifiedServerStatus('stopped');
-    console.log('Unified Claude MCP Server stopped successfully');
+    console.log('Unified MCP Server stopped successfully');
 
     // Notify renderer process
     const targetWindow = getMainGenomeTarget();
@@ -237,7 +237,7 @@ async function stopUnifiedMCPServer() {
   } catch (error) {
     setUnifiedServerStatus('stopped');
     setUnifiedMCPServer(null);
-    console.error('Failed to stop Unified Claude MCP Server:', error);
+    console.error('Failed to stop Unified MCP Server:', error);
     return { success: false, status: 'stopped', error: error.message };
   }
 }

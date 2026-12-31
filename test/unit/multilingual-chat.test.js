@@ -360,7 +360,6 @@ describe('multilingual input and provider plumbing', () => {
     const provider = { model: 'model', maxTokens: 4000 };
     const options = { maxOutputTokensOverride: 256 };
     expect(manager.buildOpenAICompatiblePayload(provider, [], options).max_tokens).toBe(256);
-    expect(manager.buildAnthropicPayload(provider, [], options).max_tokens).toBe(256);
     expect(manager.buildGooglePayload(provider, [], options).generationConfig.maxOutputTokens).toBe(256);
     const local = { ...provider, baseUrl: 'http://127.0.0.1:11434/v1' };
     expect(

@@ -222,12 +222,12 @@ class ConversationTranscriptService {
   }
 
   /**
-   * Attach the provider's reasoning state for a tool-call turn: Anthropic
-   * thinking blocks with their signatures, Gemini thought signatures, or the
-   * `reasoning_content` DeepSeek wants back within a turn. Providers reject a
-   * tool loop whose thinking state was dropped, so it rides on the canonical
-   * assistant message for the provider adapters to restore. Non-enumerable, like
-   * the execution ledger, so an OpenAI-shaped payload never serializes it.
+   * Attach the provider's reasoning state for a tool-call turn: Gemini thought
+   * signatures or the `reasoning_content` DeepSeek wants back within a turn.
+   * Providers reject a tool loop whose thinking state was dropped, so it rides
+   * on the canonical assistant message for the provider adapters to restore.
+   * Non-enumerable, like the execution ledger, so an OpenAI-shaped payload
+   * never serializes it.
    */
   attachReasoningReplay(message, reasoningReplay) {
     if (!message || !reasoningReplay || typeof reasoningReplay !== 'object') return message;
@@ -937,8 +937,8 @@ class ConversationTranscriptService {
       }
     }
 
-    // A thinking block is only valid against the exact history it was produced
-    // from. Anthropic rejects (or silently ignores) one replayed after an earlier
+    // A reasoning state is only valid against the exact history it was produced
+    // from. Providers reject (or silently ignore) one replayed after an earlier
     // turn was edited, so drop reasoning state from every message after the
     // first edit. After the splice, that index is the first surviving message
     // past the edit, which is where invalidation must start.

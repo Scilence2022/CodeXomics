@@ -76,21 +76,6 @@ function openAiToolCalls(calls, options = {}) {
   };
 }
 
-/** Anthropic-shaped response carrying a tool_use block. */
-function anthropicToolUse(name, parameters = {}, options = {}) {
-  return {
-    id: options.messageId || 'msg_1',
-    type: 'message',
-    role: 'assistant',
-    provider: 'anthropic',
-    stop_reason: options.stopReason ?? 'tool_use',
-    content: [
-      ...(options.text ? [{ type: 'text', text: options.text }] : []),
-      { type: 'tool_use', id: options.id || 'toolu_1', name, input: parameters },
-    ],
-  };
-}
-
 /** Real snapshot adapter over a handful of tools, for tests that need a registry. */
 function createRegistryAdapter(registryTools) {
   const tools = registryTools.map(tool =>
@@ -286,5 +271,4 @@ module.exports = {
   createConfigManager,
   openAiToolCall,
   openAiToolCalls,
-  anthropicToolUse,
 };
