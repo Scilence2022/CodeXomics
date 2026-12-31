@@ -159,15 +159,6 @@ class ConfigManager {
             maxTokens: 4096,
             temperature: 0.7,
           },
-          anthropic: {
-            name: 'Anthropic',
-            apiKey: '',
-            model: 'claude-sonnet-4-6',
-            baseUrl: 'https://api.anthropic.com',
-            enabled: false,
-            maxTokens: 4096,
-            temperature: 0.7,
-          },
           google: {
             name: 'Google',
             apiKey: '',

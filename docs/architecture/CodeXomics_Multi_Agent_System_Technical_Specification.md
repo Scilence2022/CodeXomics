@@ -297,7 +297,7 @@ class FunctionCallsOrganizer {
 
 **Key Features**:
 
-- Support for 6 LLM providers (OpenAI, Anthropic, Google, DeepSeek, OpenRouter, SiliconFlow)
+- Support for multiple LLM providers (OpenAI, Google, DeepSeek, OpenRouter, SiliconFlow, MiniMax, Zhongkeyu, Custom Endpoint)
 - Dynamic model selection with 50+ available models for 2024-2025
 - Real-time configuration validation and API key management
 - Settings persistence and synchronization
@@ -314,13 +314,6 @@ class MultiAgentSettingsManager {
           'gpt-4o-mini': 'GPT-4o-mini (Fast)',
           'gpt-4-turbo': 'GPT-4-turbo (Latest)',
           'gpt-3.5-turbo': 'GPT-3.5-turbo (Fast)',
-        },
-      },
-      anthropic: {
-        models: {
-          'claude-3-5-sonnet-20241022': 'Claude 3.5 Sonnet (Latest)',
-          'claude-3-opus-20240229': 'Claude 3 Opus (Most Capable)',
-          'claude-3-haiku-20240307': 'Claude 3 Haiku (Fast)',
         },
       },
       google: {

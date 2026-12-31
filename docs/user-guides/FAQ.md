@@ -18,7 +18,7 @@ CodeXomics targets macOS, Windows, and Linux. Check the assets for your operatin
 
 The core application is free and open-source. Some advanced features may require:
 
-- API keys for AI services (OpenAI, Anthropic, Google)
+- API keys for AI services (OpenAI, Google, DeepSeek, etc.)
 - Premium plugins from the marketplace
 - External database subscriptions
 
@@ -52,7 +52,7 @@ Internet connection is required for:
 ### How do I set up the AI assistant?
 
 1. Open **Settings → Model Providers** (<kbd>⌘,</kbd> on macOS, <kbd>Ctrl+,</kbd> elsewhere)
-2. Choose your AI provider (OpenAI, Anthropic, Google, or Local)
+2. Choose your AI provider (OpenAI, Google, DeepSeek, or Local)
 3. Enter your API key
 4. Test the connection
 5. Save configuration
@@ -65,7 +65,7 @@ You can:
 
 - Use the application without AI features
 - Set up a local LLM using Ollama (free)
-- Get free API keys from OpenAI, Anthropic, or Google (with usage limits)
+- Get free API keys from OpenAI, Google, or DeepSeek (with usage limits)
 - Use the application's other analysis tools
 
 ## 📁 File Formats & Data

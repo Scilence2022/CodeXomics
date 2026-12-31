@@ -1580,7 +1580,7 @@ class VisualPerceptionService {
         reason: reason || undefined,
         capturedAt,
         visionAttached: false,
-        visionUnavailableReason: `Active model (${modelLabel}) does not advertise vision/image input support. Structured UI state is returned below; switch to a vision-capable model (e.g. Claude, Gemini, GPT-4o/4.1/5, Qwen-VL) for rendered pixel inspection.`,
+        visionUnavailableReason: `Active model (${modelLabel}) does not advertise vision/image input support. Structured UI state is returned below; switch to a vision-capable model (e.g. Gemini, GPT-4o/4.1/5, Qwen-VL) for rendered pixel inspection.`,
         uiContext,
       };
     }

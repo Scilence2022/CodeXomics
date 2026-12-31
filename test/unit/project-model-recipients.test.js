@@ -8,7 +8,7 @@ function fixture(ids = ['P']) {
   manager.providers = {
     local: { enabled: true, model: 'one', baseUrl: 'http://localhost:11434/v1' },
     openai: { enabled: true, model: 'two', baseUrl: 'https://example.org/v1' },
-    anthropic: { enabled: true, model: 'three', baseUrl: 'https://another.example.org' },
+    google: { enabled: true, model: 'three', baseUrl: 'https://another.example.org' },
   };
   manager.modelTypes = { main: { provider: 'local', model: 'one' } };
   manager.configManager = { config: { chat: { workspaceProjects: ids.map(id => ({ id })) } } };
@@ -92,7 +92,7 @@ describe('ChatBox model recipients', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     manager.sendMessageWithProvider.mockRejectedValueOnce(new Error('HTTP 503'));
     await expect(send('openai')).rejects.toThrow('HTTP 503');
-    await expect(send('anthropic')).rejects.toThrow(/recipient/i);
+    await expect(send('google')).rejects.toThrow(/recipient/i);
     manager.configManager.config.chat.workspaceProjects.push({ id: 'R' });
     await expect(send('openai')).rejects.toThrow(/recipient/i);
     manager.configManager.config.chat.workspaceProjects.pop();

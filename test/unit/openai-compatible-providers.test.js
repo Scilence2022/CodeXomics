@@ -233,19 +233,10 @@ describe('provider-specific deviations', () => {
 });
 
 /**
- * Anthropic and Gemini need their own request shape, but not their own error or
- * retry policy. Anthropic used to throw a bare "HTTP 400" with the provider's
- * reason discarded, and neither retried a rate limit the way every
- * OpenAI-compatible provider did.
+ * Gemini needs its own request shape, but shares the same error and retry
+ * policy as every OpenAI-compatible provider.
  */
-describe('Anthropic and Gemini share the request policy', () => {
-  const anthropicOk = () => ({
-    ok: true,
-    status: 200,
-    statusText: 'OK',
-    json: async () => ({ content: [{ type: 'text', text: 'hello' }], stop_reason: 'end_turn' }),
-    text: async () => '',
-  });
+describe('Gemini shares the request policy', () => {
   const googleOk = () => ({
     ok: true,
     status: 200,
@@ -254,23 +245,6 @@ describe('Anthropic and Gemini share the request policy', () => {
       candidates: [{ content: { parts: [{ text: 'hello' }] }, finishReason: 'STOP' }],
     }),
     text: async () => '',
-  });
-
-  it('includes the Anthropic error body', async () => {
-    stubFetch(errorResponse(400, 'Bad Request', '{"error":{"message":"max_tokens too large"}}'));
-
-    await expect(createManager().sendAnthropicMessageWithHistory(provider(), history, null, null, {})).rejects.toThrow(
-      /max_tokens too large/
-    );
-  });
-
-  it('retries a rate-limited Anthropic request', async () => {
-    const calls = stubFetch([errorResponse(429, 'Too Many Requests', 'slow down'), anthropicOk()]);
-
-    const result = await createManager().sendAnthropicMessageWithHistory(provider(), history, null, null, {});
-
-    expect(calls).toHaveLength(2);
-    expect(result).toContain('hello');
   });
 
   it('retries a rate-limited Gemini request', async () => {

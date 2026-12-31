@@ -339,43 +339,6 @@ describe('LLMConfigManager streaming integration', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).stream).toBeUndefined();
   });
 
-  it('streams Anthropic tool_use into the structured envelope', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        makeSSEResponse([
-          `event: content_block_start\ndata: ${JSON.stringify({
-            index: 0,
-            content_block: { type: 'tool_use', id: 'toolu_1', name: 'search_genes', input: {} },
-          })}\n\n`,
-          `event: content_block_delta\ndata: ${JSON.stringify({
-            index: 0,
-            delta: { type: 'input_json_delta', partial_json: '{"q":"lacZ"}' },
-          })}\n\n`,
-          `event: content_block_stop\ndata: ${JSON.stringify({ index: 0 })}\n\n`,
-          `event: message_delta\ndata: ${JSON.stringify({ delta: { stop_reason: 'tool_use' } })}\n\n`,
-        ])
-      )
-    );
-
-    const anthropicProvider = { ...provider, name: 'Anthropic', baseUrl: 'https://api.anthropic.com' };
-    const result = await manager.sendAnthropicMessageWithHistory(
-      anthropicProvider,
-      [
-        { role: 'system', content: 'sys' },
-        { role: 'user', content: 'find lacZ' },
-      ],
-      null,
-      null,
-      { onToken: () => {} }
-    );
-
-    expect(typeof result).toBe('object');
-    expect(result.provider).toBe('anthropic');
-    expect(result.content[0].type).toBe('tool_use');
-    expect(result.content[0].input).toEqual({ q: 'lacZ' });
-  });
-
   it('streams Google text through the SSE endpoint', async () => {
     const fetchMock = vi.fn(async () =>
       makeSSEResponse([

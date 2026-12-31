@@ -73,7 +73,7 @@ class McpStatusPanel {
         if (statusDot) statusDot.classList.add('status-stopped');
         if (btn) {
           btn.disabled = false;
-          btn.title = 'Start Unified Claude MCP Server';
+          btn.title = 'Start Unified MCP Server';
         }
         break;
       case 'starting':
@@ -83,7 +83,7 @@ class McpStatusPanel {
         if (btn) {
           btn.classList.add('starting');
           btn.disabled = true;
-          btn.title = 'Unified Claude MCP Server is starting...';
+          btn.title = 'Unified MCP Server is starting...';
         }
         break;
       case 'running': {
@@ -93,7 +93,7 @@ class McpStatusPanel {
           : '';
         if (statusTextElement) statusTextElement.textContent = `Running${connectedText}`;
         if (statusDot) statusDot.classList.add('status-running');
-        const serverTypeText = info.serverType === 'unified-claude-mcp' ? 'Unified Claude MCP Server' : 'MCP Server';
+        const serverTypeText = info.serverType === 'unified-claude-mcp' ? 'Unified MCP Server' : 'MCP Server';
         if (btn) {
           btn.classList.add('running');
           btn.disabled = false;
@@ -108,7 +108,7 @@ class McpStatusPanel {
         if (btn) {
           btn.classList.add('stopping');
           btn.disabled = true;
-          btn.title = 'Unified Claude MCP Server is stopping...';
+          btn.title = 'Unified MCP Server is stopping...';
         }
         break;
     }
@@ -215,7 +215,7 @@ class McpStatusPanel {
 
         if (result.success) {
           const serverTypeText =
-            result.serverType === 'unified-claude-mcp' ? 'Unified Claude MCP Server' : 'MCP Server';
+            result.serverType === 'unified-claude-mcp' ? 'Unified MCP Server' : 'MCP Server';
           browser.showNotification(
             `${serverTypeText} started successfully! MCP Client can connect via custom connector: http://localhost:${result.httpPort}/mcp`,
             'success'
@@ -229,7 +229,7 @@ class McpStatusPanel {
           if (currentSettings.allowAutoActivation) {
             // For unified RPC server, no WebSocket connection needed
             // The RPC interface is automatically available when the server starts
-            console.log('✅ Unified Claude MCP Server RPC interface is ready');
+            console.log('✅ Unified MCP Server RPC interface is ready');
           }
         } else {
           browser.showNotification(`Failed to start MCP Server: ${result.message}`, 'error');

@@ -46,66 +46,6 @@ class LLMReasoningProfiles {
     return THINKING_LEVELS.includes(level);
   }
 
-  /**
-   * Parse a Claude model id. The API uses dashes ("claude-sonnet-4-6"), older
-   * ids carry a date suffix, and saved configurations or OpenRouter slugs may
-   * use dots ("claude-sonnet-4.6").
-   * @returns {{family: string, version: number}|null}
-   */
-  static parseClaudeModel(model) {
-    const id = String(model || '')
-      .toLowerCase()
-      .replace(/\./g, '-');
-    if (/claude-3-7-sonnet/.test(id)) return { family: 'sonnet', version: 3.7 };
-    const match = /claude-(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id);
-    if (!match) return null;
-    const minor = match[3] ? Number(match[3]) : 0;
-    return { family: match[1], version: Number(match[2]) + minor / 10 };
-  }
-
-  /**
-   * Claude thinking rules, by model generation:
-   * - 4.6 and later take adaptive thinking with an effort level. Whether
-   *   thinking can be turned off, and how, differs per model; on 4.7 and later
-   *   sampling parameters are rejected (Sonnet / Haiku 5.5 reject non-default
-   *   values), so temperature is never sent there.
-   * - Earlier thinking models (3.7 Sonnet, the 4.0–4.5 line, Haiku 4.5) take
-   *   an explicit token budget.
-   */
-  static getAnthropicProfile(model) {
-    const parsed = LLMReasoningProfiles.parseClaudeModel(model);
-    if (!parsed) return null;
-    const { family, version } = parsed;
-
-    if (family === 'fable' || family === 'mythos') {
-      return { style: 'adaptive', offMode: null, temperature: false, display: true };
-    }
-    if (version >= 4.6) {
-      let offMode = null;
-      if (family === 'opus') {
-        if (version < 4.9) offMode = 'omit';
-        else if (version < 5.5) offMode = 'disabled';
-      } else if (family === 'sonnet') {
-        if (version < 5) offMode = 'omit';
-        else if (version < 5.5) offMode = 'disabled';
-        else if (version < 6) offMode = 'between_tools';
-      } else if (family === 'haiku' && version < 6) {
-        offMode = 'disabled';
-      }
-      return {
-        style: 'adaptive',
-        offMode,
-        temperature: version < 4.7,
-        // The display field arrived with the models that default it to "omitted".
-        display: version >= 4.7,
-      };
-    }
-    if (version >= 3.7) {
-      return { style: 'budget', offMode: 'omit', temperature: true, display: false };
-    }
-    return null;
-  }
-
   static getGoogleProfile(model) {
     const id = String(model || '').toLowerCase();
     const match = /gemini-(\d+)(?:\.(\d+))?/.exec(id);
@@ -169,16 +109,6 @@ class LLMReasoningProfiles {
    */
   static getProfile(providerKey, model) {
     switch (providerKey) {
-      case 'anthropic': {
-        const profile = LLMReasoningProfiles.getAnthropicProfile(model);
-        if (!profile) return null;
-        return {
-          provider: providerKey,
-          ...profile,
-          levels: profile.offMode ? ['off', ...THINKING_LEVELS] : [...THINKING_LEVELS],
-          note: profile.offMode ? '' : 'This model always thinks; the level sets how much.',
-        };
-      }
       case 'google': {
         const profile = LLMReasoningProfiles.getGoogleProfile(model);
         if (!profile) return null;
@@ -289,65 +219,6 @@ class LLMReasoningProfiles {
     }
     if (thinking) payload.max_tokens = outputTokens;
     return resolved;
-  }
-
-  /**
-   * Adjust an Anthropic Messages payload in place. Also drops temperature on the
-   * models that reject sampling parameters, whatever the level.
-   * @param {object} payload
-   * @param {string} level
-   * @returns {string} the level applied
-   */
-  static applyToAnthropicPayload(payload, level) {
-    const profile = LLMReasoningProfiles.getAnthropicProfile(payload?.model);
-    if (!profile) return 'default';
-    if (!profile.temperature) delete payload.temperature;
-
-    const resolved = LLMReasoningProfiles.resolveLevel('anthropic', payload.model, level);
-    if (resolved === 'default') return resolved;
-
-    if (resolved === 'off') {
-      if (profile.offMode === 'disabled' || profile.offMode === 'between_tools') {
-        payload.thinking = { type: profile.offMode };
-      }
-      return resolved;
-    }
-
-    // Thinking allows only automatic tool choice.
-    const toolChoice = payload.tool_choice?.type;
-    if (toolChoice && toolChoice !== 'auto' && toolChoice !== 'none') return 'default';
-
-    if (profile.style === 'budget') {
-      // A budget-thinking request continuing a tool loop must open the last
-      // assistant turn with its thinking block. A turn produced without one
-      // (thinking was off, another provider answered, the replay was dropped)
-      // cannot be continued with thinking on, so this round runs without it.
-      if (LLMReasoningProfiles.continuesToolTurnWithoutThinking(payload.messages)) return 'default';
-      payload.thinking = { type: 'enabled', budget_tokens: THINKING_BUDGET[resolved] };
-    } else {
-      payload.thinking = profile.display ? { type: 'adaptive', display: 'summarized' } : { type: 'adaptive' };
-      payload.output_config = { ...(payload.output_config || {}), effort: resolved };
-    }
-    delete payload.temperature;
-    payload.max_tokens = LLMReasoningProfiles.getOutputTokens('anthropic', payload.model, resolved, payload.max_tokens);
-    return resolved;
-  }
-
-  /**
-   * True when the Anthropic messages end in tool results answering an
-   * assistant turn that carries no thinking block.
-   */
-  static continuesToolTurnWithoutThinking(messages = []) {
-    const last = messages[messages.length - 1];
-    const lastContent = Array.isArray(last?.content) ? last.content : [];
-    if (last?.role !== 'user' || !lastContent.some(block => block?.type === 'tool_result')) return false;
-    for (let index = messages.length - 2; index >= 0; index--) {
-      const message = messages[index];
-      if (message?.role !== 'assistant') continue;
-      const blocks = Array.isArray(message.content) ? message.content : [];
-      return !blocks.some(block => block?.type === 'thinking' || block?.type === 'redacted_thinking');
-    }
-    return false;
   }
 
   /**

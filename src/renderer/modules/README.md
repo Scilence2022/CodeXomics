@@ -158,7 +158,7 @@ Manages LLM provider configurations and API communication.
 
 **Enhanced Features:**
 
-- **Multi-provider support** - OpenAI, Anthropic, Google, Local LLMs
+- **Multi-provider support** - OpenAI, Google, DeepSeek, Local LLMs
 - **Improved configuration UI** - Better user experience and validation
 - **Enhanced connection testing** - More reliable connectivity verification
 - **Better error handling** - Clear error messages and troubleshooting

@@ -56,7 +56,7 @@ const { MCP_SETTINGS_DEFAULTS } = mcp;
 // =============================================================================
 let mainWindow = null;
 
-// Unified Claude MCP Server
+// Unified MCP Server
 let unifiedMCPServer = null;
 let unifiedServerStatus = 'stopped'; // 'stopped', 'starting', 'running', 'stopping'
 
@@ -599,13 +599,13 @@ app.on('before-quit', async () => {
     }
   }
 
-  // Clean up Unified Claude MCP server
+  // Clean up Unified MCP server
   if (unifiedMCPServer) {
-    console.log('[Main] Shutting down Unified Claude MCP Server...');
+    console.log('[Main] Shutting down Unified MCP Server...');
     try {
       await mcp.stopUnifiedMCPServer();
     } catch (error) {
-      console.error('[Main] Error stopping Unified Claude MCP Server:', error);
+      console.error('[Main] Error stopping Unified MCP Server:', error);
     }
   }
 });

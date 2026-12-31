@@ -40,7 +40,6 @@ describe('conversation token budget', () => {
     ['deepseek', 'deepseek-flash', 1000000],
     ['openrouter', 'deepseek/deepseek-v4-pro', 1000000],
     ['openai', 'gpt-5.5', 1050000],
-    ['anthropic', 'claude-haiku-4-5', 200000],
     ['google', 'gemini-3.5-flash', 1048576],
     ['minimax', 'MiniMax-M2.7', 204800],
     ['minimax_cn', 'MiniMax-M2.5-highspeed', 196608],

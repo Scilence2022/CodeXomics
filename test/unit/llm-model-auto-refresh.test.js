@@ -66,19 +66,6 @@ describe('LLMConfigManager model list auto-refresh', () => {
       expect(request.headers.Authorization).toBe('Bearer sk-test');
     });
 
-    it('uses the Anthropic model endpoint with the direct browser access header', () => {
-      const manager = createManager();
-      const request = manager.buildModelListRequest('anthropic', {
-        apiKey: 'sk-ant-test',
-        baseUrl: 'https://api.anthropic.com',
-      });
-
-      expect(request.url).toContain('https://api.anthropic.com/v1/models');
-      expect(request.headers['x-api-key']).toBe('sk-ant-test');
-      expect(request.headers['anthropic-version']).toBe('2023-06-01');
-      expect(request.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
-    });
-
     it('uses the Google v1beta path with the key as a query parameter', () => {
       const manager = createManager();
       const request = manager.buildModelListRequest('google', {
@@ -103,7 +90,7 @@ describe('LLMConfigManager model list auto-refresh', () => {
     it('returns null for cloud providers without an API key', () => {
       const manager = createManager();
       expect(manager.buildModelListRequest('openai', { apiKey: '', baseUrl: 'https://api.openai.com/v1' })).toBeNull();
-      expect(manager.buildModelListRequest('anthropic', { apiKey: '  ' })).toBeNull();
+      expect(manager.buildModelListRequest('deepseek', { apiKey: '  ' })).toBeNull();
       expect(manager.buildModelListRequest('google', { apiKey: '' })).toBeNull();
     });
 
@@ -117,7 +104,7 @@ describe('LLMConfigManager model list auto-refresh', () => {
   });
 
   describe('extractModelIds', () => {
-    it('reads OpenAI-compatible and Anthropic { data: [{ id }] } payloads', () => {
+    it('reads OpenAI-compatible { data: [{ id }] } payloads', () => {
       const manager = createManager();
       const ids = manager.extractModelIds('openai', {
         data: [{ id: 'gpt-5.5' }, { id: 'gpt-5.5-pro' }, { id: 'gpt-5.5' }],
@@ -143,7 +130,6 @@ describe('LLMConfigManager model list auto-refresh', () => {
 
   it.each([
     ['google', { models: [{ name: 'models/test', inputTokenLimit: 32768, outputTokenLimit: 1024 }] }],
-    ['anthropic', { data: [{ id: 'test', max_input_tokens: 32768, max_tokens: 1024 }] }],
     ['local', { data: [{ id: 'test', max_model_len: '32768' }] }],
     ['siliconflow', { data: [{ id: 'test', context_window: 32768 }] }],
     ['openrouter', { data: [{ id: 'test', context_length: 32768 }] }],
@@ -157,7 +143,7 @@ describe('LLMConfigManager model list auto-refresh', () => {
     );
     await manager.refreshProviderModels(key, { silent: true, persist: false });
     expect(manager.getModelContextWindow(key, 'test')).toEqual({ tokens: 32768, source: 'provider' });
-    expect(manager.providers[key].modelOutputLimits).toEqual(['google', 'anthropic'].includes(key) ? { test: 1024 } : {});
+    expect(manager.providers[key].modelOutputLimits).toEqual(key === 'google' ? { test: 1024 } : {});
   });
 
   describe('fetchProviderModels', () => {
@@ -591,7 +577,7 @@ describe('LLMConfigManager model list auto-refresh', () => {
       await manager.waitForInitialization();
 
       document.getElementById('openaiApiKey').value = 'sk-openai';
-      document.getElementById('anthropicApiKey').value = 'sk-ant';
+      document.getElementById('deepseekApiKey').value = 'sk-deepseek';
       const fetchMock = vi.fn(async () => mockJsonResponse({ data: [{ id: 'model-a' }] }));
       vi.stubGlobal('fetch', fetchMock);
 
@@ -599,7 +585,7 @@ describe('LLMConfigManager model list auto-refresh', () => {
 
       const requestedUrls = fetchMock.mock.calls.map(call => call[0]);
       expect(requestedUrls).toContain('https://api.openai.com/v1/models');
-      expect(requestedUrls).toContain('https://api.anthropic.com/v1/models?limit=1000');
+      expect(requestedUrls).toContain('https://api.deepseek.com/v1/models');
       // The custom endpoint needs no key, so its list is refreshed as well
       expect(requestedUrls).toContain('http://localhost:11434/v1/models');
       // Providers still missing an API key are left alone

@@ -121,7 +121,7 @@ function registerMcpIpcHandlers({
       ...result,
       message:
         result.message ||
-        (result.success ? 'Unified Claude MCP Server started successfully' : 'Failed to start MCP server'),
+        (result.success ? 'Unified MCP Server started successfully' : 'Failed to start MCP server'),
       serverType: result.success ? 'unified-claude-mcp' : undefined,
       httpPort: result.success ? settings.httpPort : undefined,
       wsPort: result.success ? settings.wsPort : undefined,
@@ -134,7 +134,7 @@ function registerMcpIpcHandlers({
       ...result,
       message:
         result.message ||
-        (result.success ? 'Unified Claude MCP Server stopped successfully' : 'Failed to stop MCP server'),
+        (result.success ? 'Unified MCP Server stopped successfully' : 'Failed to stop MCP server'),
       serverType: 'unified-claude-mcp',
     };
   });
@@ -143,7 +143,7 @@ function registerMcpIpcHandlers({
     const settings = loadMCPServerSettings();
     const status = getUnifiedServerStatus();
     const server = getUnifiedMCPServer();
-    // Return Unified Claude MCP Server status
+    // Return Unified MCP Server status
     return {
       status: status,
       isRunning: status === 'running',

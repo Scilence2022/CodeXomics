@@ -188,7 +188,7 @@ Modes:
 
 Manager: `src/renderer/modules/LLMConfigManager.js`.
 
-The provider modal supports OpenAI, Anthropic, Google, DeepSeek, SiliconFlow, OpenRouter, MiniMax (Global and CN), Zhongkeyu, and a custom OpenAI-compatible endpoint.
+The provider modal supports OpenAI, Google, DeepSeek, SiliconFlow, OpenRouter, MiniMax (Global and CN), Zhongkeyu, and a custom OpenAI-compatible endpoint.
 
 Rules:
 
@@ -196,7 +196,6 @@ Rules:
 - Cloud provider base URLs are `{provider}BaseUrl`.
 - Provider model dropdowns use an "Other (specify below)" option plus a hidden custom model input group.
 - The "Default Model" tab (`data-provider="models"`) writes `modelTypes.main` (`mainProvider` / `mainModel` / `mainCustomModel` element ids); `testConnection()` must not run against it.
-- Anthropic browser tests require `anthropic-dangerous-direct-browser-access: 'true'`.
 - Google tests use `v1beta`.
 
 ## 8. Visualization And Track State

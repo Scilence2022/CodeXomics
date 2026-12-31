@@ -132,13 +132,13 @@ describe('Provider enablement', () => {
     llmConfigManager.providers.openai.apiKey = 'sk-test';
     llmConfigManager.providers.openai.model = 'gpt-5.5';
     llmConfigManager.providers.openai.enabled = true;
-    llmConfigManager.providers.anthropic.apiKey = 'sk-ant-test';
-    llmConfigManager.providers.anthropic.model = 'claude-sonnet-4-6';
-    llmConfigManager.providers.anthropic.enabled = false;
+    llmConfigManager.providers.google.apiKey = 'AIza-test';
+    llmConfigManager.providers.google.model = 'gemini-3.5-flash';
+    llmConfigManager.providers.google.enabled = false;
 
     const catalogKeys = llmConfigManager.getModelCatalog().map(entry => entry.providerKey);
     expect(catalogKeys).toContain('openai');
-    expect(catalogKeys).not.toContain('anthropic');
+    expect(catalogKeys).not.toContain('google');
   });
 });
 

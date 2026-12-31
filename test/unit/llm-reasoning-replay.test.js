@@ -1,10 +1,10 @@
 /**
  * Reasoning state across a tool loop. A provider that thought before calling a
- * tool needs that thinking back on the next round of the same turn: Anthropic
- * verifies signed thinking blocks, Gemini 3 validates thought signatures on
- * function calls, and DeepSeek's thinking mode wants reasoning_content back.
- * The canonical transcript carries it on the assistant tool-call message, out of
- * band, and each provider adapter restores it in its own shape.
+ * tool needs that thinking back on the next round of the same turn: Gemini 3
+ * validates thought signatures on function calls, and DeepSeek's thinking mode
+ * wants reasoning_content back. The canonical transcript carries it on the
+ * assistant tool-call message, out of band, and each provider adapter restores
+ * it in its own shape.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'module';
@@ -27,15 +27,10 @@ function createTranscriptService(maxContextTokens) {
   );
 }
 
-const anthropicToolResponse = {
-  provider: 'anthropic',
-  stop_reason: 'tool_use',
-  content: [
-    { type: 'thinking', thinking: 'Need the lysC locus first.', signature: 'sig-abc' },
-    { type: 'redacted_thinking', data: 'opaque-data' },
-    { type: 'text', text: 'Looking it up.' },
-    { type: 'tool_use', id: 'toolu_1', name: 'jump_to_gene', input: { geneName: 'lysC' } },
-  ],
+const deepseekToolResponse = {
+  provider: 'deepseek',
+  reasoning_content: 'Need the lysC locus first.',
+  tool_calls: [{ id: 'toolu_1', type: 'function', function: { name: 'jump_to_gene', arguments: '{"geneName":"lysC"}' } }],
 };
 
 /** A turn: user asks, the model calls one tool, the result comes back. */
@@ -58,21 +53,6 @@ function buildTurn(service, reasoningReplay, earlierTurn = []) {
 
 describe('extracting reasoning state from a tool-call response', () => {
   const manager = createManager();
-
-  it('keeps signed Anthropic thinking and redacted thinking blocks', () => {
-    expect(manager.extractReasoningReplayState(anthropicToolResponse)).toEqual({
-      family: 'anthropic',
-      blocks: [
-        { type: 'thinking', thinking: 'Need the lysC locus first.', signature: 'sig-abc' },
-        { type: 'redacted_thinking', data: 'opaque-data' },
-      ],
-    });
-  });
-
-  it('drops an Anthropic thinking block that has no signature to verify', () => {
-    const response = { provider: 'anthropic', content: [{ type: 'thinking', thinking: 'x' }, { type: 'tool_use' }] };
-    expect(manager.extractReasoningReplayState(response)).toBeNull();
-  });
 
   it('keeps Gemini thought signatures per function call', () => {
     const response = {
@@ -111,19 +91,20 @@ describe('extracting reasoning state from a tool-call response', () => {
 describe('carrying reasoning state in the transcript', () => {
   it('attaches it to the assistant tool-call turn without serializing it', () => {
     const service = createTranscriptService();
-    const replay = createManager().extractReasoningReplayState(anthropicToolResponse);
+    const replay = createManager().extractReasoningReplayState(deepseekToolResponse);
     const history = buildTurn(service, replay);
     const assistant = history.find(message => message.role === 'assistant');
 
     expect(service.getMessageReasoningReplay(assistant)).toBe(replay);
-    expect(JSON.stringify(assistant)).not.toContain('sig-abc');
+    expect(JSON.stringify(assistant)).not.toContain('Need the lysC locus first.');
   });
 
   it('counts replayed reasoning toward the context estimate', () => {
     const service = createTranscriptService();
     const withReplay = buildTurn(service, {
-      family: 'anthropic',
-      blocks: [{ type: 'thinking', thinking: 'x'.repeat(4000), signature: 's' }],
+      family: 'openai-compatible',
+      provider: 'deepseek',
+      reasoningContent: 'x'.repeat(4000),
     });
     const without = buildTurn(service, null);
     expect(service.estimateConversationTokens(withReplay)).toBeGreaterThan(
@@ -145,7 +126,7 @@ describe('carrying reasoning state in the transcript', () => {
     ];
     const history = buildTurn(
       service,
-      { family: 'anthropic', blocks: [{ type: 'thinking', thinking: '', signature: 's' }] },
+      { family: 'openai-compatible', provider: 'deepseek', reasoningContent: 'reasoning' },
       earlierTurn
     );
     const assistant = history[history.length - 2];
@@ -161,26 +142,18 @@ describe('carrying reasoning state in the transcript', () => {
 describe('restoring reasoning state per provider', () => {
   const service = createTranscriptService();
 
-  it('puts Anthropic thinking blocks first in the replayed assistant turn', () => {
-    const manager = createManager();
-    const history = buildTurn(service, manager.extractReasoningReplayState(anthropicToolResponse));
-
-    const assistant = manager.toAnthropicMessages(history).find(message => message.role === 'assistant');
-
-    expect(assistant.content.map(block => block.type)).toEqual(['thinking', 'redacted_thinking', 'text', 'tool_use']);
-    expect(assistant.content[0].signature).toBe('sig-abc');
-  });
-
   it("treats the loop's own user-role messages as part of the turn", () => {
     const manager = createManager();
-    const history = buildTurn(service, manager.extractReasoningReplayState(anthropicToolResponse));
+    const history = buildTurn(service, manager.extractReasoningReplayState(deepseekToolResponse));
     history.push({
       role: 'user',
       content: '[Tool Execution State]\nThis is execution state for the current user request',
     });
 
-    const assistant = manager.toAnthropicMessages(history).find(message => message.role === 'assistant');
-    expect(assistant.content[0].type).toBe('thinking');
+    const deepseek = manager.buildOpenAICompatiblePayload({ model: 'deepseek-reasoner' }, history, {}, {}, 'deepseek');
+    expect(deepseek.messages.find(message => message.role === 'assistant').reasoning_content).toBe(
+      'Need the lysC locus first.'
+    );
   });
 
   it('uses the marked turn-start message as the boundary', () => {
@@ -195,20 +168,24 @@ describe('restoring reasoning state per provider', () => {
 
   it('does not replay thinking from an earlier turn', () => {
     const manager = createManager();
-    const history = buildTurn(service, manager.extractReasoningReplayState(anthropicToolResponse));
+    const history = buildTurn(service, manager.extractReasoningReplayState(deepseekToolResponse));
     history.push({ role: 'assistant', content: 'Done.' }, { role: 'user', content: 'next question' });
 
-    const assistant = manager.toAnthropicMessages(history).find(message => message.role === 'assistant');
-    expect(assistant.content.map(block => block.type)).toEqual(['text', 'tool_use']);
+    const deepseek = manager.buildOpenAICompatiblePayload({ model: 'deepseek-reasoner' }, history, {}, {}, 'deepseek');
+    expect(deepseek.messages.find(message => message.role === 'assistant').reasoning_content).toBeUndefined();
   });
 
-  it('omits thinking blocks when asked to', () => {
+  it('omits reasoning replay when asked to', () => {
     const manager = createManager();
-    const history = buildTurn(service, manager.extractReasoningReplayState(anthropicToolResponse));
-    const assistant = manager
-      .toAnthropicMessages(history, { omitReasoningReplay: true })
-      .find(message => message.role === 'assistant');
-    expect(assistant.content[0].type).toBe('text');
+    const history = buildTurn(service, manager.extractReasoningReplayState(deepseekToolResponse));
+    const deepseek = manager.buildOpenAICompatiblePayload(
+      { model: 'deepseek-reasoner' },
+      history,
+      { omitReasoningReplay: true },
+      {},
+      'deepseek'
+    );
+    expect(deepseek.messages.find(message => message.role === 'assistant').reasoning_content).toBeUndefined();
   });
 
   it('restores Gemini thought signatures on the function call parts', () => {
@@ -256,14 +233,14 @@ describe('restoring reasoning state per provider', () => {
 describe('falling back when a provider rejects the replay', () => {
   it('retries once without the reasoning state on a 400 about thinking', async () => {
     const manager = createManager();
-    const history = buildTurn(createTranscriptService(), manager.extractReasoningReplayState(anthropicToolResponse));
-    const rejection = Object.assign(new Error('HTTP 400: Bad Request - invalid signature in thinking block'), {
+    const history = buildTurn(createTranscriptService(), manager.extractReasoningReplayState(deepseekToolResponse));
+    const rejection = Object.assign(new Error('HTTP 400: Bad Request - invalid reasoning_content'), {
       status: 400,
     });
     const send = vi.fn().mockRejectedValueOnce(rejection).mockResolvedValueOnce('ok');
     const onStreamReset = vi.fn();
 
-    const result = await manager.withReasoningReplayFallback('anthropic', history, { onStreamReset }, send);
+    const result = await manager.withReasoningReplayFallback('openai-compatible', history, { onStreamReset }, send);
 
     expect(result).toBe('ok');
     expect(send).toHaveBeenCalledTimes(2);
@@ -277,7 +254,7 @@ describe('falling back when a provider rejects the replay', () => {
     const rejection = Object.assign(new Error('HTTP 400: thinking budget too large'), { status: 400 });
     const send = vi.fn().mockRejectedValue(rejection);
 
-    await expect(manager.withReasoningReplayFallback('anthropic', history, {}, send)).rejects.toBe(rejection);
+    await expect(manager.withReasoningReplayFallback('openai-compatible', history, {}, send)).rejects.toBe(rejection);
     expect(send).toHaveBeenCalledTimes(1);
   });
 });

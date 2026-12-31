@@ -768,22 +768,22 @@ describe('SettingsCenter unified save button', () => {
     await flush();
 
     const openaiKey = document.getElementById('openaiApiKey');
-    const anthropicKey = document.getElementById('anthropicApiKey');
+    const googleKey = document.getElementById('googleApiKey');
     openaiKey.value = 'sk-openai-test';
     openaiKey.dispatchEvent(new Event('input', { bubbles: true }));
-    anthropicKey.value = 'sk-anthropic-test';
-    anthropicKey.dispatchEvent(new Event('input', { bubbles: true }));
+    googleKey.value = 'AIza-google-test';
+    googleKey.dispatchEvent(new Event('input', { bubbles: true }));
 
     const saveBtn = document.getElementById('settingsCenterSaveBtn');
     expect(saveBtn.disabled).toBe(false);
 
-    // Saving only OpenAI keeps Anthropic dirty
+    // Saving only OpenAI keeps Google dirty
     document.getElementById('saveOpenaiProviderBtn').click();
     await flush();
     expect(saveBtn.disabled).toBe(false);
 
-    // Saving Anthropic clears the remaining change
-    document.getElementById('saveAnthropicProviderBtn').click();
+    // Saving Google clears the remaining change
+    document.getElementById('saveGoogleProviderBtn').click();
     await flush();
     expect(saveBtn.disabled).toBe(true);
   });

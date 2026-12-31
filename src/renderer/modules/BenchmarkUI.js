@@ -2002,7 +2002,7 @@ class BenchmarkUI {
       if (errorMessage.includes('LLM not configured') || errorMessage.includes('LLM provider')) {
         const steps = [
           'Go to Settings → Model Providers',
-          'Choose a provider (OpenAI, Anthropic, Google, etc.)',
+          'Choose a provider (OpenAI, Google, DeepSeek, etc.)',
           'Enter your API key',
           'Enable the provider',
           'Test the connection',
