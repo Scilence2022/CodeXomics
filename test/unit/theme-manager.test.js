@@ -4,6 +4,7 @@ import ThemeManager from '../../src/renderer/modules/ThemeManager.js';
 import CanvasSequenceRenderer from '../../src/renderer/modules/CanvasSequenceRenderer.js';
 import ChatWindowCommands from '../../src/renderer/modules/chat/services/ChatWindowCommands.js';
 import GeneralSettingsManager from '../../src/renderer/modules/GeneralSettingsManager.js';
+import SequenceUtils from '../../src/renderer/modules/SequenceUtils.js';
 
 describe('ThemeManager', () => {
   const root = document.documentElement;
@@ -161,10 +162,13 @@ describe('ThemeManager', () => {
       const card = document.querySelector(`[data-style="${key}"]`);
       expect(card.style.getPropertyValue('--preview-header')).toBe(variables['--header-gradient']);
       expect(card.style.getPropertyValue('--preview-accent')).toBe(variables['--primary-color']);
-      const [red, green, blue] = variables['--button-primary-bg'].slice(1).match(/../g).map(hex => {
-        const channel = Number.parseInt(hex, 16) / 255;
-        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-      });
+      const [red, green, blue] = variables['--button-primary-bg']
+        .slice(1)
+        .match(/../g)
+        .map(hex => {
+          const channel = Number.parseInt(hex, 16) / 255;
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        });
       const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
       expect(1.05 / (luminance + 0.05), key).toBeGreaterThanOrEqual(4.5);
     }
@@ -188,14 +192,14 @@ describe('ThemeManager', () => {
     const manager = new ThemeManager(null, null);
     await manager.setAppearance({ uiStyle: 'macos-dark', dataCanvas: 'dark' });
     expect(root.dataset.dataCanvas).toBe('dark');
-    expect(root.style.getPropertyValue('--canvas-surface')).toBe('#303944');
-    expect(root.style.getPropertyValue('--canvas-t')).toBe('#99d3ff');
+    expect(root.style.getPropertyValue('--canvas-surface')).toBe('#202124');
+    expect(root.style.getPropertyValue('--canvas-t')).toBe('#8acbff');
     expect(ThemeManager.readHint()).toEqual({ uiStyle: 'macos-dark', accentColor: null, dataCanvas: 'dark' });
 
     await manager.switchStyle('macos');
     expect(manager.appearance.dataCanvas).toBe('dark');
     expect(root.dataset.dataCanvas).toBe('dark');
-    expect(root.style.getPropertyValue('--canvas-surface')).toBe('#303944');
+    expect(root.style.getPropertyValue('--canvas-surface')).toBe('#202124');
 
     await manager.setAppearance({ dataCanvas: 'light' });
     expect(root.dataset.dataCanvas).toBe('light');
@@ -259,7 +263,7 @@ describe('ThemeManager', () => {
 
       ThemeManager.applyToDocument(document, { uiStyle: 'macos-dark', dataCanvas: 'dark' });
       renderer.render();
-      expect(fills.splice(0)).toEqual(['#ffaaa3', '#99d3ff', '#80edc4', '#ffda9d']);
+      expect(fills.splice(0)).toEqual(['#ff9b93', '#8acbff', '#6ee7b7', '#ffd285']);
 
       ThemeManager.applyToDocument(document, { uiStyle: 'macos', dataCanvas: 'auto' });
       renderer.render();
@@ -268,6 +272,70 @@ describe('ThemeManager', () => {
     } finally {
       raf.mockRestore();
       vi.restoreAllMocks();
+    }
+  });
+
+  it('maintains WCAG AA contrast for all light and dark Data Canvas text and base colors', () => {
+    const luminance = hex => {
+      const [r, g, b] = hex
+        .slice(1)
+        .match(/../g)
+        .map(pair => {
+          const c = Number.parseInt(pair, 16) / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a, b) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+
+    for (const [mode, palette] of Object.entries(ThemeManager.CANVAS_PALETTES)) {
+      for (const token of ['text', 'muted', 'a', 't', 'g', 'c']) {
+        expect(contrast(palette[token], palette.surface), `${mode}.${token}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('covers critical dark-mode surfaces in macos-dark.css and data-canvas.css', () => {
+    const macosDarkCss = readFileSync('src/renderer/css/themes/macos-dark.css', 'utf8');
+    const dataCanvasCss = readFileSync('src/renderer/css/themes/data-canvas.css', 'utf8');
+
+    expect(macosDarkCss).toContain(".track-header[draggable='true']:hover");
+    expect(macosDarkCss).toContain('#llmChatPanel #sendChatBtn:disabled');
+    expect(macosDarkCss).toContain('.llm-config-modal .modal-footer');
+    expect(macosDarkCss).toContain('.track-resize-handle');
+    expect(dataCanvasCss).toContain('.primer-legend-chip.strong');
+    expect(dataCanvasCss).toContain('.aa-cat-hydrophobic');
+    expect(dataCanvasCss).toContain(
+      ":root[data-theme='dark']:is([data-data-canvas='light'], [data-data-canvas='dark']) #genomeViewer"
+    );
+  });
+
+  it('styles protein translation residues via CSS category classes without inline light backgrounds', () => {
+    const utils = new SequenceUtils({
+      currentSequence: { chr1: 'ATGAAAGATTAA' },
+      currentAnnotations: { chr1: [] },
+    });
+    const rows = utils.createAlignedProteinRows(
+      12,
+      0,
+      'chr1',
+      [{ type: 'CDS', name: 'tet', start: 1, end: 12, strand: 1 }],
+      8
+    );
+    expect(rows).toHaveLength(1);
+    const markers = [...rows[0].querySelectorAll('.sequence-aligned-marker')];
+    expect(markers.map(node => node.textContent)).toEqual(['M', 'K', 'D', '*']);
+    expect(markers[0].classList.contains('aa-cat-hydrophobic')).toBe(true);
+    expect(markers[1].classList.contains('aa-cat-basic')).toBe(true);
+    expect(markers[2].classList.contains('aa-cat-acidic')).toBe(true);
+    expect(markers[3].classList.contains('aa-cat-stop')).toBe(true);
+    for (const marker of markers) {
+      expect(marker.style.background).toBe('');
+      expect(marker.style.color).toBe('');
+      expect(marker.style.borderColor).toBe('');
     }
   });
 });

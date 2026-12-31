@@ -13,22 +13,28 @@
 }
 
 :root[data-data-canvas='dark'] {
-  --canvas-accent: #a4d4ff;
-  --canvas-unique: #ff9caf;
-  --canvas-selection: #455974;
+  --canvas-accent: #7ec8ff;
+  --canvas-unique: #ff8fa3;
+  --canvas-selection: #2e4766;
   --canvas-digest: #5eead4;
-  --canvas-a: #ffaaa3;
-  --canvas-t: #99d3ff;
-  --canvas-g: #80edc4;
-  --canvas-c: #ffda9d;
-  --canvas-primer: #d5baff;
+  --canvas-a: #ff9b93;
+  --canvas-t: #8acbff;
+  --canvas-g: #6ee7b7;
+  --canvas-c: #ffd285;
+  --canvas-primer: #c4b5fd;
 }
 
 :root:is([data-data-canvas='light'], [data-data-canvas='dark']) {
-  #genomeViewer,
   .genome-navigation-bar,
   .plasmid-map-stage,
   #sequenceContent:not(.vscode-sequence-editor) {
+    background: var(--canvas-surface) !important;
+    border-color: var(--canvas-border);
+  }
+
+  /* Keep the outer viewer gutter matched to the canvas for light chrome, while
+     dark chrome frames each track card against its own recessed background. */
+  #genomeViewer {
     background: var(--canvas-surface) !important;
     border-color: var(--canvas-border);
   }
@@ -59,8 +65,15 @@
   }
 
   /* The track renderers also write inline background colors. */
-  #genomeViewer :is(.track-content, .gc-content-skew-display, .detailed-ruler-container,
-    .genes-sequence-visualization, .reference-sequence-visualization, .sequence-single-line) {
+  #genomeViewer
+    :is(
+      .track-content,
+      .gc-content-skew-display,
+      .detailed-ruler-container,
+      .genes-sequence-visualization,
+      .reference-sequence-visualization,
+      .sequence-single-line
+    ) {
     background: var(--canvas-surface) !important;
     border-color: var(--canvas-border) !important;
   }
@@ -76,7 +89,8 @@
     text-shadow: 0 0 3px var(--canvas-surface) !important;
   }
 
-  #sequenceContent:not(.vscode-sequence-editor) .sequence-position {
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-position,
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-aligned-label {
     color: var(--canvas-muted) !important;
   }
 
@@ -105,6 +119,128 @@
   }
 }
 
-:root[data-data-canvas='dark'] .plasmid-selection-overlay[data-selection-style='minimal'] .plasmid-selection-bounds {
-  stroke: var(--canvas-accent);
+:root[data-theme='dark']:is([data-data-canvas='light'], [data-data-canvas='dark']) #genomeViewer {
+  background: var(--bg-primary) !important;
+  border-color: var(--border-color) !important;
+}
+
+:root[data-data-canvas='dark'] {
+  .plasmid-selection-overlay[data-selection-style='minimal'] .plasmid-selection-bounds {
+    stroke: var(--canvas-accent);
+  }
+
+  /* Primer track contrast on dark canvas, independent of OS color-scheme. */
+  .primer-track .track-content {
+    background:
+      linear-gradient(90deg, rgba(196, 181, 253, 0.28) 0 3px, transparent 3px), var(--canvas-surface) !important;
+  }
+
+  .primer-row-baseline {
+    stroke: rgba(164, 171, 184, 0.24);
+  }
+
+  .primer-label {
+    fill: var(--canvas-text);
+    stroke: rgba(32, 33, 36, 0.9);
+  }
+
+  .primer-label.inside {
+    fill: #ffffff;
+    stroke: none;
+  }
+
+  .primer-amplicon-label {
+    fill: var(--canvas-muted);
+    stroke: var(--canvas-surface);
+  }
+
+  .primer-phosphate-dot {
+    stroke: var(--canvas-surface);
+  }
+
+  .primer-track-legend {
+    color: var(--canvas-muted);
+  }
+
+  .primer-legend-chip {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--canvas-muted);
+  }
+
+  .primer-legend-chip.strong {
+    border-color: rgba(196, 181, 253, 0.34);
+    background: rgba(167, 139, 250, 0.18);
+    color: #ddd6fe;
+  }
+
+  /* Bottom sequence panel: amino acid residues, promoters, and primer mismatches. */
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-protein-row .sequence-aligned-marker {
+    color: #e2e8f0;
+    background: rgba(148, 163, 184, 0.18);
+    border-color: rgba(148, 163, 184, 0.34);
+  }
+
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-protein-row .sequence-aligned-marker.aa-cat-hydrophobic {
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.2);
+    border-color: rgba(245, 158, 11, 0.42);
+  }
+
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-protein-row .sequence-aligned-marker.aa-cat-polar {
+    color: #bfdbfe;
+    background: rgba(59, 130, 246, 0.22);
+    border-color: rgba(96, 165, 250, 0.42);
+  }
+
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-protein-row .sequence-aligned-marker.aa-cat-basic {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(248, 113, 113, 0.42);
+  }
+
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-protein-row .sequence-aligned-marker.aa-cat-acidic {
+    color: #a7f3d0;
+    background: rgba(16, 185, 129, 0.2);
+    border-color: rgba(52, 211, 153, 0.42);
+  }
+
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-protein-row .sequence-aligned-marker.aa-cat-glycine {
+    color: #e2e8f0;
+    background: rgba(148, 163, 184, 0.18);
+    border-color: rgba(148, 163, 184, 0.36);
+  }
+
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-protein-row .sequence-aligned-marker.aa-cat-stop {
+    color: #fda4af;
+    background: rgba(244, 63, 94, 0.28);
+    border-color: rgba(251, 113, 133, 0.5);
+  }
+
+  #sequenceContent:not(.vscode-sequence-editor) .gene-indicator-promoter-label {
+    fill: var(--canvas-accent);
+  }
+
+  #sequenceContent:not(.vscode-sequence-editor)
+    .sequence-primer-row.mismatch-style-offset
+    .sequence-primer-binding-base.mismatch {
+    background: rgba(239, 68, 68, 0.22);
+  }
+
+  /* Track overlays and empty states on dark canvas. */
+  #genomeViewer :is(.no-genes-message, .no-proteins-message, .reads-legend, .actions-track-stats, .gene-stats) {
+    background: color-mix(in srgb, var(--canvas-surface) 92%, #ffffff 8%) !important;
+    border-color: var(--canvas-border) !important;
+    color: var(--canvas-muted) !important;
+  }
+
+  #genomeViewer .gc-legend {
+    background: color-mix(in srgb, var(--canvas-surface) 90%, #000000 10%) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32) !important;
+  }
+
+  #genomeViewer .blast-track .track-content {
+    background:
+      linear-gradient(90deg, rgba(126, 200, 255, 0.32) 0 3px, transparent 3px), var(--canvas-surface) !important;
+  }
 }

@@ -1,15 +1,19 @@
-/* macos.css supplies the shared layout and controls for both macOS presets. */
+/* macos.css supplies the shared layout and controls for both macOS presets.
+   This stylesheet provides dark surface tokens and comprehensive dark-mode
+   overrides across chrome, genome tracks, Workspace AI, settings, and modals
+   so macOS Dark stays cohesive regardless of the OS prefers-color-scheme. */
+
 :root[data-ui-style='macos-dark'] {
-  --panel-divider-color: var(--border-color);
+  --panel-divider-color: rgba(255, 255, 255, 0.12);
   --macos-surface-chrome: var(--bg-secondary);
   --macos-banner-border: #171719;
   --macos-welcome-bg: var(--welcome-gradient);
   --macos-surface-elevated: #2e2e31;
   --macos-surface-recessed: #202022;
-  --macos-hairline: rgba(255, 255, 255, 0.12);
-  --macos-hairline-strong: rgba(255, 255, 255, 0.2);
-  --macos-control-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.09), 0 1px 2px rgba(0, 0, 0, 0.28);
-  --macos-popover-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24);
+  --macos-hairline: rgba(255, 255, 255, 0.11);
+  --macos-hairline-strong: rgba(255, 255, 255, 0.19);
+  --macos-control-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.09), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --macos-popover-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.28);
   --macos-hover-tint: rgba(255, 255, 255, 0.08);
   --macos-active-tint: rgba(255, 255, 255, 0.14);
 }
@@ -20,8 +24,16 @@
   box-shadow: inset 0 0 0 1px #454549;
 }
 
+/* ==========================================================================
+   Header, Inputs, and Chrome Polish
+   ========================================================================== */
+
 [data-ui-style='macos-dark'] .header-center :is(.search-container, .position-container):not(:focus-within) {
   box-shadow: inset 0 0 0 1px var(--macos-hairline-strong);
+}
+
+[data-ui-style='macos-dark'] .header-center :is(.search-input, .position-input)::placeholder {
+  color: var(--text-muted);
 }
 
 [data-ui-style='macos-dark'] .settings-center-titlebar .settings-center-save-btn.has-changes:not(:disabled) {
@@ -33,27 +45,1018 @@
   background: var(--btn-gradient-hover);
 }
 
-/* Keep the series and feature colors chosen by the user on a neutral canvas. */
-[data-ui-style='macos-dark'] .track-header {
-  background: var(--bg-tertiary);
+/* Filled badges and buttons that pair white text with the accent background
+   must use --button-primary-bg (#0968ce, >= 4.5:1) rather than light #75baff. */
+[data-ui-style='macos-dark']
+  :is(
+    .sidebar-rail-badge,
+    .badge-primary,
+    .pagination-item.active,
+    .btn-toggle.active,
+    .dropdown-item.selected,
+    .list-item.active,
+    .task-filter-btn.active,
+    .btn-inline-add,
+    .digest-enzyme-badge,
+    .blast-nav-btn,
+    .plasmid-type-chip.is-active,
+    .skill-badge-builtin,
+    .search-result-type,
+    .gene-type-badge,
+    .gene-zoom-btn,
+    .gene-add-attachment-btn,
+    .copy-read-sequence-btn,
+    .read-zoom-btn,
+    .motif-preset.selected,
+    .motif-preset:hover,
+    .search-history-item:hover,
+    .annotation-review-operation-heading .operation-index,
+    #workspaceActions .workspace-action-group-btn[aria-pressed='true'],
+    .panel-header-save-btn:not(:disabled),
+    .btn-outline-primary:hover
+  ) {
+  background: var(--button-primary-bg) !important;
+  border-color: var(--button-primary-bg) !important;
+  color: #ffffff !important;
+}
+
+[data-ui-style='macos-dark'] .blast-nav-btn:hover {
+  background: var(--btn-gradient-hover) !important;
+  border-color: var(--btn-gradient-hover) !important;
+}
+
+[data-ui-style='macos-dark'] .window-tab-icon-button:hover {
+  background: var(--macos-hover-tint);
+}
+
+[data-ui-style='macos-dark'] .genome-view.loading {
+  background: linear-gradient(90deg, #252527 25%, #323235 50%, #252527 75%);
+}
+
+[data-ui-style='macos-dark'] :is(.chromosome-track, .preview-view .chromosome-track) {
+  background: linear-gradient(to right, #323235, #3d3d42);
+}
+
+/* ==========================================================================
+   Genome Viewer, Tracks, Headers, Buttons, Splitters & Mode Bar
+   ========================================================================== */
+
+[data-ui-style='macos-dark'] .genome-browser-container,
+[data-ui-style='macos-dark'] .genome-viewer {
+  background: var(--bg-primary);
+  border-color: var(--border-color);
+}
+
+[data-ui-style='macos-dark']
+  :is(
+    .gene-track,
+    .gc-track,
+    .primer-track,
+    .reads-track,
+    .variant-track,
+    .wig-track,
+    .blast-track,
+    .sequence-track,
+    .protein-track,
+    .actions-track
+  ) {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+}
+
+[data-ui-style='macos-dark'] [class*='-track']:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42);
+}
+
+/* Track header: beat legacy .track-header[draggable='true']:hover specificity (0,3,0) */
+[data-ui-style='macos-dark'] .track-header,
+[data-ui-style='macos-dark'] .track-header[draggable='true'] {
+  background: linear-gradient(180deg, #303034 0%, #29292c 100%);
+  border-bottom-color: var(--macos-hairline);
   color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .track-header:hover,
+[data-ui-style='macos-dark'] .track-header[draggable='true']:hover {
+  background: linear-gradient(180deg, #37373c 0%, #303034 100%);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .track-drag-handle {
+  color: var(--text-muted) !important;
+}
+
+[data-ui-style='macos-dark'] .track-drag-handle:hover {
+  color: var(--text-primary) !important;
+}
+
+[data-ui-style='macos-dark'] .controls-locked .track-header,
+[data-ui-style='macos-dark'] .controls-locked .track-header[draggable='true']:hover {
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.16) 100%);
+  border-bottom-color: rgba(245, 158, 11, 0.34);
+  color: #fde68a;
+}
+
+[data-ui-style='macos-dark'] .track-btn {
+  background: var(--macos-hover-tint);
+  border-color: var(--macos-hairline);
+  color: var(--text-secondary);
 }
 
 [data-ui-style='macos-dark'] .track-btn:not([data-locked='true']):not(:hover) {
   background: var(--macos-hover-tint);
+  border-color: var(--macos-hairline);
   color: var(--text-secondary);
 }
 
 [data-ui-style='macos-dark'] .track-btn:hover {
   background: var(--macos-active-tint);
+  border-color: var(--macos-hairline-strong);
   color: var(--primary-color);
 }
 
-[data-ui-style='macos-dark'] :is(.track-content, .track-splitter) {
+[data-ui-style='macos-dark'] .track-toggle-btn[data-locked='true'] {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.42);
+  color: #fcd34d;
+}
+
+[data-ui-style='macos-dark'] .track-content {
   background: var(--bg-secondary);
   border-color: var(--border-color);
 }
 
-[data-ui-style='macos-dark'] .track-splitter:is(:hover, .resizing) {
-  background: var(--border-hover);
+[data-ui-style='macos-dark'] .track-content:hover {
+  background: var(--bg-secondary);
+}
+
+[data-ui-style='macos-dark'] .track-content:is(.dragging, :focus, :focus-visible) {
+  background: color-mix(in srgb, var(--primary-color) 10%, var(--bg-secondary));
+}
+
+[data-ui-style='macos-dark'] .track-splitter,
+[data-ui-style='macos-dark'] .track-splitter.multi-file-splitter {
+  background: var(--bg-secondary);
+  border-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .track-splitter:is(:hover, .resizing, :focus) {
+  background: var(--bg-tertiary);
+  border-color: var(--border-hover);
+}
+
+[data-ui-style='macos-dark'] .track-splitter-handle {
+  color: var(--text-muted);
+}
+
+[data-ui-style='macos-dark'] .track-splitter:is(:hover, .resizing) .track-splitter-handle {
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .track-resize-handle {
+  background: linear-gradient(to bottom, #343438, #2b2b2f, #343438) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-muted) !important;
+}
+
+[data-ui-style='macos-dark'] .track-resize-handle:hover {
+  background: linear-gradient(to bottom, #424247, #38383d, #424247) !important;
+  border-color: var(--border-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-ui-style='macos-dark'] .track-resize-handle:active {
+  background: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
+  color: #1c1c1e !important;
+}
+
+/* Sequence mode / provenance bar ("Molecular product · Save as...") */
+[data-ui-style='macos-dark'] #sequenceModeBar {
+  background: color-mix(in srgb, var(--primary-color) 8%, var(--bg-secondary));
+  border-bottom-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] #sequenceModeBar[data-mode='browse'][data-dirty='false'][data-provenance='product'] {
+  background: color-mix(in srgb, #a78bfa 10%, var(--bg-secondary));
+  border-bottom-color: color-mix(in srgb, #a78bfa 28%, var(--border-color));
+}
+
+[data-ui-style='macos-dark']
+  #sequenceModeBar[data-mode='browse'][data-dirty='false'][data-provenance='product']
+  .sequence-status-dot {
+  background: #a78bfa;
+}
+
+[data-ui-style='macos-dark'] #sequenceModeBar .sequence-status-btn {
+  background: var(--macos-surface-elevated);
+  border-color: var(--macos-hairline-strong);
+  color: var(--text-primary);
+  box-shadow: var(--macos-control-shadow);
+}
+
+[data-ui-style='macos-dark'] #sequenceModeBar .sequence-status-btn:enabled:hover {
+  background: var(--chrome-control-hover);
+  border-color: var(--border-hover);
+}
+
+/* Bottom Sequence Panel chrome & controls */
+[data-ui-style='macos-dark'] .sequence-display-section {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+}
+
+[data-ui-style='macos-dark'] .sequence-display-section .sequence-header {
+  background: linear-gradient(180deg, #303034 0%, #29292c 100%);
+  border-bottom-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .sequence-toggle-btn.active {
+  background: rgba(var(--primary-rgb), 0.16);
+  border-color: rgba(var(--primary-rgb), 0.36);
+  color: var(--primary-color);
+}
+
+[data-ui-style='macos-dark'] .sequence-content,
+[data-ui-style='macos-dark'] .detailed-sequence-view,
+[data-ui-style='macos-dark'] .sequence-bases-display,
+[data-ui-style='macos-dark'] .protein-sequence,
+[data-ui-style='macos-dark'] .gc-content-visualization,
+[data-ui-style='macos-dark'] .sequence-editor {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .sequence-position {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+[data-ui-style='macos-dark'] .sequence-analysis,
+[data-ui-style='macos-dark'] .translation-display {
+  background: var(--bg-tertiary);
+  border-color: var(--border-color);
+}
+
+[data-ui-style='macos-dark'] .analysis-item,
+[data-ui-style='macos-dark'] .frame-sequence {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark']
+  :is(
+    .no-genes-message,
+    .no-proteins-message,
+    .reads-legend,
+    .actions-track-stats,
+    .gene-filter-controls,
+    .statistics
+  ) {
+  background: var(--macos-surface-elevated);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .blast-track-toolbar {
+  background: var(--bg-tertiary);
+  border-bottom-color: var(--border-color);
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Sidebar & Track Controls
+   ========================================================================== */
+
+[data-ui-style='macos-dark'] .sidebar-section {
+  border-bottom-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .stat-item-enhanced,
+[data-ui-style='macos-dark'] .collapsible-header,
+[data-ui-style='macos-dark'] .sidebar-footer {
+  background: var(--macos-surface-recessed);
+  border-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .stat-item-enhanced:hover,
+[data-ui-style='macos-dark'] .collapsible-header:hover,
+[data-ui-style='macos-dark'] .search-result-item:hover,
+[data-ui-style='macos-dark'] .sidebar-tab:hover,
+[data-ui-style='macos-dark'] .sidebar-tab.active,
+[data-ui-style='macos-dark'] .track-checkbox:hover,
+[data-ui-style='macos-dark'] .feature-checkbox:hover {
+  background: var(--macos-hover-tint);
+}
+
+[data-ui-style='macos-dark'] .search-results,
+[data-ui-style='macos-dark'] .sidebar-tabs,
+[data-ui-style='macos-dark'] .collapsible-content,
+[data-ui-style='macos-dark'] .quick-action-btn {
+  background: var(--bg-secondary);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .quick-action-btn:hover {
+  background: var(--macos-surface-elevated);
+  border-color: var(--border-hover);
+}
+
+[data-ui-style='macos-dark'] .collapsible-section {
+  border-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .track-control-item input[type='checkbox'],
+[data-ui-style='macos-dark'] .feature-control-item input[type='checkbox'],
+[data-ui-style='macos-dark'] .track-checkbox input[type='checkbox'],
+[data-ui-style='macos-dark'] .feature-checkbox input[type='checkbox'],
+[data-ui-style='macos-dark'] .track-controls input[type='checkbox'] {
+  background: var(--bg-tertiary);
+  border-color: var(--border-hover);
+}
+
+[data-ui-style='macos-dark'] .track-control-item.drag-over {
+  background-color: rgba(var(--primary-rgb), 0.16);
+  border-color: rgba(var(--primary-rgb), 0.65);
+}
+
+[data-ui-style='macos-dark'] .track-control-item.drag-above {
+  border-top-color: var(--primary-color);
+  background-color: rgba(var(--primary-rgb), 0.1);
+}
+
+[data-ui-style='macos-dark'] .track-control-item.drag-below {
+  border-bottom-color: var(--primary-color);
+  background-color: rgba(var(--primary-rgb), 0.1);
+}
+
+[data-ui-style='macos-dark'] .track-control-item.drag-swap {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.72);
+}
+
+[data-ui-style='macos-dark'] .drag-handle:hover {
+  background-color: var(--macos-hover-tint);
+}
+
+/* ==========================================================================
+   Workspace AI, ChatBox, Markdown & Chat History
+   ========================================================================== */
+
+[data-ui-style='macos-dark'] #llmChatPanel #sendChatBtn:disabled {
+  background: var(--bg-tertiary) !important;
+  border: 1px solid var(--macos-hairline) !important;
+  color: var(--text-muted) !important;
+  opacity: 0.78 !important;
+}
+
+[data-ui-style='macos-dark'] .chat-panel.minimized,
+[data-ui-style='macos-dark'] .chat-panel.minimized:hover {
+  background: rgba(37, 37, 39, 0.96);
+  border-color: var(--macos-hairline-strong);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .chat-messages::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+[data-ui-style='macos-dark'] .message.error .message-text {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.34);
+  color: #fecaca;
+}
+
+[data-ui-style='macos-dark'] .thinking-process.thinking-completed.activity-failed {
+  background: rgba(245, 158, 11, 0.14) !important;
+  border-color: rgba(251, 191, 36, 0.32);
+}
+
+[data-ui-style='macos-dark'] .thinking-content details {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .suggestion-btn {
+  background: rgba(var(--primary-rgb), 0.12);
+  border-color: rgba(var(--primary-rgb), 0.26);
+  color: var(--primary-color);
+}
+
+[data-ui-style='macos-dark'] .suggestion-btn:hover {
+  background: rgba(var(--primary-rgb), 0.2);
+  color: var(--primary-hover);
+}
+
+[data-ui-style='macos-dark'] #llmChatPanel .chat-attachment-chip.status-error {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fecaca;
+}
+
+[data-ui-style='macos-dark'] #llmChatPanel .message-attachment-file {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] #llmChatPanel .chat-pasted-text-card,
+[data-ui-style='macos-dark'] #llmChatPanel .chat-pasted-text-card.is-message-card {
+  background: var(--bg-tertiary);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] #llmChatPanel .chat-pasted-text-card:hover {
+  background: var(--chrome-control-hover);
+}
+
+[data-ui-style='macos-dark'] #llmChatPanel .chat-pasted-text-icon {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-secondary);
+}
+
+[data-ui-style='macos-dark'] .status-display {
+  background: var(--macos-surface-recessed);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+/* ChatBox Markdown rendering (independent of OS prefers-color-scheme) */
+[data-ui-style='macos-dark'] .message-text {
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .message-text :is(h1, h2, h3, h4) {
+  color: #f5f5f7;
+  border-bottom-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .message-text pre,
+[data-ui-style='macos-dark'] .user-message .message-text pre,
+[data-ui-style='macos-dark'] .chat-markdown pre {
+  background: #18181a;
+  border-color: var(--macos-hairline);
+  color: #f2f3f5;
+}
+
+[data-ui-style='macos-dark'] .chat-markdown .code-block-header,
+[data-ui-style='macos-dark'] .code-block-header,
+[data-ui-style='macos-dark'] .message-text pre[class*='language-']::before {
+  background: #2a2a2e !important;
+  color: var(--text-secondary) !important;
+  border-bottom: 1px solid var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .message-text pre code,
+[data-ui-style='macos-dark'] .chat-markdown pre code {
+  background: transparent;
+  color: #f2f3f5;
+}
+
+[data-ui-style='macos-dark'] .message-text code,
+[data-ui-style='macos-dark'] .chat-markdown code {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--macos-hairline);
+  color: #93c5fd !important;
+}
+
+[data-ui-style='macos-dark'] .message-text pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-ui-style='macos-dark'] .message-text pre::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+[data-ui-style='macos-dark'] .message-text blockquote {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+}
+
+[data-ui-style='macos-dark'] .message-text table th {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .message-text table :is(th, td) {
+  border-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .message-text table tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+[data-ui-style='macos-dark'] .message-text table tr:hover {
+  background: rgba(255, 255, 255, 0.055);
+}
+
+[data-ui-style='macos-dark'] .message-text .tool-result {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(52, 211, 153, 0.3);
+  color: #d1fae5;
+}
+
+[data-ui-style='macos-dark'] .message-text .tool-error {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(248, 113, 113, 0.34);
+  color: #fecaca;
+}
+
+/* Chat History Modal */
+[data-ui-style='macos-dark'] .conversation-item,
+[data-ui-style='macos-dark'] .conversation-info {
+  background: var(--macos-surface-elevated);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .conversation-item:hover {
+  background: var(--bg-tertiary);
+  border-color: var(--macos-hairline-strong);
+}
+
+[data-ui-style='macos-dark'] .conversation-duration {
+  background: rgba(var(--primary-rgb), 0.15);
+  color: var(--primary-color);
+}
+
+[data-ui-style='macos-dark'] .conversation-actions button:hover {
+  background: var(--macos-hover-tint);
+}
+
+[data-ui-style='macos-dark'] .conversation-actions button:first-child:hover {
+  background: rgba(var(--primary-rgb), 0.18);
+}
+
+[data-ui-style='macos-dark'] .conversation-actions button:nth-child(2):hover {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+[data-ui-style='macos-dark'] .conversation-actions button:last-child:hover {
+  background: rgba(239, 68, 68, 0.2);
+}
+
+[data-ui-style='macos-dark'] .conversation-message.user {
+  background: rgba(var(--primary-rgb), 0.14);
+  border-color: rgba(var(--primary-rgb), 0.28);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .conversation-message.assistant {
+  background: var(--macos-surface-recessed);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+/* ==========================================================================
+   Modals, Cards, Tabs, Lists, Dropdowns, Notifications & Settings
+   ========================================================================== */
+
+[data-ui-style='macos-dark'] .modal-content,
+[data-ui-style='macos-dark'] .edit-queue-preview {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border-color: var(--macos-hairline-strong);
+}
+
+[data-ui-style='macos-dark'] .modal-content.draggable .modal-header {
+  background: linear-gradient(180deg, #323236 0%, #2a2a2e 100%);
+  border-bottom-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .llm-config-modal .modal-footer {
+  background: var(--bg-secondary) !important;
+  border-top-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .dropdown-toggle {
+  background: var(--macos-surface-elevated);
+  border-color: var(--macos-hairline-strong);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .dropdown-item:hover {
+  background: rgba(var(--primary-rgb), 0.14);
+}
+
+[data-ui-style='macos-dark'] .dropdown-item:active {
+  background: rgba(var(--primary-rgb), 0.2);
+}
+
+[data-ui-style='macos-dark'] .dropdown-feature-btn {
+  color: var(--text-secondary);
+}
+
+[data-ui-style='macos-dark'] .dropdown-feature-btn:hover {
+  background: var(--macos-hover-tint) !important;
+  border-color: var(--macos-hairline-strong) !important;
+  color: var(--primary-color) !important;
+}
+
+[data-ui-style='macos-dark'] .tabs {
+  background: var(--macos-surface-recessed);
+  border-bottom-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .tab.active {
+  background: var(--bg-secondary);
+}
+
+[data-ui-style='macos-dark'] .tab-content {
+  background: var(--bg-secondary);
+}
+
+[data-ui-style='macos-dark'] .card,
+[data-ui-style='macos-dark'] .list,
+[data-ui-style='macos-dark'] .notification {
+  background: var(--macos-surface-elevated);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .card-header,
+[data-ui-style='macos-dark'] .card-footer {
+  background: var(--bg-secondary);
+  border-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .list-item {
+  border-bottom-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .list-item:hover {
+  background: var(--macos-hover-tint);
+}
+
+[data-ui-style='macos-dark'] .pagination-item {
+  background: var(--macos-surface-elevated);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .pagination-item:hover {
+  background: var(--bg-tertiary);
+  border-color: var(--border-hover);
+}
+
+[data-ui-style='macos-dark'] .loading-overlay {
+  background: rgba(28, 28, 30, 0.78);
+}
+
+/* Settings, LLM Config, Track Settings & Wheel Zoom */
+[data-ui-style='macos-dark'] .llm-provider-tabs,
+[data-ui-style='macos-dark'] #chatboxSettingsModal .llm-provider-tabs {
+  background: var(--macos-surface-recessed);
+  border-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .llm-provider-tabs .tab-button:hover,
+[data-ui-style='macos-dark'] #chatboxSettingsModal .tab-button:hover,
+[data-ui-style='macos-dark'] .tab-buttons .tab-button:hover,
+[data-ui-style='macos-dark'] .plugin-management-tabs .tab-btn:hover,
+[data-ui-style='macos-dark'] .export-option:hover {
+  background: var(--macos-hover-tint);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] #chatboxSettingsModal .setting-checkbox {
+  background: var(--bg-tertiary);
+  border-color: var(--border-hover);
+}
+
+[data-ui-style='macos-dark'] #chatboxSettingsModal .btn-secondary {
+  background: var(--macos-surface-elevated);
+  border-color: var(--macos-hairline-strong);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] #chatboxSettingsModal .btn-secondary:hover {
+  background: var(--chrome-control-hover);
+}
+
+[data-ui-style='macos-dark'] #chatboxSettingsModal .slider-value,
+[data-ui-style='macos-dark'] #chatboxSettingsModal .system-prompt-textarea,
+[data-ui-style='macos-dark'] .llm-config-status,
+[data-ui-style='macos-dark'] .model-type-card,
+[data-ui-style='macos-dark'] .form-section,
+[data-ui-style='macos-dark'] .settings-section,
+[data-ui-style='macos-dark'] .setting-item,
+[data-ui-style='macos-dark'] .section-title,
+[data-ui-style='macos-dark'] .history-entry,
+[data-ui-style='macos-dark'] .file-preview,
+[data-ui-style='macos-dark'] .import-options,
+[data-ui-style='macos-dark'] .empty-state,
+[data-ui-style='macos-dark'] .wheel-zoom-settings-section,
+[data-ui-style='macos-dark'] .sequence-settings-tabs .settings-section,
+[data-ui-style='macos-dark'] .sequence-settings-tabs .color-mode-settings {
+  background: var(--macos-surface-elevated);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .history-entry:hover {
+  background: var(--bg-tertiary);
+}
+
+[data-ui-style='macos-dark'] .sequence-settings-tabs .tab-button,
+[data-ui-style='macos-dark'] .reads-settings-tabs .tab-button {
+  background: var(--macos-surface-recessed);
+  border-color: var(--macos-hairline);
+  color: var(--text-secondary);
+}
+
+[data-ui-style='macos-dark'] .sequence-settings-tabs .tab-button:hover,
+[data-ui-style='macos-dark'] .reads-settings-tabs .tab-button:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .wheel-zoom-setting input[type='number'] {
+  background: var(--macos-surface-recessed);
+  border-color: var(--macos-hairline-strong);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .info-box,
+[data-ui-style='macos-dark'] .priority-status {
+  background: rgba(var(--primary-rgb), 0.12);
+  border-color: rgba(var(--primary-rgb), 0.3);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .priority-item,
+[data-ui-style='macos-dark'] .priority-btn {
+  background: var(--macos-surface-elevated);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .priority-btn:hover:not(:disabled) {
+  background: rgba(var(--primary-rgb), 0.16);
+  border-color: rgba(var(--primary-rgb), 0.36);
+}
+
+[data-ui-style='macos-dark'] #multiAgentSettingsModal .range-slider,
+[data-ui-style='macos-dark'] .switch .slider {
+  background-color: var(--border-color);
+}
+
+[data-ui-style='macos-dark'] .plugin-card.available-plugin {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+[data-ui-style='macos-dark']
+  :is(
+    .plugin-status.status-enabled,
+    .plugin-status.status-ready,
+    .plugin-message-success,
+    .import-status.success,
+    .badge-success
+  ) {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #6ee7b7;
+}
+
+[data-ui-style='macos-dark']
+  :is(
+    .plugin-status.status-disabled,
+    .plugin-status.status-blocked,
+    .plugin-status.status-missing,
+    .plugin-message-error,
+    .import-status.error,
+    .badge-danger
+  ) {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.34);
+  color: #fca5a5;
+}
+
+[data-ui-style='macos-dark'] :is(.plugin-status.status-available, .plugin-message-info) {
+  background: rgba(var(--primary-rgb), 0.16);
+  border-color: rgba(var(--primary-rgb), 0.32);
+  color: var(--primary-color);
+}
+
+[data-ui-style='macos-dark']
+  :is(.plugin-status.status-metadata-only, .plugin-status.status-unverified, .import-status.warning) {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.34);
+  color: #fde68a;
+}
+
+[data-ui-style='macos-dark'] .badge-secondary {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   BLAST, Gene Details, Annotation Review & Sequence Editing Modals
+   ========================================================================== */
+
+[data-ui-style='macos-dark']
+  :is(
+    .blast-db-management-section,
+    .no-genomes-message,
+    .database-path,
+    .db-operation-log,
+    .current-region-info,
+    .upload-zone,
+    .advanced-parameters summary,
+    .blast-results-header,
+    .blast-hit-header,
+    .blast-stat,
+    .hit-details-content,
+    .raw-output-pre,
+    .no-raw-output code,
+    .alignment-text
+  ) {
+  background: var(--macos-surface-elevated);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .blast-db-management-section.custom-db-section,
+[data-ui-style='macos-dark'] .blast-query-info,
+[data-ui-style='macos-dark'] .source-tab.active,
+[data-ui-style='macos-dark'] .upload-zone:hover {
+  background: rgba(var(--primary-rgb), 0.13);
+  border-color: rgba(var(--primary-rgb), 0.34);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .blast-db-management-section.quick-db-section {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+[data-ui-style='macos-dark'] .source-tab:hover,
+[data-ui-style='macos-dark'] .advanced-parameters summary:hover {
+  background: var(--bg-tertiary);
+}
+
+[data-ui-style='macos-dark'] .blast-hit {
+  border-color: var(--macos-hairline);
+  background: var(--bg-secondary);
+}
+
+[data-ui-style='macos-dark'] .blast-hit-title,
+[data-ui-style='macos-dark'] .blast-stat-value,
+[data-ui-style='macos-dark'] .alignment-info h6,
+[data-ui-style='macos-dark'] .alignment-display h6,
+[data-ui-style='macos-dark'] .stat-value {
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .blast-hit-score,
+[data-ui-style='macos-dark'] .blast-stat-label,
+[data-ui-style='macos-dark'] .stat-label,
+[data-ui-style='macos-dark'] #progressMessage {
+  color: var(--text-secondary);
+}
+
+[data-ui-style='macos-dark'] .stat {
+  background: var(--macos-surface-recessed);
+  border-color: var(--macos-hairline);
+}
+
+[data-ui-style='macos-dark'] .genome-stat {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .quick-db-status .alert-info,
+[data-ui-style='macos-dark'] .status-creating {
+  background: rgba(var(--primary-rgb), 0.16);
+  border-color: rgba(var(--primary-rgb), 0.34);
+  color: #bae6fd;
+}
+
+[data-ui-style='macos-dark'] .quick-db-status .alert-success,
+[data-ui-style='macos-dark'] .status-success {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #6ee7b7;
+}
+
+[data-ui-style='macos-dark'] .quick-db-status .alert-danger,
+[data-ui-style='macos-dark'] .status-error {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.34);
+  color: #fca5a5;
+}
+
+[data-ui-style='macos-dark'] .status-warning,
+[data-ui-style='macos-dark'] .error-info .alert {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.34);
+  color: #fde68a;
+}
+
+/* Gene Detail Badges & Links */
+[data-ui-style='macos-dark'] .gene-attachment-icon,
+[data-ui-style='macos-dark'] .gene-attachment-btn.open-btn,
+[data-ui-style='macos-dark'] .go-term-link {
+  background: rgba(var(--primary-rgb), 0.16);
+  color: #93c5fd;
+  border-color: rgba(var(--primary-rgb), 0.3);
+}
+
+[data-ui-style='macos-dark'] .gene-attachment-btn.delete-btn {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.3);
+}
+
+[data-ui-style='macos-dark'] .pmid-link {
+  background: rgba(168, 85, 247, 0.18);
+  color: #d8b4fe;
+  border-color: rgba(192, 132, 252, 0.32);
+}
+
+[data-ui-style='macos-dark'] .evidence-tag,
+[data-ui-style='macos-dark'] .accession-link {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+[data-ui-style='macos-dark'] .db-xref-link {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+[data-ui-style='macos-dark'] .taxonomy-link {
+  background: rgba(236, 72, 153, 0.16);
+  color: #f9a8d4;
+  border-color: rgba(244, 114, 182, 0.3);
+}
+
+/* Annotation Review & DGR Reports */
+[data-ui-style='macos-dark'] .dgr-report-body {
+  background: var(--macos-surface-recessed);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .annotation-governance-note {
+  background: rgba(var(--primary-rgb), 0.14);
+  border-color: rgba(var(--primary-rgb), 0.3);
+  color: #dbeafe;
+}
+
+[data-ui-style='macos-dark'] .annotation-review-warning {
+  background: rgba(249, 115, 22, 0.16);
+  border-color: rgba(251, 146, 60, 0.34);
+  color: #fed7aa;
+}
+
+[data-ui-style='macos-dark'] .annotation-review-status.status-awaiting_approval {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}
+
+[data-ui-style='macos-dark'] .annotation-review-status.status-approved {
+  background: rgba(var(--primary-rgb), 0.18);
+  color: #bae6fd;
+}
+
+[data-ui-style='macos-dark'] .annotation-review-status.status-committed,
+[data-ui-style='macos-dark'] .annotation-review-risk.risk-low {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+[data-ui-style='macos-dark'] .annotation-review-status.status-stale,
+[data-ui-style='macos-dark'] .annotation-review-risk.risk-high {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+[data-ui-style='macos-dark'] .annotation-review-risk.risk-medium {
+  background: rgba(249, 115, 22, 0.2);
+  color: #fdba74;
+}
+
+/* Sequence Editing Actions & Conflict Highlights */
+[data-ui-style='macos-dark'] .sequence-preview-content.has-sequence {
+  background: var(--macos-surface-recessed);
+  border-color: var(--macos-hairline);
+  color: var(--text-primary);
+}
+
+[data-ui-style='macos-dark'] .action-item.conflict-highlight,
+[data-ui-style='macos-dark'] .conflict-item {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.38) !important;
+  color: #fde68a;
 }

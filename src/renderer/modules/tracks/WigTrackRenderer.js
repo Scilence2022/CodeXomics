@@ -149,9 +149,9 @@ class WigTrackRenderer {
                 left: 0;
                 right: 0;
                 height: ${trackHeight}px;
-                border: 1px solid #ccc;
+                border: 1px solid var(--canvas-border, #ccc);
                 border-radius: 3px;
-                background: white;
+                background: var(--canvas-surface, white);
                 overflow: hidden;
             `;
 
@@ -187,8 +187,8 @@ class WigTrackRenderer {
                 left: 3px;
                 font-size: 10px;
                 font-weight: bold;
-                color: #333;
-                background: rgba(255,255,255,0.8);
+                color: var(--canvas-text, #333);
+                background: color-mix(in srgb, var(--canvas-surface, white) 86%, transparent);
                 padding: 1px 3px;
                 border-radius: 2px;
                 pointer-events: none;
@@ -204,8 +204,8 @@ class WigTrackRenderer {
                 top: 1px;
                 right: 3px;
                 font-size: 9px;
-                color: #666;
-                background: rgba(255,255,255,0.8);
+                color: var(--canvas-muted, #666);
+                background: color-mix(in srgb, var(--canvas-surface, white) 86%, transparent);
                 padding: 1px 3px;
                 border-radius: 2px;
                 pointer-events: none;

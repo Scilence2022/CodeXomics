@@ -901,6 +901,33 @@
 
 .sequence-protein-row .sequence-aligned-marker {
   font-size: 10px;
+  color: #065f46;
+  background: #f3f4f6;
+  border-color: #86efac;
+}
+
+.sequence-protein-row .sequence-aligned-marker.aa-cat-hydrophobic {
+  background: #fef3c7;
+}
+
+.sequence-protein-row .sequence-aligned-marker.aa-cat-polar {
+  background: #dbeafe;
+}
+
+.sequence-protein-row .sequence-aligned-marker.aa-cat-basic {
+  background: #fee2e2;
+}
+
+.sequence-protein-row .sequence-aligned-marker.aa-cat-acidic {
+  background: #dcfce7;
+}
+
+.sequence-protein-row .sequence-aligned-marker.aa-cat-glycine {
+  background: #f3f4f6;
+}
+
+.sequence-protein-row .sequence-aligned-marker.aa-cat-stop {
+  background: #fecaca;
 }
 
 .sequence-primer-binding-row {
@@ -2236,7 +2263,9 @@
   border-radius: 12px;
   padding: 20px;
 }
-.edit-queue-preview::backdrop { background: rgb(15 23 42 / 35%); }
+.edit-queue-preview::backdrop {
+  background: rgb(15 23 42 / 35%);
+}
 .edit-queue-preview pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2245,7 +2274,11 @@
   padding: 10px;
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
-.edit-queue-preview select, .edit-queue-preview button { font: inherit; padding: 5px 10px; }
+.edit-queue-preview select,
+.edit-queue-preview button {
+  font: inherit;
+  padding: 5px 10px;
+}
 
 /* Reference overlays retain source coordinates and must not imply a new alignment. */
 .sequence-reference-stale :is(.reads-track, .variant-track, .wig-track, .blast-track, .wig-tracks-container) {

@@ -161,7 +161,7 @@ class ActionsTrackRenderer {
     header.style.cssText = `
             font-weight: 600;
             font-size: 12px;
-            color: #495057;
+            color: var(--text-secondary, #495057);
             margin-bottom: 6px;
         `;
     header.textContent = `${outOfViewActions.length} action(s) outside current view:`;
@@ -191,7 +191,7 @@ class ActionsTrackRenderer {
             justify-content: space-between;
             padding: 4px 8px;
             margin-bottom: 2px;
-            background: white;
+            background: var(--bg-primary, white);
             border-radius: 3px;
             font-size: 11px;
             border-left: 3px solid ${trackRenderer.getActionTypeColor(action.type)};
@@ -209,14 +209,14 @@ class ActionsTrackRenderer {
     const actionName = document.createElement('div');
     actionName.style.cssText = `
             font-weight: 600;
-            color: #212529;
+            color: var(--text-primary, #212529);
         `;
     const orderPrefix = action._actionOrder ? `${action._actionOrder}. ` : '';
     actionName.textContent = `${orderPrefix}${action.type.replace('_', ' ').toUpperCase()}`;
 
     const position = document.createElement('div');
     position.style.cssText = `
-            color: #6c757d;
+            color: var(--text-muted, #6c757d);
             font-size: 10px;
         `;
     position.textContent = action._insertionPoint

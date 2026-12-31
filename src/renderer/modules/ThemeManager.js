@@ -14,14 +14,14 @@ class ThemeManager {
       c: '#894900',
     },
     dark: {
-      surface: '#303944',
-      text: '#f2f5fa',
-      muted: '#c1ccdb',
-      border: '#67788b',
-      a: '#ffaaa3',
-      t: '#99d3ff',
-      g: '#80edc4',
-      c: '#ffda9d',
+      surface: '#202124',
+      text: '#f2f3f5',
+      muted: '#a4abb8',
+      border: '#3a3c42',
+      a: '#ff9b93',
+      t: '#8acbff',
+      g: '#6ee7b7',
+      c: '#ffd285',
     },
   };
   static STYLE_HINT_KEY = '_uiStyleHint';

@@ -110,16 +110,16 @@ class GenomeNavigationBar {
             right: 2px;
             width: 24px;
             height: 24px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid var(--canvas-border, #cbd5e1);
             border-radius: 4px;
-            background: #ffffff;
+            background: var(--canvas-surface, #ffffff);
             cursor: pointer;
             z-index: 10;
             display: flex;
             align-items: center;
             justify-content: center;
             font-size: 10px;
-            color: #64748b;
+            color: var(--canvas-muted, #64748b);
             transition: all 0.2s ease;
         `;
 
@@ -346,15 +346,20 @@ class GenomeNavigationBar {
     return this.genomeBrowser?.navigationManager?.circularMode || false;
   }
 
+  isDarkCanvas() {
+    return document.documentElement?.dataset?.dataCanvas === 'dark';
+  }
+
   /**
    * Draw origin marker at position 0 when in circular mode
    */
   drawOriginMarker() {
     const originX = 0; // Origin is always at position 0
+    const originColor = this.isDarkCanvas() ? '#4ade80' : '#22c55e';
 
     // Draw dashed vertical line at origin
     this.ctx.save();
-    this.ctx.strokeStyle = '#22c55e'; // Green color for origin
+    this.ctx.strokeStyle = originColor;
     this.ctx.lineWidth = 2;
     this.ctx.setLineDash([4, 4]);
     this.ctx.beginPath();
@@ -364,7 +369,7 @@ class GenomeNavigationBar {
     this.ctx.setLineDash([]);
 
     // Draw "Origin" label
-    this.ctx.fillStyle = '#22c55e';
+    this.ctx.fillStyle = originColor;
     this.ctx.font = 'bold 9px Inter, sans-serif';
     this.ctx.textAlign = 'left';
     this.ctx.fillText('Origin', originX + 4, 12);
@@ -424,12 +429,13 @@ class GenomeNavigationBar {
       const rangeWidth = endX - startX;
       const height = this.currentHeight;
 
+      const dark = this.isDarkCanvas();
       // Draw highlighted range
-      this.ctx.fillStyle = 'rgba(59, 130, 246, 0.2)';
+      this.ctx.fillStyle = dark ? 'rgba(117, 186, 255, 0.14)' : 'rgba(59, 130, 246, 0.18)';
       this.ctx.fillRect(startX, 0, rangeWidth, height);
 
       // Draw range borders
-      this.ctx.strokeStyle = '#3b82f6';
+      this.ctx.strokeStyle = dark ? '#75baff' : '#3b82f6';
       this.ctx.lineWidth = 2;
       this.ctx.beginPath();
       this.ctx.moveTo(startX, 0);
@@ -449,13 +455,14 @@ class GenomeNavigationBar {
   drawRangeSegment(startX, endX) {
     const rangeWidth = endX - startX;
     const height = this.currentHeight;
+    const dark = this.isDarkCanvas();
 
     // Draw highlighted range
-    this.ctx.fillStyle = 'rgba(59, 130, 246, 0.2)';
+    this.ctx.fillStyle = dark ? 'rgba(117, 186, 255, 0.14)' : 'rgba(59, 130, 246, 0.18)';
     this.ctx.fillRect(startX, 0, rangeWidth, height);
 
     // Draw range borders
-    this.ctx.strokeStyle = '#3b82f6';
+    this.ctx.strokeStyle = dark ? '#75baff' : '#3b82f6';
     this.ctx.lineWidth = 2;
     this.ctx.beginPath();
     this.ctx.moveTo(startX, 0);
@@ -469,16 +476,17 @@ class GenomeNavigationBar {
     const height = this.currentHeight;
     const halfH = height / 2;
     const hw = this.handleWidth;
+    const handleColor = this.isDarkCanvas() ? '#75baff' : '#3b82f6';
 
     // Left handle: top half only — easier to distinguish from right handle at small ranges
-    this.ctx.fillStyle = '#3b82f6';
+    this.ctx.fillStyle = handleColor;
     this.ctx.fillRect(startX - hw / 2, 0, hw, halfH);
     // Highlight
     this.ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
     this.ctx.fillRect(startX - hw / 2 + 1, 2, hw - 2, halfH - 4);
 
     // Right handle: bottom half only
-    this.ctx.fillStyle = '#3b82f6';
+    this.ctx.fillStyle = handleColor;
     this.ctx.fillRect(endX - hw / 2, halfH, hw, halfH);
     // Highlight
     this.ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
