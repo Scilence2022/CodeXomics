@@ -415,15 +415,11 @@ class SequenceTools {
 
   // Basic sequence analysis functions
   calculateGCContent(sequence) {
-    if (!sequence || sequence.length === 0) return 0;
-
-    const processing = require('../../renderer/modules/UnifiedSequenceProcessing');
-    return processing.legacyComputeGC(sequence).toFixed(2);
+    return require('../../shared/sequence-composition')(sequence).gcContent.toFixed(2);
   }
 
   translateDNA(dna, frame = 0, options = {}) {
-    const microbeFunctions = require('../../renderer/modules/MicrobeGenomicsFunctions');
-    return microbeFunctions.translateDNA(dna, frame, options);
+    return require('../../renderer/modules/UnifiedDNATranslation').legacyTranslateDNA(dna, frame, options);
   }
 
   reverseComplement(input) {
@@ -432,18 +428,7 @@ class SequenceTools {
   }
 
   calculateEntropy(sequence) {
-    if (!sequence || typeof sequence !== 'string') return 0;
-    const counts = {};
-    for (const base of sequence.toUpperCase()) {
-      counts[base] = (counts[base] || 0) + 1;
-    }
-    const length = sequence.length;
-    let entropy = 0;
-    for (const count of Object.values(counts)) {
-      const p = count / length;
-      entropy -= p * Math.log2(p);
-    }
-    return entropy;
+    return require('../../renderer/modules/UnifiedSequenceProcessing').calculateEntropy(sequence);
   }
 
   calculateMolecularWeight(sequence, type = 'auto') {

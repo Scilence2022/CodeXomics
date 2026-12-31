@@ -17,7 +17,7 @@ const DEFAULT_CHAT_SETTINGS = {
 
   // Limits
   maxHistoryMessages: 1000,
-  responseTimeout: 30000,
+  responseTimeout: 180000,
 
   // Context mode
   contextModeEnabled: true,

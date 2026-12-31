@@ -34,7 +34,7 @@ sample_usages:
     thought: 'User wants to assess sequence complexity via information content'
     expected_result: 'Shannon entropy value indicating sequence randomness'
 relationships:
-  depends_on: ['get_sequence']
+  depends_on: []
   conflicts_with: []
   enhances: ['compute_gc']
   alternatives: []

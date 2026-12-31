@@ -275,6 +275,7 @@ class ChatManager {
     this.builtInToolsMap = new Map();
     this.toolRegistryDiagnostics = [];
     this.dynamicToolsEnabled = true;
+    this.initializeMicrobeGenomicsFunctions();
     this.services = { ...owner.services };
     for (const [key, name] of Object.entries({
       execution: 'ToolExecutionService', context: 'LLMContextService', intent: 'IntentParserService',
@@ -9993,7 +9994,7 @@ ${coreTools}
       get_sequence: () => this.getSequence(parameters),
       get_coding_sequence: () => this.getCodingSequence(parameters),
       calc_region_gc: () => this.calcRegionGc(parameters),
-      translate_sequence: () => this.executeMicrobeFunction('translateDNA', parameters),
+      translate_sequence: () => this.executeSequenceCalculation('translateDNA', parameters),
       calculate_gc_content: () => this.calculateGCContent(parameters),
 
       // Track and display tools
@@ -10016,12 +10017,12 @@ ${coreTools}
       find_intergenic_regions: () => this.findIntergenicRegions(parameters),
 
       // Analysis and external tools
-      compute_gc: () => this.executeMicrobeFunction('computeGC', parameters),
-      translate_dna: () => this.executeMicrobeFunction('translateDNA', parameters),
+      compute_gc: () => this.executeSequenceCalculation('computeGC', parameters),
+      translate_dna: () => this.executeSequenceCalculation('translateDNA', parameters),
       reverse_complement: () => this.reverseComplement(parameters),
       codon_usage_analysis: () => this.codonUsageAnalysis(parameters),
-      calculate_entropy: () => this.executeMicrobeFunction('calculateEntropy', parameters),
-      calculate_molecular_weight: () => this.executeMicrobeFunction('calculateMolecularWeight', parameters),
+      calculate_entropy: () => this.executeSequenceCalculation('calculateEntropy', parameters),
+      calculate_molecular_weight: () => this.executeSequenceCalculation('calculateMolecularWeight', parameters),
 
       // Database tools
       analyze_interpro_domains: () => this.analyzeInterProDomains(parameters),
@@ -11561,11 +11562,35 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     };
   }
 
+  executeSequenceCalculation(method, parameters = {}) {
+    const processing = typeof module !== 'undefined' && module.exports
+      ? require('./UnifiedSequenceProcessing') : window.UnifiedSequenceProcessing;
+    const sequence = parameters.sequence || parameters.dna || parameters.dna_sequence ||
+      (method === 'calculateMolecularWeight' && (parameters.protein || parameters.protein_sequence));
+    if (typeof sequence !== 'string' || !sequence.trim()) throw new Error('Sequence is required');
+    const result = { success: true, method, parameters };
+    if (method === 'computeGC') {
+      const stats = processing.composition(sequence);
+      return { ...result, ...stats, value: stats.gcContent };
+    }
+    if (method === 'translateDNA') {
+      const translation = typeof module !== 'undefined' && module.exports
+        ? require('./UnifiedDNATranslation') : window.UnifiedDNATranslation;
+      const { frame, options } = translation.translationArgsFromParameters(parameters);
+      const protein = translation.legacyTranslateDNA(sequence, frame, options);
+      return { ...result, value: protein, protein, frame, reading_frame: frame + 1 };
+    }
+    if (method !== 'calculateEntropy' && method !== 'calculateMolecularWeight') {
+      throw new Error('Unknown sequence calculation: ' + method);
+    }
+    const value = method === 'calculateEntropy'
+      ? processing.calculateEntropy(sequence)
+      : processing.calculateMolecularWeight(sequence, parameters.type || 'auto');
+    return { ...result, value };
+  }
+
   async translateSequence(params) {
-    // translate_sequence is a backward-compatible alias of translate_dna;
-    // route it through the same MicrobeGenomics implementation so both the
-    // `sequence` and `dna` parameter spellings and reading_frame work.
-    return this.executeMicrobeFunction('translateDNA', params);
+    return this.executeSequenceCalculation('translateDNA', params);
   }
 
   async findOpenReadingFrames(params) {
@@ -11573,7 +11598,9 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   }
 
   reverseComplement(input) {
-    return window.UnifiedSequenceProcessing.reverseComplementForTool(
+    const processing = typeof module !== 'undefined' && module.exports
+      ? require('./UnifiedSequenceProcessing') : window.UnifiedSequenceProcessing;
+    return processing.reverseComplementForTool(
       typeof input === 'string' ? { dna: input } : input
     );
   }
@@ -13548,6 +13575,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   }
 
   calculateGCContent(sequence) {
+    // Built-in dispatch supplies a parameter object. Genome summaries pass a raw interval.
+    if (sequence && typeof sequence === 'object') return this.executeSequenceCalculation('computeGC', sequence);
     if (!sequence || sequence.length === 0) return 0;
     const gcCount = (sequence.match(/[GC]/gi) || []).length;
     return Math.round((gcCount / sequence.length) * 100 * 100) / 100; // Round to 2 decimal places

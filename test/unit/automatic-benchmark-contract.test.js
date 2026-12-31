@@ -440,6 +440,9 @@ describe('benchmark contracts against the current tool registry', () => {
     const check = { tool_name: 'get_action_list', parameters: { status: 'pending' } };
     const submit = { tool_name: 'execute_actions', parameters: test.expectedResult.parameters };
     const passes = calls => score(test, calls, 'completion').success;
+    const state = { tool_name: 'get_current_state', parameters: {} };
+    expect(passes([check, state, submit])).toBe(true);
+    expect(passes([check, state, state, submit])).toBe(false);
     expect(passes([check, submit])).toBe(true);
     expect(passes([check])).toBe(false);
     expect(passes([submit, check])).toBe(false);
@@ -1018,17 +1021,35 @@ describe('benchmark contracts against the current tool registry', () => {
     }).evaluate(test, { actualResult: { nativeFunctionCalls: calls } });
   }
 
-  it('permits only one optional directory check before a call-only download', () => {
+  it('permits only one optional directory check around a call-only download', () => {
     const test = suites.simple.getTests().find(item => item.id === 'util_auto_01');
     const read = { tool_name: 'get_working_directory', parameters: {} };
-    const download = { tool_name: 'download_internet_file', parameters: test.expectedResult.parameters };
+    const download = {
+      tool_name: 'download_internet_file',
+      parameters: { ...test.expectedResult.parameters, filename: 'README_change_notice.txt' },
+    };
     const run = (...calls) => score(test, calls, 'completion');
     expect(run(read, download)).toMatchObject({ success: true, score: 5 });
     expect(run(read).success).toBe(false);
     expect(run(read, read, download).success).toBe(false);
-    expect(run(download, read).success).toBe(false);
+    expect(run(download, read).success).toBe(true);
+    expect(run(read, download, read).success).toBe(false);
     expect(run(read, download, download).success).toBe(false);
     expect(run(read, { ...download, parameters: { url: 'https://example.org' } }).success).toBe(false);
+  });
+
+  it('allows a single database verification after quick creation', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'blast_auto_03');
+    const create = { tool_name: test.expectedResult.tool_name, parameters: { createNucleotide: true, createProtein: true } };
+    const list = {
+      tool_name: 'blast_list_databases',
+      parameters: { includeOnline: false, includeLocal: true, includeCustom: true },
+    };
+    const passes = calls => score(test, calls, 'completion').success;
+    expect(passes([create, list])).toBe(true);
+    expect(passes([list, create])).toBe(false);
+    expect(passes([create, list, list])).toBe(false);
+    expect(passes([create, { tool_name: 'blast_export_results', parameters: {} }])).toBe(false);
   });
 
   it('keeps a closed Actions workspace unchanged during lookup', () => {

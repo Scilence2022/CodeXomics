@@ -216,6 +216,13 @@ class StrictAutomaticEvaluator {
     );
   }
 
+  isDeclaredRead(call, name) {
+    if (!name || call?.tool_name !== name) return false;
+    const effects = typeof module !== 'undefined' && module.exports
+      ? require('../../../shared/tool-side-effects') : window.ToolSideEffects;
+    return effects?.isReadOnlyToolCall(name, call.parameters) === true;
+  }
+
   isReadOnlyTool(toolName, parameters = {}) {
     const name = this.normalizeToolName(toolName);
     if (name === 'toggle_gel_electrophoresis') return parameters.action === 'list';
@@ -1957,6 +1964,23 @@ class StrictAutomaticEvaluator {
         },
       };
     }
+    // A single declared verification read may follow a call-only submission.
+    if (
+      test.assertCallOnly &&
+      calls.length === 2 &&
+      calls[0].tool_name === plan?.tool_name &&
+      this.isDeclaredRead(calls[1], plan?.optionalVerification)
+    ) {
+      test = {
+        ...test,
+        expectedResult: {
+          ...plan,
+          tool_sequence: [plan.tool_name, plan.optionalVerification],
+          parameters: [plan.parameters, {}],
+          requireToolOrder: true,
+        },
+      };
+    }
     // A pending task can enter progress in a separate update. Score both
     // operations, bind the id and shift all subsequent result assertions.
     const followup = plan?.optionalFollowup;
@@ -2122,12 +2146,13 @@ class StrictAutomaticEvaluator {
         ? preflights.find(entry => calls[0]?.tool_name === entry.tool_name)
         : null;
     if (matchedPreflight) {
+      const contextRead = calls.length === 3 && this.isDeclaredRead(calls[1], plan.optionalContextRead);
       test = {
         ...test,
         expectedResult: {
           ...plan,
-          tool_sequence: [matchedPreflight.tool_name, plan.tool_name],
-          parameters: [matchedPreflight.parameters, plan.parameters],
+          tool_sequence: [matchedPreflight.tool_name, ...(contextRead ? [plan.optionalContextRead] : []), plan.tool_name],
+          parameters: [matchedPreflight.parameters, ...(contextRead ? [{}] : []), plan.parameters],
           requireToolOrder: true,
         },
       };

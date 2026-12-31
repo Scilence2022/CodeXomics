@@ -243,8 +243,12 @@ class HeadlessGenomeService {
       case 'get_sequence':
         result = this._getSequence(dataset, params);
         break;
+      case 'compute_gc': {
+        const stats = require('../shared/sequence-composition')(params.sequence);
+        result = { success: true, ...stats, gcPercent: stats.gcContent };
+        break;
+      }
       case 'calc_region_gc':
-      case 'compute_gc':
         result = this._calcRegionGc(dataset, params);
         break;
       case 'search_features':

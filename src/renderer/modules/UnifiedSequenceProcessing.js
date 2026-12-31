@@ -13,6 +13,28 @@
  */
 
 class UnifiedSequenceProcessing {
+  static composition(sequence) {
+    const calculate = typeof module !== 'undefined' && module.exports
+      ? require('../../shared/sequence-composition') : window.sequenceComposition;
+    return calculate(sequence);
+  }
+
+  static calculateEntropy(sequence) {
+    if (!sequence || typeof sequence !== 'string') return 0;
+    const counts = {};
+    for (const base of sequence.toUpperCase()) {
+      counts[base] = (counts[base] || 0) + 1;
+    }
+
+    const length = sequence.length;
+    let entropy = 0;
+    for (const count of Object.values(counts)) {
+      const p = count / length;
+      entropy -= p * Math.log2(p);
+    }
+    return entropy;
+  }
+
   static calculateMolecularWeight(sequence, type = 'auto') {
     if (!sequence || typeof sequence !== 'string') return 0;
 
