@@ -22,7 +22,9 @@ function waitForDevToolsPort(child, timeoutMs = 15000) {
     });
     child.once('exit', (code, signal) => {
       clearTimeout(timer);
-      reject(new Error(`Packaged app exited before DevTools opened (code=${code}, signal=${signal}).\n${stderr.slice(-800)}`));
+      reject(
+        new Error(`Packaged app exited before DevTools opened (code=${code}, signal=${signal}).\n${stderr.slice(-800)}`)
+      );
     });
   });
 }
@@ -34,7 +36,9 @@ async function waitForRendererTarget(port, timeoutMs = 20000) {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`);
       if (response.ok) {
         const targets = await response.json();
-        const target = targets.find(entry => entry.url && entry.url.includes('/renderer/index.html') && entry.webSocketDebuggerUrl);
+        const target = targets.find(
+          entry => entry.url && entry.url.includes('/renderer/index.html') && entry.webSocketDebuggerUrl
+        );
         if (target) {
           return target;
         }
@@ -125,7 +129,7 @@ async function checkPackagedApp(binary) {
   let child;
   try {
     const fixture = path.join(profile, 'test.fas');
-    await fs.writeFile(fixture, '>offline example\nACGT\n');
+    await fs.writeFile(fixture, '>offline example\nACGT\n>10 ten\nAA\n>2 two\nCC\n');
     child = cp.spawn(
       executablePath,
       [
@@ -149,7 +153,7 @@ async function checkPackagedApp(binary) {
         `(() => ({
           seq: window.genomeBrowser?.currentSequence?.offline || null,
           actionReady: Boolean(window.genomeBrowser?.actionManager),
-          fastaHeader: window.genomeBrowser?.fastaHeaders?.offline || window.genomeBrowser?.fileManager?.currentFileMetadata?.fastaHeaders?.offline || null
+          titles: Object.values(window.genomeBrowser?.fastaRecords || {}).sort((a,b) => a.line-b.line).map(r=>r.title)
         }))()`
       ).catch(() => null);
       if (state?.seq === 'ACGT' && state?.actionReady) {
@@ -157,7 +161,7 @@ async function checkPackagedApp(binary) {
       }
       await new Promise(resolve => setTimeout(resolve, 250));
     }
-    if (state?.seq !== 'ACGT' || !state?.actionReady) {
+    if (state?.seq !== 'ACGT' || !state?.actionReady || state.titles.join('|') !== 'offline example|10 ten|2 two') {
       throw new Error('Packaged app failed startup verification: ' + JSON.stringify(state));
     }
     console.log('Verified ' + shipped.length + ' packaged paths, startup and local FASTA import.');

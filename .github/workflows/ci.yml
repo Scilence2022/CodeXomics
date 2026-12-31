@@ -21,6 +21,7 @@ jobs:
       contents: read
     outputs:
       packaging: ${{ steps.filter.outputs.packaging }}
+      desktop: ${{ steps.filter.outputs.desktop }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,6 +31,11 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             node scripts/ci-changes.cjs packaging >> "$GITHUB_OUTPUT"
+            if git diff --quiet HEAD^1 HEAD -- src/main/menus src/main/menu-builder.js src/main/workspace-host-manager.js src/renderer/modules/SettingsCenter.js src/renderer/modules/editing test/e2e/text-selection.spec.js test/e2e/sequence-editing.spec.js; then
+              echo "desktop=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "desktop=true" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "packaging=true" >> "$GITHUB_OUTPUT"
           fi
@@ -105,6 +111,24 @@ jobs:
           name: coverage
           path: coverage/
           if-no-files-found: ignore
+
+  native-desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci
+      - run: npm run test:e2e -- text-selection.spec.js project-lineage.spec.js sequence-editing.spec.js
 
   package:
     name: Packaging smoke (electron-builder --dir)

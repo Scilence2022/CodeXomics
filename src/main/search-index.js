@@ -10,7 +10,7 @@ class SearchIndex {
     const { DatabaseSync } = require('node:sqlite');
     this.db = new DatabaseSync(':memory:');
     this.db.exec(
-      "CREATE VIRTUAL TABLE passages USING fts5(id UNINDEXED, title, page UNINDEXED, body, tokenize='unicode61')"
+      "CREATE VIRTUAL TABLE passages USING fts5(id UNINDEXED, title, page UNINDEXED, pageStart UNINDEXED, body, tokenize='unicode61')"
     );
     this.versions = new Map();
   }
@@ -21,14 +21,14 @@ class SearchIndex {
   }
   add(id, title, pages, version) {
     this.remove(id);
-    const insert = this.db.prepare('INSERT INTO passages VALUES(?,?,?,?)');
+    const insert = this.db.prepare('INSERT INTO passages VALUES(?,?,?,?,?)');
     let left = 1500000;
     let truncated = false;
     for (const [i, page] of pages.entries()) {
       const length = Math.min(left, page.length);
       // 320 UTF-16 units of overlap cover every accepted exact query at a chunk boundary.
       for (let j = 0; j < length; j += 1100) {
-        insert.run(id, title, i + 1, page.slice(j, Math.min(j + 1420, length)));
+        insert.run(id, title, i + 1, j, page.slice(j, Math.min(j + 1420, length)));
         if (j + 1420 >= length) break;
       }
       left -= length;
@@ -56,7 +56,7 @@ class SearchIndex {
           min(CASE WHEN titleHit THEN rid END) AS titleRow
         FROM hits WHERE bodyHit OR titleHit GROUP BY id
       )
-      SELECT p.* FROM best JOIN passages p ON p.rowid = coalesce(bodyRow,titleRow)
+      SELECT p.*, instr(lower(p.body),lower(?1)) AS position FROM best JOIN passages p ON p.rowid = coalesce(bodyRow,titleRow)
       ORDER BY bodyRow IS NULL, p.title, p.id
     `
       )
@@ -80,7 +80,23 @@ class SearchIndex {
     const rows = new Map();
     for (const row of [...exact, ...ranked]) {
       if (rows.has(row.id)) continue;
-      rows.set(row.id, { id: row.id, title: row.title, page: row.page, text: row.body, kind: 'document passage' });
+      // SQLite counts code points, whereas String.slice uses UTF-16 units.
+      const hit = {
+        id: row.id,
+        title: row.title,
+        page: row.page,
+        pageStart: row.pageStart,
+        text: row.body,
+        kind: 'document passage',
+        matchField: row.position ? 'body' : row.position === 0 ? 'title' : 'terms',
+      };
+      if (row.position) {
+        hit.matchStart = Array.from(row.body)
+          .slice(0, row.position - 1)
+          .join('').length;
+        hit.matchEnd = hit.matchStart + query.length;
+      }
+      rows.set(row.id, hit);
     }
     this.lastSearch = { query, rows: [...rows.values()] };
     return this.lastSearch.rows;
@@ -165,8 +181,8 @@ class SearchIndex {
     const states = [...this.versions.values()];
     const readable = states.filter(state => !state.empty).length;
     return {
-      rows,
-      semantic,
+      rows: rows.map(row => ({ ...row, fileRevision: this.versions.get(row.id).version })),
+      semantic: semantic.map(row => ({ ...row, fileRevision: this.versions.get(row.id).version })),
       issues,
       coverage: {
         authorized: files.length,

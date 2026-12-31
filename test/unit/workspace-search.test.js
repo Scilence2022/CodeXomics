@@ -228,7 +228,11 @@ it.runIf(process.getBuiltinModule?.('node:sqlite'))(
       }
       expect(docs.size).toBe(24);
       expect(session.completedQueries.size).toBe(1);
+      const [first] = (await run(1)).results;
+      const read = () => session.run({ ref: first.ref }, 't', new AbortController().signal);
+      expect((await read()).success).toBe(true);
       await fs.writeFile(files[0], 'different');
+      expect((await read()).success).toBe(false);
       await fs.unlink(files[1]);
       expect((await run(1)).fileCoverage).toMatchObject({ matched: 22, failed: 1, readable: 23 });
       ipc['workspace-search:cancel'](event, 't');
@@ -266,3 +270,40 @@ it('keeps evidence gaps and stable refs when inspecting or following a publicati
   expect(report).toContain('distinct records 1');
   expect(report).toContain('passages inspected by ref 1');
 });
+
+it.runIf(process.getBuiltinModule?.('node:sqlite'))(
+  'centers exact excerpts and keeps alternate evidence addressable',
+  async () => {
+    const index = new SearchIndex();
+    const signal = new AbortController().signal;
+    try {
+      for (let position = 0; position < 2200; position += 25) {
+        const text = '.'.repeat(position) + 'atlas' + '.'.repeat(2300 - position);
+        index.add('a', 'demo', ['Background', text], { version: position });
+        const files = index.search('atlas');
+        const semantic = [
+          { id: 'a', title: 'demo', page: 1, text: 'Background '.repeat(140), kind: 'semantic passage' },
+        ];
+        const session = new SearchSession(
+          {
+            mode: { value: 'local' },
+            enabled: () => ['documents'],
+            host: { ipc: { invoke: async () => ({ groups: { files, semantic }, issues: [] }) } },
+            show() {},
+          },
+          { getBoundProjectId: () => null }
+        );
+        const [hit] = (await session.run({ query: 'atlas', sources: ['documents'] }, 'turn', signal)).results;
+        expect(hit.text).toContain('atlas');
+        expect(hit.text.length).toBeLessThanOrEqual(650);
+        expect(hit.pageStart + hit.matchStart).toBe(position);
+        expect(hit.page).toBe(2);
+        expect((await session.run({ ref: hit.relatedRef }, 'turn', signal)).text).toContain('Background');
+      }
+      index.add('a', 'demo', ['😀样本 atlas'], { version: 'unicode' });
+      expect(index.search('atlas')[0].matchStart).toBe('😀样本 '.length);
+    } finally {
+      index.db.close();
+    }
+  }
+);

@@ -312,16 +312,11 @@ class FileOperationService {
     }
 
     try {
-      const chromosomes = Object.keys(this.app.currentSequence);
-      let fastaContent = '';
-      chromosomes.forEach(chr => {
-        const sequence = this.app.currentSequence[chr];
-        fastaContent += `>${chr}\n`;
-        for (let i = 0; i < sequence.length; i += 80) {
-          fastaContent += sequence.substring(i, i + 80) + '\n';
-        }
-      });
-
+      const formats = window.genomeFileFormats || require('../../../../shared/genome-file-formats');
+      const { content: fastaContent, ids: chromosomes } = formats.serializeFasta(
+        this.app.currentSequence,
+        this.app.fastaRecords
+      );
       const outputFilename = this.getExportFilename(parameters, 'genome.fasta');
       const writeResult = await this.saveExportContent(
         fastaContent,
@@ -885,7 +880,7 @@ class FileOperationService {
   }
 
   workspaceFiles() {
-    return typeof window !== 'undefined' && window.WorkspaceFileService || require('./WorkspaceFileService');
+    return (typeof window !== 'undefined' && window.WorkspaceFileService) || require('./WorkspaceFileService');
   }
 
   // 3. MCP DOWNLOAD URL CONVERSION

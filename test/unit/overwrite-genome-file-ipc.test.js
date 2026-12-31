@@ -176,3 +176,19 @@ describe('overwrite-genome-file IPC handler', () => {
     expect(fs.existsSync(`${target}.bak`)).toBe(false);
   });
 });
+
+it('protects the original and the previous backup when an untouched GenBank record differs', async () => {
+  const dir = makeTempDir();
+  const filePath = path.join(dir, 'sample.gbk');
+  const source = 'LOCUS       A 1 bp\nORIGIN\n1 a\n//\nLOCUS       B 1 bp\nCOMMENT     keep\nORIGIN\n1 c\n//\n';
+  fs.writeFileSync(filePath, source);
+  fs.writeFileSync(filePath + '.bak', 'old backup');
+  const { overwrite } = createHarness(dir);
+  const result = await overwrite(
+    {},
+    { filePath, expectedSourceSha256: sha256(source), content: source.replace('keep', 'lost'), editedRecords: ['A'] }
+  );
+  expect(result).toMatchObject({ success: false, errorCode: 'RECORD_MISMATCH' });
+  expect(fs.readFileSync(filePath, 'utf8')).toBe(source);
+  expect(fs.readFileSync(filePath + '.bak', 'utf8')).toBe('old backup');
+});

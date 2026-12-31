@@ -56,48 +56,60 @@ describe('Additional OpenAI-compatible LLM providers', () => {
     expect(html).not.toContain('data-provider="anthropic"');
   });
 
-  it.each(NEW_PROVIDERS)('registers $key across config, catalog, and settings markup', ({ key, defaultBaseUrl, model }) => {
-    const manager = new LLMConfigManager({}, null);
-    expect(manager.providers[key]).toMatchObject({ baseUrl: defaultBaseUrl, model, enabled: false });
-    expect(defaultConfig.llm.providers[key]).toMatchObject({ baseUrl: defaultBaseUrl, model, enabled: false });
+  it.each(NEW_PROVIDERS)(
+    'registers $key across config, catalog, and settings markup',
+    ({ key, defaultBaseUrl, model }) => {
+      const manager = new LLMConfigManager({}, null);
+      expect(manager.providers[key]).toMatchObject({ baseUrl: defaultBaseUrl, model, enabled: false });
+      expect(defaultConfig.llm.providers[key]).toMatchObject({ baseUrl: defaultBaseUrl, model, enabled: false });
 
-    const req = manager.buildModelListRequest(key, { apiKey: 'sk-test' });
-    expect(req).toEqual({
-      url: `${defaultBaseUrl}/models`,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sk-test' },
-    });
+      const req = manager.buildModelListRequest(key, { apiKey: 'sk-test' });
+      expect(req).toEqual({
+        url: `${defaultBaseUrl}/models`,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sk-test' },
+      });
 
-    const C = cap(key);
-    expect(html).toContain(`data-provider="${key}"`);
-    expect(html).toContain(`id="${key}-config"`);
-    expect(html).toContain(`id="${key}Enabled"`);
-    expect(html).toContain(`id="${key}ApiKey"`);
-    expect(html).toContain(`id="paste${C}ApiKeyBtn"`);
-    expect(html).toContain(`id="${key}BaseUrl"`);
-    expect(html).toContain(`id="${key}Model"`);
-    expect(html).toContain(`id="refresh${C}ModelsBtn"`);
-    expect(html).toContain(`id="${key}ModelsStatus"`);
-    expect(html).toContain(`id="${key}ModelOtherGroup"`);
-    expect(html).toContain(`id="${key}ModelOther"`);
-    expect(html).toContain(`id="${key}EnabledModels"`);
-    expect(html).toContain(`id="save${C}ProviderBtn"`);
-    expect(html).toContain(`<option value="${key}">`);
-  });
+      const C = cap(key);
+      expect(html).toContain(`data-provider="${key}"`);
+      expect(html).toContain(`id="${key}-config"`);
+      expect(html).toContain(`id="${key}Enabled"`);
+      expect(html).toContain(`id="${key}ApiKey"`);
+      expect(html).toContain(`id="paste${C}ApiKeyBtn"`);
+      expect(html).toContain(`id="${key}BaseUrl"`);
+      expect(html).toContain(`id="${key}Model"`);
+      expect(html).toContain(`id="refresh${C}ModelsBtn"`);
+      expect(html).toContain(`id="${key}ModelsStatus"`);
+      expect(html).toContain(`id="${key}ModelOtherGroup"`);
+      expect(html).toContain(`id="${key}ModelOther"`);
+      expect(html).toContain(`id="${key}EnabledModels"`);
+      expect(html).toContain(`id="save${C}ProviderBtn"`);
+      expect(html).toContain(`<option value="${key}">`);
+    }
+  );
 
-  it.each(NEW_PROVIDERS)('runs connection test with default baseUrl fallback for $key', async ({ key, defaultBaseUrl, model }) => {
-    const calls = [];
-    vi.stubGlobal('fetch', async (url, init) => {
-      calls.push({ url, init });
-      return { ok: true, status: 200, statusText: 'OK', json: async () => ({}), text: async () => '' };
-    });
+  it.each(NEW_PROVIDERS)(
+    'runs connection test with default baseUrl fallback for $key',
+    async ({ key, defaultBaseUrl, model }) => {
+      const calls = [];
+      vi.stubGlobal('fetch', async (url, init) => {
+        calls.push({ url, init });
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          json: async () => ({ choices: [{ message: { content: 'ok' } }] }),
+          text: async () => '',
+        };
+      });
 
-    const manager = new LLMConfigManager({}, { get: (_k, fallback) => fallback });
-    const result = await manager.makeTestRequest(key, { apiKey: 'sk-test', model });
+      const manager = new LLMConfigManager({}, { get: (_k, fallback) => fallback });
+      const result = await manager.makeTestRequest(key, { apiKey: 'sk-test', model });
 
-    expect(result).toEqual({ success: true });
-    expect(calls[0].url).toBe(`${defaultBaseUrl}/chat/completions`);
-    expect(calls[0].init.headers.Authorization).toBe('Bearer sk-test');
-  });
+      expect(result).toEqual({ success: true });
+      expect(calls[0].url).toBe(`${defaultBaseUrl}/chat/completions`);
+      expect(calls[0].init.headers.Authorization).toBe('Bearer sk-test');
+    }
+  );
 
   it('clamps temperature to 1 for Moonshot and GLM', () => {
     const manager = new LLMConfigManager({}, { get: (_k, fallback) => fallback });

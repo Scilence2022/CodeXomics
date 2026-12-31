@@ -135,6 +135,25 @@ function registerSearch({ ipcMain, app, dialog, turns, store, runStore, findDocu
       signal.throwIfAborted();
       if (turns.get(sender) !== turn) throw Error('Expired search');
     };
+    if (job.checkFile) {
+      const state = states.get(sender);
+      if (turn.searchMode === 'off' || !state || state !== turn.searchFiles || state.projectId !== turn.searchProject) {
+        return false;
+      }
+      const entry = state.files.find(row => row.id === job.checkFile.id);
+      if (!entry) return false;
+      try {
+        const stat = await fs.lstat(entry.file);
+        const version = [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join('/');
+        const real = await fs.realpath(entry.file);
+        check();
+        return (
+          state === states.get(sender) && stat.isFile() && real === entry.file && version === job.checkFile.revision
+        );
+      } catch {
+        return false;
+      }
+    }
     const config = await settings();
     check();
     const query = String(job.query || '').trim();

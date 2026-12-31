@@ -1508,83 +1508,83 @@ class LLMConfigManager {
   }
 
   testOpenAI(config) {
-    return llmModules.ProviderConnectionTests.testOpenAI(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'openai', config);
   }
 
   testGoogle(config) {
-    return llmModules.ProviderConnectionTests.testGoogle(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'google', config);
   }
 
   testDeepSeek(config) {
-    return llmModules.ProviderConnectionTests.testDeepSeek(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'deepseek', config);
   }
 
   testSiliconFlow(config) {
-    return llmModules.ProviderConnectionTests.testSiliconFlow(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'siliconflow', config);
   }
 
   testOpenRouter(config) {
-    return llmModules.ProviderConnectionTests.testOpenRouter(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'openrouter', config);
   }
 
   testMinimax(config) {
-    return llmModules.ProviderConnectionTests.testMinimax(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'minimax', config);
   }
 
   testMinimax_cn(config) {
-    return llmModules.ProviderConnectionTests.testMinimax_cn(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'minimax_cn', config);
   }
 
   testZhongkeyu(config) {
-    return llmModules.ProviderConnectionTests.testZhongkeyu(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'zhongkeyu', config);
   }
 
   testMoonshot(config) {
-    return llmModules.ProviderConnectionTests.testMoonshot(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'moonshot', config);
   }
 
   testGlm(config) {
-    return llmModules.ProviderConnectionTests.testGlm(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'glm', config);
   }
 
   testQwen(config) {
-    return llmModules.ProviderConnectionTests.testQwen(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'qwen', config);
   }
 
   testXai(config) {
-    return llmModules.ProviderConnectionTests.testXai(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'xai', config);
   }
 
   testMistral(config) {
-    return llmModules.ProviderConnectionTests.testMistral(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'mistral', config);
   }
 
   testGroq(config) {
-    return llmModules.ProviderConnectionTests.testGroq(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'groq', config);
   }
 
   testTogether(config) {
-    return llmModules.ProviderConnectionTests.testTogether(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'together', config);
   }
 
   testDoubao(config) {
-    return llmModules.ProviderConnectionTests.testDoubao(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'doubao', config);
   }
 
   testFireworks(config) {
-    return llmModules.ProviderConnectionTests.testFireworks(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'fireworks', config);
   }
 
   testPerplexity(config) {
-    return llmModules.ProviderConnectionTests.testPerplexity(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'perplexity', config);
   }
 
   testNvidia(config) {
-    return llmModules.ProviderConnectionTests.testNvidia(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'nvidia', config);
   }
 
   testLocal(config) {
-    return llmModules.ProviderConnectionTests.testLocal(config);
+    return llmModules.ProviderConnectionTests.verify(this, 'local', config);
   }
 
   buildModelListRequest(providerKey, config) {
@@ -2658,14 +2658,6 @@ class LLMConfigManager {
     );
     if (streamed !== null) return streamed;
 
-    console.log(`Sending to ${label} - Request Payload:`, {
-      model: provider.model,
-      messages: conversationHistory,
-      max_tokens: this.getMaxTokens(provider, options),
-      temperature: this.getRequestTemperature(options, providerKey),
-      nativeTools: this.getNativeFunctionTools(options).length,
-    });
-
     const requestWithModel = (model, fallbackModel) =>
       this.requestHistoryPayload(
         `${provider.baseUrl}/chat/completions`,
@@ -2716,34 +2708,7 @@ class LLMConfigManager {
   }
 
   async sendOpenAIMessage(provider, message, context, memoryContext = null) {
-    const messages = this.buildMessages(message, context, 'openai', memoryContext);
-    console.log('Sending to OpenAI - Request Payload:', {
-      model: provider.model,
-      messages: messages,
-      max_tokens: this.getMaxTokens(provider),
-      temperature: this.getTemperature(),
-    });
-
-    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${provider.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        messages: messages,
-        max_tokens: this.getMaxTokens(provider),
-        temperature: this.getTemperature(),
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeOpenAICompatibleResponse(data, 'openai');
+    return this.sendOpenAICompatibleMessage('openai', provider, message, context, memoryContext);
   }
 
   async sendOpenAIMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -2775,26 +2740,21 @@ class LLMConfigManager {
       console.log('Google API (simple): Including systemInstruction with', systemMessage.length, 'chars');
     }
 
-    console.log('Sending to Google - Request Payload:', payload);
+    const apiUrl = `${provider.baseUrl}/v1beta/models/${provider.model}:generateContent`;
 
-    const apiUrl = `${provider.baseUrl}/v1beta/models/${provider.model}:generateContent?key=${provider.apiKey}`;
-
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
+    return this.fetchWithGuards(
+      apiUrl,
+      {
+        method: 'POST',
+        headers: this.buildGoogleHeaders(provider),
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify(payload),
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text();
-      console.error('Google API Error:', response.status, errorBody);
-      throw new Error(`HTTP ${response.status}: ${response.statusText} - ${errorBody}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeGoogleResponse(data);
+      {},
+      async response => {
+        if (!response.ok) throw await this.createProviderHttpError(response);
+        return this.normalizeGoogleResponse(await response.json());
+      }
+    );
   }
 
   async sendGoogleMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -2813,7 +2773,6 @@ class LLMConfigManager {
         'Google API: No system message found in conversation history - tools and system prompt will be missing!'
       );
     }
-    console.log('Sending to Google - Request Payload:', payload);
 
     // The key rides in a header, not the query string: a URL with credentials in
     // it ends up in logs, proxies, and error reports.
@@ -2839,34 +2798,7 @@ class LLMConfigManager {
   }
 
   async sendDeepSeekMessage(provider, message, context, memoryContext = null) {
-    const messages = this.buildMessages(message, context, 'openai', memoryContext);
-    console.log('Sending to DeepSeek - Request Payload:', {
-      model: provider.model,
-      messages: messages,
-      max_tokens: this.getMaxTokens(provider),
-      temperature: this.getTemperature(),
-    });
-
-    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${provider.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        messages: messages,
-        max_tokens: this.getMaxTokens(provider),
-        temperature: this.getTemperature(),
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeOpenAICompatibleResponse(data, 'deepseek');
+    return this.sendOpenAICompatibleMessage('deepseek', provider, message, context, memoryContext);
   }
 
   async sendDeepSeekMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -2874,34 +2806,7 @@ class LLMConfigManager {
   }
 
   async sendSiliconFlowMessage(provider, message, context, memoryContext = null) {
-    const messages = this.buildMessages(message, context, 'openai', memoryContext);
-    console.log('Sending to SiliconFlow - Request Payload:', {
-      model: provider.model,
-      messages: messages,
-      max_tokens: this.getMaxTokens(provider),
-      temperature: this.getTemperature(),
-    });
-
-    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${provider.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        messages: messages,
-        max_tokens: this.getMaxTokens(provider),
-        temperature: this.getTemperature(),
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeOpenAICompatibleResponse(data, 'siliconflow');
+    return this.sendOpenAICompatibleMessage('siliconflow', provider, message, context, memoryContext);
   }
 
   getRequestTimeoutMs() {
@@ -2998,61 +2903,7 @@ class LLMConfigManager {
   }
 
   async sendOpenRouterMessage(provider, message, context, memoryContext = null) {
-    const messages = this.buildMessages(message, context, 'openai', memoryContext);
-    console.log('Sending to OpenRouter - Request Payload:', {
-      model: provider.model,
-      messages: messages,
-      max_tokens: this.getMaxTokens(provider),
-      temperature: this.getTemperature(),
-    });
-
-    const doRequest = async modelToUse => {
-      const resp = await fetch(`${provider.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${provider.apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': window.location.origin,
-          'X-Title': 'GenomeExplorer',
-        },
-        body: JSON.stringify({
-          model: modelToUse,
-          messages: messages,
-          max_tokens: this.getMaxTokens(provider),
-          temperature: this.getTemperature(),
-        }),
-      });
-      return resp;
-    };
-
-    let response = await doRequest(provider.model);
-
-    if (!response.ok) {
-      const status = response.status;
-      const errorText = await response.text().catch(() => '');
-      // Handle unavailable/forbidden model with single-attempt fallback
-      if (status === 403 || status === 404) {
-        const fallbackModel = this.getOpenRouterFallbackModel(provider.model);
-        if (fallbackModel && fallbackModel !== provider.model) {
-          console.warn(`OpenRouter model unavailable (${provider.model}). Falling back to ${fallbackModel}.`);
-          this.showNotification(
-            `OpenRouter model not available (${provider.model}). Retrying with ${fallbackModel}...`,
-            'error'
-          );
-          response = await doRequest(fallbackModel);
-          if (!response.ok) {
-            const fbText = await response.text().catch(() => '');
-            throw new Error(`HTTP ${status}: ${response.statusText} - ${errorText || fbText}`);
-          }
-          const fbData = await response.json();
-          return this.normalizeOpenAICompatibleResponse(fbData, 'openrouter');
-        }
-      }
-      throw new Error(`HTTP ${status}: ${response.statusText}${errorText ? ' - ' + errorText : ''}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeOpenAICompatibleResponse(data, 'openrouter');
+    return this.sendOpenAICompatibleMessage('openrouter', provider, message, context, memoryContext);
   }
 
   async sendOpenRouterMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -3107,35 +2958,7 @@ class LLMConfigManager {
   }
 
   async sendMinimaxMessage(provider, message, context, memoryContext = null) {
-    const messages = this.buildMessages(message, context, 'openai', memoryContext);
-    console.log('Sending to MiniMax (Global) - Request Payload:', {
-      model: provider.model,
-      messages: messages,
-      max_tokens: this.getMaxTokens(provider),
-      temperature: this.getTemperature(),
-    });
-
-    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${provider.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        messages: messages,
-        max_tokens: this.getMaxTokens(provider),
-        temperature: this.getTemperature(),
-      }),
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(`HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody}` : ''}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeOpenAICompatibleResponse(data, 'minimax');
+    return this.sendOpenAICompatibleMessage('minimax', provider, message, context, memoryContext);
   }
 
   async sendMinimaxMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -3143,35 +2966,7 @@ class LLMConfigManager {
   }
 
   async sendMinimax_cnMessage(provider, message, context, memoryContext = null) {
-    const messages = this.buildMessages(message, context, 'openai', memoryContext);
-    console.log('Sending to MiniMax CN - Request Payload:', {
-      model: provider.model,
-      messages: messages,
-      max_tokens: this.getMaxTokens(provider),
-      temperature: this.getTemperature(),
-    });
-
-    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${provider.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        messages: messages,
-        max_tokens: this.getMaxTokens(provider),
-        temperature: this.getTemperature(),
-      }),
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(`HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody}` : ''}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeOpenAICompatibleResponse(data, 'minimax_cn');
+    return this.sendOpenAICompatibleMessage('minimax_cn', provider, message, context, memoryContext);
   }
 
   async sendMinimax_cnMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -3179,35 +2974,7 @@ class LLMConfigManager {
   }
 
   async sendZhongkeyuMessage(provider, message, context, memoryContext = null) {
-    const messages = this.buildMessages(message, context, 'openai', memoryContext);
-    console.log('Sending to Zhongkeyu - Request Payload:', {
-      model: provider.model,
-      messages: messages,
-      max_tokens: this.getMaxTokens(provider),
-      temperature: this.getTemperature(),
-    });
-
-    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${provider.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        messages: messages,
-        max_tokens: this.getMaxTokens(provider),
-        temperature: this.getTemperature(),
-      }),
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(`HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody}` : ''}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeOpenAICompatibleResponse(data, 'zhongkeyu');
+    return this.sendOpenAICompatibleMessage('zhongkeyu', provider, message, context, memoryContext);
   }
 
   async sendZhongkeyuMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -3215,35 +2982,8 @@ class LLMConfigManager {
   }
 
   async sendOpenAICompatibleMessage(providerKey, provider, message, context, memoryContext = null) {
-    const spec = OPENAI_COMPATIBLE_PROVIDERS[providerKey] || {};
-    const label = spec.label || providerKey;
     const messages = this.buildMessages(message, context, 'openai', memoryContext);
-    const temperature = this.getRequestTemperature({}, providerKey);
-    console.log(`Sending to ${label} - Request Payload:`, {
-      model: provider.model,
-      messages,
-      max_tokens: this.getMaxTokens(provider),
-      temperature,
-    });
-
-    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: this.buildChatCompletionsHeaders(providerKey, provider),
-      body: JSON.stringify({
-        model: provider.model,
-        messages,
-        max_tokens: this.getMaxTokens(provider),
-        temperature,
-      }),
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(`HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody}` : ''}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeOpenAICompatibleResponse(data, providerKey);
+    return this.sendOpenAICompatibleMessageWithHistory(providerKey, provider, messages);
   }
 
   async sendMoonshotMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -3299,55 +3039,7 @@ class LLMConfigManager {
       role: msg.role === 'system' ? 'Instruction' : msg.role,
     }));
 
-    const apiUrl = `${provider.baseUrl}/chat/completions`;
-    const payload = {
-      model: provider.model,
-      messages: messages,
-      max_tokens: this.getMaxTokens(provider),
-      temperature: this.getTemperature(),
-      stream: false, // Assuming stream is false for now based on previous setup
-    };
-    console.log(`Sending local LLM request to: ${apiUrl} with model: ${provider.model}`);
-    console.log('Sending to Local LLM - Request Payload:', payload);
-
-    const requestStartedAt = Date.now();
-    console.log(`[LLM][local] non-streaming request start at ${new Date().toISOString()}`);
-    let response;
-    try {
-      response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: provider.apiKey
-          ? {
-              Authorization: `Bearer ${provider.apiKey}`,
-              'Content-Type': 'application/json',
-            }
-          : {
-              'Content-Type': 'application/json',
-            },
-        body: JSON.stringify(payload),
-      });
-    } catch (fetchError) {
-      console.error(
-        `[LLM][local] non-streaming fetch failed after ${Date.now() - requestStartedAt}ms:`,
-        fetchError?.message || fetchError
-      );
-      throw fetchError;
-    }
-    console.log(
-      `[LLM][local] non-streaming response status=${response.status} after ${Date.now() - requestStartedAt}ms`
-    );
-
-    if (!response.ok) {
-      const errorBody = await response.text(); // Get error body as text
-      console.error(`Local LLM API Error (${response.status}): ${errorBody}`);
-      throw new Error(`HTTP ${response.status}: ${response.statusText} - ${errorBody}`);
-    }
-
-    const data = await response.json();
-    // Log the full raw response from the local LLM
-    console.log('Full raw response from Local LLM:', data);
-
-    return this.normalizeLocalResponse(data);
+    return this.sendOpenAICompatibleMessageWithHistory('local', provider, messages);
   }
 
   async sendLocalMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -3423,7 +3115,6 @@ If the user is asking a general question that doesn't require a tool, respond no
 
     if (context && context.genomeBrowser && context.genomeBrowser.currentState) {
       // Debug: Log the actual context structure
-      console.log('Context structure for system message:', context);
       console.log('Current state:', context.genomeBrowser.currentState);
 
       // Only append a summary of the context, not the whole thing if it's still too large.
@@ -3606,12 +3297,15 @@ Current context summary:
     document.body.appendChild(notification);
 
     setTimeout(() => notification.classList.add('show'), 20);
-    setTimeout(() => {
-      notification.classList.remove('show');
-      setTimeout(() => {
-        if (notification.parentElement) document.body.removeChild(notification);
-      }, 300);
-    }, typeof duration === 'number' && duration > 0 ? duration : 3000);
+    setTimeout(
+      () => {
+        notification.classList.remove('show');
+        setTimeout(() => {
+          if (notification.parentElement) document.body.removeChild(notification);
+        }, 300);
+      },
+      typeof duration === 'number' && duration > 0 ? duration : 3000
+    );
   }
 
   getConfiguration() {

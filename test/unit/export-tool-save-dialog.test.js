@@ -11,7 +11,8 @@ const FILE_OPERATION_SERVICE = path.join(process.cwd(), 'src/renderer/modules/ch
 const ANNOTATION_EXPORTER = path.join(process.cwd(), 'src/renderer/modules/export/AnnotationExporter.js');
 
 function loadFileOperationService(electronAPI) {
-  const sandbox = { window: { electronAPI }, console, process };
+  const genomeFileFormats = createRequire(import.meta.url)('../../src/shared/genome-file-formats');
+  const sandbox = { window: { electronAPI, genomeFileFormats }, console, process };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(ANNOTATION_EXPORTER, 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(FILE_OPERATION_SERVICE, 'utf8'), sandbox);

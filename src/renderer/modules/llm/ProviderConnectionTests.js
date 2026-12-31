@@ -10,6 +10,7 @@ class ProviderConnectionTests {
     }
 
     // Update button state
+    testBtn.disabled = true;
     testBtn.classList.add('testing');
     testBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Testing...';
 
@@ -61,7 +62,10 @@ class ProviderConnectionTests {
         testBtn.classList.remove('testing');
         testBtn.classList.add('success');
         testBtn.innerHTML = '<i class="fas fa-check"></i> Connected!';
-        manager.showNotification('Connection successful!', 'success');
+        manager.showNotification(
+          ['openai', 'local'].includes(activeTab) ? 'Model verified in catalog.' : 'Model reply verified.',
+          'success'
+        );
       } else {
         throw new Error(result.error);
       }
@@ -72,6 +76,7 @@ class ProviderConnectionTests {
       manager.showNotification(`Connection failed: ${error.message}`, 'error');
     }
 
+    testBtn.disabled = false;
     // Reset button after 3 seconds
     setTimeout(() => {
       testBtn.classList.remove('testing', 'success', 'error');
@@ -128,357 +133,56 @@ class ProviderConnectionTests {
       return { success: false, error: error.message };
     }
   }
-  static async testOpenAI(config) {
-    const baseUrl = config.baseUrl || 'https://api.openai.com/v1';
-    const response = await fetch(`${baseUrl}/models`, {
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(`HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody}` : ''}`);
-    }
-
-    // Validate that the configured model is accessible
-    try {
-      const data = await response.json();
-      const modelId = data?.data?.find(m => m.id === config.model);
-      if (!modelId) {
-        // Model not found in list, but API key is valid — still a success
-        console.warn(`Model "${config.model}" not found in available models list, but API key is valid.`);
-      }
-    } catch (parseError) {
-      // If we can't parse the model list, still report success since the API responded OK
-    }
-
-    return { success: true };
-  }
-  static async testGoogle(config) {
-    const baseUrl = config.baseUrl || 'https://generativelanguage.googleapis.com';
-    // Use the same v1beta API path as sendGoogleMessage
-    const apiUrl = `${baseUrl}/v1beta/models/${config.model}:generateContent?key=${config.apiKey}`;
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: 'test' }] }],
-        generationConfig: { maxOutputTokens: 1 },
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorBody = await response.text();
-        if (errorBody) errorMsg += ` - ${errorBody}`;
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
-  }
-  static async testDeepSeek(config) {
-    const baseUrl = config.baseUrl || 'https://api.deepseek.com/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
-  }
-  static async testSiliconFlow(config) {
-    const baseUrl = config.baseUrl || 'https://api.siliconflow.cn/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        } else if (errorData.message) {
-          errorMsg += ` - ${errorData.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
-  }
-  static async testOpenRouter(config) {
-    const baseUrl = config.baseUrl || 'https://openrouter.ai/api/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': window.location.origin,
-        'X-Title': 'GenomeExplorer',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
-  }
-  static async testMinimax(config) {
-    const baseUrl = config.baseUrl || 'https://api.minimax.io/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        } else if (errorData.message) {
-          errorMsg += ` - ${errorData.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
-  }
-  static async testMinimax_cn(config) {
-    const baseUrl = config.baseUrl || 'https://api.minimaxi.com/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        } else if (errorData.message) {
-          errorMsg += ` - ${errorData.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
-  }
-  static async testZhongkeyu(config) {
-    const baseUrl = config.baseUrl || 'https://zhongkeyu.com/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        } else if (errorData.message) {
-          errorMsg += ` - ${errorData.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
-  }
-  static async testOpenAICompatible(config, defaultBaseUrl) {
-    const baseUrl = (config.baseUrl || defaultBaseUrl).replace(/\/+$/, '');
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        } else if (errorData.message) {
-          errorMsg += ` - ${errorData.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
-  }
-  static async testMoonshot(config) {
-    return this.testOpenAICompatible(config, 'https://api.moonshot.cn/v1');
-  }
-  static async testGlm(config) {
-    return this.testOpenAICompatible(config, 'https://open.bigmodel.cn/api/paas/v4');
-  }
-  static async testQwen(config) {
-    return this.testOpenAICompatible(config, 'https://dashscope.aliyuncs.com/compatible-mode/v1');
-  }
-  static async testXai(config) {
-    return this.testOpenAICompatible(config, 'https://api.x.ai/v1');
-  }
-  static async testMistral(config) {
-    return this.testOpenAICompatible(config, 'https://api.mistral.ai/v1');
-  }
-  static async testGroq(config) {
-    return this.testOpenAICompatible(config, 'https://api.groq.com/openai/v1');
-  }
-  static async testTogether(config) {
-    return this.testOpenAICompatible(config, 'https://api.together.xyz/v1');
-  }
-  static async testDoubao(config) {
-    return this.testOpenAICompatible(config, 'https://ark.cn-beijing.volces.com/api/v3');
-  }
-  static async testFireworks(config) {
-    return this.testOpenAICompatible(config, 'https://api.fireworks.ai/inference/v1');
-  }
-  static async testPerplexity(config) {
-    return this.testOpenAICompatible(config, 'https://api.perplexity.ai');
-  }
-  static async testNvidia(config) {
-    return this.testOpenAICompatible(config, 'https://integrate.api.nvidia.com/v1');
-  }
-  static async testLocal(config) {
-    const baseUrl = config.baseUrl || 'http://localhost:11434/v1';
-    const response = await fetch(`${baseUrl}/models`, {
-      headers: config.apiKey
-        ? {
-            Authorization: `Bearer ${config.apiKey}`,
-            'Content-Type': 'application/json',
-          }
-        : {
-            'Content-Type': 'application/json',
-          },
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(
-        `HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody}` : ''}. ` +
-          `Make sure your local LLM server (Ollama, LMStudio, etc.) is running at ${baseUrl}`
+  static async verify(manager, key, config) {
+    const provider = { ...config, baseUrl: (config.baseUrl || manager.providers[key].baseUrl).replace(/\/+$/, '') };
+    const google = key === 'google';
+    const list = key === 'local' || key === 'openai';
+    const url =
+      provider.baseUrl +
+      (list
+        ? '/models'
+        : google
+          ? '/v1beta/models/' + encodeURIComponent(config.model) + ':generateContent'
+          : '/chat/completions');
+    const init = {
+      headers: google ? manager.buildGoogleHeaders(provider) : manager.buildChatCompletionsHeaders(key, provider),
+    };
+    if (!list) {
+      init.method = 'POST';
+      init.body = JSON.stringify(
+        google
+          ? { contents: [{ role: 'user', parts: [{ text: 'test' }] }], generationConfig: { maxOutputTokens: 1 } }
+          : { model: config.model, messages: [{ role: 'user', content: 'test' }], max_tokens: 1 }
       );
     }
-
-    // Validate the model exists in local server
-    try {
-      const data = await response.json();
-      const availableModels = data?.data?.map(m => m.id) || [];
-      if (availableModels.length > 0 && config.model && !availableModels.includes(config.model)) {
-        throw new Error(
-          `Model "${config.model}" not found on local server. ` +
-            `Available models: ${availableModels.slice(0, 10).join(', ')}${availableModels.length > 10 ? '...' : ''}`
-        );
+    return manager.fetchWithGuards(
+      url,
+      init,
+      { timeoutMs: manager.modelRefreshTimeoutMs, signal: config.signal },
+      async response => {
+        if (!response.ok) throw Error('HTTP ' + response.status);
+        const data = await response.json().catch(() => null);
+        if (list) {
+          const ids = Array.isArray(data?.data) ? data.data.map(item => item?.id).filter(Boolean) : [];
+          if (!ids.length) throw Error('Service reachable, but no valid model list was returned.');
+          if (!ids.includes(config.model)) throw Error('Selected model not found in the service catalog.');
+        } else {
+          const reply = google ? data?.candidates?.[0] : data?.choices?.[0];
+          const valid = google
+            ? reply?.content?.parts?.some?.(part => part?.text || part?.functionCall?.name)
+            : reply?.message?.content || reply?.message?.tool_calls?.some?.(call => call?.function?.name);
+          if (
+            !valid &&
+            !(google
+              ? ['STOP', 'MAX_TOKENS'].includes(reply?.finishReason)
+              : ['stop', 'length'].includes(reply?.finish_reason))
+          ) {
+            throw Error('Service reachable, but no valid model reply was returned.');
+          }
+        }
+        return { success: true };
       }
-    } catch (error) {
-      // Re-throw model-not-found errors
-      if (error.message.includes('not found on local server')) {
-        throw error;
-      }
-      // If we can't parse the model list, still report success since the server responded
-    }
-
-    return { success: true };
+    );
   }
 }
 

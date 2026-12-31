@@ -1,7 +1,7 @@
 // @ts-check
 const path = require('path');
 const { createHash } = require('node:crypto');
-const { getGenomeFileFormat } = require('../shared/genome-file-formats');
+const { getGenomeFileFormat, genbankBlocks } = require('../shared/genome-file-formats');
 const fs = require('fs');
 const workspaceHostManager = require('./workspace-host-manager');
 const {
@@ -161,60 +161,63 @@ function registerFilesIpcHandlers({
   });
 
   // Handle direct file write requests
-  ipcMain.handle('write-file', async (event, filePath, content, commitNotAfter, sourceGenomePath, exclusive = false) => {
-    try {
-      const access = { operation: 'write file', resolvePhysical: true };
-      const destination = assertAllowedFileAccess(app, filePath, access);
-      const requestedPath = path.resolve(filePath);
-      const validateTarget = () => {
-        if (assertAllowedFileAccess(app, requestedPath, access) !== destination) {
-          throw new Error('The file write destination changed before export');
-        }
-        if (sourceGenomePath) {
-          const source = assertAllowedFileAccess(app, sourceGenomePath, {
-            operation: 'read source genome',
-            resolvePhysical: true,
-          });
-          const sourceStat = fs.statSync(source, { throwIfNoEntry: false });
-          const outputStat = fs.statSync(destination, { throwIfNoEntry: false });
-          if (
-            source === destination ||
-            (sourceStat && outputStat && sourceStat.dev === outputStat.dev && sourceStat.ino === outputStat.ino)
-          ) {
-            throw new Error('Choose a different output file to preserve the source genome');
+  ipcMain.handle(
+    'write-file',
+    async (event, filePath, content, commitNotAfter, sourceGenomePath, exclusive = false) => {
+      try {
+        const access = { operation: 'write file', resolvePhysical: true };
+        const destination = assertAllowedFileAccess(app, filePath, access);
+        const requestedPath = path.resolve(filePath);
+        const validateTarget = () => {
+          if (assertAllowedFileAccess(app, requestedPath, access) !== destination) {
+            throw new Error('The file write destination changed before export');
           }
-        }
-      };
-      assertWriteDeadline(commitNotAfter);
-      return await withFileWriteLock(destination, async () => {
-        assertWriteDeadline(commitNotAfter);
-        validateTarget();
-        await fs.promises.mkdir(path.dirname(destination), { recursive: true });
-        const previous = await fs.promises.stat(destination).catch(error => {
-          if (error.code === 'ENOENT') return null;
-          throw error;
-        });
-        if (previous && exclusive) return { success: false, errorCode: 'FILE_EXISTS', error: 'File already exists' };
-        if (previous && !previous.isFile()) throw new Error('The export destination is not a regular file');
-        if (previous) await fs.promises.access(destination, fs.constants.W_OK);
-        await writeFileAtomically(destination, content, commitNotAfter, {
-          mode: previous ? previous.mode & 0o777 : 0o666 & ~process.umask(),
-          validateTarget,
-          exclusive: exclusive === true,
-        });
-        const { size } = await fs.promises.stat(destination);
-        return {
-          success: true,
-          filePath: requestedPath,
-          fileName: path.basename(requestedPath),
-          fileSize: size,
+          if (sourceGenomePath) {
+            const source = assertAllowedFileAccess(app, sourceGenomePath, {
+              operation: 'read source genome',
+              resolvePhysical: true,
+            });
+            const sourceStat = fs.statSync(source, { throwIfNoEntry: false });
+            const outputStat = fs.statSync(destination, { throwIfNoEntry: false });
+            if (
+              source === destination ||
+              (sourceStat && outputStat && sourceStat.dev === outputStat.dev && sourceStat.ino === outputStat.ino)
+            ) {
+              throw new Error('Choose a different output file to preserve the source genome');
+            }
+          }
         };
-      });
-    } catch (error) {
-      console.error('Error writing file:', error);
-      return { success: false, error: error.message };
+        assertWriteDeadline(commitNotAfter);
+        return await withFileWriteLock(destination, async () => {
+          assertWriteDeadline(commitNotAfter);
+          validateTarget();
+          await fs.promises.mkdir(path.dirname(destination), { recursive: true });
+          const previous = await fs.promises.stat(destination).catch(error => {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+          });
+          if (previous && exclusive) return { success: false, errorCode: 'FILE_EXISTS', error: 'File already exists' };
+          if (previous && !previous.isFile()) throw new Error('The export destination is not a regular file');
+          if (previous) await fs.promises.access(destination, fs.constants.W_OK);
+          await writeFileAtomically(destination, content, commitNotAfter, {
+            mode: previous ? previous.mode & 0o777 : 0o666 & ~process.umask(),
+            validateTarget,
+            exclusive: exclusive === true,
+          });
+          const { size } = await fs.promises.stat(destination);
+          return {
+            success: true,
+            filePath: requestedPath,
+            fileName: path.basename(requestedPath),
+            fileSize: size,
+          };
+        });
+      } catch (error) {
+        console.error('Error writing file:', error);
+        return { success: false, error: error.message };
+      }
     }
-  });
+  );
 
   // Two-step confirmed in-place genome/plasmid overwrite.
   // Never bypasses write-file's sourceGenomePath guard; requires a registered
@@ -285,11 +288,7 @@ function registerFilesIpcHandlers({
         resolvePhysical: true,
       };
       const backupPath = assertAllowedFileAccess(app, requestedBackupPath, backupAccess);
-      const detailLines = [
-        requestedPath,
-        '',
-        `A backup copy will be written to:\n${backupPath}`,
-      ];
+      const detailLines = [requestedPath, '', `A backup copy will be written to:\n${backupPath}`];
       if (typeof summary === 'string' && summary.trim()) {
         detailLines.push('', summary.trim());
       }
@@ -331,14 +330,38 @@ function registerFilesIpcHandlers({
           return { success: false, errorCode: 'FORMAT_MISMATCH', error: 'Output format does not match the source.' };
         }
         const originalBuffer = await fs.promises.readFile(destination);
+        // Compare under the write lock, before replacing even the previous backup.
+        if (format === 'genbank' && Array.isArray(payload.editedRecords)) {
+          const source = genbankBlocks(originalBuffer.toString('utf8'));
+          const candidate = genbankBlocks(content);
+          const edited = new Set(payload.editedRecords);
+          const order = [...candidate.keys()];
+          if (
+            source.size !== candidate.size ||
+            [...source].some(
+              ([name, block], i) => order[i] !== name || (!edited.has(name) && candidate.get(name) !== block)
+            )
+          ) {
+            return {
+              success: false,
+              errorCode: 'RECORD_MISMATCH',
+              error: 'An unedited GenBank record or the record order changed. Original preserved.',
+            };
+          }
+        }
         if (assertAllowedFileAccess(app, requestedBackupPath, backupAccess) !== backupPath) {
           throw new Error('The backup destination changed before saving');
         }
-        await writeFileAtomically(backupPath, async handle => {
-          await handle.writeFile(originalBuffer);
-        }, undefined, {
-          mode: previous.mode & 0o777,
-        });
+        await writeFileAtomically(
+          backupPath,
+          async handle => {
+            await handle.writeFile(originalBuffer);
+          },
+          undefined,
+          {
+            mode: previous.mode & 0o777,
+          }
+        );
 
         await writeFileAtomically(destination, content, undefined, {
           mode: previous.mode & 0o777,
@@ -355,8 +378,14 @@ function registerFilesIpcHandlers({
           }
           ({ size } = await fs.promises.stat(destination));
         } catch (error) {
-          return { success: false, written: true, filePath: requestedPath, backupPath,
-            errorCode: 'VERIFY_FAILED', error: error.message };
+          return {
+            success: false,
+            written: true,
+            filePath: requestedPath,
+            backupPath,
+            errorCode: 'VERIFY_FAILED',
+            error: error.message,
+          };
         }
 
         return {

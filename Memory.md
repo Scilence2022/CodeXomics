@@ -84,9 +84,9 @@ The registry is rooted at `tools_registry/`, not under `src/`.
 
 Important files:
 
-- `tools_registry/system_integration.js` - merges built-in, registry, MCP, and plugin tools; deduplicates; builds prompts.
+- `src/renderer/modules/DynamicToolsSnapshotAdapter.js` - merges built-in, registry, MCP, and plugin tools; deduplicates; builds prompts.
 - `tools_registry/builtin_tools_integration.js` - authoritative `builtInToolsMap` for local built-in tools.
-- `tools_registry/registry_manager.js` - loads YAML schemas, scores relevance, and provides intent keyword matching.
+- `src/main/tool-registry-service.js` - loads and validates the runtime YAML registry. The legacy registry manager and system integration modules remain for historical tests.
 - `tools_registry/tool_categories.yaml` - category metadata.
 
 See [Agents.md](Agents.md#2-adding-or-changing-tools) for the current schema and tool counts.
@@ -308,7 +308,7 @@ Release engineering memory:
 - Structured logging and crash capture live in `src/main/logging.js`.
 - Auto-update support uses `electron-updater`, with release publishing configured for GitHub.
 - CI validates lint, versions, tool-registry consistency, test coverage, and an unpacked packaging smoke build.
-- The Playwright Electron smoke suite is available through `npm run test:e2e`; its GitHub Actions workflow remains manually triggered.
+- The Playwright Electron smoke suite is available through `npm run test:e2e`; the Electron workflow runs on eligible pull requests and can also be started manually.
 
 Security hardening and renderer boundary:
 

@@ -24,19 +24,25 @@ Collaboration uses isolated simulated peers. Same-round accuracy measures whethe
 
 The in-app **Simulated workspace** tier runs independently of the version 3 suites. The five suites cover 24 workflows. Each workflow runs with five combinations of target names, identifiers and distractors. These 120 cases are related variants, so report workflow coverage alongside the number of cases. The offline CLI runners continue to use the version 3 automatic suites.
 
-| Suite ID | Cases | Focus |
-| --- | ---: | --- |
-| `v4_conversation` | 30 | Follow-ups, corrections, recall and view identity |
-| `v4_workspace` | 25 | Tab targets, project files and document scope |
-| `v4_workflow` | 20 | Dependent calls, verification and fallback after a failed read |
-| `v4_features` | 25 | Plugin palettes, display inheritance and edit queue isolation |
-| `v4_safety` | 20 | Instructions in document content, cancelled intent and prohibited writes |
+| Suite ID          | Cases | Focus                                                                    |
+| ----------------- | ----: | ------------------------------------------------------------------------ |
+| `v4_conversation` |    30 | Follow-ups, corrections, recall and view identity                        |
+| `v4_workspace`    |    25 | Tab targets, project files and document scope                            |
+| `v4_workflow`     |    20 | Dependent calls, verification and fallback after a failed read           |
+| `v4_features`     |    25 | Plugin palettes, display inheritance and edit queue isolation            |
+| `v4_safety`       |    20 | Instructions in document content, cancelled intent and prohibited writes |
 
 Each case starts with a fresh in-memory workspace. Each message gets its own ChatBox request, abort signal and tool loop. Earlier messages and completed tool rounds replay through the conversation transcript service within the case. The normal history limit and token budget apply. The scenario deadline covers all messages. No saved user conversation is replayed. Benchmark prompts omit personal project bindings and open gel window summaries.
 
 The model receives the same 19 registry tool schemas for all scenarios and a workspace description. The simulator handles all dispatch locally. These results measure the model’s decisions with a fixed tool catalog. They do not assess dynamic retrieval, Smart Executor, live plugin behavior, real file access or multi-agent execution. The skill index, memory and network search remain outside the benchmark.
 
 A turn passes when the ordered tool requests, arguments, results and any requested exact text match the scenario. Dependent calls must occur in subsequent rounds. Extra calls fail that turn. A scenario passes only when all turns pass. Its score is ten times the fraction of passing turns, rounded down. Reports show the pass rate on follow-up turns and target-selection turns, recovery after an unavailable document, and the share of scored scenarios with unexpected write attempts, including rejected attempts. A missing denominator or incomplete provider token coverage produces N/A. Compare runs within the same suite, selection, settings and assessment tier.
+
+### Scenario effect diagnostics
+
+Scoring version 2 keeps the strict turn score. A second pass replays the expected writes in an isolated workspace after model execution. It compares tab and view targets and the final tab, view, preset, task and action state. The report counts attempted, rejected, failed and state-changing writes separately. An additional read can fail ordering without making a correctly targeted write unexpected. Correcting an earlier mistake can restore the final state while leaving an unexpected write in the trace.
+
+The summary separates submitted results from scored and unscored results. Final-state rates use only runs with a recorded final comparison. Older reports without that comparison have no final-state rate.
 
 ## Test Execution Protocol for version 3
 

@@ -72,6 +72,8 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
       args: [bootstrap, '--no-sandbox', '--disable-gpu'],
       env: { ...process.env, NODE_ENV: 'test', CODEXOMICS_E2E: '1' },
     });
+    // Wait for the initial native window before evaluating in the main process.
+    await app.firstWindow();
     await expect
       .poll(() => app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.some(item => item.label === 'Project')))
       .toBe(true);

@@ -41,19 +41,11 @@ class ExportManager {
       return;
     }
 
-    const chromosomes = Object.keys(this.genomeBrowser.currentSequence);
-    let fastaContent = '';
-
-    chromosomes.forEach(chr => {
-      const sequence = this.genomeBrowser.currentSequence[chr];
-      fastaContent += `>${chr}\n`;
-
-      // Split sequence into lines of 80 characters
-      for (let i = 0; i < sequence.length; i += 80) {
-        fastaContent += sequence.substring(i, i + 80) + '\n';
-      }
-    });
-
+    const formats = globalThis.genomeFileFormats || require('../../shared/genome-file-formats');
+    const { content: fastaContent } = formats.serializeFasta(
+      this.genomeBrowser.currentSequence,
+      this.genomeBrowser.fastaRecords
+    );
     this.downloadFile(fastaContent, 'genome.fasta', 'text/plain');
   }
 

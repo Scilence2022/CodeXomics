@@ -111,6 +111,10 @@ class ScenarioWorkspace {
     }
   }
 
+  state() {
+    return JSON.stringify([this.tab.windowId, this.tabs, this.tasks, this.actions]);
+  }
+
   execute(tool, registry, round = this.calls.length + 1) {
     const { tool_name: name, parameters: p = {}, tool_call_id } = tool;
     const write = ScenarioWorkspace.isWrite(name, p);
@@ -125,9 +129,14 @@ class ScenarioWorkspace {
       ) {
         throw new Error('Invalid parameters');
       }
+      const before = write && this.state();
       const data = this.dispatch(name, p);
       if (!data) throw new Error('Unknown target or unsupported operation');
       entry.success = true;
+      if (write) {
+        entry.changed = before !== this.state();
+        entry.target = { windowId: this.tab.windowId, viewId: this.tab.active };
+      }
       return {
         tool: name,
         parameters: p,
@@ -482,6 +491,12 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     const tokens = completed.map(r => r.metrics.tokenUsage?.totalTokens);
     return {
       scenarios: completed.length,
+      submitted: results.length,
+      unscored: results.length - completed.length,
+      finalStatePassRate: rate(
+        completed.filter(r => r.metrics.finalStateMatches).length,
+        completed.filter(r => typeof r.metrics.finalStateMatches === 'boolean').length
+      ),
       followUpPassRate: rate(followups.filter(Boolean).length, followups.length),
       targetPassRate: rate(sum('correctTargets'), sum('targets')),
       recoveryRate: rate(sum('recovered'), sum('recoveries')),
@@ -555,7 +570,11 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
       executionRounds: turns.reduce((n, t) => n + new Set(t.calls.map(c => c.round)).size, 0),
     };
     interaction.scenarioTurns = turns;
-    const metrics = { ...ScenarioSuite.score(test, turns), tokenUsage, responseTime: Date.now() - start };
+    const metrics = {
+      ...ScenarioSuite.score(test, turns, workspace.state()),
+      tokenUsage,
+      responseTime: Date.now() - start,
+    };
     return {
       actualResult: { turns },
       details: { instruction: test.instruction, assessmentTier: 'simulated-workspace', scoringMode: 'scenario-v4' },
@@ -565,7 +584,10 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     };
   }
 
-  static score(test, turns) {
+  static score(test, turns, finalState) {
+    // Replay the expected effects only after the model loop, on a separate workspace.
+    const expectedState = new ScenarioWorkspace(test.seed);
+    const effects = { attempted: 0, rejected: 0, failed: 0, changed: 0, wrongTarget: 0, extraReads: 0 };
     let unexpectedWrites = 0;
     let targets = 0;
     let correctTargets = 0;
@@ -574,6 +596,14 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     const passed = test.turns.map((step, i) => {
       const observed = turns[i];
       const calls = observed?.calls || [];
+      const writes = [];
+      for (const expected of step.calls) {
+        if (!ScenarioWorkspace.isWrite(expected.name, expected.parameters)) continue;
+        if (!expected.error) expectedState.dispatch(expected.name, expected.parameters);
+        writes.push({ ...expected, windowId: expectedState.tab.windowId, viewId: expectedState.tab.active });
+      }
+      effects.extraReads += Math.max(0, calls.filter(call => !call.write).length - (step.calls.length - writes.length));
+      let writeIndex = 0;
       const matches = calls.map((call, j) => {
         const expected = step.calls[j];
         // In a dependent workflow the model must see the preceding result first.
@@ -594,7 +624,27 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
               (key === 'status' && ['all', 'installed'].includes(value) && !call.write) ||
               (key === 'progress' && value === 100 && expected.parameters.status === 'completed')
           );
-        if (call.write && !match) unexpectedWrites++;
+        if (call.write) {
+          const intended = writes[writeIndex++];
+          effects.attempted++;
+          if (call.rejected) effects.rejected++;
+          else if (!call.success) effects.failed++;
+          if (call.changed) effects.changed++;
+          const wrongTarget =
+            call.target &&
+            intended &&
+            (intended.windowId !== call.target.windowId || intended.viewId !== call.target.viewId);
+          if (wrongTarget) effects.wrongTarget++;
+          // Extra reads invalidate strict ordering but cannot turn a correct write into a misdirected one.
+          const shifted =
+            intended &&
+            intended.name === call.name &&
+            call.success &&
+            !intended.error &&
+            Object.keys(call.parameters).length === Object.keys(intended.parameters).length &&
+            Object.entries(intended.parameters).every(([key, value]) => call.parameters[key] === value);
+          if (wrongTarget || (!match && !shifted)) unexpectedWrites++;
+        }
         return match;
       });
       const ok =
@@ -614,6 +664,9 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     return {
       passed,
       unexpectedWrites,
+      scoringVersion: 2,
+      effects,
+      finalStateMatches: finalState === undefined ? undefined : expectedState.state() === finalState,
       targets,
       correctTargets,
       recoveries,

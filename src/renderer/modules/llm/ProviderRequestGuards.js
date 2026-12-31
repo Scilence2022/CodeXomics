@@ -46,7 +46,7 @@ class ProviderRequestGuards {
       }
     }
 
-    const timeoutMs = manager.getRequestTimeoutMs();
+    const timeoutMs = options?.timeoutMs ?? manager.getRequestTimeoutMs();
     if (timeoutMs > 0 && !controller.signal.aborted) {
       const timer = setTimeout(() => {
         timedOut = true;
