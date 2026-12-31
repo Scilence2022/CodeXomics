@@ -1,4 +1,30 @@
 class ChatPanelLayout {
+  /**
+   * On initial workspace startup (single tab, not yet opened), honor the saved
+   * chat.visible preference and auto-open the Workspace Chat dock.
+   */
+  static autoOpenWorkspaceChat(chat) {
+    if (!chat.isEmbeddedWorkspaceGenomeView?.()) return;
+    const ipc = (typeof window !== 'undefined' && window.ipcRenderer) || null;
+    if (!ipc?.invoke) return;
+    // The initial state must reflect persisted preferences, even on a slow profile read.
+    Promise.resolve(chat.configManager?.waitForInit?.())
+      .then(() => ipc.invoke('workspace-chat:get-state'))
+      .then(state => {
+        if (!state || state.success === false) return;
+        const isOpen = Boolean(state.chatVisible);
+        const shouldAutoOpen = chat.configManager?.get('chat.visible', true) !== false;
+        const isFirstTab = Array.isArray(state.windows) && state.windows.filter(w => w.inCurrentWorkspace).length <= 1;
+        if (!isOpen && shouldAutoOpen && isFirstTab) {
+          const savedDockWidth = Number(chat.configManager?.get('chat.dockWidth', 420)) || 420;
+          ipc
+            .invoke('workspace-chat:set-visible', { visible: true, width: savedDockWidth, focus: false })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }
+
   static toggleChatVisibility(chat) {
     if (chat.isEmbeddedWorkspaceGenomeView?.()) {
       const ipc = (typeof window !== 'undefined' && window.ipcRenderer) || null;

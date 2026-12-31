@@ -249,6 +249,7 @@ class ChatManager {
     // Legacy MCP connection check (kept for backward compatibility)
     this.checkAndSetupMCPConnection();
     if (embedded) {
+      chatModules.ChatPanelLayout.autoOpenWorkspaceChat(this);
       this.chatHistoryReady = Promise.all([this.configManager.waitForInit(), this.chatSettingsReady])
         .then(() => this.loadAgentSystemSettings());
       return;
