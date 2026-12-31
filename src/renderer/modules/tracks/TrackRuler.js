@@ -174,11 +174,10 @@ class TrackRuler {
     ctx.clearRect(0, 0, width, 35);
 
     // Read the inline theme palette without forcing style resolution during a pan.
-    const root = document.documentElement;
-    const dark = root.dataset.theme === 'dark' ? root.style : null;
+    const palette = document.documentElement.style;
     const gradient = ctx.createLinearGradient(0, 0, 0, 35);
-    gradient.addColorStop(0, dark?.getPropertyValue('--bg-tertiary') || '#f8f9fa');
-    gradient.addColorStop(1, dark?.getPropertyValue('--bg-secondary') || '#e9ecef');
+    gradient.addColorStop(0, palette.getPropertyValue('--canvas-surface') || '#f8f9fa');
+    gradient.addColorStop(1, palette.getPropertyValue('--canvas-surface') || '#e9ecef');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, 35);
 
@@ -186,8 +185,8 @@ class TrackRuler {
     const { majorInterval, minorInterval } = trackRenderer.calculateDetailedTickSpacing(range, width);
 
     // Draw ticks and labels with reduced internal height
-    ctx.strokeStyle = dark?.getPropertyValue('--text-muted') || '#6c757d';
-    ctx.fillStyle = dark?.getPropertyValue('--text-primary') || '#495057';
+    ctx.strokeStyle = palette.getPropertyValue('--canvas-muted') || '#6c757d';
+    ctx.fillStyle = palette.getPropertyValue('--canvas-text') || '#495057';
     ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -235,7 +234,7 @@ class TrackRuler {
     // Minor ticks (if there's enough space) - reduced height from 10 to 7
     if (width / (range / minorInterval) > 8) {
       // Only show if ticks are spaced enough
-      ctx.strokeStyle = dark?.getPropertyValue('--border-hover') || '#adb5bd';
+      ctx.strokeStyle = palette.getPropertyValue('--canvas-border') || '#adb5bd';
       ctx.beginPath();
       const firstMinorTick = Math.ceil(firstVisibleBase / minorInterval) * minorInterval;
       for (let pos = firstMinorTick; pos <= end; pos += minorInterval) {
@@ -293,7 +292,7 @@ class TrackRuler {
     }
 
     // Draw border
-    ctx.strokeStyle = dark?.getPropertyValue('--border-color') || '#dee2e6';
+    ctx.strokeStyle = palette.getPropertyValue('--canvas-border') || '#dee2e6';
     ctx.beginPath();
     ctx.moveTo(0, 34.5);
     ctx.lineTo(width, 34.5);

@@ -147,6 +147,7 @@ window.appIconPaths = {
   'compress compress-alt down-left-and-up-right-to-center': '<polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" /><line x1="14" x2="21" y1="10" y2="3" /><line x1="3" x2="10" y1="21" y2="14" />',
   'minus': '<path d="M5 12h14" />',
   'desktop': '<rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" />',
+  'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />',
   'mountain': '<path d="m8 3 4 8 5-5 5 15H2L8 3z" />',
   'mouse': '<rect x="5" y="2" width="14" height="20" rx="7" /><path d="M12 6v4" />',
   'mouse-pointer': '<path d="M12.586 12.586 19 19" /><path d="M3.688 3.037a.497.497 0 0 0-.651.651l6.5 15.999a.501.501 0 0 0 .947-.062l1.569-6.083a2 2 0 0 1 1.448-1.479l6.124-1.579a.5.5 0 0 0 .063-.947z" />',

@@ -1,6 +1,29 @@
 /** Shared appearance presets for the genome renderer and standalone windows. */
 class ThemeManager {
   static DEFAULT_STYLE = 'midnight';
+  static CANVAS_HINT_KEY = '_dataCanvasHint';
+  static CANVAS_PALETTES = {
+    light: {
+      surface: '#edf0f4',
+      text: '#202935',
+      muted: '#526075',
+      border: '#aab6c5',
+      a: '#ac2925',
+      t: '#0c599d',
+      g: '#006449',
+      c: '#894900',
+    },
+    dark: {
+      surface: '#303944',
+      text: '#f2f5fa',
+      muted: '#c1ccdb',
+      border: '#67788b',
+      a: '#ffaaa3',
+      t: '#99d3ff',
+      g: '#80edc4',
+      c: '#ffda9d',
+    },
+  };
   static STYLE_HINT_KEY = '_uiStyleHint';
   static ACCENT_HINT_KEY = '_uiAccentHint';
   static CUSTOM_VARS_HINT_KEY = '_uiCustomVariablesHint';
@@ -734,6 +757,14 @@ class ThemeManager {
   }
 
   static normalize(appearance) {
+    const style = this.normalizeStyle(appearance);
+    if (appearance?.dataCanvas !== undefined) {
+      style.dataCanvas = ['light', 'dark'].includes(appearance.dataCanvas) ? appearance.dataCanvas : 'auto';
+    }
+    return style;
+  }
+
+  static normalizeStyle(appearance) {
     const uiStyle = appearance?.uiStyle;
     const accentColor = appearance?.accentColor;
     if (typeof uiStyle === 'string' && Object.hasOwn(this.stylePresets, uiStyle)) {
@@ -778,15 +809,18 @@ class ThemeManager {
         const rawVars = localStorage.getItem(this.CUSTOM_VARS_HINT_KEY);
         if (rawVars) customVariables = JSON.parse(rawVars);
       }
-      return this.normalize({ uiStyle, accentColor, customVariables });
+      const dataCanvas = localStorage.getItem(this.CANVAS_HINT_KEY) ?? undefined;
+      return this.normalize({ uiStyle, accentColor, customVariables, dataCanvas });
     } catch (_) {
       return this.normalize();
     }
   }
 
-  static cacheHint({ uiStyle, accentColor, customVariables }) {
+  static cacheHint({ uiStyle, accentColor, customVariables, dataCanvas }) {
     try {
       localStorage.setItem(this.STYLE_HINT_KEY, uiStyle);
+      if (dataCanvas) localStorage.setItem(this.CANVAS_HINT_KEY, dataCanvas);
+      else localStorage.removeItem(this.CANVAS_HINT_KEY);
       if (accentColor) localStorage.setItem(this.ACCENT_HINT_KEY, accentColor);
       else localStorage.removeItem(this.ACCENT_HINT_KEY);
       if (customVariables && this.isValidPluginStyleId(uiStyle)) {
@@ -800,7 +834,7 @@ class ThemeManager {
   }
 
   static applyToDocument(doc, appearance) {
-    const { uiStyle, accentColor, customVariables } = this.normalize(appearance);
+    const { uiStyle, accentColor, customVariables, dataCanvas = 'auto' } = this.normalize(appearance);
     const root = doc.documentElement;
     const previousStyleClass =
       root.dataset.uiStyleClass ||
@@ -814,6 +848,16 @@ class ThemeManager {
     root.dataset.uiStyleClass = nextStyleClass;
     root.dataset.theme = colorScheme;
     root.style.colorScheme = colorScheme;
+
+    // Automatic keeps each light preset's original surfaces. Dark chrome uses paper gray.
+    const canvas = dataCanvas === 'auto' ? (colorScheme === 'dark' ? 'light' : 'theme') : dataCanvas;
+    root.dataset.dataCanvas = canvas;
+    const palette = this.CANVAS_PALETTES[canvas];
+    for (const key of Object.keys(this.CANVAS_PALETTES.light)) {
+      const property = `--canvas-${key}`;
+      if (palette) root.style.setProperty(property, palette[key]);
+      else root.style.removeProperty(property);
+    }
     const isPlugin = this.isValidPluginStyleId(uiStyle);
     root.dataset.uiThemeSource = isPlugin ? 'plugin' : 'builtin';
 
@@ -903,7 +947,7 @@ class ThemeManager {
   }
 
   async setAppearance(appearance) {
-    const next = ThemeManager.normalize(appearance);
+    const next = ThemeManager.normalize({ dataCanvas: this.appearance.dataCanvas, ...appearance });
     if (this.ipc?.invoke) {
       // The main process persists and broadcasts the new state, including to this renderer.
       await this.ipc.invoke('publish-ui-theme', next);

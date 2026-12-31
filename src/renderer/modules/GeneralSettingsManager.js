@@ -22,6 +22,7 @@ class GeneralSettingsManager {
     'bannerCollapsed',
     '_appIconStyleHint',
     '_uiStyleHint',
+    '_dataCanvasHint',
     '_uiAccentHint',
   ]);
 
@@ -37,6 +38,7 @@ class GeneralSettingsManager {
       // Appearance
       themeMode: 'light',
       uiStyle: 'midnight',
+      dataCanvas: 'auto',
       accentColor: null,
       fontSize: 'medium',
       fontFamily: 'system',
@@ -242,6 +244,12 @@ class GeneralSettingsManager {
         this.showNotification(window.i18nManager?.t('settings:saveFailed') || 'Failed to save settings.', 'error');
       });
     this._saveAppearance = saveAppearance;
+    document.getElementById('dataCanvas')?.addEventListener('change', async event => {
+      const manager = window.themeManager;
+      if (!manager) return;
+      await saveAppearance(manager.setAppearance({ ...manager.appearance, dataCanvas: event.target.value }));
+      this.updateAppearanceControls();
+    });
     document.querySelectorAll('.style-preset-card[data-style]').forEach(card => {
       card.addEventListener('click', () => saveAppearance(window.themeManager?.switchStyle(card.dataset.style)));
     });
@@ -928,6 +936,8 @@ class GeneralSettingsManager {
   }
 
   updateAppearanceControls() {
+    const canvas = document.getElementById('dataCanvas');
+    if (canvas) canvas.value = this.settings.dataCanvas || 'auto';
     const styleName = this.settings.uiStyle;
     document.querySelectorAll('.style-preset-card[data-style]').forEach(card => {
       const selected = card.dataset.style === styleName;
@@ -1419,7 +1429,9 @@ class GeneralSettingsManager {
         const valid =
           key === 'accentColor'
             ? value === null || (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value))
-            : typeof value === typeof defaultValue;
+            : key === 'dataCanvas'
+              ? ['auto', 'light', 'dark'].includes(value)
+              : typeof value === typeof defaultValue;
 
         if (valid) {
           validated[key] = value;

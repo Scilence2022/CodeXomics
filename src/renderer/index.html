@@ -70,6 +70,7 @@
     <link rel="stylesheet" href="css/dna-marker-browser.css" />
     <link rel="stylesheet" href="css/blast-search.css" />
     <link rel="stylesheet" href="css/plasmid-view.css" />
+    <link rel="stylesheet" href="css/themes/data-canvas.css" />
 
     <!-- <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"> -->
     <!-- Font Awesome is vendored locally (see vendor/fontawesome/): a remote
@@ -6870,6 +6871,17 @@ Supported formats:
                   </div>
                   <small class="help-text" data-i18n="settings:appearance.chooseStyle"
                     >Choose the overall interface style preset</small
+                  >
+                </div>
+                <div class="form-group">
+                  <label for="dataCanvas" data-i18n="settings:appearance.dataCanvas">Data Canvas</label>
+                  <select id="dataCanvas" class="input-full" aria-describedby="dataCanvasHelp">
+                    <option value="auto" data-i18n="settings:appearance.canvasAuto">Automatic</option>
+                    <option value="light" data-i18n="settings:appearance.canvasLight">Light (paper gray)</option>
+                    <option value="dark" data-i18n="settings:appearance.canvasDark">Dark (soft gray)</option>
+                  </select>
+                  <small class="help-text" id="dataCanvasHelp" data-i18n="settings:appearance.canvasHelp"
+                    >Applies to plasmid maps, genome tracks and sequences. Automatic uses paper gray with macOS Dark.</small
                   >
                 </div>
               </div>

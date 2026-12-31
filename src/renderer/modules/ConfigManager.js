@@ -366,6 +366,7 @@ class ConfigManager {
       generalSettings: {
         themeMode: 'light',
         uiStyle: 'midnight',
+        dataCanvas: 'auto',
         accentColor: null,
         fontSize: 'medium',
         fontFamily: 'system',

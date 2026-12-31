@@ -56,13 +56,14 @@ describe('ConfigStore with two genome windows', () => {
     const legacy = { generalSettings: { uiStyle: 'pastel', fontSize: 'large', themeMode: 'dark' } };
     await fs.mkdir(store.dir);
     await fs.writeFile(store.paths.main, JSON.stringify(legacy));
-    await store.persistAppearance({ uiStyle: 'macos', accentColor: null });
+    await store.persistAppearance({ uiStyle: 'macos-dark', accentColor: null, dataCanvas: 'dark' });
     await store.save(registry, second, {
       generalSettings: { uiStyle: 'pastel', fontSize: 'small', themeMode: 'dark' },
       editedFields: { generalSettings: { fontSize: true } },
     });
     expect(store.readGeneralSettings()).toEqual({
-      uiStyle: 'macos',
+      uiStyle: 'macos-dark',
+      dataCanvas: 'dark',
       fontSize: 'small',
       themeMode: 'light',
       accentColor: null,

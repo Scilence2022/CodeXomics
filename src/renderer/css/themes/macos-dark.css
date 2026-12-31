@@ -57,20 +57,3 @@
 [data-ui-style='macos-dark'] .track-splitter:is(:hover, .resizing) {
   background: var(--border-hover);
 }
-
-/* These controls and the GC plot have inline light colors. */
-[data-ui-style='macos-dark'] :is(.genome-navigation-bar, .detailed-ruler-container, .gc-content-skew-display) {
-  background: var(--bg-secondary) !important;
-  border-color: var(--border-color) !important;
-}
-
-[data-ui-style='macos-dark'] :is(.ruler-mode-toggle-btn, .coordinate-ruler-selection-btn:not([aria-pressed='true']), .gc-legend) {
-  background: var(--bg-tertiary) !important;
-  color: var(--text-secondary) !important;
-  border-color: var(--border-hover) !important;
-}
-
-[data-ui-style='macos-dark'] .gc-axis-labels span {
-  color: var(--text-secondary) !important;
-  text-shadow: 0 0 3px var(--bg-primary) !important;
-}

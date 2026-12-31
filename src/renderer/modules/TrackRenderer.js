@@ -141,7 +141,7 @@ class TrackRenderer {
                 top: 50%;
                 left: 50%;
                 transform: translate(-50%, -50%);
-                color: #666;
+                color: var(--canvas-muted, #666);
                 font-style: italic;
                 font-size: 12px;
             `,
@@ -149,12 +149,12 @@ class TrackRenderer {
                 position: absolute;
                 top: 5px;
                 right: 10px;
-                background: rgba(255,255,255,0.9);
+                background: var(--canvas-surface, rgba(255,255,255,0.9));
                 padding: 2px 6px;
                 border-radius: 3px;
                 font-size: 10px;
-                color: #666;
-                border: 1px solid #ddd;
+                color: var(--canvas-muted, #666);
+                border: 1px solid var(--canvas-border, #ddd);
             `,
     };
   }
@@ -3611,6 +3611,23 @@ This action cannot be undone.`;
   /**
    * Canvas renderer management methods
    */
+
+  /**
+   * Redraw all active Canvas renderers (e.g., when the Data Canvas palette changes)
+   */
+  redrawCanvasRenderers() {
+    const redraw = map => {
+      map?.forEach((renderer, id) => {
+        try {
+          renderer?.render?.();
+        } catch (error) {
+          console.error(`Failed to redraw Canvas renderer ${id}:`, error);
+        }
+      });
+    };
+    redraw(this.canvasRenderers);
+    redraw(this.referenceCanvasRenderers);
+  }
 
   /**
    * Apply drag transform to Canvas-based sequence tracks

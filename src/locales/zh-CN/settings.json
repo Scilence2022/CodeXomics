@@ -132,6 +132,11 @@
   },
   "appearance": {
     "theme": "主题设置",
+    "dataCanvas": "数据画布",
+    "canvasAuto": "自动",
+    "canvasLight": "浅色（纸张灰）",
+    "canvasDark": "深色（柔和深灰）",
+    "canvasHelp": "应用于质粒图谱、基因组轨道和序列视图。自动模式下，macOS 深色主题使用纸张灰画布。",
     "uiStyle": "界面风格",
     "dynamic": "AI 动感",
     "dynamicDescription": "明快的蓝紫渐变",

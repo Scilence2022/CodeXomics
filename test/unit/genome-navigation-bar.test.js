@@ -165,4 +165,18 @@ describe('GenomeNavigationBar ruler display mode', () => {
 
     expect(trackRenderer.elementVisibilityStates.genesRuler).toBe(false);
   });
+
+  it('redraws rulers and canvas tracks when the UI style or data canvas changes', () => {
+    const updateDetailedRulers = vi.fn();
+    const redrawCanvasRenderers = vi.fn();
+    navigationBar.genomeBrowser.navigationManager = { updateDetailedRulers };
+    navigationBar.genomeBrowser.trackRenderer.redrawCanvasRenderers = redrawCanvasRenderers;
+    navigationBar.update = vi.fn();
+
+    window.dispatchEvent(new CustomEvent('uiStyleChanged', { detail: { uiStyle: 'macos-dark', dataCanvas: 'dark' } }));
+
+    expect(navigationBar.update).toHaveBeenCalledTimes(1);
+    expect(updateDetailedRulers).toHaveBeenCalledTimes(1);
+    expect(redrawCanvasRenderers).toHaveBeenCalledTimes(1);
+  });
 });

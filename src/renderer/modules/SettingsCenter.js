@@ -1713,7 +1713,12 @@ class SettingsCenter {
     if (host.saveScope && !element.closest(host.saveScope)) return false;
     // GeneralSettingsManager persists each control on input or change.
     if (this.documentMode && hostId === 'general') return false;
-    if (hostId === 'general' && (element.id === 'languageSelect' || element.closest('#icons-tab, #toolbar-tab, #about-tab'))) {
+    if (
+      hostId === 'general' &&
+      (element.id === 'languageSelect' ||
+        element.id === 'dataCanvas' ||
+        element.closest('#icons-tab, #toolbar-tab, #about-tab'))
+    ) {
       return false;
     }
     // Record CRUD has its own immediate, domain-scoped controls. Never include

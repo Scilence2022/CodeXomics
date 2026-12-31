@@ -2733,7 +2733,7 @@ class SequenceUtils {
     mainRow.style.cssText = 'display: flex; align-items: baseline; width: 100%;';
     const mainLabel = document.createElement('span');
     mainLabel.textContent = "5'";
-    mainLabel.style.cssText = `width: ${this.strandLabelWidth}px; color: #888; font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;`;
+    mainLabel.style.cssText = `width: ${this.strandLabelWidth}px; color: var(--text-muted, #888); font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;`;
     mainRow.append(positionSpan, mainLabel, basesDiv);
     strandContainer.appendChild(mainRow);
 
@@ -2772,7 +2772,7 @@ class SequenceUtils {
       compRow.style.cssText = 'display: flex; align-items: baseline; width: 100%; box-sizing: border-box;';
       const compLabel = document.createElement('span');
       compLabel.textContent = "3'";
-      compLabel.style.cssText = `width: ${this.strandLabelWidth}px; color: #888; font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;`;
+      compLabel.style.cssText = `width: ${this.strandLabelWidth}px; color: var(--text-muted, #888); font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;`;
       compRow.appendChild(compLabel);
       compRow.appendChild(compBasesDiv);
       strandContainer.appendChild(compRow);
@@ -4517,11 +4517,11 @@ class SequenceUtils {
    */
   getBaseColor(base) {
     const colors = {
-      A: '#e74c3c', // Red
-      T: '#3498db', // Blue
-      G: '#2ecc71', // Green
-      C: '#f39c12', // Orange
-      N: '#95a5a6', // Gray for unknown
+      A: 'var(--canvas-a, #e74c3c)', // Red
+      T: 'var(--canvas-t, #3498db)', // Blue
+      G: 'var(--canvas-g, #2ecc71)', // Green
+      C: 'var(--canvas-c, #f39c12)', // Orange
+      N: 'var(--canvas-muted, #95a5a6)', // Gray for unknown
     };
     return colors[base.toUpperCase()] || colors['N'];
   }

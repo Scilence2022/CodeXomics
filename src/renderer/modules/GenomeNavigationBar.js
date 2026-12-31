@@ -156,6 +156,7 @@ class GenomeNavigationBar {
     window.addEventListener('uiStyleChanged', () => {
       this.update();
       this.genomeBrowser.navigationManager?.updateDetailedRulers?.();
+      this.genomeBrowser.trackRenderer?.redrawCanvasRenderers?.();
     });
 
     // Mouse events for navigation and range interaction
@@ -233,9 +234,8 @@ class GenomeNavigationBar {
     this.ctx.textAlign = 'center';
 
     // Draw background
-    const root = document.documentElement;
-    const dark = root.dataset.theme === 'dark' ? root.style : null;
-    this.ctx.fillStyle = dark?.getPropertyValue('--bg-secondary') || '#f8fafc';
+    const palette = document.documentElement.style;
+    this.ctx.fillStyle = palette.getPropertyValue('--canvas-surface') || '#f8fafc';
     this.ctx.fillRect(0, 0, width, height);
 
     // Calculate scale and tick intervals
@@ -249,7 +249,7 @@ class GenomeNavigationBar {
 
     // Draw minor ticks (only if not collapsed for better clarity)
     if (!this.isRulerCollapsed) {
-      this.ctx.strokeStyle = dark?.getPropertyValue('--border-hover') || '#cbd5e1';
+      this.ctx.strokeStyle = palette.getPropertyValue('--canvas-border') || '#cbd5e1';
       this.ctx.lineWidth = 0.5;
       for (let pos = 0; pos <= this.sequenceLength; pos += minorInterval) {
         const x = pos * scale;
@@ -261,8 +261,8 @@ class GenomeNavigationBar {
     }
 
     // Draw major ticks and labels
-    this.ctx.strokeStyle = dark?.getPropertyValue('--text-muted') || '#64748b';
-    this.ctx.fillStyle = dark?.getPropertyValue('--text-primary') || '#334155';
+    this.ctx.strokeStyle = palette.getPropertyValue('--canvas-muted') || '#64748b';
+    this.ctx.fillStyle = palette.getPropertyValue('--canvas-text') || '#334155';
     this.ctx.lineWidth = 1;
 
     for (let pos = 0; pos <= this.sequenceLength; pos += majorInterval) {
@@ -290,7 +290,7 @@ class GenomeNavigationBar {
     this.drawRangeIndicator();
 
     // Draw ruler border
-    this.ctx.strokeStyle = dark?.getPropertyValue('--border-hover') || '#cbd5e1';
+    this.ctx.strokeStyle = palette.getPropertyValue('--canvas-border') || '#cbd5e1';
     this.ctx.lineWidth = 1;
     this.ctx.strokeRect(0, 0, width, height);
   }
