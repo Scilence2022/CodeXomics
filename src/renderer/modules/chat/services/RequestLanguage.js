@@ -305,7 +305,12 @@ const RequestLanguage = (() => {
     if (isInstructional(value) || isNegative(value)) return null;
     const bareCommand = bareWorkspaceCommand(value);
     if (bareCommand) return bareCommand;
-    const chineseText = normalizeChinese(text).replace(chineseLead, '');
+    const unscoped = normalizeChinese(text).replace(chineseLead, '');
+    const chineseText = unscoped.replace(
+      /^在(?:当前|这个|本)(?:基因组(?:标签页|页签)?|标签页|页签|视图)(?:中|内|里)\s*[，,]?\s*(?=(?:新建|创建|打开|切换|转到|激活).*?视图)/,
+      ''
+    );
+    if (chineseText !== unscoped && /[?？]|吗|是否|会不会|能不能/.test(chineseText)) return null;
     const command = chineseText.replace(/^please\s+/i, '');
     if (isRestrictionDisplayAction(value)) return 'toggle_track';
     if (

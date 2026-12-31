@@ -164,8 +164,8 @@ class AnalysisAgent extends AgentBase {
         throw new Error('Sequence is required');
       }
 
-      const { frame, options } = window.MicrobeGenomicsFunctions.translationArgsFromParameters(parameters);
-      const protein = window.MicrobeGenomicsFunctions.translateDNA(sequence, frame, options);
+      const { frame, options } = window.UnifiedDNATranslation.translationArgsFromParameters(parameters);
+      const protein = window.UnifiedDNATranslation.legacyTranslateDNA(sequence, frame, options);
 
       return {
         success: true,
@@ -194,8 +194,8 @@ class AnalysisAgent extends AgentBase {
 
       // SequenceUtils.translateDNA(sequence, strand) takes a strand, not a
       // frame; passing a frame there returned an empty protein for frame 0.
-      const { frame, options } = window.MicrobeGenomicsFunctions.translationArgsFromParameters(parameters);
-      const protein = window.MicrobeGenomicsFunctions.translateDNA(dna, frame, options);
+      const { frame, options } = window.UnifiedDNATranslation.translationArgsFromParameters(parameters);
+      const protein = window.UnifiedDNATranslation.legacyTranslateDNA(dna, frame, options);
 
       return {
         success: true,
@@ -275,12 +275,11 @@ class AnalysisAgent extends AgentBase {
   async computeGC(parameters) {
     const { sequence } = parameters;
     if (typeof sequence !== 'string' || !sequence) return { success: false, error: 'Sequence is required' };
-    return {
-      success: true,
-      gcContent: window.UnifiedSequenceProcessing.legacyComputeGC(sequence),
-      sequence,
-      length: sequence.length,
-    };
+    try {
+      return { success: true, ...window.UnifiedSequenceProcessing.composition(sequence), sequence };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   }
 
   /**
@@ -361,11 +360,7 @@ class AnalysisAgent extends AgentBase {
         throw new Error('Sequence is required');
       }
 
-      if (!this.sequenceUtils) {
-        throw new Error('SequenceUtils not available');
-      }
-
-      const entropy = this.sequenceUtils.calculateEntropy(sequence);
+      const entropy = window.UnifiedSequenceProcessing.calculateEntropy(sequence);
 
       return {
         success: true,
@@ -430,11 +425,7 @@ class AnalysisAgent extends AgentBase {
         throw new Error('Sequence is required');
       }
 
-      if (!this.sequenceUtils) {
-        throw new Error('SequenceUtils not available');
-      }
-
-      const molecularWeight = this.sequenceUtils.calculateMolecularWeight(seq, type);
+      const molecularWeight = window.UnifiedSequenceProcessing.calculateMolecularWeight(seq, type);
 
       return {
         success: true,

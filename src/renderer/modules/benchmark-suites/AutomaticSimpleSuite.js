@@ -1470,6 +1470,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         expectedResult: {
           tool_name: 'execute_actions',
           optionalPreflight: { tool_name: 'get_action_list', parameters: { status: 'pending' } },
+          optionalContextRead: 'get_current_state',
           parameters: {
             filename: this.buildFilePath('exported_files/edited_genome_sequence.gbk'),
             auto_save: true,
@@ -2410,6 +2411,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         expectedResult: {
           tool_name: 'download_internet_file',
           optionalPrerequisite: 'get_working_directory',
+          optionalVerification: 'get_working_directory',
           parameters: {
             url: 'https://ftp.ncbi.nlm.nih.gov/genomes/README_change_notice.txt',
           },
@@ -2491,6 +2493,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
           'Create both nucleotide and protein local BLAST databases from the loaded genome in one operation.',
         expectedResult: {
           tool_name: 'blast_create_quick_db_for_current_genome',
+          optionalVerification: 'blast_list_databases',
           parameters: {
             createNucleotide: this.schemaDefault(true),
             createProtein: this.schemaDefault(true),

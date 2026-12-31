@@ -49,7 +49,7 @@ sample_usages:
     thought: 'User wants to know the molecular weight of a protein sequence'
     expected_result: 'Molecular weight value of the protein in Daltons'
 relationships:
-  depends_on: ['get_sequence']
+  depends_on: []
   conflicts_with: []
   enhances: ['translate_dna']
   alternatives: []

@@ -3,7 +3,7 @@ name: 'compute_gc'
 version: '1.2.0'
 description: "Calculate GC content for one supplied nucleotide sequence."
 category: 'sequence'
-keywords: ['gc', 'content', 'calculate', 'composition', 'nucleotide', 'statistics', 'analysis']
+keywords: ['gc', 'content', 'calculate', 'composition', 'nucleotide', 'statistics', 'analysis', 'GC含量', '碱基组成']
 priority: 1
 
 # Tool execution metadata
@@ -21,7 +21,7 @@ parameters:
   properties:
     sequence:
       type: 'string'
-      description: 'DNA sequence to analyze (A, T, C, G, N allowed)'
+      description: 'DNA or RNA sequence. Ignore whitespace and ambiguous IUPAC bases. At least one unambiguous base is required.'
       examples: ['ATGCGCTATCG', 'ATGAAATAG', 'NNNNATGCGCTATCGNNNN']
     clientId:
       type: 'string'
@@ -34,7 +34,7 @@ sample_usages:
   - user_query: "Compute the GC percentage of this sequence."
     tool_call: '{"tool_name": "compute_gc", "parameters": {"sequence": "ACGT"}}'
 relationships:
-  depends_on: ['get_sequence']
+  depends_on: []
   conflicts_with: []
   enhances: ['calc_region_gc']
   alternatives: ['calc_region_gc']
@@ -57,4 +57,4 @@ error_handling:
 
 # Return value specification
 returns:
-  gcContent: "GC percentage using A, C, G and T as the denominator. MCP returns the formatted percentage in gcContent. ChatBox can return the numeric value directly or in value."
+  gcContent: "GC percentage using A, C, G, T and U as the denominator. MCP returns the formatted percentage in gcContent. ChatBox returns numeric gcContent and value."

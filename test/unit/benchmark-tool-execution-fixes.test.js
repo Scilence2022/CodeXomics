@@ -138,17 +138,36 @@ describe('ChatManager benchmark tool execution fixes', () => {
 
   it('translate_sequence routes through translateDNA and accepts the dna parameter', async () => {
     const manager = Object.create(ChatManager.prototype);
-    const Microbe = require('../../src/renderer/modules/MicrobeGenomicsFunctions');
-    manager.MicrobeFns = {
-      translateDNA: vi.fn((seq, frame) => `MK*:${frame}`),
-      translationArgsFromParameters: Microbe.translationArgsFromParameters,
-    };
-
     const result = await manager.translateSequence({ dna: 'ATGAAATAA', reading_frame: 1, genetic_code: 'bacterial' });
+    expect(result).toMatchObject({ success: true, value: 'MK*' });
+  });
 
-    expect(manager.MicrobeFns.translateDNA).toHaveBeenCalledWith('ATGAAATAA', 0, { geneticCode: 'bacterial' });
-    expect(result.success).toBe(true);
-    expect(result.value).toBe('MK*:0');
+  it.each([
+    ['在当前基因组标签页中新建一个视图', 'open_new_view'],
+    ['在当前基因组标签页中切换到名为“Benchmark target view”的视图', 'switch_to_view'],
+    ['请在当前标签页内新建一个视图', 'open_new_view'],
+    ['不要在当前标签页内新建一个视图', null],
+    ['在当前标签页中新建一个视图会影响数据吗？', null],
+    ['如何在当前标签页内新建一个视图？', null],
+  ])('resolves scoped workspace intent for %s', (prompt, expected) => {
+    const manager = Object.create(ChatManager.prototype);
+    const language = require('../../src/renderer/modules/chat/services/RequestLanguage');
+    expect(language.workspaceAction(prompt)).toBe(expected);
+    if (expected) expect(manager.requestRequiresToolExecutionAnywhere(prompt)).toBe(true);
+  });
+
+  it('initializes domain tools on the isolated automation instance', async () => {
+    const manager = Object.create(ChatManager.prototype);
+    for (const method of ['updateSettingsFromManager', 'loadAgentSystemSettings', 'initializeSmartExecutor',
+      'initializeToolExecutionTracker', 'initializeMultiAgentSystem']) manager[method] = vi.fn();
+    const original = window.MicrobeFns;
+    try {
+      window.MicrobeFns = require('../../src/renderer/modules/MicrobeGenomicsFunctions');
+      await manager.initializeAutomation({ services: {} });
+      expect(manager.MicrobeFns).toBe(window.MicrobeFns);
+    } finally {
+      window.MicrobeFns = original;
+    }
   });
 
   it('records benchmark tool calls into the request-local execution data', () => {

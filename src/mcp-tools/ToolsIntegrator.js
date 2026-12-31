@@ -323,8 +323,8 @@ class ToolsIntegrator {
         if (toolName === 'compute_gc') {
           return { gcContent: this.sequenceTools.calculateGCContent(parameters.sequence) };
         } else if (toolName === 'translate_dna') {
-          const microbeFunctions = require('../renderer/modules/MicrobeGenomicsFunctions');
-          const { frame, options } = microbeFunctions.translationArgsFromParameters(parameters);
+          const translation = require('../renderer/modules/UnifiedDNATranslation');
+          const { frame, options } = translation.translationArgsFromParameters(parameters);
           return {
             protein: this.sequenceTools.translateDNA(parameters.dna, frame, options),
             frame,

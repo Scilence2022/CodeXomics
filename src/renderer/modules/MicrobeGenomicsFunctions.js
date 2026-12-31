@@ -80,18 +80,9 @@ class MicrobeGenomicsFunctions {
    * @returns {number} GC percentage (0-100)
    */
   static computeGC(dna) {
-    // Use unified sequence processing implementation
-    if (window.UnifiedSequenceProcessing) {
-      const result = window.UnifiedSequenceProcessing.legacyComputeGC(dna);
-      return result;
-    }
-
-    // Fallback to original implementation if unified module not available
-    if (!dna || typeof dna !== 'string') return 0;
-    const g = (dna.match(/G/gi) || []).length;
-    const c = (dna.match(/C/gi) || []).length;
-    const valid = g + c + (dna.match(/[AT]/gi) || []).length;
-    return valid === 0 ? 0 : ((g + c) / valid) * 100;
+    const api = typeof module !== 'undefined' && module.exports
+      ? require('./UnifiedSequenceProcessing') : window.UnifiedSequenceProcessing;
+    return api.legacyComputeGC(dna);
   }
 
   /**
@@ -131,21 +122,8 @@ class MicrobeGenomicsFunctions {
    * @returns {{frame: number, options: Object}} Zero-based frame and translation options
    */
   static translationArgsFromParameters(parameters = {}) {
-    const frame =
-      parameters.frame !== undefined
-        ? Number(parameters.frame)
-        : parameters.reading_frame !== undefined
-          ? Math.max(0, Number(parameters.reading_frame) - 1)
-          : 0;
-    const options = {};
-    const geneticCode =
-      parameters.genetic_code ?? parameters.geneticCode ?? parameters.transl_table ?? parameters.translation_table;
-    if (geneticCode !== undefined && geneticCode !== null && geneticCode !== '') options.geneticCode = geneticCode;
-    const includeStops = parameters.include_stop_codons ?? parameters.includeStops;
-    if (includeStops !== undefined && includeStops !== null) {
-      options.includeStops = !(includeStops === false || String(includeStops).toLowerCase() === 'false');
-    }
-    return { frame, options };
+    const api = typeof module !== 'undefined' && module.exports ? require('./UnifiedDNATranslation') : window.UnifiedDNATranslation;
+    return api.translationArgsFromParameters(parameters);
   }
 
   /**
@@ -209,19 +187,8 @@ class MicrobeGenomicsFunctions {
    * @returns {number} Shannon entropy value
    */
   static calculateEntropy(sequence) {
-    if (!sequence || typeof sequence !== 'string') return 0;
-    const counts = {};
-    for (const base of sequence.toUpperCase()) {
-      counts[base] = (counts[base] || 0) + 1;
-    }
-
-    const length = sequence.length;
-    let entropy = 0;
-    for (const count of Object.values(counts)) {
-      const p = count / length;
-      entropy -= p * Math.log2(p);
-    }
-    return entropy;
+    const api = typeof module !== 'undefined' && module.exports ? require('./UnifiedSequenceProcessing') : window.UnifiedSequenceProcessing;
+    return api.calculateEntropy(sequence);
   }
 
   /* --------------------------------------------------------- */

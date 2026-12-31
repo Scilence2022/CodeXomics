@@ -13,6 +13,24 @@
  */
 
 class UnifiedDNATranslation {
+  static translationArgsFromParameters(parameters = {}) {
+    const frame =
+      parameters.frame !== undefined
+        ? Number(parameters.frame)
+        : parameters.reading_frame !== undefined
+          ? Math.max(0, Number(parameters.reading_frame) - 1)
+          : 0;
+    const options = {};
+    const geneticCode =
+      parameters.genetic_code ?? parameters.geneticCode ?? parameters.transl_table ?? parameters.translation_table;
+    if (geneticCode !== undefined && geneticCode !== null && geneticCode !== '') options.geneticCode = geneticCode;
+    const includeStops = parameters.include_stop_codons ?? parameters.includeStops;
+    if (includeStops !== undefined && includeStops !== null) {
+      options.includeStops = !(includeStops === false || String(includeStops).toLowerCase() === 'false');
+    }
+    return { frame, options };
+  }
+
   /**
    * The shared NCBI genetic code tables (see GeneticCodes.js).
    */

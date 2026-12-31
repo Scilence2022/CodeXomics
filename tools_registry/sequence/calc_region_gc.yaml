@@ -80,7 +80,7 @@ returns:
   end: number - 1-based inclusive end coordinate
   region: string - Region label in chromosome:start-end format
   length: number - Number of bases analyzed
-  gcContent: number - GC percentage for the region
+  gcContent: number - GC percentage over the full region length, including ambiguous bases
   atContent: number - AT percentage for the region
   gcCount: number - Count of G and C bases
   atCount: number - Count of A and T bases

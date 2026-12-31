@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-30T12:23:25.947Z",
-  "registryHash": "15c2634713c876543eb696bd61efd53f66676d8aa9c98e989bf70109b9a85b05",
+  "generatedAt": "2026-12-31T02:12:21.700Z",
+  "registryHash": "9824fd9d6ea2db728035fe6ed8e78e717700b4d88d517002d7f2f3baf952936d",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -24970,7 +24970,7 @@
         "end": "number - 1-based inclusive end coordinate",
         "region": "string - Region label in chromosome:start-end format",
         "length": "number - Number of bases analyzed",
-        "gcContent": "number - GC percentage for the region",
+        "gcContent": "number - GC percentage over the full region length, including ambiguous bases",
         "atContent": "number - AT percentage for the region",
         "gcCount": "number - Count of G and C bases",
         "atCount": "number - Count of A and T bases"
@@ -25056,9 +25056,7 @@
         }
       ],
       "relationships": {
-        "depends_on": [
-          "get_sequence"
-        ],
+        "depends_on": [],
         "conflicts_with": [],
         "enhances": [
           "compute_gc"
@@ -25201,9 +25199,7 @@
         }
       ],
       "relationships": {
-        "depends_on": [
-          "get_sequence"
-        ],
+        "depends_on": [],
         "conflicts_with": [],
         "enhances": [
           "translate_dna"
@@ -25273,7 +25269,9 @@
         "composition",
         "nucleotide",
         "statistics",
-        "analysis"
+        "analysis",
+        "GC含量",
+        "碱基组成"
       ],
       "priority": 1,
       "execution": {
@@ -25289,7 +25287,7 @@
         "properties": {
           "sequence": {
             "type": "string",
-            "description": "DNA sequence to analyze (A, T, C, G, N allowed)",
+            "description": "DNA or RNA sequence. Ignore whitespace and ambiguous IUPAC bases. At least one unambiguous base is required.",
             "examples": [
               "ATGCGCTATCG",
               "ATGAAATAG",
@@ -25313,9 +25311,7 @@
         }
       ],
       "relationships": {
-        "depends_on": [
-          "get_sequence"
-        ],
+        "depends_on": [],
         "conflicts_with": [],
         "enhances": [
           "calc_region_gc"
@@ -25347,7 +25343,7 @@
         "empty_sequence": "Returns error if sequence is empty or null"
       },
       "returns": {
-        "gcContent": "GC percentage using A, C, G and T as the denominator. MCP returns the formatted percentage in gcContent. ChatBox can return the numeric value directly or in value."
+        "gcContent": "GC percentage using A, C, G, T and U as the denominator. MCP returns the formatted percentage in gcContent. ChatBox returns numeric gcContent and value."
       },
       "source": "app_registry",
       "sourceFile": "sequence/compute_gc.yaml",
@@ -26058,7 +26054,7 @@
         "timeout": 15000,
         "retries": 2,
         "requires_auth": false,
-        "requires_data": true,
+        "requires_data": false,
         "requires_network": false
       },
       "parameters": {
@@ -26651,7 +26647,7 @@
         "timeout": 15000,
         "retries": 2,
         "requires_auth": false,
-        "requires_data": true,
+        "requires_data": false,
         "requires_network": false
       },
       "parameters": {
@@ -26804,7 +26800,7 @@
         "timeout": 15000,
         "retries": 2,
         "requires_auth": false,
-        "requires_data": true,
+        "requires_data": false,
         "requires_network": false
       },
       "parameters": {
@@ -59409,7 +59405,7 @@
         "end": "number - 1-based inclusive end coordinate",
         "region": "string - Region label in chromosome:start-end format",
         "length": "number - Number of bases analyzed",
-        "gcContent": "number - GC percentage for the region",
+        "gcContent": "number - GC percentage over the full region length, including ambiguous bases",
         "atContent": "number - AT percentage for the region",
         "gcCount": "number - Count of G and C bases",
         "atCount": "number - Count of A and T bases"
@@ -59495,9 +59491,7 @@
         }
       ],
       "relationships": {
-        "depends_on": [
-          "get_sequence"
-        ],
+        "depends_on": [],
         "conflicts_with": [],
         "enhances": [
           "compute_gc"
@@ -59640,9 +59634,7 @@
         }
       ],
       "relationships": {
-        "depends_on": [
-          "get_sequence"
-        ],
+        "depends_on": [],
         "conflicts_with": [],
         "enhances": [
           "translate_dna"
@@ -59712,7 +59704,9 @@
         "composition",
         "nucleotide",
         "statistics",
-        "analysis"
+        "analysis",
+        "GC含量",
+        "碱基组成"
       ],
       "priority": 1,
       "execution": {
@@ -59728,7 +59722,7 @@
         "properties": {
           "sequence": {
             "type": "string",
-            "description": "DNA sequence to analyze (A, T, C, G, N allowed)",
+            "description": "DNA or RNA sequence. Ignore whitespace and ambiguous IUPAC bases. At least one unambiguous base is required.",
             "examples": [
               "ATGCGCTATCG",
               "ATGAAATAG",
@@ -59752,9 +59746,7 @@
         }
       ],
       "relationships": {
-        "depends_on": [
-          "get_sequence"
-        ],
+        "depends_on": [],
         "conflicts_with": [],
         "enhances": [
           "calc_region_gc"
@@ -59786,7 +59778,7 @@
         "empty_sequence": "Returns error if sequence is empty or null"
       },
       "returns": {
-        "gcContent": "GC percentage using A, C, G and T as the denominator. MCP returns the formatted percentage in gcContent. ChatBox can return the numeric value directly or in value."
+        "gcContent": "GC percentage using A, C, G, T and U as the denominator. MCP returns the formatted percentage in gcContent. ChatBox returns numeric gcContent and value."
       },
       "source": "app_registry",
       "sourceFile": "sequence/compute_gc.yaml",
@@ -60497,7 +60489,7 @@
         "timeout": 15000,
         "retries": 2,
         "requires_auth": false,
-        "requires_data": true,
+        "requires_data": false,
         "requires_network": false
       },
       "parameters": {
@@ -61090,7 +61082,7 @@
         "timeout": 15000,
         "retries": 2,
         "requires_auth": false,
-        "requires_data": true,
+        "requires_data": false,
         "requires_network": false
       },
       "parameters": {
@@ -61243,7 +61235,7 @@
         "timeout": 15000,
         "retries": 2,
         "requires_auth": false,
-        "requires_data": true,
+        "requires_data": false,
         "requires_network": false
       },
       "parameters": {

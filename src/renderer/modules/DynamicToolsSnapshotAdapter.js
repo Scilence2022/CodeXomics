@@ -1728,7 +1728,10 @@ ${examples ? `\n## Tool Usage Examples\n\n${examples}\n` : ''}
 6. Use MCP Server Tools when a connected MCP server exposes the requested external capability.
 7. Take chromosome/contig names from Current Context or a prior tool result — never from a tool example
    and never invented. Omit the parameter to use whatever chromosome is currently displayed.
-8. Convert coordinate shorthand to base pairs before calling ("2M" -> 2000000, "500kb" -> 500000).
+8. Respect the requested step order even when later arguments are known. Never batch a later step ahead of intervening work.
+9. Reuse long sequences via "{tool_name.field}" from an earlier successful result, using its exact field name, instead of copying bases.
+10. Stop after the requested operations. Do not add file writes, exports or other changes unless requested.
+11. Convert coordinate shorthand to base pairs before calling ("2M" -> 2000000, "500kb" -> 500000).
 
 ## Response Format
 

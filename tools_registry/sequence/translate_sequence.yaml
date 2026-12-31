@@ -14,7 +14,7 @@ execution:
   timeout: 15000
   retries: 2
   requires_auth: false
-  requires_data: true
+  requires_data: false
   requires_network: false
 parameters:
   type: object

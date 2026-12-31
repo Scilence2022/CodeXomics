@@ -1540,7 +1540,7 @@ ${data.mostFrequentCodons
 
       case 'compute_gc': {
         const gcData = result.result || {};
-        const gcValue = gcData.gcContent ?? gcData.gcPercent ?? gcData.gc ?? gcData.percentage;
+        const gcValue = gcData.gcContent ?? gcData.gcPercent ?? gcData.gc ?? gcData.percentage ?? gcData.value;
         if (gcValue === undefined || gcValue === null) {
           return 'GC content calculation completed, but no value was returned.';
         }
