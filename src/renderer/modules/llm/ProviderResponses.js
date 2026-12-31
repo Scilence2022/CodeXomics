@@ -85,39 +85,6 @@ class ProviderResponses {
   }
 
   /**
-   * Normalize an Anthropic Messages response while preserving mixed content
-   * blocks (including tool_use and thinking blocks) whenever protocol state is
-   * present.
-   */
-  static normalizeAnthropicResponse(manager, data) {
-    if (!data || !Array.isArray(data.content)) {
-      throw new Error('Invalid response structure from Anthropic. Expected a content block array.');
-    }
-
-    const hasToolUse = data.content.some(block => block?.type === 'tool_use');
-    const stopReason = data.stop_reason ?? data.stopReason ?? null;
-    const normalizedStopReason = String(stopReason || '').toLowerCase();
-    const hasAbnormalStop = stopReason !== null && !['', 'end_turn', 'stop_sequence'].includes(normalizedStopReason);
-
-    if (hasToolUse || hasAbnormalStop) {
-      return {
-        ...data,
-        provider: 'anthropic',
-      };
-    }
-
-    const visibleText = data.content
-      .filter(block => block?.type === 'text')
-      .map(block => block.text || '')
-      .join('');
-    const reasoningText = data.content
-      .filter(block => block?.type === 'thinking')
-      .map(block => block.thinking || block.text || '')
-      .join('\n');
-    return manager.formatProviderText(visibleText, reasoningText);
-  }
-
-  /**
    * Normalize a Gemini generateContent response. Function calls and abnormal
    * finish states retain the complete first candidate, including its original
    * content.parts array.

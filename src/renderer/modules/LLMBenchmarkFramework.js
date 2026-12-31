@@ -244,7 +244,7 @@ class LLMBenchmarkFramework {
           '❌ Benchmark Configuration Error\n\n' +
             'LLM provider is not configured. To run benchmarks, please:\n\n' +
             '• Go to Settings → Model Providers\n' +
-            '• Set up your preferred AI provider (OpenAI, Anthropic, Google, etc.)\n' +
+            '• Set up your preferred AI provider (OpenAI, Google, DeepSeek, etc.)\n' +
             '• Enable at least one provider\n' +
             '• Test the connection to ensure it works\n\n' +
             'Once configured, you can run benchmarks to evaluate AI performance.'

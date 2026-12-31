@@ -373,7 +373,7 @@ class TurnRequirements {
 
     const shorthandToken = shorthandMatch[1];
     const looksLikeGeneSymbol = /[A-Z0-9]/.test(shorthandToken.substring(1));
-    const looksLikeProviderName = /^(?:gpt|claude|gemini|llama|qwen|deepseek|openai|anthropic)/i.test(shorthandToken);
+    const looksLikeProviderName = /^(?:gpt|gemini|llama|qwen|deepseek|openai)/i.test(shorthandToken);
 
     return !looksLikeProviderName && looksLikeGeneSymbol ? { geneName: shorthandToken } : null;
   }

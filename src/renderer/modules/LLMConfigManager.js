@@ -23,7 +23,6 @@ const llmModules =
 const DEFAULT_LLM_TEMPERATURE = 0.3;
 const MAX_LLM_TEMPERATURE = 2;
 const PROVIDER_MAX_TEMPERATURE = {
-  anthropic: 1,
   minimax: 1,
   minimax_cn: 1,
 };
@@ -61,17 +60,6 @@ const OPENAI_COMPATIBLE_PROVIDERS = {
 };
 
 class LLMConfigManager {
-  /**
-   * The Anthropic API names models with dashes ("claude-sonnet-4-6"). Earlier
-   * releases shipped dotted ids ("claude-sonnet-4.6") that the API does not
-   * know, and those persist in saved configurations. Only that dotted form
-   * is rewritten; any other id passes through unchanged.
-   */
-  static normalizeAnthropicModelId(modelId) {
-    if (typeof modelId !== 'string') return modelId;
-    return modelId.replace(/^(claude-(?:opus|sonnet|haiku)-\d+)\.(\d+)(?=$|-)/, '$1-$2');
-  }
-
   constructor(genomeBrowser, configManager = null) {
     this.genomeBrowser = genomeBrowser;
     this.configManager = configManager;
@@ -94,14 +82,6 @@ class LLMConfigManager {
           'gpt-realtime-translate',
           'gpt-realtime-whisper',
         ],
-      },
-      anthropic: {
-        name: 'Anthropic',
-        apiKey: '',
-        model: 'claude-sonnet-4-6',
-        baseUrl: 'https://api.anthropic.com',
-        enabled: false,
-        availableModels: ['claude-opus-4-7', 'claude-sonnet-4-6', 'claude-haiku-4-5'],
       },
       // Google - Direct API access to Gemini models
       google: {
@@ -164,11 +144,6 @@ class LLMConfigManager {
           'openai/gpt-realtime-translate',
           'openai/gpt-realtime-whisper',
 
-          // Anthropic Claude Series (Latest)
-          'anthropic/claude-opus-4.7',
-          'anthropic/claude-sonnet-4.6',
-          'anthropic/claude-haiku-4.5',
-
           // Google Gemini Series (Latest)
           'google/gemini-3.5-flash',
           'google/gemini-3.1-pro',
@@ -227,9 +202,8 @@ class LLMConfigManager {
         provider: 'auto',
         model: 'auto',
         description: 'For complex reasoning and analysis tasks',
-        preferredProviders: ['anthropic', 'openai', 'google', 'deepseek', 'minimax', 'minimax_cn'],
+        preferredProviders: ['openai', 'google', 'deepseek', 'minimax', 'minimax_cn'],
         preferredModels: {
-          anthropic: 'claude-sonnet-4-6',
           openai: 'gpt-5.5',
           google: 'gemini-3.1-pro',
           deepseek: 'deepseek-v4-pro',
@@ -243,10 +217,9 @@ class LLMConfigManager {
         provider: 'auto',
         model: 'auto',
         description: 'For general task execution and completion',
-        preferredProviders: ['openai', 'anthropic', 'siliconflow', 'google', 'minimax', 'minimax_cn'],
+        preferredProviders: ['openai', 'siliconflow', 'google', 'minimax', 'minimax_cn'],
         preferredModels: {
           openai: 'gpt-5.5',
-          anthropic: 'claude-sonnet-4-6',
           siliconflow: 'Qwen/Qwen3.5-39B-A17B',
           google: 'gemini-3.5-flash',
           deepseek: 'deepseek-v4-flash',
@@ -259,12 +232,11 @@ class LLMConfigManager {
         provider: 'auto',
         model: 'auto',
         description: 'For code generation and programming tasks',
-        preferredProviders: ['siliconflow', 'deepseek', 'openai', 'anthropic', 'minimax', 'minimax_cn'],
+        preferredProviders: ['siliconflow', 'deepseek', 'openai', 'minimax', 'minimax_cn'],
         preferredModels: {
           siliconflow: 'Qwen/Qwen3-Coder-30B-A3B-Instruct',
           deepseek: 'deepseek-v4-flash',
           openai: 'gpt-5.5',
-          anthropic: 'claude-sonnet-4-6',
           openrouter: 'openai/gpt-5.5',
           local: 'deepseek-r1:70b',
           minimax: 'MiniMax-M2.7',
@@ -295,22 +267,20 @@ class LLMConfigManager {
         provider: 'auto',
         model: 'auto',
         description: 'For image analysis and generation',
-        preferredProviders: ['openai', 'google', 'anthropic'],
+        preferredProviders: ['openai', 'google'],
         preferredModels: {
           openai: 'gpt-5.5',
           google: 'gemini-3.1-pro',
-          anthropic: 'claude-sonnet-4-6',
         },
       },
       multimodal: {
         provider: 'auto',
         model: 'auto',
         description: 'For processing text, images, and other media',
-        preferredProviders: ['google', 'openai', 'anthropic'],
+        preferredProviders: ['google', 'openai'],
         preferredModels: {
           google: 'gemini-3.1-pro',
           openai: 'gpt-5.5',
-          anthropic: 'claude-sonnet-4-6',
         },
       },
     };
@@ -607,7 +577,6 @@ class LLMConfigManager {
     // Save Provider Info buttons
     const providerNames = [
       'openai',
-      'anthropic',
       'google',
       'deepseek',
       'siliconflow',
@@ -642,7 +611,6 @@ class LLMConfigManager {
     // Cloud provider model select change - toggle custom model name input
     const cloudProviders = [
       'openai',
-      'anthropic',
       'google',
       'deepseek',
       'siliconflow',
@@ -682,7 +650,6 @@ class LLMConfigManager {
     // Add event listeners for all new paste buttons
     const pasteButtonConfigs = [
       { btnId: 'pasteOpenaiApiKeyBtn', inputId: 'openaiApiKey' },
-      { btnId: 'pasteAnthropicApiKeyBtn', inputId: 'anthropicApiKey' },
       { btnId: 'pasteGoogleApiKeyBtn', inputId: 'googleApiKey' },
       { btnId: 'pasteDeepseekApiKeyBtn', inputId: 'deepseekApiKey' },
       { btnId: 'pasteSiliconflowApiKeyBtn', inputId: 'siliconflowApiKey' },
@@ -867,25 +834,30 @@ class LLMConfigManager {
     for (const [key, provider] of Object.entries(this.providers)) {
       if (key !== 'local' && provider && !provider.apiKey) provider.enabled = false;
     }
-    this.migrateAnthropicModelIds();
+    this.cleanupRemovedProviders();
     this.reconcileBuiltInModelLists();
     console.log('=== LLMConfigManager.loadConfiguration Debug End ===');
   }
 
   /**
-   * Rewrite dotted Claude ids a saved configuration may still hold: the
-   * Anthropic provider default and every model-type selection or preference
-   * that points at Anthropic.
+   * Drop retired provider entries (such as Anthropic) from persisted configs
+   * and reset any model-type selections that still pointed at them.
    */
-  migrateAnthropicModelIds() {
-    const normalize = LLMConfigManager.normalizeAnthropicModelId;
-    const anthropic = this.providers?.anthropic;
-    if (anthropic && typeof anthropic.model === 'string') anthropic.model = normalize(anthropic.model);
+  cleanupRemovedProviders() {
+    if (this.providers && Object.prototype.hasOwnProperty.call(this.providers, 'anthropic')) {
+      delete this.providers.anthropic;
+    }
     for (const config of Object.values(this.modelTypes || {})) {
       if (!config || typeof config !== 'object') continue;
-      if (config.provider === 'anthropic' && typeof config.model === 'string') config.model = normalize(config.model);
-      if (config.preferredModels && typeof config.preferredModels.anthropic === 'string') {
-        config.preferredModels.anthropic = normalize(config.preferredModels.anthropic);
+      if (config.provider === 'anthropic') {
+        config.provider = 'auto';
+        config.model = 'auto';
+      }
+      if (Array.isArray(config.preferredProviders)) {
+        config.preferredProviders = config.preferredProviders.filter(key => key !== 'anthropic');
+      }
+      if (config.preferredModels && Object.prototype.hasOwnProperty.call(config.preferredModels, 'anthropic')) {
+        delete config.preferredModels.anthropic;
       }
     }
   }
@@ -1344,10 +1316,6 @@ class LLMConfigManager {
     return llmModules.ProviderConnectionTests.testOpenAI(config);
   }
 
-  testAnthropic(config) {
-    return llmModules.ProviderConnectionTests.testAnthropic(config);
-  }
-
   testGoogle(config) {
     return llmModules.ProviderConnectionTests.testGoogle(config);
   }
@@ -1501,8 +1469,6 @@ class LLMConfigManager {
       switch (providerKey) {
         case 'openai':
           return await this.sendOpenAIMessage(provider, message, context, memoryContext);
-        case 'anthropic':
-          return await this.sendAnthropicMessage(provider, message, context, memoryContext);
         case 'google':
           return await this.sendGoogleMessage(provider, message, context, memoryContext);
         case 'deepseek':
@@ -1796,11 +1762,8 @@ class LLMConfigManager {
     const provider =
       modelOverride && modelOverride !== 'auto' ? { ...configuredProvider, model: modelOverride } : configuredProvider;
 
-    // Anthropic and Gemini need their own transcript translation and request
-    // shape; every other provider speaks the OpenAI dialect and shares one path.
-    if (providerKey === 'anthropic') {
-      return await this.sendAnthropicMessageWithHistory(provider, conversationHistory, context, memoryContext, options);
-    }
+    // Gemini needs its own transcript translation and request shape; every
+    // other provider speaks the OpenAI dialect and shares one path.
     if (providerKey === 'google') {
       return await this.sendGoogleMessageWithHistory(provider, conversationHistory, context, memoryContext, options);
     }
@@ -1841,11 +1804,10 @@ class LLMConfigManager {
   getFallbackProvider(primaryProvider) {
     // Define fallback chains based on reliability and availability
     const fallbackChains = {
-      siliconflow: ['openrouter', 'openai', 'google', 'anthropic'],
-      openrouter: ['openai', 'google', 'anthropic', 'siliconflow'],
-      openai: ['google', 'anthropic', 'openrouter', 'siliconflow'],
-      google: ['openai', 'anthropic', 'openrouter', 'siliconflow'],
-      anthropic: ['openai', 'google', 'openrouter', 'siliconflow'],
+      siliconflow: ['openrouter', 'openai', 'google'],
+      openrouter: ['openai', 'google', 'siliconflow'],
+      openai: ['google', 'openrouter', 'siliconflow'],
+      google: ['openai', 'openrouter', 'siliconflow'],
       deepseek: ['siliconflow', 'openrouter', 'openai', 'google'],
       local: [],
     };
@@ -1876,10 +1838,6 @@ class LLMConfigManager {
 
   normalizeLocalResponse(data) {
     return llmModules.ProviderResponses.normalizeLocalResponse(this, data);
-  }
-
-  normalizeAnthropicResponse(data) {
-    return llmModules.ProviderResponses.normalizeAnthropicResponse(this, data);
   }
 
   normalizeGoogleResponse(data) {
@@ -2089,10 +2047,6 @@ class LLMConfigManager {
     return llmModules.ProviderTranscript.applyGoogleThoughtSignatures(this, message, functionCallParts, options);
   }
 
-  toAnthropicMessages(conversationHistory, options) {
-    return llmModules.ProviderTranscript.toAnthropicMessages(this, conversationHistory, options);
-  }
-
   toGoogleContents(conversationHistory, options) {
     return llmModules.ProviderTranscript.toGoogleContents(this, conversationHistory, options);
   }
@@ -2103,10 +2057,6 @@ class LLMConfigManager {
 
   parseToolResponsePayload(content) {
     return llmModules.ProviderTranscript.parseToolResponsePayload(content);
-  }
-
-  buildAnthropicTools(options) {
-    return llmModules.ProviderTranscript.buildAnthropicTools(this, options);
   }
 
   buildGoogleFunctionDeclarations(options) {
@@ -2173,15 +2123,6 @@ class LLMConfigManager {
     // Partial text may already be on screen; clear it so the retry cannot duplicate it.
     options?.onStreamReset?.();
     return null;
-  }
-
-  buildAnthropicHeaders(provider) {
-    return {
-      'x-api-key': provider.apiKey,
-      'Content-Type': 'application/json',
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    };
   }
 
   /** Headers for the Gemini API. The key is a header so it never enters a URL. */
@@ -2375,28 +2316,6 @@ class LLMConfigManager {
     }
   }
 
-  /** Streaming fast path for Anthropic Messages. */
-  async tryStreamAnthropic(provider, conversationHistory, options = {}) {
-    if (!this.shouldAttemptStream(options)) return null;
-
-    const providerLabel = provider?.name || 'Anthropic';
-
-    try {
-      const data = await this.requestHistoryStream(
-        `${provider.baseUrl}/v1/messages`,
-        this.buildAnthropicHeaders(provider),
-        'anthropic',
-        provider.model,
-        this.buildAnthropicPayload(provider, conversationHistory, options, { stream: true }),
-        options,
-        'streamAnthropic'
-      );
-      return data === null ? null : this.normalizeAnthropicResponse(data);
-    } catch (error) {
-      return this.handleStreamFailure(error, providerLabel, options);
-    }
-  }
-
   /** Streaming fast path for Gemini streamGenerateContent. */
   async tryStreamGoogle(provider, conversationHistory, options = {}) {
     if (!this.shouldAttemptStream(options)) return null;
@@ -2419,31 +2338,6 @@ class LLMConfigManager {
     } catch (error) {
       return this.handleStreamFailure(error, providerLabel, options);
     }
-  }
-
-  /**
-   * Anthropic Messages payload, shared by the streaming and plain requests so
-   * the two cannot drift.
-   */
-  buildAnthropicPayload(provider, conversationHistory, options = {}, extra = {}) {
-    const systemMessage = conversationHistory.find(msg => msg.role === 'system');
-    const payload = {
-      // A ChatBox override or custom entry can still carry a dotted id.
-      model: LLMConfigManager.normalizeAnthropicModelId(provider.model),
-      max_tokens: this.getMaxTokens(provider, options),
-      temperature: this.getRequestTemperature(options, 'anthropic'),
-      messages: this.toAnthropicMessages(conversationHistory, options),
-      ...extra,
-    };
-    if (systemMessage) payload.system = systemMessage.content;
-    const anthropicTools = this.buildAnthropicTools(options);
-    if (anthropicTools.length > 0) {
-      payload.tools = anthropicTools;
-      payload.tool_choice = { type: options.toolChoice || 'auto' };
-    }
-    // Thinking level, and no temperature on the models that reject it.
-    this.getReasoningProfiles()?.applyToAnthropicPayload(payload, options.reasoningEffort);
-    return payload;
   }
 
   /** Gemini generateContent payload, shared by the streaming and plain requests. */
@@ -2601,75 +2495,6 @@ class LLMConfigManager {
 
   async sendOpenAIMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
     return await this.sendOpenAICompatibleMessageWithHistory('openai', provider, conversationHistory, options);
-  }
-
-  async sendAnthropicMessage(provider, message, context, memoryContext = null) {
-    const messages = this.buildMessages(message, context, 'anthropic', memoryContext);
-    const anthropicTemp = this.getRequestTemperature({}, 'anthropic');
-    console.log('Sending to Anthropic - Request Payload:', {
-      model: provider.model,
-      max_tokens: this.getMaxTokens(provider),
-      temperature: anthropicTemp,
-      messages: messages,
-    });
-
-    const response = await fetch(`${provider.baseUrl}/v1/messages`, {
-      method: 'POST',
-      headers: {
-        'x-api-key': provider.apiKey,
-        'Content-Type': 'application/json',
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        max_tokens: this.getMaxTokens(provider),
-        temperature: anthropicTemp,
-        messages: messages,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    return this.normalizeAnthropicResponse(data);
-  }
-
-  async sendAnthropicMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
-    return this.withReasoningReplayFallback('anthropic', conversationHistory, options, requestOptions =>
-      this.sendAnthropicRequest(provider, conversationHistory, requestOptions)
-    );
-  }
-
-  async sendAnthropicRequest(provider, conversationHistory, options = {}) {
-    const streamed = await this.tryStreamAnthropic(provider, conversationHistory, options);
-    if (streamed !== null) return streamed;
-
-    const payload = this.buildAnthropicPayload(provider, conversationHistory, options);
-    console.log('Sending to Anthropic - Request Payload:', payload);
-
-    // Same envelope and retry policy as the OpenAI-compatible family: a bare
-    // "HTTP 400" hid the provider's own reason, and a 429 failed the whole turn
-    // where every other provider would have backed off and retried.
-    return await this.makeRequestWithRetry(
-      () =>
-        this.requestHistoryPayload(
-          `${provider.baseUrl}/v1/messages`,
-          this.buildAnthropicHeaders(provider),
-          'anthropic',
-          provider.model,
-          payload,
-          options,
-          false,
-          response => this.readProviderJson(response)
-        ),
-      'Anthropic',
-      async data => this.normalizeAnthropicResponse(data),
-      3,
-      options
-    );
   }
 
   async sendGoogleMessage(provider, message, context, memoryContext = null) {
@@ -3008,15 +2833,6 @@ class LLMConfigManager {
       }
     }
 
-    // Anthropic fallbacks
-    if (model.startsWith('anthropic/')) {
-      if (model.includes('claude-opus-4.7')) return 'anthropic/claude-sonnet-4.6';
-      if (model.includes('claude-sonnet-4.6')) return 'anthropic/claude-haiku-4.5';
-      if (model.includes('claude-haiku-4.5')) return 'anthropic/claude-sonnet-4.6';
-      // legacy support
-      if (model.includes('claude-3-5') || model.includes('claude-3')) return 'anthropic/claude-sonnet-4.6';
-    }
-
     // GLM fallbacks (different for different providers)
     if (model.startsWith('z-ai/')) {
       // OpenRouter GLM models
@@ -3215,22 +3031,14 @@ class LLMConfigManager {
     // System message with context
     const systemMessage = this.buildSystemMessage(context, userMessage, memoryContext);
 
-    if (providerType === 'anthropic') {
-      // Anthropic doesn't use system messages in the same way
-      messages.push({
-        role: 'user',
-        content: systemMessage + '\n\nUser: ' + userMessage,
-      });
-    } else {
-      messages.push({
-        role: 'system',
-        content: systemMessage,
-      });
-      messages.push({
-        role: 'user',
-        content: userMessage,
-      });
-    }
+    messages.push({
+      role: 'system',
+      content: systemMessage,
+    });
+    messages.push({
+      role: 'user',
+      content: userMessage,
+    });
 
     return messages;
   }

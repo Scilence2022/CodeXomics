@@ -103,19 +103,12 @@ describe('sampling temperature', () => {
 
   it('clamps request temperature to provider-specific bounds', () => {
     const high = managerWith({ chatboxLLMTemperature: 1.8 });
-    expect(high.getRequestTemperature({}, 'anthropic')).toBe(1);
     expect(high.getRequestTemperature({}, 'minimax')).toBe(1);
     expect(high.getRequestTemperature({}, 'minimax_cn')).toBe(1);
     expect(high.getRequestTemperature({}, 'openai')).toBe(1.8);
     expect(high.getRequestTemperature({}, 'google')).toBe(1.8);
     expect(high.getRequestTemperature({ temperatureOverride: 2.5 }, 'openai')).toBe(2);
     expect(high.getRequestTemperature({ temperatureOverride: -0.5 }, 'openai')).toBe(0);
-
-    const anthropicPayload = high.buildAnthropicPayload(
-      { model: 'claude-sonnet-4-6' },
-      [{ role: 'user', content: 'hi' }]
-    );
-    expect(anthropicPayload.temperature).toBe(1);
 
     const minimaxPayload = high.buildOpenAICompatiblePayload(
       { model: 'MiniMax-M2.5' },

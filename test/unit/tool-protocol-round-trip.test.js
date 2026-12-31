@@ -161,38 +161,6 @@ describe('provider transcript translation', () => {
     { role: 'tool', tool_call_id: 'call_b', name: 'zoom_in', content: '{"zoom":2}' },
   ];
 
-  it('maps tool calls and results onto Anthropic content blocks', () => {
-    const messages = createManager().toAnthropicMessages(history);
-
-    expect(messages.some(message => message.role === 'system')).toBe(false);
-    const assistant = messages.find(message => message.role === 'assistant');
-    expect(assistant.content).toEqual([
-      { type: 'tool_use', id: 'call_a', name: 'jump_to_gene', input: { geneName: 'lysC' } },
-      { type: 'tool_use', id: 'call_b', name: 'zoom_in', input: {} },
-    ]);
-
-    // Anthropic wants every tool_result for a turn in one user message.
-    const results = messages[messages.length - 1];
-    expect(results.role).toBe('user');
-    expect(results.content.map(block => block.tool_use_id)).toEqual(['call_a', 'call_b']);
-    expect(results.content.every(block => block.type === 'tool_result')).toBe(true);
-  });
-
-  it('keeps assistant text alongside its tool_use blocks', () => {
-    const messages = createManager().toAnthropicMessages([
-      { role: 'user', content: 'hi' },
-      {
-        role: 'assistant',
-        content: 'Looking that up.',
-        tool_calls: [{ id: 'c1', type: 'function', function: { name: 'zoom_in', arguments: '{}' } }],
-      },
-      { role: 'tool', tool_call_id: 'c1', name: 'zoom_in', content: '{}' },
-    ]);
-
-    expect(messages[1].content[0]).toEqual({ type: 'text', text: 'Looking that up.' });
-    expect(messages[1].content[1].type).toBe('tool_use');
-  });
-
   it('maps tool calls and results onto Gemini parts', () => {
     const contents = createManager().toGoogleContents(history);
 
@@ -225,7 +193,7 @@ describe('provider transcript translation', () => {
 
   it('tolerates malformed tool-call arguments instead of throwing', () => {
     const manager = createManager();
-    const messages = manager.toAnthropicMessages([
+    const contents = manager.toGoogleContents([
       {
         role: 'assistant',
         content: null,
@@ -233,7 +201,7 @@ describe('provider transcript translation', () => {
       },
     ]);
 
-    expect(messages[0].content[0].input).toEqual({});
+    expect(contents[0].parts[0].functionCall.args).toEqual({});
   });
 
   it('wraps a non-object tool result for Gemini', () => {

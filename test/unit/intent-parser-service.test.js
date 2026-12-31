@@ -233,37 +233,6 @@ describe('IntentParserService - analyzeResponse provider normalization', () => {
     expect(analysis.isProtocolOnly).toBe(true);
   });
 
-  it('collects mixed Anthropic text and tool_use blocks', () => {
-    const analysis = parser.analyzeResponse({
-      id: 'msg_123',
-      type: 'message',
-      role: 'assistant',
-      content: [
-        { type: 'text', text: 'I will find that gene now.' },
-        {
-          type: 'tool_use',
-          id: 'toolu_123',
-          name: 'find_gene_by_name',
-          input: { name: 'lysC' },
-        },
-      ],
-      stop_reason: 'tool_use',
-    });
-
-    expect(analysis.displayText).toBe('I will find that gene now.');
-    expect(analysis.toolCalls).toEqual([
-      {
-        tool_name: 'find_gene_by_name',
-        parameters: { name: 'lysC' },
-        id: 'toolu_123',
-        source: 'anthropic',
-      },
-    ]);
-    expect(analysis.stopReason).toBe('tool_use');
-    expect(analysis.terminationReason).toBe('tool_use');
-    expect(analysis.isProtocolOnly).toBe(false);
-  });
-
   it('normalizes a local OpenAI-compatible message object', () => {
     const analysis = parser.analyzeResponse({
       role: 'assistant',

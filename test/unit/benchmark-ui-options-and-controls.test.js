@@ -633,11 +633,11 @@ describe('LLMBenchmarkFramework execution controls, and exports', () => {
       isConfigured: () => true,
       providers: {
         openai: { name: 'OpenAI', enabled: true, model: 'gpt-4o', availableModels: ['gpt-4o', 'gpt-4.1'] },
-        anthropic: {
-          name: 'Anthropic',
+        google: {
+          name: 'Google',
           enabled: true,
-          model: 'claude-sonnet-4-6',
-          availableModels: ['claude-sonnet-4-6'],
+          model: 'gemini-3.5-flash',
+          availableModels: ['gemini-3.5-flash'],
         },
       },
       getTemperature: () => 0.3,
@@ -680,13 +680,13 @@ describe('LLMBenchmarkFramework execution controls, and exports', () => {
       expect(document.getElementById('currentModel').textContent).toBe('gpt-4o');
 
       // Selecting a model in Benchmark writes the shared ChatBox settings and updates model info.
-      select.value = 'anthropic::claude-sonnet-4-6';
+      select.value = 'google::gemini-3.5-flash';
       select.dispatchEvent(new Event('change'));
       await new Promise(resolve => setTimeout(resolve, 0));
-      expect(settingsValues.chatboxLLMProvider).toBe('anthropic');
-      expect(settingsValues.chatboxLLMModel).toBe('claude-sonnet-4-6');
-      expect(document.getElementById('currentProvider').textContent).toBe('Anthropic');
-      expect(document.getElementById('currentModel').textContent).toBe('claude-sonnet-4-6');
+      expect(settingsValues.chatboxLLMProvider).toBe('google');
+      expect(settingsValues.chatboxLLMModel).toBe('gemini-3.5-flash');
+      expect(document.getElementById('currentProvider').textContent).toBe('Google');
+      expect(document.getElementById('currentModel').textContent).toBe('gemini-3.5-flash');
 
       // Selecting temperature in Benchmark writes chatboxLLMTemperature and syncs back on external updates.
       tempSelect.value = '0.0';

@@ -6144,7 +6144,7 @@ class ChatManager {
     if (!this.llmConfigManager.isConfigured()) {
       this.observeRuntimeReceipt?.(receiptTurnId, receipt => receipt.finish('blocked', 'provider_unconfigured'));
       activity?.record('chat', 'warning', turn);
-      return 'I need to be configured first. Please go to Settings → Model Providers to set up your preferred AI provider (OpenAI, Anthropic, Google, or Custom Endpoint).';
+      return 'I need to be configured first. Please go to Settings → Model Providers to set up your preferred AI provider (OpenAI, Google, DeepSeek, or Custom Endpoint).';
     }
 
     // Initialize execution tracking for benchmark integration

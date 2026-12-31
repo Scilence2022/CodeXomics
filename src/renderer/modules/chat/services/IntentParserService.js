@@ -407,11 +407,6 @@ class IntentParserService {
       rawArguments = candidate.parameters;
       hasArguments = this._hasOwn(candidate, 'parameters');
       source = typeof candidate.source === 'string' ? candidate.source : 'internal';
-    } else if (type === 'tool_use') {
-      name = candidate.name;
-      rawArguments = candidate.input;
-      hasArguments = this._hasOwn(candidate, 'input');
-      source = 'anthropic';
     } else if (candidate.function && typeof candidate.function === 'object') {
       name = candidate.function.name;
       rawArguments = candidate.function.arguments;
@@ -440,7 +435,7 @@ class IntentParserService {
         rawArguments = {};
         hasArguments = true;
       }
-      source = ['openai', 'anthropic', 'gemini'].includes(sourceHint) ? sourceHint : 'plain';
+      source = ['openai', 'gemini'].includes(sourceHint) ? sourceHint : 'plain';
     }
 
     if (typeof candidate.source === 'string') source = candidate.source;
@@ -691,9 +686,6 @@ class IntentParserService {
       if (key === 'tool_calls') childSource = 'openai';
       if (key === 'output') childSource = 'openai-responses';
       if (key === 'candidates' || key === 'parts') childSource = 'gemini';
-      if (value.type === 'message' && key === 'content' && sourceHint === 'structured') {
-        childSource = 'anthropic';
-      }
 
       if (typeof child === 'string') {
         if (textKeys.has(key)) this._analyzeTextContent(child, state, childSource);

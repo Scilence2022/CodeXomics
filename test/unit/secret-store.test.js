@@ -61,7 +61,7 @@ describe('secret-store', () => {
     const config = {
       providers: {
         openai: { name: 'OpenAI', apiKey: 'sk-openai', baseUrl: 'https://api.openai.com' },
-        anthropic: { name: 'Anthropic', apiKey: 'sk-anthropic' },
+        google: { name: 'Google', apiKey: 'AIza-google' },
       },
       uiPreference: 'midnight',
     };
@@ -69,7 +69,7 @@ describe('secret-store', () => {
     encryptSecretsInPlace(config);
 
     expect(isEncryptedValue(config.providers.openai.apiKey)).toBe(true);
-    expect(isEncryptedValue(config.providers.anthropic.apiKey)).toBe(true);
+    expect(isEncryptedValue(config.providers.google.apiKey)).toBe(true);
     // Non-secret fields are untouched.
     expect(config.providers.openai.name).toBe('OpenAI');
     expect(config.providers.openai.baseUrl).toBe('https://api.openai.com');
@@ -77,7 +77,7 @@ describe('secret-store', () => {
 
     decryptSecretsInPlace(config);
     expect(config.providers.openai.apiKey).toBe('sk-openai');
-    expect(config.providers.anthropic.apiKey).toBe('sk-anthropic');
+    expect(config.providers.google.apiKey).toBe('AIza-google');
   });
 
   it('handles arrays of provider objects', () => {

@@ -281,8 +281,6 @@ class SettingsCenter {
         'llm',
         'api key',
         'openai',
-        'anthropic',
-        'claude',
         'gemini',
         'deepseek',
         'openrouter',

@@ -131,7 +131,7 @@ are masked. Review the text for sensitive data before sharing.
    - Check firewall settings for API access
 
 3. **Try different AI provider**:
-   - Switch between OpenAI, Anthropic, or Google
+   - Switch between OpenAI, Google, or DeepSeek
    - Use local LLM (Ollama) for offline operation
 
 ### Conversation Evolution Issues

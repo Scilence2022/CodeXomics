@@ -83,8 +83,6 @@ class ProviderConnectionTests {
       switch (providerType) {
         case 'openai':
           return await manager.testOpenAI(config);
-        case 'anthropic':
-          return await manager.testAnthropic(config);
         case 'google':
           return await manager.testGoogle(config);
         case 'deepseek':
@@ -132,38 +130,6 @@ class ProviderConnectionTests {
       }
     } catch (parseError) {
       // If we can't parse the model list, still report success since the API responded OK
-    }
-
-    return { success: true };
-  }
-  static async testAnthropic(config) {
-    const baseUrl = config.baseUrl || 'https://api.anthropic.com';
-    const response = await fetch(`${baseUrl}/v1/messages`, {
-      method: 'POST',
-      headers: {
-        'x-api-key': config.apiKey,
-        'Content-Type': 'application/json',
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: 1,
-        messages: [{ role: 'user', content: 'test' }],
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
     }
 
     return { success: true };

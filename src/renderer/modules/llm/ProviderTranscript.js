@@ -45,7 +45,7 @@ class ProviderTranscript {
    * The reasoning state ConversationTranscriptService attached to an assistant
    * tool-call message, when it came from the given provider family.
    * @param {object} message
-   * @param {'anthropic'|'google'|'openai-compatible'} family
+   * @param {'google'|'openai-compatible'} family
    */
   static getReasoningReplay(message, family) {
     const state = message?.__codexomicsReasoning;
@@ -59,7 +59,6 @@ class ProviderTranscript {
   /**
    * Pull the provider-native reasoning state out of a normalized tool-call
    * response, for the transcript to carry into the next round:
-   * - Anthropic: `thinking` / `redacted_thinking` blocks with their signatures.
    * - Gemini: the `thoughtSignature` on each functionCall part.
    * - OpenAI-compatible: the raw `reasoning_content` string.
    * Returns null when there is nothing a provider needs back.
@@ -67,23 +66,6 @@ class ProviderTranscript {
   static extractReasoningReplayState(OPENAI_COMPATIBLE_PROVIDERS, response) {
     if (!response || typeof response !== 'object') return null;
     const provider = response.provider;
-
-    if (provider === 'anthropic' && Array.isArray(response.content)) {
-      const blocks = [];
-      for (const block of response.content) {
-        if (block?.type === 'thinking' && typeof block.signature === 'string' && block.signature) {
-          // The text may be empty (display "omitted"); the signature is what counts.
-          blocks.push({
-            type: 'thinking',
-            thinking: typeof block.thinking === 'string' ? block.thinking : '',
-            signature: block.signature,
-          });
-        } else if (block?.type === 'redacted_thinking' && typeof block.data === 'string' && block.data) {
-          blocks.push({ type: 'redacted_thinking', data: block.data });
-        }
-      }
-      return blocks.length > 0 ? { family: 'anthropic', blocks } : null;
-    }
 
     if (provider === 'google') {
       const parts = Array.isArray(response.content?.parts) ? response.content.parts : [];
@@ -280,136 +262,6 @@ class ProviderTranscript {
   }
 
   /**
-   * Translate the canonical transcript into Anthropic content blocks.
-   *
-   * The loop keeps one transcript in the OpenAI shape — assistant turns carry
-   * `tool_calls`, results come back as `tool` messages bound to a
-   * `tool_call_id`. Anthropic expresses the same protocol as `tool_use` /
-   * `tool_result` blocks, and it requires every tool_result for a turn to sit in
-   * one user message, ahead of any other content.
-   * @param {Array<object>} conversationHistory
-   * @returns {Array<object>} Anthropic messages (system excluded)
-   */
-  static toAnthropicMessages(manager, conversationHistory = [], options = {}) {
-    const messages = [];
-    let pendingToolResults = null;
-    const turnStart = options.omitReasoningReplay ? Infinity : manager.getCurrentTurnStart(conversationHistory);
-
-    const flushToolResults = () => {
-      if (pendingToolResults) {
-        messages.push({ role: 'user', content: pendingToolResults });
-        pendingToolResults = null;
-      }
-    };
-
-    for (const [index, message] of conversationHistory.entries()) {
-      if (message.role === 'system') continue;
-
-      if (message.role === 'tool') {
-        const toolImages = ProviderTranscript.getToolImages(message);
-        let toolContent = String(message.content ?? '');
-        if (toolImages.length > 0) {
-          const blocks = [{ type: 'text', text: toolContent }];
-          for (const img of toolImages) {
-            const parsed = ProviderTranscript.parseDataUrl(img.dataUrl);
-            if (parsed) {
-              blocks.push({
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: parsed.mediaType,
-                  data: parsed.data,
-                },
-              });
-            }
-          }
-          if (blocks.length > 1) toolContent = blocks;
-        }
-        const block = {
-          type: 'tool_result',
-          tool_use_id: message.tool_call_id,
-          content: toolContent,
-        };
-        if (pendingToolResults) pendingToolResults.push(block);
-        else pendingToolResults = [block];
-        continue;
-      }
-
-      flushToolResults();
-
-      if (message.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
-        // Thinking blocks go back first and byte-for-byte: Anthropic verifies
-        // the signature, and a tool loop with thinking on needs them returned.
-        const replay = index >= turnStart ? manager.getReasoningReplay(message, 'anthropic') : null;
-        const blocks = replay ? replay.blocks.map(block => ({ ...block })) : [];
-        if (typeof message.content === 'string' && message.content.trim()) {
-          blocks.push({ type: 'text', text: message.content });
-        }
-        for (const call of message.tool_calls) {
-          blocks.push({
-            type: 'tool_use',
-            id: call.id,
-            name: call.function?.name,
-            input: manager.parseToolArguments(call.function?.arguments),
-          });
-        }
-        messages.push({ role: 'assistant', content: blocks });
-        continue;
-      }
-
-      if (Array.isArray(message.content)) {
-        const blocks = [];
-        for (const part of message.content) {
-          if (part?.type === 'text' && typeof part.text === 'string') {
-            if (part.text) blocks.push({ type: 'text', text: part.text });
-          } else if (part?.type === 'image_url' && typeof part.image_url?.url === 'string') {
-            const parsed = ProviderTranscript.parseDataUrl(part.image_url.url);
-            if (parsed) {
-              blocks.push({
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: parsed.mediaType,
-                  data: parsed.data,
-                },
-              });
-            }
-          }
-        }
-        if (blocks.length > 0) {
-          messages.push({ role: message.role, content: blocks });
-        }
-        continue;
-      }
-
-      const attachedImages = ProviderTranscript.getToolImages(message);
-      if (attachedImages.length > 0 && typeof message.content === 'string') {
-        const blocks = [{ type: 'text', text: message.content }];
-        for (const img of attachedImages) {
-          const parsed = ProviderTranscript.parseDataUrl(img.dataUrl);
-          if (parsed) {
-            blocks.push({
-              type: 'image',
-              source: {
-                type: 'base64',
-                media_type: parsed.mediaType,
-                data: parsed.data,
-              },
-            });
-          }
-        }
-        messages.push({ role: message.role, content: blocks });
-        continue;
-      }
-
-      messages.push(message);
-    }
-
-    flushToolResults();
-    return messages;
-  }
-
-  /**
    * Translate the canonical transcript into Gemini `contents`.
    * Native calls become functionCall parts and results become functionResponse
    * parts; Gemini also wants the responses for one turn grouped together.
@@ -562,13 +414,6 @@ class ProviderTranscript {
     } catch (error) {
       return { result: text };
     }
-  }
-  static buildAnthropicTools(manager, options = {}) {
-    return manager.getNativeFunctionTools(options).map(tool => ({
-      name: tool.function.name,
-      description: tool.function.description,
-      input_schema: tool.function.parameters,
-    }));
   }
   static buildGoogleFunctionDeclarations(manager, options = {}) {
     const toGoogleSchema = value => {
