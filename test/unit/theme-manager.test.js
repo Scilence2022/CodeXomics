@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemeManager from '../../src/renderer/modules/ThemeManager.js';
+import CanvasSequenceRenderer from '../../src/renderer/modules/CanvasSequenceRenderer.js';
 import ChatWindowCommands from '../../src/renderer/modules/chat/services/ChatWindowCommands.js';
 import GeneralSettingsManager from '../../src/renderer/modules/GeneralSettingsManager.js';
 
@@ -166,6 +167,107 @@ describe('ThemeManager', () => {
       });
       const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
       expect(1.05 / (luminance + 0.05), key).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('uses paper gray canvas automatically for macOS Dark and preserves light presets by default', async () => {
+    const manager = new ThemeManager(null, null);
+    await manager.switchStyle('macos-dark');
+    expect(root.dataset.dataCanvas).toBe('light');
+    expect(root.style.getPropertyValue('--canvas-surface')).toBe('#edf0f4');
+    expect(root.style.getPropertyValue('--canvas-text')).toBe('#202935');
+    expect(root.style.getPropertyValue('--canvas-a')).toBe('#ac2925');
+
+    await manager.switchStyle('macos');
+    expect(root.dataset.dataCanvas).toBe('theme');
+    expect(root.style.getPropertyValue('--canvas-surface')).toBe('');
+    expect(root.style.getPropertyValue('--canvas-a')).toBe('');
+  });
+
+  it('preserves explicit Light or Dark data canvas across UI style changes and caches the hint', async () => {
+    const manager = new ThemeManager(null, null);
+    await manager.setAppearance({ uiStyle: 'macos-dark', dataCanvas: 'dark' });
+    expect(root.dataset.dataCanvas).toBe('dark');
+    expect(root.style.getPropertyValue('--canvas-surface')).toBe('#303944');
+    expect(root.style.getPropertyValue('--canvas-t')).toBe('#99d3ff');
+    expect(ThemeManager.readHint()).toEqual({ uiStyle: 'macos-dark', accentColor: null, dataCanvas: 'dark' });
+
+    await manager.switchStyle('macos');
+    expect(manager.appearance.dataCanvas).toBe('dark');
+    expect(root.dataset.dataCanvas).toBe('dark');
+    expect(root.style.getPropertyValue('--canvas-surface')).toBe('#303944');
+
+    await manager.setAppearance({ dataCanvas: 'light' });
+    expect(root.dataset.dataCanvas).toBe('light');
+    expect(root.style.getPropertyValue('--canvas-surface')).toBe('#edf0f4');
+
+    await manager.setAppearance({ dataCanvas: 'auto' });
+    expect(root.dataset.dataCanvas).toBe('theme');
+    expect(ThemeManager.normalize({ uiStyle: 'macos-dark', dataCanvas: 'bogus' }).dataCanvas).toBe('auto');
+  });
+
+  it('syncs and validates the Data Canvas setting in GeneralSettingsManager', () => {
+    const page = new DOMParser().parseFromString(readFileSync('src/renderer/index.html', 'utf8'), 'text/html');
+    const select = page.querySelector('#dataCanvas');
+    expect(select).not.toBeNull();
+    expect([...select.options].map(option => option.value)).toEqual(['auto', 'light', 'dark']);
+
+    document.body.replaceChildren(select);
+    const manager = new GeneralSettingsManager(null);
+    manager.settings.dataCanvas = 'dark';
+    manager.updateAppearanceControls();
+    expect(select.value).toBe('dark');
+
+    expect(manager.validateSettings({ dataCanvas: 'light' }).dataCanvas).toBe('light');
+    expect(manager.validateSettings({ dataCanvas: 'invalid' }).dataCanvas).toBe('auto');
+  });
+
+  it('draws CanvasSequenceRenderer bases with the active Data Canvas palette', () => {
+    const fills = [];
+    const ctx = {
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      fillText: vi.fn(() => fills.push(ctx.fillStyle)),
+      measureText: vi.fn(() => ({ width: 8, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 2 })),
+      save: vi.fn(),
+      restore: vi.fn(),
+      setTransform: vi.fn(),
+      fillStyle: '',
+      font: '',
+      textAlign: '',
+      textBaseline: '',
+    };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      width: 200,
+      height: 30,
+      top: 0,
+      left: 0,
+      right: 200,
+      bottom: 30,
+    });
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    try {
+      const renderer = new CanvasSequenceRenderer(container, 'ATGC', { start: 0, end: 4 }, { forceLetters: true });
+      renderer.setupCanvas();
+
+      ThemeManager.applyToDocument(document, { uiStyle: 'macos-dark', dataCanvas: 'auto' });
+      renderer.render();
+      expect(fills.splice(0)).toEqual(['#ac2925', '#0c599d', '#006449', '#894900']);
+
+      ThemeManager.applyToDocument(document, { uiStyle: 'macos-dark', dataCanvas: 'dark' });
+      renderer.render();
+      expect(fills.splice(0)).toEqual(['#ffaaa3', '#99d3ff', '#80edc4', '#ffda9d']);
+
+      ThemeManager.applyToDocument(document, { uiStyle: 'macos', dataCanvas: 'auto' });
+      renderer.render();
+      expect(fills.splice(0)).toEqual(['#e74c3c', '#3498db', '#2ecc71', '#f39c12']);
+      renderer.destroy();
+    } finally {
+      raf.mockRestore();
+      vi.restoreAllMocks();
     }
   });
 });

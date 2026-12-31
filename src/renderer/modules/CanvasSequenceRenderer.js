@@ -416,6 +416,17 @@ class CanvasSequenceRenderer {
     const lettersAllowed = this.options.lettersAllowed !== false; // default: allowed
     const showLetters = lettersAllowed && (this.options.forceLetters || pixelsPerBase >= letterMinPxPerBase);
 
+    const resolveBaseColor = base => {
+      const upper = base ? base.toUpperCase() : 'N';
+      const property =
+        upper === 'A' || upper === 'T' || upper === 'G' || upper === 'C'
+          ? `--canvas-${upper.toLowerCase()}`
+          : '--canvas-muted';
+      const themed =
+        typeof document !== 'undefined' ? document.documentElement?.style?.getPropertyValue(property)?.trim() : '';
+      return themed || this.baseColors[base] || this.baseColors['N'];
+    };
+
     if (showLetters) {
       for (let i = 0; i < this.sequence.length; i++) {
         const base = this.sequence[i];
@@ -426,7 +437,7 @@ class CanvasSequenceRenderer {
         if (x < -10) continue;
 
         // Set color for base
-        this.ctx.fillStyle = this.baseColors[base] || this.baseColors['N'];
+        this.ctx.fillStyle = resolveBaseColor(base);
 
         // Render character
         this.ctx.fillText(base, x, dnaY);
@@ -443,7 +454,7 @@ class CanvasSequenceRenderer {
         if (x > this.canvasWidth + 10) break;
         if (x + blockWidth < -10) continue;
 
-        this.ctx.fillStyle = this.baseColors[base] || this.baseColors['N'];
+        this.ctx.fillStyle = resolveBaseColor(base);
         this.ctx.fillRect(x, blockTop, blockWidth, this.charHeight);
       }
     }
@@ -509,8 +520,12 @@ class CanvasSequenceRenderer {
         // Set color for amino acid
         this.ctx.fillStyle = this.aminoAcidColors[aminoAcid] || this.aminoAcidColors['G'];
 
-        // Add subtle white outline for better contrast
-        this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+        // Add subtle canvas-matching outline for better contrast
+        const haloColor =
+          typeof document !== 'undefined'
+            ? document.documentElement?.style?.getPropertyValue('--canvas-surface')?.trim()
+            : '';
+        this.ctx.strokeStyle = haloColor || 'rgba(255, 255, 255, 0.8)';
         this.ctx.lineWidth = 0.5;
         this.ctx.strokeText(aminoAcid, x, yPosition);
 

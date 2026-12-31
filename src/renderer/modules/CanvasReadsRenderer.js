@@ -913,7 +913,13 @@ class CanvasReadsRenderer {
       if (actualCharWidth <= charSpacing * 1.5) {
         // Even more lenient overlap allowance
         // Set base color
-        this.ctx.fillStyle = this.baseColors[base] || this.baseColors['N'];
+        const prop =
+          base === 'A' || base === 'T' || base === 'G' || base === 'C'
+            ? `--canvas-${base.toLowerCase()}`
+            : '--canvas-muted';
+        const themed =
+          typeof document !== 'undefined' ? document.documentElement?.style?.getPropertyValue(prop)?.trim() : '';
+        this.ctx.fillStyle = themed || this.baseColors[base] || this.baseColors['N'];
 
         // Render character
         this.ctx.fillText(base, baseX, textY);

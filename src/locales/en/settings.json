@@ -132,6 +132,11 @@
   },
   "appearance": {
     "theme": "Theme Settings",
+    "dataCanvas": "Data Canvas",
+    "canvasAuto": "Automatic",
+    "canvasLight": "Light (paper gray)",
+    "canvasDark": "Dark (soft gray)",
+    "canvasHelp": "Applies to plasmid maps, genome tracks and sequences. Automatic uses paper gray with macOS Dark.",
     "uiStyle": "UI Style",
     "dynamic": "AI Dynamic",
     "dynamicDescription": "Vibrant blue-purple gradient style",

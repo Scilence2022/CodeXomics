@@ -1,0 +1,110 @@
+/* Only the drawing surfaces inherit these colors. Toolbars and track headers
+   continue to follow the interface preset. */
+:root[data-data-canvas='light'] {
+  --canvas-accent: #215795;
+  --canvas-unique: #a32347;
+  --canvas-selection: #cbdff8;
+  --canvas-digest: #0e7490;
+  --canvas-a: #ac2925;
+  --canvas-t: #0c599d;
+  --canvas-g: #006449;
+  --canvas-c: #894900;
+  --canvas-primer: #6d28d9;
+}
+
+:root[data-data-canvas='dark'] {
+  --canvas-accent: #a4d4ff;
+  --canvas-unique: #ff9caf;
+  --canvas-selection: #455974;
+  --canvas-digest: #5eead4;
+  --canvas-a: #ffaaa3;
+  --canvas-t: #99d3ff;
+  --canvas-g: #80edc4;
+  --canvas-c: #ffda9d;
+  --canvas-primer: #d5baff;
+}
+
+:root:is([data-data-canvas='light'], [data-data-canvas='dark']) {
+  #genomeViewer,
+  .genome-navigation-bar,
+  .plasmid-map-stage,
+  #sequenceContent:not(.vscode-sequence-editor) {
+    background: var(--canvas-surface) !important;
+    border-color: var(--canvas-border);
+  }
+
+  :is(.plasmid-map-stage, .track-content, .detailed-ruler-container, #sequenceContent:not(.vscode-sequence-editor)) {
+    --bg-primary: var(--canvas-surface);
+    --bg-secondary: var(--canvas-surface);
+    --text-primary: var(--canvas-text);
+    --text-secondary: var(--canvas-muted);
+    --text-muted: var(--canvas-muted);
+    --border-color: var(--canvas-border);
+    --primary-color: var(--canvas-accent);
+    --plasmid-surface: var(--canvas-surface);
+    --plasmid-panel: var(--canvas-surface);
+    --plasmid-border: var(--canvas-border);
+    --plasmid-selection: var(--canvas-accent);
+    --plasmid-digest: var(--canvas-digest);
+    --plasmid-enzyme: var(--canvas-accent);
+    --plasmid-enzyme-unique: var(--canvas-unique);
+    --plasmid-primer: var(--canvas-primer);
+    --plasmid-action-insert: var(--canvas-primer);
+    --plasmid-action-paste: var(--canvas-digest);
+    color: var(--canvas-text) !important;
+  }
+
+  .plasmid-leader-line.is-enzyme {
+    opacity: 0.8;
+  }
+
+  /* The track renderers also write inline background colors. */
+  #genomeViewer :is(.track-content, .gc-content-skew-display, .detailed-ruler-container,
+    .genes-sequence-visualization, .reference-sequence-visualization, .sequence-single-line) {
+    background: var(--canvas-surface) !important;
+    border-color: var(--canvas-border) !important;
+  }
+
+  :is(.ruler-mode-toggle-btn, .coordinate-ruler-selection-btn:not([aria-pressed='true']), .gc-legend) {
+    background: var(--canvas-surface) !important;
+    color: var(--canvas-text) !important;
+    border-color: var(--canvas-border) !important;
+  }
+
+  .gc-axis-labels span {
+    color: var(--canvas-text) !important;
+    text-shadow: 0 0 3px var(--canvas-surface) !important;
+  }
+
+  #sequenceContent:not(.vscode-sequence-editor) .sequence-position {
+    color: var(--canvas-muted) !important;
+  }
+
+  :is(#genomeViewer, #sequenceContent:not(.vscode-sequence-editor)) .base-a {
+    color: var(--canvas-a);
+  }
+
+  :is(#genomeViewer, #sequenceContent:not(.vscode-sequence-editor)) .base-t {
+    color: var(--canvas-t);
+  }
+
+  :is(#genomeViewer, #sequenceContent:not(.vscode-sequence-editor)) .base-g {
+    color: var(--canvas-g);
+  }
+
+  :is(#genomeViewer, #sequenceContent:not(.vscode-sequence-editor)) .base-c {
+    color: var(--canvas-c);
+  }
+
+  :is(#genomeViewer, #sequenceContent:not(.vscode-sequence-editor)) .base-n {
+    color: var(--canvas-muted);
+  }
+
+  #sequenceContent .sequence-selected {
+    background: var(--canvas-selection) !important;
+  }
+}
+
+:root[data-data-canvas='dark'] .plasmid-selection-overlay[data-selection-style='minimal'] .plasmid-selection-bounds {
+  stroke: var(--canvas-accent);
+}

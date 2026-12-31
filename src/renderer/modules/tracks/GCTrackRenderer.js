@@ -578,7 +578,7 @@ class GCTrackRenderer {
       );
 
     // Quarter lines in each panel; the skew panel's middle one is the zero line.
-    const gridStyle = 'stroke: #ced4da; stroke-width: 0.5; stroke-dasharray: 2,2; opacity: 0.8;';
+    const gridStyle = 'stroke: var(--canvas-border, #ced4da); stroke-width: 0.5; stroke-dasharray: 2,2; opacity: 0.7;';
     [
       [geometry.gcTop, geometry.gcBottom],
       [geometry.skewTop, geometry.skewBottom],
@@ -590,10 +590,10 @@ class GCTrackRenderer {
     });
 
     // Divider between the GC% and skew panels
-    horizontalLine(geometry.centerY, 'stroke: #adb5bd; stroke-width: 1; opacity: 0.6;');
+    horizontalLine(geometry.centerY, 'stroke: var(--canvas-border, #adb5bd); stroke-width: 1; opacity: 0.75;');
 
     // GC skew zero line
-    horizontalLine(geometry.zeroY, 'stroke: #6c757d; stroke-width: 1; opacity: 0.8;');
+    horizontalLine(geometry.zeroY, 'stroke: var(--canvas-muted, #6c757d); stroke-width: 1; opacity: 0.8;');
 
     svg.appendChild(gridGroup);
   }

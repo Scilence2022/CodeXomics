@@ -768,8 +768,8 @@ class SequenceTrackRenderer {
       backgroundRect.setAttribute('y', '0');
       backgroundRect.setAttribute('width', '100');
       backgroundRect.setAttribute('height', height);
-      backgroundRect.setAttribute('fill', '#f8f9fa');
-      backgroundRect.setAttribute('stroke', '#dee2e6');
+      backgroundRect.setAttribute('fill', 'var(--canvas-surface, #f8f9fa)');
+      backgroundRect.setAttribute('stroke', 'var(--canvas-border, #dee2e6)');
       backgroundRect.setAttribute('stroke-width', '0.5');
       svg.appendChild(backgroundRect);
 
@@ -1053,13 +1053,13 @@ class SequenceTrackRenderer {
    */
   static getBaseColor(base) {
     const colors = {
-      A: '#e74c3c',
-      T: '#3498db',
-      G: '#2ecc71',
-      C: '#f39c12',
-      N: '#95a5a6',
+      A: 'var(--canvas-a, #e74c3c)',
+      T: 'var(--canvas-t, #3498db)',
+      G: 'var(--canvas-g, #2ecc71)',
+      C: 'var(--canvas-c, #f39c12)',
+      N: 'var(--canvas-muted, #95a5a6)',
     };
-    return colors[base] || '#95a5a6';
+    return colors[base] || 'var(--canvas-muted, #95a5a6)';
   }
 
   /**

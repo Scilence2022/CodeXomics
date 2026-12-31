@@ -4922,7 +4922,7 @@ class PlasmidView {
   }
 
   _resolveThemeColors() {
-    const view = this.elements.plasmidView;
+    const view = this.elements.plasmidMap || this.elements.plasmidView;
     const cs = typeof getComputedStyle === 'function' && view ? getComputedStyle(view) : null;
     const read = (prop, fallback) => cs?.getPropertyValue(prop)?.trim() || fallback;
     return {
