@@ -750,23 +750,6 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
   color: var(--text-muted);
 }
 
-#settingsCenterModal #llmConfigModal .tab-button[data-provider='google']::before {
-  font-family: 'Font Awesome 6 Brands';
-  font-weight: 400;
-}
-
-#settingsCenterModal #llmConfigModal .tab-button[data-provider='openrouter']::before {
-  content: '\f4d7';
-}
-
-#settingsCenterModal #llmConfigModal .tab-button:is([data-provider='minimax'], [data-provider='minimax_cn'])::before {
-  content: '\e2ca';
-}
-
-#settingsCenterModal #llmConfigModal .tab-button[data-provider='zhongkeyu']::before {
-  content: '\f5d2';
-}
-
 #settingsCenterModal #llmConfigModal .tab-button.active::before {
   color: var(--primary-color);
 }
@@ -1587,6 +1570,23 @@ body.settings-center-open > :is(.notification, .global-notification-container, .
   transition:
     background-color 0.14s ease,
     color 0.14s ease;
+}
+
+.banner-logo-options {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.banner-logo-options .toolbar-icon-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.banner-logo-options i {
+  color: var(--primary-color);
+  font-size: 18px;
 }
 
 .toolbar-icon-seg-btn:hover {

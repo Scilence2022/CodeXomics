@@ -60,7 +60,51 @@ class GenomeToolbar {
     { value: 0.19, key: 'fillRich', label: 'Rich duotone (19%)' },
   ];
 
+  // Each option depicts both views with the sequence pane below or on the right.
+  static layoutGlyphs(bottom, right) {
+    const frame = '<rect x="2" y="2" width="16" height="16" rx="2.5" />';
+    const below = frame + '<rect class="icon-duo" x="2" y="13" width="16" height="5" rx="1" />' + bottom;
+    const beside = frame + '<rect class="icon-duo" x="13" y="2" width="5" height="16" rx="1" />' + right;
+    return {
+      genesBottom: below + '<path d="M5 6h6m-2 3h6" />',
+      genesRight: beside + '<path d="M4.75 8h3.5m-1.5 4h3.5" />',
+      plasmidBottom: below + '<circle cx="10" cy="7.5" r="3" />',
+      plasmidRight: beside + '<circle cx="7.5" cy="10" r="3" />',
+    };
+  }
+
   static ICON_VARIANTS = {
+    layouts: {
+      key: 'iconGroupLayouts',
+      label: 'View layouts',
+      wide: true,
+      targets: {
+        genesBottom: ['layoutGenesBottom'],
+        genesRight: ['layoutGenesRight'],
+        plasmidBottom: ['layoutPlasmidBottom'],
+        plasmidRight: ['layoutPlasmidRight'],
+      },
+      options: {
+        V1: {
+          key: 'layoutsV1',
+          label: 'Split pane',
+          ...GenomeToolbar.layoutGlyphs('<path d="M2 13h16" />', '<path d="M13 2v16" />'),
+        },
+        V2: {
+          key: 'layoutsV2',
+          label: 'Inset line',
+          ...GenomeToolbar.layoutGlyphs('<path d="M5 14h10" />', '<path d="M14 5v10" />'),
+        },
+        V3: {
+          key: 'layoutsV3',
+          label: 'Sequence ticks',
+          ...GenomeToolbar.layoutGlyphs(
+            '<path d="M2 13h16M6 13v2m4-2v2m4-2v2" />',
+            '<path d="M13 2v16M13 6h2m-2 4h2m-2 4h2" />'
+          ),
+        },
+      },
+    },
     navEnds: {
       key: 'iconGroupNavEnds',
       label: 'Jump to Start / End',
@@ -288,7 +332,7 @@ class GenomeToolbar {
     primers: {
       key: 'iconGroupPrimers',
       label: 'Primers',
-      targets: ['primerTrackBtn', 'togglePrimerSequenceBtn'],
+      targets: ['primerTrackBtn', 'togglePrimerSequenceBtn', 'plasmidLegendPrimers'],
       options: {
         V1: {
           key: 'primersV1',
@@ -436,6 +480,7 @@ class GenomeToolbar {
       stroke: 1.6,
       duotone: 0.12,
       variants: {
+        layouts: 'V1',
         navEnds: 'V2',
         resetZoom: 'V2',
         compact: 'V1',
@@ -458,6 +503,7 @@ class GenomeToolbar {
       stroke: 1.45,
       duotone: 0,
       variants: {
+        layouts: 'V1',
         navEnds: 'V1',
         resetZoom: 'V1',
         compact: 'V1',
@@ -480,6 +526,7 @@ class GenomeToolbar {
       stroke: 1.45,
       duotone: 0,
       variants: {
+        layouts: 'V2',
         navEnds: 'V2',
         resetZoom: 'V2',
         compact: 'V2',
@@ -502,6 +549,7 @@ class GenomeToolbar {
       stroke: 1.6,
       duotone: 0.12,
       variants: {
+        layouts: 'V3',
         navEnds: 'V3',
         resetZoom: 'V3',
         compact: 'V2',
@@ -550,7 +598,8 @@ class GenomeToolbar {
           Object.keys(preset.variants).every(group => preset.variants[group] === variants[group])
       )?.id || null;
 
-    const style = { preset: matchedPreset, stroke, duotone, variants };
+    const bannerLogo = input.bannerLogo === 'match' ? 'match' : 'original';
+    const style = { preset: matchedPreset, stroke, duotone, variants, bannerLogo };
     if (!matchedPreset && Object.hasOwn(GenomeToolbar.ICON_PRESETS, input.family)) style.family = input.family;
     return style;
   }
@@ -561,6 +610,10 @@ class GenomeToolbar {
     this.list = document.getElementById('toolbarControls');
     this.spacing = document.getElementById('toolbarSpacing');
     this.iconPanel = document.getElementById('appIconStylePanel');
+    this.logoButtons = document.querySelectorAll('#icons-tab [data-banner-logo]');
+    this.logoButtons.forEach(button => {
+      button.onclick = () => this.updateIconStyle({ bannerLogo: button.dataset.bannerLogo });
+    });
     document.getElementById('customizeGenomeToolbar').onclick = () => window.settingsCenter.open('general.toolbar');
     document.getElementById('toolbarTracks').onclick = () => window.settingsCenter.open('view.tracks');
     document.getElementById('toolbarSearch').onclick = () => document.getElementById('advancedSearchBtn').click();
@@ -589,7 +642,8 @@ class GenomeToolbar {
   applyIconPreset(presetId) {
     const preset = GenomeToolbar.ICON_PRESETS[presetId];
     if (!preset) return false;
-    this.manager.updateSetting('iconStyle', GenomeToolbar.normalizeIconStyle({ preset: preset.id }));
+    const { bannerLogo } = this.iconStyle;
+    this.manager.updateSetting('iconStyle', GenomeToolbar.normalizeIconStyle({ preset: preset.id, bannerLogo }));
     this.apply();
     return true;
   }
@@ -598,6 +652,7 @@ class GenomeToolbar {
     const current = this.iconStyle;
     const next = GenomeToolbar.normalizeIconStyle({
       family: current.preset || current.family,
+      bannerLogo: patch.bannerLogo ?? current.bannerLogo,
       stroke: patch.stroke ?? current.stroke,
       duotone: patch.duotone ?? current.duotone,
       variants: { ...current.variants, ...(patch.variants || {}) },
@@ -635,6 +690,10 @@ class GenomeToolbar {
   applyIconStyle(publish) {
     const resolved = this.iconStyle;
     if (publish) window.AppIcons?.publish(resolved);
+    document.getElementById('bannerLogo')?.classList.toggle('app-logo-original', resolved.bannerLogo === 'original');
+    this.logoButtons.forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.bannerLogo === resolved.bannerLogo));
+    });
     const setSvgMarkup = (buttonId, inner) => {
       const svg = document.querySelector(`#${buttonId} > svg.genome-toolbar-icon`);
       if (svg && inner) {
@@ -648,8 +707,9 @@ class GenomeToolbar {
       if (Array.isArray(def.targets)) {
         for (const id of def.targets) setSvgMarkup(id, variant.svg);
       } else {
-        for (const id of def.targets.start || []) setSvgMarkup(id, variant.start);
-        for (const id of def.targets.end || []) setSvgMarkup(id, variant.end);
+        for (const [part, ids] of Object.entries(def.targets)) {
+          for (const id of ids) setSvgMarkup(id, variant[part]);
+        }
       }
     }
   }
@@ -704,6 +764,7 @@ class GenomeToolbar {
       card.setAttribute('aria-pressed', String(iconStyle.preset === preset.id));
 
       const previewStrip = [
+        GenomeToolbar.ICON_VARIANTS.layouts.options[preset.variants.layouts].genesRight,
         GenomeToolbar.ICON_VARIANTS.navEnds.options[preset.variants.navEnds].start,
         GenomeToolbar.ICON_VARIANTS.resetZoom.options[preset.variants.resetZoom].svg,
         GenomeToolbar.ICON_VARIANTS.tracks.options[preset.variants.tracks].svg,
@@ -787,7 +848,7 @@ class GenomeToolbar {
 
     const summary = document.createElement('summary');
     summary.className = 'toolbar-icon-variants-summary';
-    summary.textContent = t('iconVariantsToggle', 'Customize toolbar icons (11)');
+    summary.textContent = t('iconVariantsToggle', 'Customize toolbar icons (12)');
     disclosure.append(summary);
 
     const variantGrid = document.createElement('div');
@@ -815,7 +876,11 @@ class GenomeToolbar {
 
         const glyphs = document.createElement('span');
         glyphs.className = 'toolbar-icon-variant-glyphs';
-        glyphs.innerHTML = opt.svg ? svg(opt.svg) : `${svg(opt.start)}${svg(opt.end)}`;
+        glyphs.innerHTML = opt.svg
+          ? svg(opt.svg)
+          : Object.keys(def.targets)
+              .map(part => svg(opt[part]))
+              .join('');
 
         const caption = document.createElement('span');
         caption.className = 'toolbar-icon-variant-label';

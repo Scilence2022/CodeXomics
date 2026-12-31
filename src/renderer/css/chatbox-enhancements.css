@@ -1838,6 +1838,7 @@
 }
 
 #llmChatPanel .chat-pasted-text-icon {
+  font-size: 18px;
   width: 34px;
   height: 34px;
   border-radius: 10px;

@@ -1152,7 +1152,7 @@ class NavigationManager {
     indicator.innerHTML = `
       <div class="wzi-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+             stroke-linecap="round" stroke-linejoin="round">
           <circle cx="10.5" cy="10.5" r="6.5"></circle>
           <path d="M15.5 15.5L20 20"></path>
           <path class="wzi-icon-sign" d="M7.5 10.5h6M10.5 7.5v6"></path>

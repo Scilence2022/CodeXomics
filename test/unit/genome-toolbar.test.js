@@ -11,7 +11,9 @@ const find = selector => document.querySelector(selector);
 let manager;
 beforeEach(() => {
   document.body.innerHTML = [
+    'bannerLogo',
     'genomeToolbar',
+    'plasmidLegendPrimers',
     'icons-tab',
     'toolbar-tab',
     'advancedSearchBtn',
@@ -113,6 +115,7 @@ describe('Genome toolbar', () => {
 
   it('defaults to the Apple SF Soft Duotone preset and switches presets, stroke, fill, and individual icon variants live', () => {
     expect(manager.toolbar.iconStyle).toEqual({
+      bannerLogo: 'original',
       preset: 'sf',
       stroke: 1.6,
       duotone: 0.12,
@@ -128,6 +131,7 @@ describe('Genome toolbar', () => {
     expect(find('[data-icon-preset="bio"]').getAttribute('aria-pressed')).toBe('true');
     expect(find('#plasmidModeBtn > svg').innerHTML).toContain('M10 2.8v3.2');
     expect(find('#primerTrackBtn > svg').innerHTML).toBe(find('#togglePrimerSequenceBtn > svg').innerHTML);
+    expect(find('#primerTrackBtn > svg').innerHTML).toBe(find('#plasmidLegendPrimers > svg').innerHTML);
     expect(find('#resetZoomBtn > svg').innerHTML).toBe(find('#plasmidMapReset > svg').innerHTML);
     expect(find('[data-key="tracks"] label > svg').isEqualNode(find('#toggleTracks > svg'))).toBe(true);
 
@@ -156,6 +160,75 @@ describe('Genome toolbar', () => {
     expect(document.documentElement.style.getPropertyValue('--app-icon-stroke')).toBe('1.6');
     expect(document.documentElement.style.getPropertyValue('--app-icon-duotone')).toBe('0.12');
     expect(find('#plasmidModeBtn > svg').innerHTML).toContain('icon-arc-emphasis');
+  });
+
+  it('keeps the original banner mark until the user opts in, independently of presets', () => {
+    const logo = find('#bannerLogo');
+    expect(logo.classList.contains('app-logo-original')).toBe(true);
+    expect(find('[data-banner-logo="original"]').getAttribute('aria-pressed')).toBe('true');
+    find('[data-icon-preset="linear"]').click();
+    expect(logo.classList.contains('app-logo-original')).toBe(true);
+    find('[data-banner-logo="match"]').click();
+    expect(logo.classList.contains('app-logo-original')).toBe(false);
+    find('[data-icon-preset="bio"]').click();
+    find('[data-icon-stroke="1.25"]').click();
+    expect(manager.settings.iconStyle.bannerLogo).toBe('match');
+    expect(find('[data-banner-logo="match"]').getAttribute('aria-pressed')).toBe('true');
+    find('[data-banner-logo="original"]').click();
+    expect(manager.toolbar.iconStyle.stroke).toBe(1.25);
+    expect(logo.classList.contains('app-logo-original')).toBe(true);
+    expect(window.GenomeToolbar.normalizeIconStyle({ bannerLogo: 'invalid' }).bannerLogo).toBe('original');
+  });
+
+  it('styles all four view layouts and mirrors each one in the icon editor', () => {
+    const controls = [...document.querySelectorAll('#viewerLayouts button')];
+    expect(controls).toHaveLength(4);
+    for (const variant of ['V2', 'V3', 'V1']) {
+      const selector = `[data-icon-group="layouts"][data-icon-variant="${variant}"]`;
+      find(selector).click();
+      const previews = find(selector).querySelectorAll('svg');
+      expect(previews).toHaveLength(4);
+      controls.forEach((button, i) => {
+        const icon = button.querySelector('svg.genome-toolbar-icon');
+        expect(icon.querySelector('.icon-duo')).toBeTruthy();
+        expect(icon.innerHTML).toBe(previews[i].innerHTML);
+        expect(icon.hasAttribute('stroke-width')).toBe(false);
+        expect(icon.querySelector('[fill="currentColor"]')).toBeNull();
+      });
+    }
+    find('[data-icon-preset="linear"]').click();
+    expect(manager.toolbar.iconStyle.variants.layouts).toBe('V2');
+  });
+
+  it('covers built-in icon names including citation toolbar buttons', () => {
+    const names = new Set(Object.keys(window.appIconPaths).join(' ').split(' '));
+    const modifiers = new Set(['solid', 'regular', 'spin', 'flip-horizontal', 'primary-color', 'secondary-color']);
+    const missing = new Set();
+    for (const file of fs.readdirSync('src', { recursive: true })) {
+      if (!/\.(html|js)$/.test(file) || file.endsWith('.min.js') || /(^|[\\/])vendor[\\/]/.test(file)) continue;
+      const source = fs.readFileSync('src/' + file, 'utf8');
+      for (const [, name] of source.matchAll(/\bfa-([a-z0-9-]+)/g)) {
+        if (!names.has(name) && !modifiers.has(name) && name !== 'github' && !name.endsWith('-')) missing.add(name);
+      }
+      if (file.endsWith('CitationToolbar.js')) {
+        for (const [, name] of source.matchAll(/button\('[^']+', '([^']+)'/g)) {
+          if (!names.has(name)) missing.add(name);
+        }
+      }
+    }
+    expect([...missing]).toEqual([]);
+  });
+
+  it('provides masks for CSS-only controls and covers every main window button SVG', () => {
+    const masks = document.querySelector('#app-icon-styles').textContent;
+    for (const file of ['forms.css', 'themes/professional.css', 'legacy/04-chatbox.css']) {
+      const css = fs.readFileSync('src/renderer/css/' + file, 'utf8');
+      for (const [, variable] of css.matchAll(/var\((--app-icon-[a-z-]+)\)/g)) {
+        expect(masks).toContain(variable + ':url(');
+      }
+    }
+    const unstyled = page.querySelectorAll('button svg:not(.genome-toolbar-icon, .sequence-toolbar-icon)');
+    expect([...unstyled]).toEqual([]);
   });
 
   it('keeps style controls separate and migrates old preferences on layout reset', () => {
@@ -210,6 +283,7 @@ describe('Genome toolbar', () => {
     };
     manager.toolbar.apply();
     expect(manager.toolbar.iconStyle).toEqual({
+      bannerLogo: 'original',
       preset: null,
       stroke: 1.6,
       duotone: 0.12,

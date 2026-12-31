@@ -80,7 +80,7 @@ class SettingsCenter {
       label: 'Icons',
       icon: 'fa-shapes',
       description: 'Customize icons across the app. Changes are saved automatically.',
-      keywords: ['icon style', 'duotone', 'stroke', 'line weight', 'fill', '图标', '图标风格', '双色', '线宽', '填充'],
+      keywords: ['icon style', 'banner logo', '标志', '徽标', '布局图标', 'duotone', 'stroke', 'line weight', 'fill', '图标', '图标风格', '双色', '线宽', '填充'],
     },
     {
       id: 'general.toolbar',
