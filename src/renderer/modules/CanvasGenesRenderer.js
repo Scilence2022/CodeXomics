@@ -375,14 +375,18 @@ class CanvasGenesRenderer {
       displayText = '...';
     }
 
-    this.ctx.font = `500 ${fontSize}px ${this.settings.fontFamily || 'Arial, sans-serif'}`;
-    this.ctx.fillStyle = this.settings.geneNameColor || '#333333';
-    this.ctx.textAlign = 'center';
-    this.ctx.textBaseline = 'middle';
-
     const isPromoter = CanvasGenesRenderer.geneShapes.type(gene) === 'promoter';
     const isReverse = CanvasGenesRenderer.geneShapes.strand(gene.strand) === -1;
     const textY = isPromoter ? height * (isReverse ? 0.62 : 0.38) : height / 2;
+    const isDarkCanvas = typeof document !== 'undefined' && document.documentElement?.dataset?.dataCanvas === 'dark';
+
+    this.ctx.font = `500 ${fontSize}px ${this.settings.fontFamily || 'Arial, sans-serif'}`;
+    this.ctx.fillStyle =
+      isPromoter && isDarkCanvas
+        ? document.documentElement?.style?.getPropertyValue('--canvas-text')?.trim() || '#f2f3f5'
+        : this.settings.geneNameColor || '#333333';
+    this.ctx.textAlign = 'center';
+    this.ctx.textBaseline = 'middle';
 
     // Save state to prevent stretching/scaling effects on text if we were using transforms
     // But here we are drawing effectively 1:1 pixel mapping, so standard text drawing is fine

@@ -20,8 +20,10 @@ class SequenceTrackRenderer {
       event.preventDefault();
       event.stopPropagation();
       const cells = subsequence.length;
-      const position = (viewport.start + Math.max(0, Math.min(cells - 1,
-        Math.floor((event.clientX - bounds.left) * cells / bounds.width)))) % sequence.length;
+      const position =
+        (viewport.start +
+          Math.max(0, Math.min(cells - 1, Math.floor(((event.clientX - bounds.left) * cells) / bounds.width)))) %
+        sequence.length;
       const focus = () => {
         browser.uiManager?.showPanel?.('sequenceDisplaySection');
         browser.sequenceUtils?.setCursorPosition?.(position);
@@ -998,19 +1000,21 @@ class SequenceTrackRenderer {
     const gcContent = trackRenderer.calculateGCContent(sequence);
     const length = sequence.length;
 
+    summaryDiv.className = 'sequence-summary-badge';
     summaryDiv.style.cssText = `
             position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            background: rgba(255,255,255,0.9);
+            background: color-mix(in srgb, var(--canvas-surface, #ffffff) 92%, transparent);
+            border: 1px solid var(--canvas-border, transparent);
             padding: 2px 8px;
             border-radius: 4px;
             font-size: 10px;
             font-weight: 600;
-            color: #495057;
+            color: var(--canvas-text, #495057);
             text-align: center;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.12);
         `;
     summaryDiv.textContent = `${length.toLocaleString()} bp | GC: ${gcContent.toFixed(1)}%`;
 

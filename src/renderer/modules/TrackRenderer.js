@@ -227,12 +227,12 @@ class TrackRenderer {
                 margin-left: 15px;
                 gap: 5px;
                 font-size: 12px;
-                color: #666;
+                color: var(--text-secondary, #666);
             `;
 
       const samplingLabel = document.createElement('span');
       samplingLabel.textContent = 'Sample:';
-      samplingLabel.style.cssText = 'font-size: 11px; color: #888;';
+      samplingLabel.style.cssText = 'font-size: 11px; color: var(--text-muted, #888);';
 
       const samplingInput = document.createElement('select');
       samplingInput.className = 'track-sampling-input';
@@ -244,10 +244,11 @@ class TrackRenderer {
                 width: 60px;
                 height: 20px;
                 padding: 1px 2px;
-                border: 1px solid #ddd;
+                border: 1px solid var(--border-color, #ddd);
                 border-radius: 3px;
                 font-size: 11px;
-                background: white;
+                background: var(--bg-primary, white);
+                color: var(--text-primary, #333);
                 cursor: pointer;
             `;
 
@@ -337,7 +338,10 @@ class TrackRenderer {
         palette.className = 'track-btn track-plugin-palette';
         palette.innerHTML = '<i class="fas fa-palette" aria-hidden="true"></i>';
         this.setTrackControlHint(palette, 'Annotation colors for this view');
-        palette.onclick = event => {event.stopPropagation(); presets.open();};
+        palette.onclick = event => {
+          event.stopPropagation();
+          presets.open();
+        };
         buttonsContainer.appendChild(palette);
       }
       // Add layout mode toggle button

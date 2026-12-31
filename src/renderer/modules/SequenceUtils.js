@@ -366,9 +366,7 @@ class SequenceUtils {
     // End-of-sequence append cursor (position === sequenceLength).
     const sequenceLength = this.getSequenceLength();
     if (sequenceLength > 0 && this.cursor.position === sequenceLength) {
-      const lastBase = sequenceContent.querySelector(
-        `.sequence-bases span[data-position="${sequenceLength - 1}"]`
-      );
+      const lastBase = sequenceContent.querySelector(`.sequence-bases span[data-position="${sequenceLength - 1}"]`);
       if (lastBase && lastBase.parentElement) {
         lastBase.parentElement.appendChild(cursorElement);
         this.cursor.element = cursorElement;
@@ -2910,9 +2908,7 @@ class SequenceUtils {
           charWidth,
           lineLength,
           strandLabelWidth: this.strandLabelWidth,
-          color: '#065f46',
-          background: aa => this.getAminoAcidBackground(aa),
-          borderColor: '#86efac',
+          markerClass: aa => `aa-cat-${this.getAminoAcidCategory(aa)}`,
         });
       })
       .filter(Boolean);
@@ -3157,7 +3153,7 @@ class SequenceUtils {
     const { primer, name, start, end, visibleStart, startIndex, visibleLength, isReverse, is5PrimeEnd, is3PrimeEnd } =
       segment;
     const accentColor = primer.color || (isReverse ? '#0d9488' : '#7c3aed');
-    const accentTextColor = `color-mix(in srgb, ${accentColor} 60%, #0f172a)`;
+    const accentTextColor = `color-mix(in srgb, ${accentColor} 65%, var(--canvas-text, #0f172a))`;
     const isFivePrimePhosphate = primer.fivePrimePhosphate === true;
     const title = `${name} primer ${primer.start}-${primer.end} (${isReverse ? '-' : '+'})${isFivePrimePhosphate ? " · 5' phosphorylated" : ''}`;
     const selectDataset = {
@@ -3358,6 +3354,7 @@ class SequenceUtils {
     color,
     background,
     borderColor,
+    markerClass,
   }) {
     const row = document.createElement('div');
     row.className = `sequence-aligned-row ${className}`;
@@ -3378,14 +3375,17 @@ class SequenceUtils {
 
     marks.forEach(mark => {
       const marker = document.createElement('span');
-      marker.className = 'sequence-aligned-marker';
+      const extraClass = typeof markerClass === 'function' ? markerClass(mark.text) : markerClass;
+      marker.className = extraClass ? `sequence-aligned-marker ${extraClass}` : 'sequence-aligned-marker';
       marker.textContent = mark.text;
       marker.title = mark.title;
       marker.style.left = `${mark.index * charWidth}px`;
       marker.style.width = `${Math.max(1, charWidth)}px`;
-      marker.style.color = color;
-      marker.style.background = typeof background === 'function' ? background(mark.text) : background;
-      marker.style.borderColor = borderColor;
+      if (color) marker.style.color = color;
+      if (background) {
+        marker.style.background = typeof background === 'function' ? background(mark.text) : background;
+      }
+      if (borderColor) marker.style.borderColor = borderColor;
       // Codon <-> residue hover association metadata (used by initializeSequenceSelection)
       if (mark.codonPositions) marker.dataset.codonPositions = mark.codonPositions.join(' ');
       if (mark.aa) marker.dataset.aa = mark.aa;
@@ -3439,6 +3439,33 @@ class SequenceUtils {
   truncateLabel(label, maxLength) {
     const text = String(label || '');
     return text.length > maxLength ? `${text.substring(0, maxLength - 1)}.` : text;
+  }
+
+  getAminoAcidCategory(aminoAcid) {
+    const categories = {
+      A: 'hydrophobic',
+      V: 'hydrophobic',
+      L: 'hydrophobic',
+      I: 'hydrophobic',
+      M: 'hydrophobic',
+      F: 'hydrophobic',
+      W: 'hydrophobic',
+      P: 'hydrophobic',
+      S: 'polar',
+      T: 'polar',
+      Y: 'polar',
+      N: 'polar',
+      Q: 'polar',
+      C: 'polar',
+      K: 'basic',
+      R: 'basic',
+      H: 'basic',
+      D: 'acidic',
+      E: 'acidic',
+      G: 'glycine',
+      '*': 'stop',
+    };
+    return categories[aminoAcid] || 'glycine';
   }
 
   getAminoAcidBackground(aminoAcid) {
