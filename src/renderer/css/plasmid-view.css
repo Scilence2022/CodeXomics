@@ -1220,12 +1220,7 @@ svg.plasmid-legend-icon {
 }
 
 .plasmid-legend-icon.is-primer {
-  fill: none;
   color: var(--plasmid-primer);
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .plasmid-legend-icon.is-enzyme {

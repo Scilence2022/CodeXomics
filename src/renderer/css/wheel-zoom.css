@@ -54,6 +54,15 @@
   border: 1px solid color-mix(in srgb, var(--wzi-accent) 30%, transparent);
 }
 
+.wzi-icon svg {
+  stroke-width: calc(var(--app-icon-stroke, 1.6) * 1.2);
+}
+
+.wzi-icon circle {
+  fill: currentColor;
+  fill-opacity: var(--app-icon-duotone, 0.12);
+}
+
 .wheel-zoom-indicator .wzi-body {
   flex: 1;
   min-width: 0;

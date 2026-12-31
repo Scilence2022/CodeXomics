@@ -201,9 +201,11 @@
 }
 
 .style-preset-card.active::after {
-  content: '\f00c';
-  font-family: 'Font Awesome 6 Free';
-  font-weight: 900;
+  content: '';
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  mask: var(--app-icon-check) center/contain no-repeat;
   position: absolute;
   top: 8px;
   right: 12px;

@@ -287,16 +287,9 @@
   --border-subtle: color-mix(in srgb, var(--text-primary) 13%, transparent);
 }
 
-/* The header uses stroked symbols at a consistent optical size. */
-.header-symbol {
+.header .header-symbol {
   flex: none;
-  width: var(--icon-size-svg-md);
-  height: var(--icon-size-svg-md);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  font-size: var(--icon-size-svg-md);
   pointer-events: none;
 }
 

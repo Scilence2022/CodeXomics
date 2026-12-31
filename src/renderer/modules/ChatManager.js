@@ -5381,12 +5381,7 @@ class ChatManager {
     const iconWrap = document.createElement('span');
     iconWrap.className = 'chat-pasted-text-icon';
     iconWrap.setAttribute('aria-hidden', 'true');
-    iconWrap.innerHTML =
-      '<svg width="18" height="18" viewBox="0 0 20 20" fill="none">' +
-      '<path d="M5.5 2.5h5.25L15.5 7.25V16a1.5 1.5 0 0 1-1.5 1.5h-8.5A1.5 1.5 0 0 1 4 16V4a1.5 1.5 0 0 1 1.5-1.5Z" fill="currentColor" fill-opacity="0.32"/>' +
-      '<path d="M10.75 2.5V6a1.25 1.25 0 0 0 1.25 1.25h3.5L10.75 2.5Z" fill="currentColor" fill-opacity="0.58"/>' +
-      '<path d="M7 10.75h6M7 13.5h4.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
-      '</svg>';
+    iconWrap.innerHTML = '<i class="fas fa-file-lines"></i>';
 
     const meta = document.createElement('div');
     meta.className = 'chat-pasted-text-meta';
@@ -5406,10 +5401,7 @@ class ChatManager {
     downloadBtn.className = 'chat-pasted-text-action chat-pasted-text-download';
     downloadBtn.title = copyText('Download pasted text');
     downloadBtn.setAttribute('aria-label', copyText('Download pasted text'));
-    downloadBtn.innerHTML =
-      '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
-      '<path d="M10 3.25v9.25m0 0-3.25-3.25M10 12.5l3.25-3.25M3.75 13.75v1.5A1.5 1.5 0 0 0 5.25 16.75h9.5a1.5 1.5 0 0 0 1.5-1.5v-1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '</svg>';
+    downloadBtn.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i>';
     downloadBtn.addEventListener('click', e => {
       e.stopPropagation();
       this.downloadPastedTextAttachment(att);

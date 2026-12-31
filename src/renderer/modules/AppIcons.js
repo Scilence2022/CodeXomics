@@ -6,6 +6,21 @@
   sheet.id = 'app-icon-styles';
   document.head.append(sheet);
   const icons = Object.entries(window.appIconPaths);
+  // CSS-only controls (form backgrounds and settings indicators) use the same SVGs.
+  const cssIcons = new Set([
+    'search',
+    'chevron-down',
+    'check',
+    'robot',
+    'rocket',
+    'server',
+    'brain',
+    'microchip',
+    'route',
+    'wand-magic-sparkles',
+    'atom',
+    'sliders',
+  ]);
   const alternatives = {
     linear: { cog: 'settings-2', 'layer-group': 'layers-2' },
     bio: { robot: 'bot-message-square', flask: 'flask-round', 'book-open': 'book-open-text' },
@@ -20,7 +35,7 @@
 
   function svg(body, stroke, duotone) {
     // The toolbar uses a 20-unit grid, Lucide uses 24.
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="black" stroke-width="${stroke * 1.2}" stroke-linecap="round" stroke-linejoin="round" fill="black" fill-opacity="${duotone}">${body}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="#6b7280" stroke-width="${stroke * 1.2}" stroke-linecap="round" stroke-linejoin="round" fill="#6b7280" fill-opacity="${duotone}">${body}</svg>`;
   }
 
   function apply(style = {}) {
@@ -32,14 +47,23 @@
     lastStyle = key;
     document.documentElement.style.setProperty('--app-icon-stroke', String(stroke));
     document.documentElement.style.setProperty('--app-icon-duotone', String(duotone));
-    sheet.textContent = icons
+    const variables = [];
+    const rules = icons
       .map(([names, body]) => {
-        const selectors = names.split(' ').map(name => `:is(.fas,.far,.fa,.fa-solid,.fa-regular).fa-${name}::before`);
+        const aliases = names.split(' ');
+        const selectors = aliases.map(
+          name => `:is(.fas,.far,.fa,.fa-solid,.fa-regular):not(.app-logo-original).fa-${name}::before`
+        );
         const mask = encodeURIComponent(svg(paths(names, body, family), stroke, duotone));
+        const url = `url("data:image/svg+xml,${mask}")`;
+        for (const name of aliases) {
+          if (cssIcons.has(name)) variables.push(`--app-icon-${name}:${url}`);
+        }
         return `${selectors.join(',')} {content:"";display:inline-block;width:1em;height:1em;vertical-align:-.125em;
-        background-color:currentColor;mask:url("data:image/svg+xml,${mask}") center/contain no-repeat}`;
+        background-color:currentColor;mask:${url} center/contain no-repeat}`;
       })
       .join('\n');
+    sheet.textContent = `:root{${variables.join(';')}}\n${rules}`;
   }
 
   function publish(style) {
