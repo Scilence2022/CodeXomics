@@ -455,20 +455,6 @@
   color: var(--primary-color) !important;
 }
 
-/* ===== TOOLBAR TOGGLE CHAT BUTTON ===== */
-[data-ui-style='professional'] .toolbar-section #toggleChatBtn {
-  background: var(--btn-gradient) !important;
-}
-
-[data-ui-style='professional'] .toolbar-section #toggleChatBtn:hover {
-  background: var(--btn-gradient-hover) !important;
-  box-shadow: 0 4px 12px rgba(13, 115, 119, 0.3) !important;
-}
-
-[data-ui-style='professional'] .toolbar-section #toggleChatBtn.ai-processing {
-  border-color: rgba(13, 115, 119, 0.4) !important;
-}
-
 /* ===== CHAT HEADER (in styles.css) ===== */
 [data-ui-style='professional'] .chat-header {
   background: var(--modal-header-gradient) !important;

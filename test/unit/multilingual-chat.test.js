@@ -333,7 +333,6 @@ describe('multilingual input and provider plumbing', () => {
     document.body.append(input, button);
     const manager = Object.create(ChatManager.prototype);
     Object.assign(manager, {
-      addChatToggleButton: vi.fn(),
       _chatMoreMenuDismissBound: true,
       sendMessage: vi.fn(),
       browseHistoryUp: vi.fn(),

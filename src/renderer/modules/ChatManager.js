@@ -249,7 +249,7 @@ class ChatManager {
     // Legacy MCP connection check (kept for backward compatibility)
     this.checkAndSetupMCPConnection();
     if (embedded) {
-      this.addChatToggleButton();
+      chatModules.ChatPanelLayout.autoOpenWorkspaceChat(this);
       this.chatHistoryReady = Promise.all([this.configManager.waitForInit(), this.chatSettingsReady])
         .then(() => this.loadAgentSystemSettings());
       return;
@@ -4578,9 +4578,6 @@ class ChatManager {
   }
 
   setupEventListeners() {
-    // Chat toggle button in toolbar
-    this.addChatToggleButton();
-
     // Chat input handling
     const chatInput = document.getElementById('chatInput');
     const sendBtn = document.getElementById('sendChatBtn');
@@ -4851,10 +4848,6 @@ class ChatManager {
         }
       });
     }
-  }
-
-  addChatToggleButton() {
-    return chatModules.ChatPanelLayout.addChatToggleButton(this);
   }
 
   toggleChatVisibility() {
@@ -14012,7 +14005,6 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     const sendBtn = document.getElementById('sendChatBtn');
     const abortBtn = document.getElementById('abortChatBtn');
     const chatInput = document.getElementById('chatInput');
-    const toggleChatBtn = document.getElementById('toggleChatBtn');
 
     if (this.conversationState.isProcessing) {
       // Conversation in progress - disable send button, show abort button
@@ -14028,9 +14020,6 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         chatInput.disabled = true;
         chatInput.placeholder = 'Conversation in progress, please wait...';
       }
-      if (toggleChatBtn) {
-        toggleChatBtn.classList.add('ai-processing');
-      }
     } else {
       // Conversation ended - restore normal state
       if (sendBtn) {
@@ -14043,9 +14032,6 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       if (chatInput) {
         chatInput.disabled = false;
         chatInput.placeholder = 'Ask me anything about your genome data...';
-      }
-      if (toggleChatBtn) {
-        toggleChatBtn.classList.remove('ai-processing');
       }
     }
     this.updateSendButtonState();

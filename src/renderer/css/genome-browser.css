@@ -557,10 +557,6 @@
   min-width: var(--icon-btn-size-md);
 }
 
-#genomeToolbar .chat-toggle-section:not(:nth-last-child(2)) {
-  margin-left: 0;
-}
-
 #viewerLayouts {
   display: flex;
   gap: 2px;
@@ -586,10 +582,6 @@
 
 #genomeToolbar .toolbar-customize {
   margin-inline-start: auto;
-}
-
-#genomeToolbar .chat-toggle-section:not([hidden]) + .toolbar-customize {
-  margin-inline-start: 0;
 }
 
 /* Sequence editing mode segmented control and Undo/Redo in the genome toolbar */

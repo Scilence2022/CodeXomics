@@ -763,48 +763,6 @@
   cursor: move;
 }
 
-.toolbar-section #toggleChatBtn {
-  position: relative;
-  top: 0;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border: none;
-}
-
-.toolbar-section #toggleChatBtn:hover {
-  background: linear-gradient(135deg, #5a67d8 0%, #6b46c1 100%);
-  /* Keep the fixed tooltip positioned against the viewport. */
-  transform: none;
-  top: -1px;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-}
-
-.toolbar-section #toggleChatBtn i {
-  animation: robotBlink 3s ease-in-out infinite;
-}
-
-@keyframes robotBlink {
-  0%,
-  95%,
-  100% {
-    transform: scale(1);
-  }
-
-  97.5% {
-    transform: scale(0.9);
-  }
-}
-
-/* When AI is processing, override the default robotBlink and button colors */
-.toolbar-section #toggleChatBtn.ai-processing {
-  background: transparent;
-  border: 1px solid rgba(102, 126, 234, 0.4);
-}
-
-.toolbar-section #toggleChatBtn.ai-processing i {
-  animation: ai-color-breathe 2.5s infinite ease-in-out;
-}
-
 .llm-config-modal {
   max-width: 800px;
   width: 95%;

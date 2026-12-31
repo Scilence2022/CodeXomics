@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unified Workspace Chat & Isolated Genome Tool Execution**: Unified all user conversations in Workspace Chat (`WorkspaceChatHost`, `WorkspaceConversation`), retired floating genome chat panels, defaulted Workspace AI to the most recently worked project on startup, gave each live genome tab its own `GenomeToolExecutor`, enforced multi-genome `windowId` targeting with confirmation dialogs, and opened external tools in workspace readers.
 - **Project Manager Header Cleanup**: Removed the redundant Project Manager stats strip and Chats header button.
 
+- **Genome Toolbar Cleanup**: Removed the ChatBox toggle button from the genome toolbar and its ChatBox control entry from toolbar customization. Workspace Chat stays reachable from the workspace action bar (with the <kbd>⌘/Ctrl</kbd>+<kbd>B</kbd> shortcut), the `toggle_chatbox` tool, and benchmark/workflow automation.
+
 - Add Projects & Storage settings: persistent future-project defaults and interactive import mode; move existing workspace storage diagnostics and cache controls, distinguish configuration export from data backup.
 
 - Simplify the Options menu to Settings and five direct links to the Model Providers, ChatBox, Agents, Skills and MCP Servers pages. General settings remain in the full Settings window; platform-specific Settings shortcuts and existing settings entry points are retained.
