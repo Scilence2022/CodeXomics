@@ -4103,6 +4103,17 @@
             <button class="tab-button active" data-provider="openai">OpenAI</button>
             <button class="tab-button" data-provider="google">Google</button>
             <button class="tab-button" data-provider="deepseek">DeepSeek</button>
+            <button class="tab-button" data-provider="moonshot">Moonshot (Kimi)</button>
+            <button class="tab-button" data-provider="glm">GLM (Zhipu)</button>
+            <button class="tab-button" data-provider="qwen">Qwen (DashScope)</button>
+            <button class="tab-button" data-provider="xai">xAI (Grok)</button>
+            <button class="tab-button" data-provider="mistral">Mistral</button>
+            <button class="tab-button" data-provider="groq">Groq</button>
+            <button class="tab-button" data-provider="together">Together AI</button>
+            <button class="tab-button" data-provider="doubao">Doubao (Ark)</button>
+            <button class="tab-button" data-provider="fireworks">Fireworks AI</button>
+            <button class="tab-button" data-provider="perplexity">Perplexity</button>
+            <button class="tab-button" data-provider="nvidia">NVIDIA NIM</button>
             <button class="tab-button" data-provider="siliconflow">SiliconFlow</button>
             <button class="tab-button" data-provider="openrouter">OpenRouter</button>
             <button class="tab-button" data-provider="minimax">MiniMax (Global)</button>
@@ -4996,6 +5007,1029 @@
               </div>
             </div>
 
+            <!-- Moonshot (Kimi) Configuration -->
+            <div id="moonshot-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="moonshotEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="moonshotApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="moonshotApiKey" placeholder="sk-..." class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteMoonshotApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from
+                  <a href="https://platform.moonshot.cn/console/api-keys" target="_blank">Moonshot Platform</a></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="moonshotBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="moonshotBaseUrl"
+                  placeholder="https://api.moonshot.cn/v1"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="moonshotModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="moonshotModel" class="select input-full">
+                    <option value="kimi-k2.5" selected>Kimi K2.5 (Flagship / Multimodal)</option>
+                    <option value="kimi-k2-thinking">Kimi K2 Thinking (Reasoning)</option>
+                    <option value="kimi-k2-0905-preview">Kimi K2 0905 (Preview)</option>
+                    <option value="kimi-k2-turbo-preview">Kimi K2 Turbo (Fast)</option>
+                    <option value="moonshot-v1-128k">Moonshot v1 128K</option>
+                    <option value="moonshot-v1-32k">Moonshot v1 32K</option>
+                    <option value="moonshot-v1-8k">Moonshot v1 8K</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshMoonshotModelsBtn"
+                    title="Refresh the model list from Moonshot"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="moonshotModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="moonshotModelOtherGroup" style="display: none">
+                <label for="moonshotModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="moonshotModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="moonshotEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveMoonshotProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- GLM (Zhipu) Configuration -->
+            <div id="glm-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="glmEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="glmApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="glmApiKey" placeholder="Enter API key" class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteGlmApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from
+                  <a href="https://open.bigmodel.cn/usercenter/apikeys" target="_blank">Zhipu AI Open Platform</a></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="glmBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="glmBaseUrl"
+                  placeholder="https://open.bigmodel.cn/api/paas/v4"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="glmModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="glmModel" class="select input-full">
+                    <option value="glm-5">GLM-5 (Flagship)</option>
+                    <option value="glm-4.7">GLM-4.7 (Latest)</option>
+                    <option value="glm-4.6" selected>GLM-4.6 (Balanced)</option>
+                    <option value="glm-4.5">GLM-4.5</option>
+                    <option value="glm-4.5-air">GLM-4.5-Air (Fast)</option>
+                    <option value="glm-4.5v">GLM-4.5V (Vision)</option>
+                    <option value="glm-4-plus">GLM-4-Plus</option>
+                    <option value="glm-4-flash">GLM-4-Flash (Fast)</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshGlmModelsBtn"
+                    title="Refresh the model list from GLM"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="glmModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="glmModelOtherGroup" style="display: none">
+                <label for="glmModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="glmModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="glmEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveGlmProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- Qwen (DashScope) Configuration -->
+            <div id="qwen-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="qwenEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="qwenApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="qwenApiKey" placeholder="sk-..." class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteQwenApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from
+                  <a href="https://dashscope.console.aliyun.com/apiKey" target="_blank"
+                    >Alibaba Cloud DashScope</a
+                  ></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="qwenBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="qwenBaseUrl"
+                  placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="qwenModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="qwenModel" class="select input-full">
+                    <option value="qwen3.5-plus" selected>Qwen3.5-Plus (Flagship)</option>
+                    <option value="qwen3-max">Qwen3-Max</option>
+                    <option value="qwen-plus">Qwen-Plus (Balanced)</option>
+                    <option value="qwen-max">Qwen-Max</option>
+                    <option value="qwen-turbo">Qwen-Turbo (Fast)</option>
+                    <option value="qwen3-coder-plus">Qwen3-Coder-Plus (Code)</option>
+                    <option value="qwq-plus">QwQ-Plus (Reasoning)</option>
+                    <option value="qwen-vl-max">Qwen-VL-Max (Vision)</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshQwenModelsBtn"
+                    title="Refresh the model list from Qwen"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="qwenModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="qwenModelOtherGroup" style="display: none">
+                <label for="qwenModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="qwenModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="qwenEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveQwenProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- xAI (Grok) Configuration -->
+            <div id="xai-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="xaiEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="xaiApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="xaiApiKey" placeholder="xai-..." class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteXaiApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from <a href="https://console.x.ai/" target="_blank">xAI Console</a></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="xaiBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input type="text" id="xaiBaseUrl" placeholder="https://api.x.ai/v1" class="input-full" />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="xaiModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="xaiModel" class="select input-full">
+                    <option value="grok-4" selected>Grok 4 (Flagship)</option>
+                    <option value="grok-3">Grok 3</option>
+                    <option value="grok-3-mini">Grok 3 Mini (Fast)</option>
+                    <option value="grok-3-fast">Grok 3 Fast</option>
+                    <option value="grok-2-vision-1212">Grok 2 Vision</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshXaiModelsBtn"
+                    title="Refresh the model list from xAI"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="xaiModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="xaiModelOtherGroup" style="display: none">
+                <label for="xaiModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="xaiModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="xaiEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveXaiProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- Mistral Configuration -->
+            <div id="mistral-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="mistralEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="mistralApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="mistralApiKey" placeholder="Enter API key" class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteMistralApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from
+                  <a href="https://console.mistral.ai/api-keys" target="_blank">Mistral Console</a></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="mistralBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input type="text" id="mistralBaseUrl" placeholder="https://api.mistral.ai/v1" class="input-full" />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="mistralModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="mistralModel" class="select input-full">
+                    <option value="mistral-large-latest" selected>Mistral Large (Latest)</option>
+                    <option value="mistral-medium-latest">Mistral Medium (Latest)</option>
+                    <option value="mistral-small-latest">Mistral Small (Latest)</option>
+                    <option value="codestral-latest">Codestral (Code)</option>
+                    <option value="magistral-medium-latest">Magistral Medium (Reasoning)</option>
+                    <option value="pixtral-large-latest">Pixtral Large (Vision)</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshMistralModelsBtn"
+                    title="Refresh the model list from Mistral"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="mistralModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="mistralModelOtherGroup" style="display: none">
+                <label for="mistralModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="mistralModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="mistralEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveMistralProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- Groq Configuration -->
+            <div id="groq-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="groqEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="groqApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="groqApiKey" placeholder="gsk_..." class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteGroqApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from <a href="https://console.groq.com/keys" target="_blank">Groq Console</a></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="groqBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="groqBaseUrl"
+                  placeholder="https://api.groq.com/openai/v1"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="groqModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="groqModel" class="select input-full">
+                    <option value="llama-3.3-70b-versatile" selected>Llama 3.3 70B Versatile</option>
+                    <option value="meta-llama/llama-4-scout-17b-16e-instruct">Llama 4 Scout 17B</option>
+                    <option value="qwen/qwen3-32b">Qwen3 32B</option>
+                    <option value="deepseek-r1-distill-llama-70b">DeepSeek R1 Distill Llama 70B</option>
+                    <option value="openai/gpt-oss-120b">GPT-OSS 120B</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshGroqModelsBtn"
+                    title="Refresh the model list from Groq"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="groqModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="groqModelOtherGroup" style="display: none">
+                <label for="groqModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="groqModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="groqEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveGroqProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- Together AI Configuration -->
+            <div id="together-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="togetherEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="togetherApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="togetherApiKey" placeholder="Enter API key" class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteTogetherApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from
+                  <a href="https://api.together.xyz/settings/api-keys" target="_blank">Together AI Console</a></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="togetherBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="togetherBaseUrl"
+                  placeholder="https://api.together.xyz/v1"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="togetherModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="togetherModel" class="select input-full">
+                    <option value="meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8" selected>
+                      Llama 4 Maverick 17B
+                    </option>
+                    <option value="meta-llama/Llama-3.3-70B-Instruct-Turbo">Llama 3.3 70B Turbo</option>
+                    <option value="deepseek-ai/DeepSeek-R1">DeepSeek-R1</option>
+                    <option value="deepseek-ai/DeepSeek-V3">DeepSeek-V3</option>
+                    <option value="Qwen/Qwen3-235B-A22B-fp8-tput">Qwen3 235B A22B</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshTogetherModelsBtn"
+                    title="Refresh the model list from Together AI"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="togetherModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="togetherModelOtherGroup" style="display: none">
+                <label for="togetherModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="togetherModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="togetherEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveTogetherProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- Doubao (Ark) Configuration -->
+            <div id="doubao-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="doubaoEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="doubaoApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="doubaoApiKey" placeholder="Enter API key" class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteDoubaoApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from
+                  <a href="https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey" target="_blank"
+                    >Volcengine Ark</a
+                  ></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="doubaoBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="doubaoBaseUrl"
+                  placeholder="https://ark.cn-beijing.volces.com/api/v3"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="doubaoModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="doubaoModel" class="select input-full">
+                    <option value="doubao-seed-1-6-250615" selected>Doubao Seed 1.6 (Multimodal)</option>
+                    <option value="doubao-1-5-pro-32k-250115">Doubao 1.5 Pro 32K</option>
+                    <option value="doubao-1-5-pro-256k-250115">Doubao 1.5 Pro 256K</option>
+                    <option value="doubao-1-5-thinking-pro-250415">Doubao 1.5 Thinking Pro</option>
+                    <option value="doubao-1-5-vision-pro-32k-250115">Doubao 1.5 Vision Pro</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshDoubaoModelsBtn"
+                    title="Refresh the model list from Doubao"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="doubaoModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="doubaoModelOtherGroup" style="display: none">
+                <label for="doubaoModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="doubaoModelOther"
+                  placeholder="Enter custom model name or endpoint ID"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="doubaoEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveDoubaoProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- Fireworks AI Configuration -->
+            <div id="fireworks-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="fireworksEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="fireworksApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="fireworksApiKey" placeholder="fw_..." class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteFireworksApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from
+                  <a href="https://fireworks.ai/account/api-keys" target="_blank">Fireworks AI Console</a></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="fireworksBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="fireworksBaseUrl"
+                  placeholder="https://api.fireworks.ai/inference/v1"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="fireworksModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="fireworksModel" class="select input-full">
+                    <option value="accounts/fireworks/models/deepseek-v3p1" selected>DeepSeek V3.1</option>
+                    <option value="accounts/fireworks/models/deepseek-r1-0528">DeepSeek R1 0528</option>
+                    <option value="accounts/fireworks/models/qwen3-235b-a22b">Qwen3 235B A22B</option>
+                    <option value="accounts/fireworks/models/llama4-maverick-instruct-basic">Llama 4 Maverick</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshFireworksModelsBtn"
+                    title="Refresh the model list from Fireworks AI"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="fireworksModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="fireworksModelOtherGroup" style="display: none">
+                <label for="fireworksModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="fireworksModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="fireworksEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveFireworksProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- Perplexity Configuration -->
+            <div id="perplexity-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="perplexityEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="perplexityApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="perplexityApiKey" placeholder="pplx-..." class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pastePerplexityApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from
+                  <a href="https://www.perplexity.ai/settings/api" target="_blank">Perplexity Settings</a></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="perplexityBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="perplexityBaseUrl"
+                  placeholder="https://api.perplexity.ai"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="perplexityModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="perplexityModel" class="select input-full">
+                    <option value="sonar-pro" selected>Sonar Pro (Web Search)</option>
+                    <option value="sonar">Sonar (Fast Web Search)</option>
+                    <option value="sonar-reasoning-pro">Sonar Reasoning Pro</option>
+                    <option value="sonar-deep-research">Sonar Deep Research</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshPerplexityModelsBtn"
+                    title="Refresh the model list from Perplexity"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="perplexityModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="perplexityModelOtherGroup" style="display: none">
+                <label for="perplexityModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="perplexityModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="perplexityEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="savePerplexityProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
+            <!-- NVIDIA NIM Configuration -->
+            <div id="nvidia-config" class="provider-config">
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="nvidiaEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
+                  >Only enabled providers' models are shown in the ChatBox model list.</small
+                >
+              </div>
+              <div class="form-group">
+                <label for="nvidiaApiKey" data-i18n-copy>API Key:</label>
+                <div class="input-with-button">
+                  <input type="password" id="nvidiaApiKey" placeholder="nvapi-..." class="input-full" />
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-paste"
+                    id="pasteNvidiaApiKeyBtn"
+                    title="Paste API Key"
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-paste"></i>
+                  </button>
+                </div>
+                <small class="help-text" data-i18n-copy
+                  >Get your API key from
+                  <a href="https://build.nvidia.com/explore/discover" target="_blank">NVIDIA Build</a></small
+                >
+              </div>
+              <div class="form-group">
+                <label for="nvidiaBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="nvidiaBaseUrl"
+                  placeholder="https://integrate.api.nvidia.com/v1"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="nvidiaModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="nvidiaModel" class="select input-full">
+                    <option value="meta/llama-3.3-70b-instruct" selected>Llama 3.3 70B Instruct</option>
+                    <option value="deepseek-ai/deepseek-r1">DeepSeek R1</option>
+                    <option value="qwen/qwen3-235b-a22b">Qwen3 235B A22B</option>
+                    <option value="nvidia/llama-3.1-nemotron-ultra-253b-v1">Nemotron Ultra 253B</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshNvidiaModelsBtn"
+                    title="Refresh the model list from NVIDIA NIM"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="nvidiaModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="nvidiaModelOtherGroup" style="display: none">
+                <label for="nvidiaModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="nvidiaModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="nvidiaEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
+                <button type="button" id="saveNvidiaProviderBtn" class="btn btn-primary" data-i18n-copy>
+                  <i class="fas fa-save"></i> Save Provider Info
+                </button>
+              </div>
+            </div>
+
             <!-- Custom Endpoint Configuration -->
             <div id="local-config" class="provider-config">
               <div class="form-group provider-field-wide provider-visibility">
@@ -5211,6 +6245,17 @@
                   <option value="openai">OpenAI</option>
                   <option value="google">Google (Gemini)</option>
                   <option value="deepseek">DeepSeek</option>
+                  <option value="moonshot">Moonshot (Kimi)</option>
+                  <option value="glm">GLM (Zhipu)</option>
+                  <option value="qwen">Qwen (DashScope)</option>
+                  <option value="xai">xAI (Grok)</option>
+                  <option value="mistral">Mistral</option>
+                  <option value="groq">Groq</option>
+                  <option value="together">Together AI</option>
+                  <option value="doubao">Doubao (Ark)</option>
+                  <option value="fireworks">Fireworks AI</option>
+                  <option value="perplexity">Perplexity</option>
+                  <option value="nvidia">NVIDIA NIM</option>
                   <option value="siliconflow">SiliconFlow</option>
                   <option value="openrouter">OpenRouter</option>
                   <option value="minimax">MiniMax (Global)</option>

@@ -31,6 +31,9 @@ describe('which models expose a thinking control', () => {
     ['openai', 'gpt-5.5', ['low', 'medium', 'high']],
     ['deepseek', 'deepseek-chat', ['off', 'low', 'medium', 'high']],
     ['deepseek', 'deepseek-reasoner', ['low', 'medium', 'high']],
+    ['glm', 'glm-4.6', ['off', 'low', 'medium', 'high']],
+    ['glm', 'glm-5', ['off', 'low', 'medium', 'high']],
+    ['qwen', 'qwen3.5-plus', ['off', 'low', 'medium', 'high']],
     ['zhongkeyu', 'deepseek-v4.1-flash', ['off', 'low', 'medium', 'high']],
     ['zhongkeyu', 'gpt-5.6-sol', ['low', 'medium', 'high']],
     ['siliconflow', 'Qwen/Qwen3.5-39B-A17B', ['off', 'low', 'medium', 'high']],
@@ -93,6 +96,13 @@ describe('OpenAI-compatible requests', () => {
       thinking_budget: 2048,
     });
     expect(build('siliconflow', 'Qwen/Qwen3-8B', 'off')).toMatchObject({ enable_thinking: false });
+    expect(build('glm', 'glm-4.6', 'high').thinking).toEqual({ type: 'enabled' });
+    expect(build('glm', 'glm-4.6', 'off').thinking).toEqual({ type: 'disabled' });
+    expect(build('qwen', 'qwen3.5-plus', 'medium')).toMatchObject({
+      enable_thinking: true,
+      thinking_budget: 4096,
+    });
+    expect(build('qwen', 'qwen3.5-plus', 'off')).toMatchObject({ enable_thinking: false });
   });
 
   it('maps a relay by model family', () => {

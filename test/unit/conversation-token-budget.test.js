@@ -43,6 +43,13 @@ describe('conversation token budget', () => {
     ['google', 'gemini-3.5-flash', 1048576],
     ['minimax', 'MiniMax-M2.7', 204800],
     ['minimax_cn', 'MiniMax-M2.5-highspeed', 196608],
+    ['moonshot', 'kimi-k2.5', 262144],
+    ['glm', 'glm-4.6', 200000],
+    ['qwen', 'qwen3.5-plus', 1000000],
+    ['xai', 'grok-4', 256000],
+    ['mistral', 'codestral-latest', 256000],
+    ['doubao', 'doubao-seed-1-6-250615', 256000],
+    ['perplexity', 'sonar-pro', 200000],
     ['local', 'deepseek-v4.1-flash', 120000],
     ['zhongkeyu', 'deepseek-v4.1-flash-custom', 120000],
   ])('resolves %s / %s without a fresh model list', (providerKey, model, expected) => {

@@ -989,6 +989,50 @@
   --provider-icon: var(--app-icon-atom);
 }
 
+.llm-provider-tabs .tab-button[data-provider='moonshot'] {
+  --provider-icon: var(--app-icon-rocket);
+}
+
+.llm-provider-tabs .tab-button[data-provider='glm'] {
+  --provider-icon: var(--app-icon-brain);
+}
+
+.llm-provider-tabs .tab-button[data-provider='qwen'] {
+  --provider-icon: var(--app-icon-wand-magic-sparkles);
+}
+
+.llm-provider-tabs .tab-button[data-provider='xai'] {
+  --provider-icon: var(--app-icon-atom);
+}
+
+.llm-provider-tabs .tab-button[data-provider='mistral'] {
+  --provider-icon: var(--app-icon-rocket);
+}
+
+.llm-provider-tabs .tab-button[data-provider='groq'] {
+  --provider-icon: var(--app-icon-microchip);
+}
+
+.llm-provider-tabs .tab-button[data-provider='together'] {
+  --provider-icon: var(--app-icon-route);
+}
+
+.llm-provider-tabs .tab-button[data-provider='doubao'] {
+  --provider-icon: var(--app-icon-robot);
+}
+
+.llm-provider-tabs .tab-button[data-provider='fireworks'] {
+  --provider-icon: var(--app-icon-wand-magic-sparkles);
+}
+
+.llm-provider-tabs .tab-button[data-provider='perplexity'] {
+  --provider-icon: var(--app-icon-search);
+}
+
+.llm-provider-tabs .tab-button[data-provider='nvidia'] {
+  --provider-icon: var(--app-icon-microchip);
+}
+
 .llm-provider-tabs .tab-button[data-provider='models'] {
   --provider-icon: var(--app-icon-sliders);
 }

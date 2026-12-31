@@ -188,7 +188,7 @@ Modes:
 
 Manager: `src/renderer/modules/LLMConfigManager.js`.
 
-The provider modal supports OpenAI, Google, DeepSeek, SiliconFlow, OpenRouter, MiniMax (Global and CN), Zhongkeyu, and a custom OpenAI-compatible endpoint.
+The provider modal supports OpenAI, Google, DeepSeek, Moonshot (Kimi), GLM (Zhipu), Qwen (DashScope), xAI (Grok), Mistral, Groq, Together AI, Doubao (Ark), Fireworks AI, Perplexity, NVIDIA NIM, SiliconFlow, OpenRouter, MiniMax (Global and CN), Zhongkeyu, and a custom OpenAI-compatible endpoint.
 
 Rules:
 
