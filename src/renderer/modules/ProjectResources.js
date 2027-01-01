@@ -195,6 +195,12 @@ class ProjectResources {
           if (!result?.success) throw new Error(result?.error || this.copy('Protocol library unavailable'));
         })
       );
+      this.button(header, 'Import PDF', () =>
+        run(async () => {
+          const result = await window.electronAPI.openProtocolManager({ action: 'import-pdf' });
+          if (!result?.success) throw new Error(result?.error || this.copy('Protocol library unavailable'));
+        })
+      );
     }
     const add = this.button(header, ProjectResources.add[key], () => this.edit(), 'btn btn-primary');
     if (key === 'primerPairs' && !(project.primers?.length >= 2)) {

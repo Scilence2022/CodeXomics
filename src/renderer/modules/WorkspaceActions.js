@@ -176,6 +176,13 @@ class WorkspaceActions {
         ['protocol', 'protocols', 'kit', 'enzyme', 'pcr', 'cloning', '试剂盒', '实验方案'],
       ],
       [
+        'workspace.importProtocolPdf',
+        this.t('common:workspace.importProtocolPdf', 'Import Protocol PDF'),
+        () => window.electronAPI?.openProtocolManager?.({ action: 'import-pdf' }),
+        typeof window.electronAPI?.openProtocolManager === 'function',
+        ['protocol', 'pdf', 'import', 'manual', 'kit', '导入', '实验方案', '说明书'],
+      ],
+      [
         'workspace.skillsManager',
         this.t('common:workspace.skillsManager', 'Skills Manager'),
         () => window.electronAPI?.openSkillsManager?.(),

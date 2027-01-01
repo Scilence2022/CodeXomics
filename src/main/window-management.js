@@ -910,7 +910,7 @@ function createProtocolManagerWindow(options = {}) {
     const existing = getProtocolManagerWindow();
     if (existing && !existing.isDestroyed()) {
       existing.focus();
-      if (options?.protocolId || options?.category || options?.tab) {
+      if (options?.protocolId || options?.category || options?.tab || options?.action) {
         existing.webContents?.send?.('protocol-manager:focus-filter', options);
       }
       return { success: true, reused: true, window: existing };
@@ -938,6 +938,7 @@ function createProtocolManagerWindow(options = {}) {
     if (options?.protocolId) query.protocolId = String(options.protocolId);
     if (options?.category) query.category = String(options.category);
     if (options?.tab) query.tab = String(options.tab);
+    if (options?.action) query.action = String(options.action);
 
     pmWindow.loadFile(htmlPath, { query }).catch(error => {
       console.error('Failed to load Protocol Manager:', error);

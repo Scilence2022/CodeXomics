@@ -25,10 +25,13 @@ const {
   validateProtocolDefinition,
   summarizeProtocol,
 } = require('../shared/protocol-schema');
+const { parseProtocolPdfText, MAX_AI_PDF_CHARS } = require('../shared/protocol-pdf-parser');
+const { extractPdfFromBuffer } = require('./document-reader');
 
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
 const PROTOCOL_MAX_BYTES = 512 * 1024;
 const MAX_PROTOCOLS_PER_ROOT = 500;
+const MAX_PDF_BATCH_SIZE = 20;
 
 function cloneSerializable(value) {
   return JSON.parse(JSON.stringify(value));
@@ -449,6 +452,129 @@ class ProtocolRegistryService {
         ? JSON.stringify(payload, null, 2)
         : yaml.dump(payload, { lineWidth: 110, noRefs: true, sortKeys: false });
     return { success: true, count: cleaned.length, format, content };
+  }
+
+  /**
+   * Extract text from a PDF buffer and automatically recognize vendor,
+   * catalog number, category, reaction mix, thermocycler, and method steps.
+   */
+  async parseProtocolPdfBuffer(buffer, options = {}) {
+    const fileName = String(options.fileName || 'protocol.pdf');
+    await this.getSnapshot();
+    const existingIds = new Set([...this.cachedFullById.keys(), ...(Array.isArray(options.reservedIds) ? options.reservedIds : [])]);
+
+    try {
+      const extracted = await extractPdfFromBuffer(buffer);
+      const parsed = parseProtocolPdfText(extracted.fullText, {
+        fileName,
+        pageCount: extracted.pageCount,
+        isScanned: extracted.isScanned,
+        existingIds: [...existingIds],
+      });
+      return {
+        success: parsed.success,
+        fileName,
+        pageCount: extracted.pageCount,
+        isScanned: extracted.isScanned,
+        fullTextLength: extracted.totalChars,
+        rawTextExcerpt: extracted.fullText.slice(0, MAX_AI_PDF_CHARS),
+        protocol: parsed.protocol,
+        extractionMeta: parsed.extractionMeta,
+        errors: parsed.errors || [],
+      };
+    } catch (error) {
+      return {
+        success: false,
+        fileName,
+        pageCount: 0,
+        isScanned: false,
+        fullTextLength: 0,
+        rawTextExcerpt: '',
+        protocol: null,
+        extractionMeta: null,
+        error: error.message || 'Failed to parse PDF document.',
+        errors: [error.message || 'Failed to parse PDF document.'],
+      };
+    }
+  }
+
+  /**
+   * Parse a batch of PDF buffers while keeping generated IDs unique across the batch.
+   */
+  async parseProtocolPdfBatch(files) {
+    if (!Array.isArray(files) || files.length === 0) {
+      return { success: false, error: 'No PDF files provided.', items: [] };
+    }
+    const limited = files.slice(0, MAX_PDF_BATCH_SIZE);
+    const items = [];
+    const reservedIds = [];
+    let parsedCount = 0;
+    let errorCount = 0;
+
+    for (const file of limited) {
+      const fileName = String(file?.fileName || 'protocol.pdf');
+      const buf = file?.buffer;
+      if (!buf || (typeof buf.byteLength !== 'number' && !Buffer.isBuffer(buf))) {
+        errorCount++;
+        items.push({
+          success: false,
+          fileName,
+          error: 'Empty or invalid PDF buffer.',
+          errors: ['Empty or invalid PDF buffer.'],
+        });
+        continue;
+      }
+      const res = await this.parseProtocolPdfBuffer(buf, { fileName, reservedIds });
+      if (res.success && res.protocol?.id) {
+        parsedCount++;
+        reservedIds.push(res.protocol.id);
+      } else {
+        errorCount++;
+      }
+      items.push(res);
+    }
+
+    return {
+      success: parsedCount > 0,
+      truncated: files.length > MAX_PDF_BATCH_SIZE,
+      totalCount: limited.length,
+      parsedCount,
+      errorCount,
+      items,
+    };
+  }
+
+  /**
+   * Persist multiple user protocols in a single batch and reload the snapshot once.
+   */
+  async saveUserProtocolsBatch(protocols, options = {}) {
+    if (!this.userRoot) {
+      return { success: false, error: 'User protocols directory is not configured.', savedIds: [], errors: [] };
+    }
+    if (!Array.isArray(protocols) || protocols.length === 0) {
+      return { success: false, error: 'No protocols to save.', savedIds: [], errors: [] };
+    }
+    await this.getSnapshot();
+    const savedIds = [];
+    const errors = [];
+
+    for (const raw of protocols) {
+      const res = await this.saveUserProtocol(raw, { overwrite: options.overwrite !== false });
+      if (res.success && res.protocol?.id) {
+        savedIds.push(res.protocol.id);
+      } else {
+        errors.push(`${raw?.id || raw?.name || 'protocol'}: ${res.error || 'save failed'}`);
+      }
+    }
+
+    const snapshot = await this.reload();
+    return {
+      success: savedIds.length > 0 && errors.length === 0,
+      savedCount: savedIds.length,
+      savedIds,
+      errors,
+      snapshot,
+    };
   }
 }
 

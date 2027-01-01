@@ -172,6 +172,8 @@
     "positionHint": "Chr:start-end",
     "go": "Go",
     "annotationReview": "Open Annotation Review",
+    "protocolManager": "Protocol Manager",
+    "importProtocolPdf": "Import Protocol PDF",
     "review": "Review",
     "toggleBenchmark": "Toggle LLM Benchmark",
     "openBenchmark": "Open LLM Benchmark",

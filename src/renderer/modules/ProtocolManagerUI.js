@@ -27,6 +27,12 @@ class ProtocolManagerUI {
     this.selectedId = null;
     this.detailTab = 'overview'; // 'overview' | 'calculator' | 'edit'
     this.isNewMode = false;
+    this.isPdfImportMode = false;
+    this.pdfImportItems = [];
+    this.pdfImportIndex = 0;
+    this.pendingAction = null;
+    this._llmConfigManager = null;
+    this._llmInitPromise = null;
     this.calcInputs = {
       reactions: 4,
       overagePercent: 10,
@@ -55,9 +61,15 @@ class ProtocolManagerUI {
     const pid = params.get('protocolId');
     const cat = params.get('category');
     const tab = params.get('tab');
+    const action = params.get('action');
     if (cat) this.view = `category:${cat}`;
     if (pid) this.selectedId = pid;
     if (tab && ['overview', 'calculator', 'edit'].includes(tab)) this.detailTab = tab;
+    if (action) this.pendingAction = action;
+  }
+
+  copy(text, values = {}) {
+    return window.i18nManager?.copy?.(text, values) ?? text;
   }
 
   esc(text) {
@@ -84,6 +96,7 @@ class ProtocolManagerUI {
     }
 
     this.bindPaneLayout();
+    this.bindPdfDropZone();
 
     document.querySelectorAll('[data-pm-view]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -111,7 +124,7 @@ class ProtocolManagerUI {
       await this.persistPrefs();
       this.renderActiveSummary();
       this.renderList();
-      if (this.selectedId && !this.isNewMode) this.renderDetail();
+      if (this.selectedId && !this.isNewMode && !this.isPdfImportMode) this.renderDetail();
       this.setStatus(`Lab suite: ${presetId}`);
     });
 
@@ -119,6 +132,7 @@ class ProtocolManagerUI {
       btn.addEventListener('click', () => {
         this.detailTab = btn.dataset.detailTab;
         this.isNewMode = false;
+        this.isPdfImportMode = false;
         this.updateDetailTabs();
         this.renderDetail();
       });
@@ -126,11 +140,16 @@ class ProtocolManagerUI {
 
     document.getElementById('pmNewProtocolBtn')?.addEventListener('click', () => {
       this.isNewMode = true;
+      this.isPdfImportMode = false;
       document.getElementById('pmDetailQuickActions')?.replaceChildren();
       this.updateWorkspaceProtocol(null);
       this.detailTab = 'edit';
       this.updateDetailTabs();
       this.renderEditor(null);
+    });
+
+    document.getElementById('pmImportPdfBtn')?.addEventListener('click', () => {
+      this.startPdfImport({ append: this.isPdfImportMode && this.pdfImportItems.length > 0 });
     });
 
     document.getElementById('pmImportBtn')?.addEventListener('click', async () => {
@@ -177,6 +196,10 @@ class ProtocolManagerUI {
     });
 
     this.api?.onProtocolManagerFocusFilter?.(opts => {
+      if (opts?.action === 'import-pdf') {
+        this.startPdfImport({ append: this.isPdfImportMode && this.pdfImportItems.length > 0 });
+        return;
+      }
       const editorFields = document.querySelectorAll('#pmDetailBody [id^="ed"]:is(input, textarea, select)');
       const dirty = [...editorFields].some(field =>
         field.tagName === 'SELECT' ? !field.selectedOptions[0]?.defaultSelected : field.value !== field.defaultValue
@@ -185,6 +208,7 @@ class ProtocolManagerUI {
       if (dirty && !window.confirm(window.i18nManager?.copy(question) ?? question)) return;
       if (opts?.protocolId) {
         this.isNewMode = false;
+        this.isPdfImportMode = false;
         this.view = 'all';
         this.vendorFilter = this.query = '';
         document.getElementById('pmSearchInput').value = '';
@@ -193,6 +217,51 @@ class ProtocolManagerUI {
       if (opts?.protocolId) this.selectedId = opts.protocolId;
       if (opts?.tab) this.detailTab = opts.tab;
       this.renderAll();
+    });
+  }
+
+  bindPdfDropZone() {
+    if (typeof document === 'undefined' || !document.body) return;
+    const overlay = document.getElementById('pmDropOverlay');
+    let dragDepth = 0;
+
+    const hasFileDrag = event => {
+      const types = event.dataTransfer?.types;
+      return Boolean(types && [...types].includes('Files'));
+    };
+
+    document.body.addEventListener('dragenter', event => {
+      if (!hasFileDrag(event)) return;
+      event.preventDefault();
+      dragDepth++;
+      if (overlay) overlay.hidden = false;
+    });
+
+    document.body.addEventListener('dragover', event => {
+      if (!hasFileDrag(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    });
+
+    document.body.addEventListener('dragleave', event => {
+      if (!hasFileDrag(event)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0 && overlay) overlay.hidden = true;
+    });
+
+    document.body.addEventListener('drop', async event => {
+      if (!hasFileDrag(event)) return;
+      event.preventDefault();
+      dragDepth = 0;
+      if (overlay) overlay.hidden = true;
+
+      const dropped = [...(event.dataTransfer?.files || [])];
+      const pdfFiles = dropped.filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+      if (!pdfFiles.length) {
+        this.setStatus(this.copy('Please drop PDF files (.pdf) to import protocols.'));
+        return;
+      }
+      await this.importDroppedPdfFiles(pdfFiles, { append: this.isPdfImportMode && this.pdfImportItems.length > 0 });
     });
   }
 
@@ -396,6 +465,10 @@ class ProtocolManagerUI {
       this.snapshot = await this.api.getProtocolRegistrySnapshot();
     }
     this.renderAll();
+    if (this.pendingAction === 'import-pdf') {
+      this.pendingAction = null;
+      this.startPdfImport();
+    }
   }
 
   getActiveProtocolMap() {
@@ -468,7 +541,7 @@ class ProtocolManagerUI {
     this.renderActiveSummary();
     this.renderList();
 
-    if (!this.isNewMode) {
+    if (!this.isNewMode && !this.isPdfImportMode) {
       if (!this.selectedId && this.snapshot.protocols?.length) {
         this.selectedId = this.snapshot.protocols[0].id;
       }
@@ -558,7 +631,7 @@ class ProtocolManagerUI {
 
     container.innerHTML = list
       .map(p => {
-        const isSel = p.id === this.selectedId && !this.isNewMode;
+        const isSel = p.id === this.selectedId && !this.isNewMode && !this.isPdfImportMode;
         const isFav = favSet.has(p.id);
         const isActive = activeIds.has(p.id);
         const highlights = (p.highlights || [])
@@ -591,6 +664,7 @@ class ProtocolManagerUI {
         if (e.target.closest('[data-star-id]')) return;
         this.selectedId = card.dataset.protocolId;
         this.isNewMode = false;
+        this.isPdfImportMode = false;
         this.renderList();
         this.renderDetail();
       });
@@ -651,7 +725,7 @@ class ProtocolManagerUI {
     } catch (error) {
       this.setStatus(error.message);
     }
-    if (id !== this.selectedId || this.isNewMode) return;
+    if (id !== this.selectedId || this.isNewMode || this.isPdfImportMode) return;
     this.updateWorkspaceProtocol(proto?.id || null);
     if (!proto) {
       quick.replaceChildren();
@@ -741,6 +815,7 @@ class ProtocolManagerUI {
 
   renderOverview(proto) {
     const body = document.getElementById('pmDetailBody');
+    if (!body) return;
     const dc = proto.designConstraints || {};
     const bt = proto.benchTemplate || {};
     const mix = this.Evaluator ? this.Evaluator.calculateMix(proto, { reactions: 1 }) : null;
@@ -775,6 +850,11 @@ class ProtocolManagerUI {
 
     const tcSteps = [...(mix?.thermocyclerSteps || []), ...(mix?.incubationSteps || [])]
       .map(s => `<li>${this.esc(s)}</li>`)
+      .join('');
+
+    const procedureSteps = (Array.isArray(bt.procedureSteps) ? bt.procedureSteps : [])
+      .filter(s => typeof s === 'string' && s.trim())
+      .map(s => `<li><span>${this.esc(s)}</span></li>`)
       .join('');
 
     const mitigations = (bt.mitigations || [])
@@ -814,6 +894,12 @@ class ProtocolManagerUI {
           : ''
       }
 
+      ${
+        procedureSteps
+          ? `<div class="pm-section"><h3><i class="fas fa-list-ol"></i> <span data-i18n-copy>Experimental Method Steps</span></h3><ol class="pm-ordered-steps">${procedureSteps}</ol></div>`
+          : ''
+      }
+
       ${mitigations ? `<div class="pm-section"><h3><i class="fas fa-shield-alt"></i> Wet-Lab Mitigations</h3>${mitigations}</div>` : ''}
 
       ${
@@ -821,7 +907,14 @@ class ProtocolManagerUI {
           ? `<div class="pm-section"><h3><i class="fas fa-tools"></i> Troubleshooting</h3><ul class="pm-step-list">${troubleshooting}</ul></div>`
           : ''
       }
+
+      ${
+        proto.notes
+          ? `<div class="pm-section"><h3><i class="fas fa-sticky-note"></i> <span data-i18n-copy>Notes</span></h3><div class="pm-callout" style="border-left-color:var(--pm-accent);background:var(--pm-accent-soft);white-space:pre-wrap;">${this.esc(proto.notes)}</div></div>`
+          : ''
+      }
     `;
+    window.i18nManager?.updateDOM(body);
   }
 
   renderCalculator(proto) {
@@ -1045,6 +1138,700 @@ class ProtocolManagerUI {
         if (errEl) errEl.textContent = res?.error || 'Failed to save protocol.';
       }
     });
+  }
+
+  // --- PDF Protocol Import & Auto-Recognition Workbench ----------------------
+
+  async startPdfImport({ append = false } = {}) {
+    if (!this.api?.pickAndParseProtocolPdfs) {
+      this.setStatus(this.copy('PDF protocol import is unavailable in this environment.'));
+      return;
+    }
+    this.setStatus(this.copy('Selecting and parsing protocol PDF(s)…'));
+    const res = await this.api.pickAndParseProtocolPdfs({});
+    if (res?.canceled) {
+      this.setStatus(this.copy('PDF import canceled.'));
+      return;
+    }
+    this._ingestParsedPdfBatch(res, { append });
+  }
+
+  async importDroppedPdfFiles(fileList, { append = false } = {}) {
+    if (!this.api?.parseProtocolPdfBuffers) {
+      this.setStatus(this.copy('PDF protocol import is unavailable in this environment.'));
+      return;
+    }
+    this.setStatus(this.copy('Reading and parsing dropped PDF(s)…'));
+    try {
+      const payloads = [];
+      for (const file of fileList.slice(0, 20)) {
+        const buf = await file.arrayBuffer();
+        payloads.push({ fileName: file.name, data: new Uint8Array(buf) });
+      }
+      const res = await this.api.parseProtocolPdfBuffers(payloads);
+      this._ingestParsedPdfBatch(res, { append });
+    } catch (error) {
+      this.setStatus(`PDF import failed: ${error.message}`);
+    }
+  }
+
+  _ingestParsedPdfBatch(res, { append = false } = {}) {
+    const rawItems = Array.isArray(res?.items) ? res.items : [];
+    if (!rawItems.length) {
+      this.setStatus(res?.error || this.copy('No PDF protocols could be parsed.'));
+      return;
+    }
+
+    const mapped = rawItems.map(item => ({
+      ...item,
+      saved: false,
+      aiEnhanced: false,
+      aiBusy: false,
+      aiError: '',
+      draft: item.protocol ? JSON.parse(JSON.stringify(item.protocol)) : null,
+    }));
+
+    if (append && this.pdfImportItems.length > 0) {
+      this.syncCurrentPdfDraftFromForm();
+      const startIndex = this.pdfImportItems.length;
+      this.pdfImportItems.push(...mapped);
+      this.pdfImportIndex = startIndex;
+    } else {
+      this.pdfImportItems = mapped;
+      this.pdfImportIndex = 0;
+    }
+
+    this.isNewMode = false;
+    this.isPdfImportMode = true;
+    this.updateWorkspaceProtocol(null);
+    this.renderList();
+    this.renderPdfImportWorkbench();
+    this.setStatus(
+      this.copy('Parsed {{parsed}} of {{total}} PDF protocol(s). Review and save below.', {
+        parsed: res.parsedCount ?? mapped.filter(i => i.draft).length,
+        total: rawItems.length,
+      })
+    );
+  }
+
+  async _ensureHeadlessLlm() {
+    if (this._llmConfigManager) return this._llmConfigManager;
+    if (typeof window === 'undefined' || !window.LLMConfigManager) return null;
+    if (!this._llmInitPromise) {
+      this._llmInitPromise = (async () => {
+        const cfg = window.ConfigManager ? new window.ConfigManager() : null;
+        if (cfg?.waitForInitialization) await cfg.waitForInitialization();
+        else if (cfg?.waitForInit) await cfg.waitForInit();
+        const llm = new window.LLMConfigManager(null, cfg);
+        if (llm.waitForInitialization) await llm.waitForInitialization();
+        this._llmConfigManager = llm;
+        return llm;
+      })().catch(error => {
+        this._llmInitPromise = null;
+        console.warn('[Protocol Manager] Headless LLM initialization failed:', error);
+        return null;
+      });
+    }
+    return this._llmInitPromise;
+  }
+
+  async runAiExtractForCurrentPdf() {
+    const item = this.pdfImportItems[this.pdfImportIndex];
+    const Parser = typeof window !== 'undefined' ? window.ProtocolPdfParser : null;
+    if (!item || !item.rawTextExcerpt || !Parser) return;
+
+    this.syncCurrentPdfDraftFromForm();
+    item.aiBusy = true;
+    item.aiError = '';
+    this.renderPdfImportWorkbench();
+    this.setStatus(this.copy('Running AI deep extraction on {{file}}…', { file: item.fileName }));
+
+    try {
+      const llm = await this._ensureHeadlessLlm();
+      if (!llm || !llm.isConfigured?.()) {
+        item.aiBusy = false;
+        item.aiError = this.copy('No LLM provider is configured. Configure an AI model in Settings, or edit the auto-detected fields directly.');
+        this.renderPdfImportWorkbench();
+        this.setStatus(item.aiError);
+        return;
+      }
+
+      const messages = Parser.buildAiProtocolExtractionMessages(item.rawTextExcerpt, item.draft || {}, item.fileName);
+      const reply = await llm.sendMessageWithHistory(messages, null, null, {
+        nativeFunctionCalling: false,
+        constrainedToolOutput: false,
+        disableStreaming: true,
+        temperatureOverride: 0.1,
+        maxOutputTokensOverride: 3000,
+      });
+
+      const rawText =
+        typeof llm.extractProviderText === 'function'
+          ? llm.extractProviderText(typeof reply === 'string' ? reply : reply?.content)
+          : typeof reply === 'string'
+            ? reply
+            : String(reply?.content || '');
+
+      const existingIds = Object.keys(this.snapshot?.protocolsById || {});
+      const merged = Parser.mergeAiExtractedProtocol(item.draft || {}, rawText, { existingIds });
+      if (!merged.success || !merged.protocol) {
+        item.aiError = merged.error || this.copy('AI extraction returned an invalid protocol format.');
+        this.setStatus(item.aiError);
+      } else {
+        item.draft = merged.protocol;
+        item.aiEnhanced = true;
+        item.aiError = '';
+        if (item.extractionMeta) {
+          item.extractionMeta.method = 'ai';
+          item.extractionMeta.confidence = {
+            ...(item.extractionMeta.confidence || {}),
+            vendor: 'high',
+            category: 'high',
+            hasCatalogNumber: Boolean(merged.protocol.catalogNumber),
+            componentCount: (merged.protocol.benchTemplate?.components || []).length,
+            stepCount: (merged.protocol.benchTemplate?.procedureSteps || []).length,
+            incubationCount: (merged.protocol.benchTemplate?.incubation || []).length,
+            hasThermocycler: Boolean(merged.protocol.benchTemplate?.thermocycler),
+          };
+        }
+        this.setStatus(this.copy('AI deep extraction completed for {{file}}.', { file: item.fileName }));
+      }
+    } catch (error) {
+      item.aiError = `AI extraction failed: ${error.message}`;
+      this.setStatus(item.aiError);
+    } finally {
+      item.aiBusy = false;
+      this.renderPdfImportWorkbench();
+    }
+  }
+
+  syncCurrentPdfDraftFromForm() {
+    const item = this.pdfImportItems[this.pdfImportIndex];
+    if (!item || !item.draft) return { ok: true };
+    const idEl = document.getElementById('pdfEdId');
+    if (!idEl) return { ok: true };
+
+    const draft = item.draft;
+    draft.id = idEl.value.trim();
+    draft.name = document.getElementById('pdfEdName')?.value.trim() || '';
+    draft.shortName = draft.name.length > 42 ? `${draft.name.slice(0, 39).trim()}…` : draft.name;
+    draft.vendor = document.getElementById('pdfEdVendor')?.value.trim() || 'Custom';
+    draft.catalogNumber = document.getElementById('pdfEdCatalog')?.value.trim() || '';
+    draft.category = document.getElementById('pdfEdCategory')?.value || draft.category || 'pcr_polymerase';
+    draft.subcategory = document.getElementById('pdfEdSubcategory')?.value.trim() || '';
+    draft.officialUrl = document.getElementById('pdfEdUrl')?.value.trim() || '';
+    draft.description = document.getElementById('pdfEdDesc')?.value.trim() || '';
+    draft.notes = document.getElementById('pdfEdNotes')?.value.trim() || '';
+
+    const bt = { ...(draft.benchTemplate || {}) };
+    const rxnVol = Number(document.getElementById('pdfEdVol')?.value);
+    if (Number.isFinite(rxnVol) && rxnVol > 0) bt.reactionVolumeUl = rxnVol;
+    const extSpeed = Number(document.getElementById('pdfEdExtSpeed')?.value);
+    if (Number.isFinite(extSpeed) && extSpeed > 0) bt.extensionSecPerKb = extSpeed;
+    else delete bt.extensionSecPerKb;
+    const fillReagent = document.getElementById('pdfEdFillReagent')?.value.trim() || '';
+    if (fillReagent) bt.fillToVolumeReagent = fillReagent;
+    else delete bt.fillToVolumeReagent;
+
+    // Collect component table rows
+    const compRows = [...document.querySelectorAll('#pdfComponentsBody tr[data-comp-row]')];
+    bt.components = compRows
+      .map(row => {
+        const name = row.querySelector('[data-comp-field="name"]')?.value.trim() || '';
+        const volRaw = row.querySelector('[data-comp-field="volumeUl"]')?.value.trim() || '';
+        const finalConc = row.querySelector('[data-comp-field="finalConc"]')?.value.trim() || '';
+        const inMasterMix = Boolean(row.querySelector('[data-comp-field="inMasterMix"]')?.checked);
+        const role = row.dataset.compRole || '';
+        if (!name) return null;
+        const vol = volRaw !== '' ? Number(volRaw) : NaN;
+        return {
+          name,
+          ...(Number.isFinite(vol) && vol > 0 ? { volumeUl: vol } : {}),
+          ...(finalConc ? { finalConc } : {}),
+          ...(role && role !== 'reagent' ? { role } : {}),
+          inMasterMix,
+        };
+      })
+      .filter(Boolean);
+
+    // Collect procedure steps
+    const stepInputs = [...document.querySelectorAll('#pdfStepsEditor textarea[data-step-idx]')];
+    const procedureSteps = stepInputs.map(el => el.value.trim()).filter(Boolean);
+    if (procedureSteps.length) bt.procedureSteps = procedureSteps;
+    else delete bt.procedureSteps;
+
+    // Advanced JSON blocks
+    const parseJsonBlock = (elId, label) => {
+      const el = document.getElementById(elId);
+      if (!el) return { ok: true, value: undefined };
+      const raw = el.value.trim();
+      if (!raw) return { ok: true, value: undefined };
+      try {
+        return { ok: true, value: JSON.parse(raw) };
+      } catch (err) {
+        return { ok: false, error: `${label}: ${err.message}` };
+      }
+    };
+
+    const dcRes = parseJsonBlock('pdfEdConstraints', 'Design Constraints JSON');
+    if (!dcRes.ok) return dcRes;
+    if (dcRes.value && typeof dcRes.value === 'object') draft.designConstraints = dcRes.value;
+
+    const tcRes = parseJsonBlock('pdfEdThermocycler', 'Thermocycler JSON');
+    if (!tcRes.ok) return tcRes;
+    if (tcRes.value && typeof tcRes.value === 'object' && Object.keys(tcRes.value).length) bt.thermocycler = tcRes.value;
+    else delete bt.thermocycler;
+
+    const incRes = parseJsonBlock('pdfEdIncubation', 'Incubation JSON');
+    if (!incRes.ok) return incRes;
+    if (Array.isArray(incRes.value) && incRes.value.length) bt.incubation = incRes.value;
+    else delete bt.incubation;
+
+    draft.benchTemplate = bt;
+    return { ok: true };
+  }
+
+  renderPdfImportWorkbench() {
+    const header = document.getElementById('pmDetailHeader');
+    const body = document.getElementById('pmDetailBody');
+    const quick = document.getElementById('pmDetailQuickActions');
+    if (!body) return;
+    if (header) header.hidden = true;
+    quick?.replaceChildren();
+
+    const item = this.pdfImportItems[this.pdfImportIndex];
+    if (!item) {
+      this.isPdfImportMode = false;
+      this.renderDetail();
+      return;
+    }
+
+    const validUnsavedCount = this.pdfImportItems.filter(i => i.draft && !i.saved).length;
+    const queueHtml = this.pdfImportItems
+      .map((entry, idx) => {
+        const active = idx === this.pdfImportIndex;
+        const icon = entry.saved
+          ? 'fa-check-circle'
+          : !entry.draft
+            ? 'fa-exclamation-circle'
+            : entry.aiEnhanced
+              ? 'fa-magic'
+              : 'fa-file-pdf';
+        const cls = ['pm-pdf-tab', active ? 'active' : '', entry.saved ? 'saved' : '', !entry.draft ? 'error' : '']
+          .filter(Boolean)
+          .join(' ');
+        const vendorTag = entry.draft?.vendor ? `<span class="pm-pill">${this.esc(entry.draft.vendor)}</span>` : '';
+        return `<button type="button" class="${cls}" data-pdf-tab="${idx}" title="${this.esc(entry.fileName)}">
+          <i class="fas ${icon}" aria-hidden="true"></i>
+          <span class="pm-pdf-tab-name">${this.esc(entry.fileName)}</span>
+          ${vendorTag}
+        </button>`;
+      })
+      .join('');
+
+    if (!item.draft) {
+      body.innerHTML = `
+        <div class="pm-pdf-toolbar">
+          <h2 style="font-size:16px;font-weight:700;"><i class="fas fa-file-pdf" style="color:var(--pm-accent);"></i> <span data-i18n-copy>Import Protocol PDFs</span></h2>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="pm-btn pm-btn-sm" id="pdfAddMoreBtn"><i class="fas fa-plus"></i> <span data-i18n-copy>Add PDFs</span></button>
+            <button type="button" class="pm-btn pm-btn-sm" id="pdfCancelBtn"><span data-i18n-copy>Close</span></button>
+          </div>
+        </div>
+        <div class="pm-pdf-queue">${queueHtml}</div>
+        <div class="pm-callout pm-callout-danger">
+          <strong>${this.esc(item.fileName)}</strong>: ${this.esc(item.error || 'Could not parse this PDF file.')}
+        </div>
+      `;
+      this._bindPdfQueueButtons(body);
+      window.i18nManager?.updateDOM(body);
+      return;
+    }
+
+    const draft = item.draft;
+    const bt = draft.benchTemplate || {};
+    const components = Array.isArray(bt.components) ? bt.components : [];
+    const steps = Array.isArray(bt.procedureSteps) ? bt.procedureSteps : [];
+    const meta = item.extractionMeta || {};
+    const warnings = Array.isArray(meta.warnings) ? meta.warnings : [];
+    const categories = Object.values(this.snapshot?.categories || window.ProtocolSchema?.PROTOCOL_CATEGORIES || {});
+
+    const compRowsHtml = components
+      .map(
+        (c, idx) => `<tr data-comp-row="${idx}" data-comp-role="${this.esc(c.role || 'reagent')}">
+          <td><input type="text" data-comp-field="name" value="${this.esc(c.name || '')}" placeholder="Reagent name" /></td>
+          <td style="width:92px;"><input type="number" step="0.1" min="0" data-comp-field="volumeUl" value="${c.volumeUl !== undefined && c.volumeUl !== null ? this.esc(c.volumeUl) : ''}" placeholder="µL" /></td>
+          <td style="width:140px;"><input type="text" data-comp-field="finalConc" value="${this.esc(c.finalConc || '')}" placeholder="e.g. 1X / 0.5 µM" /></td>
+          <td style="width:68px;text-align:center;"><input type="checkbox" data-comp-field="inMasterMix"${c.inMasterMix ? ' checked' : ''} /></td>
+          <td style="width:40px;text-align:center;"><button type="button" class="pm-icon-btn" data-remove-comp="${idx}" title="Remove component"><i class="fas fa-times"></i></button></td>
+        </tr>`
+      )
+      .join('');
+
+    const stepsHtml = steps
+      .map(
+        (s, idx) => `<div class="pm-step-edit-row">
+          <span class="pm-step-num">${idx + 1}</span>
+          <textarea data-step-idx="${idx}" rows="2">${this.esc(s)}</textarea>
+          <div class="pm-step-row-actions">
+            <button type="button" class="pm-icon-btn" data-move-step-up="${idx}" title="Move up"${idx === 0 ? ' disabled' : ''}><i class="fas fa-chevron-up"></i></button>
+            <button type="button" class="pm-icon-btn" data-move-step-down="${idx}" title="Move down"${idx === steps.length - 1 ? ' disabled' : ''}><i class="fas fa-chevron-down"></i></button>
+            <button type="button" class="pm-icon-btn" data-remove-step="${idx}" title="Remove step"><i class="fas fa-trash"></i></button>
+          </div>
+        </div>`
+      )
+      .join('');
+
+    body.innerHTML = `
+      <div class="pm-pdf-toolbar">
+        <h2 style="font-size:16px;font-weight:700;">
+          <i class="fas fa-file-pdf" style="color:var(--pm-accent);"></i>
+          <span data-i18n-copy>Import Protocol PDFs</span>
+        </h2>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="pm-btn pm-btn-sm" id="pdfAddMoreBtn"><i class="fas fa-plus"></i> <span data-i18n-copy>Add PDFs</span></button>
+          ${
+            this.pdfImportItems.length > 1 && validUnsavedCount > 1
+              ? `<button type="button" class="pm-btn pm-btn-sm pm-btn-primary" id="pdfSaveAllBtn"><i class="fas fa-save"></i> <span data-i18n-copy>Save All</span> (${validUnsavedCount})</button>`
+              : ''
+          }
+          <button type="button" class="pm-btn pm-btn-sm" id="pdfCancelBtn"><span data-i18n-copy>Close</span></button>
+        </div>
+      </div>
+
+      <div class="pm-pdf-queue">${queueHtml}</div>
+
+      <div class="pm-pdf-banner">
+        <div class="pm-pdf-banner-meta">
+          <span class="pm-pill"><i class="fas fa-cube"></i> ${this.esc(draft.vendor || 'Custom')}</span>
+          ${draft.catalogNumber ? `<span class="pm-pill"><i class="fas fa-tag"></i> ${this.esc(draft.catalogNumber)}</span>` : ''}
+          <span class="pm-pill"><i class="fas fa-file-alt"></i> ${this.esc(item.pageCount || 0)}p</span>
+          <span class="pm-pill"><i class="fas fa-vial"></i> ${components.length} reagents</span>
+          <span class="pm-pill"><i class="fas fa-list-ol"></i> ${steps.length} steps</span>
+          ${
+            item.aiEnhanced
+              ? '<span class="pm-pill pm-pill-active"><i class="fas fa-magic"></i> <span data-i18n-copy>AI Enhanced</span></span>'
+              : '<span class="pm-pill"><i class="fas fa-bolt"></i> <span data-i18n-copy>Auto-Detected</span></span>'
+          }
+          ${item.saved ? '<span class="pm-pill pm-pill-active"><i class="fas fa-check"></i> <span data-i18n-copy>Saved</span></span>' : ''}
+        </div>
+        <div class="pm-pdf-banner-actions">
+          <button type="button" class="pm-btn pm-btn-sm" id="pdfAiExtractBtn"${item.aiBusy || !item.rawTextExcerpt ? ' disabled' : ''}>
+            <i class="fas ${item.aiBusy ? 'fa-spinner fa-spin' : 'fa-magic'}"></i>
+            <span data-i18n-copy>${item.aiBusy ? 'AI Extracting…' : 'AI Deep Extract'}</span>
+          </button>
+        </div>
+      </div>
+
+      ${item.aiError ? `<div class="pm-callout pm-callout-danger" style="margin-bottom:10px;">${this.esc(item.aiError)}</div>` : ''}
+      ${
+        warnings.length
+          ? `<div class="pm-callout" style="margin-bottom:10px;">${warnings.map(w => `<div>${this.esc(w)}</div>`).join('')}</div>`
+          : ''
+      }
+
+      <div class="pm-form-grid">
+        <div class="pm-field"><label><span data-i18n-copy>Protocol ID</span> *</label><input id="pdfEdId" value="${this.esc(draft.id || '')}" /></div>
+        <div class="pm-field"><label><span data-i18n-copy>Protocol Name</span> *</label><input id="pdfEdName" value="${this.esc(draft.name || '')}" /></div>
+        <div class="pm-field"><label><span data-i18n-copy>Vendor / Company</span> *</label><input id="pdfEdVendor" value="${this.esc(draft.vendor || '')}" placeholder="NEB, Vazyme, Takara, Thermo Fisher…" /></div>
+        <div class="pm-field"><label><span data-i18n-copy>Catalog #</span></label><input id="pdfEdCatalog" value="${this.esc(draft.catalogNumber || '')}" /></div>
+        <div class="pm-field">
+          <label><span data-i18n-copy>Category</span> *</label>
+          <select id="pdfEdCategory">${categories
+            .map(c => `<option value="${this.esc(c.id)}"${c.id === draft.category ? ' selected' : ''}>${this.esc(c.name)}</option>`)
+            .join('')}</select>
+        </div>
+        <div class="pm-field"><label><span data-i18n-copy>Subcategory</span></label><input id="pdfEdSubcategory" value="${this.esc(draft.subcategory || '')}" /></div>
+        <div class="pm-field"><label><span data-i18n-copy>Reaction Volume (µL)</span></label><input id="pdfEdVol" type="number" step="0.5" min="1" value="${this.esc(bt.reactionVolumeUl ?? 20)}" /></div>
+        <div class="pm-field"><label><span data-i18n-copy>Extension Speed (s/kb)</span></label><input id="pdfEdExtSpeed" type="number" step="1" min="1" value="${this.esc(bt.extensionSecPerKb ?? '')}" placeholder="optional" /></div>
+        <div class="pm-field"><label><span data-i18n-copy>Fill-to-Volume Reagent</span></label><input id="pdfEdFillReagent" value="${this.esc(bt.fillToVolumeReagent || '')}" placeholder="e.g. Nuclease-free Water" /></div>
+      </div>
+
+      <div class="pm-form-grid" style="margin-top:10px;grid-template-columns:2fr 1fr;">
+        <div class="pm-field"><label><span data-i18n-copy>Description</span></label><input id="pdfEdDesc" value="${this.esc(draft.description || '')}" /></div>
+        <div class="pm-field"><label><span data-i18n-copy>Official URL</span></label><input id="pdfEdUrl" value="${this.esc(draft.officialUrl || '')}" placeholder="https://…" /></div>
+      </div>
+
+      <div class="pm-section">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <h3 style="margin-bottom:0;"><i class="fas fa-vial"></i> <span data-i18n-copy>Reaction Mix Components</span></h3>
+          <button type="button" class="pm-btn pm-btn-sm" id="pdfAddCompBtn"><i class="fas fa-plus"></i> <span data-i18n-copy>Add Reagent</span></button>
+        </div>
+        <div class="pm-edit-table-wrap">
+          <table class="pm-edit-table">
+            <thead>
+              <tr>
+                <th data-i18n-copy>Component</th>
+                <th data-i18n-copy>Vol (µL)</th>
+                <th data-i18n-copy>Final Conc.</th>
+                <th style="text-align:center;" data-i18n-copy>Mix</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="pdfComponentsBody">
+              ${compRowsHtml || '<tr><td colspan="5" style="color:var(--pm-text-muted);text-align:center;">No components yet — click Add Reagent.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="pm-section">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <h3 style="margin-bottom:0;"><i class="fas fa-list-ol"></i> <span data-i18n-copy>Experimental Method Steps</span></h3>
+          <button type="button" class="pm-btn pm-btn-sm" id="pdfAddStepBtn"><i class="fas fa-plus"></i> <span data-i18n-copy>Add Step</span></button>
+        </div>
+        <div id="pdfStepsEditor" class="pm-steps-editor">
+          ${stepsHtml || '<div style="color:var(--pm-text-muted);font-size:12px;">No steps detected yet — click Add Step or run AI Deep Extract.</div>'}
+        </div>
+      </div>
+
+      <div class="pm-field" style="margin-top:12px;">
+        <label><span data-i18n-copy>Notes</span></label>
+        <input id="pdfEdNotes" value="${this.esc(draft.notes || '')}" />
+      </div>
+
+      <details class="pm-collapsible">
+        <summary><i class="fas fa-sliders-h"></i> <span data-i18n-copy>Advanced: Thermocycler, Incubation & Design Constraints (JSON)</span></summary>
+        <div class="pm-collapsible-body">
+          <div class="pm-field">
+            <label>Thermocycler (JSON)</label>
+            <textarea id="pdfEdThermocycler" style="min-height:95px;">${this.esc(bt.thermocycler ? JSON.stringify(bt.thermocycler, null, 2) : '')}</textarea>
+          </div>
+          <div class="pm-field" style="margin-top:8px;">
+            <label>Incubation Steps (JSON)</label>
+            <textarea id="pdfEdIncubation" style="min-height:95px;">${this.esc(Array.isArray(bt.incubation) && bt.incubation.length ? JSON.stringify(bt.incubation, null, 2) : '')}</textarea>
+          </div>
+          <div class="pm-field" style="margin-top:8px;">
+            <label>Design Constraints (JSON)</label>
+            <textarea id="pdfEdConstraints" style="min-height:95px;">${this.esc(JSON.stringify(draft.designConstraints || {}, null, 2))}</textarea>
+          </div>
+        </div>
+      </details>
+
+      ${
+        item.rawTextExcerpt
+          ? `<details class="pm-collapsible">
+              <summary><i class="fas fa-file-alt"></i> <span data-i18n-copy>Extracted PDF Text Preview</span> (${item.fullTextLength || item.rawTextExcerpt.length} chars)</summary>
+              <div class="pm-collapsible-body">
+                <pre class="pm-pdf-raw-preview">${this.esc(item.rawTextExcerpt.slice(0, 8000))}</pre>
+              </div>
+            </details>`
+          : ''
+      }
+
+      <div style="margin-top:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="pm-btn pm-btn-primary" id="pdfSaveOneBtn">
+          <i class="fas fa-save"></i> <span data-i18n-copy>${item.saved ? 'Update Saved Protocol' : 'Save Protocol'}</span>
+        </button>
+        ${
+          this.pdfImportItems.length > 1 && validUnsavedCount > 1
+            ? `<button type="button" class="pm-btn" id="pdfSaveAllFooterBtn"><i class="fas fa-layer-group"></i> <span data-i18n-copy>Save All</span> (${validUnsavedCount})</button>`
+            : ''
+        }
+        <span id="pdfSaveError" style="color:var(--pm-danger);font-size:12px;"></span>
+      </div>
+    `;
+
+    this._bindPdfQueueButtons(body);
+
+    document.getElementById('pdfAiExtractBtn')?.addEventListener('click', () => {
+      this.runAiExtractForCurrentPdf();
+    });
+
+    document.getElementById('pdfAddCompBtn')?.addEventListener('click', () => {
+      this.syncCurrentPdfDraftFromForm();
+      item.draft.benchTemplate = item.draft.benchTemplate || {};
+      item.draft.benchTemplate.components = [...(item.draft.benchTemplate.components || []), { name: '', volumeUl: 1, finalConc: '', inMasterMix: true }];
+      this.renderPdfImportWorkbench();
+    });
+
+    body.querySelectorAll('[data-remove-comp]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.syncCurrentPdfDraftFromForm();
+        const idx = Number(btn.dataset.removeComp);
+        if (Array.isArray(item.draft.benchTemplate?.components)) {
+          item.draft.benchTemplate.components.splice(idx, 1);
+          this.renderPdfImportWorkbench();
+        }
+      });
+    });
+
+    document.getElementById('pdfAddStepBtn')?.addEventListener('click', () => {
+      this.syncCurrentPdfDraftFromForm();
+      item.draft.benchTemplate = item.draft.benchTemplate || {};
+      item.draft.benchTemplate.procedureSteps = [...(item.draft.benchTemplate.procedureSteps || []), ''];
+      this.renderPdfImportWorkbench();
+    });
+
+    body.querySelectorAll('[data-remove-step]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.syncCurrentPdfDraftFromForm();
+        const idx = Number(btn.dataset.removeStep);
+        if (Array.isArray(item.draft.benchTemplate?.procedureSteps)) {
+          item.draft.benchTemplate.procedureSteps.splice(idx, 1);
+          this.renderPdfImportWorkbench();
+        }
+      });
+    });
+
+    body.querySelectorAll('[data-move-step-up]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.syncCurrentPdfDraftFromForm();
+        const idx = Number(btn.dataset.moveStepUp);
+        const list = item.draft.benchTemplate?.procedureSteps;
+        if (Array.isArray(list) && idx > 0) {
+          [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]];
+          this.renderPdfImportWorkbench();
+        }
+      });
+    });
+
+    body.querySelectorAll('[data-move-step-down]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.syncCurrentPdfDraftFromForm();
+        const idx = Number(btn.dataset.moveStepDown);
+        const list = item.draft.benchTemplate?.procedureSteps;
+        if (Array.isArray(list) && idx < list.length - 1) {
+          [list[idx], list[idx + 1]] = [list[idx + 1], list[idx]];
+          this.renderPdfImportWorkbench();
+        }
+      });
+    });
+
+    document.getElementById('pdfSaveOneBtn')?.addEventListener('click', async () => {
+      await this.saveCurrentPdfDraft();
+    });
+
+    document.getElementById('pdfSaveAllFooterBtn')?.addEventListener('click', async () => {
+      await this.saveAllPdfDrafts();
+    });
+
+    window.i18nManager?.updateDOM(body);
+  }
+
+  _bindPdfQueueButtons(body) {
+    body.querySelectorAll('[data-pdf-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextIdx = Number(btn.dataset.pdfTab);
+        if (nextIdx === this.pdfImportIndex) return;
+        this.syncCurrentPdfDraftFromForm();
+        this.pdfImportIndex = nextIdx;
+        this.renderPdfImportWorkbench();
+      });
+    });
+
+    document.getElementById('pdfAddMoreBtn')?.addEventListener('click', () => {
+      this.startPdfImport({ append: true });
+    });
+
+    document.getElementById('pdfSaveAllBtn')?.addEventListener('click', () => {
+      this.saveAllPdfDrafts();
+    });
+
+    document.getElementById('pdfCancelBtn')?.addEventListener('click', () => {
+      this.isPdfImportMode = false;
+      this.pdfImportItems = [];
+      this.pdfImportIndex = 0;
+      this.renderAll();
+    });
+  }
+
+  async saveCurrentPdfDraft() {
+    const item = this.pdfImportItems[this.pdfImportIndex];
+    const errEl = document.getElementById('pdfSaveError');
+    if (errEl) errEl.textContent = '';
+    if (!item?.draft) return;
+
+    const synced = this.syncCurrentPdfDraftFromForm();
+    if (!synced.ok) {
+      if (errEl) errEl.textContent = synced.error;
+      return;
+    }
+
+    const res = await this.api?.saveUserProtocol?.(item.draft, { overwrite: true });
+    if (res?.success && res.protocol) {
+      item.saved = true;
+      item.draft = res.protocol;
+      this.fullCache.clear();
+      if (res.snapshot) this.snapshot = res.snapshot;
+      this.selectedId = res.protocol.id;
+      this.setStatus(this.copy('Saved imported protocol "{{id}}".', { id: res.protocol.id }));
+
+      // If single PDF (or all PDFs are now saved), exit review mode and display the saved protocol!
+      const remaining = this.pdfImportItems.findIndex(entry => entry.draft && !entry.saved);
+      if (remaining === -1) {
+        this.isPdfImportMode = false;
+        this.pdfImportItems = [];
+        this.pdfImportIndex = 0;
+        this.detailTab = 'overview';
+        this.renderAll();
+      } else {
+        this.pdfImportIndex = remaining;
+        this.renderAll();
+        this.renderPdfImportWorkbench();
+      }
+    } else if (errEl) {
+      errEl.textContent = res?.error || this.copy('Failed to save protocol.');
+    }
+  }
+
+  async saveAllPdfDrafts() {
+    const errEl = document.getElementById('pdfSaveError');
+    if (errEl) errEl.textContent = '';
+    const synced = this.syncCurrentPdfDraftFromForm();
+    if (!synced.ok) {
+      if (errEl) errEl.textContent = synced.error;
+      return;
+    }
+
+    const pending = this.pdfImportItems.filter(entry => entry.draft && !entry.saved);
+    if (!pending.length) return;
+
+    const drafts = pending.map(entry => entry.draft);
+    let res;
+    if (typeof this.api?.saveUserProtocolsBatch === 'function') {
+      res = await this.api.saveUserProtocolsBatch(drafts, { overwrite: true });
+    } else {
+      const savedIds = [];
+      const errors = [];
+      let lastSnap = null;
+      for (const draft of drafts) {
+        const single = await this.api?.saveUserProtocol?.(draft, { overwrite: true });
+        if (single?.success && single.protocol?.id) {
+          savedIds.push(single.protocol.id);
+          if (single.snapshot) lastSnap = single.snapshot;
+        } else {
+          errors.push(`${draft.id || draft.name}: ${single?.error || 'failed'}`);
+        }
+      }
+      res = { success: savedIds.length > 0 && errors.length === 0, savedCount: savedIds.length, savedIds, errors, snapshot: lastSnap };
+    }
+
+    if (res?.snapshot) {
+      this.fullCache.clear();
+      this.snapshot = res.snapshot;
+    }
+    const savedSet = new Set(res?.savedIds || []);
+    for (const entry of pending) {
+      if (savedSet.has(entry.draft.id)) entry.saved = true;
+    }
+
+    if (res?.savedCount > 0) {
+      this.selectedId = res.savedIds[res.savedIds.length - 1];
+      this.setStatus(this.copy('Saved {{count}} imported protocol(s).', { count: res.savedCount }));
+    }
+
+    if (res?.errors?.length) {
+      if (errEl) errEl.textContent = res.errors.join('; ');
+      this.renderAll();
+      this.renderPdfImportWorkbench();
+    } else {
+      this.isPdfImportMode = false;
+      this.pdfImportItems = [];
+      this.pdfImportIndex = 0;
+      this.detailTab = 'overview';
+      this.renderAll();
+    }
   }
 }
 
