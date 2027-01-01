@@ -228,6 +228,10 @@ class ProjectResources {
           : project[key] || [];
     const controls = this.element(root, 'div');
     controls.className = 'resource-controls';
+    if (key === 'experiments') {
+      const scope = m.experiments.handoffNotice(project);
+      if (scope) this.element(root, 'p', scope).className = 'record-evidence';
+    }
     const group = Object.values(ProjectResources.groups).find(keys => keys.includes(key));
     for (const tab of group || []) {
       const button = this.button(controls, ProjectResources.labels[tab], () => this.choose(tab));
@@ -264,6 +268,10 @@ class ProjectResources {
     }
     filter.value = this.filter;
     filter.hidden = filter.options.length < 2;
+    if (key === 'experiments') {
+      const locate = this.button(controls, 'Find report', null);
+      m.experiments.bindLookup(project, search, locate);
+    }
     const split = this.element(root, 'div');
     split.className = 'resource-split';
     const list = this.element(split, 'div');
@@ -345,10 +353,12 @@ class ProjectResources {
       }
       versions.value = item.version;
       versions.onchange = () => this.details(panel, history.find(item.id, Number(versions.value)), latest, history);
+      this.manager.experiments.showEvidence(panel, project, item);
       field('Category', item.category);
       field('Objective', item.objective);
       field('Result summary', item.results);
-      for (const ref of ['files', 'protocols', 'primers', 'strains', 'constructs', 'samples']) {
+      field('Protocols', item.protocols.map(ref => this.manager.experiments.describeProtocol(project, ref)).join(', '));
+      for (const ref of ['files', 'primers', 'strains', 'constructs', 'samples']) {
         field(ProjectResources.labels[ref] || 'Project files', item[ref]?.map(entry => entry.name).join(', '));
       }
       return;

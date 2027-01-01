@@ -57,7 +57,10 @@ async function inspectReports() {
       return { success: true };
     },
   };
-  const context = await loadScripts(['ProjectExperimentHistory', 'ProjectExperiments'], { electronAPI });
+  const context = await loadScripts(['ProjectExperimentHistory', 'ProjectExperiments'], {
+    electronAPI,
+    ReportEvidence: require('../../src/shared/report-evidence'),
+  });
   const records = vm.runInContext('Object.create(ProjectExperiments.prototype)', context);
 
   async function capture(projectId, id, version) {
@@ -91,7 +94,8 @@ async function inspectReports() {
     ) {
       throw new Error('Unexpected export or history shape. Review the observation before drawing conclusions.');
     }
-    return { text: copies[before], history };
+    // Ignore the export clock when comparing otherwise identical copies.
+    return { text: copies[before].replace(/^Exported at · .*$/m, ''), history };
   }
 
   const a = await capture('P-A', 'R-A', '1');

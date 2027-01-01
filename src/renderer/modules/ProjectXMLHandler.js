@@ -220,6 +220,10 @@ class ProjectXMLHandler {
         )
       );
       metadata.appendChild(this.createTextElement(doc, 'LastOpened', project.metadata.lastOpened || ''));
+      if (project.metadata.handoffAnalysis || project.metadata.importedFromBundleAt || project.metadata.recoveryStatus) {
+        const { scope, bundleCount } = project.metadata.handoffAnalysis || { scope: 'unknown', bundleCount: null };
+        metadata.appendChild(this.createTextElement(doc, 'HandoffAnalysis', JSON.stringify({ scope, bundleCount })));
+      }
 
       // File-type statistics
       if (project.metadata.fileTypeStats) {
@@ -485,6 +489,14 @@ class ProjectXMLHandler {
         project.metadata.totalFiles = parseInt(this.getElementText(metadata, 'TotalFiles')) || 0;
         project.metadata.totalSize = parseInt(this.getElementText(metadata, 'TotalSize')) || 0;
         project.metadata.lastOpened = this.getElementText(metadata, 'LastOpened');
+        const handoff = this.getElementText(metadata, 'HandoffAnalysis');
+        if (handoff) {
+          const { scope, bundleCount } = JSON.parse(handoff);
+          project.metadata.handoffAnalysis = {
+            scope: ['included', 'empty', 'excluded', 'unreadable'].includes(scope) ? scope : 'unknown',
+            bundleCount: Number.isSafeInteger(bundleCount) && bundleCount >= 0 ? bundleCount : null,
+          };
+        }
 
         // Parse the file-type statistics
         const statsEl = metadata.querySelector('FileTypeStats');

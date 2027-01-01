@@ -418,6 +418,29 @@ class ConversationTranscriptService {
         const value = data?.[key] ?? data?.result?.[key];
         if (identifier(value)) receipt[key] = value;
       }
+      if (result.tool === 'export_cloning_protocol') {
+        // Retain only fixed presentation states. A successful export provides
+        // no evidence of a scientific outcome, file durability or review.
+        const report = data?.result ?? data;
+        const evidence = report?.reportEvidence;
+        const status = evidence?.status ?? report?.verificationStatus;
+        receipt.reportEvidence = {
+          scope: 'software_only',
+          status: ['pass', 'warn', 'fail', 'not_run', 'unverified'].includes(status) ? status : 'unknown',
+          hasWarnings: status === 'warn' || evidence?.hasWarnings === true ? true : null,
+          independentReview: 'not_recorded',
+          observedOutcome: 'unknown',
+        };
+        const delivery = report?.delivery;
+        const fileStates = ['saved', 'not_saved', 'not_requested', 'cancelled'];
+        const state = (key, allowed) => allowed.includes(delivery?.[key]) ? delivery[key] : 'unknown';
+        receipt.delivery = {
+          report: state('report', [...fileStates, 'temporary']),
+          viewer: state('viewer', ['opened', 'not_opened', 'not_requested', 'cancelled']),
+          figure: state('figure', fileStates),
+          csv: state('csv', [...fileStates, 'inline']),
+        };
+      }
     }
     return Object.keys(receipt).length ? { ...receipt, executionStatus: 'success', payloadOmitted: true } : null;
   }

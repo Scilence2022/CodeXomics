@@ -14,6 +14,16 @@ on:
       - 'src/renderer/modules/actions/**'
       - 'src/renderer/modules/chat/**'
       - 'src/shared/**'
+      - 'src/renderer/modules/ProjectExperiments.js'
+      - 'src/renderer/modules/ProjectResources.js'
+      - 'src/renderer/modules/ProjectXMLHandler.js'
+      - 'src/renderer/modules/cloning/CloningProtocolGenerator.js'
+      - 'src/project-manager.html'
+      - 'reports/cloning-assurance-2027-01-01/audit-release.cjs'
+      - 'test/unit/report-release-audit.test.js'
+      - 'test/unit/report-evidence.test.js'
+      - 'test/unit/project-experiments.test.js'
+      - 'test/unit/project-transfer-integrity.test.js'
       - 'test/unit/reviewer-qa-boundaries.test.js'
       - 'test/unit/workspace-document-privacy.test.js'
       - 'test/unit/chat-debug-report.test.js'
@@ -43,6 +53,16 @@ on:
       - 'src/renderer/modules/actions/**'
       - 'src/renderer/modules/chat/**'
       - 'src/shared/**'
+      - 'src/renderer/modules/ProjectExperiments.js'
+      - 'src/renderer/modules/ProjectResources.js'
+      - 'src/renderer/modules/ProjectXMLHandler.js'
+      - 'src/renderer/modules/cloning/CloningProtocolGenerator.js'
+      - 'src/project-manager.html'
+      - 'reports/cloning-assurance-2027-01-01/audit-release.cjs'
+      - 'test/unit/report-release-audit.test.js'
+      - 'test/unit/report-evidence.test.js'
+      - 'test/unit/project-experiments.test.js'
+      - 'test/unit/project-transfer-integrity.test.js'
       - 'test/unit/reviewer-qa-boundaries.test.js'
       - 'test/unit/workspace-document-privacy.test.js'
       - 'test/unit/chat-debug-report.test.js'
@@ -97,6 +117,10 @@ jobs:
       - name: Exercise review metadata and privacy boundaries
         run: >
           npm test --
+          test/unit/report-evidence.test.js
+          test/unit/report-release-audit.test.js
+          test/unit/project-experiments.test.js
+          test/unit/project-transfer-integrity.test.js
           test/unit/reviewer-qa-boundaries.test.js
           test/unit/workspace-document-privacy.test.js
           test/unit/chat-debug-report.test.js
