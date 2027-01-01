@@ -1503,8 +1503,8 @@ class ProtocolManagerUI {
 
       <div class="pm-pdf-banner">
         <div class="pm-pdf-banner-meta">
-          <span class="pm-pill"><i class="fas fa-building"></i> ${this.esc(draft.vendor || 'Custom')}</span>
-          ${draft.catalogNumber ? `<span class="pm-pill"><i class="fas fa-barcode"></i> ${this.esc(draft.catalogNumber)}</span>` : ''}
+          <span class="pm-pill"><i class="fas fa-cube"></i> ${this.esc(draft.vendor || 'Custom')}</span>
+          ${draft.catalogNumber ? `<span class="pm-pill"><i class="fas fa-tag"></i> ${this.esc(draft.catalogNumber)}</span>` : ''}
           <span class="pm-pill"><i class="fas fa-file-alt"></i> ${this.esc(item.pageCount || 0)}p</span>
           <span class="pm-pill"><i class="fas fa-vial"></i> ${components.length} reagents</span>
           <span class="pm-pill"><i class="fas fa-list-ol"></i> ${steps.length} steps</span>
