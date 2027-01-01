@@ -565,11 +565,12 @@ class ConversationTranscriptService {
     return `${lead}\n\n${blocks.join('\n\n')}`;
   }
 
-  appendSavedHistory(history, currentMessageId, messages = this.currentSessionMessages()) {
+  appendSavedHistory(history, currentMessageId, messages = this.currentSessionMessages(), options = {}) {
     const config = this.chatManager.configManager;
     const previous = messages.filter(msg => !currentMessageId || msg.id !== currentMessageId);
     const memory = config.get('llm.conversationMemory', 10);
-    for (const msg of previous.slice(-memory * 2)) {
+    // Isolated scenarios own their short history independently of the personal chat preference.
+    for (const msg of options.completeSession ? previous : previous.slice(-memory * 2)) {
       if (msg.sender === 'user') {
         history.push({ role: 'user', content: this.formatSavedUserMessage(msg) });
         if (!Array.isArray(msg.toolRounds)) continue;

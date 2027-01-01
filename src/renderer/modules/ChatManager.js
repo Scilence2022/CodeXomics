@@ -7190,7 +7190,7 @@ class ChatManager {
 
     const transcript = this.getTranscriptService();
     if (options.scenario) {
-      transcript.appendSavedHistory(history, null, options.scenario.history);
+      transcript.appendSavedHistory(history, null, options.scenario.history, { completeSession: true });
     } else if (!this.contextModeEnabled) {
       transcript.appendSavedHistory(history, this.conversationState?.historyMessageId);
     }

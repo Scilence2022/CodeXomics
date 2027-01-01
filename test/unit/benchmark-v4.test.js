@@ -250,3 +250,46 @@ it('accepts explicit registry defaults without accepting changed options', () =>
   state.parameters.include_tracks = false;
   expect(Suite.score(test, turns, undefined, registry).passed[0]).toBe(false);
 });
+
+it('keeps corrections through provider translation even with short personal memory', async () => {
+  const translator = require('../../src/renderer/modules/llm/ProviderTranscript.js');
+  const h = createAgentLoopHarness({ registryTools: tools });
+  h.chatManager.benchmarkAutomationActive = true;
+  h.chatManager.configManager.set('llm.conversationMemory', 1);
+  h.enqueue('OK', 'OK', 'Birch');
+  const test = suites[0].tests[5];
+  const app = new window.LLMBenchmarkFramework(h.chatManager);
+  app.isRunning = true;
+  const report = await app.runSingleTest(test, 'v4_conversation');
+  expect(report.errors).toEqual([]);
+  const messages = translator.toOpenAICompatibleMessages({}, {}, 'zhongkeyu', h.lastRequest);
+  expect(messages.slice(1)).toEqual([
+    { role: 'user', content: test.turns[0].message },
+    { role: 'assistant', content: 'OK' },
+    { role: 'user', content: test.turns[1].message },
+    { role: 'assistant', content: 'OK' },
+    { role: 'user', content: test.turns[2].message },
+  ]);
+});
+
+it('advertises only executable project actions without changing the live schema', async () => {
+  const chat = createAgentLoopHarness({ registryTools: tools }).chatManager;
+  const test = suites[3].tests[3];
+  let i = 0;
+  await Suite.run({
+    captureTokenUsage: () => null,
+    async sendTestInstruction(_, { scenario }) {
+      scenario.prompt(chat);
+      const project = chat.currentNativeTools.find(t => t.function.name === 'manage_project').function;
+      expect(project.parameters.properties.action.enum).toEqual(['list_projects', 'list_files']);
+      expect(project.description).not.toContain('select_project');
+      expect(registry.toolsByName.get('manage_project').parameters.properties.action.enum).toContain('select_project');
+      if (!i) {
+        const state = scenario.execute({ tool_name: 'manage_project', parameters: { action: 'state' } }, registry);
+        expect(state.success).toBe(false);
+        expect(scenario.calls[0].write).toBe(false);
+      }
+      return result(test.turns[i++].text || 'Done');
+    },
+  }, test, options());
+});
