@@ -172,6 +172,8 @@
     "positionHint": "染色体:起点-终点",
     "go": "跳转",
     "annotationReview": "打开注释审核",
+    "protocolManager": "实验方案管理器",
+    "importProtocolPdf": "导入实验方案 PDF",
     "review": "审核",
     "toggleBenchmark": "显示或隐藏大语言模型基准测试",
     "openBenchmark": "打开大语言模型基准测试",

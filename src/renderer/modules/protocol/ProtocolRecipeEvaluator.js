@@ -302,6 +302,13 @@ class ProtocolRecipeEvaluator {
       }
     }
 
+    // Format ordered experimental method steps (commonly extracted from PDF manuals)
+    const procedureSteps = Array.isArray(bt.procedureSteps)
+      ? bt.procedureSteps
+          .map(step => (typeof step === 'string' ? this._interpolate(step, vars).trim() : ''))
+          .filter(Boolean)
+      : [];
+
     // Format digest step (for restriction_digest protocols)
     const digestComponents = Array.isArray(bt.digestComponents)
       ? bt.digestComponents.map(c => ({
@@ -340,6 +347,7 @@ class ProtocolRecipeEvaluator {
       digestComponents,
       thermocyclerSteps,
       incubationSteps,
+      procedureSteps,
       mitigations,
       stoichiometry,
     });
@@ -362,6 +370,7 @@ class ProtocolRecipeEvaluator {
       components,
       thermocyclerSteps,
       incubationSteps,
+      procedureSteps,
       mitigations,
       troubleshooting: Array.isArray(bt.troubleshooting) ? bt.troubleshooting : [],
       markdown,
@@ -378,6 +387,7 @@ class ProtocolRecipeEvaluator {
     digestComponents,
     thermocyclerSteps,
     incubationSteps,
+    procedureSteps,
     mitigations,
   }) {
     const lines = [];
@@ -413,6 +423,11 @@ class ProtocolRecipeEvaluator {
       lines.push('');
       lines.push('**Incubation / Bench Steps:**');
       for (const s of incubationSteps) lines.push(`- ${s}`);
+    }
+    if (Array.isArray(procedureSteps) && procedureSteps.length) {
+      lines.push('');
+      lines.push('**Experimental Method Steps:**');
+      procedureSteps.forEach((s, idx) => lines.push(`${idx + 1}. ${s}`));
     }
     if (mitigations.length) {
       lines.push('');

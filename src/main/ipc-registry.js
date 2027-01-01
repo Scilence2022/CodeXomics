@@ -1,5 +1,6 @@
 // @ts-check
 const fs = require('fs');
+const path = require('path');
 
 function registerRegistryIpcHandlers({
   ipcMain,
@@ -201,6 +202,93 @@ function registerRegistryIpcHandlers({
         broadcastProtocolRegistryUpdated(res.snapshot);
       }
       return res;
+    });
+
+    ipcMain.handle('protocol-registry:save-batch', async (_event, protocols, options) => {
+      const res = await protocolRegistryService.saveUserProtocolsBatch(protocols, options);
+      if (res?.snapshot && typeof broadcastProtocolRegistryUpdated === 'function') {
+        broadcastProtocolRegistryUpdated(res.snapshot);
+      }
+      return res;
+    });
+
+    ipcMain.handle('protocol-registry:pick-pdf-files', async (_event, options = {}) => {
+      try {
+        let filePaths = Array.isArray(options?.filePaths) ? options.filePaths : null;
+        if (!filePaths && dialog?.showOpenDialog) {
+          const picked = await dialog.showOpenDialog({
+            title: 'Import Protocol PDFs',
+            filters: [
+              { name: 'PDF Protocol Manuals', extensions: ['pdf'] },
+              { name: 'All Files', extensions: ['*'] },
+            ],
+            properties: ['openFile', 'multiSelections'],
+          });
+          if (picked.canceled || !picked.filePaths?.length) {
+            return { success: true, canceled: true, items: [] };
+          }
+          filePaths = picked.filePaths;
+        }
+        if (!filePaths || !filePaths.length) {
+          return { success: true, canceled: true, items: [] };
+        }
+
+        const files = [];
+        const readErrors = [];
+        for (const fp of filePaths.slice(0, 20)) {
+          const fileName = path.basename(String(fp));
+          try {
+            const buffer = await fs.promises.readFile(fp);
+            files.push({ fileName, buffer });
+          } catch (readErr) {
+            readErrors.push({
+              success: false,
+              fileName,
+              error: `Failed to read PDF file: ${readErr.message}`,
+              errors: [`Failed to read PDF file: ${readErr.message}`],
+            });
+          }
+        }
+
+        const batch = files.length
+          ? await protocolRegistryService.parseProtocolPdfBatch(files)
+          : { success: false, totalCount: 0, parsedCount: 0, errorCount: 0, items: [] };
+
+        const allItems = [...batch.items, ...readErrors];
+        return {
+          success: batch.parsedCount > 0,
+          canceled: false,
+          truncated: Boolean(batch.truncated || filePaths.length > 20),
+          totalCount: allItems.length,
+          parsedCount: batch.parsedCount,
+          errorCount: batch.errorCount + readErrors.length,
+          items: allItems,
+        };
+      } catch (error) {
+        return { success: false, error: error.message, items: [] };
+      }
+    });
+
+    ipcMain.handle('protocol-registry:parse-pdf-buffers', async (_event, rawFiles = []) => {
+      try {
+        if (!Array.isArray(rawFiles) || rawFiles.length === 0) {
+          return { success: false, error: 'No PDF files provided.', items: [] };
+        }
+        const files = rawFiles.slice(0, 20).map(item => ({
+          fileName: String(item?.fileName || 'protocol.pdf'),
+          buffer:
+            item?.data instanceof Uint8Array
+              ? Buffer.from(item.data.buffer, item.data.byteOffset, item.data.byteLength)
+              : item?.data instanceof ArrayBuffer
+                ? Buffer.from(item.data)
+                : Buffer.isBuffer(item?.data)
+                  ? item.data
+                  : null,
+        }));
+        return await protocolRegistryService.parseProtocolPdfBatch(files);
+      } catch (error) {
+        return { success: false, error: error.message, items: [] };
+      }
     });
 
     ipcMain.handle('protocol-registry:fork', async (_event, sourceId, overrides) => {

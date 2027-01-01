@@ -623,6 +623,12 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
           },
         },
         {
+          label: 'Import Protocol PDF…',
+          click: () => {
+            deps.createProtocolManagerWindow?.({ action: 'import-pdf' });
+          },
+        },
+        {
           label: 'Skills Manager',
           click: () => {
             deps.createSkillsManagerWindow?.();
