@@ -416,7 +416,15 @@ const RequestLanguage = (() => {
       .replace(technicalValue, ' [value] ');
   }
 
+  function pluginLookupOnly(value) {
+    const text = normalizeChinese(maskQuoted(value));
+    const plugins = /\b(?:list|inspect|show|check|find|apply)\b.*?\b(?:plugins?|plug-ins?|track presets?)\b|(?:列出|查看|检查|查找|应用).*?(?:插件|轨道预设)/iu;
+    const documents = /\b(?:read|document|file|markdown|notes?|manual|readme|documentation|project|report|contents?)s?\b|读取|文档|文件|项目|说明书|报告/iu;
+    return plugins.test(text) && !documents.test(text) && !/\.(?:md|txt|pdf|docx?)\b/i.test(value);
+  }
+
   return {
+    pluginLookupOnly,
     localizedSequence,
     maskQuoted,
     normalizeChinese,

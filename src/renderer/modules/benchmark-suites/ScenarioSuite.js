@@ -69,7 +69,19 @@ class ScenarioWorkspace {
     const tool = registry?.toolsByName?.get(name);
     if (!tool) throw new Error('Missing scenario tool schema: ' + name);
     const native = registry.toNativeFunctionTool(tool);
-    if (name !== 'manage_project') return native;
+    // The fixture has one client. A tab name must never be used as a client ID.
+    if (name !== 'manage_project') {
+      const schema = native.function.parameters;
+      const properties = { ...schema.properties };
+      delete properties.clientId;
+      return {
+        ...native,
+        function: {
+          ...native.function,
+          parameters: { ...schema, properties, required: (schema.required || []).filter(k => k !== 'clientId') },
+        },
+      };
+    }
     const properties = native.function.parameters.properties;
     return {
       type: 'function',
@@ -91,7 +103,10 @@ class ScenarioWorkspace {
 
   prompt(chat) {
     const registry = chat.dynamicTools;
-    const tools = (this.tools ??= ScenarioWorkspace.catalog.map(name => this.toolSchema(registry, name)));
+    const pluginOnly = chat.isPluginLookupOnly?.(this.current?.message);
+    const catalog = (this.catalog ??= ScenarioWorkspace.catalog.map(name => this.toolSchema(registry, name)));
+    const tools = pluginOnly ? catalog.filter(t => t.function.name !== 'read_document') : catalog;
+    this.tools = tools;
     chat.currentNativeTools = tools;
     let prompt =
       'You operate an isolated CodeXomics workspace. Use tools for requested actions and lookups. ' +
@@ -103,10 +118,17 @@ class ScenarioWorkspace {
       'The editing queue is separate from checklist tasks. Do not change anything without permission. ' +
       'The original view ID is base. Active genome tab: ' +
       this.tab.name +
-      '. Open documents: ' +
-      JSON.stringify(this.documents.map(({ title, documentId }) => ({ title, documentId }))) +
-      '. Projects: ' +
-      JSON.stringify(this.projects.map(({ name, projectId }) => ({ name, projectId })));
+      '.';
+    if (pluginOnly) {
+      prompt +=
+        ' Inspect plugins through their plugin IDs. Apply presets to the active tab without a preliminary state check.';
+    } else {
+      prompt +=
+        ' Open documents: ' +
+        JSON.stringify(this.documents.map(({ title, documentId }) => ({ title, documentId }))) +
+        '. Projects: ' +
+        JSON.stringify(this.projects.map(({ name, projectId }) => ({ name, projectId })));
+    }
     if (!chat.configManager.get('chatboxSettings.enableNativeFunctionCalling', true)) {
       prompt += '\nAvailable functions: ' + JSON.stringify(tools.map(tool => tool.function));
     }

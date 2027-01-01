@@ -411,3 +411,37 @@ it('keeps runtime failures separate from scoring and names successful calls in t
   ]);
   expect(summary).toMatchObject({ runtimeErrors: 1, runtimeCompletionRate: 0, unscored: 3, assessed: 0 });
 });
+
+it('isolates plugin discovery from documents and live client routing, then restores the catalog', async () => {
+  const chat = createAgentLoopHarness({ registryTools: tools }).chatManager;
+  chat.hasFullChatAccess = () => true;
+  const read = { tool_name: 'read_document', parameters: { documentId: 'document-287' } };
+  const queue = message => chat.createPendingToolExecutionQueue([read], new Map(), message, [], 1);
+  expect(queue('List plugins, inspect Birch and apply its preset by preset ID.').policyBlockedTools).toEqual([read]);
+  expect(queue('查看插件并应用配色').policyBlockedTools).toEqual([read]);
+  expect(queue('List plugins and read Birch.md').pendingTools).toHaveLength(1);
+  const test = suites[2].tests[4];
+  await Suite.run(
+    {
+      captureTokenUsage: () => null,
+      async sendTestInstruction(message, { scenario }) {
+        const prompt = scenario.prompt(chat);
+        const catalog = chat.currentNativeTools.map(t => t.function);
+        const discovery = message === test.turns[0].message;
+        expect(catalog.some(t => t.name === 'read_document')).toBe(!discovery);
+        expect(prompt.includes('Birch.md')).toBe(!discovery);
+        expect(catalog.every(t => !Object.hasOwn(t.parameters.properties, 'clientId'))).toBe(true);
+        expect(
+          scenario.execute(
+            { tool_name: 'get_plugin_info', parameters: { pluginId: 'theme-243', clientId: 'Atlas' } },
+            registry
+          ).success
+        ).toBe(false);
+        return result('Done');
+      },
+    },
+    test,
+    options()
+  );
+  expect(registry.toolsByName.get('get_plugin_info').parameters.properties.clientId).toBeDefined();
+});
