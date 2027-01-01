@@ -115,6 +115,12 @@ const BUILTIN_TOOL_EXEMPTIONS = {
     'Session cloning construct detail/GenBank export tool covered by cloning-closed-loop unit tests.',
   open_construct_in_tab:
     'Loads a verified construct into the browser/PlasmidView; covered by cloning-closed-loop unit tests.',
+  run_experiment_design_workflow:
+    'Unified autonomous experiment design, optimization, and execution workflow covered by autonomous-experiment-design unit tests.',
+  optimize_pcr_primers:
+    'Closed-loop PCR primer specificity and thermodynamic optimizer covered by autonomous-experiment-design unit tests.',
+  optimize_diagnostic_digest:
+    'Multi-enzyme and multi-gel diagnostic restriction digest optimizer covered by autonomous-experiment-design unit tests.',
   // Experimental protocol & commercial kit management tools (suppressed in benchmark mode by design).
   list_protocols:
     'Commercial enzyme & reagent kit protocol catalog discovery tool; suppressed in benchmark mode and covered by protocol-manager unit tests.',

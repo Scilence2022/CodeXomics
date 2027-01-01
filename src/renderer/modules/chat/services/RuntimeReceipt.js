@@ -291,7 +291,7 @@ class RuntimeReceipt {
       endedAt: null,
       round: null,
       maxRounds: null,
-      permissionMode: RuntimeReceipt.pick(permissionMode, ['read_only', 'ask', 'risk', 'full', 'full_access']),
+      permissionMode: RuntimeReceipt.pick(permissionMode, ['read_only', 'ask', 'risk', 'design_auto', 'full', 'full_access']),
       preferenceObservation: RuntimeReceipt.preferenceObservation(preferenceObservation),
       approval: { status: 'not_requested', count: 0 },
       confirmationObservations: [],

@@ -1789,7 +1789,7 @@ class LLMBenchmarkFramework {
         harnessMode: 'production-parity',
         configuredPermission: window.BenchmarkEvidence?.choice(
           this.chatManager.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', null),
-          ['read_only', 'ask', 'risk', 'full', 'full_access']
+          ['read_only', 'ask', 'risk', 'design_auto', 'full', 'full_access']
         ) || 'unknown',
         providerRequests: [],
       },

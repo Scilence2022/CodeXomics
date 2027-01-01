@@ -212,7 +212,7 @@ class ChatDebugReport {
       'Started: ' + startedAt + '; updated: ' + updatedAt + '; ended: ' + endedAt,
       'Elapsed to ' + (endedAt === 'unknown' ? 'last observation' : 'end') + ': ' + elapsed + ' ms',
       'Round / limit: ' + count(receipt.round) + ' / ' + count(receipt.maxRounds),
-      'Configured permission: ' + pick(receipt.permissionMode, ['read_only', 'ask', 'risk', 'full', 'full_access']),
+      'Configured permission: ' + pick(receipt.permissionMode, ['read_only', 'ask', 'risk', 'design_auto', 'full', 'full_access']),
       'Preference observed at turn start: ' +
         presentation.label('preferenceObservation', receipt.preferenceObservation?.state),
       'Preference observation time: ' + timestamp(receipt.preferenceObservation?.observedAt),

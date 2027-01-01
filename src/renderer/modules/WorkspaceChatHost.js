@@ -921,6 +921,7 @@ class WorkspaceChatHost {
     const mode = this._permissionSettingsReady ? settings?.getSetting?.('toolPermissionMode', null) : null;
     const permissionLabels = {
       risk: 'Ask by risk',
+      design_auto: 'Autonomous Design',
       ask: 'Ask before changes',
       read_only: 'Read only',
       full_access: 'Full Access',
@@ -932,7 +933,9 @@ class WorkspaceChatHost {
     value.title = this.scopeText(
       mode === 'full_access'
         ? 'Full Access skips ChatBox prompts, intent checks and execution limits across all open tabs. System and service permissions still apply.'
-        : 'Confirmation preference does not change record scope or tool safeguards.'
+        : mode === 'design_auto'
+          ? 'Autonomous Design runs non-destructive experiment design, optimization, simulation, gel, construct tab, and report workflows without confirmation prompts. Destructive edits remain gated.'
+          : 'Confirmation preference does not change record scope or tool safeguards.'
     );
     value.dataset.permissionMode = known ? mode : 'unknown';
     const row = document.getElementById('workspacePermissionObservationRow');

@@ -167,9 +167,11 @@ expected_duration:
   note: 'Runs entirely locally using deterministic thermodynamics, in-silico simulation, and 6-gate verification.'
 
 agent_notes: |
-  - Never hand-edit or concatenate DNA sequences in prose. Always use design_and_verify_cloning
-    (or simulate_cloning + verify_cloning_construct) so sequence algebra, reading frames, primer
-    dimers, and off-target amplicons are computed and verified deterministically.
+  - Never hand-edit or concatenate DNA sequences in prose. Always use `run_experiment_design_workflow`
+    (for a single-call end-to-end autonomous design, optimization, diagnostic digest, gel, tab, and report
+    pipeline) or `design_and_verify_cloning` (plus `optimize_diagnostic_digest`, `open_construct_in_tab`,
+    and `export_cloning_protocol`) so sequence algebra, reading frames, primer dimers, and off-target
+    amplicons are computed and verified deterministically.
   - When vector and insert live in two separate project files (e.g. a bacterial genome .gbk and a
     plasmid .gb), discover project file paths using `manage_project(action="list_files")` rather than
     `find_files` with an empty query. Pass both files directly to plan_cloning_strategy / design_and_verify_cloning via

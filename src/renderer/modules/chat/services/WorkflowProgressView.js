@@ -103,6 +103,7 @@ class WorkflowProgressView {
       read_only: 'Read only',
       ask: 'Ask before changes',
       risk: 'Ask by risk',
+      design_auto: 'Autonomous Design',
       full_access: 'Full Access',
       full: 'No confirmation prompts',
       unknown: 'Unknown',
@@ -350,7 +351,7 @@ class WorkflowProgressView {
     } else if (prefState === 'loaded' || prefState === 'saved' || prefState === 'default_displayed') {
       preferenceState = 'completed';
       preferenceDetail = labelFor('preferenceObservation', prefState);
-    } else if (['read_only', 'ask', 'risk', 'full', 'full_access'].includes(receipt.permissionMode)) {
+    } else if (['read_only', 'ask', 'risk', 'design_auto', 'full', 'full_access'].includes(receipt.permissionMode)) {
       preferenceState = 'completed';
       preferenceDetail = this.choice(modeLabels, receipt.permissionMode);
     }

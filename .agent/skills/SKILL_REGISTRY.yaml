@@ -11,6 +11,29 @@ last_updated: '2026-12-26'
 
 # ─── Skill Index ──────────────────────────────────────────────────────────────
 skills:
+  - id: autonomous_experiment_design
+    file: autonomous_experiment_design.md
+    version: 1.0.0
+    category: cloning
+    complexity: complex
+    typical_duration_seconds: 15
+    requires_genome: false
+    requires_network: false
+    tags: [experiment_design, autonomous, closed_loop, cloning, pcr, optimization, diagnostic_digest, workflow]
+    triggers:
+      - 'autonomous experiment design'
+      - 'design workflow'
+      - 'optimize PCR primers'
+      - 'optimize diagnostic digest'
+      - '自主实验设计'
+      - '免审设计'
+      - '实验设计工作流'
+    mcp_tools_used:
+      - get_current_state
+      - run_experiment_design_workflow
+      - optimize_pcr_primers
+      - optimize_diagnostic_digest
+
   - id: primer_design
     file: primer_design.md
     version: 3.0.0
@@ -104,6 +127,9 @@ selection_guidance:
   - scenario: 'User wants to check saved protocol IDs against the library'
     prefer: protocol_reference_audit
     reason: 'Resolves references by exact ID and reports incomplete lookups'
+  - scenario: 'User wants a one-shot autonomous design, closed-loop optimization, diagnostic gel, tab, and report workflow'
+    prefer: autonomous_experiment_design
+    reason: 'Runs the unified plan -> design -> optimize -> verify -> execute route across cloning, PCR, mutagenesis, oligo annealing, and diagnostic digests'
   - scenario: 'User wants to clone a gene/insert into a vector with simulation verification'
     prefer: molecular_cloning
     reason: 'Runs closed-loop design, independent PCR + assembly simulation, 6-gate verification, automatic repair, and diagnostic gel'

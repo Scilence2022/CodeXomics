@@ -55,6 +55,7 @@ class TurnRecovery {
     ]);
     const safePrimerTools = new Set([
       'design_primers',
+      'optimize_pcr_primers',
       'calculate_primer_properties',
       'check_primer_dimer',
       'find_primer_binding_sites',
@@ -87,6 +88,7 @@ class TurnRecovery {
       'verify_cloning_construct',
       'design_and_verify_cloning',
       'domesticate_sequence',
+      'optimize_diagnostic_digest',
       'list_cloning_constructs',
       'get_cloning_construct',
       'list_skills',
