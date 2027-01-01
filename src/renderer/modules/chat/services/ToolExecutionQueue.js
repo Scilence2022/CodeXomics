@@ -275,8 +275,17 @@ class ToolExecutionQueue {
       });
     }
 
+    const pluginOnly = chat.isPluginLookupOnly?.(originalMessage);
     const pendingOnly = ToolExecutionQueue.pendingQueueLookup(originalMessage);
     for (const tool of executionFilter.executableTools) {
+      if (pluginOnly && tool.tool_name === 'read_document') {
+        policyBlockedTools.push(tool);
+        chat.recordToolExecutionState(toolExecutionState, tool, 'blocked', {
+          round: currentRound,
+          reason: 'A plugin lookup does not authorize reading a document with the same name.',
+        });
+        continue;
+      }
       if (
         pendingOnly &&
         (tool.tool_name === 'read_document' ||

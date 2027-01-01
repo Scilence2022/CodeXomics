@@ -7161,6 +7161,14 @@ class ChatManager {
     return this.activeTurnTarget.peers;
   }
 
+  forbidsTools(message) {
+    return ChatRequestLanguage.forbidsTools(message);
+  }
+
+  isPluginLookupOnly(message) {
+    return ChatRequestLanguage.pluginLookupOnly(message);
+  }
+
   async buildConversationHistory(newMessage, options = {}) {
     const history = [];
 

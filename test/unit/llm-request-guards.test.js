@@ -230,3 +230,34 @@ describe('makeRequestWithRetry', () => {
     expect(attempts).toBe(1);
   });
 });
+
+it('records translated history structure without message text or tool arguments', async () => {
+  const manager = createManager();
+  manager.fetchWithGuards = async () => ({});
+  const requests = [];
+  for (const payload of [
+    {
+      messages: [
+        { role: 'user', content: 'private' },
+        { role: 'assistant', content: null, tool_calls: [{ arguments: 'secret' }] },
+      ],
+    },
+    { contents: [{ role: 'user', parts: [{ text: 'private' }] }] },
+  ]) {
+    await manager.requestHistoryPayload(
+      '',
+      {},
+      'test',
+      'test',
+      payload,
+      { onProviderRequest: r => requests.push(r) },
+      false
+    );
+  }
+  expect(requests[0].messageStructure).toMatchObject([
+    { role: 'user', textLength: 7 },
+    { role: 'assistant', toolCalls: 1 },
+  ]);
+  expect(requests[1].messageStructure).toMatchObject([{ role: 'user', parts: 1 }]);
+  expect(JSON.stringify(requests)).not.toMatch(/private|secret/);
+});

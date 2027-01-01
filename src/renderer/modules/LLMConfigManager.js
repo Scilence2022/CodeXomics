@@ -2504,6 +2504,13 @@ class LLMConfigManager {
             estimatedInputTokens,
             ...(tokenUsage && { tokenUsage }),
             toolNames: tools.filter(Boolean),
+            // Describe the translated request without logging chat text, attachments or tool arguments.
+            messageStructure: (payload.messages || payload.contents || []).map(message => ({
+              role: message.role,
+              ...(typeof message.content === 'string' && { textLength: message.content.length }),
+              parts: message.parts?.length ?? (Array.isArray(message.content) ? message.content.length : 0),
+              toolCalls: message.tool_calls?.length ?? 0,
+            })),
             durationMs: Math.round(performance.now() - startedAt),
             outcome,
             ...(failure && { failure }),

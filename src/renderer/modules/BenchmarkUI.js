@@ -2804,7 +2804,7 @@ class BenchmarkUI {
         const passed = testResult.metrics?.passed?.[index];
         const expected = testResult.expectedResult?.turns?.[index];
         const assessment = testResult.metrics?.details?.[index];
-        const trace = JSON.stringify({ expected, observed: turn.calls, assessment }, null, 2);
+        const trace = JSON.stringify({ expected, observed: turn.calls, assessment, providerHistory: turn.providerHistory }, null, 2);
         return `<details class="llm-interaction-details">
           <summary>${passed ? '✓' : '✗'} ${index + 1}. ${this.escapeHtml(turn.message)}</summary>
           <p>${this.escapeHtml(turn.response)}</p>
