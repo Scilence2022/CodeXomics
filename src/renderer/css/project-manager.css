@@ -3134,6 +3134,28 @@ dialog::backdrop {
   flex: 1 1 145px;
   min-width: 0;
 }
+.record-evidence {
+  padding: 10px 12px;
+  margin: 10px 0;
+  border: 1px solid var(--pm-border);
+  border-left: 3px solid var(--pm-accent);
+  border-radius: 6px;
+  background: var(--pm-surface);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.record-evidence strong {
+  display: block;
+  margin-bottom: 4px;
+}
+#resourceContent > .record-evidence {
+  margin: 0 20px 12px;
+}
+.experiment-dialog footer {
+  flex-wrap: wrap;
+}
 #resourceContent :is(input,select) {
   border: 1px solid var(--pm-border);
   background: var(--pm-surface);

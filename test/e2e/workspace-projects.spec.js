@@ -1098,6 +1098,21 @@ test('Experiment records preserve references, results and review history after r
     expect(text).toContain('Survey form');
     expect(text).toContain('summary.tsv');
     expect(text).not.toContain(profile);
+    expect(text).toContain('Reviewer names are self-reported.');
+    expect(text).toContain('Historical version');
+    const reference = text.match(/R-[0-9A-F]{24}/)?.[0];
+    expect(reference).toBeTruthy();
+    await click('Close');
+    const panel = dialog.page().locator('#resourceContent');
+    await panel.getByRole('searchbox').fill(reference);
+    await panel.getByRole('button', { name: 'Find report' }).click();
+    await expect(dialog.locator('select')).toHaveValue(/v1/);
+    await expect(dialog).toContainText(reference);
+    await click('Export review summary');
+    await expect.poll(() => fs.readFile(report, 'utf8')).toContain('Metadata only');
+    const summaryText = await fs.readFile(report, 'utf8');
+    expect(summaryText).toContain(reference);
+    expect(summaryText).not.toMatch(/North|Survey A|Reviewer A|Checked totals|summary.tsv/);
   });
 });
 
@@ -1292,3 +1307,85 @@ test('a queued cancel interrupts a compressed FASTA import before it replaces th
     expect(result).toEqual({ entered: true, status: 'cancelled', unchanged: true });
   });
 });
+
+for (const language of ['en', 'zh-CN']) {
+  test('Review evidence survives a handoff and distinguishes a later withdrawal · ' + language, async () => {
+    await withWorkspace(async ({ launch, profile, getApp }) => {
+      const zh = language === 'zh-CN';
+      const record = {
+        id: 'r',
+        version: 2,
+        savedAt: '2027-01-01T10:00:00Z',
+        title: 'Field survey',
+        category: 'Survey',
+        objective: '',
+        results: 'private-marker',
+        files: [],
+        protocols: [{ id: 'form', name: 'Form', source: 'user', version: '1' }],
+        review: { by: 'private-reviewer', decision: 'Approved', note: '', at: '2027-01-01T10:30:00Z' },
+      };
+      const project = {
+        id: 'review-source',
+        name: 'Archive',
+        files: [],
+        folders: [],
+        metadata: {},
+        protocolReferences: [{ id: 'form', name: 'Form', source: 'user', version: '2' }],
+        experimentRecords: [record],
+      };
+      await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects: { [project.id]: project } }));
+      const destination = path.join(profile, 'snapshot.codexomics-bundle.json');
+      const chat = await launch(false);
+      const app = getApp();
+      await app.evaluate(({ dialog }, filePath) => {
+        dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
+      }, destination);
+      const handoff = await chat.evaluate(
+        id =>
+          window.electronAPI.exportProjectHandoffBundle(id, {
+            includeChats: false,
+            includeMemories: false,
+            includeAnalyses: false,
+          }),
+        project.id
+      );
+      expect(handoff.success).toBe(true);
+      const imported = await chat.evaluate(() => window.electronAPI.importProjectHandoffBundle({}));
+      expect(imported.success).toBe(true);
+      const manager = await openProjectManager(app);
+      await manager.evaluate(lang => window.i18nManager.applyLanguage(lang), language);
+      const panel = manager.locator('#resourceContent');
+      const dialog = manager.locator('.experiment-dialog');
+      const selectProject = async id => {
+        await manager.locator('[data-project-id="' + id + '"] .tree-label').click();
+        await manager.locator('#projectExperiments').click();
+      };
+      await selectProject(project.id);
+      await expect(panel.locator('aside')).toContainText(zh ? '来源或版本不同' : 'Different source or version');
+      const heading = panel.locator('aside .record-evidence strong');
+      await expect(heading).toHaveText(/R-[A-F0-9]{24}/);
+      const key = (await heading.textContent()).match(/R-[A-F0-9]{24}/)[0];
+      await panel.locator('aside button').first().click();
+      await manager.evaluate(() => {
+        window.confirm = () => true;
+      });
+      const click = name => dialog.getByRole('button', { name, exact: true }).click();
+      await click(zh ? '标记争议' : 'Flag disagreement');
+      await expect(dialog.locator('.record-evidence')).toContainText(zh ? '审核意见存在争议' : 'Review disputed');
+      await click(zh ? '撤回审核意见' : 'Withdraw review');
+      await expect(dialog.locator('.record-evidence')).toContainText(zh ? '审核意见已撤回' : 'Review withdrawn');
+      await dialog.locator('header button').click();
+      await selectProject(imported.projectId);
+      await expect(panel).toContainText(zh ? '无法确认来源的后续更改' : 'Later changes at the source are unknown');
+      await panel.getByRole('searchbox').fill(key);
+      await panel.getByRole('searchbox').press('Enter');
+      await expect(dialog.locator('.record-evidence')).toContainText(key);
+      await expect(dialog.locator('.record-evidence strong')).not.toContainText(key);
+      await expect(dialog.locator('.record-evidence')).toContainText(
+        zh ? '审核人姓名由本人填写' : 'Reviewer names are self-reported'
+      );
+      await expect(dialog.locator('.record-evidence')).not.toContainText(zh ? '审核意见已撤回' : 'Review withdrawn');
+    });
+  });
+}

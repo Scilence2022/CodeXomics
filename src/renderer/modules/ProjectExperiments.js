@@ -2,6 +2,8 @@
 
 const experimentHistoryIndex = typeof module !== 'undefined' && module.exports
   ? require('./ProjectExperimentHistory') : window.indexExperimentHistory;
+const projectEvidence = typeof module !== 'undefined' && module.exports
+  ? require('../../shared/report-evidence') : window.ReportEvidence;
 
 // Project-local records. References are snapshots, never paths or protocol bodies.
 class ProjectExperiments {
@@ -27,13 +29,31 @@ class ProjectExperiments {
     this.project = null;
   }
 
-  async persist(project, original, next, replace = false) {
+  async persist(project, original, next, replace = false, reviewFlag = null) {
     if (this.saving || this.manager.currentProject !== project || project.experimentRecords !== original) {
       throw new Error(this.copy('Reopen the record to refresh.'));
     }
     const records = original || [];
-    const current = experimentHistoryIndex(records).latest.get(next.id);
-    if (!Number.isSafeInteger(next.version) || next.version !== (replace ? current?.version : (current?.version || 0) + 1)) {
+    const index = experimentHistoryIndex(records);
+    const current = index.latest.get(next.id);
+    if (reviewFlag) {
+      // Only append a status marker to the exact archived object. Never accept
+      // replacement content or a new approval on an older version.
+      if (
+        !replace ||
+        !['reviewWithdrawal', 'reviewDispute'].includes(reviewFlag) ||
+        index.find(next.id, next.version) !== next ||
+        !next.review ||
+        next.reviewWithdrawal ||
+        next[reviewFlag]
+      ) {
+        throw new Error(this.copy('Reopen the record to refresh.'));
+      }
+      next = { ...next, [reviewFlag]: new Date().toISOString() };
+    } else if (
+      !Number.isSafeInteger(next.version) ||
+      next.version !== (replace ? current?.version : (current?.version || 0) + 1)
+    ) {
       throw new Error(this.copy('Reopen the record to refresh.'));
     }
     const updated = replace
@@ -52,6 +72,7 @@ class ProjectExperiments {
     } finally {
       this.saving = false;
     }
+    return next;
   }
 
   validateRecords(project) {
@@ -83,7 +104,144 @@ class ProjectExperiments {
   }
 
   decision(record) {
-    return record.review?.decision || (record.submittedAt ? 'Pending review' : 'Unreviewed');
+    return projectEvidence.decision(record);
+  }
+
+  handoffNotice(project) {
+    const scope = projectEvidence.handoff(project.metadata);
+    return scope
+      ? this.copy('Imported snapshot. Later changes at the source are unknown.') + ' ' + this.copy(scope)
+      : '';
+  }
+
+  describeProtocol(project, item) {
+    const { source, version, availability } = projectEvidence.protocol(item, project.protocolReferences || []);
+    const labels = {
+      linked: 'Linked in project',
+      missing: 'Unavailable',
+      mismatch: 'Different source or version',
+      unknown: 'Reference unconfirmed',
+    };
+    return [item.name, item.id, version || '—', source || '—', this.copy(labels[availability])].join(' · ');
+  }
+
+  evidenceLines(project, record) {
+    const handoff = projectEvidence.handoff(project.metadata);
+    const latest = experimentHistoryIndex(project.experimentRecords).latest.get(record.id);
+    const lines = [
+      [this.copy('Version'), record.version, this.copy(this.decision(record))].join(' · '),
+      this.copy('Review applies only to this record version. Reviewer names are self-reported.'),
+      this.copy('Record only. Software checks, independent review and observed results are not established here.'),
+    ];
+    if (latest?.version !== record.version)
+      lines.push(
+        this.copy('Historical version') + ' · ' + this.copy('Latest version') + ' ' + (latest?.version || '—')
+      );
+    const missingFiles = record.files.filter(ref => !(project.files || []).some(file => file.id === ref.id)).length;
+    const unconfirmed = record.protocols.filter(
+      ref => projectEvidence.protocol(ref, project.protocolReferences || []).availability !== 'linked'
+    ).length;
+    if (missingFiles) lines.push(this.copy('Unavailable project file references') + ' · ' + missingFiles);
+    if (unconfirmed) lines.push(this.copy('Unconfirmed protocol references') + ' · ' + unconfirmed);
+    if (record.reviewDispute || record.reviewWithdrawal) {
+      for (const [label, date] of [
+        ['Review disputed', record.reviewDispute],
+        ['Review withdrawn', record.reviewWithdrawal],
+      ]) {
+        if (date)
+          lines.push(
+            this.copy(label) +
+              ' · ' +
+              (Number.isFinite(Date.parse(date)) ? new Date(date).toISOString() : this.copy('Unknown'))
+          );
+      }
+    }
+    if (handoff) lines.push(this.copy(handoff));
+    if (handoff && projectEvidence.validReference(record.sourceReportRef)) {
+      lines.push(this.copy('Source report reference') + ' · ' + record.sourceReportRef);
+    } else if (handoff) {
+      lines.push(this.copy('Source report reference unavailable.'));
+    }
+    if (handoff) lines.push(this.copy('Imported snapshot. Later changes at the source are unknown.'));
+    return lines;
+  }
+
+  showEvidence(parent, project, record) {
+    const box = document.createElement('div');
+    box.className = 'record-evidence';
+    const ref = document.createElement('strong');
+    ref.textContent = this.copy('Report reference');
+    box.append(ref);
+    for (const line of this.evidenceLines(project, record)) {
+      const row = document.createElement('div');
+      row.textContent = line;
+      box.append(row);
+    }
+    parent.append(box);
+    projectEvidence
+      .reference(project.id, record)
+      .then(code => {
+        ref.textContent += ' · ' + (code || this.copy('Unavailable'));
+      })
+      .catch(() => {
+        ref.textContent += ' · ' + this.copy('Unavailable');
+      });
+  }
+
+  bindLookup(project, search, locate) {
+    const records = project.experimentRecords;
+    search.placeholder = this.copy('Search records or enter a report reference');
+    search.onkeydown = event => {
+      if (
+        event.key === 'Enter' &&
+        !event.isComposing &&
+        projectEvidence.validReference(search.value.trim().toUpperCase())
+      ) {
+        locate.click();
+      }
+    };
+    const inDialog = this.dialog.contains(locate);
+    locate.onclick = async () => {
+      const code = search.value.trim().toUpperCase();
+      locate.disabled = true;
+      try {
+        const match = await this.findReport(project, code);
+        if (
+          !locate.isConnected ||
+          this.manager.currentProject !== project ||
+          search.value.trim().toUpperCase() !== code
+        )
+          return;
+        if ((inDialog && !this.dialog.open) || (!inDialog && this.dialog.open)) return;
+        if (!match || project.experimentRecords !== records) {
+          this.manager.showNotification(
+            this.copy('Cannot identify a unique report version in this project.'),
+            'warning'
+          );
+          return;
+        }
+        this.open(match);
+      } catch {
+        this.manager.showNotification(this.copy('Report lookup unavailable.'), 'warning');
+      } finally {
+        locate.disabled = false;
+      }
+    };
+  }
+
+  async findReport(project, code) {
+    if (!projectEvidence.validReference(code)) return null;
+    const matches = [];
+    const records = project.experimentRecords || [];
+    const imported = Boolean(projectEvidence.handoff(project.metadata));
+    // Bound in-flight digests on large projects. An imported key is a locator only.
+    for (let offset = 0; offset < records.length; offset += 64) {
+      const batch = records.slice(offset, offset + 64);
+      const keys = await Promise.all(batch.map(record => projectEvidence.reference(project.id, record)));
+      matches.push(...batch.filter((record, i) => keys[i] === code || (imported && record.sourceReportRef === code)));
+      if (matches.length > 1) return null;
+    }
+    return matches[0] || null;
   }
 
   // The caller gets metadata only. Free text, reviewer names and paths stay in Project Manager.
@@ -107,6 +265,11 @@ class ProjectExperiments {
       category: item.category,
       savedAt: item.savedAt,
       status: this.decision(item),
+      reviewScope: 'record_version_only',
+      reviewerIdentity: typeof item.review?.by === 'string' && item.review.by.trim() ? 'self_reported' : 'not_recorded',
+      ...(projectEvidence.handoff(project.metadata) ? { sourceUpdates: 'unknown', importedSnapshot: true } : {}),
+      historical: (latest.get(item.id)?.version || 0) > item.version,
+      protocolReferences: item.protocols.map(ref => projectEvidence.protocol(ref, project.protocolReferences || [])),
       submittedAt: item.submittedAt,
       protocolIds: item.protocols.map(ref => ref.id),
       fileIds: item.files.map(ref => ref.id),
@@ -136,8 +299,8 @@ class ProjectExperiments {
     if (action !== 'create_experiment' && !record) throw new Error('Unknown experiment version.');
     if (action === 'export_experiment_report') {
       const result = await this.exportReport(project, record);
-      if (!result?.success) throw new Error(result?.error || 'Report export cancelled.');
-      return { ...summary(record), exported: true };
+      if (!result?.success || result.canceled || result.cancelled) throw new Error(result?.error || 'Report export cancelled.');
+      return { ...summary(record), exported: true, reportReference: result.reportReference };
     }
     if (this.dialog.open && (this.dirty || this.dialog.inert)) {
       throw new Error('Finish the open experiment edit first.');
@@ -196,40 +359,87 @@ class ProjectExperiments {
     return { ...summary(next), saved: true };
   }
 
-  exportReport(project, record) {
-    const report = [
-      project.name,
-      record.title,
-      record.category,
-      'v' + record.version + ' · ' + record.savedAt,
-      this.copy('Objective'),
-      record.objective,
-      this.copy('@ Protocols'),
-      ...record.protocols.map(item => [item.name, item.id, item.version, item.source].join(' · ')),
-      this.copy('Project files'),
-      ...record.files.map(item => [item.name, item.id].join(' · ')),
-      ...(record.primers?.length
-        ? [this.copy('Primers'), ...record.primers.map(item => [item.name, item.purpose, item.id].filter(Boolean).join(' · '))]
-        : []),
-      ...(record.strains?.length
-        ? [this.copy('Strains'), ...record.strains.map(item => [item.name, item.organism, item.id].filter(Boolean).join(' · '))]
-        : []),
-      ...(record.constructs?.length
-        ? [
-            this.copy('Constructs'),
-            ...record.constructs.map(item => [item.name, item.assemblyMethod, item.id].filter(Boolean).join(' · ')),
-          ]
-        : []),
-      ...(record.samples?.length
-        ? [this.copy('Samples'), ...record.samples.map(item => [item.name, item.sampleType, item.id].filter(Boolean).join(' · '))]
-        : []),
-      this.copy('Result summary'),
-      record.results,
-      this.copy('Review'),
-      this.copy(this.decision(record)),
-      ...(record.review ? [record.review.by, record.review.at, record.review.note] : []),
-    ].join('\n');
-    return window.electronAPI.saveFile('experiment-report.txt', report);
+  async exportReport(project, record, { metadataOnly = false } = {}) {
+    const reportReference = await projectEvidence.reference(project.id, record);
+    if (
+      !reportReference ||
+      project !== this.manager.currentProject ||
+      !project.experimentRecords?.includes(record) ||
+      this.saving
+    ) {
+      throw new Error(this.copy('Reopen the record to refresh.'));
+    }
+    const header = [
+      this.copy('Report reference') + ' · ' + reportReference,
+      ...this.evidenceLines(project, record),
+      this.copy('Exported snapshot. Check for later revisions or withdrawals in the project.'),
+      this.copy('Exported at') + ' · ' + new Date().toISOString(),
+    ];
+    const report = metadataOnly
+      ? [...header, this.copy('Metadata only. Record content and reviewer details omitted.')].join('\n')
+      : [
+          ...header,
+          '',
+          project.name,
+          record.title,
+          record.category,
+          'v' + record.version + ' · ' + record.savedAt,
+          this.copy('Objective'),
+          record.objective,
+          this.copy('@ Protocols'),
+          ...record.protocols.map(item => this.describeProtocol(project, item)),
+          this.copy('Project files'),
+          ...record.files.map(item =>
+            [item.name, item.id, !(project.files || []).some(f => f.id === item.id) && this.copy('Unavailable')]
+              .filter(Boolean)
+              .join(' · ')
+          ),
+          ...(record.primers?.length
+            ? [
+                this.copy('Primers'),
+                ...record.primers.map(item => [item.name, item.purpose, item.id].filter(Boolean).join(' · ')),
+              ]
+            : []),
+          ...(record.strains?.length
+            ? [
+                this.copy('Strains'),
+                ...record.strains.map(item => [item.name, item.organism, item.id].filter(Boolean).join(' · ')),
+              ]
+            : []),
+          ...(record.constructs?.length
+            ? [
+                this.copy('Constructs'),
+                ...record.constructs.map(item => [item.name, item.assemblyMethod, item.id].filter(Boolean).join(' · ')),
+              ]
+            : []),
+          ...(record.samples?.length
+            ? [
+                this.copy('Samples'),
+                ...record.samples.map(item => [item.name, item.sampleType, item.id].filter(Boolean).join(' · ')),
+              ]
+            : []),
+          this.copy('Result summary'),
+          record.results,
+          this.copy('Review'),
+          this.copy(this.decision(record)),
+          ...(record.review
+            ? [
+                this.copy('Original review'),
+                this.copy(record.review.decision),
+                record.review.by,
+                record.review.at,
+                record.review.note,
+              ]
+            : []),
+        ].join('\n');
+    const result = await window.electronAPI.saveFile(
+      metadataOnly ? 'review-summary.txt' : 'experiment-report.txt',
+      report
+    );
+    if (project !== this.manager.currentProject || !project.experimentRecords?.includes(record)) {
+      throw new Error(this.copy('Reopen the record to refresh.'));
+    }
+    return { ...result, reportReference };
   }
 
   open(record = null, editing = false) {
@@ -308,15 +518,18 @@ class ProjectExperiments {
         dialog.inert = false;
       }
     };
-    const persist = next =>
+    const persist = (next, reviewFlag = null) =>
       run(async () => {
-        await this.persist(project, original, next, Boolean(next.review));
-        if (this.project === project && dialog.open) this.render(next);
+        const saved = await this.persist(project, original, next, Boolean(next.review), reviewFlag);
+        if (this.project === project && this.manager.currentProject === project && dialog.open) this.render(saved);
       });
 
     if (!editing && !record) {
       const filter = field('Search by title or category');
       filter.type = 'search';
+      this.bindLookup(project, filter, button(body, 'Find report', null));
+      const notice = this.handoffNotice(project);
+      if (notice) el(body, 'p', notice);
       const list = el(body, 'section');
       filter.oninput = () => {
         list.replaceChildren();
@@ -463,6 +676,7 @@ class ProjectExperiments {
     };
     el(body, 'h2', record.title);
     el(body, 'p', record.category + ' · ' + this.copy(this.decision(record)));
+    this.showEvidence(body, project, record);
     const section = (label, value) => {
       el(body, 'h4', this.copy(label));
       el(body, 'pre', value || '—');
@@ -470,13 +684,13 @@ class ProjectExperiments {
     section('Objective', record.objective);
     section(
       '@ Protocols',
-      record.protocols.map(item => [item.name, item.id, item.version, item.source].join(' · ')).join('\n')
+      record.protocols.map(item => this.describeProtocol(project, item)).join('\n')
     );
     section(
       'Project files',
       record.files
         .map(
-          item => item.name + (project.files.some(file => file.id === item.id) ? '' : ' · ' + this.copy('Unavailable'))
+          item => item.name + ((project.files || []).some(file => file.id === item.id) ? '' : ' · ' + this.copy('Unavailable'))
         )
         .join('\n')
     );
@@ -536,9 +750,25 @@ class ProjectExperiments {
         for (const cell of line.split('\t')) el(row, 'td', cell);
       }
     } else section('Result summary', record.results);
-    if (record.review) section('Review', [record.review.by, record.review.at, record.review.note].join('\n'));
-    else if (latest.get(record.id) === record) {
-      el(body, 'p', this.copy('Review applies only to this record version. Reviewer names are self-reported.'));
+    if (record.review) {
+      section(
+        'Original review',
+        [this.copy(record.review.decision), record.review.by, record.review.at, record.review.note].join('\n')
+      );
+      if (!record.reviewWithdrawal) {
+        const actions = el(body, 'div');
+        const mark = (label, key) =>
+          button(actions, label, () => {
+            if (
+              window.confirm(this.copy('Keep the original review in history and change its status for this version?'))
+            ) {
+              return persist(record, key);
+            }
+          });
+        if (!record.reviewDispute) mark('Flag disagreement', 'reviewDispute');
+        mark('Withdraw review', 'reviewWithdrawal');
+      }
+    } else if (latest.get(record.id) === record) {
       const by = field('Reviewer');
       const note = field('Review notes', '', true, 2000);
       const actions = el(body, 'div');
@@ -552,12 +782,22 @@ class ProjectExperiments {
         });
       }
     }
-    button(footer, 'Export report', () =>
-      run(async () => {
-        const result = await this.exportReport(project, record);
-        if (!result?.success && !result?.canceled) throw new Error(result?.error || this.copy('Export failed'));
-      })
+    el(
+      body,
+      'p',
+      this.copy(
+        'Full reports include record content and reviewer details. The review summary contains only references and status.'
+      )
     );
+    const saveReport = metadataOnly =>
+      run(async () => {
+        const result = await this.exportReport(project, record, { metadataOnly });
+        if (result?.canceled || result?.cancelled) status.textContent = this.copy('Cancelled');
+        else if (!result?.success) throw new Error(result?.error || this.copy('Export failed'));
+        else status.textContent = this.copy('Report saved') + ' · ' + result.reportReference;
+      });
+    button(footer, 'Export review summary', () => saveReport(true));
+    button(footer, 'Export report', () => saveReport(false));
     if (latest.get(record.id) === record) {
       button(
         footer,

@@ -119,6 +119,19 @@ describe('analysis handoff integrity', () => {
     partial.manifest.analysisScope = 'empty';
     expect(() => verifyProjectHandoffBundle(partial)).toThrow(/scope/i);
   });
+  it('recomputes the immediate source reference and omits older aliases when forwarding', async () => {
+    const evidence = require('../../src/shared/report-evidence');
+    const record = { id: 'survey', version: 2, sourceReportRef: 'R-' + 'A'.repeat(24) };
+    const project = { ...source, experimentRecords: [record] };
+    await fs.writeFile(path.join(root, 'projects.json'), JSON.stringify({ projects: { p: project } }));
+    const data = await bundle();
+    expect(data.payload.project.experimentRecords[0].sourceReportRef).toBeUndefined();
+    const { projectId } = await importProjectHandoffBundle(root, data);
+    const copy = (await new ProjectRepository(root).read()).projects[projectId];
+    expect(copy.experimentRecords[0].sourceReportRef).toBe(await evidence.reference('p', record));
+    const forwarded = await createProjectHandoffBundle(root, projectId, null, { includeChats: false, includeMemories: false });
+    expect(forwarded.payload.project.experimentRecords[0].sourceReportRef).toBeUndefined();
+  });
   it('distinguishes excluded, empty, legacy and bundle-only summaries', async () => {
     for (const includeAnalyses of [false, true]) {
       const data = await bundle({ includeAnalyses });

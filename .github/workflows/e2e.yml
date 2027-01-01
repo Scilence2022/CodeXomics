@@ -58,3 +58,27 @@ jobs:
 
       - name: Run Electron smoke test (headless via xvfb, shard ${{ matrix.shard }}/4)
         run: xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" npm run test:e2e -- --shard=${{ matrix.shard }}/4
+
+  # Linux already exercises these cases in the regular shards above.
+  report-review:
+    if: github.event_name == 'workflow_dispatch'
+    name: Report review (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci
+      - name: Check isolated project reports and handoffs
+        run: >-
+          npm run test:e2e -- test/e2e/workspace-projects.spec.js
+          --grep "Review evidence survives|Experiment records preserve|ChatBox experiment actions|unreadable analysis history"

@@ -1506,6 +1506,7 @@ class CloningService {
     let gelSvgFilePath = null;
     let oligoCsvFilePath = null;
 
+    const cancelledSave = () => ({ reportFilePath, gelSvgFilePath, oligoCsvFilePath, cancelled: true });
     if (refPath && typeof write === 'function') {
       const normalized = String(refPath).replace(/\\/g, '/');
       const lastSlash = normalized.lastIndexOf('/');
@@ -1519,9 +1520,11 @@ class CloningService {
 
         for (const targetDir of targetDirs) {
           try {
+            gelSvgFilePath = null;
             let localGelWritten = false;
             if (gelSvg) {
               const svgRes = await write(`${targetDir}/${gelFileName}`, gelSvg);
+              if (svgRes?.canceled || svgRes?.cancelled) return cancelledSave();
               if (svgRes?.success) {
                 gelSvgFilePath = svgRes.filePath || `${targetDir}/${gelFileName}`;
                 localGelWritten = true;
@@ -1530,30 +1533,37 @@ class CloningService {
             const mdText = localGelWritten && markdownForFile ? markdownForFile(`./${gelFileName}`) : markdownForFile ? markdownForFile(null) : '';
             if (mdText) {
               const mdRes = await write(`${targetDir}/${reportFileName}`, mdText);
+              if (mdRes?.canceled || mdRes?.cancelled) return cancelledSave();
               if (mdRes?.success) {
                 reportFilePath = mdRes.filePath || `${targetDir}/${reportFileName}`;
               }
             }
             if (csvOligoSheet && reportFilePath) {
               const csvRes = await write(`${targetDir}/${csvFileName}`, csvOligoSheet);
+              if (csvRes?.canceled || csvRes?.cancelled) return cancelledSave();
               if (csvRes?.success) {
                 oligoCsvFilePath = csvRes.filePath || `${targetDir}/${csvFileName}`;
               }
             }
             if (reportFilePath) break;
           } catch {
+            if (reportFilePath) break; // A missing companion file must not double-write the report.
             // Try next candidate directory
           }
         }
       }
     }
 
+    if (!reportFilePath) gelSvgFilePath = null;
+    let temporary = false;
     if (!reportFilePath && typeof window.electronAPI.createTempFile === 'function') {
       try {
         const mdText = markdownForFile ? markdownForFile(null) : '';
         if (mdText) {
           const temp = await window.electronAPI.createTempFile(reportFileName, mdText);
+          if (temp?.canceled || temp?.cancelled) return cancelledSave();
           if (temp?.success && temp.filePath) {
+            temporary = true;
             reportFilePath = temp.filePath;
           }
         }
@@ -1562,7 +1572,7 @@ class CloningService {
       }
     }
 
-    return { reportFilePath, gelSvgFilePath, oligoCsvFilePath };
+    return { reportFilePath, gelSvgFilePath, oligoCsvFilePath, temporary };
   }
 
   async exportCloningProtocol(params = {}) {
@@ -1614,6 +1624,9 @@ class CloningService {
         success: true,
         constructId: record.constructId,
         constructName: record.name,
+        verificationStatus: protocol.verificationStatus,
+        reportEvidence: protocol.reportEvidence,
+        delivery: { report: 'not_requested', viewer: 'not_requested', csv: 'inline' },
         oligoCount: protocol.oligoCount,
         csvOligoSheet: protocol.csvOligoSheet,
       };
@@ -1626,6 +1639,8 @@ class CloningService {
     let oligoCsvFilePath = null;
     let openedInTab = false;
     let viewerResult = null;
+    let saveCancelled = false;
+    let temporary = false;
 
     if (shouldSave && typeof window !== 'undefined' && window.electronAPI) {
       const saved = await this._persistCloningReportFiles(record, {
@@ -1636,33 +1651,50 @@ class CloningService {
             ? CloningProtocolGenerator.generate({ ...baseOptions, gelImageRef: gelRef }).markdown
             : protocol.markdown,
       });
+      saveCancelled = Boolean(saved.cancelled);
+      temporary = Boolean(saved.temporary);
       reportFilePath = saved.reportFilePath;
       gelSvgFilePath = saved.gelSvgFilePath;
       oligoCsvFilePath = saved.oligoCsvFilePath;
     }
 
-    if (shouldOpenInTab && typeof window !== 'undefined' && typeof window.electronAPI?.openMarkdownViewer === 'function') {
+    if (!saveCancelled && shouldOpenInTab && typeof window !== 'undefined' && typeof window.electronAPI?.openMarkdownViewer === 'function') {
       try {
         viewerResult = await window.electronAPI.openMarkdownViewer({
           ...(reportFilePath ? { filePath: reportFilePath } : { content: protocol.markdown }),
           title: protocol.reportTitle,
           openInWindow: false,
         });
-        openedInTab = Boolean(viewerResult?.success);
+        openedInTab = Boolean(viewerResult?.success && !viewerResult.canceled && !viewerResult.cancelled);
       } catch {
         openedInTab = false;
       }
     }
 
+    const cancelled = saveCancelled || Boolean(viewerResult?.canceled || viewerResult?.cancelled);
+    const fileStatus = (requested, filePath) => {
+      if (!shouldSave || !requested) return 'not_requested';
+      if (filePath) return 'saved';
+      return saveCancelled ? 'cancelled' : 'not_saved';
+    };
     const reportMeta = {
+      ...(cancelled ? { cancelled: true, success: false } : {}),
+      verificationStatus: protocol.verificationStatus,
+      reportEvidence: protocol.reportEvidence,
+      delivery: {
+        report: temporary ? 'temporary' : fileStatus(true, reportFilePath),
+        viewer: !shouldOpenInTab ? 'not_requested' : openedInTab ? 'opened' : cancelled ? 'cancelled' : 'not_opened',
+        figure: fileStatus(protocol.gelSvg, gelSvgFilePath),
+        csv: fileStatus(protocol.csvOligoSheet, oligoCsvFilePath),
+      },
       reportTitle: protocol.reportTitle,
       reportFilePath,
       gelSvgFilePath,
       oligoCsvFilePath,
       openedInTab,
-      ...(viewerResult?.documentId != null ? { documentId: viewerResult.documentId } : {}),
-      ...(viewerResult?.contextId ? { contextId: viewerResult.contextId } : {}),
-      ...(viewerResult?.windowTitle ? { windowTitle: viewerResult.windowTitle } : {}),
+      ...(openedInTab && viewerResult?.documentId != null ? { documentId: viewerResult.documentId } : {}),
+      ...(openedInTab && viewerResult?.contextId ? { contextId: viewerResult.contextId } : {}),
+      ...(openedInTab && viewerResult?.windowTitle ? { windowTitle: viewerResult.windowTitle } : {}),
     };
 
     if (format === 'markdown') {

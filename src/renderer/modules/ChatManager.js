@@ -6536,7 +6536,7 @@ class ChatManager {
     if (omitted.length > 0) {
       payload._omittedInlineFields = omitted;
       payload._contentNote = payload.reportFilePath
-        ? 'Full Markdown report, gel SVG, and oligo CSV were saved to disk (see reportFilePath, gelSvgFilePath, oligoCsvFilePath). Use read_document on reportFilePath only if verbatim text is needed.'
+        ? 'See delivery for individual file and viewer outcomes. A temporary file is not a confirmed project save.'
         : 'Large inline blobs were omitted to stay within the model feedback budget.';
     }
 

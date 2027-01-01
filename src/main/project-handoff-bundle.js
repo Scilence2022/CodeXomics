@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
+const ReportEvidence = require('../shared/report-evidence');
 const { ProjectRepository } = require('./project-catalog');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
 const { AnalysisRunStore } = require('./analysis-run-store');
@@ -28,6 +29,12 @@ function sanitizePortableProject(project) {
   delete clone.loadedFromFile;
   delete clone.justLoaded;
   delete clone.isCurrentlyOpen;
+  // A prior sender's lookup keys do not belong in the next handoff.
+  if (Array.isArray(clone.experimentRecords)) {
+    for (const record of clone.experimentRecords) {
+      if (record && typeof record === 'object') delete record.sourceReportRef;
+    }
+  }
   if (Array.isArray(clone.files)) {
     clone.files = clone.files.map(file => {
       if (!file || typeof file !== 'object') return file;
@@ -389,7 +396,16 @@ async function importProjectHandoffBundle(
     },
   };
 
+  // The alias locates the source version only. Never trust a supplied alias
+  // or let a later, locally authored revision inherit it.
+  if (Array.isArray(importedProject.experimentRecords)) {
+    for (const record of importedProject.experimentRecords) {
+      if (!record || typeof record !== 'object') throw new Error('Invalid experiment record');
+      record.sourceReportRef = await ReportEvidence.reference(bundle.sourceProjectId, record);
+    }
+  }
   if (recoveryCopy) {
+    delete importedProject.metadata.handoffAnalysis;
     // Do not create live links into the source project's files. Historical references
     // and analysis summaries are preserved for manual relinking/review.
     importedProject.metadata.recoveryFileReferences = importedProject.files || [];
