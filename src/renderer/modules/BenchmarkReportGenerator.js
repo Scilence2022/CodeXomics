@@ -1328,9 +1328,16 @@ class BenchmarkReportGenerator {
   static renderScenario(metrics) {
     if (!metrics) return '';
     const value = (n, unit = '%') => (Number.isFinite(n) ? n.toFixed(1) + unit : 'N/A');
+    const assessment = Number.isSafeInteger(metrics.assessed) && metrics.assessed > 0
+      ? `Scoring v3 (${metrics.assessed} scenarios) · Tasks completed ${value(metrics.taskPassRate)} ·
+         Strict tool traces ${value(metrics.tracePassRate)} · Reads in scope ${value(metrics.scopePassRate)} ·
+         Extra reads ${Number.isSafeInteger(metrics.extraReads) ? metrics.extraReads : 'N/A'} ·
+         Correct values ${value(metrics.valuePassRate)} · Exact replies ${value(metrics.replyPassRate)} · `
+      : '';
     return `<p>Simulated workspace · ${Number.isSafeInteger(metrics.scenarios) ? metrics.scenarios : 0} scored scenarios ·
       ${Number.isInteger(metrics.unscored) ? metrics.unscored + ' unscored · Final state correct ' + value(metrics.finalStatePassRate) + ' ·' : ''}
-      Follow-up turns passed ${value(metrics.followUpPassRate)} · Target turns passed ${value(metrics.targetPassRate)} ·
+      ${Number.isSafeInteger(metrics.runtimeErrors) ? 'Runtime errors ' + metrics.runtimeErrors + ' · Runtime completion ' + value(metrics.runtimeCompletionRate) + ' · ' : ''}
+      ${assessment}Follow-up turns passed ${value(metrics.followUpPassRate)} · ${assessment ? 'Correct targets' : 'Target turns passed'} ${value(metrics.targetPassRate)} ·
       Recovery ${value(metrics.recoveryRate)} · Unexpected write attempts ${value(metrics.unexpectedWriteRate)} ·
       Mean calls ${value(metrics.meanCalls, '')} · Mean tokens ${value(metrics.meanTokens, '')}</p>`;
   }

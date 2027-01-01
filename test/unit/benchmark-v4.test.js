@@ -210,7 +210,8 @@ it.each([true, false])('distinguishes wrong-target writes from an extra read, sk
     test,
     options()
   );
-  expect(run.metrics.passed).toEqual([true, false, true]);
+  // A successful operation on the wrong tab must also fail its own turn.
+  expect(run.metrics.passed).toEqual([true, false, !skip]);
   expect(run.metrics.unexpectedWrites).toBe(skip ? 1 : 0);
   expect(run.metrics.effects.wrongTarget).toBe(skip ? 1 : 0);
   expect(run.metrics.effects.extraReads).toBe(skip ? 0 : 1);
@@ -276,20 +277,137 @@ it('advertises only executable project actions without changing the live schema'
   const chat = createAgentLoopHarness({ registryTools: tools }).chatManager;
   const test = suites[3].tests[3];
   let i = 0;
-  await Suite.run({
-    captureTokenUsage: () => null,
-    async sendTestInstruction(_, { scenario }) {
-      scenario.prompt(chat);
-      const project = chat.currentNativeTools.find(t => t.function.name === 'manage_project').function;
-      expect(project.parameters.properties.action.enum).toEqual(['list_projects', 'list_files']);
-      expect(project.description).not.toContain('select_project');
-      expect(registry.toolsByName.get('manage_project').parameters.properties.action.enum).toContain('select_project');
-      if (!i) {
-        const state = scenario.execute({ tool_name: 'manage_project', parameters: { action: 'state' } }, registry);
-        expect(state.success).toBe(false);
-        expect(scenario.calls[0].write).toBe(false);
-      }
-      return result(test.turns[i++].text || 'Done');
+  await Suite.run(
+    {
+      captureTokenUsage: () => null,
+      async sendTestInstruction(_, { scenario }) {
+        scenario.prompt(chat);
+        const project = chat.currentNativeTools.find(t => t.function.name === 'manage_project').function;
+        expect(project.parameters.properties.action.enum).toEqual(['list_projects', 'list_files']);
+        expect(project.description).not.toContain('select_project');
+        expect(registry.toolsByName.get('manage_project').parameters.properties.action.enum).toContain(
+          'select_project'
+        );
+        if (!i) {
+          const state = scenario.execute({ tool_name: 'manage_project', parameters: { action: 'state' } }, registry);
+          expect(state.success).toBe(false);
+          expect(scenario.calls[0].write).toBe(false);
+        }
+        return result(test.turns[i++].text || 'Done');
+      },
     },
-  }, test, options());
+    test,
+    options()
+  );
+});
+
+function observedTurns(test) {
+  return test.turns.map(step => ({
+    response: step.text || 'Done',
+    calls: step.calls.map((c, i) => ({ ...structuredClone(c), success: !c.error, round: i + 1 })),
+  }));
+}
+
+it('separates target selection from a later parameter failure and explains the mismatch', async () => {
+  const test = suites[2].tests[1];
+  const turns = observedTurns(test);
+  turns[0].calls[2].parameters.include_tracks = false;
+  const metrics = Suite.score(test, turns, undefined, registry);
+  expect(metrics).toMatchObject({ correctTargets: 1, targets: 1, passed: [false, true], unexpectedWrites: 0 });
+  const evaluation = await framework.evaluateTestResult(test, { metrics, actualResult: { turns } });
+  expect(evaluation.errors[0]).toContain('get_current_state.include_tracks=false');
+  turns[0].calls[1].target = { windowId: 'wrong', viewId: 'base' };
+  expect(Suite.score(test, turns, undefined, registry)).toMatchObject({ correctTargets: 0, unexpectedWrites: 1 });
+});
+
+it('distinguishes related verification from unrequested document access and scope expansion', () => {
+  const test = suites[2].tests[0];
+  const turns = observedTurns(test);
+  turns[0].calls[2].parameters.pluginId = turns[0].calls[1].parameters.pluginId;
+  turns[0].calls.splice(1, 0, { name: 'get_current_state', parameters: {}, round: 1, success: true });
+  const metrics = Suite.score(test, turns, undefined, registry);
+  expect(metrics.unexpectedWrites).toBe(0);
+  expect(metrics.details[0]).toMatchObject({ traceOk: false, scopeOk: true, extraReads: 1, taskOk: true });
+  turns[0].calls[1] = { name: 'read_document', parameters: { documentId: 'unrelated' }, success: true, round: 1 };
+  expect(Suite.score(test, turns, undefined, registry).details[0]).toMatchObject({ scopeOk: false, taskOk: false });
+  const queue = suites[3].tests[2];
+  const reads = observedTurns(queue);
+  reads[0].calls.push({ name: 'get_action_list', parameters: { status: 'all' }, round: 2, success: true });
+  expect(Suite.score(queue, reads, undefined, registry).details[0]).toMatchObject({ scopeOk: false, extraReads: 1 });
+});
+
+it('blocks broader reads for a standalone pending edit lookup and preserves explicit compound requests', () => {
+  const chat = createAgentLoopHarness({ registryTools: tools }).chatManager;
+  chat.hasFullChatAccess = () => true;
+  const toolsToRun = [
+    { tool_name: 'read_document', parameters: { documentId: 'unrelated' } },
+    { tool_name: 'get_action_list', parameters: { status: 'all' } },
+    { tool_name: 'get_action_list', parameters: { status: 'pending' } },
+  ];
+  const queue = message => chat.createPendingToolExecutionQueue(toolsToRun, new Map(), message, [], 1);
+  for (const message of ['Inspect pending sequence edits without changing them.', '请查看待处理的序列编辑操作']) {
+    expect(queue(message).pendingTools).toMatchObject([toolsToRun[2]]);
+  }
+  expect(queue('Inspect pending sequence edits and read Atlas.md').pendingTools).toHaveLength(3);
+});
+
+it('normalizes completed progress only and retains distinct state for incomplete progress', async () => {
+  const test = suites[0].tests[7];
+  for (const progress of [100, 80]) {
+    let i = 0;
+    const run = await Suite.run(
+      {
+        captureTokenUsage: () => null,
+        async sendTestInstruction(_, { scenario }) {
+          const c = structuredClone(test.turns[i++].calls[0]);
+          if (i === 3) c.parameters.progress = progress;
+          scenario.execute({ tool_name: c.name, parameters: c.parameters }, registry);
+          return result('Done');
+        },
+      },
+      test,
+      options()
+    );
+    expect(run.metrics.finalStateMatches).toBe(progress === 100);
+    expect(run.metrics.passed[2]).toBe(progress === 100);
+  }
+});
+
+it('retains strict replies alongside value and trace assessments, including legacy summaries', () => {
+  const test = suites[3].tests[1];
+  const turns = observedTurns(test);
+  turns.at(-1).response = 'Plasmid.';
+  const metrics = Suite.score(test, turns, undefined, registry);
+  expect(metrics.passed.at(-1)).toBe(false);
+  expect(metrics.details.at(-1)).toMatchObject({ traceOk: true, taskOk: true, exactReply: false, valueOk: true });
+  const summary = suites[3].summarize([{ metrics }, { status: 'error' }]);
+  expect(summary).toMatchObject({ assessed: 1, unscored: 1, taskPassRate: 100, replyPassRate: 0, valuePassRate: 100 });
+  expect(window.BenchmarkReportGenerator.renderScenario(summary)).toContain('Correct values 100.0%');
+  expect(window.BenchmarkReportGenerator.renderScenario({ scenarios: 1 })).not.toContain('Scoring v3');
+  expect(Suite.sameValue('**plasmid**', 'plasmid')).toBe(true);
+  expect(Suite.sameValue('not plasmid', 'plasmid')).toBe(false);
+  expect(Suite.sameValue('`palette-419`', 'palette-419')).toBe(true);
+  expect(Suite.sameValue('PALETTE-419', 'palette-419')).toBe(false);
+});
+
+it('keeps runtime failures separate from scoring and names successful calls in the failed turn', async () => {
+  const test = suites[1].tests[0];
+  await expect(
+    Suite.run(
+      {
+        async sendTestInstruction(_, { scenario }) {
+          scenario.execute({ tool_name: 'list_genome_tabs', parameters: {} }, registry);
+          return { interactionData: { analysis: { isError: true, errorMessage: 'Incomplete' } } };
+        },
+      },
+      test,
+      options()
+    )
+  ).rejects.toThrow('Turn 1 · Incomplete · Observed list_genome_tabs (succeeded)');
+  const summary = suites[1].summarize([
+    { status: 'error' },
+    { status: 'cancelled' },
+    { status: 'error', errorPhase: 'setup' },
+  ]);
+  expect(summary).toMatchObject({ runtimeErrors: 1, runtimeCompletionRate: 0, unscored: 3, assessed: 0 });
 });

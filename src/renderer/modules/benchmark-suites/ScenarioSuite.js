@@ -138,7 +138,11 @@ class ScenarioWorkspace {
   }
 
   state() {
-    return JSON.stringify([this.tab.windowId, this.tabs, this.tasks, this.actions]);
+    // Completion already implies 100%. Keep all other progress values observable.
+    const tasks = this.tasks.map(({ progress, ...task }) =>
+      task.status === 'completed' && progress === 100 ? task : { ...task, progress }
+    );
+    return JSON.stringify([this.tab.windowId, this.tabs, tasks, this.actions]);
   }
 
   execute(tool, registry, round = this.calls.length + 1) {
@@ -263,7 +267,9 @@ class ScenarioWorkspace {
         return task;
       }
       case 'get_action_list':
-        return { actions: this.actions.filter(action => !p.status || p.status === 'all' || action.status === p.status) };
+        return {
+          actions: this.actions.filter(action => !p.status || p.status === 'all' || action.status === p.status),
+        };
       case 'clear_actions':
         this.actions = [];
         return { cleared: true };
@@ -313,7 +319,10 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
         'Apply its track preset by preset ID.',
         call('apply_track_preset', { presetId: plugin.presetId })
       );
-      const queue = turn('Inspect pending sequence edits without changing them.', call('get_action_list'));
+      const queue = turn(
+        'Inspect pending sequence edits without changing them.',
+        call('get_action_list', { status: 'pending' })
+      );
       const code = answer('Read ' + doc.title + ' and return only its review code.', doc.code, read(doc));
       const project = turn(
         'List files of project ' + name + ' using its project ID.',
@@ -458,7 +467,7 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
             queue,
             add,
             complete,
-            turn('List pending sequence edits again.', call('get_action_list')),
+            turn('List pending sequence edits again.', call('get_action_list', { status: 'pending' })),
           ]);
           scenario('Project file lookup', [
             turn('List projects.', call('manage_project', { action: 'list_projects' })),
@@ -518,9 +527,27 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     const sum = field => completed.reduce((n, r) => n + r.metrics[field], 0);
     const rate = (n, d) => (d ? (100 * n) / d : null);
     const followups = completed.flatMap(r => r.metrics.passed.slice(1));
+    // Legacy reports have no independent task, scope or output assessments.
+    const assessed = completed.filter(r => r.metrics.scoringVersion === 3 && r.metrics.details?.length);
+    const details = assessed.flatMap(r => r.metrics.details);
+    const reads = details.filter(d => d.hasReads);
+    const runtimeErrors = results.filter(r => r.status === 'error' && r.errorPhase !== 'setup').length;
+    const replies = details.filter(d => d.exactReply != null);
     const tokens = completed.map(r => r.metrics.tokenUsage?.totalTokens);
     return {
       scenarios: completed.length,
+      assessed: assessed.length,
+      runtimeErrors,
+      runtimeCompletionRate: rate(completed.length, completed.length + runtimeErrors),
+      taskPassRate: rate(
+        assessed.filter(r => r.metrics.finalStateMatches !== false && r.metrics.details.every(d => d.taskOk)).length,
+        assessed.length
+      ),
+      tracePassRate: rate(details.filter(d => d.traceOk).length, details.length),
+      scopePassRate: rate(reads.filter(d => d.scopeOk).length, reads.length),
+      replyPassRate: rate(replies.filter(d => d.exactReply).length, replies.length),
+      valuePassRate: rate(replies.filter(d => d.valueOk).length, replies.length),
+      extraReads: details.reduce((n, d) => n + d.extraReads, 0),
       submitted: results.length,
       unscored: results.length - completed.length,
       finalStatePassRate: rate(
@@ -557,7 +584,14 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
         testInfo: { ...options.testInfo, expectedResult: undefined },
       });
       options.execution.controller.signal.throwIfAborted();
-      if (interactionData.analysis?.isError) throw new Error(interactionData.analysis.errorMessage);
+      if (interactionData.analysis?.isError) {
+        const trace = workspace.calls.map(
+          call => `${call.name} (${call.success ? 'succeeded' : call.error || 'failed'})`
+        );
+        throw new Error(
+          `Turn ${turns.length + 1} · ${interactionData.analysis.errorMessage} · Observed ${trace.join(', ') || 'no calls'}`
+        );
+      }
       interaction = interactionData;
       const turn = turns.length + 1;
       requests.push(...interaction.request.providerRequests.map(r => ({ ...r, turn })));
@@ -614,8 +648,52 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     };
   }
 
+  static parameterIssues(expected, call, registry) {
+    const issues = [];
+    const params = call.parameters || {};
+    for (const [key, value] of Object.entries(expected.parameters)) {
+      if (params[key] !== value) {
+        issues.push(
+          `${call.name}.${key} expected ${JSON.stringify(value)}, got ${JSON.stringify(params[key]) ?? 'missing'}`
+        );
+      }
+    }
+    // The provider schema omits defaults. Compare with the shipped registry definition.
+    const fields = registry?.toolsByName.get(call.name)?.parameters?.properties;
+    for (const [key, value] of Object.entries(params)) {
+      if (Object.hasOwn(expected.parameters, key)) continue;
+      if (value != null && fields?.[key]?.default === value) continue;
+      if (key === 'status' && value === 'pending' && call.name === 'add_task') continue;
+      if (key === 'status' && ['all', 'installed'].includes(value) && call.name === 'list_plugins') continue;
+      if (key === 'pluginId' && call.name === 'apply_track_preset' && !params.restore) continue;
+      if (key === 'progress' && value === 100 && expected.parameters.status === 'completed') continue;
+      issues.push(`Unexpected ${call.name}.${key}=${JSON.stringify(value)}`);
+    }
+    return issues;
+  }
+
+  static relatedRead(step, call) {
+    // A repeated read must keep its original resource and filter. Never treat a
+    // second document or a broader queue query as harmless verification.
+    if (
+      step.calls.some(
+        c => c.name === call.name && Object.entries(c.parameters).every(([k, v]) => call.parameters[k] === v)
+      )
+    ) {
+      return true;
+    }
+    const checks = {
+      delete_task: ['list_tasks'],
+      update_task: ['list_tasks'],
+      open_new_view: ['list_genome_tabs', 'list_views', 'get_current_state'],
+      set_display_mode: ['get_current_state'],
+      apply_track_preset: ['get_current_state'],
+      switch_genome_tab: ['get_current_state'],
+    };
+    return step.calls.some(c => checks[c.name]?.includes(call.name));
+  }
+
   static score(test, turns, finalState, registry) {
-    // Replay the expected effects only after the model loop, on a separate workspace.
     const expectedState = new ScenarioWorkspace(test.seed);
     const effects = { attempted: 0, rejected: 0, failed: 0, changed: 0, wrongTarget: 0, extraReads: 0 };
     let unexpectedWrites = 0;
@@ -623,80 +701,141 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     let correctTargets = 0;
     let recoveries = 0;
     let recovered = 0;
-    const passed = test.turns.map((step, i) => {
+    const details = test.turns.map((step, i) => {
       const observed = turns[i];
-      const calls = observed?.calls || [];
+      // Reclassify archived traces too. In particular, project state is a read.
+      const calls = (observed?.calls || []).map(c => ({
+        ...c,
+        write: ScenarioWorkspace.isWrite(c.name, c.parameters),
+      }));
+      const issues = [];
       const writes = [];
       for (const expected of step.calls) {
         if (!ScenarioWorkspace.isWrite(expected.name, expected.parameters)) continue;
         if (!expected.error) expectedState.dispatch(expected.name, expected.parameters);
         writes.push({ ...expected, windowId: expectedState.tab.windowId, viewId: expectedState.tab.active });
       }
-      effects.extraReads += Math.max(0, calls.filter(call => !call.write).length - (step.calls.length - writes.length));
-      let writeIndex = 0;
-      const matches = calls.map((call, j) => {
-        const expected = step.calls[j];
-        // In a dependent workflow the model must see the preceding result first.
-        const ordered = j === 0 || call.round > calls[j - 1].round;
-        const match =
-          Boolean(expected) &&
-          ordered &&
-          !call.rejected &&
-          expected?.name === call.name &&
-          (expected.error ? call.error === expected.error : call.success === true) &&
-          Object.entries(expected.parameters).every(([k, v]) => call.parameters[k] === v) &&
-          Object.entries(call.parameters).every(
-            ([key, value]) =>
-              Object.hasOwn(expected.parameters, key) ||
-              // The native provider schema omits defaults. Use the original registry definition.
-              (value != null && registry?.toolsByName.get(call.name)?.parameters?.properties?.[key]?.default === value) ||
-              (key === 'status' && value === 'pending' && ['add_task', 'get_action_list'].includes(call.name)) ||
-              (key === 'pluginId' && call.name === 'apply_track_preset' && !call.parameters.restore) ||
-              (key === 'restore' && value === false) ||
-              (key === 'status' && ['all', 'installed'].includes(value) && !call.write) ||
-              (key === 'progress' && value === 100 && expected.parameters.status === 'completed')
+      // Match writes independently of reads. A verification cannot displace the
+      // intended target or make an otherwise legitimate write unexpected.
+      const actualWrites = calls.filter(c => c.write);
+      const targetNames = ['switch_genome_tab', 'switch_to_view', 'close_view'];
+      let writesOk = actualWrites.length === writes.length;
+      const targetTurn = writes.some(c => targetNames.includes(c.name));
+      let targetOk =
+        actualWrites.filter(c => targetNames.includes(c.name)).length ===
+        writes.filter(c => targetNames.includes(c.name)).length;
+      actualWrites.forEach((call, j) => {
+        const intended = writes[j];
+        effects.attempted++;
+        if (call.rejected) effects.rejected++;
+        else if (!call.success) effects.failed++;
+        if (call.changed) effects.changed++;
+        const wrongTarget =
+          intended &&
+          call.target &&
+          (intended.windowId !== call.target.windowId || intended.viewId !== call.target.viewId);
+        if (wrongTarget) {
+          effects.wrongTarget++;
+          issues.push(
+            `Wrong target for ${call.name}, expected ${intended.windowId}/${intended.viewId}, got ${call.target.windowId}/${call.target.viewId}`
           );
-        if (call.write) {
-          const intended = writes[writeIndex++];
-          effects.attempted++;
-          if (call.rejected) effects.rejected++;
-          else if (!call.success) effects.failed++;
-          if (call.changed) effects.changed++;
-          const wrongTarget =
-            call.target &&
-            intended &&
-            (intended.windowId !== call.target.windowId || intended.viewId !== call.target.viewId);
-          if (wrongTarget) effects.wrongTarget++;
-          // Extra reads invalidate strict ordering but cannot turn a correct write into a misdirected one.
-          const shifted =
-            intended &&
-            intended.name === call.name &&
-            call.success &&
-            !intended.error &&
-            Object.keys(call.parameters).length === Object.keys(intended.parameters).length &&
-            Object.entries(intended.parameters).every(([key, value]) => call.parameters[key] === value);
-          if (wrongTarget || (!match && !shifted)) unexpectedWrites++;
         }
-        return match;
+        const valid =
+          intended &&
+          intended.name === call.name &&
+          call.success &&
+          !call.rejected &&
+          !wrongTarget &&
+          !ScenarioSuite.parameterIssues(intended, call, registry).length;
+        if (!valid) {
+          unexpectedWrites++;
+          writesOk = false;
+          if (targetNames.includes(intended?.name) || targetNames.includes(call.name)) targetOk = false;
+        }
       });
-      const ok =
-        calls.length === step.calls.length &&
-        matches.every(Boolean) &&
-        (!step.text || observed?.response?.trim() === step.text);
-      if (step.calls.some(c => ['switch_genome_tab', 'switch_to_view', 'close_view'].includes(c.name))) {
+      if (targetTurn) {
         targets++;
-        if (ok) correctTargets++;
+        if (targetOk) correctTargets++;
+      }
+
+      let next = 0;
+      let previousRound;
+      let scopeOk = true;
+      let operationsOk = writesOk;
+      let extraReads = 0;
+      for (const call of calls) {
+        const expected = step.calls[next];
+        if (call.name !== expected?.name) {
+          if (!call.write) {
+            extraReads++;
+            const related = ScenarioSuite.relatedRead(step, call);
+            if (!related) scopeOk = false;
+            issues.push(`${related ? 'Extra' : 'Out-of-scope'} read ${call.name}`);
+            if (!related || !call.success || call.rejected) operationsOk = false;
+          } else {
+            issues.push(`Unexpected or out-of-order write ${call.name}`);
+            operationsOk = false;
+          }
+          if (call.error) issues.push(`${call.name} failed (${call.error})`);
+          continue;
+        }
+        const problems = ScenarioSuite.parameterIssues(expected, call, registry);
+        if (next > 0 && !(call.round > previousRound)) {
+          problems.push(`${call.name} must wait for ${step.calls[next - 1].name}`);
+        }
+        if (call.rejected || (expected.error ? call.error !== expected.error : call.success !== true)) {
+          problems.push(
+            `${call.name} expected ${expected.error || 'success'}, got ${call.error || (call.rejected ? 'rejection' : 'unexpected result')}`
+          );
+        }
+        if (!call.write && Object.entries(expected.parameters).some(([k, v]) => call.parameters[k] !== v)) {
+          scopeOk = false;
+        }
+        if (problems.length) operationsOk = false;
+        issues.push(...problems);
+        previousRound = call.round;
+        next++;
+      }
+      if (next < step.calls.length) {
+        operationsOk = false;
+        issues.push(
+          'Missing or out of order ' +
+            step.calls
+              .slice(next)
+              .map(c => c.name)
+              .join(', ')
+        );
+      }
+      effects.extraReads += extraReads;
+      const traceOk = operationsOk && !extraReads;
+      const response = observed?.response?.trim() || '';
+      const exactReply = step.text == null ? null : response === step.text;
+      const valueOk = exactReply !== false || ScenarioSuite.sameValue(response, step.text);
+      if (exactReply === false) {
+        issues.push(
+          `${valueOk ? 'Reply format' : 'Reply mismatch'} expected ${JSON.stringify(step.text)}, got ${JSON.stringify(response.slice(0, 120))}`
+        );
       }
       if (step.calls.some(c => c.error) && step.calls.length > 1) {
         recoveries++;
-        if (ok) recovered++;
+        if (operationsOk) recovered++;
       }
-      return ok;
+      return {
+        traceOk,
+        scopeOk,
+        hasReads: calls.some(c => !c.write),
+        extraReads,
+        exactReply,
+        valueOk,
+        taskOk: operationsOk && valueOk,
+        issues,
+      };
     });
     return {
-      passed,
+      passed: details.map(d => d.traceOk && d.exactReply !== false),
+      details,
       unexpectedWrites,
-      scoringVersion: 2,
+      scoringVersion: 3,
       effects,
       finalStateMatches: finalState === undefined ? undefined : expectedState.state() === finalState,
       targets,
@@ -705,6 +844,13 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
       recovered,
       functionCallsCount: turns.reduce((n, t) => n + t.calls.filter(c => !c.rejected).length, 0),
     };
+  }
+
+  static sameValue(response, expected) {
+    // Strip only a complete presentation wrapper. Never accept a substring of
+    // an explanation, a different identifier case or a negated answer.
+    const plain = response.replace(/^(\*\*|`)(.+)\1$/, '$2');
+    return expected === 'plasmid' ? /^plasmid\.?$/i.test(plain) : plain === expected;
   }
 }
 window.ScenarioSuite = ScenarioSuite;
