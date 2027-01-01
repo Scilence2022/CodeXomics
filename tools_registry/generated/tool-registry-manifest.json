@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-31T03:42:33.794Z",
-  "registryHash": "1196b1f00749864b91132d9f66d639456c26ac94e0aeef4f16bdee60693446fe",
+  "generatedAt": "2027-01-01T23:35:59.294Z",
+  "registryHash": "799970649be92683bb3364f47dce332fe2fe7f7d85896abb829ebe687335aa52",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 276,
-    "appTools": 276,
+    "tools": 279,
+    "appTools": 279,
     "userTools": 0,
-    "uniqueTools": 276,
+    "uniqueTools": 279,
     "categories": 20,
-    "builtInTools": 243,
+    "builtInTools": 246,
     "diagnostics": 0
   },
   "categories": {
@@ -173,7 +173,7 @@
           "analysis",
           "mapping"
         ],
-        "tools_count": 7
+        "tools_count": 8
       },
       "cloning": {
         "name": "Molecular Cloning & Simulation",
@@ -190,7 +190,7 @@
           "engineering",
           "artifacts"
         ],
-        "tools_count": 11
+        "tools_count": 13
       },
       "protocol_management": {
         "name": "Experimental Protocols & Commercial Kits",
@@ -5393,6 +5393,194 @@
       }
     },
     {
+      "name": "optimize_diagnostic_digest",
+      "version": "1.0.0",
+      "description": "Autonomous diagnostic restriction digest and agarose gel optimizer. Evaluates single and double restriction digests across common laboratory enzymes and agarose gel percentages (0.8%-2.0%) using physical gel migration models to find the sharpest enzyme panel that cleanly separates all bands and distinguishes a recombinant construct from its empty vector / wild-type control (and inverted insert orientation when insert coordinates are known).",
+      "category": "cloning",
+      "subcategory": "diagnostic_verification",
+      "execution_type": "built-in",
+      "priority": 2,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "restriction",
+        "diagnostic_digest",
+        "gel",
+        "optimization",
+        "verification"
+      ],
+      "keywords": [
+        "diagnostic digest",
+        "optimize digest",
+        "verification digest",
+        "enzyme panel",
+        "distinguish vector",
+        "orientation check",
+        "gel optimization",
+        "酶切鉴定",
+        "诊断酶切",
+        "优化酶切",
+        "酶切验证",
+        "凝胶验证"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Session constructId to design a diagnostic digest for."
+          },
+          "construct": {
+            "description": "Construct SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Absolute path to a local/project construct plasmid file."
+          },
+          "chromosome": {
+            "type": "string",
+            "description": "Loaded record/chromosome name."
+          },
+          "sequence": {
+            "type": "string",
+            "description": "Direct construct DNA sequence."
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ],
+            "default": "circular",
+            "description": "Construct topology."
+          },
+          "reference": {
+            "description": "Optional empty-vector or wild-type reference SequenceRef to distinguish against.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "referenceConstructId": {
+            "type": "string",
+            "description": "Optional session constructId of empty vector / control."
+          },
+          "referenceFilePath": {
+            "type": "string",
+            "description": "Optional absolute path to empty vector / wild-type control file."
+          },
+          "emptyVectorFilePath": {
+            "type": "string",
+            "description": "Alias for referenceFilePath."
+          },
+          "insertStart": {
+            "type": "integer",
+            "description": "Optional 1-based start coordinate of insert in construct to check inverted-orientation discrimination."
+          },
+          "insertEnd": {
+            "type": "integer",
+            "description": "Optional 1-based end coordinate of insert in construct to check inverted-orientation discrimination."
+          },
+          "checkInvertedOrientation": {
+            "type": "boolean",
+            "default": true,
+            "description": "When insert coordinates are available, also score discrimination against an inverted insert."
+          },
+          "candidateEnzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional explicit enzyme pool (defaults to 28 common single-buffer laboratory restriction enzymes)."
+          },
+          "maxEnzymes": {
+            "type": "integer",
+            "default": 2,
+            "minimum": 1,
+            "maximum": 2,
+            "description": "Maximum enzymes per digest reaction (1 for single digest only, 2 for single + double digests)."
+          },
+          "gelPercentages": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Agarose gel percentages to sweep (default [0.8, 1.0, 1.2, 1.5, 2.0])."
+          },
+          "minBandSizeBp": {
+            "type": "integer",
+            "default": 150,
+            "minimum": 30,
+            "description": "Preferred minimum visible diagnostic band size in bp."
+          },
+          "maxBands": {
+            "type": "integer",
+            "default": 6,
+            "minimum": 1,
+            "maximum": 15,
+            "description": "Maximum bands per construct lane."
+          },
+          "topN": {
+            "type": "integer",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 20,
+            "description": "Number of ranked diagnostic digest options to return."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Find the best diagnostic restriction digest and gel percentage to verify construct cst_123 against empty vector pBR322",
+          "tool_call": "optimize_diagnostic_digest(constructId='cst_123', referenceFilePath='/path/to/pBR322.gb')",
+          "expected_result": "Ranked single/double enzyme panels with optimal gel percentage, ladder, and multi-lane band sizes ready for simulate_gel_electrophoresis"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "virtual_digest",
+          "verify_cloning_construct",
+          "simulate_gel_electrophoresis"
+        ],
+        "follow_up": [
+          "simulate_gel_electrophoresis",
+          "export_cloning_protocol"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/optimize_diagnostic_digest.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "optimizeDiagnosticDigest"
+      },
+      "builtin": {
+        "name": "optimize_diagnostic_digest",
+        "method": "optimizeDiagnosticDigest",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "plan_cloning_strategy",
       "version": "1.0.0",
       "description": "Analyze a vector and insert to recommend and rank feasible molecular cloning strategies (directional restriction cloning, seamless assembly such as NEBuilder HiFi / Gibson / In-Fusion / ClonExpress, Golden Gate Type IIS assembly, and Gateway when applicable). Profiles unique vector cutters, MCS cluster, essential backbone markers, internal insert cut sites, and honors user-referenced (`@`) or explicit protocol IDs.",
@@ -5532,6 +5720,381 @@
       "builtin": {
         "name": "plan_cloning_strategy",
         "method": "planCloningStrategy",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "run_experiment_design_workflow",
+      "version": "1.0.0",
+      "description": "End-to-end autonomous experiment design, closed-loop optimization, in-silico verification, and deliverable execution workflow. Automatically routes cloning (single-insert, multi-part, mutagenesis, CRISPR oligo annealing), closed-loop PCR primer optimization, or diagnostic restriction digest optimization; optimizes diagnostic gel resolution; opens verified construct/amplicon tabs; simulates diagnostic gels; saves primers; exports the complete Markdown design report (with gel SVG and oligo CSV); and optionally records additive artifacts in Project Manager without self-approving reviews.",
+      "category": "cloning",
+      "subcategory": "autonomous_workflow",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "complex",
+      "mcp_auto_expose": true,
+      "tags": [
+        "experiment_design",
+        "autonomous_workflow",
+        "cloning",
+        "pcr",
+        "optimization",
+        "closed_loop",
+        "diagnostic_digest"
+      ],
+      "keywords": [
+        "experiment design workflow",
+        "autonomous experiment design",
+        "autonomous design",
+        "design workflow",
+        "end-to-end experiment design",
+        "optimize and execute design",
+        "cloning workflow",
+        "pcr workflow",
+        "mutagenesis workflow",
+        "review-free design",
+        "实验设计工作流",
+        "自主实验设计",
+        "自主设计",
+        "自动优化实验",
+        "免审设计",
+        "设计优化执行",
+        "分子克隆工作流",
+        "PCR实验设计"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "experimentType": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "cloning",
+              "multi_part_cloning",
+              "mutagenesis",
+              "oligo_annealing",
+              "pcr",
+              "diagnostic_digest"
+            ],
+            "default": "auto",
+            "description": "Workflow type (\"auto\" infers cloning, multi_part_cloning, mutagenesis, oligo_annealing, pcr, or diagnostic_digest from the supplied inputs)."
+          },
+          "vector": {
+            "description": "Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }) for cloning, mutagenesis, or oligo annealing.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "vectorFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project vector plasmid file."
+          },
+          "insert": {
+            "description": "Insert SequenceRef ({ filePath + geneName/geneNames/start-end, geneName, geneNames, chromosome, constructId, or sequence }) for cloning.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insertFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project genome/sequence file containing the insert."
+          },
+          "insertGeneName": {
+            "type": "string",
+            "description": "Single insert gene name for cloning."
+          },
+          "insertGeneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Contiguous gene cluster / operon names for cloning."
+          },
+          "insertSequence": {
+            "type": "string",
+            "description": "Direct insert DNA sequence."
+          },
+          "parts": {
+            "type": "array",
+            "description": "Ordered array of 2..8 part SequenceRefs for multi-part assembly."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "restriction_insertion",
+              "nebuilder",
+              "gibson",
+              "in_fusion",
+              "golden_gate",
+              "gateway_bp",
+              "gateway_lr",
+              "mutagenesis",
+              "oligo_annealing",
+              "pcr"
+            ],
+            "default": "auto",
+            "description": "Preferred assembly/design method (\"auto\" honors pinned/@-referenced protocols first, then picks top-ranked feasible method)."
+          },
+          "mutationSpec": {
+            "type": "object",
+            "description": "Site-directed mutagenesis specification ({ aaMutation, cdsStart, cdsEnd, strand } or { position, length, replacement })."
+          },
+          "aaMutation": {
+            "type": "string",
+            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\")."
+          },
+          "spacerSequence": {
+            "type": "string",
+            "description": "Short 12-120 bp CRISPR sgRNA spacer or linker sequence for oligo_annealing."
+          },
+          "prependGForU6": {
+            "type": "boolean",
+            "default": false,
+            "description": "Prepend 5-prime G for U6/H1 transcription in CRISPR oligo annealing."
+          },
+          "geneName": {
+            "type": "string",
+            "description": "Target gene name for closed-loop PCR workflow."
+          },
+          "geneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Contiguous gene cluster names for PCR workflow."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Project sequence file path for PCR or diagnostic_digest workflow."
+          },
+          "targetSequence": {
+            "type": "string",
+            "description": "Direct DNA target sequence for PCR workflow."
+          },
+          "chromosome": {
+            "type": "string",
+            "description": "Target chromosome/record name."
+          },
+          "start": {
+            "type": "integer",
+            "description": "Target start coordinate (1-based)."
+          },
+          "end": {
+            "type": "integer",
+            "description": "Target end coordinate (1-based)."
+          },
+          "upstreamBp": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Upstream biological flanking bases to include in PCR amplicon."
+          },
+          "downstreamBp": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Downstream biological flanking bases to include in PCR amplicon."
+          },
+          "assayType": {
+            "type": "string",
+            "enum": [
+              "pcr",
+              "qpcr",
+              "colony_pcr",
+              "amplification",
+              "sequencing"
+            ],
+            "default": "pcr",
+            "description": "Assay profile for PCR optimization (qpcr enforces 75-200 bp and tight Tm/GC)."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Existing constructId for diagnostic_digest optimization."
+          },
+          "construct": {
+            "description": "Construct SequenceRef for diagnostic_digest optimization.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "reference": {
+            "description": "Reference / empty-vector SequenceRef for diagnostic_digest comparison.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "referenceFilePath": {
+            "type": "string",
+            "description": "Absolute path to empty vector / wild-type control file for diagnostic_digest comparison."
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Preferred restriction enzymes for cloning."
+          },
+          "ggEnzyme": {
+            "type": "string",
+            "description": "Preferred Type IIS enzyme for Golden Gate."
+          },
+          "goal": {
+            "type": "string",
+            "default": "expression",
+            "description": "Biological goal (expression, fusion_n_term, fusion_c_term, knockout, multi_part_assembly)."
+          },
+          "expectedProtein": {
+            "type": "string",
+            "description": "Expected amino-acid sequence for strict in-frame translation verification."
+          },
+          "allowDomestication": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow synonymous codon domestication to clear internal enzyme sites."
+          },
+          "allowStrategyFallback": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow automatic escalation to NEBuilder HiFi when initial method is infeasible."
+          },
+          "host": {
+            "type": "string",
+            "enum": [
+              "ecoli",
+              "human"
+            ],
+            "default": "ecoli",
+            "description": "Host codon usage table for domestication."
+          },
+          "maxIterations": {
+            "type": "integer",
+            "default": 6,
+            "minimum": 1,
+            "maximum": 12,
+            "description": "Maximum closed-loop optimization iterations."
+          },
+          "targetTm": {
+            "type": "number",
+            "description": "Optional target annealing Tm in Celsius."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional name for the generated construct or amplicon."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional protocol IDs (or turn `@` protocol references) applied to this workflow without mutating persisted presets."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional protocol preset ID override for this workflow."
+          },
+          "optimizeDiagnosticDigest": {
+            "type": "boolean",
+            "default": true,
+            "description": "Run multi-enzyme + multi-gel diagnostic digest optimization after construct synthesis."
+          },
+          "executeGel": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically render the multi-lane diagnostic agarose gel when UI renderer is available."
+          },
+          "executeOpenTab": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically open the verified construct or PCR amplicon in a dedicated tab."
+          },
+          "executeSavePrimers": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically save optimized PCR primers to the source genome Primers track when loaded."
+          },
+          "executeExportReport": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically generate, persist, and open the full Markdown experimental design report (with gel SVG and oligo CSV)."
+          },
+          "reportTitle": {
+            "type": "string",
+            "description": "Optional custom title for the exported experimental design report."
+          },
+          "recordToProject": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true and projectId is active/supplied, record primers, construct, and an unreviewed experiment record in Project Manager (never auto-approves reviews)."
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Optional project ID when recordToProject is true."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Autonomously design, optimize, verify, and execute cloning of lacZ into pBR322 with gel and full report",
+          "tool_call": "run_experiment_design_workflow(experimentType='cloning', vectorFilePath='/path/to/pBR322.gb', insertFilePath='/path/to/ECOLI.gbk', insertGeneName='lacZ')",
+          "expected_result": "Complete workflow receipt with closed-loop constructId, optimized diagnostic digest, gel, construct tab, and Markdown report"
+        },
+        {
+          "user_query": "Run closed-loop autonomous PCR primer design, off-target optimization, gel simulation, and report for thrA",
+          "tool_call": "run_experiment_design_workflow(experimentType='pcr', geneName='thrA', assayType='pcr')",
+          "expected_result": "Complete PCR workflow receipt with optimized primers, verified amplicon constructId, gel simulation, and report"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "design_and_verify_cloning",
+          "optimize_pcr_primers",
+          "optimize_diagnostic_digest",
+          "export_cloning_protocol",
+          "open_construct_in_tab"
+        ],
+        "follow_up": [
+          "get_cloning_construct",
+          "open_construct_in_tab",
+          "export_cloning_protocol",
+          "calculate_protocol_mix"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/run_experiment_design_workflow.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "runExperimentDesignWorkflow"
+      },
+      "builtin": {
+        "name": "run_experiment_design_workflow",
+        "method": "runExperimentDesignWorkflow",
         "category": "cloning",
         "type": "built-in",
         "priority": 1,
@@ -23257,6 +23820,237 @@
       }
     },
     {
+      "name": "optimize_pcr_primers",
+      "version": "1.0.0",
+      "description": "Autonomous closed-loop PCR primer design and optimization. Generates ranked primer candidates, runs independent full-template in-silico PCR simulation to detect off-target amplicons, self-priming, 3-prime hetero-dimers, hairpins, and Tm mismatches across 4 verification gates, and iteratively refines primer lengths, search windows, and Tm tolerance until all gates converge or the optimal lowest-penalty pair is found. Persists the verified linear amplicon constructId for tab viewing and protocol/report export.",
+      "category": "primer_design",
+      "subcategory": "closed_loop_optimization",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "complex",
+      "mcp_auto_expose": true,
+      "tags": [
+        "primer",
+        "pcr",
+        "qpcr",
+        "optimization",
+        "closed_loop",
+        "specificity",
+        "verification"
+      ],
+      "keywords": [
+        "optimize primers",
+        "optimize pcr",
+        "closed-loop pcr",
+        "pcr optimization",
+        "primer optimization",
+        "autonomous primer design",
+        "off-target free primers",
+        "qpcr optimization",
+        "优化引物",
+        "引物优化",
+        "PCR优化",
+        "闭环引物设计",
+        "自主引物设计"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "targetSequence": {
+            "type": "string",
+            "description": "Direct DNA target sequence (>= 150 bp). Omit when using geneName, geneNames, filePath, constructId, or chromosome/start/end."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Absolute path to a local/project GenBank (.gb/.gbk) or FASTA file."
+          },
+          "geneName": {
+            "type": "string",
+            "description": "Target gene name or locus_tag."
+          },
+          "geneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Contiguous gene cluster / operon names."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Existing session constructId to amplify."
+          },
+          "chromosome": {
+            "type": "string",
+            "description": "Target chromosome/replicon ID."
+          },
+          "start": {
+            "type": "integer",
+            "description": "Target start coordinate (1-based)."
+          },
+          "end": {
+            "type": "integer",
+            "description": "Target end coordinate (1-based)."
+          },
+          "upstreamBp": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Biological upstream flanking bases that must be covered by the amplicon."
+          },
+          "downstreamBp": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Biological downstream flanking bases that must be covered by the amplicon."
+          },
+          "pcrTemplate": {
+            "description": "Optional full chromosome/plasmid SequenceRef for genome-wide off-target and self-priming simulation.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "assayType": {
+            "type": "string",
+            "enum": [
+              "pcr",
+              "qpcr",
+              "colony_pcr",
+              "amplification",
+              "sequencing"
+            ],
+            "default": "pcr",
+            "description": "Assay profile controlling size, GC, and ΔTm targets (qpcr defaults to 75-200 bp, ΔTm <= 2C, GC 45-55%)."
+          },
+          "targetTm": {
+            "type": "number",
+            "description": "Target annealing Tm in Celsius (defaults to active/@-referenced PCR protocol or 60.0)."
+          },
+          "tmTolerance": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Initial Tm tolerance in Celsius."
+          },
+          "maxTmDifference": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Maximum allowed ΔTm between forward and reverse primers (default 3.0C; 2.0C for qPCR)."
+          },
+          "minPrimerLength": {
+            "type": "integer",
+            "minimum": 14,
+            "description": "Initial minimum primer length in nt."
+          },
+          "maxPrimerLength": {
+            "type": "integer",
+            "minimum": 16,
+            "description": "Initial maximum primer length in nt."
+          },
+          "minProductSize": {
+            "type": "integer",
+            "minimum": 50,
+            "description": "Minimum amplicon size in bp."
+          },
+          "maxProductSize": {
+            "type": "integer",
+            "minimum": 50,
+            "description": "Optional maximum amplicon size in bp (omit for full-gene amplification; set explicitly for qPCR)."
+          },
+          "minGcContent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Minimum GC percentage constraint."
+          },
+          "maxGcContent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Maximum GC percentage constraint."
+          },
+          "maxIterations": {
+            "type": "integer",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Maximum closed-loop optimization rounds."
+          },
+          "strictSpecificity": {
+            "type": "boolean",
+            "default": true,
+            "description": "Treat off-target or self-priming amplicons as hard gate failures triggering automatic refinement."
+          },
+          "excludeSequences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of primer sequences to exclude from consideration."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional name for the generated PCR amplicon artifact."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional PCR protocol IDs (or turn `@` protocol references) applied for salt conditions and Ta without mutating presets."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional protocol preset ID override."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Autonomously design and optimize off-target-free PCR primers for gene lacZ",
+          "tool_call": "optimize_pcr_primers(geneName='lacZ', assayType='pcr', maxIterations=5)",
+          "expected_result": "Verified PCR primer pair with 4-gate QC report, optimization history, and persistent amplicon constructId"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "design_primers",
+          "simulate_cloning",
+          "find_primer_binding_sites"
+        ],
+        "follow_up": [
+          "open_construct_in_tab",
+          "export_cloning_protocol",
+          "simulate_gel_electrophoresis",
+          "save_primer"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "primer_design/optimize_pcr_primers.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "optimizePcrPrimers"
+      },
+      "builtin": {
+        "name": "optimize_pcr_primers",
+        "method": "optimizePcrPrimers",
+        "category": "primer_design",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "save_primer",
       "aliases": [
         "add_primer_annotation"
@@ -39833,6 +40627,194 @@
         "source": "builtin_tools_map"
       }
     },
+    "optimize_diagnostic_digest": {
+      "name": "optimize_diagnostic_digest",
+      "version": "1.0.0",
+      "description": "Autonomous diagnostic restriction digest and agarose gel optimizer. Evaluates single and double restriction digests across common laboratory enzymes and agarose gel percentages (0.8%-2.0%) using physical gel migration models to find the sharpest enzyme panel that cleanly separates all bands and distinguishes a recombinant construct from its empty vector / wild-type control (and inverted insert orientation when insert coordinates are known).",
+      "category": "cloning",
+      "subcategory": "diagnostic_verification",
+      "execution_type": "built-in",
+      "priority": 2,
+      "complexity": "moderate",
+      "mcp_auto_expose": true,
+      "tags": [
+        "cloning",
+        "restriction",
+        "diagnostic_digest",
+        "gel",
+        "optimization",
+        "verification"
+      ],
+      "keywords": [
+        "diagnostic digest",
+        "optimize digest",
+        "verification digest",
+        "enzyme panel",
+        "distinguish vector",
+        "orientation check",
+        "gel optimization",
+        "酶切鉴定",
+        "诊断酶切",
+        "优化酶切",
+        "酶切验证",
+        "凝胶验证"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "constructId": {
+            "type": "string",
+            "description": "Session constructId to design a diagnostic digest for."
+          },
+          "construct": {
+            "description": "Construct SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Absolute path to a local/project construct plasmid file."
+          },
+          "chromosome": {
+            "type": "string",
+            "description": "Loaded record/chromosome name."
+          },
+          "sequence": {
+            "type": "string",
+            "description": "Direct construct DNA sequence."
+          },
+          "topology": {
+            "type": "string",
+            "enum": [
+              "circular",
+              "linear"
+            ],
+            "default": "circular",
+            "description": "Construct topology."
+          },
+          "reference": {
+            "description": "Optional empty-vector or wild-type reference SequenceRef to distinguish against.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "referenceConstructId": {
+            "type": "string",
+            "description": "Optional session constructId of empty vector / control."
+          },
+          "referenceFilePath": {
+            "type": "string",
+            "description": "Optional absolute path to empty vector / wild-type control file."
+          },
+          "emptyVectorFilePath": {
+            "type": "string",
+            "description": "Alias for referenceFilePath."
+          },
+          "insertStart": {
+            "type": "integer",
+            "description": "Optional 1-based start coordinate of insert in construct to check inverted-orientation discrimination."
+          },
+          "insertEnd": {
+            "type": "integer",
+            "description": "Optional 1-based end coordinate of insert in construct to check inverted-orientation discrimination."
+          },
+          "checkInvertedOrientation": {
+            "type": "boolean",
+            "default": true,
+            "description": "When insert coordinates are available, also score discrimination against an inverted insert."
+          },
+          "candidateEnzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional explicit enzyme pool (defaults to 28 common single-buffer laboratory restriction enzymes)."
+          },
+          "maxEnzymes": {
+            "type": "integer",
+            "default": 2,
+            "minimum": 1,
+            "maximum": 2,
+            "description": "Maximum enzymes per digest reaction (1 for single digest only, 2 for single + double digests)."
+          },
+          "gelPercentages": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Agarose gel percentages to sweep (default [0.8, 1.0, 1.2, 1.5, 2.0])."
+          },
+          "minBandSizeBp": {
+            "type": "integer",
+            "default": 150,
+            "minimum": 30,
+            "description": "Preferred minimum visible diagnostic band size in bp."
+          },
+          "maxBands": {
+            "type": "integer",
+            "default": 6,
+            "minimum": 1,
+            "maximum": 15,
+            "description": "Maximum bands per construct lane."
+          },
+          "topN": {
+            "type": "integer",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 20,
+            "description": "Number of ranked diagnostic digest options to return."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Find the best diagnostic restriction digest and gel percentage to verify construct cst_123 against empty vector pBR322",
+          "tool_call": "optimize_diagnostic_digest(constructId='cst_123', referenceFilePath='/path/to/pBR322.gb')",
+          "expected_result": "Ranked single/double enzyme panels with optimal gel percentage, ladder, and multi-lane band sizes ready for simulate_gel_electrophoresis"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "virtual_digest",
+          "verify_cloning_construct",
+          "simulate_gel_electrophoresis"
+        ],
+        "follow_up": [
+          "simulate_gel_electrophoresis",
+          "export_cloning_protocol"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/optimize_diagnostic_digest.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "optimizeDiagnosticDigest"
+      },
+      "builtin": {
+        "name": "optimize_diagnostic_digest",
+        "method": "optimizeDiagnosticDigest",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "plan_cloning_strategy": {
       "name": "plan_cloning_strategy",
       "version": "1.0.0",
@@ -39973,6 +40955,381 @@
       "builtin": {
         "name": "plan_cloning_strategy",
         "method": "planCloningStrategy",
+        "category": "cloning",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "run_experiment_design_workflow": {
+      "name": "run_experiment_design_workflow",
+      "version": "1.0.0",
+      "description": "End-to-end autonomous experiment design, closed-loop optimization, in-silico verification, and deliverable execution workflow. Automatically routes cloning (single-insert, multi-part, mutagenesis, CRISPR oligo annealing), closed-loop PCR primer optimization, or diagnostic restriction digest optimization; optimizes diagnostic gel resolution; opens verified construct/amplicon tabs; simulates diagnostic gels; saves primers; exports the complete Markdown design report (with gel SVG and oligo CSV); and optionally records additive artifacts in Project Manager without self-approving reviews.",
+      "category": "cloning",
+      "subcategory": "autonomous_workflow",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "complex",
+      "mcp_auto_expose": true,
+      "tags": [
+        "experiment_design",
+        "autonomous_workflow",
+        "cloning",
+        "pcr",
+        "optimization",
+        "closed_loop",
+        "diagnostic_digest"
+      ],
+      "keywords": [
+        "experiment design workflow",
+        "autonomous experiment design",
+        "autonomous design",
+        "design workflow",
+        "end-to-end experiment design",
+        "optimize and execute design",
+        "cloning workflow",
+        "pcr workflow",
+        "mutagenesis workflow",
+        "review-free design",
+        "实验设计工作流",
+        "自主实验设计",
+        "自主设计",
+        "自动优化实验",
+        "免审设计",
+        "设计优化执行",
+        "分子克隆工作流",
+        "PCR实验设计"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "experimentType": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "cloning",
+              "multi_part_cloning",
+              "mutagenesis",
+              "oligo_annealing",
+              "pcr",
+              "diagnostic_digest"
+            ],
+            "default": "auto",
+            "description": "Workflow type (\"auto\" infers cloning, multi_part_cloning, mutagenesis, oligo_annealing, pcr, or diagnostic_digest from the supplied inputs)."
+          },
+          "vector": {
+            "description": "Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }) for cloning, mutagenesis, or oligo annealing.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "vectorFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project vector plasmid file."
+          },
+          "insert": {
+            "description": "Insert SequenceRef ({ filePath + geneName/geneNames/start-end, geneName, geneNames, chromosome, constructId, or sequence }) for cloning.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "insertFilePath": {
+            "type": "string",
+            "description": "Convenience alias: absolute path to a local/project genome/sequence file containing the insert."
+          },
+          "insertGeneName": {
+            "type": "string",
+            "description": "Single insert gene name for cloning."
+          },
+          "insertGeneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Contiguous gene cluster / operon names for cloning."
+          },
+          "insertSequence": {
+            "type": "string",
+            "description": "Direct insert DNA sequence."
+          },
+          "parts": {
+            "type": "array",
+            "description": "Ordered array of 2..8 part SequenceRefs for multi-part assembly."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "restriction_insertion",
+              "nebuilder",
+              "gibson",
+              "in_fusion",
+              "golden_gate",
+              "gateway_bp",
+              "gateway_lr",
+              "mutagenesis",
+              "oligo_annealing",
+              "pcr"
+            ],
+            "default": "auto",
+            "description": "Preferred assembly/design method (\"auto\" honors pinned/@-referenced protocols first, then picks top-ranked feasible method)."
+          },
+          "mutationSpec": {
+            "type": "object",
+            "description": "Site-directed mutagenesis specification ({ aaMutation, cdsStart, cdsEnd, strand } or { position, length, replacement })."
+          },
+          "aaMutation": {
+            "type": "string",
+            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\")."
+          },
+          "spacerSequence": {
+            "type": "string",
+            "description": "Short 12-120 bp CRISPR sgRNA spacer or linker sequence for oligo_annealing."
+          },
+          "prependGForU6": {
+            "type": "boolean",
+            "default": false,
+            "description": "Prepend 5-prime G for U6/H1 transcription in CRISPR oligo annealing."
+          },
+          "geneName": {
+            "type": "string",
+            "description": "Target gene name for closed-loop PCR workflow."
+          },
+          "geneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Contiguous gene cluster names for PCR workflow."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Project sequence file path for PCR or diagnostic_digest workflow."
+          },
+          "targetSequence": {
+            "type": "string",
+            "description": "Direct DNA target sequence for PCR workflow."
+          },
+          "chromosome": {
+            "type": "string",
+            "description": "Target chromosome/record name."
+          },
+          "start": {
+            "type": "integer",
+            "description": "Target start coordinate (1-based)."
+          },
+          "end": {
+            "type": "integer",
+            "description": "Target end coordinate (1-based)."
+          },
+          "upstreamBp": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Upstream biological flanking bases to include in PCR amplicon."
+          },
+          "downstreamBp": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Downstream biological flanking bases to include in PCR amplicon."
+          },
+          "assayType": {
+            "type": "string",
+            "enum": [
+              "pcr",
+              "qpcr",
+              "colony_pcr",
+              "amplification",
+              "sequencing"
+            ],
+            "default": "pcr",
+            "description": "Assay profile for PCR optimization (qpcr enforces 75-200 bp and tight Tm/GC)."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Existing constructId for diagnostic_digest optimization."
+          },
+          "construct": {
+            "description": "Construct SequenceRef for diagnostic_digest optimization.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "reference": {
+            "description": "Reference / empty-vector SequenceRef for diagnostic_digest comparison.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "referenceFilePath": {
+            "type": "string",
+            "description": "Absolute path to empty vector / wild-type control file for diagnostic_digest comparison."
+          },
+          "enzymes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Preferred restriction enzymes for cloning."
+          },
+          "ggEnzyme": {
+            "type": "string",
+            "description": "Preferred Type IIS enzyme for Golden Gate."
+          },
+          "goal": {
+            "type": "string",
+            "default": "expression",
+            "description": "Biological goal (expression, fusion_n_term, fusion_c_term, knockout, multi_part_assembly)."
+          },
+          "expectedProtein": {
+            "type": "string",
+            "description": "Expected amino-acid sequence for strict in-frame translation verification."
+          },
+          "allowDomestication": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow synonymous codon domestication to clear internal enzyme sites."
+          },
+          "allowStrategyFallback": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow automatic escalation to NEBuilder HiFi when initial method is infeasible."
+          },
+          "host": {
+            "type": "string",
+            "enum": [
+              "ecoli",
+              "human"
+            ],
+            "default": "ecoli",
+            "description": "Host codon usage table for domestication."
+          },
+          "maxIterations": {
+            "type": "integer",
+            "default": 6,
+            "minimum": 1,
+            "maximum": 12,
+            "description": "Maximum closed-loop optimization iterations."
+          },
+          "targetTm": {
+            "type": "number",
+            "description": "Optional target annealing Tm in Celsius."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional name for the generated construct or amplicon."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional protocol IDs (or turn `@` protocol references) applied to this workflow without mutating persisted presets."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional protocol preset ID override for this workflow."
+          },
+          "optimizeDiagnosticDigest": {
+            "type": "boolean",
+            "default": true,
+            "description": "Run multi-enzyme + multi-gel diagnostic digest optimization after construct synthesis."
+          },
+          "executeGel": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically render the multi-lane diagnostic agarose gel when UI renderer is available."
+          },
+          "executeOpenTab": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically open the verified construct or PCR amplicon in a dedicated tab."
+          },
+          "executeSavePrimers": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically save optimized PCR primers to the source genome Primers track when loaded."
+          },
+          "executeExportReport": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically generate, persist, and open the full Markdown experimental design report (with gel SVG and oligo CSV)."
+          },
+          "reportTitle": {
+            "type": "string",
+            "description": "Optional custom title for the exported experimental design report."
+          },
+          "recordToProject": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true and projectId is active/supplied, record primers, construct, and an unreviewed experiment record in Project Manager (never auto-approves reviews)."
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Optional project ID when recordToProject is true."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Autonomously design, optimize, verify, and execute cloning of lacZ into pBR322 with gel and full report",
+          "tool_call": "run_experiment_design_workflow(experimentType='cloning', vectorFilePath='/path/to/pBR322.gb', insertFilePath='/path/to/ECOLI.gbk', insertGeneName='lacZ')",
+          "expected_result": "Complete workflow receipt with closed-loop constructId, optimized diagnostic digest, gel, construct tab, and Markdown report"
+        },
+        {
+          "user_query": "Run closed-loop autonomous PCR primer design, off-target optimization, gel simulation, and report for thrA",
+          "tool_call": "run_experiment_design_workflow(experimentType='pcr', geneName='thrA', assayType='pcr')",
+          "expected_result": "Complete PCR workflow receipt with optimized primers, verified amplicon constructId, gel simulation, and report"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "design_and_verify_cloning",
+          "optimize_pcr_primers",
+          "optimize_diagnostic_digest",
+          "export_cloning_protocol",
+          "open_construct_in_tab"
+        ],
+        "follow_up": [
+          "get_cloning_construct",
+          "open_construct_in_tab",
+          "export_cloning_protocol",
+          "calculate_protocol_mix"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "cloning/run_experiment_design_workflow.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "runExperimentDesignWorkflow"
+      },
+      "builtin": {
+        "name": "run_experiment_design_workflow",
+        "method": "runExperimentDesignWorkflow",
         "category": "cloning",
         "type": "built-in",
         "priority": 1,
@@ -57697,6 +59054,237 @@
         "source": "builtin_tools_map"
       }
     },
+    "optimize_pcr_primers": {
+      "name": "optimize_pcr_primers",
+      "version": "1.0.0",
+      "description": "Autonomous closed-loop PCR primer design and optimization. Generates ranked primer candidates, runs independent full-template in-silico PCR simulation to detect off-target amplicons, self-priming, 3-prime hetero-dimers, hairpins, and Tm mismatches across 4 verification gates, and iteratively refines primer lengths, search windows, and Tm tolerance until all gates converge or the optimal lowest-penalty pair is found. Persists the verified linear amplicon constructId for tab viewing and protocol/report export.",
+      "category": "primer_design",
+      "subcategory": "closed_loop_optimization",
+      "execution_type": "built-in",
+      "priority": 1,
+      "complexity": "complex",
+      "mcp_auto_expose": true,
+      "tags": [
+        "primer",
+        "pcr",
+        "qpcr",
+        "optimization",
+        "closed_loop",
+        "specificity",
+        "verification"
+      ],
+      "keywords": [
+        "optimize primers",
+        "optimize pcr",
+        "closed-loop pcr",
+        "pcr optimization",
+        "primer optimization",
+        "autonomous primer design",
+        "off-target free primers",
+        "qpcr optimization",
+        "优化引物",
+        "引物优化",
+        "PCR优化",
+        "闭环引物设计",
+        "自主引物设计"
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "targetSequence": {
+            "type": "string",
+            "description": "Direct DNA target sequence (>= 150 bp). Omit when using geneName, geneNames, filePath, constructId, or chromosome/start/end."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Absolute path to a local/project GenBank (.gb/.gbk) or FASTA file."
+          },
+          "geneName": {
+            "type": "string",
+            "description": "Target gene name or locus_tag."
+          },
+          "geneNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Contiguous gene cluster / operon names."
+          },
+          "constructId": {
+            "type": "string",
+            "description": "Existing session constructId to amplify."
+          },
+          "chromosome": {
+            "type": "string",
+            "description": "Target chromosome/replicon ID."
+          },
+          "start": {
+            "type": "integer",
+            "description": "Target start coordinate (1-based)."
+          },
+          "end": {
+            "type": "integer",
+            "description": "Target end coordinate (1-based)."
+          },
+          "upstreamBp": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Biological upstream flanking bases that must be covered by the amplicon."
+          },
+          "downstreamBp": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Biological downstream flanking bases that must be covered by the amplicon."
+          },
+          "pcrTemplate": {
+            "description": "Optional full chromosome/plasmid SequenceRef for genome-wide off-target and self-priming simulation.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "assayType": {
+            "type": "string",
+            "enum": [
+              "pcr",
+              "qpcr",
+              "colony_pcr",
+              "amplification",
+              "sequencing"
+            ],
+            "default": "pcr",
+            "description": "Assay profile controlling size, GC, and ΔTm targets (qpcr defaults to 75-200 bp, ΔTm <= 2C, GC 45-55%)."
+          },
+          "targetTm": {
+            "type": "number",
+            "description": "Target annealing Tm in Celsius (defaults to active/@-referenced PCR protocol or 60.0)."
+          },
+          "tmTolerance": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Initial Tm tolerance in Celsius."
+          },
+          "maxTmDifference": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Maximum allowed ΔTm between forward and reverse primers (default 3.0C; 2.0C for qPCR)."
+          },
+          "minPrimerLength": {
+            "type": "integer",
+            "minimum": 14,
+            "description": "Initial minimum primer length in nt."
+          },
+          "maxPrimerLength": {
+            "type": "integer",
+            "minimum": 16,
+            "description": "Initial maximum primer length in nt."
+          },
+          "minProductSize": {
+            "type": "integer",
+            "minimum": 50,
+            "description": "Minimum amplicon size in bp."
+          },
+          "maxProductSize": {
+            "type": "integer",
+            "minimum": 50,
+            "description": "Optional maximum amplicon size in bp (omit for full-gene amplification; set explicitly for qPCR)."
+          },
+          "minGcContent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Minimum GC percentage constraint."
+          },
+          "maxGcContent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Maximum GC percentage constraint."
+          },
+          "maxIterations": {
+            "type": "integer",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Maximum closed-loop optimization rounds."
+          },
+          "strictSpecificity": {
+            "type": "boolean",
+            "default": true,
+            "description": "Treat off-target or self-priming amplicons as hard gate failures triggering automatic refinement."
+          },
+          "excludeSequences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of primer sequences to exclude from consideration."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional name for the generated PCR amplicon artifact."
+          },
+          "protocolIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional PCR protocol IDs (or turn `@` protocol references) applied for salt conditions and Ta without mutating presets."
+          },
+          "protocolPreset": {
+            "type": "string",
+            "description": "Optional protocol preset ID override."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override."
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Autonomously design and optimize off-target-free PCR primers for gene lacZ",
+          "tool_call": "optimize_pcr_primers(geneName='lacZ', assayType='pcr', maxIterations=5)",
+          "expected_result": "Verified PCR primer pair with 4-gate QC report, optimization history, and persistent amplicon constructId"
+        }
+      ],
+      "relationships": {
+        "enhances": [
+          "design_primers",
+          "simulate_cloning",
+          "find_primer_binding_sites"
+        ],
+        "follow_up": [
+          "open_construct_in_tab",
+          "export_cloning_protocol",
+          "simulate_gel_electrophoresis",
+          "save_primer"
+        ]
+      },
+      "source": "app_registry",
+      "sourceFile": "primer_design/optimize_pcr_primers.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "implementation": {
+        "type": "built-in",
+        "method": "optimizePcrPrimers"
+      },
+      "builtin": {
+        "name": "optimize_pcr_primers",
+        "method": "optimizePcrPrimers",
+        "category": "primer_design",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "save_primer": {
       "name": "save_primer",
       "aliases": [
@@ -71060,6 +72648,36 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "run_experiment_design_workflow",
+      "method": "runExperimentDesignWorkflow",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "optimize_diagnostic_digest",
+      "method": "optimizeDiagnosticDigest",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "optimize_pcr_primers",
+      "method": "optimizePcrPrimers",
+      "category": "primer_design",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "list_protocols",
       "method": "listProtocols",
       "category": "protocol_management",
@@ -73486,6 +75104,36 @@
       "name": "export_cloning_protocol",
       "method": "exportCloningProtocol",
       "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "run_experiment_design_workflow": {
+      "name": "run_experiment_design_workflow",
+      "method": "runExperimentDesignWorkflow",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "optimize_diagnostic_digest": {
+      "name": "optimize_diagnostic_digest",
+      "method": "optimizeDiagnosticDigest",
+      "category": "cloning",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "optimize_pcr_primers": {
+      "name": "optimize_pcr_primers",
+      "method": "optimizePcrPrimers",
+      "category": "primer_design",
       "type": "built-in",
       "priority": 1,
       "isBuiltIn": true,

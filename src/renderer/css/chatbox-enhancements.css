@@ -2042,6 +2042,10 @@
   color: var(--text-secondary);
 }
 
+#llmChatPanel .chat-permission-picker[data-mode='design_auto'] > i {
+  color: var(--success-color, #0f766e);
+}
+
 #llmChatPanel .chat-permission-picker[data-mode='full_access'] > i {
   color: var(--warning-color, #b45309);
 }

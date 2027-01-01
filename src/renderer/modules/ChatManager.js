@@ -4468,6 +4468,7 @@ class ChatManager {
                                 <select id="chatPermissionSelect" class="chat-model-select"
                                         aria-label="Confirmation preference" data-i18n-aria-label="chat.toolPermissionPicker" disabled>
                                     <option value="risk" data-i18n="chat.toolPermissionRisk">Ask by risk</option>
+                                    <option value="design_auto" data-i18n="chat.toolPermissionDesignAuto">Autonomous Design</option>
                                     <option value="ask" data-i18n="chat.toolPermissionAsk">Ask before changes</option>
                                     <option value="read_only" data-i18n="chat.toolPermissionRead">Read only</option>
                                     <option value="full" hidden data-i18n="chat.toolPermissionLegacy">No confirmation prompts</option>
@@ -6870,7 +6871,9 @@ class ChatManager {
       }
 
       case 'export_cloning_protocol':
-      case 'design_and_verify_cloning': {
+      case 'design_and_verify_cloning':
+      case 'run_experiment_design_workflow':
+      case 'optimize_pcr_primers': {
         const isEnvelope =
           sanitized.result &&
           typeof sanitized.result === 'object' &&
@@ -7700,6 +7703,11 @@ class ChatManager {
   hasFullChatAccess() {
     return !this.peerRequest && !this.isUnattendedTurn() &&
       this.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', 'risk') === 'full_access';
+  }
+
+  hasAutonomousDesignRoute() {
+    return !this.peerRequest && !this.isUnattendedTurn() &&
+      this.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', 'risk') === 'design_auto';
   }
 
   getChatToolPermission(tool) {

@@ -37,6 +37,7 @@ const READ_ONLY_TOOL_NAMES = Object.freeze(
     'simulate_cloning',
     'verify_cloning_construct',
     'design_and_verify_cloning',
+    'optimize_pcr_primers',
     'export_cloning_protocol',
     'read_document',
     'observe_ui',
@@ -62,6 +63,7 @@ const EXPLICIT_TOOL_EFFECTS = Object.freeze({
   design_cloning_primers: 'read',
   design_verification_primers: 'read',
   domesticate_sequence: 'read',
+  optimize_diagnostic_digest: 'read',
   // Molecular Actions is a separate reference/workspace UI, not the legacy queue.
   list_action_topics: 'read',
   list_action_reports: 'read',
@@ -71,6 +73,66 @@ const EXPLICIT_TOOL_EFFECTS = Object.freeze({
   show_action_list: 'ui',
   action_show_action_list: 'ui',
 });
+
+// Explicit non-destructive experiment design, closed-loop optimization, in-silico
+// simulation, gel visualization, construct tab, and report tools eligible for the
+// review-free Autonomous Design route (`design_auto`). Destructive deletions,
+// source-genome edits (`execute_actions`), annotation commits, and manual sign-off
+// (`submit_experiment_review`) are deliberately excluded.
+const AUTONOMOUS_DESIGN_WORKFLOW_TOOLS = Object.freeze(
+  new Set([
+    'run_experiment_design_workflow',
+    'optimize_pcr_primers',
+    'optimize_diagnostic_digest',
+    'plan_cloning_strategy',
+    'design_cloning_primers',
+    'design_verification_primers',
+    'domesticate_sequence',
+    'simulate_cloning',
+    'verify_cloning_construct',
+    'design_and_verify_cloning',
+    'list_cloning_constructs',
+    'get_cloning_construct',
+    'open_construct_in_tab',
+    'export_cloning_protocol',
+    'design_primers',
+    'calculate_primer_properties',
+    'check_primer_dimer',
+    'find_primer_binding_sites',
+    'save_primer',
+    'add_primer_annotation',
+    'list_primers',
+    'list_primer_annotations',
+    'find_restriction_sites',
+    'virtual_digest',
+    'list_restriction_enzymes',
+    'simulate_gel_electrophoresis',
+    'toggle_gel_electrophoresis',
+    'open_plasmid_analysis',
+    'list_dna_markers',
+    'get_dna_marker_info',
+    'list_protocols',
+    'get_protocol',
+    'calculate_protocol_mix',
+    'list_skills',
+    'get_skill',
+    'write_markdown_file',
+    'view_markdown_file',
+    'read_document',
+    'add_task',
+    'update_task',
+    'list_tasks',
+    'clear_tasks',
+    'delete_task',
+    'clear_completed_tasks',
+  ])
+);
+
+// Non-destructive additive project-registry actions permitted on the Autonomous
+// Design route. Deletions, file moves/renames, and manual review submission stay gated.
+const AUTONOMOUS_DESIGN_PROJECT_ACTIONS = Object.freeze(
+  new Set(['create_experiment', 'revise_experiment', 'save_primer', 'save_primer_pair', 'save_construct'])
+);
 
 function getExplicitToolEffect(name) {
   return Object.hasOwn(EXPLICIT_TOOL_EFFECTS, name) ? EXPLICIT_TOOL_EFFECTS[name] : null;
@@ -161,6 +223,15 @@ function isReadOnlyProjectAction(parameters) {
   return PROJECT_ACTION_EFFECTS[parameters?.action] === 'read' && !parameters?.includeDetails;
 }
 
+function isAutonomousDesignWorkflowCall(name, parameters) {
+  if (typeof name !== 'string' || !name) return false;
+  if (parameters?.targetViewId !== undefined) return false;
+  if (name === 'manage_project') {
+    return isReadOnlyProjectAction(parameters) || AUTONOMOUS_DESIGN_PROJECT_ACTIONS.has(parameters?.action);
+  }
+  return AUTONOMOUS_DESIGN_WORKFLOW_TOOLS.has(name);
+}
+
 const toolSideEffects = {
   isWorkspaceBenchmark,
   requiresWindowTarget,
@@ -168,9 +239,12 @@ const toolSideEffects = {
   isReadOnlyToolName,
   getExplicitToolEffect,
   isReadOnlyToolCall,
+  isAutonomousDesignWorkflowCall,
   MUTATING_TOOL_PATTERN,
   READ_ONLY_TOOL_PREFIXES,
   READ_ONLY_TOOL_NAMES,
+  AUTONOMOUS_DESIGN_WORKFLOW_TOOLS,
+  AUTONOMOUS_DESIGN_PROJECT_ACTIONS,
   PROJECT_ACTION_EFFECTS,
   isReadOnlyProjectAction,
 };

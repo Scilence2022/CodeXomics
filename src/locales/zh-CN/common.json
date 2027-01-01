@@ -363,6 +363,7 @@
     "toolRegistryUnavailable": "本次请求无法读取工具注册表。",
     "toolPermissionPicker": "确认偏好",
     "toolPermissionRisk": "按风险询问",
+    "toolPermissionDesignAuto": "自主实验设计",
     "toolPermissionAsk": "变更前询问",
     "toolPermissionRead": "只读",
     "toolPermissionFull": "完全访问",

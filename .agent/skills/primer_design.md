@@ -276,8 +276,10 @@ agent_notes: |
        `neb_onetaq_2x_master_mix`, `ecoli_colony_pcr_2x_taq`), or long/high-GC templates — via `list_protocols`
        and `protocolIds`, or rely on the active lab preset.
   - Call `design_primers` ONCE with `geneName` (or `filePath` + `geneName` / `geneNames` when working
-    directly from a project genome file discovered via `manage_project(action="list_files")`). Do NOT
-    chain `find_gene_by_name` -> `get_sequence` -> `design_primers`.
+    directly from a project genome file discovered via `manage_project(action="list_files")`), or call
+    `optimize_pcr_primers` / `run_experiment_design_workflow(experimentType='pcr')` for closed-loop
+    full-template off-target, self-priming, dimer/hairpin, and Tm optimization with automatic amplicon
+    artifact persistence. Do NOT chain `find_gene_by_name` -> `get_sequence` -> `design_primers`.
   - Always omit `maxProductSize` when amplifying a full gene or gene cluster (it defaults to the full
     target length). Set `maxProductSize` only for short internal amplicons or qPCR (e.g. 80–200 bp).
   - Always run `simulate_cloning(operation='pcr', ...)` with the designed forward and reverse primers

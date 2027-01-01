@@ -1,0 +1,124 @@
+name: optimize_diagnostic_digest
+version: '1.0.0'
+description: 'Autonomous diagnostic restriction digest and agarose gel optimizer. Evaluates single and double restriction digests across common laboratory enzymes and agarose gel percentages (0.8%-2.0%) using physical gel migration models to find the sharpest enzyme panel that cleanly separates all bands and distinguishes a recombinant construct from its empty vector / wild-type control (and inverted insert orientation when insert coordinates are known).'
+category: cloning
+subcategory: diagnostic_verification
+execution_type: client
+priority: 2
+complexity: moderate
+mcp_auto_expose: true
+tags:
+  - cloning
+  - restriction
+  - diagnostic_digest
+  - gel
+  - optimization
+  - verification
+keywords:
+  - diagnostic digest
+  - optimize digest
+  - verification digest
+  - enzyme panel
+  - distinguish vector
+  - orientation check
+  - gel optimization
+  - 酶切鉴定
+  - 诊断酶切
+  - 优化酶切
+  - 酶切验证
+  - 凝胶验证
+parameters:
+  type: object
+  properties:
+    constructId:
+      type: string
+      description: 'Session constructId to design a diagnostic digest for.'
+    construct:
+      description: 'Construct SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }).'
+      oneOf:
+        - type: string
+        - type: object
+    filePath:
+      type: string
+      description: 'Absolute path to a local/project construct plasmid file.'
+    chromosome:
+      type: string
+      description: 'Loaded record/chromosome name.'
+    sequence:
+      type: string
+      description: 'Direct construct DNA sequence.'
+    topology:
+      type: string
+      enum: ['circular', 'linear']
+      default: 'circular'
+      description: 'Construct topology.'
+    reference:
+      description: 'Optional empty-vector or wild-type reference SequenceRef to distinguish against.'
+      oneOf:
+        - type: string
+        - type: object
+    referenceConstructId:
+      type: string
+      description: 'Optional session constructId of empty vector / control.'
+    referenceFilePath:
+      type: string
+      description: 'Optional absolute path to empty vector / wild-type control file.'
+    emptyVectorFilePath:
+      type: string
+      description: 'Alias for referenceFilePath.'
+    insertStart:
+      type: integer
+      description: 'Optional 1-based start coordinate of insert in construct to check inverted-orientation discrimination.'
+    insertEnd:
+      type: integer
+      description: 'Optional 1-based end coordinate of insert in construct to check inverted-orientation discrimination.'
+    checkInvertedOrientation:
+      type: boolean
+      default: true
+      description: 'When insert coordinates are available, also score discrimination against an inverted insert.'
+    candidateEnzymes:
+      type: array
+      items:
+        type: string
+      description: 'Optional explicit enzyme pool (defaults to 28 common single-buffer laboratory restriction enzymes).'
+    maxEnzymes:
+      type: integer
+      default: 2
+      minimum: 1
+      maximum: 2
+      description: 'Maximum enzymes per digest reaction (1 for single digest only, 2 for single + double digests).'
+    gelPercentages:
+      type: array
+      items:
+        type: number
+      description: 'Agarose gel percentages to sweep (default [0.8, 1.0, 1.2, 1.5, 2.0]).'
+    minBandSizeBp:
+      type: integer
+      default: 150
+      minimum: 30
+      description: 'Preferred minimum visible diagnostic band size in bp.'
+    maxBands:
+      type: integer
+      default: 6
+      minimum: 1
+      maximum: 15
+      description: 'Maximum bands per construct lane.'
+    topN:
+      type: integer
+      default: 5
+      minimum: 1
+      maximum: 20
+      description: 'Number of ranked diagnostic digest options to return.'
+  required: []
+sample_usages:
+  - user_query: 'Find the best diagnostic restriction digest and gel percentage to verify construct cst_123 against empty vector pBR322'
+    tool_call: "optimize_diagnostic_digest(constructId='cst_123', referenceFilePath='/path/to/pBR322.gb')"
+    expected_result: 'Ranked single/double enzyme panels with optimal gel percentage, ladder, and multi-lane band sizes ready for simulate_gel_electrophoresis'
+relationships:
+  enhances:
+    - virtual_digest
+    - verify_cloning_construct
+    - simulate_gel_electrophoresis
+  follow_up:
+    - simulate_gel_electrophoresis
+    - export_cloning_protocol

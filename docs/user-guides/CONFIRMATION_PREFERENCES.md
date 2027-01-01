@@ -1,12 +1,18 @@
 # Confirmation preferences and observed status
 
-**Full Access** allows local ChatBox turns to use all open workspace tabs and
-skip ChatBox confirmations, intent filtering, duplicate checks and tool execution
-budgets. This can change files and data without further prompts. The selected
-scope is preserved for other modes. System and service permissions, tool argument
-validation and tool-specific requirements still apply. Remote and delegated
-requests do not inherit this override. Previously saved **No confirmation prompts**
-preferences retain their original behavior until you explicitly select Full Access.
+CodeXomics offers scoped confirmation preferences for local ChatBox turns:
+
+- **Ask by risk (default)**: Pure read-only queries and reversible UI navigation run immediately; artifact creation, file writes, and data changes prompt for confirmation.
+- **Autonomous Design (`design_auto`)**: Provides a **review-free autonomous design, optimization, and execution route** for non-destructive experiment design workflows (`run_experiment_design_workflow`, `design_and_verify_cloning`, `optimize_pcr_primers`, `optimize_diagnostic_digest`, cloning/PCR simulation and verification, diagnostic gel rendering, isolated construct/amplicon tabs, primer saving, Markdown design report & oligo CSV export, and additive project registry/experiment logging). Destructive file or project deletions, source genome sequence mutations (`execute_actions`), annotation commits, unknown tools, and manual review sign-off (`submit_experiment_review`) remain gated behind confirmation. Explicit user phrases requesting confirmation (for example *"ask before applying"*) are still honored.
+- **Ask before changes**: Prompts before every non-read-only action, including reversible UI navigation.
+- **Read only**: Allows pure read-only queries and blocks all state-changing calls.
+- **Full Access**: Allows local ChatBox turns to use all open workspace tabs and
+  skip ChatBox confirmations, intent filtering, duplicate checks and tool execution
+  budgets. This can change files and data without further prompts. The selected
+  scope is preserved for other modes. System and service permissions, tool argument
+  validation and tool-specific requirements still apply. Remote and delegated
+  requests do not inherit this override. Previously saved **No confirmation prompts**
+  preferences retain their original behavior until you explicitly select Full Access.
 
 ## Interpreting the four independent observations
 

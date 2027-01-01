@@ -633,8 +633,10 @@ class ToolExecutionService {
       [
         'plan_cloning_strategy',
         'design_and_verify_cloning',
+        'run_experiment_design_workflow',
         'export_cloning_protocol',
         'design_primers',
+        'optimize_pcr_primers',
         'simulate_cloning',
       ].includes(toolName) &&
       Array.isArray(turnProtocolIds) &&

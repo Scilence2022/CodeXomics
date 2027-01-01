@@ -60,7 +60,9 @@ const TOOL_NAMES = {
     GET_CLONING_CONSTRUCT: 'get_cloning_construct',
     LIST_CLONING_CONSTRUCTS: 'list_cloning_constructs',
     OPEN_CONSTRUCT_IN_TAB: 'open_construct_in_tab',
+    OPTIMIZE_DIAGNOSTIC_DIGEST: 'optimize_diagnostic_digest',
     PLAN_CLONING_STRATEGY: 'plan_cloning_strategy',
+    RUN_EXPERIMENT_DESIGN_WORKFLOW: 'run_experiment_design_workflow',
     SIMULATE_CLONING: 'simulate_cloning',
     VERIFY_CLONING_CONSTRUCT: 'verify_cloning_construct',
   },
@@ -230,6 +232,7 @@ const TOOL_NAMES = {
     DESIGN_PRIMERS: 'design_primers',
     FIND_PRIMER_BINDING_SITES: 'find_primer_binding_sites',
     LIST_PRIMERS: 'list_primers',
+    OPTIMIZE_PCR_PRIMERS: 'optimize_pcr_primers',
     SAVE_PRIMER: 'save_primer',
   },
 

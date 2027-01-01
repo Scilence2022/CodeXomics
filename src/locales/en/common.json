@@ -363,6 +363,7 @@
     "toolRegistryUnavailable": "Tool registry unavailable for this request.",
     "toolPermissionPicker": "Confirmation preference",
     "toolPermissionRisk": "Ask by risk",
+    "toolPermissionDesignAuto": "Autonomous Design",
     "toolPermissionAsk": "Ask before changes",
     "toolPermissionRead": "Read only",
     "toolPermissionFull": "Full Access",

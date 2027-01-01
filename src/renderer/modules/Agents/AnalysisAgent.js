@@ -103,6 +103,9 @@ class AnalysisAgent extends AgentBase {
     this.toolMapping.set('list_cloning_constructs', p => this._delegateCloning('listCloningConstructs', p));
     this.toolMapping.set('get_cloning_construct', p => this._delegateCloning('getCloningConstruct', p));
     this.toolMapping.set('open_construct_in_tab', p => this._delegateCloning('openConstructInTab', p));
+    this.toolMapping.set('optimize_pcr_primers', p => this._delegateCloning('optimizePcrPrimers', p));
+    this.toolMapping.set('optimize_diagnostic_digest', p => this._delegateCloning('optimizeDiagnosticDigest', p));
+    this.toolMapping.set('run_experiment_design_workflow', p => this._delegateCloning('runExperimentDesignWorkflow', p));
 
     // CDS
     this.toolMapping.set('get_coding_sequence', this.getCodingSequence.bind(this));

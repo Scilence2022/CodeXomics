@@ -1,0 +1,242 @@
+name: run_experiment_design_workflow
+version: '1.0.0'
+description: 'End-to-end autonomous experiment design, closed-loop optimization, in-silico verification, and deliverable execution workflow. Automatically routes cloning (single-insert, multi-part, mutagenesis, CRISPR oligo annealing), closed-loop PCR primer optimization, or diagnostic restriction digest optimization; optimizes diagnostic gel resolution; opens verified construct/amplicon tabs; simulates diagnostic gels; saves primers; exports the complete Markdown design report (with gel SVG and oligo CSV); and optionally records additive artifacts in Project Manager without self-approving reviews.'
+category: cloning
+subcategory: autonomous_workflow
+execution_type: client
+priority: 1
+complexity: complex
+mcp_auto_expose: true
+tags:
+  - experiment_design
+  - autonomous_workflow
+  - cloning
+  - pcr
+  - optimization
+  - closed_loop
+  - diagnostic_digest
+keywords:
+  - experiment design workflow
+  - autonomous experiment design
+  - autonomous design
+  - design workflow
+  - end-to-end experiment design
+  - optimize and execute design
+  - cloning workflow
+  - pcr workflow
+  - mutagenesis workflow
+  - review-free design
+  - 实验设计工作流
+  - 自主实验设计
+  - 自主设计
+  - 自动优化实验
+  - 免审设计
+  - 设计优化执行
+  - 分子克隆工作流
+  - PCR实验设计
+parameters:
+  type: object
+  properties:
+    experimentType:
+      type: string
+      enum: ['auto', 'cloning', 'multi_part_cloning', 'mutagenesis', 'oligo_annealing', 'pcr', 'diagnostic_digest']
+      default: 'auto'
+      description: 'Workflow type ("auto" infers cloning, multi_part_cloning, mutagenesis, oligo_annealing, pcr, or diagnostic_digest from the supplied inputs).'
+    vector:
+      description: 'Vector SequenceRef ({ filePath, chromosome, constructId, or sequence + topology }) for cloning, mutagenesis, or oligo annealing.'
+      oneOf:
+        - type: string
+        - type: object
+    vectorFilePath:
+      type: string
+      description: 'Convenience alias: absolute path to a local/project vector plasmid file.'
+    insert:
+      description: 'Insert SequenceRef ({ filePath + geneName/geneNames/start-end, geneName, geneNames, chromosome, constructId, or sequence }) for cloning.'
+      oneOf:
+        - type: string
+        - type: object
+    insertFilePath:
+      type: string
+      description: 'Convenience alias: absolute path to a local/project genome/sequence file containing the insert.'
+    insertGeneName:
+      type: string
+      description: 'Single insert gene name for cloning.'
+    insertGeneNames:
+      type: array
+      items:
+        type: string
+      description: 'Contiguous gene cluster / operon names for cloning.'
+    insertSequence:
+      type: string
+      description: 'Direct insert DNA sequence.'
+    parts:
+      type: array
+      description: 'Ordered array of 2..8 part SequenceRefs for multi-part assembly.'
+    method:
+      type: string
+      enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate', 'gateway_bp', 'gateway_lr', 'mutagenesis', 'oligo_annealing', 'pcr']
+      default: 'auto'
+      description: 'Preferred assembly/design method ("auto" honors pinned/@-referenced protocols first, then picks top-ranked feasible method).'
+    mutationSpec:
+      type: object
+      description: 'Site-directed mutagenesis specification ({ aaMutation, cdsStart, cdsEnd, strand } or { position, length, replacement }).'
+    aaMutation:
+      type: string
+      description: 'Amino-acid substitution shorthand for mutagenesis (e.g., "K42A").'
+    spacerSequence:
+      type: string
+      description: 'Short 12-120 bp CRISPR sgRNA spacer or linker sequence for oligo_annealing.'
+    prependGForU6:
+      type: boolean
+      default: false
+      description: 'Prepend 5-prime G for U6/H1 transcription in CRISPR oligo annealing.'
+    geneName:
+      type: string
+      description: 'Target gene name for closed-loop PCR workflow.'
+    geneNames:
+      type: array
+      items:
+        type: string
+      description: 'Contiguous gene cluster names for PCR workflow.'
+    filePath:
+      type: string
+      description: 'Project sequence file path for PCR or diagnostic_digest workflow.'
+    targetSequence:
+      type: string
+      description: 'Direct DNA target sequence for PCR workflow.'
+    chromosome:
+      type: string
+      description: 'Target chromosome/record name.'
+    start:
+      type: integer
+      description: 'Target start coordinate (1-based).'
+    end:
+      type: integer
+      description: 'Target end coordinate (1-based).'
+    upstreamBp:
+      type: number
+      minimum: 0
+      description: 'Upstream biological flanking bases to include in PCR amplicon.'
+    downstreamBp:
+      type: number
+      minimum: 0
+      description: 'Downstream biological flanking bases to include in PCR amplicon.'
+    assayType:
+      type: string
+      enum: ['pcr', 'qpcr', 'colony_pcr', 'amplification', 'sequencing']
+      default: 'pcr'
+      description: 'Assay profile for PCR optimization (qpcr enforces 75-200 bp and tight Tm/GC).'
+    constructId:
+      type: string
+      description: 'Existing constructId for diagnostic_digest optimization.'
+    construct:
+      description: 'Construct SequenceRef for diagnostic_digest optimization.'
+      oneOf:
+        - type: string
+        - type: object
+    reference:
+      description: 'Reference / empty-vector SequenceRef for diagnostic_digest comparison.'
+      oneOf:
+        - type: string
+        - type: object
+    referenceFilePath:
+      type: string
+      description: 'Absolute path to empty vector / wild-type control file for diagnostic_digest comparison.'
+    enzymes:
+      type: array
+      items:
+        type: string
+      description: 'Preferred restriction enzymes for cloning.'
+    ggEnzyme:
+      type: string
+      description: 'Preferred Type IIS enzyme for Golden Gate.'
+    goal:
+      type: string
+      default: 'expression'
+      description: 'Biological goal (expression, fusion_n_term, fusion_c_term, knockout, multi_part_assembly).'
+    expectedProtein:
+      type: string
+      description: 'Expected amino-acid sequence for strict in-frame translation verification.'
+    allowDomestication:
+      type: boolean
+      default: true
+      description: 'Allow synonymous codon domestication to clear internal enzyme sites.'
+    allowStrategyFallback:
+      type: boolean
+      default: true
+      description: 'Allow automatic escalation to NEBuilder HiFi when initial method is infeasible.'
+    host:
+      type: string
+      enum: ['ecoli', 'human']
+      default: 'ecoli'
+      description: 'Host codon usage table for domestication.'
+    maxIterations:
+      type: integer
+      default: 6
+      minimum: 1
+      maximum: 12
+      description: 'Maximum closed-loop optimization iterations.'
+    targetTm:
+      type: number
+      description: 'Optional target annealing Tm in Celsius.'
+    name:
+      type: string
+      description: 'Optional name for the generated construct or amplicon.'
+    protocolIds:
+      type: array
+      items:
+        type: string
+      description: 'Optional protocol IDs (or turn `@` protocol references) applied to this workflow without mutating persisted presets.'
+    protocolPreset:
+      type: string
+      description: 'Optional protocol preset ID override for this workflow.'
+    optimizeDiagnosticDigest:
+      type: boolean
+      default: true
+      description: 'Run multi-enzyme + multi-gel diagnostic digest optimization after construct synthesis.'
+    executeGel:
+      type: boolean
+      default: true
+      description: 'Automatically render the multi-lane diagnostic agarose gel when UI renderer is available.'
+    executeOpenTab:
+      type: boolean
+      default: true
+      description: 'Automatically open the verified construct or PCR amplicon in a dedicated tab.'
+    executeSavePrimers:
+      type: boolean
+      default: true
+      description: 'Automatically save optimized PCR primers to the source genome Primers track when loaded.'
+    executeExportReport:
+      type: boolean
+      default: true
+      description: 'Automatically generate, persist, and open the full Markdown experimental design report (with gel SVG and oligo CSV).'
+    reportTitle:
+      type: string
+      description: 'Optional custom title for the exported experimental design report.'
+    recordToProject:
+      type: boolean
+      default: false
+      description: 'When true and projectId is active/supplied, record primers, construct, and an unreviewed experiment record in Project Manager (never auto-approves reviews).'
+    projectId:
+      type: string
+      description: 'Optional project ID when recordToProject is true.'
+  required: []
+sample_usages:
+  - user_query: 'Autonomously design, optimize, verify, and execute cloning of lacZ into pBR322 with gel and full report'
+    tool_call: "run_experiment_design_workflow(experimentType='cloning', vectorFilePath='/path/to/pBR322.gb', insertFilePath='/path/to/ECOLI.gbk', insertGeneName='lacZ')"
+    expected_result: 'Complete workflow receipt with closed-loop constructId, optimized diagnostic digest, gel, construct tab, and Markdown report'
+  - user_query: 'Run closed-loop autonomous PCR primer design, off-target optimization, gel simulation, and report for thrA'
+    tool_call: "run_experiment_design_workflow(experimentType='pcr', geneName='thrA', assayType='pcr')"
+    expected_result: 'Complete PCR workflow receipt with optimized primers, verified amplicon constructId, gel simulation, and report'
+relationships:
+  enhances:
+    - design_and_verify_cloning
+    - optimize_pcr_primers
+    - optimize_diagnostic_digest
+    - export_cloning_protocol
+    - open_construct_in_tab
+  follow_up:
+    - get_cloning_construct
+    - open_construct_in_tab
+    - export_cloning_protocol
+    - calculate_protocol_mix

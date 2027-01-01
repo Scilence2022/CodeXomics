@@ -1,0 +1,159 @@
+name: optimize_pcr_primers
+version: '1.0.0'
+description: 'Autonomous closed-loop PCR primer design and optimization. Generates ranked primer candidates, runs independent full-template in-silico PCR simulation to detect off-target amplicons, self-priming, 3-prime hetero-dimers, hairpins, and Tm mismatches across 4 verification gates, and iteratively refines primer lengths, search windows, and Tm tolerance until all gates converge or the optimal lowest-penalty pair is found. Persists the verified linear amplicon constructId for tab viewing and protocol/report export.'
+category: primer_design
+subcategory: closed_loop_optimization
+execution_type: client
+priority: 1
+complexity: complex
+mcp_auto_expose: true
+tags:
+  - primer
+  - pcr
+  - qpcr
+  - optimization
+  - closed_loop
+  - specificity
+  - verification
+keywords:
+  - optimize primers
+  - optimize pcr
+  - closed-loop pcr
+  - pcr optimization
+  - primer optimization
+  - autonomous primer design
+  - off-target free primers
+  - qpcr optimization
+  - 优化引物
+  - 引物优化
+  - PCR优化
+  - 闭环引物设计
+  - 自主引物设计
+parameters:
+  type: object
+  properties:
+    targetSequence:
+      type: string
+      description: 'Direct DNA target sequence (>= 150 bp). Omit when using geneName, geneNames, filePath, constructId, or chromosome/start/end.'
+    filePath:
+      type: string
+      description: 'Absolute path to a local/project GenBank (.gb/.gbk) or FASTA file.'
+    geneName:
+      type: string
+      description: 'Target gene name or locus_tag.'
+    geneNames:
+      type: array
+      items:
+        type: string
+      description: 'Contiguous gene cluster / operon names.'
+    constructId:
+      type: string
+      description: 'Existing session constructId to amplify.'
+    chromosome:
+      type: string
+      description: 'Target chromosome/replicon ID.'
+    start:
+      type: integer
+      description: 'Target start coordinate (1-based).'
+    end:
+      type: integer
+      description: 'Target end coordinate (1-based).'
+    upstreamBp:
+      type: number
+      minimum: 0
+      description: 'Biological upstream flanking bases that must be covered by the amplicon.'
+    downstreamBp:
+      type: number
+      minimum: 0
+      description: 'Biological downstream flanking bases that must be covered by the amplicon.'
+    pcrTemplate:
+      description: 'Optional full chromosome/plasmid SequenceRef for genome-wide off-target and self-priming simulation.'
+      oneOf:
+        - type: string
+        - type: object
+    assayType:
+      type: string
+      enum: ['pcr', 'qpcr', 'colony_pcr', 'amplification', 'sequencing']
+      default: 'pcr'
+      description: 'Assay profile controlling size, GC, and ΔTm targets (qpcr defaults to 75-200 bp, ΔTm <= 2C, GC 45-55%).'
+    targetTm:
+      type: number
+      description: 'Target annealing Tm in Celsius (defaults to active/@-referenced PCR protocol or 60.0).'
+    tmTolerance:
+      type: number
+      minimum: 0
+      description: 'Initial Tm tolerance in Celsius.'
+    maxTmDifference:
+      type: number
+      minimum: 0
+      description: 'Maximum allowed ΔTm between forward and reverse primers (default 3.0C; 2.0C for qPCR).'
+    minPrimerLength:
+      type: integer
+      minimum: 14
+      description: 'Initial minimum primer length in nt.'
+    maxPrimerLength:
+      type: integer
+      minimum: 16
+      description: 'Initial maximum primer length in nt.'
+    minProductSize:
+      type: integer
+      minimum: 50
+      description: 'Minimum amplicon size in bp.'
+    maxProductSize:
+      type: integer
+      minimum: 50
+      description: 'Optional maximum amplicon size in bp (omit for full-gene amplification; set explicitly for qPCR).'
+    minGcContent:
+      type: number
+      minimum: 0
+      maximum: 100
+      description: 'Minimum GC percentage constraint.'
+    maxGcContent:
+      type: number
+      minimum: 0
+      maximum: 100
+      description: 'Maximum GC percentage constraint.'
+    maxIterations:
+      type: integer
+      default: 5
+      minimum: 1
+      maximum: 10
+      description: 'Maximum closed-loop optimization rounds.'
+    strictSpecificity:
+      type: boolean
+      default: true
+      description: 'Treat off-target or self-priming amplicons as hard gate failures triggering automatic refinement.'
+    excludeSequences:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of primer sequences to exclude from consideration.'
+    name:
+      type: string
+      description: 'Optional name for the generated PCR amplicon artifact.'
+    protocolIds:
+      type: array
+      items:
+        type: string
+      description: 'Optional PCR protocol IDs (or turn `@` protocol references) applied for salt conditions and Ta without mutating presets.'
+    protocolPreset:
+      type: string
+      description: 'Optional protocol preset ID override.'
+    pcrProtocolId:
+      type: string
+      description: 'Optional PCR polymerase protocol ID override.'
+  required: []
+sample_usages:
+  - user_query: 'Autonomously design and optimize off-target-free PCR primers for gene lacZ'
+    tool_call: "optimize_pcr_primers(geneName='lacZ', assayType='pcr', maxIterations=5)"
+    expected_result: 'Verified PCR primer pair with 4-gate QC report, optimization history, and persistent amplicon constructId'
+relationships:
+  enhances:
+    - design_primers
+    - simulate_cloning
+    - find_primer_binding_sites
+  follow_up:
+    - open_construct_in_tab
+    - export_cloning_protocol
+    - simulate_gel_electrophoresis
+    - save_primer

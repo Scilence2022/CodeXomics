@@ -81,9 +81,9 @@ Skills are multi-step workflow documents, not tools. See `docs/developer-guides/
   `ChatManager.isBenchmarkMode()` is true, so benchmark prompts and the oracle baseline are unaffected
   by installed skills. Do not add benchmark cases for `list_skills` / `get_skill`; they are listed in
   `BUILTIN_TOOL_EXEMPTIONS` instead.
-- Four built-in skills ship in `.agent/skills/`: `primer_design`, `molecular_cloning`,
-  `protocol_catalog`, and `protocol_reference_audit`. Six inactive experiment-catalog parent templates
-  live under `.agent/skills/templates/experiments/`.
+- Five built-in skills ship in `.agent/skills/`: `autonomous_experiment_design`, `primer_design`,
+  `molecular_cloning`, `protocol_catalog`, and `protocol_reference_audit`. Six inactive
+  experiment-catalog parent templates live under `.agent/skills/templates/experiments/`.
 - Read-only experiment catalogs (`experiment_catalog: true` in frontmatter, parsed by
   `src/main/skill-experiment-catalog.js`) index only the parent in the prompt; `get_skill` lists child
   experiment IDs/titles first and loads an individual record plus inherited protocol references on

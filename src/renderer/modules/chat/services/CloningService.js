@@ -40,6 +40,10 @@ class CloningService {
       typeof window !== 'undefined' && window.CloningProtocolGenerator
         ? window.CloningProtocolGenerator
         : require('../../cloning/CloningProtocolGenerator');
+    const ExperimentDesignEngine =
+      typeof window !== 'undefined' && window.ExperimentDesignEngine
+        ? window.ExperimentDesignEngine
+        : require('../../cloning/ExperimentDesignEngine');
     return {
       CloningOperations,
       PrimerDesigner,
@@ -48,6 +52,7 @@ class CloningService {
       CloningVerificationEngine,
       ClosedLoopRefiner,
       CloningProtocolGenerator,
+      ExperimentDesignEngine,
     };
   }
 
@@ -2079,6 +2084,303 @@ class CloningService {
       ...inTab,
       openedSourceTabs,
     };
+  }
+
+  // --- optimize_pcr_primers (Autonomous Closed-Loop PCR Design & Optimization) ---
+
+  async optimizePcrPrimers(params = {}) {
+    const { ExperimentDesignEngine } = this._getModules();
+    const resolvedProtocols = await this._resolveProtocols(params, { method: 'pcr', partCount: 1 });
+
+    // Resolve target sequence + genomic metadata via PrimerService when available,
+    // or directly via CloningArtifactStore / raw sequence.
+    const working = { ...params };
+    let targetName = params.name || params.geneName || (Array.isArray(params.geneNames) ? params.geneNames.join('_') : null) || 'pcr_target';
+    let sourceFilePath = params.filePath || params.templateFilePath || null;
+    let template = null;
+
+    const primerSvc = this.chatManager?.services?.primer || null;
+    const hasFileOrConstructOnly = Boolean(!working.targetSequence && (working.constructId || working.insert));
+
+    if (!working.targetSequence && !hasFileOrConstructOnly && primerSvc && typeof primerSvc._resolveTargetSequence === 'function') {
+      await primerSvc._resolveTargetSequence(working);
+      if (working.targetMetadata?.geneName) targetName = working.targetMetadata.geneName;
+      if (working.targetMetadata?.filePath) sourceFilePath = working.targetMetadata.filePath;
+    } else if (!working.targetSequence) {
+      const targetRef =
+        working.insert ||
+        (working.constructId
+          ? { constructId: working.constructId }
+          : working.filePath
+            ? {
+                filePath: working.filePath,
+                ...(Array.isArray(working.geneNames) && working.geneNames.length ? { geneNames: working.geneNames } : {}),
+                ...(working.geneName ? { geneName: working.geneName } : {}),
+                ...(working.start !== undefined ? { start: working.start } : {}),
+                ...(working.end !== undefined ? { end: working.end } : {}),
+                ...(working.upstreamBp !== undefined ? { upstreamBp: working.upstreamBp } : {}),
+                ...(working.downstreamBp !== undefined ? { downstreamBp: working.downstreamBp } : {}),
+              }
+            : working.geneName || (Array.isArray(working.geneNames) && working.geneNames.length)
+              ? {
+                  ...(Array.isArray(working.geneNames) && working.geneNames.length ? { geneNames: working.geneNames } : {}),
+                  ...(working.geneName ? { geneName: working.geneName } : {}),
+                  ...(working.chromosome ? { chromosome: working.chromosome } : {}),
+                  ...(working.upstreamBp !== undefined ? { upstreamBp: working.upstreamBp } : {}),
+                  ...(working.downstreamBp !== undefined ? { downstreamBp: working.downstreamBp } : {}),
+                }
+              : working.chromosome
+                ? {
+                    chromosome: working.chromosome,
+                    ...(working.start !== undefined ? { start: working.start } : {}),
+                    ...(working.end !== undefined ? { end: working.end } : {}),
+                  }
+                : null);
+      if (!targetRef) {
+        throw new Error('targetSequence, geneName, geneNames, filePath, constructId, or chromosome/start/end is required.');
+      }
+      const resolved = await this._resolveRef(targetRef, 'PCR target', 'optimize_pcr_primers');
+      working.targetSequence = resolved.sequence;
+      if (resolved.name) targetName = params.name || resolved.name;
+      if (resolved.sourceFilePath) sourceFilePath = resolved.sourceFilePath;
+    }
+
+    // Resolve full template for independent genome/plasmid-wide off-target verification
+    if (params.pcrTemplate) {
+      template = await this._resolveRef(params.pcrTemplate, 'pcrTemplate', 'optimize_pcr_primers');
+    } else if (sourceFilePath) {
+      try {
+        template = await this._resolveRef({ filePath: sourceFilePath }, 'full PCR template', 'optimize_pcr_primers');
+      } catch {
+        template = null;
+      }
+    } else {
+      const chr = working.targetMetadata?.chromosome || params.chromosome || null;
+      if (chr && this.app?.currentSequence?.[chr]) {
+        template = {
+          name: chr,
+          sequence: this.app.currentSequence[chr],
+          topology: 'linear',
+          features: this.app?.currentAnnotations?.[chr] || [],
+        };
+      }
+    }
+
+    const opt = ExperimentDesignEngine.optimizePcrPrimers({
+      targetSequence: working.targetSequence,
+      targetName,
+      template,
+      assayType: params.assayType || 'pcr',
+      targetTm: params.targetTm,
+      tmTolerance: params.tmTolerance,
+      maxTmDifference: params.maxTmDifference,
+      minPrimerLength: params.minPrimerLength,
+      maxPrimerLength: params.maxPrimerLength,
+      minProductSize: params.minProductSize,
+      maxProductSize: params.maxProductSize,
+      minGcContent: params.minGcContent,
+      maxGcContent: params.maxGcContent,
+      requireGcClamp: params.requireGcClamp,
+      avoidHairpin: params.avoidHairpin,
+      requiredAmpliconStart: working.requiredAmpliconStart,
+      requiredAmpliconEnd: working.requiredAmpliconEnd,
+      preserveCoordinates: Boolean(working.targetMetadata),
+      searchWindow: params.searchWindow,
+      excludeSequences: params.excludeSequences,
+      protocols: resolvedProtocols,
+      maxIterations: params.maxIterations || 5,
+      strictSpecificity: params.strictSpecificity !== false,
+    });
+
+    const decoratedPair =
+      opt.pair && working.targetMetadata && primerSvc && typeof primerSvc._decoratePrimerPair === 'function'
+        ? primerSvc._decoratePrimerPair(opt.pair, working.targetMetadata)
+        : opt.pair;
+
+    const baseLabel = String(params.name || targetName || 'pcr_amplicon')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'pcr_amplicon';
+
+    let artifact = null;
+    let resolvedPrimers = null;
+    if (opt.pcrProduct?.sequence && decoratedPair) {
+      const rawEntries = [
+        {
+          role: 'forward',
+          name: params.forwardName || `${baseLabel}_F`,
+          sequence: decoratedPair.forward.sequence,
+          fivePrimeTail: '',
+          tm: opt.pcrProduct.thermodynamics?.forwardAnnealTm ?? decoratedPair.forward.tm,
+          gcContent: decoratedPair.forward.gcContent,
+        },
+        {
+          role: 'reverse',
+          name: params.reverseName || `${baseLabel}_R`,
+          sequence: decoratedPair.reverse.sequence,
+          fivePrimeTail: '',
+          tm: opt.pcrProduct.thermodynamics?.reverseAnnealTm ?? decoratedPair.reverse.tm,
+          gcContent: decoratedPair.reverse.gcContent,
+        },
+      ];
+      const nameRes = this._resolvePrimerEntryNames(rawEntries);
+      const [fwdEntry, revEntry] = nameRes.primers;
+      resolvedPrimers = {
+        forward: {
+          ...decoratedPair.forward,
+          name: fwdEntry.name,
+          suggestedName: fwdEntry.existingLibraryMatch?.name || fwdEntry.name,
+          ...(fwdEntry.renamedFrom ? { renamedFrom: fwdEntry.renamedFrom } : {}),
+        },
+        reverse: {
+          ...decoratedPair.reverse,
+          name: revEntry.name,
+          suggestedName: revEntry.existingLibraryMatch?.name || revEntry.name,
+          ...(revEntry.renamedFrom ? { renamedFrom: revEntry.renamedFrom } : {}),
+        },
+        tmDifference: opt.pcrProduct.thermodynamics?.tmDifference ?? decoratedPair.tmDifference,
+        recommendedTa: opt.recommendedTaC,
+      };
+
+      const pcrSelectionSource = resolvedProtocols?.explicitSlots?.pcr
+        ? resolvedProtocols.sources?.pcr === 'turn_reference'
+          ? 'user_protocol_reference'
+          : 'protocol_pinned'
+        : 'auto_ranked';
+      const pcrPinnedProtocol =
+        resolvedProtocols?.explicitSlots?.pcr && resolvedProtocols.pcr
+          ? {
+              id: resolvedProtocols.pcr.id,
+              name: resolvedProtocols.pcr.name,
+              category: resolvedProtocols.pcr.category,
+              method: 'pcr',
+              source: resolvedProtocols.sources?.pcr || 'explicit_param',
+            }
+          : null;
+
+      artifact = this.store.save({
+        name: params.name || `${baseLabel}_PCR_amplicon`,
+        sequence: opt.pcrProduct.sequence,
+        topology: 'linear',
+        operation: 'pcr',
+        features: opt.pcrProduct.features || [],
+        primers: nameRes.primers,
+        parentIds: [],
+        summary: opt.pcrProduct.summary || [],
+        detail: opt.pcrProduct.detail || [],
+        warnings: opt.pcrProduct.warnings || [],
+        verificationReport: opt.verification,
+        iterations: opt.iterations,
+        metadata: {
+          location: opt.pcrProduct.location,
+          ampliconCount: opt.pcrProduct.ampliconCount,
+          offTargetAmplicons: opt.pcrProduct.offTargetAmplicons,
+          selfPrimingAmplicons: opt.pcrProduct.selfPrimingAmplicons,
+          thermodynamics: opt.pcrProduct.thermodynamics,
+          ampliconLengthBp: opt.pcrProduct.sequence.length,
+          assayType: opt.assayType,
+          initialMethod: 'pcr',
+          strategySelectionSource: pcrSelectionSource,
+          pinnedProtocol: pcrPinnedProtocol,
+          protocolIds: resolvedProtocols?.ids || null,
+          ...(sourceFilePath ? { sourceFiles: { insertFilePath: sourceFilePath } } : {}),
+        },
+      });
+    }
+
+    return {
+      success: opt.success,
+      status: opt.status,
+      assayType: opt.assayType,
+      constructId: artifact?.constructId || null,
+      sha256: artifact?.sha256 || null,
+      constructName: artifact?.name || null,
+      constructLength: artifact?.length || null,
+      constructTopology: artifact?.topology || 'linear',
+      repaired: opt.repaired,
+      totalIterations: opt.totalIterations,
+      initialPenaltyScore: opt.initialPenaltyScore,
+      finalPenaltyScore: opt.finalPenaltyScore,
+      improvementDelta: opt.improvementDelta,
+      iterations: opt.iterations,
+      primers: resolvedPrimers,
+      target: decoratedPair?.target || working.targetMetadata || null,
+      verification: opt.verification,
+      recommendedTaC: opt.recommendedTaC,
+      recommendedGelPercentage: opt.recommendedGelPercentage,
+      recommendedLadder: opt.recommendedLadder,
+      protocolUsed: resolvedProtocols?.pcr
+        ? {
+            id: resolvedProtocols.pcr.id,
+            name: resolvedProtocols.pcr.name,
+            vendor: resolvedProtocols.pcr.vendor,
+            source: resolvedProtocols.sources?.pcr || 'active_preset',
+          }
+        : null,
+      strategySelectionSource: artifact?.metadata?.strategySelectionSource || 'auto_ranked',
+      pinnedProtocol: artifact?.metadata?.pinnedProtocol || null,
+    };
+  }
+
+  // --- optimize_diagnostic_digest (Autonomous Multi-Enzyme Diagnostic Digest Optimizer) ---
+
+  async optimizeDiagnosticDigest(params = {}) {
+    const { ExperimentDesignEngine } = this._getModules();
+    const constructRef =
+      params.construct ||
+      (params.constructId
+        ? { constructId: params.constructId }
+        : params.filePath
+          ? { filePath: params.filePath }
+          : params.chromosome
+            ? { chromosome: params.chromosome }
+            : params.sequence
+              ? { sequence: params.sequence, topology: params.topology || 'circular', name: params.name || 'Construct' }
+              : null);
+    const resolvedConstruct = await this._resolveRef(constructRef, 'construct', 'optimize_diagnostic_digest');
+    const artifact = params.constructId ? this.store.get(params.constructId) : null;
+
+    const refInput =
+      params.reference ||
+      params.emptyVector ||
+      (params.referenceConstructId
+        ? { constructId: params.referenceConstructId }
+        : params.referenceFilePath || params.emptyVectorFilePath
+          ? { filePath: params.referenceFilePath || params.emptyVectorFilePath }
+          : params.referenceChromosome
+            ? { chromosome: params.referenceChromosome }
+            : null);
+    const resolvedRef = refInput
+      ? await this._resolveRef(refInput, 'reference / empty vector', 'optimize_diagnostic_digest')
+      : null;
+
+    const insertInterval =
+      Number.isFinite(Number(params.insertStart)) && Number.isFinite(Number(params.insertEnd))
+        ? { start: Number(params.insertStart), end: Number(params.insertEnd) }
+        : artifact?.metadata?.insertInterval || null;
+
+    return ExperimentDesignEngine.optimizeDiagnosticDigest({
+      construct: {
+        name: params.name || resolvedConstruct.name,
+        sequence: resolvedConstruct.sequence,
+        topology: params.topology || resolvedConstruct.topology,
+        insertInterval,
+      },
+      reference: resolvedRef,
+      checkInvertedOrientation: params.checkInvertedOrientation !== false,
+      candidateEnzymes: params.candidateEnzymes,
+      maxEnzymes: params.maxEnzymes || 2,
+      gelPercentages: params.gelPercentages,
+      minBandSizeBp: params.minBandSizeBp,
+      maxBands: params.maxBands,
+      topN: params.topN || 5,
+    });
+  }
+
+  // --- run_experiment_design_workflow (Unified Autonomous Design, Optimization & Execution Route) ---
+
+  async runExperimentDesignWorkflow(params = {}) {
+    const { ExperimentDesignEngine } = this._getModules();
+    return ExperimentDesignEngine.runWorkflow(this, params);
   }
 }
 

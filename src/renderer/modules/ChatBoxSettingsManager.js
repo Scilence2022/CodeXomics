@@ -9,7 +9,7 @@ const chatBoxExecutionSettings =
  */
 class ChatBoxSettingsManager {
   static isToolPermissionMode(value) {
-    return ['risk', 'ask', 'read_only', 'full', 'full_access'].includes(value);
+    return ['risk', 'design_auto', 'ask', 'read_only', 'full', 'full_access'].includes(value);
   }
   constructor(configManager) {
     this.configManager = configManager;
@@ -838,12 +838,13 @@ class ChatBoxSettingsManager {
                                     <label for="toolPermissionMode" data-i18n-copy>Confirmation preference</label>
                                     <select id="toolPermissionMode" class="input-full" aria-describedby="toolPermissionModeHelp">
                                         <option value="risk" data-i18n-copy>Ask by risk (default)</option>
+                                        <option value="design_auto" data-i18n-copy>Autonomous Design (review-free workflows)</option>
                                         <option value="ask" data-i18n-copy>Ask before changes</option>
                                         <option value="read_only" data-i18n-copy>Read only</option>
                                         <option value="full" hidden data-i18n-copy>No confirmation prompts</option>
                                         <option value="full_access" data-i18n-copy>Full Access</option>
                                     </select>
-                                    <small id="toolPermissionModeHelp" class="help-text" data-i18n-copy>Full Access skips ChatBox prompts, intent checks and execution limits across all open tabs. System and service permissions still apply.</small>
+                                    <small id="toolPermissionModeHelp" class="help-text" data-i18n-copy>Autonomous Design runs non-destructive experiment design, closed-loop optimization, simulation, gel, construct tab, and report workflows without confirmation prompts while keeping destructive edits gated. Full Access skips ChatBox prompts, intent checks and execution limits across all open tabs. System and service permissions still apply.</small>
                                 </div>
                             </div>
                             <div class="form-section">

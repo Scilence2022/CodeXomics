@@ -1254,6 +1254,27 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('run_experiment_design_workflow', {
+      method: 'runExperimentDesignWorkflow',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('optimize_diagnostic_digest', {
+      method: 'optimizeDiagnosticDigest',
+      category: 'cloning',
+      type: 'built-in',
+      priority: 2,
+    });
+
+    this.builtInToolsMap.set('optimize_pcr_primers', {
+      method: 'optimizePcrPrimers',
+      category: 'primer_design',
+      type: 'built-in',
+      priority: 1,
+    });
+
     // Experimental Protocol & Commercial Kit Management Tools
     this.builtInToolsMap.set('list_protocols', {
       method: 'listProtocols',

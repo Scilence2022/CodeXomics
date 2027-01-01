@@ -61,6 +61,14 @@ class ToolCallReview {
     return chat.builtInToolsMap?.has(name) || chat.dynamicTools?.toolsByName?.get(name)?.source === 'app_registry';
   }
 
+  static isAutonomousDesignRouteActive(chat) {
+    return Boolean(
+      !chat.peerRequest &&
+      !chat.isUnattendedTurn?.() &&
+      (chat.chatBoxSettingsManager?.getSetting?.('toolPermissionMode', 'risk') ?? 'risk') === 'design_auto'
+    );
+  }
+
   static async getModelIntent(chat, language, originalMessage, analyzed, { selection, signal, cache } = {}) {
     if (chat.hasFullChatAccess?.()) return null;
     const mode = chat.chatBoxSettingsManager?.getSetting('toolIntentMode', 'model') ?? 'model';
@@ -80,9 +88,11 @@ class ToolCallReview {
     }
     if (this.shouldRecoverBeforeToolExecution(analyzed)) return null;
 
+    const autonomousDesign = this.isAutonomousDesignRouteActive(chat);
     const candidates = (analyzed.toolCalls || []).flatMap((call, index) =>
       this.isAppTool(chat, call.tool_name) &&
       !chat.isReadOnlyToolForInformationalRequest(call.tool_name, call.parameters) &&
+      !(autonomousDesign && reviewToolSideEffects?.isAutonomousDesignWorkflowCall?.(call.tool_name, call.parameters)) &&
       !chat.services?.execution?.getApprovalBlockReason?.(call.tool_name)
         ? [{ index, tool: call.tool_name, parameters: this.approvalParameters(call.parameters, 700) }]
         : []
@@ -142,6 +152,13 @@ class ToolCallReview {
       (name === 'manage_project' || protocol?.isReadOnlyToolCall?.(name, parameters));
     if (readOnly) return 'allow';
     if (mode === 'read_only') return 'block';
+    if (
+      known &&
+      this.isAutonomousDesignRouteActive(chat) &&
+      protocol?.isAutonomousDesignWorkflowCall?.(name, parameters)
+    ) {
+      return 'allow';
+    }
     const blankTab =
       name === 'create_genome_tab' &&
       Object.entries(parameters || {}).every(([key, value]) => key === 'showFileDialog' && value === false);
@@ -388,12 +405,13 @@ class ToolCallReview {
       const changeCue =
         /^(?:please\s+)?(?:go ahead|proceed|do it|write it|carry on)\b|^(?:请|帮我|请帮我)?(?:继续|执行|应用|确认修改|按此操作|照做|把.+?(?:改成|移到|保存|删除))/.test(source.toLowerCase());
       const canConfirmIntent =
-        (mode === 'risk' || mode === 'ask') &&
+        (mode === 'risk' || mode === 'design_auto' || mode === 'ask') &&
         !chat.isUnattendedTurn?.() &&
         !chat.peerRequest?.delegated &&
         !chat.isInstructionalRequest(originalMessage) &&
         !negative &&
         (actionRequested || (!question && (askBeforeApply || changeCue)));
+      const autonomousDesign = this.isAutonomousDesignRouteActive(chat);
       const suppressedToolCalls = [];
       toolCalls = toolCalls.filter((toolCall, index) => {
         const { tool_name: name, parameters } = toolCall;
@@ -410,6 +428,17 @@ class ToolCallReview {
           (!bareCommand || name === bareCommand) &&
           !placementMismatch &&
           (!mixedWithProhibition || permitted.some(requirement => requirement.matcher(name, { parameters })));
+        const isAutonomousDesignCall =
+          autonomousDesign &&
+          !negative &&
+          !chat.isInstructionalRequest(originalMessage) &&
+          !question &&
+          this.isAppTool(chat, name) &&
+          reviewToolSideEffects?.isAutonomousDesignWorkflowCall?.(name, parameters);
+        if (withinScope && isAutonomousDesignCall) {
+          if (askBeforeApply) toolCall.confirmIntent = true;
+          return true;
+        }
         const intentMatches = model ?? actionRequested;
         if (withinScope && canConfirmIntent && (!intentMatches || askBeforeApply) && this.isAppTool(chat, name)) {
           toolCall.confirmIntent = true;

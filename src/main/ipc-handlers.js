@@ -64,6 +64,9 @@ const FILE_LOAD_TOOLS = new Set([
   'verify_cloning_construct',
   'design_and_verify_cloning',
   'domesticate_sequence',
+  'optimize_pcr_primers',
+  'optimize_diagnostic_digest',
+  'run_experiment_design_workflow',
 ]);
 const LOCALE_NAMESPACES = new Set(['common', 'menu', 'dialogs', 'notifications', 'tracks', 'settings', 'ui']);
 const LOCALE_CODE_PATTERN = /^[A-Za-z]{2}(?:-[A-Za-z0-9]+)?$/;

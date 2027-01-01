@@ -60,6 +60,9 @@ All cloning tools are available across ChatBox, MCP (`tools` mode), and the [Com
 
 | Tool | Purpose |
 | --- | --- |
+| `run_experiment_design_workflow` | Unified autonomous end-to-end route: plan → closed-loop design & optimization (cloning, multi-part, SDM, oligo annealing, PCR, diagnostic digest) → diagnostic gel optimization → tab, gel, primer, report, and optional additive project sync |
+| `optimize_pcr_primers` | Closed-loop PCR/qPCR primer optimizer with full-template in-silico off-target & self-priming simulation, dimer/hairpin QC, iterative refinement, and persistent amplicon `constructId` |
+| `optimize_diagnostic_digest` | Multi-enzyme (`1`–`2` cutters) and multi-percentage (`0.8%`–`2.0%`) agarose gel diagnostic digest optimizer comparing recombinant construct vs empty vector and inverted insert orientation |
 | `plan_cloning_strategy` | Profile vector MCS, unique cutters, and rank cloning strategies |
 | `design_and_verify_cloning` | Run the full closed-loop design → simulate → verify → refine workflow (single-insert, multi-part `parts[]`, SDM `mutationSpec`/`aaMutation`, or `oligo_annealing`) |
 | `design_cloning_primers` | Design ranked 5′-tailed cloning primer pairs with dimer/hairpin filtering |
