@@ -1329,8 +1329,8 @@ class BenchmarkReportGenerator {
     if (!metrics) return '';
     const value = (n, unit = '%') => (Number.isFinite(n) ? n.toFixed(1) + unit : 'N/A');
     const assessment = Number.isSafeInteger(metrics.assessed) && metrics.assessed > 0
-      ? `Scoring v3 (${metrics.assessed} scenarios) · Tasks completed ${value(metrics.taskPassRate)} ·
-         Strict tool traces ${value(metrics.tracePassRate)} · Reads in scope ${value(metrics.scopePassRate)} ·
+      ? `Scoring v${metrics.scoringVersion === 4 ? 4 : 3} (${metrics.assessed} scenarios) · Tasks completed ${value(metrics.taskPassRate)} ·
+         ${metrics.scoringVersion === 4 ? 'Strict parameters ' + value(metrics.parameterPassRate) + ' · ' : ''}Strict tool traces ${value(metrics.tracePassRate)} · Reads in scope ${value(metrics.scopePassRate)} ·
          Extra reads ${Number.isSafeInteger(metrics.extraReads) ? metrics.extraReads : 'N/A'} ·
          Correct values ${value(metrics.valuePassRate)} · Exact replies ${value(metrics.replyPassRate)} · `
       : '';

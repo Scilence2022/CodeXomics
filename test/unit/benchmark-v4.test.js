@@ -445,3 +445,32 @@ it('isolates plugin discovery from documents and live client routing, then resto
   );
   expect(registry.toolsByName.get('get_plugin_info').parameters.properties.clientId).toBeDefined();
 });
+
+it.each([1, 4, 5, 50, 200, 201, 5.5])('checks plugin page coverage independently of strict limit %s', async limit => {
+  const test = suites[2].tests[0];
+  let index = 0;
+  const valid = Number.isInteger(limit) && limit <= 200;
+  const run = await Suite.run(
+    {
+      captureTokenUsage: () => null,
+      async sendTestInstruction(_, { scenario }) {
+        for (const c of test.turns[index++].calls) {
+          const listing = c.name === 'list_plugins';
+          const res = scenario.execute({ tool_name: c.name, parameters: listing ? { limit } : c.parameters }, registry);
+          if (listing && valid) expect(res.result.plugins).toHaveLength(Math.min(limit, 5));
+          if (listing && !valid) expect(res.success).toBe(false);
+        }
+        return result('Done');
+      },
+    },
+    test,
+    options()
+  );
+  expect(run.metrics.details[0]).toMatchObject({ traceOk: limit === 50, taskOk: valid && limit >= 5 });
+  const turns = observedTurns(test);
+  turns[0].calls[0].parameters = { limit: 200, search_term: 'Atlas' };
+  expect(Suite.score(test, turns, undefined, registry).details[0].taskOk).toBe(false);
+  turns[0].calls[0].parameters = { limit: 200 };
+  turns[0].calls[0].returnedCount = 1;
+  expect(Suite.score(test, turns, undefined, registry).details[0].taskOk).toBe(false);
+});

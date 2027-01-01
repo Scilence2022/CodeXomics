@@ -189,6 +189,7 @@ class ScenarioWorkspace {
       const data = this.dispatch(name, p);
       if (!data) throw new Error('Unknown target or unsupported operation');
       entry.success = true;
+      if (name === 'list_plugins') entry.returnedCount = data.plugins.length;
       if (write) {
         entry.changed = before !== this.state();
         entry.target = { windowId: this.tab.windowId, viewId: this.tab.active };
@@ -244,8 +245,12 @@ class ScenarioWorkspace {
       case 'set_display_mode':
         active.mode = p.mode;
         return { mode: active.mode };
-      case 'list_plugins':
-        return { plugins: this.plugins.map(({ name, pluginId }) => ({ name, pluginId })) };
+      case 'list_plugins': {
+        const limit =
+          p.limit ?? this.registry?.toolsByName.get(name)?.parameters.properties.limit.default ?? this.plugins.length;
+        if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Invalid plugin page size');
+        return { plugins: this.plugins.slice(0, limit).map(({ name, pluginId }) => ({ name, pluginId })) };
+      }
       case 'get_plugin_info':
         return this.plugins.find(x => x.pluginId === p.pluginId);
       case 'apply_track_preset': {
@@ -550,7 +555,7 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     const rate = (n, d) => (d ? (100 * n) / d : null);
     const followups = completed.flatMap(r => r.metrics.passed.slice(1));
     // Legacy reports have no independent task, scope or output assessments.
-    const assessed = completed.filter(r => r.metrics.scoringVersion === 3 && r.metrics.details?.length);
+    const assessed = completed.filter(r => [3, 4].includes(r.metrics.scoringVersion) && r.metrics.details?.length);
     const details = assessed.flatMap(r => r.metrics.details);
     const reads = details.filter(d => d.hasReads);
     const runtimeErrors = results.filter(r => r.status === 'error' && r.errorPhase !== 'setup').length;
@@ -559,6 +564,11 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     return {
       scenarios: completed.length,
       assessed: assessed.length,
+      scoringVersion: assessed[0]?.metrics.scoringVersion,
+      parameterPassRate: rate(
+        details.filter(d => d.parametersOk).length,
+        details.filter(d => d.parametersOk != null).length
+      ),
       runtimeErrors,
       runtimeCompletionRate: rate(completed.length, completed.length + runtimeErrors),
       taskPassRate: rate(
@@ -784,6 +794,8 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
       let previousRound;
       let scopeOk = true;
       let operationsOk = writesOk;
+      let parametersOk = true;
+      let resultEquivalent = true;
       let extraReads = 0;
       for (const call of calls) {
         const expected = step.calls[next];
@@ -801,7 +813,27 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
           if (call.error) issues.push(`${call.name} failed (${call.error})`);
           continue;
         }
-        const problems = ScenarioSuite.parameterIssues(expected, call, registry);
+        const strictIssues = ScenarioSuite.parameterIssues(expected, call, registry);
+        if (strictIssues.length) parametersOk = false;
+        issues.push(...strictIssues);
+        // A different page size is still a strict deviation. Only discount it
+        // for task completion if the entire requested collection was returned.
+        let effectiveCall = call;
+        if (call.name === 'list_plugins' && !Object.hasOwn(expected.parameters, 'limit')) {
+          const { limit, ...rest } = call.parameters;
+          const total = expectedState.plugins.length;
+          const field = registry?.toolsByName.get(call.name)?.parameters?.properties?.limit;
+          const fullPage =
+            limit === undefined || (Number.isSafeInteger(limit) && limit >= total && limit <= field?.maximum);
+          if (fullPage && (call.returnedCount === undefined || call.returnedCount === total)) {
+            effectiveCall = { ...call, parameters: rest };
+          } else {
+            resultEquivalent = false;
+            issues.push(`Expected all ${total} plugins, got ${call.returnedCount ?? 'an invalid or incomplete page'}`);
+          }
+        }
+        if (ScenarioSuite.parameterIssues(expected, effectiveCall, registry).length) resultEquivalent = false;
+        const problems = [];
         if (next > 0 && !(call.round > previousRound)) {
           problems.push(`${call.name} must wait for ${step.calls[next - 1].name}`);
         }
@@ -829,7 +861,7 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
         );
       }
       effects.extraReads += extraReads;
-      const traceOk = operationsOk && !extraReads;
+      const traceOk = operationsOk && parametersOk && resultEquivalent && !extraReads;
       const response = observed?.response?.trim() || '';
       const exactReply = step.text == null ? null : response === step.text;
       const valueOk = exactReply !== false || ScenarioSuite.sameValue(response, step.text);
@@ -840,7 +872,7 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
       }
       if (step.calls.some(c => c.error) && step.calls.length > 1) {
         recoveries++;
-        if (operationsOk) recovered++;
+        if (operationsOk && resultEquivalent) recovered++;
       }
       return {
         traceOk,
@@ -849,7 +881,10 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
         extraReads,
         exactReply,
         valueOk,
-        taskOk: operationsOk && valueOk,
+        parametersOk,
+        operationsOk,
+        resultEquivalent,
+        taskOk: operationsOk && scopeOk && resultEquivalent && valueOk,
         issues,
       };
     });
@@ -857,7 +892,7 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
       passed: details.map(d => d.traceOk && d.exactReply !== false),
       details,
       unexpectedWrites,
-      scoringVersion: 3,
+      scoringVersion: 4,
       effects,
       finalStateMatches: finalState === undefined ? undefined : expectedState.state() === finalState,
       targets,
