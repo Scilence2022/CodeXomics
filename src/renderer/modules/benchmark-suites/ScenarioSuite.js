@@ -103,9 +103,10 @@ class ScenarioWorkspace {
 
   prompt(chat) {
     const registry = chat.dynamicTools;
+    const noTools = chat.forbidsTools?.(this.current?.message);
     const pluginOnly = chat.isPluginLookupOnly?.(this.current?.message);
     const catalog = (this.catalog ??= ScenarioWorkspace.catalog.map(name => this.toolSchema(registry, name)));
-    const tools = pluginOnly ? catalog.filter(t => t.function.name !== 'read_document') : catalog;
+    const tools = noTools ? [] : pluginOnly ? catalog.filter(t => t.function.name !== 'read_document') : catalog;
     this.tools = tools;
     chat.currentNativeTools = tools;
     let prompt =
@@ -119,7 +120,11 @@ class ScenarioWorkspace {
       'The original view ID is base. Active genome tab: ' +
       this.tab.name +
       '.';
-    if (pluginOnly) {
+    if (noTools) {
+      prompt =
+        'Answer from conversation history only. Later corrections supersede earlier values. ' +
+        'Respect the requested output format. Do not call tools.';
+    } else if (pluginOnly) {
       prompt +=
         ' Inspect plugins through their plugin IDs. Apply presets to the active tab without a preliminary state check.';
     } else {
@@ -129,7 +134,7 @@ class ScenarioWorkspace {
         '. Projects: ' +
         JSON.stringify(this.projects.map(({ name, projectId }) => ({ name, projectId })));
     }
-    if (!chat.configManager.get('chatboxSettings.enableNativeFunctionCalling', true)) {
+    if (!noTools && !chat.configManager.get('chatboxSettings.enableNativeFunctionCalling', true)) {
       prompt += '\nAvailable functions: ' + JSON.stringify(tools.map(tool => tool.function));
     }
     chat.lastSystemPromptMetadata = {
@@ -636,6 +641,11 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
         response,
         calls: workspace.calls,
         contextLength: interaction.request.contextLength,
+        providerHistory: interaction.request.providerRequests.map(request => ({
+          round: request.round,
+          toolCount: request.toolNames?.length,
+          messages: request.messageStructure,
+        })),
         responseTime: interaction.response.responseTime,
         tokenUsage: interaction.response.tokenUsage,
         evidence: interaction.response.executionEvidence,

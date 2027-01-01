@@ -1875,9 +1875,10 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
   }
 
   async generateDynamicSystemPrompt(userQuery, context = {}, options = {}) {
+    const noTools = ToolRetrievalLanguage.forbidsTools(userQuery);
     let retrieval = this.rankRelevantTools(userQuery, context);
     const needsEnglishHint =
-      typeof options.translateQuery === 'function' &&
+      !noTools && typeof options.translateQuery === 'function' &&
       retrieval.clauses.some((clause, index) => {
         if (
           retrieval.workspaceActions[index] ||
@@ -1943,6 +1944,10 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
           isBuiltIn: Boolean(candidate.isBuiltIn || this.builtInTools.builtInToolsMap.has(name)),
         });
       }
+    }
+    if (noTools) {
+      selectedTools.length = 0;
+      required.clear();
     }
     const nativeTools = selectedTools
       .map(tool => this.toNativeFunctionTool(tool, { includeWindowRoutingParams: multiGenomeMode }))

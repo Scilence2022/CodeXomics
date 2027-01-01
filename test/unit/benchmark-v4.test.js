@@ -474,3 +474,47 @@ it.each([1, 4, 5, 50, 200, 201, 5.5])('checks plugin page coverage independently
   turns[0].calls[0].returnedCount = 1;
   expect(Suite.score(test, turns, undefined, registry).details[0].taskOk).toBe(false);
 });
+
+it.each([true, false])('removes tool definitions for explicit text-only requests, native=%s', async native => {
+  const h = createAgentLoopHarness({ registryTools: tools });
+  const chat = h.chatManager;
+  chat.benchmarkAutomationActive = true;
+  chat.configManager.set('chatboxSettings.enableNativeFunctionCalling', native);
+  h.enqueue('OK', 'OK', 'Delta');
+  const test = suites[0].tests[17];
+  const run = await Suite.run(
+    {
+      captureTokenUsage: () => null,
+      async sendTestInstruction(message, { scenario }) {
+        const response = await h.send(message, { scenario });
+        expect(h.lastOptions.tools).toEqual([]);
+        expect(h.lastOptions.selectedToolNames).toEqual([]);
+        expect(h.lastOptions.constrainedToolOutput).toBe(false);
+        expect(h.lastRequest[0].content).not.toContain('Available functions');
+        expect(h.lastRequest[0].content).not.toContain('Delta');
+        return result(response);
+      },
+    },
+    test,
+    options()
+  );
+  expect(run.metrics.passed).toEqual([true, true, true]);
+  expect(h.lastRequest.slice(1).map(m => m.content)).toEqual([
+    test.turns[0].message,
+    'OK',
+    test.turns[1].message,
+    'OK',
+    test.turns[2].message,
+  ]);
+  expect(chat.forbidsTools('请只返回数值，不要使用任何工具。')).toBe(true);
+  expect(chat.forbidsTools('Search for "no tools"')).toBe(false);
+  expect(chat.forbidsTools('Why are no tools installed?')).toBe(false);
+});
+
+it('does not execute an unsolicited provider call in a no-tools turn', async () => {
+  const h = createAgentLoopHarness({ registryTools: tools });
+  h.enqueue(openAiToolCall('list_plugins', {}));
+  await h.send('Answer from memory, no tools.');
+  expect(h.toolCalls).toEqual([]);
+  expect(h.rounds).toBe(1);
+});

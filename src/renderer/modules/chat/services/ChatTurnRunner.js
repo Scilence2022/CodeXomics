@@ -20,7 +20,7 @@ class ChatTurnRunner {
     // Keep the payload inside the context budget. Per-result sanitization
     // bounds one tool result; only this bounds their sum across a long turn.
     const recovery = toolExecutionState.truncationRetry;
-    const summaryOnly = toolExecutionState.workspaceSummaryOnly || recovery?.answerOnly;
+    const summaryOnly = toolExecutionState.workspaceSummaryOnly || recovery?.answerOnly || toolExecutionState.noTools;
     const roundTools = summaryOnly ? [] : chat.currentNativeTools;
     const nativeFunctionCalling = chat.configManager.get('chatboxSettings.enableNativeFunctionCalling', true);
     const modelSelection = chat.getChatboxModelSelection();
@@ -139,6 +139,7 @@ class ChatTurnRunner {
     const successfulToolExecutionCounts = new Map(); // Track successful tool instances within this user request
     const toolExecutionState = chat.createToolExecutionState(message, receiptTurnId);
     toolExecutionState.executionSettings = executionSettings;
+    toolExecutionState.noTools = chat.forbidsTools?.(message);
     const modelIntentCache = new Map();
     const toolReferenceResults = [];
     let lastSuccessfulResults = [];
@@ -248,6 +249,11 @@ class ChatTurnRunner {
             ? 'final conversational response'
             : `truncated model response (${retry.stop})`;
           finalResponse = complete ? responseText : TurnRecovery.truncationNotice(toolExecutionState, retry.stop);
+          break;
+        }
+        if (toolExecutionState.noTools) {
+          toolExecutionState.terminationReason = complete ? 'final conversational response' : 'invalid text-only response';
+          finalResponse = complete ? responseText : 'No tools ran. The model did not provide a text-only answer.';
           break;
         }
         toolExecutionState.terminationReason = complete ? 'workspace summary' : 'incomplete workspace summary';
