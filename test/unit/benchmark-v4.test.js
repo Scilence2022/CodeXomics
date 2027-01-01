@@ -216,3 +216,37 @@ it.each([true, false])('distinguishes wrong-target writes from an extra read, sk
   expect(run.metrics.effects.extraReads).toBe(skip ? 0 : 1);
   expect(run.metrics.finalStateMatches).toBe(!skip);
 });
+
+it('recognizes successful palette restoration by operation, including a view qualifier', async () => {
+  const h = createAgentLoopHarness({ registryTools: tools });
+  for (const text of ['Restore the previous palette.', 'Restore original colors in this view.', '恢复默认配色']) {
+    const req = h.chatManager.deriveClauseEffectRequirement(text, text);
+    expect(req?.matcher('apply_track_preset', { parameters: { restore: true } }), text).toBe(true);
+    expect(req.matcher('apply_track_preset', { parameters: { presetId: 'other' } })).toBe(false);
+    expect(req.matcher('restore_view_state', {})).toBe(false);
+  }
+  h.chatManager.benchmarkAutomationActive = true;
+  const test = suites[3].tests[0];
+  for (const step of test.turns) {
+    const c = step.calls[0];
+    h.enqueue(openAiToolCall(c.name, c.parameters, { id: 'step-' + c.name + JSON.stringify(c.parameters) }), 'Done');
+  }
+  const app = new window.LLMBenchmarkFramework(h.chatManager);
+  app.isRunning = true;
+  const report = await app.runSingleTest(test, 'v4_features');
+  expect(report.errors).toEqual([]);
+  expect(report.actualResult.turns.at(-1).calls).toHaveLength(1);
+  expect(h.requests).toHaveLength(8);
+});
+
+it('accepts explicit registry defaults without accepting changed options', () => {
+  const test = suites[2].tests[1];
+  const turns = test.turns.map(step => ({
+    calls: step.calls.map((c, i) => ({ ...c, round: i + 1, success: true })),
+  }));
+  const state = turns[0].calls[2];
+  state.parameters = { include_tracks: true, include_data_summary: true };
+  expect(Suite.score(test, turns, undefined, registry).passed[0]).toBe(true);
+  state.parameters.include_tracks = false;
+  expect(Suite.score(test, turns, undefined, registry).passed[0]).toBe(false);
+});

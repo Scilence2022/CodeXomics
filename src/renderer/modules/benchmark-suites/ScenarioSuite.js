@@ -117,6 +117,7 @@ class ScenarioWorkspace {
 
   execute(tool, registry, round = this.calls.length + 1) {
     const { tool_name: name, parameters: p = {}, tool_call_id } = tool;
+    this.registry = registry;
     const write = ScenarioWorkspace.isWrite(name, p);
     const entry = { name, parameters: structuredClone(p), write, round, tab: this.tab.name };
     this.calls.push(entry);
@@ -571,7 +572,7 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     };
     interaction.scenarioTurns = turns;
     const metrics = {
-      ...ScenarioSuite.score(test, turns, workspace.state()),
+      ...ScenarioSuite.score(test, turns, workspace.state(), workspace.registry),
       tokenUsage,
       responseTime: Date.now() - start,
     };
@@ -584,7 +585,7 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
     };
   }
 
-  static score(test, turns, finalState) {
+  static score(test, turns, finalState, registry) {
     // Replay the expected effects only after the model loop, on a separate workspace.
     const expectedState = new ScenarioWorkspace(test.seed);
     const effects = { attempted: 0, rejected: 0, failed: 0, changed: 0, wrongTarget: 0, extraReads: 0 };
@@ -618,6 +619,8 @@ class ScenarioSuite extends BenchmarkEvaluatorBase {
           Object.entries(call.parameters).every(
             ([key, value]) =>
               Object.hasOwn(expected.parameters, key) ||
+              // The native provider schema omits defaults. Use the original registry definition.
+              (value != null && registry?.toolsByName.get(call.name)?.parameters?.properties?.[key]?.default === value) ||
               (key === 'status' && value === 'pending' && ['add_task', 'get_action_list'].includes(call.name)) ||
               (key === 'pluginId' && call.name === 'apply_track_preset' && !call.parameters.restore) ||
               (key === 'restore' && value === false) ||
