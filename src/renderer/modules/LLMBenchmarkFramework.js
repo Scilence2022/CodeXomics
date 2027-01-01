@@ -4007,6 +4007,8 @@ class LLMBenchmarkFramework {
       const { passed } = testResult.metrics;
       const errors = passed.flatMap((ok, i) => {
         if (ok) return [];
+        const issues = testResult.metrics.details?.[i]?.issues;
+        if (issues?.length) return [`Turn ${i + 1} · ${issues.join(' · ')}`];
         const expected = test.turns[i].calls.map(call => call.name).join(', ') || 'no calls';
         const observed = testResult.actualResult.turns[i].calls.map(call => call.name).join(', ') || 'no calls';
         const reason = expected === observed ? 'Check arguments, order, outcome or reply' : `Expected ${expected}, saw ${observed}`;

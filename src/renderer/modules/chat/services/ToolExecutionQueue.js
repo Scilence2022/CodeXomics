@@ -224,6 +224,16 @@ class ToolExecutionQueue {
     return exportPath.test(message) && (preserveDirectory.test(message) || !directoryChange.test(message));
   }
 
+  // Only a standalone queue lookup has this boundary. Compound requests can
+  // explicitly ask for other sources, filters or follow-up operations.
+  static pendingQueueLookup(message) {
+    const text = String(message || '').trim();
+    return (
+      /^(?:please\s+)?(?:show|inspect|list|check|get|review)\s+(?:(?:me|the|all|my|current)\s+)*?pending\s+sequence[ -](?:edits?|editing actions?|edit operations?)(?:\s+again)?(?:\s+without\s+(?:changing|modifying)\s+(?:them|anything))?[.?!]*$/i.test(text) ||
+      /^(?:请)?(?:查看|检查|列出|显示)(?:当前|所有)?待处理的?序列编辑(?:操作|队列)?[。！？]*$/.test(text)
+    );
+  }
+
   static createPendingToolExecutionQueue(
     chat,
     detectedTools,
@@ -265,7 +275,20 @@ class ToolExecutionQueue {
       });
     }
 
+    const pendingOnly = ToolExecutionQueue.pendingQueueLookup(originalMessage);
     for (const tool of executionFilter.executableTools) {
+      if (
+        pendingOnly &&
+        (tool.tool_name === 'read_document' ||
+          (tool.tool_name === 'get_action_list' && tool.parameters?.status !== 'pending'))
+      ) {
+        policyBlockedTools.push(tool);
+        chat.recordToolExecutionState(toolExecutionState, tool, 'blocked', {
+          round: currentRound,
+          reason: 'Pending edits only. Use get_action_list with status pending and do not read documents.',
+        });
+        continue;
+      }
       if (
         !fullAccess && tool.tool_name === 'set_working_directory' &&
         ToolExecutionQueue.hasStandaloneExportDestination(originalMessage)

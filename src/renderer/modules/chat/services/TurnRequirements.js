@@ -735,6 +735,14 @@ class TurnRequirements {
       const capability = /\bagain\b/.test(message) ? 'track_status_recheck' : 'track_status';
       return requirement(capability, toolName => toolName === 'get_track_status');
     }
+    // Restoring a palette is a parameterized operation, including on the current view.
+    if (/\brestore\b.*?\b(?:palettes?|colou?rs?|track presets?)\b|恢复.*?(?:调色板|配色|颜色|原色|轨道预设)/.test(message)) {
+      return requirement(
+        'restore_track_preset',
+        (name, record) => name === 'apply_track_preset' && record?.parameters?.restore === true,
+        'apply_track_preset'
+      );
+    }
     if (/\brestore\b.*?\bviews?\b|恢复.*?视图/.test(message)) {
       return requirement('restore_view_state', name => name === 'restore_view_state', 'restore_view_state');
     }

@@ -415,6 +415,14 @@ class ChatTurnRunner {
         currentRound,
         toolExecutionState
       );
+      // Preserve attempts that the dispatch policy withheld, including scope violations.
+      if (options.scenario && pendingExecution.policyBlockedTools.length) {
+        const suppressedToolCalls = pendingExecution.policyBlockedTools.map(tool => ({
+          ...tool,
+          reason: 'Blocked by execution policy',
+        }));
+        options.scenario.recordRejected({ suppressedToolCalls }, currentRound);
+      }
       const pendingToolExecutionQueue = pendingExecution.pendingTools;
       // A malformed delete is a preflight failure. Withhold the entire batch
       // before the approval dialog, including any dependent archive requests.
