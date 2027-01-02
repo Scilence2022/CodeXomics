@@ -2627,13 +2627,18 @@ class ChatManager {
         return result;
       }
 
-      if (toolName === 'load_genome_file' && this.isWorkspaceChatMode?.()) {
+      const syncWorkspaceState =
+        this.isWorkspaceChatMode?.() &&
+        (toolName === 'load_genome_file' ||
+          (response.workspaceState && this.activeTurnTarget?.turnId === response.workspaceState.turnId));
+      if (syncWorkspaceState) {
         const innerResult = response.result?.result ?? response.result;
         const loadCommitted =
-          response.result?.success !== false &&
-          innerResult?.success !== false &&
-          innerResult?.action !== 'dialog_opened' &&
-          innerResult?.loaded !== false;
+          toolName !== 'load_genome_file' ||
+          (response.result?.success !== false &&
+            innerResult?.success !== false &&
+            innerResult?.action !== 'dialog_opened' &&
+            innerResult?.loaded !== false);
         if (loadCommitted) {
           if (response.workspaceState && this.activeTurnTarget?.turnId === response.workspaceState.turnId) {
             this.activeTurnTarget.windows = response.workspaceState.windows;
@@ -2646,7 +2651,7 @@ class ChatManager {
           } catch (refreshError) {
             if (refreshError?.name === 'AbortError') throw refreshError;
             console.warn(
-              '[ChatManager] Could not refresh workspace genome context after load_genome_file:',
+              `[ChatManager] Could not refresh workspace genome context after ${toolName}:`,
               refreshError?.message || refreshError
             );
           }

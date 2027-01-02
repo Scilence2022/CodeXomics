@@ -474,6 +474,8 @@ class CloningStrategyPlanner {
   static planStrategy({
     vector,
     insert,
+    partCount = 1,
+    vectorPreparation = 'auto',
     goal = 'expression',
     preferredMethods = null,
     insertionSite = null,
@@ -487,6 +489,9 @@ class CloningStrategyPlanner {
     const insSeq = Cloning.cleanSequence(insert?.sequence || insert, 'Insert');
     const vecTopology = vector?.topology || 'circular';
     const vecFeatures = vector?.features || [];
+    const effectivePartCount = Number.isInteger(partCount) && partCount > 1 ? partCount : 1;
+    const isMultiPart = effectivePartCount > 1;
+    const forceVectorPcr = String(vectorPreparation || 'auto').toLowerCase() === 'pcr';
 
     const vectorProfile = this.analyzeVector(vecSeq, {
       topology: vecTopology,
@@ -504,6 +509,15 @@ class CloningStrategyPlanner {
 
     // 1. Classic directional double-enzyme restriction cloning
     if (allow('restriction_insertion')) {
+      if (isMultiPart) {
+        strategies.push({
+          method: 'restriction_insertion',
+          feasible: false,
+          score: 0,
+          enzymes: [],
+          rationale: `Multi-part assembly (${effectivePartCount} fragments) requires seamless assembly (In-Fusion / NEBuilder / Gibson) or Golden Gate Type IIS assembly rather than single-insert restriction ligation.`,
+        });
+      } else {
       const insertSafeUnique = vectorProfile.usableUniqueCutters.filter(e => {
         const cuts = Cloning.findCuts(insSeq, [e.name], db, { topology: 'linear' });
         return cuts.length === 0;
@@ -577,6 +591,7 @@ class CloningStrategyPlanner {
             'No directional pair of unique vector cutters is free of internal sites in the insert; consider seamless assembly (NEBuilder/Gibson/In-Fusion) or Golden Gate with domestication.',
         });
       }
+      }
     }
 
     // 2. Seamless homologous recombination assembly (NEBuilder HiFi / Gibson / In-Fusion / ClonExpress)
@@ -610,24 +625,34 @@ class CloningStrategyPlanner {
         !asmProto?.compatibility?.cloningMethods?.length ||
         asmProto.compatibility.cloningMethods.some(m => this.SEAMLESS_METHODS.includes(String(m).toLowerCase()));
       const recOverlap =
-        asmSupportsSeamless && hasNum(asmProto?.designConstraints?.overlapLength?.recommended)
-          ? Number(asmProto.designConstraints.overlapLength.recommended)
-          : method === 'in_fusion'
-            ? 15
-            : 24;
+        asmSupportsSeamless && isMultiPart && hasNum(asmProto?.designConstraints?.overlapLength?.multiPartRecommended)
+          ? Number(asmProto.designConstraints.overlapLength.multiPartRecommended)
+          : asmSupportsSeamless && hasNum(asmProto?.designConstraints?.overlapLength?.recommended)
+            ? Number(asmProto.designConstraints.overlapLength.recommended)
+            : method === 'in_fusion'
+              ? isMultiPart
+                ? 20
+                : 15
+              : 24;
+      const effectiveLinearizeEnzyme = forceVectorPcr ? null : linearizeEnzyme;
       const shortInsertPenalty = insSeq.length < 200 ? 15 : 0;
       const exceedsMaxBp =
         Number.isFinite(protoConstraints.assembly.maxConstructBp) &&
         estConstructBp > protoConstraints.assembly.maxConstructBp;
-      const score = 92 - shortInsertPenalty - (exceedsMaxBp ? 12 : 0);
+      const maxPartCount =
+        Array.isArray(protoConstraints.assembly.partCountRange) && protoConstraints.assembly.partCountRange.length >= 2
+          ? Number(protoConstraints.assembly.partCountRange[1])
+          : null;
+      const exceedsPartCount = Number.isFinite(maxPartCount) && effectivePartCount > maxPartCount;
+      const score = 92 - shortInsertPenalty - (exceedsMaxBp ? 12 : 0) - (exceedsPartCount ? 20 : 0);
       strategies.push({
         method,
         compatibleSeamlessMethods: [...this.SEAMLESS_METHODS],
         feasible: true,
         score,
         insertionPosition: anchorPos,
-        linearizationEnzyme: linearizeEnzyme,
-        linearizationMode: linearizeEnzyme ? 'single_digest' : 'inverse_pcr',
+        linearizationEnzyme: effectiveLinearizeEnzyme,
+        linearizationMode: effectiveLinearizeEnzyme ? 'single_digest' : 'inverse_pcr',
         overlapLength: recOverlap,
         directional: true,
         scarless: true,
@@ -638,9 +663,11 @@ class CloningStrategyPlanner {
             }
           : {}),
         rationale:
-          `Scarless directional ${methodLabel} seamless assembly at vector position ${anchorPos} (${recOverlap} bp overlaps)` +
-          (linearizeEnzyme
-            ? ` (linearize vector with unique cutter ${linearizeEnzyme}).`
+          `Scarless directional ${methodLabel} seamless assembly at vector position ${anchorPos} (${recOverlap} bp overlaps` +
+          (isMultiPart ? `, ${effectivePartCount} parts` : '') +
+          ')' +
+          (effectiveLinearizeEnzyme
+            ? ` (linearize vector with unique cutter ${effectiveLinearizeEnzyme}).`
             : ' (linearize vector by inverse PCR).'),
       });
     }
@@ -797,6 +824,7 @@ class CloningStrategyPlanner {
     return {
       success: Boolean(recommended?.feasible),
       goal,
+      ...(isMultiPart ? { partCount: effectivePartCount } : {}),
       strategySelectionMode,
       pinnedProtocol: pinned
         ? {

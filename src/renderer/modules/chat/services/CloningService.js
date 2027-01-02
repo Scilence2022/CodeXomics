@@ -132,11 +132,43 @@ class CloningService {
                   ? { sequence: params.insertSequence, name: params.insertName || 'insert' }
                   : null);
 
-    if (!insertRef) {
-      throw new Error('insert (or insertGeneName / insertGeneNames / insertSequence / insertFilePath) is required.');
+    const vector = await this._resolveRef(vectorRef, 'vector', 'plan_cloning_strategy');
+
+    if (Array.isArray(params.parts) && params.parts.length >= 2) {
+      const resolvedParts = await Promise.all(
+        params.parts.map((part, idx) => this._resolveRef(part, `part ${idx + 1}`, 'plan_cloning_strategy'))
+      );
+      const combinedInsert = {
+        name: resolvedParts.map(p => p.name).join('+'),
+        sequence: resolvedParts.map(p => p.sequence).join(''),
+        topology: 'linear',
+        features: resolvedParts.flatMap(p => p.features || []),
+        partCount: resolvedParts.length,
+      };
+      const resolvedProtocols = await this._resolveProtocols(params, {
+        method: null,
+        partCount: resolvedParts.length,
+      });
+      const favoriteIds = this.chatManager?.services?.protocol?.getFavoriteIds?.() || [];
+      return CloningStrategyPlanner.planStrategy({
+        vector,
+        insert: combinedInsert,
+        partCount: resolvedParts.length,
+        vectorPreparation: params.vectorPreparation || 'auto',
+        goal: params.goal || 'expression',
+        preferredMethods: params.preferredMethods,
+        insertionSite: params.insertionSite,
+        protocols: resolvedProtocols,
+        favoriteProtocolIds: favoriteIds,
+      });
     }
 
-    const vector = await this._resolveRef(vectorRef, 'vector', 'plan_cloning_strategy');
+    if (!insertRef) {
+      throw new Error(
+        'insert (or insertGeneName / insertGeneNames / insertSequence / insertFilePath) or parts[] is required.'
+      );
+    }
+
     const insert = await this._resolveRef(insertRef, 'insert', 'plan_cloning_strategy');
     const resolvedProtocols = await this._resolveProtocols(params, { method: null, partCount: 1 });
     const favoriteIds = this.chatManager?.services?.protocol?.getFavoriteIds?.() || [];
@@ -144,6 +176,8 @@ class CloningService {
     return CloningStrategyPlanner.planStrategy({
       vector,
       insert,
+      partCount: 1,
+      vectorPreparation: params.vectorPreparation || 'auto',
       goal: params.goal || 'expression',
       preferredMethods: params.preferredMethods,
       insertionSite: params.insertionSite,
@@ -2236,6 +2270,7 @@ class CloningService {
                 filePath,
                 target: 'active_tab',
                 genomeName: loaded.genomeName || null,
+                genomeLoadId: loaded.genomeLoadId || this.app?.genomeLoadId || null,
                 plasmidViewOpened,
               });
               continue;

@@ -600,4 +600,106 @@ describe('in-turn load_genome_file anchor refresh, create_genome_tab adoption, a
       /No annotations are loaded/i
     );
   });
+
+  it('re-anchors turn loadId when open_construct_in_tab loads a source genome into an initially blank tab so export_cloning_protocol succeeds next', async () => {
+    const handlers = new Map();
+    const chatView = fakeWindow({ title: 'Workspace Chat' });
+    const win1 = fakeWindow({ focused: true, title: 'New Tab' });
+    const host = {
+      workspaceId: 'ws_cloning',
+      chatView,
+      views: new Map([['win_1', win1]]),
+      documents: new Map(),
+      activeViewId: 'win_1',
+      activeDocumentId: null,
+      stripOrder: ['win_1'],
+      agentReady: true,
+    };
+
+    const entry1 = { window: win1, genomeName: null, loadId: null, status: 'registered' };
+    const registry = new Map([['win_1', entry1]]);
+    const gateway = new ToolGateway({ getWindowRegistry: () => registry });
+
+    vi.spyOn(workspaceHostManager, 'workspaces', 'get').mockReturnValue(new Map([[host.workspaceId, host]]));
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForChatWebContents').mockImplementation(sender =>
+      sender === chatView.webContents ? host : null
+    );
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForWindowId').mockImplementation(id => (id === 'win_1' ? host : null));
+    vi.spyOn(workspaceHostManager, 'getWorkspaceChatState').mockReturnValue({
+      workspaceId: host.workspaceId,
+      chatVisible: true,
+      chatDetached: false,
+      chatWidth: 420,
+    });
+    vi.spyOn(workspaceHostManager, 'getStripOrder').mockImplementation(ws => ws.stripOrder || []);
+
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+      windowRegistry: registry,
+      toolGateway: gateway,
+      sessionStore: {},
+    });
+
+    const begin = await handlers.get('workspace-chat:begin-turn')(
+      { sender: chatView.webContents },
+      { mode: 'all', windowIds: [] }
+    );
+    expect(begin.targetIds).toEqual(['win_1']);
+
+    const executeSpy = vi.spyOn(gateway, 'execute').mockImplementation(async req => {
+      if (req.toolName === 'open_construct_in_tab') {
+        // Simulate open_construct_in_tab loading ECOLI.gbk into the blank active tab win_1
+        // while opening the construct itself in a dedicated new tab win_2.
+        entry1.loadId = 'load-ecoli-from-open-construct';
+        entry1.genomeName = 'ECOLI.gbk';
+        entry1.status = 'genome-loaded';
+        return {
+          success: true,
+          executedVia: 'ChatManager',
+          result: {
+            success: true,
+            constructId: 'cst_demo_1',
+            windowId: 'win_2',
+            openedSourceTabs: [
+              {
+                filePath: '/tmp/ECOLI.gbk',
+                target: 'active_tab',
+                genomeName: 'ECOLI.gbk',
+                genomeLoadId: 'load-ecoli-from-open-construct',
+                plasmidViewOpened: false,
+              },
+            ],
+          },
+        };
+      }
+      return { success: true, executedVia: 'ChatManager', result: { success: true, constructId: 'cst_demo_1' } };
+    });
+
+    // Round 11: open_construct_in_tab loads source genome into blank win_1 -> updates turn anchor
+    const openRes = await handlers.get('workspace-chat:execute-tool')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, windowId: 'win_1', toolName: 'open_construct_in_tab', parameters: { constructId: 'cst_demo_1' } }
+    );
+    expect(openRes.success).toBe(true);
+    expect(openRes.workspaceState?.windows?.find(w => w.windowId === 'win_1')?.loadId).toBe(
+      'load-ecoli-from-open-construct'
+    );
+
+    // Round 12: export_cloning_protocol on win_1 immediately succeeds using the updated anchor
+    const exportRes = await handlers.get('workspace-chat:execute-tool')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, windowId: 'win_1', toolName: 'export_cloning_protocol', parameters: { constructId: 'cst_demo_1' } }
+    );
+    expect(exportRes.success).toBe(true);
+    expect(executeSpy.mock.calls[1][0].executionContext.expectedGenomeLoadId).toBe('load-ecoli-from-open-construct');
+
+    // External out-of-band drift after open_construct_in_tab is still rejected
+    entry1.loadId = 'load-unexpected-external';
+    const drifted = await handlers.get('workspace-chat:execute-tool')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, windowId: 'win_1', toolName: 'export_cloning_protocol', parameters: { constructId: 'cst_demo_1' } }
+    );
+    expect(drifted.success).toBe(false);
+    expect(drifted.error).toContain('Genome changed during this turn');
+  });
 });

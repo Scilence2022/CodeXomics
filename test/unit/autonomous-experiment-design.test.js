@@ -1670,4 +1670,60 @@ describe('Autonomous Experiment Design Logic & Optimization Upgrades (Phase 1-3)
     expect(res.success).toBe(true);
     expect(res.verification.passed).toBe(true);
   });
+
+  it('supports parts[] and vectorPreparation in plan_cloning_strategy and accepts lanes-only simulate_gel_electrophoresis calls', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const yaml = require('js-yaml');
+    const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
+    const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter');
+    const SequenceTools = require('../../src/mcp-tools/sequence/SequenceTools');
+
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
+    const planDef = adapter.getToolDefinition('plan_cloning_strategy');
+    expect(planDef.parameters.properties.parts).toBeDefined();
+    expect(planDef.parameters.properties.vectorPreparation).toBeDefined();
+
+    // simulate_gel_electrophoresis schema allows lanes without fragments in both registry manifest and MCP
+    const gelDef = adapter.getToolDefinition('simulate_gel_electrophoresis');
+    expect(gelDef.parameters.anyOf).toContainEqual({ required: ['lanes'] });
+    const mcpGel = new SequenceTools({}).getTools().simulate_gel_electrophoresis;
+    expect(mcpGel.parameters.anyOf).toContainEqual({ required: ['lanes'] });
+
+    // planCloningStrategy with 2 parts + Takara In-Fusion Snap + vectorPreparation='pcr'
+    const assemblyProto = yaml.load(
+      fs.readFileSync(path.resolve('src/data/protocols/cloning_assembly/takara_infusion_snap_638947.yaml'), 'utf8')
+    );
+    const mockProtocolSvc = {
+      resolveDesignProtocols: async () => ({
+        assembly: assemblyProto,
+        referencedProtocolIds: ['takara_infusion_snap_638947'],
+        ids: { assembly: 'takara_infusion_snap_638947' },
+      }),
+      getFavoriteIds: () => [],
+    };
+    const svc = new CloningService({}, { services: { protocol: mockProtocolSvc } });
+    const localForbidden = ['GAATTC', 'GGATCC', 'AAGCTT', 'CTCGAG', 'GGTCTC', 'GAGACC'];
+    const localVectorSeq = makeDna(1500, 931) + 'GAATTC' + makeDna(20, 932) + 'GGATCC' + makeDna(1500, 933);
+    const partA = makeCds(120, 933, localForbidden);
+    const partB = makeCds(120, 934, localForbidden);
+
+    const plan = await svc.planCloningStrategy({
+      vector: { name: 'pVec', sequence: localVectorSeq, topology: 'circular' },
+      parts: [
+        { name: 'thrA', sequence: partA },
+        { name: 'lysC', sequence: partB },
+      ],
+      vectorPreparation: 'pcr',
+      protocolIds: ['takara_infusion_snap_638947'],
+    });
+    expect(plan.success).toBe(true);
+    expect(plan.partCount).toBe(2);
+    expect(plan.recommended.method).toBe('in_fusion');
+    expect(plan.recommended.overlapLength).toBe(20);
+    expect(plan.recommended.linearizationMode).toBe('inverse_pcr');
+    const restriction = plan.strategies.find(s => s.method === 'restriction_insertion');
+    expect(restriction.feasible).toBe(false);
+    expect(restriction.rationale).toMatch(/Multi-part assembly/i);
+  });
 });

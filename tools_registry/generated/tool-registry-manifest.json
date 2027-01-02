@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-02T08:32:54.390Z",
-  "registryHash": "2b1b43d27fcadb993b7f77b6a2311592dfe95bb563d1150ded426fc63e296e0c",
+  "generatedAt": "2027-01-02T09:32:00.561Z",
+  "registryHash": "2df595bf437ae8cefa9efc70d3e9120769369a576d28014f27a72005194afa1b",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -5665,6 +5665,30 @@
           "insertSequence": {
             "type": "string",
             "description": "Convenience alias for direct insert DNA sequence."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "description": "Optional array of 2..8 ordered insert SequenceRefs for multi-part assembly planning (e.g., [{ filePath, geneName: \"thrA\" }, { filePath, geneName: \"lysC\" }])."
+          },
+          "vectorPreparation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "digest",
+              "pcr"
+            ],
+            "default": "auto",
+            "description": "Optional vector linearization preference (\"pcr\" for inverse PCR linearization, \"digest\" for restriction linearization, or \"auto\")."
           },
           "goal": {
             "type": "string",
@@ -27455,6 +27479,11 @@
           },
           {
             "required": [
+              "lanes"
+            ]
+          },
+          {
+            "required": [
               "gelWindowId"
             ]
           }
@@ -41002,6 +41031,30 @@
           "insertSequence": {
             "type": "string",
             "description": "Convenience alias for direct insert DNA sequence."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "description": "Optional array of 2..8 ordered insert SequenceRefs for multi-part assembly planning (e.g., [{ filePath, geneName: \"thrA\" }, { filePath, geneName: \"lysC\" }])."
+          },
+          "vectorPreparation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "digest",
+              "pcr"
+            ],
+            "default": "auto",
+            "description": "Optional vector linearization preference (\"pcr\" for inverse PCR linearization, \"digest\" for restriction linearization, or \"auto\")."
           },
           "goal": {
             "type": "string",
@@ -62788,6 +62841,11 @@
           {
             "required": [
               "fragments"
+            ]
+          },
+          {
+            "required": [
+              "lanes"
             ]
           },
           {
