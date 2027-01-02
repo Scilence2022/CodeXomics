@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-02T10:53:48.965Z",
-  "registryHash": "73fdae9c4a36dc312f45fc883b4c8991c2bc1650d74f62132b81894480c287ef",
+  "generatedAt": "2027-01-02T12:48:41.298Z",
+  "registryHash": "26f9ab7fd6e823f8d4347e9284a2871b6a582ed280b7e9d6f57fb648b1899ab8",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -6137,6 +6137,30 @@
           "protocolPreset": {
             "type": "string",
             "description": "Optional protocol preset ID override for this workflow."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max)."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Optional cloning assembly kit protocol ID override (e.g., neb_nebuilder_hifi_e2621, neb_gibson_assembly_e2611, neb_golden_gate_bsai_hfv2, vazyme_clonexpress_ii_c112, takara_infusion_snap_638947)."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Optional restriction digest/ligation protocol ID override (e.g., neb_rcutsmart_t4_ligation, thermo_fastdigest_t4_ligation)."
+          },
+          "mutagenesisProtocolId": {
+            "type": "string",
+            "description": "Optional site-directed mutagenesis kit protocol ID override (e.g., neb_q5_sdm_kld_e0554, vazyme_mut_express_ii_c214, agilent_quikchange_lightning)."
+          },
+          "crisprProtocolId": {
+            "type": "string",
+            "description": "Optional CRISPR/oligo annealing protocol ID override (e.g., crispr_sgrna_oligo_annealing_bbsi)."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Optional transformation/screening protocol ID override (e.g., ecoli_dh5a_heat_shock, ecoli_electroporation)."
           },
           "optimizeDiagnosticDigest": {
             "type": "boolean",
@@ -41503,6 +41527,30 @@
           "protocolPreset": {
             "type": "string",
             "description": "Optional protocol preset ID override for this workflow."
+          },
+          "pcrProtocolId": {
+            "type": "string",
+            "description": "Optional PCR polymerase protocol ID override (e.g., neb_q5_2x_master_mix, vazyme_phanta_max_p525, takara_primestar_max)."
+          },
+          "assemblyProtocolId": {
+            "type": "string",
+            "description": "Optional cloning assembly kit protocol ID override (e.g., neb_nebuilder_hifi_e2621, neb_gibson_assembly_e2611, neb_golden_gate_bsai_hfv2, vazyme_clonexpress_ii_c112, takara_infusion_snap_638947)."
+          },
+          "digestProtocolId": {
+            "type": "string",
+            "description": "Optional restriction digest/ligation protocol ID override (e.g., neb_rcutsmart_t4_ligation, thermo_fastdigest_t4_ligation)."
+          },
+          "mutagenesisProtocolId": {
+            "type": "string",
+            "description": "Optional site-directed mutagenesis kit protocol ID override (e.g., neb_q5_sdm_kld_e0554, vazyme_mut_express_ii_c214, agilent_quikchange_lightning)."
+          },
+          "crisprProtocolId": {
+            "type": "string",
+            "description": "Optional CRISPR/oligo annealing protocol ID override (e.g., crispr_sgrna_oligo_annealing_bbsi)."
+          },
+          "transformationProtocolId": {
+            "type": "string",
+            "description": "Optional transformation/screening protocol ID override (e.g., ecoli_dh5a_heat_shock, ecoli_electroporation)."
           },
           "optimizeDiagnosticDigest": {
             "type": "boolean",

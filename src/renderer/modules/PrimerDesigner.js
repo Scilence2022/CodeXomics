@@ -2607,12 +2607,16 @@ class PrimerDesigner {
           pairPenalty += (tmDiff - warnTmDiffLimit) * 8;
         }
         if (heteroDimer?.flagged) pairPenalty += heteroDimer.involves3Prime ? 14 : 5;
+        const pcrProto = options.pcrProtocol || options.protocol || null;
+        const recommendedTa = pcrProto
+          ? this.calculateRecommendedTa(f.tm, r.tm, pcrProto)
+          : Number((Math.min(f.tm, r.tm) - 3).toFixed(1));
         pairs.push({
           method,
           forward: f,
           reverse: r,
           tmDifference: tmDiff,
-          recommendedTa: Number((Math.min(f.tm, r.tm) - 3).toFixed(1)),
+          recommendedTa,
           expectedAmpliconLength: fwdTail.length + seq.length + revTail.length,
           heteroDimer,
           designScore: Number(pairPenalty.toFixed(3)),

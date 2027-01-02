@@ -533,11 +533,18 @@ class TurnRecovery {
     // protocol actively fights the channel the model should use: a model that
     // follows the JSON instructions stops emitting the native calls it was
     // making and starts hand-writing JSON it often gets wrong.
+    const truncateCleanly = (text, maxLen) => {
+      const str = String(text || '');
+      if (str.length <= maxLen) return str;
+      const slice = str.slice(0, maxLen);
+      const cut = Math.max(slice.lastIndexOf(', '), slice.lastIndexOf(' '));
+      return `${(cut > Math.floor(maxLen * 0.6) ? slice.slice(0, cut) : slice).replace(/[,\s]+$/, '')}...`;
+    };
     const diagnostics = (options.invalidToolCalls || [])
       .slice(0, 3)
       .map(
         call =>
-          `- ${String(call.tool_name || 'Tool call').slice(0, 100)}: ${String(call.reason || 'Invalid call').slice(0, 480)}`
+          `- ${String(call.tool_name || 'Tool call').slice(0, 100)}: ${truncateCleanly(call.reason || 'Invalid call', 800)}`
       );
     const correction = diagnostics.length
       ? `This batch did not execute. Correct the rejected calls and resubmit the intended batch:\n${diagnostics.join('\n')}\n`

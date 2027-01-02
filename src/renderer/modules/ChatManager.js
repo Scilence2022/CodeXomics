@@ -1364,12 +1364,28 @@ class ChatManager {
     return chatModules.WorkspaceFileService.downloadInternetFile(this, parameters);
   }
 
-  viewMarkdownFile(parameters) {
-    return chatModules.WorkspaceFileService.viewMarkdownFile(parameters);
+  async viewMarkdownFile(parameters) {
+    const result = await chatModules.WorkspaceFileService.viewMarkdownFile(parameters);
+    if (result?.success && result?.openedInTab && result?.contextId) {
+      try {
+        await this.adoptOpenedTurnDocumentTab(result.contextId);
+      } catch (error) {
+        console.warn('[ChatManager] Could not adopt opened markdown document into turn scope:', error?.message || error);
+      }
+    }
+    return result;
   }
 
-  writeMarkdownFile(parameters) {
-    return chatModules.WorkspaceFileService.writeMarkdownFile(this, parameters);
+  async writeMarkdownFile(parameters) {
+    const result = await chatModules.WorkspaceFileService.writeMarkdownFile(this, parameters);
+    if (result?.success && result?.openedInTab && result?.contextId) {
+      try {
+        await this.adoptOpenedTurnDocumentTab(result.contextId);
+      } catch (error) {
+        console.warn('[ChatManager] Could not adopt written markdown document into turn scope:', error?.message || error);
+      }
+    }
+    return result;
   }
 
   readDocument(parameters) {
@@ -6625,6 +6641,151 @@ class ChatManager {
     return payload;
   }
 
+  _compactCloningPrimerEndForLLM(end, { includeAnnealing = true } = {}) {
+    if (!end || typeof end !== 'object') return end ?? null;
+    return {
+      ...(end.name ? { name: end.name } : {}),
+      ...(end.sequence ? { sequence: end.sequence } : {}),
+      ...(includeAnnealing && end.annealingSequence && end.annealingSequence !== end.sequence
+        ? { annealingSequence: end.annealingSequence }
+        : {}),
+      ...(end.fivePrimeTail ? { fivePrimeTail: end.fivePrimeTail } : {}),
+      ...(end.length != null ? { length: end.length } : {}),
+      ...(end.tm != null ? { tm: end.tm } : {}),
+      ...(end.gcContent != null ? { gcContent: end.gcContent } : {}),
+    };
+  }
+
+  _compactCloningPrimerEntryForLLM(entry, options = {}) {
+    if (!entry || typeof entry !== 'object') return entry;
+    if (entry.forward || entry.reverse) {
+      return {
+        ...(entry.part ? { part: entry.part } : {}),
+        ...(entry.label ? { label: entry.label } : {}),
+        ...(entry.method ? { method: entry.method } : {}),
+        forward: this._compactCloningPrimerEndForLLM(entry.forward, options),
+        reverse: this._compactCloningPrimerEndForLLM(entry.reverse, options),
+        ...(entry.tmDifference != null ? { tmDifference: entry.tmDifference } : {}),
+        ...(entry.recommendedTa != null ? { recommendedTa: entry.recommendedTa } : {}),
+        ...(entry.expectedAmpliconLength != null ? { expectedAmpliconLength: entry.expectedAmpliconLength } : {}),
+        ...(entry.heteroDimer
+          ? {
+              heteroDimer: {
+                deltaG: entry.heteroDimer.deltaG ?? null,
+                involves3Prime: Boolean(entry.heteroDimer.involves3Prime),
+                flagged: Boolean(entry.heteroDimer.flagged),
+              },
+            }
+          : {}),
+      };
+    }
+    return {
+      ...(entry.name ? { name: entry.name } : {}),
+      ...(entry.role ? { role: entry.role } : {}),
+      ...(entry.sequence ? { sequence: entry.sequence } : {}),
+      ...(entry.fivePrimeTail ? { fivePrimeTail: entry.fivePrimeTail } : {}),
+      ...(entry.tm != null ? { tm: entry.tm } : {}),
+      ...(entry.gcContent != null ? { gcContent: entry.gcContent } : {}),
+      ...(entry.purpose ? { purpose: entry.purpose } : {}),
+    };
+  }
+
+  _sanitizeGetCloningConstructForLLM(rawPayload, budgetBytes = 8000) {
+    if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
+      return rawPayload;
+    }
+    if (this._measureUtf8JsonBytes(rawPayload) <= budgetBytes) {
+      return rawPayload;
+    }
+
+    const payload = { ...rawPayload };
+
+    if (payload.verificationReport && typeof payload.verificationReport === 'object') {
+      const vr = { ...payload.verificationReport };
+      if (Array.isArray(vr.checks)) {
+        vr.checks = vr.checks.map(check => ({
+          gate: check?.gate,
+          name: check?.name,
+          status: check?.status,
+          ...(check?.summary ? { summary: check.summary } : {}),
+        }));
+      }
+      if (Array.isArray(vr.diagnostics) && vr.diagnostics.length > 8) {
+        vr.diagnostics = vr.diagnostics.slice(0, 8).map(d => ({
+          code: d?.code,
+          severity: d?.severity,
+          gate: d?.gate,
+          message: typeof d?.message === 'string' && d.message.length > 160 ? d.message.slice(0, 160) + '...' : d?.message,
+        }));
+      }
+      payload.verificationReport = vr;
+    }
+
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.primers)) {
+      payload.primers = payload.primers.map(p => this._compactCloningPrimerEntryForLLM(p, { includeAnnealing: false }));
+    }
+
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.features) && payload.features.length > 8) {
+      const allFeatures = payload.features;
+      const typeCounts = {};
+      for (const f of allFeatures) {
+        const t = f?.type || 'unknown';
+        typeCounts[t] = (typeCounts[t] || 0) + 1;
+      }
+      const priorityTypes = new Set(['CDS', 'gene', 'promoter', 'terminator', 'rep_origin', 'RBS']);
+      const prioritized = allFeatures.filter(f => priorityTypes.has(f?.type));
+      const sampleSource = prioritized.length > 0 ? prioritized : allFeatures;
+      payload.features = {
+        totalCount: allFeatures.length,
+        typeCounts,
+        keyFeatures: sampleSource.slice(0, 10).map(f => ({
+          type: f?.type,
+          name: f?.name,
+          start: f?.start,
+          end: f?.end,
+          strand: f?.strand,
+        })),
+        note: `Summarized ${allFeatures.length} annotations to stay within model context budget.`,
+      };
+    }
+
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && payload.detail && typeof payload.detail === 'object') {
+      const compactDetail = {};
+      for (const [k, v] of Object.entries(payload.detail)) {
+        if (v === null || ['string', 'number', 'boolean'].includes(typeof v)) {
+          compactDetail[k] = typeof v === 'string' && v.length > 200 ? v.slice(0, 200) + '...' : v;
+        }
+      }
+      payload.detail = compactDetail;
+    }
+
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.iterations)) {
+      payload.iterations = payload.iterations.slice(-4).map(it => ({
+        iteration: it?.iteration,
+        method: it?.method,
+        status: it?.status,
+        diagnostics: Array.isArray(it?.diagnostics) ? it.diagnostics.slice(0, 5) : it?.diagnostics,
+      }));
+    }
+
+    for (const seqField of ['genbank', 'fasta', 'sequence']) {
+      if (this._measureUtf8JsonBytes(payload) > budgetBytes && typeof payload[seqField] === 'string') {
+        const originalLen = payload[seqField].length;
+        const overhead = this._measureUtf8JsonBytes({ ...payload, [seqField]: '' });
+        const available = Math.max(0, budgetBytes - overhead - 160);
+        if (available < 300) {
+          payload[`${seqField}Length`] = originalLen;
+          delete payload[seqField];
+        } else {
+          payload[seqField] = payload[seqField].slice(0, available) + `\n...[truncated ${originalLen - available} chars]`;
+          payload[`${seqField}Length`] = originalLen;
+        }
+      }
+    }
+
+    return payload;
+  }
+
   _sanitizeDesignAndVerifyCloningForLLM(rawPayload, budgetBytes = 8200) {
     if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
       return rawPayload;
@@ -6646,23 +6807,80 @@ class ChatManager {
           ...(check?.summary ? { summary: check.summary } : {}),
         }));
       }
+      if (payload.diagnosticDigest && v.recommendedDiagnosticDigest) {
+        delete v.recommendedDiagnosticDigest;
+      }
       payload.verification = v;
     }
 
-    // 2. Compact verificationPrimers (keep colony PCR pairs; trim long Sanger walk arrays).
+    // 2. Compact verbose primer thermodynamics / alignment blocks (primers, vectorPrimers, vectorPcr).
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes) {
+      if (Array.isArray(payload.primers)) {
+        payload.primers = payload.primers.map(p => this._compactCloningPrimerEntryForLLM(p));
+      } else if (payload.primers && typeof payload.primers === 'object') {
+        payload.primers = this._compactCloningPrimerEntryForLLM(payload.primers);
+      }
+      if (payload.vectorPrimers && typeof payload.vectorPrimers === 'object') {
+        payload.vectorPrimers = this._compactCloningPrimerEntryForLLM(payload.vectorPrimers);
+      }
+      if (payload.vectorPcr && typeof payload.vectorPcr === 'object') {
+        payload.vectorPcr = {
+          length: payload.vectorPcr.length ?? null,
+          ampliconCount: payload.vectorPcr.ampliconCount ?? null,
+          offTargetCount: Array.isArray(payload.vectorPcr.offTargetAmplicons)
+            ? payload.vectorPcr.offTargetAmplicons.length
+            : (payload.vectorPcr.offTargetCount ?? 0),
+          ...(payload.vectorPcr.thermodynamics
+            ? {
+                recommendedTa: payload.vectorPcr.thermodynamics.recommendedTa ?? null,
+                tmDifference: payload.vectorPcr.thermodynamics.tmDifference ?? null,
+              }
+            : {}),
+        };
+      }
+    }
+
+    // 3. Always deduplicate constructTab.savedPrimers when deliverables.savedPrimers already carries them,
+    // and compact deliverables.savedPrimers when over budget.
+    if (payload.deliverables && typeof payload.deliverables === 'object') {
+      const deliv = { ...payload.deliverables };
+      if (deliv.constructTab && typeof deliv.constructTab === 'object' && Array.isArray(deliv.constructTab.savedPrimers)) {
+        const tab = { ...deliv.constructTab };
+        tab.savedPrimerCount = tab.savedPrimerCount ?? tab.savedPrimers.length;
+        if (Array.isArray(deliv.savedPrimers)) {
+          delete tab.savedPrimers;
+        }
+        deliv.constructTab = tab;
+      }
+      if (this._measureUtf8JsonBytes({ ...payload, deliverables: deliv }) > budgetBytes && Array.isArray(deliv.savedPrimers)) {
+        deliv.savedPrimers = deliv.savedPrimers.map(sp => ({
+          name: sp?.name,
+          ...(sp?.role ? { role: sp.role } : {}),
+          success: Boolean(sp?.success),
+          ...(sp?.windowId ? { windowId: sp.windowId } : {}),
+          ...(sp?.chromosome ? { chromosome: sp.chromosome } : {}),
+        }));
+      }
+      payload.deliverables = deliv;
+    }
+
+    // 4. Compact verificationPrimers (keep colony PCR pairs; trim long Sanger walk arrays).
     if (this._measureUtf8JsonBytes(payload) > budgetBytes && payload.verificationPrimers && typeof payload.verificationPrimers === 'object') {
       const vp = { ...payload.verificationPrimers };
       if (Array.isArray(vp.colonyPcrPairs)) {
         vp.colonyPcrPairs = vp.colonyPcrPairs.map(pair => ({
-          type: pair?.type,
-          name: pair?.name,
+          ...(pair?.type ? { type: pair.type } : {}),
+          ...(pair?.label ? { label: pair.label } : {}),
+          ...(pair?.name ? { name: pair.name } : {}),
           forward: pair?.forward
-            ? { name: pair.forward.name, sequence: pair.forward.sequence, tm: pair.forward.tm }
+            ? { ...(pair.forward.name ? { name: pair.forward.name } : {}), sequence: pair.forward.sequence, tm: pair.forward.tm }
             : null,
           reverse: pair?.reverse
-            ? { name: pair.reverse.name, sequence: pair.reverse.sequence, tm: pair.reverse.tm }
+            ? { ...(pair.reverse.name ? { name: pair.reverse.name } : {}), sequence: pair.reverse.sequence, tm: pair.reverse.tm }
             : null,
-          expectedAmpliconBp: pair?.expectedAmpliconBp,
+          ...(pair?.expectedConstructBandBp != null ? { expectedConstructBandBp: pair.expectedConstructBandBp } : {}),
+          ...(pair?.expectedEmptyVectorBandBp != null ? { expectedEmptyVectorBandBp: pair.expectedEmptyVectorBandBp } : {}),
+          ...(pair?.expectedAmpliconBp != null ? { expectedAmpliconBp: pair.expectedAmpliconBp } : {}),
           ...(pair?.emptyVectorAmpliconBp != null ? { emptyVectorAmpliconBp: pair.emptyVectorAmpliconBp } : {}),
           ...(pair?.clean != null ? { clean: pair.clean } : {}),
         }));
@@ -6682,7 +6900,7 @@ class ChatManager {
       payload.verificationPrimers = vp;
     }
 
-    // 3. Compact iteration history.
+    // 5. Compact iteration history.
     if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.iterations)) {
       const iters = payload.iterations.map(it => ({
         iteration: it?.iteration,
@@ -6696,7 +6914,7 @@ class ChatManager {
       payload.iterations = iters.length > 6 ? [iters[0], ...iters.slice(-4)] : iters;
     }
 
-    // 4. Compact verification diagnostics (drop verbose repairHint/details).
+    // 6. Compact verification diagnostics (drop verbose repairHint/details).
     if (
       this._measureUtf8JsonBytes(payload) > budgetBytes &&
       payload.verification &&
@@ -6713,7 +6931,7 @@ class ChatManager {
       };
     }
 
-    // 5. Compact multi-part partPrimers if present.
+    // 7. Compact multi-part partPrimers if present.
     if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.partPrimers)) {
       payload.partPrimers = payload.partPrimers.map(pp => ({
         part: pp?.part,
@@ -6722,7 +6940,34 @@ class ChatManager {
       }));
     }
 
-    // 6. Final fallback: summarize domestication / verificationPrimers if still above budget.
+    // 8. Final fallbacks if still above budget: compact stages, savedPrimers, annealingSequence, domestication, verificationPrimers.
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.stages)) {
+      payload.stages = payload.stages.map(s => ({
+        stage: s?.stage,
+        status: s?.status,
+        ...(s?.summary ? { summary: typeof s.summary === 'string' && s.summary.length > 140 ? s.summary.slice(0, 140) + '...' : s.summary } : {}),
+      }));
+    }
+    if (
+      this._measureUtf8JsonBytes(payload) > budgetBytes &&
+      payload.deliverables &&
+      Array.isArray(payload.deliverables.savedPrimers)
+    ) {
+      const saved = payload.deliverables.savedPrimers;
+      payload.deliverables = {
+        ...payload.deliverables,
+        savedPrimers: {
+          count: saved.length,
+          succeeded: saved.filter(sp => sp?.success).length,
+          names: saved.map(sp => sp?.name).filter(Boolean),
+          ...(saved[0]?.windowId ? { windowId: saved[0].windowId } : {}),
+          ...(saved[0]?.chromosome ? { chromosome: saved[0].chromosome } : {}),
+        },
+      };
+    }
+    if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.primers)) {
+      payload.primers = payload.primers.map(p => this._compactCloningPrimerEntryForLLM(p, { includeAnnealing: false }));
+    }
     if (this._measureUtf8JsonBytes(payload) > budgetBytes && Array.isArray(payload.domestication) && payload.domestication.length > 3) {
       payload.domestication = {
         editCount: payload.domestication.length,
@@ -6909,7 +7154,8 @@ class ChatManager {
       case 'export_cloning_protocol':
       case 'design_and_verify_cloning':
       case 'run_experiment_design_workflow':
-      case 'optimize_pcr_primers': {
+      case 'optimize_pcr_primers':
+      case 'get_cloning_construct': {
         const isEnvelope =
           sanitized.result &&
           typeof sanitized.result === 'object' &&
@@ -6920,11 +7166,46 @@ class ChatManager {
         const compacted =
           toolName === 'export_cloning_protocol'
             ? this._sanitizeExportCloningProtocolForLLM(inner, budget)
-            : this._sanitizeDesignAndVerifyCloningForLLM(inner, budget);
+            : toolName === 'get_cloning_construct'
+              ? this._sanitizeGetCloningConstructForLLM(inner, budget)
+              : this._sanitizeDesignAndVerifyCloningForLLM(inner, budget);
         if (isEnvelope) {
           sanitized.result = compacted;
         } else {
           return compacted;
+        }
+        break;
+      }
+
+      case 'read_document': {
+        // Bound read_document.text to a contiguous prefix that fits cleanly within
+        // the 10 KB tool feedback limit (after _toolGuidance) and update
+        // truncated/returnedChars/note accurately so pagination via offset never
+        // drops the middle of a returned slice.
+        if (typeof sanitized.text === 'string') {
+          const READ_DOC_JSON_BUDGET_BYTES = 8400;
+          if (this._measureUtf8JsonBytes(sanitized) > READ_DOC_JSON_BUDGET_BYTES) {
+            const fullText = sanitized.text;
+            let lo = 0;
+            let hi = fullText.length;
+            const probe = { ...sanitized, truncated: true, note: 'Excerpt truncated. Call read_document with offset=999999 or search to read more.' };
+            while (lo < hi) {
+              const mid = Math.ceil((lo + hi) / 2);
+              probe.text = fullText.slice(0, mid);
+              probe.returnedChars = mid;
+              if (this._measureUtf8JsonBytes(probe) <= READ_DOC_JSON_BUDGET_BYTES) {
+                lo = mid;
+              } else {
+                hi = mid - 1;
+              }
+            }
+            const nextOffset = (Number.isFinite(Number(sanitized.offset)) ? Number(sanitized.offset) : 0) + lo;
+            const totalChars = Number.isFinite(Number(sanitized.totalChars)) ? Number(sanitized.totalChars) : fullText.length;
+            sanitized.text = fullText.slice(0, lo);
+            sanitized.returnedChars = lo;
+            sanitized.truncated = true;
+            sanitized.note = `Excerpt truncated (${lo} of ${totalChars} chars to fit tool feedback budget). Call read_document with offset=${nextOffset} or search to read more.`;
+          }
         }
         break;
       }
@@ -7011,9 +7292,11 @@ class ChatManager {
     }
 
     // General large-string guard: truncate any string field > 5000 chars
-    // while preserving chainable sequence fields up to sequenceFieldLimit.
+    // while preserving chainable sequence fields up to sequenceFieldLimit
+    // and read_document.text (already prefix-bounded cleanly above).
     const LARGE_STRING_THRESHOLD = 5000;
     Object.keys(sanitized).forEach(key => {
+      if (toolName === 'read_document' && key === 'text') return;
       const stringThreshold = sequenceFields.includes(key)
         ? Math.max(LARGE_STRING_THRESHOLD, sequenceFieldLimit)
         : LARGE_STRING_THRESHOLD;
@@ -10360,6 +10643,33 @@ ${coreTools}
 
   getAnalysisRun(parameters) {
     return chatModules.ChatWindowCommands.getAnalysisRun(this, parameters);
+  }
+
+  async adoptOpenedTurnDocumentTab(documentId) {
+    if (!documentId || !this.isWorkspaceChatMode() || !this.activeTurnTarget?.turnId) return null;
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) return null;
+
+    const adopted = await ipc.invoke('workspace-chat:adopt-turn-target', {
+      turnId: this.activeTurnTarget.turnId,
+      documentId,
+    });
+    if (!adopted?.success || adopted.turnId !== this.activeTurnTarget.turnId) return null;
+
+    this.activeTurnTarget.windows = adopted.windows;
+    this.activeTurnTarget.targetIds = adopted.targetIds;
+    this.activeTurnTarget.activeWindowId = adopted.activeWindowId;
+    this.activeTurnTarget.scope = {
+      ...(this.activeTurnTarget.scope || {}),
+      windowIds: adopted.targetIds,
+    };
+    this.updateWorkspaceWindowsSnapshot(adopted);
+    return {
+      adopted: true,
+      targetIds: adopted.targetIds,
+    };
   }
 
   async adoptOpenedTurnGenomeTab(windowId) {

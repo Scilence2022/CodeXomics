@@ -585,6 +585,7 @@ class ClosedLoopRefiner {
       maxPrimerLength: Math.max(22, effMaxPrimerLen),
       targetTm: effTargetTm,
       tmConditions,
+      pcrProtocol: protocols?.pcr || null,
       maxTmDiffC,
       clampBasesLen,
       strategyEscalated: initialEscalated,
@@ -923,6 +924,7 @@ class ClosedLoopRefiner {
     maxTmDiffC = null,
     excludePairKeys = [],
     tmConditions = null,
+    pcrProtocol = null,
     Cloning,
     Designer,
   }) {
@@ -942,6 +944,7 @@ class ClosedLoopRefiner {
       ...(maxTmDiffC ? { maxTmDiffC } : {}),
       excludePairKeys,
       ...(tmConditions ? { conditions: tmConditions } : {}),
+      ...(pcrProtocol ? { pcrProtocol } : {}),
     });
     if (!designed.best) {
       throw new Error(`Could not design inverse PCR primers to linearize vector "${vecName}".`);
@@ -1046,6 +1049,7 @@ class ClosedLoopRefiner {
         ...(state.maxTmDiffC ? { maxTmDiffC: state.maxTmDiffC } : {}),
         excludePairKeys: state.excludePrimerPairs,
         ...(state.tmConditions ? { conditions: state.tmConditions } : {}),
+        ...(state.pcrProtocol ? { pcrProtocol: state.pcrProtocol } : {}),
       });
       designedPair = primerDesign.best;
       if (!designedPair) throw new Error('Could not design restriction cloning primers meeting criteria.');
@@ -1137,6 +1141,7 @@ class ClosedLoopRefiner {
         ...(state.maxTmDiffC ? { maxTmDiffC: state.maxTmDiffC } : {}),
         excludePairKeys: state.excludePrimerPairs,
         ...(state.tmConditions ? { conditions: state.tmConditions } : {}),
+        ...(state.pcrProtocol ? { pcrProtocol: state.pcrProtocol } : {}),
       });
       designedPair = primerDesign.best;
       if (!designedPair) throw new Error('Could not design Golden Gate primers meeting criteria.');
@@ -1179,6 +1184,7 @@ class ClosedLoopRefiner {
           maxTmDiffC: state.maxTmDiffC,
           excludePairKeys: state.excludeVectorPrimerPairs,
           tmConditions: state.tmConditions,
+          pcrProtocol: state.pcrProtocol,
           Cloning,
           Designer,
         });
@@ -1241,6 +1247,7 @@ class ClosedLoopRefiner {
         ...(state.maxTmDiffC ? { maxTmDiffC: state.maxTmDiffC } : {}),
         excludePairKeys: state.excludePrimerPairs,
         ...(state.tmConditions ? { conditions: state.tmConditions } : {}),
+        ...(state.pcrProtocol ? { pcrProtocol: state.pcrProtocol } : {}),
       });
       designedPair = primerDesign.best;
       if (!designedPair) throw new Error('Could not design Gateway attB1/attB2 cloning primers.');
@@ -1311,6 +1318,7 @@ class ClosedLoopRefiner {
           maxTmDiffC: state.maxTmDiffC,
           excludePairKeys: state.excludeVectorPrimerPairs,
           tmConditions: state.tmConditions,
+          pcrProtocol: state.pcrProtocol,
           Cloning,
           Designer,
         });
@@ -1380,6 +1388,7 @@ class ClosedLoopRefiner {
         ...(state.maxTmDiffC ? { maxTmDiffC: state.maxTmDiffC } : {}),
         excludePairKeys: state.excludePrimerPairs,
         ...(state.tmConditions ? { conditions: state.tmConditions } : {}),
+        ...(state.pcrProtocol ? { pcrProtocol: state.pcrProtocol } : {}),
       });
       designedPair = primerDesign.best;
       if (!designedPair) throw new Error(`Could not design ${method} primers meeting criteria.`);
@@ -2073,6 +2082,7 @@ class ClosedLoopRefiner {
               maxTmDiffC,
               excludePairKeys: state.excludeVectorPrimerPairs,
               tmConditions,
+              pcrProtocol: protocols?.pcr || null,
               Cloning,
               Designer,
             });
@@ -2117,6 +2127,7 @@ class ClosedLoopRefiner {
               ...(maxTmDiffC ? { maxTmDiffC } : {}),
               excludePairKeys,
               ...(tmConditions ? { conditions: tmConditions } : {}),
+              ...(protocols?.pcr ? { pcrProtocol: protocols.pcr } : {}),
             });
             if (!designed.best) throw new Error(`Could not design Golden Gate primers for part "${p.name}".`);
             const tmpl = p.pcrTemplate?.sequence
@@ -2188,6 +2199,7 @@ class ClosedLoopRefiner {
               maxTmDiffC,
               excludePairKeys: state.excludeVectorPrimerPairs,
               tmConditions,
+              pcrProtocol: protocols?.pcr || null,
               Cloning,
               Designer,
             });
@@ -2255,6 +2267,7 @@ class ClosedLoopRefiner {
               ...(maxTmDiffC ? { maxTmDiffC } : {}),
               excludePairKeys,
               ...(tmConditions ? { conditions: tmConditions } : {}),
+              ...(protocols?.pcr ? { pcrProtocol: protocols.pcr } : {}),
             });
             if (!designed.best) throw new Error(`Could not design ${state.method} primers for part "${p.name}".`);
             const tmpl = p.pcrTemplate?.sequence
@@ -2673,8 +2686,10 @@ class ClosedLoopRefiner {
         : []),
       ...(final.partPrimers || []).map(pp => pp?.recommendedTa).filter(Number.isFinite),
     ];
+    // Use the lowest per-reaction Ta (not mean) so every fragment PCR anneals cleanly on a single block
+    // and matches ProtocolRecipeEvaluator.calculateRecommendedTa across all primer Tms.
     const unifiedTaC = allFinalTas.length
-      ? Number((allFinalTas.reduce((a, b) => a + b, 0) / allFinalTas.length).toFixed(1))
+      ? Number(Math.min(...allFinalTas).toFixed(1))
       : null;
     const taSpreadC =
       allFinalTas.length >= 2

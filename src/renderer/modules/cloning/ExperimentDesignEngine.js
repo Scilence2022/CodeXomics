@@ -1997,6 +1997,12 @@ class ExperimentDesignEngine {
           protocolPreset: effectiveParams.protocolPreset || null,
           protocolIds: effectiveParams.protocolIds || null,
           referencedProtocolIds: effectiveParams.referencedProtocolIds || null,
+          pcrProtocolId: effectiveParams.pcrProtocolId || null,
+          assemblyProtocolId: effectiveParams.assemblyProtocolId || null,
+          digestProtocolId: effectiveParams.digestProtocolId || null,
+          mutagenesisProtocolId: effectiveParams.mutagenesisProtocolId || null,
+          crisprProtocolId: effectiveParams.crisprProtocolId || null,
+          transformationProtocolId: effectiveParams.transformationProtocolId || null,
         });
         deliverables.report = {
           success: reportRes?.success === true,
@@ -2009,6 +2015,8 @@ class ExperimentDesignEngine {
           gelSvgFilePath: reportRes?.gelSvgFilePath || null,
           oligoCsvFilePath: reportRes?.oligoCsvFilePath || null,
           openedInTab: Boolean(reportRes?.openedInTab),
+          ...(reportRes?.openedInTab && reportRes?.documentId != null ? { documentId: reportRes.documentId } : {}),
+          ...(reportRes?.openedInTab && reportRes?.contextId ? { contextId: reportRes.contextId } : {}),
           oligoCount: reportRes?.oligoCount ?? null,
           recommendedTaC: reportRes?.recommendedTaC ?? designOutcome?.recommendedTaC ?? null,
         };

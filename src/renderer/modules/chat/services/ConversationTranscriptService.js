@@ -478,9 +478,33 @@ class ConversationTranscriptService {
       this.chatManager.builtInToolsMap?.has?.(result.tool) ||
       this.chatManager.dynamicTools?.toolsByName?.get?.(result.tool)?.source === 'app_registry'
     ) {
-      for (const key of ['artifactId', 'constructId', 'runId', 'reportId']) {
+      for (const key of ['artifactId', 'constructId', 'runId', 'reportId', 'workflowId']) {
         const value = data?.[key] ?? data?.result?.[key];
         if (identifier(value)) receipt[key] = value;
+      }
+      if (result.tool === 'run_experiment_design_workflow') {
+        const wf = data?.result ?? data;
+        const allowedStatus = ['pass', 'warn', 'fail', 'incomplete', 'not_run', 'unverified'];
+        if (allowedStatus.includes(wf?.status)) receipt.status = wf.status;
+        if (identifier(wf?.experimentType)) receipt.experimentType = wf.experimentType;
+        if (identifier(wf?.method)) receipt.method = wf.method;
+        if (Array.isArray(wf?.missingDeliveries)) {
+          receipt.missingDeliveries = wf.missingDeliveries.filter(identifier).slice(0, 10);
+        }
+        const deliv = wf?.deliverables;
+        if (deliv && typeof deliv === 'object') {
+          const deliverySummary = {};
+          if (identifier(deliv.constructTab?.windowId)) deliverySummary.constructTabWindowId = deliv.constructTab.windowId;
+          if (identifier(deliv.report?.contextId)) deliverySummary.reportDocumentId = deliv.report.contextId;
+          const repDelivery = deliv.report?.delivery;
+          if (repDelivery && typeof repDelivery === 'object') {
+            const fileStates = ['saved', 'not_saved', 'not_requested', 'cancelled', 'temporary'];
+            const viewerStates = ['opened', 'not_opened', 'not_requested', 'cancelled'];
+            deliverySummary.report = fileStates.includes(repDelivery.report) ? repDelivery.report : 'unknown';
+            deliverySummary.viewer = viewerStates.includes(repDelivery.viewer) ? repDelivery.viewer : 'unknown';
+          }
+          if (Object.keys(deliverySummary).length) receipt.deliverables = deliverySummary;
+        }
       }
       if (result.tool === 'export_cloning_protocol') {
         // Retain only fixed presentation states. A successful export provides
