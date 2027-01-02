@@ -9986,7 +9986,7 @@ ${coreTools}
   /**
    * Execute local tools (built-in browser functions)
    */
-  async executeLocalTool(toolName, parameters) {
+  async executeLocalTool(toolName, parameters, { required = false } = {}) {
     const localTools = {
       evo2_generate: () => this.services.evo2.evo2Generate(parameters),
       evo2_get_result: () => this.services.evo2.evo2GetResult(parameters),
@@ -10255,7 +10255,7 @@ ${coreTools}
       blast_get_installation_status: () => this.services.blast.blastGetInstallationStatus(parameters),
     };
 
-    if (localTools[toolName]) {
+    if (Object.hasOwn(localTools, toolName)) {
       try {
         const result = await localTools[toolName]();
         console.log(`✅ Local tool '${toolName}' executed successfully`);
@@ -10266,7 +10266,18 @@ ${coreTools}
       }
     }
 
-    return undefined; // Tool not found in local tools
+    // Only the legacy fallback probes for a handler. Exclusive local dispatch
+    // must distinguish a missing binding from a handler that returned nothing.
+    if (required) {
+      return {
+        success: false,
+        errorCode: 'LOCAL_HANDLER_UNAVAILABLE',
+        error: 'This tool has no local handler in the current workspace.',
+        phase: 'before_dispatch',
+        sideEffectsOccurred: false,
+      };
+    }
+    return undefined;
   }
 
   zoomIn(parameters) {

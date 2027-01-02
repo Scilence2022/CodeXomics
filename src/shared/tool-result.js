@@ -72,12 +72,23 @@ class ToolResult {
     const success = executionStatus === 'success';
     const fields =
       value !== null && typeof value === 'object' && !Array.isArray(value) ? value : { data: value ?? null };
-    if (fields.success === success && fields.executionStatus === executionStatus && (success || fields.error)) {
+    // A workspace envelope can already carry a transport error while the
+    // structured failure fields still live on the inner tool result.
+    const nested =
+      !success && fields.executedVia === 'ChatManager' && fields.result && typeof fields.result === 'object'
+        ? fields.result
+        : null;
+    if (
+      fields.success === success &&
+      fields.executionStatus === executionStatus &&
+      (success || fields.error) &&
+      !(nested?.errorCode && !fields.errorCode) &&
+      !(nested?.phase && !fields.phase)
+    ) {
       return fields;
     }
     const result = { ...fields, success, executionStatus };
-    const nested =
-      fields.executedVia === 'ChatManager' && fields.result && typeof fields.result === 'object' ? fields.result : null;
+    if (value == null) result.errorCode = 'TOOL_NO_RESULT';
     if (!success && !result.error) {
       result.error =
         result.message ||

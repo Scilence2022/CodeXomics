@@ -256,19 +256,6 @@ class ChatDebugReport {
           )
           .join('; '),
     ];
-    const errorCategories = [
-      'invalid_project_input',
-      'file_load_not_authorized',
-      'unsupported_document_format',
-      'delivery_incomplete',
-      'verification_incomplete',
-      'genome_mismatch',
-      'scope_target_missing',
-      'context_consistency_failed',
-      'window_target_required',
-      'window_target_unavailable',
-      'batch_withheld',
-    ];
     for (const record of Array.isArray(receipt.records) ? receipt.records.slice(-100) : []) {
       const name = /^[A-Za-z0-9_.:-]{1,96}$/.test(record?.name || '') ? record.name : 'Unverified tool';
       lines.push(
@@ -283,8 +270,8 @@ class ChatDebugReport {
           ' · updated ' +
           timestamp(record?.updatedAt) +
           (record?.status === 'failed'
-            ? ' · error category ' + pick(record?.errorCategory, errorCategories)
-            : record?.status === 'blocked' && errorCategories.includes(record?.errorCategory)
+            ? ' · error category ' + (presentation.isToolError(record?.errorCategory) ? record.errorCategory : 'unknown')
+            : record?.status === 'blocked' && presentation.isToolError(record?.errorCategory)
               ? ' · error category ' + record.errorCategory
               : '') +
           (record?.phase === 'before_dispatch' ? ' · phase before_dispatch' : '')

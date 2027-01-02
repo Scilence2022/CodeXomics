@@ -796,7 +796,7 @@ class ToolExecutionService {
 
       if (toolName === 'get_working_directory' ||
           (ToolExecutionService.chatboxLocalTools.has(toolName) && this.chatManager.isWorkspaceChatMode?.())) {
-        return this.chatManager.executeLocalTool(toolName, parameters);
+        return this.chatManager.executeLocalTool(toolName, parameters, { required: true });
       }
 
       // Window controls always run against this renderer, including calls delegated by MCP.

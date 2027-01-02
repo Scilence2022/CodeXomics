@@ -1419,7 +1419,7 @@ class ExperimentDesignEngine {
         const res = await fn();
         const entry = {
           stage,
-          status: res?.skipped ? 'skipped' : 'completed',
+          status: res?.skipped ? 'skipped' : res?.success === false ? 'failed' : 'completed',
           durationMs: Date.now() - t0,
           summary: res?.summary || `${stage} completed`,
         };
@@ -1563,6 +1563,7 @@ class ExperimentDesignEngine {
             actionsTaken: extractIterationActions(iters),
           };
           return {
+            success: designOutcome.success,
             summary: `${designOutcome.method || experimentType}: ${designOutcome.status} (${optimization.totalIterations} iteration(s)${optimization.repaired ? ', auto-repaired' : ''})`,
           };
         }
@@ -1590,6 +1591,7 @@ class ExperimentDesignEngine {
             actionsTaken: extractIterationActions(iters),
           };
           return {
+            success: designOutcome.success,
             summary: `PCR closed-loop optimization: ${designOutcome.status} (${designOutcome.constructLength || 0} bp, ${optimization.totalIterations} iteration(s))`,
           };
         }
@@ -1608,6 +1610,7 @@ class ExperimentDesignEngine {
               : [],
           };
           return {
+            success: designOutcome.success,
             summary: diagnosticDigest
               ? `Optimized diagnostic digest: ${diagnosticDigest.enzymes.join('+')} on ${diagnosticDigest.gelPercentage}% gel (score ${diagnosticDigest.score})`
               : 'No resolvable diagnostic restriction enzyme found',
@@ -1630,10 +1633,15 @@ class ExperimentDesignEngine {
     if (!designOutcome?.success || missingEvidence || (requiresArtifact &&
         (verification.passed !== true || verification.status === 'fail' || verification.checks.some(c => c.status === 'fail')))) {
       const incomplete = designOutcome?.status === 'incomplete' || (designOutcome?.success && missingEvidence);
+      // The execution queue retains only top-level failure metadata. Forward
+      // observed counts, never the configured limit or a default zero.
+      const { phase, totalIterations } = designOutcome || {};
       return {
         success: false, workflowId, experimentType, executionRoute, evidenceBoundary: 'in_silico_computation',
         status: incomplete ? 'incomplete' : 'fail',
         constructId, verification: verification || null, stages, deliverables, optimization,
+        ...(['planning', 'simulation', 'verification'].includes(phase) && { phase }),
+        ...(Number.isSafeInteger(totalIterations) && totalIterations >= 0 && { totalIterations }),
         errorCode: designOutcome?.errorCode || (incomplete ? 'VERIFICATION_INCOMPLETE' : 'VERIFICATION_FAILED'),
         error: designOutcome?.error || 'Verification was unsuccessful. Automatic delivery skipped.',
       };

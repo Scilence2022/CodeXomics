@@ -1,6 +1,10 @@
 // Turn-local evidence for a compound request. A tool's execution status alone
 // cannot establish the content or delivery of an artifact.
 class DesignTaskEvidence {
+  static isDesignTool(tool) {
+    return tool === 'run_experiment_design_workflow' || tool === 'design_and_verify_cloning';
+  }
+
   static labels = {
     design: ['设计记录', 'design record'],
     protocol: ['引用方案匹配', 'referenced protocol match'],
@@ -15,9 +19,13 @@ class DesignTaskEvidence {
     if (!/构建体|克隆|门验证|\b(?:construct|clon(?:e|ing)|gate)\b/i.test(text)) return [];
     if (language.isInstructional(text) || language.forbidsTools(text) || language.isNegative(text)) return [];
     const tab = /打开[^，。；]{0,12}?构建体(?:标签页|页签)|\bopen\b.{0,30}?\bconstruct\s+tab\b/i.test(text);
-    const verification = /(?:6|六)\s*门验证|\b(?:six|6)[ -]gate\b/i.test(text);
+    const sixGates = /(?:6|六)\s*门验证|\b(?:six|6)[ -]gate\b/i.test(text);
     const report = /导出[^，。；]{0,12}?(?:实验|设计|克隆)?报告|\bexport\b.{0,40}?\breport\b/i.test(text);
     const design = /完成设计|克隆到|克隆至|克隆设计|\bclone\b.+?\binto\b|\bcloning design\b/i.test(text);
+    const verification =
+      sixGates ||
+      (design &&
+        /设计[\s、，,]*(?:并|和|及|再|然后)?\s*验证|\bdesign[\s,]*(?:and\s+|then\s+)?verif(?:y|ication)\b/i.test(text));
     if (!tab && !(design && (verification || report)) && !(verification && report)) return [];
     const effects = [];
     if (design) effects.push('design');
@@ -30,13 +38,16 @@ class DesignTaskEvidence {
         text
       )
     )
-      effects.push('preparation');
+      {effects.push('preparation');}
     if (tab) effects.push('tab');
     if (report) effects.push('report');
+    const locale = /\p{Script=Han}/u.test(text) ? 0 : 1;
     return effects.map(effect => ({
       capability: effect === 'design' ? 'design_record' : 'design_' + effect,
       artifactEffect: effect,
-      clause: this.labels[effect][/\p{Script=Han}/u.test(text) ? 0 : 1],
+      clause: effect === 'verification' && !sixGates
+        ? ['验证证据', 'verification evidence'][locale]
+        : this.labels[effect][locale],
       count: 1,
       matcher: (_, record) =>
         record?.artifactEffect === effect &&
@@ -59,9 +70,9 @@ class DesignTaskEvidence {
   // Capture only bounded metadata before generic result compaction.
   static read(tool, payload, params = {}) {
     const workflow = tool === 'run_experiment_design_workflow';
-    const design = workflow || tool === 'design_and_verify_cloning';
+    const design = this.isDesignTool(tool);
     if (!design && !['verify_cloning_construct', 'open_construct_in_tab', 'export_cloning_protocol'].includes(tool))
-      return null;
+      {return null;}
     const data = payload?.result ?? payload;
     const partial = workflow && data?.errorCode === 'DELIVERY_INCOMPLETE' && data?.executionStatus === 'partial';
     if (!partial && (!this.valid(payload) || !this.valid(data) || data.success !== true)) return null;
@@ -137,7 +148,7 @@ class DesignTaskEvidence {
       !report.reportEvidence?.missingSourceLengths &&
       !['fail', 'incomplete'].includes(report.reportEvidence?.status)
     )
-      effects.push('report');
+      {effects.push('report');}
     return { id, effects, protocolIds, partial };
   }
 
@@ -161,13 +172,64 @@ class DesignTaskEvidence {
           ? 'report'
           : null;
     if (!effect || !tool.parameters?.constructId || !state?.designRequirements?.some(r => r.artifactEffect === effect))
-      return false;
+      {return false;}
     if (/再次|重新导出|再打开|另存|\b(?:again|twice|another|separate)\b/i.test(state.originalMessage)) return false;
     return state.records.some(r => {
       if (r.tool !== 'run_experiment_design_workflow' || r.status !== 'success') return false;
       const receipt = this.receipt(r);
       return receipt?.id === tool.parameters.constructId && receipt.effects.includes(effect);
     });
+  }
+
+  // Both executors discard non-partial failure payloads. The projected phase
+  // and code are also available on ledger records after that boundary.
+  static failureCategory(tool, { errorCode, phase }) {
+    if (!this.isDesignTool(tool)) return null;
+    if (tool === 'run_experiment_design_workflow' && errorCode === 'DELIVERY_INCOMPLETE') return 'delivery_incomplete';
+    if (errorCode === 'VERIFICATION_INCOMPLETE') return 'verification_incomplete';
+    if (['planning', 'simulation', 'verification'].includes(phase)) return phase + '_failed';
+    if (errorCode === 'VERIFICATION_FAILED') return 'verification_failed';
+    if (errorCode === 'SIMULATION_ERROR') return 'simulation_failed';
+    return null;
+  }
+
+  static shouldStop(result) {
+    if (!this.isDesignTool(result.tool)) return false;
+    if (result.success === false && this.failureCategory(result.tool, result)) return true;
+    const data = result.result?.result ?? result.result;
+    return data?.status === 'incomplete' || data?.verification?.passed === false;
+  }
+
+  static failureNotice(results, zh) {
+    const messages = new Map([
+      ['planning_failed', ['规划失败', 'Planning failed']],
+      ['simulation_failed', ['模拟失败', 'Simulation failed']],
+      ['verification_failed', ['验证失败', 'Verification failed']],
+      ['verification_incomplete', ['验证未完成', 'Verification incomplete']],
+    ]);
+    const lines = new Set();
+    for (const result of results) {
+      if (result.success !== false) continue;
+      if (result.errorCode === 'LOCAL_HANDLER_UNAVAILABLE') {
+        lines.add(zh
+          ? '当前工作区缺少本地工具处理器，调用未执行。'
+          : 'A local tool handler was unavailable. That call did not run.');
+        continue;
+      }
+      if (result.errorCode === 'TOOL_NO_RESULT') {
+        lines.add(zh ? '工具未返回结果。' : 'A tool returned no result.');
+        continue;
+      }
+      const message = messages.get(this.failureCategory(result.tool, result))?.[zh ? 0 : 1];
+      if (!message) continue;
+      const count = result.diagnostic?.actualIterations;
+      let line = message;
+      if (Number.isSafeInteger(count) && count >= 0) {
+        line += zh ? `，实际迭代 ${count} 次` : `. The tool ran ${count} iteration${count === 1 ? '' : 's'}`;
+      }
+      lines.add(line + (zh ? '。' : '.'));
+    }
+    return [...lines].join('\n');
   }
 
   static notice(state, pending, results = []) {
@@ -198,6 +260,7 @@ class DesignTaskEvidence {
     const join = zh ? '、' : ', ';
     return [
       zh ? '任务未完成。' : 'Task incomplete.',
+      this.failureNotice(results, zh),
       confirmed.length &&
         (zh ? '已有证据的项目包括 ' : 'Confirmed items include ') + confirmed.map(r => r.clause).join(join),
       (zh ? '缺少证据的项目包括 ' : 'Missing evidence for ') + missing.join(join),
