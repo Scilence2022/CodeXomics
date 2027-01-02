@@ -1455,15 +1455,45 @@ function registerWorkspaceChatIpcHandlers({
         },
       });
       let workspaceState;
-      if (toolName === 'load_genome_file' && activeTurn && targetWindowId && activeTurn.targets.has(targetWindowId)) {
-        const innerResult = result?.result ?? result;
-        const loadCommitted =
-          result?.success !== false &&
-          innerResult?.success !== false &&
-          innerResult?.action !== 'dialog_opened' &&
-          innerResult?.loaded !== false;
+      if (activeTurn && targetWindowId && activeTurn.targets.has(targetWindowId)) {
+        const unwrapResult = r => (r?.result && typeof r.result === 'object' ? unwrapResult(r.result) : r);
+        const innerResult = unwrapResult(result);
+        let loadCommitted = false;
+        let reportedLoadId = null;
+
+        if (toolName === 'load_genome_file') {
+          loadCommitted =
+            result?.success !== false &&
+            innerResult?.success !== false &&
+            innerResult?.action !== 'dialog_opened' &&
+            innerResult?.loaded !== false;
+          reportedLoadId = innerResult?.genomeLoadId || null;
+        } else if (toolName === 'open_construct_in_tab' || toolName === 'run_experiment_design_workflow') {
+          const tabResult =
+            toolName === 'run_experiment_design_workflow'
+              ? innerResult?.deliverables?.constructTab
+              : innerResult;
+          const activeSourceTab = Array.isArray(tabResult?.openedSourceTabs)
+            ? tabResult.openedSourceTabs.find(t => t?.target === 'active_tab')
+            : null;
+          const openedDirectlyInCurrentTab = Boolean(
+            tabResult &&
+              tabResult.success !== false &&
+              tabResult.constructId &&
+              !tabResult.windowId
+          );
+          if (tabResult && tabResult.success !== false && (activeSourceTab || openedDirectlyInCurrentTab)) {
+            loadCommitted = true;
+            reportedLoadId =
+              tabResult.activeTabLoadId ||
+              activeSourceTab?.genomeLoadId ||
+              (openedDirectlyInCurrentTab ? tabResult.constructId : null) ||
+              null;
+          }
+        }
+
         if (loadCommitted) {
-          const updatedLoadId = windowRegistry.get(targetWindowId)?.loadId || innerResult?.genomeLoadId || null;
+          const updatedLoadId = windowRegistry.get(targetWindowId)?.loadId || reportedLoadId || null;
           activeTurn.loads.set(targetWindowId, updatedLoadId);
           if (updatedLoadId) {
             activeTurn.pendingLoads?.delete(targetWindowId);

@@ -52,6 +52,18 @@ parameters:
     insertSequence:
       type: string
       description: 'Convenience alias for direct insert DNA sequence.'
+    parts:
+      type: array
+      items:
+        oneOf:
+          - type: string
+          - type: object
+      description: 'Optional array of 2..8 ordered insert SequenceRefs for multi-part assembly planning (e.g., [{ filePath, geneName: "thrA" }, { filePath, geneName: "lysC" }]).'
+    vectorPreparation:
+      type: string
+      enum: ['auto', 'digest', 'pcr']
+      default: 'auto'
+      description: 'Optional vector linearization preference ("pcr" for inverse PCR linearization, "digest" for restriction linearization, or "auto").'
     goal:
       type: string
       default: 'expression'

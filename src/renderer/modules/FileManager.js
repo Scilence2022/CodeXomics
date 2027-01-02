@@ -1210,6 +1210,7 @@ class FileManager {
     this.genomeBrowser.loadedGenomePath = this.currentFile?.path || this.currentFile?.info?.path || null;
     this.genomeBrowser.loadedGenomeSourceSha256 = this.currentFile?.sourceSha256 || null;
     this.currentFile.fastaRecords = fastaRecords;
+    this.genomeBrowser.fastaRecords = fastaRecords;
     this.genomeBrowser.currentSequence = sequences;
     this.genomeBrowser.populateChromosomeSelect();
 

@@ -399,7 +399,7 @@ class SequenceTools {
             },
             clientId: { type: 'string', description: 'Browser client ID' },
           },
-          anyOf: [{ required: ['fragments'] }, { required: ['gelWindowId'] }],
+          anyOf: [{ required: ['fragments'] }, { required: ['lanes'] }, { required: ['gelWindowId'] }],
         },
       },
     };

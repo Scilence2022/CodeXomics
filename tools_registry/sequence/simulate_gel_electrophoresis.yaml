@@ -93,6 +93,7 @@ parameters:
       default: 'ethidium_bromide'
   anyOf:
     - required: ['fragments']
+    - required: ['lanes']
     - required: ['gelWindowId']
 keywords:
   - 'gel electrophoresis'
