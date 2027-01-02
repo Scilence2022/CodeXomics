@@ -42,7 +42,7 @@ class CloningOperations {
     'CAAA',
     'GTCA',
     'TTAC',
-    'AGCG',
+    'TAGG',
     'CCTC',
     'TCAA',
     'GTTG',
@@ -65,7 +65,7 @@ class CloningOperations {
     'GTC',
     'CTG',
     'TAC',
-    'CGA',
+    'ACT',
   ]);
 
   /**
@@ -96,11 +96,95 @@ class CloningOperations {
   /**
    * Pick orthogonal high-fidelity Golden Gate overhangs matching an enzyme's
    * exact overhang length (3 bp for SapI/BspQI, 4 bp for BsaI/BsmBI/BbsI/PaqCI).
+   * Starts from curated empirical sets (20 for 4-bp, 12 for 3-bp) and extends
+   * deterministically with non-palindromic, reverse-complement-disjoint overhangs
+   * when assembling larger part counts.
    */
   static getHighFidelityOverhangs(overhangLen = 4, count = 2) {
-    const pool = overhangLen === 3 ? CloningOperations.HIGH_FIDELITY_3BP_OVERHANGS : CloningOperations.HIGH_FIDELITY_4BP_OVERHANGS;
-    const n = Math.max(1, Math.min(pool.length, Math.floor(Number(count) || 2)));
-    return pool.slice(0, n);
+    const len = overhangLen === 3 ? 3 : 4;
+    const rawPool = len === 3 ? CloningOperations.HIGH_FIDELITY_3BP_OVERHANGS : CloningOperations.HIGH_FIDELITY_4BP_OVERHANGS;
+    const n = Math.max(1, Math.floor(Number(count) || 2));
+
+    const selected = [];
+    const used = new Set();
+    for (const oh of rawPool) {
+      const rc = CloningOperations.reverseComplement(oh);
+      if (oh === rc || used.has(oh) || used.has(rc)) continue;
+      selected.push(oh);
+      used.add(oh);
+      used.add(rc);
+      if (selected.length === n) return selected;
+    }
+
+    const bases = ['A', 'C', 'G', 'T'];
+    const allKmers = [];
+    const build = prefix => {
+      if (prefix.length === len) {
+        allKmers.push(prefix);
+        return;
+      }
+      for (const b of bases) build(prefix + b);
+    };
+    build('');
+
+    const hamming = (a, b) => {
+      let d = 0;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++;
+      return d;
+    };
+
+    const candidates = [];
+    const seenCanon = new Set();
+    for (const kmer of allKmers) {
+      if (used.has(kmer)) continue;
+      const rc = CloningOperations.reverseComplement(kmer);
+      if (kmer === rc) continue; // skip palindromes
+      const canon = kmer < rc ? kmer : rc;
+      if (seenCanon.has(canon)) continue;
+      seenCanon.add(canon);
+      const gc = (kmer.match(/[GC]/g) || []).length;
+      const isHomopolymer = /^([ACGT])\1+$/.test(kmer);
+      candidates.push({ seq: kmer, rc, isHomopolymer, gcBias: Math.abs(gc - len / 2) });
+    }
+
+    while (selected.length < n && candidates.length > 0) {
+      let bestIdx = -1;
+      let bestMinDist = -1;
+      let bestHomopolymer = true;
+      let bestGcBias = Infinity;
+      for (let i = 0; i < candidates.length; i++) {
+        const c = candidates[i];
+        let minDist = len;
+        for (const u of used) {
+          const d = hamming(c.seq, u);
+          if (d < minDist) minDist = d;
+          if (minDist === 0) break;
+        }
+        const better =
+          bestIdx === -1 ||
+          (c.isHomopolymer !== bestHomopolymer && !c.isHomopolymer) ||
+          (c.isHomopolymer === bestHomopolymer &&
+            (minDist > bestMinDist || (minDist === bestMinDist && c.gcBias < bestGcBias)));
+        if (better) {
+          bestIdx = i;
+          bestMinDist = minDist;
+          bestHomopolymer = c.isHomopolymer;
+          bestGcBias = c.gcBias;
+        }
+      }
+      if (bestIdx === -1) break;
+      const chosen = candidates.splice(bestIdx, 1)[0];
+      selected.push(chosen.seq);
+      used.add(chosen.seq);
+      used.add(chosen.rc);
+    }
+
+    if (selected.length < n) {
+      throw new Error(
+        `Cannot generate ${n} unique non-palindromic ${len}-bp Golden Gate overhangs (maximum is ${selected.length}).`
+      );
+    }
+    return selected;
   }
 
   /**
@@ -558,53 +642,77 @@ class CloningOperations {
     const direct = testOrder(pieces);
     if (direct) return direct;
 
-    // Auto-order via DFS starting from pieces[0] (supports up to 10 parts cleanly)
-    if (pieces.length <= 10) {
-      const used = new Array(pieces.length).fill(false);
-      used[0] = true;
-      const path = [{ ...pieces[0], features: (pieces[0].features || []).map(f => ({ ...f })) }];
-      const overlaps = [];
-
-      const dfs = () => {
-        if (path.length === pieces.length) {
-          if (topology === 'circular') {
-            const closing = CloningOperations.terminalOverlap(path[path.length - 1].seq, path[0].seq, minOverlap);
-            if (!closing || closing.reversed) return false;
-            overlaps.push(closing);
-          }
-          return true;
-        }
-        const curr = path[path.length - 1];
-        for (let i = 1; i < pieces.length; i++) {
-          if (used[i]) continue;
-          const ov = CloningOperations.terminalOverlap(curr.seq, pieces[i].seq, minOverlap);
-          if (!ov) continue;
-          used[i] = true;
-          const nextPiece = { ...pieces[i], features: (pieces[i].features || []).map(f => ({ ...f })) };
-          if (ov.reversed) {
-            const n = nextPiece.seq.length;
-            nextPiece.seq = CloningOperations.reverseComplement(nextPiece.seq);
-            nextPiece.name += ' (reverse complement)';
-            nextPiece.features = nextPiece.features.map(f => ({
-              ...f,
-              start: n - f.end + 1,
-              end: n - f.start + 1,
-              strand: f.strand === -1 || f.strand === '-' ? 1 : -1,
-            }));
-          }
-          path.push(nextPiece);
-          overlaps.push(ov);
-          if (dfs()) return true;
-          path.pop();
-          overlaps.pop();
-          used[i] = false;
-        }
-        return false;
-      };
-
-      if (dfs()) {
-        return { oriented: path, overlaps, reordered: true };
+    // Auto-order via precomputed overlap adjacency + bounded DFS starting from pieces[0]
+    // (scales cleanly to arbitrary fragment counts when overlaps are unique).
+    const n = pieces.length;
+    const orientedSeq = (idx, rev) => (rev ? CloningOperations.reverseComplement(pieces[idx].seq) : pieces[idx].seq);
+    const buildOrientedPiece = (idx, rev) => {
+      const nextPiece = { ...pieces[idx], features: (pieces[idx].features || []).map(f => ({ ...f })) };
+      if (rev) {
+        const len = nextPiece.seq.length;
+        nextPiece.seq = CloningOperations.reverseComplement(nextPiece.seq);
+        nextPiece.name += ' (reverse complement)';
+        nextPiece.features = nextPiece.features.map(f => ({
+          ...f,
+          start: len - f.end + 1,
+          end: len - f.start + 1,
+          strand: f.strand === -1 || f.strand === '-' ? 1 : -1,
+        }));
       }
+      return nextPiece;
+    };
+
+    const adjCache = new Map();
+    const getNeighbors = (idx, rev) => {
+      const key = `${idx}:${rev ? 1 : 0}`;
+      if (adjCache.has(key)) return adjCache.get(key);
+      const currSeq = orientedSeq(idx, rev);
+      const edges = [];
+      for (let i = 1; i < n; i++) {
+        if (i === idx) continue;
+        const ov = CloningOperations.terminalOverlap(currSeq, pieces[i].seq, minOverlap);
+        if (ov) edges.push({ nextIdx: i, nextRev: Boolean(ov.reversed), ov });
+      }
+      adjCache.set(key, edges);
+      return edges;
+    };
+
+    const used = new Array(n).fill(false);
+    used[0] = true;
+    const path = [buildOrientedPiece(0, false)];
+    const statePath = [{ idx: 0, rev: false }];
+    const overlaps = [];
+    let visits = 0;
+    const maxVisits = 50000;
+
+    const dfs = () => {
+      if (++visits > maxVisits) return false;
+      if (path.length === n) {
+        if (topology === 'circular') {
+          const closing = CloningOperations.terminalOverlap(path[path.length - 1].seq, path[0].seq, minOverlap);
+          if (!closing || closing.reversed) return false;
+          overlaps.push(closing);
+        }
+        return true;
+      }
+      const curr = statePath[statePath.length - 1];
+      for (const edge of getNeighbors(curr.idx, curr.rev)) {
+        if (used[edge.nextIdx]) continue;
+        used[edge.nextIdx] = true;
+        path.push(buildOrientedPiece(edge.nextIdx, edge.nextRev));
+        statePath.push({ idx: edge.nextIdx, rev: edge.nextRev });
+        overlaps.push(edge.ov);
+        if (dfs()) return true;
+        path.pop();
+        statePath.pop();
+        overlaps.pop();
+        used[edge.nextIdx] = false;
+      }
+      return false;
+    };
+
+    if (dfs()) {
+      return { oriented: path, overlaps, reordered: true };
     }
 
     return null;
@@ -845,13 +953,38 @@ class CloningOperations {
       });
     }
 
-    // Topological graph assembly by sticky-end matching (with automatic flipping)
+    // Topological graph assembly by sticky-end matching (with automatic flipping and sticky-end indexing)
     const n = extractedParts.length;
+    const endKey = end => (end?.len ? `${end.strand}:${end.seq}` : 'blunt');
+    const neededKeyFor = prevEnd => {
+      if (!prevEnd?.len) return 'blunt';
+      const oppStrand = prevEnd.strand === 'top' ? 'bottom' : 'top';
+      return `${oppStrand}:${CloningOperations.reverseComplement(prevEnd.seq)}`;
+    };
+    const byLeftEnd = new Map();
+    const pushIndex = (key, entry) => {
+      if (!byLeftEnd.has(key)) byLeftEnd.set(key, []);
+      byLeftEnd.get(key).push(entry);
+    };
+    for (let i = 1; i < n; i++) {
+      const cand = extractedParts[i];
+      pushIndex(endKey(cand.fragment.leftEnd), { idx: i, name: cand.name, fragment: cand.fragment });
+      const flipped = CloningOperations.flipFragment(cand.fragment);
+      pushIndex(endKey(flipped.leftEnd), {
+        idx: i,
+        name: `${cand.name} (reverse complement)`,
+        fragment: flipped,
+      });
+    }
+
     const used = new Array(n).fill(false);
     used[0] = true;
     const chain = [{ name: extractedParts[0].name, fragment: extractedParts[0].fragment }];
+    let ggVisits = 0;
+    const maxGgVisits = 50000;
 
     const dfs = () => {
+      if (++ggVisits > maxGgVisits) return false;
       if (chain.length === n) {
         if (topology === 'circular') {
           return CloningOperations.endsPair(chain[n - 1].fragment.rightEnd, chain[0].fragment.leftEnd).compatible;
@@ -859,25 +992,15 @@ class CloningOperations {
         return true;
       }
       const prevEnd = chain[chain.length - 1].fragment.rightEnd;
-      for (let i = 1; i < n; i++) {
-        if (used[i]) continue;
-        const candidate = extractedParts[i];
-        const directMatch = CloningOperations.endsPair(prevEnd, candidate.fragment.leftEnd).compatible;
-        if (directMatch) {
-          used[i] = true;
-          chain.push({ name: candidate.name, fragment: candidate.fragment });
-          if (dfs()) return true;
-          chain.pop();
-          used[i] = false;
-        }
-        const flipped = CloningOperations.flipFragment(candidate.fragment);
-        if (CloningOperations.endsPair(prevEnd, flipped.leftEnd).compatible) {
-          used[i] = true;
-          chain.push({ name: `${candidate.name} (reverse complement)`, fragment: flipped });
-          if (dfs()) return true;
-          chain.pop();
-          used[i] = false;
-        }
+      const matches = byLeftEnd.get(neededKeyFor(prevEnd)) || [];
+      for (const m of matches) {
+        if (used[m.idx]) continue;
+        if (!CloningOperations.endsPair(prevEnd, m.fragment.leftEnd).compatible) continue;
+        used[m.idx] = true;
+        chain.push({ name: m.name, fragment: m.fragment });
+        if (dfs()) return true;
+        chain.pop();
+        used[m.idx] = false;
       }
       return false;
     };

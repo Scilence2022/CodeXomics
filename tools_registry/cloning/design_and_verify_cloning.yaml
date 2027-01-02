@@ -86,7 +86,7 @@ parameters:
       description: 'For oligo_annealing (CRISPR sgRNA): automatically prepend a 5-prime G if the spacer does not start with G for U6/H1 Pol III transcription.'
     parts:
       type: array
-      description: 'Optional array of 2..8 ordered insert SequenceRefs for multi-part Golden Gate or NEBuilder/Gibson assembly into vector.'
+      description: 'Optional array of 1+ ordered insert SequenceRefs (2+ for multi-part Golden Gate or seamless assembly into vector; 1-element array routes to single-insert cloning).'
     mutationSpec:
       type: object
       description: 'Site-directed mutagenesis specification ({ aaMutation: "K42A", cdsStart, cdsEnd, strand } or { position, length, replacement }).'

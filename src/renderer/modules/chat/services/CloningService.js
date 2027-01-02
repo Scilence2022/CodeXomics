@@ -118,6 +118,7 @@ class CloningService {
           : null);
     const insertRef =
       params.insert ||
+      (Array.isArray(params.parts) && params.parts.length === 1 ? params.parts[0] : null) ||
       (params.insertFilePath && Array.isArray(params.insertGeneNames) && params.insertGeneNames.length
         ? { filePath: params.insertFilePath, geneNames: params.insertGeneNames }
         : params.insertFilePath && params.insertGeneName
@@ -554,6 +555,13 @@ class CloningService {
     let templateSourceFilePath = null;
 
     // Resolve template / vector context cleanly from constructId, chromosome, filePath, or direct sequence
+    // Note: for operation === 'pcr', top-level params.topology describes the linear amplicon output rather
+    // than overriding a circular plasmid template (required for circular inverse PCR simulation).
+    const explicitTemplateTopology =
+      (params.template && typeof params.template === 'object' && params.template.topology) ||
+      (params.vector && typeof params.vector === 'object' && params.vector.topology) ||
+      (inputs.circular === true ? 'circular' : null) ||
+      null;
     if (params.template || params.vector || params.chromosome || params.constructId || params.templateFilePath) {
       const ref =
         params.template ||
@@ -566,7 +574,10 @@ class CloningService {
       ctx = {
         ...ctx,
         sequence: resolved.sequence,
-        topology: params.topology || resolved.topology,
+        topology:
+          operation === 'pcr'
+            ? explicitTemplateTopology || resolved.topology
+            : explicitTemplateTopology || params.topology || resolved.topology,
         chromosome: resolved.name,
         features: resolved.features,
       };
@@ -577,7 +588,10 @@ class CloningService {
       ctx = {
         ...ctx,
         sequence: resolved.sequence,
-        topology: params.topology || resolved.topology,
+        topology:
+          operation === 'pcr'
+            ? explicitTemplateTopology || resolved.topology
+            : explicitTemplateTopology || params.topology || resolved.topology,
         chromosome: resolved.name,
         features: resolved.features,
       };
@@ -1245,7 +1259,7 @@ class CloningService {
       };
     }
 
-    // Mode B: Closed-loop Multi-Part Assembly (2..8 parts into vector)
+    // Mode B: Closed-loop Multi-Part Assembly (arbitrary 2+ parts into vector)
     if (Array.isArray(params.parts) && params.parts.length >= 2) {
       let sharedPcrTemplate = null;
       if (params.pcrTemplate) {
@@ -1403,6 +1417,14 @@ class CloningService {
             ...(Array.isArray(multi.candidateComparison) ? { candidateComparison: multi.candidateComparison } : {}),
             ...(multi.protocolCompatibilityWarnings ? { protocolCompatibilityWarnings: multi.protocolCompatibilityWarnings } : {}),
             parts: partRecords,
+            junctions: multi.construct.junctions,
+            overhangs: multi.construct.overhangs,
+            fidelityScore: multi.construct.fidelityScore,
+            residualSiteCount: multi.construct.residualSiteCount,
+            internalSites: multi.construct.internalSites,
+            palindromicOverhangs: multi.construct.palindromicOverhangs,
+            duplicateOverhangs: multi.construct.duplicateOverhangs,
+            enzyme: multi.construct.enzyme,
             enzymes: multi.method === 'golden_gate' ? [multi.ggEnzyme || params.ggEnzyme || 'BsaI'] : [],
             initialMethod: multi.initialMethod,
             strategyEscalated: multi.strategyEscalated,
@@ -1484,9 +1506,10 @@ class CloningService {
       };
     }
 
-    // Mode C: Standard Single-Insert Closed-Loop Cloning
+    // Mode C: Standard Single-Insert Closed-Loop Cloning (also handles single-element parts[])
     const insertRef =
       params.insert ||
+      (Array.isArray(params.parts) && params.parts.length === 1 ? params.parts[0] : null) ||
       (params.insertFilePath && Array.isArray(params.insertGeneNames) && params.insertGeneNames.length
         ? { filePath: params.insertFilePath, geneNames: params.insertGeneNames }
         : params.insertFilePath && params.insertGeneName
@@ -1668,6 +1691,17 @@ class CloningService {
           partCount: 1,
           insertLengthBp: insert.sequence.length,
           ampliconLengthBp: loopResult.pcrAmplicon?.length || insert.sequence.length,
+          junctions: loopResult.construct.junctions,
+          overhangs: loopResult.construct.overhangs,
+          fidelityScore: loopResult.construct.fidelityScore,
+          residualSiteCount: loopResult.construct.residualSiteCount,
+          ligationKind: loopResult.construct.ligationKind,
+          nonDirectional: loopResult.construct.nonDirectional,
+          vectorSelfLigationRisk: loopResult.construct.vectorSelfLigationRisk,
+          internalSites: loopResult.construct.internalSites,
+          palindromicOverhangs: loopResult.construct.palindromicOverhangs,
+          duplicateOverhangs: loopResult.construct.duplicateOverhangs,
+          enzyme: loopResult.construct.enzyme,
           enzymes:
             loopResult.enzymes?.length
               ? loopResult.enzymes

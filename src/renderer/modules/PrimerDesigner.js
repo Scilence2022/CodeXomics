@@ -2587,8 +2587,14 @@ class PrimerDesigner {
       return cands.sort((a, b) => a.penalty - b.penalty);
     };
 
-    const fwdCands = buildEndCandidates(true, fwdTail);
-    const revCands = buildEndCandidates(false, revTail);
+    const rawFwdCands = buildEndCandidates(true, fwdTail);
+    const rawRevCands = buildEndCandidates(false, revTail);
+    const endCap =
+      hasNum(options.maxEndCandidates) && Number(options.maxEndCandidates) > 0
+        ? Math.floor(Number(options.maxEndCandidates))
+        : null;
+    const fwdCands = endCap ? rawFwdCands.slice(0, endCap) : rawFwdCands;
+    const revCands = endCap ? rawRevCands.slice(0, endCap) : rawRevCands;
     const warnTmDiffLimit =
       hasNum(options.maxTmDiffC) && Number(options.maxTmDiffC) > 0 ? Number(options.maxTmDiffC) : 3.0;
     const failTmDiffLimit = Math.max(warnTmDiffLimit + 2, 6.0);

@@ -58,7 +58,7 @@ parameters:
         oneOf:
           - type: string
           - type: object
-      description: 'Optional array of 2..8 ordered insert SequenceRefs for multi-part assembly planning (e.g., [{ filePath, geneName: "thrA" }, { filePath, geneName: "lysC" }]).'
+      description: 'Optional array of 1+ ordered insert SequenceRefs for single- or multi-part assembly planning (e.g., [{ filePath, geneName: "thrA" }, { filePath, geneName: "dapA" }, { filePath, geneName: "lysC" }]).'
     vectorPreparation:
       type: string
       enum: ['auto', 'digest', 'pcr']
