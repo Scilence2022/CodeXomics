@@ -34,11 +34,12 @@ CodeXomics combines an interactive genome browser with executable AI analysis. L
 
 - Browse FASTA and GenBank genomes and circular plasmids, overlay annotations, variants, SAM/BAM alignments, WIG, BigWig, and BedGraph tracks and operons, and organize work in `.prj.GAI` projects with SQLite/FTS5 catalog history, provenance, and portable handoff bundles. [Supported inputs](docs/user-guides/GETTING_STARTED.md#load-data) · [Storage & Memory](docs/user-guides/STORAGE_AND_MEMORY.md)
 - Run BLAST, primer design, virtual restriction digest, gel simulation, protein structure lookup, and **Autonomous Molecular Cloning** (closed-loop design, 6-gate in-silico verification, auto-refinement, and full experimental design reports with gel SVG in workspace Markdown tabs) from unified Workspace Chat. [User Guide](docs/user-guides/USER_GUIDE.md) · [Molecular Cloning](docs/user-guides/MOLECULAR_CLONING.md)
-- Manage commercial wet-lab kits and lab presets in the **Protocol Manager** (29 built-in protocols across 6 categories plus custom lab copies), reference protocols and linked project files with `@` in Workspace Chat, and insert versioned protocol references in Project Manager. [Protocol Manager](docs/user-guides/PROTOCOL_MANAGER.md)
-- Queue sequence edits and export a separate GenBank file. Run Deep Gene Research to create evidence-backed annotation ChangeSets for curator review. [Sequence editing](docs/user-guides/USER_GUIDE.md#sequence-editing) · [Annotation review](docs/developer-guides/AUTONOMOUS_ANNOTATION.md)
+- Import PDF drafts for review and manage kits and lab presets in the **Protocol Manager** (29 built-in protocols across 6 categories plus custom lab copies), reference protocols and linked project files with `@` in Workspace Chat, and insert versioned protocol references in Project Manager. [Protocol Manager](docs/user-guides/PROTOCOL_MANAGER.md)
+- Edit a working copy immediately or queue steps for review and export to a separate GenBank file. Genome and plasmid views share editing mode within a tab. Run Deep Gene Research to create evidence-backed annotation ChangeSets for curator review. [Sequence editing](docs/user-guides/USER_GUIDE.md#sequence-editing) · [Annotation review](docs/developer-guides/AUTONOMOUS_ANNOTATION.md)
 - Choose a cloud or OpenAI-compatible local model with token streaming and thinking-level controls, separate persistent Memory from the Knowledge Base, run the in-app benchmark, script workflows via the `codexomics` CLI, or connect MCP services. Downloaded plugin JavaScript execution remains blocked. [CLI](docs/user-guides/CLI.md) · [MCP Server Guide](docs/user-guides/MCP_SERVER_GUIDE.md)
+- Use Skills Manager to inspect built-in workflows and author user skills. Keep project record reviews tied to a specific version and restore project-specific plugin versions. [Agent Skills](docs/developer-guides/AGENT_SKILLS.md) · [Plugin environments](docs/developer-guides/PLUGIN_DEVELOPMENT_GUIDE.md)
 
-The tool registry and agent runtime are implementation details that evolve with the release; see the [architecture guide](docs/architecture/CodeXomics_Multi_Agent_System_Technical_Specification.md) for current internals.
+For a map of the implementation and focused tests, see the [Developer Guide](docs/developer-guides/DEVELOPER_GUIDE.md).
 
 ## Screenshots
 
@@ -196,7 +197,7 @@ CodeXomics/
 │           ├── tracks/            # Shared renderer infrastructure
 │           └── benchmark-suites/  # AI benchmark suites
 ├── .agent/skills/                 # Built-in Agent Skills & experiment templates
-├── tools_registry/                # Dynamic YAML tool registry (274 schemas)
+├── tools_registry/                # Tool schemas and generated inventories
 ├── packages/marketplace-server/   # Plugin marketplace server
 ├── docs/                          # MkDocs / GitHub Pages source
 ├── test/                          # Vitest unit and integration tests
@@ -208,9 +209,9 @@ CodeXomics/
 
 ## Tool Registry
 
-The dynamic registry lives at the repository root in `tools_registry/`. Each tool has its own YAML schema with parameters, keywords, usage examples, and relationships. The registry manager retrieves relevant tools per query instead of injecting every capability into every prompt.
+`ToolRegistryService` reads the [YAML categories](tools_registry/tool_categories.yaml) in the main process. `DynamicToolsSnapshotAdapter` selects tools for each ChatBox turn. The [generated inventory](tools_registry/generated/tool-surfaces.json) lists exact names and counts for the CLI, MCP and ChatBox-only tools. Scoped MCP credentials can narrow the list further.
 
-The [category definitions](tools_registry/tool_categories.yaml) describe how schemas are grouped. See [Agents.md](Agents.md#2-adding-or-changing-tools) for the current inventory and the checklist for keeping ChatBox and MCP tool contracts in sync.
+Follow the [registration checklist](Agents.md#2-adding-or-changing-tools) and run `npm run tool-registry:generate` followed by `npm run tool-registry:validate` when changing tools.
 
 ## Documentation
 

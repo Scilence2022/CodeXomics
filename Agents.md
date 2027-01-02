@@ -89,6 +89,10 @@ Skills are multi-step workflow documents, not tools. See `docs/developer-guides/
   experiment IDs/titles first and loads an individual record plus inherited protocol references on
   demand via `experiment_id`.
 
+The Skills Manager workspace tab (`src/skills-manager.html`, `SkillsManagerUI`) supports authoring,
+validation, import and export. Keep built-ins read-only and fork edits into the user directory.
+Check both the workbench and `SkillsSettingsManager` when changing inventory or enablement.
+
 ## 4b. Protocol Registry And Workspace Reference Rules
 
 Structured wet-lab protocols live in `src/data/protocols/<category>/*.yaml` (29 built-in commercial kit
@@ -105,10 +109,27 @@ and enzyme definitions across 6 categories) and `<userData>/protocols/` (user cu
 - Project Manager versioned protocol references (`ProjectProtocolReferences`, `ProjectXMLHandler`)
   record explicit protocol ID, version, and source (`builtin` / `user`) without copying protocol bodies
   into `.prj.GAI` manifests.
+- Treat PDF recognition in `src/shared/protocol-pdf-parser.js` as a draft. Preserve the review and
+  validation step before saving a user copy. Resolve message references before project references
+  and lab defaults. A turn-scoped choice must expire with the turn.
+
+## 4c. Project Records and Handoff
+
+- Keep the active project and expected record version bound through save. Reject stale edits and
+  retain drafts on failure. A review applies only to its record version. Preserve dispute and
+  withdrawal history when rendering or exporting evidence.
+- `ReportEvidence.reference()` derives a lookup key from project ID, record ID and version. Never
+  substitute a matching title or treat the key as proof of content integrity or human approval.
+- Use `ReportEvidence.reviewedChecks()` when displaying archived reports. A six-gate pass with
+  missing metrics must render as unevaluated. Preserve the original archive and the separate
+  four-check format.
+- Respect `project-storage-route.js` and the existing catalog migration path. Test fresh and
+  existing profiles separately. Copies and restores need independent manifests. Verify handoff
+  bundles before import and keep imported project identity separate from the source.
 
 ## 5. Tool Execution Policy Rules
 
-- Policies are hardcoded inside `LLMContextService.shouldAllowToolExecution()`. Do not introduce YAML/JSON policy config or UI toggles unless explicitly requested.
+- `LLMContextService.shouldAllowToolExecution()` delegates to `ToolExecutionPolicy`. Define categories in `ToolCapabilityPolicy`. Keep repeat decisions separate from user approval in `ToolCallReview` and caller restrictions in `ToolExecutionService`.
 - Add new tools to an explicit policy category. Unknown tools fall through to the default same-parameters block.
 - Primer tools (`design_primers`, `calculate_primer_properties`, `find_primer_binding_sites`, `save_primer`, `list_primers`, `delete_primers`) belong in a `primer_design` policy category with parameter-sensitive behavior. The old `*_primer_annotation` names remain as back-compat aliases via `ToolExecutionService.legacyAliases`.
 - Benchmark tools belong in a system/utility policy path and should not be routed through agents.
@@ -120,6 +141,8 @@ and enzyme definitions across 6 categories) and `<userData>/protocols/` (user cu
   The only request override is `disableFallback`. Keep expected calls confined to scoring
   and preserve the recorded mode when reading historical reports.
 - When debugging `Policy blocked: <tool_name>`, check the explicit policy and the prior successful calls with identical parameters in the structured execution ledger.
+- Keep outcome scoring separate from strict trace matching. Call-only benchmarks record even a
+  wrong selection without dispatching it. Keep multi-turn workspace fixtures isolated.
 
 ## 5a. Tool Result Protocol Rules
 
@@ -179,8 +202,8 @@ and enzyme definitions across 6 categories) and `<userData>/protocols/` (user cu
 
 ## 5d. Mid-Turn Tool Retrieval Rules
 
-- Tool selection runs once per turn, before round 1. `expandAdvertisedToolsForRejectedCalls()` is
-  the only sanctioned way to widen it afterwards, and it fires only when a call was rejected with
+- Initial retrieval runs before round 1. For rejected names, use
+  `expandAdvertisedToolsForRejectedCalls()` only when a call was rejected with
   `UNADVERTISED_TOOL_REASON` — that constant is shared by the producer (`analyzeLLMResponse`) and
   the consumer; do not restate the string.
 - Expansion appends to `currentNativeTools` and `lastSystemPromptMetadata.selectedTools`; it never
@@ -188,6 +211,9 @@ and enzyme definitions across 6 categories) and `<userData>/protocols/` (user cu
   provider prompt caching — that is why it is on demand rather than per round.
 - A turn may expand at most `MAX_TOOL_EXPANSIONS_PER_TURN` (3) times. A rejected name that the
   registry does not know is left alone, so the existing unavailable-tool handling still applies.
+- A change to the turn’s genome scope has its own refresh path. Adopt newly opened tabs and
+  refresh deferred tools and `windowId` schemas after successful adoption. Preserve rejection
+  limits for ordinary calls.
 
 ## 5e. Provider Request Rules
 
@@ -255,6 +281,25 @@ names, and drops the fields the verification chain keys on.
 - `updates` always produces `addQualifier`, which merges rather than overwrites. A replacement
   needs an explicit `replaceQualifier` operation, and replacing a non-placeholder product sets
   `requiresHumanReview`.
+
+## 5h. Workspace Turns, Evidence and Recovery
+
+- `ChatTurnRunner` owns round state. Keep binding, cancellation and receipt finalization in
+  `ChatManager`. Pin the visible document separately from its owner. Tab metadata alone grants
+  no document content access. Keep local search offline and reject stale search references.
+- Validate a batch against the pinned targets before dispatch. If a required target is missing or
+  outside scope, withhold the other calls. Never infer a genome from a document or earlier result.
+- `ipc-workspace-chat.js` owns the turn’s load IDs. After a committed in-turn load, including a
+  construct opening that populates a blank tab, sync returned `workspaceState` only for the same
+  `turnId`. A file picker opening is insufficient. Keep external changes detectable and invalidate
+  stale empty-tab receipts. Cover both paths in `mid-turn-scope-and-recovery.test.js`.
+- Use `TurnRequirements` and `DesignTaskEvidence` to verify each requested effect. Preserve partial
+  failures, diagnostic codes and effective arguments in their intended records. Keep private
+  arguments, paths and raw exceptions out of `RuntimeReceipt`. Progress alone proves no delivery.
+- Route retries through `TurnRecovery.canAutomaticallyRetryToolFailures()`. Never replay uncertain
+  writes to recover a missing answer. Respect text-only instructions and outstanding approvals.
+  `design_auto` uses the scoped allowlists in `src/shared/tool-side-effects.js`. Keep deletions,
+  source edits and human sign-off outside that exemption.
 
 ## 6. Multi-Agent Routing Rules
 
@@ -338,18 +383,30 @@ Model pickers:
 - The catalog adds the provider default and the global default when the list lacks them, which is how a model entered through "Other (specify below)" reaches the pickers.
 - Saving provider configuration dispatches `llmConfigurationChanged`; ChatBox settings saves dispatch `chatbox-settingsChanged`. The composer controls listen to both.
 
+## 8a. Plugin Environments
+
+- Resolve plugin identities against the active project environment. A dotted name alone cannot
+  establish a callable handler. Recheck eligibility at dispatch.
+- Verify all locks before replacing a project binding in `plugin-project-environments.js`.
+  Preserve the working environment on failure. Keep declarative `PluginUiThemes` and
+  `PluginTrackPresets` data-only and downloaded JavaScript blocked.
+
 ## 9. UI, Styling, And Theme Rules
 
 - Use vanilla CSS in `src/renderer/css/`. Do not add TailwindCSS, Bootstrap, or atomic CSS frameworks unless explicitly requested.
 - Respect existing CSS variables, DOM structures, and theme files.
 - UI style presets are managed by `ThemeManager.js`, `src/renderer/index.html`, and `src/renderer/css/themes/<preset>.css`.
-- Current preset CSS files include `professional.css`, `minimal.css`, `pastel.css`, `elegant.css`, and `midnight.css`.
-- When adding a preset, define variables in `ThemeManager.js`, create the theme CSS, add the preset card and stylesheet link in `index.html`, and update `ThemeManager.applyStyle()`.
+- Use `ThemeManager.stylePresets` for built-in IDs, `switchStyle()` for scheme transitions and
+  `setAppearance()` for appearance changes. Register new built-ins in the manager and the
+  Appearance UI, including the stylesheet link where needed. Preserve plugin presets.
+- Scope macOS Dark overrides to their preset. Keep Data Canvas independent of window chrome.
+  Check Auto, Light and Dark on genome, plasmid and sequence surfaces and after switching schemes.
 - Keep `GeneralSettingsManager.applySettings()` ordering and accent-color safeguards intact so non-default presets win over accent color overrides.
 
 ## 9a. Settings Window Rules
 
-Every preference panel lives in the Settings window (`modules/SettingsCenter.js`,
+Settings opens as a detachable workspace document managed by `workspace-host-manager.js`.
+Route requests to the owning workspace. Preference panels use the Settings window (`modules/SettingsCenter.js`,
 `#settingsCenterModal`, `css/settings-center.css`).
 
 - The window adopts existing settings modals at startup: they move into a host and keep their
@@ -382,12 +439,15 @@ Every preference panel lives in the Settings window (`modules/SettingsCenter.js`
 
 - Any navigation, zoom, or drag code that updates view titles must call `updateCurrentViewPosition()` with an options object.
 - Never call `updateCurrentViewPosition()` without `{ source: '...' }`.
-- Only `GenomeNavigationBar.js` ruler interactions should use `{ source: 'ruler' }`.
-- Position-focused navigation can use `'ruler'`; exploration-focused zoom, drag, and navigation should preserve the current mode.
+- New views inherit display, filters, track visibility and layout. Copy mutable state so later changes stay local to each view. Invalidate restored search hits when the sequence revision changes.
+- Reserve `{ source: 'ruler' }` for ruler interactions in `GenomeNavigationBar.js`. Preserve the current title mode during zoom, drag and exploratory navigation.
 
 ## 11. Sequence Editing Vs. Task Checklist Rules
 
-- Sequence editing actions are genome mutation operations managed by `ActionManager` and executed through `execute_actions`.
+- Keep one `SequenceEditingCoordinator` per genome browser. Browse, Immediate and Queue share
+  toolbar and panel state across views. Bind undo and redo to the current load. Immediate edits
+  suspend pending steps. Require replay equivalence before converting a working copy to a queue.
+- ChatBox and external edits use `ActionManager` and `execute_actions`. Keep pending steps bound to the source version.
 - Task checklist items are AI progress-tracking items managed by `TaskService`.
 - Do not call `execute_actions` to run checklist items.
 - Do not call task-management tools to mutate sequence data.
