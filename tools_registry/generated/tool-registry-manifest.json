@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-02T02:57:46.030Z",
-  "registryHash": "de0461ead15fafe7eebaf4b39012c92b908e09f7d2b2966b8f1fbd1c0aceefdf",
+  "generatedAt": "2027-01-02T04:49:30.275Z",
+  "registryHash": "8251a3e94ad1b6642ef54c00d26a088f7d0ec897905326fd00e25f39667635e5",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -6056,7 +6056,7 @@
           "executeSavePrimers": {
             "type": "boolean",
             "default": true,
-            "description": "Automatically save optimized PCR primers to the source genome Primers track when loaded."
+            "description": "Automatically save designed cloning or PCR primers to the construct/source Primers track or primer library."
           },
           "executeExportReport": {
             "type": "boolean",
@@ -41317,7 +41317,7 @@
           "executeSavePrimers": {
             "type": "boolean",
             "default": true,
-            "description": "Automatically save optimized PCR primers to the source genome Primers track when loaded."
+            "description": "Automatically save designed cloning or PCR primers to the construct/source Primers track or primer library."
           },
           "executeExportReport": {
             "type": "boolean",

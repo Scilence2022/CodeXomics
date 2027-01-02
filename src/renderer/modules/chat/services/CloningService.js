@@ -2001,6 +2001,7 @@ class CloningService {
     const openPlasmidView = params.openPlasmidView !== false;
     const openSourceFiles = params.openSourceFiles !== false;
     const useNewTab = params.newTab !== false;
+    const savePrimers = params.savePrimers !== false;
     const openedSourceTabs = [];
 
     // Collect any source genome/plasmid files (e.g., ECOLI.gbk + PBR322.gb) that the user expects to see open
@@ -2041,8 +2042,9 @@ class CloningService {
         if (openPaths.has(filePath)) continue;
         const shouldOpenPlasmid = openPlasmidView && vectorIsCircularPlasmid && filePath === vectorFilePath;
         try {
-          if (activeTabIsBlank && typeof this.chatManager.services?.fileOperations?.loadGenomeFile === 'function') {
-            const loaded = await this.chatManager.services.fileOperations.loadGenomeFile({ filePath });
+          const fileSvc = this.chatManager.services?.file || this.chatManager.services?.fileOperations;
+          if (activeTabIsBlank && this.app?.fileManager && typeof fileSvc?.loadGenomeFile === 'function') {
+            const loaded = await fileSvc.loadGenomeFile({ filePath });
             if (loaded?.success) {
               activeTabIsBlank = false;
               openPaths.add(filePath);
@@ -2122,20 +2124,25 @@ class CloningService {
             }
 
             let savedPrimerCount = 0;
+            const savedPrimers = [];
             if (
+              savePrimers &&
               record.primers?.length &&
               typeof this.chatManager.executeToolViaWorkspaceGateway === 'function'
             ) {
               const { CloningOperations } = this._getModules();
               const recSeq = String(record.sequence || '').toUpperCase();
-              const recChr = constructTab.chromosome || record.name;
+              const doubledSeq = record.topology === 'circular' ? recSeq + recSeq : recSeq;
+              const gbkLocus = (record.name || 'product').replace(/\s+/g, '_').slice(0, 16);
+              const recChr = constructTab.chromosome || gbkLocus;
               for (const p of record.primers) {
                 if (!p?.sequence) continue;
+                const requestedName = p.name || `${record.name}_${p.role || 'primer'}`;
                 try {
                   const fullSeq = String(p.sequence).toUpperCase().replace(/[^ACGTN]/g, '');
                   const tailLen = String(p.fivePrimeTail || '').replace(/[^ACGTN]/gi, '').length;
                   const coreSeq = tailLen > 0 && tailLen < fullSeq.length ? fullSeq.slice(tailLen) : fullSeq;
-                  const isRev = String(p.role || '').toLowerCase().includes('rev');
+                  const isRev = /rev|bottom/i.test(String(p.role || ''));
                   let start = 1;
                   let end = Math.min(recSeq.length, fullSeq.length || 1);
                   let strand = isRev ? -1 : 1;
@@ -2150,20 +2157,28 @@ class CloningService {
                       strand = 1;
                     }
                   } else if (coreSeq) {
-                    const fwdIdx = recSeq.indexOf(coreSeq);
+                    let fwdIdx = recSeq.indexOf(coreSeq);
+                    if (fwdIdx < 0 && record.topology === 'circular') {
+                      const wrapped = doubledSeq.indexOf(coreSeq);
+                      if (wrapped >= 0 && wrapped < recSeq.length) fwdIdx = wrapped;
+                    }
                     const rcCore = CloningOperations?.reverseComplement?.(coreSeq) || '';
-                    const revIdx = rcCore ? recSeq.indexOf(rcCore) : -1;
+                    let revIdx = rcCore ? recSeq.indexOf(rcCore) : -1;
+                    if (revIdx < 0 && rcCore && record.topology === 'circular') {
+                      const wrapped = doubledSeq.indexOf(rcCore);
+                      if (wrapped >= 0 && wrapped < recSeq.length) revIdx = wrapped;
+                    }
                     if (!isRev && fwdIdx >= 0) {
                       start = fwdIdx + 1;
-                      end = fwdIdx + coreSeq.length;
+                      end = Math.min(recSeq.length, fwdIdx + coreSeq.length);
                       strand = 1;
                     } else if (revIdx >= 0) {
                       start = revIdx + 1;
-                      end = revIdx + rcCore.length;
+                      end = Math.min(recSeq.length, revIdx + rcCore.length);
                       strand = -1;
                     } else if (fwdIdx >= 0) {
                       start = fwdIdx + 1;
-                      end = fwdIdx + coreSeq.length;
+                      end = Math.min(recSeq.length, fwdIdx + coreSeq.length);
                       strand = 1;
                     }
                   }
@@ -2173,7 +2188,7 @@ class CloningService {
                     start,
                     end,
                     strand,
-                    name: p.name || `${record.name}_${p.role || 'primer'}`,
+                    name: requestedName,
                     sequence: p.sequence,
                     fivePrimeTail: p.fivePrimeTail || '',
                     tm: p.tm,
@@ -2182,9 +2197,43 @@ class CloningService {
                     description: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
                     onNameConflict: 'rename',
                   });
-                  if ((pr?.result ?? pr)?.success !== false) savedPrimerCount++;
-                } catch {
-                  /* Non-fatal if primer annotation cannot be attached remotely. */
+                  const unwrapped = pr?.result ?? pr;
+                  const inner =
+                    unwrapped?.result && typeof unwrapped.result === 'object' ? unwrapped.result : unwrapped;
+                  if (inner?.success !== false) {
+                    savedPrimerCount++;
+                    savedPrimers.push({
+                      name: inner?.savedName || inner?.primer?.name || requestedName,
+                      requestedName,
+                      role: p.role || 'primer',
+                      success: true,
+                      target: 'construct_tab',
+                      windowId: constructTab.windowId,
+                      chromosome: recChr,
+                    });
+                  } else {
+                    savedPrimers.push({
+                      name: requestedName,
+                      requestedName,
+                      role: p.role || 'primer',
+                      success: false,
+                      target: 'construct_tab',
+                      windowId: constructTab.windowId,
+                      chromosome: recChr,
+                      error: inner?.error || 'Failed to save primer',
+                    });
+                  }
+                } catch (err) {
+                  savedPrimers.push({
+                    name: requestedName,
+                    requestedName,
+                    role: p.role || 'primer',
+                    success: false,
+                    target: 'construct_tab',
+                    windowId: constructTab.windowId,
+                    chromosome: recChr,
+                    error: err?.message || String(err),
+                  });
                 }
               }
             }
@@ -2203,9 +2252,11 @@ class CloningService {
               filePath: constructFilePath,
               windowId: constructTab.windowId,
               genomeName: constructTab.genomeName || null,
+              chromosome: constructTab.chromosome || (record.name || 'product').replace(/\s+/g, '_').slice(0, 16),
               topology: record.topology,
               length: record.length,
               savedPrimerCount,
+              savedPrimers,
               plasmidViewOpened,
               openedSourceTabs,
             };
@@ -2221,6 +2272,7 @@ class CloningService {
     }
     const inTab = await this.store.openInBrowser(params.constructId, this.app, {
       openPlasmidView,
+      savePrimers,
     });
     return {
       ...inTab,

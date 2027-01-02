@@ -591,3 +591,21 @@ describe('real request loop observation (neutral scripted provider)', () => {
     expect(cm.getRuntimeReceipt()).toBeNull();
   });
 });
+
+it('limits incomplete categories to identified failed tools with structured codes', () => {
+  const tool = 'run_experiment_design_workflow';
+  const failed = { tool, status: 'failed', errorCode: 'DELIVERY_INCOMPLETE', error: 'private-marker' };
+  const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
+  receipt.ledger([
+    failed,
+    { ...failed, errorCode: 'VERIFICATION_INCOMPLETE' },
+    { ...failed, tool: 'neutral_tool' },
+    { ...failed, errorCode: undefined, error: 'DELIVERY_INCOMPLETE' },
+    { ...failed, status: 'success' },
+  ], { dynamicTools: { toolsByName: new Map([[tool, {}], ['neutral_tool', {}]]) } });
+  const { records } = receipt.snapshot();
+  expect(records.map(record => record.errorCategory)).toEqual([
+    'delivery_incomplete', 'verification_incomplete', 'unknown', 'unknown', null,
+  ]);
+  expect(JSON.stringify(records)).not.toContain('private-marker');
+});

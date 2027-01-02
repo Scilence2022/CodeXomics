@@ -170,6 +170,8 @@
     "Suppressed candidates and blocked execution records are separate observations; counts may differ.": "被抑制的候选调用与已记录的阻止执行是不同的观测，数量可能不同。",
     "The application reported withholding proposed calls. This does not establish that earlier calls did not run.": "应用报告拦截了拟议调用，但不能据此判断先前调用未执行。",
     "Tool not authorized to load files": "该工具未获文件加载授权",
+    "Delivery evidence incomplete": "交付证据不完整",
+    "Verification incomplete": "验证未完成",
     "Genome name mismatch": "基因组名称不匹配",
     "Unsupported document format": "不支持的文档格式",
     "Not requested": "未请求",

@@ -140,6 +140,7 @@ class ChatWindowCommands {
         action: result.action || 'loaded',
         filePath: result.filePath,
         genomeName: result.genomeName,
+        ...(result.chromosome ? { chromosome: result.chromosome } : {}),
         message: result.message,
       };
     } catch (error) {

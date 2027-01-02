@@ -31,7 +31,12 @@ class ChatDebugReport {
       .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[redacted]@')
       .replace(/([?&](?:api[_-]?key|token|access_token|key|signature|password|secret|code)=)[^\s&#]+/gi, '$1[redacted]')
       .replace(/"(?:\/Users\/|\/home\/|\/private\/var\/|\/tmp\/|[A-Za-z]:\\)[^"\r\n]*"/g, '"[redacted local path]"')
-      .replace(/(?:\/Users\/|\/home\/|\/private\/var\/|\/tmp\/|[A-Za-z]:\\)[^\s"'<>]+/g, '[redacted local path]');
+      // Spaces are valid inside unquoted paths. Mask through the clause boundary
+      // so a directory such as "My Projects/private" cannot leak its suffix.
+      .replace(
+        /(?:\/Users\/|\/home\/|\/private\/var\/|\/tmp\/|[A-Za-z]:\\)[^\r\n"'<>\x60]*?(?=\s+https?:\/\/|[,;.!?](?:\s|$)|[，。；！？\r\n"'<>\x60]|$)/g,
+        '[redacted local path]'
+      );
   }
 
   static visibleText(root, { expand = false } = {}) {
@@ -255,6 +260,8 @@ class ChatDebugReport {
       'invalid_project_input',
       'file_load_not_authorized',
       'unsupported_document_format',
+      'delivery_incomplete',
+      'verification_incomplete',
       'genome_mismatch',
       'scope_target_missing',
       'context_consistency_failed',
