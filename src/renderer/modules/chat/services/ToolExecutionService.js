@@ -205,11 +205,25 @@ class ToolExecutionService {
       if (options.executionContext && typeof options.executionContext === 'object') {
         const context = { ...options.executionContext };
         if (options.signal) Object.defineProperty(context, 'signal', { value: options.signal });
+        if (typeof options.onProgress === 'function') Object.defineProperty(context, 'onProgress', { value: options.onProgress });
         parameters.__executionContext = Object.freeze(context);
       }
-      if (!parameters.__executionContext && options.signal &&
-          ['download_internet_file', 'utility_download_internet_file'].includes(toolName)) {
-        Object.defineProperty(parameters, '__executionContext', { value: { source: 'chatbox', signal: options.signal } });
+      if (
+        !parameters.__executionContext &&
+        (options.signal || typeof options.onProgress === 'function') &&
+        [
+          'download_internet_file',
+          'utility_download_internet_file',
+          'run_experiment_design_workflow',
+          'design_and_verify_cloning',
+          'optimize_pcr_primers',
+          'optimize_diagnostic_digest',
+        ].includes(toolName)
+      ) {
+        const ctxObj = { source: 'chatbox' };
+        if (options.signal) ctxObj.signal = options.signal;
+        if (typeof options.onProgress === 'function') ctxObj.onProgress = options.onProgress;
+        Object.defineProperty(parameters, '__executionContext', { value: Object.freeze(ctxObj) });
       }
       if (toolName === 'kb_archive' && options.reviewedAt && !parameters.__executionContext) {
         Object.defineProperty(parameters, '__executionContext', { value: { reviewedAt: options.reviewedAt } });

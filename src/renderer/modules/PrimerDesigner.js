@@ -2489,23 +2489,44 @@ class PrimerDesigner {
     const maxAnnealLen = Number.isFinite(options.maxPrimerLength) ? Math.floor(options.maxPrimerLength) : 28;
     const topN = Number.isFinite(options.topN) ? Math.max(1, Math.min(20, Math.floor(options.topN))) : 5;
     const excludePairs = new Set(Array.isArray(options.excludePairKeys) ? options.excludePairKeys : []);
-    const protectiveBases = options.protectiveBases || 'GCTAGC'.slice(0, options.clampLength || 4); // neutral 4-bp 5' clamp
+    const hasNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+    const clampLen = hasNum(options.clampLength) ? Math.max(0, Math.min(12, Math.floor(Number(options.clampLength)))) : null;
+    const neutralClampPool = 'GCATGCATAGTC';
+    const protectiveBases = options.protectiveBases || neutralClampPool.slice(0, clampLen ?? 4);
 
     let fwdTail = this._cleanSequence(options.forwardTail || '');
     let revTail = this._cleanSequence(options.reverseTail || '');
     const framePad5p = this._cleanSequence(options.framePad5p || '');
     const framePad3p = this._cleanSequence(options.framePad3p || '');
 
+    const resolveClamp = (explicitClamp, fallbackLen = 4) => {
+      if (typeof explicitClamp === 'string' && explicitClamp.trim()) {
+        return this._cleanSequence(explicitClamp);
+      }
+      const len = clampLen !== null ? clampLen : fallbackLen;
+      return neutralClampPool.slice(0, Math.max(0, Math.min(12, len)));
+    };
+
     if (method === 'restriction' && !fwdTail && !revTail) {
-      const clamp = this._cleanSequence(options.clampBases || 'GCAT');
       const leftRec = this._cleanSequence(options.leftRecognition || '');
       const rightRec = this._cleanSequence(options.rightRecognition || '');
-      if (leftRec) fwdTail = clamp + leftRec + framePad5p;
-      if (rightRec) revTail = clamp + this.reverseComplement(rightRec) + framePad3p;
+      const leftClampLen = hasNum(options.leftClampLength) ? Number(options.leftClampLength) : clampLen ?? 4;
+      const rightClampLen = hasNum(options.rightClampLength) ? Number(options.rightClampLength) : clampLen ?? 4;
+      const leftClamp = resolveClamp(options.clampBases, leftClampLen);
+      const rightClamp = resolveClamp(options.clampBases, rightClampLen);
+      if (leftRec) fwdTail = leftClamp + leftRec + framePad5p;
+      if (rightRec) revTail = rightClamp + this.reverseComplement(rightRec) + framePad3p;
     } else if (method === 'golden_gate' && !fwdTail && !revTail) {
-      const clamp = this._cleanSequence(options.clampBases || 'GCAT');
+      const clamp = resolveClamp(options.clampBases, clampLen ?? 4);
       const rec = this._cleanSequence(options.typeIIsRecognition || 'GGTCTC');
-      const spacer = this._cleanSequence(options.spacer || 'A');
+      const spacerLen = hasNum(options.spacerLength) ? Math.max(0, Math.floor(Number(options.spacerLength))) : null;
+      const spacerPool = 'ACGTACGT';
+      const spacer =
+        typeof options.spacer === 'string' && options.spacer.length > 0
+          ? this._cleanSequence(options.spacer)
+          : spacerLen !== null
+            ? spacerPool.slice(0, spacerLen)
+            : 'A';
       const leftOh = this._cleanSequence(options.leftOverhang || 'GGAG');
       const rightOh = this._cleanSequence(options.rightOverhang || 'CGCT');
       fwdTail = clamp + rec + spacer + leftOh + framePad5p;
@@ -2598,6 +2619,175 @@ class PrimerDesigner {
       best: pairs[0] || null,
       candidates: pairs.slice(0, topN),
       protectiveBasesUsed: protectiveBases,
+    };
+  }
+
+  /**
+   * Design site-directed mutagenesis (SDM) primer pairs supporting both:
+   *  - 'back_to_back' (Q5 SDM / Mut Express II: 5'-tail mutation + 18-28 nt annealing)
+   *  - 'complementary_overlapping' (QuikChange Lightning: 25-45 nt complementary primers
+   *    centered on the mutation with >=10 nt flanking match on both sides)
+   */
+  static designMutagenesisPrimers(templateSequence, {
+    position,
+    length = 1,
+    replacement = '',
+    primerStyle = 'back_to_back',
+    targetTm = null,
+    minAnnealingLength = null,
+    maxAnnealingLength = null,
+    conditions = null,
+    topN = 12,
+  } = {}) {
+    const seq = this._cleanSequence(templateSequence);
+    const n = seq.length;
+    if (n < 60) throw new Error('Circular template must be at least 60 bp for mutagenesis primer design.');
+    const pos0 = ((Math.floor(Number(position)) - 1) % n + n) % n;
+    const delLen = Math.max(0, Math.floor(Number(length) || 0));
+    const rep = this._cleanSequence(replacement || '');
+    const style = String(primerStyle || 'back_to_back').toLowerCase();
+    const resolvedConditions = this.resolveConditions(conditions || {});
+
+    const sliceCircular = (start0, end0) => {
+      const len = end0 - start0;
+      if (len <= 0) return '';
+      let out = '';
+      let p = ((start0 % n) + n) % n;
+      let rem = len;
+      while (rem > 0) {
+        const take = Math.min(rem, n - p);
+        out += seq.slice(p, p + take);
+        rem -= take;
+        p = 0;
+      }
+      return out;
+    };
+
+    const candidates = [];
+
+    const hasNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+    if (style === 'complementary_overlapping' || style === 'overlapping' || style === 'quikchange') {
+      const effTargetTm = hasNum(targetTm) ? Number(targetTm) : 78.0;
+      const minLen = hasNum(minAnnealingLength) ? Math.max(21, Math.floor(Number(minAnnealingLength))) : 25;
+      const maxLen = hasNum(maxAnnealingLength) ? Math.max(minLen, Math.floor(Number(maxAnnealingLength))) : 45;
+      const origSlice = sliceCircular(pos0, pos0 + delLen);
+      let mismatches = Math.abs(rep.length - delLen);
+      for (let i = 0; i < Math.min(rep.length, origSlice.length); i++) {
+        if (rep[i] !== origSlice[i]) mismatches += 1;
+      }
+
+      for (let leftFlankLen = 10; leftFlankLen <= 22; leftFlankLen++) {
+        for (let rightFlankLen = 10; rightFlankLen <= 22; rightFlankLen++) {
+          const totalLen = leftFlankLen + rep.length + rightFlankLen;
+          if (totalLen < minLen || totalLen > maxLen) continue;
+          const leftFlank = sliceCircular(pos0 - leftFlankLen, pos0);
+          const rightFlank = sliceCircular(pos0 + delLen, pos0 + delLen + rightFlankLen);
+          const fwdSeq = leftFlank + rep + rightFlank;
+          const revSeq = this.reverseComplement(fwdSeq);
+          const gcPct = Number((((fwdSeq.match(/[GC]/g) || []).length / fwdSeq.length) * 100).toFixed(1));
+          const mismatchPct = (mismatches / fwdSeq.length) * 100;
+          // Agilent QuikChange empirical formula: Tm = 81.5 + 0.41(%GC) - 675/N - %mismatch
+          const qcTm = Number((81.5 + 0.41 * gcPct - 675 / fwdSeq.length - mismatchPct).toFixed(2));
+          const nnTm = Number(this.calculateTm(fwdSeq, resolvedConditions).toFixed(2));
+          const hpF = this.calculateHairpin(fwdSeq, resolvedConditions);
+          const hpR = this.calculateHairpin(revSeq, resolvedConditions);
+          const symmetryPen = Math.abs(leftFlankLen - rightFlankLen) * 0.4;
+          const gcClampBonus = (/[GC]$/.test(fwdSeq) ? 0 : 1.5) + (/[GC]$/.test(revSeq) ? 0 : 1.5);
+          let pen =
+            Math.abs(qcTm - effTargetTm) +
+            (qcTm < 75 ? (75 - qcTm) * 1.5 : 0) +
+            symmetryPen +
+            gcClampBonus +
+            (gcPct < 40 ? (40 - gcPct) * 0.3 : gcPct > 65 ? (gcPct - 65) * 0.3 : 0);
+          if (hpF?.flagged) pen += hpF.involves3Prime ? 10 : 3;
+          if (hpR?.flagged) pen += hpR.involves3Prime ? 10 : 3;
+
+          candidates.push({
+            style: 'complementary_overlapping',
+            forward: {
+              sequence: fwdSeq,
+              annealingSequence: fwdSeq,
+              fivePrimeTail: '',
+              length: fwdSeq.length,
+              tm: qcTm,
+              nnTm,
+              gcContent: gcPct,
+            },
+            reverse: {
+              sequence: revSeq,
+              annealingSequence: revSeq,
+              fivePrimeTail: '',
+              length: revSeq.length,
+              tm: qcTm,
+              nnTm,
+              gcContent: gcPct,
+            },
+            tmDifference: 0,
+            recommendedTa: 60.0,
+            heteroDimer: null, // Intentionally fully complementary in QuikChange
+            designScore: Number(pen.toFixed(3)),
+          });
+        }
+      }
+    } else {
+      const effTargetTm = hasNum(targetTm) ? Number(targetTm) : 62.0;
+      const minLen = hasNum(minAnnealingLength) ? Math.max(15, Math.floor(Number(minAnnealingLength))) : 18;
+      const maxLen = hasNum(maxAnnealingLength) ? Math.max(minLen, Math.floor(Number(maxAnnealingLength))) : 28;
+
+      for (let fl = minLen; fl <= maxLen; fl++) {
+        const rightAnneal = sliceCircular(pos0 + delLen, pos0 + delLen + fl);
+        const fwdSeq = rep + rightAnneal;
+        const fwdTm = Number(this.calculateTm(rightAnneal, resolvedConditions).toFixed(2));
+        const fwdHp = this.calculateHairpin(fwdSeq, resolvedConditions);
+        const fwdGc = Number((((rightAnneal.match(/[GC]/g) || []).length / rightAnneal.length) * 100).toFixed(1));
+        for (let rl = minLen; rl <= maxLen; rl++) {
+          const leftAnnealTop = sliceCircular(pos0 - rl, pos0);
+          const revSeq = this.reverseComplement(leftAnnealTop);
+          const revTm = Number(this.calculateTm(revSeq, resolvedConditions).toFixed(2));
+          const revHp = this.calculateHairpin(revSeq, resolvedConditions);
+          const revGc = Number((((revSeq.match(/[GC]/g) || []).length / revSeq.length) * 100).toFixed(1));
+          const hetero = this.calculateDimer(fwdSeq, revSeq, resolvedConditions);
+          const tmDiff = Number(Math.abs(fwdTm - revTm).toFixed(2));
+          let pen =
+            Math.abs(fwdTm - effTargetTm) +
+            Math.abs(revTm - effTargetTm) +
+            tmDiff * 1.5 +
+            (hetero?.flagged ? (hetero.involves3Prime ? 15 : 5) : 0) +
+            (fwdHp?.flagged ? (fwdHp.involves3Prime ? 12 : 3) : 0) +
+            (revHp?.flagged ? (revHp.involves3Prime ? 12 : 3) : 0);
+
+          candidates.push({
+            style: 'back_to_back',
+            forward: {
+              sequence: fwdSeq,
+              annealingSequence: rightAnneal,
+              fivePrimeTail: rep,
+              length: fwdSeq.length,
+              tm: fwdTm,
+              gcContent: fwdGc,
+            },
+            reverse: {
+              sequence: revSeq,
+              annealingSequence: revSeq,
+              fivePrimeTail: '',
+              length: revSeq.length,
+              tm: revTm,
+              gcContent: revGc,
+            },
+            tmDifference: tmDiff,
+            recommendedTa: Number((Math.min(fwdTm, revTm) - 2).toFixed(1)),
+            heteroDimer: hetero,
+            designScore: Number(pen.toFixed(3)),
+          });
+        }
+      }
+    }
+
+    candidates.sort((a, b) => a.designScore - b.designScore);
+    return {
+      style: candidates[0]?.style || style,
+      best: candidates[0] || null,
+      candidates: candidates.slice(0, Math.max(1, Math.min(50, Math.floor(Number(topN) || 12)))),
     };
   }
 

@@ -48,6 +48,8 @@ class CloningVerificationEngine {
     cdsTargets = null,
     enzymes = null,
     diagnosticEnzymes = null,
+    tmConditions = null,
+    maxTmDiffC = null,
     database = null,
   } = {}) {
     if (!construct?.sequence) {
@@ -59,6 +61,12 @@ class CloningVerificationEngine {
     const db = database || Cloning.enzymeDatabase();
     const checks = [];
     const diagnostics = [];
+    const warnTmDiffLimit =
+      maxTmDiffC !== null && maxTmDiffC !== undefined && maxTmDiffC !== '' && Number.isFinite(Number(maxTmDiffC)) && Number(maxTmDiffC) > 0
+        ? Number(maxTmDiffC)
+        : 3;
+    const failTmDiffLimit = Math.max(warnTmDiffLimit + 2, 6);
+    const thermoOptions = tmConditions && typeof tmConditions === 'object' ? { ...tmConditions } : {};
 
     const addDiag = (code, gate, severity, message, repairHint, data = {}) => {
       diagnostics.push({ code, gate, severity, message, repairHint, data });
@@ -218,7 +226,7 @@ class CloningVerificationEngine {
     // -------------------------------------------------------------------------
     // Gate 2: PCR specificity & multi-amplicon check
     // -------------------------------------------------------------------------
-    let g2Status = ['oligo_annealing', 'mutagenesis', 'gateway_lr'].includes(method) ? 'not_applicable' : 'not_evaluated';
+    let g2Status = ['oligo_annealing', 'gateway_lr'].includes(method) ? 'not_applicable' : 'not_evaluated';
     let g2Summary = g2Status === 'not_applicable' ? 'Outside this check’s scope.' : 'No evaluation recorded.';
     let g2Metrics = null;
     const normalizedPcrList = [];
@@ -234,6 +242,36 @@ class CloningVerificationEngine {
       });
     } else if (pcrResult?.sequence) {
       normalizedPcrList.push({ label: null, pcr: pcrResult });
+    }
+
+    if (method === 'mutagenesis' && !normalizedPcrList.length && construct?.primerBindingAudit) {
+      const audit = construct.primerBindingAudit;
+      const offF = Array.isArray(audit.offTargetForwardHits) ? audit.offTargetForwardHits.length : 0;
+      const offR = Array.isArray(audit.offTargetReverseHits) ? audit.offTargetReverseHits.length : 0;
+      g2Status = offF + offR > 0 ? 'fail' : 'pass';
+      if (offF + offR > 0) {
+        addDiag(
+          'OFF_TARGET_AMPLICON',
+          'G2_pcr_specificity',
+          'fail',
+          `Mutagenic primers have ${offF + offR} secondary high-affinity binding site(s) on the circular plasmid (F:${offF}, R:${offR}).`,
+          'Extend or shift mutagenic primer annealing length to eliminate secondary plasmid binding.',
+          { offTargetForward: offF, offTargetReverse: offR }
+        );
+      }
+      g2Summary =
+        g2Status === 'pass'
+          ? `Whole-plasmid SDM binding verified (F:${audit.forwardHits} site, R:${audit.reverseHits} site, 0 off-targets)`
+          : `Whole-plasmid SDM detected ${offF + offR} secondary binding site(s)`;
+      g2Metrics = {
+        mode: construct.mode || 'back_to_back',
+        forwardHits: audit.forwardHits,
+        reverseHits: audit.reverseHits,
+        offTargetCount: offF + offR,
+      };
+    } else if (method === 'mutagenesis' && !normalizedPcrList.length) {
+      g2Status = 'not_applicable';
+      g2Summary = 'Outside this check’s scope.';
     }
 
     if (normalizedPcrList.length > 0) {
@@ -272,24 +310,24 @@ class CloningVerificationEngine {
             { ...(label ? { reaction: label } : {}), selfPrimingAmplicons: selfPrimes }
           );
         }
-        if (Number.isFinite(tmDiff) && tmDiff > 6) {
+        if (Number.isFinite(tmDiff) && tmDiff > failTmDiffLimit) {
           g2Status = 'fail';
           addDiag(
             'TM_MISMATCH_HIGH',
             'G2_pcr_specificity',
             'fail',
-            `${prefix}Forward/reverse annealing Tm difference is ${tmDiff}°C (> 6°C).`,
-            'Re-balance primer annealing lengths to achieve ΔTm <= 3°C.',
+            `${prefix}Forward/reverse annealing Tm difference is ${tmDiff}°C (> ${failTmDiffLimit}°C).`,
+            `Re-balance primer annealing lengths to achieve ΔTm <= ${warnTmDiffLimit}°C.`,
             { ...(label ? { reaction: label } : {}), tmDifference: tmDiff }
           );
-        } else if (Number.isFinite(tmDiff) && tmDiff > 3) {
+        } else if (Number.isFinite(tmDiff) && tmDiff > warnTmDiffLimit) {
           if (g2Status === 'pass') g2Status = 'warn';
           addDiag(
             'TM_MISMATCH_HIGH',
             'G2_pcr_specificity',
             'warn',
-            `${prefix}Forward/reverse annealing Tm difference is ${tmDiff}°C (> 3°C).`,
-            'Fine-tune primer length to bring ΔTm <= 3°C.',
+            `${prefix}Forward/reverse annealing Tm difference is ${tmDiff}°C (> ${warnTmDiffLimit}°C).`,
+            `Fine-tune primer length to bring ΔTm <= ${warnTmDiffLimit}°C.`,
             { ...(label ? { reaction: label } : {}), tmDifference: tmDiff }
           );
         }
@@ -376,9 +414,12 @@ class CloningVerificationEngine {
         const rSeq = pair.reverse.sequence;
         const fTail = pair.forward.fivePrimeTail || '';
         const rTail = pair.reverse.fivePrimeTail || '';
-        const qF = Designer.assessPrimerQuality(fSeq, { fivePrimeTail: fTail });
-        const qR = Designer.assessPrimerQuality(rSeq, { fivePrimeTail: rTail });
-        const hetero = Designer.calculateDimer(fSeq, rSeq);
+        const isOverlappingSdm =
+          method === 'mutagenesis' &&
+          (primers?.style === 'complementary_overlapping' || construct?.mode === 'overlapping');
+        const qF = Designer.assessPrimerQuality(fSeq, { ...thermoOptions, fivePrimeTail: fTail });
+        const qR = Designer.assessPrimerQuality(rSeq, { ...thermoOptions, fivePrimeTail: rTail });
+        const hetero = isOverlappingSdm ? null : Designer.calculateDimer(fSeq, rSeq, thermoOptions);
 
         const checkHairpin = (sideLabel, hp) => {
           if (!hp?.flagged) return;
@@ -747,6 +788,82 @@ class CloningVerificationEngine {
       diagnostics,
       recommendedDiagnosticDigest: diagResult,
       verifiedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Reconcile Gate 6 (`G6_diagnostic_gel`) and aggregate verification counts
+   * after an upgraded diagnostic digest optimization (e.g., Stage 3 of runWorkflow).
+   */
+  static reconcileDiagnosticDigestGate(verification, upgradedDigest, hasVector = false) {
+    if (!verification || !upgradedDigest) return verification;
+    const checks = Array.isArray(verification.checks) ? verification.checks.map(c => ({ ...c })) : [];
+    const diagnostics = Array.isArray(verification.diagnostics)
+      ? verification.diagnostics.filter(
+          d => d?.gate !== 'G6_diagnostic_gel' && !['DIAGNOSTIC_BANDS_UNRESOLVABLE', 'CANNOT_DISTINGUISH_EMPTY_VECTOR'].includes(d?.code)
+        )
+      : [];
+
+    let g6Status = 'pass';
+    if (!upgradedDigest.resolvable) {
+      g6Status = 'warn';
+      diagnostics.push({
+        code: 'DIAGNOSTIC_BANDS_UNRESOLVABLE',
+        gate: 'G6_diagnostic_gel',
+        severity: 'warn',
+        message: `Diagnostic digest (${upgradedDigest.enzymes.join('+')}) produces closely spaced bands on ${upgradedDigest.gelPercentage}% agarose.`,
+        repairHint: 'Adjust agarose gel percentage or choose an alternative diagnostic cutter.',
+        data: { diagnosticDigest: upgradedDigest },
+      });
+    }
+    if (hasVector && upgradedDigest.distinguishesFromEmptyVector === false) {
+      g6Status = 'warn';
+      diagnostics.push({
+        code: 'CANNOT_DISTINGUISH_EMPTY_VECTOR',
+        gate: 'G6_diagnostic_gel',
+        severity: 'warn',
+        message: `Diagnostic digest (${upgradedDigest.enzymes.join('+')}) does not clearly distinguish construct from empty vector.`,
+        repairHint: 'Use an enzyme cutting inside both insert and vector backbone.',
+      });
+    }
+
+    const g6Summary =
+      `${upgradedDigest.enzymes.join('+')} on ${upgradedDigest.gelPercentage}% gel: construct [${(upgradedDigest.constructBandsBp || []).join(', ')} bp]` +
+      (upgradedDigest.emptyVectorBandsBp ? ` vs vector [${upgradedDigest.emptyVectorBandsBp.join(', ')} bp]` : '');
+
+    const g6Idx = checks.findIndex(c => c.gate === 'G6_diagnostic_gel');
+    const g6Check = {
+      gate: 'G6_diagnostic_gel',
+      name: 'Diagnostic Digest & Gel Resolvability',
+      status: g6Status,
+      summary: g6Summary,
+      metrics: upgradedDigest,
+    };
+    if (g6Idx >= 0) checks[g6Idx] = g6Check;
+    else checks.push(g6Check);
+
+    const count = s => checks.filter(c => c.status === s).length;
+    const failCount = count('fail');
+    const warnCount = count('warn');
+    const passCount = count('pass');
+    const notEvaluatedCount = count('not_evaluated');
+    const notApplicableCount = count('not_applicable');
+    const status = failCount ? 'fail' : notEvaluatedCount ? 'incomplete' : warnCount ? 'warn' : 'pass';
+    const penaltyScore = diagnostics.reduce((sum, d) => sum + (d.severity === 'fail' ? 100 : d.severity === 'warn' ? 10 : 0), 0);
+
+    return {
+      ...verification,
+      status,
+      passed: failCount === 0 && notEvaluatedCount === 0,
+      failCount,
+      warnCount,
+      passCount,
+      notEvaluatedCount,
+      notApplicableCount,
+      penaltyScore,
+      checks,
+      diagnostics,
+      recommendedDiagnosticDigest: upgradedDigest,
     };
   }
 

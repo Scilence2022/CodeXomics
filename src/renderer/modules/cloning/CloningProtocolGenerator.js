@@ -1488,16 +1488,51 @@ class CloningProtocolGenerator {
     }
 
     // 3. Closed-Loop Refinement & Domestication History
-    if (iterations.length || domestication.length) {
+    const candidateComparison = Array.isArray(meta.candidateComparison) ? meta.candidateComparison : [];
+    const screeningSite = meta.mutation?.screeningSite || meta.screeningSite || null;
+    const deltaFromBase = meta.deltaFromBase || null;
+    if (iterations.length || domestication.length || candidateComparison.length || screeningSite || deltaFromBase) {
       lines.push('');
       lines.push('## 3. Closed-Loop Design & Refinement History');
       lines.push('');
+      if (deltaFromBase) {
+        lines.push('### Incremental Refinement Comparison vs Base Construct');
+        lines.push('');
+        lines.push('| Metric | Base (`' + this._escapeMdCell(deltaFromBase.baseConstructId || '—') + '`) | Revised (`' + this._escapeMdCell(construct.constructId || '—') + '`) |');
+        lines.push('| --- | --- | --- |');
+        lines.push(`| Method | \`${this._escapeMdCell(deltaFromBase.baseMethod || '—')}\` | \`${this._escapeMdCell(deltaFromBase.newMethod || '—')}\` |`);
+        lines.push(`| Length (bp) | ${deltaFromBase.baseLengthBp ?? '—'} | ${deltaFromBase.newLengthBp ?? '—'} |`);
+        lines.push(`| Verification Status | \`${this._escapeMdCell(deltaFromBase.baseStatus || '—')}\` | \`${this._escapeMdCell(deltaFromBase.newStatus || '—')}\` |`);
+        lines.push(`| Oligo Count | ${deltaFromBase.basePrimerCount ?? '—'} | ${deltaFromBase.newPrimerCount ?? '—'} |`);
+        lines.push('');
+      }
+      if (candidateComparison.length) {
+        lines.push('### Multi-Strategy Pareto Comparison');
+        lines.push('');
+        lines.push('| Strategy | Selected | Status | Warnings | Domestication | Vector Prep | Oligos (Max nt) | Utility Score |');
+        lines.push('| --- | :---: | --- | ---: | ---: | --- | --- | ---: |');
+        for (const c of candidateComparison) {
+          lines.push(
+            `| \`${this._escapeMdCell(c.method || '—')}\` | ${c.selected ? '✅' : '—'} | \`${this._escapeMdCell(c.status || '—')}\` | ${c.warnCount ?? 0} | ${c.domesticationCount ?? 0} | \`${this._escapeMdCell(c.vectorPreparation || 'linearized')}\` | ${c.oligoCount ?? 0} (${c.maxOligoLengthNt ?? 0} nt) | ${c.utilityScore ?? '—'} |`
+          );
+        }
+        lines.push('');
+      }
+      if (screeningSite) {
+        lines.push(
+          `> **Silent Diagnostic Screening Site:** Selected replacement codon **${this._escapeMdCell(screeningSite.change)}** a \`${this._escapeMdCell(screeningSite.enzyme)}\` restriction site (${screeningSite.beforeCount} → ${screeningSite.afterCount} cut(s)) for rapid bench screening.`
+        );
+        lines.push('');
+      }
       if (iterations.length) {
         lines.push('| Iteration | Method | Status | Diagnostics / Repair Action |');
         lines.push('| ---: | --- | --- | --- |');
         for (const it of iterations) {
           const diags = Array.isArray(it.diagnostics) && it.diagnostics.length ? it.diagnostics.join(', ') : 'None';
-          const action = it.repairAction || it.action || it.summary || '';
+          const action =
+            Array.isArray(it.actionsTaken) && it.actionsTaken.length
+              ? it.actionsTaken.join('; ')
+              : it.repairAction || it.action || it.summary || '';
           const detail = action ? `${diags} → ${action}` : diags;
           lines.push(
             `| ${it.iteration ?? '—'} | \`${this._escapeMdCell(it.method || method)}\` | \`${this._escapeMdCell(it.status || '—')}\` | ${this._escapeMdCell(detail)} |`
@@ -1511,8 +1546,10 @@ class CloningProtocolGenerator {
         lines.push('| Enzyme Removed | Position | Codon Change | Amino Acid |');
         lines.push('| --- | ---: | --- | --- |');
         for (const dom of domestication) {
+          const origCodon = dom.oldCodon || dom.originalCodon || '?';
+          const mutCodon = dom.newCodon || dom.mutatedCodon || '?';
           lines.push(
-            `| \`${this._escapeMdCell(dom.enzyme || '—')}\` | ${dom.position ?? '—'} | \`${this._escapeMdCell(dom.originalCodon || '?')}\` → \`${this._escapeMdCell(dom.mutatedCodon || '?')}\` | ${this._escapeMdCell(dom.aminoAcid || 'silent')} |`
+            `| \`${this._escapeMdCell(dom.enzyme || '—')}\` | ${dom.position ?? '—'} | \`${this._escapeMdCell(origCodon)}\` → \`${this._escapeMdCell(mutCodon)}\` | ${this._escapeMdCell(dom.aminoAcid || 'silent')} |`
           );
         }
       }

@@ -51,6 +51,78 @@ class CloningOperations {
     'TGCG',
   ]);
 
+  // Verified orthogonal 3-bp overhang set for 3-nt Type IIS enzymes (SapI / BspQI).
+  // First 6 entries have pairwise Hamming distance >= 2 (including reverse complements).
+  static HIGH_FIDELITY_3BP_OVERHANGS = Object.freeze([
+    'AAC',
+    'ACA',
+    'AGG',
+    'CAA',
+    'CTC',
+    'GGA',
+    'ATG',
+    'TCG',
+    'GTC',
+    'CTG',
+    'TAC',
+    'CGA',
+  ]);
+
+  /**
+   * Derive exact Type IIS spacer and sticky-overhang geometry from cut offsets.
+   */
+  static resolveTypeIIsGeometry(enzymeOrName, database = null) {
+    const db = database || CloningOperations.enzymeDatabase();
+    const enzyme = typeof enzymeOrName === 'string' ? CloningOperations.resolveEnzyme(enzymeOrName, db) : enzymeOrName;
+    if (!enzyme || enzyme.nicking) {
+      throw new Error('Valid non-nicking Type IIS enzyme is required.');
+    }
+    const recLen = enzyme.recognition.length;
+    const nearCut = Math.min(enzyme.topCut, enzyme.bottomCut);
+    const farCut = Math.max(enzyme.topCut, enzyme.bottomCut);
+    const spacerLen = Math.max(0, nearCut - recLen);
+    const overhangLen = Math.abs(enzyme.bottomCut - enzyme.topCut);
+    return {
+      enzyme: enzyme.name,
+      recognition: enzyme.recognition,
+      recognitionLength: recLen,
+      spacerLen,
+      overhangLen,
+      farCutOffset: farCut - recLen,
+      is5PrimeOverhang: enzyme.topCut < enzyme.bottomCut,
+    };
+  }
+
+  /**
+   * Pick orthogonal high-fidelity Golden Gate overhangs matching an enzyme's
+   * exact overhang length (3 bp for SapI/BspQI, 4 bp for BsaI/BsmBI/BbsI/PaqCI).
+   */
+  static getHighFidelityOverhangs(overhangLen = 4, count = 2) {
+    const pool = overhangLen === 3 ? CloningOperations.HIGH_FIDELITY_3BP_OVERHANGS : CloningOperations.HIGH_FIDELITY_4BP_OVERHANGS;
+    const n = Math.max(1, Math.min(pool.length, Math.floor(Number(count) || 2)));
+    return pool.slice(0, n);
+  }
+
+  /**
+   * Generate a neutral Type IIS spacer of exact length `spacerLen` avoiding
+   * accidental recreation of the enzyme recognition site.
+   */
+  static generateTypeIIsSpacer(spacerLen = 1, recognition = '') {
+    const len = Math.max(0, Math.floor(Number(spacerLen) || 0));
+    if (len === 0) return '';
+    const candidates = ['ACGTACGT', 'TGCATGCA', 'CATGCATG', 'GTACGTAC'];
+    const rec = String(recognition || '').toUpperCase();
+    const rcRec = rec ? CloningOperations.reverseComplement(rec) : '';
+    for (const pool of candidates) {
+      const sp = pool.slice(0, len);
+      const joined = rec + sp;
+      if (!rec || (joined.indexOf(rec, 1) === -1 && (!rcRec || !joined.includes(rcRec)))) {
+        return sp;
+      }
+    }
+    return 'A'.repeat(len);
+  }
+
   static reverseComplement(sequence) {
     const map = CloningOperations.COMPLEMENT;
     return String(sequence || '')
@@ -1433,8 +1505,38 @@ class CloningOperations {
     const n = template.length;
     const forward = CloningOperations.cleanPrimer(inputs.forward, 'Forward');
     const reverse = CloningOperations.cleanPrimer(inputs.reverse, 'Reverse');
-    const fHit = CloningOperations.findPrimerSites(forward, template, { circular: true, ctx })[0];
-    const rHit = CloningOperations.findPrimerSites(reverse, template, { circular: true, ctx })[0];
+    const isExactComplementaryPair = forward === CloningOperations.reverseComplement(reverse);
+    const fHits = CloningOperations.findPrimerSites(forward, template, { circular: true, ctx });
+    const rHits = CloningOperations.findPrimerSites(reverse, template, { circular: true, ctx });
+    let fHit = fHits[0];
+    let rHit = rHits[0];
+
+    // For complementary overlapping QuikChange primers, prefer full-length
+    // internal-mismatch binding hits over 3'-anchored split-tail hits.
+    if (isExactComplementaryPair) {
+      const fullF = fHits.find(h => !h.tail && h.anneal === forward.length);
+      const fullR = rHits.find(h => !h.tail && h.anneal === reverse.length);
+      if (fullF && fullR && fullF.start === fullR.start && fullF.strand !== fullR.strand) {
+        fHit = fullF;
+        rHit = fullR;
+      } else {
+        const Designer = CloningOperations._getPrimerDesigner(ctx);
+        if (Designer && typeof Designer.findBindingSites === 'function') {
+          const searchTemplate = template + template.slice(0, Math.min(n, forward.length - 1));
+          const maxMm = Math.max(4, Math.min(9, Math.ceil(forward.length * 0.2)));
+          const fFullSites = Designer.findBindingSites(forward, searchTemplate, maxMm, { max3PrimeMismatches: 1 }).filter(
+            s => s.start < n
+          );
+          if (fFullSites.length) {
+            const best = fFullSites.sort((a, b) => (a.mismatches ?? 0) - (b.mismatches ?? 0) || (b.bindingScore ?? 0) - (a.bindingScore ?? 0))[0];
+            const fStrand = best.strand === '-' ? 'bottom' : 'top';
+            fHit = { strand: fStrand, start: best.start, anneal: forward.length, tail: '', mismatches: best.mismatches ?? 0, bindingScore: best.bindingScore ?? 90 };
+            rHit = { strand: fStrand === 'top' ? 'bottom' : 'top', start: best.start, anneal: reverse.length, tail: '', mismatches: best.mismatches ?? 0, bindingScore: best.bindingScore ?? 90 };
+          }
+        }
+      }
+    }
+
     if (!fHit || !rHit) throw new Error('One of the primers does not bind this record.');
 
     const leftward = fHit.strand === 'bottom' ? { site: fHit, seq: forward } : rHit.strand === 'bottom' ? { site: rHit, seq: reverse } : null;
@@ -1493,12 +1595,21 @@ class CloningOperations {
       right.tail.length
     );
 
+    const offTargetForwardHits = fHits.slice(1).filter(h => h.mismatches <= 2);
+    const offTargetReverseHits = rHits.slice(1).filter(h => h.mismatches <= 2);
+
     return {
       sequence,
       topology: inputs.circularize === false ? 'linear' : 'circular',
       name: 'mutant',
       features,
       mode: isBackToBack ? 'back_to_back' : 'overlapping',
+      primerBindingAudit: {
+        forwardHits: fHits.length,
+        reverseHits: rHits.length,
+        offTargetForwardHits,
+        offTargetReverseHits,
+      },
       summary: [
         summaryLine,
         `Leftward primer tail ${left.tail || 'none'} · rightward primer tail ${right.tail || 'none'}`,

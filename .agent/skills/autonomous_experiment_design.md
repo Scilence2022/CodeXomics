@@ -109,6 +109,14 @@ agent_notes: |
   - Prefer `run_experiment_design_workflow` when the user wants an end-to-end autonomous design,
     optimization, verification, and execution route in one cohesive pipeline instead of manually
     chaining 6-8 separate calls.
+  - Set `multiStrategyRanking: true` when the user asks to compare or pick the best strategy across
+    restriction cloning, NEBuilder/Gibson seamless assembly, and Golden Gate.
+  - For iterative follow-up adjustments on a recently designed construct (e.g., changing Tm, method,
+    or protocol), pass `baseConstructId` to derive a new version with `deltaFromBase` comparison.
+  - For partial delivery recovery (e.g., report export or tab opening failed after verification passed),
+    pass `constructId` with `resumeDeliverablesOnly: true` instead of rerunning design from scratch.
+  - For multi-gene cloning or batch primer campaigns sharing one vector/template, pass `targets: [...]`
+    to run a batch autonomous workflow and obtain one deduplicated 96-well oligo order CSV.
   - Under the **Autonomous Design (`design_auto`)** permission preference, all non-destructive design,
     optimization, simulation, gel visualization, construct tab, report export, and additive project
     recording tools execute without confirmation popups, while destructive file/genome edits and

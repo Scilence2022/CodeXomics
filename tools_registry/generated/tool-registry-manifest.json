@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-02T02:57:46.030Z",
-  "registryHash": "de0461ead15fafe7eebaf4b39012c92b908e09f7d2b2966b8f1fbd1c0aceefdf",
+  "generatedAt": "2027-01-02T05:32:44.479Z",
+  "registryHash": "31b95794f2e8468ee8dacf0b9e48229d3a6697d1fdfd4d288f394a165082f11a",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -5879,7 +5879,73 @@
           },
           "aaMutation": {
             "type": "string",
-            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\")."
+            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\"). Automatically locates annotated plasmid CDS when cdsStart/cdsEnd are omitted."
+          },
+          "mutations": {
+            "type": "array",
+            "description": "Optional list of multiple amino-acid or nucleotide mutations for sequential multi-site mutagenesis.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "primerStyle": {
+            "type": "string",
+            "enum": [
+              "back_to_back",
+              "complementary_overlapping"
+            ],
+            "description": "SDM primer architecture override (\"back_to_back\" for Q5 SDM or \"complementary_overlapping\" for QuikChange; auto-derived from active/@-referenced mutagenesis protocol when omitted)."
+          },
+          "enableSilentScreeningSite": {
+            "type": "boolean",
+            "default": true,
+            "description": "When optimizing amino-acid mutagenesis codons, prefer synonymous replacement codons that gain or lose a common diagnostic restriction site."
+          },
+          "multiStrategyRanking": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true and method=\"auto\" without a pinned protocol, simulate and compare Top-K feasible cloning strategies on composite wet-lab utility (Pareto ranking) and include the comparison table in the report."
+          },
+          "wildTypeTemplate": {
+            "description": "Optional wild-type/unmodified reference SequenceRef for genotyping or colony PCR band-size discrimination.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "baseConstructId": {
+            "type": "string",
+            "description": "Optional prior constructId for incremental follow-up refinement (inherits prior vector/insert/protocols, applies overrides, records lineage, and returns deltaFromBase)."
+          },
+          "resumeDeliverablesOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true alongside constructId, skip design/optimization stages and idempotently execute only pending Stage 4-8 deliverables."
+          },
+          "targets": {
+            "type": "array",
+            "description": "Optional array of target specs (e.g., gene names or per-target parameter overrides) for batch/combinatorial autonomous design sharing the same vector and producing one deduplicated 96-well oligo order CSV.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
           },
           "spacerSequence": {
             "type": "string",
@@ -41140,7 +41206,73 @@
           },
           "aaMutation": {
             "type": "string",
-            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\")."
+            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\"). Automatically locates annotated plasmid CDS when cdsStart/cdsEnd are omitted."
+          },
+          "mutations": {
+            "type": "array",
+            "description": "Optional list of multiple amino-acid or nucleotide mutations for sequential multi-site mutagenesis.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "primerStyle": {
+            "type": "string",
+            "enum": [
+              "back_to_back",
+              "complementary_overlapping"
+            ],
+            "description": "SDM primer architecture override (\"back_to_back\" for Q5 SDM or \"complementary_overlapping\" for QuikChange; auto-derived from active/@-referenced mutagenesis protocol when omitted)."
+          },
+          "enableSilentScreeningSite": {
+            "type": "boolean",
+            "default": true,
+            "description": "When optimizing amino-acid mutagenesis codons, prefer synonymous replacement codons that gain or lose a common diagnostic restriction site."
+          },
+          "multiStrategyRanking": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true and method=\"auto\" without a pinned protocol, simulate and compare Top-K feasible cloning strategies on composite wet-lab utility (Pareto ranking) and include the comparison table in the report."
+          },
+          "wildTypeTemplate": {
+            "description": "Optional wild-type/unmodified reference SequenceRef for genotyping or colony PCR band-size discrimination.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "baseConstructId": {
+            "type": "string",
+            "description": "Optional prior constructId for incremental follow-up refinement (inherits prior vector/insert/protocols, applies overrides, records lineage, and returns deltaFromBase)."
+          },
+          "resumeDeliverablesOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true alongside constructId, skip design/optimization stages and idempotently execute only pending Stage 4-8 deliverables."
+          },
+          "targets": {
+            "type": "array",
+            "description": "Optional array of target specs (e.g., gene names or per-target parameter overrides) for batch/combinatorial autonomous design sharing the same vector and producing one deduplicated 96-well oligo order CSV.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
           },
           "spacerSequence": {
             "type": "string",

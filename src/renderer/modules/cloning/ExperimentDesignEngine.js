@@ -95,7 +95,7 @@ class ExperimentDesignEngine {
 
     const method = typeof params.method === 'string' ? params.method.trim().toLowerCase() : 'auto';
     if (method === 'oligo_annealing' || params.spacerSequence) return 'oligo_annealing';
-    if (method === 'mutagenesis' || params.mutationSpec || params.aaMutation) return 'mutagenesis';
+    if (method === 'mutagenesis' || params.mutationSpec || params.aaMutation || (Array.isArray(params.mutations) && params.mutations.length)) return 'mutagenesis';
     if (Array.isArray(params.parts) && params.parts.length >= 2) return 'multi_part_cloning';
 
     const hasCloningInputs = Boolean(
@@ -377,6 +377,9 @@ class ExperimentDesignEngine {
     targetSequence,
     targetName = 'target',
     template = null,
+    backgroundTemplates = null,
+    wildTypeTemplate = null,
+    targetCoordinates = null,
     assayType = 'pcr',
     targetTm = null,
     tmTolerance = null,
@@ -394,12 +397,42 @@ class ExperimentDesignEngine {
     preserveCoordinates = false,
     searchWindow = null,
     excludeSequences = [],
+    excludeIntervals = [],
     protocols = null,
     maxIterations = 5,
     strictSpecificity = true,
+    signal = null,
+    onProgress = null,
   } = {}) {
     const { Cloning, Designer, ProtocolEvaluator } = this._getDeps();
-    const cleanTarget = String(targetSequence || '').toUpperCase().replace(/[^ATCGN]/g, '');
+    let cleanTarget = String(targetSequence || '').toUpperCase().replace(/[^ATCGN]/g, '');
+    let effReqStart = Number.isFinite(requiredAmpliconStart) ? requiredAmpliconStart : null;
+    let effReqEnd = Number.isFinite(requiredAmpliconEnd) ? requiredAmpliconEnd : null;
+    let expandedShortTarget = false;
+
+    // Auto-expand short targets (<150 bp) using parent template coordinates so
+    // short exons / qPCR targets can still be amplified via flanking primers.
+    if (cleanTarget.length > 0 && cleanTarget.length < 150 && template?.sequence) {
+      const fullTemplateSeq = String(template.sequence).toUpperCase().replace(/[^ATCGN]/g, '');
+      let locStart0 = Number.isFinite(Number(targetCoordinates?.start)) ? Math.max(0, Math.floor(Number(targetCoordinates.start)) - 1) : -1;
+      let locEnd0 = Number.isFinite(Number(targetCoordinates?.end)) ? Math.min(fullTemplateSeq.length, Math.floor(Number(targetCoordinates.end))) : -1;
+      if (locStart0 < 0 || locEnd0 <= locStart0) {
+        const idx = fullTemplateSeq.indexOf(cleanTarget);
+        if (idx >= 0) {
+          locStart0 = idx;
+          locEnd0 = idx + cleanTarget.length;
+        }
+      }
+      if (locStart0 >= 0 && locEnd0 > locStart0 && fullTemplateSeq.length >= 150) {
+        const flank = Math.max(180, 150 - cleanTarget.length);
+        const winStart0 = Math.max(0, locStart0 - flank);
+        const winEnd0 = Math.min(fullTemplateSeq.length, locEnd0 + flank);
+        cleanTarget = fullTemplateSeq.slice(winStart0, winEnd0);
+        effReqStart = locStart0 - winStart0;
+        effReqEnd = locEnd0 - winStart0;
+        expandedShortTarget = true;
+      }
+    }
     if (cleanTarget.length < 150) {
       throw new Error('Target sequence must be at least 150 bp for closed-loop PCR primer optimization.');
     }
@@ -409,7 +442,13 @@ class ExperimentDesignEngine {
     const hasNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
 
     const baseTargetTm = hasNum(targetTm) ? Number(targetTm) : Number(pcrDC.primer?.targetTmC) || 60.0;
-    const effMaxTmDiff = hasNum(maxTmDifference) ? Number(maxTmDifference) : effAssay === 'qpcr' ? 2.0 : 3.0;
+    const effMaxTmDiff = hasNum(maxTmDifference)
+      ? Number(maxTmDifference)
+      : hasNum(pcrDC.primer?.maxTmDiffC)
+        ? Number(pcrDC.primer.maxTmDiffC)
+        : effAssay === 'qpcr'
+          ? 2.0
+          : 3.0;
     const baseMinLen = hasNum(minPrimerLength) ? Math.floor(Number(minPrimerLength)) : Number(pcrDC.primer?.minAnnealingLength) || 18;
     const baseMaxLen = hasNum(maxPrimerLength)
       ? Math.max(baseMinLen, Math.floor(Number(maxPrimerLength)))
@@ -440,7 +479,11 @@ class ExperimentDesignEngine {
       topology: template?.topology || 'linear',
       chromosome: template?.name || targetName,
       features: Array.isArray(template?.features) ? template.features : [],
+      ...(Object.keys(saltOptions).length ? { bindingStringency: saltOptions } : {}),
     };
+    const extraBgTemplates = Array.isArray(backgroundTemplates)
+      ? backgroundTemplates.filter(t => t?.sequence && t.sequence !== templateCtx.sequence)
+      : [];
     const maxSimAmp = Math.max(effMaxProd + 2000, Math.min(templateCtx.sequence.length, 25000));
 
     const excludedSeqs = new Set(
@@ -448,6 +491,7 @@ class ExperimentDesignEngine {
         .map(s => String(s || '').toUpperCase().replace(/[^ATCG]/g, ''))
         .filter(Boolean)
     );
+    const dynamicExcludeIntervals = Array.isArray(excludeIntervals) ? excludeIntervals.map(iv => ({ ...iv })) : [];
 
     const state = {
       targetTm: baseTargetTm,
@@ -465,6 +509,12 @@ class ExperimentDesignEngine {
     let initialPenaltyScore = null;
 
     for (let iter = 1; iter <= maxIters; iter++) {
+      signal?.throwIfAborted?.();
+      try {
+        onProgress?.({ stage: 'design_and_optimize', iteration: iter, maxIterations: maxIters, method: 'pcr' });
+      } catch {
+        /* ignore */
+      }
       let candidates = [];
       let designError = null;
       try {
@@ -479,11 +529,12 @@ class ExperimentDesignEngine {
           ...(effMaxGc !== undefined ? { maxGcContent: effMaxGc } : {}),
           ...(state.requireGcClamp !== null ? { requireGcClamp: state.requireGcClamp } : {}),
           ...(state.avoidHairpin !== null ? { avoidHairpin: state.avoidHairpin } : {}),
-          ...(Number.isFinite(requiredAmpliconStart) ? { requiredAmpliconStart } : {}),
-          ...(Number.isFinite(requiredAmpliconEnd) ? { requiredAmpliconEnd } : {}),
-          preserveCoordinates: Boolean(preserveCoordinates),
+          ...(Number.isFinite(effReqStart) ? { requiredAmpliconStart: effReqStart } : {}),
+          ...(Number.isFinite(effReqEnd) ? { requiredAmpliconEnd: effReqEnd } : {}),
+          preserveCoordinates: Boolean(preserveCoordinates && !expandedShortTarget),
           searchWindow: state.searchWindow,
           excludeSequences: [...excludedSeqs],
+          ...(dynamicExcludeIntervals.length ? { excludeIntervals: dynamicExcludeIntervals } : {}),
           topN: 12,
           ...saltOptions,
         });
@@ -510,6 +561,55 @@ class ExperimentDesignEngine {
         } catch {
           continue;
         }
+        // Check secondary workspace chromosomes/plasmids for cross-record off-target amplicons
+        if (extraBgTemplates.length > 0) {
+          const crossOffTargets = [];
+          for (const bg of extraBgTemplates) {
+            try {
+              const bgRes = Cloning.pcr(
+                {
+                  forward: pair.forward.sequence,
+                  reverse: pair.reverse.sequence,
+                  maxAmpliconLength: maxSimAmp,
+                },
+                {
+                  sequence: String(bg.sequence).toUpperCase(),
+                  topology: bg.topology || 'linear',
+                  chromosome: bg.name || 'background',
+                  ...(Object.keys(saltOptions).length ? { bindingStringency: saltOptions } : {}),
+                }
+              );
+              crossOffTargets.push({ chromosome: bg.name || 'background', length: bgRes.sequence.length });
+            } catch {
+              /* No binding on secondary record — ideal! */
+            }
+          }
+          if (crossOffTargets.length > 0) {
+            pcrProduct = {
+              ...pcrProduct,
+              offTargetAmplicons: [...(pcrProduct.offTargetAmplicons || []), ...crossOffTargets],
+              ampliconCount: (Number(pcrProduct.ampliconCount) || 1) + crossOffTargets.length,
+            };
+          }
+        }
+        // Optional dual-template genotyping / colony PCR discrimination vs wild-type control
+        let wildTypeAmpliconBp = null;
+        if (wildTypeTemplate?.sequence) {
+          try {
+            const wtRes = Cloning.pcr(
+              { forward: pair.forward.sequence, reverse: pair.reverse.sequence, maxAmpliconLength: maxSimAmp },
+              {
+                sequence: String(wildTypeTemplate.sequence).toUpperCase(),
+                topology: wildTypeTemplate.topology || 'linear',
+                chromosome: wildTypeTemplate.name || 'wild_type',
+              }
+            );
+            wildTypeAmpliconBp = wtRes.sequence.length;
+          } catch {
+            wildTypeAmpliconBp = 0; // No WT band -> ideal positive-only screen!
+          }
+        }
+
         const verification = this._evaluatePcrCandidate({
           pair,
           pcrProduct,
@@ -521,6 +621,24 @@ class ExperimentDesignEngine {
           resolvedProtocols: protocols,
           strictSpecificity,
         });
+        if (wildTypeAmpliconBp !== null) {
+          const targetLen = pcrProduct.sequence.length;
+          const distinguishesWt = wildTypeAmpliconBp === 0 || Math.abs(targetLen - wildTypeAmpliconBp) >= Math.max(50, targetLen * 0.12);
+          verification.wildTypeAmpliconBp = wildTypeAmpliconBp;
+          verification.distinguishesWildType = distinguishesWt;
+          if (!distinguishesWt) {
+            verification.warnCount += 1;
+            verification.penaltyScore = Number((verification.penaltyScore + 25).toFixed(2));
+            if (verification.status === 'pass') verification.status = 'warn';
+            verification.diagnostics.push({
+              gate: 'G4_gel_resolvability',
+              severity: 'warn',
+              code: 'WT_BAND_INDISTINGUISHABLE',
+              message: `Target (${targetLen} bp) and wild-type (${wildTypeAmpliconBp} bp) PCR bands are too close to resolve cleanly.`,
+              repairHint: 'Relocate primers across the junction or deletion boundary.',
+            });
+          }
+        }
         const candidateOutcome = { pair, pcrProduct, verification };
         if (!roundBest || verification.penaltyScore < roundBest.verification.penaltyScore) {
           roundBest = candidateOutcome;
@@ -588,10 +706,19 @@ class ExperimentDesignEngine {
         actions.push(`relax_tolerance(${state.tmTolerance}C)`, `widen_window(${state.searchWindow}bp)`);
       } else {
         if (diagCodes.includes('PCR_OFF_TARGET_AMPLICON') || diagCodes.includes('PCR_SELF_PRIMING_AMPLICON')) {
+          // Use PrimerDesigner's excludeIntervals to jump straight out of repeat blocks
+          for (const side of ['forward', 'reverse']) {
+            const p = roundBest.pair?.[side];
+            const pStart = Number(p?.bindStart ?? p?.start);
+            const pEnd = Number(p?.bindEnd ?? p?.end);
+            if (Number.isFinite(pStart) && Number.isFinite(pEnd) && pEnd > pStart) {
+              dynamicExcludeIntervals.push({ start: Math.max(0, pStart - 10), end: Math.min(cleanTarget.length, pEnd + 10) });
+            }
+          }
           state.minLen = Math.min(28, state.minLen + 2);
           state.maxLen = Math.min(32, Math.max(state.maxLen + 2, state.minLen + 4));
           state.searchWindow = Math.min(cleanTarget.length, state.searchWindow + 80);
-          actions.push(`lengthen_primers(${state.minLen}-${state.maxLen}nt)`, `widen_window(${state.searchWindow}bp)`);
+          actions.push(`exclude_repeat_intervals(${dynamicExcludeIntervals.length})`, `lengthen_primers(${state.minLen}-${state.maxLen}nt)`, `widen_window(${state.searchWindow}bp)`);
         }
         if (diagCodes.includes('PRIMER_HETERO_DIMER') || diagCodes.includes('PRIMER_HAIRPIN_RISK')) {
           state.avoidHairpin = true;
@@ -664,12 +791,25 @@ class ExperimentDesignEngine {
     const improvementDelta =
       initialPenaltyScore !== null ? Number((initialPenaltyScore - finalPenaltyScore).toFixed(2)) : 0;
     const repaired = iterations.length > 1 && (improvementDelta > 0 || bestOutcome.verification.passed);
+    const optimizationOutcome = !bestOutcome.verification.passed
+      ? 'failed'
+      : iterations.length <= 1 && bestOutcome.verification.warnCount === 0
+        ? 'first_pass_clean'
+        : Number(iterations[0]?.failCount) > 0
+          ? 'repaired_failures'
+          : improvementDelta > 0
+            ? 'optimized_warnings'
+            : bestOutcome.verification.warnCount > 0
+              ? 'best_effort_with_warnings'
+              : 'first_pass_clean';
 
     return {
       success: bestOutcome.verification.passed,
       status: bestOutcome.verification.status,
       assayType: effAssay,
       repaired,
+      optimizationOutcome,
+      expandedShortTarget,
       totalIterations: iterations.length,
       initialPenaltyScore,
       finalPenaltyScore,
@@ -687,13 +827,14 @@ class ExperimentDesignEngine {
   /**
    * Autonomous multi-enzyme & multi-gel diagnostic restriction digest optimizer.
    * Profiles single and double restriction digests across agarose concentrations
-   * to maximize intra-lane band separation and inter-lane discrimination
-   * (construct vs empty vector/reference and optionally inverted orientation).
+   * to maximize intra-lane band separation, inter-lane discrimination, and
+   * double-digest buffer/temperature compatibility.
    */
   static optimizeDiagnosticDigest({
     construct,
     reference = null,
     checkInvertedOrientation = true,
+    requireOrientationDiscrimination = false,
     candidateEnzymes = null,
     maxEnzymes = 2,
     gelPercentages = [0.8, 1.0, 1.2, 1.5, 2.0],
@@ -852,15 +993,40 @@ class ExperimentDesignEngine {
           minMigGap = 0;
         }
 
+        const compat =
+          enzymes.length === 2 && typeof db.assessDoubleDigestCompatibility === 'function'
+            ? db.assessDoubleDigestCompatibility(enzymes[0], enzymes[1])
+            : {
+                compatible: true,
+                buffer: typeof db.getReactionProfile === 'function' ? db.getReactionProfile(enzymes[0])?.buffer || 'rCutSmart' : 'rCutSmart',
+                tempC: typeof db.getReactionProfile === 'function' ? db.getReactionProfile(enzymes[0])?.tempC || 37 : 37,
+                damSensitive: Boolean(typeof db.getReactionProfile === 'function' && db.getReactionProfile(enzymes[0])?.damSensitive),
+                dcmSensitive: Boolean(typeof db.getReactionProfile === 'function' && db.getReactionProfile(enzymes[0])?.dcmSensitive),
+                warnings: [],
+              };
+        const orientationWeight = requireOrientationDiscrimination
+          ? distinguishesOrientation === true
+            ? 45
+            : distinguishesOrientation === false
+              ? -25
+              : 0
+          : distinguishesOrientation === true
+            ? 25
+            : 0;
+        const compatDelta = compat.compatible ? 6 : -14;
+        const methylPenalty = (compat.damSensitive ? 2 : 0) + (compat.dcmSensitive ? 2 : 0);
+
         const score = Number(
           (
             (res.resolvable ? 50 : 0) +
             (res.inEffectiveRange ? 20 : 0) +
             (refSizes ? (distinguishesRef ? 40 : -20) : 20) +
-            (distinguishesOrientation === true ? 25 : 0) +
+            orientationWeight +
             (cSizes.length >= 2 && cSizes.length <= 4 ? 15 : 5) +
             (minBand >= minBandSizeBp ? 10 : -10) -
             (enzymes.length - 1) * 4 +
+            compatDelta -
+            methylPenalty +
             Math.min(10, minMigGap * 40)
           ).toFixed(2)
         );
@@ -871,6 +1037,10 @@ class ExperimentDesignEngine {
         if (!bestForEnzymes || score > bestForEnzymes.score) {
           bestForEnzymes = {
             enzymes,
+            buffer: compat.buffer,
+            tempC: compat.tempC,
+            bufferCompatible: compat.compatible,
+            ...(compat.warnings?.length ? { compatibilityWarnings: compat.warnings } : {}),
             gelPercentage: gelPct,
             ladderType,
             constructBandsBp: cSizes,
@@ -942,14 +1112,56 @@ class ExperimentDesignEngine {
   }
 
   /**
+   * Build a deduplicated 96-well plate oligo order CSV from a list of batch targets.
+   */
+  static _buildBatchOligoCsv(items = []) {
+    const rows = ['Well,PrimerName,Sequence_5to3,Length_nt,Tm_C,Constructs'];
+    const bySeq = new Map();
+    for (const item of items) {
+      const label = item.constructName || item.constructId || 'construct';
+      const primers = Array.isArray(item.primersList) ? item.primersList : [];
+      for (const p of primers) {
+        const seq = String(p?.sequence || '').toUpperCase().replace(/[^ACGTN]/g, '');
+        if (!seq) continue;
+        if (!bySeq.has(seq)) {
+          bySeq.set(seq, {
+            name: p.name || `${label}_primer`,
+            sequence: seq,
+            length: seq.length,
+            tm: p.tm ?? '',
+            constructs: new Set([label]),
+          });
+        } else {
+          bySeq.get(seq).constructs.add(label);
+        }
+      }
+    }
+    const wellRows = 'ABCDEFGH';
+    let idx = 0;
+    for (const entry of bySeq.values()) {
+      const well = `${wellRows[Math.floor(idx / 12) % 8]}${(idx % 12) + 1}`;
+      idx += 1;
+      const constructs = [...entry.constructs].join(';');
+      rows.push(`${well},"${String(entry.name).replace(/"/g, '""')}",${entry.sequence},${entry.length},${entry.tm},"${constructs.replace(/"/g, '""')}"`);
+    }
+    return { csv: rows.join('\n'), uniqueOligoCount: bySeq.size };
+  }
+
+  /**
    * Unified Autonomous Experiment Design, Closed-Loop Optimization & Execution Route.
    *
    * Executes:
    *   1. Plan & Protocol Resolution (honoring turn `@` references without mutating presets)
    *   2. Autonomous Design & Closed-Loop Optimization (Cloning / Multi-part / SDM / Oligo / PCR / Digest)
-   *   3. Diagnostic Digest & Gel-Resolution Optimization
+   *   3. Diagnostic Digest & Gel-Resolution Optimization (syncing Gate 6 status)
    *   4. Deliverable Execution (Multi-Lane Gel -> Construct/Amplicon Tab -> Primer Saving ->
    *      Markdown Experimental Design Report + Gel SVG + Oligo CSV -> Optional Additive Project Sync)
+   *
+   * Also supports:
+   *   - `targets[]` batch/combinatorial autonomous design (shared vector + deduplicated 96-well oligo CSV)
+   *   - `resumeDeliverablesOnly: true` idempotent resume from an existing verified `constructId`
+   *   - `baseConstructId` incremental follow-up refinement with before/after delta summary
+   *   - Full `AbortSignal` cancellation & `onProgress` stage/iteration telemetry
    */
   static async runWorkflow(cloningService, params = {}) {
     if (!cloningService) {
@@ -958,24 +1170,159 @@ class ExperimentDesignEngine {
 
     const startedAt = Date.now();
     const workflowId = `wf_design_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-    const experimentType = this.inferExperimentType(params);
+    const signal = params.__executionContext?.signal || params.signal || null;
+    const onProgress = params.__executionContext?.onProgress || params.onProgress || null;
+    const emitProgress = payload => {
+      if (typeof onProgress !== 'function') return;
+      try {
+        onProgress({ workflowId, ...payload });
+      } catch {
+        /* progress callbacks must never throw */
+      }
+    };
+    signal?.throwIfAborted?.();
+
     const chat = cloningService.chatManager || null;
     const executionRoute =
       !chat || chat.hasAutonomousDesignRoute?.() || chat.hasFullChatAccess?.()
         ? 'autonomous_review_free'
         : 'standard';
 
+    // Batch / Combinatorial Autonomous Route (`targets[]`)
+    if (Array.isArray(params.targets) && params.targets.length > 0) {
+      const { targets, ...sharedParams } = params;
+      const batchResults = [];
+      const combinedOligoInputs = [];
+      for (let i = 0; i < targets.length; i++) {
+        signal?.throwIfAborted?.();
+        const t = typeof targets[i] === 'string' ? { insertGeneName: targets[i] } : targets[i] || {};
+        emitProgress({
+          stage: 'batch_target',
+          targetIndex: i + 1,
+          totalTargets: targets.length,
+          summary: `Running batch target ${i + 1}/${targets.length}`,
+        });
+        const merged = {
+          ...sharedParams,
+          ...t,
+          targets: undefined,
+          // Keep batch runs clean unless each target explicitly requests opening individual tabs
+          executeOpenTab: t.executeOpenTab !== undefined ? t.executeOpenTab : params.executeOpenTab === true,
+          executeGel: t.executeGel !== undefined ? t.executeGel : false,
+        };
+        const res = await this.runWorkflow(cloningService, merged);
+        const rec = res.constructId ? cloningService.store.get(res.constructId) : null;
+        batchResults.push({
+          index: i + 1,
+          targetName: t.name || t.insertGeneName || t.geneName || res.constructName || `target_${i + 1}`,
+          success: res.success,
+          status: res.status,
+          constructId: res.constructId,
+          constructName: res.constructName,
+          constructLength: res.constructLength,
+          method: res.method,
+          optimization: res.optimization,
+          reportFilePath: res.deliverables?.report?.reportFilePath || null,
+          error: res.error || null,
+        });
+        if (rec?.primers?.length) {
+          combinedOligoInputs.push({
+            constructId: rec.constructId,
+            constructName: rec.name,
+            primersList: rec.primers,
+          });
+        }
+      }
+      const passedCount = batchResults.filter(r => r.success).length;
+      const batchOligos = this._buildBatchOligoCsv(combinedOligoInputs);
+      return {
+        success: passedCount === batchResults.length,
+        workflowId,
+        experimentType: 'batch',
+        executionRoute,
+        evidenceBoundary: 'in_silico_computation',
+        status: passedCount === batchResults.length ? 'pass' : passedCount > 0 ? 'incomplete' : 'fail',
+        totalDurationMs: Date.now() - startedAt,
+        totalTargets: batchResults.length,
+        passedCount,
+        failedCount: batchResults.length - passedCount,
+        results: batchResults,
+        combinedOligoSheetCsv: batchOligos.csv,
+        uniqueOligoCount: batchOligos.uniqueOligoCount,
+      };
+    }
+
+    // Incremental Follow-Up Refinement (`baseConstructId`): inherit prior inputs & apply overrides
+    let effectiveParams = { ...params };
+    let baseRecord = null;
+    if (params.baseConstructId && !params.resumeDeliverablesOnly) {
+      baseRecord = cloningService.store.get(params.baseConstructId);
+      if (!baseRecord) {
+        throw new Error(`Base construct "${params.baseConstructId}" not found for incremental refinement.`);
+      }
+      const meta = baseRecord.metadata || {};
+      if (!effectiveParams.vector && !effectiveParams.vectorFilePath && !effectiveParams.vectorChromosome && meta.sourceFiles?.vectorFilePath) {
+        effectiveParams.vectorFilePath = meta.sourceFiles.vectorFilePath;
+      }
+      if (!effectiveParams.insert && !effectiveParams.insertFilePath && !effectiveParams.insertGeneName && !effectiveParams.insertSequence && meta.sourceFiles?.insertFilePath) {
+        effectiveParams.insertFilePath = meta.sourceFiles.insertFilePath;
+        if (meta.sourceFiles.insertGeneName) effectiveParams.insertGeneName = meta.sourceFiles.insertGeneName;
+      }
+      if (!effectiveParams.experimentType || effectiveParams.experimentType === 'auto') {
+        effectiveParams.experimentType =
+          baseRecord.operation === 'pcr'
+            ? 'pcr'
+            : baseRecord.operation === 'mutagenesis'
+              ? 'mutagenesis'
+              : baseRecord.operation === 'oligo_annealing'
+                ? 'oligo_annealing'
+                : meta.partCount >= 2
+                  ? 'multi_part_cloning'
+                  : 'cloning';
+      }
+      if (!effectiveParams.protocolPreset && meta.protocolIds && Object.keys(meta.protocolIds).length) {
+        effectiveParams.protocolPreset = meta.protocolIds;
+      }
+    }
+
+    const resumeOnly = Boolean(effectiveParams.resumeDeliverablesOnly && effectiveParams.constructId);
+    let existingResumeRecord = null;
+    if (resumeOnly) {
+      existingResumeRecord = cloningService.store.get(effectiveParams.constructId);
+      if (!existingResumeRecord) {
+        throw new Error(`Construct "${effectiveParams.constructId}" not found for deliverable resume.`);
+      }
+    }
+
+    const experimentType = resumeOnly
+      ? existingResumeRecord.operation === 'pcr'
+        ? 'pcr'
+        : existingResumeRecord.operation === 'mutagenesis'
+          ? 'mutagenesis'
+          : existingResumeRecord.operation === 'oligo_annealing'
+            ? 'oligo_annealing'
+            : existingResumeRecord.metadata?.partCount >= 2
+              ? 'multi_part_cloning'
+              : 'cloning'
+      : this.inferExperimentType(effectiveParams);
+
     const stages = [];
+    const totalStages = 8;
     const runStage = async (stage, fn) => {
+      signal?.throwIfAborted?.();
+      const stageIndex = stages.length + 1;
+      emitProgress({ stage, stageIndex, totalStages, state: 'started' });
       const t0 = Date.now();
       try {
         const res = await fn();
-        stages.push({
+        const entry = {
           stage,
           status: res?.skipped ? 'skipped' : 'completed',
           durationMs: Date.now() - t0,
           summary: res?.summary || `${stage} completed`,
-        });
+        };
+        stages.push(entry);
+        emitProgress({ stage, stageIndex, totalStages, state: entry.status, summary: entry.summary, durationMs: entry.durationMs });
         return res;
       } catch (error) {
         stages.push({
@@ -984,16 +1331,17 @@ class ExperimentDesignEngine {
           durationMs: Date.now() - t0,
           summary: error.message,
         });
+        emitProgress({ stage, stageIndex, totalStages, state: 'failed', error: error.message });
         throw error;
       }
     };
 
-    const executeGel = params.executeGel !== false;
-    const executeOpenTab = params.executeOpenTab !== false;
-    const executeSavePrimers = params.executeSavePrimers !== false;
-    const executeExportReport = params.executeExportReport !== false;
-    const optimizeDigest = params.optimizeDiagnosticDigest !== false;
-    const recordToProject = params.recordToProject === true;
+    const executeGel = effectiveParams.executeGel !== false;
+    const executeOpenTab = effectiveParams.executeOpenTab !== false;
+    const executeSavePrimers = effectiveParams.executeSavePrimers !== false;
+    const executeExportReport = effectiveParams.executeExportReport !== false;
+    const optimizeDigest = effectiveParams.optimizeDiagnosticDigest !== false;
+    const recordToProject = effectiveParams.recordToProject === true;
 
     let designOutcome = null;
     let constructId = null;
@@ -1009,103 +1357,164 @@ class ExperimentDesignEngine {
       projectRecord: null,
     };
 
-    // Stage 1: Planning & Protocol Resolution
-    let strategyPlan = null;
-    await runStage('plan', async () => {
-      if (experimentType === 'cloning') {
-        try {
-          strategyPlan = await cloningService.planCloningStrategy(params);
-          return {
-            summary: `Planned ${experimentType}: recommended ${strategyPlan?.recommended?.method || 'auto'}`,
-          };
-        } catch {
-          return { summary: `Direct planning for ${experimentType}` };
-        }
-      }
-      return { summary: `Routed workflow to ${experimentType} (${executionRoute})` };
-    });
+    const extractIterationActions = iters =>
+      iters.flatMap(i =>
+        Array.isArray(i?.actionsTaken)
+          ? i.actionsTaken.filter(Boolean)
+          : [i?.repairAction || i?.action].filter(Boolean)
+      );
 
-    // Stage 2: Autonomous Design & Closed-Loop Optimization
-    await runStage('design_and_optimize', async () => {
-      if (['cloning', 'multi_part_cloning', 'mutagenesis', 'oligo_annealing'].includes(experimentType)) {
-        const methodParam =
-          experimentType === 'mutagenesis'
-            ? 'mutagenesis'
-            : experimentType === 'oligo_annealing'
-              ? 'oligo_annealing'
-              : params.method || 'auto';
-        designOutcome = await cloningService.designAndVerifyCloning({
-          ...params,
-          method: methodParam,
-        });
-        constructId = designOutcome.constructId || null;
-        constructRecord = constructId ? cloningService.store.get(constructId) : null;
-        if (params.vector || params.vectorFilePath || params.vectorChromosome) {
+    // Stage 1 & 2: Plan, Design & Closed-Loop Optimization (skipped on idempotent deliverable resume)
+    let strategyPlan = null;
+    if (resumeOnly) {
+      constructRecord = existingResumeRecord;
+      constructId = existingResumeRecord.constructId;
+      diagnosticDigest = existingResumeRecord.verificationReport?.recommendedDiagnosticDigest || null;
+      designOutcome = {
+        success: Boolean(existingResumeRecord.verificationReport?.passed !== false),
+        status: existingResumeRecord.verificationReport?.status || 'pass',
+        constructId,
+        sha256: existingResumeRecord.sha256,
+        constructName: existingResumeRecord.name,
+        constructLength: existingResumeRecord.length,
+        constructTopology: existingResumeRecord.topology,
+        method: existingResumeRecord.operation,
+        verification: existingResumeRecord.verificationReport,
+        verificationPrimers: existingResumeRecord.metadata?.verificationPrimers || null,
+        iterations: existingResumeRecord.iterations || [],
+      };
+      optimization = {
+        engine: 'ResumedFromArtifact',
+        resumedFromConstructId: constructId,
+        totalIterations: (existingResumeRecord.iterations || []).length,
+        repaired: false,
+        actionsTaken: extractIterationActions(existingResumeRecord.iterations || []),
+      };
+      stages.push({
+        stage: 'resume_from_artifact',
+        status: 'completed',
+        durationMs: 0,
+        summary: `Resumed verified artifact ${constructId} (${existingResumeRecord.name}) for deliverable completion`,
+      });
+    } else {
+      // Stage 1: Planning & Protocol Resolution
+      await runStage('plan', async () => {
+        if (experimentType === 'cloning') {
           try {
-            const vRef =
-              params.vector ||
-              (params.vectorFilePath
-                ? { filePath: params.vectorFilePath }
-                : { chromosome: params.vectorChromosome });
-            vectorResolved = await cloningService._resolveRef(vRef, 'vector', 'run_experiment_design_workflow');
+            strategyPlan = await cloningService.planCloningStrategy(effectiveParams);
+            return {
+              summary: `Planned ${experimentType}: recommended ${strategyPlan?.recommended?.method || 'auto'}`,
+            };
           } catch {
-            vectorResolved = null;
+            return { summary: `Direct planning for ${experimentType}` };
           }
         }
-        const iters = Array.isArray(designOutcome.iterations) ? designOutcome.iterations : [];
-        optimization = {
-          engine: 'ClosedLoopRefiner',
-          totalIterations: designOutcome.totalIterations ?? iters.length,
-          repaired: Boolean(designOutcome.repaired),
-          strategyEscalated: Boolean(designOutcome.strategyEscalated),
-          escalationReason: designOutcome.escalationReason || null,
-          actionsTaken: iters.map(i => i.repairAction || i.action).filter(Boolean),
-        };
-        return {
-          summary: `${designOutcome.method || experimentType}: ${designOutcome.status} (${optimization.totalIterations} iteration(s)${optimization.repaired ? ', auto-repaired' : ''})`,
-        };
-      }
+        return { summary: `Routed workflow to ${experimentType} (${executionRoute})` };
+      });
 
-      if (experimentType === 'pcr') {
-        designOutcome = await cloningService.optimizePcrPrimers(params);
-        constructId = designOutcome.constructId || null;
-        constructRecord = constructId ? cloningService.store.get(constructId) : null;
-        const iters = Array.isArray(designOutcome.iterations) ? designOutcome.iterations : [];
-        optimization = {
-          engine: 'PcrClosedLoopOptimizer',
-          totalIterations: designOutcome.totalIterations ?? iters.length,
-          repaired: Boolean(designOutcome.repaired),
-          initialPenaltyScore: designOutcome.initialPenaltyScore ?? null,
-          finalPenaltyScore: designOutcome.finalPenaltyScore ?? null,
-          improvementDelta: designOutcome.improvementDelta ?? 0,
-          actionsTaken: iters.map(i => i.repairAction).filter(Boolean),
-        };
-        return {
-          summary: `PCR closed-loop optimization: ${designOutcome.status} (${designOutcome.constructLength || 0} bp, ${optimization.totalIterations} iteration(s))`,
-        };
-      }
+      // Stage 2: Autonomous Design & Closed-Loop Optimization
+      await runStage('design_and_optimize', async () => {
+        if (['cloning', 'multi_part_cloning', 'mutagenesis', 'oligo_annealing'].includes(experimentType)) {
+          const methodParam =
+            experimentType === 'mutagenesis'
+              ? 'mutagenesis'
+              : experimentType === 'oligo_annealing'
+                ? 'oligo_annealing'
+                : effectiveParams.method || 'auto';
+          designOutcome = await cloningService.designAndVerifyCloning({
+            ...effectiveParams,
+            method: methodParam,
+            signal,
+            onProgress: emitProgress,
+          });
+          constructId = designOutcome.constructId || null;
+          constructRecord = constructId ? cloningService.store.get(constructId) : null;
+          if (baseRecord && constructRecord && !constructRecord.parentIds.includes(baseRecord.constructId)) {
+            constructRecord.parentIds.push(baseRecord.constructId);
+          }
+          if (effectiveParams.vector || effectiveParams.vectorFilePath || effectiveParams.vectorChromosome) {
+            try {
+              const vRef =
+                effectiveParams.vector ||
+                (effectiveParams.vectorFilePath
+                  ? { filePath: effectiveParams.vectorFilePath }
+                  : { chromosome: effectiveParams.vectorChromosome });
+              vectorResolved = await cloningService._resolveRef(vRef, 'vector', 'run_experiment_design_workflow');
+            } catch {
+              vectorResolved = null;
+            }
+          }
+          const iters = Array.isArray(designOutcome.iterations) ? designOutcome.iterations : [];
+          optimization = {
+            engine: 'ClosedLoopRefiner',
+            outcome: designOutcome.optimizationOutcome || null,
+            totalIterations: designOutcome.totalIterations ?? iters.length,
+            repaired: Boolean(designOutcome.repaired),
+            initialPenaltyScore: designOutcome.initialPenaltyScore ?? null,
+            finalPenaltyScore: designOutcome.finalPenaltyScore ?? null,
+            improvementDelta: designOutcome.improvementDelta ?? 0,
+            strategyEscalated: Boolean(designOutcome.strategyEscalated),
+            escalationReason: designOutcome.escalationReason || null,
+            ...(Array.isArray(designOutcome.candidateComparison)
+              ? { candidateComparison: designOutcome.candidateComparison }
+              : {}),
+            actionsTaken: extractIterationActions(iters),
+          };
+          return {
+            summary: `${designOutcome.method || experimentType}: ${designOutcome.status} (${optimization.totalIterations} iteration(s)${optimization.repaired ? ', auto-repaired' : ''})`,
+          };
+        }
 
-      if (experimentType === 'diagnostic_digest') {
-        designOutcome = await cloningService.optimizeDiagnosticDigest(params);
-        diagnosticDigest = designOutcome.recommended || null;
-        optimization = {
-          engine: 'DiagnosticDigestOptimizer',
-          evaluatedCombinations: designOutcome.evaluatedCombinations || 0,
-          repaired: false,
-          totalIterations: 1,
-          actionsTaken: diagnosticDigest
-            ? [`selected_${diagnosticDigest.enzymes.join('+')}_at_${diagnosticDigest.gelPercentage}%_gel`]
-            : [],
-        };
-        return {
-          summary: diagnosticDigest
-            ? `Optimized diagnostic digest: ${diagnosticDigest.enzymes.join('+')} on ${diagnosticDigest.gelPercentage}% gel (score ${diagnosticDigest.score})`
-            : 'No resolvable diagnostic restriction enzyme found',
-        };
-      }
+        if (experimentType === 'pcr') {
+          designOutcome = await cloningService.optimizePcrPrimers({
+            ...effectiveParams,
+            signal,
+            onProgress: emitProgress,
+          });
+          constructId = designOutcome.constructId || null;
+          constructRecord = constructId ? cloningService.store.get(constructId) : null;
+          if (baseRecord && constructRecord && !constructRecord.parentIds.includes(baseRecord.constructId)) {
+            constructRecord.parentIds.push(baseRecord.constructId);
+          }
+          const iters = Array.isArray(designOutcome.iterations) ? designOutcome.iterations : [];
+          optimization = {
+            engine: 'PcrClosedLoopOptimizer',
+            outcome: designOutcome.optimizationOutcome || null,
+            totalIterations: designOutcome.totalIterations ?? iters.length,
+            repaired: Boolean(designOutcome.repaired),
+            initialPenaltyScore: designOutcome.initialPenaltyScore ?? null,
+            finalPenaltyScore: designOutcome.finalPenaltyScore ?? null,
+            improvementDelta: designOutcome.improvementDelta ?? 0,
+            actionsTaken: extractIterationActions(iters),
+          };
+          return {
+            summary: `PCR closed-loop optimization: ${designOutcome.status} (${designOutcome.constructLength || 0} bp, ${optimization.totalIterations} iteration(s))`,
+          };
+        }
 
-      throw new Error(`Unsupported experimentType: ${experimentType}`);
-    });
+        if (experimentType === 'diagnostic_digest') {
+          designOutcome = await cloningService.optimizeDiagnosticDigest(effectiveParams);
+          diagnosticDigest = designOutcome.recommended || null;
+          optimization = {
+            engine: 'DiagnosticDigestOptimizer',
+            outcome: diagnosticDigest ? 'first_pass_clean' : 'failed',
+            evaluatedCombinations: designOutcome.evaluatedCombinations || 0,
+            repaired: false,
+            totalIterations: 1,
+            actionsTaken: diagnosticDigest
+              ? [`selected_${diagnosticDigest.enzymes.join('+')}_at_${diagnosticDigest.gelPercentage}%_gel`]
+              : [],
+          };
+          return {
+            summary: diagnosticDigest
+              ? `Optimized diagnostic digest: ${diagnosticDigest.enzymes.join('+')} on ${diagnosticDigest.gelPercentage}% gel (score ${diagnosticDigest.score})`
+              : 'No resolvable diagnostic restriction enzyme found',
+          };
+        }
+
+        throw new Error(`Unsupported experimentType: ${experimentType}`);
+      });
+    }
 
     // Retain the audit record. Never publish a failed or incomplete design
     // through automatic UI, export, or project mutations.
@@ -1128,13 +1537,18 @@ class ExperimentDesignEngine {
       };
     }
 
-    // Stage 3: Diagnostic Digest Optimization (for cloning constructs)
+    // Stage 3: Diagnostic Digest Optimization (for cloning constructs) + Gate 6 Reconciliation
     if (
+      !resumeOnly &&
       optimizeDigest &&
       constructRecord &&
       ['cloning', 'multi_part_cloning', 'mutagenesis', 'oligo_annealing'].includes(experimentType)
     ) {
       await runStage('diagnostic_digest_optimization', async () => {
+        const Verifier =
+          typeof window !== 'undefined' && window.CloningVerificationEngine
+            ? window.CloningVerificationEngine
+            : require('./CloningVerificationEngine');
         const opt = this.optimizeDiagnosticDigest({
           construct: {
             name: constructRecord.name,
@@ -1144,18 +1558,33 @@ class ExperimentDesignEngine {
           },
           reference: vectorResolved,
           checkInvertedOrientation: true,
+          requireOrientationDiscrimination: Boolean(constructRecord.warnings?.some(w => /non-directional|either orientation/i.test(w))),
         });
         const existingDiag = designOutcome?.verification?.recommendedDiagnosticDigest || null;
         if (opt.recommended && (!existingDiag || opt.recommended.score > (existingDiag.score || 0))) {
           diagnosticDigest = opt.recommended;
-          if (designOutcome?.verification) {
+          if (designOutcome?.verification && typeof Verifier?.reconcileDiagnosticDigestGate === 'function') {
+            designOutcome.verification = Verifier.reconcileDiagnosticDigestGate(
+              designOutcome.verification,
+              opt.recommended,
+              Boolean(vectorResolved)
+            );
+            designOutcome.status = designOutcome.verification.status;
+          } else if (designOutcome?.verification) {
             designOutcome.verification.recommendedDiagnosticDigest = opt.recommended;
           }
-          if (constructRecord.verificationReport) {
+          if (constructRecord.verificationReport && typeof Verifier?.reconcileDiagnosticDigestGate === 'function') {
+            const reconciled = Verifier.reconcileDiagnosticDigestGate(
+              constructRecord.verificationReport,
+              opt.recommended,
+              Boolean(vectorResolved)
+            );
+            cloningService.store.updateVerification(constructId, reconciled);
+          } else if (constructRecord.verificationReport) {
             constructRecord.verificationReport.recommendedDiagnosticDigest = opt.recommended;
           }
           return {
-            summary: `Upgraded diagnostic digest to ${opt.recommended.enzymes.join('+')} (${opt.recommended.gelPercentage}% gel, score ${opt.recommended.score})`,
+            summary: `Upgraded diagnostic digest to ${opt.recommended.enzymes.join('+')} (${opt.recommended.gelPercentage}% gel, score ${opt.recommended.score}) and synced Gate 6`,
           };
         }
         diagnosticDigest = existingDiag || opt.recommended;
@@ -1307,6 +1736,23 @@ class ExperimentDesignEngine {
       });
     }
 
+    const deltaFromBase = baseRecord && constructRecord
+      ? {
+          baseConstructId: baseRecord.constructId,
+          baseMethod: baseRecord.operation,
+          newMethod: constructRecord.operation,
+          baseLengthBp: baseRecord.length,
+          newLengthBp: constructRecord.length,
+          baseStatus: baseRecord.verificationReport?.status || null,
+          newStatus: designOutcome?.verification?.status || designOutcome?.status || null,
+          basePrimerCount: (baseRecord.primers || []).length,
+          newPrimerCount: (constructRecord.primers || []).length,
+        }
+      : null;
+    if (deltaFromBase && constructRecord) {
+      constructRecord.metadata = { ...(constructRecord.metadata || {}), deltaFromBase };
+    }
+
     // Stage 7: Export Full Experimental Design Report, Gel SVG & Oligo CSV
     if (executeExportReport && constructId) {
       await runStage('export_report', async () => {
@@ -1452,7 +1898,14 @@ class ExperimentDesignEngine {
     return {
       success: missingDeliveries.length === 0,
       missingDeliveries,
-      ...(missingDeliveries.length ? { executionStatus: 'partial', errorCode: 'DELIVERY_INCOMPLETE', error: 'Missing delivery evidence: ' + missingDeliveries.join(', ') } : {}),
+      ...(missingDeliveries.length
+        ? {
+            executionStatus: 'partial',
+            errorCode: 'DELIVERY_INCOMPLETE',
+            error: 'Missing delivery evidence: ' + missingDeliveries.join(', '),
+            ...(constructId ? { resumeHint: { constructId, resumeDeliverablesOnly: true, pendingStages: missingDeliveries } } : {}),
+          }
+        : {}),
       workflowId,
       experimentType,
       executionRoute,
@@ -1460,6 +1913,7 @@ class ExperimentDesignEngine {
       status: missingDeliveries.length ? 'incomplete' : designOutcome.status || 'pass',
       totalDurationMs,
       constructId,
+      ...(deltaFromBase ? { deltaFromBase } : {}),
       sha256: designOutcome?.sha256 || constructRecord?.sha256 || null,
       constructName: designOutcome?.constructName || constructRecord?.name || null,
       constructLength: designOutcome?.constructLength || constructRecord?.length || null,
