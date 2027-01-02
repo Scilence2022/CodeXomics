@@ -90,11 +90,16 @@ parameters:
       description: 'Amino-acid substitution shorthand for mutagenesis (e.g., "K42A"). Automatically locates annotated plasmid CDS when cdsStart/cdsEnd are omitted.'
     mutations:
       type: array
-      description: 'Optional list of multiple amino-acid or nucleotide mutations for sequential multi-site mutagenesis.'
+      description: 'Optional list of multiple amino-acid or nucleotide mutations. Proximal sites (<=15 bp) merge into one composite primer pair; distant sites use one-pot multi-fragment seamless assembly or sequential SDM.'
       items:
         oneOf:
           - type: string
           - type: object
+    multiSiteStrategy:
+      type: string
+      enum: ['auto', 'sequential', 'seamless_assembly']
+      default: 'auto'
+      description: 'Strategy for >=2 distant mutagenesis sites: "auto" (one-pot NEBuilder assembly for >=3 distant sites, sequential for 2), "seamless_assembly" (force one-pot multi-fragment assembly), or "sequential".'
     primerStyle:
       type: string
       enum: ['back_to_back', 'complementary_overlapping']

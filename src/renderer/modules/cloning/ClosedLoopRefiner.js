@@ -2152,6 +2152,33 @@ class ClosedLoopRefiner {
             vectorPcr = vecPrep.vectorPcr;
             linVec = vecPrep.linearizedVec;
             vecMappedFeatures = vecPrep.mappedFeatures;
+          } else if (
+            state.linearizationEnzyme &&
+            state.insertionShift === 0 &&
+            !state.hasExplicitInsertionPosition &&
+            vecTopology === 'circular'
+          ) {
+            try {
+              const singleDig = Cloning.digest(vecSeq, [state.linearizationEnzyme], {
+                topology: vecTopology,
+                features: vecFeatures,
+                database: db,
+              });
+              const fragSeq =
+                singleDig?.fragments?.length === 1
+                  ? singleDig.fragments[0]?.top || singleDig.fragments[0]?.sequence
+                  : null;
+              if (fragSeq) {
+                linVec = fragSeq;
+                vecMappedFeatures = singleDig.fragments[0].features || [];
+              }
+            } catch {
+              linVec = null;
+            }
+            if (!linVec) {
+              linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+              vecMappedFeatures = Cloning._mapFeaturesToFragment(vecFeatures, vecSeq.length, pos0, vecSeq.length, true, 0).mapped;
+            }
           } else {
             linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
             vecMappedFeatures = Cloning._mapFeaturesToFragment(vecFeatures, vecSeq.length, pos0, vecSeq.length, true, 0).mapped;
@@ -2380,10 +2407,16 @@ class ClosedLoopRefiner {
             }
           }
         } else if (d.code === 'OVERLAP_HAIRPIN_CRITICAL') {
-          state.insertionShift += 6;
-          state.junctionOverlapLengths[0] = Math.min(overlapMax, state.junctionOverlapLengths[0] + 2);
-          state.excludeVectorPrimerPairs = [];
-          actionsTaken.push('Shifted vector insertion junction by +6 bp to break overlap hairpin.');
+          const jIdx = resolveJunctionIndex(d.data?.junction);
+          const targetIdx = jIdx >= 0 ? jIdx : 0;
+          if (targetIdx === 0 || targetIdx === junctionCount - 1) {
+            state.insertionShift += 6;
+            state.excludeVectorPrimerPairs = [];
+          }
+          state.junctionOverlapLengths[targetIdx] = Math.min(overlapMax, state.junctionOverlapLengths[targetIdx] + 4);
+          actionsTaken.push(
+            `Adjusted junction #${targetIdx + 1} (overlap ${state.junctionOverlapLengths[targetIdx]} bp${targetIdx === 0 || targetIdx === junctionCount - 1 ? ', vector shift +6 bp' : ''}) to break overlap hairpin.`
+          );
           repaired = true;
         }
       }
@@ -2613,6 +2646,7 @@ class ClosedLoopRefiner {
     template,
     mutationSpec = {},
     mutations = null,
+    multiSiteStrategy = 'auto',
     geneName = null,
     host = 'ecoli',
     primerStyle = null,
@@ -2672,6 +2706,74 @@ class ClosedLoopRefiner {
           }
         }
         clusters.push([item]);
+      }
+
+      // One-pot multi-fragment seamless assembly SDM for >=2 distant mutation clusters
+      // (auto-selected when >=3 distant clusters exist, or explicitly requested via
+      // multiSiteStrategy='seamless_assembly'). Splits circular plasmid at mutation
+      // clusters into k PCR arcs whose mutated 5' overlaps assemble in one NEBuilder pot.
+      const normMultiStrat = String(multiSiteStrategy || 'auto').toLowerCase();
+      const kClusters = clusters.length;
+      if (kClusters >= 2 && (normMultiStrat === 'seamless_assembly' || (normMultiStrat === 'auto' && kClusters >= 3))) {
+        const clusterBlocks = clusters.map(cluster => {
+          const first = cluster[0];
+          const last = cluster[cluster.length - 1];
+          const start1 = first.position;
+          const end1 = last.position + Math.max(1, last.length) - 1;
+          let rep = '';
+          let cur = start1;
+          for (const m of cluster) {
+            if (m.position > cur) rep += seq.slice(cur - 1, m.position - 1);
+            rep += m.replacement || '';
+            cur = m.position + Math.max(0, m.length);
+          }
+          if (cur <= end1) rep += seq.slice(cur - 1, end1);
+          return {
+            start0: start1 - 1,
+            end0: end1,
+            length: end1 - start1 + 1,
+            replacement: rep,
+            labels: cluster.map(m => m.spec.aaMutation || `pos${m.position}`),
+            cluster,
+          };
+        });
+        // Check minimum circular spacing between consecutive clusters (>= 60 bp so each PCR arc is amplifiable)
+        let minArcLen = Infinity;
+        for (let ci = 0; ci < kClusters; ci++) {
+          const a = clusterBlocks[ci];
+          const b = clusterBlocks[(ci + 1) % kClusters];
+          const arcLen = ci < kClusters - 1 ? b.start0 - a.end0 : (seq.length - a.end0) + b.start0;
+          if (arcLen < minArcLen) minArcLen = arcLen;
+        }
+        if (minArcLen >= 60) {
+          const onePot = this._runOnePotMultiSiteSdm({
+            seq,
+            features,
+            templateName: template?.name || 'plasmid',
+            clusterBlocks,
+            targetTm: targetTm ?? 60.0,
+            protocols,
+            signal,
+            Cloning,
+            Designer,
+            Planner,
+            Verifier,
+            db,
+          });
+          if (onePot?.success) {
+            return {
+              ...onePot,
+              mergedProximalClusters: clusters.filter(c => c.length > 1).length,
+            };
+          }
+          if (normMultiStrat === 'seamless_assembly') {
+            return {
+              ...onePot,
+              mergedProximalClusters: clusters.filter(c => c.length > 1).length,
+            };
+          }
+          // Under 'auto', transparently fall back to sequential SDM if one-pot could not converge
+        }
       }
 
       let currentTemplate = { ...template, sequence: seq, topology: 'circular', features };
@@ -3021,6 +3123,254 @@ class ClosedLoopRefiner {
       primers: final.primers,
       verification: final.verification,
     };
+  }
+
+  /**
+   * One-pot multi-fragment seamless assembly mutagenesis: splits a circular
+   * plasmid at `k >= 2` distant mutation clusters into `k` parallel PCR arcs
+   * whose mutated 5' tails create >=24 bp exact overlaps spanning every mutation,
+   * independently simulates all `k` PCRs + NEBuilder HiFi circular assembly,
+   * verifies exact circular sequence equivalence, and runs 6-gate verification.
+   */
+  static _runOnePotMultiSiteSdm({
+    seq,
+    features = [],
+    templateName = 'plasmid',
+    clusterBlocks = [],
+    targetTm = 60.0,
+    protocols = null,
+    signal = null,
+    Cloning,
+    Designer,
+    Planner,
+    Verifier,
+    db,
+  }) {
+    const n = seq.length;
+    const k = clusterBlocks.length;
+    const sliceCircular = (start0, end0) => {
+      const len = end0 - start0;
+      if (len <= 0) return '';
+      let out = '';
+      let p = ((start0 % n) + n) % n;
+      let rem = len;
+      while (rem > 0) {
+        const take = Math.min(rem, n - p);
+        out += seq.slice(p, p + take);
+        rem -= take;
+        p = 0;
+      }
+      return out;
+    };
+
+    // Build exact expected circular mutant sequence in parent bp-1 frame
+    let expectedMutantSeq = '';
+    let prevEnd0 = 0;
+    for (const cb of clusterBlocks) {
+      expectedMutantSeq += seq.slice(prevEnd0, cb.start0) + cb.replacement;
+      prevEnd0 = cb.end0;
+    }
+    expectedMutantSeq += seq.slice(prevEnd0);
+
+    const protoConstraints =
+      typeof Planner?.deriveProtocolDesignConstraints === 'function'
+        ? Planner.deriveProtocolDesignConstraints(protocols)
+        : { tmConditions: null, primer: { targetTmC: 60.0, minAnnealingLength: 18, maxAnnealingLength: 28, maxTmDiffC: null } };
+    const tmConditions = protoConstraints.tmConditions;
+    const maxTmDiffC = protoConstraints.primer.maxTmDiffC;
+    const effTargetTm =
+      targetTm !== null && targetTm !== undefined && targetTm !== '' && Number.isFinite(Number(targetTm))
+        ? Number(targetTm)
+        : protoConstraints.primer.targetTmC;
+
+    const flankLen = 12;
+    const partPrimers = [];
+    const partPcrResults = [];
+    const simulatedParts = [];
+
+    try {
+      for (let i = 0; i < k; i++) {
+        signal?.throwIfAborted?.();
+        const cur = clusterBlocks[i];
+        const next = clusterBlocks[(i + 1) % k];
+        const arcSeq =
+          i < k - 1 ? seq.slice(cur.end0, next.start0) : seq.slice(cur.end0) + seq.slice(0, next.start0);
+        const leftFlank = sliceCircular(cur.start0 - flankLen, cur.start0);
+        const rightFlankNext = sliceCircular(next.end0, next.end0 + flankLen);
+        const fwdTail = leftFlank + cur.replacement;
+        const revTail = Cloning.reverseComplement(next.replacement + rightFlankNext);
+
+        const designed = Designer.designCloningPrimers(arcSeq, {
+          method: 'nebuilder',
+          forwardTail: fwdTail,
+          reverseTail: revTail,
+          targetTm: effTargetTm,
+          minPrimerLength: Math.max(18, protoConstraints.primer.minAnnealingLength || 18),
+          maxPrimerLength: Math.max(26, protoConstraints.primer.maxAnnealingLength || 28),
+          ...(tmConditions ? { conditions: tmConditions } : {}),
+        });
+        if (!designed.best) {
+          throw new Error(`Could not design one-pot mutagenic primers for fragment ${i + 1}/${k}.`);
+        }
+
+        const pcr = Cloning.pcr(
+          {
+            forward: designed.best.forward.sequence,
+            reverse: designed.best.reverse.sequence,
+            forwardTail: designed.best.forward.fivePrimeTail,
+            reverseTail: designed.best.reverse.fivePrimeTail,
+          },
+          {
+            sequence: seq,
+            topology: 'circular',
+            chromosome: templateName,
+            features,
+            ...(tmConditions ? { bindingStringency: tmConditions } : {}),
+          }
+        );
+        const fragLabel = `mut_frag_${i + 1}_${cur.labels.join('_')}`;
+        partPrimers.push({ part: fragLabel, ...designed.best });
+        partPcrResults.push({ label: fragLabel, pcrResult: pcr });
+        simulatedParts.push({
+          name: fragLabel,
+          sequence: pcr.sequence,
+          topology: 'linear',
+          features: pcr.features || [],
+        });
+      }
+
+      let construct = Cloning.overlapAssembly(simulatedParts, {
+        minOverlap: 18,
+        topology: 'circular',
+        method: 'nebuilder',
+      });
+      const doubled = construct.sequence + construct.sequence;
+      const exactMutantMatch =
+        construct.sequence.length === expectedMutantSeq.length && doubled.includes(expectedMutantSeq);
+
+      if (exactMutantMatch) {
+        // Canonicalize circular origin back to parent bp 1 and adjust feature spans
+        const alignedFeatures = features.map(f => {
+          const s = Number(f?.start);
+          const e = Number(f?.end);
+          if (!Number.isFinite(s) || !Number.isFinite(e)) return { ...f };
+          let shiftS = 0;
+          let shiftE = 0;
+          for (const cb of clusterBlocks) {
+            const delta = cb.replacement.length - cb.length;
+            const cbStart1 = cb.start0 + 1;
+            const cbEnd1 = cb.end0;
+            if (s > cbEnd1) shiftS += delta;
+            if (e >= cbStart1) shiftE += delta;
+          }
+          const ns = Math.max(1, s + shiftS);
+          const ne = Math.min(expectedMutantSeq.length, Math.max(ns, e + shiftE));
+          return { ...f, start: ns, end: ne };
+        });
+        construct = { ...construct, sequence: expectedMutantSeq, features: alignedFeatures };
+      }
+
+      const verification = Verifier.verify({
+        construct,
+        method: 'nebuilder',
+        vector: { sequence: seq, topology: 'circular' },
+        expectedTopology: 'circular',
+        pcrResults: partPcrResults,
+        primerPairs: partPrimers.map(pp => ({ label: pp.part, forward: pp.forward, reverse: pp.reverse })),
+        tmConditions,
+        maxTmDiffC,
+        database: db,
+      });
+
+      if (!exactMutantMatch) {
+        verification.passed = false;
+        verification.status = 'fail';
+        verification.failCount += 1;
+        verification.diagnostics.unshift({
+          code: 'MUTATION_NOT_APPLIED',
+          gate: 'G1_structure_and_frame',
+          severity: 'fail',
+          message: 'One-pot seamless assembly product does not match expected multi-site mutant sequence.',
+          repairHint: 'Fall back to sequential site-directed mutagenesis.',
+        });
+      }
+
+      const allLabels = clusterBlocks.flatMap(cb => cb.labels);
+      const summaryMutation = {
+        aaMutation: allLabels.join('+'),
+        position: clusterBlocks[0].start0 + 1,
+        length: clusterBlocks[0].length,
+        replacement: clusterBlocks[0].replacement,
+        onePotClusters: clusterBlocks.map(cb => ({ position: cb.start0 + 1, labels: cb.labels })),
+      };
+      const iterations = [
+        {
+          iteration: 1,
+          method: 'mutagenesis',
+          status: verification.status,
+          failCount: verification.failCount,
+          warnCount: verification.warnCount,
+          exactMutantMatch,
+          diagnostics: verification.diagnostics.map(d => d.code),
+          actionsTaken: [
+            `One-pot ${k}-fragment NEBuilder seamless mutagenesis introducing ${allLabels.join(', ')} in a single assembly reaction.`,
+          ],
+        },
+      ];
+      return {
+        success: Boolean(construct && verification.passed && exactMutantMatch),
+        status: verification.status,
+        method: 'mutagenesis',
+        multiSiteStrategy: 'seamless_assembly',
+        onePotFragmentCount: k,
+        reactionCount: k,
+        primerStyle: 'seamless_overlap_mutagenesis',
+        mutation: summaryMutation,
+        mutations: clusterBlocks.map(cb => ({
+          aaMutation: cb.labels.join('+'),
+          position: cb.start0 + 1,
+          length: cb.length,
+          replacement: cb.replacement,
+        })),
+        screeningSite: null,
+        exactMutantMatch,
+        repaired: false,
+        optimizationOutcome: verification.passed ? (verification.warnCount === 0 ? 'first_pass_clean' : 'best_effort_with_warnings') : 'failed',
+        initialPenaltyScore: verification.penaltyScore ?? null,
+        finalPenaltyScore: verification.penaltyScore ?? null,
+        improvementDelta: 0,
+        totalIterations: 1,
+        iterations,
+        construct,
+        primers: partPrimers[0] || null,
+        partPrimers,
+        partPcrResults,
+        verification,
+      };
+    } catch (err) {
+      return {
+        success: false,
+        status: 'fail',
+        method: 'mutagenesis',
+        multiSiteStrategy: 'seamless_assembly',
+        onePotFragmentCount: k,
+        reactionCount: k,
+        exactMutantMatch: false,
+        construct: null,
+        primers: null,
+        partPrimers,
+        verification: {
+          status: 'fail',
+          passed: false,
+          failCount: 1,
+          warnCount: 0,
+          checks: [],
+          diagnostics: [{ code: 'SIMULATION_ERROR', gate: 'G1_structure_and_frame', severity: 'fail', message: err.message }],
+        },
+        iterations: [{ iteration: 1, method: 'mutagenesis', status: 'fail', diagnostics: ['SIMULATION_ERROR'], actionsTaken: [err.message] }],
+        totalIterations: 1,
+      };
+    }
   }
 
   /**

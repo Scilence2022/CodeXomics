@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-02T05:32:44.479Z",
-  "registryHash": "31b95794f2e8468ee8dacf0b9e48229d3a6697d1fdfd4d288f394a165082f11a",
+  "generatedAt": "2027-01-02T05:52:56.111Z",
+  "registryHash": "469350491dfb87c5378bf30c97b57f0e354ccc32e3e15b738ddb6deba57ea62a",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -5883,7 +5883,7 @@
           },
           "mutations": {
             "type": "array",
-            "description": "Optional list of multiple amino-acid or nucleotide mutations for sequential multi-site mutagenesis.",
+            "description": "Optional list of multiple amino-acid or nucleotide mutations. Proximal sites (<=15 bp) merge into one composite primer pair; distant sites use one-pot multi-fragment seamless assembly or sequential SDM.",
             "items": {
               "oneOf": [
                 {
@@ -5894,6 +5894,16 @@
                 }
               ]
             }
+          },
+          "multiSiteStrategy": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "sequential",
+              "seamless_assembly"
+            ],
+            "default": "auto",
+            "description": "Strategy for >=2 distant mutagenesis sites: \"auto\" (one-pot NEBuilder assembly for >=3 distant sites, sequential for 2), \"seamless_assembly\" (force one-pot multi-fragment assembly), or \"sequential\"."
           },
           "primerStyle": {
             "type": "string",
@@ -41210,7 +41220,7 @@
           },
           "mutations": {
             "type": "array",
-            "description": "Optional list of multiple amino-acid or nucleotide mutations for sequential multi-site mutagenesis.",
+            "description": "Optional list of multiple amino-acid or nucleotide mutations. Proximal sites (<=15 bp) merge into one composite primer pair; distant sites use one-pot multi-fragment seamless assembly or sequential SDM.",
             "items": {
               "oneOf": [
                 {
@@ -41221,6 +41231,16 @@
                 }
               ]
             }
+          },
+          "multiSiteStrategy": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "sequential",
+              "seamless_assembly"
+            ],
+            "default": "auto",
+            "description": "Strategy for >=2 distant mutagenesis sites: \"auto\" (one-pot NEBuilder assembly for >=3 distant sites, sequential for 2), \"seamless_assembly\" (force one-pot multi-fragment assembly), or \"sequential\"."
           },
           "primerStyle": {
             "type": "string",

@@ -1072,4 +1072,77 @@ describe('Autonomous Experiment Design Logic & Optimization Upgrades (Phase 1-3)
     expect(copyPanel.textContent).toContain('Workflow stage');
     expect(copyPanel.textContent).toContain('design_and_optimize · nebuilder · iter 2/6');
   });
+
+  it('produces combined multi-construct gel SVG + batch summary Markdown, supports batch DesignTaskEvidence receipts, and executes one-pot 3-site seamless assembly SDM', async () => {
+    const DesignTaskEvidence = require('../../src/renderer/modules/chat/services/DesignTaskEvidence');
+    const svc = new CloningService({}, { hasAutonomousDesignRoute: () => true });
+
+    // 1. Batch campaign generates combined multi-construct gel SVG + batch summary Markdown + valid DesignTaskEvidence
+    const batch = await svc.runExperimentDesignWorkflow({
+      experimentType: 'cloning',
+      vector: { name: 'pBatchDeep', sequence: cleanVec, topology: 'circular' },
+      method: 'nebuilder',
+      targets: [
+        { name: 'batch_alpha', insert: { name: 'alpha', sequence: cleanIns } },
+        { name: 'batch_beta', insert: { name: 'beta', sequence: makeCds(95, 211, ggForbidden) } },
+      ],
+      executeOpenTab: false,
+      executeExportReport: false,
+    });
+    expect(batch.success).toBe(true);
+    expect(batch.combinedGelSvg).toContain('<svg');
+    expect(batch.batchSummaryMarkdown).toContain('# Batch Autonomous Experiment Design Summary');
+    expect(batch.batchSummaryMarkdown).toContain('batch_alpha');
+    expect(batch.batchSummaryMarkdown).toContain('batch_beta');
+    expect(batch.batchSummaryMarkdown).toContain('Deduplicated 96-Well Plate Oligo Order Sheet');
+
+    const batchEvidence = DesignTaskEvidence.read('run_experiment_design_workflow', { success: true, result: batch });
+    expect(batchEvidence).toBeTruthy();
+    expect(batchEvidence.effects).toEqual(expect.arrayContaining(['design', 'verification', 'report']));
+    // Failed/partial batch must be rejected by DesignTaskEvidence
+    expect(
+      DesignTaskEvidence.read('run_experiment_design_workflow', {
+        success: false,
+        result: { ...batch, success: false, passedCount: 1 },
+      })
+    ).toBeNull();
+
+    // 2. One-pot 3-site seamless assembly SDM introduces 3 distant mutations in ONE NEBuilder reaction
+    const longCdsBase = makeCds(110, 215, []);
+    // codon 12 = 33..36 ('AAA' = K), codon 50 = 147..150 ('GAA' = E), codon 90 = 267..270 ('GAT' = D)
+    const longCds =
+      longCdsBase.slice(0, 33) +
+      'AAA' +
+      longCdsBase.slice(36, 147) +
+      'GAA' +
+      longCdsBase.slice(150, 267) +
+      'GAT' +
+      longCdsBase.slice(270);
+    const plasmid3 = makeDna(700, 216) + longCds + makeDna(700, 217);
+
+    const onePot = await svc.designAndVerifyCloning({
+      vector: {
+        name: 'pTripleMut',
+        sequence: plasmid3,
+        topology: 'circular',
+        features: [{ type: 'CDS', name: 'tripleEnzyme', start: 701, end: 700 + longCds.length, strand: 1 }],
+      },
+      method: 'mutagenesis',
+      mutations: ['K12A', 'E50Q', 'D90N'],
+      multiSiteStrategy: 'auto', // auto-selects one-pot seamless assembly for >=3 distant sites!
+    });
+    expect(onePot.success).toBe(true);
+    expect(onePot.multiSiteStrategy).toBe('seamless_assembly');
+    expect(onePot.onePotFragmentCount).toBe(3);
+    expect(onePot.exactMutantMatch).toBe(true);
+    const savedTriple = svc.store.get(onePot.constructId);
+    expect(savedTriple.primers.length).toBe(6); // 3 PCR fragment pairs = 6 primers
+    const tripleProt = CloningStrategyPlanner.translateDNA(
+      savedTriple.sequence.slice(700, 700 + longCds.length),
+      0
+    );
+    expect(tripleProt[11]).toBe('A');
+    expect(tripleProt[49]).toBe('Q');
+    expect(tripleProt[89]).toBe('N');
+  });
 });

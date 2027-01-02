@@ -1078,6 +1078,7 @@ class CloningService {
         template: vector,
         mutationSpec,
         mutations: Array.isArray(params.mutations) ? params.mutations : null,
+        multiSiteStrategy: params.multiSiteStrategy || 'auto',
         geneName: params.geneName || null,
         host: params.host || 'ecoli',
         primerStyle: params.primerStyle || null,
@@ -1100,12 +1101,34 @@ class CloningService {
       let artifact = null;
       if (sdm.construct?.sequence) {
         const mutLabel = sdm.mutation?.aaMutation || `pos${sdm.mutation?.position || 1}`;
-        const rawPrimerEntries = sdm.primers
-          ? [
-              { role: 'forward', name: `${vector.name}_${mutLabel}_F`, sequence: sdm.primers.forward.sequence, fivePrimeTail: sdm.primers.forward.fivePrimeTail || '', tm: sdm.primers.forward.tm },
-              { role: 'reverse', name: `${vector.name}_${mutLabel}_R`, sequence: sdm.primers.reverse.sequence, fivePrimeTail: sdm.primers.reverse.fivePrimeTail || '', tm: sdm.primers.reverse.tm },
-            ]
-          : [];
+        let rawPrimerEntries = [];
+        if (Array.isArray(sdm.partPrimers) && sdm.partPrimers.length > 0) {
+          for (const pp of sdm.partPrimers) {
+            if (pp.forward?.sequence) {
+              rawPrimerEntries.push({
+                role: 'forward',
+                name: `${vector.name}_${pp.part}_F`,
+                sequence: pp.forward.sequence,
+                fivePrimeTail: pp.forward.fivePrimeTail || '',
+                tm: pp.forward.tm,
+              });
+            }
+            if (pp.reverse?.sequence) {
+              rawPrimerEntries.push({
+                role: 'reverse',
+                name: `${vector.name}_${pp.part}_R`,
+                sequence: pp.reverse.sequence,
+                fivePrimeTail: pp.reverse.fivePrimeTail || '',
+                tm: pp.reverse.tm,
+              });
+            }
+          }
+        } else if (sdm.primers) {
+          rawPrimerEntries = [
+            { role: 'forward', name: `${vector.name}_${mutLabel}_F`, sequence: sdm.primers.forward.sequence, fivePrimeTail: sdm.primers.forward.fivePrimeTail || '', tm: sdm.primers.forward.tm },
+            { role: 'reverse', name: `${vector.name}_${mutLabel}_R`, sequence: sdm.primers.reverse.sequence, fivePrimeTail: sdm.primers.reverse.fivePrimeTail || '', tm: sdm.primers.reverse.tm },
+          ];
+        }
         const primerEntries = this._resolvePrimerEntryNames(rawPrimerEntries).primers;
         artifact = this.store.save({
           name: params.name || `${vector.name}_${mutLabel}`,
@@ -1157,6 +1180,8 @@ class CloningService {
         pinnedProtocol: artifact?.metadata?.pinnedProtocol || null,
         mutation: sdm.mutation,
         ...(sdm.mutations ? { mutations: sdm.mutations } : {}),
+        ...(sdm.multiSiteStrategy ? { multiSiteStrategy: sdm.multiSiteStrategy } : {}),
+        ...(sdm.onePotFragmentCount ? { onePotFragmentCount: sdm.onePotFragmentCount, partPrimers: sdm.partPrimers } : {}),
         ...(sdm.mergedProximalClusters ? { mergedProximalClusters: sdm.mergedProximalClusters, reactionCount: sdm.reactionCount } : {}),
         primerStyle: sdm.primerStyle,
         screeningSite: sdm.screeningSite || null,

@@ -1137,14 +1137,107 @@ class ExperimentDesignEngine {
       }
     }
     const wellRows = 'ABCDEFGH';
+    const structuredRows = [];
     let idx = 0;
     for (const entry of bySeq.values()) {
       const well = `${wellRows[Math.floor(idx / 12) % 8]}${(idx % 12) + 1}`;
       idx += 1;
       const constructs = [...entry.constructs].join(';');
+      structuredRows.push({
+        well,
+        name: entry.name,
+        sequence: entry.sequence,
+        length: entry.length,
+        tm: entry.tm,
+        constructs,
+      });
       rows.push(`${well},"${String(entry.name).replace(/"/g, '""')}",${entry.sequence},${entry.length},${entry.tm},"${constructs.replace(/"/g, '""')}"`);
     }
-    return { csv: rows.join('\n'), uniqueOligoCount: bySeq.size };
+    return { csv: rows.join('\n'), uniqueOligoCount: bySeq.size, rows: structuredRows };
+  }
+
+  /**
+   * Build a combined multi-construct diagnostic gel SVG and Markdown campaign
+   * summary for a batch autonomous design workflow (`targets[]`).
+   */
+  static _buildBatchDeliverables(batchResults = [], batchOligos = { rows: [], uniqueOligoCount: 0 }, cloningService = null, workflowId = '') {
+    const ProtocolGen =
+      typeof window !== 'undefined' && window.CloningProtocolGenerator
+        ? window.CloningProtocolGenerator
+        : typeof require === 'function'
+          ? require('./CloningProtocolGenerator')
+          : null;
+
+    const gelLanes = [];
+    for (const r of batchResults) {
+      if (!r.success) continue;
+      if (Array.isArray(r.diagnosticBandsBp) && r.diagnosticBandsBp.length) {
+        gelLanes.push({
+          label: `${r.targetName} (${(r.diagnosticEnzymes || []).join('+') || 'digest'})`,
+          fragments: r.diagnosticBandsBp,
+          topology: 'linear',
+        });
+      } else if (Number.isFinite(r.constructLength) && r.constructLength > 0) {
+        gelLanes.push({
+          label: `${r.targetName} (${r.method || 'amplicon'})`,
+          fragments: [r.constructLength],
+          topology: 'linear',
+        });
+      }
+    }
+
+    let combinedGelSvg = null;
+    if (gelLanes.length > 0 && typeof ProtocolGen?.renderDiagnosticGelSvg === 'function') {
+      try {
+        combinedGelSvg = ProtocolGen.renderDiagnosticGelSvg({
+          title: `Batch Campaign Multi-Construct Gel (${batchResults.length} targets)`,
+          lanes: gelLanes,
+          gelPercentage: 1.0,
+          ladderType: '1kb',
+        });
+      } catch {
+        combinedGelSvg = null;
+      }
+    }
+
+    const passedCount = batchResults.filter(r => r.success).length;
+    const lines = [
+      `# Batch Autonomous Experiment Design Summary (${workflowId})`,
+      '',
+      `- **Targets:** ${passedCount}/${batchResults.length} passed`,
+      `- **Unique Oligos (Deduplicated 96-Well Plate):** ${batchOligos.uniqueOligoCount ?? 0}`,
+      '',
+      '## Campaign Results',
+      '',
+      '| # | Target | Construct ID | Method | Size (bp) | Status | Iterations | Rec. Ta (°C) |',
+      '| ---: | --- | --- | --- | ---: | --- | ---: | ---: |',
+      ...batchResults.map(
+        r =>
+          `| ${r.index} | ${r.targetName} | \`${r.constructId || '—'}\` | \`${r.method || '—'}\` | ${r.constructLength ?? '—'} | \`${r.status || (r.success ? 'pass' : 'fail')}\` | ${r.optimization?.totalIterations ?? '—'} | ${r.recommendedTaC ?? '—'} |`
+      ),
+    ];
+
+    if (combinedGelSvg && typeof ProtocolGen?.svgToDataUri === 'function') {
+      lines.push('', '## Combined Multi-Construct Diagnostic Gel', '', `![Batch Multi-Construct Gel](${ProtocolGen.svgToDataUri(combinedGelSvg)})`);
+    }
+
+    if (Array.isArray(batchOligos.rows) && batchOligos.rows.length > 0) {
+      lines.push(
+        '',
+        '## Deduplicated 96-Well Plate Oligo Order Sheet',
+        '',
+        '| Well | Primer Name | Length (nt) | Tm (°C) | Constructs | Sequence (5′→3′) |',
+        '| --- | --- | ---: | ---: | --- | --- |',
+        ...batchOligos.rows.map(
+          o => `| ${o.well} | ${o.name} | ${o.length} | ${o.tm === '' ? '—' : o.tm} | ${o.constructs} | \`${o.sequence}\` |`
+        )
+      );
+    }
+
+    return {
+      combinedGelSvg,
+      batchSummaryMarkdown: lines.join('\n'),
+    };
   }
 
   /**
@@ -1221,8 +1314,14 @@ class ExperimentDesignEngine {
           constructName: res.constructName,
           constructLength: res.constructLength,
           method: res.method,
+          recommendedTaC: res.recommendedTaC ?? null,
+          diagnosticEnzymes: res.diagnosticDigest?.enzymes || null,
+          diagnosticBandsBp: res.diagnosticDigest?.constructBandsBp || null,
+          verificationPassed: Boolean(res.verification?.passed),
+          verification: res.verification || null,
           optimization: res.optimization,
           reportFilePath: res.deliverables?.report?.reportFilePath || null,
+          deliverables: res.deliverables || null,
           error: res.error || null,
         });
         if (rec?.primers?.length) {
@@ -1235,6 +1334,7 @@ class ExperimentDesignEngine {
       }
       const passedCount = batchResults.filter(r => r.success).length;
       const batchOligos = this._buildBatchOligoCsv(combinedOligoInputs);
+      const batchDeliverables = this._buildBatchDeliverables(batchResults, batchOligos, cloningService, workflowId);
       return {
         success: passedCount === batchResults.length,
         workflowId,
@@ -1249,6 +1349,8 @@ class ExperimentDesignEngine {
         results: batchResults,
         combinedOligoSheetCsv: batchOligos.csv,
         uniqueOligoCount: batchOligos.uniqueOligoCount,
+        combinedGelSvg: batchDeliverables.combinedGelSvg,
+        batchSummaryMarkdown: batchDeliverables.batchSummaryMarkdown,
       };
     }
 
