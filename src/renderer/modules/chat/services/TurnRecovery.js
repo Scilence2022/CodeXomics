@@ -104,11 +104,25 @@ class TurnRecovery {
     ]);
     const nonRetryableReadOnlyTools = new Set(['export_cloning_protocol']);
     const capabilityPolicy = chat.services?.context?.getToolExecutionPolicy?.()?.capabilityPolicy;
+    const evidence =
+      typeof module !== 'undefined' && module.exports ? require('./DesignTaskEvidence') : window.DesignTaskEvidence;
 
     return (
       failedResults.length > 0 &&
       failedResults.every(result => {
         const toolName = result.tool || result.tool_name;
+        // Retrying cannot install a missing binding. A recorded artifact or
+        // known side effect also rules out an automatic replay.
+        if (
+          result.errorCode === 'LOCAL_HANDLER_UNAVAILABLE' ||
+          evidence?.failureCategory(toolName, result) ||
+          result.diagnostic?.recoverable === false ||
+          result.sideEffectsOccurred === true ||
+          result.diagnostic?.sideEffectsOccurred === true ||
+          result.diagnostic?.artifactRecorded === true
+        ) {
+          return false;
+        }
         // A workspace question is read-only. Let the lead explain the failure
         // or consult another peer within the existing retry and assignment limits.
         if (toolName === 'assign_task_to_agent' && result.parameters?.task?.type === 'workspace_question') return true;
@@ -180,6 +194,8 @@ class TurnRecovery {
   static isAppGeneratedNotice(message) {
     const text = String(message || '').trim();
     return (
+      (text.startsWith('Task incomplete.\n\n') && text.includes('\n\nMissing evidence for ')) ||
+      (text.startsWith('任务未完成。\n\n') && text.includes('\n\n缺少证据的项目包括 ')) ||
       text.startsWith('Project record verification incomplete.') ||
       text.startsWith('项目记录核对未完成。') ||
       text.startsWith('The model response was cut short') ||

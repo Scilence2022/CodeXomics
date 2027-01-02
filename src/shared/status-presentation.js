@@ -47,6 +47,13 @@ class StatusPresentation {
       unsupported_document_format: 'Unsupported document format',
       delivery_incomplete: 'Delivery evidence incomplete',
       verification_incomplete: 'Verification incomplete',
+      planning_failed: 'Planning failed',
+      simulation_failed: 'Simulation failed',
+      verification_failed: 'Verification failed',
+      tm_mismatch_high: 'Verification failed (TM_MISMATCH_HIGH)',
+      simulation_error: 'Simulation failed (SIMULATION_ERROR)',
+      local_handler_unavailable: 'Local tool handler unavailable',
+      tool_no_result: 'Tool returned no result',
       genome_mismatch: 'Genome name mismatch',
       scope_target_missing: 'Scope target rejected',
       context_consistency_failed: 'Data context consistency check failed',
@@ -108,6 +115,10 @@ class StatusPresentation {
     const labels = typeof domain === 'string' && Object.hasOwn(this.#labels, domain) ? this.#labels[domain] : null;
     const label = labels && typeof code === 'string' && Object.hasOwn(labels, code) ? labels[code] : 'Unknown';
     return typeof translate === 'function' ? translate(label) || label : label;
+  }
+
+  static isToolError(code) {
+    return typeof code === 'string' && code !== 'unknown' && Object.hasOwn(this.#labels.toolError, code);
   }
 
   static observedSuppression(rounds) {

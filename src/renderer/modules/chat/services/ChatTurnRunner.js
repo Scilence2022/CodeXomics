@@ -983,12 +983,9 @@ class ChatTurnRunner {
           chat.saveChatTurn();
           console.log(`Tool round replayed into history using the ${replayProtocol} protocol`);
 
-          if (requirements.length && toolResults.some(result => {
-            const data = result.result?.result ?? result.result;
-            return ['VERIFICATION_INCOMPLETE', 'DELIVERY_INCOMPLETE'].includes(result.errorCode) ||
-              (['run_experiment_design_workflow', 'design_and_verify_cloning'].includes(result.tool) &&
-                (data?.status === 'incomplete' || data?.verification?.passed === false));
-          })) return incomplete(toolResults);
+          if (requirements.length && toolResults.some(result => DesignTaskEvidence.shouldStop(result))) {
+            return incomplete(toolResults);
+          }
 
           if (successfulResults.length > 0) {
             if (!failedResults.length) toolExecutionState.consecutiveFailureRounds = 0;
@@ -1065,6 +1062,9 @@ class ChatTurnRunner {
               console.log('========================');
 
               if (exhausted || currentRound >= maxRounds) {
+                if (requirements.length && chat.getOutstandingRequestSteps(toolExecutionState).length) {
+                  return incomplete(toolResults);
+                }
                 taskCompleted = true;
                 toolExecutionState.terminationReason = automaticRetryAllowed
                   ? 'repeated tool execution failure'
