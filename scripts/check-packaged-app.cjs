@@ -156,7 +156,11 @@ async function checkPackagedApp(binary) {
           titles: Object.values(window.genomeBrowser?.fastaRecords || {}).sort((a,b) => a.line-b.line).map(r=>r.title)
         }))()`
       ).catch(() => null);
-      if (state?.seq === 'ACGT' && state?.actionReady) {
+      if (
+        state?.seq === 'ACGT' &&
+        state?.actionReady &&
+        state.titles.join('|') === 'offline example|10 ten|2 two'
+      ) {
         break;
       }
       await new Promise(resolve => setTimeout(resolve, 250));
