@@ -432,9 +432,100 @@ function registerWorkspaceChatIpcHandlers({
     });
   });
 
+  // A PDF belongs to the requesting document. Only its own Workspace AI may
+  // claim the ticket, and the original invoke stays pending until it replies.
+  const protocolPage = path.join(__dirname, '..', 'protocol-manager.html');
+  const chatPage = path.join(__dirname, '..', 'renderer', 'workspace-chat.html');
+  const protocolImports = new Map();
+  ipcMain.handle('protocol-registry:ai-extract', (event, input) => {
+    const doc = workspaceHostManager.getToolDocuments().find(
+      item => item.kind === 'protocol' && item.webContents === event.sender
+    );
+    const host = doc?.workspace;
+    if (!host || host.activeDocumentId !== doc.id || !isMainFrameAtFile(event, protocolPage)) {
+      return { error: 'Open Protocol Manager in the active workspace to use Workspace AI.' };
+    }
+    if (typeof input?.text !== 'string' || !input.text.trim() || protocolImports.has(event.sender)) {
+      return { error: 'Select a PDF and wait for any active extraction to finish.' };
+    }
+    const opened = workspaceHostManager.setWorkspaceChatVisible(host, true, { focus: true });
+    if (!opened.success) return { error: opened.error };
+    const recipient = host.chatView.webContents;
+    const id = randomUUID();
+    const source = event.sender;
+    const current = () => host.documents.get(doc.id) === doc && doc.workspace === host &&
+      host.chatView?.webContents === recipient && doc.webContents === source;
+    return new Promise(resolve => {
+      let claimed = false;
+      const finish = result => {
+        clearTimeout(timer);
+        deliveries.delete(id);
+        protocolImports.delete(source);
+        for (const contents of [source, recipient]) {
+          contents.removeListener('destroyed', cancel);
+          contents.removeListener('did-start-loading', cancel);
+        }
+        resolve(result);
+      };
+      const cancel = () => {
+        finish({ error: 'Workspace AI extraction cancelled or expired.' });
+        if (!claimed || recipient.isDestroyed()) return;
+        try {
+          recipient.send('workspace-chat:protocol-cancel', id);
+        } catch {
+          // The view can close between the destruction check and delivery.
+        }
+      };
+      let timer = setTimeout(cancel, 15000);
+      const notify = () => {
+        if (claimed) return;
+        try {
+          recipient.send('workspace-chat:delivery', { id, kind: 'protocol-import' });
+        } catch {
+          cancel();
+        }
+      };
+      const accept = error => {
+        if (claimed) return null;
+        if (error || !current() || host.activeDocumentId !== doc.id) {
+          finish({ error: error || 'The source document changed. Try again.' });
+          return null;
+        }
+        claimed = true;
+        recipient.once('did-start-loading', cancel);
+        clearTimeout(timer);
+        timer = setTimeout(cancel, 10 * 60 * 1000);
+        return { kind: 'protocol-import', input };
+      };
+      const reply = result => {
+        if (!claimed) return false;
+        const valid = current();
+        finish(valid ? result : { error: 'The source document changed. Try again.' });
+        return valid;
+      };
+      deliveries.set(id, { recipient, notify, accept, reply });
+      protocolImports.set(source, cancel);
+      source.once('destroyed', cancel);
+      source.once('did-start-loading', cancel);
+      recipient.once('destroyed', cancel);
+      if (host.agentReady) notify();
+    });
+  });
+
+  ipcMain.handle('protocol-registry:cancel-ai-extract', event => {
+    if (isMainFrameAtFile(event, protocolPage)) protocolImports.get(event.sender)?.();
+  });
+
+  ipcMain.handle('workspace-chat:protocol-result', (event, { id, result } = {}) => {
+    const pending = deliveries.get(id);
+    if (pending?.recipient !== event.sender || !isMainFrameAtFile(event, chatPage)) return false;
+    return pending.reply?.(result) ?? false;
+  });
+
   ipcMain.handle('workspace-chat:accept', (event, { id, error } = {}) => {
     const pending = deliveries.get(id);
     if (!pending || pending.recipient !== event.sender) return null;
+    if (pending.accept) return isMainFrameAtFile(event, chatPage) ? pending.accept(error) : null;
     const { host, source, loadId, kind, text, finish } = pending;
     const windowId = source.windowId;
     // Drafts only append reviewed text. A send may act on the genome, so

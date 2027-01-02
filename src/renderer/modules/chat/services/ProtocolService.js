@@ -45,6 +45,62 @@ class ProtocolService {
     return this.chatManager?.configManager || this.app?.configManager || null;
   }
 
+  // Run as a document task in Workspace AI. PDF content stays out of the
+  // conversation transcript, tool loop, and project context.
+  async extractPdfDraft({ text, draft, fileName }, signal) {
+    const chat = this.chatManager;
+    const llm = chat.llmConfigManager;
+    await chat.chatSettingsReady;
+    signal.throwIfAborted();
+    const selection = chat.getChatboxModelSelection();
+    if (!selection) return { error: 'Select a configured model in Workspace AI.' };
+    llm.bindChatRecipient(signal, selection);
+    const parser = window.ProtocolPdfParser;
+    const messages = parser.buildAiProtocolExtractionMessages(text, draft, fileName);
+    const reasoningEffort = chat.chatBoxSettingsManager?.getSetting('chatboxReasoningEffort', 'default');
+    const contextTokenBudget = chat.getConversationTokenBudget(selection);
+    const options = {
+      signal,
+      providerOverride: selection.providerKey,
+      modelOverride: selection.model,
+      reasoningEffort,
+      contextTokenBudget,
+      disableFallback: true,
+      disableStreaming: true,
+      nativeFunctionCalling: false,
+      constrainedToolOutput: false,
+      temperatureOverride: 0.1,
+    };
+    const send = overrides => llm.sendMessageWithHistory(messages, null, null, { ...options, ...overrides });
+    let reply = await send();
+    signal.throwIfAborted();
+    const stop = reply?.finish_reason ?? reply?.finishReason;
+    if (window.TurnRecovery.isTruncated({ finishReason: stop })) {
+      const retry = llm.getTruncationRetryOptions(selection, reasoningEffort, stop, contextTokenBudget);
+      if (Object.keys(retry).length) {
+        reply = await send(retry);
+        signal.throwIfAborted();
+      }
+      if (window.TurnRecovery.isTruncated({ finishReason: reply?.finish_reason ?? reply?.finishReason })) {
+        return { error: 'The model response was cut off. Check the output limit in Workspace AI.' };
+      }
+    }
+    if (reply?.refusal || reply?.tool_calls?.length || reply?.function_call) {
+      return { error: 'The model did not return a protocol draft.' };
+    }
+    const content = llm.extractProviderText(typeof reply === 'string' ? reply : reply?.content);
+    if (!content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()) {
+      return { error: 'The model returned no visible answer. Check the reasoning and output limits in Workspace AI.' };
+    }
+    await this.ensureSnapshot();
+    signal.throwIfAborted();
+    const merged = parser.mergeAiExtractedProtocol(draft, content, {
+      existingIds: Object.keys(this.snapshot?.protocolsById || {}),
+    });
+    if (!merged.success || !merged.protocol) return { error: 'The model returned an invalid protocol draft. Try again.' };
+    return { protocol: merged.protocol };
+  }
+
   _getEvaluator() {
     if (typeof window !== 'undefined' && window.ProtocolRecipeEvaluator) {
       return window.ProtocolRecipeEvaluator;

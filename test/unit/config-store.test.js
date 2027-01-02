@@ -38,20 +38,6 @@ describe('ConfigStore with two genome windows', () => {
     });
   });
 
-  it('loads legacy model settings without reading a chat file or returning legacy history', async () => {
-    const settings = {
-      llm: { modelTypes: { main: { provider: 'local', model: 'default' } } },
-      chatboxSettings: { chatboxLLMModel: 'selected' },
-    };
-    await fs.mkdir(store.dir);
-    await fs.writeFile(store.paths.main, JSON.stringify({ ...settings, chat: { history: ['private'] } }));
-    await fs.writeFile(store.paths.chat, 'invalid JSON');
-    const { config, diagnostics, configPath } = await store.loadModelSettings();
-    expect(config).toEqual({ main: settings });
-    expect(diagnostics).toEqual([]);
-    expect(configPath).not.toHaveProperty('chat');
-  });
-
   it('preserves legacy primary history when the second window migrates first', async () => {
     const legacy = { chat: { history: ['primary'] }, app: { language: 'en' }, generalSettings: { uiStyle: 'pastel' } };
     await fs.mkdir(store.dir);

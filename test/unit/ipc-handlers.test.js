@@ -9,7 +9,6 @@ import os from 'node:os';
 import vm from 'node:vm';
 import fs from 'fs';
 import path from 'path';
-import { pathToFileURL } from 'node:url';
 
 const IPC_PATH = path.join(process.cwd(), 'src/main/ipc-handlers.js');
 
@@ -49,34 +48,6 @@ function registerHandlers(directory, deps = {}) {
   module.exports.registerIpcHandlers({ windowRegistry: new Map(), ...deps });
   return { handlers, ipcMain };
 }
-
-it('uses shared ChatBox settings for a Protocol Manager document without a genome or chat window', async () => {
-  const profile = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'protocol-model-'));
-  const config = path.join(profile, 'config');
-  const request = vi.fn(async () => Response.json({ choices: [{ message: { content: 'answer' } }] }));
-  vi.stubGlobal('fetch', request);
-  try {
-    const { handlers } = registerHandlers(profile);
-    const frame = { url: pathToFileURL('src/protocol-manager.html').href + '?tab=import' };
-    const event = { senderFrame: frame, sender: { mainFrame: frame } };
-    const extract = () => handlers.get('protocol-registry:ai-extract')(event, { text: 'sample', draft: {} });
-    await expect(extract()).resolves.toEqual({ configured: false });
-
-    await fs.promises.mkdir(config, { recursive: true });
-    const provider = { enabled: true, apiKey: 'test-key', model: 'default', baseUrl: 'https://example.invalid' };
-    await fs.promises.writeFile(path.join(config, 'llm-config.json'), JSON.stringify({ providers: { deepseek: provider } }));
-    await fs.promises.writeFile(
-      path.join(config, 'chatbox-settings.json'),
-      JSON.stringify({ chatboxLLMProvider: 'deepseek', chatboxLLMModel: 'selected' })
-    );
-    await expect(extract()).resolves.toEqual({ configured: true, text: 'answer' });
-    expect(JSON.parse(request.mock.calls[0][1].body).model).toBe('selected');
-    expect((await handlers.get('config:load')(event)).success).toBe(false);
-  } finally {
-    vi.unstubAllGlobals();
-    await fs.promises.rm(profile, { recursive: true, force: true });
-  }
-});
 
 it('enforces image file permissions even with AI hints and repeat limits disabled', async () => {
   const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'image-permissions-'));
