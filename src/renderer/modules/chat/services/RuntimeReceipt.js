@@ -225,6 +225,15 @@ class RuntimeReceipt {
     // No error payload, scope repair, or execution action is performed here.
     if (name === 'manage_project' && record.errorCode === 'INVALID_PROJECT_INPUT') return 'invalid_project_input';
     if (name !== 'Unverified tool') {
+      if (name === 'run_experiment_design_workflow' && record.errorCode === 'DELIVERY_INCOMPLETE') {
+        return 'delivery_incomplete';
+      }
+      if (
+        record.errorCode === 'VERIFICATION_INCOMPLETE' &&
+        ['run_experiment_design_workflow', 'design_and_verify_cloning'].includes(name)
+      ) {
+        return 'verification_incomplete';
+      }
       if (record.errorCode === 'GENOME_MISMATCH') return 'genome_mismatch';
       if (record.error === `Unsupported file-loading tool: ${name}`) return 'file_load_not_authorized';
       if (

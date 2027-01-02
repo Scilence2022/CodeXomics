@@ -45,6 +45,8 @@ class StatusPresentation {
       invalid_project_input: 'Invalid project input',
       file_load_not_authorized: 'Tool not authorized to load files',
       unsupported_document_format: 'Unsupported document format',
+      delivery_incomplete: 'Delivery evidence incomplete',
+      verification_incomplete: 'Verification incomplete',
       genome_mismatch: 'Genome name mismatch',
       scope_target_missing: 'Scope target rejected',
       context_consistency_failed: 'Data context consistency check failed',

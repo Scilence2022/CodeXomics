@@ -2436,11 +2436,15 @@ class ClosedLoopRefiner {
           const targetLabel = d.data?.pair || d.data?.reaction || null;
           if (targetLabel === vecPcrLabel && attempt.vectorPrimers?.forward?.sequence && attempt.vectorPrimers?.reverse?.sequence) {
             const vKey = `${attempt.vectorPrimers.forward.sequence}|${attempt.vectorPrimers.reverse.sequence}`;
-            if (!state.excludeVectorPrimerPairs.includes(vKey)) {
+            if (d.code === 'SELF_PRIMING_AMPLICON' && !state.hasExplicitInsertionPosition) {
+              state.insertionShift += 30;
+              state.excludeVectorPrimerPairs = [];
+              excludedAny = true;
+            } else if (!state.excludeVectorPrimerPairs.includes(vKey)) {
               state.excludeVectorPrimerPairs.push(vKey);
               excludedAny = true;
             } else {
-              state.insertionShift += 6;
+              state.insertionShift += 24;
               state.excludeVectorPrimerPairs = [];
               excludedAny = true;
             }

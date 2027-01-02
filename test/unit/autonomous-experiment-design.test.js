@@ -496,6 +496,323 @@ describe('ExperimentDesignEngine.runWorkflow (End-to-End Autonomous Execution Ro
     expect(res.diagnosticDigest.enzymes.length).toBeGreaterThanOrEqual(1);
     expect(res.diagnosticDigest.constructBandsBp.length).toBeGreaterThanOrEqual(1);
   });
+
+  it('persists all primers on construct tab and satisfies executeSavePrimers=true for multi-part In-Fusion cloning with PCR vector linearization', async () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const CloningOperations = require('../../src/renderer/modules/CloningOperations');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexomics-mp-wf-'));
+    const genomesDir = path.join(tmpDir, 'genomes');
+    fs.mkdirSync(genomesDir, { recursive: true });
+    const vecPath = path.join(genomesDir, 'PBR322.gb');
+    fs.writeFileSync(
+      vecPath,
+      CloningOperations.toGenBank({
+        name: 'PBR322',
+        sequence: vectorSeq,
+        topology: 'circular',
+        features: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }],
+      })
+    );
+
+    const partA = makeCds(120, 71, forbidden);
+    const partB = makeCds(110, 83, forbidden);
+    const savedPrimerCalls = [];
+    const writtenFiles = [];
+    const prevIpc = globalThis.window?.ipcRenderer;
+    const prevApi = globalThis.window?.electronAPI;
+    const prevProjectArtifacts = globalThis.window?.ProjectArtifacts;
+    globalThis.window = globalThis.window || {};
+    globalThis.window.ProjectArtifacts = { versionedBase: (stem, id) => `${stem}__${id}` };
+    globalThis.window.ipcRenderer = {
+      invoke: async channel => {
+        if (channel === 'window-tabs:list') return { tabs: [] };
+        return { success: true };
+      },
+      send: () => {},
+    };
+    globalThis.window.electronAPI = {
+      writeNewFile: async (filePath, content) => {
+        writtenFiles.push({ filePath, length: content.length });
+        return { success: true, filePath };
+      },
+      openMarkdownViewer: async () => ({ success: true, documentId: 42 }),
+    };
+
+    try {
+      const simulateGel = vi.fn(async () => ({ success: true, gelWindowId: 'gel-mp-1' }));
+      const mockChat = {
+        hasAutonomousDesignRoute: () => true,
+        createGenomeTab: async ({ filePath }) => ({
+          success: true,
+          windowId: 'win-construct-1',
+          filePath,
+          genomeName: filePath.split('/').pop(),
+        }),
+        executeToolViaWorkspaceGateway: async (toolName, toolParams) => {
+          if (toolName === 'save_primer') {
+            savedPrimerCalls.push(toolParams);
+            return { result: { success: true, savedName: toolParams.name } };
+          }
+          return { result: { success: true } };
+        },
+        services: { gel: { simulateGelElectrophoresis: simulateGel } },
+      };
+      const cloningService = new CloningService({}, mockChat);
+
+      const res = await cloningService.runExperimentDesignWorkflow({
+        experimentType: 'multi_part_cloning',
+        vectorFilePath: vecPath,
+        parts: [
+          { name: 'thrA', sequence: partA },
+          { name: 'lysC', sequence: partB },
+        ],
+        method: 'in_fusion',
+        vectorPreparation: 'pcr',
+        name: 'pBR322-thrA-lysC_In-Fusion',
+        executeGel: true,
+        executeOpenTab: true,
+        executeSavePrimers: true,
+        executeExportReport: true,
+        openSourceFiles: false,
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.missingDeliveries).toEqual([]);
+      expect(res.deliverables.constructTab.success).toBe(true);
+      expect(res.deliverables.constructTab.savedPrimerCount).toBe(6);
+      expect(res.deliverables.savedPrimers).toHaveLength(6);
+      expect(res.deliverables.savedPrimers.every(p => p.success && p.target === 'construct_tab')).toBe(true);
+      // Chromosome name must match the 16-char GenBank LOCUS written by CloningOperations.toGenBank
+      expect(savedPrimerCalls).toHaveLength(6);
+      expect(savedPrimerCalls.every(c => c.chromosome === 'pBR322-thrA-lysC')).toBe(true);
+      expect(res.stages.find(s => s.stage === 'save_primers')?.status).toBe('completed');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      globalThis.window.ipcRenderer = prevIpc;
+      globalThis.window.electronAPI = prevApi;
+      globalThis.window.ProjectArtifacts = prevProjectArtifacts;
+    }
+  });
+
+  it('reports DELIVERY_INCOMPLETE when a primer fails to save on the construct tab', async () => {
+    const cleanCds = makeCds(110, 61, forbidden);
+    const prevIpc = globalThis.window?.ipcRenderer;
+    const prevApi = globalThis.window?.electronAPI;
+    globalThis.window = globalThis.window || {};
+    globalThis.window.ipcRenderer = {
+      invoke: async channel => (channel === 'window-tabs:list' ? { tabs: [] } : { success: true }),
+      send: () => {},
+    };
+    globalThis.window.electronAPI = {
+      writeFile: async filePath => ({ success: true, filePath }),
+      createTempFile: async fileName => ({ success: true, filePath: `/tmp/${fileName}` }),
+      openMarkdownViewer: async () => ({ success: true, documentId: 43 }),
+    };
+
+    try {
+      let saveCalls = 0;
+      const mockChat = {
+        hasAutonomousDesignRoute: () => true,
+        createGenomeTab: async ({ filePath }) => ({
+          success: true,
+          windowId: 'win-fail-primer',
+          filePath,
+          chromosome: 'pFailTest',
+        }),
+        executeToolViaWorkspaceGateway: async toolName => {
+          if (toolName === 'save_primer') {
+            saveCalls++;
+            if (saveCalls === 2) return { result: { success: false, error: 'disk error' } };
+            return { result: { success: true } };
+          }
+          return { result: { success: true } };
+        },
+        services: { gel: { simulateGelElectrophoresis: async () => ({ success: true, gelWindowId: 'g1' }) } },
+      };
+      const cloningService = new CloningService({}, mockChat);
+
+      const res = await cloningService.runExperimentDesignWorkflow({
+        experimentType: 'cloning',
+        vector: {
+          name: 'pFailTest',
+          sequence: vectorSeq,
+          topology: 'circular',
+          features: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }],
+        },
+        insert: { name: 'insA', sequence: cleanCds },
+        method: 'nebuilder',
+        executeGel: false,
+        executeOpenTab: true,
+        executeSavePrimers: true,
+        executeExportReport: false,
+        openSourceFiles: false,
+      });
+
+      expect(res.success).toBe(false);
+      expect(res.errorCode).toBe('DELIVERY_INCOMPLETE');
+      expect(res.missingDeliveries).toEqual(['saved_primers']);
+      expect(res.deliverables.savedPrimers.some(p => p.success === false)).toBe(true);
+    } finally {
+      globalThis.window.ipcRenderer = prevIpc;
+      globalThis.window.electronAPI = prevApi;
+    }
+  });
+
+  it('saves cloning primers to local primerManager when executeOpenTab=false and flags missing when no store is available', async () => {
+    const cleanCds = makeCds(110, 67, forbidden);
+    const added = [];
+    const appWithPrimerMgr = {
+      primerManager: {
+        addPrimer: async entry => {
+          added.push(entry);
+          return { savedName: entry.name, primer: entry };
+        },
+      },
+    };
+    const svcWithMgr = new CloningService(appWithPrimerMgr, { hasAutonomousDesignRoute: () => true });
+    const okRes = await svcWithMgr.runExperimentDesignWorkflow({
+      experimentType: 'cloning',
+      vector: {
+        name: 'pLibVec',
+        sequence: vectorSeq,
+        topology: 'circular',
+        features: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }],
+      },
+      insert: { name: 'libGene', sequence: cleanCds },
+      method: 'nebuilder',
+      executeGel: false,
+      executeOpenTab: false,
+      executeSavePrimers: true,
+      executeExportReport: false,
+    });
+    expect(okRes.success).toBe(true);
+    expect(okRes.deliverables.savedPrimers).toHaveLength(2);
+    expect(okRes.deliverables.savedPrimers.every(p => p.success && p.target === 'primer_library')).toBe(true);
+    expect(added).toHaveLength(2);
+
+    const svcWithoutMgr = new CloningService({}, { hasAutonomousDesignRoute: () => true });
+    const missingRes = await svcWithoutMgr.runExperimentDesignWorkflow({
+      experimentType: 'cloning',
+      vector: {
+        name: 'pNoLibVec',
+        sequence: vectorSeq,
+        topology: 'circular',
+        features: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }],
+      },
+      insert: { name: 'noLibGene', sequence: cleanCds },
+      method: 'nebuilder',
+      executeGel: false,
+      executeOpenTab: false,
+      executeSavePrimers: true,
+      executeExportReport: false,
+    });
+    expect(missingRes.success).toBe(false);
+    expect(missingRes.errorCode).toBe('DELIVERY_INCOMPLETE');
+    expect(missingRes.missingDeliveries).toEqual(['saved_primers']);
+  });
+
+  it('satisfies executeSavePrimers=true for file/sequence-based PCR via construct tab and ignores it for diagnostic_digest', async () => {
+    const seq = makeDna(800, 913);
+    const prevIpc = globalThis.window?.ipcRenderer;
+    const prevApi = globalThis.window?.electronAPI;
+    globalThis.window = globalThis.window || {};
+    globalThis.window.ipcRenderer = {
+      invoke: async channel => (channel === 'window-tabs:list' ? { tabs: [] } : { success: true }),
+      send: () => {},
+    };
+    globalThis.window.electronAPI = {
+      writeFile: async filePath => ({ success: true, filePath }),
+      createTempFile: async fileName => ({ success: true, filePath: `/tmp/${fileName}` }),
+    };
+
+    try {
+      const mockChat = {
+        hasAutonomousDesignRoute: () => true,
+        createGenomeTab: async ({ filePath }) => ({
+          success: true,
+          windowId: 'win-pcr-1',
+          filePath,
+          chromosome: 'pcr_target_PCR',
+        }),
+        executeToolViaWorkspaceGateway: async (_toolName, toolParams) => ({
+          result: { success: true, savedName: toolParams.name },
+        }),
+        services: {},
+      };
+      const cloningService = new CloningService({}, mockChat);
+      const pcrRes = await cloningService.runExperimentDesignWorkflow({
+        experimentType: 'pcr',
+        targetSequence: seq,
+        name: 'pcr_target_PCR',
+        executeGel: false,
+        executeOpenTab: true,
+        executeSavePrimers: true,
+        executeExportReport: false,
+        openSourceFiles: false,
+      });
+      expect(pcrRes.success).toBe(true);
+      expect(pcrRes.deliverables.savedPrimers).toHaveLength(2);
+      expect(pcrRes.deliverables.savedPrimers.every(p => p.success && p.target === 'construct_tab')).toBe(true);
+
+      const stored = cloningService.store.save({
+        name: 'pDiagOnly',
+        sequence: vectorSeq,
+        topology: 'circular',
+        operation: 'restriction_insertion',
+      });
+      const diagRes = await cloningService.runExperimentDesignWorkflow({
+        experimentType: 'diagnostic_digest',
+        constructId: stored.constructId,
+        executeGel: false,
+        executeOpenTab: false,
+        executeSavePrimers: true,
+        executeExportReport: false,
+      });
+      expect(diagRes.success).toBe(true);
+      expect(diagRes.missingDeliveries).toEqual([]);
+    } finally {
+      globalThis.window.ipcRenderer = prevIpc;
+      globalThis.window.electronAPI = prevApi;
+    }
+  });
+
+  it('propagates loaded chromosome name through loadGenomeFile and createGenomeTab', async () => {
+    require('../../src/renderer/modules/chat/services/FileOperationService');
+    const FileOperationService = window.FileOperationService;
+    const ChatWindowCommands = require('../../src/renderer/modules/chat/services/ChatWindowCommands');
+
+    const mockApp = {
+      currentGenomeName: 'pBR322-thrA-lysC.gbk',
+      currentChromosome: 'pBR322-thrA-lysC',
+      genomeLoadId: 'load_1',
+      fileManager: { loadFile: async () => ({ success: true }) },
+    };
+    const fileSvc = new FileOperationService(mockApp, {});
+    fileSvc.validateFilePath = async () => {};
+    const loadRes = await fileSvc.loadGenomeFile({ filePath: '/proj/plasmids/pBR322-thrA-lysC.gbk' });
+    expect(loadRes.success).toBe(true);
+    expect(loadRes.chromosome).toBe('pBR322-thrA-lysC');
+
+    const prevIpc = globalThis.window?.ipcRenderer;
+    globalThis.window = globalThis.window || {};
+    globalThis.window.ipcRenderer = {
+      invoke: async channel => (channel === 'window-tabs:new-tab' ? { success: true, windowId: 'win_chr' } : { success: true }),
+    };
+    try {
+      const tabRes = await ChatWindowCommands.createGenomeTab(
+        {
+          executeToolViaWorkspaceGateway: async () => ({ result: loadRes }),
+        },
+        { filePath: '/proj/plasmids/pBR322-thrA-lysC.gbk' }
+      );
+      expect(tabRes.success).toBe(true);
+      expect(tabRes.chromosome).toBe('pBR322-thrA-lysC');
+    } finally {
+      globalThis.window.ipcRenderer = prevIpc;
+    }
+  });
 });
 
 describe('Autonomous Experiment Design Logic & Optimization Upgrades (Phase 1-3)', () => {
