@@ -194,7 +194,7 @@ function registerRegistryIpcHandlers({
       if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'protocol-manager.html'))) {
         throw new Error('Untrusted Protocol Manager sender');
       }
-      const { config, diagnostics = [] } = await loadProtocolSettings(event.sender);
+      const { config, diagnostics = [] } = await loadProtocolSettings();
       if (diagnostics.some(({ section }) => section === 'llm' || section === 'chatboxSettings')) {
         throw new Error('Could not load ChatBox model settings. Check Settings and try again.');
       }

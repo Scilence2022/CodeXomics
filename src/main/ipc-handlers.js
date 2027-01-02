@@ -734,7 +734,7 @@ function registerIpcHandlers(deps) {
     skillRegistryService,
     broadcastSkillRegistryUpdated,
     protocolRegistryService,
-    loadProtocolSettings: sender => getConfigStore().load(windowRegistry, sender),
+    loadProtocolSettings: () => getConfigStore().loadModelSettings(),
     broadcastProtocolRegistryUpdated,
     dialog,
     shell,
