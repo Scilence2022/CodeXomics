@@ -181,15 +181,23 @@ class DesignTaskEvidence {
     });
   }
 
+  // Only exact, unambiguous codes may provide a phase for older receipts.
+  static diagnosticPhase(code) {
+    if (code === 'TM_MISMATCH_HIGH') return 'verification';
+    if (code === 'SIMULATION_ERROR') return 'simulation';
+    return null;
+  }
+
   // Both executors discard non-partial failure payloads. The projected phase
   // and code are also available on ledger records after that boundary.
   static failureCategory(tool, { errorCode, phase }) {
     if (!this.isDesignTool(tool)) return null;
     if (tool === 'run_experiment_design_workflow' && errorCode === 'DELIVERY_INCOMPLETE') return 'delivery_incomplete';
     if (errorCode === 'VERIFICATION_INCOMPLETE') return 'verification_incomplete';
+    const reported = this.diagnosticPhase(errorCode);
+    if (reported && (!phase || phase === reported)) return errorCode.toLowerCase();
     if (['planning', 'simulation', 'verification'].includes(phase)) return phase + '_failed';
     if (errorCode === 'VERIFICATION_FAILED') return 'verification_failed';
-    if (errorCode === 'SIMULATION_ERROR') return 'simulation_failed';
     return null;
   }
 
@@ -206,11 +214,19 @@ class DesignTaskEvidence {
       ['simulation_failed', ['模拟失败', 'Simulation failed']],
       ['verification_failed', ['验证失败', 'Verification failed']],
       ['verification_incomplete', ['验证未完成', 'Verification incomplete']],
+      ['tm_mismatch_high', ['验证失败（TM_MISMATCH_HIGH）', 'Verification failed (TM_MISMATCH_HIGH)']],
+      ['simulation_error', ['模拟失败（SIMULATION_ERROR）', 'Simulation failed (SIMULATION_ERROR)']],
     ]);
     const lines = new Set();
     for (const result of results) {
       if (result.success !== false) continue;
       if (result.errorCode === 'LOCAL_HANDLER_UNAVAILABLE') {
+        if (result.tool === 'get_protocol') {
+          lines.add(zh
+            ? '当前工作区未绑定 get_protocol，未执行查询，无法判断方案是否存在。'
+            : 'The workspace has no get_protocol handler. No lookup ran, so the protocol’s availability is unknown.');
+          continue;
+        }
         lines.add(zh
           ? '当前工作区缺少本地工具处理器，调用未执行。'
           : 'A local tool handler was unavailable. That call did not run.');

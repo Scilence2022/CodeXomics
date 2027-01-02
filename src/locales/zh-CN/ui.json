@@ -175,6 +175,8 @@
     "Planning failed": "规划失败",
     "Simulation failed": "模拟失败",
     "Verification failed": "验证失败",
+    "Verification failed (TM_MISMATCH_HIGH)": "验证失败（TM_MISMATCH_HIGH）",
+    "Simulation failed (SIMULATION_ERROR)": "模拟失败（SIMULATION_ERROR）",
     "Local tool handler unavailable": "本地工具处理器不可用",
     "Tool returned no result": "工具未返回结果",
     "Genome name mismatch": "基因组名称不匹配",

@@ -869,17 +869,28 @@ class CloningService {
   // exception bodies and repair data out of the model-facing failure message.
   static failureFields(outcome) {
     if (outcome.success) return {};
-    if (outcome.status === 'incomplete') return {
-      phase: 'verification', errorCode: 'VERIFICATION_INCOMPLETE',
-      error: 'Required verification evidence is missing. This result is incomplete.',
-    };
-    const phase = outcome.construct ? 'verification' : outcome.totalIterations === 0 ? 'planning' : 'simulation';
-    const codes = (outcome.verification?.diagnostics || [])
+    if (outcome.status === 'incomplete') {
+      return {
+        phase: 'verification',
+        errorCode: 'VERIFICATION_INCOMPLETE',
+        error: 'Required verification evidence is missing. This result is incomplete.',
+      };
+    }
+    const diagnostics = outcome.verification?.diagnostics;
+    const codes = (Array.isArray(diagnostics) ? diagnostics : [])
       .filter(
         item => item?.severity === 'fail' && typeof item.code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(item.code)
       )
       .map(item => item.code)
       .slice(0, 8);
+    // A retained artifact can predate the failed attempt. Prefer the explicit
+    // phase, then the primary diagnostic, before using the legacy heuristic.
+    const evidence =
+      typeof module !== 'undefined' && module.exports ? require('./DesignTaskEvidence') : window.DesignTaskEvidence;
+    const phase = ['planning', 'simulation', 'verification'].includes(outcome.phase)
+      ? outcome.phase
+      : evidence?.diagnosticPhase(codes[0]) ||
+        (outcome.construct ? 'verification' : outcome.totalIterations === 0 ? 'planning' : 'simulation');
     return {
       phase,
       errorCode: codes[0] || `${phase.toUpperCase()}_FAILED`,

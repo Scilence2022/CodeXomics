@@ -50,6 +50,8 @@ class StatusPresentation {
       planning_failed: 'Planning failed',
       simulation_failed: 'Simulation failed',
       verification_failed: 'Verification failed',
+      tm_mismatch_high: 'Verification failed (TM_MISMATCH_HIGH)',
+      simulation_error: 'Simulation failed (SIMULATION_ERROR)',
       local_handler_unavailable: 'Local tool handler unavailable',
       tool_no_result: 'Tool returned no result',
       genome_mismatch: 'Genome name mismatch',

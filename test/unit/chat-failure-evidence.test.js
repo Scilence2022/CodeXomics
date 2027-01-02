@@ -5,6 +5,7 @@ import SmartExecutor from '../../src/renderer/modules/SmartExecutor';
 import Engine from '../../src/renderer/modules/cloning/ExperimentDesignEngine';
 import Execution from '../../src/renderer/modules/chat/services/ToolExecutionService';
 import Evidence from '../../src/renderer/modules/chat/services/DesignTaskEvidence';
+import Service from '../../src/renderer/modules/chat/services/CloningService';
 import RuntimeReceipt from '../../src/renderer/modules/chat/services/RuntimeReceipt';
 import ChatDebugReport from '../../src/renderer/modules/chat/services/ChatDebugReport';
 import ToolResult from '../../src/shared/tool-result';
@@ -16,6 +17,50 @@ const design = 'design_and_verify_cloning';
 const request = '完成设计、验证，打开构建体标签页并导出完整实验报告。';
 
 describe('failed tool evidence after payload removal', () => {
+  it.each([
+    ['TM_MISMATCH_HIGH', 'verification', null],
+    ['SIMULATION_ERROR', 'simulation', {}],
+  ])('uses the reported %s failure even when the artifact heuristic disagrees', async (code, phase, construct) => {
+    const failure = Service.failureFields({
+      success: false,
+      construct,
+      totalIterations: 1,
+      verification: { diagnostics: [{ code, severity: 'fail', message: 'private' }] },
+    });
+    expect(failure).toMatchObject({ phase, errorCode: code });
+    expect(failure.error).not.toContain('private');
+    const h = createAgentLoopHarness({
+      advertisedTools: [workflow],
+      responses: [openAiToolCall(workflow), 'Unexpected retry'],
+      // Simulate a legacy envelope which retained only the code.
+      tools: { [workflow]: () => ({ success: false, errorCode: code, error: 'private' }) },
+    });
+    const answer = await h.send(request);
+    expect(h.rounds).toBe(1);
+    expect(answer).toContain(code);
+    expect(answer).not.toContain('private');
+    const receipt = h.chatManager.getRuntimeReceipt();
+    const category = receipt.records[0].errorCategory;
+    expect(Presentation.label('toolError', category, label => chinese.messages[label])).toContain(code);
+    expect(ChatDebugReport.receiptText(receipt)).toContain(code.toLowerCase());
+    expect(RuntimeReceipt.recordErrorCategory({ status: 'failed', errorCode: code }, 'other')).toBe('unknown');
+  });
+
+  it('respects explicit phases, tolerates malformed diagnostics and never promotes error prose to a code', () => {
+    expect(
+      Service.failureFields({
+        success: false,
+        phase: 'simulation',
+        construct: {},
+        verification: { diagnostics: {} },
+      })
+    ).toMatchObject({ phase: 'simulation', errorCode: 'SIMULATION_FAILED' });
+    expect(Evidence.failureCategory(design, { phase: 'planning', errorCode: 'SIMULATION_ERROR' })).toBe(
+      'planning_failed'
+    );
+    expect(Evidence.failureCategory(design, { error: 'TM_MISMATCH_HIGH' })).toBeNull();
+  });
+
   it.each([
     [workflow, 'verification', 6, '验证失败', 'standard'],
     [design, 'simulation', 1, '模拟失败', 'standard'],
@@ -148,6 +193,14 @@ describe('failed tool evidence after payload removal', () => {
 });
 
 describe('local dispatch failures', () => {
+  it('separates a missing protocol binding from a completed lookup with an empty result', () => {
+    const failure = { tool: 'get_protocol', success: false, errorCode: 'LOCAL_HANDLER_UNAVAILABLE' };
+    expect(Evidence.failureNotice([failure], true)).toContain('get_protocol');
+    expect(Evidence.failureNotice([failure], false)).toContain('get_protocol');
+    expect(Evidence.failureNotice([{ ...failure, tool: 'private' }], true)).not.toContain('private');
+    expect(Evidence.failureNotice([{ ...failure, errorCode: 'TOOL_NO_RESULT' }], false)).not.toContain('handler');
+  });
+
   it('distinguishes a missing workspace handler from a handler returning no value', async () => {
     const chat = Object.create(ChatManager.prototype);
     chat.isWorkspaceChatMode = () => true;
